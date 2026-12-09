@@ -123,8 +123,8 @@ fn read<T>(reading: std::io::Result<Option<T>>) -> Option<T> {
 pub struct Engine;
 
 impl OrchestratorEngine for Engine {
-    fn select_account(&self, runtime: &dyn Runtime, home: &Path, intent: &TaskSelection, now: Millis) -> Result<SelectionDecision, DomainError> {
-        crate::accounts::select_for_launch(runtime, home, intent, now)
+    fn select_account(&self, runtime: &dyn Runtime, home: &Path, intent: &TaskSelection, conversation: Option<&AccountKey>, now: Millis) -> Result<SelectionDecision, DomainError> {
+        crate::accounts::select_for_node(runtime, home, intent, conversation, None, now)
     }
 
     fn registered_accounts(&self, home: &Path, provider: Provider) -> Vec<AccountId> {

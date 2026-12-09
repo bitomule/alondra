@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:hf-weekly-2026-09-30",
   "client": "mac",
-  "version": "vcae077d05b790c6c",
+  "version": "vdc511441f35fb9c7",
   "cursor": "cursor-1",
   "title": "Review the beta candidate",
   "status": {
@@ -241,19 +241,6 @@
               "state": "pass"
             }
           ]
-        }
-      ]
-    },
-    {
-      "id": "description",
-      "title": "Description",
-      "collapsed": false,
-      "items": [
-        {
-          "type": "markdown",
-          "text": "Replaces the long schedule form with a compact editor.\n\n- Repeat and time on one row\n- Launch options in a sheet",
-          "truncated": false,
-          "commentable": false
         }
       ]
     },

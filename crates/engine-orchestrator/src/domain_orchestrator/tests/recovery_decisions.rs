@@ -19,7 +19,7 @@ fn batch_with_confirmed_effect(f: &Fixture, selected: bool) -> Run {
         .map(|message| message.id)
         .collect();
     let selection = selected.then(|| {
-        crate::orchestrator_provider::selection(f.domain(), &f.executor.home, now_millis()).unwrap()
+        crate::orchestrator_provider::selection(f.domain(), &f.executor.home, None, now_millis()).unwrap()
     });
     let (claims, owner) = if let Some(selection) = &selection {
         f.domain()
@@ -566,7 +566,7 @@ fn ambiguous_batch(f: &Fixture, messages: bool) -> Run {
     }
     let epoch = f.domain().read().state().data_epoch.clone();
     let selection =
-        crate::orchestrator_provider::selection(f.domain(), &f.executor.home, now_millis())
+        crate::orchestrator_provider::selection(f.domain(), &f.executor.home, None, now_millis())
             .unwrap();
     let ids: Vec<_> = f
         .executor
@@ -937,7 +937,7 @@ fn batch_cut_while_working(f: &Fixture, unconfirmed: bool) -> Run {
     f.tell("cut-request", "Answer while the daemon updates");
     let epoch = f.domain().read().state().data_epoch.clone();
     let ids: Vec<_> = f.executor.pending().unwrap().iter().map(|message| message.id).collect();
-    let selection = crate::orchestrator_provider::selection(f.domain(), &f.executor.home, now_millis()).unwrap();
+    let selection = crate::orchestrator_provider::selection(f.domain(), &f.executor.home, None, now_millis()).unwrap();
     let (claims, owner) = f.domain().store().lock().unwrap()
         .claim_selected_orchestrator_batch(&ids, "cut", "cut-session", epoch, Some(&selection)).unwrap();
     drop(owner);

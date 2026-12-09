@@ -2674,6 +2674,23 @@ fn a_message_claude_never_read_offers_a_crash_report_as_not_delivered() {
     assert_eq!(s.task_failure(&"t".into()), Some(ReportedFailure::MessageNotDelivered));
 }
 
+#[test]
+fn a_crash_report_is_still_offered_for_a_task_whose_journal_was_released() {
+    struct Stored(Vec<LifecycleRecord>);
+    impl JournalSource for Stored {
+        fn read(&self, _: &TaskId) -> Result<Vec<LifecycleRecord>, DomainError> {
+            Ok(self.0.clone())
+        }
+    }
+    let mut s = world();
+    dropped(&mut s);
+    let task = TaskId::from("t");
+    s.lifecycle_journal.read_from(std::sync::Arc::new(Stored(s.lifecycle_journal.read(&task).unwrap().iter().cloned().collect())));
+    assert!(s.lifecycle_journal.release(&task));
+    assert!(s.lifecycle_journal.get(&task).is_none());
+    assert_eq!(s.task_failure(&task), Some(ReportedFailure::MessageNotDelivered));
+}
+
 /// t-duo-parcel, 25 October: its node presented its PR and went on working, in that turn, in the
 /// turn its background work woke and in the one the user's message started. The task's live state
 /// is work while any of them runs and waits for the review only once none does.

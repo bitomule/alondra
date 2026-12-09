@@ -3,7 +3,11 @@
 //! service (`docs/architecture/specs.md`).
 #[macro_use]
 mod i18n;
+mod digests;
 mod help;
+mod history;
+mod lint;
+mod replay;
 
 #[cfg(test)]
 #[path = "../../test_support.rs"]
@@ -20,7 +24,7 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TryRecvError, sync_channel};
 use std::time::{Duration, Instant};
 
-use alondra_spec_engine::{Code, Entry, Evidence, Files, Kind, Problem, Project, Report, ReportStatus, State, Verdict, join_entries, load, read_results};
+use alondra_spec_engine::{Code, Entry, Evidence, Files, Kind, LintLimits, Problem, Project, Report, ReportStatus, Run, State, Verdict, join_entries, load, read_results, read_settings};
 use anyhow::{Context, Result, bail};
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 
@@ -28,6 +32,7 @@ const CLEAN: i32 = 0;
 const PENDING: i32 = 1;
 const UNREADABLE: i32 = 2;
 const NOT_JOINED: i32 = 1;
+const SETTINGS_PATH: &str = "alondra.toml";
 
 const OUTPUT_LIMIT: usize = 8 * 1024 * 1024;
 const LEFTOVER_OUTPUT_WAIT: Duration = Duration::from_secs(2);
@@ -40,13 +45,36 @@ pub enum SpecCmd {
     Validate {
         #[arg(long, value_name = "FILE", help = tr!("Test results as JUnit XML: each declared test must appear in them as passed", "Resultados de test en JUnit XML: cada test declarado debe aparecer en ellos como aprobado"))]
         junit: Option<PathBuf>,
+        #[arg(long, help = tr!("Name, for each stale validation, the inputs whose change made it stale", "Nombra, para cada validación caducada, las entradas cuyo cambio la caducó"))]
+        why: bool,
     },
-    #[command(about = tr!("Run the suites of a component and record the ones that end well", "Ejecuta las suites de un componente y registra las que terminan bien"))]
+    #[command(about = tr!("Count the validations each commit of a range re-opens, direct or collateral", "Cuenta las validaciones que reabre cada commit de un rango, directas o colaterales"),
+        long_about = tr!("For each commit of <from>..<to> on the line of first parents, read from git without checking it out, list the validations whose fingerprint differs from its parent's. A re-open is direct when the commit changed what the validation is about (a suite's command or test files, a scenario's text, background and pictures or a test function that declares it, a judgment's evidence, a section's text or what it explains) and collateral otherwise. With --merge, the validations of the merge of two revisions against each side. It never writes a file.", "Para cada commit de <from>..<to> en la línea de primeros padres, leído de git sin sacarlo, lista las validaciones cuya huella difiere de la de su padre. Una reapertura es directa si el commit cambió aquello de lo que trata la validación (el comando o los archivos de test de una suite, el texto, el fondo y las imágenes de un escenario o una función de test que lo declara, la evidencia de un juicio, el texto de una sección o lo que explica) y colateral si no. Con --merge, las validaciones de la mezcla de dos revisiones frente a cada lado. Nunca escribe un archivo."))]
+    Replay {
+        #[arg(value_name = "FROM..TO", required_unless_present = "merge", conflicts_with = "merge", help = tr!("The range of commits, as git writes it", "El rango de commits, como lo escribe git"))]
+        range: Option<String>,
+        #[arg(long, num_args = 2, value_names = ["OURS", "THEIRS"], help = tr!("Replay the merge of two revisions instead", "Reproduce en su lugar la mezcla de dos revisiones"))]
+        merge: Option<Vec<String>>,
+    },
+    #[command(about = tr!("Report where specs make validations collide; it runs nothing and writes nothing", "Informa de dónde las specs hacen chocar validaciones; no ejecuta ni escribe nada"),
+        long_about = tr!("Read the specs offline and warn where a validation rests on more than it is about, so unrelated changes re-open it: suites of a component that owns more files than the limit, files two components own, judgments with no evidence pattern, long documents a component rests on whole, dependencies on a whole component, files many components name as an input, and suites that run exactly the same command. Each warning is `path:line: rule: subject: message`. It exits with 0 whatever it finds and 2 when the specs cannot be read.", "Lee las specs sin conexión y avisa donde una validación se apoya en más de aquello de lo que trata, de modo que cambios ajenos la reabren: suites de un componente que posee más archivos que el límite, archivos que poseen dos componentes, juicios sin patrón de evidencia, documentos largos en los que un componente se apoya enteros, dependencias de un componente entero, archivos que muchos componentes nombran como entrada y suites que ejecutan exactamente el mismo comando. Cada aviso es `ruta:línea: regla: sujeto: mensaje`. Sale con 0 encuentre lo que encuentre y con 2 si las specs no se pueden leer."))]
+    Lint {
+        #[arg(long, value_name = "N", default_value_t = LintLimits::default().owned_files, help = tr!("The files a component may own before its suites are catch-alls", "Los archivos que puede poseer un componente antes de que sus suites lo abarquen todo"))]
+        max_owned_files: usize,
+        #[arg(long, value_name = "N", default_value_t = LintLimits::default().document_lines, help = tr!("The lines a document may have before resting on it whole is reported", "Las líneas que puede tener un documento antes de avisar de que se apoyan en él entero"))]
+        max_document_lines: usize,
+        #[arg(long, value_name = "N", default_value_t = LintLimits::default().shared_inputs, help = tr!("The components that may name one file as an input before it is a global input", "Los componentes que pueden nombrar un archivo como entrada antes de que sea una entrada global"))]
+        max_shared_inputs: usize,
+    },
+    #[command(about = tr!("Run the suites of a component, or every suite not validated, and record the ones that end well", "Ejecuta las suites de un componente, o todas las que faltan por validar, y registra las que terminan bien"),
+        long_about = tr!("Run the suites of a component and record the ones that end well. Without a component, run every suite whose ledger entry is missing or stale, one command after another: suites whose commands are exactly the same share one run, with the longest time limit of them, and each takes its verdict. It prints one line per suite and, once per command, the output of the ones that failed. It exits with 0 when every suite it ran is recorded, 1 when one failed and 2 when one cannot be run.", "Ejecuta las suites de un componente y registra las que terminan bien. Sin componente, ejecuta cada suite cuya entrada del ledger falta o caducó, un comando tras otro: las suites con exactamente el mismo comando comparten una ejecución, con el mayor de sus tiempos límite, y cada una toma su veredicto. Imprime una línea por suite y, una vez por comando, la salida de las que fallaron. Sale con 0 si registró cada suite que ejecutó, con 1 si alguna falló y con 2 si alguna no se puede ejecutar."))]
     Run {
-        #[arg(help = tr!("The id of the component", "El identificador del componente"))]
-        component: String,
-        #[arg(long, value_name = "ID", help = tr!("Run only this suite", "Ejecuta solo esta suite"))]
+        #[arg(help = tr!("The id of the component; without it, every suite not validated", "El identificador del componente; sin él, cada suite que falta por validar"))]
+        component: Option<String>,
+        #[arg(long, value_name = "ID", requires = "component", help = tr!("Run only this suite", "Ejecuta solo esta suite"))]
         suite: Option<String>,
+        #[arg(long, help = tr!("Commit the ledger entries it wrote, and only them, and push them when the branch has an upstream of its own name", "Hace commit de las entradas del ledger que escribió, y solo de ellas, y las sube si la rama tiene un upstream con su mismo nombre"))]
+        commit: bool,
     },
     #[command(about = tr!("Record the verdict of a judgment", "Registra el veredicto de un juicio"))]
     Record {
@@ -77,6 +105,12 @@ pub enum SpecCmd {
         theirs: PathBuf,
         #[arg(help = tr!("The path of the entry in the repository", "La ruta de la entrada en el repositorio"))]
         path: String,
+    },
+    #[command(about = tr!("Register a program as the merge driver of the ledger in this clone", "Registra un programa como merge driver del ledger en este clon"),
+        long_about = tr!("Write the git configuration that makes git run `<program> spec merge-ledger` on the ledger. Refused, leaving the configuration as it was, when the program does not exist or does not answer `spec merge-ledger`.", "Escribe la configuración de git que hace que git ejecute `<program> spec merge-ledger` sobre el ledger. Se rechaza, sin tocar la configuración, si el programa no existe o no responde a `spec merge-ledger`."))]
+    RegisterMergeDriver {
+        #[arg(help = tr!("The alondra program git will run", "El programa alondra que ejecutará git"))]
+        program: PathBuf,
     },
 }
 
@@ -120,7 +154,8 @@ fn standalone_command() -> clap::Command {
 
 pub fn run(command: SpecCmd, json: bool) -> Result<()> {
     let code = match command {
-        SpecCmd::MergeLedger { ours, theirs, path, .. } => merge_ledger(&ours, &theirs, &path, &mut std::io::stdout())?,
+        SpecCmd::MergeLedger { ours, theirs, path, .. } => merge_ledger(&std::env::current_dir()?, &ours, &theirs, &path, &mut std::io::stdout())?,
+        SpecCmd::RegisterMergeDriver { program } => register_merge_driver(&std::env::current_dir()?, &program, &mut std::io::stdout())?,
         command => {
             let root = repository_root(&std::env::current_dir()?)?;
             let paths = listed(&root)?;
@@ -138,6 +173,7 @@ pub fn run(command: SpecCmd, json: bool) -> Result<()> {
 struct Checkout {
     root: PathBuf,
     paths: Vec<String>,
+    remembered: digests::Remembered,
 }
 
 impl Files for Checkout {
@@ -151,6 +187,10 @@ impl Files for Checkout {
             return None;
         }
         std::fs::read(real).ok()
+    }
+
+    fn digest(&self, path: &str) -> Option<String> {
+        self.remembered.digest(&self.root, path, || self.read(path))
     }
 }
 
@@ -174,29 +214,67 @@ fn listed(root: &Path) -> Result<Vec<String>> {
 }
 
 pub fn run_in(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out: &mut dyn Write) -> Result<i32> {
+    run_with(root, paths, command, json, out, &history::Git::new(root))
+}
+
+fn run_with(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out: &mut dyn Write, history: &dyn history::History) -> Result<i32> {
     if let SpecCmd::MergeLedger { ours, theirs, path, .. } = &command {
-        return merge_ledger(ours, theirs, path, out);
+        return merge_ledger(root, ours, theirs, path, out);
     }
-    let checkout = Checkout { root: root.canonicalize()?, paths };
-    if let SpecCmd::Validate { junit } = &command {
-        let report = validated(&checkout, junit.as_deref());
+    if let SpecCmd::RegisterMergeDriver { program } = &command {
+        return register_merge_driver(root, program, out);
+    }
+    if let SpecCmd::Replay { range, merge } = &command {
+        return match (range, merge.as_deref()) {
+            (_, Some([ours, theirs])) => replay::replay_merge(history, ours, theirs, json, out),
+            (Some(range), _) => replay::replay(history, range, json, out),
+            _ => Ok(UNREADABLE),
+        };
+    }
+    let root = root.canonicalize()?;
+    let checkout = Checkout { remembered: digests::Remembered::open(&root), root, paths };
+    if let SpecCmd::Validate { junit, why } = &command {
+        let (report, explained) = validated(&checkout, junit.as_deref(), why.then_some(history));
         match json {
+            true if *why => {
+                let report = report.to_json();
+                let body = report.trim_end().strip_suffix('}').unwrap_or(&report).trim_end();
+                writeln!(out, "{body},\n  \"why\": {}\n}}", replay::why_json(&explained))?
+            }
             true => writeln!(out, "{}", report.to_json())?,
-            false => write!(out, "{}", rendered(&report))?,
+            false => write!(out, "{}", rendered(&report, &explained))?,
         }
         return Ok(exit_code(report.status));
     }
     let project = match load(&checkout) {
         Ok(project) => project,
         Err(problems) => {
-            write!(out, "{}", rendered(&Report::unreadable(problems)))?;
+            write!(out, "{}", rendered(&Report::unreadable(problems), &[]))?;
             return Ok(UNREADABLE);
         }
     };
     match command {
-        SpecCmd::Validate { .. } | SpecCmd::MergeLedger { .. } => Ok(CLEAN),
-        SpecCmd::Run { component, suite } => run_suites(&checkout.root, &project, &component, suite.as_deref(), out),
+        SpecCmd::Validate { .. } | SpecCmd::Replay { .. } | SpecCmd::MergeLedger { .. } | SpecCmd::RegisterMergeDriver { .. } => Ok(CLEAN),
+        SpecCmd::Run { component, suite, commit } => {
+            let mut written = vec![];
+            let code = match component {
+                Some(component) => run_suites(&checkout.root, &project, &component, suite.as_deref(), &mut written, out)?,
+                None => run_pending(&checkout.root, &project, &mut written, out)?,
+            };
+            match commit && !written.is_empty() {
+                true => match commit_ledger(&checkout.root, &written, out)? {
+                    CLEAN => Ok(code),
+                    failed => Ok(failed),
+                },
+                false => Ok(code),
+            }
+        }
         SpecCmd::Record { subject, kind, verdict, evidence } => record(&checkout.root, &project, &subject, kind, verdict, &evidence, out),
+        SpecCmd::Lint { max_owned_files, max_document_lines, max_shared_inputs } => {
+            let limits = LintLimits { owned_files: max_owned_files, document_lines: max_document_lines, shared_inputs: max_shared_inputs };
+            lint::lint(&project, &checkout, &limits, json, out)?;
+            Ok(CLEAN)
+        }
         SpecCmd::List => {
             writeln!(out, "{}", project.listing())?;
             Ok(CLEAN)
@@ -205,21 +283,27 @@ pub fn run_in(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out
     }
 }
 
-fn validated(checkout: &Checkout, junit: Option<&Path>) -> Report {
+fn validated(checkout: &Checkout, junit: Option<&Path>, why: Option<&dyn history::History>) -> (Report, Vec<replay::Why>) {
     let project = match load(checkout) {
         Ok(project) => project,
-        Err(problems) => return Report::unreadable(problems),
+        Err(problems) => return (Report::unreadable(problems), Vec::new()),
     };
-    let Some(junit) = junit else { return project.report(None) };
-    let path = junit.display().to_string();
-    let unread = |problem: Problem| Report::unreadable(vec![Problem { path: path.clone(), ..problem }]);
-    match std::fs::read(junit) {
-        Ok(bytes) => match read_results(&bytes) {
-            Ok(results) => project.report(Some(&results)),
-            Err(problem) => unread(problem),
-        },
-        Err(error) => unread(Problem { code: Code::InvalidResults, path: String::new(), line: 0, message: error.to_string() }),
-    }
+    let report = match junit {
+        None => project.report(None),
+        Some(junit) => {
+            let path = junit.display().to_string();
+            let unread = |problem: Problem| Report::unreadable(vec![Problem { path: path.clone(), ..problem }]);
+            match std::fs::read(junit) {
+                Ok(bytes) => match read_results(&bytes) {
+                    Ok(results) => project.report(Some(&results)),
+                    Err(problem) => unread(problem),
+                },
+                Err(error) => unread(Problem { code: Code::InvalidResults, path: String::new(), line: 0, message: error.to_string() }),
+            }
+        }
+    };
+    let explained = why.map(|history| replay::explain(history, &project, &report)).unwrap_or_default();
+    (report, explained)
 }
 
 fn exit_code(status: ReportStatus) -> i32 {
@@ -230,7 +314,7 @@ fn exit_code(status: ReportStatus) -> i32 {
     }
 }
 
-fn rendered(report: &Report) -> String {
+fn rendered(report: &Report, explained: &[replay::Why]) -> String {
     let mut lines = vec![];
     for problem in &report.problems {
         lines.push(format!("{}:{}: {}: {}", problem.path, problem.line, problem.code.as_str(), problem.message));
@@ -238,6 +322,11 @@ fn rendered(report: &Report) -> String {
     let pending: Vec<_> = report.items.iter().filter(|item| item.state != State::Valid).collect();
     for item in &pending {
         lines.push(format!("{:<9}  {:<9}  {}", item.state.as_str(), item.kind.as_str(), item.subject));
+        if let Some(why) = explained.iter().find(|why| why.subject == item.subject && why.kind == item.kind) {
+            let mut written = Vec::new();
+            let _ = replay::write_why(why, &mut written);
+            lines.extend(String::from_utf8_lossy(&written).lines().map(str::to_owned));
+        }
     }
     for path in &report.leftover {
         lines.push(trf!("leftover   {path}", "sobrante   {path}"));
@@ -396,7 +485,7 @@ impl Copied<'_> {
     }
 }
 
-fn run_suites(root: &Path, project: &Project, component: &str, suite: Option<&str>, out: &mut dyn Write) -> Result<i32> {
+fn run_suites(root: &Path, project: &Project, component: &str, suite: Option<&str>, written: &mut Vec<String>, out: &mut dyn Write) -> Result<i32> {
     let plan = match project.plan(component, suite) {
         Ok(plan) => plan,
         Err(problem) => return answered(Err::<(), _>(problem), out, |(), _| Ok(())),
@@ -414,6 +503,7 @@ fn run_suites(root: &Path, project: &Project, component: &str, suite: Option<&st
                     if !stored(root, &entry, out)? {
                         return Ok(UNREADABLE);
                     }
+                    written.push(entry.path);
                     writeln!(out, "{}", trf!("{suite}: recorded", "{suite}: registrada"))?;
                 }
                 Err(problem) => return answered(Err::<(), _>(problem), out, |(), _| Ok(())),
@@ -434,6 +524,132 @@ fn run_suites(root: &Path, project: &Project, component: &str, suite: Option<&st
         }
     }
     Ok(if failed { PENDING } else { CLEAN })
+}
+
+const FAILURE_LINES: usize = 200;
+
+/// The last lines of what a command printed.
+fn last_lines(output: &[u8]) -> String {
+    let text = String::from_utf8_lossy(output);
+    let lines: Vec<&str> = text.lines().collect();
+    lines[lines.len().saturating_sub(FAILURE_LINES)..].iter().map(|line| format!("{line}\n")).collect()
+}
+
+fn limits(minutes: u32) -> Limits {
+    Limits { time: Duration::from_secs(u64::from(minutes) * 60), output: OUTPUT_LIMIT }
+}
+
+/// One command and the suites that share it, exactly.
+#[derive(Debug, PartialEq, Eq)]
+struct SharedRun {
+    arguments: Vec<String>,
+    timeout_minutes: u32,
+    suites: Vec<(String, String)>,
+}
+
+/// Runs whose arguments are exactly the same become one, with the longest time limit of them, in
+/// the order of the first suite of each.
+fn shared_runs(runs: Vec<Run>) -> Vec<SharedRun> {
+    let mut shared: Vec<SharedRun> = vec![];
+    for run in runs {
+        match shared.iter_mut().find(|candidate| candidate.arguments == run.arguments) {
+            Some(found) => {
+                found.timeout_minutes = found.timeout_minutes.max(run.timeout_minutes);
+                found.suites.push((run.component, run.suite));
+            }
+            None => shared.push(SharedRun { arguments: run.arguments, timeout_minutes: run.timeout_minutes, suites: vec![(run.component, run.suite)] }),
+        }
+    }
+    shared
+}
+
+/// Runs every distinct command of the suites whose ledger entry is missing or stale once, and
+/// records each suite of a command that passed.
+fn run_pending(root: &Path, project: &Project, written: &mut Vec<String>, out: &mut dyn Write) -> Result<i32> {
+    let mut steps = vec![];
+    for item in project.report(None).items.iter().filter(|item| item.kind == Kind::Suite && item.state != State::Valid) {
+        let Some((component, suite)) = item.subject.split_once('/') else { continue };
+        match project.plan(component, Some(suite)) {
+            Ok(plan) => steps.extend(plan),
+            Err(problem) => return answered(Err::<(), _>(problem), out, |(), _| Ok(())),
+        }
+    }
+    if steps.is_empty() {
+        writeln!(out, "{}", tr!("Every suite is recorded.", "Todas las suites están registradas."))?;
+        return Ok(CLEAN);
+    }
+    let _stops_with_us = StopsWithUs::new();
+    let mut failed = false;
+    for run in shared_runs(steps) {
+        let mut output = vec![];
+        let outcome = execute(root, &run.arguments, &limits(run.timeout_minutes), &mut output);
+        for (component, suite) in &run.suites {
+            let subject = format!("{component}/{suite}");
+            match outcome {
+                Outcome::Passed => match project.suite_passed(component, suite) {
+                    Ok(entry) => {
+                        if !stored(root, &entry, out)? {
+                            return Ok(UNREADABLE);
+                        }
+                        written.push(entry.path);
+                        writeln!(out, "{}", trf!("{subject}: met", "{subject}: cumple"))?;
+                    }
+                    Err(problem) => return answered(Err::<(), _>(problem), out, |(), _| Ok(())),
+                },
+                Outcome::Failed => writeln!(out, "{}", trf!("{subject}: unmet", "{subject}: no cumple"))?,
+                Outcome::TimedOut => {
+                    let minutes = run.timeout_minutes;
+                    writeln!(out, "{}", trf!("{subject}: unmet, stopped after {minutes} minutes", "{subject}: no cumple, detenida a los {minutes} minutos"))?;
+                }
+                Outcome::NotRunnable => {
+                    writeln!(out, "{}", trf!("{subject}: its command cannot be run", "{subject}: su comando no se puede ejecutar"))?;
+                    return Ok(UNREADABLE);
+                }
+            }
+        }
+        if matches!(outcome, Outcome::Failed | Outcome::TimedOut) {
+            failed = true;
+            write!(out, "{}", last_lines(&output))?;
+        }
+    }
+    Ok(if failed { PENDING } else { CLEAN })
+}
+
+/// Commits the ledger entries a run wrote, and nothing else, and pushes the commit when the branch
+/// has an upstream of its own name.
+fn commit_ledger(root: &Path, written: &[String], out: &mut dyn Write) -> Result<i32> {
+    let git = |args: &[&str]| Command::new("git").arg("-C").arg(root).args(args).stdin(Stdio::null()).output().context(tr!("git is not installed", "git no está instalado"));
+    let mut add = vec!["add", "--"];
+    add.extend(written.iter().map(String::as_str));
+    let message = match written.len() {
+        1 => "Record a suite in the specs ledger".to_owned(),
+        count => format!("Record {count} suites in the specs ledger"),
+    };
+    let mut commit = vec!["commit", "--quiet", "--only", "-m", message.as_str(), "--"];
+    commit.extend(written.iter().map(String::as_str));
+    for args in [add, commit] {
+        let done = git(&args)?;
+        if !done.status.success() {
+            writeln!(out, "{}", tr!("git could not commit the ledger entries; they are written but not committed", "git no pudo hacer commit de las entradas del ledger; están escritas pero sin commit"))?;
+            out.write_all(&done.stderr)?;
+            return Ok(UNREADABLE);
+        }
+    }
+    writeln!(out, "{}", tr!("Committed the ledger entries it wrote.", "Commit hecho con las entradas del ledger que escribió."))?;
+    let branch = git(&["symbolic-ref", "--quiet", "--short", "HEAD"])?;
+    let upstream = git(&["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"])?;
+    let (branch, upstream) = (String::from_utf8_lossy(&branch.stdout).trim().to_owned(), String::from_utf8_lossy(&upstream.stdout).trim().to_owned());
+    let Some(remote) = upstream.strip_suffix(&format!("/{branch}")).filter(|remote| !branch.is_empty() && !remote.is_empty()) else {
+        return Ok(CLEAN);
+    };
+    let pushed = git(&["push", "--quiet", remote, &format!("HEAD:{branch}")])?;
+    if !pushed.status.success() {
+        writeln!(out, "{}", tr!("git could not push the commit of the ledger", "git no pudo subir el commit del ledger"))?;
+        out.write_all(&pushed.stderr)?;
+        return Ok(UNREADABLE);
+    }
+    writeln!(out, "{}", trf!("Pushed it to {upstream}.", "Subido a {upstream}."))?;
+    Ok(CLEAN)
 }
 
 fn record(root: &Path, project: &Project, subject: &str, kind: RecordKind, verdict: RecordVerdict, evidence: &[PathBuf], out: &mut dyn Write) -> Result<i32> {
@@ -461,12 +677,28 @@ fn record(root: &Path, project: &Project, subject: &str, kind: RecordKind, verdi
     }
 }
 
-/// Joins their version of a ledger entry into ours and writes it over ours. A version that cannot
-/// be read leaves ours untouched and ends with 1, which git takes as a conflict.
-fn merge_ledger(ours: &Path, theirs: &Path, path: &str, out: &mut dyn Write) -> Result<i32> {
+/// Joins their version of a ledger entry into ours and writes it over ours, in the ledger format
+/// the `alondra.toml` of the checkout at `root` declares: git runs a merge driver at the top of the
+/// checkout. A version or settings that cannot be read leave ours untouched and end with 1, which
+/// git takes as a conflict.
+fn merge_ledger(root: &Path, ours: &Path, theirs: &Path, path: &str, out: &mut dyn Write) -> Result<i32> {
+    let settings = match std::fs::read(root.join(SETTINGS_PATH)) {
+        Ok(bytes) => read_settings(Some(&bytes)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => read_settings(None),
+        Err(error) => return Err(error).with_context(|| SETTINGS_PATH.to_owned()),
+    };
+    let format = match settings {
+        Ok(settings) => settings.format,
+        Err(problems) => {
+            for problem in problems {
+                writeln!(out, "{}: {}: {}", problem.code.as_str(), problem.path, problem.message)?;
+            }
+            return Ok(NOT_JOINED);
+        }
+    };
     let our_bytes = std::fs::read(ours).with_context(|| ours.display().to_string())?;
     let their_bytes = std::fs::read(theirs).with_context(|| theirs.display().to_string())?;
-    match join_entries(path, &our_bytes, &their_bytes) {
+    match join_entries(path, format, &our_bytes, &their_bytes) {
         Ok(joined) => {
             if joined != our_bytes {
                 std::fs::write(ours, joined).with_context(|| ours.display().to_string())?;
@@ -477,6 +709,33 @@ fn merge_ledger(ours: &Path, theirs: &Path, path: &str, out: &mut dyn Write) -> 
             writeln!(out, "{}: {}: {}", problem.code.as_str(), problem.path, problem.message)?;
             Ok(NOT_JOINED)
         }
+    }
+}
+
+/// Registers `program` as the merge driver of the ledger in the clone that holds `folder`. A program
+/// that does not answer `spec merge-ledger` is refused and the configuration stays as it was.
+fn register_merge_driver(folder: &Path, program: &Path, out: &mut dyn Write) -> Result<i32> {
+    let answers = Command::new(program).args(["spec", "merge-ledger", "--help"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|status| status.success());
+    if !answers {
+        let program = program.display();
+        writeln!(out, "{}", trf!("invalid_driver: {program}: it does not exist or does not answer `spec merge-ledger`, nothing was registered", "invalid_driver: {program}: no existe o no responde a `spec merge-ledger`, no se registró nada"))?;
+        return Ok(NOT_JOINED);
+    }
+    let driver = format!("{} spec merge-ledger %O %A %B %P", shell_word(&program.display().to_string()));
+    for (key, value) in [("merge.alondra-ledger.name", "Join the entries of the specs ledger"), ("merge.alondra-ledger.driver", driver.as_str())] {
+        let status = Command::new("git").arg("-C").arg(folder).args(["config", key, value]).status().context(tr!("git is not installed", "git no está instalado"))?;
+        if !status.success() {
+            bail!(tr!("git could not write its configuration here", "git no pudo escribir su configuración aquí"));
+        }
+    }
+    Ok(CLEAN)
+}
+
+/// A word the shell git runs the driver with reads back as the same path.
+fn shell_word(path: &str) -> String {
+    match path.chars().all(|c| c.is_ascii_alphanumeric() || "/._-+@:,=~".contains(c)) {
+        true => path.to_owned(),
+        false => format!("'{}'", path.replace('\'', "'\\''")),
     }
 }
 
@@ -516,3 +775,7 @@ fn write_entry(root: &Path, entry: &Entry) -> Result<bool> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod lint_tests;
+#[cfg(test)]
+mod replay_tests;

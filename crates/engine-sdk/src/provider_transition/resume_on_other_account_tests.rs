@@ -1,0 +1,258 @@
+//! A task a usage limit holds goes on with another account in its own native session: whatever
+//! step the daemon dies after, the task starts once on the new account, resuming the session it
+//! ran in, with no summary of it.
+use super::*;
+use crate::domain_store::provider_transition::Phase;
+use crate::provider_transition::TransitionsOf as _;
+use alondra_core::accounts::AccountKey;
+
+fn catalogs(world: &World) {
+    for account in [AccountId::default_account(), work()] {
+        catalog(world, account, &["claude-fixture"]);
+    }
+}
+
+fn catalog(world: &World, account: AccountId, models: &[&str]) {
+    use alondra_core::model_selection::{AccountModelCatalog, CatalogModel};
+    let catalog = AccountModelCatalog {
+        account: AccountKey::new(Provider::Claude, account.clone()), revision: format!("catalog-{account}-{}", models.join("-")), measured_at: 1, native_default: Some("claude-fixture".into()),
+        models: models.iter().map(|model| CatalogModel { model: (*model).into(), display_name: (*model).into(), reasoning_efforts: vec!["high".into()], default_reasoning_effort: Some("high".into()), context_window: Some(200_000), input_modalities: vec!["text".into()], is_default: *model == "claude-fixture", hidden: false }).collect(),
+    };
+    run(&world.domain, &Actor::System, &format!("catalog-{account}-{}", models.join("-")), Command::RecordModelCatalog { catalog }).unwrap();
+}
+
+async fn within<T>(what: &str, future: impl std::future::Future<Output = T>) -> T {
+    tokio::time::timeout(std::time::Duration::from_secs(30), future).await.unwrap_or_else(|_| panic!("{what} never happened"))
+}
+
+/// The Mac as the restarted daemon measures it, with room for one more node.
+fn room(world: &World) {
+    alondra_engine_admission::measure_machine(&*world.domain, &alondra_core::Machine { memory_total: 16 << 30, memory_available: 12 << 30,
+        memory_free_percent: Some(75), cpus: 11, disk_total: 500_000_000_000, disk_available: 100_000_000_000, ..Default::default() },
+        alondra_engine_ports::disk::Space { total: 500_000_000_000, free: 100_000_000_000, purgeable: 0 });
+    alondra_engine_admission::machine_watch::record_build_room(&*world.domain, alondra_core::now_millis());
+}
+
+async fn advance_until_done(world: &World) -> Phase {
+    let domain = world.domain.clone() as Arc<dyn alondra_engine_ports::Runtime>;
+    for _ in 0..20 {
+        match crate::provider_transition::advance(&domain, &TASK.into()).await {
+            Ok(Phase::Done) => return Phase::Done,
+            Ok(Phase::Aborted) => panic!("the move was aborted"),
+            Ok(_) => {}
+            Err(error) => panic!("the move stopped: {}", error.message),
+        }
+    }
+    panic!("the move never ended")
+}
+
+#[cfg(not(feature = "real-hosts"))]
+// spec: usage-hold.move-to-another-account/restart-in-the-middle-starts-once
+#[tokio::test]
+async fn a_held_task_resumed_elsewhere_starts_once_in_its_session_after_a_restart_at_every_step() {
+    for died in [Phase::Draining, Phase::SourceFenced, Phase::ContextReady] {
+        let mut world = within("the held task", World::new()).await;
+        catalogs(&world);
+        let session = world.starts()[0]["session"].as_str().unwrap().to_owned();
+        crate::provider_transition::request_resume(&*world.domain, &TASK.into(), AccountKey::new(Provider::Claude, AccountId::default_account())).unwrap();
+        *world.domain.selection_changes().crash_at.lock().unwrap() = Some(died);
+        let domain = world.domain.clone() as Arc<dyn alondra_engine_ports::Runtime>;
+        assert!(within("the first step", crate::provider_transition::advance(&domain, &TASK.into())).await.is_err(), "the daemon dies right after {died:?}");
+        world.domain.selection_changes().die();
+        within("the restart", world.restart()).await;
+        assert_eq!(within("the move", advance_until_done(&world)).await, Phase::Done);
+        within("the settled selection", world.until(|domain| domain.read().state().tasks[&TaskId::from(TASK)].pending_selection.is_none())).await;
+        room(&world);
+        within("the start pass", crate::provider_transition::pass(&(world.domain.clone() as Arc<dyn alondra_engine_ports::Runtime>))).await;
+        within("the second start", world.until(|_| world.starts().len() > 1)).await;
+        let starts = world.starts();
+        assert_eq!(starts.len(), 2, "a restart after {died:?} starts the task once on the new account: {starts:?}");
+        assert_eq!(starts[1]["resume"].as_str(), Some(session.as_str()), "it resumes the session it ran in");
+        assert_eq!(world.domain.state().unwrap().task_account(&TASK.into()), AccountId::default_account());
+        assert_eq!(world.prompts().last().map(String::as_str), Some(MOVED_ON), "it goes on with no summary of its session");
+    }
+}
+
+const DAY: alondra_core::Millis = 24 * 60 * 60 * 1000;
+
+/// The weekly reading of `account`: `used` of its week, out of it until `resets_at` when full.
+fn usage(world: &World, account: AccountId, used: f64, resets_at: Option<alondra_core::Millis>) {
+    use alondra_core::usage::{Share, UsageReading, WindowKind, WindowReading};
+    let window = WindowReading { kind: WindowKind::Weekly, used: Share::of(used), resets_at, exhausted: used >= 1.0 };
+    let now = alondra_core::now_millis();
+    run(&world.domain, &Actor::System, &format!("usage-{account}-{used}-{now}"), Command::RecordAccountUsage { provider: Provider::Claude, account,
+        reading: UsageReading { plan: None, complete: false, windows: vec![window] }, at: now, day: alondra_daemon_engine_model::local_day(now) }).unwrap();
+}
+
+/// The task held on "work" until `resets_at`, with "default" at `default_used` of its week.
+async fn held(default_used: f64, resets_at: Option<alondra_core::Millis>) -> World {
+    held_by(World::new(), default_used, resets_at).await
+}
+
+async fn held_by(world: impl std::future::Future<Output = World>, default_used: f64, resets_at: Option<alondra_core::Millis>) -> World {
+    let world = within("the held task", world).await;
+    catalogs(&world);
+    usage(&world, work(), 1.0, resets_at);
+    usage(&world, AccountId::default_account(), default_used, None);
+    world
+}
+
+async fn look(world: &World) {
+    within("the pass", crate::provider_transition::pass(&(world.domain.clone() as Arc<dyn alondra_engine_ports::Runtime>))).await;
+}
+
+fn selection(world: &World, change: impl FnOnce(&mut alondra_core::model_selection::TaskSelection)) {
+    let state = world.domain.state().unwrap();
+    let mut selection = state.tasks[&TaskId::from(TASK)].selection.clone().unwrap_or_else(|| alondra_core::model_selection::TaskSelection::automatic(alondra_core::model_selection::ModelProfile::Implementation));
+    change(&mut selection);
+    run(&world.domain, &Actor::System, "selection", Command::RecordTaskSelection { task_id: TASK.into(), selection, pending: None }).unwrap();
+}
+
+/// The task goes on once on "default", in the session it ran in on "work", with no summary of it.
+async fn goes_on_on_default(world: &World, session: &str) {
+    assert!(world.domain.state().unwrap().tasks[&TaskId::from(TASK)].pending_selection.is_some(), "the pass moves the task");
+    assert_eq!(within("the move", advance_until_done(world)).await, Phase::Done);
+    room(world);
+    look(world).await;
+    within("the second start", world.until(|_| world.starts().len() > 1)).await;
+    let starts = world.starts();
+    assert_eq!(starts.len(), 2, "one host starts on the new account: {starts:?}");
+    assert_eq!(starts[1]["resume"].as_str(), Some(session), "it resumes the session it ran in");
+    assert_eq!(world.domain.state().unwrap().task_account(&TASK.into()), AccountId::default_account(), "the task's account is the new one");
+    assert_eq!(world.prompts().last().map(String::as_str), Some(MOVED_ON), "its first input holds no summary of its session");
+}
+
+async fn stays_on_work(world: &World) {
+    look(world).await;
+    assert!(world.domain.state().unwrap().tasks[&TaskId::from(TASK)].pending_selection.is_none(), "nothing moves the task");
+    assert_eq!(world.starts().len(), 1, "no host starts for it");
+    let state = world.domain.state().unwrap();
+    assert!(state.held_by_limit(&TASK.into()).is_some(), "it still waits on the limit of its account");
+    assert_eq!(state.task_account(&TASK.into()), work());
+}
+
+#[cfg(not(feature = "real-hosts"))]
+// spec: usage-hold.move-to-another-account/moves-when-the-cache-expires-before-the-reset
+#[tokio::test]
+async fn a_held_task_whose_cache_expires_before_a_reset_days_away_goes_on_on_the_account_with_room() {
+    let world = held(0.1, Some(alondra_core::now_millis() + 3 * DAY)).await;
+    let session = world.starts()[0]["session"].as_str().unwrap().to_owned();
+    look(&world).await;
+    goes_on_on_default(&world, &session).await;
+}
+
+#[cfg(not(feature = "real-hosts"))]
+// spec: usage-hold.move-to-another-account/unknown-reset-moves
+#[tokio::test]
+async fn a_held_task_whose_reset_nobody_knows_goes_on_on_the_account_with_room() {
+    let refused = async {
+        let world = World::with_accounts(true);
+        world.launch_refused("rate-limited-without-reset").await;
+        world
+    };
+    let world = held_by(refused, 0.1, None).await;
+    let session = world.starts()[0]["session"].as_str().unwrap().to_owned();
+    assert_eq!(world.domain.state().unwrap().claude_held().into_iter().find(|held| held.task == TaskId::from(TASK)).and_then(|held| held.resets_at), None, "Claude said nothing of the reset");
+    look(&world).await;
+    goes_on_on_default(&world, &session).await;
+}
+
+#[cfg(not(feature = "real-hosts"))]
+// spec: usage-hold.move-to-another-account/room-later-moves-on-the-reading
+#[tokio::test]
+async fn a_held_task_waits_until_a_reading_shows_another_account_with_room() {
+    let world = held(1.0, Some(alondra_core::now_millis() + 3 * DAY)).await;
+    let session = world.starts()[0]["session"].as_str().unwrap().to_owned();
+    stays_on_work(&world).await;
+    usage(&world, AccountId::default_account(), 0.15, None);
+    look(&world).await;
+    goes_on_on_default(&world, &session).await;
+}
+
+#[cfg(not(feature = "real-hosts"))]
+// spec: usage-hold.move-to-another-account/pinned-account-waits
+#[tokio::test]
+async fn a_held_task_the_user_pinned_to_its_account_waits_on_it() {
+    let world = held(0.1, Some(alondra_core::now_millis() + 3 * DAY)).await;
+    selection(&world, |selection| { selection.account = Some(AccountKey::new(Provider::Claude, work())); selection.account_pinned = true; });
+    stays_on_work(&world).await;
+}
+
+#[cfg(not(feature = "real-hosts"))]
+// spec: usage-hold.move-to-another-account/pinned-model-not-offered-waits
+#[tokio::test]
+async fn a_held_task_pinned_to_a_model_the_other_account_does_not_offer_waits() {
+    let world = held(0.1, Some(alondra_core::now_millis() + 3 * DAY)).await;
+    selection(&world, |selection| {
+        selection.requested = Some(alondra_core::model_selection::ModelKey { provider: Provider::Claude, model: "claude-pinned".into() });
+        selection.allow_model_substitution = false;
+    });
+    stays_on_work(&world).await;
+    catalog(&world, AccountId::default_account(), &["claude-fixture", "claude-pinned"]);
+    look(&world).await;
+    assert!(world.domain.state().unwrap().tasks[&TaskId::from(TASK)].pending_selection.is_some(), "once the other account offers the pinned model, the task goes on there");
+}
+
+#[cfg(not(feature = "real-hosts"))]
+// spec: usage-hold.move-to-another-account/separate-conversations-wait
+#[tokio::test]
+async fn a_held_task_waits_when_the_other_account_does_not_read_its_conversations() {
+    let world = held(0.1, Some(alondra_core::now_millis() + 3 * DAY)).await;
+    let projects = alondra_core::accounts::folder(&world.home, &work()).unwrap().join("projects");
+    std::fs::remove_file(&projects).unwrap();
+    std::fs::DirBuilder::new().mode(0o700).create(&projects).unwrap();
+    stays_on_work(&world).await;
+    assert!(world.prompts().iter().all(|prompt| prompt != MOVED_ON), "no new conversation starts for it");
+}
+
+#[cfg(not(feature = "real-hosts"))]
+// spec: usage-hold.move-to-another-account/moving-off-waits
+// spec: usage-hold.move-to-another-account/moving-off-resumed-waits
+#[tokio::test]
+async fn with_moving_a_node_off_a_held_or_resumed_task_waits_on_its_account() {
+    let off = async {
+        let world = World::with_accounts(false);
+        world.launch_limited().await;
+        world
+    };
+    let world = held_by(off, 0.1, Some(alondra_core::now_millis() + 3 * DAY)).await;
+    stays_on_work(&world).await;
+    assert!(!crate::provider_transition::resume_elsewhere(&*world.domain, &TASK.into()), "resuming it leaves it on its account");
+    stays_on_work(&world).await;
+    world.set_moving(true);
+    look(&world).await;
+    assert!(world.domain.state().unwrap().tasks[&TaskId::from(TASK)].pending_selection.is_some(), "once the user turns moving on, the task goes on on the account with room");
+}
+
+#[cfg(not(feature = "real-hosts"))]
+async fn no_card_asks_to_relaunch(world: &World) {
+    within("the start pass", crate::start_retries::react(&*world.domain, &world.home)).await.unwrap();
+    let state = world.domain.state().unwrap();
+    let facts = crate::start_failures::facts(&*world.domain, &state).unwrap();
+    assert_eq!(facts[&TaskId::from(TASK)].start, alondra_domain_model::Start::Moving, "the done move owns the task's start");
+    assert!(state.open_start_problem(&TASK.into()).is_none(), "no card asks to relaunch or cancel the task");
+}
+
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test]
+async fn a_restart_while_a_moved_task_waits_for_a_slot_keeps_it_waiting_without_a_card() {
+    let mut world = within("the held task", World::new()).await;
+    catalogs(&world);
+    crate::provider_transition::request_resume(&*world.domain, &TASK.into(), AccountKey::new(Provider::Claude, AccountId::default_account())).unwrap();
+    assert_eq!(within("the move", advance_until_done(&world)).await, Phase::Done);
+    no_card_asks_to_relaunch(&world).await;
+    within("the restart", world.restart()).await;
+    no_card_asks_to_relaunch(&world).await;
+    assert_eq!(world.starts().len(), 1, "nothing starts while there is no slot");
+    room(&world);
+    look(&world).await;
+    within("the start on the new account", world.until(|_| world.starts().len() > 1)).await;
+    no_card_asks_to_relaunch_after_start(&world);
+    assert_eq!(world.starts().len(), 2, "exactly one host starts for it once a slot frees");
+    assert_eq!(world.domain.state().unwrap().task_account(&TASK.into()), AccountId::default_account());
+}
+
+#[cfg(not(feature = "real-hosts"))]
+fn no_card_asks_to_relaunch_after_start(world: &World) {
+    assert!(world.domain.state().unwrap().open_start_problem(&TASK.into()).is_none(), "no card about the task");
+}

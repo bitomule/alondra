@@ -1563,20 +1563,20 @@ pub struct DomainState {
     /// part of that batch.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub orchestrator_batch_base: Option<Revision>,
-    pub requests: BTreeMap<RequestId, Request>,
-    pub agents: BTreeMap<AgentId, Agent>,
-    pub tasks: BTreeMap<TaskId, Task>,
+    pub requests: crate::PersistentMap<RequestId, Request>,
+    pub agents: crate::PersistentMap<AgentId, Agent>,
+    pub tasks: crate::PersistentMap<TaskId, Task>,
     /// Work moved to another task; the original request follows that task's outcome.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub task_absorptions: BTreeMap<TaskId, TaskId>,
     pub documents: BTreeMap<DocumentId, Document>,
     pub document_revisions: BTreeMap<DocumentRevisionId, DocumentRevision>,
     pub document_reviews: Vec<DocumentReview>,
-    pub pull_requests: BTreeMap<PrId, PullRequest>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub pr_task_history: BTreeMap<PrId, BTreeSet<TaskId>>,
-    pub interactions: BTreeMap<InteractionId, Interaction>,
-    pub merge_authorizations: BTreeMap<AuthorizationId, MergeAuthorization>,
+    pub pull_requests: crate::PersistentMap<PrId, PullRequest>,
+    #[serde(default, skip_serializing_if = "crate::PersistentMap::is_empty")]
+    pub pr_task_history: crate::PersistentMap<PrId, BTreeSet<TaskId>>,
+    pub interactions: crate::PersistentMap<InteractionId, Interaction>,
+    pub merge_authorizations: crate::PersistentMap<AuthorizationId, MergeAuthorization>,
     /// Whether the provider would let each open PR merge, as last read for the head it names.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub merge_verdicts: BTreeMap<PrId, crate::ObservedVerdict>,
@@ -1590,15 +1590,15 @@ pub struct DomainState {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub holds: BTreeMap<InteractionId, Hold>,
     /// Each Task's scope: the points of the last plan the user approved for it.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub checklists: BTreeMap<TaskId, Checklist>,
+    #[serde(default, skip_serializing_if = "crate::PersistentMap::is_empty")]
+    pub checklists: crate::PersistentMap<TaskId, Checklist>,
     /// The points each final delivery marked done, with their evidence.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub checklist_marks: BTreeMap<InteractionId, Vec<ChecklistMark>>,
+    #[serde(default, skip_serializing_if = "crate::PersistentMap::is_empty")]
+    pub checklist_marks: crate::PersistentMap<InteractionId, Vec<ChecklistMark>>,
     /// What each node said last when a turn of it ended: what the user reads if that turn ended
     /// with nothing for them.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub last_words: BTreeMap<AgentId, String>,
+    #[serde(default, skip_serializing_if = "crate::PersistentMap::is_empty")]
+    pub last_words: crate::PersistentMap<AgentId, String>,
     /// The Requests created by approving the plan a final result proposed, with where it came from.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub request_plans: BTreeMap<RequestId, ApprovedPlan>,
@@ -1613,6 +1613,9 @@ pub struct DomainState {
     pub lifecycle_journal: Journals,
     #[serde(skip)]
     pub(super) lifecycles: LifecycleCache,
+    /// The ended tasks whose cards, validation, specs and stages are on disk only.
+    #[serde(skip)]
+    pub ended_details: crate::EndedDetails,
     /// The MCP servers each node's current SDK execution reported, and the sign-ins it opened.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub mcp: BTreeMap<AgentId, NodeMcp>,
@@ -1666,29 +1669,30 @@ impl DomainState {
             orchestrator_generation: 0,
             orchestrator_session: None,
             orchestrator_batch_base: None,
-            requests: BTreeMap::new(),
-            agents: BTreeMap::new(),
-            tasks: BTreeMap::new(),
+            requests: crate::PersistentMap::new(),
+            agents: crate::PersistentMap::new(),
+            tasks: crate::PersistentMap::new(),
             task_absorptions: BTreeMap::new(),
             documents: BTreeMap::new(),
             document_revisions: BTreeMap::new(),
             document_reviews: vec![],
-            pull_requests: BTreeMap::new(),
-            pr_task_history: BTreeMap::new(),
-            interactions: BTreeMap::new(),
-            merge_authorizations: BTreeMap::new(),
+            pull_requests: crate::PersistentMap::new(),
+            pr_task_history: crate::PersistentMap::new(),
+            interactions: crate::PersistentMap::new(),
+            merge_authorizations: crate::PersistentMap::new(),
             merge_verdicts: BTreeMap::new(),
             branch_refreshes: BTreeMap::new(),
             stack_readiness: BTreeMap::new(),
             schedule: ScheduleState::default(),
             holds: BTreeMap::new(),
-            checklists: BTreeMap::new(),
-            checklist_marks: BTreeMap::new(),
-            last_words: BTreeMap::new(),
+            checklists: crate::PersistentMap::new(),
+            checklist_marks: crate::PersistentMap::new(),
+            last_words: crate::PersistentMap::new(),
             request_plans: BTreeMap::new(),
             plan_reviews: BTreeMap::new(),
             lifecycle_journal: Journals::new(),
             lifecycles: LifecycleCache::default(),
+            ended_details: crate::EndedDetails::default(),
             mcp: BTreeMap::new(),
             accounts: Vec::new(),
             account_logins: Vec::new(),

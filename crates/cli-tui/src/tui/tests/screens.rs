@@ -306,6 +306,48 @@ fn empty_inbox_shows_one_empty_state_and_no_empty_sections() {
     }
 }
 
+fn screen_cells(terminal: &ratatui::Terminal<ratatui::backend::TestBackend>) -> Vec<String> {
+    terminal.backend().buffer().content().iter().map(|cell| cell.symbol().to_owned()).collect()
+}
+
+/// The terminal changes cells behind ratatui's back (a late write from another program, a
+/// terminal that measures a glyph differently): ratatui never writes a cell again that it believes
+/// is already blank, so such a cell stays wrong until the screen is cleared.
+fn stray_glyphs_inside_the_list(terminal: &mut ratatui::Terminal<ratatui::backend::TestBackend>) {
+    let area = terminal.backend().buffer().area;
+    let blanks: Vec<(u16, u16)> = (4..area.height.saturating_sub(3))
+        .flat_map(|y| (2..area.width / 3).map(move |x| (x, y)))
+        .filter(|&(x, y)| terminal.backend().buffer()[(x, y)].symbol() == " ")
+        .collect();
+    assert!(blanks.len() > 10, "the list has blank cells to stray into");
+    for (glyph, at) in ["·", "r", "┃"].into_iter().zip([blanks.len() / 5, blanks.len() / 2, blanks.len() - 3]) {
+        let (x, y) = blanks[at];
+        let mut cell = ratatui::buffer::Cell::default();
+        cell.set_symbol(glyph);
+        ratatui::backend::Backend::draw(terminal.backend_mut(), std::iter::once((x, y, &cell))).unwrap();
+    }
+}
+
+#[test]
+fn an_inbox_that_empties_leaves_nothing_of_its_cards_on_screen() {
+    let empty_home = build(&DomainState::new("screens"), &LiveSnapshot::default(), "home");
+    let cards_home: views::View = serde_json::from_value(super::parity::view_fixture("home-tui.json")).unwrap();
+    for (width, height) in [(160, 45), (100, 16), (125, 30)] {
+        let mut app = app_on(Screen::Inbox, cards_home.clone());
+        let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
+        crate::tui::paint(&mut terminal, &mut app).unwrap();
+        stray_glyphs_inside_the_list(&mut terminal);
+
+        app.on_msg(Msg::home(Ok(empty_home.clone())));
+        app.reconcile();
+        crate::tui::paint(&mut terminal, &mut app).unwrap();
+
+        let mut fresh = ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
+        crate::tui::paint(&mut fresh, &mut app).unwrap();
+        assert_eq!(screen_cells(&terminal), screen_cells(&fresh), "{width}x{height}");
+    }
+}
+
 #[test]
 fn tab_alternates_inbox_and_tasks_and_no_screen_or_command_is_the_fleet() {
     let (domain, live) = busy();
@@ -349,7 +391,7 @@ fn tasks_list_one_row_per_single_task_request_with_people_times() {
 }
 
 #[test]
-fn the_tasks_list_is_three_blocks_with_waiting_for_another_in_waiting_and_names_a_new_request_by_its_first_sentence() {
+fn the_tasks_list_is_three_blocks_with_waiting_for_another_in_waiting_and_leaves_requests_still_being_prepared_to_the_new_request_form() {
     let mut app = app_on(Screen::Tasks, fixture_view("tasks-tui.json"));
     let screen = rendered(&mut app, 120, 44);
     dump("tasks (blocks)", &screen);
@@ -369,7 +411,7 @@ fn the_tasks_list_is_three_blocks_with_waiting_for_another_in_waiting_and_names_
     for loose in ["Review the schedule editor", "Write the release notes"] {
         assert!(lines[at(loose)].contains(loose), "{screen}");
     }
-    assert!(screen.contains("Import lists from Notes"), "{screen}");
+    assert!(!screen.contains("Import lists from Notes"), "a request still being prepared is listed under the new-request form: {screen}");
     assert!(!screen.contains("Keep the order") && !screen.contains("Look at the schedule editor"), "{screen}");
     assert!(!screen.contains("Launch two more"), "a message to the orchestrator without tasks is not listed: {screen}");
 }
@@ -516,9 +558,7 @@ fn the_completed_header_offers_clear_completed_and_shift_a_empties_it_at_once() 
     app.on_msg(Msg::ViewAction { request: again, result: Ok(ViewActionReply::Outcome(done)) });
     let mut cleared = domain.clone();
     cleared.revision += 1;
-    for task in cleared.tasks.values_mut().filter(|task| task.state == TaskState::Done) {
-        task.archived = true;
-    }
+    cleared.tasks.update_where(|_, task| task.state == TaskState::Done, |_, task| task.archived = true);
     app.on_msg(Msg::home(Ok(build(&cleared, &live, "tasks"))));
     let after = rendered(&mut app, 100, 30);
     dump("tasks (completed, cleared and confirmed)", &after);
@@ -688,9 +728,8 @@ fn list_glyphs_are_coloured_by_card_type() {
     use alondra_domain_model::CardKind::*;
     let kinds = [Decide, Review, Authorize, Know, Provide, Test, Do, Problem, Propose];
     let colors: Vec<_> = kinds.into_iter().map(view_render::kind_color).collect();
-    assert_eq!(colors[1], colors[5], "Review and Test share the green of the board");
     let distinct: BTreeSet<_> = colors.iter().map(|color| format!("{color:?}")).collect();
-    assert_eq!(distinct.len(), 8, "{colors:?}");
+    assert_eq!(distinct.len(), 9, "no two types share a colour: {colors:?}");
     let glyphs: BTreeSet<_> = kinds.into_iter().map(view_render::kind_glyph).collect();
     assert_eq!(glyphs.len(), 9);
 }
@@ -1294,7 +1333,7 @@ fn the_header_shows_every_mac_as_a_tab_with_how_it_is_reached() {
     );
     assert!(!row.contains("Alondra"), "{row}");
     let studio = row.chars().position(|c| c == 'S').unwrap() as u16;
-    let accent = ratatui::style::Color::LightYellow;
+    let accent = palette::ACCENT;
     assert_eq!(buffer[(studio, 0)].bg, accent, "{row}");
     assert_ne!(buffer[(1, 0)].bg, accent, "{row}");
 }
@@ -1330,8 +1369,7 @@ fn a_device_asking_to_pair_shows_a_prompt_until_the_mac_stops_listing_it() {
     let domain = DomainState::new("screens");
     let live = LiveSnapshot::default();
     let mut app = app_on(Screen::Inbox, build(&domain, &live, "home"));
-    let question =
-        "¿Permitir que «iPad de Ana» use Alondra? Código 482913 — [p] Permitir · [d] Denegar";
+    let question = "¿Permitir que «iPad de Ana» use Alondra? Código 482913 — [Y] Permitir, en un momento";
     let later = now_millis() + 60_000;
     app.on_msg(Msg::PendingDevices(vec![
         waiting_device("p-1", "iPad de Ana", later),
@@ -1339,7 +1377,7 @@ fn a_device_asking_to_pair_shows_a_prompt_until_the_mac_stops_listing_it() {
     ]));
     let screen = rendered(&mut app, 120, 20);
     dump("pairing prompt", &screen);
-    assert!(screen.contains(question), "{screen}");
+    assert!(screen.contains(question) && screen.contains("[D] Denegar"), "{screen}");
     assert!(!screen.contains("Portátil"), "{screen}");
 
     app.on_msg(Msg::PendingDevices(vec![]));
@@ -1565,4 +1603,82 @@ fn split_group_selection_survives_rows_inserted_before_it() {
     assert_eq!(app.sel.as_ref(), Some(&group_ids[1]));
     assert_eq!(app.sel_idx, position + 1);
     assert_eq!(app.selected_view_key(), target, "the occurrence keeps its original destination");
+}
+
+fn drawn(app: &mut App, width: u16, height: u16) -> ratatui::buffer::Buffer {
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
+    terminal.draw(|frame| draw::draw(frame, app)).unwrap();
+    terminal.backend().buffer().clone()
+}
+
+/// What a cell shows when it is text on the terminal's own background and takes a fixed light foreground.
+fn fixed_light_text(buffer: &ratatui::buffer::Buffer) -> Vec<String> {
+    use ratatui::style::Color;
+    let mut found = Vec::new();
+    for y in 0..buffer.area.height {
+        for x in 0..buffer.area.width {
+            let cell = &buffer[(x, y)];
+            let on_terminal_background = matches!(cell.bg, Color::Reset);
+            if cell.symbol().trim().is_empty() || !on_terminal_background {
+                continue;
+            }
+            if matches!(cell.fg, Color::Gray | Color::White) {
+                found.push(format!("{} at {x},{y} in {:?}", cell.symbol(), cell.fg));
+            }
+        }
+    }
+    found
+}
+
+fn problem_card() -> views::View {
+    edited("card-question.json", |card| {
+        card["kind"] = "problem".into();
+        card["need"] = "The orchestrator run failed".into();
+        card["title"] = "The orchestrator run failed".into();
+        card["why"] = "Claude denied a required tool permission.".into();
+        card["subtitle"] = "Claude denied a required tool permission.".into();
+    })
+}
+
+#[test]
+fn content_text_takes_the_terminal_colour_so_it_reads_on_a_light_background() {
+    let mut problem = english(problem_card());
+    let mut decide = english(fixture_view("card-question.json"));
+    let mut reader = english(markdown_card());
+    reader.open_reader();
+    for (name, app) in [("problem", &mut problem), ("decide", &mut decide), ("reader", &mut reader)] {
+        let buffer = drawn(app, 140, 40);
+        let found = fixed_light_text(&buffer);
+        assert!(found.is_empty(), "{name}: text in a fixed light grey or white vanishes on a light terminal: {found:?}");
+    }
+}
+
+#[test]
+fn the_selected_row_is_a_bar_in_the_first_column_and_never_a_background() {
+    use ratatui::style::Color;
+    let mut app = english(fixture_view("card-question.json"));
+    app.view_navigation.clear();
+    app.card_view = None;
+    app.sel = Some(Key("a98d034b-249e-4487-a89b-57de38c26372".into()));
+    let buffer = drawn(&mut app, 120, 24);
+    let row = (0..buffer.area.height)
+        .find(|&y| (0..buffer.area.width).map(|x| buffer[(x, y)].symbol()).collect::<String>().contains("Choose the welcome copy"))
+        .unwrap();
+    let bar = (0..buffer.area.width).find(|&x| buffer[(x, row)].symbol() == "▌").expect("the selected row has its bar");
+    assert_eq!(buffer[(bar, row)].fg, palette::ACCENT);
+    let painted: Vec<u16> = (0..buffer.area.width).filter(|&x| !matches!(buffer[(x, row)].bg, Color::Reset)).collect();
+    assert!(painted.is_empty(), "a background behind the selected row is unreadable on a light terminal: columns {painted:?}");
+}
+
+#[test]
+fn headings_and_titles_are_never_yellow() {
+    let mut app = english(fixture_view("card-question.json"));
+    app.view_navigation.clear();
+    app.card_view = None;
+    let buffer = drawn(&mut app, 120, 24);
+    let row = (0..buffer.area.height)
+        .find(|&y| (0..buffer.area.width).map(|x| buffer[(x, y)].symbol()).collect::<String>().contains("WAITING FOR YOU"))
+        .unwrap();
+    let heading = (0..buffer.area.width).find(|&x| buffer[(x, row)].symbol() == "W").unwrap();
+    assert_ne!(buffer[(heading, row)].fg, palette::ACCENT, "the accent marks keys and glyphs, not text");
 }

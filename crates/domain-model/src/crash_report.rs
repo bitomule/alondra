@@ -11,6 +11,10 @@ pub enum ReportedFailure {
 }
 
 impl ReportedFailure {
+    /// The failure `word` names.
+    pub fn named(word: &str) -> Option<Self> {
+        [Self::SessionEnded, Self::MessageNotDelivered, Self::NotResumed].into_iter().find(|failure| failure.word() == word)
+    }
     /// The kind of failure as `alondra report send --kind` names it.
     pub fn word(self) -> &'static str {
         match self {
@@ -20,7 +24,7 @@ impl ReportedFailure {
         }
     }
 
-    fn of(record: &LifecycleRecord, cards: &std::collections::BTreeMap<InteractionId, Interaction>) -> Option<ReportedFailure> {
+    fn of(record: &LifecycleRecord, cards: &crate::PersistentMap<InteractionId, Interaction>) -> Option<ReportedFailure> {
         match record {
             LifecycleRecord::HostEnded { .. } => Some(ReportedFailure::SessionEnded),
             LifecycleRecord::InputDropped { .. } | LifecycleRecord::HandoffDoubted { .. } => Some(ReportedFailure::MessageNotDelivered),
@@ -36,8 +40,20 @@ impl DomainState {
     pub fn task_failure(&self, task: &TaskId) -> Option<ReportedFailure> {
         let mut paused = false;
         let mut failure = None;
-        for record in self.lifecycle_journal.get(task)? {
+        let read;
+        let journal = match self.lifecycle_journal.get(task) {
+            Some(resident) => resident,
+            None => {
+                read = self.lifecycle_journal.read(task).ok()?;
+                &read
+            }
+        };
+        for record in journal {
             match record {
+                LifecycleRecord::Summarized { failure: summarized, .. } => {
+                    failure = summarized.as_deref().and_then(ReportedFailure::named);
+                    continue;
+                }
                 LifecycleRecord::Paused { card, .. } if self.interactions.get(card).is_some_and(|card| matches!(card.system_card, Some(SystemCard::NodePause { pause: NodePauseKind::User, .. }))) => paused = true,
                 LifecycleRecord::Resumed { .. } | LifecycleRecord::PauseEnded { .. } => paused = false,
                 LifecycleRecord::HostEnded { .. } if paused => continue,

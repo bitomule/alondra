@@ -6,7 +6,7 @@
 //! says every delivered commit is read and covered by what a validator recorded, each at the
 //! fingerprint Alondra read.
 use crate::specs::{drift_by_lines, Files, LineDrift};
-use crate::validation::{RoundState, ValidationItem, ValidationKind, ValidationState, ValidationVerdict, MAX_ROUND_ITEMS, MAX_SCOPE_FILES};
+use crate::validation::{RoundState, ValidationItem, ValidationRound, ValidationKind, ValidationState, ValidationVerdict, MAX_ROUND_ITEMS, MAX_SCOPE_FILES};
 use crate::{AmendmentState, DeliveryTarget, DomainError, DomainState, ExecutionRole, Task, TaskId};
 use serde::{Deserialize, Serialize};
 
@@ -123,6 +123,20 @@ impl Task {
         self.stages.staged || self.specs.approved.is_some()
     }
 
+    /// The open round someone is on: a validator works on it, or a change of role to one is
+    /// pending. A round its own agent left unfinished in a task without stages, or one no validator
+    /// will take, waits for nobody and holds no delivery.
+    pub fn round_awaiting_validator(&self) -> Option<&ValidationRound> {
+        let round = self.validation.open_round()?;
+        let taken = if self.stages.staged {
+            self.stages.role() == Some(ExecutionRole::Validator)
+                || self.stages.handover.as_ref().is_some_and(|handover| handover.to == ExecutionRole::Validator)
+        } else {
+            round.state == RoundState::Validating
+        };
+        taken.then_some(round)
+    }
+
     /// Whether a decision about its specs waits for its author or the user, which holds every
     /// delivery of a gated task before anything else is checked.
     pub fn spec_change_open(&self) -> bool {
@@ -235,12 +249,12 @@ pub fn presentation_conflicts(state: &DomainState, task_id: &TaskId, url: &str, 
 }
 
 /// Why the presentation is refused once Alondra brought the conflicting pull request `url` up to
-/// date with `base` at `head`, taking `base`'s version of the derived files `taken`.
+/// date with `base` at `head`, resolving the derived files `taken` in conflict with `base`.
 pub fn presentation_brought_up_to_date(url: &str, base: &str, head: &str, taken: &[String]) -> DomainError {
     DomainError::new("pr_branch_updated", format!("{url} conflicted with {base} only in derived files ({}), so Alondra brought its branch up to date \
-        with {base} itself and took {base}'s version of them: the branch and your worktree are now at {head}. Nothing was presented and there is \
-        nothing to resolve: present the PR again with present_result and head {head}. If an entry taken from {base} no longer holds there, the \
-        presentation lists it to validate again.", listed(taken)))
+        with {base} itself: the derived files in conflict were resolved with {base}, and the branch and your worktree are now at {head}. Nothing was \
+        presented and there is nothing to resolve: present the PR again with present_result and head {head}. If a ledger entry no longer holds there, \
+        the presentation lists it to validate again.", listed(taken)))
 }
 
 fn validator_conflicts_text(url: &str, base: &str) -> String {
@@ -491,7 +505,7 @@ impl DomainState {
                 }
             }
         }
-        if let Some(round) = task.validation.open_round() {
+        if let Some(round) = task.round_awaiting_validator() {
             if !validator {
                 return DeliveryCheck::RoundOpen;
             }
@@ -504,7 +518,7 @@ impl DomainState {
                 return DeliveryCheck::RoundOwed(owed);
             }
         }
-        if readings.is_empty() && task.validation.open_round().is_none() {
+        if readings.is_empty() && task.round_awaiting_validator().is_none() {
             return DeliveryCheck::NotGated;
         }
         DeliveryCheck::Validated

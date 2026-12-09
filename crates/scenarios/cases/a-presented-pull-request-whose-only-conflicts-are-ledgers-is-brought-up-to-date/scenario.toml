@@ -26,7 +26,7 @@ ledger = true
 
 [[step.base]]
 path = "alondra.toml"
-text = "format = 1\n\n[specs]\nenabled = true\n"
+text = "format = 2\n\n[specs]\nenabled = true\n"
 
 [[step.base]]
 path = "specs/billing/boundary.toml"
@@ -107,6 +107,11 @@ task = "t1"
 number = 7
 
 [[step]]
+do = "spec_run"
+task = "t1"
+message = "Run the suites"
+
+[[step]]
 do = "ready_for_validation"
 task = "t1"
 
@@ -163,7 +168,7 @@ body = "Partial refunds work."
 scenarios = ["billing.partial/part"]
 refused = "pr_branch_updated"
 naming_head = 7
-says = ["specs/ledger/billing/suites/unit.toml", "took main's version"]
+says = ["specs/ledger/billing/suites/unit.toml", "were resolved with main"]
 
 [[step]]
 do = "checkpoint"

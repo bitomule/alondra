@@ -70,6 +70,7 @@ CREATE TRIGGER IF NOT EXISTS lifecycle_required_card_stays_actionable BEFORE UPD
    OR instr(json_extract(NEW.card,'$.need'),char(0))<>0)
  BEGIN SELECT RAISE(ABORT,'lifecycle requires an actionable card'); END;
 CREATE TRIGGER IF NOT EXISTS lifecycle_event_retained BEFORE DELETE ON lifecycle_events
+ WHEN NOT EXISTS(SELECT 1 FROM lifecycle_summaries s WHERE s.task_id=OLD.task_id AND OLD.revision<=s.revision)
  BEGIN SELECT RAISE(ABORT,'lifecycle journal is retained'); END;
 CREATE TRIGGER IF NOT EXISTS lifecycle_event_immutable BEFORE UPDATE ON lifecycle_events
  BEGIN SELECT RAISE(ABORT,'lifecycle journal is immutable'); END;

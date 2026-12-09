@@ -1,0 +1,35 @@
+load("//bazel/rules:tree.bzl", "repo_tree")
+load("//bazel/rules:rust_test.bzl", "low_opt_rust_test")
+load("@crates//:defs.bzl", "all_crate_deps")
+load("//:version.bzl", "VERSION")
+
+# What the daemon's memory is checked with: a HOME of the size and shape of a real one, a counter of
+# the bytes the process keeps allocated, and the scenarios of `specs/daemon-memory`.
+low_opt_rust_test(
+    name = "memory_budget_test",
+    size = "large",
+    args = ["--test-threads=1"],
+    srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs", "//crates/alondrad:src/measure_memory.rs"],
+    crate_name = "alondra_memory_budget",
+    crate_root = "src/lib.rs",
+    compile_data = ["//:specs/daemon-memory/boundary.toml"],
+    edition = "2024",
+    version = VERSION,
+    deps = all_crate_deps(normal = True) + [
+        "//crates/daemon-engine:daemon_engine",
+        "//crates/domain:domain",
+        "//crates/domain-model:domain_model",
+        "//crates/domain-rules:domain_rules",
+        "//crates/engine-kernel:engine_kernel",
+        "//crates/engine-ports:engine_ports",
+        "//crates/foundation:foundation",
+        "//crates/store:store",
+        "//crates/store-sqlite:store_sqlite",
+        "//crates/view-model:view_model",
+        "//crates/views:views",
+    ],
+)
+
+exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
+
+repo_tree()

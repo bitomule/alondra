@@ -1,0 +1,25 @@
+id = "daemon-memory"
+owns = [
+  "crates/memory-budget/**",
+  "crates/alondrad/src/measure_memory.rs",
+]
+inputs = [
+  "crates/store/src/task_context.rs",
+  "crates/store/src/retention.rs",
+  "crates/store-sqlite/src/retention.rs",
+  "crates/domain-model/src/journal.rs",
+  "crates/domain-model/src/model.rs",
+  "crates/domain/src/lifecycle.rs",
+  "crates/store/src/persistence.rs",
+  "crates/store/src/schema.sql",
+  "crates/store-sqlite/src/stored_journals.rs",
+  "crates/domain-model/src/compaction.rs",
+  "crates/store-sqlite/src/repository.rs",
+]
+depends_on = []
+
+[[suite]]
+id = "budget"
+run = ["bazelisk", "test", "//crates/memory-budget:memory_budget_test"]
+tests = ["crates/memory-budget/**/*.rs"]
+timeout_minutes = 60

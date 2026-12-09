@@ -499,7 +499,7 @@ fn node_domain_tools(user: &str) -> Vec<Value> {
         (
             "ready_for_validation",
             "ready_for_validation",
-            "Implementer of a task in stages, in a project with specs: say your work is ready instead of delivering it. Commit everything first. Alondra reads your commit with the spec engine and hands the task to a new agent, the validator, that runs and judges every check the engine lists; it delivers once they all pass, or sends the work back with its findings. Refused with nothing_to_validate when the engine lists nothing: then deliver with present_result as usual. End your turn after it.",
+            "Implementer of a task in stages, in a project with specs: say your work is ready instead of delivering it. Commit everything first, after running alondra spec run without a component, which runs every suite not validated and a command several suites share only once, and committing the ledger entries it writes: refused with suites_not_passed while a suite holds no pass on your commit, and with repeated_failure after a validator found one scenario unmet in two rounds, until you ask for a change of specs or ask the user. Alondra reads your commit with the spec engine and hands the task to a new agent, the validator, that runs and judges every check the engine lists; it delivers once they all pass, or sends the work back with its findings. Refused with nothing_to_validate when the engine lists nothing: then deliver with present_result as usual. End your turn after it.",
             json!({"task_id":{"type":"string"}}),
             vec!["task_id"],
         ),

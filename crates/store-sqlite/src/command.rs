@@ -160,9 +160,10 @@ pub(super) fn stage(
     {
         return Err(DomainError::new("session_unreachable", "The task's session is being removed: nothing was sent. Send the work as a new request").into());
     }
-    let (next, outcome) = rules.transition(&state, actor, envelope)?;
+    let (whole, read) = crate::ended_details::restored_for(&state, &envelope.command)?;
+    let (next, outcome) = rules.transition(&whole, actor, envelope)?;
     if outcome.changed {
-        repository::save_changes(conn, journal, &state, &next).context("persisting domain state")?;
+        repository::save_changes(conn, journal, &whole, &next).context("persisting domain state")?;
         if let Command::RecordScheduleRunFailed { run_id, .. } = &envelope.command
             && let Some(request_id) = &next.schedule.runs[run_id].request_id
         {
@@ -220,6 +221,20 @@ pub(super) fn stage(
             repository::exec(conn,
                 "INSERT INTO task_cancel_reason(task_id,reason) VALUES(?1,?2) ON CONFLICT(task_id) DO UPDATE SET reason=excluded.reason",
                 params![task_id.0, reason.trim().chars().take(4096).collect::<String>()])?;
+        }
+        if let Command::AnswerQuestion { interaction_id, option_id, inputs, .. } = &envelope.command
+            && option_id == alondra_domain_model::START_CANCEL
+            && let Some(card) = state.interactions.get(interaction_id).filter(|card| alondra_domain_model::is_plan_refusal(card))
+            && let Scope::Task { task_id } = &card.scope
+            && next.tasks.get(task_id).is_some_and(|task| task.cancelled())
+            && let Some(reason) = inputs.values().find_map(|value| match value {
+                alondra_domain_model::InputValue::Text(text) if !text.trim().is_empty() => Some(text.trim()),
+                _ => None,
+            })
+        {
+            repository::exec(conn,
+                "INSERT INTO task_cancel_reason(task_id,reason) VALUES(?1,?2) ON CONFLICT(task_id) DO NOTHING",
+                params![task_id.0, reason.chars().take(4096).collect::<String>()])?;
         }
         if let Command::SetDependencies { task_id, reason: Some(reason), .. } = &envelope.command
             && !reason.trim().is_empty()
@@ -440,7 +455,14 @@ pub(super) fn stage(
             params![sender, id, ciphertext_digest.as_slice(), result],
         )?;
     }
-    let next = if outcome.changed { Arc::new(next) } else { state };
+    let next = if outcome.changed {
+        let mut next = next;
+        next.release_ended_journals();
+        crate::ended_details::release_after(&whole, &mut next, &read);
+        Arc::new(next)
+    } else {
+        state
+    };
     Ok(PreparedCommit {
         commit: Commit {
             state: next,

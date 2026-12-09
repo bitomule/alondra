@@ -16,10 +16,6 @@ filegroup(
         "Cargo.lock",
         "MODULE.bazel",
         "Package.resolved",
-        "web/package.json",
-        "web/package-lock.json",
-        "web/app/public/fonts/OFL-archivo.txt",
-        "web/app/public/fonts/OFL-martian-mono.txt",
     ],
     visibility = ["//tools:__pkg__"],
 )
@@ -109,12 +105,14 @@ filegroup(
         "//crates/engine-sdk:spec_writes_files",
         "//crates/engine-sdk:task_flow_files",
         "//crates/store:stage_handover_files",
+        "//crates/store:task_flow_files",
         "//crates/views:account_usage_files",
         "//crates/daemon-engine:account_usage_files",
         "//crates/engine-sdk:account_usage_files",
         "//crates/daemon-engine:usage_hold_files",
         "//crates/domain-model:usage_hold_files",
         "//crates/domain-rules:usage_hold_files",
+        "//crates/engine-orchestrator:usage_hold_files",
         "//crates/scenarios:usage_hold_files",
         "//crates/views:usage_hold_files",
         "//crates/views:delivery_card_files",
@@ -184,7 +182,7 @@ exports_files(
 exports_files([".bazelrc", ".bazeliskrc", ".gitignore", "MODULE.bazel.lock", "docs/running-tests.md"], visibility = ["//tools:__pkg__"])
 
 exports_files(
-    ["docs/architecture/push-fields.md", "web/react-router.config.ts"],
+    ["docs/architecture/push-fields.md"],
     visibility = ["//crates/relay:__pkg__"],
 )
 
@@ -211,6 +209,11 @@ exports_files(
 exports_files(
     ["specs/account-usage/boundary.toml"],
     visibility = ["//crates/views:__pkg__"],
+)
+
+exports_files(
+    ["specs/daemon-memory/boundary.toml"],
+    visibility = ["//crates/memory-budget:__pkg__"],
 )
 
 exports_files(
@@ -258,13 +261,6 @@ exports_files(
     visibility = ["//crates/domain-rules:__pkg__", "//crates/machine-model:__pkg__", "//tools:__pkg__"],
 )
 
-# What Claude Code writes beside a mod it loads with --plugin-dir: never part of the plugin.
-MOD_TYPES = [
-    "plugin/.gitignore",
-    "plugin/tsconfig.json",
-    "plugin/.claude-plugin/types/**",
-]
-
 # The skill evals (`make skill-evals`) test the plugins from the repository; users never get them.
 SKILL_EVALS = [
     "plugin/evals/**",
@@ -279,7 +275,7 @@ filegroup(
             "plugin/**",
             "plugin-orchestrator/**",
         ],
-        exclude = ["plugin-orchestrator/bin/**"] + MOD_TYPES + SKILL_EVALS,
+        exclude = ["plugin-orchestrator/bin/**"] + SKILL_EVALS,
     ),
     visibility = [
         "//deploy/brew:__pkg__",
@@ -288,11 +284,11 @@ filegroup(
 )
 
 sh_test(
-    name = "plugin_mod_test",
+    name = "plugin_validate_test",
     env = {"TEST_EXECS": "/bin/cp /bin/rm path:claude"},
-    srcs = ["//tools:plugin-mod-test.sh"],
+    srcs = ["//tools:plugin-validate.sh"],
     args = ["$(rootpath plugin/.claude-plugin/plugin.json)"],
-    data = glob(["plugin/**"], exclude = MOD_TYPES + SKILL_EVALS),
+    data = glob(["plugin/**"], exclude = SKILL_EVALS),
     env_inherit = ["PATH"],
     size = "small",
     tags = ["local"],

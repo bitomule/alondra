@@ -1,7 +1,7 @@
 //! What the Metrics screen and `alondra metrics` show: the ended tasks of a period, the weeks
 //! older tasks were added into and what sessions without a task spent, summed and split by model,
 //! approach and project, beside another period.
-use super::fold::Outcome;
+use super::fold::{Outcome, ValidationCounts};
 use crate::Millis;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -60,6 +60,9 @@ pub struct TaskRow {
     pub pr_merged: bool,
     pub pr_lines: Option<i64>,
     pub spend: Option<Spend>,
+    /// Unknown for tasks folded before it was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub validation: Option<ValidationCounts>,
 }
 
 /// The tasks of one week, project, model, effort and approach that ended over 90 days ago. Empty
@@ -140,6 +143,19 @@ pub struct Sums {
     pub merged_cost_micros: i64,
     pub lined_cost_micros: i64,
     pub tokens: Tokens,
+    /// Tasks whose validation is known: none of a week saved before it was kept.
+    #[serde(default)]
+    pub validation_known: i64,
+    /// Tasks that went through at least one round of validation.
+    #[serde(default)]
+    pub validated: i64,
+    /// Rounds of validation sent back.
+    #[serde(default)]
+    pub sent_back: i64,
+    #[serde(default)]
+    pub sent_back_failing_suite: i64,
+    #[serde(default)]
+    pub scenarios_failed_twice: i64,
 }
 
 impl Sums {
@@ -147,6 +163,7 @@ impl Sums {
         let flag = i64::from;
         let cost = task.spend.and_then(|spend| spend.cost_micros);
         let known = cost.unwrap_or(0);
+        let validation = task.validation.unwrap_or_default();
         Sums {
             tasks: 1,
             done: flag(task.outcome == Outcome::Done),
@@ -174,6 +191,11 @@ impl Sums {
             merged_cost_micros: if task.pr_merged { known } else { 0 },
             lined_cost_micros: if task.pr_lines.is_some() { known } else { 0 },
             tokens: task.spend.map(|spend| spend.tokens).unwrap_or_default(),
+            validation_known: flag(task.validation.is_some()),
+            validated: flag(validation.rounds > 0),
+            sent_back: validation.sent_back,
+            sent_back_failing_suite: validation.sent_back_failing_suite,
+            scenarios_failed_twice: validation.scenarios_failed_twice,
         }
     }
 
@@ -181,7 +203,8 @@ impl Sums {
         macro_rules! add { ($($field:ident),*) => { $(self.$field += other.$field;)* } }
         add!(tasks, done, clean, change_rounds, reviewer_rounds, interventions, reopened, relaunched, work_ms, waiting_user_ms,
             queued_ms, blocked_ms, measured, sessions, steps, subagent_steps, looks, polls, merged_prs, pr_lines, lined_prs,
-            cost_micros, costed, merged_cost_micros, lined_cost_micros);
+            cost_micros, costed, merged_cost_micros, lined_cost_micros, validation_known, validated, sent_back, sent_back_failing_suite,
+            scenarios_failed_twice);
         self.tokens.input += other.tokens.input;
         self.tokens.output += other.tokens.output;
         self.tokens.cache_read += other.tokens.cache_read;
@@ -220,6 +243,8 @@ pub enum Unit {
     Count,
     /// Per task, with one decimal.
     Rate,
+    /// Per task, with one decimal, and a plain 0 when none happened.
+    SparseRate,
     Percent,
     Micros,
     Tokens,
@@ -252,6 +277,9 @@ metrics! {
     Tasks: Count, Neither;
     Clean: Percent, Higher;
     ChangeRounds: Rate, Lower;
+    ValidationSentBack: SparseRate, Lower;
+    SentBackFailingSuite: Percent, Lower;
+    ScenariosFailedTwice: Count, Lower;
     Interventions: Rate, Lower;
     Reopened: Count, Lower;
     Relaunched: Count, Lower;
@@ -290,6 +318,9 @@ impl Figures {
             Metric::Tasks => Some(s.tasks as f64),
             Metric::Clean => ratio(s.clean, s.done).map(|share| share * 100.0),
             Metric::ChangeRounds => per_task(s.change_rounds),
+            Metric::ValidationSentBack => ratio(s.sent_back, s.validated),
+            Metric::SentBackFailingSuite => ratio(s.sent_back_failing_suite, s.sent_back).map(|share| share * 100.0),
+            Metric::ScenariosFailedTwice => (s.validation_known > 0).then_some(s.scenarios_failed_twice as f64),
             Metric::Interventions => per_task(s.interventions),
             Metric::Reopened => Some(s.reopened as f64),
             Metric::Relaunched => Some(s.relaunched as f64),

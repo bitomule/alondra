@@ -4,7 +4,7 @@
   "view": "accounts",
   "key": "accounts",
   "client": "mac",
-  "version": "v5ef999400328c26f",
+  "version": "v9b5e8183b8e18c2f",
   "cursor": "cursor-1",
   "title": "Accounts",
   "status": {
@@ -1017,7 +1017,7 @@
           "id": "claude-moves",
           "icon": "node",
           "title": "Move a node when its account runs out",
-          "subtitle": "Continue with the next eligible account in your order when quota runs out",
+          "subtitle": "A task held by its account's limit goes on in the same conversation on another account with room, when waiting would lose its cache. Anthropic doesn't say whether switching accounts at the limit is allowed.",
           "badges": [
             {
               "text": "Off",
@@ -1033,7 +1033,7 @@
               "style": "secondary",
               "role": "neutral",
               "option_id": "on",
-              "description": "The node continues with saved context on the next eligible account",
+              "description": "A held task goes on in its conversation on another account with room",
               "presentation": "button",
               "input": {
                 "kind": "none"

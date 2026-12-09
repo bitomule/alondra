@@ -114,6 +114,7 @@ mod tests {
             reviewer_rounds: 0, interventions: 1, reopened: false, relaunched: false, work_ms: 1_800_000, waiting_user_ms: 600_000,
             queued_ms: 0, blocked_ms: 0, sessions: 1, steps: 80, subagent_steps: 20, looks: 30, polls: 10, pr_merged: true,
             pr_lines: Some(150), spend: Some(Spend { cost_micros: Some(1_500_000), tokens: Tokens { input: 5_000, output: 40_000, cache_read: 12_000_000, cache_write: 300_000 } }),
+            validation: None,
         }
     }
 
@@ -172,7 +173,8 @@ mod tests {
         let text = render(&sample());
         for expected in ["Metrics · Last 7 days · against the period before · only app",
             "Provider's estimate, not your bill · measured in 2 of 2 tasks", "Tasks ended", "2 · before 1 (+100%)",
-            "Change rounds per task (average)       0.5 · before 0.0", "Per task (average)          $1.50 · before $1.50\n",
+            "Change rounds per task (average)                          0.5 · before 0.0\n  Validation rounds sent back per validated task (average)  —\n  Sent back with a failing suite                            —\n  Scenarios that failed twice                               —\n  Your interventions",
+            "Per task (average)          $1.50 · before $1.50\n",
             "By model\n  sonnet · Medium: 2 tasks · 50% no rework · $1.50 per task on average"] {
             assert!(text.contains(expected), "{expected} missing from\n{text}");
         }

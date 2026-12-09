@@ -3293,10 +3293,15 @@ fn variant_index(c: &Command) -> usize {
         Command::RecordBranchRefresh { .. } => 160,
         Command::SettleBranchRefresh { .. } => 161,
         Command::DropBranchRefresh { .. } => 162,
-        Command::RecordFreshSession { .. } => 163,
+        Command::RecordUnappliedEvidence { .. } => 163,
+        Command::RecordFreshSession { .. } => 164,
+        Command::RecordHostState { .. } => 165,
+        Command::RecordOwnerEnded { .. } => 166,
+        Command::RecordForceUnapplied { .. } => 167,
+        Command::RecordProviderIdle { .. } => 168,
     }
 }
-const COMMAND_KINDS: usize = 164;
+const COMMAND_KINDS: usize = 169;
 /// Every command kind naming the given ids. The flag marks commands that only
 /// create a fresh entity and therefore may succeed with an unknown id.
 fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
@@ -3445,9 +3450,9 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::RequestSpecChange { task_id: ids.task.into(), reason: "Missing case".into() }, false),
         (Command::ProposeAmendment { task_id: ids.task.into(), amendment_id: "a1".into(), files: vec![], check: Default::default() }, false),
         (Command::ProposeDecision { task_id: ids.task.into(), decision: Default::default(), files: Default::default(), check: Default::default() }, false),
-        (Command::ReadyForValidation { task_id: ids.task.into(), head: "a".repeat(40), items: vec![], scope: vec![] }, false),
+        (Command::ReadyForValidation { task_id: ids.task.into(), head: "a".repeat(40), items: vec![], scope: vec![], unpassed: vec![] }, false),
         (Command::RecordValidation { task_id: ids.task.into(), subject: "billing/unit".into(), check: crate::ValidationKind::Suite, verdict: crate::ValidationVerdict::Met,
-            reasoning: None, nearest_wrong: None, output: None, evidence: vec![], inputs: "sha256:0".into(), listed: None }, false),
+            reasoning: None, nearest_wrong: None, output: None, evidence: vec![], inputs: "sha256:0".into(), listed: None, head: None }, false),
         (Command::EndValidation { task_id: ids.task.into(), findings: "It fails".into() }, false),
         (Command::RecordDeliveredValidation { task_id: ids.task.into(), validation: Default::default() }, false),
         (Command::RecordCommitReading { task_id: ids.task.into(), reading: crate::CommitReading { commit: "a".repeat(40), worktree: false, specs: true, owed: vec![], problems: vec![],
@@ -3475,6 +3480,11 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::RecordClaudeHold { task_id: ids.task.into(), generation: 1, failure: SdkApiFailure { error: "rate_limit".into(), status: Some(429), resets_at: None, ..Default::default() } }, false),
         (Command::RecordHostReleased { task_id: ids.task.into(), generation: 1 }, false),
         (Command::RecordHostRetaken { task_id: ids.task.into(), generation: 1 }, false),
+        (Command::RecordUnappliedEvidence { task_id: ids.task.into(), generation: 1, evidence: UnappliedEvidence::TurnEnd }, false),
+        (Command::RecordHostState { task_id: ids.task.into(), generation: 1, state: HostReport::default(), handed: None }, false),
+        (Command::RecordOwnerEnded { task_id: ids.task.into(), generation: 1, cause: OwnerEndCause::Panicked }, false),
+        (Command::RecordForceUnapplied { task_id: ids.task.into(), generation: 1 }, false),
+        (Command::RecordProviderIdle { task_id: ids.task.into(), generation: 1 }, false),
         (Command::RecordDoubtfulHandoff { task_id: ids.task.into(), generation: 1, input: "input".into(), text: "text".into(), resumes: false, by_alondra: false }, false),
         (Command::ReconcileRecoveryCards { task_id: ids.task.into() }, false),
         (Command::RecordHostLost { task_id: ids.task.into(), reason: "its host did not stop".into(), quiet: false, signed_out: false, node: None }, false),

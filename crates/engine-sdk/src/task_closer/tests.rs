@@ -160,6 +160,14 @@ async fn a_user_message_saved_before_removal_keeps_the_task_and_session_open() {
 }
 
 #[tokio::test]
+async fn the_closer_owes_nothing_until_a_task_is_due_to_be_closed() {
+    let working = Rig::undelivered(Some(Duration::ZERO));
+    assert!(owes_nothing(&*working.domain), "a task still working is not due, so the closer waits for a change or the slow tick");
+    let closing = Rig::new(Some(Duration::ZERO));
+    assert!(!owes_nothing(&*closing.domain), "an accepted task whose node is cleaning up is due, so the closer looks again at its own tick");
+}
+
+#[tokio::test]
 async fn a_user_message_racing_after_removal_begins_is_explicitly_refused() {
     let rig = Rig::new(Some(Duration::ZERO));
     rig.confirm();
@@ -1922,15 +1930,15 @@ async fn a_persisted_recovery_card_after_cleanup_is_retired_without_resuming_the
             T0 + index * MINUTE).await.unwrap();
     }
     let state = domain.state().unwrap();
-    assert!(state.interactions[&card].withdrawn);
+    assert!(state.with_details_of([&task_id]).unwrap().interactions[&card].withdrawn);
     assert_eq!(state.tasks[&task_id].state, TaskState::Done);
-    assert!(!state.lifecycle_journal[&task_id].iter().any(|record| matches!(record,
+    assert!(!state.lifecycle_journal.read(&task_id).unwrap().iter().any(|record| matches!(record,
         alondra_domain_model::LifecycleRecord::Told { .. } | alondra_domain_model::LifecycleRecord::Resumed { .. })));
     assert_eq!(state.tasks[&task_id].wrap_up.node, Some(NodeEnd::Gone));
     assert!(sessions.calls.lock().unwrap().is_empty(), "closing uses the SDK path with no host to resume");
     drop(domain);
     let domain = crate::engine_fixtures::open(&home.0).unwrap();
-    assert!(domain.state().unwrap().interactions[&card].withdrawn);
+    assert!(domain.state().unwrap().with_details_of([&task_id]).unwrap().interactions[&card].withdrawn);
     assert_eq!(domain.state().unwrap().tasks[&task_id].state, TaskState::Done);
 }
 

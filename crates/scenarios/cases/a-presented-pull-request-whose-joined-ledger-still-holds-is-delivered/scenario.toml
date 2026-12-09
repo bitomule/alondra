@@ -1,0 +1,209 @@
+# spec: branch-update.presented-pr/joined-entry-that-holds-is-delivered
+name = "a task without stages presented a pull request, and main moved on recording the ledger entry of a suite at a fingerprint of its own that the branch changed too: Alondra joins both versions, so the branch's fingerprint still holds and presenting the pull request again at the new head is delivered without validating anything again"
+max_virtual = "3h"
+
+[[step]]
+do = "request"
+text = "Let customers get part of an order refunded"
+task = "t1"
+title = "Refund part of an order"
+
+[[step]]
+do = "node"
+task = "t1"
+model = "demo-model"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "worktree"
+task = "t1"
+origin = true
+ledger = true
+
+[[step.base]]
+path = "alondra.toml"
+text = "format = 2\n\n[specs]\nenabled = true\n"
+
+[[step.base]]
+path = "specs/billing/boundary.toml"
+text = "id = \"billing\"\nowns = [\"crates/billing/**\"]\n\n[[suite]]\nid = \"unit\"\nrun = [\"true\"]\ntests = [\"crates/billing/tests/*.rs\"]\n"
+
+[[step.base]]
+path = "specs/billing/partial.feature"
+text = "@spec:billing.partial\nFeature: Partial refunds\n  Any amount up to what is left of the order comes back.\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n\n  @id:alone @boundary:dependencies\n  Scenario: Billing uses no other component\n    Given the billing crate\n    When its dependencies are listed\n    Then none is another component\n"
+
+[[step.base]]
+path = "crates/billing/tests/refunds.rs"
+text = "// spec: billing.partial/part\n#[test]\nfn part() { assert_eq!(refund(30, 10), 10); }\n\n// spec: billing.partial/alone\n#[test]\nfn alone() { assert!(dependencies().is_empty()); }\n"
+
+[[step.base]]
+path = "crates/billing/src/lib.rs"
+text = "pub fn refund(_paid: u32, _part: u32) -> u32 { 0 }\n"
+
+[[step]]
+do = "commit"
+task = "t1"
+message = "Refund part of an order"
+
+[[step.files]]
+path = "specs/billing/partial.feature"
+text = "@spec:billing.partial\nFeature: Partial refunds\n  Any amount up to what is left of the order comes back.\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n    And 20 EUR are left to refund\n\n  @id:alone @boundary:dependencies\n  Scenario: Billing uses no other component\n    Given the billing crate\n    When its dependencies are listed\n    Then none is another component\n"
+
+[[step.files]]
+path = "crates/billing/src/lib.rs"
+text = "pub fn refund(paid: u32, part: u32) -> u32 { part.min(paid) }\n"
+
+[[step]]
+do = "propose_specs"
+task = "t1"
+level = "light"
+
+[[step.files]]
+path = "specs/billing/partial.feature"
+text = "@spec:billing.partial\nFeature: Partial refunds\n  Any amount up to what is left of the order comes back.\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n    And 20 EUR are left to refund\n\n  @id:alone @boundary:dependencies\n  Scenario: Billing uses no other component\n    Given the billing crate\n    When its dependencies are listed\n    Then none is another component\n"
+
+[[step]]
+do = "plan"
+task = "t1"
+request = "own-plan"
+plan = "# Refund part of an order\n\n- [ ] Refund any amount up to what is left (billing.partial/part)"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "press"
+presentation = "decision-t1-1-6"
+action = "accept"
+screen = "home"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 7
+head = "refunds"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t1"
+number = 7
+
+[[step]]
+do = "spec_run"
+task = "t1"
+message = "Run the suites"
+
+[[step]]
+do = "ready_for_validation"
+task = "t1"
+
+[[step]]
+do = "spec_ledger"
+task = "t1"
+message = "Record the validation"
+
+[[step]]
+do = "record_validation"
+task = "t1"
+subject = "billing/unit"
+check = "suite"
+verdict = "met"
+
+[[step]]
+do = "record_validation"
+task = "t1"
+subject = "billing.partial/part"
+check = "adequate"
+verdict = "met"
+
+[[step]]
+do = "push"
+task = "t1"
+number = 7
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "pushed"
+
+[[step.expect]]
+check = "pr_head"
+pr = 7
+task = "t1"
+moved = false
+
+[[step]]
+do = "origin_commit"
+task = "t1"
+message = "Record the billing suite"
+ledger = "own"
+
+[[step]]
+do = "present"
+task = "t1"
+id = "result-conflict"
+prs = [7]
+body = "Partial refunds work."
+scenarios = ["billing.partial/part"]
+refused = "pr_branch_updated"
+naming_head = 7
+says = ["specs/ledger/billing/suites/unit.toml", "were resolved with main"]
+
+[[step]]
+do = "checkpoint"
+name = "brought-up-to-date"
+
+[[step.expect]]
+check = "pr_head"
+pr = 7
+task = "t1"
+moved = true
+
+[[step.expect]]
+check = "no_cards"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "present"
+task = "t1"
+id = "result-1"
+prs = [7]
+body = "Partial refunds work."
+scenarios = ["billing.partial/part"]
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "delivered-at-the-new-head"
+
+[[step.expect]]
+check = "task_state"
+task = "t1"
+state = "for_your_review"

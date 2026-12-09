@@ -109,6 +109,7 @@ pub mod iroh_terminals;
 pub mod domain_bootstrap;
 pub mod delivery_review;
 pub mod domain_delivery;
+mod iroh_admission;
 pub mod iroh_endpoint;
 pub mod reachability;
 pub mod device_expiry;

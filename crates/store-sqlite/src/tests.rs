@@ -2295,7 +2295,7 @@ fn a_stored_wait_from_before_the_lifecycle_recorded_it_is_recorded_on_the_first_
         launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")), plan_items: None, continues: None,
     });
     let waiting = TaskId::from("task-2");
-    let recorded = store.load().unwrap().lifecycle_journal[&waiting].clone();
+    let recorded = store.load().unwrap().lifecycle_journal.read(&waiting).unwrap().clone();
     assert!(matches!(recorded.last(), Some(alondra_domain_model::LifecycleRecord::WaitsForTasks { .. })), "creating the task records its wait: {recorded:?}");
     drop(store);
     let conn = rusqlite::Connection::open(fixture.path()).unwrap();
@@ -2310,13 +2310,13 @@ fn a_stored_wait_from_before_the_lifecycle_recorded_it_is_recorded_on_the_first_
     let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
     let old = store.load().unwrap();
     assert_eq!(old.tasks[&waiting].state, TaskState::WaitingDependency, "the row kept the wait");
-    assert_eq!(old.lifecycle_journal[&waiting].len() + 1, recorded.len(), "the journal is the one kept before the wait was recorded");
+    assert_eq!(old.lifecycle_journal.read(&waiting).unwrap().len() + 1, recorded.len(), "the journal is the one kept before the wait was recorded");
     let owed = |s: &DomainState| s.obligation_of(&waiting).map(|owed| (owed.party, owed.owed));
     assert_eq!(owed(&old), Some((alondra_domain::Party::Capacity(alondra_domain::Capacity::Gate), alondra_domain::Owed::Room(alondra_domain::Capacity::Gate))), "before the first command it reads as a wait for a slot");
 
     execute(&mut store, &Actor::System, "listed", Command::ReviewWaits);
     let migrated = store.load().unwrap();
-    assert_eq!(migrated.lifecycle_journal[&waiting], recorded, "the first command records the wait it lacked");
+    assert_eq!(migrated.lifecycle_journal.read(&waiting).unwrap(), recorded, "the first command records the wait it lacked");
     assert_eq!(owed(&migrated), Some((alondra_domain::Party::Tasks, alondra_domain::Owed::Tasks)));
     let dependencies: Vec<String> = store.conn.prepare("SELECT dependency_id FROM lifecycle_dependencies WHERE task_id='task-2'").unwrap()
         .query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
@@ -2358,7 +2358,7 @@ fn the_texts_the_retention_lets_go_of_leave_the_state_the_store_keeps() {
         task_id: "task-1".into(), end: NodeEnd::Closed, agent_id: Some("agent-1".into()),
     });
     let told_text = |state: &DomainState| -> Vec<bool> {
-        state.lifecycle_journal[&TaskId::from("task-1")].iter()
+        state.lifecycle_journal.read(&TaskId::from("task-1")).unwrap().iter()
             .filter_map(|record| match record { LifecycleRecord::Told { text, .. } => Some(text.is_some()), _ => None })
             .collect()
     };
@@ -2389,7 +2389,7 @@ fn the_lifecycle_journal_is_persisted_append_only_and_read_back_on_restart() {
     let state = store.load().unwrap();
     let task = &state.tasks[&TaskId::from("task-1")];
     assert_eq!((task.state, task.ending), (TaskState::Closing, Some(alondra_domain_model::TaskEnding::Cancelling)));
-    assert_eq!(count(&store, "lifecycle_events") + 1, state.lifecycle_journal[&TaskId::from("task-1")].len() as i64, "every record after the plan is one event of the store");
+    assert_eq!(count(&store, "lifecycle_events") + 1, state.lifecycle_journal.records(&TaskId::from("task-1")) as i64, "every record after the plan is one event of the store");
     let expected = store.load().unwrap();
     drop(store);
 
@@ -2401,7 +2401,7 @@ fn the_lifecycle_journal_is_persisted_append_only_and_read_back_on_restart() {
     let state = restarted.load().unwrap();
     assert_eq!(state.tasks[&TaskId::from("task-1")].state, TaskState::Cancelled);
     let kept = count(&restarted, "lifecycle_events");
-    assert_eq!(kept + 1, state.lifecycle_journal[&TaskId::from("task-1")].len() as i64);
+    assert_eq!(kept + 1, state.lifecycle_journal.records(&TaskId::from("task-1")) as i64);
     restarted.conn.execute("UPDATE tasks SET state='running' WHERE id='task-1'", []).unwrap();
     drop(restarted);
 

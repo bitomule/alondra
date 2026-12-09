@@ -1,5 +1,5 @@
 @spec:usage-hold.held-state
-@decision:a-usage-hold-waits-for-a-reading
+@decision:a-usage-hold-moves-when-waiting-loses-the-cache
 Feature: A task held by a usage limit says which event lets it go on
   The state of a held task and the card of its hold say what it waits for: the reset time
   the provider gave while that time is ahead, otherwise that its account has room again. They

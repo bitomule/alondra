@@ -1,4 +1,4 @@
-name = "in a project with specs, a task without stages and without approved specs is not delivered while the commit of its pull request lists scenarios as not validated, the refusal names them, the agent validates them itself, and the delivery then goes through"
+name = "in a project with specs, a task without stages and without approved specs is not delivered while the commit of its pull request lists scenarios as not validated, the refusal names them and names them again when it presents the same commit again, with the same interaction id or another, the agent validates them itself, and the delivery then goes through"
 max_virtual = "3h"
 
 [[step]]
@@ -70,6 +70,13 @@ number = 7
 do = "rest"
 max = "5m"
 
+# Before its first delivery reads its pull request, Alondra does not know the project uses specs:
+# the agent's own validation is refused, and changes nothing a delivery reads.
+[[step]]
+do = "ready_for_validation"
+task = "t1"
+refused = "validation_needs_stages"
+
 [[step]]
 do = "present"
 task = "t1"
@@ -77,6 +84,28 @@ id = "result-not-validated"
 prs = [7]
 body = "Partial refunds work."
 refused = "validation_required"
+
+# The same call again, as a node sends it after Alondra said it was still checking.
+[[step]]
+do = "present"
+task = "t1"
+id = "result-not-validated"
+prs = [7]
+body = "Partial refunds work."
+refused = "validation_required"
+
+[[step]]
+do = "present"
+task = "t1"
+id = "result-not-validated-again"
+prs = [7]
+body = "Partial refunds work."
+refused = "validation_required"
+
+[[step]]
+do = "spec_run"
+task = "t1"
+message = "Run the suites"
 
 [[step]]
 do = "ready_for_validation"

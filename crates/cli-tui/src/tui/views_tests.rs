@@ -275,13 +275,18 @@ fn waiting(id: &str) -> PendingDevice {
     }
 }
 
+fn shown_a_moment_ago(app: &mut App) {
+    app.note_pairing_shown(Instant::now().checked_sub(PAIRING_ARMING).unwrap());
+}
+
 #[test]
-fn p_allows_and_d_denies_the_device_the_prompt_shows() {
+fn shift_y_allows_and_shift_d_denies_the_device_the_prompt_shows() {
     let mut app = app();
     app.on_msg(Msg::PendingDevices(vec![waiting("p-1"), waiting("p-2")]));
-    press(&mut app, KeyCode::Char('p'));
+    shown_a_moment_ago(&mut app);
+    press(&mut app, KeyCode::Char('Y'));
     assert_eq!(app.pairing_prompt().map(|d| d.id.as_str()), Some("p-2"));
-    press(&mut app, KeyCode::Char('d'));
+    press(&mut app, KeyCode::Char('D'));
     assert_eq!(app.pairing_prompt(), None);
     assert_eq!(
         *app.posted.borrow(),
@@ -301,16 +306,74 @@ fn p_allows_and_d_denies_the_device_the_prompt_shows() {
         chips: vec![],
         form: None,
     });
-    press(&mut app, KeyCode::Char('p'));
-    assert_eq!(app.posted.borrow().len(), 2, "p while typing is a letter");
+    shown_a_moment_ago(&mut app);
+    press(&mut app, KeyCode::Char('Y'));
+    assert_eq!(app.posted.borrow().len(), 2, "Y while typing is a letter");
     assert_eq!(app.pairing_prompt().map(|d| d.id.as_str()), Some("p-3"));
+}
+
+#[test]
+fn the_prompt_says_allow_is_waiting_until_it_answers() {
+    crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
+    let mut app = app();
+    app.on_msg(Msg::PendingDevices(vec![waiting("p-1")]));
+    let fresh = drawn(&mut app, 140, 30);
+    assert!(fresh.contains("[Y] Allow, in a moment · [D] Deny"), "{fresh}");
+    assert!(fresh.contains("Y allow the device, in a moment"), "{fresh}");
+
+    app.pairing_shown = None;
+    shown_a_moment_ago(&mut app);
+    assert!(app.on_timers(), "the prompt is drawn again once Y answers");
+    let armed = drawn(&mut app, 140, 30);
+    assert!(armed.contains("[Y] Allow · [D] Deny") && !armed.contains("in a moment"), "{armed}");
+}
+
+#[test]
+fn allow_answers_only_once_the_prompt_has_been_on_screen_for_a_moment() {
+    let mut app = app();
+    app.on_msg(Msg::PendingDevices(vec![waiting("p-1"), waiting("p-2")]));
+    let shown = Instant::now();
+    assert!(!app.pairing_armed_at(shown + PAIRING_ARMING), "a prompt never drawn is never armed");
+    app.note_pairing_shown(shown);
+    assert!(!app.pairing_armed_at(shown));
+    assert!(!app.pairing_armed_at(shown + Duration::from_millis(1499)));
+    assert!(app.pairing_armed_at(shown + PAIRING_ARMING));
+    app.note_pairing_shown(shown + Duration::from_secs(1));
+    assert!(app.pairing_armed_at(shown + PAIRING_ARMING), "drawing the same prompt again keeps its time");
+
+    let after_the_press = Instant::now() + Duration::from_secs(3600);
+    app.note_pairing_shown(after_the_press);
+    assert!(app.pairing_armed_at(shown + PAIRING_ARMING), "the prompt on screen keeps the time it first showed");
+    app.pairing_shown = None;
+    app.note_pairing_shown(after_the_press);
+    press(&mut app, KeyCode::Char('Y'));
+    assert!(app.posted.borrow().is_empty(), "Y before the moment passes allows nothing");
+    press(&mut app, KeyCode::Char('D'));
+    assert_eq!(app.posted.borrow().len(), 1, "deny never waits");
+    assert_eq!(app.pairing_prompt().map(|d| d.id.as_str()), Some("p-2"));
+    app.note_pairing_shown(shown);
+    assert!(!app.pairing_armed_at(shown + Duration::from_millis(1499)), "the next device starts its own wait");
+
+    app.composer = Some(Composer {
+        target: Target::Form { view: "new_request".into() },
+        input: TextInput::default(),
+        chips: vec![],
+        form: None,
+    });
+    app.note_pairing_shown(shown);
+    assert!(!app.pairing_armed_at(shown + PAIRING_ARMING), "a hidden prompt is not armed");
+    app.composer = None;
+    app.note_pairing_shown(shown + Duration::from_secs(10));
+    assert!(!app.pairing_armed_at(shown + Duration::from_secs(11)), "shown again, it waits again");
+    assert!(app.pairing_armed_at(shown + Duration::from_millis(11_500)));
 }
 
 #[test]
 fn a_failed_answer_brings_the_prompt_back() {
     let mut app = app();
     app.on_msg(Msg::PendingDevices(vec![waiting("p-1")]));
-    press(&mut app, KeyCode::Char('p'));
+    shown_a_moment_ago(&mut app);
+    press(&mut app, KeyCode::Char('Y'));
     assert_eq!(app.pairing_prompt(), None);
     app.on_msg(Msg::PairingAnswered {
         device: waiting("p-1"),
@@ -765,7 +828,7 @@ fn settings_list_the_claude_accounts_between_general_and_mcp_servers_and_run_the
     for shown in ["Settings", "ACCOUNTS", "Default  Signed in", "someone@work.example · max_20x · weight 8, set by you",
         "5 h 61 % · week 48 % · Reading age unknown · 1 node", "Personal  Signed out",
         "Open Terminal on the Mac, run CLAUDE_CONFIG_DIR=~/.alondra/accounts/personal claude and sign in with /login", "Old  Off", "Add a Claude account", "New work", "Most room first",
-        "Move a node when its account runs out  Off", "Continue with the next eligible account in your order when quota runs out",
+        "Move a node when its account runs out  Off", "A task held by its account's limit goes on in the same conversation",
         "1 Weight   2 Move up   3 Move down   4 Turn off", "MCP SERVERS"] {
         assert!(screen.contains(shown), "{shown}: {screen}");
     }
@@ -924,6 +987,21 @@ fn provider_account_details_and_order_keep_identity_and_send_one_atomic_save_unt
     assert!(app.mcp_servers.as_ref().unwrap().order.is_some(), "another receipt cannot acknowledge this draft");
     app.view_action_done(request, done());
     assert!(app.mcp_servers.as_ref().unwrap().order.is_none());
+}
+
+#[test]
+fn p_keeps_placing_an_account_while_a_device_asks_to_pair() {
+    crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
+    let mut app = accounts_open("accounts-ios.json");
+    app.accounts_loaded(&mixed_provider_accounts());
+    press(&mut app, KeyCode::Char('o'));
+    app.on_msg(Msg::PendingDevices(vec![waiting("p-1")]));
+    shown_a_moment_ago(&mut app);
+    assert!(drawn(&mut app, 140, 40).contains("[Y] Allow · [D] Deny"));
+    press(&mut app, KeyCode::Char('p'));
+    assert!(matches!(app.composer.as_ref().map(|composer| &composer.target), Some(Target::AccountPosition)));
+    assert!(app.posted.borrow().is_empty(), "p places the account and answers no device");
+    assert_eq!(app.pairing_prompt().map(|d| d.id.as_str()), Some("p-1"));
 }
 
 #[test]
@@ -1249,4 +1327,17 @@ fn declining_a_card_with_a_form_answers_at_once_without_values() {
     let (_, request) = app.posted.borrow().last().cloned().unwrap();
     assert_eq!(request["option_id"], "decline");
     assert!(request["input"].get("content").is_none());
+}
+
+#[test]
+fn the_new_request_form_lists_the_requests_still_being_prepared_under_its_fields() {
+    crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
+    let mut app = app();
+    app.home_view = Some(serde_json::from_value(super::parity::view_fixture("home-tui.json")).unwrap()); app.loaded = true;
+    let view: ViewDocument = serde_json::from_value(super::parity::view_fixture("new-request-mac.json")).unwrap();
+    let mut form = work::OptionsForm::new(&view.key); form.loaded(&view);
+    app.composer = Some(Composer { target: Target::Form { view: view.key.clone() }, input: TextInput::default(), chips: vec![], form: Some(form) });
+    let screen = drawn(&mut app, 100, 30);
+    println!("{screen}");
+    assert!(screen.contains("Import lists from Notes · Queued"), "{screen}");
 }

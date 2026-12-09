@@ -1056,8 +1056,11 @@ mod validation_calls {
         fn commit(&self, _: &Path, commit: &str) -> Result<SpecSource, String> {
             self.git();
             *self.reads.lock().unwrap().entry(commit.to_owned()).or_default() += 1;
-            let code = if commit == HEAD { "pub fn refund(paid: u32, part: u32) -> u32 { part.min(paid) }\n" } else { "pub fn refund() {}\n" };
-            Ok(Box::new(tree(code)))
+            if commit != HEAD { return Ok(Box::new(tree("pub fn refund() {}\n"))); }
+            let mut head = tree("pub fn refund(paid: u32, part: u32) -> u32 { part.min(paid) }\n");
+            let entry = specs::engine::load(&head).unwrap().suite_passed("billing", "unit").unwrap();
+            head.0.insert(entry.path, entry.bytes);
+            Ok(Box::new(head))
         }
         fn base_commit(&self, _: &Path, _: &str) -> Result<String, String> { self.ask("base_commit"); Ok(BASE.into()) }
         fn merge_base(&self, _: &Path, _: &str, _: &str) -> Result<String, String> { self.git(); Ok(BASE.into()) }

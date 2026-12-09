@@ -40,6 +40,7 @@ application_crate(
         "//crates/daemon-support:daemon_support",
     ],
     test_visibility = [
+        "//crates/memory-budget:__pkg__",
         "//crates/daemon-engine:__pkg__",
         "//crates/daemon-server:__pkg__",
         "//crates/engine-admission:__pkg__",

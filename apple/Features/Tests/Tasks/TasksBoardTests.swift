@@ -88,8 +88,8 @@ final class TasksBoardTests: XCTestCase {
         XCTAssertEqual(daemons.clearCompleted?.command, "clear_completed", "the daemon offers it in the Completed header")
         XCTAssertEqual(daemons.finished.title, "Completed")
         XCTAssertEqual(daemons.schedules?.count, 0, "the daemon sends no count when nothing is scheduled")
-        XCTAssertEqual(daemons.active.requests.count, 10)
-        XCTAssertEqual(daemons.active.count, 9, "the active work is counted in tasks, not the request still being split")
+        XCTAssertEqual(daemons.active.requests.count, 9)
+        XCTAssertEqual(daemons.active.count, 9)
     }
 
     func testAScheduledRunInProgressIsAnActiveRequestMarkedScheduled() throws {
@@ -148,17 +148,6 @@ final class TasksBoardTests: XCTestCase {
         XCTAssertEqual(loose.map(\.isLoose), [true, true])
         XCTAssertEqual(loose.map { $0.tasks.map(\.title) }, [["Review the schedule editor"], ["Write the release notes"]])
         XCTAssertEqual(loose.map(\.title), ["", ""])
-    }
-
-    func testARequestStillBeingSplitIsNamedByItsFirstSentence() throws {
-        let board = TasksBoard(document: try Fixtures.document("tasks-ios"))
-        let request = try XCTUnwrap(board.active.requests.first { $0.id == "r-new" })
-
-        XCTAssertTrue(request.isLoose, "it reads as one more row of its block, its time inside the row")
-        XCTAssertEqual(request.tasks.map(\.title), ["Import lists from Notes"])
-        XCTAssertEqual(request.tasks.first?.state, "Preparing its tasks")
-        XCTAssertNotNil(request.tasks.first?.activityAt)
-        XCTAssertNil(request.tasks.first?.link)
     }
 
     func testARequestAnsweredWithoutTasksIsNotListed() throws {

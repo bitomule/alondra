@@ -87,14 +87,24 @@ fn put(c: &Connection, table: &str, keys: &[&str], v: Value) -> Result<()> {
     )
 }
 fn rows(c: &Connection, table: &str, bools: &[&str], jsons: &[&str]) -> Result<Vec<Value>> {
-    SCANS.with(|scans| scans.set(scans.get() + 1));
-    let mut q = c.prepare(&format!("SELECT * FROM {table} ORDER BY rowid"))?;
+    rows_where(c, table, bools, jsons, None, None)
+}
+const OF_TASK: &str = "interaction_id IN (SELECT id FROM interactions WHERE scope_kind='task' AND task_id=?1)";
+fn rows_where(c: &Connection, table: &str, bools: &[&str], jsons: &[&str], condition: Option<&str>, parameter: Option<&str>) -> Result<Vec<Value>> {
+    if condition.is_none() {
+        SCANS.with(|scans| scans.set(scans.get() + 1));
+    }
+    let filter = condition.map(|condition| format!(" WHERE {condition}")).unwrap_or_default();
+    let mut q = c.prepare(&format!("SELECT * FROM {table}{filter} ORDER BY rowid"))?;
     let names = q
         .column_names()
         .into_iter()
         .map(str::to_owned)
         .collect::<Vec<_>>();
-    let mut query = q.query([])?;
+    let mut query = match parameter {
+        Some(parameter) => q.query([parameter])?,
+        None => q.query([])?,
+    };
     let mut result = vec![];
     while let Some(row) = query.next()? {
         let mut obj = Map::new();
@@ -295,13 +305,34 @@ fn save_attachments(
     }
     Ok(())
 }
+/// A map of the domain, as the persistence of a command reads it.
+trait Mapping<K, V> {
+    fn pairs(&self) -> Box<dyn Iterator<Item = (&K, &V)> + '_>;
+    fn find(&self, key: &K) -> Option<&V>;
+}
+impl<K: Ord, V> Mapping<K, V> for BTreeMap<K, V> {
+    fn pairs(&self) -> Box<dyn Iterator<Item = (&K, &V)> + '_> {
+        Box::new(self.iter())
+    }
+    fn find(&self, key: &K) -> Option<&V> {
+        self.get(key)
+    }
+}
+impl<K: Ord, V> Mapping<K, V> for alondra_domain_model::PersistentMap<K, V> {
+    fn pairs(&self) -> Box<dyn Iterator<Item = (&K, &V)> + '_> {
+        Box::new(self.iter())
+    }
+    fn find(&self, key: &K) -> Option<&V> {
+        self.get(key)
+    }
+}
 /// Entries of `after` that are new or differ from `before`, with their prior value.
-fn changed<'a, K: Ord, V: PartialEq>(
-    before: &'a BTreeMap<K, V>,
-    after: &'a BTreeMap<K, V>,
+fn changed<'a, K: 'a, V: PartialEq + 'a>(
+    before: &'a impl Mapping<K, V>,
+    after: &'a impl Mapping<K, V>,
 ) -> impl Iterator<Item = (&'a V, Option<&'a V>)> {
-    after.iter().filter_map(move |(key, value)| {
-        let prior = before.get(key);
+    after.pairs().filter_map(move |(key, value)| {
+        let prior = before.find(key);
         (prior != Some(value)).then_some((value, prior))
     })
 }
@@ -717,12 +748,12 @@ fn save_schedule_changes(c: &Connection, before: &ScheduleState, after: &Schedul
     }
     Ok(())
 }
-fn kept<K: Ord + std::fmt::Debug, V>(
+fn kept<K: std::fmt::Debug, V>(
     what: &str,
-    before: &BTreeMap<K, V>,
-    after: &BTreeMap<K, V>,
+    before: &impl Mapping<K, V>,
+    after: &impl Mapping<K, V>,
 ) -> Result<()> {
-    if let Some(lost) = before.keys().find(|k| !after.contains_key(k)) {
+    if let Some(lost) = before.pairs().map(|(key, _)| key).find(|key| after.find(key).is_none()) {
         anyhow::bail!("domain persistence cannot remove {what} {lost:?}");
     }
     Ok(())
@@ -1200,8 +1231,7 @@ pub(super) fn load(c: &Connection) -> Result<DomainState> {
     let mut journals = Vec::with_capacity(journal.len());
     for (task, stored) in journal {
         ensure!(state.tasks.contains_key(&task), "the lifecycle journal of task {task} has no task");
-        let mut records = Vec::with_capacity(stored.entries.len() + 1);
-        records.push(LifecycleRecord::Planned { input: stored.initial.as_str().into() });
+        let mut records = alondra_domain_model::journal_summary::first_records(&task, &stored.initial, stored.summary.as_ref().map(|summary| summary.kept.as_str()))?;
         records.extend(stored.entries);
         journals.push((task, records, stored.lifecycle));
     }
@@ -1209,10 +1239,163 @@ pub(super) fn load(c: &Connection) -> Result<DomainState> {
     state.derive_loaded_states();
     state.validate()?;
     state.validate_loaded(&lifecycles)?;
+    if let Some(source) = crate::stored_journals::StoredJournals::of(c, &state.data_epoch) {
+        state.lifecycle_journal.read_from(source);
+        state.release_ended_journals();
+    }
+    if let Some(source) = crate::stored_details::StoredDetails::of(c) {
+        state.ended_details.read_from(source);
+        state.release_ended_details(None);
+    }
     Ok(state)
 }
 /// The domain's rows as its tables keep them, without the journal: what a migration reads to
 /// write the journal of tasks that have none.
+/// The cards the store keeps: all of them, or those of one task.
+pub(super) fn load_cards(c: &Connection, task: Option<&str>) -> Result<PersistentMap<InteractionId, Interaction>> {
+    let mut cards = PersistentMap::new();
+    for mut row in rows_where(
+        c,
+        "interactions",
+        &["blocking", "is_final", "acceptance_valid", "withdrawn", "shortened"],
+        &["options", "answer", "card", "clarification", "system_card"],
+        task.map(|_| "scope_kind='task' AND task_id=?1"),
+        task,
+    )? {
+        let kind = take(&mut row, "scope_kind");
+        let task = take(&mut row, "task_id");
+        let request = take(&mut row, "request_id");
+        row["scope"] = if kind == "task" {
+            json!({"kind":"task","task_id":task})
+        } else {
+            json!({"kind":"orchestrator","request_id":request})
+        };
+        let kind = take(&mut row, "author_kind");
+        let agent = take(&mut row, "author_agent_id");
+        let generation = take(&mut row, "author_generation");
+        row["author"] = match kind.as_str() {
+            Some("agent") => json!({"kind":"agent","agent_id":agent}),
+            Some("orchestrator") => json!({"kind":"orchestrator","generation":generation}),
+            _ => json!({"kind":"system"}),
+        };
+        let kind = take(&mut row, "recipient_kind");
+        let agent = take(&mut row, "recipient_agent_id");
+        row["recipient"] = if kind == "agent" {
+            json!({"kind":"agent","agent_id":agent})
+        } else {
+            json!({"kind":kind})
+        };
+        let kind = take(&mut row, "kind");
+        let options = take(&mut row, "options");
+        let answer = take(&mut row, "answer");
+        let is_final = take(&mut row, "is_final");
+        let user = take(&mut row, "acceptance_user");
+        let at = take(&mut row, "acceptance_revision");
+        let valid = take(&mut row, "acceptance_valid");
+        row["payload"] = match kind.as_str() {
+            Some("information") => json!({"kind":"information","read_by":[]}),
+            Some("question") | Some("action_request") => {
+                json!({"kind":kind,"options":options,"answer":answer})
+            }
+            Some("delivery") => {
+                json!({"kind":"delivery","targets":[],"is_final":is_final,"acceptance":if user.is_null(){Value::Null}else{json!({"user_id":user,"at_revision":at,"valid":valid})},"feedback":[]})
+            }
+            _ => anyhow::bail!("unknown interaction kind"),
+        };
+        let ordering = take(&mut row, "ordering");
+        row["order"] = ordering;
+        row["subject"] = Value::Null;
+        let x: Interaction = decode(row)?;
+        cards.insert(x.id.clone(), x);
+    }
+    for row in rows_where(c, "interaction_reads", &[], &[], task.map(|_| OF_TASK), task)? {
+        let i = cards
+            .get_mut(&InteractionId::from(s(&row["interaction_id"])?))
+            .context("read interaction missing")?;
+        if let InteractionPayload::Information { read_by } = &mut i.payload {
+            read_by.insert(s(&row["user_id"])?.into());
+        } else {
+            anyhow::bail!("read on non-information");
+        }
+    }
+    for row in rows_where(c, "interaction_subjects", &[], &[], task.map(|_| OF_TASK), task)? {
+        let subject = if !row["pr_id"].is_null() {
+            json!({"kind":"pull_request","pr_id":row["pr_id"]})
+        } else {
+            json!({"kind":"document_review","document_id":row["document_id"],"revision_id":row["revision_id"]})
+        };
+        cards
+            .get_mut(&InteractionId::from(s(&row["interaction_id"])?))
+            .context("subject interaction missing")?
+            .subject = Some(decode(subject)?);
+    }
+    for mut row in rows_where(c, "delivery_targets", &[], &[], task.map(|_| OF_TASK), task)? {
+        let id = take(&mut row, "interaction_id");
+        let target: DeliveryTarget = decode(row)?;
+        let i = cards
+            .get_mut(&InteractionId::from(s(&id)?))
+            .context("target interaction missing")?;
+        if let InteractionPayload::Delivery { targets, .. } = &mut i.payload {
+            targets.push(target);
+        } else {
+            anyhow::bail!("target on non-delivery");
+        }
+    }
+    for mut row in rows_where(c, "delivery_feedback", &[], &["merge_failure", "target"], task.map(|_| OF_TASK), task)? {
+        let id = take(&mut row, "interaction_id");
+        if row.get("target").is_some_and(Value::is_null) {
+            row.as_object_mut().context("feedback must be an object")?.remove("target");
+        }
+        let f: Feedback = decode(row)?;
+        let i = cards
+            .get_mut(&InteractionId::from(s(&id)?))
+            .context("feedback interaction missing")?;
+        if let InteractionPayload::Delivery { feedback, .. } = &mut i.payload {
+            feedback.push(f);
+        } else {
+            anyhow::bail!("feedback on non-delivery");
+        }
+    }
+    for row in rows_where(c, "interaction_attachments", &[], &[], task.map(|_| OF_TASK), task)? {
+        let id = InteractionId::from(s(&row["interaction_id"])?);
+        let attachment: AttachmentRef = decode(serde_json::json!({
+            "id": row["id"], "name": row["name"], "content_digest": row["content_digest"],
+            "content_reference": row["content_reference"], "bytes": row["bytes"]
+        }))?;
+        let i = cards
+            .get_mut(&id)
+            .context("attachment interaction missing")?;
+        match s(&row["kind"])? {
+            "interaction" => i.attachments.push(attachment),
+            "answer" => match &mut i.payload {
+                InteractionPayload::Question {
+                    answer: Some(a), ..
+                }
+                | InteractionPayload::ActionRequest {
+                    answer: Some(a), ..
+                } => a.attachments.push(attachment),
+                _ => anyhow::bail!("answer attachment lacks answer"),
+            },
+            "feedback" => match &mut i.payload {
+                InteractionPayload::Delivery { feedback, .. } => {
+                    let n: usize = row["feedback_ordinal"]
+                        .as_u64()
+                        .context("feedback ordinal missing")?
+                        .try_into()?;
+                    feedback
+                        .get_mut(n)
+                        .context("feedback attachment lacks feedback")?
+                        .attachments
+                        .push(attachment);
+                }
+                _ => anyhow::bail!("feedback attachment lacks delivery"),
+            },
+            _ => anyhow::bail!("unknown attachment kind"),
+        }
+    }
+    Ok(cards)
+}
+
 pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
     let (epoch, revision, generation): (String, i64, i64) = c.query_row(
         "SELECT data_epoch,revision,orchestrator_generation FROM domain_meta WHERE singleton=1",
@@ -1336,148 +1519,7 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
             .context("review PR missing")?
             .review = Some(PullRequestReview { decisions: vec![] });
     }
-    for mut row in rows(
-        c,
-        "interactions",
-        &["blocking", "is_final", "acceptance_valid", "withdrawn", "shortened"],
-        &["options", "answer", "card", "clarification", "system_card"],
-    )? {
-        let kind = take(&mut row, "scope_kind");
-        let task = take(&mut row, "task_id");
-        let request = take(&mut row, "request_id");
-        row["scope"] = if kind == "task" {
-            json!({"kind":"task","task_id":task})
-        } else {
-            json!({"kind":"orchestrator","request_id":request})
-        };
-        let kind = take(&mut row, "author_kind");
-        let agent = take(&mut row, "author_agent_id");
-        let generation = take(&mut row, "author_generation");
-        row["author"] = match kind.as_str() {
-            Some("agent") => json!({"kind":"agent","agent_id":agent}),
-            Some("orchestrator") => json!({"kind":"orchestrator","generation":generation}),
-            _ => json!({"kind":"system"}),
-        };
-        let kind = take(&mut row, "recipient_kind");
-        let agent = take(&mut row, "recipient_agent_id");
-        row["recipient"] = if kind == "agent" {
-            json!({"kind":"agent","agent_id":agent})
-        } else {
-            json!({"kind":kind})
-        };
-        let kind = take(&mut row, "kind");
-        let options = take(&mut row, "options");
-        let answer = take(&mut row, "answer");
-        let is_final = take(&mut row, "is_final");
-        let user = take(&mut row, "acceptance_user");
-        let at = take(&mut row, "acceptance_revision");
-        let valid = take(&mut row, "acceptance_valid");
-        row["payload"] = match kind.as_str() {
-            Some("information") => json!({"kind":"information","read_by":[]}),
-            Some("question") | Some("action_request") => {
-                json!({"kind":kind,"options":options,"answer":answer})
-            }
-            Some("delivery") => {
-                json!({"kind":"delivery","targets":[],"is_final":is_final,"acceptance":if user.is_null(){Value::Null}else{json!({"user_id":user,"at_revision":at,"valid":valid})},"feedback":[]})
-            }
-            _ => anyhow::bail!("unknown interaction kind"),
-        };
-        let ordering = take(&mut row, "ordering");
-        row["order"] = ordering;
-        row["subject"] = Value::Null;
-        let x: Interaction = decode(row)?;
-        state.interactions.insert(x.id.clone(), x);
-    }
-    for row in rows(c, "interaction_reads", &[], &[])? {
-        let i = state
-            .interactions
-            .get_mut(&InteractionId::from(s(&row["interaction_id"])?))
-            .context("read interaction missing")?;
-        if let InteractionPayload::Information { read_by } = &mut i.payload {
-            read_by.insert(s(&row["user_id"])?.into());
-        } else {
-            anyhow::bail!("read on non-information");
-        }
-    }
-    for row in rows(c, "interaction_subjects", &[], &[])? {
-        let subject = if !row["pr_id"].is_null() {
-            json!({"kind":"pull_request","pr_id":row["pr_id"]})
-        } else {
-            json!({"kind":"document_review","document_id":row["document_id"],"revision_id":row["revision_id"]})
-        };
-        state
-            .interactions
-            .get_mut(&InteractionId::from(s(&row["interaction_id"])?))
-            .context("subject interaction missing")?
-            .subject = Some(decode(subject)?);
-    }
-    for mut row in rows(c, "delivery_targets", &[], &[])? {
-        let id = take(&mut row, "interaction_id");
-        let target: DeliveryTarget = decode(row)?;
-        let i = state
-            .interactions
-            .get_mut(&InteractionId::from(s(&id)?))
-            .context("target interaction missing")?;
-        if let InteractionPayload::Delivery { targets, .. } = &mut i.payload {
-            targets.push(target);
-        } else {
-            anyhow::bail!("target on non-delivery");
-        }
-    }
-    for mut row in rows(c, "delivery_feedback", &[], &["merge_failure", "target"])? {
-        let id = take(&mut row, "interaction_id");
-        if row.get("target").is_some_and(Value::is_null) {
-            row.as_object_mut().context("feedback must be an object")?.remove("target");
-        }
-        let f: Feedback = decode(row)?;
-        let i = state
-            .interactions
-            .get_mut(&InteractionId::from(s(&id)?))
-            .context("feedback interaction missing")?;
-        if let InteractionPayload::Delivery { feedback, .. } = &mut i.payload {
-            feedback.push(f);
-        } else {
-            anyhow::bail!("feedback on non-delivery");
-        }
-    }
-    for row in rows(c, "interaction_attachments", &[], &[])? {
-        let id = InteractionId::from(s(&row["interaction_id"])?);
-        let attachment: AttachmentRef = decode(serde_json::json!({
-            "id": row["id"], "name": row["name"], "content_digest": row["content_digest"],
-            "content_reference": row["content_reference"], "bytes": row["bytes"]
-        }))?;
-        let i = state
-            .interactions
-            .get_mut(&id)
-            .context("attachment interaction missing")?;
-        match s(&row["kind"])? {
-            "interaction" => i.attachments.push(attachment),
-            "answer" => match &mut i.payload {
-                InteractionPayload::Question {
-                    answer: Some(a), ..
-                }
-                | InteractionPayload::ActionRequest {
-                    answer: Some(a), ..
-                } => a.attachments.push(attachment),
-                _ => anyhow::bail!("answer attachment lacks answer"),
-            },
-            "feedback" => match &mut i.payload {
-                InteractionPayload::Delivery { feedback, .. } => {
-                    let n: usize = row["feedback_ordinal"]
-                        .as_u64()
-                        .context("feedback ordinal missing")?
-                        .try_into()?;
-                    feedback
-                        .get_mut(n)
-                        .context("feedback attachment lacks feedback")?
-                        .attachments
-                        .push(attachment);
-                }
-                _ => anyhow::bail!("feedback attachment lacks delivery"),
-            },
-            _ => anyhow::bail!("unknown attachment kind"),
-        }
-    }
+    state.interactions = load_cards(c, None)?;
     for row in rows(c, "document_reviews", &[], &[])? {
         state.document_reviews.push(DocumentReview {
             task_id: decode(row["task_id"].clone())?,

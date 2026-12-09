@@ -21,7 +21,7 @@ domain_crate(
     srcs = production_sources(),
     crate_name = "alondra_domain_model",
     version = "0.1.0",
-    test_visibility = ["//crates/engine-doubles:__pkg__", "//crates/machine-model:__pkg__"],
+    test_visibility = ["//crates/memory-budget:__pkg__", "//crates/engine-doubles:__pkg__", "//crates/machine-model:__pkg__"],
     deps = DOMAIN_MODEL_DEPS,
 )
 
@@ -94,6 +94,7 @@ filegroup(
         "src/checks/open_pr.rs",
         "src/checks/plan_review.rs",
         "src/checks/pr_identity.rs",
+        "src/checks/contradiction.rs",
         "src/checks/spec_rules.rs",
         "src/checks/stall.rs",
         "src/pr_identity.rs",
@@ -113,6 +114,7 @@ filegroup(
         "BUILD.bazel",
         "src/checks.rs",
         "src/checks/open_pr.rs",
+        "src/checks/contradiction.rs",
         "src/checks/spec_rules.rs",
         "src/checks/stall.rs",
         "src/delivery_validation.rs",

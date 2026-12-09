@@ -1,6 +1,15 @@
 use alondra_spec_engine::{Code, EvidenceKind, Evidence, Kind, Recorded, State, Verdict, evidence_kind};
 
-use crate::support::{REFUNDS_PATH, Tree, billing, padded, problem, project, rich, state};
+use crate::support::{self, REFUNDS_PATH, Tree, in_format, padded, problem, project, state};
+
+/// The ledger this file describes is format 2, the one a project of `format = 2` writes.
+fn billing() -> Tree {
+    in_format(support::billing(), 2)
+}
+
+fn rich() -> Tree {
+    in_format(support::rich(), 2)
+}
 
 const FULL: &str = "billing.refunds/full";
 const FULL_ENTRY: &str = "specs/ledger/billing/scenarios/billing.refunds/full.toml";

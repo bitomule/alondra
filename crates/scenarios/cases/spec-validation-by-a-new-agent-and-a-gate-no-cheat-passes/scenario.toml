@@ -91,6 +91,11 @@ body = "Partial refunds work."
 refused = "validation_required"
 
 [[step]]
+do = "spec_run"
+task = "t1"
+message = "Run the suites"
+
+[[step]]
 do = "ready_for_validation"
 task = "t1"
 
@@ -159,6 +164,11 @@ message = "Check the refunded amount"
 [[step.files]]
 path = "crates/billing/tests/refunds.rs"
 text = "// spec: billing.partial/part\n#[test]\nfn part() { assert_eq!(refund(30, 10), 10);\n    assert_eq!(refund(30, 40), 30); }\n\n// spec: billing.partial/alone\n#[test]\nfn alone() { assert!(dependencies().is_empty()); }\n"
+
+[[step]]
+do = "spec_run"
+task = "t1"
+message = "Run the suites"
 
 [[step]]
 do = "ready_for_validation"
@@ -281,15 +291,15 @@ text = "2 of 2 scenarios validated"
 
 [[step.expect]]
 check = "view_shows"
-screen = "card:result-1"
+screen = "delivery_spec:result-1:billing.partial"
 text = "Part of an order"
 
 [[step.expect]]
 check = "view_shows"
-screen = "card:result-1"
+screen = "delivery_spec:result-1:billing.partial"
 text = "Judgment \u00b7 its test checks it \u00b7 judgment: met"
 
 [[step.expect]]
 check = "view_shows"
-screen = "card:result-1"
+screen = "delivery_spec:result-1:billing.partial"
 text = "Test \u00b7 crates/billing/tests/refunds.rs:1 \u00b7 part"

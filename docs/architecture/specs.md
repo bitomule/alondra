@@ -291,7 +291,9 @@ Joining certifies nothing about the merged tree: an entry that holds neither sid
 of the merged files is stale.
 
 `.gitattributes` declares `specs/ledger/** merge=alondra-ledger`, and `make ledger-merge-driver`
-registers that driver in the clone's git configuration as `alondra spec merge-ledger %O %A %B %P`,
+registers that driver in the clone's git configuration as `<program> spec merge-ledger %O %A %B %P`
+(`alondra spec register-merge-driver <program>`, which refuses a program that does not exist or does
+not answer `spec merge-ledger`; `alondra doctor` warns when the registered one is gone),
 so a merge on the machine never stops on the ledger. A merge done by the code host does not run it.
 
 ## Fingerprints
@@ -303,7 +305,7 @@ that nothing but the inputs below can change it:
 |---|---|
 | Component | The path and the content hash of every listed file that matches `owns` or `inputs`, in path order, then the fingerprint of every component in `depends_on`, in id order |
 | Suite | The component, the suite id, its arguments, each of its `tests` patterns, and the path and content hash of every listed file that matches one of them, in path order |
-| Adequate | The canonical text of the scenario, the title, description and background of its spec, the path and content hash of every diagram and mockup of the feature and of the scenario, and the path and content hash of every test file that declares it |
+| Adequate | The canonical text of the scenario, the title, description and background of its spec, the path and content hash of every diagram and mockup of the feature and of the scenario, and, for each test that declares it, its path and the hash of the test's own text (the lines under its marker, its declaration and its body), or the content hash of its whole file when the engine names no test under the marker. An entry recorded at the fingerprint that takes the whole file of every declaring test also counts, until one of those files changes |
 | Judged | The canonical text of the scenario, the path and content hash of every diagram and mockup of the scenario and, with `@evidence`, the path and content hash of every listed file that matches it; without it, the component |
 | Reference | The text of the section and, for everything it explains, the canonical text of the spec or the content hash of the boundary or decision file |
 
@@ -329,20 +331,87 @@ otherwise. Problems are ordered by path, line and code.
 ## The command
 
 ```
-alondra spec validate [--json] [--junit <file>]      0 clean, 1 pending, 2 unreadable
-alondra spec run <component> [--suite <id>]         0 recorded, 1 a suite failed, 2 not runnable
+alondra spec validate [--json] [--junit <file>] [--why]   0 clean, 1 pending, 2 unreadable
+alondra spec replay <from>..<to> | --merge <ours> <theirs> [--json]
+alondra spec lint [--json] [--max-owned-files <n>] [--max-document-lines <n>] [--max-shared-inputs <n>]   0 read, 2 unreadable
+alondra spec run [<component> [--suite <id>]] [--commit]  0 recorded, 1 a suite failed, 2 not runnable
 alondra spec record <subject> --kind adequate|judged|reference --verdict met|unmet [--evidence <file>]...
 alondra spec list
 alondra spec packet <component>
 alondra spec merge-ledger <common> <ours> <theirs> <path>  0 joined into <ours>, 1 a side cannot be read
+alondra spec register-merge-driver <program>        0 registered, 1 the program does not answer `spec merge-ledger`
 ```
 
 `validate` never runs a command, starts an agent or writes a file.
+
+### Why a validation is stale, and what each change re-opens
+
+The ledger keeps only fingerprints. To explain one, the command rebuilds the inputs behind it at a
+version git keeps and compares them with the current ones, opening a component whose fingerprint
+differs into the files that changed in it, through as many dependencies as it takes:
+
+- `validate --why` looks, for each stale validation, for the newest version whose fingerprint the
+  entry recorded: `HEAD`, then the last 20 commits that changed its ledger file. Under the item it
+  names each input that differs since then: its role (`owned`, `input`, `rest`, `dependency`,
+  `suite_test`, `scenario`, `test_function`, `evidence`, `section_text`, …), its name and the
+  component it came through. With `--json` the report gains `why`: subject, kind, `baseline` (the
+  commit, or `null` when none of those searched holds a recorded fingerprint) and `changes`.
+- `replay <from>..<to>` reads every commit of the range on the line of first parents from git,
+  without checking it out, and lists the validations whose fingerprint differs from the parent's.
+  `--merge <ours> <theirs>` compares the tree git would merge with each side; a validation that
+  differs from both is one neither side's validation covers. A commit whose specs, or whose
+  parent's, cannot be read is counted apart.
+
+A re-open is **direct** when the change touched what the validation is about, and **collateral**
+otherwise:
+
+| Validation | Direct when these change |
+|---|---|
+| Suite | its id or command, a `tests` pattern, a file a `tests` pattern matches |
+| Adequate | the scenario's text, its spec's background, its pictures, the text of a test that declares it (its whole file when the engine names no test under the marker) |
+| Judged | the scenario's text, its pictures, a file its `@evidence` pattern matches |
+| Reference | the section's text, a spec, boundary or decision it explains |
+
+A merge's re-open is direct only
+when it is direct against each side that holds the validation. Whether a scenario passes is counted
+as re-opened with the suites that hold its tests, direct when one of them was re-opened directly.
+
+### Where validations collide
+
+`lint` reads the specs offline and warns where a validation rests on more than it is about, so
+that work elsewhere re-opens it. Each warning is `path:line: rule: subject: message`; `--json`
+prints the limits and the findings. Warnings never fail it: it ends with 0, and with 2 only when the
+specs cannot be read.
+
+| Rule | Warns about |
+|---|---|
+| `catch_all_suite` | each suite of a component that owns more files than `--max-owned-files` (300): every one of them re-opens it |
+| `shared_ownership` | files the `owns` of two or more components match, once for each set of owners |
+| `whole_component_judgment` | a judged scenario with no `@evidence` pattern, which rests on its whole component |
+| `whole_document` | a document (`.md`, `.markdown`, `.txt`, `.rst`, `.adoc`) longer than `--max-document-lines` (1000) that a component owns or names as an input whole |
+| `whole_component_dependency` | each `depends_on`, which rests on the whole of the other component |
+| `undeclared_global_input` | a file the `inputs` of `--max-shared-inputs` (3) or more components name |
+
+A suite whose tests assert that the whole ledger is validated is not detected: telling it apart
+needs the files a suite's tests read, which the specs do not declare yet.
 
 `run` executes each command of the plan without a shell, from the root of the repository, in a
 process group of its own. At its time limit every process of that group is stopped, and so is it
 when `alondra spec run` itself is interrupted. Its output is shown up to 8 MiB and dropped after
 that. Only a suite that ends well within its limit gets its ledger entry.
+
+Without a component, `run` runs every suite whose ledger entry is missing or stale, one command
+after another. Suites whose commands are exactly the same list of arguments share one run, with
+the longest time limit among them, and each takes that run's verdict and writes its own entry at
+its own fingerprint; commands that differ in any argument run apart, and nothing joins or rewrites
+a command (decision `same-command-runs-once`). It prints one line per suite,
+`<component>/<suite>: met` or `unmet`, and once per failing command the last 200 lines of what it
+printed. `alondra spec lint` warns with `same_command` about suites that share a command, so a
+project can give each test target one suite.
+
+`--commit` commits the ledger entries the run wrote, and only them, leaving anything else staged
+or changed as it was. When the branch's upstream is the branch of the same name on a remote, it
+pushes that commit there; with any other upstream, or none, the commit stays local.
 
 `run` and `record` write a ledger entry to a new file that then takes the place of the old one,
 and never through a link: when a folder on the way or the entry itself is a link, nothing is

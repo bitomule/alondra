@@ -21,11 +21,11 @@ use alondra_store::{
 /// Every step runs inside the journal's guard: an error or a panic in any of them poisons the
 /// whole transaction, even when the caller catches it, so it can only roll back.
 pub struct OwnerTransaction<'connection> {
-    conn: &'connection Connection,
+    pub(crate) conn: &'connection Connection,
     protected: &'connection alondra_engine_ports::worktrees::WorktreeRules,
     rules: &'static dyn DomainRules,
     pub(crate) journal: LifecycleTransaction<'connection>,
-    draft: OwnerDraft,
+    pub(crate) draft: OwnerDraft,
     /// What the host observed that moves the task's lifecycle and the domain refused to record,
     /// with why: the task's record no longer follows its Claude.
     unrecorded: Vec<String>,
@@ -40,6 +40,25 @@ pub struct OwnerTransaction<'connection> {
 
 
 /// A fact the domain records for an SDK execution, as its command carries it.
+fn host_report(report: &alondra_provider_contract::HostReport) -> alondra_domain_model::HostReport {
+    use alondra_domain_model::NativeRecord;
+    use alondra_provider_contract::NativeProcess;
+    alondra_domain_model::HostReport {
+        turn_open: report.turn_open,
+        native: match report.native {
+            NativeProcess::Unstarted => NativeRecord::Unstarted,
+            NativeProcess::Running => NativeRecord::Running,
+            NativeProcess::StreamEnded => NativeRecord::StreamEnded,
+            NativeProcess::Exited => NativeRecord::Exited,
+            NativeProcess::SpawnFailed => NativeRecord::SpawnFailed,
+        },
+        outstanding_inputs: report.outstanding_inputs.clone(),
+        offered_inputs: report.offered_inputs.clone(),
+        open_decisions: report.open_decisions.clone(),
+        idle: report.idle,
+    }
+}
+
 fn observed(fact: &RuntimeFact) -> std::result::Result<RuntimeObservation, StoreError> {
     Ok(match fact {
         RuntimeFact::ResourceAvailable => RuntimeObservation::ResourceAvailable,
@@ -62,6 +81,17 @@ fn observed(fact: &RuntimeFact) -> std::result::Result<RuntimeObservation, Store
 }
 /// The refusal the test asked for; the run that probes takes it.
 fn refused_for_test(command: &Command, probe: bool) -> Option<StoreError> {
+    let ended = match command {
+        Command::RecordTurnBoundary { task_id, turn, .. } => Some((task_id.0.as_str(), turn.as_str(), true)),
+        Command::RecordRuntimeFacts { task_id, facts, .. } => facts.iter().find_map(|fact| match fact {
+            RuntimeObservation::TurnEnded { turn, .. } => Some((task_id.0.as_str(), turn.as_str(), false)),
+            _ => None,
+        }),
+        _ => None,
+    };
+    if alondra_engine_ports::journal::owner::whole_turn_end_refused(ended, probe) {
+        return Some(DomainError::new("conflict", "the test refuses the whole turn end").into());
+    }
     let what = match command {
         Command::RecordTurnBoundary { .. } => Refuse::TurnEnd,
         Command::RecordDecisionRequest { .. } => Refuse::DecisionRequest,
@@ -296,8 +326,25 @@ impl<'connection> OwnerTransaction<'connection> {
                         flush(&mut commands, &mut technical);
                         commands.push(Command::RecordTurnBoundary { task_id: task_id.clone(), generation, turn: turn.as_str().into(), failure: None, failed: Some(alondra_provider_contract::ENDED_WITHOUT_RESULT.into()) });
                     }
+                    if *idle {
+                        flush(&mut commands, &mut technical);
+                        commands.push(Command::RecordProviderIdle { task_id: task_id.clone(), generation });
+                    }
                 }
                 ObservedFact::ModelAnswered => if account_fresh || same_known_identity{technical.push(RuntimeObservation::ModelAnswered)},
+                ObservedFact::Unapplied { evidence } => {
+                    flush(&mut commands, &mut technical);
+                    commands.push(Command::RecordUnappliedEvidence { task_id: task_id.clone(), generation, evidence: (*evidence).into() });
+                }
+                ObservedFact::HostState(report) => {
+                    flush(&mut commands, &mut technical);
+                    let handed = self.draft.state.lifecycle_of(&task_id)?.handed_input().cloned();
+                    let handed = match handed {
+                        Some(input) => self.pending_handoffs(&task_id)?.into_iter().find(|(pending, _)| *pending.id() == input).map(|(pending, _)| pending.text().to_owned()),
+                        None => None,
+                    };
+                    commands.push(Command::RecordHostState { task_id: task_id.clone(), generation, state: host_report(report), handed });
+                }
                 ObservedFact::TurnEnded { turn, outcome, disposition } => {
                     turn_ended = true;
                     flush(&mut commands, &mut technical);
@@ -605,6 +652,16 @@ impl<'connection> OwnerTransaction<'connection> {
                     log!("the end of {turn} on {task_id} is recorded without its refused reaction: {}", refusal.message);
                     continue;
                 }
+                let unapplied = CommandEnvelope {
+                    command_id: format!("{}:unapplied", envelope.command_id.0).as_str().into(),
+                    command: Command::RecordUnappliedEvidence { task_id: task_id.clone(), generation: *generation, evidence: alondra_domain_model::UnappliedEvidence::TurnEnd },
+                    ..envelope.clone()
+                };
+                if self.refusal(&unapplied).is_none() {
+                    self.stage_command(&Actor::System, &unapplied, Attached::None)?;
+                    log!("the domain refused the end of {turn} on {task_id} ({}): its lifecycle records it as evidence it could not apply", refusal.message);
+                    continue;
+                }
             }
             if let Command::RecordDecisionRequest { task_id, generation, epoch, .. } = &envelope.command {
                 let denial = CommandEnvelope {
@@ -648,13 +705,27 @@ impl<'connection> OwnerTransaction<'connection> {
         normalizer: &N,
         reason: super::DiscardReason,
     ) -> std::result::Result<ObservationAcceptance, StoreError> {
-        let skipping = alondra_agent_application::Skipping(normalizer);
-        let pending = alondra_agent_application::stage_observation(&mut self.journal, binding, owner_generation, batch, &skipping)
+        let witness = alondra_agent_application::Witnessing::new(normalizer);
+        let pending = alondra_agent_application::stage_observation(&mut self.journal, binding, owner_generation, batch, &witness)
             .map_err(application_error)?;
         let execution = pending.execution().clone();
         let accepted = pending.settle_recorded(&mut self.journal, 0).map_err(application_error)?;
         if accepted == ObservationAcceptance::Accepted {
             self.sql(|conn| super::discarded_observations::record(conn, &execution, batch.cursor, reason))?;
+            let evidence = if witness.ended_a_turn() { alondra_domain_model::UnappliedEvidence::TurnEnd } else { alondra_domain_model::UnappliedEvidence::Unreadable };
+            let envelope = CommandEnvelope {
+                protocol_version: PROTOCOL_VERSION,
+                data_epoch: self.draft.state.data_epoch.clone(),
+                command_id: format!("discarded:{}:{}:{}", execution.task(), execution.generation(), batch.cursor).as_str().into(),
+                expected_revision: 0,
+                command: Command::RecordUnappliedEvidence { task_id: execution.task().clone(), generation: execution.generation(), evidence },
+            };
+            match self.refusal(&envelope) {
+                None => {
+                    self.stage_command(&Actor::System, &envelope, Attached::None)?;
+                }
+                Some(refusal) => log!("observation {} of {} was discarded and its lifecycle could not record it either: {}", batch.cursor, execution.task(), refusal.message),
+            }
         }
         self.observe_provider_transition(&execution, batch.cursor)?;
         Ok(accepted)
@@ -927,12 +998,15 @@ impl DomainStore {
         scope: AuthorityScope,
         stage: impl FnOnce(&mut OwnerTransaction<'_>) -> std::result::Result<T, StoreError>,
     ) -> std::result::Result<(T, OwnerCommit), StoreError> {
-        let (value, committed) = {
+        let (value, mut committed) = {
             let mut owner = OwnerTransaction::begin(&self.conn, &self.cached, &self.protected, self.rules, &self.aggregates, scope)?;
             owner.decisions = self.decisions.clone();
             let value = stage(&mut owner)?;
             (value, owner.commit()?)
         };
+        if !committed.draft.state.ended_journals_in_memory().is_empty() {
+            Arc::make_mut(&mut committed.draft.state).release_ended_journals();
+        }
         self.remember(Arc::clone(&committed.draft.state), committed.draft.version);
         Ok((value, committed))
     }
@@ -944,21 +1018,26 @@ impl DomainStore {
     /// Gives the disk back up to `pages` of the pages the retention freed, one per step of the
     /// pragma. A database created without incremental vacuum is rebuilt once to get it, and one
     /// whose rows retention shrank in place once they are all done; its write-ahead log is
-    /// truncated after the rebuild.
-    pub fn reclaim_space(&self, pages: u32) -> Result<()> {
+    /// truncated after the rebuild, and after the last freed page. Says whether freed pages are left.
+    pub fn reclaim_space(&self, pages: u32) -> Result<bool> {
         let before = self.allocated_space();
-        let reclaimed = (|| -> Result<()> {
+        let reclaimed = (|| -> Result<bool> {
             let mode: i64 = self.conn.pragma_query_value(None, "auto_vacuum", |row| row.get(0))?;
             if mode == 0 || self.owes_rebuild()? {
                 self.conn.execute_batch("PRAGMA auto_vacuum=INCREMENTAL; VACUUM;")?;
                 self.conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
                 self.rebuilt()?;
-            } else {
-                let mut vacuum = self.conn.prepare(&format!("PRAGMA incremental_vacuum({pages})"))?;
-                let mut freed = vacuum.query([])?;
-                while freed.next()?.is_some() {}
+                return Ok(false);
             }
-            Ok(())
+            let mut vacuum = self.conn.prepare(&format!("PRAGMA incremental_vacuum({pages})"))?;
+            let mut freed = vacuum.query([])?;
+            while freed.next()?.is_some() {}
+            drop(freed);
+            let left: i64 = self.conn.pragma_query_value(None, "freelist_count", |row| row.get(0))?;
+            if left == 0 {
+                self.conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+            }
+            Ok(left > 0)
         })();
         match before.zip(self.allocated_space()) {
             Some((before, after)) => log!("store disk recovery: allocated before {before} bytes, after {after} bytes, released {} bytes, grew {} bytes", before.saturating_sub(after), after.saturating_sub(before)),

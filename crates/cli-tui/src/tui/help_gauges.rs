@@ -6,7 +6,8 @@ use alondra_view_model::Gauge;
 use ratatui::style::{Style, Stylize};
 use ratatui::text::{Line, Span};
 
-use super::draw::{ACCENT, DIM, SOFT, gauge_bar};
+use super::draw::gauge_bar;
+use super::palette::{ACCENT, DIM, TEXT};
 use super::usage_sheet::USAGE;
 
 const NAME_WIDTH: usize = 16;
@@ -49,7 +50,7 @@ pub(super) fn lines(gauges: &[Gauge], width: usize) -> Vec<Line<'static>> {
         reading.extend(gauge_bar(gauge));
         lines.push(Line::from(reading));
         if let Some(meaning) = meaning(&gauge.id) {
-            lines.extend(wrapped(meaning.to_owned(), Style::new().fg(SOFT), under));
+            lines.extend(wrapped(meaning.to_owned(), Style::new().fg(TEXT), under));
         }
         let parts = gauge.parts.iter().map(|part| {
             let detail = part.detail.as_deref().map(|detail| format!(" · {detail}")).unwrap_or_default();

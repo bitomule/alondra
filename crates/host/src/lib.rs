@@ -11,5 +11,6 @@ pub mod brew;
 pub mod claude_code;
 pub mod claude_update;
 pub mod launcher;
+pub mod ledger_driver;
 pub mod startup;
 pub mod user;

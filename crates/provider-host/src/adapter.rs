@@ -388,6 +388,18 @@ impl<P: NativeProvider> HostWorker<P> {
     pub fn runs_another_release(&self) -> bool {
         matches!(&self.adapter.host, Some(Host::Adopted(_, launched)) if *launched != LaunchedAs::this_release(&self.adapter.configuration.artifact, &P::HOST.sdk))
     }
+    /// Asks the host to report its session's state, which it records as an event before its
+    /// receipt; `request` names the command, once. Whether the host was asked: one that does not
+    /// report its state never is.
+    pub fn request_state(&mut self, request: &str) -> Result<bool, AdapterError> {
+        if !self.adapter.connection.as_ref().is_some_and(Connection::reports_state) {
+            return Ok(false);
+        }
+        let stamp = self.adapter.host()?.owner().execution().clone();
+        let command = self.adapter.command(request.into(), Action::Report)?;
+        self.adapter.send(&stamp, &command)?;
+        Ok(true)
+    }
     /// A live host can cancel an obsolete local plan without starting another native turn.
     pub fn supports_plan_supersession(&self) -> bool {
         !P::HOST.plan_supersession_announced || self.adapter.connection.as_ref().is_some_and(Connection::supports_plan_supersession)

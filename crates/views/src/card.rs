@@ -2479,10 +2479,6 @@ fn pr_sections(item: &InboxItem, context: &RenderContext<'_>) -> Option<Vec<supe
     let live = live_pr(pr, context);
     let body = live.and_then(|detail| detail.body.as_deref()).unwrap_or_default();
     let images = live.map(|detail| detail.images.as_slice()).unwrap_or_default();
-    let description = Some(body.trim())
-        .filter(|text| !text.is_empty())
-        .filter(|text| report.as_deref().is_none_or(|report| !report.contains(*text) && !text.contains(report)))
-        .map(|text| super::pr_images::show_in(text, body, images, lang));
     let report = report.map(|report| super::pr_images::show_in(&report, body, images, lang));
     let mut sections: Vec<super::Section> = other_prs_section(interaction, pr, context).into_iter().collect();
     if let Some(failing) = checks.filter(|checks| checks.items.iter().any(|check| check.state != CheckState::Pass)) {
@@ -2492,8 +2488,7 @@ fn pr_sections(item: &InboxItem, context: &RenderContext<'_>) -> Option<Vec<supe
     if !stack.is_empty() {
         sections.push(super::common::section("stack", None, vec![Item::Facts(Facts { items: stack })]));
     }
-    let text = [report, description].into_iter().flatten().collect::<Vec<_>>().join("\n\n");
-    if !text.is_empty() {
+    if let Some(text) = report {
         sections.push(super::common::section(
             "description",
             Some(t!(lang, "Description", "Descripción").into()),

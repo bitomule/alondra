@@ -119,7 +119,7 @@ pub fn unit(shape: Shape) -> DomainState {
     if through_sdk {
         seed.run(Actor::System, Command::AdmitExecution { provider: alondra_core::accounts::Provider::Claude, task_id: task.as_str().into(), agent_id: agent.as_str().into(),
             conversation: format!("conversation-{TOKEN}"), instance: format!("instance-{TOKEN}"), host: "sdk-host".into(), model: None, account: None, leaves_limit: None });
-        let Some(LifecycleRecord::Planned { input }) = seed.0.lifecycle_journal[&task.as_str().into()].first().cloned() else { panic!("planned first") };
+        let Some(LifecycleRecord::Planned { input }) = seed.0.lifecycle_journal.read(&task.as_str().into()).unwrap().first().cloned() else { panic!("planned first") };
         seed.run(Actor::System, Command::RecordRuntimeFacts { task_id: task.as_str().into(), generation: 1, facts: vec![
             RuntimeObservation::ResourceAvailable, RuntimeObservation::TurnStarted { turn: "turn-1".into(), input },
         ] });
@@ -223,17 +223,17 @@ pub fn absorb(into:&mut DomainState, unit: &DomainState, number: usize) {
         holds, checklists, checklist_marks, last_words, request_plans, plan_reviews, lifecycle_journal, mcp, ..
     } = copy;
     let mut pull_requests = pull_requests;
-    for pr in pull_requests.values_mut() {
+    pull_requests.update_all(|_, pr| {
         let id = pr.id.0.clone();
         if let alondra_domain_model::PrIdentity::Verified { key, locator } = &mut pr.identity {
             key.0 = format!("{}@{id}", key.0);
             locator.0 = format!("{}@{id}", locator.0);
         }
-    }
+    });
     let next = into.interactions.values().map(|i| i.order).max().unwrap_or(0);
-    for interaction in interactions.values_mut() {
+    interactions.update_all(|_, interaction| {
         interaction.order += next;
-    }
+    });
     into.revision = into.revision.max(revision);
     into.requests.extend(requests);
     into.agents.extend(agents);
@@ -255,6 +255,26 @@ pub fn absorb(into:&mut DomainState, unit: &DomainState, number: usize) {
     into.plan_reviews.extend(plan_reviews);
     into.lifecycle_journal.extend(lifecycle_journal);
     into.mcp.extend(mcp);
+}
+
+/// The spec a delivery's row opens: the first delivery waiting for review, with one spec of 100 scenarios.
+fn delivered_specs_fixture(state: &mut DomainState) {
+    use alondra_domain_model::{DeclaringTest, DeliveredScenario, DeliveredSpec, DeliveredValidation};
+    let delivery: InteractionId = id("d", Shape::Review).replace(TOKEN, "u001").as_str().into();
+    let Some(Scope::Task { task_id }) = state.interactions.get(&delivery).map(|interaction| interaction.scope.clone()) else { return };
+    let scenarios = (0..100).map(|n| DeliveredScenario {
+        id: format!("billing.refunds/s{n}"), title: format!("Scenario {n}"), steps: vec!["Given a paid order".into(), "When it is refunded".into()],
+        states: vec![("passes".into(), "valid".into())],
+        tests: (0..3).map(|t| DeclaringTest { path: "crates/billing/tests/refunds.rs".into(), line: t, name: Some(format!("test_{n}_{t}")), suites: vec!["billing/unit".into()] }).collect(),
+        judged: None, verdicts: vec![],
+    }).collect();
+    let spec = DeliveredSpec {
+        id: "billing.refunds".into(), path: "specs/billing/refunds.feature".into(), title: "Refunds".into(), scenarios,
+        source: None, base: None, parts: BTreeMap::new(), base_parts: BTreeMap::new(), decisions: BTreeMap::new(),
+    };
+    state.tasks.get_mut(&task_id).expect("the delivery's task").validation.delivered.push(DeliveredValidation {
+        delivery, head: "0123456789abcdef0123456789abcdef01234567".into(), specs: vec![spec], suites: vec![], outside: vec![], ignored: 0, sections: vec![],
+    });
 }
 
 pub fn real_size() ->DomainState {
@@ -289,13 +309,16 @@ pub fn sized(scale: usize) -> DomainState {
         native_identity: None, email: Some(format!("{id}@example.org")), plan: Some("max".into()), billing: AccountBilling::default(), sign_ins: 0, profile: None,
     }).collect();
     let accounts: Vec<AccountId> = state.accounts.iter().map(|account| account.id.clone()).collect();
-    for (number, task) in state.tasks.values_mut().enumerate() {
+    let mut number = 0;
+    state.tasks.update_all(|_, task| {
         task.account = Some(accounts[number % accounts.len()].clone());
-    }
+        number += 1;
+    });
     state.revision = state.revision.max(state.interactions.values().map(|i| i.order).max().unwrap_or(0)) + 1;
     state.validate().expect("the synthetic domain is valid");
     let mut state = loaded(state);
     model_controls_fixture(&mut state);
+    delivered_specs_fixture(&mut state);
     state.validate().expect("the model controls fixture is valid");
     state
 }
@@ -401,6 +424,7 @@ fn metrics_inputs() -> MetricsInputs {
             queued_ms: 60_000, blocked_ms: 0, sessions: 2, steps: 150, subagent_steps: 20, looks: 60, polls: 7, pr_merged: n % 5 != 0,
             pr_lines: (n % 7 != 0).then_some(200), spend: Some(Spend { cost_micros: (n % 4 != 3).then_some(2_000_000 + n),
                 tokens: Tokens { input: 10_000, output: 90_000, cache_read: 30_000_000, cache_write: 400_000 } }),
+            validation: None,
         }
     }).collect();
     let (mut weeks, mut days) = (vec![], vec![]);

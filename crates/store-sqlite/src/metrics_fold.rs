@@ -3,7 +3,7 @@
 pub use alondra_engine_ports::journal::metrics::{RecordedStart, SessionStarted, Spent};
 use super::DomainStore;
 use alondra_core::Millis;
-use alondra_domain_model::Feedback;
+use alondra_domain_model::{Feedback, TaskValidation};
 use alondra_core::metrics::fold::{Decision, DecisionKind, TaskFacts, fold_task};
 use alondra_core::metrics::steps::StepCounts;
 use alondra_core::metrics::{Role, Usage};
@@ -245,6 +245,11 @@ fn facts(tx: &Transaction<'_>, task: &str) -> rusqlite::Result<(TaskFacts, i64)>
     facts.decisions = statement.query_map([task], |row| Ok(Decision {
         kind: decision_kind(&row.get::<_, String>(0)?), agent_id: row.get(1)?, model: row.get(2)?, effort: row.get(3)?, approach: row.get(4)?,
     }))?.collect::<rusqlite::Result<_>>()?;
+    let validation: Option<String> = tx.query_row("SELECT validation FROM task_validations WHERE task_id=?1", [task], |row| row.get(0)).optional()?;
+    facts.validation = match validation {
+        None => Some(vec![]),
+        Some(text) => serde_json::from_str::<TaskValidation>(&text).ok().map(|validation| validation.round_facts()),
+    };
     Ok((facts, revision))
 }
 
@@ -348,11 +353,13 @@ fn fold(tx: &Transaction<'_>, task: &str) -> rusqlite::Result<bool> {
     )?;
     let flag = i64::from;
     let sampled_values = sampled.as_ref().map(|s| (s.sessions, s.steps));
+    let validation = m.validation;
     tx.execute(
         "INSERT INTO task_metrics(task_id,project,model,effort,approach,role,outcome,started_at,finished_at,clean,change_rounds,reviewer_rounds,
           interventions,reopened,relaunched,work_ms,waiting_user_ms,queued_ms,blocked_ms,measured,sessions,steps,subagent_steps,looks,polls,
-          pr_merged,pr_lines,folded_revision,provider,kind)
-         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,COALESCE(?21,0),COALESCE(?22,0),COALESCE(?23,0),COALESCE(?24,0),COALESCE(?25,0),?26,NULL,?27,?28,?29)
+          pr_merged,pr_lines,folded_revision,provider,kind,validation_rounds,sent_back,sent_back_failing_suite,scenarios_failed_twice)
+         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,COALESCE(?21,0),COALESCE(?22,0),COALESCE(?23,0),COALESCE(?24,0),COALESCE(?25,0),?26,NULL,?27,?28,?29,
+          ?30,?31,?32,?33)
          ON CONFLICT(task_id) DO UPDATE SET project=excluded.project,model=excluded.model,effort=excluded.effort,approach=excluded.approach,
           role=excluded.role,outcome=excluded.outcome,started_at=excluded.started_at,finished_at=excluded.finished_at,clean=excluded.clean,
           change_rounds=excluded.change_rounds,reviewer_rounds=excluded.reviewer_rounds,interventions=excluded.interventions,
@@ -360,13 +367,16 @@ fn fold(tx: &Transaction<'_>, task: &str) -> rusqlite::Result<bool> {
           queued_ms=excluded.queued_ms,blocked_ms=excluded.blocked_ms,measured=excluded.measured,
           sessions=COALESCE(?21,sessions),steps=COALESCE(?22,steps),subagent_steps=COALESCE(?23,subagent_steps),
           looks=COALESCE(?24,looks),polls=COALESCE(?25,polls),pr_merged=excluded.pr_merged,
-          folded_revision=excluded.folded_revision,provider=excluded.provider,kind=excluded.kind",
+          folded_revision=excluded.folded_revision,provider=excluded.provider,kind=excluded.kind,
+          validation_rounds=excluded.validation_rounds,sent_back=excluded.sent_back,sent_back_failing_suite=excluded.sent_back_failing_suite,
+          scenarios_failed_twice=excluded.scenarios_failed_twice",
         params![
             task, project, m.model, m.effort, m.approach, role, m.outcome.as_str(), m.started_at, m.finished_at, flag(m.clean),
             m.change_rounds, m.reviewer_rounds, m.interventions, flag(m.reopened), flag(m.relaunched), m.work_ms, m.waiting_user_ms,
             m.queued_ms, m.blocked_ms, flag(measured), sampled_values.map(|(sessions, _)| sessions), sampled_values.map(|(_, s)| s[0]),
             sampled_values.map(|(_, s)| s[1]), sampled_values.map(|(_, s)| s[2]), sampled_values.map(|(_, s)| s[3]),
-            flag(pr_merged), revision, provider, kind,
+            flag(pr_merged), revision, provider, kind, validation.map(|v| v.rounds), validation.map(|v| v.sent_back),
+            validation.map(|v| v.sent_back_failing_suite), validation.map(|v| v.scenarios_failed_twice),
         ],
     )?;
     super::sdd_record::write(tx, task)?;
@@ -411,7 +421,7 @@ pub(super) fn idle_sessions_without_task(tx: &Transaction<'_>, now: i64, limit: 
 }
 
 /// Sums of a batch of `task_metrics` rows, by week and by what the week is split by.
-const WEEK_SUMS: [(&str, &str); 29] = [
+const WEEK_SUMS: [(&str, &str); 34] = [
     ("tasks", "count(*)"),
     ("done", "sum(m.outcome='done')"),
     ("clean", "sum(m.clean)"),
@@ -441,6 +451,11 @@ const WEEK_SUMS: [(&str, &str); 29] = [
     ("output", "COALESCE(sum(u.output),0)"),
     ("cache_read", "COALESCE(sum(u.cache_read),0)"),
     ("cache_write", "COALESCE(sum(u.cache_write),0)"),
+    ("validation_known", "count(m.validation_rounds)"),
+    ("validated", "COALESCE(sum(m.validation_rounds>0),0)"),
+    ("sent_back", "COALESCE(sum(m.sent_back),0)"),
+    ("sent_back_failing_suite", "COALESCE(sum(m.sent_back_failing_suite),0)"),
+    ("scenarios_failed_twice", "COALESCE(sum(m.scenarios_failed_twice),0)"),
 ];
 
 /// Tasks that ended over 90 days ago, added into their week, and what each model spent on them

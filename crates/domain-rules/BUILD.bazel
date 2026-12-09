@@ -22,6 +22,7 @@ rules_crate(
     crate_name = "alondra_domain_rules",
     version = "0.1.0",
     test_visibility = [
+        "//crates/memory-budget:__pkg__",
         "//crates/cli:__pkg__",
         "//crates/cli-tui:__pkg__",
         "//crates/daemon-engine:__pkg__",

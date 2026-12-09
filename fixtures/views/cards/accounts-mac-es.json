@@ -4,7 +4,7 @@
   "view": "accounts",
   "key": "accounts",
   "client": "mac",
-  "version": "vd6a9cbe086869286",
+  "version": "va17a538a9d0917c5",
   "cursor": "cursor-1",
   "title": "Cuentas",
   "status": {
@@ -1017,7 +1017,7 @@
           "id": "claude-moves",
           "icon": "node",
           "title": "Mover un nodo cuando su cuenta se agota",
-          "subtitle": "Continuar con la siguiente cuenta apta de tu orden cuando se agote la cuota",
+          "subtitle": "Una tarea retenida por el límite de su cuenta sigue en la misma conversación en otra cuenta con margen, cuando esperar perdería su caché. Anthropic no dice si cambiar de cuenta al llegar al límite está permitido.",
           "badges": [
             {
               "text": "Desactivado",
@@ -1033,7 +1033,7 @@
               "style": "secondary",
               "role": "neutral",
               "option_id": "on",
-              "description": "El nodo continúa con el contexto guardado en la siguiente cuenta apta",
+              "description": "Una tarea retenida sigue en su conversación en otra cuenta con margen",
               "presentation": "button",
               "input": {
                 "kind": "none"

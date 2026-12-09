@@ -1,12 +1,14 @@
 @spec:account-usage.header
 @decision:the-usage-header-names-a-stopped-account
+@decision:a-signed-out-account-keeps-its-work
 Feature: The usage header says the most serious thing
   One reading in the header stands for every account of every provider. In order from most
   to least serious: a provider whose new work waits; an account that is stopped while its
   provider can still work; a provider running low; a provider over today's pace; room.
   A stopped account is one at its limit or signed out. An account that is disabled or paid
   per use is never named. For running low, over pace and room, a provider stands as its
-  best account, as before.
+  best account, as before. The work a signed-out account would take waits for its sign-in, so
+  the line under the header asks the user to sign in to it.
 
   Background:
     Given the accounts are read in Spanish unless a step says otherwise
@@ -41,7 +43,14 @@ Feature: The usage header says the most serious thing
     When the usage screen is read
     Then the line under the header is "Default en su límite semanal · el trabajo nuevo sigue en las demás cuentas de Claude"
     And in English it is "Default is at its weekly limit · new work goes on in Claude's other accounts"
-    And for a signed-out account it is "Default sin sesión · el trabajo nuevo sigue en las demás cuentas de Claude"
+
+  @id:signed-out-detail-asks-to-sign-in
+  Scenario: The line under the header asks to sign in to a signed-out account, whose work waits for it
+    Given the Claude account "Default" is signed out
+    And the Claude account "Claude 2" has room
+    When the usage screen is read
+    Then the line under the header is "Default sin sesión · inicia sesión: el trabajo que le toca espera"
+    And in English it is "Default is signed out · sign in: the work that falls on it waits"
 
   @id:waiting-provider-is-red
   Scenario: A provider with no account able to work is red
