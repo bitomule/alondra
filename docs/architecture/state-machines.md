@@ -2188,8 +2188,12 @@ truth = ["memory"]
   - `opening_deadline` = `io_timeout_seconds` (120 s by default, `sdk_backend.rs:145`): after that time a host
     that did not open its session is replaced (`:1967-1976`, `:2219`);
   - `RELAUNCH_WAITS` and `SILENT_HOSTS` (= `SILENT_HOSTS_IN_A_ROW` - 1 = 3 earlier silent hosts), after which a host that
-    also ends silent is the 4th: the first time it asks for a new session (`session_recovery::never_started`), the
-    second time, in that new session, it ends in `lost()` with the card of a session that never starts.
+    also ends silent is the 4th. It asks for a new session (`session_recovery::never_started`) only when
+    `starts_anew_after_silent_hosts` holds (`sdk_owner.rs:2702-2705`): the session is not already a recovered one, the
+    task ran a turn since its last admission (`ran_a_turn`) and the request succeeds. Otherwise the loop goes to `lost()`
+    with the ordinary card «could not be resumed» and «Try again» (`sdk_owner.rs:2933-2940`; `never_starts_cause` is
+    `None` outside a recovered session). The 4th silent host of the new session ends in `lost()` with the card of a
+    session that never starts.
 - **Replacing ends by facts since phase 3 of the provider adapters work**: `host_to_replace` asks the domain
   `DomainState::resumes_left`, which counts the `HostEnded` records since the last `TurnEnded`, `HostStopped`,
   `TakenOver` or `Admitted` in the durable journal (`domain-model/src/lifecycle.rs`, `ends_without_progress`). At
@@ -2274,7 +2278,7 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
 ```
 
 - **Kind**: explicit. **Defined in**: `Phase` validated in the store
-  (`store-sqlite/src/provider_transition.rs:50-60`) and `advance` (`provider_transition.rs:678`).
+  (`store-sqlite/src/provider_transition.rs:50-60`) and `advance` (`provider_transition.rs:679`).
 - **States**: `Requested → Draining → SourceFenced → ContextReady → TargetAdmitted → TargetReady → Consumed →
   Done`. Also `Aborted`, `StartRefused` and `Uncertain`.
 - **Source of truth**: a SQLite table. The fences (`EndedHost` with its lock held) live in memory
@@ -2306,12 +2310,11 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   `LaunchFacts::cancelled`) only while the task is still in that conversation and decides `Fresh`
   with that cause whatever the disk shows: a recreated folder exists by then and holds the
   transcript, and a session Claude never started in has one too, so without the marker the launch
-  would resume them. A new request (`RecordFreshSession`) forgets it. An abort's `AbortTaskSelection` clears `fresh_session`, so the task never says
-  a new session took over when none did. **The way out of an aborted new session**: `abort`
+  would resume them. A new request (`RecordFreshSession`) forgets it. The task never says a new session took over when none did. **The way out of an aborted new session**: `abort`
   (`provider_transition.rs:850-880`), when it ends a `Refresh` that carries no conversation file (one asked for
   because the session cannot open, `Anew::Fresh`) that is not an abort for the task's own records
   (`own_records`, which raises no card but still leaves the marker: `new_session_not_started` is
-  false at `provider_transition.rs:856`) before its target host was admitted (`Requested`,
+  false at `provider_transition.rs:857`) before its target host was admitted (`Requested`,
   `Draining`, `SourceFenced` or `ContextReady`), calls `sdk_owner.rs::new_session_cancelled` (`sdk_owner.rs:1363`), which
   raises the lost-host card with `HostLostCause::NewSessionCancelled` once the abort is committed: its
   details hold the cause, it offers «Move to X» for each other signed-in account of the provider and
@@ -2356,7 +2359,11 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   before Claude says anything are counted (`silent_hosts`); the 4th in a row
   (`SILENT_HOSTS_IN_A_ROW`, `domain-model/src/session_recovery.rs`, which the owner's `SILENT_HOSTS`
   counts one short of because it counts the hosts before the current one) starts a new session
-  (`ResumedSessionNeverStarted`), and the 4th in a row of the new session ends in `lost()` with
+  (`ResumedSessionNeverStarted`) only when `starts_anew_after_silent_hosts` holds: the session is not a
+  recovered one, the task ran a turn since its last admission (`ran_a_turn`, a `TurnStarted` after the last
+  `Admitted`) and `session_recovery::never_started` succeeds. When it does not hold (a task that never ran a
+  turn, or a request refused), the loop goes to `lost()` with the ordinary card «could not be resumed» and
+  «Try again» (`sdk_owner.rs:2933-2940`). The 4th in a row of the new session ends in `lost()` with
   `HostLostCause::SessionNeverStarts{account}`: the card «stopped: Claude does not start even in a new
   session» offers «Move to X» for each other signed-in account of the provider and «Cancel the task», and
   never «Try again». Its answer «Move to X» commits first and then runs `request_move`
