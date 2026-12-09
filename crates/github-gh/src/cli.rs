@@ -2,7 +2,7 @@
 use alondra_core::clock;
 use alondra_domain_model::{MergeMethod, ProviderLocator, ProviderPrKey};
 use alondra_engine_ports::github::{Closed, GhFailure, HttpAnswer, Located, Observed, ObservedMany, PrObserver, ReadIdentity, address, identity, pr_facts, pr_url};
-use alondra_engine_ports::github_limit::{GithubCalls, GithubPause, RateLimit};
+use alondra_engine_ports::github_limit::{Budget, GithubCalls, GithubPause, RateLimit};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -66,9 +66,13 @@ impl GhCli {
     pub fn program(&self) -> &std::path::Path {
         &self.program
     }
-    /// The limit GitHub holds every call back for, while it lasts.
+    /// The limit GitHub holds the reads of pull requests back for, while it lasts.
     pub fn paused(&self) -> Option<RateLimit> {
         self.pause.current()
+    }
+    /// The limit GitHub holds the calls of `budget` back for, while it lasts.
+    pub fn holding(&self, budget: Budget) -> Option<RateLimit> {
+        self.pause.holding(budget)
     }
 
     /// The pull requests `numbers` of one repository and its merge settings, in one GraphQL call.
@@ -171,18 +175,18 @@ impl GhCli {
     pub async fn run(&self, args: &[&str], dir: Option<&std::path::Path>, limit: Duration) -> Result<Vec<u8>, GhFailure> {
         let output = self.output(args, dir, limit).await?;
         if output.status.success() {
-            self.pause.answered();
+            self.pause.answered(Budget::of_command(args));
             return Ok(output.stdout);
         }
-        Err(self.failed(&output))
+        Err(self.failed(args, &output))
     }
 
     /// A `gh` that failed: GitHub's rate limit when its words say so, holding every call when it
     /// gave a time; otherwise the exit as it was.
-    fn failed(&self, output: &std::process::Output) -> GhFailure {
+    fn failed(&self, args: &[&str], output: &std::process::Output) -> GhFailure {
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
         match RateLimit::from_text(&stderr) {
-            Some(limit) => GhFailure::RateLimited(self.pause.refused(limit)),
+            Some(limit) => GhFailure::RateLimited(self.pause.refused(limit, Budget::of_command(args))),
             None => GhFailure::Exit(output.status.code(), stderr),
         }
     }
@@ -192,14 +196,15 @@ impl GhCli {
     /// which holds every call until the time GitHub gave.
     pub async fn api(&self, args: &[&str], limit: Duration) -> Result<HttpAnswer, GhFailure> {
         let args: Vec<&str> = ["api", "--include"].into_iter().chain(args.iter().copied()).collect();
+        let budget = Budget::of_command(&args);
         let output = self.output(&args, None, limit).await?;
         let Some(answer) = HttpAnswer::parse(&output.stdout) else {
-            return Err(if output.status.success() { GhFailure::Unreadable("gh api answered without an HTTP status".into()) } else { self.failed(&output) });
+            return Err(if output.status.success() { GhFailure::Unreadable("gh api answered without an HTTP status".into()) } else { self.failed(&args, &output) });
         };
         match answer.rate_limit() {
-            Some(limit) => Err(GhFailure::RateLimited(self.pause.refused(limit))),
+            Some(limit) => Err(GhFailure::RateLimited(self.pause.refused(limit, budget))),
             None => {
-                self.pause.answered();
+                self.pause.answered(budget);
                 Ok(answer)
             }
         }
@@ -215,7 +220,7 @@ impl GhCli {
     /// Lets one `gh` with `args` start: refused while GitHub's limit holds every call, and
     /// counted for the hourly line when it may.
     pub(crate) fn starting(&self, args: &[&str]) -> Result<(), GhFailure> {
-        if let Some(limit) = self.pause.current() {
+        if let Some(limit) = self.pause.holding(Budget::of_command(args)) {
             return Err(GhFailure::RateLimited(limit));
         }
         if let Some(calls) = self.calls {

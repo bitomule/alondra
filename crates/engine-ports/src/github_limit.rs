@@ -18,18 +18,62 @@ pub enum LimitKind {
     Secondary,
 }
 
+/// GitHub's separate hourly budgets, as `X-Ratelimit-Resource` names them: a primary limit spends
+/// one of them and holds only its calls.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Budget {
+    Rest,
+    Graphql,
+    Search,
+    Other,
+}
+
+impl Budget {
+    /// The budget `X-Ratelimit-Resource` names.
+    pub fn named(resource: &str) -> Self {
+        match resource.trim() {
+            "core" => Self::Rest,
+            "graphql" => Self::Graphql,
+            "search" | "code_search" => Self::Search,
+            _ => Self::Other,
+        }
+    }
+
+    /// The budget a `gh` command with `args` spends: `gh api graphql` and the commands on pull
+    /// requests, repositories and issues are GraphQL, `gh api` on a REST path is REST.
+    pub fn of_command(args: &[&str]) -> Self {
+        match args.first().copied() {
+            Some("api") if args.contains(&"graphql") => Self::Graphql,
+            Some("api") => Self::Rest,
+            Some("search") => Self::Search,
+            _ => Self::Graphql,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Rest => "REST",
+            Self::Graphql => "GraphQL",
+            Self::Search => "search",
+            Self::Other => "other",
+        }
+    }
+}
+
 /// A refusal for a rate limit, and when GitHub lets calls through again, when it said so.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RateLimit {
     pub kind: LimitKind,
     pub resumes: Option<Millis>,
     pub message: String,
+    /// The budget GitHub named for a primary limit; `None` when the answer did not say.
+    pub budget: Option<Budget>,
 }
 
 impl RateLimit {
     /// The primary limit with no time, as a test or a `gh` without headers reports it.
     pub fn primary(message: impl Into<String>) -> Self {
-        Self { kind: LimitKind::Primary, resumes: None, message: message.into() }
+        Self { kind: LimitKind::Primary, resumes: None, message: message.into(), budget: None }
     }
 
     /// What `gh` writes when GitHub refused for a limit and `gh` kept the headers to itself.
@@ -40,7 +84,7 @@ impl RateLimit {
             (false, true) => LimitKind::Primary,
             (false, false) => return None,
         };
-        Some(Self { kind, resumes: None, message: text.trim().to_owned() })
+        Some(Self { kind, resumes: None, message: text.trim().to_owned(), budget: None })
     }
 
     /// Which limit refused `answer` and when calls resume. A refusal carries no data: GitHub's
@@ -76,7 +120,14 @@ impl RateLimit {
             (reset, after) => reset.or(after),
         };
         let message = if message.is_empty() { format!("HTTP {}", answer.status) } else { message.to_owned() };
-        Some(Self { kind, resumes: wait.map(|wait| clock::now_millis() + wait.as_millis() as Millis), message })
+        let budget = header("x-ratelimit-resource").map(Budget::named);
+        Some(Self { kind, resumes: wait.map(|wait| clock::now_millis() + wait.as_millis() as Millis), message, budget })
+    }
+
+    /// The time of day, in UTC, GitHub lets the calls `limit` holds through again.
+    pub fn resumes_utc(&self) -> Option<String> {
+        let seconds = self.resumes?.div_euclid(1000).rem_euclid(86_400);
+        Some(format!("{:02}:{:02}:{:02} UTC", seconds / 3600, seconds % 3600 / 60, seconds % 60))
     }
 
     /// How long until GitHub lets calls through again, while it has not.
@@ -104,57 +155,76 @@ impl std::fmt::Display for RateLimit {
 const UNTIMED_FIRST_WAIT: Duration = Duration::from_secs(60);
 const UNTIMED_LONGEST_WAIT: Duration = Duration::from_secs(16 * 60);
 
+/// What one refusal holds: the calls of one budget for a primary limit, every call for a
+/// secondary one, which GitHub shares between its budgets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Hold {
+    Every,
+    Budget(Budget),
+}
+
 /// Until when GitHub refuses this account's calls, as the refusals said. The daemon shares one
-/// account with GitHub, so one refusal holds every call.
+/// account with GitHub, so a refusal holds the calls of every part of the daemon that spend what
+/// it held.
 #[derive(Default)]
 pub struct GithubPause(Mutex<Held>);
 
 #[derive(Default)]
 struct Held {
-    until: Option<RateLimit>,
-    untimed_refusals: u32,
+    until: BTreeMap<Hold, RateLimit>,
+    untimed_refusals: BTreeMap<Hold, u32>,
 }
 
 impl GithubPause {
-    /// The limit every call waits for, while it lasts.
+    /// The limit the reads of pull requests wait for, while it lasts: they spend the GraphQL budget.
     pub fn current(&self) -> Option<RateLimit> {
-        let mut held = self.held();
-        match &held.until {
-            Some(limit) if limit.left().is_some() => Some(limit.clone()),
-            Some(_) => {
-                held.until = None;
-                None
-            }
-            None => None,
-        }
+        self.holding(Budget::Graphql)
     }
 
-    /// A refusal that names when calls resume holds every call until then. One that does not, a
-    /// secondary limit or one `gh` reports only in words, waits GitHub's minute, doubled each time
-    /// it comes back, at most sixteen.
-    pub fn refused(&self, mut limit: RateLimit) -> RateLimit {
+    /// The limit a call of `budget` waits for, while it lasts: the later of a secondary limit and
+    /// a primary limit of that budget.
+    pub fn holding(&self, budget: Budget) -> Option<RateLimit> {
         let mut held = self.held();
-        if limit.kind == LimitKind::Secondary || limit.resumes.is_none() {
-            held.untimed_refusals += 1;
-        }
+        held.until.retain(|_, limit| limit.left().is_some());
+        [Hold::Every, Hold::Budget(budget)].iter().filter_map(|hold| held.until.get(hold))
+            .max_by_key(|limit| limit.resumes).cloned()
+    }
+
+    /// A refusal that names when calls resume holds the calls it spent until then: those of its
+    /// budget for a primary limit, every call for a secondary one. One that does not, a secondary
+    /// limit or one `gh` reports only in words, waits GitHub's minute, doubled each time it comes
+    /// back, at most sixteen. `budget` is the one the refused call spends, for a refusal that does
+    /// not name it.
+    pub fn refused(&self, mut limit: RateLimit, budget: Budget) -> RateLimit {
+        let mut held = self.held();
+        let hold = match limit.kind {
+            LimitKind::Secondary => Hold::Every,
+            LimitKind::Primary => Hold::Budget(*limit.budget.get_or_insert(budget)),
+        };
         let gave_a_time = limit.resumes.is_some();
         if !gave_a_time {
-            let wait = UNTIMED_FIRST_WAIT.saturating_mul(2u32.saturating_pow(held.untimed_refusals - 1)).min(UNTIMED_LONGEST_WAIT);
+            let refusals = held.untimed_refusals.entry(hold).or_default();
+            *refusals += 1;
+            let wait = UNTIMED_FIRST_WAIT.saturating_mul(2u32.saturating_pow(*refusals - 1)).min(UNTIMED_LONGEST_WAIT);
             limit.resumes = Some(clock::now_millis() + wait.as_millis() as Millis);
         }
-        if held.until.as_ref().is_none_or(|until| until.resumes < limit.resumes) {
-            alondra_foundation::log!("GitHub refused a call for its {}: no call to GitHub for {} s, {} ({})",
+        if held.until.get(&hold).is_none_or(|until| until.resumes < limit.resumes) {
+            alondra_foundation::log!("GitHub refused a call for its {}: no {} call to GitHub for {} s, {} ({})",
                 if limit.kind == LimitKind::Primary { "rate limit" } else { "secondary rate limit" },
+                match hold { Hold::Every => "REST, GraphQL or search", Hold::Budget(budget) => budget.name() },
                 limit.left().unwrap_or_default().as_secs(),
                 if gave_a_time { "until the time it gave" } else { "as it gave no time" }, limit.message);
-            held.until = Some(limit.clone());
+            held.until.insert(hold, limit.clone());
         }
         limit
     }
 
-    /// GitHub answered a call: a later limit without a time starts again at a minute.
-    pub fn answered(&self) {
-        self.held().untimed_refusals = 0;
+    /// GitHub answered a call of `budget`: a later limit of it without a time, or a secondary
+    /// one, starts again at a minute.
+    pub fn answered(&self, budget: Budget) {
+        let mut held = self.held();
+        held.untimed_refusals.remove(&Hold::Every);
+        held.untimed_refusals.remove(&Hold::Budget(budget));
     }
 
     /// Recovers after a panic: every holder changes the pause in one assignment.
