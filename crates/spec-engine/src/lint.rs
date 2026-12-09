@@ -7,7 +7,7 @@ use crate::{Component, Files, Finding, LintLimits, Project, Rule};
 const DOCUMENT_EXTENSIONS: [&str; 5] = ["md", "markdown", "txt", "rst", "adoc"];
 
 fn is_document(path: &str) -> bool {
-    path.rsplit_once('.').is_some_and(|(_, extension)| DOCUMENT_EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str()))
+    path.rsplit_once('.').is_some_and(|(_, extension)| DOCUMENT_EXTENSIONS.iter().any(|known| known.eq_ignore_ascii_case(extension)))
 }
 
 struct Boundaries<'a> {
