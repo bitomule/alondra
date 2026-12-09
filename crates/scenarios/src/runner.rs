@@ -239,6 +239,12 @@ const WATCHDOG: Duration = Duration::from_secs(120);
 /// slowly on a loaded Mac, is waited for, and so is one whose threads or hosts' processes still wait
 /// for a core; one that stopped ends the run with what is left.
 const PATIENCE: Duration = Duration::from_secs(20);
+
+/// [`PATIENCE`] on this Mac as it is loaded now: the same while it has cores to spare, longer by the
+/// threads waiting for each core (`cores::patience_under`).
+fn patience() -> Duration {
+    crate::cores::patience_under(PATIENCE, crate::cores::load_per_core())
+}
 /// How often the daemon samples the Mac and the accounts' usage for the gauges the apps show: by
 /// then a scenario has started.
 const MACHINE_SAMPLE: Duration = Duration::from_secs(10);
@@ -1124,11 +1130,12 @@ impl Context<'_> {
     async fn wait_for_calm(&self) -> Result<(), ScenarioError> {
         if let Some(edge) = &self.claude {
             let edge = edge.clone();
+            let patience = patience();
             let domain = self.daemon.as_ref().map(|daemon| daemon.domain.clone());
             let retaking = move || domain.as_ref().is_some_and(|domain| domain.retaking());
             let unsettled = alondra_core::clock::spawn_blocking_unwatched(move || {
                 let calm = || edge.committed() && !retaking();
-                if edge.until_calm(PATIENCE, calm) {
+                if edge.until_calm(patience, calm) {
                     return None;
                 }
                 let (working, frames) = (alondra_core::clock::working(), alondra_core::clock::frames_in_transit());
@@ -1157,7 +1164,7 @@ impl Context<'_> {
             .await
             .unwrap_or_else(|error| Some(error.to_string()));
             if let Some(what) = unsettled {
-                return Err(ScenarioError::Unsettled(format!("{what}, after {} s", PATIENCE.as_secs())));
+                return Err(ScenarioError::Unsettled(format!("{what}, after {} s", patience.as_secs())));
             }
         }
         self.settle_peer().await
@@ -1191,7 +1198,8 @@ impl Context<'_> {
     /// Waits, in the blocking pool, until no thread of the daemon works on what the clock woke it
     /// for (`clock::working`), so the next step reads what each did with its instant.
     async fn threads_rest() -> Result<(), ScenarioError> {
-        let rested = alondra_core::clock::spawn_blocking_unwatched(|| alondra_core::clock::until_idle(PATIENCE, || true)).await.unwrap_or(false);
+        let patience = patience();
+        let rested = alondra_core::clock::spawn_blocking_unwatched(move || alondra_core::clock::until_idle(patience, || true)).await.unwrap_or(false);
         match rested {
             true => Ok(()),
             false => {
@@ -1201,7 +1209,7 @@ impl Context<'_> {
                     moving.push(format!("{frames} of them frames written to a host it has not handled"));
                 }
                 moving.extend(jobs.iter().map(|(at, running)| format!("{running} job(s) of the daemon's blocking pool submitted at {at}")));
-                Err(ScenarioError::Unsettled(format!("{}, after {} s", moving.join(", "), PATIENCE.as_secs())))
+                Err(ScenarioError::Unsettled(format!("{}, after {} s", moving.join(", "), patience.as_secs())))
             }
         }
     }
@@ -1279,6 +1287,18 @@ impl Context<'_> {
         })
     }
 
+    /// Every input the journal of `task` records as someone telling its node something. The journal
+    /// keeps an input after the node took it, so a message is found whether its node was already
+    /// told by the time this reads (a task whose host starts as the message arrives) or not.
+    fn told_inputs(&self, index: usize, task: &str) -> Result<Vec<String>, ScenarioError> {
+        let state = self.daemon().domain.state().map_err(|e| Self::failed(index, e))?;
+        let journal = state.lifecycle_journal.get(&task.to_owned().into());
+        Ok(journal.into_iter().flat_map(|journal| journal.iter()).filter_map(|record| match record {
+            alondra_domain_model::LifecycleRecord::Told { input, .. } => Some(input.clone()),
+            _ => None,
+        }).collect())
+    }
+
     fn pending_inputs(&self, index: usize, task: &str) -> Result<Vec<String>, ScenarioError> {
         let state = self.daemon().domain.state().map_err(|e| Self::failed(index, e))?;
         let lifecycle = state.lifecycle_of(&task.to_owned().into()).map_err(|e| Self::failed(index, e))?;
@@ -1294,12 +1314,13 @@ impl Context<'_> {
             return Ok(());
         }
         let domain = self.daemon().domain.clone();
+        let patience = patience();
         let checked = alondra_core::clock::spawn_blocking_unwatched(move || {
             let done = || {
                 alondra_daemon_engine::accounts::require_initial_check(&*domain).is_ok()
                     && domain.read().state().accounts.iter().any(|account| account.provider == Provider::Claude && account.state != AccountState::Unchecked)
             };
-            for _ in 0..PATIENCE.as_millis() / 2 {
+            for _ in 0..patience.as_millis() / 2 {
                 if done() {
                     return true;
                 }
@@ -1826,13 +1847,14 @@ impl Context<'_> {
         let Some(action) = find_message(&view, task) else {
             return Err(ScenarioError::ActionMissing { presentation: screen, action: "msg".into(), view: checkpoint::render(&view) });
         };
-        let before = self.pending_inputs(index, task)?;
+        let before = self.told_inputs(index, task)?;
         self.send_action(index, &view, &action, "msg", json!({"text": text}), client, lang).await?;
-        let waiting = self.pending_inputs(index, task)?.into_iter().find(|input| !before.contains(input));
-        match waiting {
-            Some(input) => self.told.entry(task.to_owned()).or_default().push_back((input, text.to_owned())),
-            None if self.claude.as_ref().is_some_and(|edge| edge.running(task).is_some()) => {}
-            None => return Err(Self::failed(index, format!("the message to {task} left no input for its node"))),
+        let Some(input) = self.told_inputs(index, task)?.into_iter().find(|input| !before.contains(input)) else {
+            return Err(Self::failed(index, format!("the message to {task} left no input for its node")));
+        };
+        let node_has_it = self.claude.as_ref().is_some_and(|edge| edge.running(task).is_some()) && !self.pending_inputs(index, task)?.contains(&input);
+        if !node_has_it {
+            self.told.entry(task.to_owned()).or_default().push_back((input, text.to_owned()));
         }
         Ok(())
     }

@@ -310,7 +310,7 @@ fn a_file_that_leaves_the_checkout_through_a_link_is_not_read() {
     std::fs::create_dir_all(&*outside).unwrap();
     std::fs::write(outside.join("stolen.rs"), "pub fn stolen() {}\n").unwrap();
     std::os::unix::fs::symlink(outside.join("stolen.rs"), root.join("crates/billing/src/stolen.rs")).unwrap();
-    let checkout = super::Checkout { root: root.canonicalize().unwrap(), paths: vec![] };
+    let checkout = super::Checkout { root: root.canonicalize().unwrap(), paths: vec![], remembered: super::digests::Remembered::none() };
 
     assert_eq!(checkout.read("crates/billing/src/stolen.rs"), None);
     assert_eq!(checkout.read("crates/billing/src/lib.rs"), Some(b"pub fn refund() {}\n".to_vec()));

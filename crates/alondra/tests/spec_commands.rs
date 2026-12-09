@@ -240,7 +240,7 @@ fn committed(root: &Path, files: &[(&str, String)], message: &str) {
 // spec: spec-cli.merge-driver/git-merge-does-not-stop-on-the-ledger
 #[test]
 fn two_branches_that_each_recorded_the_same_suite_merge_without_a_conflict() {
-    let driver = std::path::PathBuf::from(env!("ALONDRA_SPEC_BINARY")).canonicalize().unwrap();
+    let driver = spec_binary_path();
     let root = test_support::Directory::new();
     std::fs::create_dir_all(&*root).unwrap();
     git(&root, &["init", "--quiet", "--initial-branch=main"]);
@@ -621,4 +621,133 @@ fn the_commit_is_not_pushed_to_an_upstream_of_another_name() {
     assert_ne!(git(&root, &["rev-parse", "HEAD"]), before);
     assert_eq!(git(&origin, &["rev-parse", "main"]), before);
     assert_eq!(git(&origin, &["branch", "--format=%(refname:short)"]).trim(), "main");
+}
+
+const REVIEW: &str = "@spec:review.code
+Feature: The code is reviewed
+
+  @id:read @judged @boundary:dependencies
+  Scenario: The code reads well
+    Given the review crate
+    When a person reads it
+    Then it reads well
+";
+
+const REVIEWED: &str = "review.code/read";
+const BIG: &str = "crates/review/big.bin";
+
+/// A git clone whose only validation is a judgment whose fingerprint covers `BIG`.
+fn clone_with_a_judgment() -> test_support::Directory {
+    let root = test_support::Directory::new();
+    std::fs::create_dir_all(&*root).unwrap();
+    git(&root, &["init", "--quiet", "--initial-branch=main"]);
+    committed(
+        &root,
+        &[
+            ("alondra.toml", SETTINGS.to_owned()),
+            ("specs/review/boundary.toml", "id = \"review\"\nowns = [\"crates/review/**\"]\n".to_owned()),
+            ("specs/review/code.feature", REVIEW.to_owned()),
+            (BIG, "big bytes\n".to_owned()),
+        ],
+        "Start",
+    );
+    root
+}
+
+/// The absolute path of `alondra-spec` in the runfiles: another test changes the working directory.
+fn spec_binary_path() -> std::path::PathBuf {
+    let runfiles = std::path::PathBuf::from(std::env::var("TEST_SRCDIR").unwrap()).join(std::env::var("TEST_WORKSPACE").unwrap());
+    runfiles.join(env!("ALONDRA_SPEC_BINARY"))
+}
+
+/// `alondra-spec <args>` run as its own process in `folder`, with `path` as its PATH.
+fn spec_binary(folder: &Path, args: &[&str], path: &str) -> (i32, String) {
+    let output = std::process::Command::new(spec_binary_path()).args(args).current_dir(folder).env("PATH", path).output().unwrap();
+    (output.status.code().unwrap_or(-1), format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr)))
+}
+
+fn inherited_path() -> String {
+    std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".to_owned())
+}
+
+fn judged_state(folder: &Path) -> String {
+    let (_, out) = spec_binary(folder, &["--json", "validate"], &inherited_path());
+    let report: serde_json::Value = serde_json::from_str(&out).unwrap_or_else(|_| panic!("{out}"));
+    let item = report["items"].as_array().unwrap().iter().find(|item| item["subject"] == REVIEWED && item["kind"] == "judged").unwrap_or_else(|| panic!("{out}"));
+    item["state"].as_str().unwrap().to_owned()
+}
+
+fn record_judgment(folder: &Path, path: &str) -> (i32, String) {
+    spec_binary(folder, &["record", REVIEWED, "--kind", "judged", "--verdict", "met"], path)
+}
+
+fn remembered(clone: &Path) -> std::path::PathBuf {
+    clone.join(".git/alondra/sha256-by-object")
+}
+
+fn remember(clone: &Path, object: &str, bytes: &[u8]) {
+    let file = remembered(clone);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, format!("{object} {}\n", alondra_spec_engine::content_digest(bytes))).unwrap();
+}
+
+fn object_of(folder: &Path, path: &str) -> String {
+    git(folder, &["rev-parse", &format!("HEAD:{path}")]).trim().to_owned()
+}
+
+// spec: spec-cli.digest-cache/unchanged-file-takes-the-remembered-digest
+#[test]
+fn a_file_git_holds_unchanged_takes_the_remembered_digest_without_being_read() {
+    let clone = clone_with_a_judgment();
+    let worktrees = test_support::Directory::new();
+    std::fs::create_dir_all(&*worktrees).unwrap();
+    let linked = worktrees.join("linked");
+    git(&clone, &["worktree", "add", "--quiet", &linked.display().to_string()]);
+    remember(&clone, &object_of(&linked, BIG), b"other bytes\n");
+
+    let (code, out) = record_judgment(&linked, &inherited_path());
+
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(judged_state(&linked), "valid");
+    std::fs::remove_file(remembered(&clone)).unwrap();
+    assert_eq!(judged_state(&linked), "stale");
+}
+
+// spec: spec-cli.digest-cache/changed-file-is-read
+#[test]
+fn a_file_changed_since_git_stored_it_is_read_from_the_disk() {
+    let clone = clone_with_a_judgment();
+    remember(&clone, &object_of(&clone, BIG), b"other bytes\n");
+    std::fs::write(clone.join(BIG), "changed bytes\n").unwrap();
+
+    let (code, out) = record_judgment(&clone, &inherited_path());
+
+    assert_eq!(code, 0, "{out}");
+    std::fs::remove_file(remembered(&clone)).unwrap();
+    let (code, out) = spec_binary(&clone, &["validate"], &inherited_path());
+    assert_eq!(code, 0, "{out}");
+}
+
+// spec: spec-cli.digest-cache/hashed-objects-are-remembered
+#[test]
+fn a_command_remembers_the_digest_of_each_unchanged_file_it_hashed() {
+    let clone = clone_with_a_judgment();
+
+    spec_binary(&clone, &["validate"], &inherited_path());
+
+    let line = format!("{} {}", object_of(&clone, BIG), alondra_spec_engine::content_digest(b"big bytes\n"));
+    let text = std::fs::read_to_string(remembered(&clone)).unwrap();
+    assert!(text.lines().any(|remembered| remembered == line), "{text}");
+}
+
+// spec: spec-cli.digest-cache/record-runs-no-bazel
+#[test]
+fn recording_a_verdict_needs_no_bazel_on_path() {
+    let clone = clone_with_a_judgment();
+
+    let (code, out) = record_judgment(&clone, "/usr/bin:/bin");
+
+    assert_eq!(code, 0, "{out}");
+    let entry = out.lines().find(|line| line.starts_with("specs/ledger/")).unwrap_or_else(|| panic!("{out}"));
+    assert!(clone.join(entry).is_file(), "{out}");
 }

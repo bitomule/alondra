@@ -64,6 +64,7 @@ do = "checkpoint"
 name = "moved-waiting-for-room"
 screens = ["home", "task:t1"]
 pushes = true
+settled_accounts = true
 
 [[step.expect]]
 check = "no_cards"
@@ -100,6 +101,7 @@ do = "checkpoint"
 name = "started-on-the-new-account"
 screens = ["home", "task:t1"]
 pushes = true
+settled_accounts = true
 
 [[step.expect]]
 check = "no_cards"

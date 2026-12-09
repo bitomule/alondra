@@ -16,6 +16,8 @@ pub use request_outcomes::{outcome_tasks, validate_absorptions};
 pub use effect::command_name;
 pub use open_pr::cancelled_pr_comment;
 pub mod stall;
+mod recheck;
+use recheck::{Recheck, chosen};
 pub mod contradiction;
 pub use contradiction::{ContradictionRecord, HostReport, NativeRecord, OwnerEndCause, RecoveryRecord, UnappliedEvidence};
 pub use stall::{STALL_ATTEMPTS, STALL_CLOSE, STALL_INSTRUCT, STALL_TEXT_MAX, STALLED_PREFIX, UNSETTLED_RESPONDER, StallOutcome, UNSETTLED_AFTER_MERGE, UNSETTLED_DELIVERY, UNSETTLED_INSTRUCT, NOT_VALIDATED_RESULT, REVIEWED_AS_IS, STOPPED_CANCEL, STOPPED_GO_ON, STOPPED_REVIEW_AS_IS, is_stall_case, is_stopped_card, stalled_card_id};
@@ -1691,9 +1693,10 @@ impl DomainState {
             .collect();
         let mut changed = false;
         for (id, state) in updates {
-            let task = self.tasks.get_mut(&id).unwrap();
-            changed |= task.state != state;
-            task.state = state;
+            if self.tasks[&id].state != state {
+                self.tasks.get_mut(&id).unwrap().state = state;
+                changed = true;
+            }
         }
         changed
     }
@@ -1905,16 +1908,28 @@ impl DomainState {
         }
         Ok(())
     }
-    /// Structural validation is also required after loading relational rows.
-    /// Historical presentations retain old document revisions and heads deliberately.
+    /// The check of the state a command leaves, made from `earlier`, the state it was applied to,
+    /// which passed [`DomainState::validate`]: it refuses what that check refuses, reading only the
+    /// entries the command wrote and those whose check reads one it wrote.
+    pub fn validate_change(&self, earlier: &DomainState) -> Result<()> {
+        self.validate_in(self.recheck(earlier).as_ref())
+    }
     pub fn validate(&self) -> Result<()> {
-        validate_absorptions(self)?;
+        self.validate_in(None)
+    }
+    /// The check of every entry, or with `only` of the entries it names.
+    fn validate_in(&self, only: Option<&Recheck>) -> Result<()> {
+        if only.is_none_or(|r| r.absorptions) {
+            validate_absorptions(self)?;
+        }
         id(&self.data_epoch.0)?;
         if self.revision > MAX_REVISION || self.orchestrator_generation > MAX_REVISION {
             return fail("invalid_input", "Unsafe revision or generation");
         };
-        self.schedule.validate()?;
-        for (pr_id, owners) in &self.pr_task_history {
+        if only.is_none_or(|r| r.schedule) {
+            self.schedule.validate()?;
+        }
+        for (pr_id, owners) in chosen(&self.pr_task_history, only.map(|r| &r.prs)) {
             if self.pull_requests.get(pr_id).is_none_or(|pr| !owners.contains(&pr.task_id))
                 || owners.iter().any(|task| !self.tasks.contains_key(task))
             {
@@ -1922,13 +1937,13 @@ impl DomainState {
             }
         }
         self.validate_plan_reviews()?;
-        if let Some(t) = self.tasks.values().find(|t| t.state.terminal() && t.open_worktrees().next().is_some()) {
+        if let Some((_, t)) = chosen(&self.tasks, only.map(|r| &r.tasks)).find(|(_, t)| t.state.terminal() && t.open_worktrees().next().is_some()) {
             return fail("invalid_input", &format!("Task {} ended with a worktree of its own still there", t.id));
         }
-        if let Some(t) = self.tasks.values().find(|t| t.over() && !t.allowed.is_empty()) {
+        if let Some((_, t)) = chosen(&self.tasks, only.map(|r| &r.tasks)).find(|(_, t)| t.over() && !t.allowed.is_empty()) {
             return fail("invalid_input", &format!("Task {} ended with what was allowed in it still allowed", t.id));
         }
-        for run in self.schedule.runs.values() {
+        for run in self.schedule.runs.values().filter(|run| only.is_none_or(|r| r.schedule || run.task_id.as_ref().is_some_and(|t| r.tasks.contains(t)))) {
             if let (Some(request_id), Some(task_id)) = (&run.request_id, &run.task_id) {
                 if !self.requests.contains_key(request_id)
                     || !self
@@ -1940,7 +1955,7 @@ impl DomainState {
                 }
             }
         }
-        for (k, r) in &self.requests {
+        for (k, r) in chosen(&self.requests, only.map(|r| &r.requests)) {
             id(&k.0)?;
             if k != &r.id {
                 return fail("invalid_input", "Request identity mismatch");
@@ -1950,14 +1965,14 @@ impl DomainState {
                 return fail("invalid_input", "Cleared Request is still open");
             }
         }
-        for (k, a) in &self.agents {
+        for (k, a) in chosen(&self.agents, only.map(|r| &r.agents)) {
             id(&k.0)?;
             if k != &a.id {
                 return fail("invalid_input", "Agent identity mismatch");
             };
             nonempty(&a.name)?;
         }
-        for (k, t) in &self.tasks {
+        for (k, t) in chosen(&self.tasks, only.map(|r| &r.tasks)) {
             id(&k.0)?;
             nonempty(&t.title)?;
             if k != &t.id
@@ -2005,9 +2020,11 @@ impl DomainState {
                 if (up.pr_id.as_ref()!=Some(&s.pr_id) && !self.pr_belonged_to(&s.pr_id, &s.upstream_task)) || !self.ended_details.is_released(&s.upstream_task) && !self.interactions.get(&s.presentation_id).is_some_and(|i|i.scope==(Scope::Task{task_id:s.upstream_task.clone()}) && matches!(&i.payload,InteractionPayload::Delivery{targets,..} if targets.contains(&DeliveryTarget::PullRequest{pr_id:s.pr_id.clone(),head:s.head.clone()}))){return fail("invalid_input","Stack references wrong upstream presentation")}
             }
         }
-        self.dependency_graph()?;
+        if only.is_none_or(|r| r.dependencies) {
+            self.dependency_graph()?;
+        }
         let mut numbers = BTreeSet::new();
-        for (k, r) in &self.document_revisions {
+        for (k, r) in self.document_revisions.iter().filter(|_| only.is_none()) {
             id(&k.0)?;
             if k != &r.id
                 || !self.documents.contains_key(&r.document_id)
@@ -2020,7 +2037,7 @@ impl DomainState {
             digest(&r.content_digest)?;
             nonempty(&r.content_reference)?;
         }
-        for (k, d) in &self.documents {
+        for (k, d) in self.documents.iter().filter(|_| only.is_none()) {
             id(&k.0)?;
             nonempty(&d.title)?;
             if k != &d.id
@@ -2065,7 +2082,7 @@ impl DomainState {
                 }
             }
         }
-        for t in self.tasks.values() {
+        for (_, t) in chosen(&self.tasks, only.map(|r| &r.tasks)) {
             for d in t.documents.keys() {
                 if !reviews.contains(&(t.id.clone(), d.clone())) {
                     return fail("invalid_input", "Linked document lacks review");
@@ -2073,7 +2090,7 @@ impl DomainState {
             }
         }
         let mut identities = BTreeSet::new();
-        for (k, p) in &self.pull_requests {
+        for (k, p) in chosen(&self.pull_requests, only.map(|r| &r.prs)) {
             id(&k.0)?;
             canonical_pr(&p.host, &p.repository, p.number)?;
             head(&p.head)?;
@@ -2082,7 +2099,10 @@ impl DomainState {
             self.validate_pr_identity(p)?;
             if k != &p.id
                 || (p.is_tracked() && !t.pr_ids().any(|id| id == k))
-                || (p.is_tracked() && !p.identity.is_unresolvable() && !identities.insert((&p.host, &p.repository, p.number)))
+                || (p.is_tracked() && !p.identity.is_unresolvable() && match only {
+                    None => !identities.insert((&p.host, &p.repository, p.number)),
+                    Some(_) => self.pull_requests.values().any(|other| other.id != p.id && other.is_tracked() && !other.identity.is_unresolvable() && (&other.host, &other.repository, other.number) == (&p.host, &p.repository, p.number)),
+                })
                 || (p.review.is_some() != t.review_prs && !self.pr_task_history.contains_key(k))
                 || p.allowed_methods.is_empty()
             {
@@ -2105,7 +2125,7 @@ impl DomainState {
                 }
             }
         }
-        for (k, i) in &self.interactions {
+        for (k, i) in chosen(&self.interactions, only.map(|r| &r.interactions)) {
             id(&k.0)?;
             content(&i.body, &i.attachments)?;
             nonempty(&i.card.need)?;
@@ -2237,7 +2257,7 @@ impl DomainState {
                 }
             }
         }
-        for (k, a) in &self.merge_authorizations {
+        for (k, a) in chosen(&self.merge_authorizations, only.map(|r| &r.authorizations)) {
             id(&k.0)?;
             id(&a.user_id)?;
             head(&a.head)?;
@@ -2248,7 +2268,7 @@ impl DomainState {
                 }
             }
         }
-        for (task_id, checklist) in &self.checklists {
+        for (task_id, checklist) in chosen(&self.checklists, only.map(|r| &r.checklists)) {
             let Some(task) = self.tasks.get(task_id) else { return fail("invalid_input", "Invalid checklist relation") };
             let held_in_its_request = self.holds.get(&checklist.plan) == Some(&Hold::Plan)
                 && (self.card_released(&checklist.plan) || self.interactions.get(&checklist.plan).is_some_and(|i| matches!(&i.scope,
@@ -2259,7 +2279,7 @@ impl DomainState {
             }
         }
         let mut owned = BTreeSet::new();
-        for checklist in self.checklists.values() {
+        for checklist in self.checklists.values().filter(|_| only.is_none_or(|r| !r.checklists.is_empty())) {
             if checklist.items.iter().any(|item| !owned.insert((&checklist.plan, &item.id))) {
                 return fail("invalid_input", "A point of an approved plan belongs to two tasks");
             }
@@ -2272,7 +2292,7 @@ impl DomainState {
                 return fail("invalid_input", "Invalid approved plan relation");
             }
         }
-        for id in self.checklist_marks.keys() {
+        for (id, _) in chosen(&self.checklist_marks, only.map(|r| &r.marks)) {
             if !self.card_released(id) && !self.interactions.get(id).is_some_and(|i| matches!(i.payload, InteractionPayload::Delivery { is_final: true, .. })) {
                 return fail("invalid_input", "Invalid checklist marks relation");
             }

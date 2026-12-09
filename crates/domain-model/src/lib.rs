@@ -78,7 +78,7 @@ pub use api_failure::*;
 pub use provider_access::*;
 pub use journal::*;
 pub use details::*;
-pub use persistent_map::{Changes, PersistentMap};
+pub use persistent_map::{Changes, PersistentMap, same_entry};
 pub use lifecycle::*;
 pub use node_machine::*;
 pub use ownership::*;

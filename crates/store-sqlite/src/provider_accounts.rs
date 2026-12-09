@@ -29,6 +29,8 @@ pub(super) fn upgrade(c: &Connection) -> Result<()> {
 }
 
 pub(super) fn save(c: &Connection, before: &DomainState, after: &DomainState) -> Result<()> {
+    // A task the command did not write holds what it held before, so only those it wrote are saved.
+    let changed: Vec<&alondra_domain_model::Task> = after.tasks.changes_from(&before.tasks).changed.into_iter().map(|id| &after.tasks[id]).collect();
     if before.account_logins != after.account_logins {
         exec(c, "INSERT INTO account_logins(singleton,logins) VALUES(1,?1) ON CONFLICT(singleton) DO UPDATE SET logins=excluded.logins", [serde_json::to_string(&after.account_logins)?])?;
     }
@@ -38,14 +40,14 @@ pub(super) fn save(c: &Connection, before: &DomainState, after: &DomainState) ->
             None => { exec(c, "DELETE FROM schedule_paid_accounts WHERE schedule_id=?1", [&schedule.id.0])?; }
         }
     }
-    for task in after.tasks.values().filter(|task| before.tasks.get(&task.id).map_or(task.provider != Provider::Claude, |prior| prior.provider != task.provider)) {
+    for task in changed.iter().copied().filter(|task| before.tasks.get(&task.id).map_or(task.provider != Provider::Claude, |prior| prior.provider != task.provider)) {
         if task.provider != Provider::Claude {
             exec(c, "INSERT INTO task_providers(task_id,provider) VALUES(?1,?2) ON CONFLICT(task_id) DO UPDATE SET provider=excluded.provider", params![task.id.0, task.provider.as_str()])?;
         } else {
             exec(c, "DELETE FROM task_providers WHERE task_id=?1", params![task.id.0])?;
         }
     }
-    for task in after.tasks.values().filter(|task| before.tasks.get(&task.id).map_or(task.selection.is_some(), |prior| prior.selection != task.selection || prior.pending_selection != task.pending_selection)) {
+    for task in changed.iter().copied().filter(|task| before.tasks.get(&task.id).map_or(task.selection.is_some(), |prior| prior.selection != task.selection || prior.pending_selection != task.pending_selection)) {
         if let Some(selection) = &task.selection {
             exec(c, "INSERT INTO task_selections(task_id,selection,pending) VALUES(?1,?2,?3) ON CONFLICT(task_id) DO UPDATE SET selection=excluded.selection,pending=excluded.pending",
                 params![task.id.0, serde_json::to_string(selection)?, task.pending_selection.as_ref().map(serde_json::to_string).transpose()?])?;
@@ -53,13 +55,13 @@ pub(super) fn save(c: &Connection, before: &DomainState, after: &DomainState) ->
             exec(c, "DELETE FROM task_selections WHERE task_id=?1", params![task.id.0])?;
         }
     }
-    for task in after.tasks.values().filter(|task| before.tasks.get(&task.id).map_or(task.move_refused.is_some(), |prior| prior.move_refused != task.move_refused)) {
+    for task in changed.iter().copied().filter(|task| before.tasks.get(&task.id).map_or(task.move_refused.is_some(), |prior| prior.move_refused != task.move_refused)) {
         match &task.move_refused {
             Some(refused) => { exec(c, "INSERT INTO task_move_refusals(task_id,refused) VALUES(?1,?2) ON CONFLICT(task_id) DO UPDATE SET refused=excluded.refused", params![task.id.0, serde_json::to_string(refused)?])?; }
             None => { exec(c, "DELETE FROM task_move_refusals WHERE task_id=?1", [&task.id.0])?; }
         }
     }
-    for task in after.tasks.values().filter(|task| before.tasks.get(&task.id).map_or(task.fresh_session.is_some(), |prior| prior.fresh_session != task.fresh_session)) {
+    for task in changed.iter().copied().filter(|task| before.tasks.get(&task.id).map_or(task.fresh_session.is_some(), |prior| prior.fresh_session != task.fresh_session)) {
         match &task.fresh_session {
             Some(cause) => { exec(c, "INSERT INTO task_fresh_sessions(task_id,cause) VALUES(?1,?2) ON CONFLICT(task_id) DO UPDATE SET cause=excluded.cause", params![task.id.0, serde_json::to_string(cause)?])?; }
             None => { exec(c, "DELETE FROM task_fresh_sessions WHERE task_id=?1", [&task.id.0])?; }

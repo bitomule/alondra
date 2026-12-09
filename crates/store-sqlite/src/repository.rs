@@ -309,6 +309,22 @@ fn save_attachments(
 trait Mapping<K, V> {
     fn pairs(&self) -> Box<dyn Iterator<Item = (&K, &V)> + '_>;
     fn find(&self, key: &K) -> Option<&V>;
+    /// The entries that may differ from `before`'s: all of them unless the map knows better.
+    fn candidates<'a>(&'a self, _before: &'a Self) -> Box<dyn Iterator<Item = (&'a K, &'a V)> + 'a>
+    where
+        K: 'a,
+        V: 'a,
+    {
+        self.pairs()
+    }
+    /// The keys `before` held that may be gone: all of them unless the map knows better.
+    fn maybe_removed<'a>(&'a self, before: &'a Self) -> Box<dyn Iterator<Item = &'a K> + 'a>
+    where
+        K: 'a,
+        V: 'a,
+    {
+        Box::new(before.pairs().map(|(key, _)| key))
+    }
 }
 impl<K: Ord, V> Mapping<K, V> for BTreeMap<K, V> {
     fn pairs(&self) -> Box<dyn Iterator<Item = (&K, &V)> + '_> {
@@ -318,22 +334,36 @@ impl<K: Ord, V> Mapping<K, V> for BTreeMap<K, V> {
         self.get(key)
     }
 }
-impl<K: Ord, V> Mapping<K, V> for alondra_domain_model::PersistentMap<K, V> {
+impl<K: Ord, V: PartialEq> Mapping<K, V> for alondra_domain_model::PersistentMap<K, V> {
     fn pairs(&self) -> Box<dyn Iterator<Item = (&K, &V)> + '_> {
         Box::new(self.iter())
     }
     fn find(&self, key: &K) -> Option<&V> {
         self.get(key)
     }
+    fn candidates<'a>(&'a self, before: &'a Self) -> Box<dyn Iterator<Item = (&'a K, &'a V)> + 'a>
+    where
+        K: 'a,
+        V: 'a,
+    {
+        Box::new(self.changes_from(before).changed.into_iter().map(|key| (key, &self[key])))
+    }
+    fn maybe_removed<'a>(&'a self, before: &'a Self) -> Box<dyn Iterator<Item = &'a K> + 'a>
+    where
+        K: 'a,
+        V: 'a,
+    {
+        Box::new(self.changes_from(before).removed.into_iter())
+    }
 }
 /// Entries of `after` that are new or differ from `before`, with their prior value.
-fn changed<'a, K: 'a, V: PartialEq + 'a>(
-    before: &'a impl Mapping<K, V>,
-    after: &'a impl Mapping<K, V>,
+fn changed<'a, K: 'a, V: PartialEq + 'a, M: Mapping<K, V>>(
+    before: &'a M,
+    after: &'a M,
 ) -> impl Iterator<Item = (&'a V, Option<&'a V>)> {
-    after.pairs().filter_map(move |(key, value)| {
+    after.candidates(before).filter_map(move |(key, value)| {
         let prior = before.find(key);
-        (prior != Some(value)).then_some((value, prior))
+        (!prior.is_some_and(|prior| alondra_domain_model::same_entry(prior, value))).then_some((value, prior))
     })
 }
 fn task_row(t: &Task) -> Result<Map<String, Value>> {
@@ -748,12 +778,12 @@ fn save_schedule_changes(c: &Connection, before: &ScheduleState, after: &Schedul
     }
     Ok(())
 }
-fn kept<K: std::fmt::Debug, V>(
+fn kept<K: std::fmt::Debug, V, M: Mapping<K, V>>(
     what: &str,
-    before: &impl Mapping<K, V>,
-    after: &impl Mapping<K, V>,
+    before: &M,
+    after: &M,
 ) -> Result<()> {
-    if let Some(lost) = before.pairs().map(|(key, _)| key).find(|key| after.find(key).is_none()) {
+    if let Some(lost) = after.maybe_removed(before).find(|key| after.find(key).is_none()) {
         anyhow::bail!("domain persistence cannot remove {what} {lost:?}");
     }
     Ok(())
@@ -796,10 +826,11 @@ fn ensure_nothing_removed(before: &DomainState, after: &DomainState) -> Result<(
     }
     kept("schedule", &before.schedule.schedules, &after.schedule.schedules)?;
     kept("schedule run", &before.schedule.runs, &after.schedule.runs)?;
-    for (id, task) in &before.tasks {
-        kept("task document link", &task.documents, &after.tasks[id].documents)?;
+    for id in after.tasks.changes_from(&before.tasks).changed.into_iter().filter(|id| before.tasks.contains_key(*id)) {
+        kept("task document link", &before.tasks[id].documents, &after.tasks[id].documents)?;
     }
-    for (id, pr) in &before.pull_requests {
+    for id in after.pull_requests.changes_from(&before.pull_requests).changed.into_iter().filter(|id| before.pull_requests.contains_key(*id)) {
+        let pr = &before.pull_requests[id];
         let (Some(review), Some(next)) = (&pr.review, &after.pull_requests[id].review) else {
             ensure!(
                 pr.review.is_none(),
