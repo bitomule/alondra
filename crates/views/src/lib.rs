@@ -101,7 +101,36 @@ pub fn waiting_cards(index: &alondra_domain_model::ReadIndex) -> Vec<String> {
     index.waiting().iter().map(|item| card::public_id(item).to_owned()).collect()
 }
 
+/// The tasks whose details the screen `key` shows: the task it names, or the task of the card or
+/// pull request it names.
+fn shown_tasks(key: &str, domain: &alondra_domain_model::DomainState) -> std::collections::BTreeSet<alondra_domain_model::TaskId> {
+    let id = key.split_once(':').map_or("", |(_, id)| id).split('?').next().unwrap_or_default();
+    let task = match Family::of(key) {
+        Some(Family::Task | Family::TaskSpecs) => Some(alondra_domain_model::TaskId::from(id)),
+        Some(Family::PullRequest) => domain.pull_requests.get(&alondra_domain_model::PrId::from(id)).map(|pr| pr.task_id.clone()),
+        Some(Family::Card) => domain.pull_requests.get(&alondra_domain_model::PrId::from(id)).map(|pr| pr.task_id.clone())
+            .or_else(|| domain.task_of_card(&alondra_domain_model::InteractionId::from(id)).ok().flatten()),
+        _ => None,
+    };
+    task.and_then(|task| domain.related_tasks(&std::collections::BTreeSet::from([task])).ok())
+        .unwrap_or_default()
+}
+
+/// The screen `key` as `context` shows it. A screen of an ended task reads its details back from
+/// the store for as long as it is built.
 pub fn build(key: &str, context: RenderContext<'_>) -> Result<View, BuildError> {
+    let tasks = shown_tasks(key, context.domain);
+    if !tasks.iter().any(|task| context.domain.ended_details.is_released(task)) {
+        return build_from(key, context);
+    }
+    let Ok(std::borrow::Cow::Owned(whole)) = context.domain.with_details_of(&tasks) else {
+        return build_from(key, context);
+    };
+    let index = alondra_domain_model::ReadIndex::build_after(&whole, context.domain, context.index);
+    build_from(key, RenderContext { domain: &whole, index: &index, ..context })
+}
+
+fn build_from(key: &str, context: RenderContext<'_>) -> Result<View, BuildError> {
     let tail = || key.split_once(':').map_or("", |(_, id)| id);
     let mut view = match Family::of(key).ok_or(BuildError::InvalidKey)? {
         Family::Home => home::build(key, &context)?,

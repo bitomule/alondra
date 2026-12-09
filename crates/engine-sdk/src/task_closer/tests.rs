@@ -1930,7 +1930,7 @@ async fn a_persisted_recovery_card_after_cleanup_is_retired_without_resuming_the
             T0 + index * MINUTE).await.unwrap();
     }
     let state = domain.state().unwrap();
-    assert!(state.interactions[&card].withdrawn);
+    assert!(state.with_details_of([&task_id]).unwrap().interactions[&card].withdrawn);
     assert_eq!(state.tasks[&task_id].state, TaskState::Done);
     assert!(!state.lifecycle_journal.read(&task_id).unwrap().iter().any(|record| matches!(record,
         alondra_domain_model::LifecycleRecord::Told { .. } | alondra_domain_model::LifecycleRecord::Resumed { .. })));
@@ -1938,7 +1938,7 @@ async fn a_persisted_recovery_card_after_cleanup_is_retired_without_resuming_the
     assert!(sessions.calls.lock().unwrap().is_empty(), "closing uses the SDK path with no host to resume");
     drop(domain);
     let domain = crate::engine_fixtures::open(&home.0).unwrap();
-    assert!(domain.state().unwrap().interactions[&card].withdrawn);
+    assert!(domain.state().unwrap().with_details_of([&task_id]).unwrap().interactions[&card].withdrawn);
     assert_eq!(domain.state().unwrap().tasks[&task_id].state, TaskState::Done);
 }
 

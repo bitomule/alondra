@@ -1,19 +1,19 @@
-//! Retention compacts what an ended task kept (`engine-kernel`'s `retention`), and the screens
-//! `views` renders from it stay the same.
+//! Retention runs over an ended task (`engine-kernel`'s `retention`), and the screens `views`
+//! renders from it stay the same.
 use crate::domain_runtime::DomainRuntime;
 use alondra_store_sqlite::retention_fixtures::ended_task;
 use alondra_store_sqlite::testing::Fixture;
 use alondra_domain_model::{DomainState, ReadIndex};
 
 #[test]
-fn compacting_an_ended_task_leaves_what_the_apps_show_the_same() {
+fn retention_over_an_ended_task_leaves_what_the_apps_show_the_same() {
     let fixture = Fixture::new();
     drop(ended_task(&fixture, &alondra_domain_rules::Rules));
     rusqlite::Connection::open(fixture.path()).unwrap().execute("UPDATE domain_outbox SET state='handed'", []).unwrap();
     let runtime = DomainRuntime::open_unwired_at(&fixture.0, &fixture.path()).unwrap();
     let before = runtime.state().unwrap();
 
-    assert_eq!(runtime.retain(alondra_core::now_millis()).unwrap().compacted, 1);
+    runtime.retain(alondra_core::now_millis()).unwrap();
 
     let after = runtime.state().unwrap();
     let renumbered = serde_json::to_string(&shown(&before)).unwrap().replace(&format!("@{}", before.revision), &format!("@{}", after.revision));

@@ -86,10 +86,20 @@ fn undelivered_task<'a>(state: &'a DomainState, agent_id: &AgentId) -> Option<(&
 /// The user's answer to a card reaches the session as the user's own words, which Claude Code
 /// shows as they are: anything else it wraps in a plugin notice of about 40 tokens.
 pub fn from_user(state: &DomainState, message: &OutboxMessage) -> bool {
+    let Some(state) = with_card_of(state, message) else { return false };
     message.interaction_id.as_ref()
         .and_then(|id| state.interactions.get(&InteractionId(id.clone())))
         .is_some_and(|interaction| matches!(interaction.recipient, Recipient::User) && matches!(&interaction.payload,
             InteractionPayload::Question { answer: Some(_), .. } | InteractionPayload::ActionRequest { answer: Some(_), .. }))
+}
+
+/// `state` with the card `message` is about in memory, read back from disk when its ended task
+/// let go of it; none when the store cannot read it.
+fn with_card_of<'a>(state: &'a DomainState, message: &OutboxMessage) -> Option<std::borrow::Cow<'a, DomainState>> {
+    match message.interaction_id.as_ref() {
+        Some(id) => state.with_card(&InteractionId(id.clone())).ok(),
+        None => Some(std::borrow::Cow::Borrowed(state)),
+    }
 }
 
 const QUESTION_LABEL_LIMIT: usize = 80;
@@ -148,6 +158,8 @@ fn settled_text(decision: &SuggestionDecision) -> String {
 /// Producer-facing delivery contains only the message written for the Agent.
 /// Delivery identity, interaction data and authorization remain in Alondra.
 pub fn render(home: &std::path::Path, state: &DomainState, message: &OutboxMessage) -> String {
+    let Some(whole) = with_card_of(state, message) else { return message.message.clone() };
+    let state: &DomainState = &whole;
     let interaction = message.interaction_id.as_ref()
         .and_then(|id| state.interactions.get(&InteractionId(id.clone())));
     let Some(interaction) = interaction else { return message.message.clone() };

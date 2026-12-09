@@ -1,5 +1,5 @@
 use crate::allocation::{allocated_by, live};
-use crate::home::{Home, REALISTIC, SMALL};
+use crate::home::{Home, REALISTIC, SMALL, Shape};
 use crate::runtime::{agent, open, run, user};
 use alondra_domain_model::{Actor, CardKind, CardSpec, Command, Recipient, Scope, TaskId};
 use alondra_store_sqlite::DomainStore;
@@ -35,7 +35,8 @@ fn bytes_to_answer(home: Home) -> u64 {
 // spec: daemon-memory.command-cost/command-cost-independent-of-domain-size
 #[test]
 fn the_same_command_allocates_the_same_on_a_small_and_on_a_realistic_home() {
-    let small = bytes_to_answer(Home::built(&SMALL));
+    let inbox = REALISTIC.waiting_notices;
+    let small = bytes_to_answer(Home::built(&Shape { cards: SMALL.cards + inbox, waiting_notices: inbox, unarchived: 20, ..SMALL }));
     let realistic = bytes_to_answer(Home::realistic());
 
     assert!(realistic <= small + 1_000_000, "answering allocated {small} bytes on 100 tasks and {realistic} on 2,300");

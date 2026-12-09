@@ -526,40 +526,9 @@ impl DomainRuntime {
             }
             retained.tables.push((policy, changed));
         }
-        retained.compacted = self.compact_ended_tasks()?;
+        self.store.lock_or_exit("the domain store").ended_tasks_compacted().map_err(anyhow::Error::from)?;
         while self.store.lock_or_exit("the domain store").reclaim_space(4096)? {}
         Ok(retained)
-    }
-    /// Compacts the cards of done and cancelled tasks, a batch per command, until none is left. A
-    /// refusal, such as a task reopened meanwhile, ends this pass: the next one tries again.
-    fn compact_ended_tasks(&self) -> Result<usize, StoreError> {
-        const BATCH: usize = 32;
-        let mut compacted = 0;
-        loop {
-            let state = self.state().map_err(StoreError::Storage)?;
-            let task_ids = state.compactable_tasks(BATCH);
-            if task_ids.is_empty() {
-                self.store.lock_or_exit("the domain store").ended_tasks_compacted().map_err(anyhow::Error::from)?;
-                return Ok(compacted);
-            }
-            let count = task_ids.len();
-            let envelope = CommandEnvelope {
-                protocol_version: PROTOCOL_VERSION,
-                data_epoch: state.data_epoch.clone(),
-                command_id: format!("compact-ended-tasks-{}", alondra_foundation::random_hex(8)).into(),
-                expected_revision: 0,
-                command: Command::CompactEndedTasks { task_ids },
-            };
-            match self.execute_as_system(envelope) {
-                Ok(outcome) if outcome.changed => compacted += count,
-                Ok(_) => return Ok(compacted),
-                Err(StoreError::Domain(error)) => {
-                    log!("could not compact the cards of ended tasks: {}", error.message);
-                    return Ok(compacted);
-                }
-                Err(error) => return Err(error),
-            }
-        }
     }
     /// Provider evidence, its normalization and the domain's decision commit in one transaction.
     /// Still under the writer lock, readers get the committed state and the change is notified;
