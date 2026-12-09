@@ -276,7 +276,7 @@ fn split_group_navigation_reaches_waiting_in_both_directions() {
             assert_eq!(app.sel_idx, index, "{down:?}: selection went backwards at {index}");
             assert_eq!(app.sel.as_ref(), Some(&keys[index]));
             let screen = rendered(&mut app, 120, 45);
-            let selected: Vec<_> = screen.lines().enumerate().filter(|(_, line)| line.contains('▌')).collect();
+            let selected: Vec<_> = screen.lines().enumerate().filter(|(index, line)| line.contains('▌') && !screen.lines().nth(index + 1).is_some_and(|below| below.starts_with('─'))).collect();
             assert!(!selected.is_empty(), "visible selection at {index}: {screen}");
             assert!(selected.windows(2).all(|pair| pair[1].0 == pair[0].0 + 1),
                 "one contiguous selected row at {index}: {screen}");
@@ -717,7 +717,7 @@ fn inbox_lists_one_row_per_card_with_its_kind_glyph_and_meta_on_the_right() {
     assert!(screen.contains("TO READ 2"), "a card that is only read is listed apart: {screen}");
     let welcome = lines_with(&screen, "Choose the welcome copy");
     assert!(welcome[0].contains("▌? Choose the welcome copy"), "{welcome:?}");
-    assert!(screen.contains("▌  Restore the native review experience · De…"), "meta that does not fit beside goes whole below: {screen}");
+    assert!(screen.contains("▌  Restore the native review experience · Demo…"), "meta that does not fit beside goes whole below: {screen}");
     assert!(screen.contains("◎ Review the beta candidate"), "{screen}");
     assert!(screen.contains("· The simulator pass is clean"), "{screen}");
     assert!(!screen.contains("Merge") && !screen.contains("Reply"), "the list has no buttons: {screen}");
@@ -740,7 +740,7 @@ fn decide_detail_shows_header_content_context_then_numbered_buttons() {
     let screen = rendered(&mut app, 120, 40);
     dump("detail: Decide", &screen);
     let at = |needle: &str| screen.find(needle).unwrap_or_else(|| panic!("{needle}: {screen}"));
-    assert!(at("╭ decide ") < at("Choose the welcome copy"));
+    assert!(at("│  decide") < at("Choose the welcome copy"));
     assert!(at("Choose the welcome copy") < at("The new empty state is ready"));
     assert!(at("The new empty state is ready") < at("Context"));
     assert!(!screen.contains("? DECIDE ·") && !screen.contains("│Content"), "{screen}");
@@ -902,7 +902,7 @@ fn authorize_detail_has_a_risk_button_and_the_command_to_run() {
     let mut app = card_screen(held_card(Hold::Permission, spec), crate::i18n::Lang::Es);
     let screen = rendered(&mut app, 120, 34);
     dump("detail: Authorize", &screen);
-    assert!(screen.contains("╭ autorizar "), "{screen}");
+    assert!(screen.contains("│  autorizar"), "{screen}");
     assert!(screen.contains("Allow publishing Brew 0.2.36") && screen.contains("Restarts the daemon"), "{screen}");
     assert!(screen.contains("alondra update"), "the command is shown whole: {screen}");
     assert!(screen.contains(" 1  Permitir") && screen.contains(" 2  Denegar") && screen.contains(" r  Responder"), "{screen}");
@@ -913,7 +913,7 @@ fn review_pr_detail_shows_what_blocks_it_and_offers_no_merge() {
     let mut app = english(blocked_pr());
     let screen = rendered(&mut app, 120, 46);
     dump("detail: Review PR, blocked", &screen);
-    assert!(screen.contains("╭ review · pr #12 "), "{screen}");
+    assert!(screen.contains("│  review · pr #12"), "{screen}");
     assert!(!screen.contains("view changes") && !screen.contains("0 B"), "{screen}");
     assert!(screen.contains("blocked by Ship the compact schedule editor"), "{screen}");
     assert!(!screen.contains("Merge") && !screen.contains("Answer “Ship"), "a blocked merge is not on the card, grey or not: {screen}");
@@ -941,7 +941,7 @@ fn problem_detail_leads_with_its_kind_and_offers_what_to_do() {
     }));
     let screen = rendered(&mut app, 120, 34);
     dump("detail: Problem", &screen);
-    assert!(screen.contains("╭ problem ") && screen.contains("The orchestrator run failed"), "{screen}");
+    assert!(screen.contains("│  problem") && screen.contains("The orchestrator run failed"), "{screen}");
     assert!(screen.contains(" 1  Retry") && screen.contains(" 2  Stop"), "{screen}");
 }
 
@@ -950,7 +950,7 @@ fn know_detail_only_offers_seen_and_the_reply() {
     let mut app = english(fixture_view("card-information.json"));
     let screen = rendered(&mut app, 120, 34);
     dump("detail: Know", &screen);
-    assert!(screen.contains("╭ fyi ") || screen.contains("╭ know "), "{screen}");
+    assert!(screen.contains("│  fyi") || screen.contains("│  know"), "{screen}");
     assert!(screen.contains("The simulator pass is clean"), "{screen}");
     assert!(screen.contains(" 1  Seen") && screen.contains(" r  Reply") && !screen.contains(" m  "), "{screen}");
     let footer = draw::footer_keys(&app);
@@ -1415,7 +1415,7 @@ fn a_blocked_task_action_says_why_instead_of_asking_first() {
     assert!(app.modal.is_none(), "no question about something that cannot run");
     assert!(app.posted.borrow().is_empty());
     let screen = rendered(&mut app, 130, 30);
-    assert!(screen.contains("The task is already closing"), "the detail says why: {screen}");
+    assert!(joined(&screen).contains("The task is already closing"), "the detail says why: {screen}");
 }
 
 #[test]
@@ -1486,7 +1486,7 @@ fn the_footer_shows_a_long_button_label_whole() {
             app.card_view = Some(card);
             let screen = rendered(&mut app, width, 24);
             dump(&format!("card {lang:?} {width}"), &screen);
-            let footer: Vec<&str> = screen.lines().skip_while(|line| !line.starts_with('╰')).skip(1).collect();
+            let footer: Vec<&str> = screen.lines().rev().take(3).collect();
             assert!(footer.iter().any(|line| line.contains(&format!("1 {signed_in}"))), "{width} columns: {footer:?}\n{screen}");
             assert!(joined(&screen).contains(need), "{width} columns: {screen}");
         }
@@ -1681,4 +1681,69 @@ fn headings_and_titles_are_never_yellow() {
         .unwrap();
     let heading = (0..buffer.area.width).find(|&x| buffer[(x, row)].symbol() == "W").unwrap();
     assert_ne!(buffer[(heading, row)].fg, palette::ACCENT, "the accent marks keys and glyphs, not text");
+}
+
+fn row_text(buffer: &ratatui::buffer::Buffer, y: u16) -> String {
+    (0..buffer.area.width).map(|x| buffer[(x, y)].symbol()).collect()
+}
+
+fn box_corners(buffer: &ratatui::buffer::Buffer) -> usize {
+    (0..buffer.area.height).map(|y| row_text(buffer, y).chars().filter(|c| "╭╮╰╯".contains(*c)).count()).sum()
+}
+
+fn inbox_with_the_detail_open() -> App {
+    let mut app = english(fixture_view("card-question.json"));
+    app.view_navigation.clear();
+    app.card_view = None;
+    app.sel = Some(Key("a98d034b-249e-4487-a89b-57de38c26372".into()));
+    app
+}
+
+#[test]
+fn the_list_and_the_detail_have_no_box_only_a_rule_under_the_header_and_a_line_between_columns() {
+    for (width, height) in [(140, 40), (90, 30)] {
+        let mut app = inbox_with_the_detail_open();
+        let buffer = drawn(&mut app, width, height);
+        assert_eq!(box_corners(&buffer), 0, "{width}x{height}: the panes are not boxed");
+        let head = (0..buffer.area.height).find(|&y| row_text(&buffer, y).starts_with("▌ Inbox")).expect("the list header");
+        let rule = row_text(&buffer, head + 1);
+        assert!(rule.contains("──────"), "{width}x{height}: a rule under the header: {rule:?}");
+        let divider = row_text(&buffer, head + 3).chars().position(|c| c == '│');
+        assert!(divider.is_some(), "{width}x{height}: a line between the columns: {:?}", row_text(&buffer, head + 3));
+        assert!(row_text(&buffer, head).contains('▌'), "{width}x{height}: the focused pane keeps a bar in its header");
+    }
+}
+
+#[test]
+fn an_overlapping_window_keeps_its_border() {
+    let mut app = inbox_with_the_detail_open();
+    app.help = true;
+    let buffer = drawn(&mut app, 140, 40);
+    assert!(box_corners(&buffer) >= 4, "the help window is boxed");
+}
+
+#[test]
+fn the_detail_keeps_a_margin_that_shrinks_on_a_narrow_terminal() {
+    let margin_at = |width: u16| {
+        let mut app = english(markdown_card());
+        let buffer = drawn(&mut app, width, 40);
+        let head = (0..buffer.area.height).find(|&y| row_text(&buffer, y).starts_with("▌ Inbox")).unwrap();
+        let divider = row_text(&buffer, head + 3).chars().position(|c| c == '│').unwrap();
+        let body = (head + 2..buffer.area.height).map(|y| row_text(&buffer, y)).find(|row| row.contains("What changed")).unwrap();
+        body.chars().skip(divider + 1).take_while(|c| *c == ' ').count()
+    };
+    assert!(margin_at(140) >= 2, "{}", margin_at(140));
+    assert_eq!(margin_at(90), 1);
+}
+
+#[test]
+fn the_groups_of_a_card_are_separated_by_a_blank_line() {
+    let mut app = english(markdown_card());
+    let buffer = drawn(&mut app, 140, 40);
+    let rows: Vec<String> = (0..buffer.area.height).map(|y| row_text(&buffer, y)).collect();
+    let after = |needle: &str| {
+        let at = rows.iter().position(|row| row.contains(needle)).unwrap_or_else(|| panic!("{needle}: {rows:#?}"));
+        rows[at + 1].split('│').next_back().unwrap_or_default().trim().is_empty()
+    };
+    assert!(after("Choose the welcome copy"), "a blank line under the title: {rows:#?}");
 }

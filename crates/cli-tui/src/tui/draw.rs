@@ -136,6 +136,44 @@ pub(super) fn panel(title: Line<'static>, focused: bool) -> Panel<'static> {
         .title(title.style(Style::new().fg(TEXT)))
 }
 
+/// A pane of the main screens without a box: a header row (a ▌ bar when it has the focus), a faint
+/// rule under it, and the rest of the area for the content.
+pub(super) fn pane_frame(f: &mut Frame, area: Rect, title: Line<'static>, focused: bool, notes: Option<Line<'static>>) -> Rect {
+    if area.height < 2 || area.width == 0 {
+        return area;
+    }
+    let [head, rule, body] = Layout::vertical([Constraint::Length(1), Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let mut spans = vec![selection_bar(focused)];
+    spans.extend(title.spans);
+    let mut title = Line::from(spans);
+    if !focused {
+        title = title.style(Style::new().fg(DIM));
+    }
+    let notes_width = notes.as_ref().map_or(0, |notes| notes.width() as u16 + 1);
+    let [title_area, notes_area] = Layout::horizontal([Constraint::Min(0), Constraint::Length(notes_width)]).areas(head);
+    f.render_widget(Paragraph::new(title), title_area);
+    if let Some(notes) = notes {
+        f.render_widget(Paragraph::new(notes.right_aligned()), notes_area);
+    }
+    f.render_widget(Paragraph::new(Line::styled("─".repeat(area.width as usize), Style::new().fg(DIM))), rule);
+    body
+}
+
+/// The faint line between two columns, joined to the rules of the panes beside it.
+fn column_divider(f: &mut Frame, area: Rect) {
+    let rows = (0..area.height).map(|row| Line::styled(if row == 1 { "┼" } else { "│" }, Style::new().fg(DIM)));
+    f.render_widget(Paragraph::new(Text::from_iter(rows)), area);
+}
+
+/// The columns a detail leaves free at each side for a terminal of `width` columns: more on a wide one, one on a narrow one.
+pub(super) fn detail_margin(width: u16) -> u16 {
+    match width {
+        120.. => 3,
+        100.. => 2,
+        _ => 1,
+    }
+}
+
 fn keycap(k: &str) -> Span<'static> {
     Span::styled(
         format!(" {k} "),
@@ -510,9 +548,10 @@ fn draw_views_inbox(f: &mut Frame, app: &mut App, home: &alondra_view_model::Vie
             _ if !lists => (w * 2 / 5).clamp(36, 56),
             _ => (w * 3 / 5).clamp(56, 96),
         };
-        let [list, detail] =
-            Layout::horizontal([Constraint::Length(lw), Constraint::Min(30)]).areas(area);
+        let [list, divider, detail] =
+            Layout::horizontal([Constraint::Length(lw), Constraint::Length(1), Constraint::Min(30)]).areas(area);
         draw_views_inbox_list(f, app, home, list);
+        column_divider(f, divider);
         draw_views_card(f, app, detail);
     } else {
         draw_views_inbox_list(f, app, home, area);
@@ -529,9 +568,7 @@ fn list_title(app: &App) -> &'static str {
 
 /// Before the first answer of alondrad: connecting, or not answering.
 fn draw_waiting(f: &mut Frame, app: &App, area: Rect) {
-    let block = panel(Line::from(list_title(app).bold()), true);
-    let inner = block.inner(area);
-    f.render_widget(block, area);
+    let inner = pane_frame(f, area, Line::from(list_title(app).bold()), true, None);
     let message = if app.offline {
         tr!(
             "alondrad is not responding · retrying…",
@@ -597,9 +634,7 @@ fn draw_views_inbox_list(
     area: Rect,
 ) {
     let focused = app.focus == Pane::List || !app.detail_view.shown;
-    let block = panel(Line::from(list_title(app).bold()), focused);
-    let inner = block.inner(area);
-    f.render_widget(block, area);
+    let inner = pane_frame(f, area, Line::from(list_title(app).bold()), focused, None);
     let mut lines: Vec<Line> = Vec::new();
     let mut selected_range = None;
     for section in super::view_render::sections(home) {
@@ -722,9 +757,9 @@ fn draw_views_card(f: &mut Frame, app: &mut App, area: Rect) {
             || tr!(" Detail ", " Detalle ").to_owned(),
             |kind| format!(" {kind} "),
         );
-    let block = panel(Line::from(title.bold()), app.focus == Pane::Detail);
-    let inner = block.inner(area);
-    f.render_widget(block, area);
+    let framed = pane_frame(f, area, Line::from(title.bold()), app.focus == Pane::Detail, None);
+    let margin = detail_margin(f.area().width);
+    let inner = Rect { x: framed.x + margin, width: framed.width.saturating_sub(margin * 2), ..framed };
     let Some(document) = document else {
         if let Some(menu) = &app.card_menu {
             f.render_widget(Paragraph::new(super::view_render::menu_lines(menu, inner.height as usize)), inner);
@@ -1022,28 +1057,22 @@ fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
         };
         title.push(Span::styled(gone, Style::new().fg(Color::Black).bg(Color::LightRed)));
     }
-    let heading = md::one_line(&md::inline_text(&r.title));
-    let around: usize = title.iter().map(Span::width).sum();
-    if around + md::str_width(&heading) + 2 <= area.width as usize {
-        title.insert(3, Span::styled(heading, Style::new().bold()));
-    } else {
-        let who = title[2].content.trim_end_matches(" · ").to_owned();
-        title[2].content = who.into();
-    }
     let status = if n_comments == 0 {
         tr!(" no comments ", " sin comentarios ").to_string()
     } else {
         let c = i18n::comments(n_comments);
         trf!(" {c} unsent ", " {c} sin enviar ")
     };
-    let mut block = panel(Line::from(title), true).title_bottom(
-        Line::from(Span::styled(
-            status,
-            Style::new().fg(if n_comments > 0 { COMMENT } else { DIM }),
-        ))
-        .right_aligned(),
-    );
-    let inner = block.clone().inner(area);
+    let status = Span::styled(status, Style::new().fg(if n_comments > 0 { COMMENT } else { DIM }));
+    let heading = md::one_line(&md::inline_text(&r.title));
+    let around: usize = title.iter().map(Span::width).sum();
+    if around + md::str_width(&heading) + status.width() + 3 <= area.width as usize {
+        title.insert(3, Span::styled(heading, Style::new().bold()));
+    } else {
+        let who = title[2].content.trim_end_matches(" · ").to_owned();
+        title[2].content = who.into();
+    }
+    let inner = Rect { y: area.y + 2, height: area.height.saturating_sub(2), ..area };
     let (doc, side) = if inner.width >= 110 {
         let [d, s] = Layout::horizontal([Constraint::Min(60), Constraint::Length(42)]).areas(inner);
         (d, Some(s))
@@ -1108,10 +1137,11 @@ fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
         keep_visible(&mut r.scroll, range, h, total);
     }
     r.ranges = rendered.ranges;
+    let mut notes = vec![status];
     if let Some(hint) = more_hint(r.scroll, h, total) {
-        block = block.title_bottom(hint.left_aligned());
+        notes.extend(hint.spans);
     }
-    f.render_widget(block, area);
+    pane_frame(f, area, Line::from(title), true, Some(Line::from(notes)));
     let numbers: HashMap<usize, usize> = review
         .map(|rv| {
             rv.comments
