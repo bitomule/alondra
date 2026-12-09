@@ -40,6 +40,8 @@ fn left_by_an_older_daemon(s: &mut DomainState, task: &str, state: TaskState) {
     t.state = state;
     s.lifecycle_journal.remove(&TaskId::from(task));
     assert!(s.journal_every_task(), "the migration journals the task");
+    // The daemon reads such a state from its store, and sweeps it whole on its first command.
+    s.swept = Swept(false);
 }
 /// The task waits in Closing for its node; Alondra records the node closed and the task is done.
 fn end_node(s: &mut DomainState, task: &str) {

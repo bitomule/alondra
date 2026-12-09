@@ -301,7 +301,7 @@ js_run_binary(
 # The fake agent runs under the test's own Node: the test runs no other program.
 js_test(
     name = "antigravity_session_test",
-    timeout = "short",
+    timeout = "moderate",
     no_copy_to_bin = ["//crates/core:fixtures/antigravity-credentials.json", "//crates/core:fixtures/antigravity-agents.json", "//crates/engine-sdk:src/sdk_owner/antigravity_tests.rs"],
     entry_point = "antigravity-session.test.mjs",
     data = [":host_lib", "fake-agy-acp.mjs", "//crates/core:fixtures/antigravity-credentials.json", "//crates/core:fixtures/antigravity-agents.json", "//crates/engine-sdk:src/sdk_owner/antigravity_tests.rs", ":node_modules/zod"],

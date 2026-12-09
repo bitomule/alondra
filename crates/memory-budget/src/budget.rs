@@ -7,7 +7,7 @@ const CEILING: i64 = 64 * 1024 * 1024;
 // spec: daemon-memory.budget/realistic-home-at-rest
 #[test]
 fn the_realistic_home_fits_in_64_mb_at_rest() {
-    let home = Home::built(&REALISTIC);
+    let home = Home::realistic();
 
     let (runtime, kept) = kept_by(|| {
         let runtime = open(&home);
@@ -84,7 +84,7 @@ fn work_one_task(runtime: &alondra_engine_kernel::domain_runtime::DomainRuntime,
 fn seven_days_of_work_grow_memory_by_at_most_4_mb() {
     use crate::home::{DAY, NOW};
     use alondra_foundation::clock;
-    let home = Home::built(&REALISTIC);
+    let home = Home::realistic();
     let time = clock::VirtualRuntime::new(NOW).unwrap();
     let _entered = time.enter();
     let before = crate::allocation::live();
