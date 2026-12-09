@@ -21,6 +21,7 @@ def checkout():
 
 
 class CheckoutTest(unittest.TestCase):
+    # spec: state-machines.review/blocks-match-the-code
     def test_the_inventory_matches_the_code(self):
         found = guard.check(checkout())
         self.assertEqual(found, [], "\n" + "\n".join(found))
@@ -216,6 +217,32 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(self.problems(), [])
         (self.root / "crates/engine-sdk/src/also.rs").unlink()
         self.assertOne("(F-STORE-99) no longer fails: remove it")
+
+    def cite(self, sentence):
+        self.write("docs/architecture/state-machines.md", MACHINE + f"\n{sentence}\n")
+        return MACHINE.count("\n") + 2
+
+    # spec: state-machines.review/citations-name-file-and-symbol
+    def test_a_citation_of_a_symbol_its_file_defines_passes(self):
+        self.cite("Held in `crates/domain/src/life.rs::Life`.")
+        self.assertEqual(self.problems(), [])
+
+    # spec: state-machines.review/citations-name-file-and-symbol
+    def test_a_citation_of_a_file_or_symbol_that_is_not_there_is_named_at_its_line(self):
+        for citation in ("crates/domain/src/gone.rs::Life", "crates/domain/src/life.rs::Death", "life.rs::Life"):
+            line = self.cite(f"Held in `{citation}`.")
+            self.assertEqual(self.problems(), [f"docs/architecture/state-machines.md:{line}: cites {citation}, which is not defined"])
+
+    # spec: state-machines.review/citations-name-file-and-symbol
+    def test_a_citation_of_a_line_is_named(self):
+        for sentence, cited in (("See life.rs:1099.", "life.rs:1099"), ("And `crates/domain/src/life.rs:3-9`.", "crates/domain/src/life.rs:3-9"), ("Then (`:42`).", ":42")):
+            line = self.cite(sentence)
+            self.assertEqual(self.problems(), [f"docs/architecture/state-machines.md:{line}: cites a line, {cited}: cite the file and the symbol"])
+
+    def test_a_typescript_method_is_a_symbol(self):
+        self.write("agent-host/journal.ts", "export class Journal {\n  private settle(id: string): void {\n  }\n  run() {\n    apply(this);\n  }\n}\n")
+        self.assertTrue(guard.defined(self.root, "agent-host/journal.ts::settle"))
+        self.assertFalse(guard.defined(self.root, "agent-host/journal.ts::apply"))
 
 
 if __name__ == "__main__":
