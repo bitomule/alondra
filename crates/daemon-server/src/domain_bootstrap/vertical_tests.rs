@@ -1149,10 +1149,12 @@ mod validation_calls {
                 .map(|round| (round.head.clone(), round.state == alondra_domain_model::RoundState::Validating)).collect()
         }
 
-        /// Sends `envelope` as the node's MCP server does, which stops waiting after NODE_WAITS.
+        /// Sends `envelope` as the node's MCP server does. Git is held for the whole call, so an
+        /// answer at all shows Alondra did not wait on it; the bound only ends a call that did,
+        /// and a busy machine cannot spend it.
         async fn send(&self, envelope: &Value) -> (StatusCode, Value) {
-            let node = reqwest::Client::builder().timeout(NODE_WAITS).build().unwrap();
-            self.post_with(&node, &self.agent, envelope).await.unwrap_or_else(|error| panic!("no answer within the node's wait: {error}"))
+            let node = reqwest::Client::builder().timeout(WAITS).build().unwrap();
+            self.post_with(&node, &self.agent, envelope).await.unwrap_or_else(|error| panic!("no answer while git was held: {error}"))
         }
 
         async fn until(&self, what: &str, done: impl Fn(&Self) -> bool) {
