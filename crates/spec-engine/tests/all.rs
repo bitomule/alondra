@@ -13,6 +13,7 @@ mod packet;
 mod parts;
 mod patterns;
 mod reference;
+mod replay;
 mod repository_check;
 mod repository_checks;
 mod reserved;

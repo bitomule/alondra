@@ -80,7 +80,7 @@ fn state(report: &Value, subject: &str, kind: &str) -> String {
 }
 
 fn validated(root: &Path, paths: &[String]) -> (i32, Value) {
-    let (code, out) = run(root, paths, SpecCmd::Validate { junit: None }, true);
+    let (code, out) = run(root, paths, SpecCmd::Validate { junit: None, why: false }, true);
     (code, serde_json::from_str(&out).unwrap())
 }
 
@@ -101,7 +101,7 @@ fn validating_lists_what_is_missing_and_writes_nothing() {
 fn validating_in_words_names_each_missing_validation() {
     let (root, paths) = checkout(&passing());
 
-    let (code, out) = run(&root, &paths, SpecCmd::Validate { junit: None }, false);
+    let (code, out) = run(&root, &paths, SpecCmd::Validate { junit: None, why: false }, false);
 
     assert_eq!(code, PENDING);
     assert!(out.lines().any(|line| line.split_whitespace().collect::<Vec<_>>() == ["missing", "suite", "billing/unit"]), "{out}");
@@ -334,7 +334,7 @@ fn test_results_are_read_from_a_junit_file() {
     let results = root.join("results.xml");
     std::fs::write(&results, "<testsuites><testsuite><testcase name=\"refunds_in_full\"><failure/></testcase></testsuite></testsuites>").unwrap();
 
-    let (_, out) = run(&root, &paths, SpecCmd::Validate { junit: Some(results) }, true);
+    let (_, out) = run(&root, &paths, SpecCmd::Validate { junit: Some(results), why: false }, true);
 
     let report: Value = serde_json::from_str(&out).unwrap();
     assert_eq!(state(&report, "billing.refunds/full", "passes"), "failed");

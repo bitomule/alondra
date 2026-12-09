@@ -4,6 +4,8 @@
 #[macro_use]
 mod i18n;
 mod help;
+mod history;
+mod replay;
 
 #[cfg(test)]
 #[path = "../../test_support.rs"]
@@ -41,6 +43,16 @@ pub enum SpecCmd {
     Validate {
         #[arg(long, value_name = "FILE", help = tr!("Test results as JUnit XML: each declared test must appear in them as passed", "Resultados de test en JUnit XML: cada test declarado debe aparecer en ellos como aprobado"))]
         junit: Option<PathBuf>,
+        #[arg(long, help = tr!("Name, for each stale validation, the inputs whose change made it stale", "Nombra, para cada validación caducada, las entradas cuyo cambio la caducó"))]
+        why: bool,
+    },
+    #[command(about = tr!("Count the validations each commit of a range re-opens, direct or collateral", "Cuenta las validaciones que reabre cada commit de un rango, directas o colaterales"),
+        long_about = tr!("For each commit of <from>..<to> on the line of first parents, read from git without checking it out, list the validations whose fingerprint differs from its parent's. A re-open is direct when the commit changed what the validation is about (a suite's command or test files, a scenario's text, background and pictures or a test function that declares it, a judgment's evidence, a section's text or what it explains) and collateral otherwise. With --merge, the validations of the merge of two revisions against each side. It never writes a file.", "Para cada commit de <from>..<to> en la línea de primeros padres, leído de git sin sacarlo, lista las validaciones cuya huella difiere de la de su padre. Una reapertura es directa si el commit cambió aquello de lo que trata la validación (el comando o los archivos de test de una suite, el texto, el fondo y las imágenes de un escenario o una función de test que lo declara, la evidencia de un juicio, el texto de una sección o lo que explica) y colateral si no. Con --merge, las validaciones de la mezcla de dos revisiones frente a cada lado. Nunca escribe un archivo."))]
+    Replay {
+        #[arg(value_name = "FROM..TO", required_unless_present = "merge", conflicts_with = "merge", help = tr!("The range of commits, as git writes it", "El rango de commits, como lo escribe git"))]
+        range: Option<String>,
+        #[arg(long, num_args = 2, value_names = ["OURS", "THEIRS"], help = tr!("Replay the merge of two revisions instead", "Reproduce en su lugar la mezcla de dos revisiones"))]
+        merge: Option<Vec<String>>,
     },
     #[command(about = tr!("Run the suites of a component, or every suite not validated, and record the ones that end well", "Ejecuta las suites de un componente, o todas las que faltan por validar, y registra las que terminan bien"),
         long_about = tr!("Run the suites of a component and record the ones that end well. Without a component, run every suite whose ledger entry is missing or stale, each with its own command, one after another. It prints one line per suite and the output of the ones that failed. It exits with 0 when every suite it ran is recorded, 1 when one failed and 2 when one cannot be run.", "Ejecuta las suites de un componente y registra las que terminan bien. Sin componente, ejecuta cada suite cuya entrada del ledger falta o caducó, cada una con su propio comando, una tras otra. Imprime una línea por suite y la salida de las que fallaron. Sale con 0 si registró cada suite que ejecutó, con 1 si alguna falló y con 2 si alguna no se puede ejecutar."))]
@@ -185,30 +197,46 @@ fn listed(root: &Path) -> Result<Vec<String>> {
 }
 
 pub fn run_in(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out: &mut dyn Write) -> Result<i32> {
+    run_with(root, paths, command, json, out, &history::Git::new(root))
+}
+
+fn run_with(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out: &mut dyn Write, history: &dyn history::History) -> Result<i32> {
     if let SpecCmd::MergeLedger { ours, theirs, path, .. } = &command {
         return merge_ledger(root, ours, theirs, path, out);
     }
     if let SpecCmd::RegisterMergeDriver { program } = &command {
         return register_merge_driver(root, program, out);
     }
+    if let SpecCmd::Replay { range, merge } = &command {
+        return match (range, merge.as_deref()) {
+            (_, Some([ours, theirs])) => replay::replay_merge(history, ours, theirs, json, out),
+            (Some(range), _) => replay::replay(history, range, json, out),
+            _ => Ok(UNREADABLE),
+        };
+    }
     let checkout = Checkout { root: root.canonicalize()?, paths };
-    if let SpecCmd::Validate { junit } = &command {
-        let report = validated(&checkout, junit.as_deref());
+    if let SpecCmd::Validate { junit, why } = &command {
+        let (report, explained) = validated(&checkout, junit.as_deref(), why.then_some(history));
         match json {
+            true if *why => {
+                let report = report.to_json();
+                let body = report.trim_end().strip_suffix('}').unwrap_or(&report).trim_end();
+                writeln!(out, "{body},\n  \"why\": {}\n}}", replay::why_json(&explained))?
+            }
             true => writeln!(out, "{}", report.to_json())?,
-            false => write!(out, "{}", rendered(&report))?,
+            false => write!(out, "{}", rendered(&report, &explained))?,
         }
         return Ok(exit_code(report.status));
     }
     let project = match load(&checkout) {
         Ok(project) => project,
         Err(problems) => {
-            write!(out, "{}", rendered(&Report::unreadable(problems)))?;
+            write!(out, "{}", rendered(&Report::unreadable(problems), &[]))?;
             return Ok(UNREADABLE);
         }
     };
     match command {
-        SpecCmd::Validate { .. } | SpecCmd::MergeLedger { .. } | SpecCmd::RegisterMergeDriver { .. } => Ok(CLEAN),
+        SpecCmd::Validate { .. } | SpecCmd::Replay { .. } | SpecCmd::MergeLedger { .. } | SpecCmd::RegisterMergeDriver { .. } => Ok(CLEAN),
         SpecCmd::Run { component, suite, commit } => {
             let mut written = vec![];
             let code = match component {
@@ -232,21 +260,27 @@ pub fn run_in(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out
     }
 }
 
-fn validated(checkout: &Checkout, junit: Option<&Path>) -> Report {
+fn validated(checkout: &Checkout, junit: Option<&Path>, why: Option<&dyn history::History>) -> (Report, Vec<replay::Why>) {
     let project = match load(checkout) {
         Ok(project) => project,
-        Err(problems) => return Report::unreadable(problems),
+        Err(problems) => return (Report::unreadable(problems), Vec::new()),
     };
-    let Some(junit) = junit else { return project.report(None) };
-    let path = junit.display().to_string();
-    let unread = |problem: Problem| Report::unreadable(vec![Problem { path: path.clone(), ..problem }]);
-    match std::fs::read(junit) {
-        Ok(bytes) => match read_results(&bytes) {
-            Ok(results) => project.report(Some(&results)),
-            Err(problem) => unread(problem),
-        },
-        Err(error) => unread(Problem { code: Code::InvalidResults, path: String::new(), line: 0, message: error.to_string() }),
-    }
+    let report = match junit {
+        None => project.report(None),
+        Some(junit) => {
+            let path = junit.display().to_string();
+            let unread = |problem: Problem| Report::unreadable(vec![Problem { path: path.clone(), ..problem }]);
+            match std::fs::read(junit) {
+                Ok(bytes) => match read_results(&bytes) {
+                    Ok(results) => project.report(Some(&results)),
+                    Err(problem) => unread(problem),
+                },
+                Err(error) => unread(Problem { code: Code::InvalidResults, path: String::new(), line: 0, message: error.to_string() }),
+            }
+        }
+    };
+    let explained = why.map(|history| replay::explain(history, &project, &report)).unwrap_or_default();
+    (report, explained)
 }
 
 fn exit_code(status: ReportStatus) -> i32 {
@@ -257,7 +291,7 @@ fn exit_code(status: ReportStatus) -> i32 {
     }
 }
 
-fn rendered(report: &Report) -> String {
+fn rendered(report: &Report, explained: &[replay::Why]) -> String {
     let mut lines = vec![];
     for problem in &report.problems {
         lines.push(format!("{}:{}: {}: {}", problem.path, problem.line, problem.code.as_str(), problem.message));
@@ -265,6 +299,11 @@ fn rendered(report: &Report) -> String {
     let pending: Vec<_> = report.items.iter().filter(|item| item.state != State::Valid).collect();
     for item in &pending {
         lines.push(format!("{:<9}  {:<9}  {}", item.state.as_str(), item.kind.as_str(), item.subject));
+        if let Some(why) = explained.iter().find(|why| why.subject == item.subject && why.kind == item.kind) {
+            let mut written = Vec::new();
+            let _ = replay::write_why(why, &mut written);
+            lines.extend(String::from_utf8_lossy(&written).lines().map(str::to_owned));
+        }
     }
     for path in &report.leftover {
         lines.push(trf!("leftover   {path}", "sobrante   {path}"));
@@ -689,3 +728,5 @@ fn write_entry(root: &Path, entry: &Entry) -> Result<bool> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod replay_tests;
