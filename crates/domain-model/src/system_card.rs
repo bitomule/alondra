@@ -44,6 +44,8 @@ pub enum SystemCard {
     SessionNeverStarts { account: String },
     /// Git could not make the task's work folder again.
     WorktreeUnrecoverable,
+    /// The new session asked for because the task's session cannot open was cancelled before any host started.
+    NewSessionCancelled,
     TurnEnded,
     Stalled,
     SessionEnded,

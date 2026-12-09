@@ -851,6 +851,8 @@ pub(crate) fn abort(domain:&dyn Runtime,task:&TaskId,reason:&str,refused:bool,ow
     let Some(change)=current(domain,task)? else{return Ok(())};
     let plan=&change.plan;
     let reason:String=reason.chars().take(1900).collect();
+    let new_session_not_started=plan.kind==Kind::Refresh && plan.conversation_file.is_none() && !own_records
+        && matches!(change.phase,Phase::Requested|Phase::Draining|Phase::SourceFenced|Phase::ContextReady);
     domain.own(scope(domain)?,|owner|{
         if let Some(held)=owner.state().tasks.get(task).filter(|held|held.pending_selection.is_some()){
             let selection=if held.account_key()==plan.source.account{plan.source.selection.clone()}else{held.selection.clone()};
@@ -867,6 +869,7 @@ pub(crate) fn abort(domain:&dyn Runtime,task:&TaskId,reason:&str,refused:bool,ow
         owner.provider_transition_phase(&plan.id,change.phase,Phase::Aborted,json!({"previous_phase":change.phase,"reason":reason}))
     }).map_err(store_failure)?;
     domain.selection_changes().fences.lock_or_recover("the provider transition fences").remove(&plan.id);
+    if new_session_not_started{crate::sdk_owner::new_session_cancelled(domain,task,&reason);}
     Ok(())
 }
 

@@ -1218,7 +1218,7 @@ fn move_action(task: &Task, context: &RenderContext<'_>) -> Option<super::Action
         || matches!(read.situation, alondra_domain_model::Situation::Waiting(alondra_domain_model::WaitsFor::Usage | alondra_domain_model::WaitsFor::ProviderApi))
         || read.waiting.iter().filter_map(|id| context.domain.interactions.get(id)).any(|card| {
             card.author == alondra_domain_model::Author::System && matches!(card.system_card,
-                Some(alondra_domain_model::SystemCard::HostLost { .. } | alondra_domain_model::SystemCard::SessionNeverStarts { .. } | alondra_domain_model::SystemCard::WorktreeUnrecoverable | alondra_domain_model::SystemCard::SessionEnded
+                Some(alondra_domain_model::SystemCard::HostLost { .. } | alondra_domain_model::SystemCard::SessionNeverStarts { .. } | alondra_domain_model::SystemCard::WorktreeUnrecoverable | alondra_domain_model::SystemCard::NewSessionCancelled | alondra_domain_model::SystemCard::SessionEnded
                     | alondra_domain_model::SystemCard::StartProblem | alondra_domain_model::SystemCard::Stalled
                     | alondra_domain_model::SystemCard::ClaudeUsage { .. } | alondra_domain_model::SystemCard::ClaudeSignedOut
                     | alondra_domain_model::SystemCard::ClaudeOutage { .. }))

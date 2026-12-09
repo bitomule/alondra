@@ -167,6 +167,58 @@ fn a_folder_git_cannot_recreate_stops_the_task_on_its_own_card_that_only_cancels
     assert_eq!(s.interactions[&card].card.content.as_ref().map(|content| content.body.as_str()), Some("Fatal: invalid reference: worktree-t"), "the details say what git said");
 }
 
+// spec: session-recovery.never-starts/new-session-cancelled-card
+#[test]
+fn a_new_session_cancelled_before_any_host_started_stops_the_task_on_one_card_with_the_cause_that_never_offers_try_again() {
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    with_accounts(&mut s, vec![account("default", "Work"), account("personal", "Personal")]);
+    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "could not prepare the handover".into(), quiet: false, signed_out: false, node: None, cause: Some(HostLostCause::NewSessionCancelled) });
+    let cards: Vec<InteractionId> = s.interactions.keys().filter(|id| id.0.starts_with(HOST_LOST_PREFIX)).cloned().collect();
+    assert_eq!(cards.len(), 1, "exactly one card");
+    let card = &cards[0];
+    assert_eq!(option_ids(&s, card), ["move_to:claude/personal", CANCEL_TASK]);
+    assert!(!option_ids(&s, card).iter().any(|id| id == RETAKE), "trying again would ask for the same new session");
+    assert_eq!(s.interactions[card].system_card, Some(SystemCard::NewSessionCancelled));
+    assert!(s.interactions[card].card.content.as_ref().is_some_and(|content| content.body.contains("could not prepare the handover")), "the details hold the real cause");
+    assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::NeedsYou);
+}
+
+// spec: session-recovery.never-starts/new-session-cancelled-without-other-account
+#[test]
+fn with_no_other_signed_in_account_the_card_of_a_cancelled_new_session_offers_only_to_cancel() {
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    with_accounts(&mut s, vec![account("default", "Work")]);
+    let card = lost_for(&mut s, HostLostCause::NewSessionCancelled);
+    assert_eq!(option_ids(&s, &card), [CANCEL_TASK]);
+}
+
+// spec: session-recovery.never-starts/new-session-cancelled-later-launch
+#[test]
+fn choosing_the_other_account_on_the_card_of_a_cancelled_new_session_closes_it_and_lets_the_task_go_on() {
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    with_accounts(&mut s, vec![account("default", "Work"), account("personal", "Personal")]);
+    let card = lost_for(&mut s, HostLostCause::NewSessionCancelled);
+    must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card.clone(), option_id: "move_to:claude/personal".into(), inputs: Default::default() });
+    assert!(!s.open(&s.interactions[&card]), "the card closes");
+    assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::Running);
+}
+
+// spec: session-recovery.never-starts/new-session-cancelled-later-launch
+#[test]
+fn an_account_the_card_of_a_cancelled_new_session_did_not_offer_is_refused() {
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    with_accounts(&mut s, vec![account("default", "Work"), account("personal", "Personal")]);
+    let card = lost_for(&mut s, HostLostCause::NewSessionCancelled);
+    let before = s.clone();
+    let refused = exec(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card, option_id: "move_to:claude/elsewhere".into(), inputs: Default::default() }).unwrap_err();
+    assert_eq!(refused.code, "invalid_input");
+    assert_eq!(s, before);
+}
+
 // spec: session-recovery.never-starts/external-causes-keep-try-again
 #[test]
 fn a_task_stopped_because_its_account_is_not_signed_in_keeps_try_again() {

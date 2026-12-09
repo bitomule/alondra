@@ -2262,10 +2262,21 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   the cause itself and starts the new session with the task's mission as its first input
   (`Launch::StartsAnew`), with no change at all. While a change of the task's session is under way
   (`holds_execution`) the launch check neither recreates nor decides, and the input waits for it
-  (`session_refresh::lost_history`); one whose earlier `Refresh` ended `Aborted` is requested again,
-  because the cause is read from the facts on disk at each launch, so it cannot repeat a resume that
-  cannot open. An abort's `AbortTaskSelection` clears `fresh_session`, so the task never says a new
-  session took over when none did.
+  (`session_refresh::lost_history`); one whose earlier `Refresh` ended `Aborted` is requested again by a
+  later launch, because the cause is read from the facts on disk at each launch, so it cannot repeat a
+  resume that cannot open. An abort's `AbortTaskSelection` clears `fresh_session`, so the task never says
+  a new session took over when none did. **The way out of an aborted new session**: `abort`
+  (`provider_transition.rs:850-873`), when it ends a `Refresh` that carries no conversation file (one asked for
+  because the session cannot open, `Anew::Fresh`) before its target host was admitted (`Requested`,
+  `Draining`, `SourceFenced` or `ContextReady`), calls `sdk_owner.rs::new_session_cancelled` (`sdk_owner.rs:1363`), which
+  raises the lost-host card with `HostLostCause::NewSessionCancelled` once the abort is committed: its
+  details hold the cause, it offers «Move to X» for each other signed-in account of the provider and
+  «Cancel the task», and never «Try again». Nothing asks for the new session again on its own (the
+  daemon's `pass` and a restart find no change open); a later launch, after «Move to X» (which runs
+  `request_move` as the never-starts card does) or a message to the task, asks for it again, and its
+  cancellation updates the same card. An abort after the target host started is the owner's
+  (`give_up`, `SessionNeverStarts`), and a `Refresh` for an expired cache (`Anew::CacheExpired`) keeps
+  its guard in `session_refresh::refresh`: it resumes the conversation instead.
 - **A source that never ran a host** (`Draining → SourceFenced` by `source_unhosted`,
   `provider_transition.rs::source_never_hosted`): a task whose first host never wrote its bootstrap
   in the source's folder, which is still there, and with no claim left, has nothing that can still

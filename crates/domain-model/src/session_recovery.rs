@@ -96,6 +96,8 @@ pub enum HostLostCause {
     SessionNeverStarts { account: String },
     /// Git could not make the task's work folder again; `git` is what it said.
     WorktreeUnrecoverable { git: String },
+    /// The new session asked for because the task's session cannot open was cancelled before any host started.
+    NewSessionCancelled,
 }
 
 /// Hosts in a row that end before Claude says anything, in each of the two sessions a task is tried

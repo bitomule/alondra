@@ -481,6 +481,7 @@ async fn while_a_change_of_session_is_under_way_no_host_resumes_the_session_that
 }
 
 // spec: session-recovery.launch-check/never-resumes-blind
+// spec: session-recovery.never-starts/new-session-cancelled-later-launch
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn after_an_aborted_new_session_the_next_launch_starts_another_with_the_handover() {
@@ -495,6 +496,35 @@ async fn after_an_aborted_new_session_the_next_launch_starts_another_with_the_ha
     assert!(slice.starts().iter().skip(1).all(|start| start["resume"].as_str() != Some(session.as_str())), "no host resumed it: {:?}", slice.starts());
     started_a_new_session(&slice, &session);
     opens_with_the_handover(slice.prompts().last().unwrap(), TOLD);
+}
+
+// spec: session-recovery.never-starts/new-session-cancelled-card
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_session_cancelled_before_any_host_starts_leaves_one_card_and_nothing_asks_for_it_again() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    lose_the_transcript(&slice, &directory, &session);
+    tell(&slice, TASK, TOLD).await;
+    let task = TaskId::from(TASK);
+    let mut changed = slice.domain.subscribe();
+    while slice.domain.store.lock_or_exit("the domain store").provider_transition(&task).unwrap().is_none() {
+        let _ = tokio::time::timeout(std::time::Duration::from_millis(100), changed.changed()).await;
+    }
+    let before = slice.starts().len();
+    crate::provider_transition::abort(&*slice.domain, &task, "could not prepare the handover", false, false).unwrap();
+    let card = open_card(&slice.domain, HOST_LOST_PREFIX).expect("the task stops on a card");
+    assert_eq!(card.system_card, Some(SystemCard::NewSessionCancelled));
+    assert_eq!(options_of(&card), [alondra_domain_model::CANCEL_TASK], "no other account, and never to try again");
+    assert!(card.body.contains("could not prepare the handover"), "the card holds the cause: {}", card.body);
+    assert_eq!(slice.domain.read().state().interactions.keys().filter(|id| id.0.starts_with(HOST_LOST_PREFIX)).count(), 1, "exactly one card");
+    assert_eq!(fresh_session(&slice), None, "the task does not say a new session took over when none did");
+    let runtime: std::sync::Arc<dyn alondra_engine_ports::Runtime> = slice.domain.clone();
+    crate::provider_transition::pass(&runtime).await;
+    assert!(slice.domain.store.lock_or_exit("the domain store").provider_transition(&task).unwrap().is_none(), "nothing asks for the new session again on its own");
+    slice.domain.stop_sdk_owners();
+    assert_eq!(slice.starts().len(), before, "no host started: {:?}", slice.starts());
 }
 
 // spec: session-recovery.never-starts/resumed-never-starts-goes-anew

@@ -1357,6 +1357,13 @@ pub fn lost_on(domain: &dyn Runtime, task: &TaskId, why: &str, signed_out: bool)
     give_up(domain, task, why, signed_out, None, None)
 }
 
+/// A new session asked for because the task's session cannot open was cancelled before any host
+/// started in it: the task has no host and nothing asks again on its own, so its card says why,
+/// with the same ways out as a session Claude never starts in, and never offers to try again.
+pub(crate) fn new_session_cancelled(domain: &dyn Runtime, task: &TaskId, cause: &str) {
+    give_up(domain, task, cause, false, None, Some(HostLostCause::NewSessionCancelled))
+}
+
 /// `lost_on`, as the owner of the node `of` says it when it is named: once the task runs on another
 /// node, or on none, that owner's failure is not the task's, and nothing of it is touched.
 fn give_up(domain: &dyn Runtime, task: &TaskId, why: &str, signed_out: bool, of: Option<&AgentId>, cause: Option<HostLostCause>) {
@@ -3524,7 +3531,7 @@ impl crate::domain_runtime::CommitObserver for Retakes {
 fn move_after_card(domain: &dyn Runtime, command: &Command, state: &DomainState) {
     let Command::AnswerQuestion { interaction_id, option_id, .. } = command else { return };
     let Some(wanted) = option_id.strip_prefix(alondra_domain_model::MOVE_TO_PREFIX) else { return };
-    let Some(card) = state.interactions.get(interaction_id).filter(|card| matches!(card.system_card, Some(SystemCard::SessionNeverStarts { .. }))) else { return };
+    let Some(card) = state.interactions.get(interaction_id).filter(|card| matches!(card.system_card, Some(SystemCard::SessionNeverStarts { .. } | SystemCard::NewSessionCancelled))) else { return };
     let Scope::Task { task_id } = &card.scope else { return };
     let (Ok(account), Some(stamp), Some((_, runtime))) = (alondra_core::accounts::AccountKey::parse_wire(wanted), state.task_selection_stamp(task_id), domain.sdk()) else {
         return log!("the answer to the card of {task_id} names an account it cannot move to: {wanted}");

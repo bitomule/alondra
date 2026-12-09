@@ -67,6 +67,43 @@ fn without_another_signed_in_account_the_card_offers_only_to_cancel_and_says_how
     assert!(card_of(&english).why.as_deref().unwrap().ends_with("Sign in to another Claude account to be able to move it to it."), "{:?}", card_of(&english).why);
 }
 
+// spec: session-recovery.never-starts/new-session-cancelled-card
+#[test]
+fn a_cancelled_new_session_says_so_with_its_cause_and_offers_another_account_or_to_cancel_in_each_language() {
+    let mut state = presented_pr();
+    state.accounts = both_accounts();
+    execute(&mut state, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "could not prepare the handover".into(), quiet: false, signed_out: false, node: None, cause: Some(HostLostCause::NewSessionCancelled) });
+    let id = state.interactions.values().find(|card| card.id.0.starts_with(alondra_domain_model::HOST_LOST_PREFIX)).unwrap().id.0.clone();
+    state.tasks.get_mut(&"t".into()).unwrap().title = "Publicar la versión".into();
+    for client in [Client::Tui, Client::Ios, Client::Mac] {
+        let spanish = render(&state, &LiveSnapshot::default(), client, Lang::Es, &format!("card:{id}"), "");
+        let english = render(&state, &LiveSnapshot::default(), client, Lang::En, &format!("card:{id}"), "");
+        let (spanish, english) = (card_of(&spanish), card_of(&english));
+        assert!(shows_title(&spanish.title, "«Publicar la versión» se paró: no se pudo empezar una sesión nueva"), "{client:?}: {}", spanish.title);
+        assert!(shows_title(&english.title, "“Publicar la versión” stopped: a new session could not be started"), "{client:?}: {}", english.title);
+        assert_eq!(labels(spanish), ["Pasar a «Personal»", "Cancelar la tarea"], "{client:?}");
+        assert_eq!(labels(english), ["Move to “Personal”", "Cancel the task"], "{client:?}");
+        for label in labels(spanish).into_iter().chain(labels(english)) {
+            assert!(!label.contains("Reintentar") && !label.contains("Try again"), "{client:?}: {label}");
+        }
+        let shown = serde_json::to_string(spanish).unwrap();
+        assert!(shown.contains("could not prepare the handover"), "{client:?}: the details hold the cause: {shown}");
+    }
+}
+
+// spec: session-recovery.never-starts/new-session-cancelled-without-other-account
+#[test]
+fn without_another_signed_in_account_the_card_of_a_cancelled_new_session_offers_only_to_cancel_and_says_how_to_get_one() {
+    let (mut state, id) = stopped(HostLostCause::NewSessionCancelled, vec![account("default", "Work", AccountState::SignedIn)]);
+    state.tasks.get_mut(&"t".into()).unwrap().title = "Publicar la versión".into();
+    let spanish = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::Es, &format!("card:{id}"), "");
+    let english = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, &format!("card:{id}"), "");
+    assert_eq!(labels(card_of(&spanish)), ["Cancelar la tarea"]);
+    assert_eq!(labels(card_of(&english)), ["Cancel the task"]);
+    assert!(card_of(&spanish).why.as_deref().unwrap().ends_with("Inicia sesión en otra cuenta de Claude para poder pasarla a ella."), "{:?}", card_of(&spanish).why);
+    assert!(card_of(&english).why.as_deref().unwrap().ends_with("Sign in to another Claude account to be able to move it to it."), "{:?}", card_of(&english).why);
+}
+
 // spec: session-recovery.never-starts/folder-cannot-be-recreated-card
 #[test]
 fn a_folder_git_cannot_recreate_has_a_card_of_its_own_in_each_language() {
