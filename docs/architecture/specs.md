@@ -50,7 +50,6 @@ format = 1
 enabled = true      # default false
 committed = true    # default true
 dir = "specs"       # default "specs"
-merge_runs = [["bazelisk", "test"]]   # default none: prefixes of suite commands that may run as one
 
 [decisions]
 enabled = true      # default false
@@ -381,13 +380,9 @@ process group of its own. At its time limit every process of that group is stopp
 when `alondra spec run` itself is interrupted. Its output is shown up to 8 MiB and dropped after
 that. Only a suite that ends well within its limit gets its ledger entry.
 
-Without a component, `run` runs every suite whose ledger entry is missing or stale. Suites whose
-commands are a prefix of `merge_runs` followed only by targets (no argument that starts with `-`)
-run as one command: the prefix, then each of their targets once, with the sum of their time
-limits. When it ends well every one of them gets its entry; when it does not, each runs again
-alone and takes the verdict of its own command, so no verdict is ever read from what a command
-printed. It prints one line per suite, `<component>/<suite>: met` or `unmet`, and the last 200
-lines of what a failing suite's own command printed.
+Without a component, `run` runs every suite whose ledger entry is missing or stale, each with its
+own command and time limit, one after another, and each takes the verdict of its own command. It
+prints one line per suite, `<component>/<suite>: met` or `unmet`, and the last 200 lines of what a failing suite's own command printed.
 
 `--commit` commits the ledger entries the run wrote, and only them, leaving anything else staged
 or changed as it was. When the branch's upstream is the branch of the same name on a remote, it

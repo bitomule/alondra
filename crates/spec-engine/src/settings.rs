@@ -26,8 +26,6 @@ struct RawSpecs {
     dir: Option<String>,
     #[serde(default)]
     ignore: Vec<String>,
-    #[serde(default)]
-    merge_runs: Vec<Vec<String>>,
 }
 
 #[derive(Deserialize, Default)]
@@ -40,7 +38,7 @@ struct RawFolder {
 fn defaults() -> Settings {
     Settings {
         format: Format::One,
-        specs: SpecsSettings { enabled: false, committed: true, dir: "specs".to_string(), ignore: Vec::new(), merge_runs: Vec::new() },
+        specs: SpecsSettings { enabled: false, committed: true, dir: "specs".to_string(), ignore: Vec::new() },
         decisions: FolderSettings { enabled: false, dir: "docs/decisions".to_string() },
         reference: FolderSettings { enabled: false, dir: "docs/reference".to_string() },
     }
@@ -82,14 +80,6 @@ pub(crate) fn read(bytes: Option<&[u8]>) -> Result<Settings, Vec<Problem>> {
     let reference_dir =
         checked_folder(raw.reference.dir, base.reference.dir, table_key_line(source, "reference", "dir"), &mut problems);
     let ignore = checked_patterns(&raw.specs.ignore, table_key_line(source, "specs", "ignore"), &mut problems);
-    if raw.specs.merge_runs.iter().any(|prefix| prefix.is_empty() || prefix.iter().any(String::is_empty)) {
-        problems.push(problem(
-            Code::InvalidSettings,
-            PATH,
-            table_key_line(source, "specs", "merge_runs"),
-            "each prefix of merge_runs names a program and holds no empty argument",
-        ));
-    }
     let settings = Settings {
         format,
         specs: SpecsSettings {
@@ -97,7 +87,6 @@ pub(crate) fn read(bytes: Option<&[u8]>) -> Result<Settings, Vec<Problem>> {
             committed: raw.specs.committed.unwrap_or(true),
             dir: specs_dir,
             ignore,
-            merge_runs: raw.specs.merge_runs,
         },
         decisions: FolderSettings { enabled: raw.decisions.enabled.unwrap_or(false), dir: decisions_dir },
         reference: FolderSettings { enabled: raw.reference.enabled.unwrap_or(false), dir: reference_dir },
