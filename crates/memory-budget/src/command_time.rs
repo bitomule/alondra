@@ -12,7 +12,7 @@ use alondra_store_sqlite::Sqlite;
 use std::time::Instant;
 
 /// How much more a command may cost on the realistic HOME than on the small one.
-const MOST_TIMES: f64 = 4.0;
+const MOST_TIMES: f64 = 3.0;
 
 /// A HOME between the small and the realistic one, with `tasks` tasks and the realistic HOME's
 /// proportions.
@@ -142,7 +142,7 @@ fn report(times: &[(f64, f64)], commands_per_round: usize) -> String {
 
 // spec: daemon-memory.command-cost/tell-time-independent-of-domain-size
 #[test]
-fn telling_a_running_node_costs_at_most_four_times_more_on_the_realistic_home() {
+fn telling_a_running_node_costs_at_most_three_times_more_on_the_realistic_home() {
     let (mut small, mut large) = (Opened::new(&SMALL), Opened::new(&REALISTIC));
     small.tell(REALISTIC.running);
     large.tell(REALISTIC.running);
@@ -155,7 +155,7 @@ fn telling_a_running_node_costs_at_most_four_times_more_on_the_realistic_home() 
 
 // spec: daemon-memory.command-cost/question-time-independent-of-domain-size
 #[test]
-fn asking_and_answering_a_question_costs_at_most_four_times_more_on_the_realistic_home() {
+fn asking_and_answering_a_question_costs_at_most_three_times_more_on_the_realistic_home() {
     let (mut small, mut large) = (Opened::new(&SMALL), Opened::new(&REALISTIC));
 
     let (ratio, times) = median_ratio(&mut small, &mut large, 10, |opened| opened.ask_and_answer(10));
