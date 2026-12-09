@@ -105,3 +105,8 @@ pub fn refreshed_but_expired_reason(base: &str, what: &str) -> String {
 pub fn expired_entries(subjects: &[String]) -> String {
     format!("These entries no longer hold and need validating again: {}.", subjects.join(", "))
 }
+
+/// The specs that do not load, as `what` for the texts above.
+pub fn unloadable_specs(problems: &[String]) -> String {
+    format!("The specs do not load there: {}.", problems.join("; ").trim_end_matches('.'))
+}

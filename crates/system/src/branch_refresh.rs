@@ -6,7 +6,7 @@ use alondra_domain_model::specs::{self, Files, SpecMode, SETTINGS_PATH};
 use alondra_domain_model::BranchUpdate;
 use alondra_engine_ports::spec_worktrees::SpecWorktrees as _;
 use alondra_engine_ports::branch_refresh::{
-    BranchRefresher, Planned, Refresh, RefreshRequest, BRANCH_MOVED, DERIVED_ATTRIBUTE, DIRTY_WORKTREE, WORKTREE_ELSEWHERE,
+    BranchRefresher, Combination, Listing, Planned, Refresh, RefreshRequest, BRANCH_MOVED, DERIVED_ATTRIBUTE, DIRTY_WORKTREE, WORKTREE_ELSEWHERE,
 };
 use std::collections::BTreeSet;
 use std::io::Read;
@@ -45,21 +45,63 @@ impl BranchRefresher for GitBranchRefresher {
     }
 
     fn expired(&self, worktree: &Path, commit: &str) -> Result<Vec<String>, String> {
-        let files = crate::spec_worktree::GitSpecWorktrees.commit(worktree, commit)?;
-        match specs::mode(&*files) {
-            Ok((SpecMode::Off, _)) => return Ok(vec![]),
-            Ok(_) => {}
-            Err(problem) => return Err(problem.located()),
+        match listing(worktree, commit)? {
+            Listing::Off => Ok(vec![]),
+            Listing::Owed(subjects) => Ok(subjects),
+            Listing::Unloadable(problems) => Err(problems.join("; ")),
         }
-        let project = specs::engine::load(&*files).map_err(|problems| {
-            problems.iter().take(10).map(|p| format!("{}:{}: {}", p.path, p.line, p.message)).collect::<Vec<_>>().join("; ")
-        })?;
-        let mut subjects: Vec<String> = project.report(None).items.iter()
-            .filter(|item| item.state != specs::engine::State::Valid)
-            .map(|item| item.subject.clone()).collect();
-        subjects.dedup();
-        Ok(subjects)
     }
+
+    fn fetch_base(&self, worktree: &Path, base: &str) -> Result<String, String> {
+        fetch(worktree, base)
+    }
+
+    fn holds(&self, worktree: &Path, head: &str, tip: &str) -> Result<bool, String> {
+        ancestor(worktree, tip, head)
+    }
+
+    fn combine(&self, worktree: &Path, head: &str, tip: &str) -> Result<Combination, String> {
+        let settings = run_git(worktree, &["show", &format!("{head}:{SETTINGS_PATH}")], &[], LOCAL_LIMIT)?;
+        if matches!(specs::mode(&Settings(settings.success.then_some(settings.stdout))), Ok((SpecMode::Off, _))) {
+            return Ok(Combination::Off);
+        }
+        let merged = merge(worktree, None, head, tip)?;
+        if !merged.conflicted.is_empty() {
+            return Ok(Combination::Conflicted);
+        }
+        let identity = [("GIT_AUTHOR_NAME", "Alondra"), ("GIT_AUTHOR_EMAIL", "alondra@localhost"), ("GIT_COMMITTER_NAME", "Alondra"), ("GIT_COMMITTER_EMAIL", "alondra@localhost")];
+        let combined = line(&with_env(worktree, &["commit-tree", &merged.tree, "-p", head, "-p", tip, "-m", "Combination read before a merge"], &identity)?);
+        Ok(Combination::Read { combined: listing(worktree, &combined)?, tip: listing(worktree, tip)? })
+    }
+}
+
+/// What the spec engine lists at `commit`, read in `worktree`.
+fn listing(worktree: &Path, commit: &str) -> Result<Listing, String> {
+    let files = crate::spec_worktree::GitSpecWorktrees.commit(worktree, commit)?;
+    match specs::mode(&*files) {
+        Ok((SpecMode::Off, _)) => return Ok(Listing::Off),
+        Ok(_) => {}
+        Err(problem) => return Ok(Listing::Unloadable(vec![problem.located()])),
+    }
+    let project = match specs::engine::load(&*files) {
+        Ok(project) => project,
+        Err(problems) => return Ok(Listing::Unloadable(problems.iter().take(10).map(|p| format!("{}:{}: {}", p.path, p.line, p.message)).collect())),
+    };
+    let mut subjects: Vec<String> = project.report(None).items.iter()
+        .filter(|item| item.state != specs::engine::State::Valid)
+        .map(|item| item.subject.clone()).collect();
+    subjects.dedup();
+    Ok(Listing::Owed(subjects))
+}
+
+/// Fetches `base` into its remote-tracking reference and answers the sha of its tip.
+fn fetch(root: &Path, base: &str) -> Result<String, String> {
+    let tracking = format!("refs/remotes/{REMOTE}/{base}");
+    let fetched = run_git(root, &["fetch", "--quiet", "--no-tags", REMOTE, &format!("+refs/heads/{base}:{tracking}")], &[], NETWORK_LIMIT)?;
+    if !fetched.success {
+        return Err(failure("fetch", &fetched));
+    }
+    sha(root, &tracking)
 }
 
 fn plan(request: &RefreshRequest) -> Result<Planned, String> {
@@ -67,12 +109,7 @@ fn plan(request: &RefreshRequest) -> Result<Planned, String> {
     if let Err(reason) = at_head(root, &request.head) {
         return Ok(Planned::Unavailable(reason));
     }
-    let tracking = format!("refs/remotes/{REMOTE}/{}", request.base);
-    let fetched = run_git(root, &["fetch", "--quiet", "--no-tags", REMOTE, &format!("+refs/heads/{}:{tracking}", request.base)], &[], NETWORK_LIMIT)?;
-    if !fetched.success {
-        return Err(failure("fetch", &fetched));
-    }
-    let base_tip = sha(root, &tracking)?;
+    let base_tip = fetch(root, &request.base)?;
     if ancestor(root, &base_tip, &request.head)? {
         return Ok(Planned::Unavailable(format!("the branch already holds {}", request.base)));
     }

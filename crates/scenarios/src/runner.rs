@@ -361,6 +361,7 @@ async fn execute(
     let user_home = user_home_of(&config.home);
     make_checkout(&user_home, &scenario.world.repository).map_err(|e| invalid(&e))?;
     github.set_repository(&scenario.world.repository);
+    github.land_merges(scenario.world.lands_merges);
     let seams = seams_of(&github, &pushes, &mac, launcher, backend, &leaks, user_home, reserved.try_clone().map_err(|e| invalid(&e))?);
     alondrad::scenario_phone::prepare(&config.home).map_err(|e| invalid(&format!("{e:#}")))?;
     let domain = crate::engine::open(&config.home).map_err(|e| invalid(&format!("{e:#}")))?;
@@ -905,7 +906,11 @@ impl Context<'_> {
                 })?;
                 self.worktrees.insert(task.clone(), path);
             }
-            Step::Worktree { task, files, outside_link, from: None, base, images, ledger, origin } => {
+            Step::Worktree { task, files, from: None, beside: Some(other), images, .. } => {
+                self.worktree_beside(index, task, other, files)?;
+                self.write_files(index, task, images)?;
+            }
+            Step::Worktree { task, files, outside_link, from: None, base, images, ledger, origin, beside: None } => {
                 self.worktree(index, task, files, outside_link.as_deref(), base, *ledger, *origin)?;
                 self.write_files(index, task, images)?;
             }
@@ -1404,6 +1409,37 @@ impl Context<'_> {
             task_id: task.to_owned().into(), path: top.display().to_string(), origin: alondra_domain_model::WorktreeOrigin::Task, branch: Some(branch),
         })?;
         self.worktrees.insert(task.to_owned(), top);
+        Ok(())
+    }
+
+    /// The worktree Alondra makes for `task` as another linked worktree of the repository of
+    /// `other`, branching from `main` as its remote has it.
+    fn worktree_beside(&mut self, index: usize, task: &str, other: &str, files: &[String]) -> Result<(), ScenarioError> {
+        let failed = |why: &dyn std::fmt::Display| Self::failed(index, why);
+        let place = self.config.home.parent().ok_or_else(|| failed(&"the home has no folder"))?.join("repos").join(other);
+        let top = place.join(".claude").join("worktrees").join(task);
+        let branch = format!("worktree-{task}");
+        let git = |args: &[&str]| -> Result<(), ScenarioError> {
+            let output = std::process::Command::new("git").current_dir(&place).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1")
+                .args(["-c", "user.name=Ana", "-c", "user.email=ana@example.com"]).args(args).output().map_err(|e| failed(&e))?;
+            if !output.status.success() {
+                return Err(failed(&format!("git {args:?}: {}", String::from_utf8_lossy(&output.stderr))));
+            }
+            Ok(())
+        };
+        let origin = self.origins.get(other).cloned().ok_or_else(|| failed(&format!("the repository of task {other} has no remote")))?;
+        git(&["fetch", "-q", "origin", "main"])?;
+        git(&["worktree", "add", "-q", "-b", &branch, &top.display().to_string(), "FETCH_HEAD"])?;
+        for file in files {
+            let path = top.join(file);
+            std::fs::create_dir_all(path.parent().unwrap_or(&top)).and_then(|()| std::fs::write(&path, "a\n")).map_err(|e| failed(&e))?;
+        }
+        let top = top.canonicalize().map_err(|e| failed(&e))?;
+        self.command(index, Actor::System, Command::RecordTaskWorktree {
+            task_id: task.to_owned().into(), path: top.display().to_string(), origin: alondra_domain_model::WorktreeOrigin::Task, branch: Some(branch),
+        })?;
+        self.worktrees.insert(task.to_owned(), top);
+        self.origins.insert(task.to_owned(), origin);
         Ok(())
     }
 
@@ -2229,6 +2265,13 @@ impl Context<'_> {
                     return Err(failed(format!("Claude took {times} prompts that hold {text:?}"), format!("{told}: {:?}", edge.prompts())));
                 }
             }
+            Expect::MainValidated { task } => {
+                let origin = self.origins.get(task).ok_or_else(|| ScenarioError::Invalid(format!("the repository of task {task} has no remote")))?;
+                let listed = main_listing(origin, self.config.home.parent().unwrap_or(&self.config.home)).map_err(ScenarioError::Invalid)?;
+                if !listed.is_empty() {
+                    return Err(failed(format!("nothing to validate on main of the remote of {task}"), format!("{listed:?}")));
+                }
+            }
             Expect::NoCards { task } => {
                 let state = self.daemon().domain.state().map_err(|e| ScenarioError::Invalid(e.to_string()))?;
                 let task_id = alondra_domain_model::TaskId::from(task.as_str());
@@ -2428,6 +2471,24 @@ fn recorded_on_main(kind: crate::format::MainLedger, entry: &str) -> String {
 enum Owed {
     Everything,
     Suites,
+}
+
+/// What the spec engine lists as not validated on `main` of the bare repository at `origin`, read
+/// from a clone made under `scratch`; the problems that keep it from loading, when it does not load.
+fn main_listing(origin: &Path, scratch: &Path) -> Result<Vec<String>, String> {
+    use alondra_domain_model::specs::engine;
+    let clone = tempfile::Builder::new().prefix("main-").tempdir_in(scratch).map_err(|e| e.to_string())?;
+    let top = clone.path().join("main");
+    let cloned = std::process::Command::new("git").env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1")
+        .args(["clone", "-q", "-b", "main"]).arg(origin).arg(&top).output().map_err(|e| e.to_string())?;
+    if !cloned.status.success() {
+        return Err(format!("git clone: {}", String::from_utf8_lossy(&cloned.stderr)));
+    }
+    let tree = WorkingTree::of(&top).map_err(|e| e.to_string())?;
+    match engine::load(&tree) {
+        Ok(project) => Ok(project.report(None).items.iter().filter(|item| item.state != engine::State::Valid).map(|item| item.subject.clone()).collect()),
+        Err(problems) => Ok(problems.iter().map(|problem| format!("{}:{}: {}", problem.path, problem.line, problem.message)).collect()),
+    }
 }
 
 fn owed_ledger(top: &Path, owed: Owed) -> Result<Vec<crate::format::ProposedFile>, String> {

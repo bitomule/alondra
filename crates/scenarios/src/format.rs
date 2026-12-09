@@ -57,6 +57,11 @@ pub struct World {
     /// Off by default: a scenario's daemon starts no task by itself, and that loop only runs there.
     #[serde(default)]
     pub start_watch: bool,
+    /// A pull request GitHub merges lands on the remote: its base moves to a merge commit of the
+    /// base's tip and the pull request's head. Off by default: the remote's branches move only by
+    /// the steps of the scenario.
+    #[serde(default)]
+    pub lands_merges: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -154,6 +159,7 @@ impl Default for World {
             release: alondra_engine_sdk::sdk_owner::backend::this_release(),
             context_window: None,
             start_watch: false,
+            lands_merges: false,
         }
     }
 }
@@ -356,7 +362,10 @@ pub enum Step {
         #[serde(default)] origin: bool,
         /// Files written into the worktree that no commit holds, such as the image a mockup is
         /// proposed from.
-        #[serde(default)] images: Vec<ProposedFile> },
+        #[serde(default)] images: Vec<ProposedFile>,
+        /// Another linked worktree of the repository of that task instead of a new repository: it
+        /// branches from `main` as the remote has it, and its PRs live on the same remote.
+        #[serde(default)] beside: Option<String> },
     /// The node of `task` proposes the specs of its plan, as `propose_specs` does. With `refused`,
     /// the daemon must turn it down with that code.
     ProposeSpecs { task: String, level: String, files: Vec<ProposedFile>, #[serde(default)] refused: Option<String> },
@@ -540,6 +549,9 @@ pub enum Expect {
     NoCards { task: String },
     /// Claude took `times` prompts that hold `text`: what Alondra told the nodes, as they read it.
     NodeTold { text: String, times: usize },
+    /// The spec engine loads `main` of the remote of the repository of `task` and lists nothing
+    /// to validate there.
+    MainValidated { task: String },
 }
 
 impl Expect {

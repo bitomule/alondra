@@ -40,6 +40,28 @@ pub enum Planned {
     Unavailable(String),
 }
 
+/// What the spec engine reads at a commit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Listing {
+    /// The project uses no specs there.
+    Off,
+    /// What it lists as not validated there.
+    Owed(Vec<String>),
+    /// The specs do not load there: each problem, located.
+    Unloadable(Vec<String>),
+}
+
+/// A pull request's head combined with the tip of its base, as git would merge them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Combination {
+    /// The project uses no specs at the head: nothing was combined.
+    Off,
+    /// Git cannot combine them without a conflict.
+    Conflicted,
+    /// What the spec engine reads on the combination, and on the tip alone.
+    Read { combined: Listing, tip: Listing },
+}
+
 pub const DIRTY_WORKTREE: &str = "the worktree has uncommitted changes";
 pub const WORKTREE_ELSEWHERE: &str = "the worktree is not at the pull request's head";
 pub const BRANCH_MOVED: &str = "the branch moved on the remote";
@@ -54,6 +76,14 @@ pub trait BranchRefresher: Send + Sync {
     /// What the spec engine lists as not validated at `commit`, read in `worktree`: for a branch that
     /// was delivered with nothing owed, the entries the base's derived files made expire.
     fn expired(&self, worktree: &Path, commit: &str) -> Result<Vec<String>, String>;
+    /// Fetches `base` from the remote into `worktree`, moving only its remote-tracking reference,
+    /// and answers the full sha of its tip.
+    fn fetch_base(&self, worktree: &Path, base: &str) -> Result<String, String>;
+    /// Whether `head` already holds `tip`.
+    fn holds(&self, worktree: &Path, head: &str, tip: &str) -> Result<bool, String>;
+    /// Combines `head` with `tip` in git's objects alone, moving no reference and no file, and
+    /// reads the combination and the tip with the spec engine.
+    fn combine(&self, worktree: &Path, head: &str, tip: &str) -> Result<Combination, String>;
 }
 
 /// What bringing a pull request that is already delivered up to date came to.

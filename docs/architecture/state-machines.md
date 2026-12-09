@@ -5798,7 +5798,7 @@ truth = ["derived"]
 
 ```toml state-machine
 id = "M-GH-14"
-code = ["crates/domain-model/src/branch_refreshes.rs::BranchRefreshState", "crates/domain-rules/src/rules/branch_refresh_rules.rs::observed", "crates/engine-github/src/branch_refresh_flow.rs::bring_up_to_date"]
+code = ["crates/domain-model/src/branch_refreshes.rs::BranchRefreshState", "crates/domain-rules/src/rules/branch_refresh_rules.rs::observed", "crates/engine-github/src/branch_refresh_flow.rs::bring_up_to_date", "crates/engine-github/src/branch_refresh_flow.rs::combined_read"]
 truth = ["sqlite:branch_refreshes"]
 states = "crates/domain-model/src/branch_refreshes.rs::BranchRefreshState"
 variants = ["Planned", "Pushed", "Settled", "Dropped"]
@@ -5816,8 +5816,17 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
 - **Flow** (`bring_up_to_date`): only for a pull request that is not stacked and targets the default branch; plan, record,
   push with a lease, read GitHub, settle. Nothing expired lets the merge go on; something expired goes back to the node with
   that list; a conflict that is not derived is handed back as before.
+- **Combined read** (`combined_read`, before `gh pr merge` of a pull request GitHub reports without a conflict): for a
+  pull request that is not stacked, targets the default branch and whose head Alondra did not read as a project without
+  specs, the merge loop fetches the base into the task's worktree, and when the head does not hold its tip, combines the
+  two with `git merge-tree` in git's objects alone and reads the combination and the tip with the spec engine. Nothing
+  the tip does not list already lets the merge go on at the head the node pushed; anything more starts `bring_up_to_date`
+  (a new `Planned` record) and goes back to the node with only what the combination added. A fetch or a reading that
+  fails leaves the pull request unmerged at that look, with no message. The head and tip read as validated are kept in
+  `Merger.combined`, in the process's memory only, so the same pair is read once.
 - **Persistence and restart**: the record survives. A `Planned` record is resolved by reading GitHub: the head is `to_head`
-  (pushed before the stop) or it is not (dropped, and a new attempt may follow). A `Pushed` one is settled. Nothing decides by time.
+  (pushed before the stop) or it is not (dropped, and a new attempt may follow). A `Pushed` one is settled. A restart forgets
+  the pairs read as validated and costs one more combined read. Nothing decides by time.
 
 ### Findings
 

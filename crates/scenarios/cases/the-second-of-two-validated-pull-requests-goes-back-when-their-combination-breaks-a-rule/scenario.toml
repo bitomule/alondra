@@ -1,0 +1,320 @@
+# spec: branch-update.combined-read/second-change-breaks-the-first
+name = "two tasks without stages delivered pull requests validated on the same main: one deletes a decision, the other adds a feature that cites it, with no file in common. Alondra merges the first; reading the second combined with the main that merge left, the specs no longer load, so it brings the second up to date and hands it back naming the feature and the decision, and main stays validated"
+max_virtual = "4h"
+
+[world]
+lands_merges = true
+
+[[step]]
+do = "request"
+text = "Retire the leftover refund rule"
+task = "t1"
+title = "Retire the leftover refund rule"
+
+[[step]]
+do = "task"
+id = "t2"
+title = "Refund late orders"
+
+[[step]]
+do = "node"
+task = "t1"
+model = "demo-model"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "node"
+task = "t2"
+model = "demo-model"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "worktree"
+task = "t1"
+origin = true
+ledger = true
+
+[[step.base]]
+path = "alondra.toml"
+text = "format = 2\n\n[specs]\nenabled = true\n\n[decisions]\nenabled = true\ndir = \"docs/decisions\"\n"
+
+[[step.base]]
+path = "specs/billing/boundary.toml"
+text = "id = \"billing\"\nowns = [\"crates/billing/**\"]\n\n[[suite]]\nid = \"unit\"\nrun = [\"true\"]\ntests = [\"crates/billing/tests/*.rs\"]\n"
+
+[[step.base]]
+path = "specs/billing/partial.feature"
+text = "@spec:billing.partial\nFeature: Partial refunds\n  Any amount up to what is left of the order comes back.\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n\n  @id:alone @boundary:dependencies\n  Scenario: Billing uses no other component\n    Given the billing crate\n    When its dependencies are listed\n    Then none is another component\n"
+
+[[step.base]]
+path = "crates/billing/tests/refunds.rs"
+text = "// spec: billing.partial/part\n#[test]\nfn part() { assert_eq!(refund(30, 10), 10); }\n\n// spec: billing.partial/alone\n#[test]\nfn alone() { assert!(dependencies().is_empty()); }\n"
+
+[[step.base]]
+path = "crates/billing/src/lib.rs"
+text = "pub fn refund(paid: u32, part: u32) -> u32 { part.min(paid) }\n"
+
+[[step.base]]
+path = "docs/decisions/refund-what-is-left.md"
+text = "+++\nid = \"refund-what-is-left\"\ntitle = \"Refund what is left of the order\"\nstatus = \"accepted\"\ndate = \"2026-12-09\"\nsupersedes = []\nsuperseded_by = \"\"\n+++\n\n## Context\n\nOrders are refunded in parts.\n\n## Decision\n\nA refund never exceeds what is left.\n\n## Consequences\n\nA second refund may be smaller than asked.\n\n## Confirmation\n\nThe billing tests check it.\n"
+
+[[step]]
+do = "worktree"
+task = "t2"
+beside = "t1"
+
+[[step]]
+do = "commit"
+task = "t1"
+message = "Retire the leftover refund rule"
+
+[[step.files]]
+path = "docs/decisions/refund-what-is-left.md"
+
+[[step]]
+do = "propose_specs"
+task = "t1"
+level = "light"
+
+[[step.files]]
+path = "docs/decisions/refund-what-is-left.md"
+
+[[step]]
+do = "plan"
+task = "t1"
+request = "own-plan"
+plan = "# Retire the leftover refund rule\n\n- [ ] Delete the decision refund-what-is-left"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "press"
+presentation = "decision-t1-1-6"
+action = "accept"
+screen = "home"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 7
+head = "retire"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t1"
+number = 7
+
+[[step]]
+do = "spec_run"
+task = "t1"
+message = "Run the suites"
+
+[[step]]
+do = "push"
+task = "t1"
+number = 7
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "commit"
+task = "t2"
+message = "Refund late orders"
+
+[[step.files]]
+path = "specs/billing/late.feature"
+text = "@spec:billing.late\n@decision:refund-what-is-left\nFeature: Late refunds\n  A refund asked after delivery comes back too.\n\n  @id:late\n  Scenario: A refund after delivery\n    Given a delivered order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n"
+
+[[step.files]]
+path = "crates/billing/tests/late.rs"
+text = "// spec: billing.late/late\n#[test]\nfn late() { assert_eq!(refund(30, 10), 10); }\n"
+
+[[step]]
+do = "propose_specs"
+task = "t2"
+level = "light"
+
+[[step.files]]
+path = "specs/billing/late.feature"
+text = "@spec:billing.late\n@decision:refund-what-is-left\nFeature: Late refunds\n  A refund asked after delivery comes back too.\n\n  @id:late\n  Scenario: A refund after delivery\n    Given a delivered order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n"
+
+[[step]]
+do = "plan"
+task = "t2"
+request = "own-plan"
+plan = "# Refund late orders\n\n- [ ] Refund an order after delivery (billing.late/late)"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "press"
+presentation = "decision-t2-1-6"
+action = "accept"
+screen = "home"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "turn_end"
+task = "t2"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 8
+head = "late"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t2"
+number = 8
+
+[[step]]
+do = "spec_run"
+task = "t2"
+message = "Run the suites"
+
+[[step]]
+do = "ready_for_validation"
+task = "t2"
+
+[[step]]
+do = "spec_ledger"
+task = "t2"
+message = "Record the validation"
+
+[[step]]
+do = "record_validation"
+task = "t2"
+subject = "billing/unit"
+check = "suite"
+verdict = "met"
+
+[[step]]
+do = "record_validation"
+task = "t2"
+subject = "billing.late/late"
+check = "adequate"
+verdict = "met"
+
+[[step]]
+do = "push"
+task = "t2"
+number = 8
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "present"
+task = "t1"
+id = "result-1"
+prs = [7]
+body = "The leftover rule is gone."
+links = ["https://github.com/demo/app/pull/7"]
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "present"
+task = "t2"
+id = "result-2"
+prs = [8]
+body = "Late orders are refunded."
+scenarios = ["billing.late/late"]
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "press"
+presentation = "result-1"
+action = "merge"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "first-merged"
+
+[[step.expect]]
+check = "pr_state_in"
+repository = "demo/app"
+pr = 7
+state = "merged"
+
+[[step.expect]]
+check = "main_validated"
+task = "t1"
+
+[[step]]
+do = "press"
+presentation = "result-2"
+action = "merge"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "second-handed-back"
+
+[[step.expect]]
+check = "pr_state_in"
+repository = "demo/app"
+pr = 8
+state = "open"
+
+[[step.expect]]
+check = "pr_head"
+pr = 8
+task = "t2"
+moved = true
+
+[[step.expect]]
+check = "main_validated"
+task = "t2"
+
+[[step.expect]]
+check = "task_state"
+task = "t2"
+state = "running"

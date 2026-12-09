@@ -10,7 +10,7 @@ use alondra_engine_ports::Runtime as _;
 use alondra_daemon_support::locks::Poisonable as _;
 use alondra_core::clock;
 use alondra_core::clock::Instant;
-use crate::branch_refresh_flow::{bring_up_to_date, hand_back_expired, observe_status, recorded};
+use crate::branch_refresh_flow::{Gate, bring_up_to_date, combined_read, hand_back_expired, observe_status, recorded};
 use alondra_engine_ports::branch_refresh::Outcome;
 use crate::domain_github::{GhFailure, execute_system, pr_url};
 use crate::pr_identity::{identify, read_start};
@@ -171,6 +171,8 @@ pub struct Merger {
     pressed: BTreeMap<PrId, AuthorizationId>,
     /// PRs whose merge past their required checks GitHub refused: they wait for the checks.
     bypass_refused: BTreeSet<PrId>,
+    /// The head and the tip of its base each PR's combination was last read as validated at.
+    combined: BTreeMap<PrId, (String, String)>,
 }
 
 impl Default for Merger {
@@ -183,7 +185,7 @@ impl Merger {
     pub fn with(poll: Duration, give_up: Duration) -> Self {
         Self { poll, give_up, first_retry: FIRST_MERGE_RETRY, waited: BTreeMap::new(), transient: BTreeMap::new(),
             trouble: BTreeMap::new(), merge_trouble: BTreeMap::new(), queued: BTreeSet::new(), action: BTreeMap::new(), review: BTreeMap::new(),
-            pressed: BTreeMap::new(), bypass_refused: BTreeSet::new() }
+            pressed: BTreeMap::new(), bypass_refused: BTreeSet::new(), combined: BTreeMap::new() }
     }
 
     /// Merges what is due. `true` while something waits, so the caller looks again.
@@ -433,6 +435,20 @@ impl Merger {
             return Ok(Step::Wait);
         }
         self.clear_review(domain, pr);
+        match combined_read(domain, github, pr, &item.head, &status, &mut self.combined).await? {
+            Gate::Merge => {}
+            Gate::Wait => return Ok(Step::Wait),
+            Gate::Again => return Ok(Step::Retry),
+            Gate::HandedBack => {
+                self.clear_action(domain, pr);
+                return Ok(Step::Settled);
+            }
+            Gate::Refused(reason) => {
+                self.clear_action(domain, pr);
+                hand_back(domain, item, &reason)?;
+                return Ok(Step::Settled);
+            }
+        }
         let authorization = match &item.authorization {
             Some(authorization) => authorization.clone(),
             None => {
@@ -695,6 +711,7 @@ impl Merger {
         self.transient.remove(pr);
         self.queued.remove(pr);
         self.bypass_refused.remove(pr);
+        self.combined.remove(pr);
         let cards = [self.trouble.remove(pr).and_then(|t| t.card), self.merge_trouble.remove(pr).and_then(|t| t.card),
             self.action.remove(pr), self.review.remove(pr)];
         for card in cards.into_iter().flatten() {
@@ -705,7 +722,7 @@ impl Merger {
     fn forget_all_but(&mut self, domain: &dyn Runtime, due: &BTreeSet<PrId>) {
         let known: BTreeSet<PrId> = self.waited.keys().chain(self.pressed.keys()).chain(self.transient.keys()).chain(self.queued.iter())
             .chain(self.bypass_refused.iter()).chain(self.trouble.keys()).chain(self.merge_trouble.keys())
-            .chain(self.action.keys()).chain(self.review.keys()).cloned().collect();
+            .chain(self.action.keys()).chain(self.review.keys()).chain(self.combined.keys()).cloned().collect();
         for pr in known.difference(due) {
             self.forget(domain, pr);
         }
@@ -719,7 +736,7 @@ impl Merger {
 
     pub fn tracked(&self) -> usize {
         self.waited.len() + self.pressed.len() + self.transient.len() + self.queued.len() + self.bypass_refused.len() + self.trouble.len()
-            + self.merge_trouble.len() + self.action.len() + self.review.len()
+            + self.merge_trouble.len() + self.action.len() + self.review.len() + self.combined.len()
     }
 }
 

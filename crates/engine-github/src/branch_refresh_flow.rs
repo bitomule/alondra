@@ -12,7 +12,7 @@ use alondra_domain_model::{BranchRefreshState, Command, DeliveryTarget, DomainSt
 use crate::domain_github::pr_url;
 use alondra_engine_ports::Runtime as _;
 use alondra_engine_ports::Runtime;
-use alondra_engine_ports::branch_refresh::{BranchRefresher, DeliveredUpdates, Outcome, Planned, RefreshRequest, Updating};
+use alondra_engine_ports::branch_refresh::{BranchRefresher, Combination, DeliveredUpdates, Listing, Outcome, Planned, RefreshRequest, Updating};
 use alondra_engine_ports::github::PrMerger;
 use anyhow::Result;
 use std::sync::Arc;
@@ -81,6 +81,120 @@ pub async fn bring_up_to_date(domain: &dyn Runtime, github: &impl PrMerger, pr: 
             settle(domain, &pr.id).await
         }
         _ => Ok(Outcome::Pending),
+    }
+}
+
+/// What reading a pull request combined with the tip of its base decided.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Gate {
+    /// It may be merged at the head its node pushed.
+    Merge,
+    /// It is not merged at this look, and nobody is told.
+    Wait,
+    /// Its branch was brought up to date and holds nothing more to validate: it is looked at again.
+    Again,
+    /// It went back to its node with only what the combination added.
+    HandedBack,
+    /// It goes back to its node for this reason, as a merge GitHub refused does.
+    Refused(String),
+}
+
+/// Before an accepted pull request whose head does not hold the tip of its base is merged, its
+/// combination with that tip is read in the task's own worktree (machine M-GH-14). What the tip
+/// itself lists is the base's own debt. `held` keeps the head and tip each pull request was last
+/// read as holding at, so that the same pair is read once while the process lives.
+pub async fn combined_read(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, head: &str, status: &Status, held: &mut std::collections::BTreeMap<PrId, (String, String)>) -> Result<Gate> {
+    let (Some(refresher), Some(port)) = (domain.ports().branch_refresher(), domain.ports().spec_worktrees()) else { return Ok(Gate::Merge) };
+    let state = domain.state();
+    let Some(task) = state.tasks.get(&pr.task_id) else { return Ok(Gate::Merge) };
+    if task.stack.is_some() || task.validation.reading_of(head, false).is_some_and(|reading| !reading.specs) {
+        return Ok(Gate::Merge);
+    }
+    match github.default_branch(pr).await {
+        Ok(default) if default == pr.base => {}
+        Ok(_) => return Ok(Gate::Merge),
+        Err(reason) => {
+            log!("the default branch of {} could not be read before its merge: {reason}", pr.id);
+            return Ok(Gate::Wait);
+        }
+    }
+    let Some(worktree) = port.own(&state, &pr.task_id) else {
+        log!("{} has no worktree of its own to read its combination with {} in", pr.id, pr.base);
+        return Ok(Gate::Merge);
+    };
+    drop(state);
+    let (fetcher, at, base) = (refresher.clone(), worktree.clone(), pr.base.clone());
+    let tip = match clock::timeout(LIMIT, clock::spawn_blocking(move || fetcher.fetch_base(&at, &base))).await {
+        Ok(Ok(Ok(tip))) => tip,
+        Ok(Ok(Err(reason))) => {
+            log!("{} is not merged yet: {} could not be fetched ({reason})", pr.id, pr.base);
+            return Ok(Gate::Wait);
+        }
+        Ok(Err(_)) | Err(_) => {
+            log!("{} is not merged yet: fetching {} did not finish", pr.id, pr.base);
+            return Ok(Gate::Wait);
+        }
+    };
+    let pair = (head.to_owned(), tip.clone());
+    if held.get(&pr.id) == Some(&pair) {
+        return Ok(Gate::Merge);
+    }
+    let (reader, at, commits) = (refresher.clone(), worktree.clone(), pair.clone());
+    let combination = clock::timeout(LIMIT, clock::spawn_blocking(move || match reader.holds(&at, &commits.0, &commits.1)? {
+        true => Ok(None),
+        false => reader.combine(&at, &commits.0, &commits.1).map(Some),
+    })).await;
+    let combination = match combination {
+        Ok(Ok(Ok(None))) => {
+            held.insert(pr.id.clone(), pair);
+            return Ok(Gate::Merge);
+        }
+        Ok(Ok(Ok(Some(combination)))) => combination,
+        Ok(Ok(Err(reason))) => {
+            log!("{} is not merged yet: its combination with {} at {tip} could not be read ({reason})", pr.id, pr.base);
+            return Ok(Gate::Wait);
+        }
+        Ok(Err(_)) | Err(_) => {
+            log!("{} is not merged yet: reading its combination with {} at {tip} did not finish", pr.id, pr.base);
+            return Ok(Gate::Wait);
+        }
+    };
+    let Some(what) = added(&combination) else {
+        held.insert(pr.id.clone(), pair);
+        return Ok(Gate::Merge);
+    };
+    log!("{} combined with {} at {tip} does not read as validated: {what}", pr.id, pr.base);
+    match bring_up_to_date(domain, github, pr, status).await? {
+        Outcome::Declined(reason) => Ok(Gate::Refused(format!("combined with {} it does not read as validated, and Alondra could not bring it up to date ({reason}): {what}", pr.base))),
+        Outcome::Pending => Ok(Gate::Wait),
+        Outcome::Current { head } => {
+            log!("{} was brought up to date with {} at {head} and nothing is owed there", pr.id, pr.base);
+            Ok(Gate::Again)
+        }
+        Outcome::Expired { head, .. } => {
+            hand_back_expired(domain, &pr.id, &head, &what)?;
+            Ok(Gate::HandedBack)
+        }
+    }
+}
+
+/// What the combination lists that the tip of the base does not, as the node is told it; `None`
+/// when it adds nothing.
+fn added(combination: &Combination) -> Option<String> {
+    let Combination::Read { combined, tip } = combination else { return None };
+    let beyond = |listed: &[String], debt: &[String]| -> Vec<String> { listed.iter().filter(|item| !debt.contains(item)).cloned().collect() };
+    match (combined, tip) {
+        (Listing::Off, _) => None,
+        (Listing::Owed(listed), tip) => {
+            let debt = match tip { Listing::Owed(debt) => debt.as_slice(), _ => &[] };
+            let beyond = beyond(listed, debt);
+            (!beyond.is_empty()).then(|| alondra_domain_model::expired_entries(&beyond))
+        }
+        (Listing::Unloadable(problems), tip) => {
+            let debt = match tip { Listing::Unloadable(debt) => debt.as_slice(), _ => &[] };
+            let beyond = beyond(problems, debt);
+            (!beyond.is_empty()).then(|| alondra_domain_model::unloadable_specs(&beyond))
+        }
     }
 }
 

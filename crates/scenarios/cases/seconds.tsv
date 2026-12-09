@@ -86,3 +86,6 @@ owner-panics-mid-turn	0.30
 work-ended-nobody-woke	0.30
 a-presented-pull-request-whose-joined-ledger-still-holds-is-delivered	4.20
 an-accepted-pull-request-whose-joined-ledger-still-holds-is-merged-without-the-node	4.52
+an-accepted-pull-request-whose-combination-with-main-reads-as-validated-is-merged-at-its-head	7.00
+two-validated-pull-requests-leave-main-validated	9.00
+the-second-of-two-validated-pull-requests-goes-back-when-their-combination-breaks-a-rule	9.00

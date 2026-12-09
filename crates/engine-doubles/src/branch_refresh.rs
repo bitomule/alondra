@@ -1,6 +1,6 @@
 //! Bringing a branch up to date in a test: each plan answers the next scripted outcome, and every
 //! request and publication is kept for the test to read. No git runs.
-use alondra_engine_ports::branch_refresh::{BranchRefresher, Planned, Refresh, RefreshRequest};
+use alondra_engine_ports::branch_refresh::{BranchRefresher, Combination, Listing, Planned, Refresh, RefreshRequest};
 use std::collections::VecDeque;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -17,6 +17,12 @@ struct State {
     after_publish: Option<std::sync::Arc<dyn Fn(&Refresh) + Send + Sync>>,
     plans: Vec<RefreshRequest>,
     publications: Vec<(RefreshRequest, Refresh)>,
+    /// The tip each fetch of a base answers, or why it failed; none scripted holds every head.
+    tips: VecDeque<Result<String, String>>,
+    tip: Option<Result<String, String>>,
+    combination: Option<Combination>,
+    fetches: usize,
+    combined: Vec<(String, String)>,
 }
 
 impl ScriptedRefresher {
@@ -42,6 +48,30 @@ impl ScriptedRefresher {
     /// What every reading of a commit lists as expired; with nothing scripted, nothing expired.
     pub fn expires(&self, expired: Result<Vec<String>, String>) {
         self.state().expired = Some(expired);
+    }
+
+    /// What every fetch of a base answers from now on: the tip it moved to, or why it failed.
+    pub fn base_at(&self, tip: Result<String, String>) {
+        self.state().tip = Some(tip);
+    }
+
+    /// What the next fetch alone answers, before what `base_at` set.
+    pub fn next_fetch(&self, tip: Result<String, String>) {
+        self.state().tips.push_back(tip);
+    }
+
+    /// What every combination reads as; with nothing scripted, nothing is listed on either side.
+    pub fn combines(&self, combination: Combination) {
+        self.state().combination = Some(combination);
+    }
+
+    pub fn fetches(&self) -> usize {
+        self.state().fetches
+    }
+
+    /// Every head and tip combined, in order.
+    pub fn combinations(&self) -> Vec<(String, String)> {
+        self.state().combined.clone()
     }
 
     pub fn planned_requests(&self) -> Vec<RefreshRequest> {
@@ -73,5 +103,25 @@ impl BranchRefresher for ScriptedRefresher {
 
     fn expired(&self, _: &std::path::Path, _: &str) -> Result<Vec<String>, String> {
         self.state().expired.clone().unwrap_or(Ok(vec![]))
+    }
+
+    fn fetch_base(&self, _: &std::path::Path, _: &str) -> Result<String, String> {
+        let mut state = self.state();
+        state.fetches += 1;
+        match state.tips.pop_front() {
+            Some(tip) => tip,
+            None => state.tip.clone().unwrap_or_else(|| Ok(String::new())),
+        }
+    }
+
+    /// A base whose tip was never scripted is held by every head.
+    fn holds(&self, _: &std::path::Path, head: &str, tip: &str) -> Result<bool, String> {
+        Ok(tip.is_empty() || head == tip)
+    }
+
+    fn combine(&self, _: &std::path::Path, head: &str, tip: &str) -> Result<Combination, String> {
+        let mut state = self.state();
+        state.combined.push((head.to_owned(), tip.to_owned()));
+        Ok(state.combination.clone().unwrap_or(Combination::Read { combined: Listing::Owed(vec![]), tip: Listing::Owed(vec![]) }))
     }
 }
