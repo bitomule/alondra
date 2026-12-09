@@ -1,19 +1,20 @@
-//! What a node may never do, whichever path its tool call takes: the daemon's hook for a
-//! `claude --bg` node, the CLI's own hook and the domain's decision for a node under the SDK.
+//! What a node may never do, whichever harness runs it. The Claude host refuses these calls itself
+//! (`agent-host/node-veto.ts`); the daemon keeps this copy for the harnesses whose host does not yet,
+//! and for hosts started by older releases. Both answer the cases in
+//! `crates/core/fixtures/node-veto-cases.json`.
 use serde_json::Value;
 
 pub const USER_KEY_FILE: &str = "tui-key.pem";
 pub const USER_ONLY_COMMANDS: &[&str] = &["answer", "send", "device", "orchestrator"];
 
-/// Nodes share the user's account, so they could run the CLI that signs as the user. The
-/// plugin's hook refuses it; a determined node could still hide the command, which is why
-/// the phone and the Mac app keep their keys in the Secure Enclave.
+/// Nodes share the user's account, so they could run the CLI that signs as the user. The veto
+/// matches text: a determined node could still hide the command, which is why the phone and the
+/// Mac app keep their keys in the Secure Enclave.
 pub fn forbidden_for_nodes(tool: Option<&str>, input: Option<&Value>) -> Option<String> {
     let field = |k: &str| input.and_then(|i| i.get(k)).and_then(Value::as_str).unwrap_or("");
     let touches_key = |s: &str| s.contains(USER_KEY_FILE) || (s.contains("Application Support") && s.to_lowercase().contains("alondra"));
     match tool? {
-        "CronCreate" | "ScheduleWakeup" => Some(SELF_WAKE_REFUSAL.into()),
-        "Bash" => {
+        "Bash" | "Monitor" => {
             let command = field("command");
             let words: Vec<&str> = command.split(|c: char| c.is_whitespace() || matches!(c, ';' | '&' | '|' | '(' | ')' | '`')).filter(|w| !w.is_empty()).collect();
             // Global flags such as --no-input may come before the command.
@@ -28,7 +29,7 @@ pub fn forbidden_for_nodes(tool: Option<&str>, input: Option<&Value>) -> Option<
                 && words.iter().any(|w| w.contains(".alondra/"))
                 && !words.iter().any(|w| *w == "-readonly" || *w == "--readonly" || w.contains("mode=ro"));
             if opens_home_database {
-                return Some("Open Alondra's databases with `sqlite3 -readonly`: a plain `sqlite3` creates the file when it is missing, and an empty alondra.db stops the daemon from starting.".into());
+                return Some("Open Alondra's databases with `sqlite3 -readonly`: writing to them with sqlite3 skips the rules the daemon keeps its tasks and cards consistent with.".into());
             }
             if touches_key(command) {
                 return Some("Nodes cannot touch the user's signing key.".into());
@@ -54,7 +55,6 @@ pub fn forbidden_for_nodes(tool: Option<&str>, input: Option<&Value>) -> Option<
     }
 }
 
-const SELF_WAKE_REFUSAL: &str = "Alondra does not see a wake Claude schedules for itself, so your task would read as stopped. To wait for work that runs, run it in the background (Bash with run_in_background, or Monitor): its end wakes you. For a durable schedule, ask the orchestrator for an Alondra schedule (ask, recipient kind orchestrator).";
 const WALK_REFUSAL: &str = "Do not search or measure the whole disk or home folder: walking it makes macOS ask the user to let Alondra read other apps' data. Search your worktree or the exact folder (node_modules, Bazel's output base), find a file by name with `mdfind`, and check free space with `df`.";
 const APP_DATA_REFUSAL: &str = "Nodes do not read other apps' data in ~/Library/Containers or ~/Library/Group Containers: macOS asks the user for permission every time.";
 const APP_DATA: [&str; 2] = ["Library/Containers", "Library/Group Containers"];
@@ -145,98 +145,23 @@ fn literal_directory(pattern: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
-    fn bash(c: &str) -> Option<String> {
-        forbidden_for_nodes(Some("Bash"), Some(&json!({"command": c})))
-    }
-
+    // spec: node-veto.refusals/same-answers
     #[test]
-    fn nodes_cannot_answer_as_the_user() {
-        assert!(bash("alondra answer 55 Mergea").is_some());
-        assert!(bash("cd /tmp && ~/.local/bin/alondra send orquestador hola").is_some());
-        assert!(bash("cat ~/.alondra/tui-key.pem").is_some());
-        assert!(bash("ls ~/Library/'Application Support'/com.bitomule.alondra.mac").is_some());
-        assert!(forbidden_for_nodes(Some("Read"), Some(&json!({"file_path": "/Users/x/.alondra/tui-key.pem"}))).is_some());
-    }
-
-    /// A wake Claude schedules for itself is no fact Alondra records: the turn it ends would read
-    /// as stopped, so a node waits on background work or an Alondra schedule instead.
-    #[test]
-    fn nodes_schedule_no_wake_of_their_own() {
-        for (tool, input) in [("CronCreate", json!({"cron": "*/5 * * * *", "prompt": "check CI"})), ("ScheduleWakeup", json!({"delaySeconds": 600}))] {
-            let refused = forbidden_for_nodes(Some(tool), Some(&input)).unwrap_or_else(|| panic!("{tool} passes"));
-            assert!(refused.contains("Monitor") && refused.contains("orchestrator"), "{refused}");
+    fn the_daemon_answers_every_shared_case_as_the_host_does() {
+        let cases: Vec<Value> = serde_json::from_str(include_str!("../fixtures/node-veto-cases.json")).unwrap();
+        assert!(cases.len() > 40, "{}", cases.len());
+        for case in &cases {
+            let expected = case["refusal"].as_str().map(str::to_owned);
+            assert_eq!(forbidden_for_nodes(case["tool"].as_str(), Some(&case["input"])), expected, "{case}");
         }
-        assert!(forbidden_for_nodes(Some("Monitor"), Some(&json!({"command": "gh pr checks --watch"}))).is_none());
     }
 
+    // spec: node-veto.boundary/depends-on-no-component
     #[test]
-    fn nodes_open_alondra_databases_only_read_only() {
-        let refused = bash("sqlite3 ~/.alondra/alondra.db \".tables\" 2>/dev/null | head").unwrap();
-        assert!(refused.contains("sqlite3 -readonly"), "{refused}");
-        assert!(bash("cd /tmp; /usr/bin/sqlite3 /Users/x/.alondra/domain.db 'select 1'").is_some());
-        assert!(bash("sqlite3 -readonly ~/.alondra/alondra.db .tables").is_none());
-        assert!(bash("sqlite3 'file:/Users/x/.alondra/domain.db?mode=ro' .tables").is_none());
-        assert!(bash("sqlite3 /tmp/copy.db .tables").is_none());
-    }
-
-    #[test]
-    fn nodes_never_walk_the_disk_or_the_home_folder() {
-        for command in [
-            r#"cat agent-host/package.json && ls agent-host/node_modules 2>/dev/null | head; find / -path /System -prune -o -type d -name "claude-agent-sdk" -print 2>/dev/null | grep -v "^/System" | head"#,
-            r#"find / -path "*claude-agent-sdk*/sdk.d.ts" -maxdepth 8 2>/dev/null | head -5"#,
-            "du -sh ~/* ~/.[a-z]* 2>/dev/null | sort -h | tail -12",
-            "du -sh ~/Projects ~/Library ~/Downloads 2>/dev/null",
-            "timeout 60 rg -l sdk.d.ts $HOME/",
-            "grep -rn claude-agent-sdk /Users/me",
-            "ls -laR ~ | wc -l",
-        ] {
-            assert_eq!(bash(command).as_deref(), Some(WALK_REFUSAL), "{command}");
-        }
-        let search = |tool: &str, input: Value| forbidden_for_nodes(Some(tool), Some(&input));
-        assert_eq!(search("Grep", json!({"pattern": "sdk", "path": "/Users/me/"})).as_deref(), Some(WALK_REFUSAL));
-        assert_eq!(search("Glob", json!({"pattern": "/**/sdk.d.ts"})).as_deref(), Some(WALK_REFUSAL));
-        assert_eq!(search("Glob", json!({"pattern": "~/Library/**/*.plist"})).as_deref(), Some(WALK_REFUSAL));
-    }
-
-    #[test]
-    fn nodes_never_read_other_apps_data() {
-        for command in [
-            r"du -sh ~/Library/Developer ~/Library/Group\ Containers 2>/dev/null",
-            "du -sh ~/Library/Containers/com.docker.docker",
-            "ls \"$HOME/Library/Group Containers/group.com.apple.notes\"",
-            "cat /Users/me/Library/'Group Containers'/x/prefs.plist",
-        ] {
-            assert_eq!(bash(command).as_deref(), Some(APP_DATA_REFUSAL), "{command}");
-        }
-        let read = forbidden_for_nodes(Some("Read"), Some(&json!({"file_path": "/Users/me/Library/Containers/com.apple.mail/Data/x"})));
-        assert_eq!(read.as_deref(), Some(APP_DATA_REFUSAL));
-    }
-
-    #[test]
-    fn searches_of_a_known_folder_pass() {
-        for command in [
-            "find . -name '*.rs' -path '*/src/*'",
-            "find ~/Projects/alondra -maxdepth 3 -name sdk.d.ts",
-            "du -sh ~/Projects/alondra/.claude/worktrees/* ~/Library/Developer/CoreSimulator ~/Library/Caches",
-            "df -h / && mdfind -name sdk.d.ts",
-            "rg -n Containers crates/core/src",
-            "grep -n 'find /' docs/notes.md",
-            "ls -la ~ /",
-            "cd / && git -C ~/Projects/alondra status",
-        ] {
-            assert_eq!(bash(command), None, "{command}");
-        }
-        assert!(forbidden_for_nodes(Some("Grep"), Some(&json!({"pattern": "x", "path": "/Users/me/Projects/alondra"}))).is_none());
-        assert!(forbidden_for_nodes(Some("Glob"), Some(&json!({"pattern": "**/*.rs"}))).is_none());
-    }
-
-    #[test]
-    fn ordinary_commands_pass() {
-        assert!(bash("alondra status").is_none());
-        assert!(bash("alondra doctor --json").is_none());
-        assert!(bash("git commit -m 'answer the question'").is_none());
-        assert!(forbidden_for_nodes(Some("Read"), Some(&json!({"file_path": "/tmp/x.md"}))).is_none());
+    fn the_node_veto_depends_on_no_other_component() {
+        let boundary = include_str!("../../../specs/node-veto/boundary.toml");
+        let listed: Vec<&str> = boundary.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
+        assert_eq!(listed, ["[]"]);
     }
 }
