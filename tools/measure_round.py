@@ -35,11 +35,14 @@ SUITES = {
     "scenarios_test": "//crates/scenarios:scenarios_test",
 }
 EDITED_FILE = "crates/domain-model/src/checklist.rs"
-EXTRA_RUSTC = "--@rules_rust//rust/settings:extra_rustc_flags=-Copt-level=1"
+RUSTC_FLAGS = "--@rules_rust//rust/settings:extra_rustc_flags="
+# The repository's `.bazelrc` already compiles the Rust of tests at opt-level 0, so each mode
+# states its own rustc flags: an empty list is the plain compilation mode.
 MODES = {
-    "opt": ["-c", "opt"],
-    "fastbuild": ["-c", "fastbuild"],
-    "fastbuild-opt1": ["-c", "fastbuild", EXTRA_RUSTC],
+    "opt": ["-c", "opt", RUSTC_FLAGS],
+    "fastbuild": ["-c", "fastbuild", RUSTC_FLAGS],
+    "fastbuild-opt1": ["-c", "fastbuild", RUSTC_FLAGS + "-Copt-level=1"],
+    "opt-rust-level0": ["-c", "opt", RUSTC_FLAGS + "-Copt-level=0"],
 }
 COLD = ["--//bazel/incremental=false", "--remote_cache="]
 SUMMARY = re.compile(r"^bazelqueue: summary (\S+)", re.M)

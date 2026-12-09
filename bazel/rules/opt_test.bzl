@@ -1,15 +1,17 @@
-"""A test that is built with -c opt whatever the test run's compilation mode is.
+"""A test that is built with Rust optimized whatever the test run's flags are.
 
-`.bazelrc` runs tests at -c fastbuild, which compiles and links faster; a test that counts the
-instructions or the memory of optimized code cannot measure it there."""
+`.bazelrc` compiles the Rust of tests at opt-level 0, which compiles and links faster; a test that
+counts the instructions or the memory of optimized code cannot measure it there."""
+
+RUSTC_FLAGS = "@rules_rust//rust/settings:extra_rustc_flags"
 
 def _opt_transition_impl(_settings, _attr):
-    return {"//command_line_option:compilation_mode": "opt"}
+    return {"//command_line_option:compilation_mode": "opt", RUSTC_FLAGS: []}
 
 _opt_transition = transition(
     implementation = _opt_transition_impl,
     inputs = [],
-    outputs = ["//command_line_option:compilation_mode"],
+    outputs = ["//command_line_option:compilation_mode", RUSTC_FLAGS],
 )
 
 def _opt_test_impl(ctx):
