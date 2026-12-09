@@ -1181,6 +1181,9 @@ struct Delivered {
     gate: DeliveryGate,
     decisions: BTreeMap<InteractionId, Card>,
     session: Session,
+    /// A turn started since the final result was presented: the node works on what it was told
+    /// after delivering, and what it runs is for that.
+    worked_since: bool,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Finishing {
@@ -1609,7 +1612,7 @@ impl TaskLifecycle {
     /// Whether the node's own work still runs, or ended unheard, after the task's final result,
     /// with no work declared for after the merge: nothing the node left running has a use any more.
     fn leaves_work_running_after_delivery(&self, execution: &Execution) -> bool {
-        matches!(self.state, State::Delivered(_))
+        matches!(self.state, State::Delivered(Delivered { worked_since: false, .. }))
             && self.post_merge().is_none()
             && matches!(execution.activity, Activity::OwnWork { .. } | Activity::Continuation(_))
     }

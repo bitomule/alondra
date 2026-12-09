@@ -101,7 +101,13 @@ impl TaskLifecycle {
                 stamp,
                 cursor,
                 fact,
-            } => self.runtime_fact(stamp, cursor, fact)?,
+            } => {
+                let starts_a_turn = matches!(fact, RuntimeFact::TurnStarted { .. });
+                self.runtime_fact(stamp, cursor, fact)?;
+                if starts_a_turn && let State::Delivered(delivered) = &mut self.state {
+                    delivered.worked_since = true;
+                }
+            }
             Event::Ask { card } => {
                 valid_id(&card.0)?;
                 self.wait_on_card(card, WaitReason::Question, Owner::User)?;
@@ -290,6 +296,7 @@ impl TaskLifecycle {
                     gate,
                     decisions,
                     session,
+                    worked_since: false,
                 });
             }
             Event::Accept { delivery, merge } => {
@@ -475,6 +482,7 @@ impl TaskLifecycle {
                         gate: delivered.gate.clone(),
                         decisions: cards,
                         session: Session::Absent(Inputs::one(input)),
+                        worked_since: delivered.worked_since,
                     })
                 } else if let Some(tasks) = dependencies {
                     State::InProgress(Progress::Dependency {
@@ -1245,6 +1253,7 @@ impl TaskLifecycle {
                 gate: delivered.gate.clone(),
                 decisions: delivered.decisions.clone(),
                 session: Session::Absent(pending),
+                worked_since: delivered.worked_since,
             }),
             _ => return Err(Refusal::InvalidState),
         };

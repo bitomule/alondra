@@ -385,3 +385,18 @@ fn work_declared_for_after_the_merge_still_wakes_its_node_when_it_ends() {
     assert_eq!(next_step(&s), (alondra_domain::Party::Alondra, alondra_domain::Owed::Wake));
     assert!(!s.lifecycle_of(&"t".into()).unwrap().leaves_work_running());
 }
+
+// spec: task-close.delivery-leftovers/sent-back-after-stop
+#[test]
+fn what_a_node_runs_for_changes_asked_after_its_result_is_not_a_leftover() {
+    let mut s = delivered_with_a_command_running(false);
+    must(&mut s, Actor::System, Command::TellNode { task_id: "t".into(), text: "Rename the column".into(), from_user: true, answers: None });
+    let input = s.lifecycle_of(&"t".into()).unwrap().pending_inputs().first().map(|input| input.as_str().to_owned()).expect("the request waits for the node");
+    must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![
+        RuntimeObservation::TurnStarted { turn: "turn-2".into(), input },
+        RuntimeObservation::WorkStarted { turn: "turn-2".into(), work: "snapshots".into() },
+    ] });
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-2".into(), failure: None, failed: None });
+    assert!(!s.lifecycle_of(&"t".into()).unwrap().leaves_work_running(), "the command runs for the changes");
+    assert!(!s.host_releasable(&"t".into()), "the node keeps its host while it works");
+}
