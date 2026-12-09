@@ -11,6 +11,7 @@ enum Promise { Surface, Data, Dependencies }
 enum Reach { Direct, Collateral }
 enum ReportStatus { Clean, Pending, Unreadable }
 enum Role { Owned, Input, Rest, Dependency, SuiteCommand, SuitePattern, SuiteTest, Scenario, Background, SpecHeader, SpecPart, ScenarioPart, TestFile, TestFunction, Evidence, SectionText, Explained }
+enum Rule { CatchAllSuite, SharedOwnership, WholeComponentJudgment, WholeDocument, WholeComponentDependency, UndeclaredGlobalInput }
 enum State { Valid, Missing, Stale, Unmet, Failed, Uncovered }
 enum Status { Proposed, Accepted, Rejected, Superseded, Deprecated }
 enum Verdict { Met, Unmet }
@@ -29,6 +30,7 @@ fn reopened_by_merge(&Project, &Project, &Project) -> Vec<MergeReopened>
 fn write_spec(&Spec) -> String
 impl Change: fn as_str(self) -> &'static str
 impl Code: fn as_str(self) -> &'static str
+impl Default for LintLimits
 impl EvidenceKind: fn as_str(self) -> &'static str
 impl Keyword: fn as_str(self) -> &'static str
 impl Kind: fn as_str(self) -> &'static str
@@ -41,6 +43,7 @@ impl Project: fn components(&self) -> &[Component]
 impl Project: fn decisions(&self) -> &[Decision]
 impl Project: fn fingerprint(&self, &str, Kind) -> Option<String>
 impl Project: fn ledger_path(&self, &str, Kind) -> Option<String>
+impl Project: fn lint(&self, &dyn Files, &LintLimits) -> Vec<Finding>
 impl Project: fn listing(&self) -> String
 impl Project: fn markers(&self) -> &[Marker]
 impl Project: fn packet(&self, &str) -> Result<String, Problem>
@@ -61,6 +64,7 @@ impl Report: fn to_json(&self) -> String
 impl Report: fn unreadable(Vec<Problem>) -> Report
 impl ReportStatus: fn as_str(self) -> &'static str
 impl Role: fn as_str(self) -> &'static str
+impl Rule: fn as_str(self) -> &'static str
 impl State: fn as_str(self) -> &'static str
 impl Status: fn as_str(self) -> &'static str
 impl TestResults: fn passed(&self, &str) -> bool
@@ -69,10 +73,12 @@ struct Component { id: String, path: String, owns: Vec<String>, owns_rest: bool,
 struct Decision { id: String, path: String, title: String, status: Status, date: String, supersedes: Vec<String>, superseded_by: Option<String>, context: String, decision: String, consequences: String, confirmation: String }
 struct Entry { path: String, bytes: Vec<u8> }
 struct Evidence { name: String, bytes: Vec<u8> }
+struct Finding { rule: Rule, path: String, line: usize, subject: String, message: String }
 struct FolderSettings { enabled: bool, dir: String }
 struct InputChange { role: Role, name: String, through: Option<String>, change: Change }
 struct Item { subject: String, component: String, kind: Kind, state: State }
 struct Judgment { evidence: EvidenceKind, pattern: Option<String> }
+struct LintLimits { owned_files: usize, document_lines: usize, shared_inputs: usize }
 struct LoadedSpec { path: String, component: String, spec: Spec }
 struct Marker { path: String, line: usize, scenario: String, test: Option<String> }
 struct MergeReopened { subject: String, component: String, kind: Kind, ours: Option<MergeSide>, theirs: Option<MergeSide>, in_ours: bool, in_theirs: bool }

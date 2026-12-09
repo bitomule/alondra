@@ -9,6 +9,7 @@ mod feature;
 mod fingerprint;
 mod ident;
 mod ledger;
+mod lint;
 mod listing;
 mod markers;
 mod packet;
@@ -754,6 +755,64 @@ pub struct MergeSide {
     pub changes: Vec<InputChange>,
 }
 
+/// A rule of how specs keep validations from colliding, which `lint` checks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Rule {
+    /// A suite whose component owns more files than the limit and that names nothing narrower to rest on.
+    CatchAllSuite,
+    /// Files that the `owns` of two or more components match.
+    SharedOwnership,
+    /// A judgment with no `@evidence` pattern, which rests on its whole component.
+    WholeComponentJudgment,
+    /// A document longer than the limit that a component owns or names as an input whole.
+    WholeDocument,
+    /// A `depends_on` that rests on the whole of the other component.
+    WholeComponentDependency,
+    /// A file that the `inputs` of at least as many components as the limit name.
+    UndeclaredGlobalInput,
+}
+
+impl Rule {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Rule::CatchAllSuite => "catch_all_suite",
+            Rule::SharedOwnership => "shared_ownership",
+            Rule::WholeComponentJudgment => "whole_component_judgment",
+            Rule::WholeDocument => "whole_document",
+            Rule::WholeComponentDependency => "whole_component_dependency",
+            Rule::UndeclaredGlobalInput => "undeclared_global_input",
+        }
+    }
+}
+
+/// What `lint` found against a rule, at a file and a line (0 for the whole file).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Finding {
+    pub rule: Rule,
+    pub path: String,
+    pub line: usize,
+    /// The suite, scenario, document, pair of components or file it is about.
+    pub subject: String,
+    pub message: String,
+}
+
+/// The sizes past which `lint` reports.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LintLimits {
+    /// The files a component may own before its suites are catch-alls.
+    pub owned_files: usize,
+    /// The lines a document may have before resting on it whole is reported.
+    pub document_lines: usize,
+    /// The components whose `inputs` may name one file before it is a global input.
+    pub shared_inputs: usize,
+}
+
+impl Default for LintLimits {
+    fn default() -> LintLimits {
+        LintLimits { owned_files: 300, document_lines: 1000, shared_inputs: 3 }
+    }
+}
+
 /// A validation whose fingerprint in a merged tree differs from at least one side.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MergeReopened {
@@ -897,6 +956,12 @@ impl Project {
     /// The path of the ledger file that holds a subject's records of a kind.
     pub fn ledger_path(&self, subject: &str, kind: Kind) -> Option<String> {
         ledger::entry_path(self, subject, kind)
+    }
+
+    /// Where the boundaries and specs make validations collide: suites, judgments, documents,
+    /// dependencies and inputs that re-open more than their subject, past the given limits.
+    pub fn lint(&self, files: &dyn Files, limits: &LintLimits) -> Vec<Finding> {
+        lint::lint(self, files, limits)
     }
 
     /// The newest record the ledger holds for a subject and a kind (`Suite`, `Adequate`, `Judged`

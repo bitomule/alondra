@@ -24,7 +24,7 @@ fn at(history: &dyn History, revision: &str) -> Option<Project> {
 }
 
 /// A string as JSON.
-fn quoted(text: &str) -> String {
+pub(crate) fn quoted(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 2);
     out.push('"');
     for c in text.chars() {

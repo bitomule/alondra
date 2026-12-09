@@ -516,6 +516,7 @@ pub(crate) fn takes_json(command: Option<&Cmd>) -> bool {
         Cmd::Status | Cmd::Observe { .. } | Cmd::Doctor { .. } | Cmd::Metrics { .. } | Cmd::Cleanup { .. } | Cmd::Handover { .. } | Cmd::Files { .. }
         | Cmd::Spec { command: alondra_spec_cli::SpecCmd::Validate { .. } }
         | Cmd::Spec { command: alondra_spec_cli::SpecCmd::Replay { .. } }
+        | Cmd::Spec { command: alondra_spec_cli::SpecCmd::Lint { .. } }
         | Cmd::Report { command: None | Some(ReportCmd::List | ReportCmd::Send { .. }), .. }
         | Cmd::Config { command: ConfigCmd::List | ConfigCmd::Get { .. } }
         | Cmd::Device { command: DeviceCmd::List }
