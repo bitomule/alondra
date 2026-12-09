@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""A fresh sandbox connects Claude without replacing the Mac's other account settings."""
+"""A fresh sandbox connects Claude, and Codex when asked, without replacing the Mac's other account
+settings."""
 import importlib.util
 import io
 import json
@@ -17,11 +18,11 @@ spec.loader.exec_module(accounts)
 
 
 class SandboxAccountsTest(unittest.TestCase):
-    def connect(self, config):
+    def connect(self, config, providers=("claude",)):
         listing = {"version": "configuration-hash", "config": config}
         replies = [io.BytesIO(json.dumps(listing).encode()), io.BytesIO(b"{}"), io.BytesIO(b"{}")]
         with patch.object(accounts.urllib.request, "urlopen", side_effect=replies) as send:
-            accounts.connect_claude(48211)
+            accounts.connect(48211, list(providers))
         requests = [call.args[0] for call in send.call_args_list]
         self.assertEqual([request.method for request in requests], ["GET", "PUT", "POST"])
         self.assertEqual([request.full_url for request in requests], [
@@ -55,6 +56,10 @@ class SandboxAccountsTest(unittest.TestCase):
         config = {"connected": ["claude", "codex"]}
         self.assertEqual(self.connect(config), config)
 
+    def test_codex_connects_after_claude_and_once(self):
+        self.assertEqual(self.connect({"connected": []}, ("claude", "codex")), {"connected": ["claude", "codex"]})
+        self.assertEqual(self.connect({"connected": ["codex"]}, ("claude", "codex")), {"connected": ["codex", "claude"]})
+
     def test_http_failures_stop_the_sequence(self):
         for failed in range(3):
             with self.subTest(failed=failed):
@@ -62,7 +67,7 @@ class SandboxAccountsTest(unittest.TestCase):
                 replies = [io.BytesIO(b'{"version":"configuration-hash","config":{}}'), io.BytesIO(b"{}")][:failed]
                 with patch.object(accounts.urllib.request, "urlopen", side_effect=[*replies, error]) as send:
                     with self.assertRaises(urllib.error.HTTPError):
-                        accounts.connect_claude(48211)
+                        accounts.connect(48211, ["claude"])
                 self.assertEqual(send.call_count, failed + 1)
 
     def test_timeout_reports_the_mac_and_exits_unsuccessfully(self):

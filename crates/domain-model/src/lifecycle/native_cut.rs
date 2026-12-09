@@ -57,6 +57,7 @@ pub const NATIVE_KEEPS_FAILING_WHY: &str = "Codex's servers or the connection to
 pub const MOVE_TO_CLAUDE: &str = "move_to_claude";
 pub const MOVE_TO_CLAUDE_LABEL: &str = "Move to Claude";
 pub const MOVE_TO_CLAUDE_MEANS: &str = "The task goes on with a Claude account, from its record";
+pub const MOVED_TO_CLAUDE: &str = "Codex kept cutting your turns, so the user moved your task to Claude. Check what was already done before repeating anything, then carry on with your task.";
 pub const CODEX_AGAIN: &str = "codex_again";
 pub const CODEX_AGAIN_LABEL: &str = "Carry on";
 pub const CODEX_AGAIN_MEANS: &str = "Codex tries the turn once more";

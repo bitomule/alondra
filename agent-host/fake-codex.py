@@ -268,6 +268,14 @@ for line in sys.stdin:
             params = {'threadId': thread, 'turnId': turn, 'itemId': 'question-item', 'questions': [{'id': 'language', 'header': 'Language', 'question': 'Which language?', 'options': [{'label': 'English', 'description': 'English text'}], 'isSecret': False, 'isOther': True}]}
             send({'id': 77, 'method': 'item/tool/requestUserInput', 'params': params})
             send({'id': 77, 'method': 'item/tool/requestUserInput', 'params': params})
+        elif turn_mode == 'cuts_turns':
+            if turn_number == 1:
+                for index, command in enumerate(['docker system prune -af', 'sudo purge']):
+                    item = 'denied-command-' + str(index)
+                    note('item/autoApprovalReview/completed', {'threadId': thread, 'turnId': turn, 'reviewId': 'review-' + str(index), 'targetItemId': item, 'startedAtMs': 1, 'completedAtMs': 2, 'decisionSource': 'agent', 'review': {'status': 'denied', 'riskLevel': 'high', 'userAuthorization': None, 'rationale': 'The fixture reviewer refuses it'}, 'action': {'type': 'command', 'command': command}})
+                    note('item/completed', {'threadId': thread, 'turnId': turn, 'item': {'type': 'commandExecution', 'id': item, 'command': command, 'cwd': os.getcwd(), 'status': 'declined', 'aggregatedOutput': '', 'exitCode': None}})
+                note('guardianWarning', {'threadId': thread, 'message': 'The fixture reviewer stops the turn'})
+            note('turn/completed', {'threadId': thread, 'turn': {'id': turn, 'status': 'interrupted'}})
         elif turn_mode != 'hold' or (os.environ.get('ALONDRA_FAKE_FINISH_ON_MCP_STATUS') == '1' and turn_number > 1): finish()
         continue
     elif method == 'turn/interrupt':

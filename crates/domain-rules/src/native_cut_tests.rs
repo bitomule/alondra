@@ -92,6 +92,28 @@ fn an_unexplained_cut_goes_on_twice_in_ten_minutes_and_the_third_asks_the_user()
 }
 
 #[test]
+fn moving_to_claude_from_the_card_closes_it_and_tells_the_claude_node_how_to_go_on() {
+    let mut s = super::move_tests::on_codex();
+    cut(&mut s, "turn", NativeCut::Unexplained, 0);
+    told_and_started(&mut s, "turn-2");
+    cut(&mut s, "turn-2", NativeCut::Unexplained, MINUTE);
+    told_and_started(&mut s, "turn-3");
+    cut(&mut s, "turn-3", NativeCut::Unexplained, 2 * MINUTE);
+    let card = turn_ended_card_id(&"t".into(), 1, "turn-3");
+    assert_eq!(options(&s, &card), [CODEX_AGAIN, MOVE_TO_CLAUDE]);
+    let answer = Command::AnswerQuestion { attachments: vec![], interaction_id: card.clone(), option_id: MOVE_TO_CLAUDE.into(), inputs: Default::default() };
+    assert_eq!(exec(&mut s.clone(), user(), answer.clone()).unwrap_err().code, "invalid_input", "the task is still on Codex");
+    let stamp = s.task_selection_stamp(&"t".into()).unwrap();
+    must(&mut s, user(), Command::MoveTask { task_id: "t".into(), expected_selection: stamp, account: super::move_tests::claude() });
+    must(&mut s, user(), answer);
+    assert!(!s.open(&s.interactions[&card]), "the card is answered");
+    let LifecycleRecord::Answered { card: answered, text: Some(text), .. } = last(&s, "t") else { panic!("answered: {:?}", last(&s, "t")) };
+    assert_eq!((answered, text.as_str()), (card, MOVED_TO_CLAUDE));
+    assert_ne!(situation(&s), Situation::NeedsYou);
+    assert_aggregate_rules(&s);
+}
+
+#[test]
 fn cuts_more_than_ten_minutes_apart_each_go_on() {
     let mut s = codex_task(false);
     let mut turn = "turn-1".to_owned();

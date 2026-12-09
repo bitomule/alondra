@@ -2215,8 +2215,12 @@ impl DomainState {
             self.decide(lifecycles, &task_id, record)?;
             return Ok(true);
         }
+        if option == MOVE_TO_CLAUDE && self.moving_to(&task_id).unwrap_or(&self.task_account_key(&task_id)).provider != alondra_core::accounts::Provider::Claude {
+            return Err(DomainError::new("invalid_input", "The task is still on Codex: move it to Claude first"));
+        }
         let kept = self.journal_of(&task_id)?.iter().any(|record| matches!(record, LifecycleRecord::QuestionKept { card: kept } if kept == card));
         let mut text = match (option, after_merge.as_deref()) {
+            (MOVE_TO_CLAUDE, _) => MOVED_TO_CLAUDE.to_owned(),
             _ if kept => self.kept_answer(card, option),
             (CARRY_ON, Some(reason)) => post_merge_carry_on_instruction(reason),
             (CARRY_ON, None) => CARRY_ON_INSTRUCTION.to_owned(),

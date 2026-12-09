@@ -115,6 +115,8 @@ def fake(sandbox, mac, node, host, native):
     native_environment = dict(synthetic, PATH=native_path, TMPDIR=str(tmp), LANG='C.UTF-8', TZ='UTC')
     if agy and os.environ.get('SDK_ANTIGRAVITY_HOST'):
         antigravity(mac, runtime, Path(os.environ['SDK_ANTIGRAVITY_HOST']), mac / 'agy-bin' / 'agy', synthetic, native_environment)
+    if os.environ.get('SDK_CODEX_HOST') and os.environ.get('SANDBOX_CODEX_MODE'):
+        codex(mac, runtime, Path(os.environ['SDK_CODEX_HOST']), synthetic, native_environment)
     backend = {
         'node': str(runtime / 'node'), 'node_sha256': checksum(runtime / 'node'),
         'host': str(runtime / 'persistent.cjs'), 'host_sha256': checksum(runtime / 'persistent.cjs'),
@@ -144,6 +146,38 @@ def antigravity(mac, runtime, bundle, agy, synthetic, native_environment):
         'state_root': str(state), 'io_timeout_seconds': 120,
     }
     (mac / 'antigravity-backend.json').write_text(json.dumps(backend, indent=2) + '\n')
+
+
+def codex(mac, runtime, bundle, synthetic, native_environment):
+    """The Mac's nodes on Codex accounts: the Codex host bundle under the pinned Node, with the
+    scripted app-server (agent-host/fake-codex.py) as their codex, in the sandbox's HOME. Its turns
+    go as SANDBOX_CODEX_MODE says; `complete`, a turn that ends with an answer, by default. Its
+    account has less quota left than the scripted Claude's, so the automatic choice keeps the
+    orchestrator on Claude and only a task launched on a Codex model runs here."""
+    host = runtime / 'codex.cjs'
+    if not host.exists():
+        shutil.copyfile(bundle, host)
+        host.chmod(0o400)
+    native = runtime / 'codex'
+    if not native.exists():
+        shutil.copyfile(REPO / 'agent-host' / 'fake-codex.py', native)
+        native.chmod(0o500)
+    state = Path(tempfile.mkdtemp(prefix='as-cdx-', dir=os.path.realpath('/tmp')))
+    (mac / 'codex-state-root').write_text(str(state))
+    account = runtime / 'codex.account.json'
+    window = {'usedPercent': 50, 'resetsAt': 4102444800}
+    account.write_text(json.dumps({'rateLimits': {'accountId': 'fixture-workspace', 'ordinaryUsageAllowed': True, 'rateLimitsByLimitId': None, 'rateLimits': {
+        'primary': dict(window, windowDurationMins=300), 'secondary': dict(window, windowDurationMins=10080)}}}) + '\n')
+    environment = dict(native_environment, ALONDRA_FAKE_MODE=os.environ.get('SANDBOX_CODEX_MODE', 'complete'))
+    backend = {
+        'provider': 'codex',
+        'node': str(runtime / 'node'), 'node_sha256': checksum(runtime / 'node'),
+        'host': str(host), 'host_sha256': checksum(host),
+        'native': str(native), 'native_sha256': checksum(native),
+        'host_environment': synthetic, 'native_environment': environment,
+        'state_root': str(state), 'io_timeout_seconds': 120,
+    }
+    (mac / 'codex-backend.json').write_text(json.dumps(backend, indent=2) + '\n')
 
 
 def main():

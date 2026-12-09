@@ -1,6 +1,7 @@
 //! Scripted end-to-end journeys against a sandbox started with `FAKES=1`: a phone acts as the user,
 //! the fakes act as Claude and GitHub, and every case writes what it saw to the run's report.
 mod accounts;
+pub mod codex_cut;
 mod crash_report;
 mod local;
 mod mcp;

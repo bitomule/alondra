@@ -428,8 +428,9 @@ async fn execute_inner(
         && request.input.text.as_deref().is_none_or(|text| text.trim().is_empty()) {
         return Ok(rejected_field(lang, "option_id", "Choose an option"));
     }
-    if action.verb == Verb::Ans && request.option_id.as_deref() == Some(alondra_domain_model::MOVE_TO_CLAUDE) {
-        return move_to_claude(domain, client, home, device, &state, &action, authorize, lang);
+    if action.verb == Verb::Ans && request.option_id.as_deref() == Some(alondra_domain_model::MOVE_TO_CLAUDE)
+        && let Some(refused) = move_to_claude(domain, client, home, device, &state, &action, &authorize, lang)? {
+        return Ok(refused);
     }
     if is_external(action.verb) && !alondra_view_model::resolves::handed_back(&state, &action) {
         execute_external(domain, client, home, device, &request, &attachments, &action, identity, authorize, lang).await
@@ -440,7 +441,8 @@ async fn execute_inner(
 
 /// The user chose to move a task Codex kept cutting, or kept failing, to Claude on its card: it
 /// moves as from the task's detail, to the Claude account the user's distribution picks among
-/// those that can take it.
+/// those that can take it, and the answer then tells the moved task how to go on. `Some` is the
+/// reply when it cannot move.
 #[allow(clippy::too_many_arguments)]
 fn move_to_claude(
     domain: &dyn alondra_engine_ports::Runtime,
@@ -449,31 +451,25 @@ fn move_to_claude(
     device: &str,
     state: &alondra_domain_model::DomainState,
     action: &ActionId,
-    authorize: impl Fn() -> anyhow::Result<()> + Sync,
+    authorize: &(impl Fn() -> anyhow::Result<()> + Sync),
     lang: Lang,
-) -> anyhow::Result<Value> {
+) -> anyhow::Result<Option<Value>> {
     use alondra_domain_model::{InteractionPayload, Scope};
     if authorize().is_err() {
-        return Ok(device_not_approved_value(lang));
+        return Ok(Some(device_not_approved_value(lang)));
     }
-    let Some(interaction) = state.interactions.get(&InteractionId(action.subject.clone())) else {
-        return Ok(no_longer_available(lang, "This item is no longer available"));
-    };
+    let gone = || Ok(Some(no_longer_available(lang, "This item is no longer available")));
+    let Some(interaction) = state.interactions.get(&InteractionId(action.subject.clone())) else { return gone() };
     let offered = matches!(&interaction.payload, InteractionPayload::Question { options, answer: None }
         if options.iter().any(|option| option.id == alondra_domain_model::MOVE_TO_CLAUDE));
-    let (true, Scope::Task { task_id }) = (offered, &interaction.scope) else {
-        return Ok(no_longer_available(lang, "This item is no longer available"));
-    };
-    let Some(expected) = state.task_selection_stamp(task_id) else {
-        return Ok(no_longer_available(lang, "This item is no longer available"));
-    };
+    let (true, Scope::Task { task_id }) = (offered, &interaction.scope) else { return gone() };
+    let Some(expected) = state.task_selection_stamp(task_id) else { return gone() };
     let actor = Actor::User { user_id: format!("device:{device}") };
     match client.api.sdk.move_to_claude(domain, home, &actor, task_id, &expected,
         Box::new(|| authorize().map_err(|_| DomainError::new("forbidden", "device approval was revoked")))) {
-        Ok(value) if value["status"] == "moved" => Ok(applied(Verb::MoveTask, lang, if lang == Lang::Es { "Movida" } else { "Moved" }, state.revision, 200, value)),
-        Ok(value) => Ok(applied(Verb::MoveTask, lang, if lang == Lang::Es { "Moviendo" } else { "Moving" }, state.revision, 202, value)),
-        Err(error) if error.code == "no_account" => Ok(rejected_field(lang, "account", NO_CLAUDE_TAKER)),
-        Err(error) => Ok(domain_refusal_value(&error, lang)),
+        Ok(_) => Ok(None),
+        Err(error) if error.code == "no_account" => Ok(Some(rejected_field(lang, "account", NO_CLAUDE_TAKER))),
+        Err(error) => Ok(Some(domain_refusal_value(&error, lang))),
     }
 }
 
