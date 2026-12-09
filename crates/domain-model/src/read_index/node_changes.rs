@@ -94,13 +94,9 @@ impl NodeHistory {
         }
         let mut history = previous.node_history.clone();
         history.generation = generation;
-        for (id, row) in index.live_nodes.iter() {
-            if !previous.index.live_nodes.get(id).is_some_and(|before| Arc::ptr_eq(before, row) || before == row) {
-                history.entries.push_back((generation, id.clone()));
-            }
-        }
-        for id in previous.index.live_nodes.keys() {
-            if !index.live_nodes.contains_key(id) { history.entries.push_back((generation, id.clone())); }
+        let changes = index.live_nodes.changes_from(&previous.index.live_nodes);
+        for id in changes.changed.into_iter().chain(changes.removed) {
+            history.entries.push_back((generation, id.clone()));
         }
         while history.entries.len() > RETAINED_NODE_IDS {
             let oldest = history.entries.front().expect("nonempty node history").0;

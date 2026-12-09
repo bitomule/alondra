@@ -4671,6 +4671,21 @@ fn a_transaction_on_a_cached_connection_replays_none_of_the_events_already_commi
     assert_eq!(*seen(&fixture.connection, &cache, &task), *replayed(&fixture.connection, &task));
 }
 
+#[test]
+fn a_pending_input_gone_from_the_store_refuses_the_cached_aggregate() {
+    let (fixture, task) = told(20);
+    let cache = AggregateCache::default();
+    let aggregate = seen(&fixture.connection, &cache, &task);
+    assert!(aggregate.pending_inputs().len() > 2, "the task keeps several inputs pending");
+    let gone = aggregate.pending_inputs()[1].as_str().to_owned();
+    fixture.connection.execute_batch("PRAGMA foreign_keys=OFF;").unwrap();
+    fixture.connection.execute("DELETE FROM lifecycle_inputs WHERE task_id=?1 AND input_id=?2", [task.0.as_str(), gone.as_str()]).unwrap();
+    fixture.connection.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+
+    let tx = cached(&fixture.connection, &cache);
+    assert!(tx.load(&task).is_err(), "an aggregate whose pending input {gone} is gone from the store is not read from the cache");
+}
+
 /// The aggregate a transaction on the cached connection reads, without committing anything.
 fn seen(connection: &Connection, cache: &AggregateCache, task: &TaskId) -> std::sync::Arc<TaskLifecycle> {
     let tx = cached(connection, cache);
