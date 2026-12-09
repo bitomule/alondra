@@ -19,11 +19,11 @@ The suite `all-tests` is `bazelisk test //...`: every test of the repository, an
 built along the way. No target is named or left out by hand. A test that must not run there, because
 it needs a real native CLI or a long build fixture, carries the tag `manual` in its BUILD file. The
 tests tagged `manual` are kept in a list beside the test that checks it, so a new one shows up in the
-pull request that tags it. That same list is the project's opt-in list in `alondra.toml`, and the
-suite `opt-in` runs every test on it, so a manual test still runs before each merge. Six tests are
-on it: the three native Claude tests, the two native Codex tests and the incremental build fixture.
-No test starts a real orchestrator, daemon or agent host: the sandbox journeys are tools started
-with `bazelisk run`, and the release names no test of its own.
+pull request that tags it. The suite `opt-in` runs every test on that list, so a manual test still
+runs before each merge. Six tests are on it: the three native Claude tests, the two native Codex
+tests and the incremental build fixture. The list belongs to the repository: Alondra's configuration
+does not name it. No test starts a real orchestrator, daemon or agent host: the sandbox journeys are
+tools started with `bazelisk run`, and the release names no test of its own.
 
 ## The fake hosts copy the real ones
 <!-- section: legacy.host-contract-overview explains: legacy.host-contract, decision:fake-hosts-pass-the-real-hosts-contract -->

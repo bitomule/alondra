@@ -7,9 +7,8 @@ Feature: The rest runs every test of the repository
   not run there (it needs a real native CLI or a long build fixture) carries the tag "manual" in its
   BUILD file, which Bazel leaves out of "//...". The tests tagged "manual" are pinned in a list kept
   beside the test that checks it, so tagging one more test shows up in the pull request that does it.
-  That list is also the project's opt-in list in "alondra.toml", and the suite "opt-in" of "legacy"
-  runs every test on it, so a test tagged "manual" still runs before each merge: "legacy" depends on
-  every component, so any change asks for both of its suites.
+  The suite "opt-in" of "legacy" runs every test on that list, so a test tagged "manual" still runs
+  before each merge: "legacy" depends on every component, so any change asks for both of its suites.
 
   @id:runs-every-test
   Scenario: The suite is the whole repository
@@ -35,12 +34,6 @@ Feature: The rest runs every test of the repository
     Given a list with "//tools:example_test" and a repository where "//tools:example_test" has no tag "manual"
     When they are compared
     Then the check fails naming "//tools:example_test" as listed but not tagged "manual"
-
-  @id:the-list-is-the-opt-in-list
-  Scenario: The list of manual tests is the project's opt-in list
-    Given "alondra.toml" of this repository
-    When its "[specs]" table is read
-    Then "opt_in_tests" is "tools/tests/manual_tests.txt"
 
   @id:opt-in-suite-runs-the-list
   Scenario: The suite "opt-in" runs every listed test
