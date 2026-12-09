@@ -39,13 +39,18 @@ See [doctor](../crates/cli/src/doctor/system.rs), [uploads](../crates/engine-por
 [language](../crates/client-port/src/i18n.rs), [the daemon's and the node's language](../crates/core/src/user_language.rs) and [backend configuration](../crates/engine-kernel-api/src/sdk_backend.rs).
 
 Building from source additionally runs Bazel and its downloaded Rust, Swift and Node toolchains,
-and the program `bazel/env/tools.bzl` pins, `simpool`, downloaded over HTTPS from
-its GitHub release, checked against a SHA-256 and kept in Bazel's output base. The snapshot tests
+and the program `bazel/env/pins.json` pins, `simpool`, downloaded over HTTPS from
+its GitHub release, checked against a SHA-256 and kept in Bazel's output base. `make tools`, which
+the first Bazel command of a checkout also runs, copies each pinned version once for the whole Mac
+into `~/Library/Caches/alondra/tools/<tool>/<sha256>/`. The snapshot tests
 run that `simpool` to lease iOS simulators from the pool in `~/Library/Developer/SimPool`. The
 TriageTouch UI test instead creates one simulator of its own per run with `simctl` (a name unique to
 the run, under `~/Library/Developer/CoreSimulator`) and deletes it when the run ends. The first
 Bazel command also writes a launcher script, `simpool`, into `~/.local/bin` (never over
-a file it did not write) so it works in any shell; see [bazel/env/README.md](../bazel/env/README.md).
+a file it did not write) so it works in any shell; it runs the copy in that cache and never Bazel;
+see [bazel/env/README.md](../bazel/env/README.md). The `alondra spec` commands remember the SHA-256
+of each git object they hashed in `.git/alondra/sha256-by-object` of the clone, shared by its
+worktrees ([digests](../crates/spec-cli/src/digests.rs)).
 Each `bazelisk test` writes its build events to `.bazel-bep.json` at the root of the checkout
 ([.bazelrc](../.bazelrc)), replacing the previous run's; git ignores it.
 Rustc and clippy keep about 7 GB of incremental state for this repository's libraries and binaries in

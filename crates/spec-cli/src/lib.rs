@@ -3,6 +3,7 @@
 //! service (`docs/architecture/specs.md`).
 #[macro_use]
 mod i18n;
+mod digests;
 mod help;
 mod history;
 mod lint;
@@ -23,7 +24,7 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TryRecvError, sync_channel};
 use std::time::{Duration, Instant};
 
-use alondra_spec_engine::{Code, Entry, Evidence, Files, Kind, LintLimits, Problem, Project, Report, ReportStatus, State, Verdict, join_entries, load, read_results, read_settings};
+use alondra_spec_engine::{Code, Entry, Evidence, Files, Kind, LintLimits, Problem, Project, Report, ReportStatus, Run, State, Verdict, join_entries, load, read_results, read_settings};
 use anyhow::{Context, Result, bail};
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 
@@ -56,7 +57,7 @@ pub enum SpecCmd {
         merge: Option<Vec<String>>,
     },
     #[command(about = tr!("Report where specs make validations collide; it runs nothing and writes nothing", "Informa de dónde las specs hacen chocar validaciones; no ejecuta ni escribe nada"),
-        long_about = tr!("Read the specs offline and warn where a validation rests on more than it is about, so unrelated changes re-open it: suites of a component that owns more files than the limit, files two components own, judgments with no evidence pattern, long documents a component rests on whole, dependencies on a whole component, and files many components name as an input. Each warning is `path:line: rule: subject: message`. It exits with 0 whatever it finds and 2 when the specs cannot be read.", "Lee las specs sin conexión y avisa donde una validación se apoya en más de aquello de lo que trata, de modo que cambios ajenos la reabren: suites de un componente que posee más archivos que el límite, archivos que poseen dos componentes, juicios sin patrón de evidencia, documentos largos en los que un componente se apoya enteros, dependencias de un componente entero y archivos que muchos componentes nombran como entrada. Cada aviso es `ruta:línea: regla: sujeto: mensaje`. Sale con 0 encuentre lo que encuentre y con 2 si las specs no se pueden leer."))]
+        long_about = tr!("Read the specs offline and warn where a validation rests on more than it is about, so unrelated changes re-open it: suites of a component that owns more files than the limit, files two components own, judgments with no evidence pattern, long documents a component rests on whole, dependencies on a whole component, files many components name as an input, and suites that run exactly the same command. Each warning is `path:line: rule: subject: message`. It exits with 0 whatever it finds and 2 when the specs cannot be read.", "Lee las specs sin conexión y avisa donde una validación se apoya en más de aquello de lo que trata, de modo que cambios ajenos la reabren: suites de un componente que posee más archivos que el límite, archivos que poseen dos componentes, juicios sin patrón de evidencia, documentos largos en los que un componente se apoya enteros, dependencias de un componente entero, archivos que muchos componentes nombran como entrada y suites que ejecutan exactamente el mismo comando. Cada aviso es `ruta:línea: regla: sujeto: mensaje`. Sale con 0 encuentre lo que encuentre y con 2 si las specs no se pueden leer."))]
     Lint {
         #[arg(long, value_name = "N", default_value_t = LintLimits::default().owned_files, help = tr!("The files a component may own before its suites are catch-alls", "Los archivos que puede poseer un componente antes de que sus suites lo abarquen todo"))]
         max_owned_files: usize,
@@ -66,7 +67,7 @@ pub enum SpecCmd {
         max_shared_inputs: usize,
     },
     #[command(about = tr!("Run the suites of a component, or every suite not validated, and record the ones that end well", "Ejecuta las suites de un componente, o todas las que faltan por validar, y registra las que terminan bien"),
-        long_about = tr!("Run the suites of a component and record the ones that end well. Without a component, run every suite whose ledger entry is missing or stale, each with its own command, one after another. It prints one line per suite and the output of the ones that failed. It exits with 0 when every suite it ran is recorded, 1 when one failed and 2 when one cannot be run.", "Ejecuta las suites de un componente y registra las que terminan bien. Sin componente, ejecuta cada suite cuya entrada del ledger falta o caducó, cada una con su propio comando, una tras otra. Imprime una línea por suite y la salida de las que fallaron. Sale con 0 si registró cada suite que ejecutó, con 1 si alguna falló y con 2 si alguna no se puede ejecutar."))]
+        long_about = tr!("Run the suites of a component and record the ones that end well. Without a component, run every suite whose ledger entry is missing or stale, one command after another: suites whose commands are exactly the same share one run, with the longest time limit of them, and each takes its verdict. It prints one line per suite and, once per command, the output of the ones that failed. It exits with 0 when every suite it ran is recorded, 1 when one failed and 2 when one cannot be run.", "Ejecuta las suites de un componente y registra las que terminan bien. Sin componente, ejecuta cada suite cuya entrada del ledger falta o caducó, un comando tras otro: las suites con exactamente el mismo comando comparten una ejecución, con el mayor de sus tiempos límite, y cada una toma su veredicto. Imprime una línea por suite y, una vez por comando, la salida de las que fallaron. Sale con 0 si registró cada suite que ejecutó, con 1 si alguna falló y con 2 si alguna no se puede ejecutar."))]
     Run {
         #[arg(help = tr!("The id of the component; without it, every suite not validated", "El identificador del componente; sin él, cada suite que falta por validar"))]
         component: Option<String>,
@@ -172,6 +173,7 @@ pub fn run(command: SpecCmd, json: bool) -> Result<()> {
 struct Checkout {
     root: PathBuf,
     paths: Vec<String>,
+    remembered: digests::Remembered,
 }
 
 impl Files for Checkout {
@@ -185,6 +187,10 @@ impl Files for Checkout {
             return None;
         }
         std::fs::read(real).ok()
+    }
+
+    fn digest(&self, path: &str) -> Option<String> {
+        self.remembered.digest(&self.root, path, || self.read(path))
     }
 }
 
@@ -225,7 +231,8 @@ fn run_with(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out: 
             _ => Ok(UNREADABLE),
         };
     }
-    let checkout = Checkout { root: root.canonicalize()?, paths };
+    let root = root.canonicalize()?;
+    let checkout = Checkout { remembered: digests::Remembered::open(&root), root, paths };
     if let SpecCmd::Validate { junit, why } = &command {
         let (report, explained) = validated(&checkout, junit.as_deref(), why.then_some(history));
         match json {
@@ -532,8 +539,32 @@ fn limits(minutes: u32) -> Limits {
     Limits { time: Duration::from_secs(u64::from(minutes) * 60), output: OUTPUT_LIMIT }
 }
 
-/// Runs every suite whose ledger entry is missing or stale, each with its own command, and records
-/// each that passed.
+/// One command and the suites that share it, exactly.
+#[derive(Debug, PartialEq, Eq)]
+struct SharedRun {
+    arguments: Vec<String>,
+    timeout_minutes: u32,
+    suites: Vec<(String, String)>,
+}
+
+/// Runs whose arguments are exactly the same become one, with the longest time limit of them, in
+/// the order of the first suite of each.
+fn shared_runs(runs: Vec<Run>) -> Vec<SharedRun> {
+    let mut shared: Vec<SharedRun> = vec![];
+    for run in runs {
+        match shared.iter_mut().find(|candidate| candidate.arguments == run.arguments) {
+            Some(found) => {
+                found.timeout_minutes = found.timeout_minutes.max(run.timeout_minutes);
+                found.suites.push((run.component, run.suite));
+            }
+            None => shared.push(SharedRun { arguments: run.arguments, timeout_minutes: run.timeout_minutes, suites: vec![(run.component, run.suite)] }),
+        }
+    }
+    shared
+}
+
+/// Runs every distinct command of the suites whose ledger entry is missing or stale once, and
+/// records each suite of a command that passed.
 fn run_pending(root: &Path, project: &Project, written: &mut Vec<String>, out: &mut dyn Write) -> Result<i32> {
     let mut steps = vec![];
     for item in project.report(None).items.iter().filter(|item| item.kind == Kind::Suite && item.state != State::Valid) {
@@ -549,36 +580,36 @@ fn run_pending(root: &Path, project: &Project, written: &mut Vec<String>, out: &
     }
     let _stops_with_us = StopsWithUs::new();
     let mut failed = false;
-    for step in steps {
+    for run in shared_runs(steps) {
         let mut output = vec![];
-        let outcome = execute(root, &step.arguments, &limits(step.timeout_minutes), &mut output);
-        let subject = format!("{}/{}", step.component, step.suite);
-        match outcome {
-            Outcome::Passed => match project.suite_passed(&step.component, &step.suite) {
-                Ok(entry) => {
-                    if !stored(root, &entry, out)? {
-                        return Ok(UNREADABLE);
+        let outcome = execute(root, &run.arguments, &limits(run.timeout_minutes), &mut output);
+        for (component, suite) in &run.suites {
+            let subject = format!("{component}/{suite}");
+            match outcome {
+                Outcome::Passed => match project.suite_passed(component, suite) {
+                    Ok(entry) => {
+                        if !stored(root, &entry, out)? {
+                            return Ok(UNREADABLE);
+                        }
+                        written.push(entry.path);
+                        writeln!(out, "{}", trf!("{subject}: met", "{subject}: cumple"))?;
                     }
-                    written.push(entry.path);
-                    writeln!(out, "{}", trf!("{subject}: met", "{subject}: cumple"))?;
+                    Err(problem) => return answered(Err::<(), _>(problem), out, |(), _| Ok(())),
+                },
+                Outcome::Failed => writeln!(out, "{}", trf!("{subject}: unmet", "{subject}: no cumple"))?,
+                Outcome::TimedOut => {
+                    let minutes = run.timeout_minutes;
+                    writeln!(out, "{}", trf!("{subject}: unmet, stopped after {minutes} minutes", "{subject}: no cumple, detenida a los {minutes} minutos"))?;
                 }
-                Err(problem) => return answered(Err::<(), _>(problem), out, |(), _| Ok(())),
-            },
-            Outcome::Failed => {
-                failed = true;
-                writeln!(out, "{}", trf!("{subject}: unmet", "{subject}: no cumple"))?;
-                write!(out, "{}", last_lines(&output))?;
+                Outcome::NotRunnable => {
+                    writeln!(out, "{}", trf!("{subject}: its command cannot be run", "{subject}: su comando no se puede ejecutar"))?;
+                    return Ok(UNREADABLE);
+                }
             }
-            Outcome::TimedOut => {
-                failed = true;
-                let minutes = step.timeout_minutes;
-                writeln!(out, "{}", trf!("{subject}: unmet, stopped after {minutes} minutes", "{subject}: no cumple, detenida a los {minutes} minutos"))?;
-                write!(out, "{}", last_lines(&output))?;
-            }
-            Outcome::NotRunnable => {
-                writeln!(out, "{}", trf!("{subject}: its command cannot be run", "{subject}: su comando no se puede ejecutar"))?;
-                return Ok(UNREADABLE);
-            }
+        }
+        if matches!(outcome, Outcome::Failed | Outcome::TimedOut) {
+            failed = true;
+            write!(out, "{}", last_lines(&output))?;
         }
     }
     Ok(if failed { PENDING } else { CLEAN })

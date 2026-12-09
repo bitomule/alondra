@@ -37,6 +37,10 @@ impl EndedDetails {
     pub fn can_release(&self) -> bool {
         self.source.is_some()
     }
+    /// Whether both have let go of the same tasks.
+    pub fn releases_the_same_as(&self, other: &EndedDetails) -> bool {
+        self.released == other.released
+    }
     pub fn is_released(&self, task: &TaskId) -> bool {
         self.released.contains_key(task)
     }

@@ -2336,7 +2336,8 @@ fn a_suite_without_a_pass_on_the_commit_holds_the_round_back() {
     let refused = exec(&mut s, node("b"), ready_with(C1, round_items(), &[UNIT])).unwrap_err();
 
     assert_eq!(refused.code, "suites_not_passed");
-    assert!(refused.message.contains("- billing/unit: alondra spec run billing --suite unit"), "{}", refused.message);
+    assert!(refused.message.contains("\n- billing/unit"), "{}", refused.message);
+    assert!(refused.message.contains("Run `alondra spec run` on this commit"), "{}", refused.message);
     let task = the(&s, "t");
     assert_eq!((task.validation.rounds.len(), task.validation.failed), (0, 0));
     assert_eq!(task.stages.handover, None, "no validator takes it");
@@ -2350,10 +2351,11 @@ fn every_suite_without_a_pass_is_named_in_one_refusal() {
     let refused = exec(&mut s, node("b"), ready_with(C1, round_items(), &[UNIT, "legacy/all-tests"])).unwrap_err();
 
     assert_eq!(refused.code, "suites_not_passed");
-    for wanted in ["alondra spec run billing --suite unit", "alondra spec run legacy --suite all-tests", &format!("on {C1}"), "Run each on this commit",
-        "commit the ledger entries the runs write", "A suite that fails writes no entry"] {
+    for wanted in ["\n- billing/unit", "\n- legacy/all-tests", &format!("on {C1}"), "Run `alondra spec run` on this commit", "it runs every suite not validated",
+        "a command several suites share only once", "Commit the ledger entries it writes", "A suite that fails writes no entry"] {
         assert!(refused.message.contains(wanted), "the refusal says «{wanted}»: {}", refused.message);
     }
+    assert!(!refused.message.contains("--suite"), "no command per suite: {}", refused.message);
 }
 
 // spec: task-flow.suites-before-validation/accepted-with-every-suite-passed

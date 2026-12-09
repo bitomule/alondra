@@ -121,7 +121,7 @@ fn assert_echo_holds_nothing(state: &DomainState) {
 // spec: daemon-memory.ended-details/ended-details-hold-no-memory
 #[test]
 fn ended_tasks_cards_validations_specs_and_stages_take_no_memory_once_loaded() {
-    let realistic = Home::built(&REALISTIC);
+    let realistic = Home::realistic();
     let waiting = REALISTIC.waiting_notices;
     let cut = Home::built(&Shape { cards: waiting, results: 0, validations: 0, specs: 0, stages: 0, ..REALISTIC });
 

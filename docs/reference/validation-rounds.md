@@ -7,11 +7,12 @@ What keeps a round of validation from being spent on something the implementer c
 
 A validator is a new agent that runs every suite and judges every scenario, so a round costs
 more than running the suites. Before asking for validation, the implementer runs "alondra spec
-run" for every component the work changed, and "alondra spec run legacy" last, on the commit it
-hands over, and commits the entries they write. A run that fails writes nothing. Alondra reads the
-commit: if a suite has no pass at its current fingerprint (it failed, it was not run, or a file
-of it changed after the run), "ready_for_validation" is refused with "suites_not_passed", naming
-every such suite with the command that runs it. Alondra never runs a suite itself. The judgments
+run" without a component on the commit it hands over, which runs every suite not validated and a
+command several suites share only once, and commits the entries it writes. A run that fails writes
+nothing. Alondra reads the commit: if a suite has no pass at its current fingerprint (it failed, it
+was not run, or a file of it changed after the run), "ready_for_validation" is refused with
+"suites_not_passed", naming every such suite and the one command, "alondra spec run", that runs
+them. Alondra never runs a suite itself. The judgments
 stay the validator's, and the validator still runs the suites again.
 
 ## The repository's own check of its specs
