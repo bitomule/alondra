@@ -22,3 +22,13 @@ sees unchanged is then not read again; a changed, untracked or symbolically link
 is. A digest is remembered only when the file did not change while it was compared and read. The
 fingerprints keep their value, so recorded ledger entries stay valid. None of the commands that
 record or validate runs Bazel.
+
+## Lint, and citing code
+<!-- section: spec-cli.lint-overview explains: spec-cli.lint, spec-engine.lint -->
+
+`alondra spec lint` warns where a validation rests on more than it is about. One finding is not a
+warning: `line_reference`, a spec or a document a validation reads that cites a file and a line
+number. It ends the command with 1 and fails the repository's own check. A line number is wrong as
+soon as the code above it changes, so documents cite the file and the symbol (a function, a type or a
+constant), which stays true when the code moves. For the same reason a document is not judged against
+the code: what it says is compared by a test, or generated.
