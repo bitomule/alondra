@@ -14,12 +14,12 @@ const decisions = (host) => lines(host.capture + '.decisions');
 const launched = (host) => JSON.parse(readFileSync(host.capture, 'utf8'));
 const requested = (owner) => owner.frames.filter((frame) => frame.body.type === 'event' && frame.body.observation.type === 'decision_requested');
 
-/** One turn of a session: the prompt opens it and its result ends it. */
+/** One turn of a session: the prompt opens it, and its result ends it, or a decision it asks for stops it. */
 async function turn(name, prompt, options = {}) {
   const host = startHost(name, options);
   const owner = await own(host);
   assert.deepEqual((await owner.command({ type: 'start', cwd: host.config.native.cwd, input_id: input(1), prompt })).outcome, offered, host.stderr());
-  await owner.sdk('result', (payload) => payload.user_message_uuid === input(1));
+  await Promise.race([owner.sdk('result', (payload) => payload.user_message_uuid === input(1)), owner.event('decision_requested')]);
   return { host, owner };
 }
 
