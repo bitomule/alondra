@@ -28,7 +28,7 @@ fn a_file_that_only_enables_specs_takes_every_default() {
         settings,
         Settings {
             format: Format::One,
-            specs: SpecsSettings { enabled: true, committed: true, dir: "specs".to_string(), ignore: vec![], merge_runs: vec![] },
+            specs: SpecsSettings { enabled: true, committed: true, dir: "specs".to_string(), ignore: vec![] },
             decisions: FolderSettings { enabled: false, dir: "docs/decisions".to_string() },
             reference: FolderSettings { enabled: false, dir: "docs/reference".to_string() },
         }
@@ -44,7 +44,6 @@ fn every_value_written_in_the_file_is_read() {
 enabled = true
 committed = false
 dir = \"product/specs\"
-merge_runs = [[\"bazelisk\", \"test\"]]
 
 [decisions]
 enabled = true
@@ -60,13 +59,7 @@ dir = \"handbook\"
         settings,
         Settings {
             format: Format::One,
-            specs: SpecsSettings {
-                enabled: true,
-                committed: false,
-                dir: "product/specs".to_string(),
-                ignore: vec![],
-                merge_runs: vec![vec!["bazelisk".to_string(), "test".to_string()]],
-            },
+            specs: SpecsSettings { enabled: true, committed: false, dir: "product/specs".to_string(), ignore: vec![] },
             decisions: FolderSettings { enabled: true, dir: "adr".to_string() },
             reference: FolderSettings { enabled: true, dir: "handbook".to_string() },
         }
@@ -81,17 +74,6 @@ fn an_unknown_key_is_refused_at_its_line() {
 
     assert_eq!(problem.line, line_of(text, "enable = true"));
     assert_eq!(problem.code.as_str(), "invalid_settings");
-}
-
-// spec: spec-engine.settings/empty-merge-prefix-is-a-problem
-#[test]
-fn a_merge_prefix_that_names_no_program_is_refused_at_its_line() {
-    for prefixes in ["[[]]", "[[\"bazelisk\", \"\"]]"] {
-        let text = format!("format = 1\n\n[specs]\nenabled = true\nmerge_runs = {prefixes}\n");
-        let problem = fails_with(&text, Code::InvalidSettings);
-
-        assert_eq!(problem.line, line_of(&text, "merge_runs"), "{prefixes}");
-    }
 }
 
 // spec: spec-engine.settings/broken-toml-is-a-problem
