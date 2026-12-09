@@ -1079,6 +1079,12 @@ impl ClaudeModel {
                     "task_type": "local_agent", "uuid": "00000000-0000-4000-8000-000000000101", "session_id": session}));
                 state.turn = Some(taken);
             }
+            _ if prompt.starts_with("leave:") => {
+                let Some(served) = self.doubled(host, state) else { return };
+                let commands: Vec<Member> = prompt["leave:".len()..].split('|').map(|command| served.start_command(None, true, command)).collect();
+                lock(&self.0.background).extend(commands);
+                self.background_bash(host, state, &input, &taken, ("toolu_fixture_leave", "left running", "bfixture-leave"));
+            }
             _ if prompt.ends_with("background-group") => {
                 let Some(served) = self.doubled(host, state) else { return };
                 let shell = served.start_descendant(None, true);

@@ -225,8 +225,14 @@ impl TaskLifecycle {
                 if !self.can_release_host() {
                     return Err(Refusal::InvalidState);
                 }
-                self.session_mut().ok_or(Refusal::InvalidState)?.host_released = true;
+                let work_ended_with_the_host = self.leaves_work_running();
+                let execution = self.session_mut().ok_or(Refusal::InvalidState)?;
+                execution.host_released = true;
+                if work_ended_with_the_host {
+                    execution.activity = Activity::Resting;
+                }
             }
+            Event::CommandsStopped { .. } => {}
             Event::HostRetaken => {
                 if !self.host_released() {
                     return Err(Refusal::InvalidState);
