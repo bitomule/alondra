@@ -1,7 +1,7 @@
 +++
 id = "a-github-limit-holds-its-own-budget"
 title = "A GitHub rate limit holds the calls of its own budget until GitHub's time, and the daemon reads each repository once a round"
-status = "proposed"
+status = "accepted"
 date = "2026-12-09"
 supersedes = ["a-github-limit-waits-for-its-reset"]
 superseded_by = ""
