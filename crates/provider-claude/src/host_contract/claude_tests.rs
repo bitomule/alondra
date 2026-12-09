@@ -1,10 +1,11 @@
 //! The host contract on the Claude host: `sdk_worker_test` runs it on the real Node host with the
-//! scripted native Claude and `claude_host_model_test` on the fake, and both must send the sequence
+//! scripted native Claude and `claude_host_model_test` on both fakes (the orchestrator's batch host and the
+//! daemon's task host), and both must send the sequence
 //! the contract pins. The host is read below the batch: every journaled event, `host_state` included.
 use super::orchestrator::Batches;
 
 #[path = "../../../provider-host/host_contract/contract.rs"]
-mod contract;
+pub(super) mod contract;
 
 /// A Claude host's whole run of one turn: the cursor of each event and its shape.
 fn turn() -> contract::Recorded {
@@ -54,4 +55,29 @@ fn a_claude_host_journals_the_same_events_over_a_whole_turn_as_the_contract_pins
     let recorded = turn();
 
     assert_eq!(contract::compare(&pinned_turn(), &recorded.events), Ok(()));
+}
+
+/// Every event a Claude host journals while the daemon offers it a prompt the native Claude has no
+/// script for and it answers with a result, as far as the result.
+fn pinned_launch() -> Vec<String> {
+    contract::pinned(&[
+        "1 host_state turn_open=false native=unstarted outstanding=0 offered=0 decisions=0 idle=false",
+        "2 host_state turn_open=false native=running outstanding=0 offered=0 decisions=0 idle=false",
+        "3 host_state turn_open=true native=running outstanding=1 offered=1 decisions=0 idle=false",
+        "4 sdk command_lifecycle queued",
+        "5 sdk command_lifecycle started",
+        "6 sdk system session_title_changed",
+        "7 sdk system init",
+        "8 sdk system dev_intent",
+        "9 sdk system future_subtype",
+        "10 sdk result success",
+    ])
+}
+
+// spec: legacy.host-contract/claude-turn
+#[test]
+fn a_claude_host_a_daemon_launches_journals_the_same_events_up_to_the_result_as_the_contract_pins() {
+    let launched = super::launch("Write the release notes", None);
+
+    assert_eq!(contract::compare(&pinned_launch(), &launched.journaled), Ok(()));
 }

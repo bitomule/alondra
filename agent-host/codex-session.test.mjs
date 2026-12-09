@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { CodexSession, codexPolicy, alondraMcpEnvironment } from './codex-session.js';
 import { InputNotOffered } from './host-session.js';
-import { failedAdoptedHost } from './codex-host-failure.mjs';
+import { failedAdoptedHost, stoppedAfterNativeDeath } from './codex-host-failure.mjs';
 
 function fixture(t, options = {}) {
   const home = mkdtempSync(join(tmpdir(), 'alondra-codex-'));
@@ -70,6 +70,8 @@ test('a normally ended adopted Codex host keeps its owner lane through terminal 
 test('advancing terminal ACKs renew shutdown inactivity while duplicates do not', (t) => failedAdoptedHost(t, 'codex-ack-progress-fixture.mjs', { normal: true, acknowledge: true, progress: true }));
 
 test('failed-session cleanup keeps ownership through blocked output and a journal-close error', (t) => failedAdoptedHost(t, 'codex-failed-cleanup-fixture.mjs', { cleanupProof: true }));
+
+test('stopping a Codex host after its native died drains the unread acceptance and final evidence in order and ends the host', { timeout: 60000 }, stoppedAfterNativeDeath);
 
 test('native evidence already written before exit drains before the exit observation', async (t) => {
   const f = fixture(t, { nativeFailure: true, env: { ALONDRA_FAKE_MODE: 'hold', ALONDRA_FAKE_FINAL_TEXT: 'Final native evidence' } });

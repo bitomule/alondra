@@ -84,6 +84,22 @@ impl super::owner::Hosts for ModelHosts {
         self.codex.kill_process(host);
     }
 
+    fn terminate(&self, group: i32) {
+        self.hosts.terminate_process(u32::try_from(group).expect("a host's number is positive"));
+    }
+
+    fn exit_of(&self, group: i32) -> Option<std::process::ExitStatus> {
+        self.hosts.exit_of_process(u32::try_from(group).expect("a host's number is positive"))
+    }
+
+    fn stops_asked(&self, group: i32) -> Vec<Stop> {
+        self.hosts.stops_of_process(u32::try_from(group).expect("a host's number is positive"))
+    }
+
+    fn programs_run(&self) -> Vec<String> {
+        self.hosts.probed().iter().map(|probed| probed.program.to_string_lossy().into_owned()).collect()
+    }
+
     fn watch(&self, group: i32) -> super::owner::HostWatch {
         let (model, host) = (self.model().clone(), u32::try_from(group).expect("a host's number is positive"));
         #[cfg(feature = "codex")]
@@ -175,6 +191,10 @@ impl super::owner::CodexHosts for ModelHosts {
 
     fn kill_native(&self, native: &alondra_process_group::Member) {
         self.codex.kill_native(u32::try_from(native.pid).expect("a host's number is positive"));
+    }
+
+    fn codex_native(&self, group: i32) -> Option<alondra_process_group::Member> {
+        self.hosts.native_of_process(u32::try_from(group).expect("a host's number is positive"))
     }
 
     fn freeze(&self, group: i32) {

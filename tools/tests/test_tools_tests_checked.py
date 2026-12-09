@@ -164,6 +164,9 @@ class HostContract(unittest.TestCase):
                 if kind not in models and kind not in {"Models", "OrchestratorModel", "Silent", "Answering", "Stubborn"}:
                     strangers.append(f"{path}: {kind} serves a host the contract does not check")
         self.assertEqual(strangers, [])
+        claude_contract = (ROOT / "crates/provider-claude/src/host_contract/claude_tests.rs").read_text()
+        self.assertIn("Batches::new()", claude_contract, "the contract does not drive the orchestrator's Claude host")
+        self.assertIn("super::launch(", claude_contract, "the contract does not drive the Claude host the daemon's tests start")
         for path in ["crates/engine-orchestrator/src/domain_orchestrator/tests/model.rs", "crates/engine-sdk/src/model_fixture/launch_fixture.rs"]:
             text = (ROOT / path).read_text()
             self.assertTrue(any(crate in text for crate in ["alondra_claude_host_model", "alondra_codex_host_model"]), path)

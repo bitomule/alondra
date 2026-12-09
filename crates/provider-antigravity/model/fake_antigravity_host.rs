@@ -181,6 +181,16 @@ impl AntigravityModel {
         }
     }
 
+    /// The agy of the host whose process goes by `process_id` is killed, as SIGKILL kills it, and
+    /// its host lives on: the session fails and the host says how agy ended.
+    pub fn kill_native(&self, process_id: u32) {
+        let Some(host) = self.host(process_id) else { return };
+        let mut state = lock(&host.state);
+        let HostState { wire, play } = &mut *state;
+        let mut out = Out { model: self, host: &host, wire };
+        play.killed(&mut out);
+    }
+
     /// Ends every host and starts no other: once it returns, no host of the model writes anything.
     pub fn close(&self) {
         let hosts = {
@@ -444,6 +454,8 @@ pub struct Session {
     closing: bool,
     closed: bool,
     failure: Option<String>,
+    /// How a signal ended agy, when one did.
+    native_signal: Option<&'static str>,
     /// The session ended: the host takes no command any more.
     unavailable: bool,
     prompts: Vec<String>,
@@ -841,6 +853,12 @@ impl Session {
         self.exited(out);
     }
 
+    /// agy was killed: the session fails.
+    fn killed(&mut self, out: &mut Out) {
+        self.native_signal = Some("SIGKILL");
+        self.fail(out, "native_process_exited");
+    }
+
     /// The session closes: agy's session is closed and agy ended with SIGTERM.
     fn close(&mut self, out: &mut Out) {
         if self.closed {
@@ -863,7 +881,7 @@ impl Session {
         if let Some(failure) = self.failure.clone() {
             Self::emit(out, "alondra/transportFailed", json!({"code": failure}), "diagnostic", None);
         }
-        let signal = self.started.as_ref().map(|_| "SIGTERM");
+        let signal = self.native_signal.or_else(|| self.started.as_ref().map(|_| "SIGTERM"));
         out.observe(json!({"type": "process_exited", "exit_code": null, "signal": signal}));
         if let Some(process) = &self.process {
             process.set_native(false);

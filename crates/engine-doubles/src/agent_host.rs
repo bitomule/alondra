@@ -451,6 +451,33 @@ impl InProcessHosts {
         self.0.folders().get(state_dir).map_or_else(Vec::new, |folder| folder.stops.clone())
     }
 
+    /// A SIGTERM from outside the daemon reaches the host whose process goes by `process`: the host
+    /// stops as it does when asked to, though nothing of the daemon asked it, so no stop is
+    /// recorded. A frozen host takes no signal until it thaws.
+    pub fn terminate_process(&self, process: u32) {
+        let host = self.0.folders().values().filter_map(|folder| folder.host.clone()).find(|host| host.process == process);
+        if let Some(host) = host.filter(|host| host.alive() && !host.life().frozen) {
+            self.0.serve().stop(&Served(host), Stop::Request);
+        }
+    }
+
+    /// How the host whose process goes by `process` ended, once it did: what the runtime that
+    /// launched it reads when it reaps it.
+    pub fn exit_of_process(&self, process: u32) -> Option<ExitStatus> {
+        self.0.folders().values().filter_map(|folder| folder.host.as_ref()).find(|host| host.process == process).and_then(|host| host.exit())
+    }
+
+    /// The native agent the host whose process goes by `process` runs, while it runs.
+    pub fn native_of_process(&self, process: u32) -> Option<Member> {
+        let host = self.0.folders().values().filter_map(|folder| folder.host.clone()).find(|host| host.process == process)?;
+        host.native_runs().then(|| host.native())
+    }
+
+    /// What the daemon asked of the host whose process goes by `process` to make it stop, in order.
+    pub fn stops_of_process(&self, process: u32) -> Vec<Stop> {
+        self.0.folders().values().find(|folder| folder.host.as_ref().is_some_and(|host| host.process == process)).map_or_else(Vec::new, |folder| folder.stops.clone())
+    }
+
     /// The command lines asked to run, in order.
     pub fn probed(&self) -> Vec<Probed> {
         self.0.probed.lock().unwrap_or_else(PoisonError::into_inner).clone()

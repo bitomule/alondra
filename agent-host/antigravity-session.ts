@@ -4,6 +4,8 @@ import { closeSync, constants, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdte
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import type { Bootstrap } from './bootstrap.js';
+import { PersistentHost } from './persistent-core.js';
 import { framingProblem, jsonEvidence, MAX_DECISION_BYTES, type Decision, type DecisionKind } from './frame.js';
 import { InputNotOffered, type DecisionRequest, type HostConfiguration, type HostSession } from './host-session.js';
 
@@ -213,6 +215,15 @@ function namesAlondra(toolCall: Json): boolean {
 export const endHostGroup = (): void => { process.kill(0, 'SIGKILL'); };
 
 export type Launcher = { argvPrefix?: readonly string[] };
+
+/** The host of an Antigravity node: the persistent host over one agy session. */
+export function antigravityHost(config: Bootstrap, launcher: Launcher = {}): PersistentHost {
+  return new PersistentHost(config, (configuration) => new AntigravitySession(configuration, launcher), {
+    capabilities: ANTIGRAVITY_CAPABILITIES, endsWithSession: true,
+    // OwnedHost launches this process as its group leader; adoption preserves that group, agy's included.
+    endHostGroup,
+  });
+}
 
 /** One `agy acp` process for one node, in the host's own process group. Owns its stdio for its whole lifetime. */
 export class AntigravitySession implements HostSession {

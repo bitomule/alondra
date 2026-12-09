@@ -233,7 +233,7 @@ impl CodexModel {
 
     /// Once a byte arrives on the FIFO `release`, the app-server of `served` finishes the turn
     /// `turn` it held, unless its host ended or stopped first.
-    fn watch_release(&self, served: Served, release: PathBuf, turn: String) {
+    fn watch_release(&self, served: Served, release: PathBuf, turn: String, checkpoint: bool) {
         let model = self.clone();
         self.spawn(move || {
             use std::io::Read as _;
@@ -246,7 +246,11 @@ impl CodexModel {
             }
             let HostState { wire, play } = &mut *state;
             let mut out = Out { model: &model, host: &host, wire };
-            play.turn_released(&mut out, &turn);
+            if checkpoint {
+                play.checkpoint_released(&mut out, &turn);
+            } else {
+                play.turn_released(&mut out, &turn);
+            }
         });
     }
 
@@ -1109,7 +1113,10 @@ impl Session {
             out.model.watch_command(served.clone(), command);
         }
         for (release, turn) in native.held() {
-            out.model.watch_release(served.clone(), release, turn);
+            out.model.watch_release(served.clone(), release, turn, false);
+        }
+        for (release, turn) in native.checkpoints() {
+            out.model.watch_release(served.clone(), release, turn, true);
         }
     }
 
@@ -1258,6 +1265,15 @@ impl Session {
     fn turn_released(&mut self, out: &mut Out, turn: &str) {
         let Some(native) = self.native.as_ref().filter(|_| !self.closed) else { return };
         let printed = native.released(turn);
+        self.printed(out, printed, None);
+        self.drive(out, Phase::All);
+    }
+
+    /// The release of the checkpoint of the turn `turn` was read: the app-server reports the usage
+    /// of the turn, if it still runs.
+    fn checkpoint_released(&mut self, out: &mut Out, turn: &str) {
+        let Some(native) = self.native.as_ref().filter(|_| !self.closed) else { return };
+        let printed = native.checkpointed(turn);
         self.printed(out, printed, None);
         self.drive(out, Phase::All);
     }

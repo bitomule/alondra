@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { closeSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -144,4 +145,91 @@ export async function failedAdoptedHost(t, artifactName = 'codex.cjs', { cleanup
   for (let offset = 0; offset < journal.length;) { const size = journal.readUInt32BE(offset); offset += 4; records.push(parsePayload(journal.subarray(offset, offset + size))); offset += size; }
   assert(records.some((frame) => frame.body.type === 'event' && frame.body.observation.type === 'process_exited' && (normal ? frame.body.observation.signal === 'SIGTERM' : frame.body.observation.exit_code === 23)), 'native exit remains durable for the replacement owner');
   if (acknowledge) assert(records.some((frame) => frame.body.type === 'acknowledge' && frame.body.cursor >= terminal.body.cursor), 'terminal ACK persists before the old group ends');
+}
+
+/**
+ * The host of a node whose native answers its turn and dies while the host, stopped by SIGSTOP, cannot read
+ * it: when the host is asked to stop, it first drains what the native wrote before dying, in order, and
+ * ends its whole group; the launcher reaps it.
+ */
+export async function stoppedAfterNativeDeath(t) {
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'cnd-'));
+  const artifact = realpathSync(resolve('agent-host', 'codex.cjs'));
+  const executable = realpathSync(process.env.JS_BINARY__NODE_BINARY);
+  const hash = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
+  const fence = { profile_id: 'default', account_id: 'account-test', data_epoch: 'epoch-test', host_id: 'host-test' };
+  const execution = { task_id: 'task-test', agent_id: 'agent-test', conversation_id: 'conversation-test', process_instance_id: 'process-test', generation: 7 };
+  const [ready, barrier, nativePid] = ['turn-response-ready', 'turn-response-release', 'native-pid'].map((name) => join(root, name));
+  for (const fifo of [ready, barrier]) {
+    const made = spawnSync('/usr/bin/python3', ['-c', 'import os,sys; os.mkfifo(sys.argv[1], 0o600)', fifo]);
+    assert.equal(made.status, 0, String(made.stderr));
+  }
+  writeFileSync(join(root, 'account.json'), JSON.stringify({ turnResponseReady: ready, turnResponseBarrier: barrier }));
+  const config = {
+    state_dir: root, ownership_path: join(root, 'host.lock'), socket_path: join(root, 's'),
+    host_instance_id: 'native-death-fixture', control_secret: randomBytes(32).toString('hex'), fence, execution,
+    manifest: { mode: 'node_bundle', artifact_path: artifact, host_release: 'native-death-fixture', host_sha256: hash(artifact), executable_sha256: hash(executable), sdk_version: CODEX_VERSION },
+    native: { session_id: '00000000-0000-4000-8000-000000000010', executable: realpathSync(resolve('agent-host/fake-codex.py')), cwd: root,
+      env: { HOME: root, PATH: '/usr/bin:/bin', ALONDRA_HOME: root, ALONDRA_DOMAIN_CAPABILITY: 'fixture-capability', ALONDRA_DOMAIN_PROTOCOL: '2', ALONDRA_SESSION_ID: 'fixture-node', ALONDRA_PROVIDER: 'codex', ALONDRA_FAKE_MODE: 'complete_then_exit', ALONDRA_FAKE_FINAL_TEXT: 'Codex fixture final answer', ALONDRA_FAKE_ACCOUNT_FILE: join(root, 'account.json'), ALONDRA_FAKE_PID: nativePid } },
+  };
+  writeFileSync(config.ownership_path, JSON.stringify(config), { mode: 0o600 });
+  const descriptor = openSync(config.ownership_path, 'r');
+  const child = spawn(executable, [artifact], { cwd: root, env: { HOME: root, PATH: '/usr/bin:/bin' }, detached: true, stdio: [descriptor, 'pipe', 'pipe'] });
+  closeSync(descriptor);
+  const exited = once(child, 'exit');
+  let stderr = ''; child.stderr.on('data', (bytes) => { stderr = (stderr + bytes).slice(-16384); });
+  let socket; let native; let held;
+  t.after(async () => {
+    try {
+      socket?.destroy(); held?.close();
+      if (child.exitCode === null && child.signalCode === null) { try { process.kill(-child.pid, 'SIGCONT'); process.kill(-child.pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') throw error; } }
+      await exited;
+      if (native) { try { process.kill(native, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') throw error; } }
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+  const listening = createInterface({ input: child.stdout });
+  const [hint] = await Promise.race([once(listening, 'line'), exited.then(() => { throw new Error(stderr); })]);
+  assert.equal(hint, 'Alondra host: socket listening'); listening.close();
+  socket = createConnection(config.socket_path);
+  const frames = []; const waits = [];
+  const channel = new Channel(socket, (frame) => {
+    frames.push(frame);
+    for (let i = waits.length - 1; i >= 0; i--) if (waits[i].predicate(frame)) waits.splice(i, 1)[0].resolve(frame);
+  }, () => {});
+  const next = (predicate) => frames.find(predicate) ? Promise.resolve(frames.find(predicate)) : new Promise((resolve) => waits.push({ predicate, resolve }));
+  const send = (body) => channel.write({ protocol_version: PROTOCOL_VERSION, body });
+  const challenge = (await next((frame) => frame.body.type === 'challenge')).body;
+  const attach = { type: 'attach', fence, execution, host_instance_id: config.host_instance_id, nonce: challenge.nonce, owner_generation: 1, host_release: config.manifest.host_release, host_sha256: config.manifest.host_sha256, executable_sha256: config.manifest.executable_sha256, sdk_version: CODEX_VERSION };
+  attach.proof = ownerProof(Buffer.from(config.control_secret, 'hex'), attach);
+  await send(attach); await next((frame) => frame.body.type === 'attached');
+  await send({ type: 'command', fence, execution, command_id: 'start-fixture', deadline_ms: Date.now() + COMMAND_DEADLINE_MS, action: { type: 'start', cwd: root, input_id: '00000000-0000-4000-8000-000000000002', prompt: 'Answer and die' } });
+  // The native has read turn/start and has not written its response yet.
+  const readiness = await open(ready, 'r+');
+  await Promise.race([readiness.read(Buffer.alloc(1), 0, 1, null), exited.then(() => { throw new Error(`the host ended before its native read turn/start: ${stderr}`); })]);
+  await readiness.close();
+  native = JSON.parse(readFileSync(nativePid, 'utf8'));
+  process.kill(child.pid, 'SIGSTOP');
+  const script = 'import select,sys; q=select.kqueue(); pid=int(sys.argv[1]); q.control([select.kevent(pid,filter=select.KQ_FILTER_PROC,flags=select.KQ_EV_ADD|select.KQ_EV_ONESHOT,fflags=select.KQ_NOTE_EXIT)],0,None); print("ready",flush=True); q.control(None,1,None)';
+  const watcher = spawn('/usr/bin/python3', ['-c', script, String(native)], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const watched = once(watcher, 'exit');
+  const watching = createInterface({ input: watcher.stdout });
+  assert.deepEqual(await Promise.race([once(watching, 'line'), watched.then(() => { throw new Error('The native watcher ended before subscribing'); })]), ['ready']);
+  watching.close();
+  held = await open(barrier, 'r+');
+  await held.write(Buffer.from('R'));
+  assert.deepEqual(await watched, [0, null], 'the native answered and ended while its host was stopped');
+  // The stopped host cannot have read the response or the final item left in its pipe.
+  process.kill(child.pid, 'SIGTERM'); process.kill(child.pid, 'SIGCONT');
+  assert.deepEqual(await exited, [null, 'SIGKILL'], stderr);
+  const journal = readFileSync(join(root, 'outbox'));
+  const records = [];
+  for (let offset = 0; offset < journal.length;) { const size = journal.readUInt32BE(offset); offset += 4; records.push(parsePayload(journal.subarray(offset, offset + size))); offset += size; }
+  const observations = records.filter((frame) => frame.body.type === 'event').map((frame) => frame.body.observation);
+  const accepted = observations.findIndex((seen) => seen.payload?.method === 'alondra/inputAccepted');
+  const finalItem = observations.findIndex((seen) => seen.payload?.method === 'item/completed' && seen.payload.params.item.text === 'Codex fixture final answer');
+  const terminal = observations.findIndex((seen) => seen.type === 'process_exited');
+  assert(accepted >= 0, 'the native acceptance already written before death remains durable');
+  assert(finalItem >= 0, 'the native final answer already written before death remains durable');
+  assert(terminal >= 0, 'the native exit is durable');
+  assert(accepted < finalItem && finalItem < terminal, 'native evidence drains before the terminal observation');
 }

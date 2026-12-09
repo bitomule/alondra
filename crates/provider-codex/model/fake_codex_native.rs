@@ -18,7 +18,7 @@ use std::process::ExitStatus;
 
 const FIRST_THREAD: &str = "00000000-0000-4000-8000-000000000001";
 const UNPLAYED_MODES: &[&str] = &["close_stdout", "exit_with_descendant", "idle_with_descendant", "complete_then_exit"];
-const UNPLAYED_SIDECAR: &[&str] = &["turnResponseBarrier", "checkpointRelease", "exitMcp", "exitMcpAfterFinal", "closeMcpStdout"];
+const UNPLAYED_SIDECAR: &[&str] = &["turnResponseBarrier", "exitMcp", "exitMcpAfterFinal", "closeMcpStdout"];
 
 pub struct Native {
     env: BTreeMap<String, String>,
@@ -41,6 +41,9 @@ pub struct Native {
     /// The turns that end once their release (`planImplementationRelease`) is written, since the
     /// session last asked.
     held: Vec<(PathBuf, String)>,
+    /// The turns whose usage is reported once their release (`checkpointRelease`) is written, since
+    /// the session last asked.
+    checkpoints: Vec<(PathBuf, String)>,
 }
 
 /// What the app-server printed for a message: notifications, responses and requests, in order.
@@ -69,6 +72,7 @@ impl Native {
             started: Vec::new(),
             commands: Vec::new(),
             held: Vec::new(),
+            checkpoints: Vec::new(),
         }
     }
 
@@ -81,6 +85,20 @@ impl Native {
     /// time this was asked.
     pub fn held(&mut self) -> Vec<(PathBuf, String)> {
         std::mem::take(&mut self.held)
+    }
+
+    /// The turns whose usage the app-server reports once their release is written, since the last
+    /// time this was asked.
+    pub fn checkpoints(&mut self) -> Vec<(PathBuf, String)> {
+        std::mem::take(&mut self.checkpoints)
+    }
+
+    /// What the app-server prints once the release of the checkpoint of the turn `turn` was read.
+    pub fn checkpointed(&self, turn: &str) -> Printed {
+        let usage = json!({"totalTokens": 37, "inputTokens": 37, "cachedInputTokens": 0, "outputTokens": 0, "reasoningOutputTokens": 0});
+        let mut printed = Vec::new();
+        Self::note(&mut printed, "thread/tokenUsage/updated", json!({"threadId": self.thread, "turnId": turn, "tokenUsage": {"total": usage, "last": usage, "modelContextWindow": 32768}}));
+        printed
     }
 
     /// What the app-server prints once the release of the turn `turn` it held was read.
@@ -336,6 +354,9 @@ impl Native {
             return;
         }
         self.user_item(printed, params);
+        if number == 1 && let Some(release) = fixture.get("checkpointRelease").and_then(Value::as_str) {
+            self.checkpoints.push((PathBuf::from(release), turn.clone()));
+        }
         let plan_text = "- [ ] Implement the change\n- [ ] Verify the result";
         match turn_mode.as_str() {
             "permission" if number == 1 => printed.push(json!({"id": 88, "method": "item/commandExecution/requestApproval", "params": {"threadId": thread, "turnId": turn,

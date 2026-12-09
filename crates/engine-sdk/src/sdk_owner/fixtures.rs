@@ -68,6 +68,15 @@ pub trait Hosts: Default {
     fn native_capture(&self) -> serde_json::Value;
     /// The host of `group` dies with every process it started, and is gone once this returns.
     fn kill(&self, group: i32);
+    /// A SIGTERM from outside the daemon reaches the host of `group`: it stops as it does when
+    /// asked to, though the daemon asked nothing of it.
+    fn terminate(&self, group: i32);
+    /// How the host of `group` ended, once it did, as the runtime that launched it reads it.
+    fn exit_of(&self, group: i32) -> Option<std::process::ExitStatus>;
+    /// What the daemon asked of the host of `group` to make it stop, in order.
+    fn stops_asked(&self, group: i32) -> Vec<alondra_engine_doubles::agent_host::Stop>;
+    /// The programs the daemon asked the hosts' machine to run, by name, in order.
+    fn programs_run(&self) -> Vec<String>;
     /// Watches the host of `group` as it is now, with every process it started.
     fn watch(&self, group: i32) -> HostWatch;
     /// Claude loses what it kept of `session`, apart from the transcript in its profile.
@@ -120,6 +129,8 @@ pub trait CodexHosts: Hosts {
     /// The native Codex app-server `native` is killed, as SIGKILL kills it, and is gone once this
     /// returns; its host goes on.
     fn kill_native(&self, native: &alondra_process_group::Member);
+    /// The native Codex app-server the host of `group` runs, while it runs.
+    fn codex_native(&self, group: i32) -> Option<alondra_process_group::Member>;
     /// The host of `group` stops where it is, as SIGSTOP stops it: it reads, answers and says
     /// nothing more, and only a kill ends it.
     fn freeze(&self, group: i32);

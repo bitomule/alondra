@@ -5,7 +5,7 @@
 mod fixtures;
 
 use alondra_antigravity_host_model::{ACP_SESSION, ANSWER, Turns};
-use alondra_core::accounts::{AccountId, Provider};
+use alondra_core::accounts::{AccountId, AccountKey, Provider};
 use alondra_core::antigravity_account::Access;
 use alondra_domain::ActivityView;
 use alondra_domain_model::{Command, LifecycleRecord, TaskId};
@@ -163,8 +163,10 @@ fn a_node_whose_host_ended_mid_turn_goes_on_with_a_new_host() {
 fn after_a_key_is_removed_no_later_host_of_the_account_runs_a_turn() {
     let (slice, mut driver) = working(&studio(), Access::ApiKey);
     let file = slice.key_file(&studio());
-    std::fs::remove_file(&file).unwrap();
-    slice.model.kill_process(host_process(&driver));
+    let account = AccountKey::new(Provider::Antigravity, studio());
+    slice.domain.ports().accounts().set_antigravity_key(&slice.home, &account, None).unwrap();
+    slice.run(&user(), "remove-the-key", Command::RecordAccountCredential { account: account.clone(), set: false });
+    slice.model.kill_native(host_process(&driver));
     until_host_ended(&mut driver);
     let mut replaced = driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).unwrap();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);

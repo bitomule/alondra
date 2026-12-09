@@ -9,6 +9,7 @@ use super::*;
 use alondra_engine_admission::AdmissionOf as _;
 use alondra_core::accounts::Provider;
 use alondra_core::accounts::AccountId;
+use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
 use super::fixtures::*;
 use super::step_fixtures::{instruct, tell};
@@ -144,17 +145,93 @@ fn a_codex_app_server_survives_owner_and_log_reader_loss_and_adopts_without_reof
     assert!(!host.runs());
 }
 
+#[derive(Debug, PartialEq, Eq)]
+struct DurableNativeWork {
+    instance: String,
+    conversation: String,
+    requests: Vec<(String, String, String)>,
+    permission_cards: Vec<(String, String, Option<String>, bool)>,
+    command_events: Vec<String>,
+}
+
+/// What the store keeps of the node's native work: its execution, the decisions its app-server
+/// asked for, the cards that hold them and the events of the commands it left running.
+fn durable_native_work(slice: &Slice) -> DurableNativeWork {
+    let database = slice.observer();
+    let (instance, conversation) = database.query_row("SELECT e.instance_id,e.conversation_id FROM lifecycle_executions e JOIN lifecycle_current_execution c USING(task_id,generation,node_id) WHERE e.task_id=?1", [TASK], |row| Ok((row.get(0)?, row.get(1)?))).unwrap();
+    let requests = database.prepare("SELECT request_id,kind,CAST(payload AS TEXT) FROM lifecycle_decision_requests WHERE task_id=?1 ORDER BY epoch").unwrap()
+        .query_map([TASK], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?))).unwrap().map(Result::unwrap).collect();
+    let permission_cards = database.prepare("SELECT i.id,i.card,i.answer,i.withdrawn FROM interactions i JOIN interaction_holds h ON h.interaction_id=i.id WHERE i.task_id=?1 AND h.hold='permission' ORDER BY i.id").unwrap()
+        .query_map([TASK], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))).unwrap().map(Result::unwrap).collect();
+    let command_events = database.prepare("SELECT event FROM lifecycle_events WHERE task_id=?1 AND event LIKE '%owned-command%' ORDER BY revision").unwrap()
+        .query_map([TASK], |row| row.get(0)).unwrap().map(Result::unwrap).collect();
+    DurableNativeWork { instance, conversation, requests, permission_cards, command_events }
+}
+
+/// Every frame a host journaled in its outbox, as it sent or kept it.
+fn host_journal(path: &Path) -> Vec<serde_json::Value> {
+    let bytes = std::fs::read(path).unwrap();
+    let mut offset = 0;
+    let mut frames = Vec::new();
+    while offset + 4 <= bytes.len() {
+        let length = u32::from_be_bytes(bytes[offset..offset + 4].try_into().unwrap()) as usize;
+        offset += 4;
+        if offset + length > bytes.len() {
+            break;
+        }
+        frames.push(serde_json::from_slice(&bytes[offset..offset + length]).unwrap());
+        offset += length;
+    }
+    frames
+}
+
+/// The generation of the last owner the host's own journal says it attached to.
+fn attached_owner_generation(journal: &Path) -> i64 {
+    host_journal(journal).iter().filter(|frame| frame["body"]["type"] == "attached").map(|frame| frame["body"]["owner_generation"].as_i64().unwrap()).last().unwrap_or(0)
+}
+
+/// The native app-server reports a usage checkpoint after the last takeover, which the daemon reads
+/// from the live host and commits with its normalization checkpoint.
+fn prove_live_observation_after_final_adoption(slice: &Slice, journal: &Path, release: &mut std::fs::File) {
+    std::io::Write::write_all(release, b"observe").unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(45);
+    loop {
+        let cursor = host_journal(journal).iter()
+            .find(|frame| frame["body"]["observation"]["payload"]["method"] == "thread/tokenUsage/updated" && frame["body"]["observation"]["payload"]["params"]["tokenUsage"]["total"]["totalTokens"] == 37)
+            .map(|frame| frame["body"]["cursor"].as_u64().unwrap());
+        let committed = cursor.is_some_and(|cursor| slice.observer().query_row(
+            "SELECT EXISTS(SELECT 1 FROM provider_observations o JOIN provider_normalization_checkpoints c ON c.task_id=o.task_id AND c.generation=o.generation JOIN lifecycle_current_execution e ON e.task_id=o.task_id AND e.generation=o.generation WHERE o.task_id=?1 AND o.cursor=?2 AND c.cursor>=o.cursor)",
+            rusqlite::params![TASK, i64::try_from(cursor).unwrap()], |row| row.get::<_, bool>(0)).unwrap());
+        if committed {
+            return;
+        }
+        assert!(std::time::Instant::now() < deadline, "the daemon did not normalize the native observation after live adoption");
+        alondra_core::clock::blocking_sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+fn make_fifo(path: &Path) {
+    let name = std::ffi::CString::new(path.to_str().unwrap()).unwrap();
+    // SAFETY: the path is a new name inside the test's own folder.
+    assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+}
+
+/// A daemon that crashes and starts again takes the Codex host of the node over with what it held,
+/// as the daemon does at startup (`adopt_all`), three times in a row.
 fn a_codex_node_holding_native_work_survives_three_daemon_restarts(mode: &str, owns_a_command: bool) {
     let slice = Slice::new();
     let trace = configured(&slice, mode);
+    let checkpoint = slice._home.join("checkpoint-release");
+    make_fifo(&checkpoint);
     let owned_command = owns_a_command.then(|| slice._home.join("owned-command-pid"));
+    let mut fixture = serde_json::json!({"checkpointRelease": checkpoint});
     if let Some(pid_file) = &owned_command {
         let release = slice._home.join("command-release");
-        let path = std::ffi::CString::new(release.to_str().unwrap()).unwrap();
-        // SAFETY: the path is a new name inside the test's own folder.
-        assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
-        std::fs::write(slice._home.join("codex-native.account.json"), serde_json::to_vec(&serde_json::json!({"ownedCommand": {"release": release, "pidFile": pid_file}})).unwrap()).unwrap();
+        make_fifo(&release);
+        fixture["ownedCommand"] = serde_json::json!({"release": release, "pidFile": pid_file});
     }
+    std::fs::write(slice._home.join("codex-native.account.json"), serde_json::to_vec(&fixture).unwrap()).unwrap();
+    let mut checkpoint_release = std::fs::OpenOptions::new().read(true).write(true).open(&checkpoint).unwrap();
     let mut driver = launch(&slice);
     slice.until(&mut driver, |slice| match owns_a_command {
         true => Slice::lifecycle(&*slice.domain).activity() == ActivityView::OwnWork,
@@ -164,14 +241,32 @@ fn a_codex_node_holding_native_work_survives_three_daemon_restarts(mode: &str, o
     let native = native_process(&mut driver);
     let host = slice.hosts.watch(group);
     let cards = Slice::open_decision_cards(&slice.domain);
+    let expected = durable_native_work(&slice);
+    if owns_a_command {
+        assert!(!expected.command_events.is_empty());
+    } else {
+        assert_eq!(expected.requests.len(), 1);
+        assert_eq!(expected.requests[0].1, "permission");
+        assert_eq!(expected.permission_cards.len(), 1);
+        assert_eq!(expected.permission_cards[0].2, None);
+        assert!(!expected.permission_cards[0].3);
+    }
     drop(driver);
+    let journal = slice.backend.state_root.join(&expected.instance).join("outbox");
     for restart in 1..=3 {
         let restarted = slice.restart();
-        let mut adopted = adopt(restarted.clone(), &slice.backend, TASK.into(), Some(&slice.plugin)).unwrap();
-        assert_eq!(owner_generation(&slice.database), restart + 1, "each new daemon claims the live execution");
-        assert_eq!(adopted.worker.stopper().and_then(|stopper| stopper.process_group()), Some(group), "the same host goes on");
-        assert_eq!(native_process(&mut adopted), native, "the same app-server still runs under the host");
+        restarted.enable_sdk(slice.backend.clone());
+        adopt_all(&(restarted.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &slice.backend);
+        assert_eq!(owner_generation(&slice.database), restart + 1, "the startup takeover claims the live execution in restart {restart}");
+        assert_eq!(attached_owner_generation(&journal), restart + 1, "the existing host durably accepted the new owner, rather than the store merely reserving it");
+        let agent = restarted.state().unwrap().tasks[&TaskId::from(TASK)].agent_id.clone().unwrap();
+        assert!(restarted.owns_sdk_host(&agent), "the restarted daemon owns the host it took over");
+        if restart == 3 {
+            prove_live_observation_after_final_adoption(&slice, &journal, &mut checkpoint_release);
+        }
+        assert_eq!(durable_native_work(&slice), expected, "the pending permission or owned work survives the replacement of the daemon");
         assert_eq!(Slice::open_decision_cards(&restarted), cards, "the pending permission survives the replacement");
+        assert_eq!(slice.hosts.codex_native(group), Some(native.clone()), "the same app-server still runs under the host");
         if let Some(pid_file) = &owned_command {
             assert!(slice.hosts.codex_command_runs(pid_file), "the owned command keeps running");
         }
@@ -180,8 +275,10 @@ fn a_codex_node_holding_native_work_survives_three_daemon_restarts(mode: &str, o
             assert_eq!(requests.iter().filter(|message| message["method"] == method).count(), 1, "no repeated {method} during adoption {restart}");
         }
         assert!(requests.iter().all(|message| message["method"] != "thread/resume"));
+        let programs = slice.hosts.programs_run();
+        assert!(programs.iter().all(|program| !["claude", "security", "launchctl"].iter().any(|forbidden| program.ends_with(forbidden))), "Codex-only adoption cannot run Claude, security or launchctl: {programs:?}");
         assert!(host.runs());
-        if restart == 3 { adopted.stop().unwrap(); } else { drop(adopted); }
+        if restart == 3 { restarted.stop_sdk_owners(); } else { restarted.crash_sdk_owners(); }
     }
 }
 
@@ -1066,14 +1163,15 @@ async fn killed_codex_host_is_replaced(end: HostEnd, adopted: bool) {
         driver = adopt(slice.domain.clone(), &slice.backend, TASK.into(), Some(&slice.plugin)).unwrap();
     }
     native_process(&mut driver);
-    let stopper = driver.worker.stopper().unwrap();
-    let group = stopper.process_group().unwrap();
+    let group = driver.worker.stopper().unwrap().process_group().unwrap();
     let host = slice.hosts.watch(group);
     match end {
-        HostEnd::Terminated => stopper.request().unwrap(),
+        HostEnd::Terminated => slice.hosts.terminate(group),
         HostEnd::Killed => slice.hosts.kill(group),
     }
     host.wait_ended();
+    assert!(slice.hosts.exit_of(group).is_some_and(|status| status.signal() == Some(libc::SIGKILL)), "the runtime that launched the host reaped it: the host ends its whole group, as a SIGTERM it handles or a SIGKILL ends it");
+    assert!(slice.hosts.stops_asked(group).is_empty(), "no one in the daemon asked the host to stop");
     slice.domain.enable_sdk(slice.backend.clone());
     let mut changed = slice.domain.subscribe();
     let mut owner = Owner::spawn(driver);

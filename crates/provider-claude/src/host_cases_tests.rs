@@ -124,6 +124,8 @@ struct Launched {
     cwd: PathBuf,
     /// Each event the host sent, by its cursor and exact bytes.
     sent: Vec<(u64, Vec<u8>)>,
+    /// Every event the host journaled up to the result, shaped as the host contract compares it.
+    journaled: Vec<String>,
     /// What the journal the host left once it ended proves to the daemon that comes after it.
     ended: Result<crate::EndedJournal, String>,
 }
@@ -222,22 +224,24 @@ fn launch(prompt: &str, worker: Option<WorkerProfile>) -> Launched {
     }
     assert!(reached, "the turn reached no result");
     drop(controller);
-    let events: Vec<Observation> = received.lock().unwrap().iter().filter_map(|batch: &OrderedObservation| {
+    let events: Vec<(u64, Observation)> = received.lock().unwrap().iter().filter_map(|batch: &OrderedObservation| {
         let mut framed = u32::try_from(batch.evidence.len()).unwrap().to_be_bytes().to_vec();
         framed.extend_from_slice(&batch.evidence);
         let frame = FramedReader::new(Cursor::new(framed)).read_received().unwrap().unwrap();
         match &frame.frame().body {
-            Body::Event(event) => Some(event.observation.clone()),
+            Body::Event(event) => Some((batch.cursor, event.observation.clone())),
             _ => None,
         }
     }).collect();
+    let journaled = events.iter().map(|(cursor, observation)| host_contract::contract::shape(*cursor, observation)).collect();
+    let events: Vec<Observation> = events.into_iter().map(|(_, observation)| observation).collect();
     let decisions = events.iter().filter_map(|observation| match observation {
         Observation::DecisionRequested { kind, tool_use_id, payload, .. } => Some(serde_json::json!({"kind": kind, "tool_use_id": tool_use_id, "payload": payload})),
         _ => None,
     }).collect();
     let observations = events.iter().filter_map(summary).collect();
     let sent = received.lock().unwrap().iter().map(|batch| (batch.cursor, batch.evidence.clone())).collect();
-    Launched { observations, arguments: (under.arguments)(), decisions, cwd: cwd.canonicalize().unwrap(), sent, ended: ended_journal(&state) }
+    Launched { observations, journaled, arguments: (under.arguments)(), decisions, cwd: cwd.canonicalize().unwrap(), sent, ended: ended_journal(&state) }
 }
 
 /// The real adapter, recording each batch it hands the controller and stopping its host when the
