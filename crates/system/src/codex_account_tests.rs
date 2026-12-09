@@ -110,12 +110,22 @@ fn stale_empty_and_symbolic_rollout_files_do_not_prove_a_retained_thread() {
     assert!(!f.check(&f.record()).unwrap());
 }
 
+// spec: session-recovery.lost-conversation/unknown-resumes-as-before
 #[test]
 fn an_unavailable_thread_is_not_recovered_and_native_errors_are_not_exposed() {
     let f = RetainedThreadFixture::new();
     let error = f.check(&json!({"error":{"code":-32603,"message":"Sensitive native thread detail"}})).unwrap_err();
     assert_eq!(error, "Codex refused thread/read");
     assert!(!retained_thread(&f.executable, &BTreeMap::new(), "retained-thread", &f.directory).unwrap());
+}
+
+// spec: session-recovery.lost-conversation/unknown-resumes-as-before
+#[test]
+fn a_codex_that_does_not_start_cannot_say_whether_it_keeps_the_thread() {
+    let f = RetainedThreadFixture::new();
+    let missing = f._root.join("no-codex");
+    let error = retained_thread_on(held, &missing, &f.environment, "retained-thread", &f.directory).unwrap_err();
+    assert!(!error.contains("Sensitive"), "{error}");
 }
 
 #[test]

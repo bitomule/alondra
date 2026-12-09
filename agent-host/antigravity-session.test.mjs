@@ -233,6 +233,7 @@ test('a signed-out account refuses the input as never offered and blocks the acc
 
 // spec: antigravity.sessions/signed-out-resume-refused
 test('a stored session of a signed-out account is refused, not replaced', { timeout: 30000 }, async (t) => {
+  // assumption: agy answers `session/list` with the sessions it keeps for the `cwd` it is given, each under `sessions` with its `sessionId` and `cwd`, in one answer without `nextCursor`.
   // assumption: agy refuses to resume a session of an account that is not signed in with -32000, as it refuses `session/new`.
   const f = fixture(t);
   await f.next(method('alondra/sessionReady'));
@@ -249,6 +250,7 @@ test('a stored session of a signed-out account is refused, not replaced', { time
 
 // spec: antigravity.sessions/later-host-resumes
 test('a later host resumes the stored session silently, without instructions or handoff', { timeout: 30000 }, async (t) => {
+  // assumption: agy answers `session/list` with the sessions it keeps for the `cwd` it is given, each under `sessions` with its `sessionId` and `cwd`, in one answer without `nextCursor`.
   const f = fixture(t, { worker: { handoff_context: 'Handoff for a session that could not resume' } });
   await f.session.offer(input(3), 'Start');
   await f.next(method('alondra/promptEnded'));
@@ -277,7 +279,8 @@ test('a later host resumes the stored session silently, without instructions or 
 for (const [name, change] of [
   ['another account', { accountId: 'work', settings: { account_folder: '/Users/ana/.alondra/provider-accounts/antigravity/work' } }],
   ['another access', { settings: { access: 'enterprise' } }],
-  ['a session agy no longer holds', { env: { ALONDRA_FAKE_AGY_RESUME: 'unknown' } }],
+  // An agy that offers no listing, so that the resume is what it refuses.
+  ['a session agy no longer holds', { env: { ALONDRA_FAKE_AGY_RESUME: 'unknown', ALONDRA_FAKE_AGY_NO_LIST: '1' } }],
 ]) {
   test(`a stored session is not resumed for ${name}: a new one starts with the handoff`, { timeout: 30000 }, async (t) => {
     const f = fixture(t, { worker: { handoff_context: 'Context of the conversation so far' } });
@@ -332,6 +335,69 @@ test('a session answers far more requests than it keeps, and a request agy sends
   assert.deepEqual(answers('1'), ['deny', 'deny']);
   assert.deepEqual(answers('300'), ['deny', 'deny']);
   assert.deepEqual(answers('301'), ['deny', 'deny']);
+});
+
+const LOST_HANDOFF = 'Alondra task context (this session continues the task; the saved conversation of its previous session is gone)';
+
+// spec: session-recovery.lost-conversation/lost-starts-new-session
+test('a session agy no longer lists is never asked to resume: a new one starts from the handoff', { timeout: 30000 }, async (t) => {
+  // assumption: agy answers `session/list` with the sessions it keeps for the `cwd` it is given, each under `sessions` with its `sessionId` and `cwd`, in one answer without `nextCursor`.
+  const f = fixture(t, { env: { ALONDRA_FAKE_AGY_SYSTEM_PROMPT: '0' }, worker: { handoff_context: LOST_HANDOFF } });
+  await f.session.offer(input(3), 'Start');
+  await f.next(method('alondra/promptEnded'));
+  f.session.close(); await f.session.finished;
+  const from = f.events.length;
+  const later = f.start({ resume: true, processGeneration: 'second-host', env: { ...f.base.env, ALONDRA_FAKE_AGY_FORGOTTEN: JSON.stringify(['fixture-acp-session-1']) } });
+  await later.offer(input(4), 'Run the failing test again');
+  const ready = await f.next(method('alondra/sessionReady'), from);
+  assert.equal(ready.payload.params.resumed, false);
+  await f.next(method('alondra/promptEnded'), from);
+  const messages = f.messages();
+  const listed = messages.filter((message) => message.method === 'session/list');
+  assert.equal(listed.length, 1);
+  assert.equal(listed[0].params.cwd, f.home);
+  assert.equal(messages.some((message) => message.method === 'session/resume'), false, 'no request to resume the session reaches agy');
+  assert.equal(messages.filter((message) => message.method === 'session/new').length, 2);
+  const sent = prompts(messages).slice(1).map((message) => message.params.prompt[0].text);
+  assert.deepEqual(sent, [`Node instructions\n\n${LOST_HANDOFF}\n\nRun the failing test again`], 'the input reaches the new session once');
+  assert(f.starts().every((start) => start.cwd === f.starts()[0].cwd), 'the new session runs where the first did');
+});
+
+// spec: session-recovery.lost-conversation/lost-starts-new-session
+test('a session agy still lists is resumed as before', { timeout: 30000 }, async (t) => {
+  // assumption: agy answers `session/list` with the sessions it keeps for the `cwd` it is given, each under `sessions` with its `sessionId` and `cwd`, in one answer without `nextCursor`.
+  const f = fixture(t, { env: { ALONDRA_FAKE_AGY_SYSTEM_PROMPT: '0' }, worker: { handoff_context: LOST_HANDOFF } });
+  await f.session.offer(input(3), 'Start');
+  await f.next(method('alondra/promptEnded'));
+  f.session.close(); await f.session.finished;
+  const from = f.events.length;
+  const later = f.start({ resume: true, processGeneration: 'second-host' });
+  await later.offer(input(4), 'Go on');
+  assert.equal((await f.next(method('alondra/sessionReady'), from)).payload.params.resumed, true);
+  await f.next(method('alondra/promptEnded'), from);
+  const messages = f.messages();
+  assert.equal(messages.filter((message) => message.method === 'session/resume').length, 1);
+  assert.deepEqual(prompts(messages).at(-1).params.prompt, [{ type: 'text', text: 'Go on' }]);
+});
+
+// spec: session-recovery.lost-conversation/antigravity-without-listing
+test('an agy that cannot list its sessions refuses the resume and a new session starts from the same handoff', { timeout: 30000 }, async (t) => {
+  const f = fixture(t, { env: { ALONDRA_FAKE_AGY_SYSTEM_PROMPT: '0', ALONDRA_FAKE_AGY_NO_LIST: '1' }, worker: { handoff_context: LOST_HANDOFF } });
+  await f.session.offer(input(3), 'Start');
+  await f.next(method('alondra/promptEnded'));
+  f.session.close(); await f.session.finished;
+  const from = f.events.length;
+  const later = f.start({ resume: true, processGeneration: 'second-host', env: { ...f.base.env, ALONDRA_FAKE_AGY_FORGOTTEN: JSON.stringify(['fixture-acp-session-1']) } });
+  await later.offer(input(4), 'Run the failing test again');
+  assert.equal((await f.next(method('alondra/sessionReady'), from)).payload.params.resumed, false);
+  await f.next(method('alondra/promptEnded'), from);
+  const messages = f.messages();
+  assert.equal(messages.some((message) => message.method === 'session/list'), false, 'an agy that offers no listing is not asked for one');
+  assert.equal(messages.filter((message) => message.method === 'session/resume').length, 1);
+  assert.equal(messages.filter((message) => message.method === 'session/new').length, 2);
+  const sent = prompts(messages).slice(1).map((message) => message.params.prompt[0].text);
+  assert.deepEqual(sent, [`Node instructions\n\n${LOST_HANDOFF}\n\nRun the failing test again`]);
+  assert.equal(f.events.slice(from).some((event) => event.type === 'sdk' && event.payload.method === 'alondra/accountBlocked'), false, 'no card is raised for it');
 });
 
 // spec: antigravity.sessions/kept-once-instructions-sent

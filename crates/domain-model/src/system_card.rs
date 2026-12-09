@@ -35,10 +35,13 @@ pub enum SystemCard {
     /// Claude's usage limit holds a task; it resets at `resets_at`, in Unix seconds, when Claude said.
     ClaudeUsage { resets_at: Option<u64> },
     /// A task's host could not be taken over; `signed_out` says its provider refused the account
-    /// for want of a sign-in or a key, and the card asks to sign in.
+    /// for want of a sign-in or a key, and the card asks to sign in. `lost_conversation`: its saved
+    /// conversation was gone and two new sessions in a row did not start.
     HostLost {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         signed_out: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        lost_conversation: Option<LostConversationCard>,
     },
     TurnEnded,
     Stalled,
@@ -153,6 +156,14 @@ pub fn reserved_card_id(id: &str) -> bool {
     RESERVED_PREFIXES.iter().any(|prefix| id.starts_with(prefix))
 }
 
+/// The card of a task whose saved conversation was gone and whose last two new sessions did not
+/// start: the change of session that tried the last one, and why it did not start.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LostConversationCard {
+    pub transition: String,
+    pub reason: String,
+}
+
 impl SystemCard {
     /// What a card stored before Alondra recorded its kind is, from its id and the cause it was
     /// raised with: a refused-cards card names the node it is about in its cause. Only the
@@ -197,7 +208,7 @@ impl SystemCard {
             (super::SIGNED_OUT_PREFIX, |_| Some(Self::ClaudeSignedOut)),
             (super::OUTAGE_PREFIX, |_| Some(Self::ClaudeOutage { quiet: false, detail: None, said: None })),
             (super::USAGE_PREFIX, |_| Some(Self::ClaudeUsage { resets_at: None })),
-            (super::HOST_LOST_PREFIX, |_| Some(Self::HostLost { signed_out: false })),
+            (super::HOST_LOST_PREFIX, |_| Some(Self::HostLost { signed_out: false, lost_conversation: None })),
             (super::TURN_ENDED_PREFIX, |_| Some(Self::TurnEnded)),
             (super::STALLED_PREFIX, |_| Some(Self::Stalled)),
             (super::SESSION_ENDED_PREFIX, |_| Some(Self::SessionEnded)),

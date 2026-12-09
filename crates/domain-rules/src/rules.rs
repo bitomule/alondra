@@ -4355,14 +4355,15 @@ pub(crate) fn apply(
             domain.task(task_id)?;
             domain.reconcile_recovery_cards(task_id, lifecycles)?;
         }
-        Command::RecordHostLost { task_id, reason, quiet, signed_out, node } => {
+        Command::RecordHostLost { task_id, reason, quiet, signed_out, node, lost_conversation } => {
             system(actor)?;
             if node.is_some() && domain.task(task_id)?.agent_id != *node {
                 return Err(DomainError::new("conflict", format!("Task {task_id} no longer runs on the node whose host was lost")));
             }
             domain.task(task_id)?;
             nonempty(reason)?;
-            domain.record_host_lost(task_id, reason, *quiet, *signed_out, effects, lifecycles)?;
+            let lost = lost_conversation.as_ref().map(|transition| LostConversationCard { transition: transition.clone(), reason: reason.clone() });
+            domain.record_host_lost(task_id, reason, *quiet, *signed_out, lost, effects, lifecycles)?;
         }
         Command::ResendUntakenInput { task_id, generation, input, text } => {
             system(actor)?;

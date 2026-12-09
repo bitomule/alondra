@@ -132,8 +132,10 @@ with the output and exit code in `rawOutput`; a prompt ended `cancelled` once `a
 says so) and accepted once Application Default Credentials are found, without a browser; a resume
 of an account that is not signed in refused with -32000; a model or thinking level `agy` does not
 offer refused with -32602; the thinking level falling back to `medium` when a new model does not
-offer it; a model offering a thinking level `extra`; and a process `agy` starts staying in its
-process group. The host never signs in with a browser method, loads or lists a session, so the
-fake does none of these. The fake calls `assume` with each claim where it makes it, which records
-the claim; a spec that rests on one says "when agy …", and each test names, with
-`// assumption:` comments, exactly the claims the fake recorded for it.
+offer it; a model offering a thinking level `extra`; a `session/list` answered with the sessions
+`agy` keeps for the `cwd` it is given, each with its `sessionId` and `cwd` under `sessions`, in one
+answer without `nextCursor`; and a process `agy` starts staying in its process group. The host
+never signs in with a browser method or loads a session, so the fake does neither; it lists
+sessions only of an `agy` that advertises listing them. The fake calls `assume` with each claim
+where it makes it, which records the claim; a spec that rests on one says "when agy …", and each
+test names, with `// assumption:` comments, exactly the claims the fake recorded for it.

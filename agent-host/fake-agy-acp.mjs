@@ -10,7 +10,7 @@
 // What the host never asks of agy is not faked: a request for it ends the fake.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, chmodSync, existsSync, mkdirSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
@@ -19,6 +19,10 @@ const args = process.argv.slice(2);
 const version = env.ALONDRA_FAKE_AGY_VERSION ?? '1.5.14';
 const RECORDED_VALUES = ['TMPDIR', 'GEMINI_HOME', 'AGY_CLI_DISABLE_AUTO_UPDATE', 'AGY_ACP_FORCE_FILE_STORAGE', 'AGY_ADC_AUTH', 'SSH_CONNECTION', 'GOOGLE_CLOUD_PROJECT', 'GOOGLE_CLOUD_QUOTA_PROJECT', 'GOOGLE_CLOUD_LOCATION', 'GOOGLE_APPLICATION_CREDENTIALS', 'ALONDRA_WAIT_FILE'];
 
+function recorded(name) {
+  try { return readFileSync(join(env.ALONDRA_FAKE_AGY_RECORD, name), 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line)); }
+  catch (error) { if (error.code === 'ENOENT') return []; throw error; }
+}
 function record(name, value) {
   if (env.ALONDRA_FAKE_AGY_RECORD) appendFileSync(join(env.ALONDRA_FAKE_AGY_RECORD, name), JSON.stringify(value) + '\n');
 }
@@ -165,7 +169,7 @@ function request(message) {
   switch (method) {
     case 'initialize': {
       // agy answers `initialize` with this, as measured (docs/reference/antigravity.md); switches take parts out.
-      const sessionCapabilities = { ...(env.ALONDRA_FAKE_AGY_NO_RESUME === '1' ? {} : { resume: {} }), ...(env.ALONDRA_FAKE_AGY_CLOSE === '0' ? {} : { close: {} }), load: {}, list: {}, additionalDirectories: {} };
+      const sessionCapabilities = { ...(env.ALONDRA_FAKE_AGY_NO_RESUME === '1' ? {} : { resume: {} }), ...(env.ALONDRA_FAKE_AGY_CLOSE === '0' ? {} : { close: {} }), load: {}, ...(env.ALONDRA_FAKE_AGY_NO_LIST === '1' ? {} : { list: {} }), additionalDirectories: {} };
       reply(id, {
         protocolVersion: Number(env.ALONDRA_FAKE_AGY_PROTOCOL ?? 1),
         agentCapabilities: {
@@ -204,12 +208,25 @@ function request(message) {
     case 'session/new':
       // Not signed in, agy refuses a new session with -32000, as measured.
       if (signedOut) { refuse(id, -32000, 'Authentication required'); return; }
+      record('sessions.jsonl', { sessionId: state.session, cwd: params.cwd });
       reply(id, opened());
       return;
+    case 'session/list': {
+      // The sessions agy keeps are those a session/new of any fake agy of the test recorded, but
+      // for those ALONDRA_FAKE_AGY_FORGOTTEN names, as when agy's own store lost them. An agy that
+      // advertises no listing is never asked for one.
+      if (env.ALONDRA_FAKE_AGY_NO_LIST === '1') unfaked('session/list of an agy that advertises no listing');
+      assume("agy answers `session/list` with the sessions it keeps for the `cwd` it is given, each under `sessions` with its `sessionId` and `cwd`, in one answer without `nextCursor`.");
+      const forgotten = new Set(JSON.parse(env.ALONDRA_FAKE_AGY_FORGOTTEN ?? '[]'));
+      const kept = env.ALONDRA_FAKE_AGY_RECORD ? recorded('sessions.jsonl') : [];
+      const sessions = kept.filter((each) => !forgotten.has(each.sessionId) && (params.cwd === undefined || each.cwd === params.cwd));
+      reply(id, { sessions: sessions.map((each) => ({ sessionId: each.sessionId, cwd: each.cwd })) });
+      return;
+    }
     case 'session/resume':
       if (signedOut) { assume("agy refuses to resume a session of an account that is not signed in with -32000, as it refuses `session/new`."); refuse(id, -32000, 'Authentication required'); return; }
       // agy refuses to resume a session it does not hold with -32603, as measured.
-      if (env.ALONDRA_FAKE_AGY_RESUME === 'unknown') { refuse(id, -32603, 'Internal error'); return; }
+      if (env.ALONDRA_FAKE_AGY_RESUME === 'unknown' || JSON.parse(env.ALONDRA_FAKE_AGY_FORGOTTEN ?? '[]').includes(params.sessionId)) { refuse(id, -32603, 'Internal error'); return; }
       state.session = params.sessionId;
       // agy answers `session/resume` with the session's models, modes and config options, as `session/new` does, as measured.
       reply(id, opened());

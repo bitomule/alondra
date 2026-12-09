@@ -2421,7 +2421,7 @@ impl DomainState {
     /// no other work starts on it, and the card asks to sign in before trying again. A task in the
     /// middle of a change of role or account has its execution held by that change, which takes
     /// the ended host over itself: it is no outage, and no card pauses the task.
-    pub fn record_host_lost(&mut self, task: &TaskId, reason: &str, quiet: bool, signed_out: bool, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
+    pub fn record_host_lost(&mut self, task: &TaskId, reason: &str, quiet: bool, signed_out: bool, lost_conversation: Option<LostConversationCard>, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
         if self.tasks.get(task).is_some_and(|task| self.node_closing(task)) {
             return self.reconcile_recovery_cards(task, lifecycles);
         }
@@ -2449,12 +2449,18 @@ impl DomainState {
         }
         let lost_card = |id: InteractionId, revision: u64| {
             let mut card = host_lost_card(id, task, &title, reason, revision);
+            if let Some(lost) = &lost_conversation {
+                let body = capitalized(&lost_conversation_reason(&lost.reason));
+                card.body = body.clone();
+                card.card = card.card.clone().content(ContentKind::Diagnosis, &body);
+                card.system_card = Some(SystemCard::HostLost { signed_out: false, lost_conversation: Some(lost.clone()) });
+            }
             if let Some(key) = &provider {
                 let (need, _) = crate::provider_access::hold_text(key.provider, ProviderHold::SignedOut);
                 let why = format!("{} refused this task's account before taking its input: it is not signed in, or its key was refused. Sign in with the command Accounts shows for it, or set its key, then press {RETAKE_LABEL}.", key.provider.display_name());
                 card.card = CardSpec::new(CardKind::Problem, need).why(&why).content(ContentKind::Diagnosis, &capitalized(reason));
                 card.card.recommended = Some(RETAKE.into());
-                card.system_card = Some(SystemCard::HostLost { signed_out: true });
+                card.system_card = Some(SystemCard::HostLost { signed_out: true, lost_conversation: None });
             }
             card
         };
@@ -3400,8 +3406,14 @@ fn host_lost_card(id: InteractionId, task: &TaskId, title: &str, reason: &str, r
         order: revision,
         withdrawn: false,
         card,
-        clarification: None, snoozed_until: None, resurfaced_at_revision: None, system_card: Some(SystemCard::HostLost { signed_out: false }), shortened: false,
+        clarification: None, snoozed_until: None, resurfaced_at_revision: None, system_card: Some(SystemCard::HostLost { signed_out: false, lost_conversation: None }), shortened: false,
     }
+}
+
+/// Why a task whose saved conversation was gone stopped: two new sessions in a row did not start,
+/// the last for `reason`.
+pub fn lost_conversation_reason(reason: &str) -> String {
+    format!("its saved conversation was gone and two new sessions did not start: {reason}")
 }
 
 fn capitalized(text: &str) -> String {

@@ -2093,6 +2093,7 @@ truth = ["memory", "sqlite:provider_execution_owners"]
 | Released (idle_release) | `lifecycle.host_released()` and the `Owner` finished |
 | Waiting for space | `waiting_for_space ∋ task` |
 | Lost | host-lost card in the domain + `host_losses_told` |
+| Waiting for a second new session | `lost_due ∋ task` (memory, `provider_transition::retake_lost_at`): the first new session of a lost conversation ended `Aborted`; `owner_ended` leaves it alone (`waits_for_lost`), and a takeover before it is due only sets it again, until `retake_due_lost` takes it over at `SECOND_START_AFTER_MS`. After a restart the first takeover (`take_host_into`) fills it again from the aborted `Kind::Lost` transition (`lost_failed`, its `aborted_at`) |
 
 - **Lost holds until the user answers**: a task held on its host-lost card (a `Pause` card of the user that offers
   `RETAKE`) does not pass the gate (`node_machine.rs::passes_gate_in` → `held_on_lost_host`), so no input of it waits
@@ -2282,16 +2283,19 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
 - **Rules**: any `Err` from `advance` leads to `abort()` in `pass` (`:521-526`). `Kind::Model` in transfer phases
   is always rejected: transfer is disabled.
 - **`Kind::Refresh`**: a new session of the same account and model takes the task over from its
-  records (`request_refresh`, `Anew`). Two causes request it: the prompt cache of a large
-  conversation expired (M-ENGINE-25), with the conversation before it in a file; or a host that
-  replaces an ended one would resume a session whose history Claude no longer has
-  (`session_refresh::missing_history`, `claude_history::diagnose`), with no conversation file. The
-  second stages `RecordFreshSession` with the cause in the same owner transaction, kept in
-  `task_fresh_sessions` and shown in the task's detail; it is refused for a session that never
-  started a turn (`ran_a_turn`), and is not requested again for an execution whose earlier
-  `Refresh` ended `Aborted`: that execution resumes and ends on the lost-host card. An abort's
-  `AbortTaskSelection` clears `fresh_session`, so the task never says a new session took over when
-  none did.
+  records (`request_refresh`) because the prompt cache of a large conversation expired
+  (M-ENGINE-25), with the conversation before it in a file.
+- **`Kind::Lost`**: a new session of the same account and model takes the task over from its
+  records (`request_lost`) because its provider answered that the saved conversation is gone
+  (`recovery_evidence` → `Unrecoverable::Gone`), with no conversation file. `take_host_into` asks
+  before a host that would resume the session starts, and starts none then; the pure decision is
+  `sdk_owner/lost_session.rs` (`next`). For Claude it stages `RecordFreshSession` with why the
+  history is missing (`session_refresh::missing_history`, `claude_history::diagnose`) in the same
+  owner transaction, kept in `task_fresh_sessions` and shown in the task's detail. The first one is
+  refused for a session that never started a turn (`ran_a_turn`). One that ends `Aborted` is tried
+  once more `SECOND_START_AFTER_MS` later (`lost_due`, `retake_due_lost`), then the lost-host card
+  holds the task, and «Try again» on it starts another. An abort's `AbortTaskSelection` clears
+  `fresh_session`, so the task never says a new session took over when none did.
 - **A move that defers its start** (`DeferTaskMove`, `store.deferred_move`): a task that rested when
   it moved (`ready_in` false) is left at `Done` with no execution until a later `pass` starts it on
   the new account once it is ready and the gate admits it (`start_moved`, once). Until then `start_failures::facts` reads it as
@@ -3123,6 +3127,12 @@ where = "crates/engine-sdk/src/sdk_owner.rs"
 decides = "pace"
 triggers = "the owner looks again on its own; what the store issues for it rings its bell sooner"
 [[timer]]
+name = "SECOND_START_AFTER_MS"
+where = "crates/engine-sdk/src/sdk_owner/lost_session.rs"
+decides = "state"
+machine = "M-ENGINE-4"
+triggers = "a task whose saved conversation is gone tries a second new session only after this wait"
+[[timer]]
 name = "FIVE_MINUTES_MS"
 where = "crates/engine-sdk/src/sdk_owner/session_refresh.rs"
 decides = "state"
@@ -3774,8 +3784,8 @@ At the audited commit (kept for history; the current state is the last bullet):
     called inside the dispatch's handoff gate): a Claude conversation of at least 100 000 tokens whose cache expired
     and that has a pending input starts a new session through a `Refresh` provider transition instead of resuming
     (`starts_anew`, `:28-31`). Without a stored reading it derives one from the session's transcript.
-    Before that, a host that replaces an ended one first checks the session's history is in the
-    profile Claude starts with; when it is not, a `Refresh` starts whatever the cache (M-ENGINE-7).
+    A host whose saved conversation its provider says is gone never gets here: `take_host_into`
+    starts none and a `Lost` provider transition takes the task over instead (M-ENGINE-7).
   - **Upgrade**: a `Compacted` record committed before #507 keeps its staged `/compact` input, which still reaches
     the host once (M-LIFE-1).
   - No invalid state found.
@@ -6939,7 +6949,7 @@ truth = ["memory", "file:native-sessions", "sqlite:provider_conversation_metadat
 - **Kind**: explicit in code, in memory.
 - **Claude** (`agent-host/session.ts:189-386`): `turnOpen`, set `inputs` (sends waiting for echo, max 64), `closing`, `seenResult`, `child`/`childEnded`. States: Opening (no `init`), Idle, Turn open (offer or root `assistant`), Idle (root `result`), Closing (`close()`), Finished (`finished` waits for the real exit of the native process, `:362-370`). `forceStop` = `close` + TERM + KILL with 2 s between steps (`:301-309`). Orchestrator: closes input after the first `result` with no pending sends (`:357`).
 - **Codex** (`agent-host/codex-session.ts:66-560`): `opening` (`initialize -> account -> thread_resume | thread_start`), `thread`, `turn`, `queue` (max 64), `starting`, `pumping`, `closed`/`closing`, `asked`/`answered` (plans), child states. Opening deadline is 90 s (`:14`, `:164`). A queued input starts only with no open turn (`pump`, `:424-458`); one offered while a turn runs or starts is confirmed at once with `alondra/inputQueued` (`offer`).
-- **Antigravity** (`agent-host/antigravity-session.ts:215-813`): `opening` (`initialize -> authenticate` (when the access does not sign in by itself) `-> session_resume | session_new -> configure`, bounded by 90 s; a timeout names the step it stopped at), `turn` (one `session/prompt` at a time), `queue` (max 64, a prompt over 900 000 bytes refused), `asked` (requests agy waits on, max 64), `answered`, `closing`/`closed`, child states. An input offered during a prompt is confirmed at once with `alondra/inputQueued` and sent when agy answers the prompt (`pump`). Each turn ends with `promptEnded` (with agy's `stopReason`, or `null`) or `promptFailed`; either one settles what agy still asks `cancelled`, clears `answered` and starts the next queued input (`endTurn`). `answered` keeps the answers of the open turn only, so a request agy repeats gets the same answer, and past 256 the oldest is dropped instead of failing the session. A permission request too large for a card is refused at once with `reject_once` and reported as the `decision_too_large` failure, and the session goes on. A request for one of Alondra's own tools (`mcp_alondra_`) is allowed once in every mode but plan. `forceStop` cancels the turn, then `close`: `session/close` with 500 ms of grace, SIGTERM to agy and SIGKILL a second later; once the session ends, the host ends its own process group (`antigravity-main.ts`, `process.kill(0, 'SIGKILL')`), which agy and whatever it started share.
+- **Antigravity** (`agent-host/antigravity-session.ts:215-813`): `opening` (`initialize -> authenticate` (when the access does not sign in by itself) `-> session_list` (when a session is stored for the same account and access and agy advertises `sessionCapabilities.list`) `-> session_resume | session_new -> configure`, bounded by 90 s; a timeout names the step it stopped at, `session_list` included). The host resumes a stored session only when `keeps()` says agy still has it: it pages through `session/list` for its `cwd`, at most `SESSION_LIST_PAGES` (20) pages, and a session listed on any page is kept; one not listed by the last page (no `nextCursor`) goes straight to `session/new`, never `session/resume`. An `authentication_required` refusal of `session/list` ends the opening as a signed-out account (`AccountRefused`), any other refusal, or 20 pages without an end, counts as kept, and an agy that advertises no listing is asked to resume, its refusal leading to `session/new` as before. A new session that follows a stored one, or a host the daemon relaunched (`config.resume`), prompts first with the `handoff_context` it carries: the daemon gives every relaunched host with a plugin profile the context a lost conversation's new session starts from (`sdk_owner.rs::take_host_into` → `provider_transition::lost_context`), and only this host uses it, only when the session is not resumed, `turn` (one `session/prompt` at a time), `queue` (max 64, a prompt over 900 000 bytes refused), `asked` (requests agy waits on, max 64), `answered`, `closing`/`closed`, child states. An input offered during a prompt is confirmed at once with `alondra/inputQueued` and sent when agy answers the prompt (`pump`). Each turn ends with `promptEnded` (with agy's `stopReason`, or `null`) or `promptFailed`; either one settles what agy still asks `cancelled`, clears `answered` and starts the next queued input (`endTurn`). `answered` keeps the answers of the open turn only, so a request agy repeats gets the same answer, and past 256 the oldest is dropped instead of failing the session. A permission request too large for a card is refused at once with `reject_once` and reported as the `decision_too_large` failure, and the session goes on. A request for one of Alondra's own tools (`mcp_alondra_`) is allowed once in every mode but plan. `forceStop` cancels the turn, then `close`: `session/close` with 500 ms of grace, SIGTERM to agy and SIGKILL a second later; once the session ends, the host ends its own process group (`antigravity-main.ts`, `process.kill(0, 'SIGKILL')`), which agy and whatever it started share.
 - **Source of truth**: the native process; the host only carries a technical mirror.
 - **Persistence and restart**: nothing of the Claude or Codex host survives a host restart (the session resumes through `resume`/`thread_resume`). The Antigravity host keeps, beside its state folder, `native-sessions/<conversation>` (a `0600` file in a `0700` folder: agy's session id, the account, the access and agy's version), written when the session opens, or, for a new session that still owes the node its instructions (when agy cannot append them to its system prompt) or a handoff, once the prompt that carries them is sent; a later host of the node with the same account and access reads it to `session/resume` that session, and a file that is not private refuses the session instead of being replaced.
 

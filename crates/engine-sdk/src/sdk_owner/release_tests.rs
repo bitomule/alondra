@@ -913,7 +913,7 @@ async fn a_closed_node_whose_claude_history_is_gone_goes_on_in_a_new_session_wit
     assert_eq!(resumed.starts.len(), 2, "no host resumed the lost session: {:?}", resumed.starts);
     assert!(last["resume"].is_null() && last["session"].as_str() != Some(resumed.session.as_str()), "a new session, not the old one resumed: {:?}", resumed.starts);
     assert!(resumed.prompt.contains("Current input:\n") && resumed.prompt.ends_with("Now the changelog."), "{}", resumed.prompt);
-    assert!(resumed.prompt.contains("Claude no longer has the conversation of the session before this one"), "{}", resumed.prompt);
+    assert!(resumed.prompt.contains("the saved conversation of its previous session is gone"), "{}", resumed.prompt);
     assert!(resumed.prompt.contains(&slice._home.join("files/tasks").join(TASK).join("task-records.md").display().to_string()), "the new session goes on from the task's records: {}", resumed.prompt);
     assert!(open_card(&slice.domain, SESSION_ENDED_PREFIX).is_none(), "no card asks the user");
     let task = &slice.domain.state().unwrap().tasks[&TaskId::from(TASK)];
@@ -937,8 +937,8 @@ fn a_session_whose_history_is_missing_that_never_started_a_turn_is_not_replaced(
     }, capabilities(), None, None).unwrap();
     let host_directory = driver.worker.state_directory().to_path_buf();
     let scope = alondra_store::AuthorityScope::new(slice.domain.state().unwrap().data_epoch.clone()).unwrap();
-    let refused = slice.domain.own(scope, |owner| crate::provider_transition::request_refresh(owner, slice.domain.home(), &TASK.into(), host_directory,
-        crate::provider_transition::Anew::HistoryMissing(alondra_core::claude_account::MissingHistory::TranscriptDeleted)));
+    let refused = slice.domain.own(scope, |owner| crate::provider_transition::request_lost(owner, &TASK.into(), host_directory, 1, true,
+        Some(alondra_core::claude_account::MissingHistory::TranscriptDeleted)));
     let Err(crate::domain_store::StoreError::Domain(refusal)) = refused else { panic!("a session that never started a turn was replaced") };
     assert!(refusal.message.contains("never started a turn"), "{}", refusal.message);
     let task = &slice.domain.state().unwrap().tasks[&TaskId::from(TASK)];

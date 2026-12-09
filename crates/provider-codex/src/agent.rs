@@ -3,7 +3,7 @@
 use alondra_agent_application::{Normalization, ObservationMetadata, ObservationNormalizer};
 use alondra_agent_protocol::{Decision as WireDecision, Observation as WireObservation, SdkRelease};
 use alondra_engine_ports::Registry;
-use alondra_engine_ports::agent_workers::{AgentProvider, AgentProviders, AgentWorker, Provider, RecoveryRequest, WorkerConfiguration};
+use alondra_engine_ports::agent_workers::{AgentProvider, AgentProviders, AgentWorker, Provider, RecoveryRequest, Unrecoverable, WorkerConfiguration};
 use alondra_foundation::CommandId;
 use alondra_provider_contract::{AdapterError, Capability, OrderedObservation, ProviderBinding};
 use alondra_provider_host::{Batches, HostScope, HostSpec, HostWorker, NativeProvider};
@@ -84,7 +84,7 @@ impl AgentProvider for Codex {
     fn capabilities(&self) -> BTreeSet<Capability> { capabilities() }
     fn driver(&self) -> &'static str { "codex-app-server" }
     fn instance_tag(&self) -> Option<&'static str> { Some("codex") }
-    fn recovery_evidence(&self, request: &RecoveryRequest<'_>) -> Result<(), String> { crate::recovery::recovery_evidence(request) }
+    fn recovery_evidence(&self, request: &RecoveryRequest<'_>) -> Result<(), Unrecoverable> { crate::recovery::recovery_evidence(request) }
     fn native_said(&self, _: &OrderedObservation, _: &mut Option<String>) -> Option<String> { None }
     fn decision_response(&self, kind: alondra_provider_contract::DecisionKind) -> alondra_provider_contract::DecisionResponse { crate::normalizer::decision_response(kind) }
     fn configured(&self, binding: ProviderBinding, configuration: WorkerConfiguration) -> Result<Box<dyn AgentWorker>, AdapterError> {
