@@ -38,14 +38,6 @@ js_test(
     entry_point = "node-veto.test.mjs",
     data = [":host_lib", "//crates/core:fixtures/node-veto-cases.json"],
 )
-js_test(
-    name = "node_veto_hook_test",
-    env = {"TEST_EXECS": "$(rootpath :persistent-fake-claude.py)"},
-    size = "small",
-    no_copy_to_bin = ["//crates/agent-protocol:wire_fixtures"],
-    entry_point = "node-veto-hook.test.mjs",
-    data = [":host_lib", "owned-host.mjs", "controls-fixture.mjs", "persistent-fake-claude.py", "//crates/agent-protocol:fixtures/start.json", "//crates/agent-protocol:fixtures/attach-orchestrator.json", ":node_modules/@anthropic-ai/claude-agent-sdk", ":node_modules/@modelcontextprotocol/sdk", ":node_modules/zod"],
-)
 
 js_binary(
     name = "bundle_tool",
@@ -195,7 +187,7 @@ js_test(
     size = "small",
     no_copy_to_bin = ["//crates/agent-protocol:wire_fixtures"],
     entry_point = "decisions.test.mjs",
-    data = [":host_lib", "owned-host.mjs", "controls-fixture.mjs", "persistent-fake-claude.py", "//crates/agent-protocol:fixtures/start.json", ":node_modules/@anthropic-ai/claude-agent-sdk", ":node_modules/@modelcontextprotocol/sdk", ":node_modules/zod"],
+    data = [":host_lib", "owned-host.mjs", "controls-fixture.mjs", "node-veto-hook.test.mjs", "persistent-fake-claude.py", "//crates/agent-protocol:fixtures/start.json", "//crates/agent-protocol:fixtures/attach-orchestrator.json", ":node_modules/@anthropic-ai/claude-agent-sdk", ":node_modules/@modelcontextprotocol/sdk", ":node_modules/zod"],
 )
 js_test(
     name = "umask_test",
