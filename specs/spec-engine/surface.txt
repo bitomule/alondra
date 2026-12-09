@@ -94,7 +94,7 @@ struct Scenario { id: String, title: String, line: usize, outline: bool, judgmen
 struct Section { id: String, path: String, line: usize, heading: String, text: String, explains: Vec<String> }
 struct Settings { format: Format, specs: SpecsSettings, decisions: FolderSettings, reference: FolderSettings }
 struct Spec { id: String, decisions: Vec<String>, title: String, description: Vec<String>, background: Vec<Step>, diagrams: Vec<String>, mockups: Vec<String>, scenarios: Vec<Scenario> }
-struct SpecsSettings { enabled: bool, committed: bool, dir: String, ignore: Vec<String>, merge_runs: Vec<Vec<String>> }
+struct SpecsSettings { enabled: bool, committed: bool, dir: String, ignore: Vec<String> }
 struct Step { keyword: Keyword, text: String, doc: Option<String>, table: Vec<Vec<String>> }
 struct Suite { id: String, run: Vec<String>, tests: Vec<String>, results: Option<String>, timeout_minutes: u32 }
 struct TestResults { }
