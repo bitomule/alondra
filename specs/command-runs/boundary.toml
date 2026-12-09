@@ -1,0 +1,15 @@
+id = "command-runs"
+owns = ["crates/command-runs/**"]
+depends_on = ["task-flow"]
+
+[[suite]]
+id = "runner"
+run = ["bazelisk", "test", "//crates/command-runs:command_runs_test"]
+tests = ["crates/command-runs/src/**/*tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "flow"
+run = ["bazelisk", "test", "//crates/domain-rules:domain_rules_test"]
+tests = ["crates/domain-rules/src/command_run_tests.rs"]
+timeout_minutes = 60
