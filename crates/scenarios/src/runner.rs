@@ -1281,6 +1281,18 @@ impl Context<'_> {
         })
     }
 
+    /// Every input the journal of `task` records as someone telling its node something. The journal
+    /// keeps an input after the node took it, so a message is found whether its node was already
+    /// told by the time this reads (a task whose host starts as the message arrives) or not.
+    fn told_inputs(&self, index: usize, task: &str) -> Result<Vec<String>, ScenarioError> {
+        let state = self.daemon().domain.state().map_err(|e| Self::failed(index, e))?;
+        let journal = state.lifecycle_journal.get(&task.to_owned().into());
+        Ok(journal.into_iter().flat_map(|journal| journal.iter()).filter_map(|record| match record {
+            alondra_domain_model::LifecycleRecord::Told { input, .. } => Some(input.clone()),
+            _ => None,
+        }).collect())
+    }
+
     fn pending_inputs(&self, index: usize, task: &str) -> Result<Vec<String>, ScenarioError> {
         let state = self.daemon().domain.state().map_err(|e| Self::failed(index, e))?;
         let lifecycle = state.lifecycle_of(&task.to_owned().into()).map_err(|e| Self::failed(index, e))?;
@@ -1805,10 +1817,10 @@ impl Context<'_> {
         let Some(action) = find_message(&view, task) else {
             return Err(ScenarioError::ActionMissing { presentation: screen, action: "msg".into(), view: checkpoint::render(&view) });
         };
-        let before = self.pending_inputs(index, task)?;
+        let before = self.told_inputs(index, task)?;
         self.send_action(index, &view, &action, "msg", json!({"text": text}), client, lang).await?;
         let input = self
-            .pending_inputs(index, task)?
+            .told_inputs(index, task)?
             .into_iter()
             .find(|input| !before.contains(input))
             .ok_or_else(|| Self::failed(index, format!("the message to {task} left no input for its node")))?;
