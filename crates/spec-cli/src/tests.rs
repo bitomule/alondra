@@ -357,3 +357,30 @@ fn the_binary_of_its_own_prints_its_help_in_the_language_of_the_user() {
         }
     }
 }
+
+fn planned(component: &str, suite: &str, arguments: &[&str], timeout_minutes: u32) -> alondra_spec_engine::Run {
+    alondra_spec_engine::Run { component: component.to_owned(), suite: suite.to_owned(), arguments: arguments.iter().map(|word| (*word).to_owned()).collect(), timeout_minutes }
+}
+
+// spec: spec-cli.run-pending/shared-command-takes-the-longest-limit
+#[test]
+fn a_shared_command_runs_with_the_longest_time_limit_of_its_suites() {
+    let runs = vec![
+        planned("accounts", "unit", &["make", "test"], 30),
+        planned("billing", "contract", &["make", "test", "contract"], 5),
+        planned("billing", "unit", &["make", "test"], 10),
+    ];
+
+    let shared = super::shared_runs(runs);
+
+    let pairs = |suites: &[(&str, &str)]| suites.iter().map(|(component, suite)| ((*component).to_owned(), (*suite).to_owned())).collect::<Vec<_>>();
+    assert_eq!(
+        shared,
+        [
+            super::SharedRun { arguments: vec!["make".into(), "test".into()], timeout_minutes: 30, suites: pairs(&[("accounts", "unit"), ("billing", "unit")]) },
+            super::SharedRun { arguments: vec!["make".into(), "test".into(), "contract".into()], timeout_minutes: 5, suites: pairs(&[("billing", "contract")]) },
+        ]
+    );
+    let reversed = super::shared_runs(vec![planned("billing", "unit", &["make", "test"], 10), planned("accounts", "unit", &["make", "test"], 30)]);
+    assert_eq!(reversed[0].timeout_minutes, 30);
+}
