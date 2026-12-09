@@ -310,7 +310,7 @@ fn a_file_that_leaves_the_checkout_through_a_link_is_not_read() {
     std::fs::create_dir_all(&*outside).unwrap();
     std::fs::write(outside.join("stolen.rs"), "pub fn stolen() {}\n").unwrap();
     std::os::unix::fs::symlink(outside.join("stolen.rs"), root.join("crates/billing/src/stolen.rs")).unwrap();
-    let checkout = super::Checkout { root: root.canonicalize().unwrap(), paths: vec![] };
+    let checkout = super::Checkout { root: root.canonicalize().unwrap(), paths: vec![], remembered: super::digests::Remembered::none() };
 
     assert_eq!(checkout.read("crates/billing/src/stolen.rs"), None);
     assert_eq!(checkout.read("crates/billing/src/lib.rs"), Some(b"pub fn refund() {}\n".to_vec()));
@@ -356,4 +356,31 @@ fn the_binary_of_its_own_prints_its_help_in_the_language_of_the_user() {
             assert!(!page.contains(english), "{english:?} in:\n{page}");
         }
     }
+}
+
+fn planned(component: &str, suite: &str, arguments: &[&str], timeout_minutes: u32) -> alondra_spec_engine::Run {
+    alondra_spec_engine::Run { component: component.to_owned(), suite: suite.to_owned(), arguments: arguments.iter().map(|word| (*word).to_owned()).collect(), timeout_minutes }
+}
+
+// spec: spec-cli.run-pending/shared-command-takes-the-longest-limit
+#[test]
+fn a_shared_command_runs_with_the_longest_time_limit_of_its_suites() {
+    let runs = vec![
+        planned("accounts", "unit", &["make", "test"], 30),
+        planned("billing", "contract", &["make", "test", "contract"], 5),
+        planned("billing", "unit", &["make", "test"], 10),
+    ];
+
+    let shared = super::shared_runs(runs);
+
+    let pairs = |suites: &[(&str, &str)]| suites.iter().map(|(component, suite)| ((*component).to_owned(), (*suite).to_owned())).collect::<Vec<_>>();
+    assert_eq!(
+        shared,
+        [
+            super::SharedRun { arguments: vec!["make".into(), "test".into()], timeout_minutes: 30, suites: pairs(&[("accounts", "unit"), ("billing", "unit")]) },
+            super::SharedRun { arguments: vec!["make".into(), "test".into(), "contract".into()], timeout_minutes: 5, suites: pairs(&[("billing", "contract")]) },
+        ]
+    );
+    let reversed = super::shared_runs(vec![planned("billing", "unit", &["make", "test"], 10), planned("accounts", "unit", &["make", "test"], 30)]);
+    assert_eq!(reversed[0].timeout_minutes, 30);
 }

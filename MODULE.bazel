@@ -9,11 +9,10 @@ bazel_dep(name = "rules_rust", version = "0.74.0")
 bazel_dep(name = "rules_swift_package_manager", version = "1.23.0")
 bazel_dep(name = "sourcekit_bazel_bsp", version = "0.8.3", dev_dependency = True)
 
-# Developer tools, fetched by Bazel and put on PATH by //bazel/env:bazel_env (bazel/env/README.md):
+# Developer tools, fetched by Bazel and prepared for the whole Mac by `make tools` (bazel/env/README.md):
 # simpool, with the runner that routes `ios_test_runner` through its shared, flock-guarded
 # simulator pool, so concurrent test actions never share one fixed-name simulator. Their pins live
-# in bazel/env/tools.bzl.
-bazel_dep(name = "bazel_env.bzl", version = "0.10.0", dev_dependency = True)
+# in bazel/env/pins.json and bazel/env/tools.bzl.
 
 developer_tools = use_extension("//bazel/env:tools.bzl", "developer_tools")
 use_repo(developer_tools, "simpool", "simpool_bin", "simpool_env")

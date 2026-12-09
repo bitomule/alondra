@@ -770,6 +770,8 @@ pub enum Rule {
     WholeComponentDependency,
     /// A file that the `inputs` of at least as many components as the limit name.
     UndeclaredGlobalInput,
+    /// Suites whose commands are exactly the same list of arguments.
+    SameCommand,
 }
 
 impl Rule {
@@ -781,6 +783,7 @@ impl Rule {
             Rule::WholeDocument => "whole_document",
             Rule::WholeComponentDependency => "whole_component_dependency",
             Rule::UndeclaredGlobalInput => "undeclared_global_input",
+            Rule::SameCommand => "same_command",
         }
     }
 }

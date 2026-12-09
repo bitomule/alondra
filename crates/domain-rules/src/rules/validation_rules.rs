@@ -109,17 +109,15 @@ pub(crate) fn ready_for_validation(domain: &mut DomainState, actor: &Actor, task
     domain.decide(lifecycles, task_id, LifecycleRecord::Told { input, text: Some(stage_input(ExecutionRole::Validator)), answers: None })
 }
 
-/// What `suites_not_passed` says: each suite without a pass on `head`, with the command that runs
-/// and records it.
+/// What `suites_not_passed` says: each suite without a pass on `head`, and the one command that
+/// runs and records them all.
 fn suites_not_passed(head: &str, unpassed: &[String]) -> String {
-    let commands: Vec<String> = unpassed.iter().map(|suite| {
-        let (component, id) = suite.split_once('/').unwrap_or((suite.as_str(), ""));
-        format!("- {suite}: alondra spec run {component} --suite {id}")
-    }).collect();
+    let suites: Vec<String> = unpassed.iter().map(|suite| format!("- {suite}")).collect();
     format!(
-        "No round of validation opened: these suites hold no pass at their current fingerprint on {head}. Run each on this commit, commit the ledger entries the runs write, \
-         and call ready_for_validation again. A suite that fails writes no entry, and a file of a suite that changed after its run leaves its entry stale.\n{}",
-        commands.join("\n"))
+        "No round of validation opened: these suites hold no pass at their current fingerprint on {head}. Run `alondra spec run` on this commit: it runs every suite not validated, \
+         and a command several suites share only once. Commit the ledger entries it writes and call ready_for_validation again. A suite that fails writes no entry, \
+         and a file of a suite that changed after its run leaves its entry stale.\n{}",
+        suites.join("\n"))
 }
 
 /// The refusal while a scenario failed in two rounds and the implementer has not asked since.

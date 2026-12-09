@@ -120,6 +120,7 @@ low_opt_rust_test(
         "//crates/cli:cli",
         "//crates/spec-cli:spec_cli",
         "//crates/spec-engine:format_1_reader",
+        "//crates/spec-engine:spec_engine",
     ],
 )
 

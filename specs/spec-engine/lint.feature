@@ -1,5 +1,6 @@
 @spec:spec-engine.lint
 @decision:engine-reads-through-its-caller
+@decision:same-command-runs-once
 Feature: Lint reports what makes validations collide
   "lint" reads a project offline and reports, as warnings, each place where a validation rests on
   more than it is about, so that unrelated work re-opens it. It knows files, patterns and text,
@@ -46,3 +47,10 @@ Feature: Lint reports what makes validations collide
     When lint runs with a limit of 3
     Then it reports "undeclared_global_input" for "shared/settings.toml" naming the three
     And with only two of them naming it, it reports nothing
+
+  @id:same-command
+  Scenario: Suites with exactly the same command are reported once for the group
+    Given "billing/unit" and "accounts/unit" both run "bazelisk test //shared:test", and "billing/contract" runs "bazelisk test //shared:test //billing:contract"
+    When lint runs
+    Then it reports "same_command" for "accounts/unit, billing/unit" at the line of the id of "accounts/unit", naming the command
+    And it reports no "same_command" for "billing/contract"

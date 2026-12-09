@@ -16,3 +16,26 @@ pub fn runnable_threads(pid: u32) -> usize {
     // SAFETY: a read of the whole record initialized it.
     usize::try_from(unsafe { info.assume_init() }.pti_numrunning).unwrap_or(0)
 }
+
+/// The most a wait for calm stretches its patience on a loaded Mac, as a multiple of the base one.
+const MOST_STRETCH: f64 = 6.0;
+
+/// How many threads per core the Mac has ready to run, from the last minute's load average: 1 or
+/// less when it has cores to spare, and 0 when the load cannot be read.
+pub fn load_per_core() -> f64 {
+    let mut load = [0.0_f64; 1];
+    // SAFETY: getloadavg writes at most the one sample asked for into `load`.
+    let read = unsafe { libc::getloadavg(load.as_mut_ptr(), 1) };
+    let cores = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
+    if read < 1 { 0.0 } else { load[0] / cores as f64 }
+}
+
+/// Real time a wait for calm lasts with nothing moving, on a Mac whose load is `per_core` threads
+/// per core: the `base` patience while it has cores to spare, and as many times it as the threads
+/// that wait for each core, up to six times. A host's process the kernel has not run yet moves
+/// nothing the clock counts nor shows as running when looked at, so on a Mac loaded ten times over
+/// a fixed limit calls a slow start a hang; the load says how slow is slow.
+pub fn patience_under(base: std::time::Duration, per_core: f64) -> std::time::Duration {
+    let stretch = if per_core.is_finite() { per_core.clamp(1.0, MOST_STRETCH) } else { 1.0 };
+    base.mul_f64(stretch)
+}
