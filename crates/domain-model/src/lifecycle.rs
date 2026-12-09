@@ -1256,7 +1256,7 @@ impl DomainState {
             || !matches!(task_state.state, TaskState::NotStarted | TaskState::WaitingDependency) {
             return None;
         }
-        self.lifecycle_journal.get(task)?.last_of(|record| match record {
+        self.lifecycle_journal.get(task)?.iter().rev().find_map(|record| match record {
             LifecycleRecord::Reopened { input } => Some(Some(input.as_str())),
             LifecycleRecord::Admitted { .. } => Some(None),
             _ => None,
@@ -1310,11 +1310,6 @@ impl DomainState {
     }
 
     /// Whether `task` keeps the lifecycle `earlier` kept of it.
-    /// The tasks whose kept lifecycle is not the one `earlier` kept.
-    pub(crate) fn changed_lifecycles<'a>(&'a self, earlier: &'a DomainState) -> impl Iterator<Item = &'a TaskId> {
-        let changes = self.lifecycles.0.changes_from(&earlier.lifecycles.0);
-        changes.changed.into_iter().chain(changes.removed)
-    }
     pub fn same_lifecycle_as(&self, earlier: &DomainState, task: &TaskId) -> bool {
         match (self.lifecycles.0.get(task), earlier.lifecycles.0.get(task)) {
             (Some(now), Some(before)) => Arc::ptr_eq(now, before) || now == before,
@@ -1877,7 +1872,7 @@ impl DomainState {
     pub fn end_lapsed_awaits(&mut self, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
         let candidates: Vec<(TaskId, InteractionId)> = self.lifecycle_journal.iter()
             .filter(|(task, _)| self.tasks.get(*task).is_some_and(|t| !t.state.terminal()))
-            .filter_map(|(task, journal)| journal.last_of(|record| match record {
+            .filter_map(|(task, journal)| journal.iter().rev().find_map(|record| match record {
                 LifecycleRecord::TurnEnded { unheard_card, awaits, .. } => Some(awaits.as_ref().map(|_| unheard_card.clone())),
                 LifecycleRecord::AwaitEnded { .. } => Some(None),
                 _ => None,

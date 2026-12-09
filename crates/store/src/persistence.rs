@@ -166,25 +166,11 @@ impl KnownInputs {
         self.0.insert(input.clone());
     }
     pub(super) fn require(&mut self, connection: &Connection, aggregate: &TaskLifecycle) -> Result<()> {
-        let unknown: BTreeSet<&InputId> = aggregate.pending_inputs().into_iter().filter(|input| !self.0.contains(*input)).collect();
-        if unknown.len() < 2 {
-            for input in unknown {
+        for input in aggregate.pending_inputs() {
+            if !self.0.contains(input) {
                 self.look_up(connection, aggregate, input)?;
             }
-            return Ok(());
         }
-        // A task told many times keeps many inputs pending: one query finds them all stored, where
-        // a query each costs what the task was told, again on every command that reads it.
-        let named = serde_json::to_string(&unknown.iter().map(|input| input.as_str()).collect::<Vec<_>>())
-            .map_err(|_| Error::MissingInput)?;
-        let found: u64 = connection
-            .prepare_cached("SELECT count(DISTINCT input_id) FROM lifecycle_inputs WHERE task_id=?1 AND input_id IN (SELECT value FROM json_each(?2))")?
-            .query_row(params![aggregate.task().0, named], |row| crate::read_number(row, 0))?;
-        unknown.iter().for_each(|_| crate::measure::input_checked());
-        if found != unknown.len() as u64 {
-            return Err(Error::MissingInput);
-        }
-        self.0.extend(unknown.into_iter().cloned());
         Ok(())
     }
     fn require_named(&mut self, connection: &Connection, aggregate: &TaskLifecycle, named: &[InputId]) -> Result<()> {

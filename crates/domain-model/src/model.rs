@@ -1551,19 +1551,6 @@ pub struct MergeAuthorization {
     #[serde(default)]
     pub despite_pending_message: bool,
 }
-/// Whether the rules that sweep the whole domain have run on a state since it was read: a state an
-/// older daemon left can hold what they sweep anywhere, one they ran on only where a command
-/// wrote. Neither stored nor compared, since it says how the state was reached, not what it holds.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Swept(pub bool);
-
-impl PartialEq for Swept {
-    fn eq(&self, _: &Self) -> bool {
-        true
-    }
-}
-impl Eq for Swept {}
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DomainState {
     pub data_epoch: DataEpoch,
@@ -1626,10 +1613,6 @@ pub struct DomainState {
     pub lifecycle_journal: Journals,
     #[serde(skip)]
     pub(super) lifecycles: LifecycleCache,
-    /// Whether a command already swept this state whole, since it was read from the store: its
-    /// rules then read only what each command writes. Neither stored nor compared.
-    #[serde(skip)]
-    pub swept: Swept,
     /// The ended tasks whose cards, validation, specs and stages are on disk only.
     #[serde(skip)]
     pub ended_details: crate::EndedDetails,
@@ -1709,7 +1692,6 @@ impl DomainState {
             plan_reviews: BTreeMap::new(),
             lifecycle_journal: Journals::new(),
             lifecycles: LifecycleCache::default(),
-            swept: Swept::default(),
             ended_details: crate::EndedDetails::default(),
             mcp: BTreeMap::new(),
             accounts: Vec::new(),

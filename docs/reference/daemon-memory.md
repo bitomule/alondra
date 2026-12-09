@@ -23,20 +23,6 @@ a HOME of 100 tasks and on one of 2,300 with the same inbox, and no copy of the 
 the command ends. The inbox is still worked out again whole on each command, so its cost grows
 with the cards that wait in it.
 
-Its time grew with the domain as well: each commit compared every task field by field (above all
-the 40 KB validation rounds), checked every invariant over the whole domain, ran rules that walk
-every card, and rebuilt the read index and the inbox. Telling a node took about 1 ms on 100 tasks
-and between 19 and 41 ms on 2,300. Now each copy of the domain remembers what the command wrote,
-so comparing, checking and updating the views reads only that. On the realistic HOME a command
-costs at most three times what it costs on a HOME of 100 tasks.
-
-The check measures processor time, not elapsed time, in rounds that alternate between the small
-and the realistic HOME, and compares the median of the rounds: a busy Mac slows both HOMEs of a
-round alike, so the ratio holds under load. Two more checks keep the shortcut honest: after each
-of 300 mixed commands on the realistic HOME, the check of every invariant over the whole domain
-still accepts what the command left, and the inbox and read index equal a rebuild from scratch.
-A change that breaks an invariant is still refused with the same message.
-
 ## What an ended task keeps in memory
 <!-- section: daemon-memory.ended-journals-overview explains: daemon-memory.ended-journals, decision:ended-tasks-live-on-disk -->
 

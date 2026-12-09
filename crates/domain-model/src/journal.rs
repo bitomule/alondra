@@ -15,36 +15,11 @@ use std::sync::Arc;
 /// as the journal had them, so the record after the summary is still at the revision it applies at
 /// plus one.
 #[derive(Clone, Default)]
-pub struct Journal(Arc<rpds::VectorSync<LifecycleRecord>>, Arc<Lasts>);
-
-/// Where the last record of each kind a journal holds is among the records it keeps: what a
-/// reader looking back for the last record of a few kinds reads, without walking the records
-/// after it.
-type Lasts = Vec<(std::mem::Discriminant<LifecycleRecord>, usize)>;
-
-fn noted(lasts: &mut Lasts, record: &LifecycleRecord, at: usize) {
-    let kind = std::mem::discriminant(record);
-    match lasts.iter_mut().find(|(noted, _)| *noted == kind) {
-        Some(last) => last.1 = at,
-        None => lasts.push((kind, at)),
-    }
-}
+pub struct Journal(Arc<rpds::VectorSync<LifecycleRecord>>);
 
 impl Journal {
     pub fn push(&mut self, record: LifecycleRecord) {
-        noted(Arc::make_mut(&mut self.1), &record, self.0.len());
         Arc::make_mut(&mut self.0).push_back_mut(record);
-    }
-    /// What `find` gives for the last record it gives anything for, looking back from the end:
-    /// `journal.iter().rev().find_map(find)`. It reads only the last record of each kind, so
-    /// `find` must give something for every record of a kind it gives something for.
-    pub fn last_of<'a, T>(&'a self, mut find: impl FnMut(&'a LifecycleRecord) -> Option<T>) -> Option<T> {
-        let mut lasts: Vec<usize> = self.1.iter().map(|(_, at)| *at).collect();
-        lasts.sort_unstable_by(|a, b| b.cmp(a));
-        let found = lasts.into_iter().find_map(|at| self.0.get(at).and_then(&mut find).map(|value| (at, value)));
-        #[cfg(test)]
-        assert_eq!(found.as_ref().map(|(at, _)| *at), self.0.iter().rposition(|record| find(record).is_some()), "a kind find reads gives nothing for some of its records");
-        found.map(|(_, value)| value)
     }
     pub fn len(&self) -> usize {
         self.0.len() + self.summarized()
@@ -87,9 +62,7 @@ impl Journal {
     /// The records from `from` on; the whole summary and what it keeps when `from` is one of the
     /// records it summarized.
     pub fn since(&self, from: usize) -> impl Iterator<Item = &LifecycleRecord> {
-        // Reading each record by its position reaches the first one at once, where skipping walks
-        // every record before it: a command saves the few records it added to a long journal.
-        (self.stored(from)..self.0.len()).filter_map(|at| self.0.get(at))
+        self.0.iter().skip(self.stored(from))
     }
     /// The summary that stands first in the journal, when it was summarized.
     pub fn summary(&self) -> Option<&LifecycleRecord> {
@@ -114,7 +87,6 @@ impl Journal {
                 record.forget_text(inputs).then_some((index, record))
             })
             .collect();
-        // A record that lets go of its text keeps its kind, so where each kind is last stays.
         let records = if forgotten.is_empty() { return false } else { Arc::make_mut(&mut self.0) };
         for (index, record) in forgotten {
             records.set_mut(index, record);
@@ -157,9 +129,7 @@ impl std::ops::Index<usize> for Journal {
 
 impl FromIterator<LifecycleRecord> for Journal {
     fn from_iter<I: IntoIterator<Item = LifecycleRecord>>(records: I) -> Self {
-        let mut journal = Journal::default();
-        journal.extend(records);
-        journal
+        Journal(Arc::new(records.into_iter().collect()))
     }
 }
 
@@ -171,9 +141,8 @@ impl From<Vec<LifecycleRecord>> for Journal {
 
 impl Extend<LifecycleRecord> for Journal {
     fn extend<I: IntoIterator<Item = LifecycleRecord>>(&mut self, records: I) {
-        let (journal, lasts) = (Arc::make_mut(&mut self.0), Arc::make_mut(&mut self.1));
+        let journal = Arc::make_mut(&mut self.0);
         for record in records {
-            noted(lasts, &record, journal.len());
             journal.push_back_mut(record);
         }
     }
