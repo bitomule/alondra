@@ -205,6 +205,7 @@ fn hand_over(domain: &Arc<dyn Runtime>, mut driver: Driver) -> bool {
     let folder = driver.worker.state_directory().to_path_buf();
     if !started_with_a_removed_key(&**domain, &driver.task, &folder) {
         let (task, agent) = (driver.task.clone(), driver.agent.clone());
+        domain.key_checked();
         domain.add_sdk_owner(Owner::spawn(driver));
         if !started_with_a_removed_key(&**domain, &task, &folder) {
             return true;
@@ -3304,6 +3305,7 @@ pub struct Owners {
     /// The tasks whose owner panics the next time it steps, as a fault in the owner's own code does.
     panics: Mutex<BTreeSet<TaskId>>,
     after_owner_reserved: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    after_key_checked: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     after_permits_reserved: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     after_owner_ended: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     before_replacement: Mutex<Option<Box<dyn FnOnce() + Send>>>,
@@ -3365,6 +3367,12 @@ pub trait SdkOwners {
 
     /// Runs `hook` once, as the next takeover has reserved its owner and not yet looked for the host.
     fn after_owner_reserved(&self, hook: impl FnOnce() + Send + 'static);
+
+    /// Runs `hook` once, as the next host to get an owner has passed the check for a removed key
+    /// and not yet been given its owner.
+    fn after_key_checked(&self, hook: impl FnOnce() + Send + 'static);
+
+    fn key_checked(&self);
 
     /// Runs `hook` once, as the next owner has decided to replace its host and not yet begun.
     fn before_replacement(&self, hook: impl FnOnce() + Send + 'static);
@@ -3514,6 +3522,17 @@ impl<R: alondra_engine_ports::Runtime + ?Sized> SdkOwners for R {
 
     fn after_owner_reserved(&self, hook: impl FnOnce() + Send + 'static) {
         *self.sdk_owners().after_owner_reserved.lock_or_recover("the owner reserved hook") = Some(Box::new(hook));
+    }
+
+    fn after_key_checked(&self, hook: impl FnOnce() + Send + 'static) {
+        *self.sdk_owners().after_key_checked.lock_or_recover("the key checked hook") = Some(Box::new(hook));
+    }
+
+    fn key_checked(&self) {
+        let hook = self.sdk_owners().after_key_checked.lock_or_recover("the key checked hook").take();
+        if let Some(hook) = hook {
+            hook();
+        }
     }
 
     fn before_replacement(&self, hook: impl FnOnce() + Send + 'static) {

@@ -154,6 +154,7 @@ fn a_starting_daemon_takes_over_the_default_accounts_running_host() {
     assert_eq!(received(&record, "initialize").len(), 1, "no second agy");
     assert_eq!(received(&record, "session/prompt").len(), 1, "no prompt sent again");
     restarted.stop_sdk_owners();
+    assert_assumed(&record, "a_starting_daemon_takes_over_the_default_accounts_running_host");
 }
 
 // spec: antigravity.nodes/restarted-daemon-adopts-the-host
@@ -162,6 +163,8 @@ fn a_starting_daemon_takes_over_the_default_accounts_running_host() {
 /// start.
 #[tokio::test]
 async fn a_restarted_daemon_takes_over_a_keyed_host_and_its_next_turn_stays_in_the_same_agy() {
+    // assumption: agy asks a permission with `session/request_permission`, carrying the tool call and the options it offers, and goes on with the turn once it is answered.
+    // assumption: agy reports a command's tool call with `kind` `execute`, names it `run_command` with its `CommandLine`, and titles it with the command line.
     let turns_started = |domain: &DomainRuntime| domain.read().state().lifecycle_journal.get(&TaskId::from(TASK)).into_iter().flatten()
         .filter(|record| matches!(record, alondra_domain_model::LifecycleRecord::TurnStarted { .. })).count();
     let slice = Slice::new();
@@ -187,6 +190,7 @@ async fn a_restarted_daemon_takes_over_a_keyed_host_and_its_next_turn_stays_in_t
     assert_eq!(received(&record, "initialize").len(), 1);
     assert!(received(&record, "session/prompt")[1]["params"]["prompt"].to_string().contains("Now the changelog"));
     restarted.stop_sdk_owners();
+    assert_assumed(&record, "a_restarted_daemon_takes_over_a_keyed_host_and_its_next_turn_stays_in_the_same_agy");
 }
 
 // spec: antigravity.nodes/restarted-daemon-adopts-the-host
@@ -195,6 +199,7 @@ async fn a_restarted_daemon_takes_over_a_keyed_host_and_its_next_turn_stays_in_t
 /// removed.
 #[test]
 fn a_restarted_daemon_takes_over_a_cloud_project_host_without_a_key() {
+    // assumption: agy accepts `agent-platform` once it finds Application Default Credentials, without opening a browser sign-in.
     let slice = Slice::new();
     let studio = AccountId::parse("studio").unwrap();
     let account = AccountKey::new(Provider::Antigravity, studio.clone());
@@ -223,6 +228,7 @@ fn a_restarted_daemon_takes_over_a_cloud_project_host_without_a_key() {
     assert_eq!(recorded(&record, "starts.jsonl").len(), 1);
     assert!(recorded(&record, "starts.jsonl")[0].get("googleKeySha256").is_none_or(serde_json::Value::is_null), "its agy runs with no key");
     restarted.stop_sdk_owners();
+    assert_assumed(&record, "a_restarted_daemon_takes_over_a_cloud_project_host_without_a_key");
 }
 
 // spec: antigravity.nodes/dead-agy-resumes-the-session
@@ -351,6 +357,7 @@ fn removing_a_key_stops_the_accounts_running_node_and_its_task_waits_for_a_sign_
     assert_eq!(received(&record, "session/prompt").len(), 1);
     assert_eq!(recorded(&record, "starts.jsonl").len(), 1, "no agy started after the key went");
     slice.domain.stop_sdk_owners();
+    assert_assumed(&record, "removing_a_key_stops_the_accounts_running_node_and_its_task_waits_for_a_sign_in");
 }
 
 // spec: antigravity.key/removing-a-key-stops-running-nodes
@@ -380,6 +387,42 @@ fn a_key_removed_as_a_node_starts_stops_the_host_once_it_is_given_an_owner() {
     assert_eq!(waits, 1, "the task waits for the account to be signed in again");
     assert_eq!(recorded(&record, "starts.jsonl").len(), 1, "no agy started after the key went");
     slice.domain.stop_sdk_owners();
+    assert_assumed(&record, "a_key_removed_as_a_node_starts_stops_the_host_once_it_is_given_an_owner");
+}
+
+// spec: antigravity.key/removing-a-key-stops-running-nodes
+/// The user removes an account's key just after a starting node's host passed the check for a
+/// removed key, before it has its owner: the removal's own stop finds no owner, and the check read
+/// again once the owner holds the host stops the host and its agy, and the task waits for the
+/// account to be signed in again.
+#[test]
+fn a_key_removed_as_a_host_is_given_its_owner_stops_it_once_the_owner_holds_it() {
+    let slice = Slice::new();
+    let studio = AccountId::parse("studio").unwrap();
+    let account = AccountKey::new(Provider::Antigravity, studio.clone());
+    let record = configured(&slice, &studio, Access::ApiKey, hold());
+    let mut driver = launch(&slice, &studio);
+    until_working(&slice, &mut driver, &record);
+    let agent = driver.agent().clone();
+    let processes = alondra_process_group::members(driver.worker.host_group().unwrap()).unwrap();
+    assert!(processes.len() >= 2, "the host and its agy run");
+    let (domain, home, removed) = (std::sync::Arc::clone(&slice.domain), slice._home.to_path_buf(), std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)));
+    let removal = std::sync::Arc::clone(&removed);
+    slice.domain.after_key_checked(move || {
+        alondra_daemon_engine::accounts::set_credential_authorized(&*domain, &home, &user(), &account, None, || Ok(())).unwrap();
+        removal.store(true, std::sync::atomic::Ordering::SeqCst);
+    });
+    assert!(!take_owner(driver), "no owner holds the host once the removal is read again");
+    assert!(removed.load(std::sync::atomic::Ordering::SeqCst), "the key went between the check and the owner");
+    assert!(processes.iter().all(|process| !alondra_process_group::alive(process).unwrap()), "the host and its agy stopped");
+    assert!(!slice.domain.owns_sdk_host(&agent));
+    let state = slice.domain.state().unwrap();
+    let waits = state.interactions.values().filter(|card| !card.withdrawn && card.scope == (Scope::Task { task_id: TASK.into() })
+        && card.system_card == Some(SystemCard::HostLost { signed_out: true })).count();
+    assert_eq!(waits, 1, "the task waits for the account to be signed in again");
+    assert_eq!(recorded(&record, "starts.jsonl").len(), 1, "no agy started after the key went");
+    slice.domain.stop_sdk_owners();
+    assert_assumed(&record, "a_key_removed_as_a_host_is_given_its_owner_stops_it_once_the_owner_holds_it");
 }
 
 // spec: antigravity.key/removing-a-key-stops-running-nodes
@@ -405,6 +448,8 @@ fn every_start_and_takeover_gives_its_host_an_owner_through_the_key_check() {
 /// key and resumes the same session. The node's owner runs on its own, as in the daemon.
 #[tokio::test]
 async fn a_replaced_key_reaches_the_next_turn_and_leaves_the_running_one_to_its_end() {
+    // assumption: agy asks a permission with `session/request_permission`, carrying the tool call and the options it offers, and goes on with the turn once it is answered.
+    // assumption: agy reports a command's tool call with `kind` `execute`, names it `run_command` with its `CommandLine`, and titles it with the command line.
     const NEW_KEY: &str = "AIza-fixture-replacement-key";
     let turns_started = |slice: &Slice| slice.domain.read().state().lifecycle_journal.get(&TaskId::from(TASK)).into_iter().flatten()
         .filter(|record| matches!(record, alondra_domain_model::LifecycleRecord::TurnStarted { .. })).count();
@@ -441,6 +486,7 @@ async fn a_replaced_key_reaches_the_next_turn_and_leaves_the_running_one_to_its_
     assert!(next_turn > second_agy, "the next turn went to the agy with the new key, never to the old one: {methods:?}");
     assert!(prompts[1]["params"]["prompt"].to_string().contains("Now the changelog"));
     owner.stop().unwrap();
+    assert_assumed(&record, "a_replaced_key_reaches_the_next_turn_and_leaves_the_running_one_to_its_end");
 }
 
 // spec: antigravity.key/removing-a-key-stops-running-nodes
@@ -477,6 +523,7 @@ fn a_key_removed_while_no_daemon_ran_stops_the_host_the_next_one_finds() {
     assert_eq!(received(&record, "session/prompt").len(), 1);
     assert_eq!(recorded(&record, "starts.jsonl").len(), 1, "no agy started after the key went");
     restarted.stop_sdk_owners();
+    assert_assumed(&record, "a_key_removed_while_no_daemon_ran_stops_the_host_the_next_one_finds");
 }
 
 // spec: antigravity.key/removing-a-key-stops-running-nodes
@@ -508,6 +555,7 @@ fn a_key_removed_by_a_daemon_that_ended_before_recording_it_stops_the_host_the_n
     assert_eq!(waits, 1, "the task waits for the account to be signed in again");
     assert_eq!(recorded(&record, "starts.jsonl").len(), 1, "no agy started after the key went");
     restarted.stop_sdk_owners();
+    assert_assumed(&record, "a_key_removed_by_a_daemon_that_ended_before_recording_it_stops_the_host_the_next_one_finds");
 }
 
 // spec: antigravity.key/replacing-a-key-applies-at-the-next-turn
@@ -538,6 +586,8 @@ async fn a_key_replaced_by_a_daemon_that_ended_before_recording_it_reaches_the_a
 /// A node's turn waits on a permission while `replace` writes a new key for its account; the daemon
 /// restarts, adopts the host, and the node's next turn runs in an agy that starts with the new key.
 async fn replaced_before_a_restart(replace: impl FnOnce(&Slice, &AccountKey, &str)) {
+    // assumption: agy asks a permission with `session/request_permission`, carrying the tool call and the options it offers, and goes on with the turn once it is answered.
+    // assumption: agy reports a command's tool call with `kind` `execute`, names it `run_command` with its `CommandLine`, and titles it with the command line.
     const NEW_KEY: &str = "AIza-fixture-replacement-key";
     let turns_started = |domain: &DomainRuntime| domain.read().state().lifecycle_journal.get(&TaskId::from(TASK)).into_iter().flatten()
         .filter(|record| matches!(record, alondra_domain_model::LifecycleRecord::TurnStarted { .. })).count();
@@ -575,6 +625,7 @@ async fn replaced_before_a_restart(replace: impl FnOnce(&Slice, &AccountKey, &st
     assert!(received(&record, "session/prompt")[1]["params"]["prompt"].to_string().contains("Now the changelog"));
     owner.stop().unwrap();
     restarted.stop_sdk_owners();
+    assert_assumed(&record, "replaced_before_a_restart");
 }
 
 /// A run on a real Antigravity CLI and a Gemini API key, by hand: `ALONDRA_E2E_AGY` names the `agy`

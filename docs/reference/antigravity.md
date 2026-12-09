@@ -40,11 +40,11 @@ reply, a receipt or a log. Changing an account's access away from one that takes
 a key removes the key, and removing the account removes its folder.
 
 A removed key starts no later `agy`, and, by the decision `antigravity-key-change-reaches-running-nodes`,
-removing it stops at once the nodes running on the account: their tasks wait for the account to be
-signed in again. Replacing a key lets each running turn end on the old one; the node's next turn
-runs in an `agy` started with the new key, in the same session. The host's folder keeps which key
-its `agy` started with, never the key itself, so a daemon that restarts in the middle of that turn
-still gives the next turn the new key.
+removing it with Remove key (or `alondra accounts set-key --clear`) stops at once the nodes running
+on the account: their tasks wait for the account to be signed in again. Replacing a key lets each
+running turn end on the old one; the node's next turn runs in an `agy` started with the new key, in
+the same session. The host's folder keeps which key its `agy` started with, never the key itself,
+so a daemon that restarts in the middle of that turn still gives the next turn the new key.
 
 ## Checking an account, its models and its usage
 <!-- section: antigravity.checks explains: antigravity.account-check, antigravity.models, antigravity.usage, decision:antigravity-quota-holds-its-group, decision:antigravity-refused-key-signs-the-account-out, decision:antigravity-one-version-rule -->

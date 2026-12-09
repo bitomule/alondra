@@ -119,7 +119,7 @@ const CLOSE_ANSWERED: &str = "agy answers `session/close` with an empty result."
 pub fn assert_assumed(record: &Path, test: &str) {
     let source = include_str!("antigravity_tests.rs");
     let body = &source[source.find(&format!("fn {test}(")).expect("the test is in antigravity_tests.rs")..];
-    let body = &body[..body[1..].find("\n#[test]").map_or(body.len(), |at| at + 1)];
+    let body = &body[..body[1..].find("\n#[").map_or(body.len(), |at| at + 1)];
     let mut named: std::collections::BTreeSet<String> = body.lines().filter_map(|line| line.trim().strip_prefix("// assumption: ")).map(|claim| claim.trim().to_owned()).collect();
     if !received(record, "session/close").is_empty() {
         named.insert(CLOSE_ANSWERED.to_owned());
