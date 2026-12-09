@@ -1,0 +1,6 @@
+{
+  "simpool": {
+    "url": "https://github.com/bitomule/simpool/releases/download/v0.35.0/simpool-darwin-arm64",
+    "sha256": "c55fbeda49955cf9c1911be4477848c66156496a9e4abc74edd2da30af5f0d8a"
+  }
+}

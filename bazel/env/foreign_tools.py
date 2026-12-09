@@ -69,7 +69,7 @@ def main(argv):
     bin_dir = Path(argv[2])
     path_dirs = os.environ.get("PATH", "").split(":")
     for tool in argv[3:]:
-        for message in problems(tool, bin_dir / tool, root / "bazel/env/launcher.sh", path_dirs):
+        for message in problems(tool, bin_dir / tool, root / "bazel/env/launcher.py", path_dirs):
             print(message, file=sys.stderr)
 
 
