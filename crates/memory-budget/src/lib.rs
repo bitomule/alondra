@@ -9,6 +9,7 @@ mod allocation;
 mod boundary;
 mod budget;
 mod command_cost;
+mod command_time;
 mod context_retention;
 mod ended_details;
 mod ended_journals;
