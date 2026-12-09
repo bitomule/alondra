@@ -439,6 +439,11 @@ a Mac. The world decides what the provider answers:
   virtual and knows the deadlines of the daemon's pending timed waits, so the runner waits for calm
   after a virtual second only when one of them fell inside it (`clock::deadline_within`, asked
   before the advance); a second that can wake nobody needs no wait.
+  Each deadline a loop of the daemon leaves pending is one step of the runner, so an idle loop that
+  wakes every second or two costs a case that lets days pass tens of thousands of steps: a loop with
+  nothing to do waits for a change of the domain (`domain_verdicts`, `task_closer`) or looks at the
+  slow tick (`report_held_card`), whatever faster timing a sandbox sets for work it is waiting on,
+  and a case lets pass only the time its claim needs (an hour for a prompt cache, not two days).
 - A wait for calm is one condition, looked at each time the daemon's last working thread rests or
   its runtime goes to sleep (`clock::until_idle`, on the condvar the clock's count of working
   threads already has): nothing works, the runtime is asleep, every host is attached with all it
