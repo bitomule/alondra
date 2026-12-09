@@ -3302,7 +3302,7 @@ fn variant_index(c: &Command) -> usize {
         Command::RecordCancelledNewSession { .. } => 169,
     }
 }
-const COMMAND_KINDS: usize = 169;
+const COMMAND_KINDS: usize = 170;
 /// Every command kind naming the given ids. The flag marks commands that only
 /// create a fresh entity and therefore may succeed with an unknown id.
 fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
