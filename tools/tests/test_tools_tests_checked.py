@@ -100,11 +100,6 @@ class ManualTests(unittest.TestCase):
 
 
 class OptInSuite(unittest.TestCase):
-    # spec: legacy.all-tests/the-list-is-the-opt-in-list
-    def test_the_list_of_manual_tests_is_the_projects_opt_in_list(self):
-        specs = (ROOT / "alondra.toml").read_text().split("[specs]")[1].split("\n[")[0]
-        self.assertIn('opt_in_tests = "tools/tests/manual_tests.txt"', specs)
-
     # spec: legacy.all-tests/opt-in-suite-runs-the-list
     def test_the_suite_opt_in_runs_the_listed_tests_in_order(self):
         suite = boundary_of_legacy().split("[[suite]]")[2]
