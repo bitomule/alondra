@@ -128,7 +128,7 @@ pub(crate) fn what(method: &str, path: &str) -> String {
         }
         "actions" => "action".to_owned(),
         word if plain(word) && method == "GET" => word.to_owned(),
-        word if plain(word) => format!("{}:{word}", method.to_ascii_lowercase()),
+        word if plain(word) => format!("{method}:{word}"),
         _ => "other".to_owned(),
     }
 }
@@ -199,7 +199,7 @@ mod tests {
         assert_eq!(what("POST", "/actions"), "action");
         assert_eq!(what("GET", "/v1/changes?wait=25"), "changes");
         assert_eq!(what("GET", "/views/Weird Key"), "view");
-        assert_eq!(what("DELETE", "/devices/abc"), "delete:devices");
+        assert_eq!(what("DELETE", "/devices/abc"), "DELETE:devices");
         assert_eq!(what("GET", "/0abc/def"), "other");
     }
 }
