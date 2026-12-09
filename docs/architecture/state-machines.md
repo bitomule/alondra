@@ -2093,7 +2093,7 @@ truth = ["memory", "sqlite:provider_execution_owners"]
 | Released (idle_release) | `lifecycle.host_released()` and the `Owner` finished |
 | Waiting for space | `waiting_for_space ∋ task` |
 | Lost | host-lost card in the domain + `host_losses_told` |
-| Waiting for a second new session | `lost_due ∋ task` (memory, `provider_transition::retake_lost_at`): the first new session of a lost conversation ended `Aborted`; `owner_ended` and the takeovers leave it alone (`waits_for_lost`) until `retake_due_lost` takes it over at `SECOND_START_AFTER_MS`. Rebuilt after a restart from the aborted `Kind::Lost` transition (`lost_failed`, its `aborted_at`) |
+| Waiting for a second new session | `lost_due ∋ task` (memory, `provider_transition::retake_lost_at`): the first new session of a lost conversation ended `Aborted`; `owner_ended` leaves it alone (`waits_for_lost`), and a takeover before it is due only sets it again, until `retake_due_lost` takes it over at `SECOND_START_AFTER_MS`. After a restart the first takeover (`take_host_into`) fills it again from the aborted `Kind::Lost` transition (`lost_failed`, its `aborted_at`) |
 
 - **Lost holds until the user answers**: a task held on its host-lost card (a `Pause` card of the user that offers
   `RETAKE`) does not pass the gate (`node_machine.rs::passes_gate_in` → `held_on_lost_host`), so no input of it waits
