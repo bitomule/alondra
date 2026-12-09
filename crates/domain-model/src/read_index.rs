@@ -723,8 +723,7 @@ impl<'a> Builder<'a> {
             Some(Attention::Act(card)) => Some((t.id.clone(), card.clone())),
             _ => None,
         }).collect();
-        let unsettled = self.unsettled(&moved);
-        self.inbox(&mut index, &attention_of, &moved, &unsettled);
+        self.inbox(&mut index, &attention_of);
         let mut waiting_of_task: HashMap<&TaskId, Vec<&InboxItem>> = HashMap::new();
         let mut waiting_of_node: HashMap<AgentId, Vec<InteractionId>> = HashMap::new();
         for item in index.queue.iter().filter_map(|id| {
@@ -747,13 +746,14 @@ impl<'a> Builder<'a> {
             || state.interactions.get(card).and_then(|i| i.card.group.as_ref()).and_then(|group| index.groups.get(&group.id))
                 .is_some_and(|members| members.iter().any(shown))
             || state.interactions.get(card).is_some_and(|i| state.grouped_away(i) || state.mcp_grouped_away(i));
+        let unsettled = self.unsettled(&moved);
         let mut slots = BTreeSet::new();
         let mut readings = std::mem::take(&mut index.tasks);
         for id in moved.tasks.removed.iter().copied() {
             readings.unset(id);
         }
         let problems = StartProblems::new(state);
-        for t in self.unkept_tasks(&readings, &waiting_of_task, &moved, &unsettled) {
+        for t in state.tasks.values() {
             let waiting = waiting_of_task.remove(&t.id).unwrap_or_default();
             if waiting.is_empty() && self.kept(t, readings.get(&t.id), &unsettled, &problems, &index) {
                 continue;
@@ -832,36 +832,6 @@ impl<'a> Builder<'a> {
             unsettled.agents.extend(earlier.tasks.get(id).and_then(|t| t.agent_id.as_ref()));
         }
         unsettled
-    }
-
-    /// The tasks whose reading [`Builder::kept`] may not keep: every one without an index before;
-    /// otherwise those still open, unsettled, waited on or held back now, whose reading before
-    /// was more than an ended task's, whose lifecycle or pull requests moved, or that depend on a
-    /// task that opened again.
-    fn unkept_tasks(&self, readings: &PersistentMap<TaskId, Arc<TaskReading>>, waiting: &HashMap<&TaskId, Vec<&InboxItem>>, moved: &Moved<'a>, unsettled: &Unsettled<'a>) -> Vec<&'a Task> {
-        let state = self.state;
-        let Some((earlier, _)) = self.before else { return state.tasks.values().collect() };
-        let mut tasks: BTreeSet<&TaskId> = state.tasks.values().filter(|t| !t.state.terminal()).map(|t| &t.id).collect();
-        tasks.extend(unsettled.tasks.iter().copied());
-        tasks.extend(waiting.keys().copied());
-        tasks.extend(self.open_blockers.keys().copied());
-        tasks.extend(readings.iter().filter(|(_, prior)| {
-            !prior.waiting.is_empty() || prior.plan_refusal.is_some() || !prior.open_dependencies.is_empty() || !prior.open_blockers.is_empty()
-        }).map(|(id, _)| id));
-        tasks.extend(state.changed_lifecycles(earlier));
-        for pr in moved.prs.changed.iter().chain(&moved.prs.removed).copied() {
-            tasks.extend(state.pull_requests.get(pr).map(|pr| &pr.task_id));
-            tasks.extend(earlier.pull_requests.get(pr).map(|pr| &pr.task_id));
-        }
-        let opened: BTreeSet<&TaskId> = moved.tasks.changed.iter().copied()
-            .filter(|id| !state.tasks[*id].state.terminal() && earlier.tasks.get(*id).is_none_or(|t| t.state.terminal()))
-            .collect();
-        if !opened.is_empty() {
-            tasks.extend(state.tasks.values().filter(|t| {
-                t.dependencies.iter().chain(&t.waiting_for_tasks).chain(&t.delivered_dependencies).any(|id| opened.contains(id))
-            }).map(|t| &t.id));
-        }
-        tasks.into_iter().filter_map(|id| state.tasks.get(id)).collect()
     }
 
     /// An ended task nothing touched reads as it did: `prior` stays.
@@ -1125,24 +1095,13 @@ impl<'a> Builder<'a> {
         by
     }
 
-    fn inbox(&self, index: &mut ReadIndex, attention: &dyn Fn(&Task) -> Attention, moved: &Moved<'a>, unsettled: &Unsettled<'a>) {
+    fn inbox(&self, index: &mut ReadIndex, attention: &dyn Fn(&Task) -> Attention) {
         let state = self.state;
-        let project = |i: &'a Interaction| {
+        let entries = state.select_inbox(|i| {
             let blocked_by = index.blocked_by.get(&i.id).cloned().unwrap_or_default();
             let pending = state.inbox_pending(i, attention);
             (i, blocked_by, pending)
-        };
-        // A card enters or leaves the inbox, or turns read, only when it or its task changes: the
-        // inbox before and the cards the revision touched are all it can list.
-        let touched = self.before.map(|(_, before)| Self::touched_cards(before, moved, unsettled));
-        let entries: Vec<_> = match (self.before, &touched) {
-            (Some((_, before)), Some(touched)) => {
-                let reached: BTreeSet<&InteractionId> = before.queue.iter().chain(touched.iter().copied()).collect();
-                reached.into_iter().filter_map(|id| state.interactions.get(id)).filter(|i| state.in_inbox(i)).map(project).collect()
-            }
-            _ => state.select_inbox(project),
-        };
-        let holds_kept = self.before.is_some_and(|(earlier, _)| earlier.holds == state.holds);
+        });
         let sequence = {
             let facts: Vec<_> = entries.iter().map(|(i, blocked_by, _)| InboxOrderFacts {
                 id: &i.id.0,
@@ -1167,10 +1126,8 @@ impl<'a> Builder<'a> {
             }
             if pending {
                 let blocks = self.blocks.get(&i.id).cloned().unwrap_or_default();
-                let item = self.notice_kept(i, &blocked_by, &blocks, holds_kept)
-                    .unwrap_or_else(|| state.item_given(i, true, blocked_by, blocks, self));
                 index.waiting_at.insert(i.id.clone(), index.waiting.len());
-                index.waiting.push(item);
+                index.waiting.push(state.item_given(i, true, blocked_by, blocks, self));
             }
         }
         for item in &index.waiting {
@@ -1183,51 +1140,12 @@ impl<'a> Builder<'a> {
         index.counts = InboxCounts {
             roots: index.queue.len() as u64,
             pending: index.waiting.len() as u64,
-            unread_information: match (self.before, &touched) {
-                (Some((earlier, before)), Some(cards)) => {
-                    let unread = |state: &DomainState| cards.iter().filter(|id| state.interactions.get(*id).is_some_and(|i| state.unread_notice(i))).count() as u64;
-                    before.counts.unread_information + unread(state) - unread(earlier)
-                }
-                _ => state.interactions.values().filter(|i| state.unread_notice(i)).count() as u64,
-            },
+            unread_information: state.interactions.values().filter(|i| {
+                i.recipient == Recipient::User
+                    && matches!(&i.payload, InteractionPayload::Information { read_by } if read_by.is_empty())
+                    && !matches!(&i.scope, Scope::Task { task_id } if state.tasks.get(task_id).is_some_and(|t| t.archived))
+            }).count() as u64,
         };
-    }
-
-    /// The cards whose place in the inbox or whose count may differ from what the index before
-    /// says of them: those the revision changed or removed, and every card of a task it unsettled.
-    /// With the cards the index before listed, they are every card the inbox can list.
-    fn touched_cards(before: &'a ReadIndex, moved: &Moved<'a>, unsettled: &Unsettled<'a>) -> BTreeSet<&'a InteractionId> {
-        let mut cards: BTreeSet<&'a InteractionId> = moved.cards.changed.iter().chain(&moved.cards.removed).copied().collect();
-        for task in unsettled.tasks.iter().copied() {
-            cards.extend(before.cards_by_task.get(task).into_iter().flatten());
-        }
-        cards
-    }
-
-    /// The item of a notice the index before listed, when nothing it is made of changed: the
-    /// notice, its task, what holds it and what it holds. Only its buttons move to this revision.
-    fn notice_kept(&self, i: &Interaction, blocked_by: &[InteractionId], blocks: &[InteractionId], holds_kept: bool) -> Option<InboxItem> {
-        let (earlier, before) = self.before?;
-        let state = self.state;
-        if !holds_kept || !matches!(i.payload, InteractionPayload::Information { .. }) {
-            return None;
-        }
-        let task = |state: &'a DomainState| match &i.scope {
-            Scope::Task { task_id } => state.tasks.get(task_id),
-            _ => None,
-        };
-        let same_task = match (task(state), task(earlier)) {
-            (Some(now), Some(then)) => crate::same_entry(now, then),
-            (None, None) => true,
-            _ => false,
-        };
-        let prior = before.waiting_at.get(&i.id).map(|at| &before.waiting[*at])?;
-        if !same_task || !earlier.interactions.holds(&i.id, i) || !prior.pending || prior.blocked_by != blocked_by || prior.blocks != blocks {
-            return None;
-        }
-        let mut item = prior.clone();
-        item.available_actions.iter_mut().for_each(|action| action.expected_revision = state.revision);
-        Some(item)
     }
 
     fn nodes(&self, index: &mut ReadIndex, mut waiting: HashMap<AgentId, Vec<InteractionId>>, moved: &Moved<'_>, unsettled: &Unsettled<'_>) {
@@ -1241,7 +1159,7 @@ impl<'a> Builder<'a> {
                 && state.pull_requests.get(&a.pr_id).is_some_and(|pr| pr.state == PrState::Open))
             .filter_map(|a| a.claimed_by.as_ref())
             .collect();
-        for agent in self.unkept_agents(index, &waiting, &merging, moved, unsettled) {
+        for agent in state.agents.values() {
             if self.node_kept(agent, index, &waiting, &merging, unsettled) {
                 continue;
             }
@@ -1267,29 +1185,6 @@ impl<'a> Builder<'a> {
                 sdk_turn_stop,
             }));
         }
-    }
-
-    /// The agents whose reading [`Builder::node_kept`] may not keep: every one without an index
-    /// before; otherwise those the revision changed or unsettled, those cards wait on or a merge
-    /// claims now or before, and those of a task still open or whose lifecycle moved.
-    fn unkept_agents(&self, index: &ReadIndex, waiting: &HashMap<AgentId, Vec<InteractionId>>, merging: &BTreeSet<&AgentId>, moved: &Moved<'a>, unsettled: &Unsettled<'a>) -> Vec<&'a Agent> {
-        let state = self.state;
-        let Some((earlier, before)) = self.before else { return state.agents.values().collect() };
-        let mut agents: BTreeSet<&AgentId> = moved.agents.changed.iter().copied().collect();
-        agents.extend(unsettled.agents.iter().copied());
-        agents.extend(waiting.keys());
-        agents.extend(merging.iter().copied());
-        let waited_before = before.waiting.iter().chain(before.snoozed.iter().map(|snoozed| &snoozed.card)).filter_map(|item| item.agent_id.as_ref());
-        agents.extend(waited_before);
-        agents.extend(earlier.merge_authorizations.values().filter_map(|a| a.claimed_by.as_ref()));
-        let reread_tasks = unsettled.tasks.iter().copied()
-            .chain(state.changed_lifecycles(earlier))
-            .chain(state.tasks.values().filter(|t| !t.state.terminal()).map(|t| &t.id));
-        for task in reread_tasks {
-            agents.extend(state.tasks.get(task).and_then(|t| t.agent_id.as_ref()));
-            agents.extend(earlier.tasks.get(task).and_then(|t| t.agent_id.as_ref()));
-        }
-        agents.into_iter().filter_map(|id| state.agents.get(id)).collect()
     }
 
     /// A node whose agent and tasks are all as they were, ended, and that nothing waits on reads as it did.
@@ -1333,7 +1228,7 @@ pub fn inbox_items(state: &DomainState) -> Vec<InboxItem> {
 /// Whether the latest admission of `task` gave `node` an execution of its own: only the SDK's
 /// carry one, `claude --bg` nodes are admitted without.
 pub(super) fn admitted_through_sdk(state: &DomainState, task: &TaskId, node: &AgentId) -> bool {
-    state.lifecycle_journal.get(task).and_then(|journal| journal.last_of(|record| match record {
+    state.lifecycle_journal.get(task).and_then(|journal| journal.iter().rev().find_map(|record| match record {
         LifecycleRecord::Admitted { node: admitted, execution } => Some(admitted == node && execution.is_some()),
         _ => None,
     })) == Some(true)

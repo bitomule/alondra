@@ -729,11 +729,11 @@ pub(crate) fn resume_waiting_nodes(domain: &mut DomainState, before: &DomainStat
     let revision = domain.revision + 1;
     let mut restamped = vec![];
     let mut notified = vec![];
-    // Only a task that waited before the command can resume.
-    for b in before.tasks.values().filter(|b| b.state == TaskState::WaitingDependency) {
-        let Some(t) = domain.tasks.get(&b.id) else { continue };
-        let declared_wait = b.waiting_for_tasks.iter().any(|id| !b.ended_task_waits.contains_key(id));
-        if told == Some(&t.id) || (t.dependencies.is_empty() && !declared_wait && untold_waits(t).next().is_none()) {
+    for t in domain.tasks.values() {
+        let waited = before.tasks.get(&t.id).is_some_and(|b| b.state == TaskState::WaitingDependency);
+        let declared_wait = before.tasks.get(&t.id).is_some_and(|b|
+            b.waiting_for_tasks.iter().any(|id| !b.ended_task_waits.contains_key(id)));
+        if !waited || told == Some(&t.id) || (t.dependencies.is_empty() && !declared_wait && untold_waits(t).next().is_none()) {
             continue;
         }
         let landed = landed_dependencies(domain, t);
@@ -1280,50 +1280,17 @@ pub(crate) fn hand_back_replaced_deliveries(domain: &mut DomainState, lifecycles
 pub(crate) fn forget_what_ended_tasks_allowed(domain: &mut DomainState) {
     domain.tasks.update_where(|_, task| task.over() && !task.allowed.is_empty(), |_, task| task.allowed.clear());
 }
-/// The tasks and cards a command has written so far: those of `next` that differ from `before`.
-pub(crate) struct Written {
-    pub tasks: BTreeSet<TaskId>,
-    pub cards: BTreeSet<InteractionId>,
-}
-
-impl Written {
-    pub(crate) fn of(next: &DomainState, before: &DomainState) -> Self {
-        let tasks = next.tasks.changes_from(&before.tasks);
-        let cards = next.interactions.changes_from(&before.interactions);
-        Self {
-            tasks: tasks.changed.into_iter().chain(tasks.removed).cloned().collect(),
-            cards: cards.changed.into_iter().chain(cards.removed).cloned().collect(),
-        }
-    }
-}
-
-/// Whether the rules that read only what a command wrote also read the whole domain, to prove
-/// that nothing else needed them: in the tests that check the invariants after every command.
-pub(crate) fn checked() -> bool {
-    cfg!(test) || alondra_domain_model::invariants::checked()
-}
-
-pub(crate) fn retire_cards_of_ended_tasks(domain: &mut DomainState, before: &DomainState, effects: &mut Vec<DomainEffect>) -> Result<()> {
-    // A state this rule already swept left no card of an ended task open, so only a card the
-    // command wrote, or a card of a task it wrote, can be left open now.
-    let written = Written::of(domain, before);
-    let swept = before.swept.0;
-    let whole = checked() || !swept;
-    let reached = |i: &Interaction, task_id: &TaskId| !swept || written.cards.contains(&i.id) || written.tasks.contains(task_id);
-    let cards = || domain.interactions.values()
+pub(crate) fn retire_cards_of_ended_tasks(domain: &mut DomainState, effects: &mut Vec<DomainEffect>) -> Result<()> {
+    let mut left: Vec<(TaskId, InteractionId)> = domain.interactions.values()
         .filter_map(|i| match &i.scope { Scope::Task { task_id } => Some((task_id, i)), Scope::Orchestrator { .. } => None })
-        .filter(|(task_id, i)| whole || reached(i, task_id));
-    let mut left: Vec<(TaskId, InteractionId)> = cards()
         .filter(|(task_id, i)| domain.tasks.get(*task_id).is_some_and(|t| t.state.terminal() && !DomainState::winding_down(t)) && left_open(domain, i, task_id))
-        .inspect(|(task_id, i)| assert!(reached(i, task_id), "card {} of the ended task {task_id} was left open by no write of the command", i.id))
         .map(|(task_id, i)| (task_id.clone(), i.id.clone()))
         .collect();
     left.sort();
-    let stale_notices: Vec<InteractionId> = cards()
-        .filter(|(_, i)| i.author == Author::System && !i.withdrawn && matches!(i.system_card, Some(SystemCard::EndedUnanswered { .. })))
-        .filter(|(task_id, _)| domain.tasks.get(*task_id).is_some_and(|t| t.state == TaskState::Cancelled))
-        .inspect(|(task_id, i)| assert!(reached(i, task_id), "notice {} of the cancelled task {task_id} was left by no write of the command", i.id))
-        .map(|(_, i)| i.id.clone())
+    let stale_notices: Vec<InteractionId> = domain.interactions.values()
+        .filter(|i| i.author == Author::System && !i.withdrawn && matches!(i.system_card, Some(SystemCard::EndedUnanswered { .. })))
+        .filter(|i| matches!(&i.scope, Scope::Task { task_id } if domain.tasks.get(task_id).is_some_and(|t| t.state == TaskState::Cancelled)))
+        .map(|i| i.id.clone())
         .collect();
     for notice in stale_notices {
         domain.retire(&notice);
@@ -1419,21 +1386,31 @@ pub(crate) fn cancel_orphan_reviewers(domain: &mut DomainState, effects: &mut Ve
 /// document versions differ in `next`. Information neither blocks nor dates
 /// a decision (R07), so it never moves a Task's revision.
 pub(crate) fn touched_tasks(domain: &DomainState, next: &DomainState) -> BTreeSet<TaskId> {
-    let mut touched: BTreeSet<TaskId> = next.tasks.changes_from(&domain.tasks).changed.into_iter().cloned().collect();
-    for id in next.interactions.changes_from(&domain.interactions).changed {
-        let interaction = &next.interactions[id];
+    let mut touched = BTreeSet::new();
+    for (id, task) in &next.tasks {
+        if domain.tasks.get(id) != Some(task) {
+            touched.insert(id.clone());
+        }
+    }
+    for (id, interaction) in &next.interactions {
         if matches!(interaction.payload, InteractionPayload::Information { .. }) {
             continue;
         }
-        if let Scope::Task { task_id } = &interaction.scope {
+        if let Scope::Task { task_id } = &interaction.scope
+            && domain.interactions.get(id) != Some(interaction)
+        {
             touched.insert(task_id.clone());
         }
     }
-    for id in next.pull_requests.changes_from(&domain.pull_requests).changed {
-        touched.insert(next.pull_requests[id].task_id.clone());
+    for (id, pr) in &next.pull_requests {
+        if domain.pull_requests.get(id) != Some(pr) {
+            touched.insert(pr.task_id.clone());
+        }
     }
-    for id in next.merge_authorizations.changes_from(&domain.merge_authorizations).changed {
-        touched.insert(next.merge_authorizations[id].task_id.clone());
+    for (id, authorization) in &next.merge_authorizations {
+        if domain.merge_authorizations.get(id) != Some(authorization) {
+            touched.insert(authorization.task_id.clone());
+        }
     }
     for (id, readiness) in &next.stack_readiness {
         if domain.stack_readiness.get(id) != Some(readiness) {
@@ -1540,7 +1517,7 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
         next.derive_states();
     }
     keep_merged_question_current(&mut next, &mut effects, &mut created, &mut lifecycles)?;
-    retire_cards_of_ended_tasks(&mut next, domain, &mut effects)?;
+    retire_cards_of_ended_tasks(&mut next, &mut effects)?;
     reconcile_snoozed_cards(&mut next, domain, &mut effects);
     forget_what_ended_tasks_allowed(&mut next);
     reopen_requests_with_open_tasks(&mut next);
@@ -1601,13 +1578,7 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
         effects.clear();
         outside.map(|line| vec![line.to_owned()]).unwrap_or_default()
     };
-    let checked = next.validate_change(domain);
-    // Where the invariants are checked, the check of what the command changed must agree with the
-    // check of the whole domain on every command that runs.
-    if (cfg!(test) || alondra_domain_model::invariants::checked()) && domain.validate().is_ok() {
-        assert_eq!(checked.is_ok(), next.validate().is_ok(), "{:?}: the check of what it changed and the check of the whole domain disagree: {checked:?}", envelope.command);
-    }
-    checked?;
+    next.validate()?;
     next.validate_lifecycles(touched.iter())?;
     let superseded_acceptances = domain
         .interactions
@@ -1615,7 +1586,6 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
         .filter(|p| domain.accepted(p))
         .filter_map(|p| superseded(&next, &next.interactions[&p.id]))
         .collect();
-    next.swept = Swept(true);
     let outcome = CommandOutcome {
         revision: next.revision,
         changed,

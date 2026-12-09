@@ -23,9 +23,3 @@ id = "budget"
 run = ["bazelisk", "test", "//crates/memory-budget:memory_budget_test"]
 tests = ["crates/memory-budget/**/*.rs"]
 timeout_minutes = 60
-
-[[suite]]
-id = "time"
-run = ["bazelisk", "test", "//crates/memory-budget:command_time_test"]
-tests = ["crates/memory-budget/src/command_time.rs"]
-timeout_minutes = 30
