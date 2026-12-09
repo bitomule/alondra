@@ -468,12 +468,21 @@ pub fn card_lines(card: &Card, width: usize) -> Vec<Line<'static>> {
     out
 }
 
+/// A blank line between two groups of a card, never at its top and never twice.
+fn group_gap(out: &mut Vec<Line<'static>>) {
+    if out.last().is_some_and(|line| !line.spans.iter().all(|span| span.content.trim().is_empty())) {
+        out.push(Line::default());
+    }
+}
+
 fn push_card(out: &mut Vec<Line<'static>>, card: &Card, width: usize, mut art: Option<&mut Art>) {
     out.extend(super::md::wrap(super::md::inline(&card.title, Style::new().add_modifier(Modifier::BOLD)), width, vec![], vec![]));
     if let Some(need) = card.need.as_ref().filter(|_| card.title_is_separate) {
+        group_gap(out);
         markdown(out, need, width, art.as_deref_mut(), None);
     }
     if let Some(why) = card.why.as_ref().or(card.subtitle.as_ref()) {
+        group_gap(out);
         markdown(out, why, width, art.as_deref_mut(), Some(TEXT));
     }
     let mut metadata = vec![];
@@ -485,7 +494,11 @@ fn push_card(out: &mut Vec<Line<'static>>, card: &Card, width: usize, mut art: O
         metadata.push(Span::styled(part, Style::new().fg(DIM)));
     }
     if !metadata.is_empty() {
+        group_gap(out);
         out.extend(super::md::wrap(metadata, width, vec![], vec![]));
+    }
+    if card.context.iter().any(|line| line.icon == Icon::Warning) || !card.blocked_by.is_empty() || !card.blocks.is_empty() || !card.badges.is_empty() {
+        group_gap(out);
     }
     for warning in card.context.iter().filter(|line| line.icon == Icon::Warning) {
         out.extend(super::md::wrap(vec![Span::styled(warning.text.clone(), Style::new().fg(Color::Yellow))], width, vec![], vec![]));
@@ -497,6 +510,7 @@ fn push_card(out: &mut Vec<Line<'static>>, card: &Card, width: usize, mut art: O
         out.push(Line::from(Span::styled(label_text_at(badge, alondra_core::now_millis()), label_style(badge))));
     }
     if let Some(body) = &card.body {
+        group_gap(out);
         markdown(out, &body.text, width, art, None);
     }
     if !card.attachments.is_empty() {
