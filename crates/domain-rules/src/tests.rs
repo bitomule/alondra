@@ -149,7 +149,7 @@ fn scheduled_request_task(request_id: &str, task_id: &str) -> (Request, Task) {
         documents: BTreeMap::new(),
         archived: false,
         model: None,
-        waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: Default::default(), paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, account: None, allowed: Default::default(), project: None,
+        waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: Default::default(), paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
     };
     (request, task)
 }
@@ -3299,6 +3299,7 @@ fn variant_index(c: &Command) -> usize {
         Command::RecordOwnerEnded { .. } => 166,
         Command::RecordForceUnapplied { .. } => 167,
         Command::RecordProviderIdle { .. } => 168,
+        Command::RecordCancelledNewSession { .. } => 169,
     }
 }
 const COMMAND_KINDS: usize = 169;
@@ -3544,6 +3545,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::MoveTask { task_id: ids.task.into(), expected_selection: "fixture".into(), account: alondra_core::accounts::AccountKey::native(alondra_core::accounts::Provider::Codex) }, false),
         (Command::DeferTaskMove { task_id: ids.task.into(), account: alondra_core::accounts::AccountKey::native(alondra_core::accounts::Provider::Codex) }, false),
         (Command::RecordFreshSession { task_id: ids.task.into(), cause: alondra_core::claude_account::MissingHistory::TranscriptDeleted.into() }, false),
+        (Command::RecordCancelledNewSession { task_id: ids.task.into(), conversation: "c".into() }, false),
         (Command::AbortTaskSelection { task_id: ids.task.into(), selection: None, refused: None }, false),
         (Command::AdoptOpenPr { task_id: ids.task.into(), pr_id: ids.pr.into(), branch: "feature".into(), status: crate::OpenPrStatus { state: PrState::Open, head: "a".repeat(40),
             base: "main".into(), mergeable: crate::PrMergeable::Clean, checks: crate::PrChecks::Passed } }, true),

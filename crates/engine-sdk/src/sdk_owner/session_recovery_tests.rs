@@ -485,17 +485,23 @@ async fn while_a_change_of_session_is_under_way_no_host_resumes_the_session_that
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn after_an_aborted_new_session_the_next_launch_starts_another_with_the_handover() {
-    let mut slice = Slice::new();
-    let directory = task_worktree(&slice);
-    let session = resting_in(&mut slice, &directory).await;
-    lose_the_transcript(&slice, &directory, &session);
-    ask_for_a_new_session(&slice, FreshSessionCause::TranscriptDeleted);
-    crate::provider_transition::abort(&*slice.domain, &TaskId::from(TASK), "the earlier new session was aborted", false, false).unwrap();
-    assert!(told(&slice).await.is_none(), "the user has no new card");
-    slice.domain.stop_sdk_owners();
-    assert!(slice.starts().iter().skip(1).all(|start| start["resume"].as_str() != Some(session.as_str())), "no host resumed it: {:?}", slice.starts());
-    started_a_new_session(&slice, &session);
-    opens_with_the_handover(slice.prompts().last().unwrap(), TOLD);
+    for cause in [FreshSessionCause::TranscriptDeleted, FreshSessionCause::WorktreeRecreatedFromBranch, FreshSessionCause::ResumedSessionNeverStarted] {
+        let mut slice = Slice::new();
+        let directory = task_worktree(&slice);
+        let session = resting_in(&mut slice, &directory).await;
+        if cause == FreshSessionCause::TranscriptDeleted {
+            lose_the_transcript(&slice, &directory, &session);
+        }
+        ask_for_a_new_session(&slice, cause.clone());
+        crate::provider_transition::abort(&*slice.domain, &TaskId::from(TASK), "the earlier new session was aborted", false, false).unwrap();
+        assert!(told(&slice).await.is_none(), "the user has no new card ({cause:?})");
+        assert_eq!(fresh_session(&slice), Some(cause.clone()), "the later launch took the task over with the cause that was cancelled");
+        assert_eq!(slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].cancelled_new_session, None, "and nothing of the cancelled one is left to ask again ({cause:?})");
+        slice.domain.stop_sdk_owners();
+        assert!(slice.starts().iter().skip(1).all(|start| start["resume"].as_str() != Some(session.as_str())), "no host resumed it ({cause:?}): {:?}", slice.starts());
+        started_a_new_session(&slice, &session);
+        opens_with_the_handover(slice.prompts().last().unwrap(), TOLD);
+    }
 }
 
 // spec: session-recovery.never-starts/new-session-cancelled-card

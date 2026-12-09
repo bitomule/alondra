@@ -1741,6 +1741,7 @@ impl DomainState {
             | Command::RecordHostEnded { task_id, .. }
             | Command::DeferTaskMove { task_id, .. }
             | Command::RecordFreshSession { task_id, .. }
+            | Command::RecordCancelledNewSession { task_id, .. }
             | Command::AbortTaskSelection { task_id, .. }
             | Command::RecordTaskStages { task_id, .. }
             | Command::ProposeSpecs { task_id, .. }

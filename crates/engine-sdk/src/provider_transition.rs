@@ -851,12 +851,18 @@ pub(crate) fn abort(domain:&dyn Runtime,task:&TaskId,reason:&str,refused:bool,ow
     let Some(change)=current(domain,task)? else{return Ok(())};
     let plan=&change.plan;
     let reason:String=reason.chars().take(1900).collect();
-    let new_session_not_started=plan.kind==Kind::Refresh && plan.conversation_file.is_none() && !own_records
+    let fresh_not_started=plan.kind==Kind::Refresh && plan.conversation_file.is_none()
         && matches!(change.phase,Phase::Requested|Phase::Draining|Phase::SourceFenced|Phase::ContextReady);
+    let new_session_not_started=fresh_not_started && !own_records;
     domain.own(scope(domain)?,|owner|{
         if let Some(held)=owner.state().tasks.get(task).filter(|held|held.pending_selection.is_some()){
             let selection=if held.account_key()==plan.source.account{plan.source.selection.clone()}else{held.selection.clone()};
             let refused=(plan.kind==Kind::Move).then(||MoveRefused{account:plan.target_account.clone(),reason:reason.clone()});
+            if fresh_not_started{
+                if let Some(conversation)=owner.state().lifecycle_of(task).ok().and_then(|lifecycle|lifecycle.execution().map(|execution|execution.conversation().as_str().to_owned())){
+                    owner.stage_command(&Actor::System,&envelope(domain,&format!("{}-cancelled",plan.id),Command::RecordCancelledNewSession{task_id:task.clone(),conversation}),Attached::None)?;
+                }
+            }
             owner.stage_command(&Actor::System,&envelope(domain,&format!("{}-aborted",plan.id),Command::AbortTaskSelection{task_id:task.clone(),selection,refused}),Attached::None)?;
         }
         owner.release_context(&plan.id,task)?;

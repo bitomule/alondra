@@ -55,6 +55,15 @@ impl FreshSessionCause {
     }
 }
 
+/// A new session asked for in place of the session of `conversation`, because that session cannot
+/// open, and cancelled before any host started in it: the session still cannot open, so a later
+/// launch asks again for a new one with the same cause, whatever the disk shows by then.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CancelledNewSession {
+    pub conversation: String,
+    pub cause: FreshSessionCause,
+}
+
 /// What a launch does with the session of a task, decided from facts it read before any host
 /// started.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -74,11 +83,16 @@ pub struct LaunchFacts {
     pub recreated: Option<FreshSessionCause>,
     /// Claude Code's transcript of the session is where Claude looks for it.
     pub transcript_found: bool,
+    /// The cause of a new session asked for in place of this session and cancelled before it started.
+    pub cancelled: Option<FreshSessionCause>,
 }
 
 impl LaunchFacts {
     pub fn decision(&self) -> LaunchDecision {
         if let Some(cause) = &self.recreated {
+            return LaunchDecision::Fresh(cause.clone());
+        }
+        if let (true, Some(cause)) = (self.has_session, &self.cancelled) {
             return LaunchDecision::Fresh(cause.clone());
         }
         if self.has_session && !self.transcript_found {

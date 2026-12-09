@@ -67,7 +67,7 @@ fn a_command_stored_with_a_cause_of_the_previous_version_still_applies() {
 // spec: session-recovery.launch-check/both-present-resumes
 #[test]
 fn a_launch_whose_folder_and_transcript_are_there_resumes_the_session() {
-    let facts = LaunchFacts { has_session: true, recreated: None, transcript_found: true };
+    let facts = LaunchFacts { has_session: true, recreated: None, transcript_found: true, cancelled: None };
     assert_eq!(facts.decision(), LaunchDecision::Resume);
 }
 
@@ -78,7 +78,7 @@ fn a_launch_whose_folder_and_transcript_are_there_resumes_the_session() {
 fn a_recreated_folder_starts_a_new_session_whether_or_not_the_transcript_is_there() {
     for (recreated, transcript_found) in [(FreshSessionCause::WorktreeRecreatedFromBranch, true), (FreshSessionCause::WorktreeRecreatedFromBranch, false),
         (FreshSessionCause::WorktreeRecreatedFromBase { base: "main".into() }, false)] {
-        let facts = LaunchFacts { has_session: true, recreated: Some(recreated.clone()), transcript_found };
+        let facts = LaunchFacts { has_session: true, recreated: Some(recreated.clone()), transcript_found, cancelled: None };
         assert_eq!(facts.decision(), LaunchDecision::Fresh(recreated), "one decision, and the folder is its cause");
     }
 }
@@ -87,8 +87,8 @@ fn a_recreated_folder_starts_a_new_session_whether_or_not_the_transcript_is_ther
 // spec: session-recovery.launch-check/transcript-of-another-folder
 #[test]
 fn a_session_without_a_transcript_of_its_folder_is_replaced_and_a_task_without_a_session_is_not() {
-    assert_eq!(LaunchFacts { has_session: true, recreated: None, transcript_found: false }.decision(), LaunchDecision::Fresh(FreshSessionCause::TranscriptDeleted));
-    assert_eq!(LaunchFacts { has_session: false, recreated: None, transcript_found: false }.decision(), LaunchDecision::Resume, "there is nothing to resume or to replace");
+    assert_eq!(LaunchFacts { has_session: true, recreated: None, transcript_found: false, cancelled: None }.decision(), LaunchDecision::Fresh(FreshSessionCause::TranscriptDeleted));
+    assert_eq!(LaunchFacts { has_session: false, recreated: None, transcript_found: false, cancelled: None }.decision(), LaunchDecision::Resume, "there is nothing to resume or to replace");
 }
 
 // spec: session-recovery.never-starts/new-session-never-starts-card
@@ -165,6 +165,44 @@ fn a_folder_git_cannot_recreate_stops_the_task_on_its_own_card_that_only_cancels
     assert_eq!(option_ids(&s, &card), [CANCEL_TASK]);
     assert_eq!(s.interactions[&card].system_card, Some(SystemCard::WorktreeUnrecoverable));
     assert_eq!(s.interactions[&card].card.content.as_ref().map(|content| content.body.as_str()), Some("Fatal: invalid reference: worktree-t"), "the details say what git said");
+}
+
+// spec: session-recovery.never-starts/new-session-cancelled-later-launch
+#[test]
+fn a_cancelled_new_session_keeps_its_cause_for_the_session_it_was_asked_for_in_place_of() {
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    for cause in [FreshSessionCause::WorktreeRecreatedFromBranch, FreshSessionCause::ResumedSessionNeverStarted] {
+        must(&mut s, Actor::System, Command::RecordFreshSession { task_id: "t".into(), cause: cause.clone() });
+        must(&mut s, Actor::System, Command::RecordCancelledNewSession { task_id: "t".into(), conversation: "c1".into() });
+        must(&mut s, Actor::System, Command::AbortTaskSelection { task_id: "t".into(), selection: None, refused: None });
+        let task = &s.tasks[&TaskId::from("t")];
+        assert_eq!(task.fresh_session, None, "no new session took over");
+        assert_eq!(task.cancelled_new_session, Some(alondra_domain_model::CancelledNewSession { conversation: "c1".into(), cause }), "but the asked-for one is remembered");
+    }
+    must(&mut s, Actor::System, Command::RecordFreshSession { task_id: "t".into(), cause: FreshSessionCause::TranscriptDeleted });
+    assert_eq!(s.tasks[&TaskId::from("t")].cancelled_new_session, None, "asking again forgets the cancelled one");
+}
+
+// spec: session-recovery.never-starts/new-session-cancelled-later-launch
+#[test]
+fn a_launch_after_a_cancelled_new_session_asks_for_one_again_whatever_the_disk_shows() {
+    for cause in [FreshSessionCause::WorktreeRecreatedFromBranch, FreshSessionCause::WorktreeRecreatedFromBase { base: "main".into() }, FreshSessionCause::ResumedSessionNeverStarted, FreshSessionCause::TranscriptDeleted] {
+        let facts = LaunchFacts { has_session: true, recreated: None, transcript_found: true, cancelled: Some(cause.clone()) };
+        assert_eq!(facts.decision(), LaunchDecision::Fresh(cause), "the folder exists and the transcript is there, and the session still cannot be the one that opens");
+    }
+    assert_eq!(LaunchFacts { has_session: false, recreated: None, transcript_found: true, cancelled: Some(FreshSessionCause::ResumedSessionNeverStarted) }.decision(), LaunchDecision::Resume, "nothing to replace");
+}
+
+// spec: session-recovery.launch-check/recovery-records-read-back
+#[test]
+fn a_task_stored_without_a_cancelled_new_session_still_loads() {
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    let mut stored = serde_json::to_value(&s.tasks[&TaskId::from("t")]).unwrap();
+    assert!(stored.get("cancelled_new_session").is_none(), "a task with none stores nothing of it");
+    stored.as_object_mut().unwrap().remove("cancelled_new_session");
+    assert_eq!(serde_json::from_value::<Task>(stored).unwrap().cancelled_new_session, None);
 }
 
 // spec: session-recovery.never-starts/new-session-cancelled-card

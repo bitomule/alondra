@@ -902,6 +902,12 @@ pub enum Command {
         task_id: TaskId,
         cause: crate::FreshSessionCause,
     },
+    /// The new session just asked for in place of the session of `conversation`, whose cause the task
+    /// holds as `fresh_session`, was cancelled before any host started in it.
+    RecordCancelledNewSession {
+        task_id: TaskId,
+        conversation: String,
+    },
     /// The orchestrator's choice of stages for the task, recorded as its first node starts: with
     /// stages, the selection each role starts with, apart from the task's own.
     RecordTaskStages {

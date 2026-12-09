@@ -39,6 +39,7 @@ pub(super) fn before_launch(domain: &Arc<dyn Runtime>, task: &TaskId, host_state
     let facts = LaunchFacts {
         has_session: session.is_some(),
         recreated,
+        cancelled: cancelled_in(domain, task),
         transcript_found: !claude_task || session.as_deref().is_none_or(|session| claude_history::transcript(&conversation.native_environment, session, directory).is_some()),
     };
     let LaunchDecision::Fresh(cause) = facts.decision() else { return Ok(Launch::Resumes) };
@@ -80,6 +81,15 @@ pub(super) fn keep_folder(domain: &Arc<dyn Runtime>, task: &TaskId, directory: &
     let lock = domain.sdk_owners().recovery_lock(task);
     let _one_at_a_time = lock.lock_or_recover("the recovery of a task's session");
     ensure_folder(domain, task, directory).map(drop)
+}
+
+/// Why a new session was asked for in place of the session the task's execution would resume and
+/// cancelled before any host started in it, while the task is still in that session.
+fn cancelled_in(domain: &Arc<dyn Runtime>, task: &TaskId) -> Option<FreshSessionCause> {
+    let read = domain.read();
+    let state = read.state();
+    let current = state.lifecycle_of(task).ok()?.execution()?.conversation().as_str().to_owned();
+    state.tasks.get(task)?.cancelled_new_session.as_ref().filter(|cancelled| cancelled.conversation == current).map(|cancelled| cancelled.cause.clone())
 }
 
 /// The session the task's execution would resume, when its record names one.
