@@ -1,0 +1,31 @@
+id = "node-veto"
+owns = [
+  "agent-host/node-veto.ts",
+  "crates/core/src/node_guard.rs",
+  "crates/core/fixtures/node-veto-cases.json",
+]
+inputs = [
+  "agent-host/session.ts",
+  "agent-host/persistent-fake-claude.py",
+  "plugin/skills/alondra/SKILL.md",
+]
+fixtures = ["crates/core/fixtures/node-veto-cases.json"]
+depends_on = []
+
+[[suite]]
+id = "host-rules"
+run = ["bazelisk", "test", "//agent-host:node_veto_test"]
+tests = ["agent-host/node-veto.test.mjs"]
+timeout_minutes = 30
+
+[[suite]]
+id = "daemon-rules"
+run = ["bazelisk", "test", "//crates/core:alondra_core_test"]
+tests = ["crates/core/src/node_guard.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "host-hook"
+run = ["bazelisk", "test", "//agent-host:node_veto_hook_test"]
+tests = ["agent-host/node-veto-hook.test.mjs"]
+timeout_minutes = 30
