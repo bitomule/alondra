@@ -2834,8 +2834,7 @@ impl KeyStart {
 fn key_file(domain: &dyn Runtime, task: &TaskId) -> Option<(u64, u64)> {
     use std::os::unix::fs::MetadataExt as _;
     let account = domain.read().state().tasks.get(task)?.account_key();
-    let folder = alondra_core::accounts::provider_folder(domain.home(), &account)?;
-    std::fs::symlink_metadata(folder.join(alondra_core::antigravity_account::KEY_FILE)).ok().map(|meta| (meta.dev(), meta.ino()))
+    std::fs::symlink_metadata(alondra_core::accounts::key_file(domain.home(), &account)?).ok().map(|meta| (meta.dev(), meta.ino()))
 }
 /// What an adopted host's `agy` started with when its folder names no generation: one no account
 /// reaches, so the host reads as started with an older key.

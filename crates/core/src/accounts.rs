@@ -803,6 +803,14 @@ pub fn provider_folder(home: &Path, key: &AccountKey) -> Option<PathBuf> {
     }
 }
 
+/// The file in which an account keeps a key of Alondra's, for the providers whose accounts keep one.
+pub fn key_file(home: &Path, key: &AccountKey) -> Option<PathBuf> {
+    match key.provider {
+        Provider::Antigravity => provider_folder(home, key).map(|folder| folder.join(crate::antigravity_account::KEY_FILE)),
+        Provider::Claude | Provider::Codex => None,
+    }
+}
+
 /// `folder` as the user types it in Terminal: under `user_home` it starts with `~`.
 pub fn shown_folder(folder: &Path, user_home: &Path) -> String {
     match folder.strip_prefix(user_home) {
