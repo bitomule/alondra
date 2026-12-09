@@ -74,7 +74,7 @@ pub fn configured_with(slice: &Slice, account: &AccountId, access: Access, key: 
 fn settings(slice: &Slice, access: Access) -> Settings {
     let named = |value: &str| access.takes_project().then(|| value.to_owned());
     let credentials_file = access.takes_project().then(|| {
-        let file = slice._home.join("fixture-application-default-credentials.json");
+        let file = slice._home.join("fixture-application-default-credentials");
         std::fs::write(&file, "{}").unwrap();
         file
     });
