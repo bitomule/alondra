@@ -43,7 +43,7 @@ Feature: The repository's check of its own specs fails only on what an implement
 
   @id:line-reference-fails
   Scenario: A document that cites a line of a file fails the check
-    Given the specs of a repository where a document the component "billing" owns cites "src/refunds.rs:42"
+    Given the specs of a repository where a document the component "billing" owns cites "src/refunds.rs:N"
     When the repository's check runs
     Then it fails naming that document, its line and the citation
     And it fails the same when the component is one the check leaves out of the whole tree

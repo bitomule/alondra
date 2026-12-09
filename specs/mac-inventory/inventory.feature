@@ -12,7 +12,7 @@ Feature: The Mac inventory is checked against the code
     Given the inventory links "../crates/cli/src/doctor/system.rs" on its line 40
     When the check runs
     Then it passes when the file exists
-    And it fails naming the line and the path when the file does not exist, or when the link cites a line of it such as "system.rs:12"
+    And it fails naming the line and the path when the file does not exist, or when the link cites a line of it such as "system.rs:N"
 
   @id:every-launched-program-is-named
   Scenario: Every program the code launches is named in the inventory

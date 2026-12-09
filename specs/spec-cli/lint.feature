@@ -29,7 +29,7 @@ Feature: The spec commands warn where validations collide
 
   @id:line-reference-ends-with-1
   Scenario: A cited line of a file ends it with 1
-    Given a document that is an input of a component and cites "src/refunds.rs:42"
+    Given a document that is an input of a component and cites "src/refunds.rs:N"
     When lint runs
     Then it prints a "line_reference" finding at the line of the citation and exits with 1
     And with the citation changed to the file and a symbol it exits with 0

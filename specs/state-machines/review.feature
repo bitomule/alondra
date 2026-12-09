@@ -29,5 +29,5 @@ Feature: Every change of state is reviewed and its document is checked against t
     Given the inventory cites "crates/domain/src/lifecycle.rs::TaskLifecycle" in a sentence
     When the check runs
     Then it passes when that file exists and defines that symbol
-    And it fails naming the line of the inventory when the file does not exist, when the file does not define the symbol, or when the sentence cites a line of a file such as "lifecycle.rs:1099"
+    And it fails naming the line of the inventory when the file does not exist, when the file does not define the symbol, or when the sentence cites a line of a file such as "lifecycle.rs:N"
     And the same result comes with the same tree, on any machine and at any time
