@@ -17,6 +17,8 @@ Feature: Measuring the daemon's memory on a copy of a HOME
   Scenario: The realistic HOME the checks build has the shape of a real one
     Given the realistic HOME the memory checks build
     When its domain database is read
-    Then it holds 2,300 tasks, 60 of them running and the rest done or cancelled
+    Then it holds 2,300 tasks, 60 of them running and the rest done or cancelled, 170 of the ended ones not archived
     And it holds 396,000 journal events, 110,000 of them in one ended task
     And it holds 8,000 cards, 1,500 task validations of 40 KB each and 240,000 saved tool outputs of 1.5 KB each
+    And 2,240 of its cards are the final results of the ended tasks, and 300 are notices nobody read of ended tasks not archived
+    And 90 of its ended tasks hold specs of 70 KB each and 200 hold stages

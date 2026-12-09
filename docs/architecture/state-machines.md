@@ -784,8 +784,9 @@ truth = ["derived", "sqlite:task_stalls", "sqlite:disk_room"]
   host is `HostUnreliable` (`ReplaceHost`). The second and third in a row escalate as above.
   Four signals that a clock or a sweep used to wait out are contradictions of the same count, each recorded by a
   command only Alondra sends: `RecordOwnerEnded` (the thread that owns a working node's host panicked or stopped:
-  `OwnerEnded`, `TakeOver`, a new owner adopts or replaces the host; at rest it records nothing. A permit issued
-  for the node while the new owner is set up goes to that owner),
+  `OwnerEnded`, `TakeOver`, a new owner adopts or replaces the host; at rest it records nothing. The owner counts
+  as ended before it records this, so the takeover it asks for from its own thread never takes it for a live owner.
+  A permit issued for the node while the new owner is set up goes to that owner),
   `RecordForceUnapplied` (the stop control's receipt refused a forced stop the user asked for: `ForceUnapplied`,
   `ReplaceHost`, and the owner kills the host's processes; with no forced stop asked it records nothing),
   `RecordProviderIdle` (the provider is idle while the node's finished work waits for a turn to take up its
@@ -1453,6 +1454,35 @@ truth = ["sqlite:lifecycle_events", "sqlite:lifecycle_summaries"]
 - **Time decides nothing**: a journal is released by the phase of its task, never by age.
 - **Review** (`state-machines-review.md`): one truth (`lifecycle_events`); two states and the moves above; the way out is the read-back, and a journal is released only where there is a store to read it back from; the count check refuses a stale read; a restart releases again; concurrency as above; no timer.
 
+### M-LIFE-21 · Residency of an ended task's details (`EndedDetails`)
+
+```toml state-machine
+id = "M-LIFE-21"
+code = ["crates/domain-model/src/details.rs::EndedDetails", "crates/domain-model/src/details.rs::release_ended_details", "crates/domain-model/src/details.rs::restore_details", "crates/store-sqlite/src/stored_details.rs::StoredDetails", "crates/store-sqlite/src/ended_details.rs::restored_for", "crates/store-sqlite/src/ended_details.rs::release_after"]
+truth = ["sqlite:interactions", "sqlite:task_stages", "sqlite:task_specs", "sqlite:task_validations"]
+```
+
+- **Kind**: explicit, per task, beside M-LIFE-20. The details of a task (its cards, its validation, its specs and its stages) are `Resident` (in `DomainState.interactions` and the task's `validation`, `specs` and `stages`) or `Released` (the task is in `EndedDetails.released`, its cards are gone from `interactions` and the three fields are their defaults; the store keeps them all). **Defined in**: `domain-model/src/details.rs:26-56`.
+- **Source of truth**: the tables `interactions`, `task_stages`, `task_specs` and `task_validations`, always. Memory holds either a copy (Resident) or nothing (Released). A task is released only when the state has a store to read it back from (`EndedDetails::can_release`, `details.rs:37-39`); the source is set only on load, for a database that lives in a file (`StoredDetails::of`, `stored_details.rs:18-21`, none for one in memory), so a state built in memory, or in tests without a store, keeps every task Resident.
+- **Moves**:
+
+| From | Event [guard] | To / effect |
+|---|---|---|
+| none | a task is created | Resident |
+| Resident | `release_ended_details` [the task is done, or cancelled with nothing left to wind down (`ended_for_good`, `details.rs:74-77`), and the state has a source] | Released: its cards that no longer wait leave `interactions` and its validation, specs and stages are cleared (`details.rs:90-116`). A card that still waits for someone, or a decision a plan review of its dependents is about, stays (`kept_after_end`, `details.rs:80-84`). Called once on load for every task (`store-sqlite/src/repository.rs:1247-1250`) and after each committed command for the tasks it read or changed (`release_after`, `store-sqlite/src/ended_details.rs:63-70`, from `command.rs:461`, after the command was saved at `command.rs:166`) |
+| Released | a command names the task, a card of it, its pull request, its node or a request whose approved plan it holds, or a task related to one of those (`named`, `ended_details.rs:21-47`; `related_tasks`, `details.rs:151-173`) | Resident for that command: `restored_for` (`ended_details.rs:50-61`) reads the details back into a copy of the state before the rules see it (`command.rs:163`); the command's result is saved against that copy, then the tasks it left ended are released again |
+| Released | a reader needs them: a screen (`views/src/lib.rs:126`), a validation call (`daemon-server/src/validation_checks.rs:170`, `:313`), the evidence recovered when Alondra starts (`validation_checks.rs:435-446`), a node starting (`start_reading`, `daemon-engine/src/domain_orchestrator_tools.rs:59-69`), a provider move (`engine-sdk/src/provider_transition.rs:322`), the 30-day summary of its journal (`summarize_journals`, `store-sqlite/src/history_summary.rs:41`), which reads its pause cards back before it names the task's last failure: without them a pause by the user would be stored as a session that ended and a lost host would lose its not-resumed, and the summary deletes the events it would be corrected from | unchanged: `with_details_of` / `with_details_for` (`details.rs:136-180`) build a copy with them back and leave the published state as it was |
+| Released | `ReopenTask` | Resident: the command names the task, so it reads its details back; once reopened it is no longer ended and `release_after` leaves it Resident |
+
+- **Review** (`state-machines-review.md`), answered for this machine:
+  1. **One source of truth**: the four tables above. Memory never writes them back from a Released task: `save_changes` compares the state after the command with the copy that had the details read back (`command.rs:166`), and the release comes after that save (`command.rs:461`), so letting go is never seen as a deletion. The load releases only after the whole state was read and validated (`repository.rs:1240-1250`).
+  2. **Allowed transitions**: only `release_ended_details` (`details.rs:90-116`) releases and only `restore_details` (`details.rs:119-133`) brings back; both are called by the store around a command (`ended_details.rs:50-70`) and on load. No command sets either state. `validate()` checks the relations of a card that is in memory as before; for a relation whose card left with its released task it checks only that the task is released (`domain-model/src/checks.rs:1988`, `:2004`, `:2054`, `:2103`, `:2243`, `:2253`, `:2267`, `:2275`, `:2280`, through `card_released`, `details.rs:182-184`). Those relations were checked while the card was in memory, and nothing changes a released card without reading it back first, so the check skipped is one that already held when the task ended (assumption: the rows on disk are those that were validated; the store writes them only from a validated state).
+  3. **No state without a way out**: Released leaves by any command that names the task (reopen, an answer, a merge observed on its pull request) and by every reader above. A card that still waits for the user is never released (`kept_after_end`), so the inbox never loses a card it shows. A read back that fails (database unreadable, a row that does not parse) fails that one command with a `task_details` error and changes nothing (`stored_details.rs:36-47`, `details.rs:52-55`); the task stays Released and the next command or reader tries again.
+  4. **Old answers are not applied again**: a released card is changed only by a command that read it back first, so the command sees its stored revision, answer and acceptance, and the usual freshness and `no_effect` refusals apply (an answer to an answered card is refused as it was with the card in memory: test `a_command_that_names_a_card_of_an_ended_task_gets_the_outcome_it_got_with_the_card_in_memory`). A reader's copy is never published.
+  5. **What survives a restart**: nothing about residency is stored. Every write is the command's own transaction; on the next start every ended task is Released again on load (`repository.rs:1247-1250`) and read back when needed. The evidence a delivery lacks is looked for among released tasks too when Alondra starts (`validation_checks.rs:416-431`, `:435-446`).
+  6. **Concurrency**: the store has one writer and applies one command at a time; `StoredDetails::read` opens its own read-only connection with a 5-second busy timeout (`stored_details.rs:23-28`) and reads rows committed before the task was released, which only a command on that same task could change, and that command holds the writer. A commit of an SDK owner (`store-sqlite/src/owner.rs`) neither releases nor reads back: it is about a live execution, which an ended task has none of; a task that ends through one stays Resident until the next command that touches it or the next start. The one owner transaction about ended tasks, the 30-day journal summary (`summarize_journals`), reads back without releasing: it takes a copy with the task's cards (`with_details_of`) only to name its failure, and leaves the published state as it was (test `the_summary_of_a_released_task_keeps_the_failure_its_pause_cards_explain`).
+  7. **Time decides nothing**: a task is released by its state (ended for good), never by age or a timer.
+
 ### M-STORE-15 · Saved tool outputs of ended tasks (`task_context_items`)
 
 ```toml state-machine
@@ -1491,7 +1521,7 @@ truth = ["sqlite:interactions", "sqlite:interaction_attachments", "sqlite:intera
 ```
 
 - **Kind**: implicit, composite. State = `withdrawn: bool` × payload (`Information.read_by`, `Question/ActionRequest.answer`, `Delivery{acceptance, is_final, feedback}`) × `task.final_presentation` × `holds` × `snoozed_until` × `clarification`. **Defined in**: `model.rs:906-925` (payload), `:1296-1326` (`Interaction`). Opening: `open()` (`rules.rs:1006-1021`).
-- **Source of truth**: `DomainState.interactions` (table `interactions`). **Copies and derivatives**: read index (`read_index.rs`, checked equal with `assert_index_matches` by `read_index_tests.rs`), inbox (`projection.rs:381-405` `inbox_pending`/`card_waits_for_user`), `attention` (`attention.rs:140-189`), apps. **Duplicate that diverges**: `open()` and `card_waits_for_user()` are two definitions of "open"; the inbox also requires an active task, not snoozed, not `out_of_sight`, and for deliveries that `attention` be that card. A system card of an ended task is still `open()` but is not listed (see H-CARDS-2).
+- **Source of truth**: the table `interactions`. `DomainState.interactions` holds every card except those of ended tasks that no longer wait for anyone: those are read back from the table when something needs them (M-LIFE-21). **Copies and derivatives**: read index (`read_index.rs`, checked equal with `assert_index_matches` by `read_index_tests.rs`), inbox (`projection.rs:381-405` `inbox_pending`/`card_waits_for_user`), `attention` (`attention.rs:140-189`), apps. **Duplicate that diverges**: `open()` and `card_waits_for_user()` are two definitions of "open"; the inbox also requires an active task, not snoozed, not `out_of_sight`, and for deliveries that `attention` be that card. A system card of an ended task is still `open()` but is not listed (see H-CARDS-2).
 - **States**:
 
 | State | Condition |
@@ -1873,6 +1903,7 @@ commands are accepted).
 
 #### H-CARDS-1 · The plan slot withdraws a card held by a hook
 `replaceable` refuses to replace a hook card (`rules.rs:1136-1138`), but `slot_holders` (`:1149-1160`) withdraws any open card of the task's `Plan` slot, whatever the author and even if it is in `holds`. A held plan (`HoldHook{Plan}` with `Plan` content, `daemon-engine/src/domain_holds.rs:223`) would be withdrawn without an answer if another card with `Plan` content reaches the same task. Missing: who can create today a non-held card with `Plan` content (MCP passes the content through `unplan_content`, `cli-mcp/src/mcp.rs:1481`; the orchestrator or the HTTP route remain) and what the Claude hook does when its card appears withdrawn (does it deny or wait forever?).
+- **Status: moot**. The held plan card came only from the `claude --bg` mod's `ExitPlanMode` hook (`HoldHook{Plan}`), removed on 2026-12-08 with the rest of the bg path (M-ENGINE-26); `domain_holds::ask` now opens only questions.
 
 #### H-CARDS-2 · Alondra problems that outlive their task and reappear when it is reopened
 `retire_cards_of_ended_tasks` only withdraws questions whose author is not System (`unanswered_card`, `rules.rs:2301-2313`) and `finish_task` withdraws nothing (`lifecycle.rs:2538-2563`); `cancel` withdraws only closing/start problems and the journal's cards (`rules.rs:2196-2213`). An open `system:*_problem` on a Done task is still `open()` (hidden because the inbox requires an active task, `projection.rs:376-378`) and would come back to the inbox with `ReopenTask` (`rules.rs:5296-5316`, which does not touch it). The contract says `task_ended` for all of them, but `Contract.retires` is not applied (`card_contract.rs:515`). Missing: which system problems can still be open when the task reaches Done and whether any daemon sweep withdraws them ("resolved").
@@ -2195,7 +2226,7 @@ truth = ["memory"]
     thread does, so the gate adds no lock cycle.
   - **After an interrupting stop (`close`, `halt`)**: once its loop ended, the owner thread reads and commits what the
     host still says (`Driver::settle_interrupt`) until the host closes, so the turn's interrupted result is recorded
-    however long the host takes to write it; it used to drop the connection after one `WAKE`. While it settles (`settling`), an acknowledgement that cannot reach the host, which may already have ended, does not stop the reading: the owner commits every event the host left until the host's end (M-PROV-5). Before, the first failed acknowledgement ended the reading and the later events, such as the interrupted result, were never committed. A host still open
+    however long the host takes to write it; it used to drop the connection after one `WAKE`. While it settles (`settling`), an acknowledgement that cannot reach the host, which may already have ended, does not stop the reading: the owner commits every event the host left until the host's end (M-PROV-5). Outside settling, an acknowledgement that finds the host disconnected or unreachable marks the host closed, as a failed read does, so the owner replaces it. Before, the first failed acknowledgement ended the reading and the later events, such as the interrupted result, were never committed. A host still open
     `INTERRUPT_GRACE` (10 s) after the request, by the clock or by polls that found it silent, is killed and has no
     result to record; `driver.stop()` then waits for its exit as before. A plain `stop` reads nothing more.
   - **Not gated**: the owner thread's own stops (`driver.stop()` at the end of the loop, `:2732`, and inside
@@ -3194,10 +3225,6 @@ name = "VERSION_TIMEOUT"
 where = "crates/system/src/antigravity_account.rs"
 decides = "pace"
 [[timer]]
-name = "OWNER_ANSWERS_WITHIN"
-where = "crates/system/src/hook_socket.rs"
-decides = "pace"
-[[timer]]
 name = "EXCHANGE"
 where = "crates/system/src/sign_in_returns.rs"
 decides = "pace"
@@ -3507,9 +3534,11 @@ Context that changes the severity of everything in `domain_transport.rs`: **no n
 (`engine-sdk/src/bg_handover.rs:1-3`: "No node runs on `claude --bg` any more, so no new move is planned"), and the
 hooks of an SDK node do not reach the daemon: `alondra hook` with `ALONDRA_SDK_HOST` only applies
 `forbidden_for_nodes` locally and exits (`cli/src/args.rs:617-641`); the mod does not open a connection or a
-`node hold` under the SDK either (`plugin/hooks/register.ts:288-293`, `:173`). What stays alive of that transport is:
-sessions the user drives with the plugin, `--bg` sessions of an earlier release, and the sandbox (`register_probe`).
-That is why the findings about that file carry low probability.
+`node hold` under the SDK either (`plugin/hooks/register.ts:288-293`, `:173`). What stayed alive of that transport
+was: sessions the user drove with the plugin, `--bg` sessions of an earlier release, and the sandbox
+(`register_probe`). That is why the findings about that file carry low probability. By the user's decision of
+2026-12-08 Alondra supports neither of those sessions any more and the transport is removed (M-ENGINE-26): the node
+plugin keeps only its PreToolUse hook, which refuses `forbidden_for_nodes` without the daemon.
 
 Paths about to change: `DomainRuntime::of` (`domain_runtime.rs:122-124`, the Bazel layers work (phase 4d-runtime)) and
 `domain_transport.rs` moves to the GitHub port (the Bazel layers work (phase 5-adapters-out), point 3). No finding below
@@ -3663,29 +3692,27 @@ truth = ["memory"]
 
 - **Kind**: implicit, composite. **Defined in**: `crates/engine-ports/src/node_reports.rs` (state, read by the engine
   through the port `LiveReports`), `crates/engine-live/src/node_reports.rs` (`record`), `:374-477` (`apply_on`, `apply_sdk`, `apply_codex`, `sdk_ended`, `connect`, `disconnect`).
-- **Source of truth**: memory only (`Mutex<HashMap<String, Reported>>`); the domain never records it (`:1-7`). Three
-  producers: the `claude --bg` mod (`node_event`, `node_connect`), the SDK host (`sdk_live::feed`) and Codex's
-  (`codex_live::feed`), both reached from `daemon-engine/src/wiring.rs` (`SdkEngine::feed`) through
+- **Source of truth**: memory only (`Mutex<HashMap<String, Reported>>`); the domain never records it (`:1-7`). Two
+  producers: the SDK host (`sdk_live::feed`) and Codex's (`codex_live::feed`), both reached from `daemon-engine/src/wiring.rs` (`SdkEngine::feed`) through
   `LiveReports::host_said` (`engine-live/src/port.rs`).
-- **Composite states** (bg): `known` (`started_at`) × `connection` (`connection: Option<u64>`) × `ended` × `in turn`
+- **Composite states** (bg, no producer since the `claude --bg` mod was removed on 2026-12-08, M-ENGINE-26; `connect`
+  is only called from tests): `known` (`started_at`) × `connection` (`connection: Option<u64>`) × `ended` × `in turn`
   (`working_since`/`tool`/`job`) × `background work` (`background`, `background_known`).
   - `connection_lost` = known ∧ ¬ended ∧ no connection (`:251-253`).
   - `halt` = in turn ∧ (session process dead ∨ Bash without a shell in two looks) (`:211-220`).
-- **Transitions** (bg): `connect` → connected with a new number, `ended=false`, `working_since` per the hello
+- **Transitions** (bg, same): `connect` → connected with a new number, `ended=false`, `working_since` per the hello
   (`:441-461`); `disconnect(n)` only if `n` is the current one (`:465-477`); `SessionEnd` → ended, no connection, all
   background `Stopped` (`:259-267`); `TurnStart`/`TurnComplete`; `ToolStart` replaces the single `tool` slot;
   `ToolEnd` empties it only if the id matches (`:329-333`).
 - **SDK/Codex**: `sdk_live::observe` and `codex_live::observe` translate messages into the same `Reported`; `ended`
   clears tool, background and readings (`sdk_live.rs:238-249`, `codex_live.rs:136-141`).
-- **What it decides**: only for bg nodes (`stopped_without_delivering`, `driven_by_user`, `node_revival` by `halt`).
-  For SDK nodes it is display text: the state and label come from the domain
+- **What it decides**: nothing that still runs. The bg branches (`stopped_without_delivering`, `driven_by_user`,
+  `node_revival` by `halt`) read a connection no producer sets any more. For SDK nodes it is display text: the state and label come from the domain
   (`daemon-server/src/views/live.rs:709-717`); `Reported` supplies tool, summary and background counts.
-- **Persistence and restart**: lost. A bg node becomes a "node" again when its mod reconnects (retry with doubling
-  wait up to 30 s, `register.ts:4-5`, `:213-219`). An adopted SDK node does not know the tool or background work it
+- **Persistence and restart**: lost. An adopted SDK node does not know the tool or background work it
   had in progress until the next message that names them.
-- **Concurrency**: `node_event`/`node_connect` go through `hook_work`, which has **a single thread**
-  (`domain_runtime.rs:189`), so bg reports are applied in order; `disconnect` and `set_peer` go outside it, under the
-  same mutex.
+- **Concurrency**: every report goes through `record` under the one mutex; each host feeds its own session in the
+  order its messages arrive.
 
 ### M-ENGINE-24 · Work of a node (`NodeWork`: subagents, workflows, finished tasks, steps; implicit)
 
@@ -3749,9 +3776,16 @@ At the audited commit (kept for history; the current state is the last bullet):
 
 ```toml state-machine
 id = "M-ENGINE-26"
-code = ["crates/daemon-engine/src/domain_transport.rs::node_connection", "crates/daemon-engine/src/domain_transport.rs::node_hold", "crates/daemon-engine/src/domain_transport.rs::hold_back", "crates/daemon-engine/src/domain_transport.rs::start_assigned"]
-truth = ["sqlite:domain_outbox", "sqlite:stop_blocks", "memory"]
+code = []
+removed = true
+truth = ["sqlite:stop_blocks"]
 ```
+
+**Removed** by the user's decision of 2026-12-08: Alondra no longer supports Claude sessions that load its plugin by
+hand nor `claude --bg` nodes; every node runs through the Agent SDK host. The hook socket (`hooks.sock`), the node
+mod (`plugin/hooks/register.ts`), `alondra node event|connect|ack|hold` and every hook but the plugin's PreToolUse
+guard are gone. `stop_blocks` stays: `start_failures` still reads it through `stopped_without_delivering`, though
+nothing writes it any more. What follows describes the machine as it was audited.
 
 - **Kind**: composite. **Defined in**: `daemon-engine/src/domain_transport.rs:42-532`.
 - **Sub-machines**:
@@ -4517,6 +4551,7 @@ hook on the machine). **Probability**: low: only `--bg` sessions of an earlier r
 - **Probable fix**: in `node_hold`/`hold_elicitation`, deduce "is a node" from the domain (agent assigned to an open
   task) when `Reports` does not know yet. Or remove the whole bg path if it is confirmed that no `--bg` sessions
   remain.
+- **Status: moot**. The whole bg path was removed by the user's decision of 2026-12-08 (M-ENGINE-26).
 
 #### H-ENGINE-7 · Codex leaves "in progress" calls of an already finished turn and shows them as the next turn's tool
 **Severity if confirmed**: S3 (row text). **Overlap**: none stated.
@@ -4578,14 +4613,14 @@ deliver). **Overlap**: H-ENGINE-1 / F-ENGINE-12. What is here is a new consequen
 - **Probable fix**: in `put`, replace the earlier dispatch permit of the same task instead of accumulating it.
 
 ### Refuted or no problem (so they are not repeated)
-- **SDK-node hooks that revoke their capability with `SessionEnd`**: does not happen. `alondra hook` with
-  `ALONDRA_SDK_HOST` does not call the daemon (`cli/src/args.rs:634-641`).
+- **SDK-node hooks that revoke their capability with `SessionEnd`**: does not happen. `alondra hook` never calls the
+  daemon: it only refuses `forbidden_for_nodes` on PreToolUse (`cli/src/args.rs`, `hook`).
 - **Seals discarded by `domain.seals.take(&task)` without using the result** (`sdk_owner.rs:804`, `:900`): a
   `TellNode` or an interrupt committed in that window loses its permit, but the next commit that touches the task
   issues them again (`store/src/lib.rs:1539-1566`), and the freshly installed host confirms observations right away.
   It does not get stuck.
-- **`compact_ended_tasks` in an infinite loop**: `compacted()` is idempotent (`domain-model/src/compaction.rs:113-139`),
-  so a second pass sees nothing to change.
+- **`compact_ended_tasks` in an infinite loop**: the pass is gone: ended tasks' cards keep their whole text and leave
+  memory instead (M-LIFE-21); nothing issues `CompactEndedTasks` any more.
 - **`live_agents` withdraws the capability of a node that is still closing**: a task only becomes terminal after
   draining its execution (`Drained::Execution`, `domain-model/src/lifecycle.rs:38-46`), so no live host needs the
   credential.
@@ -5407,7 +5442,7 @@ terminals = ["Merged"]
   `pull_request_tasks`; history in `pr_task_history`); `Task.pr_id`/`later_prs`; the server's in-memory PR details cache
   (`daemon-server/src/client_routes/pr_details.rs`); whether GitHub would let each open PR merge, as last read
   for the head it names (`DomainState.merge_verdicts`, `model.rs:1523`, table `merge_verdicts`, written only by
-  `ObserveMergeVerdict`, `rules.rs:5369`, which refuses a verdict for a PR that is not Open or for another head), read by `domain_verdicts::refresh` with one `PrMerger::verdicts` call per repository (the watcher's batched GraphQL read, each base's rules once per round) every 60 s counted from the last full round, a deadline a change of the domain does not move (`domain_verdicts::verdicts`), and on a change of the domain only for a PR without a verdict for its head not yet asked about at that head (`Rounds.asked`, in memory, cleared by each full round and lost on restart, which costs one read); the reads of `Merger` and of the watcher. Three writers of
+  `ObserveMergeVerdict`, `rules.rs:5369`, which refuses a verdict for a PR that is not Open or for another head), read by `domain_verdicts::refresh` with one `PrMerger::verdicts` call per repository (the watcher's batched GraphQL read, each base's rules once per round) every 60 s counted from the last full round, a deadline a change of the domain does not move (`domain_verdicts::verdicts`), while a PR waits to merge (with none the loop sets no timer and waits for a change of the domain, the full rounds starting again 60 s after it), and on a change of the domain only for a PR without a verdict for its head not yet asked about at that head (`Rounds.asked`, in memory, cleared by each full round and lost on restart, which costs one read); the reads of `Merger` and of the watcher. Three writers of
   observations have no order between them: the watcher (`domain_github::reconcile`, every 60 s and whenever the watched
   set changes), the merger (`domain_merges::record_merged`/`observe_status`) and `catch_up_task` on delivery.
 - **Composite states that matter**: PR x the task's `OpenPrPending` (M-GH-4) x authorization (M-GH-2) x task state.
@@ -5835,7 +5870,7 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
      (`cancelled_worktrees.rs:78-104`).
   2. `apply_answers` runs at the start of every closer pass (`task_closer.rs:221-224`, every 30 s or on every commit) and
      goes over **all** answered, non-withdrawn cards (`cancelled_worktrees.rs:109-113`, `:121-124`). Nobody withdraws the
-     card and compaction keeps Alondra's cards (`domain-model/src/compaction.rs:7`).
+     card, and ended tasks' cards were kept (compacted then; whole and on disk since M-LIFE-21).
   3. It does not check whether the task is still cancelled; only `in_use`, which **excludes the task itself**
      (`task_worktrees.rs:257-261`: `worktree_held_by_other(path, task)` and `other.id != task`).
   4. It deletes with `discard_worktree` = `release(dir, |_| true, give_up=true, ...)` (`system/src/worktree.rs:658-668`):

@@ -165,9 +165,6 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
         sections.push(super::common::section("history", Some(t!(context.lang, "History", "Historial").into()), history));
     }
     let tabs = super::specs::tabs(found, context, &mut sections);
-    let whole = interaction_of(item, domain).and_then(|interaction| card_pr(item, interaction, domain))
-        .and_then(|pr| live_pr(pr, context)).and_then(|detail| detail.url.as_deref());
-    budget::fit(&mut sections, whole, context.lang);
     Ok(View {
         protocol: VIEWS_PROTOCOL,
         data_epoch: domain.data_epoch.0.clone(),
@@ -2482,10 +2479,6 @@ fn pr_sections(item: &InboxItem, context: &RenderContext<'_>) -> Option<Vec<supe
     let live = live_pr(pr, context);
     let body = live.and_then(|detail| detail.body.as_deref()).unwrap_or_default();
     let images = live.map(|detail| detail.images.as_slice()).unwrap_or_default();
-    let description = Some(body.trim())
-        .filter(|text| !text.is_empty())
-        .filter(|text| report.as_deref().is_none_or(|report| !report.contains(*text) && !text.contains(report)))
-        .map(|text| super::pr_images::show_in(text, body, images, lang));
     let report = report.map(|report| super::pr_images::show_in(&report, body, images, lang));
     let mut sections: Vec<super::Section> = other_prs_section(interaction, pr, context).into_iter().collect();
     if let Some(failing) = checks.filter(|checks| checks.items.iter().any(|check| check.state != CheckState::Pass)) {
@@ -2495,8 +2488,7 @@ fn pr_sections(item: &InboxItem, context: &RenderContext<'_>) -> Option<Vec<supe
     if !stack.is_empty() {
         sections.push(super::common::section("stack", None, vec![Item::Facts(Facts { items: stack })]));
     }
-    let text = [report, description].into_iter().flatten().collect::<Vec<_>>().join("\n\n");
-    if !text.is_empty() {
+    if let Some(text) = report {
         sections.push(super::common::section(
             "description",
             Some(t!(lang, "Description", "Descripción").into()),
@@ -2722,125 +2714,5 @@ mod model_change_notice_tests {
         }
         interaction.author = Author::Agent { agent_id: "untrusted".into() };
         assert!(model_change_not_applied_text(&interaction, Lang::En).is_none());
-    }
-}
-
-/// A card is never too large to open: whatever a delivery carries is cut down in steps until the
-/// card fits, and each cut says where the whole is. The card and its actions never shrink.
-mod budget {
-    use super::super::{
-        text::{t, tf},
-        Item, Link, Markdown, Notice, Section, Tone,
-    };
-
-    /// What the sections of one card may weigh once serialized.
-    pub(super) const CARD_BUDGET_BYTES: usize = 256 * 1024;
-
-    /// How far a step cuts: the longest text, the scenarios a sheet keeps, the tests a scenario keeps
-    /// and the items a section keeps.
-    struct Tier {
-        text: usize,
-        scenarios: usize,
-        tests: usize,
-        items: usize,
-    }
-
-    const TIERS: [Tier; 4] = [
-        Tier { text: 32 * 1024, scenarios: 60, tests: 8, items: 300 },
-        Tier { text: 8 * 1024, scenarios: 20, tests: 3, items: 100 },
-        Tier { text: 2 * 1024, scenarios: 5, tests: 0, items: 30 },
-        Tier { text: 512, scenarios: 0, tests: 0, items: 10 },
-    ];
-
-    fn weight(sections: &[Section]) -> usize {
-        serde_json::to_vec(sections).map_or(usize::MAX, |bytes| bytes.len())
-    }
-
-    /// Cuts `sections` until they fit; `whole` is where the uncut text lives, when there is a place.
-    pub(super) fn fit(sections: &mut [Section], whole: Option<&str>, lang: crate::Lang) {
-        for tier in &TIERS {
-            if weight(sections) <= CARD_BUDGET_BYTES {
-                return;
-            }
-            for section in sections.iter_mut().filter(|section| section.id != "card") {
-                cut(section, tier, whole, lang);
-            }
-        }
-    }
-
-    fn cut(section: &mut Section, tier: &Tier, whole: Option<&str>, lang: crate::Lang) {
-        let before = section.items.len();
-        let mut kept = Vec::with_capacity(before.min(tier.items));
-        for mut item in std::mem::take(&mut section.items) {
-            if kept.len() >= tier.items {
-                break;
-            }
-            let dropped = match &mut item {
-                Item::Markdown(markdown) => {
-                    shorten(markdown, tier.text, whole, lang);
-                    false
-                }
-                Item::SpecSheet(sheet) => {
-                    let total = sheet.scenarios.len();
-                    sheet.scenarios.truncate(tier.scenarios);
-                    for scenario in &mut sheet.scenarios {
-                        scenario.parts.clear();
-                        if let Some(result) = &mut scenario.result {
-                            result.tests.truncate(tier.tests);
-                            for verdict in &mut result.verdicts {
-                                verdict.evidence.truncate(tier.tests);
-                            }
-                        }
-                    }
-                    sheet.parts.clear();
-                    if let Some(unchanged) = &mut sheet.unchanged {
-                        unchanged.scenarios.truncate(tier.scenarios);
-                    }
-                    let hidden = total - sheet.scenarios.len();
-                    if hidden > 0 {
-                        kept.push(item);
-                        kept.push(notice(tf!(lang, "{n} more scenarios are not shown here.", "{n} escenarios más no se muestran aquí.", n = hidden)));
-                        continue;
-                    }
-                    false
-                }
-                Item::SpecMap(_) | Item::DecisionSheet(_) => tier.scenarios == 0,
-                _ => false,
-            };
-            if !dropped {
-                kept.push(item);
-            }
-        }
-        let hidden = before.saturating_sub(kept.len());
-        section.items = kept;
-        if hidden > 0 {
-            section.items.push(notice(tf!(lang, "{n} more items are not shown here.", "{n} elementos más no se muestran aquí.", n = hidden)));
-        }
-    }
-
-    fn notice(text: String) -> Item {
-        Item::Notice(Notice { text, tone: Tone::Info, action: None })
-    }
-
-    fn shorten(markdown: &mut Markdown, max: usize, whole: Option<&str>, lang: crate::Lang) {
-        if markdown.text.len() <= max {
-            return;
-        }
-        let mut end = max;
-        while !markdown.text.is_char_boundary(end) {
-            end -= 1;
-        }
-        markdown.text.truncate(end);
-        markdown.text.push_str(&format!("…\n\n_{}_", pointer(whole, lang)));
-        markdown.truncated = true;
-        markdown.more = whole.map(|url| Link::Url { url: url.to_owned() });
-    }
-
-    /// The line that tells the reader where the whole text is, added after the cut.
-    fn pointer(whole: Option<&str>, lang: crate::Lang) -> String {
-        match whole {
-            Some(url) => tf!(lang, "Shortened to fit here. The whole text is in the pull request: {url}", "Acortado para que quepa aquí. El texto entero está en la pull request: {url}"),
-            None => t!(lang, "Shortened to fit here.", "Acortado para que quepa aquí.").to_owned(),
-        }
     }
 }

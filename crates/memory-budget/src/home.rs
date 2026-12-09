@@ -9,6 +9,7 @@ use alondra_store_sqlite::testing::{execute, save_journal};
 use rusqlite::{Transaction, TransactionBehavior, params};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 /// The number the ids of what a HOME's tasks did start from: far above any revision a test commits at,
 /// as the ids the domain makes are numbered by revision.
@@ -37,6 +38,17 @@ pub struct Shape {
     pub ended_with_node: usize,
     /// When the n-th ended task ended.
     pub ended_at: fn(usize) -> i64,
+    /// How many ended tasks are not archived: their cards that wait stay in the inbox.
+    pub unarchived: usize,
+    /// How many ended tasks have a final result, among the `cards`.
+    pub results: usize,
+    /// Notices nobody read of ended tasks not archived, among the `cards`.
+    pub waiting_notices: usize,
+    /// How many ended tasks hold specs, and how big each task's are.
+    pub specs: usize,
+    pub spec_bytes: usize,
+    /// How many ended tasks hold stages.
+    pub stages: usize,
 }
 
 /// Between 8 and 30 days before `NOW`.
@@ -59,6 +71,12 @@ pub const REALISTIC: Shape = Shape {
     agents: 19_356,
     ended_with_node: 1_700,
     ended_at: some_weeks_ago,
+    unarchived: 170,
+    results: 2_240,
+    waiting_notices: 300,
+    specs: 90,
+    spec_bytes: 70_000,
+    stages: 200,
 };
 
 /// A HOME with the same kinds of tasks, 100 of them.
@@ -76,6 +94,12 @@ pub const SMALL: Shape = Shape {
     agents: 840,
     ended_with_node: 30,
     ended_at: some_weeks_ago,
+    unarchived: 0,
+    results: 0,
+    waiting_notices: 0,
+    specs: 0,
+    spec_bytes: 0,
+    stages: 0,
 };
 
 /// A domain database in a folder removed with it.
@@ -108,6 +132,23 @@ impl Home {
         fill(&mut store, shape);
         drop(store);
         home
+    }
+
+    /// A HOME of the shape of `REALISTIC`, as a copy of one built the first time any check asks for it:
+    /// building it writes about 400,000 journal events and 240,000 saved outputs, and the checks that
+    /// need one only read it or change their own copy. The built one is removed when the process ends.
+    pub fn realistic() -> Self {
+        static BUILT: OnceLock<Home> = OnceLock::new();
+        extern "C" fn remove_built() {
+            if let Some(parent) = BUILT.get().and_then(|home| home.path().parent()) {
+                let _ = std::fs::remove_dir_all(parent);
+            }
+        }
+        BUILT.get_or_init(|| {
+            let home = Home::built(&REALISTIC);
+            unsafe { libc::atexit(remove_built) };
+            home
+        }).copy()
     }
 
     /// Another HOME holding the same database.
@@ -149,6 +190,7 @@ fn foundation(store: &mut DomainStore) {
         maintenance: false,
         message: false,
     });
+    execute(store, &orchestrator, "request-title", Command::TitleRequest { request_id: "request-1".into(), title: "Useful work".into() });
     execute(store, &Actor::System, "agent", Command::RegisterAgent { agent_id: "agent-1".into(), name: "Fixture".into(), at: 0 });
 }
 
@@ -169,8 +211,8 @@ fn fill(store: &mut DomainStore, shape: &Shape) {
     for n in 0..ended {
         let id = ended_id(n);
         tx.execute(
-            "INSERT INTO tasks(id,request_id,agent_id,title,state,revision,started,review_prs,archived) VALUES(?1,'request-1',?2,?3,'cancelled',0,1,1,1)",
-            params![id.0, (n < shape.ended_with_node).then(|| format!("node-{n}")), format!("Ended task {n}")],
+            "INSERT INTO tasks(id,request_id,agent_id,title,state,revision,started,review_prs,archived) VALUES(?1,'request-1',?2,?3,'cancelled',0,1,1,?4)",
+            params![id.0, (n < shape.ended_with_node).then(|| format!("node-{n}")), format!("Ended task {n}"), n >= shape.unarchived],
         )
         .unwrap();
         tx.execute("INSERT INTO task_launch_plans(task_id,plan,at) VALUES(?1,?2,0)", params![id.0, plan]).unwrap();
@@ -184,6 +226,7 @@ fn fill(store: &mut DomainStore, shape: &Shape) {
             params![id.0, format!("Running task {n}")],
         )
         .unwrap();
+        tx.execute("INSERT INTO task_launch_plans(task_id,plan,at) VALUES(?1,?2,0)", params![id.0, plan]).unwrap();
     }
     let mut journal = LifecycleTransaction::attach(tx, AuthorityScope::new(epoch.clone()).unwrap()).unwrap();
     let per_running = shape.running_events / shape.running.max(1);
@@ -199,6 +242,7 @@ fn fill(store: &mut DomainStore, shape: &Shape) {
     }
     insert_cards(&tx, shape, ended);
     insert_validations(&tx, shape, ended);
+    insert_specs_and_stages(&tx, shape);
     insert_outputs(&tx, shape, ended);
     tx.execute("UPDATE domain_meta SET revision=max(revision,(SELECT max(revision) FROM command_audit),?1) WHERE singleton=1", [shape.cards as i64 + 1]).unwrap();
     tx.commit().unwrap();
@@ -253,16 +297,69 @@ fn running_journal(task: &TaskId, events: usize) -> Vec<LifecycleRecord> {
 
 fn insert_cards(tx: &Transaction<'_>, shape: &Shape, ended: usize) {
     let body = "What the node measured, line after line of it. ".repeat(26);
-    let mut insert = tx
+    let result = "What the task delivered, line after line of it. ".repeat(60);
+    let mut notice = tx
         .prepare(
             "INSERT INTO interactions(id,scope_kind,task_id,author_kind,recipient_kind,body,blocking,kind,revision,ordering,card) \
              VALUES(?1,'task',?2,'system','user',?3,0,'information',1,?4,?5)",
         )
         .unwrap();
-    for n in 0..shape.cards {
-        let card = format!(r#"{{"kind":"know","need":"Read notice {n}","why":""}}"#);
-        insert.execute(params![format!("card-{n}"), format!("ended-{}", n % ended), body, n as i64 + 1, card]).unwrap();
+    let mut delivery = tx
+        .prepare(
+            "INSERT INTO interactions(id,scope_kind,task_id,author_kind,recipient_kind,body,blocking,kind,is_final,revision,ordering,card) \
+             VALUES(?1,'task',?2,'system','user',?3,0,'delivery',1,1,?4,?5)",
+        )
+        .unwrap();
+    let mut order = 0_i64;
+    let mut next = || {
+        order += 1;
+        order
+    };
+    for n in 0..shape.results {
+        let card = format!(r#"{{"kind":"review","title":"Ended task {n}","need":"Review the result","why":""}}"#);
+        delivery.execute(params![format!("result-{n}"), format!("ended-{n}"), result, next(), card]).unwrap();
+        tx.execute("INSERT INTO delivery_targets(interaction_id,ordinal,task_id,kind,text) VALUES(?1,0,?2,'text','The result')", params![format!("result-{n}"), format!("ended-{n}")]).unwrap();
+        tx.execute("UPDATE tasks SET final_presentation=?1 WHERE id=?2", params![format!("result-{n}"), format!("ended-{n}")]).unwrap();
     }
+    let archived = (ended - shape.unarchived.min(ended)).max(1);
+    for n in 0..shape.cards.saturating_sub(shape.results + shape.waiting_notices) {
+        let card = format!(r#"{{"kind":"know","need":"Read notice {n}","why":""}}"#);
+        notice.execute(params![format!("card-{n}"), format!("ended-{}", shape.unarchived + n % archived), body, next(), card]).unwrap();
+    }
+    for n in 0..shape.waiting_notices {
+        let card = format!(r#"{{"kind":"know","need":"Read waiting notice {n}","why":""}}"#);
+        notice.execute(params![format!("waiting-{n}"), format!("ended-{}", n % shape.unarchived.max(1)), body, next(), card]).unwrap();
+    }
+}
+
+fn insert_specs_and_stages(tx: &Transaction<'_>, shape: &Shape) {
+    let specs = specs_of(shape.spec_bytes);
+    let mut insert = tx.prepare("INSERT INTO task_specs(task_id,specs) VALUES(?1,?2)").unwrap();
+    for n in 0..shape.specs {
+        insert.execute(params![format!("ended-{}", n + 1), specs]).unwrap();
+    }
+    let stages = stages_of();
+    let mut insert = tx.prepare("INSERT INTO task_stages(task_id,stages) VALUES(?1,?2)").unwrap();
+    for n in 0..shape.stages {
+        insert.execute(params![format!("ended-{}", n + 1), stages]).unwrap();
+    }
+}
+
+/// Specs of `bytes`: a draft of feature files of 10 KB each.
+pub fn specs_of(bytes: usize) -> String {
+    use alondra_domain_model::{SpecCheck, SpecContent, SpecDraft, SpecLevel, SpecMode, TaskSpecs};
+    let text = "  Scenario: The node does what the user asked, line after line of it\n".repeat(10_000 / 70 + 1);
+    let files = (0..bytes.div_ceil(10_000)).map(|n| (format!("specs/part-{n}/behaviour.feature"), Some(SpecContent::Text(text.clone())))).collect();
+    let draft = SpecDraft { level: SpecLevel::Full, files, check: SpecCheck { mode: SpecMode::Committed, ..SpecCheck::default() }, revision: 1, edited: false };
+    serde_json::to_string(&TaskSpecs { draft: Some(draft), ..TaskSpecs::default() }).unwrap()
+}
+
+/// Stages of a task that ran ten executions in turns of author, implementer and validator.
+pub fn stages_of() -> String {
+    use alondra_domain_model::{ExecutionRole, TaskRun, TaskStages};
+    let roles = [ExecutionRole::Author, ExecutionRole::Implementer, ExecutionRole::Validator];
+    let runs = (0..10).map(|n| TaskRun { generation: n + 1, agent: "agent-1".into(), role: Some(roles[n as usize % 3]), provider: Default::default(), account: None, model: None }).collect();
+    serde_json::to_string(&TaskStages { staged: true, runs, ..TaskStages::default() }).unwrap()
 }
 
 fn insert_validations(tx: &Transaction<'_>, shape: &Shape, ended: usize) {
@@ -273,7 +370,7 @@ fn insert_validations(tx: &Transaction<'_>, shape: &Shape, ended: usize) {
     }
 }
 
-fn validation_of(bytes: usize) -> String {
+pub fn validation_of(bytes: usize) -> String {
     let head = "d".repeat(40);
     let mut items = vec![];
     let mut size = 0;

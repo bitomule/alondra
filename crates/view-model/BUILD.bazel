@@ -18,6 +18,7 @@ port_crate(
     crate_name = "alondra_view_model",
     version = "0.1.0",
     deps = VIEW_MODEL_DEPS,
+    test_visibility = ["//crates/memory-budget:__pkg__"],
 )
 
 low_opt_rust_test(

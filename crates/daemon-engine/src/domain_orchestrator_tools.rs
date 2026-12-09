@@ -53,6 +53,19 @@ fn state(domain: &dyn Runtime) -> Result<std::sync::Arc<DomainState>, DomainErro
     Ok(domain.state())
 }
 
+/// What a node starting on `task` reads: `state` with the details of `task` and of the ended
+/// tasks it builds on in memory, and what its mission adds of them (the approved plan, the
+/// earlier work it builds on and the changes asked of it).
+pub fn start_reading(state: std::sync::Arc<DomainState>, task: &TaskId) -> Result<(std::sync::Arc<DomainState>, String), DomainError> {
+    let whole = match state.with_details_for(task)? {
+        std::borrow::Cow::Owned(whole) => std::sync::Arc::new(whole),
+        std::borrow::Cow::Borrowed(_) => state,
+    };
+    let held = whole.tasks.get(task).ok_or_else(|| DomainError::new("not_found", "task does not exist"))?;
+    let context = format!("{}{}{}", prefixed("\n\n", approved_plan(&whole, held)), prefixed("\n\n", follow_up_context(&whole, held)), prefixed("\n\n", alondra_domain_model::asked_changes(&whole, held)));
+    Ok((whole, context))
+}
+
 /// An Agent by its id or its name.
 fn agent(state: &DomainState, node: &str) -> Result<AgentId, DomainError> {
     let found: Vec<&AgentId> = state.agents.values().filter(|a| a.id.0 == node || a.name == node).map(|a| &a.id).collect();
@@ -424,7 +437,7 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
     choices: impl FnOnce(&RequestId) -> Option<Choices>, origin: Origin,
     checked: Option<Box<dyn FnOnce() + Send>>) -> Result<Value, DomainError> {
     let conflict = |message: String| DomainError::new("conflict", message);
-    let current = state(domain)?;
+    let (current, context) = start_reading(state(domain)?, &body.task)?;
     let task = current.tasks.get(&body.task).ok_or_else(|| DomainError::new("not_found", "task does not exist"))?;
     if let Some(handover) = task.stages.handover.as_ref().filter(|handover| task.stages.role() != Some(handover.to)) {
         return Err(DomainError::new("stage_handover", format!("{} passes to a new agent as its {}: Alondra starts that agent itself", task.id, handover.to.as_str())));
@@ -674,7 +687,7 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
         }
         text
     });
-    let mission = format!("{mission}{}{}{}", prefixed("\n\n", approved_plan(&current, task)), prefixed("\n\n", follow_up_context(&current, task)), prefixed("\n\n", alondra_domain_model::asked_changes(&current, task)));
+    let mission = format!("{mission}{context}");
     let mission = match (&workplace, &replaced) {
         (Workplace::Made(dir), _) => format!("{mission}\n\n{}", made_for(domain, dir).await),
         (Workplace::Reused(_), _) | (_, Some(_)) => format!("{mission}\n\n{}", continuing_in(domain, Path::new(&cwd)).await),

@@ -25,7 +25,7 @@ application_crate(
     srcs = production_sources(test_only = VIEWS_TEST_ONLY),
     crate_name = "alondra_views",
     version = "0.1.0",
-    test_visibility = ["//crates/cli:__pkg__", "//crates/cli-tui:__pkg__", "//crates/daemon-server:__pkg__"],
+    test_visibility = ["//crates/cli:__pkg__", "//crates/cli-tui:__pkg__", "//crates/daemon-server:__pkg__", "//crates/memory-budget:__pkg__"],
     deps = VIEWS_DEPS,
 )
 

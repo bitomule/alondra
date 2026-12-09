@@ -227,16 +227,16 @@ text = "3 of 3 scenarios validated"
 
 [[step.expect]]
 check = "view_shows"
-screen = "card:result-1"
+screen = "delivery_spec:result-1:billing.partial"
 text = "crates/billing/captures/sheet.png"
 
 [[step.expect]]
 check = "view_shows"
-screen = "card:result-1"
+screen = "delivery_spec:result-1:billing.partial"
 text = "files/images/"
 
 [[step.expect]]
 check = "view_shows"
-screen = "card:result-1"
+screen = "delivery_spec:result-1:billing.partial"
 text = "Evidence not available"
 present = false
