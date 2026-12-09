@@ -156,8 +156,8 @@ def main(argv):
     if argv[1:2] == ["--prepare"]:
         return prepare(Path(argv[2]), os.environ)
     if argv[1:2] == ["--store"]:
-        rest = argv[2:]
-        return store_all(Path(os.environ["BUILD_WORKSPACE_DIRECTORY"]), os.environ, zip(rest[::2], rest[1::2]))
+        pairs = iter(argv[2:])
+        return store_all(Path(os.environ["BUILD_WORKSPACE_DIRECTORY"]), os.environ, zip(pairs, pairs))
     tool = Path(argv[0]).name
     program, message, code = resolve(tool, Path.cwd(), os.environ)
     if program is None:
