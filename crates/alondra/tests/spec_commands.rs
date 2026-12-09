@@ -63,6 +63,7 @@ const PATHS: [&str; 5] = [
 
 fn paths(root: &Path) -> Vec<String> {
     let mut paths: Vec<String> = PATHS.iter().map(|path| (*path).to_owned()).collect();
+    paths.extend(ACCOUNTS.iter().map(|(path, _)| *path).filter(|path| root.join(path).is_file()).map(str::to_owned));
     for ledger in ["specs/ledger"] {
         let mut folders = vec![root.join(ledger)];
         while let Some(folder) = folders.pop() {
@@ -437,4 +438,187 @@ fn the_merge_driver_in_a_checkout_of_format_1_keeps_our_fingerprint() {
 
     assert_eq!(code, 0, "{out}");
     assert_eq!(std::fs::read_to_string(&files[1]).unwrap(), one('b'));
+}
+
+/// A shell script that writes its targets on one line of `calls` and fails on a target that
+/// starts with `fail`.
+const SUITE_SCRIPT: &str = "for t; do printf '%s ' \"$t\" >> calls; done; echo >> calls; for t; do case \"$t\" in fail*) echo \"target $t failed in $*\"; exit 1;; esac; done";
+
+fn prefix() -> Vec<String> {
+    ["/bin/sh", "-c", SUITE_SCRIPT, "sh"].map(str::to_owned).to_vec()
+}
+
+/// A component `billing` whose suites run the script with these targets, by suite id.
+fn suites_boundary(suites: &[(&str, &[&str])]) -> String {
+    let mut text = "id = \"billing\"\nowns = [\"crates/billing/**\"]\n".to_owned();
+    for (id, targets) in suites {
+        let run: Vec<String> = prefix().into_iter().chain(targets.iter().map(|target| (*target).to_owned())).map(|word| format!("{word:?}")).collect();
+        text.push_str(&format!("\n[[suite]]\nid = \"{id}\"\nrun = [{}]\ntests = [\"crates/billing/tests/*.rs\"]\n", run.join(", ")));
+    }
+    text
+}
+
+fn calls(root: &Path) -> Vec<String> {
+    std::fs::read_to_string(root.join("calls")).unwrap_or_default().lines().map(|line| line.trim_end().to_owned()).collect()
+}
+
+fn ledger_of(root: &Path, suite: &str) -> std::path::PathBuf {
+    root.join(format!("specs/ledger/billing/suites/{suite}.toml"))
+}
+
+const ACCOUNTS: [(&str, &str); 3] = [
+    ("specs/accounts/boundary.toml", ""),
+    ("specs/accounts/core.feature", "@spec:accounts.core\nFeature: Accounts\n\n  @id:opens @boundary:dependencies\n  Scenario: An account opens\n    Given a customer\n    Then an account opens\n"),
+    ("crates/accounts/tests/opens.rs", "// spec: accounts.core/opens\n#[test]\nfn opens() {}\n"),
+];
+
+/// A checkout whose `billing` has `unit` and `contract`, and whose `accounts` has `unit`, each
+/// suite with these targets and time limit.
+fn two_components(billing_unit: (&[&str], u32), billing_contract: &[&str], accounts_unit: (&[&str], u32)) -> test_support::Directory {
+    let with_limit = |boundary: String, suite: &str, minutes: u32| boundary.replace(&format!("id = \"{suite}\"\n"), &format!("id = \"{suite}\"\ntimeout_minutes = {minutes}\n"));
+    let billing = with_limit(suites_boundary(&[("unit", billing_unit.0), ("contract", billing_contract)]), "unit", billing_unit.1);
+    let root = repository(&billing);
+    let accounts = with_limit(suites_boundary(&[("unit", accounts_unit.0)]), "unit", accounts_unit.1)
+        .replace("id = \"billing\"\nowns = [\"crates/billing/**\"]", "id = \"accounts\"\nowns = [\"crates/accounts/**\"]")
+        .replace("crates/billing/tests/*.rs", "crates/accounts/tests/*.rs");
+    for (path, content) in ACCOUNTS {
+        let file = root.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, if content.is_empty() { accounts.as_str() } else { content }).unwrap();
+    }
+    root
+}
+
+fn ledger_entry(root: &Path, component: &str, suite: &str) -> String {
+    std::fs::read_to_string(root.join(format!("specs/ledger/{component}/suites/{suite}.toml"))).unwrap_or_else(|_| panic!("no entry for {component}/{suite}"))
+}
+
+// spec: spec-cli.run-pending/same-command-runs-once
+#[test]
+fn suites_with_exactly_the_same_command_share_one_run() {
+    let root = two_components((&["shared"], 30), &["shared", "contract"], (&["shared"], 30));
+
+    let (code, out) = inside(&root, &["run"]);
+
+    assert_eq!(code, 0, "{out}");
+    let mut ran = calls(&root);
+    ran.sort();
+    assert_eq!(ran, ["shared", "shared contract"]);
+    for subject in ["accounts/unit", "billing/unit", "billing/contract"] {
+        assert!(out.lines().any(|line| line == format!("{subject}: met")), "{out}");
+        assert_eq!(reported(&root, subject, "suite"), "valid", "{subject}");
+    }
+    assert_ne!(ledger_entry(&root, "accounts", "unit"), ledger_entry(&root, "billing", "unit"), "each suite keeps its own fingerprint");
+}
+
+// spec: spec-cli.run-pending/shared-command-failure-printed-once
+#[test]
+fn a_shared_command_that_fails_is_reported_for_each_suite_and_printed_once() {
+    let root = two_components((&["fail-shared"], 30), &["contract"], (&["fail-shared"], 30));
+
+    let (code, out) = inside(&root, &["run"]);
+
+    assert_eq!(code, 1, "{out}");
+    assert_eq!(calls(&root).iter().filter(|call| *call == "fail-shared").count(), 1, "{out}");
+    assert!(out.contains("accounts/unit: unmet\nbilling/unit: unmet\ntarget fail-shared failed in fail-shared\n"), "{out}");
+    assert_eq!(out.matches("target fail-shared failed").count(), 1, "{out}");
+    assert!(!root.join("specs/ledger/accounts/suites/unit.toml").exists());
+    assert!(!ledger_of(&root, "unit").exists());
+}
+
+// spec: spec-cli.run-pending/runs-only-what-is-not-validated
+#[test]
+fn only_the_suites_not_validated_run() {
+    let root = repository(&suites_boundary(&[("unit", &["unit"]), ("contract", &["contract"])]));
+    inside(&root, &["run", "billing", "--suite", "unit"]);
+    std::fs::remove_file(root.join("calls")).unwrap();
+
+    let (code, out) = inside(&root, &["run"]);
+
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(calls(&root), ["contract"]);
+    assert_eq!(out, "billing/contract: met\n");
+    assert!(ledger_of(&root, "contract").is_file());
+    assert_eq!(reported(&root, "billing/contract", "suite"), "valid");
+}
+
+// spec: spec-cli.run-pending/each-suite-runs-its-own-command
+#[test]
+fn every_suite_not_validated_runs_its_own_command_one_after_another() {
+    let root = repository(&suites_boundary(&[("one", &["a"]), ("two", &["fail-b"])]));
+
+    let (code, out) = inside(&root, &["run"]);
+
+    assert_eq!(code, 1, "{out}");
+    assert_eq!(calls(&root), ["a", "fail-b"]);
+    assert_eq!(out, "billing/one: met\nbilling/two: unmet\ntarget fail-b failed in fail-b\n");
+    assert!(ledger_of(&root, "one").is_file());
+    assert!(!ledger_of(&root, "two").exists());
+}
+
+/// A git checkout of a component with one suite not validated, on the branch `work`.
+fn checkout_with_a_pending_suite() -> test_support::Directory {
+    let root = repository(&suites_boundary(&[("unit", &["a"])]));
+    git(&root, &["init", "--quiet", "--initial-branch=work"]);
+    git(&root, &["config", "user.name", "Ana"]);
+    git(&root, &["config", "user.email", "ana@example.com"]);
+    std::fs::write(root.join(".gitignore"), "calls\n").unwrap();
+    git(&root, &["add", "--all"]);
+    git(&root, &["commit", "--quiet", "-m", "Start"]);
+    root
+}
+
+// spec: spec-cli.run-pending/commit-holds-only-the-ledger
+#[test]
+fn committing_holds_only_the_ledger_entries_it_wrote() {
+    let root = checkout_with_a_pending_suite();
+    std::fs::write(root.join("crates/billing/src/lib.rs"), "pub fn refund() { todo!() }\n").unwrap();
+    git(&root, &["add", "crates/billing/src/lib.rs"]);
+
+    let (code, out) = inside(&root, &["run", "--commit"]);
+
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(git(&root, &["show", "--name-only", "--format=%s", "HEAD"]).trim(), "Record a suite in the specs ledger\n\nspecs/ledger/billing/suites/unit.toml");
+    assert_eq!(git(&root, &["status", "--porcelain"]).trim_end(), "M  crates/billing/src/lib.rs");
+}
+
+/// A bare repository next to the checkout, as its remote `origin`, holding its branch `work`.
+fn with_origin(root: &Path, upstream: &str) -> std::path::PathBuf {
+    let origin = root.join("origin.git");
+    git(root, &["init", "--quiet", "--bare", "origin.git"]);
+    git(root, &["remote", "add", "origin", &origin.display().to_string()]);
+    git(root, &["push", "--quiet", "origin", &format!("HEAD:{upstream}")]);
+    git(root, &["branch", "--quiet", &format!("--set-upstream-to=origin/{upstream}")]);
+    origin
+}
+
+// spec: spec-cli.run-pending/commit-pushes-to-the-same-branch
+#[test]
+fn the_commit_is_pushed_to_an_upstream_of_the_same_name() {
+    let root = checkout_with_a_pending_suite();
+    let origin = with_origin(&root, "work");
+    let before = git(&origin, &["rev-parse", "work"]);
+
+    let (code, out) = inside(&root, &["run", "--commit"]);
+
+    assert_eq!(code, 0, "{out}");
+    let pushed = git(&origin, &["rev-parse", "work"]);
+    assert_ne!(pushed, before, "{out}");
+    assert_eq!(pushed, git(&root, &["rev-parse", "HEAD"]));
+    assert_eq!(git(&origin, &["log", "-1", "--format=%s", "work"]).trim(), "Record a suite in the specs ledger");
+}
+
+// spec: spec-cli.run-pending/commit-pushes-to-the-same-branch
+#[test]
+fn the_commit_is_not_pushed_to_an_upstream_of_another_name() {
+    let root = checkout_with_a_pending_suite();
+    let origin = with_origin(&root, "main");
+    let before = git(&origin, &["rev-parse", "main"]);
+
+    let (code, out) = inside(&root, &["run", "--commit"]);
+
+    assert_eq!(code, 0, "{out}");
+    assert_ne!(git(&root, &["rev-parse", "HEAD"]), before);
+    assert_eq!(git(&origin, &["rev-parse", "main"]), before);
+    assert_eq!(git(&origin, &["branch", "--format=%(refname:short)"]).trim(), "main");
 }

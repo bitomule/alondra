@@ -331,8 +331,10 @@ otherwise. Problems are ordered by path, line and code.
 ## The command
 
 ```
-alondra spec validate [--json] [--junit <file>]      0 clean, 1 pending, 2 unreadable
-alondra spec run <component> [--suite <id>]         0 recorded, 1 a suite failed, 2 not runnable
+alondra spec validate [--json] [--junit <file>] [--why]   0 clean, 1 pending, 2 unreadable
+alondra spec replay <from>..<to> | --merge <ours> <theirs> [--json]
+alondra spec lint [--json] [--max-owned-files <n>] [--max-document-lines <n>] [--max-shared-inputs <n>]   0 read, 2 unreadable
+alondra spec run [<component> [--suite <id>]] [--commit]  0 recorded, 1 a suite failed, 2 not runnable
 alondra spec record <subject> --kind adequate|judged|reference --verdict met|unmet [--evidence <file>]...
 alondra spec list
 alondra spec packet <component>
@@ -342,10 +344,74 @@ alondra spec register-merge-driver <program>        0 registered, 1 the program 
 
 `validate` never runs a command, starts an agent or writes a file.
 
+### Why a validation is stale, and what each change re-opens
+
+The ledger keeps only fingerprints. To explain one, the command rebuilds the inputs behind it at a
+version git keeps and compares them with the current ones, opening a component whose fingerprint
+differs into the files that changed in it, through as many dependencies as it takes:
+
+- `validate --why` looks, for each stale validation, for the newest version whose fingerprint the
+  entry recorded: `HEAD`, then the last 20 commits that changed its ledger file. Under the item it
+  names each input that differs since then: its role (`owned`, `input`, `rest`, `dependency`,
+  `suite_test`, `scenario`, `test_function`, `evidence`, `section_text`, …), its name and the
+  component it came through. With `--json` the report gains `why`: subject, kind, `baseline` (the
+  commit, or `null` when none of those searched holds a recorded fingerprint) and `changes`.
+- `replay <from>..<to>` reads every commit of the range on the line of first parents from git,
+  without checking it out, and lists the validations whose fingerprint differs from the parent's.
+  `--merge <ours> <theirs>` compares the tree git would merge with each side; a validation that
+  differs from both is one neither side's validation covers. A commit whose specs, or whose
+  parent's, cannot be read is counted apart.
+
+A re-open is **direct** when the change touched what the validation is about, and **collateral**
+otherwise:
+
+| Validation | Direct when these change |
+|---|---|
+| Suite | its id or command, a `tests` pattern, a file a `tests` pattern matches |
+| Adequate | the scenario's text, its spec's background, its pictures, the text of a test that declares it (its whole file when the engine names no test under the marker) |
+| Judged | the scenario's text, its pictures, a file its `@evidence` pattern matches |
+| Reference | the section's text, a spec, boundary or decision it explains |
+
+A merge's re-open is direct only
+when it is direct against each side that holds the validation. Whether a scenario passes is counted
+as re-opened with the suites that hold its tests, direct when one of them was re-opened directly.
+
+### Where validations collide
+
+`lint` reads the specs offline and warns where a validation rests on more than it is about, so
+that work elsewhere re-opens it. Each warning is `path:line: rule: subject: message`; `--json`
+prints the limits and the findings. Warnings never fail it: it ends with 0, and with 2 only when the
+specs cannot be read.
+
+| Rule | Warns about |
+|---|---|
+| `catch_all_suite` | each suite of a component that owns more files than `--max-owned-files` (300): every one of them re-opens it |
+| `shared_ownership` | files the `owns` of two or more components match, once for each set of owners |
+| `whole_component_judgment` | a judged scenario with no `@evidence` pattern, which rests on its whole component |
+| `whole_document` | a document (`.md`, `.markdown`, `.txt`, `.rst`, `.adoc`) longer than `--max-document-lines` (1000) that a component owns or names as an input whole |
+| `whole_component_dependency` | each `depends_on`, which rests on the whole of the other component |
+| `undeclared_global_input` | a file the `inputs` of `--max-shared-inputs` (3) or more components name |
+
+A suite whose tests assert that the whole ledger is validated is not detected: telling it apart
+needs the files a suite's tests read, which the specs do not declare yet.
+
 `run` executes each command of the plan without a shell, from the root of the repository, in a
 process group of its own. At its time limit every process of that group is stopped, and so is it
 when `alondra spec run` itself is interrupted. Its output is shown up to 8 MiB and dropped after
 that. Only a suite that ends well within its limit gets its ledger entry.
+
+Without a component, `run` runs every suite whose ledger entry is missing or stale, one command
+after another. Suites whose commands are exactly the same list of arguments share one run, with
+the longest time limit among them, and each takes that run's verdict and writes its own entry at
+its own fingerprint; commands that differ in any argument run apart, and nothing joins or rewrites
+a command (decision `same-command-runs-once`). It prints one line per suite,
+`<component>/<suite>: met` or `unmet`, and once per failing command the last 200 lines of what it
+printed. `alondra spec lint` warns with `same_command` about suites that share a command, so a
+project can give each test target one suite.
+
+`--commit` commits the ledger entries the run wrote, and only them, leaving anything else staged
+or changed as it was. When the branch's upstream is the branch of the same name on a remote, it
+pushes that commit there; with any other upstream, or none, the commit stays local.
 
 `run` and `record` write a ledger entry to a new file that then takes the place of the old one,
 and never through a link: when a folder on the way or the entry itself is a link, nothing is

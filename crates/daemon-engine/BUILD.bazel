@@ -46,7 +46,7 @@ application_crate(
     srcs = production_sources(test_only = FIXTURES),
     crate_name = "alondra_daemon_engine",
     version = VERSION,
-    test_visibility = ["//crates/daemon-server:__pkg__", "//crates/engine-sdk:__pkg__", "//crates/machine-model:__pkg__"],
+    test_visibility = ["//crates/daemon-server:__pkg__", "//crates/engine-sdk:__pkg__", "//crates/machine-model:__pkg__", "//crates/memory-budget:__pkg__"],
     deps = all_crate_deps(normal = True) + WORKSPACE_DEPS + [
         "//crates/daemon-engine-model:daemon_engine_model",
         "//crates/daemon-support:daemon_support",

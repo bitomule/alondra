@@ -1617,6 +1617,9 @@ pub struct DomainState {
     pub lifecycle_journal: Journals,
     #[serde(skip)]
     pub(super) lifecycles: LifecycleCache,
+    /// The ended tasks whose cards, validation, specs and stages are on disk only.
+    #[serde(skip)]
+    pub ended_details: crate::EndedDetails,
     /// The MCP servers each node's current SDK execution reported, and the sign-ins it opened.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub mcp: BTreeMap<AgentId, NodeMcp>,
@@ -1693,6 +1696,7 @@ impl DomainState {
             plan_reviews: BTreeMap::new(),
             lifecycle_journal: Journals::new(),
             lifecycles: LifecycleCache::default(),
+            ended_details: crate::EndedDetails::default(),
             mcp: BTreeMap::new(),
             accounts: Vec::new(),
             account_logins: Vec::new(),

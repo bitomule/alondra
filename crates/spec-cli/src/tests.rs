@@ -80,7 +80,7 @@ fn state(report: &Value, subject: &str, kind: &str) -> String {
 }
 
 fn validated(root: &Path, paths: &[String]) -> (i32, Value) {
-    let (code, out) = run(root, paths, SpecCmd::Validate { junit: None }, true);
+    let (code, out) = run(root, paths, SpecCmd::Validate { junit: None, why: false }, true);
     (code, serde_json::from_str(&out).unwrap())
 }
 
@@ -101,7 +101,7 @@ fn validating_lists_what_is_missing_and_writes_nothing() {
 fn validating_in_words_names_each_missing_validation() {
     let (root, paths) = checkout(&passing());
 
-    let (code, out) = run(&root, &paths, SpecCmd::Validate { junit: None }, false);
+    let (code, out) = run(&root, &paths, SpecCmd::Validate { junit: None, why: false }, false);
 
     assert_eq!(code, PENDING);
     assert!(out.lines().any(|line| line.split_whitespace().collect::<Vec<_>>() == ["missing", "suite", "billing/unit"]), "{out}");
@@ -111,7 +111,7 @@ fn validating_in_words_names_each_missing_validation() {
 fn a_suite_that_ends_well_is_recorded() {
     let (root, mut paths) = checkout(&passing());
 
-    let (code, _) = run(&root, &paths, SpecCmd::Run { component: "billing".into(), suite: None }, false);
+    let (code, _) = run(&root, &paths, SpecCmd::Run { component: Some("billing".into()), suite: None, commit: false }, false);
 
     assert_eq!(code, CLEAN);
     let entry = "specs/ledger/billing/suites/unit.toml";
@@ -126,7 +126,7 @@ fn a_suite_that_ends_well_is_recorded() {
 fn a_suite_that_fails_records_nothing() {
     let (root, paths) = checkout(&failing());
 
-    let (code, _) = run(&root, &paths, SpecCmd::Run { component: "billing".into(), suite: None }, false);
+    let (code, _) = run(&root, &paths, SpecCmd::Run { component: Some("billing".into()), suite: None, commit: false }, false);
 
     assert_eq!(code, PENDING);
     assert!(!root.join("specs/ledger").exists(), "a failed suite was recorded");
@@ -136,7 +136,7 @@ fn a_suite_that_fails_records_nothing() {
 fn a_command_that_cannot_start_is_not_runnable() {
     let (root, paths) = checkout(&["no-such-program-in-this-checkout".to_owned()]);
 
-    let (code, _) = run(&root, &paths, SpecCmd::Run { component: "billing".into(), suite: None }, false);
+    let (code, _) = run(&root, &paths, SpecCmd::Run { component: Some("billing".into()), suite: None, commit: false }, false);
 
     assert_eq!(code, UNREADABLE);
     assert!(!root.join("specs/ledger").exists());
@@ -146,7 +146,7 @@ fn a_command_that_cannot_start_is_not_runnable() {
 fn an_unknown_component_is_not_runnable() {
     let (root, paths) = checkout(&passing());
 
-    let (code, out) = run(&root, &paths, SpecCmd::Run { component: "ledger".into(), suite: None }, false);
+    let (code, out) = run(&root, &paths, SpecCmd::Run { component: Some("ledger".into()), suite: None, commit: false }, false);
 
     assert_eq!(code, UNREADABLE);
     assert_eq!(out.split(':').next(), Some("unknown_component"));
@@ -236,7 +236,7 @@ fn a_ledger_folder_that_is_a_link_is_not_written_through() {
     std::fs::create_dir_all(&*outside).unwrap();
     std::os::unix::fs::symlink(&*outside, root.join("specs/ledger")).unwrap();
 
-    let (code, out) = run(&root, &paths, SpecCmd::Run { component: "billing".into(), suite: None }, false);
+    let (code, out) = run(&root, &paths, SpecCmd::Run { component: Some("billing".into()), suite: None, commit: false }, false);
 
     assert_eq!(code, UNREADABLE);
     assert!(out.lines().any(|line| line.starts_with("path_outside_repository: specs/ledger/billing/suites/unit.toml")), "{out}");
@@ -329,12 +329,12 @@ fn the_packet_of_a_component_opens_with_the_rule() {
 #[test]
 fn test_results_are_read_from_a_junit_file() {
     let (root, mut paths) = checkout(&passing());
-    run(&root, &paths, SpecCmd::Run { component: "billing".into(), suite: None }, false);
+    run(&root, &paths, SpecCmd::Run { component: Some("billing".into()), suite: None, commit: false }, false);
     paths.push("specs/ledger/billing/suites/unit.toml".to_owned());
     let results = root.join("results.xml");
     std::fs::write(&results, "<testsuites><testsuite><testcase name=\"refunds_in_full\"><failure/></testcase></testsuite></testsuites>").unwrap();
 
-    let (_, out) = run(&root, &paths, SpecCmd::Validate { junit: Some(results) }, true);
+    let (_, out) = run(&root, &paths, SpecCmd::Validate { junit: Some(results), why: false }, true);
 
     let report: Value = serde_json::from_str(&out).unwrap();
     assert_eq!(state(&report, "billing.refunds/full", "passes"), "failed");
@@ -356,4 +356,31 @@ fn the_binary_of_its_own_prints_its_help_in_the_language_of_the_user() {
             assert!(!page.contains(english), "{english:?} in:\n{page}");
         }
     }
+}
+
+fn planned(component: &str, suite: &str, arguments: &[&str], timeout_minutes: u32) -> alondra_spec_engine::Run {
+    alondra_spec_engine::Run { component: component.to_owned(), suite: suite.to_owned(), arguments: arguments.iter().map(|word| (*word).to_owned()).collect(), timeout_minutes }
+}
+
+// spec: spec-cli.run-pending/shared-command-takes-the-longest-limit
+#[test]
+fn a_shared_command_runs_with_the_longest_time_limit_of_its_suites() {
+    let runs = vec![
+        planned("accounts", "unit", &["make", "test"], 30),
+        planned("billing", "contract", &["make", "test", "contract"], 5),
+        planned("billing", "unit", &["make", "test"], 10),
+    ];
+
+    let shared = super::shared_runs(runs);
+
+    let pairs = |suites: &[(&str, &str)]| suites.iter().map(|(component, suite)| ((*component).to_owned(), (*suite).to_owned())).collect::<Vec<_>>();
+    assert_eq!(
+        shared,
+        [
+            super::SharedRun { arguments: vec!["make".into(), "test".into()], timeout_minutes: 30, suites: pairs(&[("accounts", "unit"), ("billing", "unit")]) },
+            super::SharedRun { arguments: vec!["make".into(), "test".into(), "contract".into()], timeout_minutes: 5, suites: pairs(&[("billing", "contract")]) },
+        ]
+    );
+    let reversed = super::shared_runs(vec![planned("billing", "unit", &["make", "test"], 10), planned("accounts", "unit", &["make", "test"], 30)]);
+    assert_eq!(reversed[0].timeout_minutes, 30);
 }

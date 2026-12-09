@@ -2982,7 +2982,7 @@ fn a_final_delivery_shows_each_point_of_the_approved_plan_with_its_evidence() {
     assert_eq!(first.title, "Restore the native review layouts");
     assert_eq!(first.children[0].title, "Commit");
     assert!(matches!(&first.children[0].link, Some(Link::Url { url }) if url.ends_with("/commit/3f2a1c9e5b7d4a1f8c6e2b9d0a7f5c3e1b8d6a4f")));
-    assert_eq!(view.sections.iter().position(|section| section.id == "plan"), Some(3), "the plan comes after the card, its summary and its specs");
+    assert_eq!(view.sections.iter().position(|section| section.id == "plan"), Some(2), "the plan comes after the card and its specs");
     let without = render(&golden_fixture(), &live, Client::Tui, Lang::En, "card:hf-weekly-2026-09-30", "");
     assert!(without.sections.iter().all(|section| section.id != "plan"), "a delivery without an approved plan shows no plan");
 }
@@ -4930,12 +4930,11 @@ fn content_checks(view: &View) -> Option<&Checks> {
 }
 
 #[test]
-fn a_pull_request_detail_has_no_diff_and_folds_the_description_and_drops_the_table() {
+fn a_pull_request_card_has_no_diff_never_carries_the_description_and_drops_the_table() {
     let view = render(&golden_fixture(), &golden_live(), Client::Ios, Lang::En, "card:github.com/example/repo#12", "");
     let ids = view.sections.iter().map(|section| section.id.as_str()).collect::<Vec<_>>();
-    assert_eq!(ids, ["card", "checks", "description", "context"]);
-    let description = section_of(&view, "description").unwrap();
-    assert!(matches!(&description.items[..], [Item::Markdown(body)] if body.text.starts_with("Replaces the long schedule form")));
+    assert_eq!(ids, ["card", "checks", "context"]);
+    assert!(!serde_json::to_string(&view).unwrap().contains("Replaces the long schedule form"));
     assert!(view.sections.iter().flat_map(|section| &section.items).all(|item| !matches!(item, Item::Facts(facts)
         if facts.items.iter().any(|fact| fact.label == "Repository" || fact.label == "Base" || fact.label == "Head"))));
 }
@@ -10208,7 +10207,7 @@ fn a_pull_request_card_and_its_detail_show_the_images_the_daemon_brought_and_say
     let mut live = golden_live();
     with_brought_images(&mut live, IMAGES_BODY);
     let stored = format!("![storage](/files?path=files/images/{}.png)", "a".repeat(64));
-    for path in ["card:github.com/example/repo#12", "pull_request:github.com/example/repo#12"] {
+    for path in ["pull_request:github.com/example/repo#12"] {
         let view = render(&state, &live, Client::Ios, Lang::Es, path, "");
         let description = section_of(&view, "description").unwrap();
         let [Item::Markdown(body)] = &description.items[..] else { panic!("one text: {:?}", description.items) };

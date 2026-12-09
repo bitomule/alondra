@@ -14,7 +14,7 @@ fn kept_by_opening(home: &Home) -> i64 {
 #[test]
 fn ended_tasks_events_take_no_memory_once_loaded() {
     let ended = REALISTIC.tasks - REALISTIC.running;
-    let realistic = Home::built(&REALISTIC);
+    let realistic = Home::realistic();
     let cut = Home::built(&Shape { ended_events: 3 * ended, busiest_events: 3, ..REALISTIC });
 
     let kept = kept_by_opening(&realistic);
