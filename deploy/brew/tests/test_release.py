@@ -79,11 +79,23 @@ class PublicPayloadTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = pathlib.Path(temp) / 'test.tar.gz'
             with tarfile.open(path, 'w:gz') as output:
-                for name in sorted(r.PRE_SDK_FILES):
+                for name in sorted(r.PRE_SDK_FILES | r.MOD_FILES):
                     item = tarfile.TarInfo(name)
                     item.size = len(name)
                     output.addfile(item, io.BytesIO(name.encode()))
-            with self.assertRaisesRegex(ValueError, 'alondra-host'):
+            with self.assertRaisesRegex(ValueError, 'plugin/hooks/register.ts'):
+                r.validate_archive(path)
+            r.validate_archive(path, r.PUBLISHED_FILES)
+
+    def test_the_last_release_with_the_node_mod_passes_only_as_a_published_set(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = pathlib.Path(temp) / 'test.tar.gz'
+            with tarfile.open(path, 'w:gz') as output:
+                for name in sorted(r.PUBLIC_FILES | r.MOD_FILES):
+                    item = tarfile.TarInfo(name)
+                    item.size = len(name)
+                    output.addfile(item, io.BytesIO(name.encode()))
+            with self.assertRaisesRegex(ValueError, 'plugin/'):
                 r.validate_archive(path)
             r.validate_archive(path, r.PUBLISHED_FILES)
 
@@ -100,18 +112,18 @@ class PublicPayloadTests(unittest.TestCase):
     def test_a_published_release_without_the_antigravity_host_passes_only_as_an_older_set(self):
         self.assertEqual(r.PUBLIC_FILES - r.PRE_SPEC_FILES,
                          {'alondra-spec', 'plugin/skills/spec-design/SKILL.md', 'plugin/skills/spec-validation/SKILL.md'})
-        self.assertIn(r.PRE_SPEC_FILES, r.PUBLISHED_FILES)
+        self.assertIn(r.PRE_SPEC_FILES | r.MOD_FILES, r.PUBLISHED_FILES)
         self.assertEqual(r.PRE_SPEC_FILES - r.PRE_ANTIGRAVITY_FILES,
                          {r.ANTIGRAVITY_HOST, r.ANTIGRAVITY_MANIFEST, 'antigravity/NODE_LICENSE'})
         self.assertLessEqual(r.PRE_LICENSE_FILES, r.PRE_ANTIGRAVITY_FILES)
         with tempfile.TemporaryDirectory() as temp:
             path = pathlib.Path(temp) / 'test.tar.gz'
             with tarfile.open(path, 'w:gz') as output:
-                for name in sorted(r.PRE_ANTIGRAVITY_FILES):
+                for name in sorted(r.PRE_ANTIGRAVITY_FILES | r.MOD_FILES):
                     item = tarfile.TarInfo(name)
                     item.size = len(name)
                     output.addfile(item, io.BytesIO(name.encode()))
-            with self.assertRaisesRegex(ValueError, 'alondra-antigravity-host'):
+            with self.assertRaisesRegex(ValueError, 'plugin/hooks/register.ts'):
                 r.validate_archive(path)
             r.validate_archive(path, r.PUBLISHED_FILES)
 
@@ -125,11 +137,11 @@ class PublicPayloadTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = pathlib.Path(temp) / 'test.tar.gz'
             with tarfile.open(path, 'w:gz') as output:
-                for name in sorted(r.PRE_LICENSE_FILES):
+                for name in sorted(r.PRE_LICENSE_FILES | r.MOD_FILES):
                     item = tarfile.TarInfo(name)
                     item.size = len(name)
                     output.addfile(item, io.BytesIO(name.encode()))
-            with self.assertRaisesRegex(ValueError, 'LICENSE.md'):
+            with self.assertRaisesRegex(ValueError, 'plugin/hooks/register.ts'):
                 r.validate_archive(path)
             r.validate_archive(path, r.PUBLISHED_FILES)
 
