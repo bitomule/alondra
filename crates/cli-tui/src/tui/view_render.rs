@@ -477,7 +477,12 @@ fn push_card(out: &mut Vec<Line<'static>>, card: &Card, width: usize, mut art: O
         markdown(out, why, width, art.as_deref_mut(), Some(TEXT));
     }
     let mut metadata = vec![];
+    if let Some(kind) = card.eyebrow.as_ref() {
+        let (glyph, color) = card_glyph(card);
+        metadata.push(Span::styled(format!("{glyph} {}", kind.text), Style::new().fg(color).add_modifier(Modifier::BOLD)));
+    }
     if let Some(state) = pr_state(card) {
+        if !metadata.is_empty() { metadata.push(Span::styled(" · ", Style::new().fg(DIM))); }
         metadata.push(Span::styled(state.text.clone(), label_style(state)));
     }
     for part in [card.meta.clone(), card_age(card)].into_iter().flatten() {
@@ -529,7 +534,7 @@ pub fn button_lines(card: &Card, width: usize) -> Vec<Line<'static>> {
     }
     if !card.more.is_empty() {
         lines.push(Line::from(vec![
-            keycap_span("m", Color::Gray),
+            key_span("m", None),
             Span::raw(format!(" {} ({})", tr!("More…", "Más…"), card.more.len())),
         ]));
     }
@@ -539,15 +544,17 @@ pub fn button_lines(card: &Card, width: usize) -> Vec<Line<'static>> {
     lines
 }
 
-fn keycap_span(key: &str, background: Color) -> Span<'static> {
-    Span::styled(format!(" {key} "), Style::new().fg(Color::Black).bg(background).add_modifier(Modifier::BOLD))
+/// A key in bold, in its role's colour or the terminal's own; never on a background.
+fn key_span(key: &str, color: Option<Color>) -> Span<'static> {
+    let style = Style::new().add_modifier(Modifier::BOLD);
+    Span::styled(format!(" {key} "), color.map_or(style, |color| style.fg(color)))
 }
 
-fn role_color(action: &Action) -> Color {
+fn role_color(action: &Action) -> Option<Color> {
     match action.role {
-        Some(alondra_view_model::Role::Advance) => Color::Green,
-        Some(alondra_view_model::Role::Risk) => Color::LightRed,
-        Some(alondra_view_model::Role::Neutral) | None => Color::Gray,
+        Some(alondra_view_model::Role::Advance) => Some(Color::Green),
+        Some(alondra_view_model::Role::Risk) => Some(Color::LightRed),
+        Some(alondra_view_model::Role::Neutral) | None => None,
     }
 }
 
@@ -559,12 +566,12 @@ fn button_line(key: &str, action: &Action) -> Vec<Line<'static>> {
 fn button_line_with(key: &str, action: &Action, reason_inline: bool) -> Vec<Line<'static>> {
     if !action.enabled {
         let why = action.disabled_reason.as_ref().filter(|_| reason_inline).map(|reason| format!(" — {reason}")).unwrap_or_default();
-        let mut spans = vec![keycap_span(key, DIM), Span::styled(" ", Style::new().fg(DIM))];
+        let mut spans = vec![key_span(key, Some(DIM)), Span::styled(" ", Style::new().fg(DIM))];
         spans.extend(super::md::inline(&action.label, Style::new().fg(DIM)));
         spans.push(Span::styled(why, Style::new().fg(DIM)));
         return vec![Line::from(spans)];
     }
-    let mut spans = vec![keycap_span(key, role_color(action)), Span::raw(" ")];
+    let mut spans = vec![key_span(key, role_color(action)), Span::raw(" ")];
     spans.extend(super::md::inline(&action.label, Style::new()));
     vec![Line::from(spans)]
 }
