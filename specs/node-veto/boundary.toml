@@ -26,6 +26,6 @@ timeout_minutes = 60
 
 [[suite]]
 id = "host-hook"
-run = ["bazelisk", "test", "//agent-host:node_veto_hook_test"]
+run = ["bazelisk", "test", "//agent-host:decisions_test"]
 tests = ["agent-host/node-veto-hook.test.mjs"]
 timeout_minutes = 30
