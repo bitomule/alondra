@@ -2232,7 +2232,7 @@ terminals = ["Done", "Undone"]
 ```toml state-machine
 id = "M-ENGINE-7"
 code = ["crates/engine-sdk/src/provider_transition.rs::advance", "crates/engine-sdk/src/provider_transition.rs::pass", "crates/engine-sdk/src/provider_transition.rs::Transitions", "crates/engine-sdk/src/provider_transition.rs::destination", "crates/engine-ports/src/journal/provider_transition.rs::Phase", "crates/engine-sdk/src/sdk_owner/session_recovery.rs::before_launch", "crates/domain-model/src/session_recovery.rs::FreshSessionCause"]
-truth = ["sqlite:provider_transition_steps", "memory", "sqlite:task_models", "sqlite:task_providers", "sqlite:task_selections", "sqlite:task_fresh_sessions"]
+truth = ["sqlite:provider_transition_steps", "memory", "sqlite:task_models", "sqlite:task_providers", "sqlite:task_selections", "sqlite:task_fresh_sessions", "sqlite:task_cancelled_new_sessions"]
 states = "crates/engine-ports/src/journal/provider_transition.rs::Phase"
 variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmitted", "TargetReady", "Consumed", "Done", "Aborted", "Uncertain", "StartRefused"]
 ```
