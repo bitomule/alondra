@@ -731,7 +731,8 @@ pub(crate) fn migrate_legacy_settings(domain: &dyn Runtime, home: &Path) -> Resu
 /// Sets (`secret`) or clears the key of the named Antigravity account `key`: written to its folder
 /// through the accounts port, then only that its credential changed is committed as `actor`. When
 /// the domain does not commit it, the folder gets back the key it had, so no key is used that the
-/// domain never recorded. The next check sees the account with it. The key is in no error, log line
+/// domain never recorded. A daemon that ends between the two leaves the folder's key, which the
+/// hosts the next one takes over follow (`sdk_owner::take_owner`). The next check sees the account with it. The key is in no error, log line
 /// or reply. A key is cleared whatever the account's access, so one an account kept before its
 /// access changed can still go. A removed key also stops every node this daemon runs on the account,
 /// and their tasks wait for it to be signed in again: no `agy` goes on with a key the user took

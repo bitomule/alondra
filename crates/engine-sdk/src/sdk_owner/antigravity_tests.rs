@@ -479,6 +479,37 @@ fn a_key_removed_while_no_daemon_ran_stops_the_host_the_next_one_finds() {
     restarted.stop_sdk_owners();
 }
 
+// spec: antigravity.key/removing-a-key-stops-running-nodes
+/// The daemon that removed an account's key ended after it deleted the key file and before it
+/// recorded the removal: the daemon that starts next still reads a key in the domain, but the
+/// account's folder holds none, so it stops the host it finds instead of taking it over.
+#[test]
+fn a_key_removed_by_a_daemon_that_ended_before_recording_it_stops_the_host_the_next_one_finds() {
+    let slice = Slice::new();
+    let studio = AccountId::parse("studio").unwrap();
+    let account = AccountKey::new(Provider::Antigravity, studio.clone());
+    let record = configured(&slice, &studio, Access::ApiKey, hold());
+    let mut driver = launch(&slice, &studio);
+    until_working(&slice, &mut driver, &record);
+    let agent = driver.agent().clone();
+    let processes = alondra_process_group::members(driver.worker.host_group().unwrap()).unwrap();
+    assert!(processes.len() >= 2, "the host and its agy run");
+    slice.domain.ports().accounts().set_antigravity_key(&slice._home, &account, None).unwrap();
+    drop(driver);
+    let restarted = slice.restart();
+    let key_set = |state: &alondra_domain_model::DomainState| state.accounts.iter().find(|status| status.id == studio).and_then(|status| status.antigravity.as_ref()).unwrap().key_set;
+    assert!(key_set(&restarted.state().unwrap()), "the domain never recorded the removal");
+    restarted.enable_sdk(slice.backend.clone());
+    adopt_all(&(restarted.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &slice.backend);
+    assert!(processes.iter().all(|process| !alondra_process_group::alive(process).unwrap()), "the new daemon stopped the node's host and agy");
+    assert!(!restarted.owns_sdk_host(&agent), "no owner runs the node");
+    let waits = restarted.state().unwrap().interactions.values().filter(|card| !card.withdrawn && card.scope == (Scope::Task { task_id: TASK.into() })
+        && card.system_card == Some(SystemCard::HostLost { signed_out: true })).count();
+    assert_eq!(waits, 1, "the task waits for the account to be signed in again");
+    assert_eq!(recorded(&record, "starts.jsonl").len(), 1, "no agy started after the key went");
+    restarted.stop_sdk_owners();
+}
+
 // spec: antigravity.key/replacing-a-key-applies-at-the-next-turn
 /// The user replaces an account's key while a node's turn waits on a permission, and the daemon
 /// restarts before that turn ends: the new daemon adopts the host, whose agy has the old key, the
@@ -486,6 +517,27 @@ fn a_key_removed_while_no_daemon_ran_stops_the_host_the_next_one_finds() {
 /// key and resumes the same session.
 #[tokio::test]
 async fn a_key_replaced_before_a_restart_reaches_the_adopted_nodes_next_turn() {
+    replaced_before_a_restart(|slice, account, key| {
+        alondra_daemon_engine::accounts::set_credential_authorized(&*slice.domain, &slice._home, &user(), account,
+            Some(alondra_core::antigravity_account::Secret::new(key.into())), || Ok(())).unwrap();
+    }).await;
+}
+
+// spec: antigravity.key/replacing-a-key-applies-at-the-next-turn
+/// The daemon that replaced an account's key ended after it wrote the new key file and before it
+/// recorded the change: the daemon that starts next reads the old key's generation in the domain,
+/// but the host's folder names a key file the account's folder no longer holds, so the adopted
+/// node's next turn still runs in an agy that starts with the new key.
+#[tokio::test]
+async fn a_key_replaced_by_a_daemon_that_ended_before_recording_it_reaches_the_adopted_nodes_next_turn() {
+    replaced_before_a_restart(|slice, account, key| {
+        slice.domain.ports().accounts().set_antigravity_key(&slice._home, account, Some(&alondra_core::antigravity_account::Secret::new(key.into()))).unwrap();
+    }).await;
+}
+
+/// A node's turn waits on a permission while `replace` writes a new key for its account; the daemon
+/// restarts, adopts the host, and the node's next turn runs in an agy that starts with the new key.
+async fn replaced_before_a_restart(replace: impl FnOnce(&Slice, &AccountKey, &str)) {
     const NEW_KEY: &str = "AIza-fixture-replacement-key";
     let turns_started = |domain: &DomainRuntime| domain.read().state().lifecycle_journal.get(&TaskId::from(TASK)).into_iter().flatten()
         .filter(|record| matches!(record, alondra_domain_model::LifecycleRecord::TurnStarted { .. })).count();
@@ -496,8 +548,7 @@ async fn a_key_replaced_before_a_restart_reaches_the_adopted_nodes_next_turn() {
     let mut driver = launch(&slice, &studio);
     drive_until(&slice, &mut driver, &record, |slice, _| !Slice::open_decision_cards(&slice.domain).is_empty());
     let group = driver.worker.host_group().unwrap();
-    alondra_daemon_engine::accounts::set_credential_authorized(&*slice.domain, &slice._home, &user(), &account,
-        Some(alondra_core::antigravity_account::Secret::new(NEW_KEY.into())), || Ok(())).unwrap();
+    replace(&slice, &account, NEW_KEY);
     slice.run(&system(), "after-the-new-key", Command::TellNode { task_id: TASK.into(), text: "Now the changelog".into(), from_user: true, answers: None });
     let card = Slice::open_decision_cards(&slice.domain).remove(0);
     drop(driver);

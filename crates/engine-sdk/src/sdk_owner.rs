@@ -2384,27 +2384,30 @@ impl Driver {
         Ok(true)
     }
 
-    /// Names, in the host's folder, the generation of the key its `agy` starts with: a daemon that
-    /// takes the host over after a restart reads it there. A host whose folder cannot keep it does
-    /// not start: with no file, a Cloud project's host would read as one on Google's application
-    /// default credentials, and a later daemon could not tell that its key was removed.
+    /// Names, in the host's folder, the generation of the key its `agy` starts with and the key file
+    /// it reads it from (`KeyStart`): a daemon that takes the host over after a restart reads it
+    /// there. A host whose folder cannot keep it does not start: with no file, a Cloud project's host
+    /// would read as one on Google's application default credentials, and a later daemon could not
+    /// tell that its key was removed.
     fn keep_key_generation(&self) -> Result<(), Failed> {
         let Some(generation) = self.key_generation else { return Ok(()) };
         let file = self.worker.state_directory().join(KEY_GENERATION);
-        alondra_foundation::save::atomic(&file, generation.to_string().as_bytes())
+        let start = KeyStart { generation, key_file: key_file(&*self.domain, &self.task) };
+        alondra_foundation::save::atomic(&file, &serde_json::to_vec(&start).expect("a key start serializes"))
             .map_err(|error| Failed::written(format!("keeping the key generation of the host in {}: {error}", file.display()), &error))
     }
 
     /// An adopted host's `agy` started with the key generation its folder names, not the one the
     /// account keeps now. A folder that names none (a host started by an earlier release, or whose
-    /// file could not be written) reads as an older key.
+    /// file could not be written), or whose key file the account's folder no longer holds, reads as
+    /// an older key: the key was replaced by a daemon that ended before it recorded the change.
     fn adopted_key_generation(&mut self) {
         if self.key_generation.is_none() {
             return;
         }
-        let named = std::fs::read_to_string(self.worker.state_directory().join(KEY_GENERATION)).ok()
-            .and_then(|text| text.trim().parse::<u64>().ok());
-        self.key_generation = Some(named.unwrap_or(UNKNOWN_KEY_GENERATION));
+        let started = KeyStart::read(self.worker.state_directory());
+        let same_file = started.as_ref().is_none_or(|start| start.key_file.is_none() || start.key_file == key_file(&*self.domain, &self.task));
+        self.key_generation = Some(started.filter(|_| same_file).map_or(UNKNOWN_KEY_GENERATION, |start| start.generation));
     }
 
     /// Whether the account's key was replaced since this host's `agy` started: the host is handed no
@@ -2808,6 +2811,32 @@ const STOPPED_BY_ALONDRA: &str = "stopped-by-alondra";
 /// The file of a host's folder that names the generation of its account's key its `agy` started
 /// with (`Driver::keep_key_generation`).
 const KEY_GENERATION: &str = "agy-key-generation.json";
+
+/// What a host's `agy` started with: the generation of its account's key and the key file it read,
+/// by its device and inode, never its content. A key file is replaced by renaming a new one over
+/// it, so a replaced key is another file even when no daemon recorded the change. A folder an earlier
+/// release wrote names only the generation, as a bare number.
+#[derive(serde::Serialize, serde::Deserialize, PartialEq, Debug)]
+struct KeyStart {
+    generation: u64,
+    #[serde(default)]
+    key_file: Option<(u64, u64)>,
+}
+
+impl KeyStart {
+    fn read(folder: &std::path::Path) -> Option<KeyStart> {
+        let text = std::fs::read_to_string(folder.join(KEY_GENERATION)).ok()?;
+        serde_json::from_str(&text).ok().or_else(|| text.trim().parse().ok().map(|generation| KeyStart { generation, key_file: None }))
+    }
+}
+
+/// The key file of `task`'s account, by device and inode, when the account's folder holds one.
+fn key_file(domain: &dyn Runtime, task: &TaskId) -> Option<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt as _;
+    let account = domain.read().state().tasks.get(task)?.account_key();
+    let folder = alondra_core::accounts::provider_folder(domain.home(), &account)?;
+    std::fs::symlink_metadata(folder.join(alondra_core::antigravity_account::KEY_FILE)).ok().map(|meta| (meta.dev(), meta.ino()))
+}
 /// What an adopted host's `agy` started with when its folder names no generation: one no account
 /// reaches, so the host reads as started with an older key.
 const UNKNOWN_KEY_GENERATION: u64 = u64::MAX;
@@ -3621,18 +3650,22 @@ fn key_generation(domain: &dyn Runtime, task: &TaskId) -> Option<u64> {
 /// account cannot run without one (an API key account), never a Cloud project on Google's
 /// application default credentials.
 fn started_with_a_removed_key(domain: &dyn Runtime, task: &TaskId, folder: &std::path::Path) -> bool {
-    let access = {
+    let (key_set, access) = {
         let read = domain.read();
         let state = read.state();
         let Some(account) = state.tasks.get(task).map(|task| task.account_key()) else { return false };
         let Some(antigravity) = state.accounts.iter().find(|status| status.provider == account.provider && status.id == account.account)
             .and_then(|status| status.antigravity.as_ref()) else { return false };
-        if antigravity.key_set {
-            return false;
-        }
-        antigravity.access
+        (antigravity.key_set, antigravity.access)
     };
-    folder.join(KEY_GENERATION).exists() || access.runs_only_with_a_key()
+    let started_with_a_key = folder.join(KEY_GENERATION).exists();
+    if key_set {
+        // The domain still records a key: removed only when the account's folder no longer holds
+        // it, as a daemon that ended between removing the file and recording it leaves it.
+        started_with_a_key && key_file(domain, task).is_none()
+    } else {
+        started_with_a_key || access.runs_only_with_a_key()
+    }
 }
 
 /// What the rest of the engine asks of the owners of the SDK hosts.
