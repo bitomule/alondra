@@ -2090,7 +2090,7 @@ truth = ["memory", "sqlite:provider_execution_owners", "file:agy-key-generation.
 |---|---|
 | No owner | no unfinished `Owner` for the agent, `in_hand` = 0, no live `retakes`, no move/transition holding it |
 | In hand (launching/taking) | `in_hand[task] > 0` (a counter, **not exclusive**) |
-| Taking (exclusive) | `taking_over ∋ task`: only `take_over_unowned` and `take_again` use it (`:137-152`) |
+| Taking (exclusive) | `taking_over ∋ task`: only `take_over_unowned`, `take_again` and `adopt_for_transition` use it (`TakeoverTurn`, `:152-174`) |
 | With owner | `Owner` in `held`, thread alive, `ended=false` |
 | Released (idle_release) | `lifecycle.host_released()` and the `Owner` finished |
 | Waiting for space | `waiting_for_space ∋ task` |
@@ -2179,17 +2179,17 @@ truth = ["memory", "sqlite:provider_execution_owners", "file:agy-key-generation.
   (the same key keeps the adopted agy), `sdk_owner::tests::antigravity_tests::a_restarted_daemon_takes_over_a_cloud_project_host_without_a_key`.
 
 - **Paths that create or adopt a host**:
-  - `start_bound` / `launch_prepared` (`:481`, `:730`);
-  - `launch_admitted` (`:774`);
-  - `take_host_into` (`:866`), through `adopt`, `end_unowned_host`, `end_and_claim_unowned_host` and
+  - `start_bound` / `launch_prepared` (`:609`, `:877`);
+  - `launch_admitted` (`:936`);
+  - `take_host_into` (`:1036`), through `adopt`, `end_unowned_host`, `end_and_claim_unowned_host` and
     `adopt_for_transition`;
-  - `take_all` (`:1545`) and `adopt_all`;
-  - the `Owner` itself with `replace_ended_host` (`:2604`);
+  - `take_all` (`:1801`) and `adopt_all`;
+  - the `Owner` itself with `replace_ended_host` (`:2753`);
   - `account_move::admit/finish`, `bg_handover::admit/finish` and `provider_transition::{start_target, advance}`.
 - **Exclusion guards**:
-  - `unowned()` (`:1520-1529`), which only the retake paths consult (`to_take`, `retake_waiting_for_space`,
+  - `unowned()` (`:1776-1783`), which only the retake paths consult (`to_take`, `retake_waiting_for_space`,
     `wake_released`);
-  - `TakeoverTurn`, in only two paths;
+  - `TakeoverTurn`, in only three paths (`take_over_unowned`, `take_again`, `adopt_for_transition`);
   - the takeover `take_working_unowned` asks for (`Retaking::FoundWorking`) judged the task on a state read before
     it, while the owner may have recorded the host-lost card and let go meanwhile. Under the `TakeoverTurn`,
     `take_again` checks again with `still_working_unowned`: `in_hand` first, then `reads_as_working` on the current
