@@ -994,6 +994,7 @@ mod validation_calls {
     const BASE: &str = "0000000000000000000000000000000000000000";
     const HEAD: &str = "1111111111111111111111111111111111111111";
     const WAITS: std::time::Duration = std::time::Duration::from_secs(60);
+    const MCP_GIVES_UP_AFTER: std::time::Duration = std::time::Duration::from_secs(30);
 
     #[derive(Clone)]
     struct Tree(BTreeMap<String, Vec<u8>>);
@@ -1149,11 +1150,11 @@ mod validation_calls {
                 .map(|round| (round.head.clone(), round.state == alondra_domain_model::RoundState::Validating)).collect()
         }
 
-        /// Sends `envelope` as the node's MCP server does. Git is held for the whole call, so an
-        /// answer at all shows Alondra did not wait on it; the bound only ends a call that did,
-        /// and a busy machine cannot spend it.
+        /// Sends `envelope` as the node's MCP server does, which gives up after the 30 seconds the
+        /// spec names. Git is held for the whole call, so an answer at all shows Alondra did not
+        /// wait on it; the bound only ends a call that did, and a busy machine cannot spend it.
         async fn send(&self, envelope: &Value) -> (StatusCode, Value) {
-            let node = reqwest::Client::builder().timeout(WAITS).build().unwrap();
+            let node = reqwest::Client::builder().timeout(MCP_GIVES_UP_AFTER).build().unwrap();
             self.post_with(&node, &self.agent, envelope).await.unwrap_or_else(|error| panic!("no answer while git was held: {error}"))
         }
 
