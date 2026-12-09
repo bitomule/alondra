@@ -257,6 +257,26 @@ pub fn absorb(into:&mut DomainState, unit: &DomainState, number: usize) {
     into.mcp.extend(mcp);
 }
 
+/// The spec a delivery's row opens: the first delivery waiting for review, with one spec of 100 scenarios.
+fn delivered_specs_fixture(state: &mut DomainState) {
+    use alondra_domain_model::{DeclaringTest, DeliveredScenario, DeliveredSpec, DeliveredValidation};
+    let delivery: InteractionId = id("d", Shape::Review).replace(TOKEN, "u001").as_str().into();
+    let Some(Scope::Task { task_id }) = state.interactions.get(&delivery).map(|interaction| interaction.scope.clone()) else { return };
+    let scenarios = (0..100).map(|n| DeliveredScenario {
+        id: format!("billing.refunds/s{n}"), title: format!("Scenario {n}"), steps: vec!["Given a paid order".into(), "When it is refunded".into()],
+        states: vec![("passes".into(), "valid".into())],
+        tests: (0..3).map(|t| DeclaringTest { path: "crates/billing/tests/refunds.rs".into(), line: t, name: Some(format!("test_{n}_{t}")), suites: vec!["billing/unit".into()] }).collect(),
+        judged: None, verdicts: vec![],
+    }).collect();
+    let spec = DeliveredSpec {
+        id: "billing.refunds".into(), path: "specs/billing/refunds.feature".into(), title: "Refunds".into(), scenarios,
+        source: None, base: None, parts: BTreeMap::new(), base_parts: BTreeMap::new(), decisions: BTreeMap::new(),
+    };
+    state.tasks.get_mut(&task_id).expect("the delivery's task").validation.delivered.push(DeliveredValidation {
+        delivery, head: "0123456789abcdef0123456789abcdef01234567".into(), specs: vec![spec], suites: vec![], outside: vec![], ignored: 0, sections: vec![],
+    });
+}
+
 pub fn real_size() ->DomainState {
     sized(1)
 }
@@ -298,6 +318,7 @@ pub fn sized(scale: usize) -> DomainState {
     state.validate().expect("the synthetic domain is valid");
     let mut state = loaded(state);
     model_controls_fixture(&mut state);
+    delivered_specs_fixture(&mut state);
     state.validate().expect("the model controls fixture is valid");
     state
 }

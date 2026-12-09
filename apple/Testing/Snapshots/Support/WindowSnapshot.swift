@@ -72,6 +72,7 @@ func drawInKeyWindow(
     host.view.frame.origin = CGPoint(x: 10_000, y: 10_000)
     keepContent(placedContent, in: host)
     advanceAnimationClock(host.view.layer)
+    hideClearButtons(in: host.view)
     drawn(host.view)
 
     defer {
@@ -97,6 +98,19 @@ func drawInKeyWindow(
     return renderer.image { _ in
         host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
     }
+}
+
+/// A text field that holds text draws its clear button with a symbol animation that runs on the render
+/// server's own clock, which neither the stopped animation clock nor disabled UIKit animations reach:
+/// the glyph is invisible for the first ~50 ms, half drawn around 100 ms and complete from ~250 ms.
+/// Which of the three a capture showed depended on how long the machine took to reach it, so a loaded
+/// one drew the search field of the issue picker a few levels off its baseline, which shows the button
+/// as it is at the start, not drawn yet. Hidden, the button still takes its room in the field, so
+/// the text ends where the baseline ends it, and the capture is the same whenever it is taken.
+@MainActor
+private func hideClearButtons(in view: UIView) {
+    if String(describing: type(of: view)).contains("ClearButton") { view.isHidden = true }
+    view.subviews.forEach(hideClearButtons)
 }
 
 /// What a navigation controller gave its content as top safe area while the screen was on the screen.

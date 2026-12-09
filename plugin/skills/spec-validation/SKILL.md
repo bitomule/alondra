@@ -29,8 +29,12 @@ formats.
 
 For each component with a suite listed (`<component>/<suite>`, kind `suite`):
 
-1. `alondra spec run <component>` (or `--suite <id>`). It runs the suite without a shell and, when
-   it passes, writes its ledger entry; the public surface is compared by a suite too.
+1. `alondra spec run`, with no component: one command runs every suite that is not validated,
+   one after another, and prints one line per suite (`met` or `unmet`) with the output of the
+   failing ones only. Never loop over components yourself, and do
+   not run `alondra spec validate` again to see what is left: that line per suite is the answer.
+   `alondra spec run <component>` (or `--suite <id>`) runs one component when you need only it.
+   A suite that passes gets its ledger entry; the public surface is compared by a suite too.
 2. Record it at once: `record_validation` with your `task_id`, `subject` `<component>/<suite>`, `check` `suite`,
    `verdict` `met` when it ended well or `unmet` when it failed, and the end of what it printed in
    `output`.

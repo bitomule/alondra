@@ -16,6 +16,7 @@ low_opt_rust_test(
     edition = "2024",
     version = VERSION,
     deps = all_crate_deps(normal = True) + [
+        "//crates/daemon-engine:daemon_engine",
         "//crates/domain:domain",
         "//crates/domain-model:domain_model",
         "//crates/domain-rules:domain_rules",
@@ -24,6 +25,8 @@ low_opt_rust_test(
         "//crates/foundation:foundation",
         "//crates/store:store",
         "//crates/store-sqlite:store_sqlite",
+        "//crates/view-model:view_model",
+        "//crates/views:views",
     ],
 )
 

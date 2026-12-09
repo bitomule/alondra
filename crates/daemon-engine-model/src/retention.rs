@@ -3,8 +3,6 @@
 pub struct Retained {
     pub evidence: alondra_store::EvidenceRetention,
     pub tables: Vec<(&'static str, usize)>,
-    /// Ended tasks whose cards were compacted.
-    pub compacted: usize,
     /// Ended tasks folded into their metrics.
     pub folded: usize,
     /// Ended tasks whose journal was summarized, and the events the summaries replaced.

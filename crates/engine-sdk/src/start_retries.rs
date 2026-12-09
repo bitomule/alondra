@@ -33,7 +33,9 @@ fn settle_api_failure_cards(domain: &dyn Runtime) -> Result<()> {
     let streaks = domain.store().lock_or_exit("the domain store").api_failures()?;
     let state = domain.state();
     for (agent, streak) in streaks {
-        let Some(card) = streak.card.as_ref().and_then(|card| state.interactions.get(card)) else { continue };
+        let Some(id) = streak.card.as_ref() else { continue };
+        let whole = state.with_card(id)?;
+        let Some(card) = whole.interactions.get(id) else { continue };
         if state.open(card) {
             continue;
         }

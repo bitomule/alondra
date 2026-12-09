@@ -30,3 +30,4 @@ model_profile:claude-orchestrator
 task_selection:t-1
 task_specs:t-1
 task_specs:t-1:scenario:0123456789ab
+delivery_spec:i-3:task-flow.stalls

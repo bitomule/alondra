@@ -54,7 +54,7 @@ report-held-by-a-changed-repository-asks-where-it-goes	0.30
 requesting-changes-on-a-delivery-takes-the-task-out-of-review	2.19
 restart-loses-a-host-and-a-retake-brings-it-back	1.98
 restart-mid-turn-keeps-the-work	1.61
-resumed-task-goes-on-on-another-account	60.06
+resumed-task-goes-on-on-another-account	14.88
 role-change-waits-for-the-account-limit-reset	5.00
 spec-diagrams-and-mockups-are-approved-written-and-validated	5.32
 spec-plan-approved-writes-the-specs-before-the-implementer	3.09
@@ -69,7 +69,7 @@ transferred-repository-keeps-one-card	1.92
 turn-end-refused-by-domain	0.19
 update-replaces-hosts-it-cannot-adopt	1.57
 usage-limit-closes-merged-delivery	1.50
-usage-limit-hours-later-starts-a-new-session	3.05
+usage-limit-hours-later-starts-a-new-session	32.03
 user-message-survives-a-restart	1.62
 written-answer-waiting-for-a-slot-reads-as-the-answer	0.48
 delivered-task-whose-session-history-is-gone-starts-a-new-one	2.23

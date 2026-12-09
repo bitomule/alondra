@@ -8,6 +8,7 @@ Feature: A command costs what it changes, not the size of the domain
   @id:command-cost-independent-of-domain-size
   Scenario: The same command allocates the same on a small and on a realistic HOME
     Given a HOME with 100 tasks and the realistic HOME with 2,300 tasks, each with the running task "Echo" holding an open question
+    And each with the same inbox: the 300 notices nobody read of ended tasks not archived
     When the question of "Echo" is answered on each
     Then committing the answer on the realistic HOME allocates at most 1 MB more than on the small HOME
 
