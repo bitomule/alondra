@@ -3,6 +3,7 @@
 //! service (`docs/architecture/specs.md`).
 #[macro_use]
 mod i18n;
+mod digests;
 mod help;
 mod history;
 mod lint;
@@ -172,6 +173,7 @@ pub fn run(command: SpecCmd, json: bool) -> Result<()> {
 struct Checkout {
     root: PathBuf,
     paths: Vec<String>,
+    remembered: digests::Remembered,
 }
 
 impl Files for Checkout {
@@ -185,6 +187,10 @@ impl Files for Checkout {
             return None;
         }
         std::fs::read(real).ok()
+    }
+
+    fn digest(&self, path: &str) -> Option<String> {
+        self.remembered.digest(&self.root, path, || self.read(path))
     }
 }
 
@@ -225,7 +231,8 @@ fn run_with(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out: 
             _ => Ok(UNREADABLE),
         };
     }
-    let checkout = Checkout { root: root.canonicalize()?, paths };
+    let root = root.canonicalize()?;
+    let checkout = Checkout { remembered: digests::Remembered::open(&root), root, paths };
     if let SpecCmd::Validate { junit, why } = &command {
         let (report, explained) = validated(&checkout, junit.as_deref(), why.then_some(history));
         match json {
