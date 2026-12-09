@@ -11,6 +11,7 @@ use alondra_daemon_engine::domain_runtime::RuntimeRecords as _;
 use alondra_daemon_engine::live::LiveOf as _;
 use crate::locks::{Poisonable as _, PoisonableRw as _};
 use crate::auth::Auth;
+use crate::app_requests::Arrival;
 use crate::push::{in_quiet_hours, valid_push_binding};
 use alondra_e2e::{Context as EnvelopeContext, Envelope};
 use anyhow::{Context, Result, anyhow, bail};
@@ -691,6 +692,7 @@ impl Service {
             );
             #[cfg(test)]
             let clock = self.envelope_clock.clone();
+            let route = crate::app_requests::current_route();
             return self.journal.write_receipt(receipt, move |journal| {
                 approval_bound_commit(
                     &home,
@@ -699,7 +701,7 @@ impl Service {
                         &envelope.sender, &envelope.request_id, &digest, &binding, quiet, revision,
                         |outcome| {
                             if let registration::PreferencesOutcome::Rejected(rejection) = outcome {
-                                rejection.log(RegistrationOperation::PushBinding, transport);
+                                rejection.log_with_status(RegistrationOperation::PushBinding, registration::transport_label(route, transport), rejection.status());
                             }
                             let result = outcome.response();
                             let now = now_ms();
@@ -1248,6 +1250,8 @@ impl Service {
         F: std::future::Future<Output = Result<()>>,
     {
         let PreparedWork { request, digest, guard, execution } = prepared;
+        crate::app_requests::asked(&request.method, &request.path);
+        let taken_in = alondra_core::clock::instant();
         let device = self
             .devices
             .get(&e.sender)
@@ -1299,6 +1303,7 @@ impl Service {
             },
             Err(error)=>return Err(error),
         };
+        crate::app_requests::waited_in_journal(taken_in);
         accepted().await?;
         if request.body.is_none() && domain_read_route(&request) {
             let binding = self.read_receipt_binding(&e.sender, &device, transport)?;
@@ -1385,12 +1390,30 @@ impl Service {
             && approved_method(request).is_ok_and(|method| method == Method::GET)
     }
 
-    /// A retry of an envelope still executing waits for it and gets the stored response.
+    /// A request that did not come over a network: a scenario's phone or a test.
     pub(crate) async fn handle_direct(
         &self,
         envelope: Envelope,
     ) -> std::result::Result<(Vec<u8>, crate::approval_lease::ApprovalLease), DirectRefusal> {
-        let result = self.handle_direct_inner(envelope).await;
+        self.handle_arrived(envelope, Arrival::in_process()).await
+    }
+
+    /// A retry of an envelope still executing waits for it and gets the stored response. Every
+    /// request ends in one line of the log with what it asked for, its route, its time and size.
+    pub(crate) async fn handle_arrived(
+        &self,
+        envelope: Envelope,
+        arrival: Arrival,
+    ) -> std::result::Result<(Vec<u8>, crate::approval_lease::ApprovalLease), DirectRefusal> {
+        let started = alondra_core::clock::instant();
+        let route = arrival.route;
+        let (result, observed) = crate::app_requests::observing(route, self.handle_direct_inner(envelope)).await;
+        let finished = |response_bytes| crate::app_requests::Finished {
+            arrival, total: alondra_core::clock::since(started), observed: &observed, response_bytes,
+        };
+        if let Ok((sealed, _)) = &result {
+            finished(sealed.len()).log();
+        }
         if let Err(refusal) = &result {
             let (status, reason, check) = match refusal {
                 DirectRefusal::Misdirected => (421, "wrong_mac", None),
@@ -1400,9 +1423,14 @@ impl Service {
                 DirectRefusal::Revoked(_) => (403, "device_revoked", None),
                 DirectRefusal::Sealed { code, check, .. } => (DirectRefusal::status_of(code), *code, *check),
             };
+            finished(0).refused(status, reason);
             let check = check.map(|check| format!(" {}", check.log_field())).unwrap_or_default();
+            let detail = match refusal {
+                DirectRefusal::Rejected(detail) | DirectRefusal::Sealed { detail: Some(detail), .. } => format!(" detail={detail:?}"),
+                _ => String::new(),
+            };
             // An envelope refused before it can be opened has no trustworthy operation name.
-            log!("device request rejected: operation=encrypted_request transport=Direct status={status} reason={reason}{check}");
+            log!("device request rejected: operation=encrypted_request transport={} status={status} reason={reason}{check}{detail}", route.label());
         }
         result
     }
@@ -1470,7 +1498,7 @@ impl Service {
             .await
             .map_err(|error| {
                 if let (Some(operation), Some(rejection)) = (registration, error.downcast_ref::<RegistrationRejection>()) {
-                    rejection.log_with_status(operation, Transport::Direct, 400);
+                    rejection.log_with_status(operation, registration::transport_label(crate::app_requests::current_route(), Transport::Direct), 400);
                 }
                 refusal(error)
             })?;
@@ -1564,6 +1592,7 @@ impl Service {
         result: &Value,
         local_request: &LocalRequest,
     ) -> Result<Vec<u8>> {
+        crate::app_requests::answered(result);
         Self::seal_response(&self.signing, &self.mac_id, self.envelope_now() + 600_000, request, device, result, local_request)
     }
 

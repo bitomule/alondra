@@ -32,12 +32,18 @@ public struct ConnectionMeasurement: Codable, Equatable, Sendable {
     public var outcome: Outcome
     public var status: Int?
     public var error: String?
+    /// The screen whose view or action this request carried.
+    public var screen: String?
+    /// The error code the Mac refused the request with.
+    public var reason: String?
 
     public init(at: Date, mac: String, operation: String, method: String, kind: String, route: ConnectionRoute?, ms: Int,
-                network: String, radio: String? = nil, outcome: Outcome, status: Int? = nil, error: String? = nil) {
+                network: String, radio: String? = nil, outcome: Outcome, status: Int? = nil, error: String? = nil,
+                screen: String? = nil, reason: String? = nil) {
         self.at = at; self.mac = mac; self.operation = operation; self.method = method; self.kind = kind
         self.route = route; self.ms = ms; self.network = network; self.radio = radio
         self.outcome = outcome; self.status = status; self.error = error
+        self.screen = screen; self.reason = reason
     }
 
     /// The `kind` of the time from coming to the foreground to a live iroh connection.
@@ -69,7 +75,8 @@ public extension ConnectionMeasurement {
         self.init(at: at, mac: mac, operation: observation.operation, method: observation.method, kind: observation.kind,
                   route: observation.route, ms: Int(seconds * 1000 + attoseconds / 1_000_000_000_000_000),
                   network: network.interface, radio: network.radio, outcome: observation.outcome,
-                  status: observation.status, error: observation.error)
+                  status: observation.status, error: observation.error, screen: observation.screen,
+                  reason: observation.reason)
     }
 
     /// The network a request ran on: `wifi`, `cellular`, `wired`, `other` or `offline`, and on
