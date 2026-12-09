@@ -47,7 +47,6 @@ crates/domain-rules/src/rules.rs	return fail("unchanged", &format!("Task {} is a
 crates/views/src/card.rs	let extension = extension.to_ascii_lowercase();	display	text picked or cased for display
 crates/views/src/card.rs	markdown.lines().find_map(|line| line.strip_prefix("# ")).map(str::trim).filter(|title| !title.is_empty()).map(str::to_owned)	display	text picked or cased for display
 crates/views/src/card.rs	.filter(|line| !(line.trim_start().to_ascii_lowercase().starts_with("pr:") && line.contains(&marker)))	display	text picked or cased for display
-crates/views/src/card.rs	.filter(|text| report.as_deref().is_none_or(|report| !report.contains(*text) && !text.contains(report)))	display	text picked or cased for display
 apple/Mermaid/Sources/Parse/Sequence.swift	if let alias = text.range(of: " as ") {	format	Mermaid diagram syntax
 apple/Mermaid/Sources/Parse/State.swift	if line == "end note" {	format	Mermaid diagram syntax
 crates/cli/src/account_native_smoke.rs	.to_ascii_lowercase()	format	environment variable names compare without case

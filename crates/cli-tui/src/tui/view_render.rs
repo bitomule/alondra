@@ -615,10 +615,14 @@ impl Menu {
 /// The section of a card that lists its documents, each a link to its own screen.
 pub const DOCUMENTS: &str = "documents";
 
-/// The documents of the view on screen, to pick one and open it.
+/// The section of a delivery that lists its specs, each a link to the spec's own screen.
+pub const SPECS: &str = "specs";
+
+/// What the view on screen lists to pick from and open: its documents and the specs of a delivery.
 pub fn documents_menu(view: &View) -> Option<Menu> {
-    let section = view.sections.iter().find(|section| section.id == DOCUMENTS)?;
-    let entries: Vec<_> = section.items.iter().flat_map(|item| match item {
+    let sections: Vec<_> = view.sections.iter().filter(|section| section.id == DOCUMENTS || section.id == SPECS).collect();
+    let title = sections.iter().filter_map(|section| section.title.clone()).collect::<Vec<_>>().join(" · ");
+    let entries: Vec<_> = sections.iter().flat_map(|section| &section.items).flat_map(|item| match item {
         Item::Facts(facts) => facts.items.as_slice(),
         _ => &[],
     }).filter(|fact| matches!(fact.link, Some(alondra_view_model::Link::View { .. }))).map(|fact| (Action {
@@ -627,7 +631,7 @@ pub fn documents_menu(view: &View) -> Option<Menu> {
         input: alondra_view_model::Input::None, attachments: false, comments: None, confirm: None, enabled: true,
         disabled_reason: None, stamp: None, key: None, link: fact.link.clone(), resolves_card: false,
     }, None)).collect();
-    (!entries.is_empty()).then(|| Menu { title: section.title.clone().unwrap_or_default(), entries, sel: 0 })
+    (!entries.is_empty()).then(|| Menu { title, entries, sel: 0 })
 }
 
 pub fn more_menu(card: &Card) -> Menu {
