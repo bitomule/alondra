@@ -1,7 +1,3 @@
-[[reference]]
-inputs = "sha256:570e34ae78301310674059d541c5978f102dce9f8868d5849582388c58280bcd"
-verdict = "unmet"
-
-[[reference]]
-inputs = "sha256:8d0ab3eaf7724139a747ca0abbe7b7b88b5c3c5b8ab06e0df9a965f7330c8033"
+[reference]
+inputs = "sha256:a7f579816819d3e5b580f7f4a70acf1b9716e3e4857c8b2c938fa45817a826fc"
 verdict = "met"
