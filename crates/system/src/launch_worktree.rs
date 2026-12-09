@@ -236,6 +236,8 @@ enum BranchOnRemote {
 /// The exit status `git ls-remote --exit-code` ends with when the remote answered and has no such ref.
 const LS_REMOTE_NO_MATCH: i32 = 2;
 
+const BRANCH_REMOTE_LIMIT: Duration = Duration::from_secs(60);
+
 /// Fetches `branch` from `origin`. Only what the remote answers decides that the branch is gone: a
 /// remote that cannot be reached, or that does not answer within a minute, leaves it unknown, and the
 /// task's work is never replaced by a new branch from the base on a guess.
@@ -245,7 +247,7 @@ async fn fetch_branch(top: &Path, branch: &str) -> BranchOnRemote {
     }
     let heads = format!("refs/heads/{branch}");
     let asked = Command::new("git").arg("-C").arg(top).args(["ls-remote", "--exit-code", "--heads", "origin", &heads]).kill_on_drop(true).output();
-    match clock::timeout(Duration::from_secs(60), asked).await {
+    match clock::timeout(BRANCH_REMOTE_LIMIT, asked).await {
         Ok(Ok(output)) if output.status.code() == Some(LS_REMOTE_NO_MATCH) => return BranchOnRemote::Absent,
         Ok(Ok(output)) if !output.status.success() => return BranchOnRemote::Unknown(String::from_utf8_lossy(&output.stderr).trim().to_owned()),
         Ok(Ok(_)) => {}
@@ -253,7 +255,7 @@ async fn fetch_branch(top: &Path, branch: &str) -> BranchOnRemote {
         Err(_) => return BranchOnRemote::Unknown("the remote did not answer".into()),
     }
     let fetch = Command::new("git").arg("-C").arg(top).args(["fetch", "--quiet", "origin", branch]).kill_on_drop(true).output();
-    match clock::timeout(Duration::from_secs(60), fetch).await {
+    match clock::timeout(BRANCH_REMOTE_LIMIT, fetch).await {
         Ok(Ok(output)) if output.status.success() => BranchOnRemote::Fetched,
         Ok(Ok(output)) => BranchOnRemote::Unknown(String::from_utf8_lossy(&output.stderr).trim().to_owned()),
         Ok(Err(why)) => BranchOnRemote::Unknown(why.to_string()),

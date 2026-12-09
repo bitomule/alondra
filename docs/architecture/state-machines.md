@@ -2463,6 +2463,12 @@ and port moves (#298, #300, #363, #366, #406, #434, #445, #447, #478, #496), wit
 
 ```toml timers
 [[timer]]
+name = "BRANCH_REMOTE_LIMIT"
+where = "crates/system/src/launch_worktree.rs"
+decides = "state"
+machine = "M-ENGINE-7"
+triggers = "a remote that does not answer, within this limit, whether it has the branch of a task whose folder was deleted (git ls-remote), or that does not send it (git fetch), leaves the branch unknown and the task stops on the lost-host card (M-ENGINE-7)"
+[[timer]]
 name = "UNTIMED_FIRST_WAIT"
 where = "crates/engine-ports/src/github_limit.rs"
 decides = "state"
@@ -5703,7 +5709,7 @@ truth = ["sqlite:task_worktree_records", "sqlite:task_worktrees", "sqlite:worktr
 
 ```toml state-machine
 id = "M-GH-9"
-code = ["crates/system/src/worktree.rs::discard_worktree", "crates/system/src/worktree.rs::release_task_worktree"]
+code = ["crates/system/src/worktree.rs::discard_worktree", "crates/system/src/worktree.rs::release_task_worktree", "crates/system/src/worktree.rs::lock", "crates/system/src/worktree.rs::unlock", "crates/engine-worktrees/src/ended_worktrees.rs::lock_open"]
 truth = ["derived"]
 ```
 
