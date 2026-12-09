@@ -132,7 +132,6 @@ pub struct Assembled {
     pub(crate) server: Serving,
     pub(crate) outbox: tokio::task::JoinHandle<Result<()>>,
     pub(crate) scheduler: tokio::task::JoinHandle<Result<()>>,
-    pub(crate) transport: tokio::task::JoinHandle<Result<()>>,
     pub(crate) github: tokio::task::JoinHandle<Result<()>>,
     pub(crate) orchestrator: Option<tokio::task::JoinHandle<Result<()>>>,
     pub(crate) connector: Option<tokio::task::JoinHandle<()>>,
@@ -309,9 +308,6 @@ pub(crate) async fn assemble_with(
         }
         None => tokio::net::TcpListener::bind(addr).await.with_context(|| format!("cannot listen on {addr}"))?,
     };
-    // The producer transport owns the per-home hook socket before any outbox
-    // message can be claimed for a session.
-    let hooks = alondra_system::hook_socket::bind(&config.home).await?;
     let real = seams.world == World::Real;
     if let Some(service) = service.clone().filter(|service| real && service.direct_config().enabled) {
         let direct = Arc::new(direct::Direct::new(
@@ -383,7 +379,7 @@ pub(crate) async fn assemble_with(
     alondra_core::clock::spawn_blocking_unwatched(move || domain_orchestrator::read_handed_notices_in_background(&*handed));
     tasks.spawn(retention::run(domain.clone()));
     let gate = tasks.spawn(admission::run(domain.clone(), config.home.clone()));
-    let transport = tasks.spawn(domain_transport::run(hooks, domain.clone()));
+    alondra_daemon_engine::domain_holds::release_orphans(&*domain)?;
     if real && accounts::config(&config.home).is_ok_and(|accounts| accounts.connected_providers().contains(&alondra_core::accounts::Provider::Claude)) {
         tasks.spawn(claude_check::run(alondra_system::plugins::node()));
     }
@@ -444,7 +440,6 @@ pub(crate) async fn assemble_with(
         server: Box::pin(server),
         outbox,
         scheduler,
-        transport,
         github,
         orchestrator,
         connector,

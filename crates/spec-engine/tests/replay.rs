@@ -81,9 +81,13 @@ fn editing_a_file_of_a_dependency_re_opens_collaterally_through_that_component()
     assert_eq!(find(&found, "money/unit", Kind::Suite).changes, vec![changed(Role::Owned, "crates/money/src/lib.rs", Some("money"))]);
 }
 
+fn re_opened(found: &[Reopened], subject: &str, kind: Kind) -> bool {
+    found.iter().any(|item| item.subject == subject && item.kind == kind)
+}
+
 // spec: spec-engine.replay/test-function-is-direct
 #[test]
-fn editing_one_test_re_opens_its_scenario_directly_and_its_neighbour_collaterally() {
+fn editing_one_test_re_opens_its_scenario_directly_and_leaves_its_neighbour() {
     let before = with_both_tests();
     let mut after = before.clone();
     after.edit(BOTH, "assert_eq!(paid, 30);", "assert_eq!(paid, 31);");
@@ -92,10 +96,8 @@ fn editing_one_test_re_opens_its_scenario_directly_and_its_neighbour_collaterall
 
     let full = find(&found, "billing.refunds/full", Kind::Adequate);
     assert_eq!(full.reach, Reach::Direct);
-    assert!(full.changes.contains(&changed(Role::TestFunction, &format!("{BOTH}#refunds_in_full"), None)), "{full:#?}");
-    let partial = find(&found, "billing.refunds/partial", Kind::Adequate);
-    assert_eq!(partial.reach, Reach::Collateral);
-    assert_eq!(partial.changes, vec![changed(Role::TestFile, BOTH, None)]);
+    assert_eq!(full.changes, vec![changed(Role::TestFunction, &format!("{BOTH}#refunds_in_full"), None)]);
+    assert!(!re_opened(&found, "billing.refunds/partial", Kind::Adequate), "{found:#?}");
 }
 
 // spec: spec-engine.replay/test-function-is-direct
@@ -108,8 +110,7 @@ fn editing_the_test_below_leaves_the_test_above_untouched() {
     let found = between(&before, &after);
 
     assert_eq!(find(&found, "billing.refunds/partial", Kind::Adequate).reach, Reach::Direct);
-    let full = find(&found, "billing.refunds/full", Kind::Adequate);
-    assert_eq!((full.reach, full.changes.clone()), (Reach::Collateral, vec![changed(Role::TestFile, BOTH, None)]));
+    assert!(!re_opened(&found, "billing.refunds/full", Kind::Adequate), "{found:#?}");
 }
 
 // spec: spec-engine.replay/test-function-is-direct
@@ -124,8 +125,22 @@ fn a_test_of_an_indented_language_ends_where_its_indentation_does() {
     let found = between(&before, &after);
 
     assert_eq!(find(&found, "billing.refunds/partial", Kind::Adequate).reach, Reach::Direct);
-    let full = find(&found, "billing.refunds/full", Kind::Adequate);
-    assert_eq!(full.reach, Reach::Collateral, "{full:#?}");
+    assert!(!re_opened(&found, "billing.refunds/full", Kind::Adequate), "{found:#?}");
+}
+
+// spec: spec-engine.replay/unnamed-test-file-is-direct
+#[test]
+fn editing_the_file_of_a_test_the_engine_cannot_name_re_opens_its_scenario_directly() {
+    let loose = "crates/billing/tests/loose.rs";
+    let marker = "// spec:";
+    let before = with_both_tests().with(loose, &format!("{marker} billing.refunds/stands-alone\nconst PAID: u32 = 30;\n"));
+    let mut after = before.clone();
+    after.edit(loose, "30", "31");
+
+    let found = between(&before, &after);
+
+    let alone = find(&found, "billing.refunds/stands-alone", Kind::Adequate);
+    assert_eq!((alone.reach, alone.changes.clone()), (Reach::Direct, vec![changed(Role::TestFile, loose, None)]));
 }
 
 // spec: spec-engine.replay/scenario-text-is-direct
@@ -216,7 +231,7 @@ fn a_section_is_re_opened_directly_by_its_text_and_by_what_it_explains() {
 
 // spec: spec-engine.replay/merge-against-each-side
 #[test]
-fn a_merge_of_two_tests_of_one_file_re_opens_what_neither_side_covers() {
+fn a_merge_of_two_tests_of_one_file_re_opens_only_the_suite_that_holds_both() {
     let base = with_both_tests();
     let mut ours = base.clone();
     ours.edit(BOTH, "assert_eq!(paid, 30);", "assert_eq!(paid, 31);");
@@ -227,11 +242,14 @@ fn a_merge_of_two_tests_of_one_file_re_opens_what_neither_side_covers() {
 
     let found = reopened_by_merge(&project(&ours), &project(&theirs), &project(&merged));
 
-    let full = found.iter().find(|item| item.subject == "billing.refunds/full" && item.kind == Kind::Adequate).expect("full is re-opened");
-    assert!(full.reopened());
-    assert_eq!(full.ours.as_ref().map(|side| side.reach), Some(Reach::Collateral));
-    assert_eq!(full.theirs.as_ref().map(|side| side.reach), Some(Reach::Direct));
-    assert_eq!(full.reach(), Reach::Collateral);
+    let open = |subject: &str, kind: Kind| found.iter().find(|item| item.subject == subject && item.kind == kind).filter(|item| item.reopened());
+    for scenario in ["billing.refunds/full", "billing.refunds/partial"] {
+        assert!(open(scenario, Kind::Adequate).is_none(), "{found:#?}");
+    }
+    let suite = open("billing/unit", Kind::Suite).expect("the suite is re-opened");
+    assert_eq!(suite.ours.as_ref().map(|side| side.reach), Some(Reach::Direct));
+    assert_eq!(suite.theirs.as_ref().map(|side| side.reach), Some(Reach::Direct));
+    assert_eq!(suite.reach(), Reach::Direct);
 }
 
 // spec: spec-engine.replay/merge-against-each-side
@@ -285,7 +303,7 @@ fn whether_a_scenario_passes_is_re_opened_with_the_suite_that_holds_its_test() {
 fn is_direct(kind: Kind, role: Role) -> bool {
     match kind {
         Kind::Suite => matches!(role, Role::SuiteCommand | Role::SuitePattern | Role::SuiteTest),
-        Kind::Adequate => matches!(role, Role::Scenario | Role::Background | Role::ScenarioPart | Role::TestFunction),
+        Kind::Adequate => matches!(role, Role::Scenario | Role::Background | Role::ScenarioPart | Role::TestFunction | Role::TestFile),
         Kind::Judged => matches!(role, Role::Scenario | Role::ScenarioPart | Role::Evidence),
         Kind::Reference => matches!(role, Role::SectionText | Role::Explained),
         Kind::Passes => false,

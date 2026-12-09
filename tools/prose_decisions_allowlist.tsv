@@ -8,7 +8,6 @@ crates/domain-model/src/checks.rs	let rest = body.strip_prefix(MERGE_FAILED)?;	o
 crates/domain-model/src/checks.rs	let reason = rest.split_once("): ")?.1;	own-grammar	one-time upgrade of hand-backs stored before merge_failure
 crates/cli-report/src/report/mod.rs	Ok(issues.into_iter().filter(|i| i.open && i.title.starts_with(send::TITLE_PREFIX)).filter_map(|i| send::Public::parse(&i.body).map(|p| (i, p))).collect())	finding:G-16	crash report issues found by their GitHub title, which anyone can edit
 crates/daemon-engine/src/accounts.rs	.filter_map(|account| account.email.as_deref()).map(|email| email.trim().to_lowercase()).filter(|email| !email.is_empty()).collect();	format	emails compare without case
-crates/daemon-engine/src/domain_transport.rs	for id in ids.iter().filter_map(|id| id.strip_prefix(crate::node_push::OUTBOX_PREFIX)?.parse::<i64>().ok()) {	own-grammar	push notification ids Alondra assigns
 crates/daemon-engine/src/node_push.rs	for number in ids.iter().filter_map(|id| id.strip_prefix(DIRECT_PREFIX)?.parse::<u64>().ok()) {	own-grammar	push notification ids Alondra assigns
 crates/domain-model/src/checks/stall.rs	let rest = card.0.strip_prefix(TURN_ENDED_PREFIX).or_else(|| card.0.strip_prefix(STALLED_PREFIX)).unwrap_or(&card.0);	own-grammar	an Alondra card id built from another of its ids; decides nothing
 crates/core/src/update.rs	.filter_map(|r| r["tag_name"].as_str()?.strip_prefix(TAG_PREFIX))	format	GitHub release tag of a version
@@ -92,7 +91,6 @@ crates/core/src/usage.rs	let plan: String = plan.unwrap_or_default().to_lowercas
 crates/views/src/summary.rs	if line.starts_with("diff --git ") {	format	git diff headers
 crates/relay/src/push.rs	.strip_prefix("-----BEGIN PRIVATE KEY-----")	format	PEM armour of the APNs key
 crates/relay/src/push.rs	.and_then(|s| s.trim().strip_suffix("-----END PRIVATE KEY-----"))	format	PEM armour of the APNs key
-plugin/hooks/register.ts	if (step.value.stream !== 'stdout') continue	format	stream name of the mod's process API
 agent-host/diagnostics.ts	if (stream === process.stdout) readySink = (chunk, callback) => write(chunk, callback);	log	error text only logged or reported as a diagnostic
 agent-host/main.ts	session.finished.catch((error) => { process.stderr.write(String(error)); process.exitCode = 1; });	log	error text only logged or reported as a diagnostic
 agent-host/persistent-core.ts	return bounded((error as { message?: unknown })?.message) ?? bounded(String(error)) ?? 'Claude gave no reason';	log	error text only logged or reported as a diagnostic
@@ -106,9 +104,6 @@ apple/Data/Feed/Sources/ActionIntentQuarantine.swift	log.error("Could not record
 apple/Data/Feed/Sources/ActionIntentQuarantine.swift	log.error("Could not delete the unreadable action intent store: \(String(describing: error), privacy: .public)")	log	error only logged
 apple/Data/Feed/Sources/ActionIntentQuarantine.swift	log.error("A new action intent store failed to open: \(String(describing: error), privacy: .public)")	log	error only logged
 apple/Data/Feed/Sources/RequestObservation.swift	default: String(describing: type(of: error))	log	error type name for diagnostics
-plugin/hooks/register.ts	if (sent.exitCode !== 0) $.ui.log(`Alondra did not take ${report.event}: ${sent.stderr.trim()}`, { to: 'debug' })	log	stderr only shown in the log or the thrown error
-plugin/hooks/register.ts	if (sent.exitCode !== 0) $.ui.log(`Alondra did not take the ack of ${id}: ${sent.stderr.trim()}`, { to: 'debug' })	log	stderr only shown in the log or the thrown error
-plugin/hooks/register.ts	if (run.exitCode !== 0) throw new Error(`alondra node hold exited ${run.exitCode}: ${run.stderr.trim()}`)	log	stderr only shown in the log or the thrown error
 apple/Data/Feed/Sources/ViewTransport.swift	guard message != lastRetirement else { return }	own-grammar	compares two typed acknowledgments, not text
 apple/iOS/UI/Sources/Shared/CardParts.swift	let picked = composition.reason == option.id	own-grammar	compares an option id
 crates/client-port/src/client.rs	match route.strip_prefix(FILES) {	own-grammar	route grammar
@@ -257,4 +252,3 @@ crates/engine-ports/src/github_limit.rs	let kind = match (lower.contains("second
 crates/scenarios/src/runner.rs	let told = edge.prompts().iter().filter(|prompt| prompt.contains(text.as_str())).count();	display	a scenario checks the text a node was told
 apple/Features/Sources/ViewsUI/OutcomeStyle.swift	case .forbidden(_, let detail?, _) where !detail.isEmpty:	display	Shows the Mac's own refusal text when it gave one; nothing is decided on its wording.
 apple/Features/Sources/ViewsUI/OutcomeStyle.swift	case .server(let status, _, let detail?, _) where (400..<500).contains(status) && !detail.isEmpty:	display	Shows the Mac's own refusal text for a definitive 4xx; the status decides, the text is only shown.
-crates/spec-engine/src/markers.rs	(text.starts_with(['}', ')', ']']) || text == "end").then_some(true)	format	where a test function in a project's source ends, read from its brackets and indentation; it only decides which validations a change re-opens directly

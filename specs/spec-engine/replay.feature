@@ -7,7 +7,8 @@ Feature: Two versions of a project say which validations a change re-opened and 
   about: a suite's command or the files its tests match; a scenario's text, background or pictures
   or a test function that declares it; a judgment's scenario, pictures or evidence; a section's
   text or what it explains. Anything else is collateral. A test function is the marked
-  declaration and its body, told from indentation so that any language reads the same.
+  declaration and its body, told from indentation so that any language reads the same; a marker
+  above no test the engine can name stands for its whole file.
 
   @id:suite-test-file-is-direct
   Scenario: Editing a file a suite's tests match re-opens the suite directly
@@ -31,8 +32,14 @@ Feature: Two versions of a project say which validations a change re-opened and 
   Scenario: Editing the test that declares a scenario re-opens its adequacy directly
     Given a test file with the test of "billing.refunds/full" and the test of "billing.refunds/partial"
     When only the body of the test of "billing.refunds/full" changes
-    Then the adequacy of "billing.refunds/full" is re-opened, direct
-    And the adequacy of "billing.refunds/partial" is re-opened, collateral, naming only the whole test file
+    Then the adequacy of "billing.refunds/full" is re-opened, direct, naming that test
+    And the adequacy of "billing.refunds/partial" is not re-opened
+
+  @id:unnamed-test-file-is-direct
+  Scenario: Editing the file of a test the engine cannot name re-opens its adequacy directly
+    Given a marker of "billing.refunds/stands-alone" above no test the engine can name
+    When that file changes
+    Then the adequacy of "billing.refunds/stands-alone" is re-opened, direct, naming the whole test file
 
   @id:scenario-text-is-direct
   Scenario: Editing a scenario re-opens its adequacy directly and its neighbours not at all
@@ -82,8 +89,9 @@ Feature: Two versions of a project say which validations a change re-opened and 
   Scenario: A merge re-opens what neither side's validation covers
     Given a base where one test file holds the tests of "full" and "partial", ours changing the first and theirs the second
     When ours and theirs are merged
-    Then the adequacy of "billing.refunds/full" differs from both sides and is collateral
-    And when both sides change the test of "full", its adequacy is direct
+    Then neither scenario's adequacy is re-opened, since each side holds its test as merged
+    And the suite "billing/unit", whose file differs from both sides, is re-opened, direct against each
+    And when both sides change the test of "full", its adequacy is re-opened, direct
 
   @id:why-names-the-input
   Scenario: The engine names the inputs of a validation that differ from an earlier version

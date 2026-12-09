@@ -103,7 +103,7 @@ fn why_with(before: &Project, after: &Project, subject: &str, kind: Kind, opened
 pub(crate) fn is_direct(kind: Kind, role: Role) -> bool {
     match kind {
         Kind::Suite => matches!(role, Role::SuiteCommand | Role::SuitePattern | Role::SuiteTest),
-        Kind::Adequate => matches!(role, Role::Scenario | Role::Background | Role::ScenarioPart | Role::TestFunction),
+        Kind::Adequate => matches!(role, Role::Scenario | Role::Background | Role::ScenarioPart | Role::TestFunction | Role::TestFile),
         Kind::Judged => matches!(role, Role::Scenario | Role::ScenarioPart | Role::Evidence),
         Kind::Reference => matches!(role, Role::SectionText | Role::Explained),
         Kind::Passes => false,

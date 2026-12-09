@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use crate::fingerprint;
+use crate::fingerprint::{self, TestInputs};
 use crate::ledger::lookup;
 use crate::pattern::matches;
 use crate::{Item, Kind, Marker, Project, Recorded, Report, ReportStatus, State, TestResults, Verdict};
@@ -59,8 +59,12 @@ pub(crate) fn build(project: &Project, results: Option<&TestResults>) -> Report 
                 }
             } else {
                 items.push(item(Kind::Passes, passes(project, &declaring, &suite_states, results)));
-                let current = fingerprint::adequate(project, loaded, scenario);
-                items.push(item(Kind::Adequate, recorded_state(lookup(project, &subject, Kind::Adequate), &current)));
+                let records = lookup(project, &subject, Kind::Adequate);
+                let state = match recorded_state(records, &fingerprint::adequate(project, loaded, scenario)) {
+                    State::Stale => recorded_state(records, &fingerprint::adequate_by(project, loaded, scenario, TestInputs::WholeFiles)),
+                    state => state,
+                };
+                items.push(item(Kind::Adequate, state));
             }
             if let Some(current) = fingerprint::judged(project, loaded, scenario) {
                 items.push(item(Kind::Judged, recorded_state(lookup(project, &subject, Kind::Judged), &current)));

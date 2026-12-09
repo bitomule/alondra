@@ -186,7 +186,16 @@ fn push_parts<'a>(lines: &mut Lines, label: &str, role: Role, project: &Project,
     }
 }
 
-fn adequate_lines(project: &Project, loaded: &LoadedSpec, scenario: &Scenario, keep: bool) -> Lines {
+/// What the tests that declare a scenario are fingerprinted by.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TestInputs {
+    /// The text of each marked test the engine can name, and the whole file of any other.
+    MarkedTests,
+    /// The whole file of every test, as entries recorded before marked tests were read hold.
+    WholeFiles,
+}
+
+fn adequate_lines(project: &Project, loaded: &LoadedSpec, scenario: &Scenario, inputs: TestInputs, keep: bool) -> Lines {
     let subject = format!("{}/{}", loaded.spec.id, scenario.id);
     let mut lines = Lines::new("adequate", keep);
     lines.push(&["scenario", write_scenario(scenario).as_str()], input(Role::Scenario), &subject, None);
@@ -197,17 +206,29 @@ fn adequate_lines(project: &Project, loaded: &LoadedSpec, scenario: &Scenario, k
     lines.push(&["background", write_steps(&loaded.spec.background).as_str()], input(Role::Background), &loaded.spec.id, None);
     push_parts(&mut lines, "header-part", Role::SpecPart, project, loaded, part::of_spec(&loaded.spec));
     push_parts(&mut lines, "part", Role::ScenarioPart, project, loaded, part::of_scenario(scenario));
-    let tests: BTreeSet<&str> =
-        project.markers.iter().filter(|marker| marker.scenario == subject).map(|marker| marker.path.as_str()).collect();
-    for path in tests {
-        let digest = hash(project, path);
-        lines.push(&["test", path, digest], input(Role::TestFile), path, Some(digest));
+    let mut tests = BTreeSet::new();
+    for marker in project.markers.iter().filter(|marker| marker.scenario == subject) {
+        let marked = project.marked_tests.get(&(marker.path.clone(), marker.line)).filter(|_| inputs == TestInputs::MarkedTests);
+        match marked {
+            Some(text) => tests.insert(("marked-test", marker.path.as_str(), text.as_str(), marker.test.as_deref())),
+            None => tests.insert(("test", marker.path.as_str(), hash(project, &marker.path), None)),
+        };
+    }
+    for (label, path, text, test) in tests {
+        match test {
+            Some(test) => lines.push(&[label, path, text], input(Role::TestFunction), &format!("{path}#{test}"), Some(text)),
+            None => lines.push(&[label, path, text], input(Role::TestFile), path, Some(text)),
+        }
     }
     lines
 }
 
 pub(crate) fn adequate(project: &Project, loaded: &LoadedSpec, scenario: &Scenario) -> String {
-    adequate_lines(project, loaded, scenario, false).finish()
+    adequate_by(project, loaded, scenario, TestInputs::MarkedTests)
+}
+
+pub(crate) fn adequate_by(project: &Project, loaded: &LoadedSpec, scenario: &Scenario, inputs: TestInputs) -> String {
+    adequate_lines(project, loaded, scenario, inputs, false).finish()
 }
 
 fn judged_lines(project: &Project, loaded: &LoadedSpec, scenario: &Scenario, keep: bool) -> Option<Lines> {
@@ -275,7 +296,7 @@ fn lines_of(project: &Project, subject: &str, kind: Kind, keep: bool) -> Option<
         }
         Kind::Adequate => {
             let (loaded, scenario) = project.scenario(subject)?;
-            Some(adequate_lines(project, loaded, scenario, keep))
+            Some(adequate_lines(project, loaded, scenario, TestInputs::MarkedTests, keep))
         }
         Kind::Judged => {
             let (loaded, scenario) = project.scenario(subject)?;
@@ -293,16 +314,7 @@ pub(crate) fn of(project: &Project, subject: &str, kind: Kind) -> Option<String>
     lines_of(project, subject, kind, false).map(Lines::finish)
 }
 
-/// The lines of a validation's fingerprint and, for `Adequate`, the text of each test function
-/// that declares the scenario, which the fingerprint takes only through its whole file.
+/// The lines of a validation's fingerprint, each with what brought it in.
 pub(crate) fn inputs(project: &Project, subject: &str, kind: Kind) -> Option<Vec<Line>> {
-    let mut lines = lines_of(project, subject, kind, true)?.into_lines();
-    if kind == Kind::Adequate {
-        for marker in project.markers.iter().filter(|marker| marker.scenario == subject) {
-            let digest = project.test_functions.get(&(marker.path.clone(), marker.line)).cloned().unwrap_or_default();
-            let name = format!("{}#{}", marker.path, marker.test.as_deref().unwrap_or(""));
-            lines.push(Line { origin: input(Role::TestFunction), name, digest });
-        }
-    }
-    Some(lines)
+    Some(lines_of(project, subject, kind, true)?.into_lines())
 }

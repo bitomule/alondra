@@ -176,6 +176,9 @@ pub struct SpecsSettings {
     pub dir: String,
     /// Patterns of the files nobody writes by hand, which no spec has to cover.
     pub ignore: Vec<String>,
+    /// Prefixes of suite commands that may run as one: suites whose commands are one of them
+    /// followed only by targets run together, the prefix followed by every target.
+    pub merge_runs: Vec<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -891,13 +894,13 @@ pub struct Project {
     decisions: Vec<Decision>,
     sections: Vec<Section>,
     markers: Vec<Marker>,
+    /// The hash of the text of the test under each marker, by the path and line of the marker.
+    marked_tests: BTreeMap<(String, usize), String>,
     parts: BTreeMap<String, Part>,
     rest: std::collections::BTreeSet<String>,
     listed: Vec<String>,
     hashes: BTreeMap<String, String>,
     component_fingerprints: BTreeMap<String, String>,
-    /// The hash of the text of the test under each marker, by its file and line.
-    test_functions: BTreeMap<(String, usize), String>,
     ledger: BTreeMap<String, ledger::LedgerFile>,
     leftover: Vec<String>,
 }

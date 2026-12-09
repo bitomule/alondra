@@ -90,12 +90,12 @@ impl Project {
             decisions: Vec::new(),
             sections: Vec::new(),
             markers: Vec::new(),
+            marked_tests: BTreeMap::new(),
             parts: BTreeMap::new(),
             rest: BTreeSet::new(),
             listed: Vec::new(),
             hashes: BTreeMap::new(),
             component_fingerprints: BTreeMap::new(),
-            test_functions: BTreeMap::new(),
             ledger: BTreeMap::new(),
             leftover: Vec::new(),
         }
@@ -168,7 +168,7 @@ pub(crate) fn load(files: &dyn Files) -> Result<Project, Vec<Problem>> {
     let sections = read_sections(&mut source, &settings, &listed, &known, &mut problems);
 
     let skip_orphans = any_spec_failed || specs_kept_elsewhere;
-    let (found_markers, test_functions) = read_markers(&mut source, &components, &specs, &listed, skip_orphans, &mut problems);
+    let (found_markers, marked_tests) = read_markers(&mut source, &components, &specs, &listed, skip_orphans, &mut problems);
 
     let (parts, refused) = read_parts(&mut source, &citations, &listed, &mut problems);
     if !specs_kept_elsewhere {
@@ -186,12 +186,12 @@ pub(crate) fn load(files: &dyn Files) -> Result<Project, Vec<Problem>> {
         decisions,
         sections,
         markers: found_markers,
+        marked_tests,
         parts,
         rest,
         listed,
         hashes: source.hashes(),
         component_fingerprints: BTreeMap::new(),
-        test_functions,
         ledger: BTreeMap::new(),
         leftover: Vec::new(),
     };
@@ -598,7 +598,7 @@ fn read_markers(
     problems: &mut Vec<Problem>,
 ) -> (Vec<Marker>, BTreeMap<(String, usize), String>) {
     let mut found = Vec::new();
-    let mut functions = BTreeMap::new();
+    let mut tests = BTreeMap::new();
     for path in listed {
         let owners: BTreeSet<&str> = components
             .iter()
@@ -613,12 +613,10 @@ fn read_markers(
             continue;
         };
         let Ok(content) = std::str::from_utf8(&bytes) else { continue };
-        let (read, read_problems) = markers::read(path, content);
-        for (line, text) in markers::functions(content, &read) {
-            functions.insert((path.clone(), line), fingerprint::hex(text.as_bytes()));
-        }
-        problems.extend(read_problems);
-        for marker in read {
+        let read = markers::read(path, content);
+        problems.extend(read.problems);
+        tests.extend(read.tests.into_iter().map(|(line, text)| ((path.clone(), line), text)));
+        for marker in read.markers {
             match scenario_component(specs, &marker.scenario) {
                 Some(component) if !owners.contains(component) => problems.push(problem(
                     Code::MarkerOutsideComponent,
@@ -639,7 +637,7 @@ fn read_markers(
         }
     }
     found.sort_by(|a: &Marker, b: &Marker| (&a.path, a.line, &a.scenario).cmp(&(&b.path, b.line, &b.scenario)));
-    (found, functions)
+    (found, tests)
 }
 
 fn read_evidence(source: &mut Source<'_>, specs: &[LoadedSpec], listed: &[String]) {

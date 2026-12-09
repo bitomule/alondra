@@ -103,6 +103,10 @@ fn a_dependency_rests_on_the_whole_of_the_other_component() {
     assert_eq!(found[0].subject, "billing -> accounts");
     assert!(found[0].message.contains("(2 files)"), "{}", found[0].message);
     assert!(of(&alone, Rule::WholeComponentDependency).is_empty(), "{alone:#?}");
+    tree.remove("crates/accounts/src/lib.rs");
+    let one = lint(&tree, WIDE);
+    let found = of(&one, Rule::WholeComponentDependency);
+    assert!(found[0].message.contains("accounts (1 file) instead"), "{}", found[0].message);
 }
 
 // spec: spec-engine.lint/undeclared-global-input

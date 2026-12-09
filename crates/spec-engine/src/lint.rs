@@ -6,6 +6,13 @@ use crate::{Component, Files, Finding, LintLimits, Project, Rule};
 
 const DOCUMENT_EXTENSIONS: [&str; 5] = ["md", "markdown", "txt", "rst", "adoc"];
 
+fn file_count(count: usize) -> String {
+    match count {
+        1 => "1 file".to_owned(),
+        count => format!("{count} files"),
+    }
+}
+
 fn is_document(path: &str) -> bool {
     path.rsplit_once('.').is_some_and(|(_, extension)| DOCUMENT_EXTENSIONS.iter().any(|known| known.eq_ignore_ascii_case(extension)))
 }
@@ -67,7 +74,8 @@ pub(crate) fn lint(project: &Project, files: &dyn Files, limits: &LintLimits) ->
                 line: boundaries.suite_line(component, &suite.id),
                 subject: format!("{}/{}", component.id, suite.id),
                 message: format!(
-                    "the suite rests on all {files_owned} files its component owns, more than {}, and names no command that lists the files its tests read",
+                    "the suite rests on all {} its component owns, more than {}, and names no command that lists the files its tests read",
+                    file_count(files_owned),
                     limits.owned_files
                 ),
             });
@@ -109,9 +117,9 @@ pub(crate) fn lint(project: &Project, files: &dyn Files, limits: &LintLimits) ->
                 line: scenario.line,
                 subject: format!("{}/{}", loaded.spec.id, scenario.id),
                 message: format!(
-                    "a judgment with no @evidence pattern rests on the whole component {} ({} files): any change there asks for it again",
+                    "a judgment with no @evidence pattern rests on the whole component {} ({}): any change there asks for it again",
                     loaded.component,
-                    count(&loaded.component)
+                    file_count(count(&loaded.component))
                 ),
             });
         }
@@ -152,9 +160,9 @@ pub(crate) fn lint(project: &Project, files: &dyn Files, limits: &LintLimits) ->
                 line: boundaries.key_line(component, "depends_on"),
                 subject: format!("{} -> {dependency}", component.id),
                 message: format!(
-                    "{} rests on the whole of {dependency} ({} files) instead of what it uses of it",
+                    "{} rests on the whole of {dependency} ({}) instead of what it uses of it",
                     component.id,
-                    count(dependency)
+                    file_count(count(dependency))
                 ),
             });
         }

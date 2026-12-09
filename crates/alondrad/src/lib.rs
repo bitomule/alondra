@@ -6,7 +6,7 @@ use alondra_engine_admission::AdmissionOf as _;
 use alondra_engine_sdk::sdk_owner::SdkOwners as _;
 use alondra_daemon_engine::live::LiveOf as _;
 use alondra_daemon_engine::{
-    accounts, provider_access, domain_store, domain_transport, local_network_card, machine, obligation_watch, options,
+    accounts, provider_access, domain_store, local_network_card, machine, obligation_watch, options,
     usage_pause, usage_probe,
 };
 use alondra_engine_github::{domain_github, domain_merges};
@@ -254,7 +254,6 @@ async fn supervise_workers<S, G>(
     server: S,
     outbox: tokio::task::JoinHandle<Result<()>>,
     scheduler: tokio::task::JoinHandle<Result<()>>,
-    transport: tokio::task::JoinHandle<Result<()>>,
     github: tokio::task::JoinHandle<Result<()>>,
     orchestrator: Option<tokio::task::JoinHandle<Result<()>>>,
     connector: Option<tokio::task::JoinHandle<()>>,
@@ -276,13 +275,6 @@ where
                 Ok(Ok(())) => anyhow::bail!("GitHub observer stopped unexpectedly"),
                 Ok(Err(error)) => anyhow::bail!("GitHub observer failed: {error:#}"),
                 Err(error) => anyhow::bail!("GitHub observer panicked: {error}"),
-            }
-        },
-        result = transport => {
-            match result {
-                Ok(Ok(())) => anyhow::bail!("producer transport stopped unexpectedly"),
-                Ok(Err(error)) => anyhow::bail!("producer transport failed: {error:#}"),
-                Err(error) => anyhow::bail!("producer transport panicked: {error}"),
             }
         },
         result = server => {
@@ -381,7 +373,7 @@ async fn prepare_workers(
 /// Watches the assembled daemon until it has to stop, relaunch or hand over its hosts.
 async fn supervise(assembled: assemble::Assembled, upgrades: Option<relaunch::Watcher>, signals: Signals) -> Result<()> {
     let Signals { terminate, interrupt, handover } = signals;
-    let assemble::Assembled { domain: owners, server, outbox, scheduler, transport, github, orchestrator, connector, machine_watch, gate, .. } = assembled;
+    let assemble::Assembled { domain: owners, server, outbox, scheduler, github, orchestrator, connector, machine_watch, gate, .. } = assembled;
     start_guard::served();
     let maintenance = owners.clone();
     let stopped = tokio::select! {
@@ -389,7 +381,7 @@ async fn supervise(assembled: assemble::Assembled, upgrades: Option<relaunch::Wa
             if let Err(error) = maintenance.record_release(env!("CARGO_PKG_VERSION"), alondra_core::now_millis()) {
                 log!("could not record this release's first start: {error:#}");
             }
-        }, outbox, scheduler, transport, github, orchestrator, connector, gates(machine_watch, gate)) => stopped,
+        }, outbox, scheduler, github, orchestrator, connector, gates(machine_watch, gate)) => stopped,
         () = replaced(upgrades) => {
             domain_orchestrator::note_shutdown(&*owners, owners.home());
             relaunch_now()
@@ -415,7 +407,6 @@ async fn supervise_with_maintenance<S, G>(
     maintenance: impl FnOnce() + Send + 'static,
     outbox: tokio::task::JoinHandle<Result<()>>,
     scheduler: tokio::task::JoinHandle<Result<()>>,
-    transport: tokio::task::JoinHandle<Result<()>>,
     github: tokio::task::JoinHandle<Result<()>>,
     orchestrator: Option<tokio::task::JoinHandle<Result<()>>>,
     connector: Option<tokio::task::JoinHandle<()>>,
@@ -426,7 +417,7 @@ where
     G: std::future::Future<Output = (&'static str, std::result::Result<(), tokio::task::JoinError>)>,
 {
     alondra_core::clock::spawn_blocking(maintenance);
-    supervise_workers(server, outbox, scheduler, transport, github, orchestrator, connector, gates).await
+    supervise_workers(server, outbox, scheduler, github, orchestrator, connector, gates).await
 }
 
 /// The signals the daemon answers to, listened for before its port opens: a signal sent to a daemon
@@ -493,7 +484,7 @@ mod worker_supervision_tests {
     #[tokio::test]
     async fn the_daemon_stops_when_the_machine_watch_or_the_gate_ends() {
         let pending = || tokio::spawn(std::future::pending::<Result<()>>());
-        let supervise = |gates| supervise_workers(std::future::pending::<std::io::Result<()>>(), pending(), pending(), pending(), pending(), None, None, gates);
+        let supervise = |gates| supervise_workers(std::future::pending::<std::io::Result<()>>(), pending(), pending(), pending(), None, None, gates);
         let watch_panicked = supervise(gates(tokio::spawn(async { panic!("machine watch poisoned") }), tokio::spawn(std::future::pending()))).await.unwrap_err();
         assert!(watch_panicked.to_string().contains("machine watch panicked"), "{watch_panicked}");
         let gate_ended = supervise(gates(tokio::spawn(std::future::pending()), tokio::spawn(async {}))).await.unwrap_err();
@@ -509,7 +500,6 @@ mod worker_supervision_tests {
             pending(),
             pending(),
             pending(),
-            pending(),
             None,
             Some(tokio::spawn(async {})),
             std::future::pending(),
@@ -519,7 +509,6 @@ mod worker_supervision_tests {
         assert!(exit.to_string().contains("connector stopped unexpectedly"));
         let panic = supervise_workers(
             server(),
-            pending(),
             pending(),
             pending(),
             pending(),
@@ -533,7 +522,6 @@ mod worker_supervision_tests {
         let stopped_outbox = supervise_workers(
             server(),
             tokio::spawn(async { Ok(()) }),
-            pending(),
             pending(),
             pending(),
             None,
@@ -552,7 +540,6 @@ mod worker_supervision_tests {
             tokio::spawn(async { anyhow::bail!("synthetic SQL failure") }),
             pending(),
             pending(),
-            pending(),
             None,
             None,
             std::future::pending(),
@@ -565,7 +552,6 @@ mod worker_supervision_tests {
             pending(),
             tokio::spawn(async { anyhow::bail!("synthetic Schedule failure") }),
             pending(),
-            pending(),
             None,
             None,
             std::future::pending(),
@@ -577,26 +563,8 @@ mod worker_supervision_tests {
                 .to_string()
                 .contains("synthetic Schedule failure")
         );
-        let failed_transport = supervise_workers(
-            server(),
-            pending(),
-            pending(),
-            tokio::spawn(async { anyhow::bail!("synthetic hook failure") }),
-            pending(),
-            None,
-            None,
-            std::future::pending(),
-        )
-        .await
-        .unwrap_err();
-        assert!(
-            failed_transport
-                .to_string()
-                .contains("synthetic hook failure")
-        );
         let failed_github = supervise_workers(
             server(),
-            pending(),
             pending(),
             pending(),
             tokio::spawn(async { anyhow::bail!("synthetic GitHub failure") }),
