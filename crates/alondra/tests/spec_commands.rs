@@ -63,6 +63,7 @@ const PATHS: [&str; 5] = [
 
 fn paths(root: &Path) -> Vec<String> {
     let mut paths: Vec<String> = PATHS.iter().map(|path| (*path).to_owned()).collect();
+    paths.extend(ACCOUNTS.iter().map(|(path, _)| *path).filter(|path| root.join(path).is_file()).map(str::to_owned));
     for ledger in ["specs/ledger"] {
         let mut folders = vec![root.join(ledger)];
         while let Some(folder) = folders.pop() {
@@ -463,6 +464,66 @@ fn calls(root: &Path) -> Vec<String> {
 
 fn ledger_of(root: &Path, suite: &str) -> std::path::PathBuf {
     root.join(format!("specs/ledger/billing/suites/{suite}.toml"))
+}
+
+const ACCOUNTS: [(&str, &str); 3] = [
+    ("specs/accounts/boundary.toml", ""),
+    ("specs/accounts/core.feature", "@spec:accounts.core\nFeature: Accounts\n\n  @id:opens @boundary:dependencies\n  Scenario: An account opens\n    Given a customer\n    Then an account opens\n"),
+    ("crates/accounts/tests/opens.rs", "// spec: accounts.core/opens\n#[test]\nfn opens() {}\n"),
+];
+
+/// A checkout whose `billing` has `unit` and `contract`, and whose `accounts` has `unit`, each
+/// suite with these targets and time limit.
+fn two_components(billing_unit: (&[&str], u32), billing_contract: &[&str], accounts_unit: (&[&str], u32)) -> test_support::Directory {
+    let with_limit = |boundary: String, suite: &str, minutes: u32| boundary.replace(&format!("id = \"{suite}\"\n"), &format!("id = \"{suite}\"\ntimeout_minutes = {minutes}\n"));
+    let billing = with_limit(suites_boundary(&[("unit", billing_unit.0), ("contract", billing_contract)]), "unit", billing_unit.1);
+    let root = repository(&billing);
+    let accounts = with_limit(suites_boundary(&[("unit", accounts_unit.0)]), "unit", accounts_unit.1)
+        .replace("id = \"billing\"\nowns = [\"crates/billing/**\"]", "id = \"accounts\"\nowns = [\"crates/accounts/**\"]")
+        .replace("crates/billing/tests/*.rs", "crates/accounts/tests/*.rs");
+    for (path, content) in ACCOUNTS {
+        let file = root.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, if content.is_empty() { accounts.as_str() } else { content }).unwrap();
+    }
+    root
+}
+
+fn ledger_entry(root: &Path, component: &str, suite: &str) -> String {
+    std::fs::read_to_string(root.join(format!("specs/ledger/{component}/suites/{suite}.toml"))).unwrap_or_else(|_| panic!("no entry for {component}/{suite}"))
+}
+
+// spec: spec-cli.run-pending/same-command-runs-once
+#[test]
+fn suites_with_exactly_the_same_command_share_one_run() {
+    let root = two_components((&["shared"], 30), &["shared", "contract"], (&["shared"], 30));
+
+    let (code, out) = inside(&root, &["run"]);
+
+    assert_eq!(code, 0, "{out}");
+    let mut ran = calls(&root);
+    ran.sort();
+    assert_eq!(ran, ["shared", "shared contract"]);
+    for subject in ["accounts/unit", "billing/unit", "billing/contract"] {
+        assert!(out.lines().any(|line| line == format!("{subject}: met")), "{out}");
+        assert_eq!(reported(&root, subject, "suite"), "valid", "{subject}");
+    }
+    assert_ne!(ledger_entry(&root, "accounts", "unit"), ledger_entry(&root, "billing", "unit"), "each suite keeps its own fingerprint");
+}
+
+// spec: spec-cli.run-pending/shared-command-failure-printed-once
+#[test]
+fn a_shared_command_that_fails_is_reported_for_each_suite_and_printed_once() {
+    let root = two_components((&["fail-shared"], 30), &["contract"], (&["fail-shared"], 30));
+
+    let (code, out) = inside(&root, &["run"]);
+
+    assert_eq!(code, 1, "{out}");
+    assert_eq!(calls(&root).iter().filter(|call| *call == "fail-shared").count(), 1, "{out}");
+    assert!(out.contains("accounts/unit: unmet\nbilling/unit: unmet\ntarget fail-shared failed in fail-shared\n"), "{out}");
+    assert_eq!(out.matches("target fail-shared failed").count(), 1, "{out}");
+    assert!(!root.join("specs/ledger/accounts/suites/unit.toml").exists());
+    assert!(!ledger_of(&root, "unit").exists());
 }
 
 // spec: spec-cli.run-pending/runs-only-what-is-not-validated

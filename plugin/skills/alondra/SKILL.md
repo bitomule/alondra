@@ -630,10 +630,9 @@ same worktree and PR. Your mission says your role when it has one:
   call `ready_for_validation` (`task_id`) and end your turn; a delivery is refused with `validation_required` while something is listed. When
   the validator sends the work back, your context says what failed: fix it and call
   `ready_for_validation` again.
-  Before every `ready_for_validation`, run `alondra spec run <component>` for every suite the work
-  touches and, last, the suite of the component that owns the rest of the repository (in Alondra's
-  own repository, `alondra spec run legacy`), on the commit you hand over, and commit the ledger
-  entries they write: it is refused with `suites_not_passed` while a suite holds no pass on that
+  Before every `ready_for_validation`, run `alondra spec run` without a component on the commit you
+  hand over: it runs every suite not validated, and a command several suites share only once. Commit
+  the ledger entries it writes: it is refused with `suites_not_passed` while a suite holds no pass on that
   commit, and a suite that fails writes no entry. When a scenario clashes with a rule of the
   repository (a test that may not start a program, a layer it may not reach), or a validator found
   it unmet in two rounds, do not try another way: ask for a change of specs with

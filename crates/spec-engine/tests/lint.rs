@@ -126,3 +126,26 @@ fn a_file_that_the_limit_of_components_name_as_an_input_is_a_global_input() {
     assert!(found[0].message.contains("accounts, billing, money"), "{}", found[0].message);
     assert!(of(&two, Rule::UndeclaredGlobalInput).is_empty(), "{two:#?}");
 }
+
+// spec: spec-engine.lint/same-command
+#[test]
+fn suites_with_exactly_the_same_command_are_reported_once_for_the_group() {
+    let mut tree = billing();
+    add_component(&mut tree, "accounts", "");
+    tree.edit("specs/accounts/boundary.toml", "//crates/accounts:test", "//shared:test");
+    tree.edit(BOUNDARY_PATH, "//crates/billing:test", "//shared:test");
+    let text = tree.text(BOUNDARY_PATH);
+    tree.put(
+        BOUNDARY_PATH,
+        &format!("{text}\n[[suite]]\nid = \"contract\"\nrun = [\"bazelisk\", \"test\", \"//shared:test\", \"//billing:contract\"]\ntests = [\"crates/billing/tests/**/*.rs\"]\n"),
+    );
+
+    let findings = lint(&tree, WIDE);
+
+    let found = of(&findings, Rule::SameCommand);
+    assert_eq!(found.len(), 1, "{findings:#?}");
+    assert_eq!((found[0].subject.as_str(), found[0].path.as_str()), ("accounts/unit, billing/unit", "specs/accounts/boundary.toml"));
+    assert_eq!(found[0].line, line_of(&tree.text("specs/accounts/boundary.toml"), "id = \"unit\""));
+    assert!(found[0].message.contains("`bazelisk test //shared:test`"), "{}", found[0].message);
+    assert_eq!(found[0].rule.as_str(), "same_command");
+}

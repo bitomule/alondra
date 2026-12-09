@@ -192,6 +192,25 @@ pub(crate) fn lint(project: &Project, files: &dyn Files, limits: &LintLimits) ->
         });
     }
 
+    let mut by_command: BTreeMap<&[String], Vec<(&Component, &str)>> = BTreeMap::new();
+    for component in &project.components {
+        for suite in &component.suites {
+            by_command.entry(suite.run.as_slice()).or_default().push((component, suite.id.as_str()));
+        }
+    }
+    for (command, mut suites) in by_command.into_iter().filter(|(_, suites)| suites.len() > 1) {
+        suites.sort_by(|(a, a_suite), (b, b_suite)| (&a.id, a_suite).cmp(&(&b.id, b_suite)));
+        let (first, first_suite) = suites[0];
+        let names: Vec<String> = suites.iter().map(|(component, suite)| format!("{}/{suite}", component.id)).collect();
+        findings.push(Finding {
+            rule: Rule::SameCommand,
+            path: first.path.clone(),
+            line: boundaries.suite_line(first, first_suite),
+            subject: names.join(", "),
+            message: format!("{} suites run the same command, `{}`: give the test one suite", names.len(), command.join(" ")),
+        });
+    }
+
     findings.sort_by(|a, b| (&a.path, a.line, a.rule, &a.subject).cmp(&(&b.path, b.line, b.rule, &b.subject)));
     findings
 }
