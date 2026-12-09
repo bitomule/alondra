@@ -91,7 +91,7 @@ class PublicPayloadTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = pathlib.Path(temp) / 'test.tar.gz'
             with tarfile.open(path, 'w:gz') as output:
-                for name in sorted(r.PUBLIC_FILES | r.MOD_FILES | r.HOOK_FILES):
+                for name in sorted(r.PRE_PRESENTATION_FILES | r.MOD_FILES | r.HOOK_FILES):
                     item = tarfile.TarInfo(name)
                     item.size = len(name)
                     output.addfile(item, io.BytesIO(name.encode()))
@@ -104,13 +104,21 @@ class PublicPayloadTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = pathlib.Path(temp) / 'test.tar.gz'
             with tarfile.open(path, 'w:gz') as output:
-                for name in sorted(r.PUBLIC_FILES | r.HOOK_FILES):
+                for name in sorted(r.PRE_PRESENTATION_FILES | r.HOOK_FILES):
                     item = tarfile.TarInfo(name)
                     item.size = len(name)
                     output.addfile(item, io.BytesIO(name.encode()))
             with self.assertRaisesRegex(ValueError, 'plugin/hooks/hooks.json'):
                 r.validate_archive(path)
             r.validate_archive(path, r.PUBLISHED_FILES)
+
+    def test_the_package_carries_the_readme_and_icon_claude_code_asks_of_each_plugin(self):
+        self.assertEqual(r.PUBLIC_FILES - r.PRE_PRESENTATION_FILES, {
+            'plugin/README.md', 'plugin/.claude-plugin/icon.png',
+            'plugin-orchestrator/README.md', 'plugin-orchestrator/.claude-plugin/icon.png'})
+        self.assertIn(r.PRE_PRESENTATION_FILES, r.PUBLISHED_FILES)
+        for name in r.PLUGIN_PRESENTATION_FILES:
+            self.assertTrue((r.ROOT / name).is_file(), name)
 
     def test_the_package_carries_the_license_the_notices_and_node_license_for_every_host(self):
         self.assertEqual(r.LICENSE_FILES, {'LICENSE.md', 'THIRD_PARTY_NOTICES.md', 'sdk/NODE_LICENSE', 'codex/NODE_LICENSE', 'antigravity/NODE_LICENSE'})
@@ -123,7 +131,7 @@ class PublicPayloadTests(unittest.TestCase):
                 self.assertEqual((stage / host / 'NODE_LICENSE').read_bytes(), (r.ROOT / 'deploy/brew/node/LICENSE').read_bytes())
 
     def test_a_published_release_without_the_antigravity_host_passes_only_as_an_older_set(self):
-        self.assertEqual(r.PUBLIC_FILES - r.PRE_SPEC_FILES,
+        self.assertEqual(r.PRE_PRESENTATION_FILES - r.PRE_SPEC_FILES,
                          {'alondra-spec', 'plugin/skills/spec-design/SKILL.md', 'plugin/skills/spec-validation/SKILL.md'})
         self.assertIn(r.PRE_SPEC_FILES | r.MOD_FILES | r.HOOK_FILES, r.PUBLISHED_FILES)
         self.assertEqual(r.PRE_SPEC_FILES - r.PRE_ANTIGRAVITY_FILES,
