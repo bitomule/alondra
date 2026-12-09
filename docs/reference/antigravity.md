@@ -117,7 +117,7 @@ being enough, and with -32603 when no Application Default Credentials are found,
 the conversation across processes, is answered with the session's models, modes and config
 options, as `session/new` is, and is refused with -32603 for a session `agy` does not hold; the
 `_meta` system prompt append reaches the model; `usage_update` reports the context used; a
-thinking level is kept across a change of model when the new model offers it; each model is listed once per thinking level; the session modes
+thinking level is kept across a change of model when the new model offers it; a change of model or thinking level `agy` offers is answered with the session's config options, and `session/close` with an empty result (measured on 1.5.27); each model is listed once per thinking level; the session modes
 are `default`, `accept-edits` and `plan`; `agy` ends when its input closes; and `initialize`
 answers as `agy` 1.5.17 did: protocol 1; loading, resuming, closing and listing sessions, and extra
 folders; images and embedded context in prompts; signing out; Antigravity's tier and system prompt
@@ -136,7 +136,8 @@ with the output and exit code in `rawOutput`; a prompt ended `cancelled` once `a
 says so) and accepted once Application Default Credentials are found, without a browser; a resume
 of an account that is not signed in refused with -32000; a model or thinking level `agy` does not
 offer refused with -32602; the thinking level falling back to `medium` when a new model does not
-offer it; a model offering a thinking level `extra`; and a process `agy` starts staying in its
+offer it; a model offering a thinking level `extra`; a step's reasoning reported as
+`agent_thought_chunk` updates before its answer; and a process `agy` starts staying in its
 process group. The host never signs in with a browser method, loads or lists a session, so the
 fake does none of these. The fake calls `assume` with each claim where it makes it, which records
 the claim; a spec that rests on one says "when agy …", and each test names, with
