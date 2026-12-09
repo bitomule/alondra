@@ -1,11 +1,11 @@
 use std::io::Write;
 
-use alondra_spec_engine::{Files, Finding, LintLimits, Project};
+use alondra_spec_engine::{Files, Finding, LintLimits, Project, Rule};
 use anyhow::Result;
 
 use crate::replay::quoted;
 
-pub(crate) fn lint(project: &Project, files: &dyn Files, limits: &LintLimits, json: bool, out: &mut dyn Write) -> Result<()> {
+pub(crate) fn lint(project: &Project, files: &dyn Files, limits: &LintLimits, json: bool, out: &mut dyn Write) -> Result<bool> {
     let findings = project.lint(files, limits);
     match json {
         true => writeln!(out, "{}", findings_json(&findings, limits))?,
@@ -17,7 +17,7 @@ pub(crate) fn lint(project: &Project, files: &dyn Files, limits: &LintLimits, js
             writeln!(out, "{}", trf!("{count} warnings", "{count} avisos"))?;
         }
     }
-    Ok(())
+    Ok(findings.iter().any(|finding| finding.rule == Rule::LineReference))
 }
 
 fn findings_json(findings: &[Finding], limits: &LintLimits) -> String {

@@ -149,3 +149,27 @@ fn suites_with_exactly_the_same_command_are_reported_once_for_the_group() {
     assert!(found[0].message.contains("`bazelisk test //shared:test`"), "{}", found[0].message);
     assert_eq!(found[0].rule.as_str(), "same_command");
 }
+
+// spec: spec-engine.lint/line-reference
+#[test]
+fn a_document_a_validation_reads_must_not_cite_a_line_of_a_file() {
+    let mut tree = billing();
+    tree.edit(BOUNDARY_PATH, "id = \"billing\"\n", "id = \"billing\"\ninputs = [\"docs/billing.md\"]\n");
+    tree.put("docs/billing.md", "# Billing\n\n\n\n\n\nSee `src/refunds.rs:42`.\n\nAnd src/refunds.rs:10-20.\nsrc/refunds.rs::refund at example.com:443\n");
+    let text = tree.text(REFUNDS_PATH);
+    tree.put(REFUNDS_PATH, &text.replacen("Feature:", "# src/refunds.rs:42\nFeature:", 1));
+    tree.put("docs/notes.md", "src/refunds.rs:42\n");
+
+    let findings = lint(&tree, WIDE);
+
+    let found: Vec<(&str, usize, &str)> = of(&findings, Rule::LineReference).iter().map(|f| (f.path.as_str(), f.line, f.subject.as_str())).collect();
+    assert_eq!(
+        found,
+        [
+            ("docs/billing.md", 7, "src/refunds.rs:42"),
+            ("docs/billing.md", 9, "src/refunds.rs:10-20"),
+            (REFUNDS_PATH, line_of(&tree.text(REFUNDS_PATH), "# src/refunds.rs"), "src/refunds.rs:42"),
+        ],
+        "{findings:#?}"
+    );
+}

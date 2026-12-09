@@ -1,20 +1,33 @@
 @spec:state-machines.review
-Feature: Every change of state is reviewed and documented
+Feature: Every change of state is reviewed and its document is checked against the code
   A change to the code that holds the state of tasks, nodes, the store, the providers or the relay
   is reviewed against "docs/architecture/state-machines-review.md", and
-  "docs/architecture/state-machines.md" is kept saying what the code does. Both are judgments: the
-  validator reads the changed tree and the two documents and records whether they hold.
+  "docs/architecture/state-machines.md" is checked against the code by "tools/state_inventory.py",
+  which runs offline and gives the same answer for the same tree. The review of the code is a
+  judgment: the validator reads the changed tree and the questions and records whether they hold.
+  The document is never judged: what it says about the code that a program can compare is
+  compared, and a place in the code is named by its file and its symbol (a function, a type or a
+  constant), never by a line number, so the name stays true when the code around it moves.
 
   @id:every-state-answers-seven-questions @judged
   Scenario: Every changed piece of state answers the seven questions
     Given a commit that changes files the inputs of "state-machines" match
     When the changed tree is reviewed with "docs/architecture/state-machines-review.md"
     Then every changed piece of state answers its seven questions: one source of truth, allowed transitions, no state without a way out, old answers not applied again, what survives a restart, concurrency, and time decides nothing a fact should decide
-    And each answer names the path and line of the changed tree that shows it
+    And each answer names the file and symbol of the changed tree that show it
     And no finding the change introduces is left unfixed
 
-  @id:document-says-what-the-code-does @judged
-  Scenario: The state machines document says what the code does
-    Given a commit that changes files the inputs of "state-machines" match
-    When "docs/architecture/state-machines.md" is read against the changed tree
-    Then the section, the state-machine block, the state-files block and the timers block of every machine the change touches say what the code now does
+  @id:blocks-match-the-code
+  Scenario: The blocks of the document and the code say the same
+    Given the inventory with one "toml state-machine" block per section, one "state-files" block and one "timers" block
+    When the check runs over the production code
+    Then it fails naming each section without a block, each symbol a block names that its file does not define, each declared variant its enum lacks, each state file, table, time constant or state enum the code has and the blocks lack, and each declared transition that joins a state to nothing
+    And with the code and the blocks in agreement it passes
+
+  @id:citations-name-file-and-symbol
+  Scenario: A place in the code is cited by its file and symbol, and the citation resolves
+    Given the inventory cites "crates/domain/src/lifecycle.rs::TaskLifecycle" in a sentence
+    When the check runs
+    Then it passes when that file exists and defines that symbol
+    And it fails naming the line of the inventory when the file does not exist, when the file does not define the symbol, or when the sentence cites a line of a file such as "lifecycle.rs:1099"
+    And the same result comes with the same tree, on any machine and at any time

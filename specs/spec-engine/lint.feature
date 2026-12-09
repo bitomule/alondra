@@ -54,3 +54,12 @@ Feature: Lint reports what makes validations collide
     When lint runs
     Then it reports "same_command" for "accounts/unit, billing/unit" at the line of the id of "accounts/unit", naming the command
     And it reports no "same_command" for "billing/contract"
+
+  @id:line-reference
+  Scenario: A document a validation reads must not cite a line of a file
+    Given "docs/billing.md" cites "src/refunds.rs:42" on its line 7 and "src/refunds.rs:10-20" on its line 9, and is an input of "billing"
+    And "specs/billing/refunds.feature" cites "src/refunds.rs:42" on its line 3
+    And "docs/notes.md", which no component owns or names as an input, cites "src/refunds.rs:42"
+    When lint runs
+    Then it reports "line_reference" for "docs/billing.md" at line 7 and at line 9, and for "specs/billing/refunds.feature" at line 3, each naming the cited file and number
+    And it reports nothing for "docs/notes.md", for a cited file and symbol with no number, nor for a host and port such as "example.com:443"
