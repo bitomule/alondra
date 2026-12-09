@@ -21,9 +21,20 @@ Feature: A project turns specs on in one committed file
 
   @id:reads-every-setting
   Scenario: A file that sets everything
-    Given an "alondra.toml" that sets specs to "product/specs" not committed, decisions to "adr" and reference to "handbook", all enabled
+    Given an "alondra.toml" that sets specs to "product/specs" not committed with the merge prefix "bazelisk test", decisions to "adr" and reference to "handbook", all enabled
     When the settings are read
     Then every value is the one written in the file
+
+  @id:empty-merge-prefix-is-a-problem
+  Scenario Outline: A merge prefix that names no program
+    Given an "alondra.toml" whose "[specs]" table has "merge_runs = <prefixes>"
+    When the settings are read
+    Then reading fails with "invalid_settings" naming "alondra.toml" and the line of that key
+
+    Examples:
+      | prefixes            |
+      | [[]]                |
+      | [["bazelisk", ""]]  |
 
   @id:unknown-key-is-a-problem
   Scenario: A key the engine does not know

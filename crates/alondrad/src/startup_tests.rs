@@ -37,15 +37,15 @@ async fn the_listener_is_supervised_while_release_maintenance_waits_for_the_writ
     let maintenance = domain.clone();
     let caller = std::thread::current().id();
     let pending = || tokio::spawn(std::future::pending::<Result<()>>());
-    let workers = [pending(), pending(), pending(), pending()];
+    let workers = [pending(), pending(), pending()];
     let abort: Vec<_> = workers.iter().map(|worker| worker.abort_handle()).collect();
-    let [outbox, scheduler, transport, github] = workers;
+    let [outbox, scheduler, github] = workers;
     let mut supervised = std::pin::pin!(supervise_with_maintenance(serving, move || {
         let off_runtime = std::thread::current().id() != caller;
         entered.send(off_runtime).unwrap();
         if off_runtime { maintenance.record_release("test", 0).unwrap(); }
         finished.send(off_runtime).unwrap();
-    }, outbox, scheduler, transport, github, None, None, std::future::pending()));
+    }, outbox, scheduler, github, None, None, std::future::pending()));
     let served_while_locked = {
         let _writer = domain.store.lock().unwrap();
         assert!(supervised.as_mut().poll(&mut TaskContext::from_waker(Waker::noop())).is_pending());

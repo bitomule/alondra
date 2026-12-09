@@ -259,13 +259,6 @@ exports_files(
     visibility = ["//crates/domain-rules:__pkg__", "//crates/machine-model:__pkg__", "//tools:__pkg__"],
 )
 
-# What Claude Code writes beside a mod it loads with --plugin-dir: never part of the plugin.
-MOD_TYPES = [
-    "plugin/.gitignore",
-    "plugin/tsconfig.json",
-    "plugin/.claude-plugin/types/**",
-]
-
 # The skill evals (`make skill-evals`) test the plugins from the repository; users never get them.
 SKILL_EVALS = [
     "plugin/evals/**",
@@ -280,7 +273,7 @@ filegroup(
             "plugin/**",
             "plugin-orchestrator/**",
         ],
-        exclude = ["plugin-orchestrator/bin/**"] + MOD_TYPES + SKILL_EVALS,
+        exclude = ["plugin-orchestrator/bin/**"] + SKILL_EVALS,
     ),
     visibility = [
         "//deploy/brew:__pkg__",
@@ -289,11 +282,11 @@ filegroup(
 )
 
 sh_test(
-    name = "plugin_mod_test",
+    name = "plugin_validate_test",
     env = {"TEST_EXECS": "/bin/cp /bin/rm path:claude"},
-    srcs = ["//tools:plugin-mod-test.sh"],
+    srcs = ["//tools:plugin-validate.sh"],
     args = ["$(rootpath plugin/.claude-plugin/plugin.json)"],
-    data = glob(["plugin/**"], exclude = MOD_TYPES + SKILL_EVALS),
+    data = glob(["plugin/**"], exclude = SKILL_EVALS),
     env_inherit = ["PATH"],
     size = "small",
     tags = ["local"],

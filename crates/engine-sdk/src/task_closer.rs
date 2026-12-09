@@ -85,7 +85,7 @@ pub async fn run(domain: Arc<dyn Runtime>, sessions: Arc<dyn Sessions>, timing: 
         let pause = match clock::real_time(pass(&*domain, sessions.as_ref(), &timing, alondra_core::now_millis())).await {
             Ok(()) => {
                 backoff = FIRST_BACKOFF;
-                timing.tick
+                if owes_nothing(&*domain) { timing.tick.max(TICK) } else { timing.tick }
             }
             Err(error) => {
                 log!("closing the nodes of finished tasks failed, trying again in {} s: {error:#}", backoff.as_secs());
@@ -102,6 +102,15 @@ pub async fn run(domain: Arc<dyn Runtime>, sessions: Arc<dyn Sessions>, timing: 
             return;
         }
     }
+}
+
+/// Whether no task is due to be closed and no closing is still under way. A task that becomes due
+/// commits a revision, which wakes the loop, so a daemon with nothing to close looks again only at
+/// the slow tick, whatever the faster one a sandbox sets for the closings it is waiting on.
+fn owes_nothing(domain: &dyn Runtime) -> bool {
+    let state = domain.state();
+    state.tasks.values().all(|task| due(&state, task).is_none())
+        && domain.store().lock_or_exit("the domain store").task_closings().is_ok_and(|rows| rows.is_empty())
 }
 
 enum Due {

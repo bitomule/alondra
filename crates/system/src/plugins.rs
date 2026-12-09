@@ -62,11 +62,10 @@ pub fn orchestrator_in(home: &Path) -> Option<PathBuf> {
     Some(home.join(ORCHESTRATOR)).filter(|plugin| plugin.join(".claude-plugin/plugin.json").is_file())
 }
 
-/// Claude Code loads a mod from the folder a session was started with and drops it for good when
-/// that folder is replaced, as `brew upgrade` replaces its keg. So sessions load a copy this
-/// daemon owns, `<home>/plugin`, which every start brings up to date file by file: a running
-/// session sees its mod change and reloads it. Its `bin/alondra` runs this daemon's own CLI
-/// against this daemon's home.
+/// A session keeps the plugin folder it was started with, and `brew upgrade` replaces its keg. So
+/// sessions load a copy this daemon owns, `<home>/plugin`, which every start brings up to date file
+/// by file, never replacing the folder a running session uses. Its `bin/alondra` runs this daemon's
+/// own CLI against this daemon's home.
 pub fn install_node(home: &Path, source: &Path, alondra: &Path) -> anyhow::Result<PathBuf> {
     let target = home.join(NODE);
     sync(source, &target, &wrapper(home, alondra))?;
@@ -89,16 +88,11 @@ fn wrapper(home: &Path, alondra: &Path) -> String {
     format!("#!/bin/sh\nALONDRA_HOME={} exec {} \"$@\"\n", quoted(home), quoted(alondra))
 }
 
-/// What Claude Code writes beside a mod it loads: never copied, never removed.
-fn generated(relative: &Path) -> bool {
-    relative.starts_with(".claude-plugin/types") || relative == Path::new("tsconfig.json") || relative == Path::new(".gitignore")
-}
-
 fn files(root: &Path, dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
     for entry in std::fs::read_dir(dir)? {
         let path = entry?.path();
         let relative = path.strip_prefix(root).expect("walked under root").to_path_buf();
-        if generated(&relative) || relative.starts_with("bin") {
+        if relative.starts_with("bin") {
             continue;
         }
         if path.is_dir() {
@@ -189,17 +183,17 @@ mod tests {
     }
 
     #[test]
-    fn an_upgrade_updates_the_daemons_plugin_copy_in_place_so_running_sessions_keep_their_mod() {
+    fn an_upgrade_updates_the_daemons_plugin_copy_in_place_so_running_sessions_keep_their_plugin() {
         let scratch_directory = crate::test_support::Directory::new();
         use std::os::unix::fs::MetadataExt;
         let root = scratch_directory.parent().unwrap().join(format!("alondra-plugin-copy-{}", alondra_foundation::random_hex(8)));
         let (old, new, home) = (root.join("Cellar/0.2.22/plugin"), root.join("Cellar/0.2.23/plugin"), root.join("home"));
-        for (keg, mod_text) in [(&old, "old mod"), (&new, "new mod")] {
+        for (keg, hooks) in [(&old, "old hooks"), (&new, "new hooks")] {
             std::fs::create_dir_all(keg.join(".claude-plugin")).unwrap();
             std::fs::create_dir_all(keg.join("hooks")).unwrap();
             std::fs::create_dir_all(keg.join("bin")).unwrap();
             std::fs::write(keg.join(".claude-plugin/plugin.json"), "{}").unwrap();
-            std::fs::write(keg.join("hooks/register.ts"), mod_text).unwrap();
+            std::fs::write(keg.join("hooks/hooks.json"), hooks).unwrap();
             std::fs::write(keg.join("bin/alondra"), "#!/bin/sh\nexec brew-alondra\n").unwrap();
         }
         std::fs::write(old.join("hooks/retired.ts"), "gone in the new release").unwrap();
@@ -207,21 +201,21 @@ mod tests {
 
         let copy = install_node(&home, &old, cli).unwrap();
         assert_eq!(copy, home.join("plugin"));
-        assert_eq!(std::fs::read_to_string(copy.join("hooks/register.ts")).unwrap(), "old mod");
+        assert_eq!(std::fs::read_to_string(copy.join("hooks/hooks.json")).unwrap(), "old hooks");
         let wrapper = std::fs::read_to_string(copy.join("bin/alondra")).unwrap();
         assert_eq!(wrapper, format!("#!/bin/sh\nALONDRA_HOME='{}' exec '/opt/homebrew/opt/alondra/bin/alondra' \"$@\"\n", home.display()));
         std::fs::create_dir_all(copy.join(".claude-plugin/types")).unwrap();
-        std::fs::write(copy.join(".claude-plugin/types/index.d.ts"), "written by Claude Code").unwrap();
+        std::fs::write(copy.join(".claude-plugin/types/index.d.ts"), "left by an earlier release's mod").unwrap();
         let folder = std::fs::metadata(&copy).unwrap().ino();
         let manifest = std::fs::metadata(copy.join(".claude-plugin/plugin.json")).unwrap().ino();
 
         install_node(&home, &new, cli).unwrap();
         std::fs::remove_dir_all(&old).unwrap();
         assert_eq!(std::fs::metadata(&copy).unwrap().ino(), folder, "the folder sessions loaded is never replaced");
-        assert_eq!(std::fs::read_to_string(copy.join("hooks/register.ts")).unwrap(), "new mod", "the mod changes in place");
+        assert_eq!(std::fs::read_to_string(copy.join("hooks/hooks.json")).unwrap(), "new hooks", "the hooks change in place");
         assert_eq!(std::fs::metadata(copy.join(".claude-plugin/plugin.json")).unwrap().ino(), manifest, "an unchanged file is left alone");
         assert!(!copy.join("hooks/retired.ts").exists(), "a file the release dropped goes");
-        assert!(copy.join(".claude-plugin/types/index.d.ts").exists(), "what Claude Code writes beside the mod stays");
+        assert!(!copy.join(".claude-plugin/types/index.d.ts").exists(), "what an earlier release's mod left goes");
         assert_eq!(std::fs::read_to_string(copy.join("bin/alondra")).unwrap(), wrapper);
         std::fs::remove_dir_all(root).unwrap();
     }
