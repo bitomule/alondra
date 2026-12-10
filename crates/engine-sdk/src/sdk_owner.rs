@@ -591,6 +591,9 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
     let _in_hand = InHand::new(&domain, &launch.task);
     domain.engine().require_initial_check().map_err(|error| Failed::new(error.message))?;
     let provider = launch.options.provider;
+    if let Some(refusal) = refused_effort(&*domain, &launch) {
+        return Err(Failed::new(refusal));
+    }
     if reopening.as_ref().is_some_and(|reopening| reopening.task != launch.task
         || reopening.account != AccountKey::new(provider, launch.account.clone())
         || reopening.directory != PathBuf::from(&launch.directory)) {
@@ -732,6 +735,18 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
     }
     driver.awaiting = first;
     Ok(driver)
+}
+
+/// Why the launch cannot run with the effort it asks for: the account's catalog says its model
+/// offers efforts, and the provider finds none of them carries it.
+fn refused_effort(domain: &dyn Runtime, launch: &Launch) -> Option<String> {
+    let (effort, model) = (launch.options.effort.as_deref()?, launch.options.model.as_deref()?);
+    let account = AccountKey::new(launch.options.provider, launch.account.clone());
+    let state = domain.state();
+    let offered = &state.model_catalogs.iter().find(|catalog| catalog.account == account)?
+        .models.iter().find(|candidate| candidate.model == model)?.reasoning_efforts;
+    if offered.is_empty() { return None }
+    alondra_engine_ports::agent_workers::of(domain.ports(), launch.options.provider).ok()?.refused_effort(effort, offered)
 }
 
 /// Lets Claude read `folder` besides its worktree, without asking.
@@ -932,7 +947,9 @@ pub(crate) fn launch_admitted(domain: Arc<dyn Runtime>, backend: &SdkBackend, ta
     let mut options = LaunchOptions::load(&backend.state_root.join(&instance))?;
     options.provider = provider;
     let backend = &on_account_provider(&*domain, backend, provider_of(&*domain, grant.binding())?, &account_of(grant.binding()))?;
-    let mut configuration = configuration(&*domain, backend, grant.binding(), &adoption.directory, &instance, false, Some(worker_profile(plugin, &options, &adoption.directory)?))?;
+    let mut profile = worker_profile(plugin, &options, &adoption.directory)?;
+    with_forgotten_session_handoff(&*domain, &task, grant.binding(), options.model.as_deref(), &mut profile);
+    let mut configuration = configuration(&*domain, backend, grant.binding(), &adoption.directory, &instance, false, Some(profile))?;
     let capability = domain.bind_agent(&agent.0).map_err(failed("issuing the node's capability"))?;
     let unadmitted = Unadmitted { domain: Some(Arc::clone(&domain)), agent: agent.clone() };
     configuration.native_environment.extend(node_environment(domain.home(), &agent, capability.expose_for_child_environment()));
@@ -1056,7 +1073,10 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
     if let Some(model) = state.last_model_asked(&task) {
         options.model = Some(model);
     }
-    let profile = plugin.map(|plugin| worker_profile(plugin, &options, &adoption.directory)).transpose()?;
+    let mut profile = plugin.map(|plugin| worker_profile(plugin, &options, &adoption.directory)).transpose()?;
+    if let Some(profile) = profile.as_mut() {
+        with_forgotten_session_handoff(&*domain, &task, grant.binding(), options.model.as_deref(), profile);
+    }
     let on_account = &on_account_provider(&*domain, backend, provider_of(&*domain, grant.binding())?, &account_of(grant.binding()))?;
     let mut worker = Worker::configured(&*domain, grant.binding().clone(), configuration(&*domain, on_account, grant.binding(), &adoption.directory, stamp.instance().as_str(), false, profile)?)?;
     let (adapter_state, _) = domain.own(scope.clone(), |owner| owner.adapter_state(&grant)).map_err(failed("reading the provider state"))?;
@@ -1810,6 +1830,18 @@ pub fn take_all(domain: &Arc<dyn Runtime>, backend: &SdkBackend) -> Vec<(TaskId,
     })
 }
 
+/// Gives the host of a provider that hands off a forgotten session the task's handoff, which it
+/// puts before the next input only when the native no longer holds the node's session. A handoff
+/// the task's records cannot make leaves the host without one.
+fn with_forgotten_session_handoff(domain: &dyn Runtime, task: &TaskId, binding: &ProviderBinding, model: Option<&str>, profile: &mut WorkerProfile) {
+    let Ok(rules) = alondra_engine_ports::agent_workers::of_binding(domain.ports(), binding) else { return };
+    if !rules.hands_off_a_forgotten_session() { return }
+    let account = AccountKey::new(rules.provider(), account_of(binding));
+    match crate::provider_transition::forgotten_session_handoff(domain, task, &account, model) {
+        Ok(handoff) => profile.handoff_context = Some(handoff),
+        Err(error) => log!("the host of {task} starts without the task's handoff: {}", error.message),
+    }
+}
 
 impl Driver {
     /// Keeps what starting this host wrote to the prompt cache, by the task it works for.
