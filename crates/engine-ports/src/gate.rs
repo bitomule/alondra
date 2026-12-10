@@ -58,8 +58,8 @@ impl Gate<'_> {
         self.port.waits_for_slot(self.domain, state, task)
     }
 
-    pub fn owner_ended(&self, task: &TaskId) {
-        self.port.owner_ended(self.domain, task);
+    pub fn owner_ended(&self, task: &TaskId, ends: &dyn Fn()) {
+        self.port.owner_ended(self.domain, task, ends);
     }
 
     pub fn hold_back(&self, session: &str, reason: Reason, now: Millis) -> bool {
