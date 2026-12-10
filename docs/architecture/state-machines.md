@@ -2830,7 +2830,9 @@ triggers = "deletes stored card files after the card and task ended"
 [[timer]]
 name = "LIMIT"
 where = "crates/engine-github/src/branch_refresh_flow.rs"
-decides = "pace"
+decides = "state"
+machine = "M-GH-14"
+triggers = "a fetch of the base or a combined read that outlasts it counts as a failed reading toward the merge loop's card; a planning that outlasts it declines the update, which hands an accepted delivery back (M-GH-14)"
 [[timer]]
 name = "AFTER_START"
 where = "crates/engine-ports/src/local_network.rs"
@@ -5830,7 +5832,8 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   combination git reports in conflict (GitHub's own merge decides it). Anything more starts `bring_up_to_date` (a new
   `Planned` record): when the updated head lists something, the delivery goes back to the node with only what the
   combination added; when it lists nothing, the loop looks again and merges at the updated head; when the update cannot
-  be made, the delivery goes back with why; while an update it started has not been pushed and read yet, the loop waits
+  be made, the delivery goes back with why. The update takes the default branch this look already read, so GitHub is
+  asked for it once per look; while an update it started has not been pushed and read yet, the loop waits
   for it with no message (that reading worked: it withdraws the card below). A fetch or a reading that fails leaves the pull request unmerged at that
   look, and the node gets no message. Every failed reading counts in `Merger.unread` (unlike `trouble`, which counts toward its three only
   the GitHub failures that need setup): at
@@ -5840,12 +5843,15 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   (the first look after a start takes it over, M-GH-3); the loop keeps trying meanwhile. The card's cause names the pull
   request (`combined-read:<pr id>`), so two pull requests of one delivery never replace each other's card. A default
   branch GitHub fails to report counts as a failed reading too, except when GitHub's API limit is spent: that look waits
-  without counting or withdrawing anything (`Gate::Limited`, F-GH-8). The head and tip read as validated are kept in
+  without counting toward the card or withdrawing it (`Gate::Limited`, F-GH-8). A conflicting pull request whose default
+  branch the spent limit keeps from being read is not updated or handed back at that look either (`Outcome::Pending`). The head and tip read as validated are kept in
   `Merger.combined`, in the process's memory only, so the same pair is read once.
 - **Persistence and restart**: the record survives. A `Planned` record is resolved by reading GitHub: the head is `to_head`
   (pushed before the stop) or it is not (dropped, and a new attempt may follow). A `Pushed` one is settled. A restart forgets
-  the pairs read as validated and costs one more combined read. Nothing decides by time but the card of a reading that
-  keeps failing, raised once the failures have gone on for `give_up` when fewer than three were counted.
+  the pairs read as validated and costs one more combined read. Two times decide: the card of a reading that keeps
+  failing, raised once the failures have gone on for `give_up` when fewer than three were counted, and `LIMIT` (300 s),
+  which bounds each git step of a look: a fetch of the base or a combined read that outlasts it counts as a failed
+  reading, and a planning that outlasts it declines the update, which hands the delivery back with why.
 
 ### Findings
 

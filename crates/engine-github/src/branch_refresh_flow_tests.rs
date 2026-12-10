@@ -647,3 +647,53 @@ async fn a_default_branch_githubs_spent_api_limit_holds_back_raises_no_card() {
     rounds(&world, &mut merger, 1).await;
     assert_eq!(merged(&world), vec![(7, HEAD.to_owned(), MergeMethod::Squash)]);
 }
+
+// spec: branch-update.combined-read/failing-reading-raises-one-card
+#[tokio::test]
+async fn githubs_api_limit_spent_while_the_combination_is_read_does_not_hand_the_pull_request_back() {
+    let world = moved("limit-while-updating");
+    world.git.combines(Combination::Read { combined: Listing::Owed(vec!["billing/unit".into()]), tip: Listing::Owed(vec![]) });
+    world.git.plans(builds_pushed());
+    world.git.expires(Ok(vec![]));
+    let (remote, git) = (world.github.clone(), Arc::downgrade(&world.git));
+    world.git.after_publishing(move |refresh| {
+        report(&remote, &refresh.new_head, MergeState::Clean);
+        if let Some(git) = git.upgrade() { git.head_holds(TIP) }
+    });
+    let github = Arc::downgrade(&world.github);
+    *world.github.on_default.lock().unwrap() = Some(Box::new(move || {
+        let Some(github) = github.upgrade() else { return };
+        let limited = Arc::downgrade(&github);
+        *github.on_default.lock().unwrap() = Some(Box::new(move || {
+            let Some(github) = limited.upgrade() else { return };
+            *github.default_failure.lock().unwrap() = Some(crate::domain_github::GhFailure::RateLimited(
+                alondra_engine_ports::github_limit::RateLimit::primary("API rate limit exceeded for user ID 1.")));
+        }));
+    }));
+    let mut merger = now();
+    rounds(&world, &mut merger, 3).await;
+    assert_eq!(world.git.publications().len(), 1);
+    assert!(merged(&world).is_empty());
+    assert!(feedback(&world.domain).is_empty() && told(&world.domain).is_empty(), "the limit resets by itself: {:?}", told(&world.domain));
+    assert!(problems(&world.domain).is_empty(), "{:?}", open_cards(&world));
+    *world.github.default_failure.lock().unwrap() = None;
+    rounds(&world, &mut merger, 1).await;
+    assert_eq!(merged(&world), vec![(7, PUSHED.to_owned(), MergeMethod::Squash)]);
+}
+
+/// GitHub's spent API limit hands no delivery back (F-GH-8), on the conflict path too.
+#[tokio::test]
+async fn a_conflicting_pull_request_whose_default_branch_githubs_spent_limit_holds_back_waits_without_going_back() {
+    let world = conflicting("conflict-limited");
+    world.git.plans(builds_pushed());
+    *world.github.default_failure.lock().unwrap() = Some(crate::domain_github::GhFailure::RateLimited(
+        alondra_engine_ports::github_limit::RateLimit::primary("API rate limit exceeded for user ID 1.")));
+    let mut merger = now();
+    rounds(&world, &mut merger, 3).await;
+    assert!(merged(&world).is_empty() && world.git.publications().is_empty());
+    assert!(feedback(&world.domain).is_empty() && told(&world.domain).is_empty(), "the limit resets by itself: {:?}", told(&world.domain));
+    assert!(problems(&world.domain).is_empty(), "{:?}", open_cards(&world));
+    *world.github.default_failure.lock().unwrap() = None;
+    rounds(&world, &mut merger, 3).await;
+    assert_eq!(merged(&world), vec![(7, PUSHED.to_owned(), MergeMethod::Squash)]);
+}

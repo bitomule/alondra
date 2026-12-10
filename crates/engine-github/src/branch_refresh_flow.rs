@@ -18,12 +18,18 @@ use anyhow::Result;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// How long git may take to plan or to push one update.
+/// How long git may take to fetch a base, read a combination, or plan or push one update.
 pub const LIMIT: Duration = Duration::from_secs(300);
 
 /// Brings `pr` up to date, or finishes the update it already has. `status` is what GitHub reported
 /// of it in this same round.
 pub async fn bring_up_to_date(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, status: &Status) -> Result<Outcome> {
+    update(domain, github, pr, status, None).await
+}
+
+/// `default` is the default branch GitHub already reported at this look, so that a second
+/// question GitHub's spent API limit refuses cannot turn into a decline.
+async fn update(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, status: &Status, default: Option<&str>) -> Result<Outcome> {
     let state = domain.state();
     if let Some(refresh) = state.live_refresh(&pr.id).cloned() {
         match refresh.state {
@@ -45,9 +51,17 @@ pub async fn bring_up_to_date(domain: &dyn Runtime, github: &impl PrMerger, pr: 
     if task.stack.is_some() {
         return Ok(Outcome::Declined("the pull request is stacked on another".into()));
     }
-    match github.default_branch(pr).await {
+    let default = match default {
+        Some(default) => Ok(default.to_owned()),
+        None => github.default_branch(pr).await,
+    };
+    match default {
         Ok(default) if default == pr.base => {}
         Ok(default) => return Ok(Outcome::Declined(format!("it targets {}, not the default branch {default}", pr.base))),
+        Err(reason) if reason.rate_limited() => {
+            log!("GitHub's API limit is spent: {} is brought up to date once the default branch can be read ({reason})", pr.id);
+            return Ok(Outcome::Pending);
+        }
         Err(reason) => return Ok(Outcome::Declined(format!("the default branch could not be read: {reason}"))),
     }
     let Some(worktree) = domain.ports().spec_worktrees().and_then(|port| port.own(&state, &pr.task_id)) else {
@@ -174,7 +188,7 @@ pub async fn combined_read(domain: &dyn Runtime, github: &impl PrMerger, pr: &Pu
         return Ok(Gate::Merge);
     };
     log!("{} combined with {} at {tip} does not read as validated: {what}", pr.id, pr.base);
-    match bring_up_to_date(domain, github, pr, status).await? {
+    match update(domain, github, pr, status, Some(&pr.base)).await? {
         Outcome::Declined(reason) => Ok(Gate::Refused(format!("combined with {} it does not read as validated, and Alondra could not bring it up to date ({reason}): {what}", pr.base))),
         Outcome::Pending => Ok(Gate::Wait),
         Outcome::Current { head } => {

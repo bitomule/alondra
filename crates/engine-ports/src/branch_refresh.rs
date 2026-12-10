@@ -91,7 +91,8 @@ pub trait BranchRefresher: Send + Sync {
 pub enum Outcome {
     /// Nothing was changed: the conflict, if there is one, goes back as it always did.
     Declined(String),
-    /// The update may be pushed, and GitHub does not report its head yet.
+    /// Nothing is settled yet: the update may be pushed and GitHub does not report its head yet,
+    /// or GitHub's spent API limit kept it from starting. The pull request waits for the next look.
     Pending,
     /// The branch is at `head` and nothing expired there.
     Current { head: String },
