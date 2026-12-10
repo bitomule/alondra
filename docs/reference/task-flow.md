@@ -220,10 +220,12 @@ reading it.
 ## Interrupting the agent of a task
 <!-- section: task-flow.interrupt-overview explains: task-flow.interrupt -->
 
-The orchestrator's interrupt stops the turn the agent of a task is running. Every agent runs
-through the Agent SDK, as every stage of a task in stages does, and is interrupted through Alondra
+The orchestrator's interrupt stops the turn the agent of a task is running. An agent that runs
+through the Agent SDK, as every stage of a task in stages does, is interrupted through Alondra
 itself. Naming an agent whose stage already ended is refused with agent_ended, naming the agent
-the task runs now; an agent with no turn running is refused because there is nothing to interrupt.
+the task runs now; an agent of the Agent SDK with no turn running is refused because there is
+nothing to interrupt. Any other agent (one with no task, or with no session of the Agent SDK, such
+as a `claude --bg` session left by an older release) is refused with session_unreachable.
 
 ## What the rules may reach
 <!-- section: task-flow.boundary-overview explains: task-flow.boundary, boundary:task-flow -->

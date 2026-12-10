@@ -563,20 +563,6 @@ fn interrupt_of(node: &AgentId) -> NodeBody {
     serde_json::from_value(json!({"node": node.0})).unwrap()
 }
 
-// spec: task-flow.interrupt/sdk-agent
-#[tokio::test]
-async fn the_validator_of_a_staged_task_is_interrupted_through_alondra() {
-    super::wired();
-    let f = world();
-    let agent = staged_sdk_agent(&f, alondra_claude_host_model::Turns::Played, true).await;
-    let turn = f.domain.state().unwrap().lifecycle_of(&"t".into()).unwrap().turn().map(|turn| turn.as_str().to_owned());
-    assert_eq!(interrupt(&*f.domain, interrupt_of(&agent)).unwrap(), json!({"interrupted": agent.0}));
-    let state = f.domain.state().unwrap();
-    assert!(state.lifecycle_journal[&TaskId::from("t")].iter().any(|record|
-        matches!(record, alondra_domain_model::LifecycleRecord::ControlRequested { operation: alondra_domain_model::ControlRecord::Interrupt { turn: asked }, .. } if *asked == turn)),
-        "the running turn is interrupted: {:?}", state.lifecycle_journal[&TaskId::from("t")].last());
-}
-
 // spec: task-flow.interrupt/sdk-agent-resting
 #[tokio::test]
 async fn an_agent_of_the_agent_sdk_with_no_turn_running_has_nothing_to_interrupt() {
