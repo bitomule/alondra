@@ -1993,6 +1993,7 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
 | Turn waiting | `grant_turns` | Granted | (`crates/engine-ports/src/admission.rs`) |
 | Granted | `take_granted` | Taken | (`crates/engine-ports/src/admission.rs`) |
 | Taken | [domain stops waiting] | out | `settle_turns` (`settle_turns`) |
+| Granted, Taken | `owner_ended` | out | the owner reads as ended in the same hold of the mutex (`ends`), so a turn granted after it is the next owner's (`crates/engine-admission/src/admission.rs`) |
 | Return admitted | `carries_slot_over` [≤ `IN_FLIGHT`] | Taken | (`crates/engine-ports/src/admission.rs`) |
 
 - **Rejected**: returned as a typed `Err(Hold)`. A return that the domain rejects stays in `refused` with the
@@ -2141,17 +2142,22 @@ truth = ["memory", "sqlite:provider_execution_owners"]
   - `TakeoverTurn`, held by the two takeovers (`take_over_unowned`, `take_again`), by `adopt_for_transition` and
     by the closer ending a host no owner holds (`crates/engine-sdk/src/sdk_owner.rs::end_unless_taken_over`), which waits for a takeover under
     way and ends nothing when it left the task an owner;
-  - the takeover `take_working_unowned` asks for (`Retaking::FoundWorking`) judged the task on a state read before
-    it, while the owner may have recorded the host-lost card and let go meanwhile. Under the `TakeoverTurn`,
-    `take_again` checks again with `still_working_unowned`: `in_hand` first, then `reads_as_working` on the current
-    state. An owner leaves `in_hand` (drops its `Driver`) only after `lost_on` committed the card, so a task let go
-    of already reads as held for the user and is not taken over. Without it the takeover adopted the ended host
-    and recorded `HostEnded` after the card's pause, so the crash report named `session-ended` instead of
-    `not-resumed`, and a Claude task was resumed with its card answered as «Try again». A task whose host was
-    released is not working unowned either: an owner that closes a resting host records the release before it
-    reads as ended and its thread asks `owner_ended`, so an input told in between reads as `Starting` while it
-    waits for a slot. `still_working_unowned` reads `host_released` and leaves it to the gate, whose look takes
-    the session over (`take_if_unowned`); without it the ending owner took the node over past the node limit;
+  - under the `TakeoverTurn`, `take_again` and `take_over_unowned` check `owned_now` again: an owner of this
+    daemon that does not read as ended holds the node's host, so nothing is taken over;
+  - `owner_ended` (`crates/engine-sdk/src/sdk_owner.rs`), which the owner's thread asks once it ended, takes the
+    task over only while `still_working_unowned`: `in_hand` first, then `reads_as_working` on the current state.
+    An owner leaves `in_hand` (drops its `Driver`) only after `lost_on` committed the card, so a task let go of
+    already reads as held for the user and is not taken over. A task whose host was released is not working
+    unowned either: an owner that closes a resting host records the release before it reads as ended, so an
+    input told in between reads as `Starting` while it waits for a slot. `still_working_unowned` reads
+    `host_released` and leaves it to the gate, whose look takes the session over (`take_if_unowned`); without
+    it the ending owner took the node over past the node limit;
+  - `Driver::end_hold` ends what the owner held (the gate's `turns`/`taken` of its task, the live view of its
+    host, its host's folder and, unless it rests, its context) before the owner reads as ended: the gate's
+    `owner_ended` marks it ended holding the gate mutex. The owner that closes a resting host and the one that
+    gives its task up as lost read as ended while their `Driver` still lives; a look of the gate in between grants
+    the next turn and has the session taken over, and the old `Driver`'s drop used to withdraw that turn and end
+    the live view of the node the next host held. Its drop now ends nothing it already ended;
   - the store's CAS generation, which is the only universal barrier.
 - **Copies and derivatives**: `add_sdk_owner` (`crates/domain-model/src/lifecycle.rs`) keeps **every** unfinished `Owner` of the same agent.
   It does not prevent duplicates.

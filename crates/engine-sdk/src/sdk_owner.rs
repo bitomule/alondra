@@ -358,6 +358,8 @@ pub struct Driver {
     pub(crate) before_handoff: Option<Box<dyn FnOnce(&Handoffs) + Send>>,
     /// Runs once the owner reads as ended after it closed the host of a resting node, just before its driver is dropped.
     pub(crate) before_release_ends: Option<Box<dyn FnOnce() + Send>>,
+    /// What the owner held ended (`end_hold`).
+    hold_ended: bool,
 }
 
 /// What an owner's thread and whoever stops its host agree on. The thread hands an input or a
@@ -1488,7 +1490,8 @@ pub fn take_if_unowned(domain: &dyn Runtime, task: &TaskId) {
 /// thread, or a stop that recorded nothing of what became of the task. When the task still reads
 /// as working, the lifecycle records it, and a new owner takes the execution over at once,
 /// adopting the host that still runs or replacing it: no task reads as running with no node, and
-/// nothing waits for a clock to notice.
+/// nothing waits for a clock to notice. A task whose host was released is not taken over here: what
+/// it was told waits for a slot, and the gate's look takes its session over (`still_working_unowned`).
 pub(crate) fn owner_ended(domain: &dyn Runtime, task: &TaskId, cause: OwnerEndCause) {
     if crate::provider_transition::holds_execution(domain, task) || !still_working_unowned(domain, task) {
         return;
@@ -1868,7 +1871,7 @@ impl Driver {
                 None
             }
         };
-        Self { bell, host_wait: WAKE, interrupt_grace: INTERRUPT_GRACE, settling: false, pause, in_hand: Some(InHand::new(&domain, &task)), capability: domain.agent_capability(&agent.0), domain, worker, scope, task, agent, permits: VecDeque::new(), controls: VecDeque::new(), awaiting: None, replacement: false, results: vec![], host_closed: false, owner_failed: false, native_account_refusal:None, native_signed_out: false, native_failure: None, identity_kept: false, native_session: None, moves_to_this_release: false, releases: false, resuming_since: None, resumes_released: false, conversation: None, new_session: false, untaken: false, requeued: false, relaunches: 0, silent_hosts: 0, plugin: None, opening_timeout: OPENING_TIMEOUT, opening_deadline: None, refused: BTreeSet::new(), refuse_offers: 0, fail_next_step: false, declines_next_release: false, panic_next_step: false, handoffs: Arc::default(), before_host_wait: None, before_handoff: None, before_release_ends: None }
+        Self { bell, host_wait: WAKE, interrupt_grace: INTERRUPT_GRACE, settling: false, pause, in_hand: Some(InHand::new(&domain, &task)), capability: domain.agent_capability(&agent.0), domain, worker, scope, task, agent, permits: VecDeque::new(), controls: VecDeque::new(), awaiting: None, replacement: false, results: vec![], host_closed: false, owner_failed: false, native_account_refusal:None, native_signed_out: false, native_failure: None, identity_kept: false, native_session: None, moves_to_this_release: false, releases: false, resuming_since: None, resumes_released: false, conversation: None, new_session: false, untaken: false, requeued: false, relaunches: 0, silent_hosts: 0, plugin: None, opening_timeout: OPENING_TIMEOUT, opening_deadline: None, refused: BTreeSet::new(), refuse_offers: 0, fail_next_step: false, declines_next_release: false, panic_next_step: false, handoffs: Arc::default(), before_host_wait: None, before_handoff: None, before_release_ends: None, hold_ended: false }
     }
 
     /// The runtime of the daemon that owns this host.
@@ -1894,6 +1897,23 @@ impl Driver {
     /// The driver no longer holds its execution, as one whose owner is gone though its value lives.
     pub fn let_go(&mut self) {
         self.in_hand = None;
+    }
+
+    /// Ends what the owner held: its context unless its node rests, the live view of its host, its
+    /// host's folder and, last, its task's slot at the gate, where `ends` marks the owner ended
+    /// holding the gate. Once the owner reads as ended the gate may grant the task's next turn and
+    /// have its node taken over, so an owner that reads as ended before its driver drops ends all of
+    /// it first: the drop ends nothing more, and so nothing of the next owner's.
+    fn end_hold(&mut self, ends: &dyn Fn()) {
+        if std::mem::replace(&mut self.hold_ended, true) {
+            return;
+        }
+        if !self.releases {
+            self.domain.engine().forget_context(&self.task);
+        }
+        self.domain.engine().host_ended(&self.agent);
+        crate::host_folders::host_ended(&*self.domain, self.worker.state_directory(), &|agent| self.domain.owns_sdk_host(agent));
+        self.domain.gate().owner_ended(&self.task, ends);
     }
 
     fn log_host(&self, what: &str) {
@@ -2759,12 +2779,7 @@ impl Driver {
 
 impl Drop for Driver {
     fn drop(&mut self) {
-        self.domain.gate().owner_ended(&self.task);
-        if !self.releases {
-            self.domain.engine().forget_context(&self.task);
-        }
-        self.domain.engine().host_ended(&self.agent);
-        crate::host_folders::host_ended(&*self.domain, self.worker.state_directory(), &|agent| self.domain.owns_sdk_host(agent));
+        self.end_hold(&|| {});
     }
 }
 
@@ -2933,7 +2948,7 @@ impl Owner {
                     match driver.release_host() {
                         Ok(()) => {
                             driver.let_go();
-                            ending.store(true, Ordering::SeqCst);
+                            driver.end_hold(&|| ending.store(true, Ordering::SeqCst));
                             if let Some(hook) = driver.before_release_ends.take() {
                                 hook();
                             }
@@ -3041,7 +3056,7 @@ impl Owner {
                 log!("the SDK host of {} did not stop cleanly: {error}", driver.task);
             }
             if let Some(why) = lost_because {
-                ending.store(true, Ordering::SeqCst);
+                driver.end_hold(&|| ending.store(true, Ordering::SeqCst));
                 give_up(&*driver.domain, &driver.task, &why, driver.native_signed_out, Some(&driver.agent));
             }
             let capability = driver.ended_capability();

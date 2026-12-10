@@ -145,10 +145,8 @@ pub mod release {
         let ended = async { while !domain.node_groups().is_empty() { tokio::task::yield_now().await } };
         ended.await;
         // The release is recorded before the owner reads as ended, and its thread drops its driver
-        // after that. The drop withdraws the slot the gate gave the task (`owner_ended`): a look of
-        // the gate that came before it has its slot withdrawn, and nothing looks again to give it
-        // back. So the wait is for the thread of every owner of these tasks to finish, which is after
-        // the drop, whether or not it reads as ended yet.
+        // and records its end after that. The wait is for the thread of every owner of these tasks to
+        // finish, whether or not it reads as ended yet, so nothing of the old owner runs after it.
         let settling = || domain.sdk_owners().held.lock_or_recover("the SDK owners").iter()
             .any(|owner| tasks.contains(&owner.task.0.as_str()) && owner.thread.as_ref().is_some_and(|thread| !thread.is_finished()));
         let finished = async { while settling() { tokio::task::yield_now().await } };
