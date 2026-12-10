@@ -109,7 +109,6 @@ and deletes nothing, and keeps only the named paths, in `machine-incident.json`,
 open. It keeps admission/incident measurements under Alondra's home and raises
 its own open-file soft limit when needed. These probes do not require walking the disk's files.
 See [the process table and its signals](../crates/system/src/lib.rs),
-[what a paused node still runs](../crates/engine-admission/src/process_watch.rs),
 [machine measurements](../crates/system/src/machine.rs),
 [disk measurements](../crates/system/src/disk.rs),
 [the disks builds write to](../crates/engine-admission/src/build_volumes.rs),
