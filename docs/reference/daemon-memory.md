@@ -29,15 +29,21 @@ every card, and rebuilt the read index and the inbox. Telling a node took about 
 and between 19 and 41 ms on 2,300. Now each copy of the domain remembers what the command wrote,
 so comparing, checking and updating the views reads only that. Some of the work still reads the
 whole domain on every command: the inbox projects every card that waits in it again, about twenty
-rules walk every task, and saving a task re-reads its history from the store. On the realistic HOME
-a command costs at most eight times what it costs on a HOME of 100 tasks. That limit is a ratchet:
-each change that takes one of those walks away lowers it, until it reaches the goal of three times.
-Making the small HOME cheaper raises the ratio even when the realistic HOME gets no slower, so a
-change that removes a fixed cost from every command may need the limit measured again.
+rules walk every task, and saving a task re-reads its history from the store.
 
-The check measures processor time, not elapsed time, in rounds that alternate between the small
-and the realistic HOME, and compares the median of the rounds: a busy Mac slows both HOMEs of a
-round alike, so the ratio holds under load. Two more checks keep the shortcut honest: after each
+Telling a node is held in bytes allocated, which a busy Mac does not change: on the realistic HOME
+a TellNode may allocate at most 2.5 KB more per extra task of the domain than on a HOME of 100
+tasks (today about 1.7 KB). A walk that allocates nothing would not show in that count.
+
+Asking and answering a question is still held in time. On the realistic HOME it costs at most eight
+times what it costs on a HOME of 100 tasks. That limit is a ratchet: each change that takes one of
+those walks away lowers it, until it reaches the goal of three times. Making the small HOME cheaper
+raises the ratio even when the realistic HOME gets no slower, so a change that removes a fixed cost
+from every command may need the limit measured again.
+
+The time check measures processor time, not elapsed time, in rounds that alternate between the
+small and the realistic HOME, and compares the median of the rounds: a busy Mac slows both HOMEs of
+a round alike, so the ratio holds under load. Two more checks keep the shortcut honest: after each
 of 300 mixed commands on the realistic HOME, the check of every invariant over the whole domain
 still accepts what the command left, and the inbox and read index equal a rebuild from scratch.
 A change that breaks an invariant is still refused with the same message.
