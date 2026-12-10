@@ -134,23 +134,33 @@ fn a_finished_task_keeps_its_specs_visible_without_its_worktree() {
 // spec: task-specs-screen.from-task-detail/pending-change-notice
 #[test]
 fn a_change_that_waits_for_the_user_is_named_above_the_approved_specs() {
+    use super::spec_map_tests::{the_map, with_map};
     let mut state = approved();
     let before = sheets(&shown(&state, Lang::En, "task_specs:t-1"));
+    let map_before = the_map(&with_map(&state, Lang::En, "task_specs:t-1"));
     state.tasks.get_mut(&"t-1".into()).unwrap().specs.amended(SpecAmendment {
         id: "a-1".into(), reason: "Refunds need a limit".into(), state: AmendmentState::Proposed, files: SpecFiles::new(),
         before: SpecFiles::new(), check: None, card: Some("i-2".into()), words: None,
     });
     for (lang, text) in [(Lang::En, "A change to these specs waits for you"), (Lang::Es, "Un cambio de estas specs te espera")] {
-        let view = shown(&state, lang, "task_specs:t-1");
-        let Some(Item::Notice(notice)) = view.sections.first().and_then(|section| section.items.first()) else { panic!("{view:?}") };
-        assert_eq!(notice.text, text);
-        let json = serde_json::to_string(&notice.action).unwrap();
-        assert!(json.contains(r#""key":"card:i-2""#) && !json.contains("card:i-1"), "the notice opens the card of the change, not the card of the plan: {json}");
+        let plain = shown(&state, lang, "task_specs:t-1");
+        let drawn = with_map(&state, lang, "task_specs:t-1");
+        for (client, view) in [("without the map", plain), ("with the map", drawn)] {
+            let Some(Item::Notice(notice)) = view.sections.first().and_then(|section| section.items.first()) else { panic!("{client}: {view:?}") };
+            assert_eq!(notice.text, text, "{client}");
+            let json = serde_json::to_string(&notice.action).unwrap();
+            assert!(json.contains(r#""key":"card:i-2""#) && !json.contains("card:i-1"), "{client}: the notice opens the card of the change, not the card of the plan: {json}");
+        }
     }
     assert_eq!(sheets(&shown(&state, Lang::En, "task_specs:t-1")), before);
+    let map_after = the_map(&with_map(&state, Lang::En, "task_specs:t-1"));
+    assert!(!map_before.nodes.is_empty());
+    assert_eq!(map_after, map_before, "the approved specs the map draws follow the notice unchanged");
     state.tasks.get_mut(&"t-1".into()).unwrap().specs.amendments[0].state = AmendmentState::Approved;
-    let settled = serde_json::to_string(&shown(&state, Lang::En, "task_specs:t-1")).unwrap();
-    assert!(!settled.contains("waits for you"), "{settled}");
+    for view in [shown(&state, Lang::En, "task_specs:t-1"), with_map(&state, Lang::En, "task_specs:t-1")] {
+        let settled = serde_json::to_string(&view).unwrap();
+        assert!(!settled.contains("waits for you"), "{settled}");
+    }
 }
 
 fn boundary() -> toml::Table {
