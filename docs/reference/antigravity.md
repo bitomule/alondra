@@ -142,3 +142,13 @@ process group. The host never signs in with a browser method, loads or lists a s
 fake does none of these. The fake calls `assume` with each claim where it makes it, which records
 the claim; a spec that rests on one says "when agy …", and each test names, with
 `// assumption:` comments, exactly the claims the fake recorded for it.
+
+The assumptions are what the fake says `agy` does. Apart from them, a test may turn on a fault to
+exercise Alondra's own defences, whatever a real `agy` does: `agy` ignoring SIGTERM and staying
+alive after its input closes; `agy` never answering `session/cancel`; `agy` never replying to a
+method; `agy` exiting in the middle of a method; a process `agy` started ignoring SIGTERM; a
+folder of `agy`'s TMPDIR the host cannot empty; and an `initialize` answer that does not advertise
+resuming, closing a session or appending to the system prompt, carries another protocol version, or
+comes from another agent. These are faults, neither measured facts nor assumptions about `agy`: the
+fake makes each only when a test turns it on, and calls `inject` with it where it makes it, which
+records it apart from the assumptions.
