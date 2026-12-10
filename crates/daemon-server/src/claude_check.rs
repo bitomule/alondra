@@ -49,8 +49,8 @@ pub fn judge(plugin: Option<&Path>, outcomes: &Outcomes) -> Status {
         _ => return failed("Claude Code (`claude`) did not answer `claude --version`".into()),
     }
     match &outcomes.validate {
-        Some((true, _)) => Status { ok: true, detail: format!("Claude Code runs Alondra's node plugin from {}", plugin.display()) },
-        Some((false, text)) => failed(format!("claude plugin validate --strict {} failed: {}", plugin.display(), claude_code::tail(text))),
+        Some((ok, text)) if claude_code::plugin_validates(*ok, text) => Status { ok: true, detail: format!("Claude Code runs Alondra's node plugin from {}", plugin.display()) },
+        Some((_, text)) => failed(format!("claude plugin validate --strict {} failed: {}", plugin.display(), claude_code::tail(text))),
         None => failed("claude plugin validate did not finish".into()),
     }
 }

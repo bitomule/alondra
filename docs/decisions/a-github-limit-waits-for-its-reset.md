@@ -1,10 +1,10 @@
 +++
 id = "a-github-limit-waits-for-its-reset"
 title = "A GitHub rate limit holds every call until GitHub's own time, and the daemon reads each repository once a round"
-status = "accepted"
+status = "superseded"
 date = "2026-12-01"
 supersedes = []
-superseded_by = ""
+superseded_by = "a-github-limit-holds-its-own-budget"
 +++
 
 ## Context

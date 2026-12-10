@@ -11,7 +11,7 @@ fn strings<'a>(value: &'a serde_json::Value, found: &mut Vec<&'a str>) {
     match value {
         serde_json::Value::String(text) if text.len() <= LONGEST_ID && !text.contains(char::is_whitespace) => found.push(text),
         serde_json::Value::Array(items) => items.iter().for_each(|item| strings(item, found)),
-        serde_json::Value::Object(fields) => fields.values().for_each(|field| strings(field, found)),
+        serde_json::Value::Object(fields) => fields.iter().filter(|(name, _)| *name != "kind").for_each(|(_, field)| strings(field, found)),
         _ => {}
     }
 }
@@ -38,9 +38,12 @@ fn named(state: &DomainState, command: &Command) -> Result<BTreeSet<TaskId>, Dom
                 _ => None,
             });
         } else {
-            tasks.extend(state.tasks.values().filter(|task| task.agent_id.as_ref().is_some_and(|agent| agent.0 == text)).map(|task| task.id.clone()));
             unknown.push(InteractionId::from(text));
         }
+    }
+    if !unknown.is_empty() {
+        let names: BTreeSet<&str> = unknown.iter().map(|card| card.0.as_str()).collect();
+        tasks.extend(state.tasks.values().filter(|task| task.agent_id.as_ref().is_some_and(|agent| names.contains(agent.0.as_str()))).map(|task| task.id.clone()));
     }
     tasks.extend(state.ended_details.tasks_of_cards(&unknown)?);
     Ok(tasks)

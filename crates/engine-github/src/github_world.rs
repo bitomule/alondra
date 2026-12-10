@@ -473,7 +473,7 @@ impl GithubWorld {
 
     fn limit(&self) -> Option<RateLimit> {
         let until = self.world().limited_until.filter(|until| *until > alondra_core::clock::now_millis())?;
-        Some(RateLimit { kind: LimitKind::Primary, resumes: Some(until), message: "API rate limit already exceeded for user ID 1.".into() })
+        Some(RateLimit { kind: LimitKind::Primary, resumes: Some(until), message: "API rate limit already exceeded for user ID 1.".into(), budget: None })
     }
 
     fn refused<T: Send + 'static>(&self) -> Option<Pin<Box<dyn Future<Output = Result<T, GhFailure>> + Send + 'static>>> {

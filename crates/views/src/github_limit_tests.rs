@@ -1,6 +1,6 @@
 //! The views suite of the component `github-reads`: the line the apps show while GitHub limits reads.
 use super::*;
-use alondra_engine_ports::github_limit::{GithubPause, RateLimit, resumes_at};
+use alondra_engine_ports::github_limit::{Budget, GithubPause, RateLimit, resumes_at};
 use alondra_foundation::clock::{self, VirtualRuntime};
 use std::time::Duration;
 
@@ -17,7 +17,7 @@ fn home_status(live: &LiveSnapshot, lang: Lang) -> alondra_view_model::Status {
 /// The pause every call to GitHub keeps, after GitHub refused one for its primary limit until `RESET`.
 fn refused() -> GithubPause {
     let pause = GithubPause::default();
-    pause.refused(RateLimit { resumes: Some(RESET), ..RateLimit::primary("API rate limit already exceeded for user ID 1.") });
+    pause.refused(RateLimit { resumes: Some(RESET), ..RateLimit::primary("API rate limit already exceeded for user ID 1.") }, Budget::Graphql);
     pause
 }
 

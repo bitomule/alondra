@@ -43,6 +43,8 @@ const SDK_ERRORS: &str = include_str!("../../agent-protocol/fixtures/sdk-errors.
 
 /// The models Claude offers to switch to, as the repository's fake native Claude lists them.
 const OFFERED_MODELS: &[&str] = &["fixture-model"];
+/// As `SELF_WAKE_TOOLS` in `agent-host/session.ts`: no Claude session is offered them.
+const SELF_WAKE_TOOLS: &[&str] = &["CronCreate", "ScheduleWakeup"];
 
 /// Claude's tool for Alondra's questions, served by the Alondra plugin.
 const ALONDRA_TOOL: &str = "mcp__plugin_alondra_alondra__ask";
@@ -353,9 +355,13 @@ impl Bootstrap {
         if let Some(effort) = worker.and_then(|worker| worker.effort.as_ref()) {
             arguments.extend(["--effort".to_owned(), effort.clone()]);
         }
-        if let Some(tools) = worker.map(|worker| &worker.disallowed_tools).filter(|tools| !tools.is_empty()) {
-            arguments.extend(["--disallowedTools".to_owned(), tools.join(",")]);
+        let mut disallowed: Vec<String> = worker.map(|worker| worker.disallowed_tools.clone()).unwrap_or_default();
+        for &tool in SELF_WAKE_TOOLS {
+            if !disallowed.iter().any(|known| known == tool) {
+                disallowed.push(tool.to_owned());
+            }
         }
+        arguments.extend(["--disallowedTools".to_owned(), disallowed.join(",")]);
         if let Some(worker) = worker {
             if !worker.settings.is_empty() {
                 arguments.extend(["--settings".to_owned(), Value::Object(worker.settings.clone()).to_string()]);
@@ -1078,6 +1084,12 @@ impl ClaudeModel {
                 self.emit(host, state, "task", json!({"type": "system", "subtype": "task_started", "task_id": "fixture-background", "description": "Fixture owned work",
                     "task_type": "local_agent", "uuid": "00000000-0000-4000-8000-000000000101", "session_id": session}));
                 state.turn = Some(taken);
+            }
+            _ if prompt.starts_with("leave:") => {
+                let Some(served) = self.doubled(host, state) else { return };
+                let commands: Vec<Member> = prompt["leave:".len()..].split('|').map(|command| served.start_command(None, true, command)).collect();
+                lock(&self.0.background).extend(commands);
+                self.background_bash(host, state, &input, &taken, ("toolu_fixture_leave", "left running", "bfixture-leave"));
             }
             _ if prompt.ends_with("background-group") => {
                 let Some(served) = self.doubled(host, state) else { return };

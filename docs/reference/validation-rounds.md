@@ -22,7 +22,8 @@ One test of "bazelisk test //..." loads the repository's specs with the branch's
 to fail while any judgment was missing, so the whole suite could never pass before a validator had
 recorded them. It now fails only on what the implementer can fix: specs or a ledger that do not
 load, a ledger file of nothing, a suite without a pass, a scenario no test declares or whose test
-is in no suite, or a judgment recorded unmet. Judgments not recorded yet are left to the delivery,
+is in no suite, a judgment recorded unmet, or a document a validation reads that cites a line of a
+file. Judgments not recorded yet are left to the delivery,
 which refuses a commit without them.
 
 ## A scenario that fails twice

@@ -106,7 +106,7 @@ fn every_figure_ends_in_one_column_with_what_it_is_set_beside_after_it() {
     };
     let column = end("Tasks ended", "3");
     for (label, value) in [("Done with no rework", "67%"), ("Change rounds per task", "0.3"), ("Total ", "$8.30"),
-        ("Per merged PR", "$2.50"), ("Input", "29k"), ("Cache read", "84.0 M"), ("Time per task", "1.5 h"), ("Queued, per task", "2 min")] {
+        ("Per merged PR", "$2.50"), ("Input", "29k"), ("Cache read", "84.0M"), ("Time per task", "1.5 h"), ("Queued, per task", "2 min")] {
         assert_eq!(end(label, value), column, "{label} ends its value in the column of the others:\n{screen}");
     }
     assert!(line_of(&screen, "Tasks ended").contains("3  before 2 (+50%)"), "{screen}");

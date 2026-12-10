@@ -3,7 +3,7 @@ use std::path::Path;
 use alondra_spec_engine::LintLimits;
 use serde_json::Value;
 
-use super::{CLEAN, SpecCmd, UNREADABLE, run_in};
+use super::{CITES_LINES, CLEAN, SpecCmd, UNREADABLE, run_in};
 use crate::i18n::{Lang, set_for_this_thread};
 use crate::test_support::Directory;
 
@@ -112,4 +112,22 @@ fn lint_of_specs_it_cannot_read_ends_with_two() {
     assert!(out.contains("specs/billing/boundary.toml:"), "{out}");
     assert!(out.contains("The specs cannot be read."), "{out}");
     assert!(!out.contains("warnings"), "{out}");
+}
+
+// spec: spec-cli.lint/line-reference-ends-with-1
+#[test]
+fn lint_of_a_cited_line_ends_with_one_until_it_cites_the_symbol() {
+    let boundary = BOUNDARY.replacen("\n\n[[suite]]", "\ninputs = [\"docs/billing.md\"]\n\n[[suite]]", 1);
+    let (root, mut paths) = checkout(&boundary);
+    paths.push("docs/billing.md".to_owned());
+    std::fs::create_dir_all(root.join("docs")).unwrap();
+    std::fs::write(root.join("docs/billing.md"), "See src/refunds.rs:42\n").unwrap();
+
+    let (cited, out) = linted(&root, paths.clone(), 2, false);
+    std::fs::write(root.join("docs/billing.md"), "See src/refunds.rs::refund\n").unwrap();
+    let (fixed, _) = linted(&root, paths, 2, false);
+
+    assert_eq!(cited, CITES_LINES);
+    assert!(out.contains("docs/billing.md:1: line_reference: src/refunds.rs:42: "), "{out}");
+    assert_eq!(fixed, CLEAN);
 }

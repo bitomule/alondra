@@ -198,6 +198,57 @@ async fn a_finished_task_whose_closed_host_is_taken_over_twice_at_once_resumes_o
     assert_eq!(starts[1]["resume"].as_str(), Some(session.as_str()), "the same session goes on: {starts:?}");
 }
 
+#[cfg(not(feature = "real-hosts"))]
+// 9 December: a paused task whose pull request merged closed 10 s late on a loaded Mac. Its pause
+// ended with the merge and a host took its closed session over; the closer, which ends the host of
+// a task that owes nothing, reserved the next owner in the middle of that takeover, was fenced by
+// it («reading the provider state: StaleOwner») and tried again 10 s later. Ending a host no owner
+// holds reserves an owner as a takeover does: it waits for the one under way, and the host that
+// takeover started is closed by its owner, at the first pass.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_closer_ending_a_host_waits_for_a_takeover_under_way_and_closes_at_its_first_pass() {
+    use std::sync::mpsc::channel;
+    let slice = Slice::new();
+    resting_node(&slice);
+    close_resting_hosts(&slice.domain, &[TASK]).await;
+    slice.domain.join_retakes();
+    let agent = slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].agent_id.clone().unwrap();
+    let (reserved, takeover_reserved) = channel();
+    let (go, gone) = channel::<()>();
+    slice.domain.after_owner_reserved(move || {
+        reserved.send(()).unwrap();
+        gone.recv().unwrap();
+    });
+    let (settled, closer_settled) = channel();
+    let waits = settled.clone();
+    slice.domain.on_takeover_wait(move || drop(waits.send("waits")));
+    crate::sdk_owner::retake(&*slice.domain, TASK.into());
+    tokio::task::block_in_place(|| takeover_reserved.recv()).expect("the takeover never reserved its owner");
+    slice.run(&user(), "cancel-while-taken-over", Command::CancelTask { task_id: TASK.into(), reason: None });
+    let handle = tokio::runtime::Handle::current();
+    let first = std::thread::scope(|scope| {
+        let closer = scope.spawn(|| {
+            handle.block_on(close_pass(&slice));
+            drop(settled.send("closed"));
+        });
+        let first = tokio::task::block_in_place(|| closer_settled.recv()).expect("the closer neither ended the host nor waited");
+        go.send(()).unwrap();
+        closer.join().unwrap();
+        first
+    });
+    slice.domain.join_retakes();
+
+    assert_eq!(first, "waits", "the closer reserved an owner while the takeover held its own");
+    let state = slice.domain.state().unwrap();
+    let task = &state.tasks[&TaskId::from(TASK)];
+    assert_eq!(task.state, TaskState::Cancelled);
+    assert!(task.wrap_up.node.is_some(), "the task closes at the first pass");
+    assert!(slice.domain.store.lock().unwrap().task_closings().unwrap().is_empty(), "the close finished with no failure to try again");
+    assert_eq!(slice.starts().len(), 1, "no Claude starts only to be closed: {:?}", slice.starts());
+    assert!(!slice.domain.owns_sdk_host(&agent), "the host the takeover started is closed");
+    slice.domain.stop_sdk_owners();
+}
+
 // No host to stop: the task ends as one whose host ended, and no Claude starts just to end it.
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
@@ -434,6 +485,48 @@ async fn the_wait_for_a_release_ends_only_once_the_old_owner_dropped_its_driver(
     }
     slice.domain.stop_sdk_owners();
     assert!(!returned, "the wait returned while the old owner still had to drop its driver");
+}
+
+#[cfg(not(feature = "real-hosts"))]
+// 10 December: under load, a node told something while the owner that had just closed its resting
+// host was still ending was taken over by that ending owner, past the gate: with a limit of one
+// working node a second one started, and the node-limit resume test waited for one working node
+// until its target's timeout. The release is recorded before the owner's thread ends, so what the
+// node is told then waits for a slot, and the gate's look takes its session over.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_node_is_told_while_its_owner_ends_after_releasing_its_host_waits_for_the_gate() {
+    use std::sync::mpsc::channel;
+    let slice = Slice::new();
+    enable(&slice);
+    let mut driver = slice.launch();
+    slice.settle(&mut driver);
+    let (reached, at_the_end) = channel();
+    let (finish, finishing) = channel::<()>();
+    driver.before_release_ends = Some(Box::new(move || {
+        reached.send(()).unwrap();
+        let _ = finishing.recv();
+    }));
+    let (recorded, end_recorded) = channel();
+    slice.domain.after_owner_ended(move || recorded.send(()).unwrap());
+    slice.domain.add_sdk_owner(Owner::spawn(driver));
+    look_after_the_wait(&slice.domain);
+    at_the_end.recv().expect("the owner never closed its host");
+    crate::domain_messages::tell_sdk_node(&*slice.domain, &TASK.into(), crate::node_push::ALONDRA, "Now the changelog.", "tell-while-the-owner-ends", false).unwrap();
+    finish.send(()).unwrap();
+    end_recorded.recv().expect("the owner's thread never ended");
+    slice.domain.join_retakes();
+    let hosts_before_the_gate = slice.domain.node_groups();
+    let waits = slice.domain.gate().waits_for_slot(&slice.domain.read().state(), &TaskId::from(TASK));
+    if !hosts_before_the_gate.is_empty() || !waits {
+        slice.domain.stop_sdk_owners();
+    }
+    assert_eq!(hosts_before_the_gate, Vec::<i32>::new(), "the ending owner took its node over past the gate");
+    assert!(waits, "what the node was told waits for a slot");
+    until_released(&slice.domain, &[TASK]).await;
+    gate_look(&slice).await;
+    let hosts_after_the_gate = slice.domain.node_groups().len();
+    slice.domain.stop_sdk_owners();
+    assert_eq!(hosts_after_the_gate, 1, "the gate's look takes the session over");
 }
 
 #[cfg(not(feature = "real-hosts"))]

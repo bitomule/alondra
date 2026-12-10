@@ -18,7 +18,7 @@ Feature: The rest runs every test of the repository
   Scenario: The tests left out are the listed ones
     Given the test targets of "//..." whose BUILD gives them the tag "manual"
     When they are compared with the list kept beside the test
-    Then both hold the same targets, 16 of them today, among them "//crates/alondrad:codex_adoption_process_test" and "//crates/engine-sdk:engine_sdk_host_test"
+    Then both hold the same targets, among them "//crates/alondrad:codex_adoption_process_test" and "//crates/engine-sdk:engine_sdk_host_test"
 
   @id:a-new-manual-test-is-reported
   Scenario: A test tagged manual that the list does not name

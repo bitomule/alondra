@@ -6,6 +6,67 @@ use crate::{Component, Files, Finding, LintLimits, Project, Rule};
 
 const DOCUMENT_EXTENSIONS: [&str; 5] = ["md", "markdown", "txt", "rst", "adoc"];
 
+const CITED_EXTENSIONS: [&str; 18] =
+    ["bazel", "bzl", "feature", "js", "json", "md", "mjs", "plist", "py", "rs", "sh", "sql", "swift", "toml", "ts", "tsv", "yaml", "yml"];
+
+/// Each `file.ext:N` or `file.ext:N-M` of a line of text.
+fn line_citations(line: &str) -> impl Iterator<Item = &str> {
+    let in_path = |c: char| c.is_ascii_alphanumeric() || "_./-".contains(c);
+    let digits = |text: &str| text.len() - text.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    line.match_indices(':').filter_map(move |(colon, _)| {
+        let start = line[..colon].trim_end_matches(in_path).len();
+        let (stem, extension) = line[start..colon].rsplit_once('.')?;
+        if stem.is_empty() || !CITED_EXTENSIONS.contains(&extension) {
+            return None;
+        }
+        let first = digits(&line[colon + 1..]);
+        if first == 0 {
+            return None;
+        }
+        let mut end = colon + 1 + first;
+        if let Some(rest) = line[end..].strip_prefix('-') {
+            let last = digits(rest);
+            if last > 0 {
+                end += 1 + last;
+            }
+        }
+        Some(&line[start..end])
+    })
+}
+
+fn read_by_a_validation(project: &Project, path: &str) -> bool {
+    let specs = format!("{}/", project.settings.specs.dir.trim_end_matches('/'));
+    path.starts_with(&specs)
+        || project.components.iter().any(|component| {
+            [&component.owns, &component.inputs, &component.data, &component.fixtures].into_iter().flatten().any(|pattern| matches(pattern, path))
+        })
+        || project
+            .specs
+            .iter()
+            .flat_map(|loaded| &loaded.spec.scenarios)
+            .filter_map(|scenario| scenario.judgment.as_ref()?.pattern.as_deref())
+            .any(|pattern| matches(pattern, path))
+}
+
+fn line_references(project: &Project, files: &dyn Files) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for path in project.listed.iter().filter(|path| (is_document(path) || path.ends_with(".feature")) && read_by_a_validation(project, path)) {
+        let Some(bytes) = files.read(path) else { continue };
+        for (index, line) in String::from_utf8_lossy(&bytes).lines().enumerate() {
+            for citation in line_citations(line) {
+                findings.push(Finding {
+                    rule: Rule::LineReference,
+                    path: path.clone(),
+                    line: index + 1,
+                    subject: citation.to_owned(),
+                    message: format!("{citation} cites a line, which moves with every change: cite the file and the symbol"),
+                });
+            }
+        }
+    }
+    findings
+}
+
 fn file_count(count: usize) -> String {
     match count {
         1 => "1 file".to_owned(),
@@ -54,7 +115,7 @@ fn owns(project: &Project, component: &Component, path: &str) -> bool {
 
 pub(crate) fn lint(project: &Project, files: &dyn Files, limits: &LintLimits) -> Vec<Finding> {
     let mut boundaries = Boundaries { files, texts: BTreeMap::new() };
-    let mut findings = Vec::new();
+    let mut findings = line_references(project, files);
     let owned: BTreeMap<&str, usize> = project
         .components
         .iter()

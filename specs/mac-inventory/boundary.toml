@@ -5,6 +5,8 @@ inputs = [
   "bazel/rules/rust.bzl",
   "bazel/env/**",
   "tools/bazel",
+  "tools/mac_inventory.py",
+  "tools/mac_inventory_exempt.tsv",
   "Makefile",
   "deploy/brew/alondra.rb.in",
   "deploy/brew/local-release.py",
@@ -133,3 +135,9 @@ inputs = [
   "INSTALL.md",
 ]
 depends_on = []
+
+[[suite]]
+id = "inventory"
+run = ["bazelisk", "test", "//tools:mac_inventory_test"]
+tests = ["tools/tests/test_mac_inventory.py"]
+timeout_minutes = 30
