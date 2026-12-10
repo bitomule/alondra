@@ -75,6 +75,11 @@ pub async fn run(domain: Arc<dyn Runtime>, sessions: Arc<dyn Sessions>, timing: 
     if let Err(error) = domain.engine().sweep_ended_worktrees().await {
         log!("could not release the worktrees of ended tasks: {error:#}");
     }
+    match domain.engine().release_never_started_worktrees().await {
+        (0, _) => {}
+        (tasks, bytes) => log!("released the worktrees of {tasks} {} that never started: {} freed", if tasks == 1 { "task" } else { "tasks" },
+            alondra_core::machine_incident::bytes_text(bytes, alondra_view_model::Lang::En)),
+    }
     if let Err(error) = domain.engine().sweep_worktree_shells().await {
         log!("could not delete what ended tasks left of their worktrees: {error:#}");
     }

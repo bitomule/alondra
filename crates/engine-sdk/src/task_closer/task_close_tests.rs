@@ -637,3 +637,267 @@ async fn a_paused_task_with_no_pull_request_keeps_its_worktree_when_the_daemon_s
     assert!(world.own.exists());
     assert_eq!(world.record_of(&world.own), None);
 }
+
+impl World {
+    /// Open task `id`, which never started, with the worktree Alondra made and recorded for it in a
+    /// repository under `root`.
+    fn never_started(&self, id: &str, root: &Path) -> PathBuf {
+        self.send(user(), Command::CreateRequest { request_id: format!("r-{id}").into(), body: "Work".into(), auto_merge: false, maintenance: false, message: false });
+        self.send(Actor::Orchestrator { generation: 0 }, Command::CreateTask { priority: Default::default(), plan_items: None, continues: None,
+            task_id: id.into(), request_id: format!("r-{id}").into(), title: format!("Task {id}"), agent_id: None, review_prs: false,
+            dependencies: Default::default(), stack: None, launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")) });
+        let dir = git::testing::task_worktree(root, id);
+        self.rig.domain.store.lock().unwrap().set_task_worktree(&id.into(), dir.to_str().unwrap(), T0).unwrap();
+        self.send(Actor::System, Command::RecordTaskWorktree { task_id: id.into(), path: dir.display().to_string(), origin: WorktreeOrigin::Task, branch: Some(format!("worktree-{id}")) });
+        dir
+    }
+
+    /// How the record of `dir` in task `id` ended, if it is recorded.
+    fn end_of(&self, id: &str, dir: &Path) -> Option<Option<WorktreeEnd>> {
+        self.rig.domain.state().unwrap().tasks[&TaskId::from(id)].worktrees.get(dir.to_str().unwrap()).map(|worktree| worktree.end)
+    }
+}
+
+/// How many lines of `log` say what the start released of tasks that never started.
+fn never_started_lines(log: &alondra_foundation::log::RunLog) -> Vec<String> {
+    log.lines().into_iter().filter(|line| line.contains("that never started")).collect()
+}
+
+// spec: task-close.idle-worktree-release/never-started-released-at-start
+#[test]
+fn the_start_releases_once_the_clean_worktrees_of_tasks_that_never_started() {
+    clock::VirtualRuntime::new(T0).unwrap().block_on(async {
+        let log = alondra_foundation::log::record_run();
+        let world = World::undelivered();
+        world.pause_by_user();
+        let (first, second) = (crate::test_support::Directory::new(), crate::test_support::Directory::new());
+        let clean = world.never_started("t1", &first);
+        std::fs::File::create(clean.join("assets.bin")).unwrap().set_len(950_000_000).unwrap();
+        git::commit(&clean);
+        git::forget_own_commits(&clean);
+        let notes = world.never_started("t2", &second);
+        std::fs::write(notes.join("notes.md"), "draft").unwrap();
+
+        world.start().await;
+        assert!(!clean.exists());
+        assert_eq!(world.end_of("t1", &clean), Some(Some(WorktreeEnd::ReleasedWhileIdle)));
+        assert!(git::branch_exists(&first.join("repo"), "worktree-t1"), "its branch stays");
+        assert!(notes.join("notes.md").exists());
+        assert_eq!(world.end_of("t2", &notes), Some(None));
+        assert!(world.own.exists(), "a task that started is not the start's to release");
+        assert_eq!(world.record_of(&world.own), None);
+        let lines = never_started_lines(&log);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(lines[0].ends_with("alondrad: released the worktrees of 1 task that never started: 950 MB freed"), "{lines:?}");
+
+        world.start().await;
+        assert!(notes.join("notes.md").exists() && world.own.exists());
+        assert_eq!(never_started_lines(&log).len(), 1, "a second start finds nothing to release and says nothing");
+    });
+}
+
+// spec: task-close.idle-worktree-release/launching-task-kept-at-start
+#[tokio::test]
+async fn the_start_keeps_the_worktree_of_a_task_being_launched() {
+    let world = World::undelivered();
+    let root = crate::test_support::Directory::new();
+    let launching = world.never_started("t1", &root);
+    let _launch = world.rig.domain.engine().begin_launch(&"t1".into()).expect("no launch of t1 under way yet");
+    world.start().await;
+    assert!(launching.exists());
+    assert_eq!(world.end_of("t1", &launching), Some(None));
+}
+
+// spec: task-close.idle-worktree-release/end-after-idle-release
+#[tokio::test]
+async fn a_task_cancelled_while_its_worktree_is_released_ends_without_a_worktree_card() {
+    let world = World::undelivered();
+    let root = crate::test_support::Directory::new();
+    let dir = world.never_started("t1", &root);
+    world.start().await;
+    assert_eq!(world.end_of("t1", &dir), Some(Some(WorktreeEnd::ReleasedWhileIdle)));
+    world.send(user(), Command::CancelTask { task_id: "t1".into(), reason: None });
+    world.close().await;
+    let state = world.rig.domain.state().unwrap();
+    assert!(state.tasks[&TaskId::from("t1")].state.terminal(), "{:?}", state.tasks[&TaskId::from("t1")].state);
+    assert!(world.rig.discard_cards().is_empty(), "no card about worktrees");
+    assert_eq!(world.end_of("t1", &dir), Some(Some(WorktreeEnd::Removed)));
+}
+
+/// The orchestrator's launch of task `t` of `f` in its project.
+fn launch_of(f: &crate::engine_fixtures::orchestrator_tools::Fixture) -> alondra_daemon_engine::domain_orchestrator_tools::LaunchBody {
+    serde_json::from_value(serde_json::json!({"name": "editor", "cwd": f.project.to_str().unwrap(), "task": "t", "model": "sonnet",
+        "reason": "Colour tokens in one file: sonnet"})).unwrap()
+}
+
+/// How the record of `dir` in task `t` of `f` ended, if it is recorded.
+fn launched_end(f: &crate::engine_fixtures::orchestrator_tools::Fixture, dir: &Path) -> Option<Option<WorktreeEnd>> {
+    f.domain.state().unwrap().tasks[&TaskId::from("t")].worktrees.get(dir.to_str().unwrap()).map(|worktree| worktree.end)
+}
+
+// spec: task-close.idle-worktree-release/made-when-node-starts
+#[tokio::test]
+async fn a_launch_with_no_free_slot_makes_no_worktree_until_the_task_is_admitted() {
+    use alondra_engine_admission::AdmissionOf as _;
+    use alondra_engine_admission::admission::{Limit, Tuning};
+    crate::engine_tests::wired();
+    let f = crate::engine_fixtures::orchestrator_tools::world();
+    git::repository(&f.project);
+    f.domain.admission().tune(Tuning { spacing: 0, limit: Some(Limit::Fixed(0)) });
+    let queued = alondra_daemon_engine::domain_orchestrator_tools::launch(&*f.domain, &f.home, launch_of(&f), |_| None).await.unwrap();
+    assert_eq!(queued["queued"], true, "{queued}");
+    let folder = f.project.join(".claude/worktrees/t");
+    assert!(!folder.exists());
+    assert!(f.domain.state().unwrap().tasks[&TaskId::from("t")].worktrees.is_empty(), "the task records no worktree");
+
+    f.domain.admission().tune(Tuning { spacing: 0, limit: Some(Limit::Fixed(1)) });
+    crate::admission::pass(&*f.domain, &f.home).await.unwrap();
+    assert_eq!(f.launched(1).await.0, [folder.clone()], "the node starts in the worktree made for it");
+    assert!(folder.join(".git").is_file());
+    let state = f.domain.state().unwrap();
+    assert_eq!(state.tasks[&TaskId::from("t")].worktrees[folder.to_str().unwrap()].branch.as_deref(), Some("worktree-t"));
+}
+
+// spec: task-close.idle-worktree-release/failed-start-keeps-no-worktree
+#[tokio::test]
+async fn a_start_that_fails_after_its_worktree_was_made_leaves_no_worktree() {
+    crate::engine_tests::wired();
+    for host_fails in [false, true] {
+        let f = if host_fails { crate::engine_fixtures::orchestrator_tools::world() } else { crate::engine_fixtures::orchestrator_tools::bare_world() };
+        git::repository(&f.project);
+        if host_fails {
+            f.sdk().refuse_starts(true);
+        }
+        let failed = alondra_daemon_engine::domain_orchestrator_tools::launch(&*f.domain, &f.home, launch_of(&f), |_| None).await;
+        if host_fails {
+            f.sdk().refuse_starts(false);
+        }
+        let folder = f.project.join(".claude/worktrees/t");
+        assert!(failed.is_err(), "{failed:?}");
+        assert!(!folder.exists(), "host fails: {host_fails}");
+        assert_eq!(launched_end(&f, &folder), Some(Some(WorktreeEnd::ReleasedWhileIdle)), "host fails: {host_fails}");
+        let state = f.domain.state().unwrap();
+        let task = &state.tasks[&TaskId::from("t")];
+        assert!(!task.started && !task.state.terminal(), "{:?}", task.state);
+    }
+}
+
+/// The node of `node`, which an owner of the daemon drives, paused: by the user, or for memory as an
+/// older daemon left it. Returns once its host stopped for the pause.
+async fn pause_for(node: &crate::engine_fixtures::sdk_node_fixture::SdkNode, reason: PauseReason) {
+    use alondra_engine_admission::AdmissionOf as _;
+    match reason {
+        PauseReason::ByUser => {
+            node.domain.admission().pause_by_user(&*node.domain, &node.agent(), alondra_core::now_millis()).unwrap();
+            node.gate_look().await;
+        }
+        reason => {
+            command(&node.domain, Actor::System, &format!("pause-{}", alondra_foundation::random_hex(8)), Command::MoveNode { agent_id: node.agent().into(),
+                event: NodeEvent::Paused { pause: Pause { reason, since: alondra_core::now_millis(), cut: None, turn_since: None, cleanup: PauseCleanup::Done, released: false } } });
+            crate::sdk_owner::halt(&*node.domain, crate::engine_fixtures::sdk_node_fixture::SDK_TASK.into(), alondra_domain_model::AgentId(node.agent()));
+        }
+    }
+    node.domain.join_retakes();
+}
+
+fn idle_end(node: &crate::engine_fixtures::sdk_node_fixture::SdkNode) -> Option<Option<WorktreeEnd>> {
+    let task = TaskId::from(crate::engine_fixtures::sdk_node_fixture::SDK_TASK);
+    node.domain.state().unwrap().tasks[&task].worktrees.get(node.worktree().to_str().unwrap()).map(|worktree| worktree.end)
+}
+
+// spec: task-close.idle-worktree-release/clean-released-when-back-in-queue
+#[tokio::test(flavor = "multi_thread")]
+async fn a_paused_node_gives_up_its_worktree_while_it_holds_no_work_of_its_own() {
+    crate::engine_tests::wired();
+    for reason in [PauseReason::ByUser, PauseReason::Memory] {
+        let mut node = crate::engine_fixtures::sdk_node_fixture::SdkNode::working_in_task_worktree();
+        node.hand_to_daemon().await;
+        let dir = node.worktree();
+        let state_before = node.domain.state().unwrap().tasks[&TaskId::from(crate::engine_fixtures::sdk_node_fixture::SDK_TASK)].state;
+        pause_for(&node, reason.clone()).await;
+        assert!(!dir.exists(), "{reason:?}");
+        let listed = node.domain.ports().worktrees().list(&node.home.join("repo")).await.unwrap();
+        assert!(listed.iter().all(|worktree| worktree.path != dir), "git no longer lists it: {listed:?}");
+        assert!(git::branch_exists(&node.home.join("repo"), &format!("worktree-{}", alondra_engine_ports::worktrees::slug(crate::engine_fixtures::sdk_node_fixture::SDK_TASK))));
+        assert_eq!(idle_end(&node), Some(Some(WorktreeEnd::ReleasedWhileIdle)));
+        let state = node.domain.state().unwrap();
+        assert_eq!(state.tasks[&TaskId::from(crate::engine_fixtures::sdk_node_fixture::SDK_TASK)].state, state_before);
+        assert!(state.node_pause(&alondra_domain_model::AgentId(node.agent())).is_some(), "it is still paused");
+        node.domain.stop_sdk_owners();
+    }
+}
+
+// spec: task-close.idle-worktree-release/own-work-kept
+#[tokio::test(flavor = "multi_thread")]
+async fn a_paused_node_keeps_a_worktree_with_work_of_its_own() {
+    crate::engine_tests::wired();
+    for work in ["modified", "untracked", "unpushed commit", "pushed commit"] {
+        let mut node = crate::engine_fixtures::sdk_node_fixture::SdkNode::working_in_task_worktree();
+        let dir = node.worktree();
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        match work {
+            "modified" => {
+                std::fs::write(dir.join("src/a.rs"), "fn a() {}\n").unwrap();
+                git::commit(&dir);
+                git::forget_own_commits(&dir);
+                std::fs::write(dir.join("src/a.rs"), "fn a() { b() }\n").unwrap();
+            }
+            "untracked" => std::fs::write(dir.join("notes.md"), "draft").unwrap(),
+            "unpushed commit" => {
+                std::fs::write(dir.join("src/a.rs"), "fn a() {}\n").unwrap();
+                git::local_commit(&dir);
+            }
+            _ => {
+                std::fs::write(dir.join("src/a.rs"), "fn a() {}\n").unwrap();
+                git::commit(&dir);
+            }
+        }
+        node.hand_to_daemon().await;
+        pause_for(&node, PauseReason::ByUser).await;
+        assert!(dir.join("src/a.rs").exists() || dir.join("notes.md").exists(), "{work}: every file stays");
+        assert_eq!(idle_end(&node), Some(None), "{work}: its record is unchanged");
+        node.domain.stop_sdk_owners();
+    }
+}
+
+// spec: task-close.idle-worktree-release/running-never-released
+#[tokio::test(flavor = "multi_thread")]
+async fn the_worktree_of_a_running_node_stays_when_its_turn_ends() {
+    crate::engine_tests::wired();
+    let mut node = crate::engine_fixtures::sdk_node_fixture::SdkNode::in_task_worktree("Write the notes");
+    let dir = node.worktree();
+    crate::engine_fixtures::sdk_node_fixture::settle(&mut node.driver);
+    assert!(node.turn_ended());
+    node.domain.join_retakes();
+    assert!(dir.exists());
+    assert_eq!(idle_end(&node), Some(None));
+    node.domain.stop_sdk_owners();
+}
+
+// spec: task-close.idle-worktree-release/relaunch-recreates-and-resumes
+#[tokio::test(flavor = "multi_thread")]
+async fn resuming_a_node_whose_worktree_was_released_makes_it_again_and_resumes_its_session() {
+    use alondra_engine_admission::AdmissionOf as _;
+    crate::engine_tests::wired();
+    let mut node = crate::engine_fixtures::sdk_node_fixture::SdkNode::working_in_task_worktree();
+    let dir = node.worktree();
+    let session = node.starts()[0]["session"].as_str().unwrap().to_owned();
+    node.hand_to_daemon().await;
+    pause_for(&node, PauseReason::ByUser).await;
+    assert!(!dir.exists());
+    let cards = node.domain.state().unwrap().interactions.len();
+    let sessions = node.starts().iter().filter(|start| start["resume"].is_null()).count();
+
+    assert!(node.domain.admission().resume_now(&*node.domain, &node.agent(), alondra_core::now_millis()));
+    node.gate_look().await;
+    node.domain.join_retakes();
+    let mut changed = node.domain.subscribe();
+    changed.wait_for(|_| node.prompts().iter().filter(|prompt| prompt.contains("resumed you")).count() == 2).await.unwrap();
+    assert!(dir.join(".git").is_file(), "the folder is back at the same path");
+    assert_eq!(idle_end(&node), Some(None), "it is the task's worktree again");
+    let starts = node.starts();
+    assert_eq!(starts.last().unwrap()["resume"].as_str(), Some(session.as_str()), "the same session goes on: {starts:?}");
+    assert_eq!(starts.iter().filter(|start| start["resume"].is_null()).count(), sessions, "no new session");
+    assert_eq!(node.domain.state().unwrap().interactions.len(), cards, "no new card");
+    node.domain.stop_sdk_owners();
+}

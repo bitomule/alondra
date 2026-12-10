@@ -212,6 +212,12 @@ pub fn commit(top: &Path) -> String {
     id
 }
 
+/// Takes the commits of the checkout at `top` as its default branch's, as if that branch had them
+/// before the worktree was made: none of them is work of its own.
+pub fn forget_own_commits(top: &Path) {
+    state().tips.remove(&key(top));
+}
+
 /// Takes every remote from the repository whose main checkout is `repo`.
 pub fn without_remote(repo: &Path) {
     state().remoteless.insert(canonical(repo));
@@ -315,6 +321,15 @@ pub mod testing {
         super::commit(&moved);
         (link, moved)
     }
+}
+
+/// The length of every file under `dir`, as the Mac's git counts what a removal freed.
+fn size_of(dir: &Path) -> u64 {
+    std::fs::read_dir(dir).into_iter().flatten().flatten().map(|entry| match entry.file_type() {
+        Ok(kind) if kind.is_dir() => size_of(&entry.path()),
+        Ok(kind) if kind.is_file() => entry.metadata().map(|meta| meta.len()).unwrap_or_default(),
+        _ => 0,
+    }).sum()
 }
 
 /// Every file under `top` but git's own and the worktrees beside it, by its path inside `top`.
@@ -586,6 +601,16 @@ impl Port for Worktrees {
             Ok(Held { files, commits })
         })
     }
+    fn own_work<'a>(&'a self, top: &'a Path) -> Git<'a, Result<Option<String>, String>> {
+        answer(async move {
+            let Some(top) = linked_top(top).or_else(|| main_top(top)) else { return Err(format!("{} is in no checkout", top.display())) };
+            let files = self.uncommitted(&top).len();
+            let commits = usize::from(self.state().tips.contains_key(&key(&top)));
+            let parts: Vec<String> = [(files, "uncommitted file(s)"), (commits, "commit(s) of its own")]
+                .into_iter().filter(|(count, _)| *count > 0).map(|(count, what)| format!("{count} {what}")).collect();
+            Ok((!parts.is_empty()).then(|| format!("{} in {}", parts.join(" and "), top.display())))
+        })
+    }
     fn remove_linked<'a>(&'a self, top: &'a Path) -> Git<'a, Result<TaskWorktree, String>> {
         answer(async move {
             if !top.exists() {
@@ -599,13 +624,14 @@ impl Port for Worktrees {
             if let Some(admin) = admin(&top) {
                 std::fs::remove_dir_all(&admin).map_err(|why| format!("could not delete {}: {why}", admin.display()))?;
             }
+            let freed = size_of(&top);
             std::fs::remove_dir_all(&top).map_err(|why| format!("could not delete {}: {why}", top.display()))?;
             let mut state = self.state();
             state.committed.remove(&key);
             state.unpushed.remove(&key);
             state.tips.remove(&key);
             state.places.remove(&key);
-            Ok(TaskWorktree::Removed { freed: 0 })
+            Ok(TaskWorktree::Removed { freed })
         })
     }
     fn isolate<'a>(&'a self, cwd: &'a Path, slug: &'a str, known: Option<&'a Path>, _pr_head: Option<&'a str>, root: Option<&'a WorktreesRoot>) -> Git<'a, Result<Workplace, LaunchError>> {
@@ -822,6 +848,9 @@ mod tests {
         });
         crate::contract::squash_merged_and_removed(&double, &crate::contract::Squashing {
             task_worktree: &testing::task_worktree, local_commit: &local_commit,
+        });
+        crate::contract::idle_release(&double, &crate::contract::Idling {
+            fresh_worktree: &testing::task_worktree, commit: &|top| { local_commit(top); }, push: &push, branch_exists: &branch_exists,
         });
         crate::contract::finished_branches(&double, &crate::contract::Finishing {
             remoteless_worktree: &testing::remoteless_task_worktree, local_commit: &|top| { local_commit(top); }, branch_exists: &branch_exists,

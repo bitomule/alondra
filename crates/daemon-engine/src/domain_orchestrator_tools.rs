@@ -433,6 +433,20 @@ fn tell_replace_failed(domain: &dyn Runtime, task: &TaskId, error: &DomainError)
 }
 
 #[allow(clippy::too_many_arguments)]
+/// A start that failed after the worktree was made, of a task that never started: the worktree
+/// goes unless it holds work of its own, and comes back when the task is admitted again.
+async fn release_unstarted(domain: &dyn Runtime, task: &alondra_domain_model::TaskId) {
+    if domain.state().tasks.get(task).is_none_or(|own| own.started) {
+        return;
+    }
+    match alondra_engine_ports::task_worktrees::of(domain.ports()).release_idle(domain, task).await {
+        Ok((0, _)) => {}
+        Ok((_, bytes)) => log!("the start of {task} failed: its worktree went until it starts, freeing {}",
+            alondra_core::machine_incident::bytes_text(bytes, alondra_view_model::Lang::En)),
+        Err(error) => log!("the start of {task} failed and its worktree could not be released: {error:#}"),
+    }
+}
+
 pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
     choices: impl FnOnce(&RequestId) -> Option<Choices>, origin: Origin,
     checked: Option<Box<dyn FnOnce() + Send>>) -> Result<Value, DomainError> {
@@ -552,6 +566,43 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
     let account = account.unwrap_or_else(alondra_core::accounts::AccountId::default_account);
     let key = alondra_core::accounts::AccountKey::new(provider, account.clone());
     if !prior_native { crate::accounts::log_choice(domain, &format!("node for {}", task.id), &key, alondra_core::now_millis()); }
+    let Some(plugin) = domain.ports().plugins().node(home) else {
+        return Err(DomainError::new("unavailable", "Alondra's plugin was not found: run `alondra doctor --fix`"));
+    };
+    let request = current.requests.get(&task.request_id);
+    let chosen = task.selection.clone().or_else(|| requested.selection.clone())
+        .unwrap_or_else(|| alondra_core::model_selection::TaskSelection::automatic(alondra_core::model_selection::ModelProfile::Implementation));
+    let auto = requested.effort == alondra_core::options::AUTO;
+    let model = body.model.as_deref().or(body.relaunch_model.as_deref().filter(|_| auto));
+    let resolved = match &native {
+        Some((resolved, _, _)) => resolved.clone(),
+        None => requested.with_orchestrator_model(&file, model, body.effort.as_deref()).map_err(|reason| DomainError::new("invalid_input", reason))?,
+    };
+    let reason = match (given(body.reason.as_deref()), native.as_ref().map(|(_, _, reason)| reason)) {
+        (Some(intent), Some(actual)) => Some(format!("{intent}. {actual}")),
+        (Some(intent), None) => Some(intent),
+        (None, actual) => actual.cloned(),
+    };
+    if native.is_none() && auto && body.relaunch_model.is_none() && reason.is_none() {
+        return Err(DomainError::new("invalid_input", "effort is auto for this request: pass reason, one short line on what the task is and why this model fits it"));
+    }
+    if origin == Origin::Orchestrator && replaced.is_none() {
+        use alondra_engine_ports::admission::{Key, Waiting};
+        let now = alondra_core::now_millis();
+        let key = Key::Task(task.id.clone());
+        let waiting = Waiting { key: key.clone(), priority: task.priority, resuming: false, since: now };
+        if domain.gate().ask(waiting, now).is_err() {
+            domain.gate().forget(&key);
+            return queue_at_gate(domain, &body, &task.id, &task.title);
+        }
+    }
+    if task.worktrees.values().any(|worktree| worktree.end == Some(alondra_domain_model::WorktreeEnd::ReleasedWhileIdle)) {
+        alondra_engine_ports::task_worktrees::of(domain.ports()).restore_idle(domain, &task.id).await.map_err(|why| {
+            domain.gate().not_started(&alondra_engine_ports::admission::Key::Task(task.id.clone()));
+            remember_refusal(domain, &task.id, Some(("worktrees_unavailable", None)));
+            DomainError::new("worktrees_unavailable", format!("{why:#}"))
+        })?;
+    }
     let known = if reopening.is_some() {
         domain.hosts().original_directory(&task.id)
             .map_err(|error| DomainError::new("storage_unavailable", error.to_string()))?
@@ -644,36 +695,6 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
     }
     own_worktree(domain, &task.id, &workplace).await?;
     let cwd = workplace.dir().to_string_lossy().into_owned();
-    let Some(plugin) = domain.ports().plugins().node(home) else {
-        return Err(DomainError::new("unavailable", "Alondra's plugin was not found: run `alondra doctor --fix`"));
-    };
-    let request = current.requests.get(&task.request_id);
-    let chosen = task.selection.clone().or_else(|| requested.selection.clone())
-        .unwrap_or_else(|| alondra_core::model_selection::TaskSelection::automatic(alondra_core::model_selection::ModelProfile::Implementation));
-    let auto = requested.effort == alondra_core::options::AUTO;
-    let model = body.model.as_deref().or(body.relaunch_model.as_deref().filter(|_| auto));
-    let resolved = match &native {
-        Some((resolved, _, _)) => resolved.clone(),
-        None => requested.with_orchestrator_model(&file, model, body.effort.as_deref()).map_err(|reason| DomainError::new("invalid_input", reason))?,
-    };
-    let reason = match (given(body.reason.as_deref()), native.as_ref().map(|(_, _, reason)| reason)) {
-        (Some(intent), Some(actual)) => Some(format!("{intent}. {actual}")),
-        (Some(intent), None) => Some(intent),
-        (None, actual) => actual.cloned(),
-    };
-    if native.is_none() && auto && body.relaunch_model.is_none() && reason.is_none() {
-        return Err(DomainError::new("invalid_input", "effort is auto for this request: pass reason, one short line on what the task is and why this model fits it"));
-    }
-    if origin == Origin::Orchestrator && replaced.is_none() {
-        use alondra_engine_ports::admission::{Key, Waiting};
-        let now = alondra_core::now_millis();
-        let key = Key::Task(task.id.clone());
-        let waiting = Waiting { key: key.clone(), priority: task.priority, resuming: false, since: now };
-        if domain.gate().ask(waiting, now).is_err() {
-            domain.gate().forget(&key);
-            return queue_at_gate(domain, &body, &task.id, &task.title);
-        }
-    }
     let mission = body.prompt.clone().unwrap_or_else(|| {
         let body = request.filter(|r| !current.request_plans.contains_key(&r.id)).map(|r| r.body.as_str()).unwrap_or_default();
         let mut text = format!("{}\n\n{body}", task.title);
@@ -704,6 +725,7 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
     };
     let prompt = crate::domain_orchestrator_tools::producer_prompt(&mission, crate::domain_orchestrator_tools::MissionAuthor::Orchestrator, &resolved, &task.id, body.approach.unwrap_or_default());
     if domain.sdk().is_none() {
+        release_unstarted(domain, &task.id).await;
         return Err(DomainError::new("unavailable", crate::sdk_backend::NO_HOST));
     }
     if let Some(checked) = checked {
@@ -744,7 +766,11 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
         let name = body.title.clone().unwrap_or(name);
         let launched = domain.hosts().launch(crate::hosts::Launch { task: task.id.clone(), name, directory: cwd.clone(), prompt, plugin, options,
             model: resolved.launch_model(), account }, reopening)
-            .await
+            .await;
+        if launched.is_err() {
+            release_unstarted(domain, &task.id).await;
+        }
+        let launched = launched
             .map_err(|error| match &replaced {
                 Some(_) => DomainError { message: format!("{} The node it replaced was stopped, so Alondra starts a new node for “{}” ({}) by itself.",
                     error.message, task.title, task.id), ..error },

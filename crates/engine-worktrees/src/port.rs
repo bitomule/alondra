@@ -31,6 +31,14 @@ impl TaskWorktrees for Port {
         Box::pin(crate::ended_worktrees::release_all(runtime, task))
     }
 
+    fn release_idle<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a TaskId) -> Work<'a, anyhow::Result<(usize, u64)>> {
+        Box::pin(async move { crate::idle_worktrees::release(runtime, task).await.map(|freed| (freed.worktrees, freed.bytes)) })
+    }
+
+    fn restore_idle<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a TaskId) -> Work<'a, anyhow::Result<usize>> {
+        Box::pin(crate::idle_worktrees::restore(runtime, task))
+    }
+
     fn sweep_ended<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>> {
         Box::pin(crate::ended_worktrees::sweep(runtime))
     }

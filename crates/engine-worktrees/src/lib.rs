@@ -14,6 +14,7 @@ use alondra_daemon_support::{domain_cutover, locks};
 
 pub mod ended_worktrees;
 pub mod home_renames;
+pub mod idle_worktrees;
 pub mod port;
 pub mod task_worktrees;
 

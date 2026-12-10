@@ -390,6 +390,9 @@ pub enum WorktreeEnd {
     UsersOwn,
     /// Another task that has not ended works in it now, and it ends with that task.
     HandedOver,
+    /// Its folder was removed while the task waited with no node, with no work of its own in it;
+    /// its branch stays and the folder comes back at the same path when the task gets a node.
+    ReleasedWhileIdle,
 }
 impl Task {
     /// The ids of every PR of the task, the first one first.

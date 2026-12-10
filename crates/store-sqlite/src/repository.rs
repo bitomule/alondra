@@ -1892,10 +1892,11 @@ fn policy_name(policy: alondra_core::accounts::Policy) -> &'static str {
 
 /// Adds `interactions.shortened` and, that once, marks the final results an earlier compaction
 /// cut: their body is the excerpt it wrote, `RESULT_LIMIT` characters and its closing marker.
-/// Worktree records made before a worktree could end handed over to another task take that end.
-pub(super) fn allow_handed_over_worktrees(tx: &rusqlite::Transaction<'_>, schema: &str) -> rusqlite::Result<()> {
+/// Worktree records made before a worktree could end handed over to another task, or released
+/// while its task waited with no node, take those ends.
+pub(super) fn allow_every_worktree_end(tx: &rusqlite::Transaction<'_>, schema: &str) -> rusqlite::Result<()> {
     let sql: String = tx.query_row("SELECT sql FROM sqlite_master WHERE type='table' AND name='task_worktree_records'", [], |row| row.get(0))?;
-    if sql.contains("'handed_over'") {
+    if sql.contains("'released_while_idle'") {
         return Ok(());
     }
     tx.execute_batch("ALTER TABLE task_worktree_records RENAME TO task_worktree_records_old;")?;

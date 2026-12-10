@@ -18,3 +18,36 @@ fn the_macs_git_counts_a_commit_a_merged_head_names_as_saved_and_stops_listing_a
         },
     });
 }
+
+/// A task's worktree made from the tip of its remote's default branch, in a repository under `root`.
+fn fresh_worktree(root: &std::path::Path, slug: &str) -> PathBuf {
+    std::fs::create_dir_all(root).unwrap();
+    let root = &root.canonicalize().unwrap();
+    assert!(git(root, &["init", "-q", "--bare", "remote.git"]).status.success());
+    assert!(git(root, &["init", "-q", "-b", "main", "repo"]).status.success());
+    let repo = root.join("repo");
+    for args in [&["config", "user.email", "test@example.invalid"][..], &["config", "user.name", "Test"], &["commit", "-q", "--allow-empty", "-m", "base"],
+        &["remote", "add", "origin", root.join("remote.git").to_str().unwrap()], &["push", "-q", "origin", "main"], &["fetch", "-q", "origin"],
+        &["remote", "set-head", "origin", "main"]] {
+        assert!(git(&repo, args).status.success(), "git {args:?}");
+    }
+    let dir = repo.join(".claude/worktrees").join(slug);
+    assert!(git(&repo, &["worktree", "add", "-q", "--no-track", "-b", &format!("worktree-{slug}"), dir.to_str().unwrap(), "origin/main"]).status.success());
+    dir
+}
+
+// spec: task-close.idle-worktree-release/own-work-kept
+// spec: task-close.idle-worktree-release/clean-released-when-back-in-queue
+// spec: task-close.idle-worktree-release/relaunch-recreates-and-resumes
+#[test]
+fn the_macs_git_tells_work_of_its_own_and_brings_a_released_worktree_back_at_its_path() {
+    alondra_engine_doubles::contract::idle_release(&GitWorktrees { claude_home: PathBuf::new }, &alondra_engine_doubles::contract::Idling {
+        fresh_worktree: &fresh_worktree,
+        commit: &|dir| {
+            assert!(git(dir, &["add", "-A"]).status.success());
+            assert!(git(dir, &["commit", "-q", "-m", "work"]).status.success());
+        },
+        push: &|dir| assert!(git(dir, &["push", "-q", "origin", "HEAD"]).status.success()),
+        branch_exists: &|repo, branch| git(repo, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{branch}")]).status.success(),
+    });
+}

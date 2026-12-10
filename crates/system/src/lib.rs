@@ -247,6 +247,9 @@ impl Worktrees for GitWorktrees {
     fn held<'a>(&'a self, top: &'a Path, saved: &'a [String]) -> Git<'a, Result<Held, String>> {
         Box::pin(worktree::held(top, saved))
     }
+    fn own_work<'a>(&'a self, top: &'a Path) -> Git<'a, Result<Option<String>, String>> {
+        Box::pin(worktree::own_work(top))
+    }
     fn remove_linked<'a>(&'a self, top: &'a Path) -> Git<'a, Result<TaskWorktree, String>> {
         Box::pin(worktree::remove_linked(top))
     }
