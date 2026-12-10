@@ -425,6 +425,8 @@ fn metrics_inputs() -> MetricsInputs {
             pr_lines: (n % 7 != 0).then_some(200), spend: Some(Spend { cost_micros: (n % 4 != 3).then_some(2_000_000 + n),
                 tokens: Tokens { input: 10_000, output: 90_000, cache_read: 30_000_000, cache_write: 400_000 } }),
             validation: None,
+            validator_steps: None,
+            session_steps: vec![],
         }
     }).collect();
     let (mut weeks, mut days) = (vec![], vec![]);

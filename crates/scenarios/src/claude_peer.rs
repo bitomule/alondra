@@ -47,6 +47,16 @@ struct Bootstrap {
     /// The native session a Claude host runs; a Codex host's bootstrap names none.
     #[serde(default)]
     native: Native,
+    #[serde(default)]
+    worker: Option<Worker>,
+}
+
+/// The part of a task host's profile a case checks.
+#[derive(Deserialize)]
+struct Worker {
+    /// The task's context the daemon handed the host, which it opens a new session with.
+    #[serde(default)]
+    handoff_context: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -134,6 +144,8 @@ pub struct Seen {
     /// The native session each host was started on, and the process group the daemon supervises
     /// as that host.
     pub hosts: Vec<(Option<String>, i32)>,
+    /// The task's context the daemon handed each host in its bootstrap, by the order it started in.
+    pub handoffs: Vec<Option<String>>,
 }
 
 impl Seen {
@@ -625,6 +637,7 @@ impl HostLauncher for PeerLauncher {
             seen.released.push(false);
             seen.passed.push(0);
             seen.hosts.push((bootstrap.native.session_id.clone(), child.id() as i32));
+            seen.handoffs.push(bootstrap.worker.as_ref().and_then(|worker| worker.handoff_context.clone()));
             seen.remaining.len() - 1
         };
         let mut session = Session { acknowledged: bootstrap.journal_base, ends_after: None, app_server: self.app_server, capabilities, host, activity: self.activity.clone(), group: child.id() as i32, cursor: bootstrap.journal_base, attaches: 0, bootstrap, secret, last: None, ids: self.ids.clone(), clock: alondra_core::clock::Clock::current() };

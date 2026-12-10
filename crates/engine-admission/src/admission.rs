@@ -514,12 +514,15 @@ impl Admission {
         inner.turns.contains(task) || inner.taken.contains_key(task)
     }
 
-    /// The owner of `task` ended: nothing of it holds a slot, and its task waits in the queue again
-    /// with the age it had while its state still waits for one.
-    pub(crate) fn owner_ended(&self, task: &TaskId) {
+    /// The owner of `task` ends: nothing of it holds a slot, and its task waits in the queue again
+    /// with the age it had while its state still waits for one. `ends` marks the owner ended while
+    /// the gate is held: a look before it granted a turn this withdraws, and the poke has it granted
+    /// again; a turn granted after it is the next owner's, and nothing of this one withdraws it.
+    pub(crate) fn owner_ended(&self, task: &TaskId, ends: &dyn Fn()) {
         let mut inner = self.lock();
         inner.turns.remove(task);
         inner.taken.remove(task);
+        ends();
         drop(inner);
         self.poke();
     }

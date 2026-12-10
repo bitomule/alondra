@@ -94,6 +94,10 @@ impl AgentProvider for Antigravity {
     fn session_failure(&self, observation: &OrderedObservation) -> Option<String> { crate::context::session_failure(observation).map(|failure| failure.to_string()) }
     fn account_refusal(&self, observation: &OrderedObservation) -> Option<&'static str> { crate::context::account_refusal(observation) }
     fn blocked_policy(&self, checkpoint: &[u8]) -> Option<String> { crate::normalizer::blocked_policy(checkpoint) }
+    fn refused_effort(&self, effort: &str, offered: &[String]) -> Option<String> {
+        crate::level_for(effort, &offered.iter().map(String::as_str).collect::<Vec<_>>()).err().map(|refused| refused.to_string())
+    }
+    fn hands_off_a_forgotten_session(&self) -> bool { true }
 }
 
 #[cfg(test)]

@@ -488,6 +488,90 @@ async fn the_wait_for_a_release_ends_only_once_the_old_owner_dropped_its_driver(
 }
 
 #[cfg(not(feature = "real-hosts"))]
+// 10 December: under load, a node told something while the owner that had just closed its resting
+// host was still ending was taken over by that ending owner, past the gate: with a limit of one
+// working node a second one started, and the node-limit resume test waited for one working node
+// until its target's timeout. The release is recorded before the owner's thread ends, so what the
+// node is told then waits for a slot, and the gate's look takes its session over.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_node_is_told_while_its_owner_ends_after_releasing_its_host_waits_for_the_gate() {
+    use std::sync::mpsc::channel;
+    let slice = Slice::new();
+    enable(&slice);
+    let mut driver = slice.launch();
+    slice.settle(&mut driver);
+    let (reached, at_the_end) = channel();
+    let (finish, finishing) = channel::<()>();
+    driver.before_release_ends = Some(Box::new(move || {
+        reached.send(()).unwrap();
+        let _ = finishing.recv();
+    }));
+    let (recorded, end_recorded) = channel();
+    slice.domain.after_owner_ended(move || recorded.send(()).unwrap());
+    slice.domain.add_sdk_owner(Owner::spawn(driver));
+    look_after_the_wait(&slice.domain);
+    at_the_end.recv().expect("the owner never closed its host");
+    crate::domain_messages::tell_sdk_node(&*slice.domain, &TASK.into(), crate::node_push::ALONDRA, "Now the changelog.", "tell-while-the-owner-ends", false).unwrap();
+    finish.send(()).unwrap();
+    end_recorded.recv().expect("the owner's thread never ended");
+    slice.domain.join_retakes();
+    let hosts_before_the_gate = slice.domain.node_groups();
+    let waits = slice.domain.gate().waits_for_slot(&slice.domain.read().state(), &TaskId::from(TASK));
+    if !hosts_before_the_gate.is_empty() || !waits {
+        slice.domain.stop_sdk_owners();
+    }
+    assert_eq!(hosts_before_the_gate, Vec::<i32>::new(), "the ending owner took its node over past the gate");
+    assert!(waits, "what the node was told waits for a slot");
+    until_released(&slice.domain, &[TASK]).await;
+    gate_look(&slice).await;
+    let hosts_after_the_gate = slice.domain.node_groups().len();
+    slice.domain.stop_sdk_owners();
+    assert_eq!(hosts_after_the_gate, 1, "the gate's look takes the session over");
+}
+
+#[cfg(not(feature = "real-hosts"))]
+// An owner that closed a resting host reads as ended before its thread drops its driver. A look of
+// the gate in between gives the node's next turn a slot and has the session taken over, and the drop
+// then withdrew that slot as its own, with the live view and folder of a node the next host already
+// held. Everything of the old owner ends before it reads as ended, so the next turn keeps its slot.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_drop_of_an_owner_that_released_its_host_leaves_the_next_turn_its_slot() {
+    use std::sync::mpsc::channel;
+    let slice = Slice::new();
+    enable(&slice);
+    let mut driver = slice.launch();
+    slice.settle(&mut driver);
+    let (reached, at_the_end) = channel();
+    let (finish, finishing) = channel::<()>();
+    driver.before_release_ends = Some(Box::new(move || {
+        reached.send(()).unwrap();
+        let _ = finishing.recv();
+    }));
+    let (recorded, end_recorded) = channel();
+    slice.domain.after_owner_ended(move || recorded.send(()).unwrap());
+    slice.domain.add_sdk_owner(Owner::spawn(driver));
+    look_after_the_wait(&slice.domain);
+    at_the_end.recv().expect("the owner never closed its host");
+    let task = TaskId::from(TASK);
+    let next_takeover = TakeoverTurn::wait(&*slice.domain, &task);
+    crate::domain_messages::tell_sdk_node(&*slice.domain, &task, crate::node_push::ALONDRA, "Now the changelog.", "tell-while-the-owner-ends", false).unwrap();
+    crate::admission::pass_at(&*slice.domain, &slice._home, alondra_core::now_millis()).await.unwrap();
+    let given = slice.domain.admission().gave_slot(&task);
+    finish.send(()).unwrap();
+    end_recorded.recv().expect("the owner's thread never ended");
+    let kept = slice.domain.admission().gave_slot(&task);
+    drop(next_takeover);
+    slice.domain.join_retakes();
+    if !given || !kept {
+        slice.domain.stop_sdk_owners();
+    }
+    assert!(given, "the gate's look gives the next turn a slot");
+    assert!(kept, "the drop of the old owner's driver withdrew the slot of the next turn");
+    until_last_prompt_ends_with(&slice.domain, &slice.hosts, "Now the changelog.").await;
+    slice.domain.stop_sdk_owners();
+}
+
+#[cfg(not(feature = "real-hosts"))]
 // 22 November: 65 hosts of releases before 0.3.65 stayed alive for days, each one of a node the user
 // had paused. Every daemon start adopted it again, since it rests on a host of the release before, and
 // the pause kept it from ever closing. A node paused on such a host must end up with no process, as

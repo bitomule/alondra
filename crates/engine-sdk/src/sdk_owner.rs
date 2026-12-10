@@ -361,6 +361,8 @@ pub struct Driver {
     pub(crate) before_handoff: Option<Box<dyn FnOnce(&Handoffs) + Send>>,
     /// Runs once the owner reads as ended after it closed the host of a resting node, just before its driver is dropped.
     pub(crate) before_release_ends: Option<Box<dyn FnOnce() + Send>>,
+    /// What the owner held ended (`end_hold`).
+    hold_ended: bool,
 }
 
 /// What an owner's thread and whoever stops its host agree on. The thread hands an input or a
@@ -592,6 +594,9 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
     let _in_hand = InHand::new(&domain, &launch.task);
     domain.engine().require_initial_check().map_err(|error| Failed::new(error.message))?;
     let provider = launch.options.provider;
+    if let Some(refusal) = refused_effort(&*domain, &launch) {
+        return Err(Failed::new(refusal));
+    }
     if reopening.as_ref().is_some_and(|reopening| reopening.task != launch.task
         || reopening.account != AccountKey::new(provider, launch.account.clone())
         || reopening.directory != PathBuf::from(&launch.directory)) {
@@ -739,6 +744,18 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
     }
     driver.awaiting = first;
     Ok(driver)
+}
+
+/// Why the launch cannot run with the effort it asks for: the account's catalog says its model
+/// offers efforts, and the provider finds none of them carries it.
+fn refused_effort(domain: &dyn Runtime, launch: &Launch) -> Option<String> {
+    let (effort, model) = (launch.options.effort.as_deref()?, launch.options.model.as_deref()?);
+    let account = AccountKey::new(launch.options.provider, launch.account.clone());
+    let state = domain.state();
+    let offered = &state.model_catalogs.iter().find(|catalog| catalog.account == account)?
+        .models.iter().find(|candidate| candidate.model == model)?.reasoning_efforts;
+    if offered.is_empty() { return None }
+    alondra_engine_ports::agent_workers::of(domain.ports(), launch.options.provider).ok()?.refused_effort(effort, offered)
 }
 
 /// Lets Claude read `folder` besides its worktree, without asking.
@@ -941,7 +958,9 @@ pub(crate) fn launch_admitted(domain: Arc<dyn Runtime>, backend: &SdkBackend, ta
     let backend = &on_account_provider(&*domain, backend, provider_of(&*domain, grant.binding())?, &account_of(grant.binding()))?;
     let checked = session_refresh::Conversation { native_environment: backend.native_environment.clone(), directory: adoption.directory.clone() };
     session_recovery::before_launch(&domain, &task, &backend.state_root.join(&instance), &checked, false, &scope, &mut || None)?;
-    let mut configuration = configuration(&*domain, backend, grant.binding(), &adoption.directory, &instance, false, Some(worker_profile(plugin, &options, &adoption.directory)?))?;
+    let mut profile = worker_profile(plugin, &options, &adoption.directory)?;
+    with_forgotten_session_handoff(&*domain, &task, grant.binding(), options.model.as_deref(), &mut profile);
+    let mut configuration = configuration(&*domain, backend, grant.binding(), &adoption.directory, &instance, false, Some(profile))?;
     let capability = domain.bind_agent(&agent.0).map_err(failed("issuing the node's capability"))?;
     let unadmitted = Unadmitted { domain: Some(Arc::clone(&domain)), agent: agent.clone() };
     configuration.native_environment.extend(node_environment(domain.home(), &agent, capability.expose_for_child_environment()));
@@ -1065,7 +1084,10 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
     if let Some(model) = state.last_model_asked(&task) {
         options.model = Some(model);
     }
-    let profile = plugin.map(|plugin| worker_profile(plugin, &options, &adoption.directory)).transpose()?;
+    let mut profile = plugin.map(|plugin| worker_profile(plugin, &options, &adoption.directory)).transpose()?;
+    if let Some(profile) = profile.as_mut() {
+        with_forgotten_session_handoff(&*domain, &task, grant.binding(), options.model.as_deref(), profile);
+    }
     let on_account = &on_account_provider(&*domain, backend, provider_of(&*domain, grant.binding())?, &account_of(grant.binding()))?;
     let mut worker = Worker::configured(&*domain, grant.binding().clone(), configuration(&*domain, on_account, grant.binding(), &adoption.directory, stamp.instance().as_str(), false, profile)?)?;
     let (adapter_state, _) = domain.own(scope.clone(), |owner| owner.adapter_state(&grant)).map_err(failed("reading the provider state"))?;
@@ -1497,7 +1519,8 @@ pub fn take_if_unowned(domain: &dyn Runtime, task: &TaskId) {
 /// thread, or a stop that recorded nothing of what became of the task. When the task still reads
 /// as working, the lifecycle records it, and a new owner takes the execution over at once,
 /// adopting the host that still runs or replacing it: no task reads as running with no node, and
-/// nothing waits for a clock to notice.
+/// nothing waits for a clock to notice. A task whose host was released is not taken over here: what
+/// it was told waits for a slot, and the gate's look takes its session over (`still_working_unowned`).
 pub(crate) fn owner_ended(domain: &dyn Runtime, task: &TaskId, cause: OwnerEndCause) {
     if crate::provider_transition::holds_execution(domain, task) || !still_working_unowned(domain, task) {
         return;
@@ -1569,10 +1592,16 @@ pub(crate) fn reads_as_working(state: &DomainState) -> Vec<TaskId> {
 
 /// Whether `task` reads as working with its execution in no owner's hand, judged now. The hand is
 /// read first: an owner lets go only after it recorded what became of the task, such as the card
-/// that holds it for the user, so a task let go of already reads as held.
+/// that holds it for the user, so a task let go of already reads as held. One whose owner released
+/// its host is not: the owner's thread ends after that release is recorded, and what the task was
+/// told meanwhile reads as starting, but it waits for a slot of the gate, which takes the session
+/// over when it gives one.
 fn still_working_unowned(domain: &dyn Runtime, task: &TaskId) -> bool {
-    !domain.sdk_owners().in_hand.lock_or_recover("the executions in hand").contains_key(task)
-        && reads_as_working(&domain.state()).contains(task)
+    if domain.sdk_owners().in_hand.lock_or_recover("the executions in hand").contains_key(task) {
+        return false;
+    }
+    let state = domain.state();
+    reads_as_working(&state).contains(task) && !state.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.host_released())
 }
 
 /// Whether an adopted host's process is gone. A host whose process this daemon could not learn is
@@ -1830,6 +1859,18 @@ pub fn take_all(domain: &Arc<dyn Runtime>, backend: &SdkBackend) -> Vec<(TaskId,
     })
 }
 
+/// Gives the host of a provider that hands off a forgotten session the task's handoff, which it
+/// puts before the next input only when the native no longer holds the node's session. A handoff
+/// the task's records cannot make leaves the host without one.
+fn with_forgotten_session_handoff(domain: &dyn Runtime, task: &TaskId, binding: &ProviderBinding, model: Option<&str>, profile: &mut WorkerProfile) {
+    let Ok(rules) = alondra_engine_ports::agent_workers::of_binding(domain.ports(), binding) else { return };
+    if !rules.hands_off_a_forgotten_session() { return }
+    let account = AccountKey::new(rules.provider(), account_of(binding));
+    match crate::provider_transition::forgotten_session_handoff(domain, task, &account, model) {
+        Ok(handoff) => profile.handoff_context = Some(handoff),
+        Err(error) => log!("the host of {task} starts without the task's handoff: {}", error.message),
+    }
+}
 
 impl Driver {
     /// Keeps what starting this host wrote to the prompt cache, by the task it works for.
@@ -1859,7 +1900,7 @@ impl Driver {
                 None
             }
         };
-        Self { bell, host_wait: WAKE, interrupt_grace: INTERRUPT_GRACE, settling: false, pause, in_hand: Some(InHand::new(&domain, &task)), capability: domain.agent_capability(&agent.0), domain, worker, scope, task, agent, permits: VecDeque::new(), controls: VecDeque::new(), awaiting: None, replacement: false, results: vec![], host_closed: false, owner_failed: false, native_account_refusal:None, native_signed_out: false, native_failure: None, identity_kept: false, native_session: None, moves_to_this_release: false, releases: false, resuming_since: None, resumes_released: false, conversation: None, new_session: false, untaken: false, requeued: false, relaunches: 0, silent_hosts: 0, plugin: None, opening_timeout: OPENING_TIMEOUT, opening_deadline: None, refused: BTreeSet::new(), refuse_offers: 0, fail_next_step: false, declines_next_release: false, panic_next_step: false, handoffs: Arc::default(), before_host_wait: None, before_handoff: None, before_release_ends: None }
+        Self { bell, host_wait: WAKE, interrupt_grace: INTERRUPT_GRACE, settling: false, pause, in_hand: Some(InHand::new(&domain, &task)), capability: domain.agent_capability(&agent.0), domain, worker, scope, task, agent, permits: VecDeque::new(), controls: VecDeque::new(), awaiting: None, replacement: false, results: vec![], host_closed: false, owner_failed: false, native_account_refusal:None, native_signed_out: false, native_failure: None, identity_kept: false, native_session: None, moves_to_this_release: false, releases: false, resuming_since: None, resumes_released: false, conversation: None, new_session: false, untaken: false, requeued: false, relaunches: 0, silent_hosts: 0, plugin: None, opening_timeout: OPENING_TIMEOUT, opening_deadline: None, refused: BTreeSet::new(), refuse_offers: 0, fail_next_step: false, declines_next_release: false, panic_next_step: false, handoffs: Arc::default(), before_host_wait: None, before_handoff: None, before_release_ends: None, hold_ended: false }
     }
 
     /// The runtime of the daemon that owns this host.
@@ -1885,6 +1926,23 @@ impl Driver {
     /// The driver no longer holds its execution, as one whose owner is gone though its value lives.
     pub fn let_go(&mut self) {
         self.in_hand = None;
+    }
+
+    /// Ends what the owner held: its context unless its node rests, the live view of its host, its
+    /// host's folder and, last, its task's slot at the gate, where `ends` marks the owner ended
+    /// holding the gate. Once the owner reads as ended the gate may grant the task's next turn and
+    /// have its node taken over, so an owner that reads as ended before its driver drops ends all of
+    /// it first: the drop ends nothing more, and so nothing of the next owner's.
+    fn end_hold(&mut self, ends: &dyn Fn()) {
+        if std::mem::replace(&mut self.hold_ended, true) {
+            return;
+        }
+        if !self.releases {
+            self.domain.engine().forget_context(&self.task);
+        }
+        self.domain.engine().host_ended(&self.agent);
+        crate::host_folders::host_ended(&*self.domain, self.worker.state_directory(), &|agent| self.domain.owns_sdk_host(agent));
+        self.domain.gate().owner_ended(&self.task, ends);
     }
 
     fn log_host(&self, what: &str) {
@@ -2784,12 +2842,7 @@ impl Driver {
 
 impl Drop for Driver {
     fn drop(&mut self) {
-        self.domain.gate().owner_ended(&self.task);
-        if !self.releases {
-            self.domain.engine().forget_context(&self.task);
-        }
-        self.domain.engine().host_ended(&self.agent);
-        crate::host_folders::host_ended(&*self.domain, self.worker.state_directory(), &|agent| self.domain.owns_sdk_host(agent));
+        self.end_hold(&|| {});
     }
 }
 
@@ -2958,7 +3011,7 @@ impl Owner {
                     match driver.release_host() {
                         Ok(()) => {
                             driver.let_go();
-                            ending.store(true, Ordering::SeqCst);
+                            driver.end_hold(&|| ending.store(true, Ordering::SeqCst));
                             if let Some(hook) = driver.before_release_ends.take() {
                                 hook();
                             }
@@ -3072,8 +3125,9 @@ impl Owner {
                 log!("the SDK host of {} did not stop cleanly: {error}", driver.task);
             }
             if let Some(why) = lost_because {
-                ending.store(true, Ordering::SeqCst);
-                give_up(&*driver.domain, &driver.task, &why, driver.native_signed_out, Some(&driver.agent), driver.never_starts_cause());
+                let cause = driver.never_starts_cause();
+                driver.end_hold(&|| ending.store(true, Ordering::SeqCst));
+                give_up(&*driver.domain, &driver.task, &why, driver.native_signed_out, Some(&driver.agent), cause);
             }
             let capability = driver.ended_capability();
             drop(driver);

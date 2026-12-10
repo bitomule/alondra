@@ -1993,6 +1993,7 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
 | Turn waiting | `grant_turns` | Granted | (`crates/engine-ports/src/admission.rs`) |
 | Granted | `take_granted` | Taken | (`crates/engine-ports/src/admission.rs`) |
 | Taken | [domain stops waiting] | out | `settle_turns` (`settle_turns`) |
+| Granted, Taken | `owner_ended` | out | the owner reads as ended in the same hold of the mutex (`ends`), so a turn granted after it is the next owner's (`crates/engine-admission/src/admission.rs`) |
 | Return admitted | `carries_slot_over` [≤ `IN_FLIGHT`] | Taken | (`crates/engine-ports/src/admission.rs`) |
 
 - **Rejected**: returned as a typed `Err(Hold)`. A return that the domain rejects stays in `refused` with the
@@ -2141,13 +2142,25 @@ truth = ["memory", "sqlite:provider_execution_owners"]
   - `TakeoverTurn`, held by the two takeovers (`take_over_unowned`, `take_again`), by `adopt_for_transition` and
     by the closer ending a host no owner holds (`crates/engine-sdk/src/sdk_owner.rs::end_unless_taken_over`), which waits for a takeover under
     way and ends nothing when it left the task an owner;
-  - the takeover `owner_ended` asks for when an owner ends on its own (`crates/engine-sdk/src/sdk_owner.rs::owner_ended`): it goes on only if
-    `still_working_unowned` holds, `in_hand` first and then `reads_as_working` on the current state, and retakes only
-    if the task still reads as working once `RecordOwnerEnded` is committed. An owner leaves `in_hand` (drops its
-    `Driver`) only after `give_up` committed the host-lost card, so a task let go of already reads as held for the
-    user and is not taken over. A takeover there would adopt the ended host
-    and record `HostEnded` after the card's pause, so the crash report would name `session-ended` instead of
-    `not-resumed`, and a Claude task would be resumed with its card answered as «Try again»;
+  - under the `TakeoverTurn`, `take_again` and `take_over_unowned` check `owned_now` again: an owner of this
+    daemon that does not read as ended holds the node's host, so nothing is taken over;
+  - `owner_ended` (`crates/engine-sdk/src/sdk_owner.rs`), which the owner's thread asks once it ended, takes the
+    task over only while `still_working_unowned`: `in_hand` first, then `reads_as_working` on the current state,
+    and retakes only if the task still reads as working once `RecordOwnerEnded` is committed.
+    An owner leaves `in_hand` (drops its `Driver`) only after `give_up` committed the host-lost card, so a task let go of
+    already reads as held for the user and is not taken over: a takeover there would adopt the ended host and
+    record `HostEnded` after the card's pause, so the crash report would name `session-ended` instead of
+    `not-resumed`, and a Claude task would be resumed with its card answered as «Try again». A task whose host was released is not working
+    unowned either: an owner that closes a resting host records the release before it reads as ended, so an
+    input told in between reads as `Starting` while it waits for a slot. `still_working_unowned` reads
+    `host_released` and leaves it to the gate, whose look takes the session over (`take_if_unowned`); without
+    it the ending owner took the node over past the node limit;
+  - `Driver::end_hold` ends what the owner held (the gate's `turns`/`taken` of its task, the live view of its
+    host, its host's folder and, unless it rests, its context) before the owner reads as ended: the gate's
+    `owner_ended` marks it ended holding the gate mutex. The owner that closes a resting host and the one that
+    gives its task up as lost read as ended while their `Driver` still lives; a look of the gate in between grants
+    the next turn and has the session taken over, and the old `Driver`'s drop used to withdraw that turn and end
+    the live view of the node the next host held. Its drop now ends nothing it already ended;
   - the store's CAS generation, which is the only universal barrier.
 - **Copies and derivatives**: `add_sdk_owner` (`crates/domain-model/src/lifecycle.rs`) keeps **every** unfinished `Owner` of the same agent.
   It does not prevent duplicates.
@@ -7064,6 +7077,12 @@ truth = ["memory", "file:native-sessions", "sqlite:provider_conversation_metadat
 - **Antigravity** (`agent-host/antigravity-session.ts::child`): `opening` (`initialize -> authenticate` (when the access does not sign in by itself) `-> session_resume | session_new -> configure`, bounded by 90 s; a timeout names the step it stopped at), `turn` (one `session/prompt` at a time), `queue` (max 64, a prompt over 900 000 bytes refused), `asked` (requests agy waits on, max 64), `answered`, `closing`/`closed`, child states. An input offered during a prompt is confirmed at once with `alondra/inputQueued` and sent when agy answers the prompt (`pump`). Each turn ends with `promptEnded` (with agy's `stopReason`, or `null`) or `promptFailed`; either one settles what agy still asks `cancelled`, clears `answered` and starts the next queued input (`endTurn`). `answered` keeps the answers of the open turn only, so a request agy repeats gets the same answer, and past 256 the oldest is dropped instead of failing the session. A permission request too large for a card is refused at once with `reject_once` and reported as the `decision_too_large` failure, and the session goes on. A request for one of Alondra's own tools (`mcp_alondra_`) is allowed once in every mode but plan. `forceStop` cancels the turn, then `close`: `session/close` with 500 ms of grace, SIGTERM to agy and SIGKILL a second later; once the session ends, the host ends its own process group (`antigravity-main.ts`, `process.kill(0, 'SIGKILL')`), which agy and whatever it started share.
 - **Source of truth**: the native process; the host only carries a technical mirror.
 - **Persistence and restart**: nothing of the Claude or Codex host survives a host restart (the session resumes through `resume`/`thread_resume`). The Antigravity host keeps, beside its state folder, `native-sessions/<conversation>` (a `0600` file in a `0700` folder: agy's session id, the account, the access and agy's version), written when the session opens, or, for a new session that still owes the node its instructions (when agy cannot append them to its system prompt) or a handoff, once the prompt that carries them is sent; a later host of the node with the same account and access reads it to `session/resume` that session, and a file that is not private refuses the session instead of being replaced.
+  An Antigravity host taken again after its host died (`sdk_owner::take_host_into`) or adopted by a new daemon
+  (`sdk_owner::launch_admitted`) receives the task's handoff (`provider_transition::forgotten_session_handoff`, built
+  from the task's records like a change of provider's); the host puts it after the node's instructions and before the
+  next input only when `agy` refuses to resume the session (`agent-host/antigravity-session.ts`). A handoff the records
+  cannot make leaves the host without one. Whether a provider's host does this is its adapter's
+  `hands_off_a_forgotten_session`.
 
 ### M-PROV-8 · Life of each input
 
@@ -7161,7 +7180,12 @@ truth = ["derived", "sqlite:account_usage"]
 
 - **Kind**: implicit, derived from readings. **Defined in**: `crates/core/src/usage.rs::exhausted_until` (`AccountUsage`, `ran_out`, `exhausted_until`), `record` (`record`); `crates/domain-rules/src/rules.rs::apply` (`RecordAccountUsage`).
 - **States per window**: Unmeasured, then With margin (`used < FULL`, not `exhausted`), then Exhausted until `resets_at` (`exhausted` or `used == FULL`, with a future reset), then Exhausted with no known time, then With margin again (`resets_at` passes, another reading arrives, or in Codex a working turn, `native_turn_worked`).
-- **Writers**: `usage_probe::measure_account` (full reading, always `exhausted:false`, `crates/daemon-engine/src/usage_probe.rs::reading`), `usage_probe::record_limit` (orchestrator), turn observations (`crates/store-sqlite/src/owner.rs::stage_observation_with_identity`, `stage_observation_with_identity`; a turn that failed for usage holds a Codex account, and an Antigravity one only when its access reads usage with `agy -p /usage`, as a session window until its reset or that account's next reading; a key billed per use is never held, its limits being per minute), `accounts::check_current` (Codex). Codex's account check reads `account/rateLimits/read` through `ProbeReport::usage_reading` (`crates/core/src/codex_account.rs`): with `ordinaryUsageAllowed: true` it records the percentages; with `false` it records them too, plus the exhausted native-limit mark, so the account shows its current reading and stays held until a later check says `true`; with `null` (the provider does not know) it records nothing and the last reading stands. No reset time ends that hold: only Codex's answer does.
+- **Writers**: `usage_probe::measure_account` (full reading, always `exhausted:false`, `crates/daemon-engine/src/usage_probe.rs::reading`), `usage_probe::record_limit` (orchestrator), turn observations (`crates/store-sqlite/src/owner.rs::stage_observation_with_identity`, `stage_observation_with_identity`; a turn that failed for usage holds a Codex account, and an Antigravity one only when its access reads usage with `agy -p /usage`, as a session window until its reset or that account's next reading; a key billed per use is never held, its limits being per minute), `accounts::check_current` (Codex), and `antigravity_accounts::observe` (Antigravity, from `check_current`): a Google or
+  Enterprise account's `agy -p /usage` reading after its check, and again in the account round when a node ended a turn
+  on it since its last reading. That second reading is decided by a map in memory (`antigravity_accounts::ACTIVITY`),
+  per Alondra home and account, of its last finished turn (`turn_ended`, from `wiring::feed` on `alondra/promptEnded` or
+  `alondra/promptFailed`) and its last reading; the reading is noted before it runs, so one turn leads to one reading at most. Nothing of
+  it survives a restart, and the rounds right after startup read nothing. Codex's account check reads `account/rateLimits/read` through `ProbeReport::usage_reading` (`crates/core/src/codex_account.rs`): with `ordinaryUsageAllowed: true` it records the percentages; with `false` it records them too, plus the exhausted native-limit mark, so the account shows its current reading and stays held until a later check says `true`; with `null` (the provider does not know) it records nothing and the last reading stands. No reset time ends that hold: only Codex's answer does.
 - **Invariants**: enforced in `record`: an older reading does not overwrite a newer one. A window measured after the reading's `at` stays, and a complete reading removes only windows measured before it (F-PROV-1, fixed). Readings an ended host's journal commits on adoption still carry the commit time (see F-PROV-1).
 
 ### M-PROV-14 · Orchestrator batch over the host

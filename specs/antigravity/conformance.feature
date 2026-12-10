@@ -79,10 +79,11 @@ Feature: Antigravity holds to the providers' conformance suite
     And each assumption the fake marks where it makes it is named again inside a test that relies on it, and no test names an assumption the fake does not mark
 
   @id:unmeasured-behaviour-is-an-assumption @judged
-  Scenario: Every behaviour of the fake agy that was never measured on a real agy is marked as an assumption
+  Scenario: Every behaviour of the fake agy that was never measured on a real agy is marked as an assumption, and every fault a test injects is marked as a fault
     Given the fake agy the host's tests run and the facts measured on a real agy
     When the fake is read beside those facts
     Then every behaviour of the fake that is not one of the measured facts is marked as an assumption where the fake makes it
+    And a fault a test injects on purpose to exercise Alondra's own defences, such as agy ignoring SIGTERM, never answering a cancel, never replying to a method or exiting in the middle of a call, is not a claim about agy: the fake marks it where it makes it as an injected fault, not as an assumption, and makes it only when a test turns it on
 
   @id:usage-limit-reset-is-a-divergence
   Scenario: A used-up quota ends the turn completed, as Antigravity's known divergence

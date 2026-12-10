@@ -742,9 +742,9 @@ fn decide_detail_shows_header_content_context_then_numbered_buttons() {
     let at = |needle: &str| screen.find(needle).unwrap_or_else(|| panic!("{needle}: {screen}"));
     assert!(at("╭ decide ") < at("Choose the welcome copy"));
     assert!(at("Choose the welcome copy") < at("The new empty state is ready"));
-    assert!(at("The new empty state is ready") < at("Context"));
+    assert!(at("The new empty state is ready") < at("CONTEXT"));
     assert!(!screen.contains("? DECIDE ·") && !screen.contains("│Content"), "{screen}");
-    assert!(at("Context") < at(" 1  ★ Ship the concise copy"));
+    assert!(at("CONTEXT") < at(" 1  ★ Ship the concise copy"));
     assert!(at(" 1  ★ Ship the concise copy") < at(" 2  Keep the warmer copy"));
     assert!(at(" 2  Keep the warmer copy") < at(" r  Reply"));
     assert!(!screen.contains("More…"), "nothing waits behind More: {screen}");
@@ -882,11 +882,11 @@ fn sections_the_daemon_sends_folded_show_their_title_and_open_with_z() {
     assert!(view_render::folded_sections(&view));
     let folded = view_render::document_lines(&view, 80, false, false).iter().map(text).collect::<Vec<_>>().join("\n");
     assert!(folded.contains("Explore the parser"), "what runs stays in sight: {folded}");
-    assert!(folded.contains("▸ Finished subagents (2)") && folded.contains("▸ Request"), "{folded}");
+    assert!(folded.contains("▸ FINISHED SUBAGENTS 2") && folded.contains("▸ REQUEST"), "{folded}");
     assert!(!folded.contains("Review the diff") && !folded.contains("Show only what matters"), "{folded}");
     let open = view_render::document_lines(&view, 80, false, true).iter().map(text).collect::<Vec<_>>().join("\n");
-    assert!(open.contains("▾ Finished subagents (2)") && open.contains("Review the diff") && open.contains("Audit the tests"), "{open}");
-    assert!(open.contains("▾ Request\nShow only what matters"), "{open}");
+    assert!(open.contains("▾ FINISHED SUBAGENTS 2") && open.contains("Review the diff") && open.contains("Audit the tests"), "{open}");
+    assert!(open.contains("▾ REQUEST\nShow only what matters"), "{open}");
 }
 
 fn text(line: &ratatui::text::Line) -> String {
@@ -1461,16 +1461,44 @@ fn joined(screen: &str) -> String {
     screen.lines().map(|line| line.trim_matches(|c: char| c == '▌' || c == '│' || c.is_whitespace())).collect::<Vec<_>>().join(" ")
 }
 
+fn first_card(title: &str, meta: Option<&str>) -> views::Card {
+    let home: views::View = serde_json::from_value(super::parity::view_fixture("home-tui.json")).unwrap();
+    let mut card = view_render::list_cards(&home)[0].clone();
+    card.title = title.to_owned();
+    card.meta = meta.map(str::to_owned);
+    card.timestamps = vec![views::Stamp { role: "created".into(), at: "2026-01-02T03:04:05Z".into(), format: views::TimeFormat::Relative }];
+    card
+}
+
+fn age_of(card: &views::Card) -> String {
+    view_render::format_time(&card.timestamps[0].at, views::TimeFormat::Relative)
+}
+
 #[test]
-fn inbox_wraps_a_long_card_title_instead_of_cutting_it() {
+fn an_inbox_row_is_two_lines_the_title_cut_with_an_ellipsis_and_the_age_on_the_right() {
     for (lang, need) in [(crate::i18n::Lang::En, SIGN_IN_EN), (crate::i18n::Lang::Es, SIGN_IN_ES)] {
-        for width in [80, 120] {
-            let mut app = sign_in_inbox(lang, need);
-            let screen = rendered(&mut app, width, 24);
-            dump(&format!("inbox {lang:?} {width}"), &screen);
-            assert!(joined(&screen).contains(need), "{width} columns: {screen}");
+        crate::i18n::set_for_this_thread(lang);
+        for width in [30, 50, 60, 90, 140] {
+            let card = first_card(need, Some("Alondra · Trabajo"));
+            let age = age_of(&card);
+            let rows = view_render::card_row_lines(&card, width, false).iter().map(text).collect::<Vec<_>>();
+            assert_eq!(rows.len(), 2, "{width} columns: {rows:?}");
+            assert!(rows.iter().all(|row| row.chars().count() <= width), "{width} columns: {rows:?}");
+            assert_eq!(rows[0].contains('…'), need.chars().count() + 3 > width, "{width} columns: {rows:?}");
+            assert!(rows[1].ends_with(&age), "the age stays at the right end at {width} columns: {rows:?}");
         }
     }
+}
+
+#[test]
+fn an_inbox_rows_source_is_cut_before_its_age_is() {
+    let card = first_card("Choose the welcome copy", Some("A very long project name · and the node that sent it"));
+    let age = age_of(&card);
+    let rows = view_render::card_row_lines(&card, 36, false).iter().map(text).collect::<Vec<_>>();
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    assert!(rows[1].contains('…') && rows[1].ends_with(&age), "{rows:?}");
+    let rows = view_render::card_row_lines(&first_card("Short", None), 36, false).iter().map(text).collect::<Vec<_>>();
+    assert_eq!(rows.len(), 2, "a row with no source still takes two lines: {rows:?}");
 }
 
 #[test]
@@ -1681,4 +1709,24 @@ fn headings_and_titles_are_never_yellow() {
         .unwrap();
     let heading = (0..buffer.area.width).find(|&x| buffer[(x, row)].symbol() == "W").unwrap();
     assert_ne!(buffer[(heading, row)].fg, palette::ACCENT, "the accent marks keys and glyphs, not text");
+}
+
+#[test]
+fn what_the_agent_said_last_is_quoted_with_a_bar_and_a_detail_heading_is_a_dim_label() {
+    let mut view = super::parity::view_fixture("card-question.json");
+    view["sections"] = serde_json::json!([
+        {"id": "last_message", "title": "What it said last", "collapsed": false, "items": [
+            {"type": "markdown", "text": "I changed the parser", "truncated": false, "commentable": false}]},
+        {"id": "request", "title": "Request", "collapsed": false, "items": [
+            {"type": "markdown", "text": "Show only what matters", "truncated": false, "commentable": false}]},
+    ]);
+    let view: views::View = serde_json::from_value(view).unwrap();
+    let lines = view_render::document_lines(&view, 80, false, false);
+    let said = lines.iter().find(|line| text(line).contains("I changed the parser")).expect("what it said");
+    assert_eq!(said.spans[0].content, "▎ ");
+    assert!(said.spans[0].style.fg.is_some_and(|color| color != ratatui::style::Color::Reset), "{said:?}");
+    let other = lines.iter().find(|line| text(line).contains("Show only what matters")).expect("the request");
+    assert!(!text(other).contains('▎'), "{other:?}");
+    let heading = lines.iter().find(|line| text(line) == "WHAT IT SAID LAST").expect("heading in capitals");
+    assert_eq!(heading.spans[0].style.fg, Some(ratatui::style::Color::DarkGray));
 }
