@@ -517,6 +517,15 @@ fn valid_model(model: &str) -> Result<(), Refusal> {
     }
 }
 
+/// When the commands a node left running were ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StoppedAt {
+    /// The node presented its final result and declared no work for after the merge.
+    FinalResult,
+    /// The session of the node closed.
+    Close,
+}
+
 /// Requests and observations are validated by the aggregate, not assigned as state.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
@@ -562,6 +571,12 @@ pub enum Event {
     HostReleased,
     /// A host that resumes the released session takes over.
     HostRetaken,
+    /// The commands the node's host ran in process groups of their own were ended `at` the time
+    /// named: nothing of the task changes but the record of them.
+    CommandsStopped {
+        at: StoppedAt,
+        commands: Vec<String>,
+    },
     BlockDelivery {
         delivery: InteractionId,
         dependencies: Vec<TaskId>,
@@ -776,6 +791,7 @@ impl Event {
             | Self::PlanApproved
             | Self::HostReleased
             | Self::HostRetaken
+            | Self::CommandsStopped { .. }
             | Self::BlockDelivery { .. }
             | Self::DeliveryUnblocked { .. }
             | Self::Present { .. }
@@ -1165,6 +1181,9 @@ struct Delivered {
     gate: DeliveryGate,
     decisions: BTreeMap<InteractionId, Card>,
     session: Session,
+    /// A turn started since the final result was presented: the node works on what it was told
+    /// after delivering, and what it runs is for that.
+    worked_since: bool,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Finishing {
@@ -1574,7 +1593,7 @@ impl TaskLifecycle {
         let waits = if self.held_by_pause() {
             matches!(execution.activity, Activity::InputPending(_)) || execution.activity.rests()
         } else {
-            execution.activity.rests() && !self.has_pending()
+            (execution.activity.rests() || self.leaves_work_running_after_delivery(execution)) && !self.has_pending()
         };
         matches!(self.state, State::InProgress(_) | State::Delivered(_))
             && execution.resource == ResourceEvidence::Available
@@ -1584,6 +1603,18 @@ impl TaskLifecycle {
             && execution.callbacks.is_empty()
             && execution.effects.is_empty()
             && (self.post_merge().is_none() || self.in_review())
+    }
+    /// Whether the node of the task delivered its final result and still has work running, or ended
+    /// unheard, with no work declared for after the merge.
+    pub fn leaves_work_running(&self) -> bool {
+        self.session().is_some_and(|execution| self.leaves_work_running_after_delivery(execution))
+    }
+    /// Whether the node's own work still runs, or ended unheard, after the task's final result,
+    /// with no work declared for after the merge: nothing the node left running has a use any more.
+    fn leaves_work_running_after_delivery(&self, execution: &Execution) -> bool {
+        matches!(self.state, State::Delivered(Delivered { worked_since: false, .. }))
+            && self.post_merge().is_none()
+            && matches!(execution.activity, Activity::OwnWork { .. } | Activity::Continuation(_))
     }
     /// Whether no host runs the execution and its session waits to be resumed.
     pub fn host_released(&self) -> bool {
@@ -1908,7 +1939,7 @@ impl TaskLifecycle {
 /// Any card, delivery, work of the node's own, input or new execution starts the count again.
 fn keeps_wake(event: &Event, woken: Option<&InputId>) -> bool {
     let Event::Runtime { fact, .. } = event else {
-        return matches!(event, Event::RequestControl { .. } | Event::DrainObserved { .. } | Event::AwaitEnded { .. } | Event::Unfinished { .. } | Event::HostReleased | Event::HostRetaken
+        return matches!(event, Event::RequestControl { .. } | Event::DrainObserved { .. } | Event::AwaitEnded { .. } | Event::Unfinished { .. } | Event::HostReleased | Event::HostRetaken | Event::CommandsStopped { .. }
             | Event::Contradicted { .. } | Event::EvidenceUnapplied { .. });
     };
     match fact {

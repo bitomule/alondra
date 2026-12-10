@@ -836,6 +836,10 @@ pub(super) enum EventRecord {
     PlanApproved,
     HostReleased,
     HostRetaken,
+    CommandsStopped {
+        at: StoppedAtRecord,
+        commands: Vec<String>,
+    },
     BlockDelivery {
         delivery: String,
         dependencies: Vec<String>,
@@ -969,6 +973,29 @@ pub(super) enum EventRecord {
         contradiction: ContradictionRecord,
         recovery: RecoveryRecord,
     },
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum StoppedAtRecord {
+    FinalResult,
+    Close,
+}
+impl From<StoppedAt> for StoppedAtRecord {
+    fn from(at: StoppedAt) -> Self {
+        match at {
+            StoppedAt::FinalResult => Self::FinalResult,
+            StoppedAt::Close => Self::Close,
+        }
+    }
+}
+impl From<StoppedAtRecord> for StoppedAt {
+    fn from(at: StoppedAtRecord) -> Self {
+        match at {
+            StoppedAtRecord::FinalResult => Self::FinalResult,
+            StoppedAtRecord::Close => Self::Close,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -1132,6 +1159,7 @@ impl From<&Event> for EventRecord {
             Event::PlanApproved => Self::PlanApproved,
             Event::HostReleased => Self::HostReleased,
             Event::HostRetaken => Self::HostRetaken,
+            Event::CommandsStopped { at, commands } => Self::CommandsStopped { at: (*at).into(), commands: commands.clone() },
             Event::BlockDelivery {
                 delivery,
                 dependencies,
@@ -1289,6 +1317,7 @@ impl EventRecord {
             Self::PlanApproved => "PlanApproved",
             Self::HostReleased => "HostReleased",
             Self::HostRetaken => "HostRetaken",
+            Self::CommandsStopped { .. } => "CommandsStopped",
             Self::BlockDelivery { .. } => "BlockDelivery",
             Self::DeliveryUnblocked { .. } => "DeliveryUnblocked",
             Self::Present { .. } => "Present",
@@ -1369,6 +1398,7 @@ impl EventRecord {
             EventRecord::PlanApproved => Event::PlanApproved,
             EventRecord::HostReleased => Event::HostReleased,
             EventRecord::HostRetaken => Event::HostRetaken,
+            EventRecord::CommandsStopped { at, commands } => Event::CommandsStopped { at: at.into(), commands },
             EventRecord::BlockDelivery {
                 delivery,
                 dependencies,
@@ -1679,6 +1709,7 @@ mod tests {
         roundtrip(&current, Event::PlanApproved);
         roundtrip(&current, Event::HostReleased);
         roundtrip(&current, Event::HostRetaken);
+        roundtrip(&current, Event::CommandsStopped { at: StoppedAt::Close, commands: vec!["sleep 600".into()] });
         roundtrip(
             &current,
             Event::BlockDelivery {

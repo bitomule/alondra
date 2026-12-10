@@ -1091,6 +1091,13 @@ pub enum Command {
         task_id: TaskId,
         generation: u64,
     },
+    /// The commands `commands` the node's host ran in process groups of their own were ended `at`
+    /// the time named, and the history of the task keeps which.
+    RecordCommandsStopped {
+        task_id: TaskId,
+        at: StoppedAtRecord,
+        commands: Vec<String>,
+    },
     /// A host that resumes the released session of `generation` takes over.
     RecordHostRetaken {
         task_id: TaskId,

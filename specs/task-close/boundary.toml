@@ -17,6 +17,7 @@ owns = [
   "crates/engine-github/src/pr_identity.rs",
   "crates/engine-sdk/src/task_closer/tests.rs",
   "crates/engine-sdk/src/task_closer/task_close_tests.rs",
+  "crates/engine-sdk/src/sdk_owner/delivery_leftovers_tests.rs",
   "crates/engine-ports/src/task_worktrees.rs",
   "crates/engine-ports/src/worktrees.rs",
   "crates/engine-ports/src/spec_worktrees.rs",
@@ -45,6 +46,12 @@ id = "closer"
 run = ["bazelisk", "test", "//crates/engine-sdk:engine_sdk_engine_test"]
 tests = ["crates/engine-sdk/src/task_closer/task_close_tests.rs"]
 timeout_minutes = 60
+
+[[suite]]
+id = "leftovers"
+run = ["bazelisk", "test", "//crates/engine-sdk:engine_sdk_engine_test"]
+tests = ["crates/engine-sdk/src/sdk_owner/delivery_leftovers_tests.rs"]
+timeout_minutes = 90
 
 [[suite]]
 id = "system"

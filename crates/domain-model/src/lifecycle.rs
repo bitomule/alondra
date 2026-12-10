@@ -298,6 +298,30 @@ impl From<PauseOwner> for Owner {
     }
 }
 
+/// When the commands a node left running were ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StoppedAtRecord {
+    FinalResult,
+    Close,
+}
+impl From<StoppedAtRecord> for alondra_domain::StoppedAt {
+    fn from(at: StoppedAtRecord) -> Self {
+        match at {
+            StoppedAtRecord::FinalResult => Self::FinalResult,
+            StoppedAtRecord::Close => Self::Close,
+        }
+    }
+}
+impl From<alondra_domain::StoppedAt> for StoppedAtRecord {
+    fn from(at: alondra_domain::StoppedAt) -> Self {
+        match at {
+            alondra_domain::StoppedAt::FinalResult => Self::FinalResult,
+            alondra_domain::StoppedAt::Close => Self::Close,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LifecycleRecord {
@@ -416,6 +440,9 @@ pub enum LifecycleRecord {
     HostReleased,
     /// A host that resumes the released session took over.
     HostRetaken,
+    /// The commands the node's host ran in process groups of their own were ended `at` the time
+    /// named: `commands` are their command lines.
+    CommandsStopped { at: StoppedAtRecord, commands: Vec<String> },
     /// Claude accepted the interrupt of the root `turn`, which is still open.
     InterruptAccepted { turn: String },
     /// `input` was handed to a host that ended before it showed the input was read: `card` asks
@@ -687,6 +714,7 @@ fn event(task: &TaskId, record: &LifecycleRecord, lifecycle: &TaskLifecycle) -> 
         })?,
         LifecycleRecord::HostReleased => Event::HostReleased,
         LifecycleRecord::HostRetaken => Event::HostRetaken,
+        LifecycleRecord::CommandsStopped { at, commands } => Event::CommandsStopped { at: (*at).into(), commands: commands.clone() },
         LifecycleRecord::InterruptAccepted { turn } => runtime(RuntimeFact::InterruptAccepted {
             turn: TurnId::new(turn.as_str()).map_err(|e| corrupt(task, format!("{e:?}")))?,
         })?,
@@ -1005,6 +1033,7 @@ fn record_of(task: &TaskId, event: &Event, texts: &BTreeMap<InputId, String>, li
         },
         Event::HostReleased => LifecycleRecord::HostReleased,
         Event::HostRetaken => LifecycleRecord::HostRetaken,
+        Event::CommandsStopped { at, commands } => LifecycleRecord::CommandsStopped { at: (*at).into(), commands: commands.clone() },
         Event::Runtime { fact: RuntimeFact::InterruptAccepted { turn }, .. } => LifecycleRecord::InterruptAccepted { turn: turn.as_str().into() },
         Event::DoubtHandoff { card, input } => LifecycleRecord::HandoffDoubted { card: card.clone(), input: input.as_str().into() },
         Event::ResendUntaken { input, resend } => LifecycleRecord::HandoffResent {
@@ -2354,6 +2383,12 @@ impl DomainState {
     pub fn record_host_released(&mut self, task: &TaskId, generation: u64, lifecycles: &mut Lifecycles) -> Result<()> {
         self.sdk_execution(task, generation, lifecycles)?;
         self.decide(lifecycles, task, LifecycleRecord::HostReleased)
+    }
+
+    /// The commands the node's host ran in process groups of their own were ended `at` the time
+    /// named: the history of the task keeps their command lines.
+    pub fn record_commands_stopped(&mut self, task: &TaskId, at: StoppedAtRecord, commands: &[String], lifecycles: &mut Lifecycles) -> Result<()> {
+        self.decide(lifecycles, task, LifecycleRecord::CommandsStopped { at, commands: commands.to_vec() })
     }
 
     /// A host that resumes the released session of `generation` takes over.
