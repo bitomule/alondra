@@ -27,8 +27,13 @@ Its time grew with the domain as well: each commit compared every task field by 
 the 40 KB validation rounds), checked every invariant over the whole domain, ran rules that walk
 every card, and rebuilt the read index and the inbox. Telling a node took about 1 ms on 100 tasks
 and between 19 and 41 ms on 2,300. Now each copy of the domain remembers what the command wrote,
-so comparing, checking and updating the views reads only that. On the realistic HOME a command
-costs at most three times what it costs on a HOME of 100 tasks.
+so comparing, checking and updating the views reads only that. Some of the work still reads the
+whole domain on every command: the inbox projects every card that waits in it again, about twenty
+rules walk every task, and saving a task re-reads its history from the store. On the realistic HOME
+a command costs at most eight times what it costs on a HOME of 100 tasks. That limit is a ratchet:
+each change that takes one of those walks away lowers it, until it reaches the goal of three times.
+Making the small HOME cheaper raises the ratio even when the realistic HOME gets no slower, so a
+change that removes a fixed cost from every command may need the limit measured again.
 
 The check measures processor time, not elapsed time, in rounds that alternate between the small
 and the realistic HOME, and compares the median of the rounds: a busy Mac slows both HOMEs of a
