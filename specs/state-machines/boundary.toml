@@ -20,6 +20,7 @@ inputs = [
   "crates/host/src/**",
   "crates/relay/src/**",
   "crates/relay/migrations/**",
+  "crates/command-runs/src/**",
   "agent-host/*.ts",
   "tools/state_inventory.py",
   "tools/state_inventory_exempt.tsv",

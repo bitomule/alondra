@@ -13,3 +13,9 @@ id = "flow"
 run = ["bazelisk", "test", "//crates/domain-rules:domain_rules_test"]
 tests = ["crates/domain-rules/src/command_run_tests.rs"]
 timeout_minutes = 60
+
+[[suite]]
+id = "views"
+run = ["bazelisk", "test", "//crates/views:views_test"]
+tests = ["crates/views/src/command_runs_tests.rs"]
+timeout_minutes = 60
