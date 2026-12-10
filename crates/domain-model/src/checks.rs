@@ -1763,6 +1763,7 @@ impl DomainState {
             | Command::BeginStageHandover { task_id, .. }
             | Command::StageHandoverFailed { task_id, .. }
             | Command::RecordHostReleased { task_id, .. }
+            | Command::RecordCommandsStopped { task_id, .. }
             | Command::RecordHostRetaken { task_id, .. }
             | Command::RecordUnappliedEvidence { task_id, .. }
             | Command::RecordHostState { task_id, .. }

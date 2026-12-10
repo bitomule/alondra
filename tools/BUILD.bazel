@@ -216,6 +216,20 @@ sh_test(
         "//agent-host:tree",
         "//apple:tree",
         "//crates:tree",
+        "//tools/sandbox:tree",
+    ],
+    timeout = "moderate",
+)
+
+sh_test(
+    name = "mac_inventory_test",
+    srcs = ["tests/test_mac_inventory.py"],
+    data = [
+        "clock_guard.py",
+        "mac_inventory.py",
+        "mac_inventory_exempt.tsv",
+        "state_inventory.py",
+        "//:tree",
     ],
     timeout = "moderate",
 )
@@ -224,6 +238,13 @@ sh_test(
 sh_binary(
     name = "edit_bench",
     srcs = ["edit_bench.py"],
+)
+
+sh_test(
+    name = "measure_round_test",
+    srcs = ["tests/test_measure_round.py"],
+    data = ["measure_round.py", "edit_bench.py"],
+    size = "small",
 )
 
 sh_test(

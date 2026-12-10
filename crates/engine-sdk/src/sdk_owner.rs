@@ -97,6 +97,32 @@ fn failed(what: &str) -> impl Fn(StoreError) -> Failed + '_ {
         stepped_aside: false,
     }
 }
+/// The command lines of the commands `host` of `agent` runs in process groups of their own.
+fn commands_of(host: &HostStop, agent: &AgentId) -> Vec<String> {
+    host.commands().unwrap_or_else(|error| {
+        log!("could not list the commands the host of {agent} runs: {error}");
+        vec![]
+    })
+}
+
+/// Puts in the history of `task` the `commands` that ended `at` the time named: nothing is
+/// recorded when none ran, and a record the store refused is only logged, for the commands ended.
+fn record_commands_stopped(domain: &dyn Runtime, task: &TaskId, at: StoppedAtRecord, commands: Vec<String>) {
+    if commands.is_empty() {
+        return;
+    }
+    let envelope = CommandEnvelope {
+        protocol_version: PROTOCOL_VERSION,
+        data_epoch: domain.read().state().data_epoch.clone(),
+        command_id: format!("commands-stopped-{task}-{}", alondra_foundation::random_hex(8)).into(),
+        expected_revision: 0,
+        command: Command::RecordCommandsStopped { task_id: task.clone(), at, commands },
+    };
+    if let Err(error) = domain.execute_as_system(envelope) {
+        log!("could not record the commands stopped for {task}: {}", store_text(&error));
+    }
+}
+
 fn store_text(error: &StoreError) -> String {
     match error {
         StoreError::Domain(error) => error.message.clone(),
@@ -961,6 +987,24 @@ pub(crate) fn host_started(backend: &SdkBackend, domain: &dyn Runtime, task: &Ta
 /// session is resumed: the task's next execution, if any, is a new one.
 pub(crate) fn end_unowned_host(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId) -> Result<(), Failed> {
     take(domain, backend, task, None, false).map(drop)
+}
+
+/// What the closer found when it ended the host of a task no owner of this daemon held.
+pub(crate) enum UnownedEnd {
+    Ended,
+    /// A takeover under way gave the task an owner: its host is that owner's to close.
+    TakenOver,
+}
+
+/// `end_unowned_host`, once no takeover of the task runs. Ending the host reserves the next owner:
+/// at once with a takeover, one fences the other, or the host the takeover started takes the
+/// reservation that was to end it.
+pub(crate) fn end_unless_taken_over(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId) -> Result<UnownedEnd, Failed> {
+    let _turn = TakeoverTurn::wait(&*domain, &task);
+    if owned_now(&*domain, &task) {
+        return Ok(UnownedEnd::TakenOver);
+    }
+    take(Arc::clone(&domain), backend, task.clone(), None, false).map(|_| UnownedEnd::Ended)
 }
 
 /// `end_unowned_host`, keeping the ended host's folder locked from the moment its end was read:
@@ -2375,6 +2419,12 @@ impl Driver {
         self.domain.read().state().lifecycle_of(&self.task).is_ok_and(|lifecycle| lifecycle.in_review() && lifecycle.post_merge().is_some())
     }
 
+    /// Whether the task delivered its final result and its node still has work running or ended
+    /// unheard, with no work declared for after the merge: its host closes with whatever it runs.
+    fn delivered_with_work_left(&self) -> bool {
+        self.domain.read().state().lifecycle_of(&self.task).is_ok_and(|lifecycle| lifecycle.leaves_work_running())
+    }
+
     /// Whether nothing of the task is in this host or in the owner's hands: the host may close and
     /// its session wait for its next input.
     fn may_release_host(&self) -> bool {
@@ -2389,9 +2439,13 @@ impl Driver {
         let host = self.worker.stopper();
         let tree = host.as_ref().map_or(Ok(vec![]), HostStop::tree)
             .map_err(|error| Failed::new(format!("listing the processes of the host: {error}")))?;
+        let commands = host.as_ref().map_or_else(Vec::new, |host| commands_of(host, &self.agent));
         mark_stopped_by_alondra(self.worker.state_directory());
         self.stop()?;
         host.map_or(Ok(()), |host| host.end_tree(&tree, HALT_GRACE)).map_err(|error| Failed::new(format!("the processes of the host did not end: {error}")))?;
+        if self.domain.read().state().lifecycle_of(&self.task).is_ok_and(|lifecycle| lifecycle.phase() == alondra_domain::TaskPhase::Delivered) {
+            record_commands_stopped(&*self.domain, &self.task, StoppedAtRecord::FinalResult, commands);
+        }
         let read = self.domain.read();
         let state = read.state();
         let generation = state.lifecycle_of(&self.task).ok().and_then(|lifecycle| lifecycle.execution().map(|stamp| stamp.generation()))
@@ -2831,6 +2885,7 @@ pub struct Owner {
     /// A holder that panics leaves it whole, so it is recovered: one assignment or a read.
     host: Arc<Mutex<Option<HostStop>>>,
     agent: AgentId,
+    task: TaskId,
     /// The host's folder, where its stop is marked as Alondra's own.
     state_directory: std::path::PathBuf,
     thread: Option<std::thread::JoinHandle<Result<(), Failed>>>,
@@ -2852,6 +2907,7 @@ impl Owner {
         let host = Arc::new(Mutex::new(driver.worker.stopper()));
         let current = Arc::clone(&host);
         let agent = driver.agent.clone();
+        let task_of_owner = driver.task.clone();
         let state_directory = driver.worker.state_directory().to_path_buf();
         let flag = Arc::clone(&stopped);
         let domain_of_owner = Arc::clone(&domain);
@@ -2890,6 +2946,9 @@ impl Owner {
                             failed_step(&driver, &error);
                         }
                         break;
+                    }
+                    if driver.delivered_with_work_left() {
+                        driver.releases = driver.may_release_host();
                     }
                 }
                 if told() {
@@ -3034,7 +3093,7 @@ impl Owner {
             ran.unwrap_or_else(|_| Err(Failed::new(format!("the SDK owner of {owned} panicked"))))
         })
         .expect("spawning the SDK owner");
-        Self { stopped, ended, interrupt, release, domain, host, agent, state_directory, thread: Some(thread), crashed, handoffs }
+        Self { stopped, ended, interrupt, release, domain, host, agent, task: task_of_owner, state_directory, thread: Some(thread), crashed, handoffs }
     }
 
     /// Asks the owner to close its host once its task rests with nothing in it.
@@ -3084,6 +3143,15 @@ impl Owner {
     pub(crate) fn close(&mut self) -> Result<(), Failed> {
         self.interrupt.store(true, Ordering::SeqCst);
         self.end()
+    }
+
+    /// Closes the host of a task that is over: `halt`, and the task's history lists the commands
+    /// that ran in process groups of their own, which the end of the host's group alone leaves running.
+    pub(crate) fn close_every_process(&mut self) -> Result<(), Failed> {
+        let commands = self.host().map_or_else(Vec::new, |host| commands_of(&host, &self.agent));
+        self.halt()?;
+        record_commands_stopped(&*self.domain, &self.task, StoppedAtRecord::Close, commands);
+        Ok(())
     }
 
     /// Stops the host as `close` does and ends every process under it. Each command Claude runs
@@ -3426,7 +3494,7 @@ impl<R: alondra_engine_ports::Runtime + ?Sized> SdkOwners for R {
     }
 
     fn close_sdk_host(&self, agent: &AgentId) -> Result<(), Failed> {
-        take_sdk_owner(self.as_runtime(), agent).map_or(Ok(()), |mut owner| owner.close())
+        take_sdk_owner(self.as_runtime(), agent).map_or(Ok(()), |mut owner| owner.close_every_process())
     }
 
     fn halt_sdk_host(&self, agent: &AgentId) -> Option<Result<(), Failed>> {

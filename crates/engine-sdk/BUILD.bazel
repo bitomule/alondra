@@ -281,6 +281,7 @@ filegroup(
     name = "task_close_files",
     srcs = [
         "src/task_closer.rs",
+        "src/sdk_owner/delivery_leftovers_tests.rs",
         "src/task_closer/task_close_tests.rs",
         "src/task_closer/tests.rs",
     ],

@@ -41,6 +41,15 @@ On a shared Mac, where bazelqueue keeps a `bazel run` in its build slot until th
 build the script and run it outside Bazel:
 `bazelisk run --script_path=.scratch/edit_bench //tools:edit_bench && .scratch/edit_bench --edit <path>`.
 
+`make measure-round` times a validation round (`views_test`, `domain_rules_test`,
+`engine_sdk_engine_test`, `cli_tui_test` and `scenarios_test`, one at a time through the queue) cold
+and after an edit of `domain-model`, in each compilation mode, and prints per suite the total,
+analysis, compiling, test and queue-wait seconds. It empties this checkout's Bazel outputs first. Tests
+compile their Rust at opt-level 0 (`test --@rules_rust//rust/settings:extra_rustc_flags` in
+`.bazelrc`); Swift and C stay at `-c opt`, where the Apple suites pass, and CI and release empty the
+flag. A test that counts the instructions or memory of optimized Rust goes through `opt_test_of`
+(`bazel/rules/opt_test.bzl`), which builds it without the flag.
+
 `bazel run //tools:test_catalog -- list` prints every Rust test of `//crates/...` with its target and
 whether it runs (`run`, `ignored`, or `manual` for a target no wildcard runs), and a line per
 conversation scenario. A change that moves tests between targets shows in its pull request

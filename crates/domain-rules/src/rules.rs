@@ -4264,6 +4264,11 @@ pub(crate) fn apply(
             domain.task(task_id)?;
             domain.record_host_released(task_id, *generation, lifecycles)?;
         }
+        Command::RecordCommandsStopped { task_id, at, commands } => {
+            system(actor)?;
+            domain.task(task_id)?;
+            domain.record_commands_stopped(task_id, *at, commands, lifecycles)?;
+        }
         Command::RecordHostRetaken { task_id, generation } => {
             system(actor)?;
             domain.task(task_id)?;

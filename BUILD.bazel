@@ -53,6 +53,7 @@ filegroup(
         "docs/captures/github-reads/*",
         "docs/on-your-mac.md",
     ]) + [
+        "docs/architecture/specs.md",
         "//tools:files",
         "//tools/sandbox:files",
         "plugin-orchestrator/skills/alondra-orchestrator/SKILL.md",
@@ -240,6 +241,11 @@ exports_files(
 exports_files(
     ["specs/sdd-record/boundary.toml"],
     visibility = ["//crates/store-sqlite:__pkg__"],
+)
+
+exports_files(
+    ["specs/node-veto/boundary.toml"],
+    visibility = ["//crates/core:__pkg__"],
 )
 
 exports_files(
