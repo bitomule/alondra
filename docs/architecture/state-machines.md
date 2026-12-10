@@ -2038,7 +2038,7 @@ truth = ["derived"]
 - **States**:
   - `Memory` (legacy only), `Declared`, `Usage` (`--bg` nodes only), `ByUser`, `ApiError`, `Disk`;
   - cleanup `Pending → Done`, `TERMINATE_AFTER` after the pause began, on a node that does not run through the Agent
-    SDK (`pauses.rs::clean_up`); nothing is signalled any more. `Terminated` is only read back from an older daemon's state;
+    SDK (`crates/engine-admission/src/pauses.rs::clean_up`); nothing is signalled any more. `Terminated` is only read back from an older daemon's state;
   - extras in the gate: `released`, `resumed[session]` and `owed[session]`.
 - **Transitions**:
 
