@@ -1021,8 +1021,7 @@ async fn the_task_detail_shows_what_its_node_mod_reports() {
         report["session_id"] = json!("agent-a");
         mods.report(serde_json::from_value(report).unwrap(), alondra_core::now_millis());
     };
-    let hello = serde_json::from_value(json!({"session_id": "agent-a", "version": "2.1.287"})).unwrap();
-    let connection = mods.connect_node(hello, 1);
+    mods.reports().loaded_in("agent-a");
     report(json!({"event": "turn.start", "turn_id": "t1"}));
     report(json!({"event": "tool.start", "tool": "Bash", "tool_use_id": "u1",
         "input": {"command": "bazel test //crates/..."}}));
@@ -1034,12 +1033,8 @@ async fn the_task_detail_shows_what_its_node_mod_reports() {
         && fact["value"].as_str().is_some_and(|value| value.starts_with("Bash: bazel test //crates/... · desde las "))), "{readings:?}");
 
     report(json!({"event": "turn.complete", "turn_id": "t1", "answer": "Stopped halfway through the parser", "aborted": true}));
-    mods.reports().disconnect("agent-a", connection);
-    let shown = task_shown(&fixture, "task-1", "en").await;
-    assert!(!shown.iter().any(|(text, _)| text.contains("Unreachable") || text.contains("conexión")), "a closed connection is never a state: {shown:?}");
     let detail = view_json(&fixture, "task:task-1", "en").await;
     let readings = section_facts(&detail, "readings");
-    assert!(!readings.iter().any(|fact| fact["label"] == "Connection"), "{readings:?}");
     assert!(readings.iter().any(|fact| fact["label"] == "Last turn" && fact["value"] == "Interrupted"), "{readings:?}");
     let said = detail["sections"].as_array().unwrap().iter().find(|section| section["id"] == "last_message").unwrap();
     assert_eq!(said["items"][0]["text"], "Stopped halfway through the parser", "the answer is the mod's, not the Stop hook's");
@@ -1105,8 +1100,7 @@ async fn the_background_badges_come_from_the_mods_subagent_shell_and_end_of_turn
         report["session_id"] = json!("agent-a");
         mods.report(serde_json::from_value(report).unwrap(), at);
     };
-    let hello: crate::node_reports::Hello = serde_json::from_value(json!({"session_id": "agent-a", "version": "2.1.287"})).unwrap();
-    mods.connect_node(hello, now);
+    mods.reports().loaded_in("agent-a");
     report(json!({"event": "turn.start", "turn_id": "t1"}), now);
     let badge = async |fixture: &Fixture| {
         task_shown(fixture, "task-1", "en").await.into_iter().map(|(text, _)| text).collect::<Vec<_>>()
@@ -1140,8 +1134,7 @@ async fn a_task_shows_the_subagents_workflows_and_task_list_its_nodes_mod_report
         report["session_id"] = json!("agent-a");
         mods.report(serde_json::from_value(report).unwrap(), at);
     };
-    let hello: crate::node_reports::Hello = serde_json::from_value(json!({"session_id": "agent-a", "version": "2.1.287"})).unwrap();
-    mods.connect_node(hello, now);
+    mods.reports().loaded_in("agent-a");
     report(json!({"event": "subagent.start", "id": "sa-1", "description": "Fix the parser", "type": "Explore", "model": "claude-haiku-4-5"}), now);
     report(json!({"event": "workflow.start", "id": "w1", "name": "review-loop"}), now);
     report(json!({"event": "shell.start", "id": "u1", "command": "cargo build"}), now);
@@ -1167,28 +1160,6 @@ async fn a_task_shows_the_subagents_workflows_and_task_list_its_nodes_mod_report
 }
 
 #[tokio::test]
-async fn a_background_shell_whose_process_is_gone_ended_and_stops_counting_as_work() {
-    let fixture = Fixture::start().await;
-    seed_work(&fixture);
-    let mods = &fixture.domain;
-    let now = alondra_core::now_millis();
-    let hello: crate::node_reports::Hello = serde_json::from_value(json!({"session_id": "agent-a", "version": "2.1.287"})).unwrap();
-    mods.connect_node(hello, now);
-    mods.report(serde_json::from_value(json!({"session_id": "agent-a", "event": "shell.start", "id": "u1", "command": "sleep 99999"})).unwrap(),
-        now - 3 * 60 * 60 * 1000);
-    mods.reports().set_shell_alive("agent-a", Some(true), now);
-    let shown = task_shown(&fixture, "task-1", "en").await;
-    assert!(shown.contains(&("1 command".into(), "neutral".into())), "three hours on a live shell is work: {shown:?}");
-    mods.reports().set_shell_alive("agent-a", Some(false), now);
-    let shown = task_shown(&fixture, "task-1", "en").await;
-    assert!(shown.iter().all(|(label, _)| !label.contains("shell")), "nothing runs once its shell is gone: {shown:?}");
-    assert!(!shown[0].0.starts_with("Working"), "a shell whose process is gone is not work");
-    let detail = view_json(&fixture, "task:task-1", "en").await;
-    let background = detail["sections"].as_array().unwrap().iter().find(|section| section["id"] == "background").cloned().unwrap();
-    assert_eq!(background["items"][0]["badges"][0]["text"], "Finished", "it ended when the look found it gone: {background}");
-}
-
-#[tokio::test]
 async fn a_node_whose_session_ended_with_its_task_open_leaves_the_tasks_in_progress() {
     let fixture = Fixture::start().await;
     seed_work(&fixture);
@@ -1208,9 +1179,8 @@ async fn a_node_whose_session_ended_with_its_task_open_leaves_the_tasks_in_progr
         launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")),
     });
     let mods = &domain;
-    let connection = mods.connect_node(serde_json::from_value(json!({"session_id": "stopped", "version": "2.1.287"})).unwrap(), alondra_core::now_millis());
+    mods.reports().loaded_in("stopped");
     mods.report(serde_json::from_value(json!({"session_id": "stopped", "event": "session.end"})).unwrap(), alondra_core::now_millis());
-    mods.reports().disconnect("stopped", connection);
     crate::domain_agent_lifecycle::move_instance(&**domain, &"stopped".into(), alondra_domain_model::NodeEvent::SessionClosed,
         &crate::domain_agent_lifecycle::prepare_event(&**domain, "end-stopped").unwrap()).unwrap();
 

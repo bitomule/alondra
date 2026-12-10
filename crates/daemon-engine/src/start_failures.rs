@@ -41,8 +41,7 @@ pub fn facts(domain: &dyn Runtime, state: &DomainState) -> Result<BTreeMap<TaskI
             (None, None) => Start::Ready,
         };
         let node = match task.agent_id.as_ref().and_then(|id| state.agents.get(id)) {
-            Some(agent) if agent.phase.live() => crate::domain_transport::stopped_without_delivering(domain, state, &agent.id,
-                |task| store.stop_blocks(task).ok().flatten()).map_or(NodeFact::Alive, |sent_back| NodeFact::Stopped { sent_back }),
+            Some(agent) if agent.phase.live() => NodeFact::Alive,
             Some(_) | None => NodeFact::Gone,
         };
         out.insert(task.id.clone(), StartFacts {

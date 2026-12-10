@@ -1095,7 +1095,7 @@ mod tests {
     }
 
     #[test]
-    fn hooks_and_connection_changes_trigger_sampling_but_stale_disconnects_do_not() {
+    fn hook_and_report_changes_trigger_sampling_but_an_unscoped_hook_does_not() {
         let fixture = FeedFixture::new();
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         runtime.block_on(async {
@@ -1106,14 +1106,11 @@ mod tests {
             assert!(poll_sample(&mut domain_changes, &mut hook_changes, &mut report_changes).is_pending());
             fixture.client.domain.live().observe(&serde_json::json!({"session_id": "hook", "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "echo hooked"}}));
             assert_eq!(poll_sample(&mut domain_changes, &mut hook_changes, &mut report_changes), std::task::Poll::Ready(Some(false)));
-            let hello = || crate::node_reports::Hello { session_id: "connected".into(), version: "test".into(), cwd: None, launch_key: None, working: false };
-            let first = fixture.client.domain.connect_node(hello(), 1_700_000_000_000);
+            fixture.client.domain.reports().loaded_in("reported");
             assert_eq!(poll_sample(&mut domain_changes, &mut hook_changes, &mut report_changes), std::task::Poll::Ready(Some(false)));
-            let second = fixture.client.domain.connect_node(hello(), 1_700_000_000_001);
-            assert_eq!(poll_sample(&mut domain_changes, &mut hook_changes, &mut report_changes), std::task::Poll::Ready(Some(false)));
-            assert!(!fixture.client.domain.reports().disconnect("connected", first));
             assert!(poll_sample(&mut domain_changes, &mut hook_changes, &mut report_changes).is_pending());
-            assert!(fixture.client.domain.reports().disconnect("connected", second));
+            fixture.client.domain.reports().apply(
+                serde_json::from_value(serde_json::json!({"session_id": "reported", "event": "turn.start"})).unwrap(), 1_700_000_000_001);
             assert_eq!(poll_sample(&mut domain_changes, &mut hook_changes, &mut report_changes), std::task::Poll::Ready(Some(false)));
         });
     }

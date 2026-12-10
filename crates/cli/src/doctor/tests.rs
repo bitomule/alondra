@@ -496,8 +496,6 @@ fn devices_identity_config_and_tools() {
     assert_eq!(config_check(p, None, install.clone()).fix, install);
     assert_eq!(config_check(p, Some("name = \"Ana\""), install.clone()).status, Status::Pass);
     assert!(matches!(config_check(p, Some("nmae = 1"), install).fix, Some(Fix::Manual(_))));
-    assert!(hooks_port_check(alondra_core::DEFAULT_PORT).is_none());
-    assert_eq!(hooks_port_check(47897).map(|c| c.status), Some(Status::Warn));
 }
 
 #[test]
@@ -1334,7 +1332,7 @@ fn codex_only_diagnostics_do_not_probe_claude_or_require_its_plugin() {
     sys.health.borrow_mut().as_mut().unwrap()["provider_accounts"] = json!([{"provider":"codex","enabled":true,"state":"signed_in"}]);
     let env = Env { sys: &sys, deep: false, first_run: false, yes: false, select: Selection::All };
     let outcomes = diagnose(&env);
-    assert!(outcomes.iter().all(|outcome| !outcome.id.starts_with("claude") && !["plugin", "validate", "hooks"].contains(&outcome.id)));
+    assert!(outcomes.iter().all(|outcome| !outcome.id.starts_with("claude") && !["plugin", "validate"].contains(&outcome.id)));
     assert!(sys.claude_calls.borrow().is_empty());
     assert_eq!(outcomes.iter().find(|outcome| outcome.id == "codex").unwrap().status, Status::Pass);
     assert_eq!(outcomes.iter().find(|outcome| outcome.id == "codex.signin").unwrap().status, Status::Pass);

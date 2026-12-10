@@ -373,7 +373,6 @@ async fn close_one(domain: &dyn Runtime, sessions: &dyn Sessions, timing: &Timin
         }
         return match domain.engine().close_interrupted_at(&agent.0) {
             None => {
-                domain.engine().interrupt(&agent.0);
                 domain.engine().set_close_interrupted(&agent.0, Some(now));
                 Ok(())
             }
@@ -699,7 +698,7 @@ fn tell_node(domain: &dyn Runtime, state: &DomainState, task: &Task, agent: &Age
             log!("could not tell the node of {} why its task does not close: {error}", task.id);
         }
     } else {
-        domain.engine().tell_session(&agent.0, text, false);
+        domain.engine().tell_session(&agent.0, text);
     }
 }
 

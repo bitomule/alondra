@@ -5,7 +5,7 @@
 use crate::node_work::End;
 use crate::Runtime;
 use alondra_view_model::RunOutcome;
-use alondra_core::{BackgroundItem, BackgroundKind, Millis, ToolInFlight};
+use alondra_core::{BackgroundItem, Millis, ToolInFlight};
 use alondra_core::accounts::Provider;
 use alondra_domain_model::{AgentId, TaskId};
 use alondra_foundation::changes::{Cursor, Delta};
@@ -88,20 +88,6 @@ pub struct Envelope {
     pub report: Report,
 }
 
-/// What `alondra node connect` says first: the same facts as the mod's `session.start`, so a
-/// daemon that restarted while the session ran learns them again from the reconnection.
-#[derive(Deserialize, Debug)]
-pub struct Hello {
-    pub session_id: String,
-    pub version: String,
-    #[serde(default)]
-    pub cwd: Option<String>,
-    #[serde(default)]
-    pub launch_key: Option<String>,
-    #[serde(default)]
-    pub working: bool,
-}
-
 pub use crate::live_view::Answer;
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -109,26 +95,10 @@ pub struct Reported {
     pub version: Option<String>,
     pub cwd: Option<String>,
     pub started_at: Option<Millis>,
-    /// The current connection, by the number it was given; none while the session is unreachable.
-    pub connection: Option<u64>,
-    /// When the connection it held last closed, while it has none.
-    pub disconnected_at: Option<Millis>,
     pub ended: bool,
     pub working_since: Option<Millis>,
     /// When the mod last reported anything or connected.
     pub last_event_at: Option<Millis>,
-    /// The process of the mod's connection, whose parent is the session's own process.
-    pub peer_pid: Option<u32>,
-    /// Whether the session has a shell call running, as the last look at its processes saw;
-    /// none while nothing is known.
-    pub shell_alive: Option<bool>,
-    /// When that look was taken: a shell started after it is not yet seen either way.
-    pub shell_looked_at: Option<Millis>,
-    /// How many looks in a row, taken after the running call started, found no shell call: two
-    /// say a Bash call's shell is gone and the call will never end.
-    pub call_shell_gone: u32,
-    /// Whether the session's own process still runs, as the last look at its processes saw.
-    pub session_alive: Option<bool>,
     /// What Claude Code's own job state says, when its file could be read.
     pub job: Option<crate::job_state::Job>,
     /// Where that file was found, so the folder is not searched for every look.
@@ -168,18 +138,6 @@ pub enum Activity {
     Idle,
 }
 
-/// The fact that stopped a turn under way: only these bring a `claude --bg` session back through
-/// the Agent SDK, never how long it has been quiet. It is never a state the user sees: the node
-/// still works until it is back. A call or a turn that runs for hours is still work until it, its
-/// own timeout or Claude ends it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Halt {
-    /// The Bash call it waits on has no shell left: two looks after it started found none.
-    ShellGone,
-    /// The session's own process is gone while its turn was under way.
-    SessionGone,
-}
-
 impl Reported {
     pub fn last_message(&self) -> Option<(&str, Millis)> {
         self.sdk.as_ref().and_then(SdkReadings::last_message).into_iter()
@@ -198,7 +156,7 @@ impl Reported {
             last_message: self.last_message().map(|(text, at)| (text.to_owned(), at)),
             failure: self.job.as_ref().filter(|job| job.phase == crate::job_state::Phase::Failed).map(|job| job.detail.clone()).filter(|detail| !detail.is_empty()),
             model: self.model.clone(),
-            background: self.background.iter().map(|(id, item)| (id.clone(), item.clone(), self.shell_end(item))).collect(),
+            background: self.background.iter().map(|(id, item)| (id.clone(), item.clone(), None)).collect(),
             agents: self.work.agents.clone(),
             workflows: self.work.workflows.clone(),
             ended_tasks: self.work.ended_tasks.clone(),
@@ -211,59 +169,24 @@ impl Reported {
         match self.job.as_ref().map(|job| job.phase) {
             Some(crate::job_state::Phase::Failed) => Activity::Idle,
             Some(crate::job_state::Phase::Working) => Activity::Working,
-            _ if self.working_since.is_some() || self.tool.is_some() || self.background.iter().any(|(_, item)| !self.shell_gone(item)) => Activity::Working,
+            _ if self.working_since.is_some() || self.tool.is_some() || !self.background.is_empty() => Activity::Working,
             _ => Activity::Idle,
         }
     }
 
-    fn in_turn(&self) -> bool {
-        self.working_since.is_some() || self.tool.is_some()
-            || self.job.as_ref().is_some_and(|job| job.phase == crate::job_state::Phase::Working)
-    }
-
-    /// What stopped the node's turn under way, if a fact says one did.
-    pub fn halt(&self) -> Option<Halt> {
-        if self.ended || !self.in_turn() || self.job.as_ref().is_some_and(|job| job.phase == crate::job_state::Phase::Failed) {
-            return None;
-        }
-        if self.session_alive == Some(false) {
-            return Some(Halt::SessionGone);
-        }
-        let waits_on_shell = self.tool.as_ref().is_some_and(|tool| tool.name == "Bash");
-        (waits_on_shell && self.call_shell_gone >= 2).then_some(Halt::ShellGone)
-    }
-
-    /// A background command ended when a look taken after it started found its shell gone.
-    pub fn shell_end(&self, item: &BackgroundItem) -> Option<End> {
-        let gone = item.kind == BackgroundKind::Shell && self.shell_alive == Some(false);
-        self.shell_looked_at.filter(|at| gone && *at > item.started_at).map(|at| End { at, outcome: RunOutcome::Finished })
-    }
-
-    fn shell_gone(&self, item: &BackgroundItem) -> bool {
-        self.shell_end(item).is_some()
-    }
-
-    /// Moves the background tasks `gone` picks out of the running list into the ended ones: a
-    /// shell already seen gone ended then, any other with `outcome` now.
+    /// Moves the background tasks `gone` picks out of the running list into the ended ones, with
+    /// `outcome` now.
     pub fn end_background(&mut self, gone: impl Fn(&str) -> bool, outcome: RunOutcome, now: Millis) {
         let (ended, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.background).into_iter().partition(|(id, _)| gone(id));
         self.background = kept;
         for (id, item) in ended {
-            let end = self.shell_end(&item).unwrap_or(End { at: now, outcome });
-            self.work.task_ended(&id, item, end);
+            self.work.task_ended(&id, item, End { at: now, outcome });
         }
     }
 
-    /// Everything the node left running is known to be over: Claude Code's whole list is empty, or
-    /// holds only commands whose shells are gone.
+    /// Everything the node left running is known to be over: Claude Code's whole list is empty.
     pub fn work_gone(&self) -> bool {
-        self.background_known && self.background.iter().all(|(_, item)| self.shell_gone(item))
-    }
-
-    /// The mod loaded and its session has not ended, yet its connection is closed: what brings
-    /// the node back (`node_revival`), never something the task shows as the node's state.
-    pub fn connection_lost(&self) -> bool {
-        self.started_at.is_some() && !self.ended && self.connection.is_none()
+        self.background_known && self.background.is_empty()
     }
 
 }
@@ -350,14 +273,8 @@ impl AntigravityReadings {
 pub trait LiveReports: Send + Sync {
     /// What `session`'s mod and host reported.
     fn session(&self, runtime: &dyn Runtime, session: &str) -> Option<Reported>;
-    /// A node mod connected; the number of its connection.
-    fn connect(&self, runtime: &dyn Runtime, hello: Hello, at: Millis) -> u64;
     /// A node mod's report.
     fn report(&self, runtime: &dyn Runtime, envelope: Envelope, at: Millis);
-    /// The connection `number` of `session` closed; true when it was the current one.
-    fn disconnect(&self, runtime: &dyn Runtime, session: &str, number: u64) -> bool;
-    fn set_peer(&self, runtime: &dyn Runtime, session: &str, pid: u32);
-    fn connected(&self, runtime: &dyn Runtime, session: &str) -> bool;
     /// Whether the session's mod said it loaded: only Alondra's launches carry the node mod.
     fn is_node(&self, runtime: &dyn Runtime, session: &str) -> bool;
     /// The session started with a launch key, which only Alondra's own launches carry.
