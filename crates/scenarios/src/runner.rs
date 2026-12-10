@@ -940,6 +940,25 @@ impl Context<'_> {
                 }).await?;
                 self.settle().await?;
             }
+            Step::RecordValidations { task, results, refused } => {
+                let mut listed = Vec::with_capacity(results.len());
+                for result in results {
+                    let kind = alondra_domain_model::ValidationKind::parse(&result.check).ok_or_else(|| Self::failed(index, format!("{} is not a check", result.check)))?;
+                    let verdict = alondra_domain_model::ValidationVerdict::parse(&result.verdict).ok_or_else(|| Self::failed(index, format!("{} is not a verdict", result.verdict)))?;
+                    let judged = kind.judgment() || verdict == alondra_domain_model::ValidationVerdict::Incomplete;
+                    listed.push(alondra_domain_model::ValidationResult {
+                        subject: result.subject.clone(), kind, verdict,
+                        reasoning: judged.then(|| "Read the scenario and the tests that declare it".to_owned()),
+                        nearest_wrong: (kind == alondra_domain_model::ValidationKind::Adequate).then(|| "Refunding the whole order".to_owned()),
+                        output: (kind == alondra_domain_model::ValidationKind::Suite).then(|| "test result: ok".to_owned()),
+                        evidence: result.evidence.clone(), inputs: String::new(),
+                    });
+                }
+                self.node_command(index, task, &format!("/tasks/{task}/validations"), refused.as_deref(), Command::RecordValidations {
+                    task_id: task.clone().into(), results: listed, listed: None, head: None,
+                }).await?;
+                self.settle().await?;
+            }
             Step::EndValidation { task, findings } => {
                 self.node_command(index, task, &format!("/tasks/{task}/validation-end"), None, Command::EndValidation { task_id: task.clone().into(), findings: findings.clone() }).await?;
                 self.settle().await?;

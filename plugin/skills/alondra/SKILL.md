@@ -640,7 +640,7 @@ same worktree and PR. Your mission says your role when it has one:
   `ready_for_validation` is refused with `repeated_failure` until you did one of them.
 - **Validator**: another agent implemented the work and you check it against its specs. Load the
   `spec-validation` skill (`read_skill` with name `spec-validation`) and follow it: run and judge
-  every validation your context lists, record each with `record_validation`, then commit only the
+  every validation your context lists, record the results of each spec or suite together in one call of `record_validation` with `results`, then commit only the
   ledger, push and deliver with `present_result`, or send the work back with `end_validation`. You
   never plan, change its code, tests or specs, or open a pull request.
 
