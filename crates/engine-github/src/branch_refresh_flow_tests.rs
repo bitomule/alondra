@@ -1,7 +1,7 @@
 //! A pull request in the user's hands that conflicts only in derived files is brought up to date
 //! by the merge loop: recorded before it is pushed, carried to the pushed head, merged without
 //! asking again when nothing expired, handed back as exactly that list when something did.
-use crate::domain_merges::tests::{HEAD, Home, accept, accepted, command, feedback, now, presented, problems, targets, told, user};
+use crate::domain_merges::tests::{HEAD, Home, accept, accepted, command, feedback, now, observe_verdict, presented, presented_prs, problems, targets, told, user};
 use crate::domain_merges::{Checks, FakeGithub, MergeState, Merger};
 use crate::domain_runtime::DomainRuntime;
 use alondra_domain_model::*;
@@ -564,4 +564,50 @@ async fn a_card_raised_before_a_restart_goes_when_the_first_look_after_it_settle
     assert!(merged(&world).is_empty());
     assert_eq!(world.domain.state().unwrap().pull_requests[&PrId::from("pr")].state, PrState::Closed);
     assert!(problems(&world.domain).iter().all(|card| card.withdrawn), "{:?}", problems(&world.domain));
+}
+
+fn open_cards(world: &World) -> Vec<String> {
+    problems(&world.domain).into_iter().filter(|card| !card.withdrawn).map(|card| card.card.effective_title().to_owned()).collect()
+}
+
+// spec: branch-update.combined-read/failing-reading-raises-one-card
+#[tokio::test]
+async fn a_card_withdrawn_before_a_restart_is_not_taken_over_by_the_next_process() {
+    let world = moved("withdrawn-not-taken-over");
+    left_by_a_restart(&world).await;
+    refuses_merges(&world, true);
+    world.git.base_at(Ok(TIP.into()));
+    rounds(&world, &mut now(), 1).await;
+    assert!(merged(&world).is_empty() && open_cards(&world).is_empty(), "the reading worked: {:?}", open_cards(&world));
+    world.git.base_at(Err("fatal: 'origin' does not appear to be a git repository".into()));
+    rounds(&world, &mut now(), 3).await;
+    assert_eq!(open_cards(&world), vec!["Alondra can't merge PR #7: it could not read it combined with main".to_owned()]);
+}
+
+// spec: branch-update.combined-read/failing-reading-raises-one-card
+#[tokio::test]
+async fn two_pull_requests_of_one_task_whose_readings_fail_each_have_their_own_card() {
+    let (seven, eight) = ("github.com/owner/repo#7", "github.com/owner/repo#8");
+    let (home, domain, github) = presented_prs(false, &[(seven, 7), (eight, 8)]);
+    for pr in [seven, eight] {
+        observe_verdict(&domain, pr, HEAD, MergeVerdict::mergeable());
+    }
+    command(&domain, user(), "accept-both", Command::AcceptDelivery { presentation_id: "d".into(),
+        targets: [seven, eight].map(|pr| DeliveryTarget::PullRequest { pr_id: pr.into(), head: HEAD.into() }).to_vec() });
+    let git = Arc::new(ScriptedRefresher::default());
+    domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree(true)));
+    domain.ports().provide::<dyn BranchRefresher>(git.clone());
+    let world = World { _home: home, domain, github: Arc::new(github), git };
+    world.git.combines(nothing_owed());
+    world.git.base_at(Err("fatal: 'origin' does not appear to be a git repository".into()));
+    let mut merger = now();
+    rounds(&world, &mut merger, 3).await;
+    let mut cards = open_cards(&world);
+    cards.sort();
+    assert_eq!(cards, ["Alondra can't merge PR #7: it could not read it combined with main", "Alondra can't merge PR #8: it could not read it combined with main"]);
+    world.git.base_at(Ok(TIP.into()));
+    world.git.next_fetch(Err("fatal: 'origin' does not appear to be a git repository".into()));
+    rounds(&world, &mut merger, 1).await;
+    assert_eq!(merged(&world), vec![(8, HEAD.to_owned(), MergeMethod::Squash)], "pull request 7 is looked at first and its fetch fails");
+    assert_eq!(open_cards(&world), ["Alondra can't merge PR #7: it could not read it combined with main"]);
 }

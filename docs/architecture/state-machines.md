@@ -5555,7 +5555,7 @@ truth = ["memory", "sqlite:branch_update"]
   `gh pr merge` again (which GitHub resolves). The retry counters are lost (6 attempts again). `combined` is lost: the
   next look reads the combination once more. `unread` is lost: the count toward its card starts again, and a card it had
   raised stays open in the domain. The first look after the start takes those cards over (`adopt_unread_cards`, found by
-  their cause `combined-read:<pr>`): the card of a PR still due goes into `unread` as this process's own, so a reading
+  their cause `combined-read:<pr id>`, the PR's own id and never its task's): the card of a PR still due goes into `unread` as this process's own, so a reading
   that works or the PR leaving the loop withdraws it as it does a card this process raised; the others are withdrawn.
 
 ### M-GH-4 · Open PR of a closed task (`OpenPrPending`, table `task_open_prs`)
@@ -5830,13 +5830,15 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   combination git reports in conflict (GitHub's own merge decides it). Anything more starts `bring_up_to_date` (a new
   `Planned` record): when the updated head lists something, the delivery goes back to the node with only what the
   combination added; when it lists nothing, the loop looks again and merges at the updated head; when the update cannot
-  be made, the delivery goes back with why. A fetch or a reading that fails leaves the pull request unmerged at that
+  be made, the delivery goes back with why; while an update it started has not been pushed and read yet, the loop waits
+  for it with no message. A fetch or a reading that fails leaves the pull request unmerged at that
   look, and the node gets no message. Failed readings count in `Merger.unread` like GitHub's failures in `trouble`: at
-  the third, or once they have gone on for `give_up` (15 minutes), the user gets one problem card for the task ("Alondra
+  the third, or once they have gone on for `give_up` (15 minutes), the user gets one problem card per pull request, in its task ("Alondra
   can't merge PR #N: it could not read it combined with main", with the last error and what to check), withdrawn by the
   next reading that works or once the pull request is no longer due, also when a process before a restart raised it
-  (the first look after a start takes it over, M-GH-3); the loop keeps trying meanwhile. A default branch GitHub fails to report
-  counts as a failed reading too. The head and tip read as validated are kept in
+  (the first look after a start takes it over, M-GH-3); the loop keeps trying meanwhile. The card's cause names the pull
+  request (`combined-read:<pr id>`), so two pull requests of one delivery never replace each other's card. A default
+  branch GitHub fails to report counts as a failed reading too. The head and tip read as validated are kept in
   `Merger.combined`, in the process's memory only, so the same pair is read once.
 - **Persistence and restart**: the record survives. A `Planned` record is resolved by reading GitHub: the head is `to_head`
   (pushed before the stop) or it is not (dropped, and a new attempt may follow). A `Pushed` one is settled. A restart forgets

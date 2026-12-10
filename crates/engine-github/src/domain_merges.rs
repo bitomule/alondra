@@ -738,10 +738,11 @@ impl Merger {
         let prefix = format!("{UNREAD}:");
         let open: Vec<(InteractionId, String)> = domain.state().interactions.values()
             .filter(|card| !card.withdrawn && card.card.kind == CardKind::Problem)
-            .filter_map(|card| Some((card.id.clone(), card.card.cause.as_deref()?.strip_prefix(&prefix)?.to_owned())))
+            .filter(|card| card.card.cause.as_deref().is_some_and(|cause| cause.starts_with(&prefix)))
+            .filter_map(|card| Some((card.id.clone(), card.card.cause.clone()?)))
             .collect();
-        for (card, slug) in open {
-            match due.iter().find(|item| item.pr.slug() == slug) {
+        for (card, cause) in open {
+            match due.iter().find(|item| unread_cause(&item.pr) == cause) {
                 Some(item) if !self.unread.contains_key(&item.pr.id) => {
                     self.unread.insert(item.pr.id.clone(), Trouble { count: 0, since: clock::instant(), card: Some(card) });
                 }
@@ -788,8 +789,10 @@ impl Merger {
 
 /// What a problem card says about a failure that keeps a PR unmerged.
 struct Told {
-    /// What the card is about, which names its id and its cause.
+    /// What the card is about, which names its id.
     about: &'static str,
+    /// What failed: a newer card with the same cause in the task replaces the open one.
+    cause: String,
     need: String,
     why: String,
     diagnosis: String,
@@ -798,6 +801,7 @@ struct Told {
 fn github_failure(pr: &PullRequest, reason: &str) -> Told {
     Told {
         about: "merge",
+        cause: format!("merge:{}", pr.slug()),
         need: format!("Alondra can't merge PR #{}: {reason}", pr.number),
         why: format!("GitHub keeps failing when Alondra reads or merges PR #{}, so it stays unmerged until this is fixed.", pr.number),
         diagnosis: format!(
@@ -810,9 +814,16 @@ fn github_failure(pr: &PullRequest, reason: &str) -> Told {
 
 const UNREAD: &str = "combined-read";
 
+/// The cause of a failed combined reading's card names the PR itself, never its task: two PRs of
+/// one delivery each keep their own card.
+fn unread_cause(pr: &PullRequest) -> String {
+    format!("{UNREAD}:{}", pr.id.0)
+}
+
 fn unread_combination(pr: &PullRequest, reason: &str) -> Told {
     Told {
         about: UNREAD,
+        cause: unread_cause(pr),
         need: format!("Alondra can't merge PR #{}: it could not read it combined with {}", pr.number, pr.base),
         why: format!("Before merging PR #{}, Alondra reads it combined with the current {} in the task's worktree, and that keeps failing: {reason}",
             pr.number, pr.base),
@@ -835,10 +846,10 @@ fn raise_trouble(domain: &dyn Runtime, pr: &PullRequest, reason: &str, counts: b
     if trouble.card.is_some() || (trouble.count < NON_TRANSIENT_FAILURES_BEFORE_CARD && alondra_core::clock::since(trouble.since) < give_up) {
         return;
     }
-    let Told { about, need, why, diagnosis } = told(pr, reason);
+    let Told { about, cause, need, why, diagnosis } = told(pr, reason);
     let id = format!("problem-{about}-{}-{}", pr.slug(), alondra_foundation::random_hex(6));
     let (need, why) = (clip(&need, CardSpec::NEED_MAX), clip(&why, CardSpec::WHY_MAX));
-    match domain.raise_problem(&id, None, Some(&format!("{about}:{}", pr.slug())), Scope::Task { task_id: pr.task_id.clone() }, need, why, diagnosis, vec![]) {
+    match domain.raise_problem(&id, None, Some(&cause), Scope::Task { task_id: pr.task_id.clone() }, need, why, diagnosis, vec![]) {
         Ok(_) => trouble.card = Some(id.into()),
         Err(error) => log!("could not tell the user Alondra cannot merge {}: {error:?}", pr.id),
     }
