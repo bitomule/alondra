@@ -2147,7 +2147,11 @@ truth = ["memory", "sqlite:provider_execution_owners"]
     state. An owner leaves `in_hand` (drops its `Driver`) only after `lost_on` committed the card, so a task let go
     of already reads as held for the user and is not taken over. Without it the takeover adopted the ended host
     and recorded `HostEnded` after the card's pause, so the crash report named `session-ended` instead of
-    `not-resumed`, and a Claude task was resumed with its card answered as «Try again»;
+    `not-resumed`, and a Claude task was resumed with its card answered as «Try again». A task whose host was
+    released is not working unowned either: an owner that closes a resting host records the release before it
+    reads as ended and its thread asks `owner_ended`, so an input told in between reads as `Starting` while it
+    waits for a slot. `still_working_unowned` reads `host_released` and leaves it to the gate, whose look takes
+    the session over (`take_if_unowned`); without it the ending owner took the node over past the node limit;
   - the store's CAS generation, which is the only universal barrier.
 - **Copies and derivatives**: `add_sdk_owner` (`crates/domain-model/src/lifecycle.rs`) keeps **every** unfinished `Owner` of the same agent.
   It does not prevent duplicates.
