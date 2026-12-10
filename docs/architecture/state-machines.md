@@ -3124,7 +3124,7 @@ name = "TURN_DEADLINE"
 where = "crates/engine-kernel-api/src/bg_sessions.rs"
 decides = "state"
 machine = "M-LIFE-3"
-triggers = "interrupts a claude --bg node turn that did not end"
+triggers = "stops a replaced claude --bg node whose turn did not end"
 [[timer]]
 name = "EVERY"
 where = "crates/engine-kernel/src/retention.rs"
@@ -3838,8 +3838,11 @@ truth = ["memory"]
 - **Composite states**: `known` (`started_at`) × `ended` × `in turn` (`working_since`/`tool`) × `background work`
   (`background`, `background_known`). The mod's connection, its process and the `halt` it derived went with the
   `claude --bg` mod (M-ENGINE-26).
-- **Transitions**: a session's first message makes it known; its end → ended, all background `Stopped`
-  (`sdk_ended`); `TurnStart`/`TurnComplete`; `ToolStart` replaces the single `tool` slot; `ToolEnd` empties it
+- **Transitions**: only a `SessionStart` report makes a session known (`apply_on`), and since the mod went no
+  producer sends one: `loaded_in`, `loaded_by` and `loaded_for` send it for tests. So `is_node` and
+  `started_with_a_launch_key` read false for every real session, and `launched_by_alondra`
+  (`crates/daemon-engine/src/live.rs`) rests on the launches the store recorded and the scheduled runs. A session's end → ended, all
+  background `Stopped` (`sdk_ended`); `TurnStart`/`TurnComplete`; `ToolStart` replaces the single `tool` slot; `ToolEnd` empties it
   only if the id matches (`crates/engine-live/src/node_reports.rs::record`).
 - **SDK/Codex**: `sdk_live::observe` and `codex_live::observe` translate messages into the same `Reported`; `ended`
   clears tool, background and readings (`crates/engine-live/src/sdk_live.rs::ended`, `crates/engine-live/src/codex_live.rs::ended`).
