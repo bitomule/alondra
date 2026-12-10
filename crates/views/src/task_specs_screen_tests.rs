@@ -209,8 +209,13 @@ mod from_the_map {
         let spec = action(&map, "spec:billing.partial", "e");
         assert_eq!((spec.label.as_str(), choices(spec)), ("Edit", vec!["The spec", "Diagram “Refund flow”"]));
         assert!(opens(spec, "task_specs:t-1:"));
+        let keys = |action: &Action| -> Vec<String> { action.options.iter().map(|option| match &option.link { Some(Link::View { key }) => key.clone(), other => panic!("{other:?}") }).collect() };
+        let spec_keys = keys(spec);
+        assert!(spec_keys[0].contains(":spec:") && spec_keys[1].contains(":part:") && spec_keys[0] != spec_keys[1], "{spec_keys:?}");
         let scenario = action(&map, "scenario:billing.partial/part", "e");
         assert_eq!(choices(scenario), ["The scenario", "Mockup “Refund sheet”"]);
+        let scenario_keys = keys(scenario);
+        assert!(scenario_keys[0].contains(":scenario:") && scenario_keys[1].contains(":part:") && scenario_keys[0] != scenario_keys[1], "{scenario_keys:?}");
         let plain = action(&map, "scenario:billing.partial/at-once", "e");
         assert!(plain.options.is_empty() && matches!(&plain.link, Some(Link::View { key }) if key.contains(":scenario:")), "{plain:?}");
         let decision = action(&map, "decision:refund-what-is-left", "e");
@@ -294,7 +299,13 @@ mod from_the_map {
             assert_eq!(the_map(&view).selected, "summary");
             let card = view.sections.iter().find(|section| section.id == "card").unwrap();
             assert_eq!(card.tab, None, "the buttons belong to the card, on both tabs");
-            assert!(view.sections.iter().filter(|section| section.id != "card" && section.id != map_section.id).all(|section| section.tab.as_deref() == Some("plan")));
+            let plan: Vec<&Section> = view.sections.iter().filter(|section| section.id != "card" && section.id != map_section.id).collect();
+            assert!(plan.iter().all(|section| section.tab.as_deref() == Some("plan")));
+            let planned_text = serde_json::to_string(&plan).unwrap();
+            assert!(planned_text.contains("Partial refunds") || planned_text.contains("billing.partial"), "the Plan tab holds the plan's text: {planned_text}");
+            let buttons = serde_json::to_string(card).unwrap();
+            let (approve, request) = if lang == Lang::En { ("Approve", "Request changes") } else { ("Aprobar", "Pedir cambios") };
+            assert!(buttons.contains(approve) && buttons.contains(request), "the card holds {approve} and {request}: {buttons}");
         }
     }
 
