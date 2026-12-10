@@ -245,7 +245,8 @@ pub enum Cmd {
     /// Orchestrator MCP server, started by its separate plugin.
     #[command(hide = true)]
     McpOrchestrator,
-    /// The node plugin's PreToolUse hook: refuses the tools a node may never use.
+    /// A PreToolUse hook that refuses the tools a node may never use. No release calls it: the hosts
+    /// refuse those calls themselves. Only the sandbox's fake `--bg` node still runs it.
     #[command(hide = true)]
     Hook,
     /// Prints the raw bytes and the parsed key of every key pressed, to debug terminal input
@@ -657,9 +658,10 @@ pub fn parse(args: impl IntoIterator<Item = std::ffi::OsString>) -> Cli {
 /// Set for a task's Claude that runs through the Agent SDK host, the only way Alondra runs one.
 const SDK_HOST: &str = "ALONDRA_SDK_HOST";
 
-/// The host reports what a node does and asks for its permissions, but a tool an allow rule or the
-/// permission mode approves never reaches the host: what nodes may never do is refused here, before
-/// the tool runs, without the daemon. A session the host did not start is left alone.
+/// Refuses what nodes may never do, before the tool runs, without the daemon. The plugin no longer
+/// registers it: the Claude host refuses those calls itself (`agent-host/node-veto.ts`). Only the
+/// sandbox's fake `--bg` node calls it, and it goes with that node. A session the host did not
+/// start is left alone.
 fn hook() -> Result<()> {
     use std::io::Read;
 

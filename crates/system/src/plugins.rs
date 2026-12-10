@@ -188,20 +188,21 @@ mod tests {
         use std::os::unix::fs::MetadataExt;
         let root = scratch_directory.parent().unwrap().join(format!("alondra-plugin-copy-{}", alondra_foundation::random_hex(8)));
         let (old, new, home) = (root.join("Cellar/0.2.22/plugin"), root.join("Cellar/0.2.23/plugin"), root.join("home"));
-        for (keg, hooks) in [(&old, "old hooks"), (&new, "new hooks")] {
+        for (keg, skill) in [(&old, "old skill"), (&new, "new skill")] {
             std::fs::create_dir_all(keg.join(".claude-plugin")).unwrap();
-            std::fs::create_dir_all(keg.join("hooks")).unwrap();
+            std::fs::create_dir_all(keg.join("skills/alondra")).unwrap();
             std::fs::create_dir_all(keg.join("bin")).unwrap();
             std::fs::write(keg.join(".claude-plugin/plugin.json"), "{}").unwrap();
-            std::fs::write(keg.join("hooks/hooks.json"), hooks).unwrap();
+            std::fs::write(keg.join("skills/alondra/SKILL.md"), skill).unwrap();
             std::fs::write(keg.join("bin/alondra"), "#!/bin/sh\nexec brew-alondra\n").unwrap();
         }
-        std::fs::write(old.join("hooks/retired.ts"), "gone in the new release").unwrap();
+        std::fs::create_dir_all(old.join("hooks")).unwrap();
+        std::fs::write(old.join("hooks/hooks.json"), "gone in the new release").unwrap();
         let cli = Path::new("/opt/homebrew/opt/alondra/bin/alondra");
 
         let copy = install_node(&home, &old, cli).unwrap();
         assert_eq!(copy, home.join("plugin"));
-        assert_eq!(std::fs::read_to_string(copy.join("hooks/hooks.json")).unwrap(), "old hooks");
+        assert_eq!(std::fs::read_to_string(copy.join("skills/alondra/SKILL.md")).unwrap(), "old skill");
         let wrapper = std::fs::read_to_string(copy.join("bin/alondra")).unwrap();
         assert_eq!(wrapper, format!("#!/bin/sh\nALONDRA_HOME='{}' exec '/opt/homebrew/opt/alondra/bin/alondra' \"$@\"\n", home.display()));
         std::fs::create_dir_all(copy.join(".claude-plugin/types")).unwrap();
@@ -212,9 +213,9 @@ mod tests {
         install_node(&home, &new, cli).unwrap();
         std::fs::remove_dir_all(&old).unwrap();
         assert_eq!(std::fs::metadata(&copy).unwrap().ino(), folder, "the folder sessions loaded is never replaced");
-        assert_eq!(std::fs::read_to_string(copy.join("hooks/hooks.json")).unwrap(), "new hooks", "the hooks change in place");
+        assert_eq!(std::fs::read_to_string(copy.join("skills/alondra/SKILL.md")).unwrap(), "new skill", "the skill changes in place");
         assert_eq!(std::fs::metadata(copy.join(".claude-plugin/plugin.json")).unwrap().ino(), manifest, "an unchanged file is left alone");
-        assert!(!copy.join("hooks/retired.ts").exists(), "a file the release dropped goes");
+        assert!(!copy.join("hooks/hooks.json").exists(), "a file the release dropped goes");
         assert!(!copy.join(".claude-plugin/types/index.d.ts").exists(), "what an earlier release's mod left goes");
         assert_eq!(std::fs::read_to_string(copy.join("bin/alondra")).unwrap(), wrapper);
         std::fs::remove_dir_all(root).unwrap();
