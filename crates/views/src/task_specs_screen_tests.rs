@@ -335,13 +335,13 @@ mod from_the_map {
             assert!(serde_json::to_string(view.sections.iter().find(|section| section.id == "card").unwrap()).unwrap().contains("#12"));
             assert_eq!(view.tabs.iter().map(|tab| tab.title.as_str()).collect::<Vec<_>>(), ["Specs", second]);
             let map = the_map(&view);
-            assert_eq!(map.nodes.iter().filter(|node| node.kind == MapKind::Scenario && node.state.is_some()).count(), 6);
+            assert_eq!(map.nodes.iter().filter(|node| node.kind == MapKind::Spec && node.state.is_some()).count(), 2, "one node with its state per spec");
+            assert!(map.nodes.iter().all(|node| node.kind != MapKind::Scenario), "the scenarios come when a spec is opened");
         }
     }
 
-    // spec: task-specs-screen.from-cards/change-card
-    #[test]
-    fn a_change_to_approved_specs_opens_on_the_map_of_the_change() {
+    /// The delivered task with a change to "billing.partial" that waits on card i-2.
+    fn amended() -> DomainState {
         use alondra_domain_model::spec_card::SpecCard;
         use alondra_domain_model::{Author, SystemCard};
         let mut state = delivery();
@@ -361,6 +361,13 @@ mod from_the_map {
         card.author = Author::System;
         card.system_card = Some(SystemCard::SpecChange);
         card.body = SpecCard::Amendment { task: "t-1".into(), id: "a1".into() }.to_body();
+        state
+    }
+
+    // spec: task-specs-screen.from-cards/change-card
+    #[test]
+    fn a_change_to_approved_specs_opens_on_the_map_of_the_change() {
+        let state = amended();
         for (lang, second, words) in [(Lang::En, "Change", ["changed", "changed", "unchanged", "new", "removed"]), (Lang::Es, "Cambio", ["cambiada", "cambiado", "sin cambios", "nuevo", "eliminado"])] {
             let view = with_map(&state, lang, "card:i-2");
             assert_eq!(view.tabs.iter().map(|tab| tab.title.as_str()).collect::<Vec<_>>(), ["Specs", second]);
@@ -372,6 +379,20 @@ mod from_the_map {
             let key = if lang == Lang::En { tab } else { "change".to_owned() };
             let asked: Vec<&Section> = view.sections.iter().filter(|section| section.tab.as_deref() == Some(key.as_str())).collect();
             assert!(serde_json::to_string(&asked).unwrap().contains("Refund in two steps"), "the Change tab says why: {asked:?}");
+        }
+    }
+
+    // spec: task-specs-screen.map/other-maps-hold-everything
+    #[test]
+    fn the_map_of_a_plan_of_approved_specs_and_of_a_change_holds_every_node() {
+        for (state, key) in [(planned(), "card:i-1"), (delivery(), "task_specs:t-1"), (amended(), "card:i-2")] {
+            let map = the_map(&with_map(&state, Lang::En, key));
+            let held = map.nodes.iter().filter(|node| node.kind == MapKind::Scenario).count();
+            let listed: usize = map.nodes.iter().filter(|node| node.kind == MapKind::Spec).flat_map(|spec| &spec.blocks)
+                .map(|block| match block { MapBlock::Lines { label: Some(label), lines } if label == "Scenarios" => lines.len(), _ => 0 }).sum();
+            assert!(held > 0, "{key} holds scenario nodes");
+            assert_eq!(held, listed, "{key}: each spec lists every scenario it holds a node for");
+            assert!(map.nodes.iter().all(|node| node.detail.is_none()), "{key}: no node brings more of itself");
         }
     }
 

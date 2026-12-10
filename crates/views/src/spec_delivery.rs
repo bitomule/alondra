@@ -245,7 +245,7 @@ pub(super) fn delivered_sheet(spec: &DeliveredSpec, delivered: &DeliveredValidat
 }
 
 /// The key of the view that opens one spec of a delivery.
-fn spec_key(card: &alondra_domain_model::InteractionId, spec: &str) -> String {
+pub(super) fn spec_key(card: &alondra_domain_model::InteractionId, spec: &str) -> String {
     format!("{VIEW}:{}:{spec}", card.0)
 }
 
@@ -265,7 +265,14 @@ pub(super) fn spec_view(tail: &str, context: &RenderContext<'_>) -> Result<View,
     let (task, delivered) = delivery_task_of(interaction, context).ok_or(BuildError::NotFound)?;
     let spec = delivered.specs.iter().find(|spec| spec.id == spec_id).ok_or(BuildError::NotFound)?;
     let sheet = Item::SpecSheet(Box::new(delivered_sheet(spec, delivered, task, false, context)));
-    Ok(common::view(VIEW, &format!("{VIEW}:{tail}"), Some(spec.title.clone()), context, vec![common::section("spec", None, vec![sheet])]))
+    let mut sections = vec![common::section("spec", None, vec![sheet])];
+    if let Some(approved) = task.specs.approved.as_ref() {
+        let whole = super::specs::delivery_map(task, approved, delivered, super::spec_map::Detail::Whole, context);
+        let map = super::spec_map::spec_subtree(whole, &spec.id);
+        sections[0].only = Some(super::Only::NoSpecMap);
+        sections.push(common::section("spec_map", None, vec![super::spec_map::item(map)]).only(super::Only::SpecMap));
+    }
+    Ok(common::view(VIEW, &format!("{VIEW}:{tail}"), Some(spec.title.clone()), context, sections))
 }
 
 /// What the delivery shows of its specs, or why it shows nothing; none for a task without specs.

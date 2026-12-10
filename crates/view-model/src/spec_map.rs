@@ -77,6 +77,10 @@ pub struct MapNode {
     /// What the node allows, each with its key.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub actions: Vec<Action>,
+    /// The view that brings the rest of this node and the nodes below it, which the map leaves out
+    /// because they weigh too much to carry; the client adds what it brings to the map it holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<Link>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

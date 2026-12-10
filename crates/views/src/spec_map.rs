@@ -211,17 +211,39 @@ pub(super) fn stage_line(stage: &str, level: Option<SpecLevel>, lang: Lang) -> S
     }
 }
 
+/// How much of a delivery's specs its map carries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Detail {
+    /// Every node, every scenario of every spec.
+    Whole,
+    /// The specs of a delivery without their scenarios, each with the view that brings them.
+    OnDemand,
+}
+
 struct Builder<'a, 'c> {
     origin: Origin<'a>,
     context: &'c RenderContext<'c>,
     lang: Lang,
+    detail: Detail,
     nodes: Vec<MapNode>,
 }
 
 pub(super) fn build(origin: Origin<'_>, context: &RenderContext<'_>) -> SpecMap {
+    build_with(origin, context, Detail::Whole)
+}
+
+pub(super) fn build_with(origin: Origin<'_>, context: &RenderContext<'_>, detail: Detail) -> SpecMap {
     let lang = context.lang;
-    let mut builder = Builder { origin, context, lang, nodes: vec![] };
+    let mut builder = Builder { origin, context, lang, detail, nodes: vec![] };
     builder.run()
+}
+
+/// What opening a spec of a delivery brings: its node with its line for each scenario, and the node
+/// of each scenario, taken from the map that holds every node.
+pub(super) fn spec_subtree(whole: SpecMap, spec: &str) -> SpecMap {
+    let id = format!("spec:{spec}");
+    let nodes = whole.nodes.into_iter().filter(|node| node.id == id || node.parent.as_deref() == Some(id.as_str())).collect();
+    SpecMap { stage: whole.stage, summary: whole.summary, nodes, selected: id }
 }
 
 impl Builder<'_, '_> {
@@ -264,7 +286,7 @@ impl Builder<'_, '_> {
     }
 
     fn node(&self, id: impl Into<String>, parent: Option<&str>, kind: MapKind, title: impl Into<String>) -> MapNode {
-        MapNode { id: id.into(), parent: parent.map(str::to_owned), kind, title: title.into(), mark: None, note: None, state: None, open: false, blocks: vec![], actions: vec![] }
+        MapNode { id: id.into(), parent: parent.map(str::to_owned), kind, title: title.into(), mark: None, note: None, state: None, open: false, blocks: vec![], actions: vec![], detail: None }
     }
 
     fn run(&mut self) -> SpecMap {
@@ -523,6 +545,7 @@ impl Builder<'_, '_> {
         }
         let spec_new = sheet.mark.as_ref().is_some_and(|mark| mark.change == SheetChange::New);
         node.blocks.extend(part_blocks(&sheet.parts, spec_new, lang));
+        let on_demand = self.detail == Detail::OnDemand && self.origin.delivered.is_some();
         let mut lines: Vec<(Option<Standing>, MapLine)> = scenarios.iter().map(|scenario| {
             let mockups = scenario.parts.iter().filter(|part| part.kind == SheetPartKind::Mockup).count();
             let mut detail = scenario.kind.clone();
@@ -540,8 +563,13 @@ impl Builder<'_, '_> {
         if self.origin.delivered.is_some() {
             lines.sort_by_key(|(standing, _)| *standing);
         }
-        node.blocks.push(MapBlock::Lines { label: Some(t!(lang, "Scenarios", "Escenarios").into()), lines: lines.into_iter().map(|(_, line)| line).collect() });
         node.actions = self.spec_actions(spec);
+        if let Some((delivered, _)) = self.origin.delivered.filter(|_| on_demand) {
+            node.detail = Some(Link::View { key: spec_delivery::spec_key(&delivered.delivery, &sheet.spec) });
+            self.push(node);
+            return;
+        }
+        node.blocks.push(MapBlock::Lines { label: Some(t!(lang, "Scenarios", "Escenarios").into()), lines: lines.into_iter().map(|(_, line)| line).collect() });
         self.push(node);
         for scenario in scenarios {
             self.scenario_node(&id, spec, scenario);

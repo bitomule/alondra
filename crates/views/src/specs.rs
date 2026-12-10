@@ -564,11 +564,11 @@ fn approved_map(task: &Task, approved: &ApprovedSpecs, context: &RenderContext<'
 }
 
 /// The map of a final delivery: the approved specs with the state each scenario was validated in.
-pub(super) fn delivery_map(task: &Task, approved: &ApprovedSpecs, delivered: &alondra_domain_model::DeliveredValidation, context: &RenderContext<'_>) -> crate::SpecMap {
+pub(super) fn delivery_map(task: &Task, approved: &ApprovedSpecs, delivered: &alondra_domain_model::DeliveredValidation, detail: spec_map::Detail, context: &RenderContext<'_>) -> crate::SpecMap {
     let mut changes = Changes::new(&approved.files, &approved.before, &approved.parts, &approved.dirs, &BTreeMap::new());
     changes.step_marks = true;
     let stage = t!(context.lang, "Delivered", "Entregada").into();
-    spec_map::build(Origin { stage, level: None, warning: None, changes, kept: &approved.kept, delivered: Some((delivered, task)), edit: None }, context)
+    spec_map::build_with(Origin { stage, level: None, warning: None, changes, kept: &approved.kept, delivered: Some((delivered, task)), edit: None }, context, detail)
 }
 
 /// The map of a change to the approved specs, marked against what is approved.
@@ -598,7 +598,7 @@ pub(super) fn tabs(interaction: &Interaction, context: &RenderContext<'_>, secti
     let found = plan_card_map(interaction, context).map(|map| (map, "plan", t!(lang, "Plan", "Plan")))
         .or_else(|| super::spec_delivery::delivery_task_of(interaction, context).and_then(|(task, delivered)| {
             let approved = task.specs.approved.as_ref()?;
-            Some((delivery_map(task, approved, delivered, context), "result", t!(lang, "Result", "Resultado")))
+            Some((delivery_map(task, approved, delivered, spec_map::Detail::OnDemand, context), "result", t!(lang, "Result", "Resultado")))
         }))
         .or_else(|| {
             let card = change_card(interaction)?;

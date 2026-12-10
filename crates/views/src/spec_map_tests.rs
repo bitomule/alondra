@@ -257,12 +257,14 @@ fn once_delivered_each_scenario_says_its_state() {
     ] {
         let map = the_map(&with_map(&delivery(), lang, "card:i-3"));
         assert_eq!(map.summary, summary);
-        let failed = node(&map, "scenario:billing.partial/at-once");
+        let opened_maps: Vec<SpecMap> = ["billing.partial", "billing.refunds"].into_iter().map(|spec| the_map(&with_map(&delivery(), lang, &format!("delivery_spec:i-3:{spec}")))).collect();
+        let held = |id: &str| opened_maps.iter().flat_map(|opened| &opened.nodes).find(|node| node.id == id).unwrap_or_else(|| panic!("{id} is not in the opened specs"));
+        let failed = held("scenario:billing.partial/at-once");
         assert!(failed.state.as_ref().is_some_and(|state| state.icon == Icon::Warning), "{failed:?}");
         assert!(failed.blocks.iter().any(|block| matches!(block, MapBlock::Result { .. })));
         let partial = node(&map, "spec:billing.partial");
         assert!(partial.note.as_deref().unwrap().contains(if lang == Lang::En { "1 not validated" } else { "1 sin validar" }));
-        let first = &lines(partial, if lang == Lang::En { "Scenarios" } else { "Escenarios" })[0];
+        let first = &lines(held("spec:billing.partial"), if lang == Lang::En { "Scenarios" } else { "Escenarios" })[0];
         assert_eq!(first.text, "Two refunds at the same time", "the scenarios not validated come first");
         let counted = if lang == Lang::En { "4 validated · 1 by judgment · 1 not validated" } else { "4 validados · 1 por juicio · 1 sin validar" };
         let billing = node(&map, "component:billing");
@@ -278,7 +280,7 @@ fn once_delivered_each_scenario_says_its_state() {
             .flat_map(|sheet| sheet.all_scenarios()).map(|scenario| (scenario.id.as_str(), scenario.result.as_ref().unwrap())).collect();
         assert_eq!(shown.len(), 6);
         for (id, wanted) in shown {
-            let found = node(&map, &format!("scenario:{id}"));
+            let found = held(&format!("scenario:{id}"));
             let result = found.blocks.iter().find_map(|block| match block { MapBlock::Result { result } => Some(result), _ => None });
             assert_eq!((result, found.state.as_ref()), (Some(wanted), Some(&wanted.state)), "{id}");
             assert!(!wanted.checks.is_empty(), "{id}");
@@ -427,4 +429,79 @@ fn a_client_that_does_not_announce_the_map_gets_the_screen_it_got_before() {
     let ids: Vec<&str> = view.sections.iter().map(|section| section.id.as_str()).collect();
     assert_eq!(ids, ["level", "documents", "specs", "decisions", "files"], "{ids:?}");
     assert!(view.tabs.is_empty());
+}
+
+fn scenario_of(spec: &str, n: usize) -> DeliveredScenario {
+    DeliveredScenario {
+        id: format!("{spec}/s{n}"), title: format!("Scenario {n}"), steps: vec![], states: vec![("passes".into(), "valid".into())],
+        tests: vec![DeclaringTest { path: format!("src/billing/{spec}.rs"), line: 12 + n, name: None, suites: vec!["billing/unit".into()] }],
+        judged: None, verdicts: vec![],
+    }
+}
+
+fn many_specs() -> DomainState {
+    let mut state = delivery();
+    let task = state.tasks.get_mut(&"t-1".into()).unwrap();
+    let specs = (0..4).map(|k| {
+        let id = format!("billing.part{k}");
+        let source = format!("@spec:{id}\nFeature: Part {k}\n") + &(0..160).map(|n| format!("\n  @id:s{n}\n  Scenario: Scenario {n}\n    Given a paid order of 30 EUR\n    When the order is refunded\n    Then the customer receives 30 EUR\n")).collect::<String>();
+        DeliveredSpec {
+            id: id.clone(), path: format!("specs/billing/part{k}.feature"), title: format!("Part {k}"), scenarios: (0..160).map(|n| scenario_of(&id, n)).collect(),
+            source: Some(source.clone()), base: Some(source), parts: BTreeMap::new(), base_parts: BTreeMap::new(), decisions: BTreeMap::new(),
+        }
+    }).collect();
+    task.validation.delivered.last_mut().unwrap().specs = specs;
+    state
+}
+
+// spec: task-specs-screen.map/delivered-specs-on-demand
+#[test]
+fn the_map_of_a_delivery_holds_one_node_per_spec_and_no_scenario() {
+    let state = many_specs();
+    for lang in [Lang::En, Lang::Es] {
+        let view = with_map(&state, lang, "card:i-3");
+        let map = the_map(&view);
+        let specs: Vec<&MapNode> = map.nodes.iter().filter(|node| node.kind == MapKind::Spec).collect();
+        assert_eq!(specs.len(), 4);
+        for (k, spec) in specs.iter().enumerate() {
+            assert_eq!(spec.detail, Some(Link::View { key: format!("delivery_spec:i-3:billing.part{k}") }));
+            assert!(spec.state.as_ref().is_some_and(|state| state.icon == Icon::Check), "{spec:?}");
+            assert!(spec.note.as_deref().is_some_and(|note| note.starts_with("160 ")), "{:?}", spec.note);
+            assert!(spec.mark.is_some());
+            assert!(spec.blocks.iter().all(|block| !matches!(block, MapBlock::Lines { label: Some(label), .. } if label == "Scenarios" || label == "Escenarios")), "no line lists the scenarios");
+        }
+        assert!(map.nodes.iter().all(|node| node.kind != MapKind::Scenario), "no scenario node");
+        assert!(map.nodes.iter().filter(|node| node.kind != MapKind::Spec).all(|node| node.detail.is_none()));
+        let weight = serde_json::to_vec(&view).unwrap().len();
+        assert!(weight < 64 * 1024, "the card weighs {weight} bytes");
+    }
+}
+
+// spec: task-specs-screen.map/delivered-spec-opens
+#[test]
+fn opening_a_spec_of_a_delivery_brings_its_scenarios() {
+    let state = many_specs();
+    for lang in [Lang::En, Lang::Es] {
+        let view = with_map(&state, lang, "delivery_spec:i-3:billing.part2");
+        let map = the_map(&view);
+        assert_eq!(map.selected, "spec:billing.part2");
+        assert_eq!(map.nodes[0].id, "spec:billing.part2");
+        assert_eq!(map.nodes.len(), 161);
+        let listed: Vec<&str> = lines(&map.nodes[0], if lang == Lang::En { "Scenarios" } else { "Escenarios" }).iter().map(|line| line.node.as_deref().unwrap()).collect();
+        let held: Vec<&str> = map.nodes[1..].iter().map(|node| node.id.as_str()).collect();
+        assert_eq!(listed, held, "a node for each line, in the same order");
+        assert_eq!(held[0], "scenario:billing.part2/s0");
+        for node in &map.nodes[1..] {
+            assert_eq!((node.kind, node.parent.as_deref()), (MapKind::Scenario, Some("spec:billing.part2")));
+            assert!(node.state.as_ref().is_some_and(|state| state.icon == Icon::Check), "{node:?}");
+            assert!(node.blocks.iter().any(|block| matches!(block, MapBlock::Result { result } if !result.tests.is_empty() && !result.checks.is_empty())), "{node:?}");
+        }
+        assert!(map.nodes.iter().all(|node| node.detail.is_none()));
+        assert!(!view.sections.iter().flat_map(|section| &section.items).any(|item| matches!(item, Item::SpecSheet(_))), "a client that draws the map gets no sheet");
+    }
+    let mut sheet = render(&state, &LiveSnapshot::default(), Client::Tui, Lang::En, "delivery_spec:i-3:billing.part2", "");
+    ClientCapabilities::parse("").unwrap().adapt_view(&mut sheet, Lang::En);
+    let items: Vec<&Item> = sheet.sections.iter().flat_map(|section| &section.items).collect();
+    assert!(items.iter().any(|item| matches!(item, Item::SpecSheet(_))), "a client that does not draw the map gets the sheet");
+    assert!(!items.iter().any(|item| matches!(item, Item::SpecMap(_))), "and no map");
 }
