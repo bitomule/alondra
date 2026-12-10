@@ -5568,7 +5568,7 @@ truth = ["memory", "sqlite:branch_update"]
 - **Kind**: implicit, in memory. **Defined in**: `domain_merges.rs`. `due(state)` (`due`) decides which PR is next. Per
   PR it keeps `waited`, `transient` (retries 30 s x 2^n, 6 attempts), `trouble`/`merge_trouble` (plus a problem card),
   `queued` (GitHub's merge queue), `action` (the "act on the checks" card), `pressed`, `bypass_refused`, `combined`
-  (the head and base tip whose combination last read as validated, M-GH-14) and `unread` (combined reads that failed,
+  (the head and base tip whose last look let the merge go on, M-GH-14) and `unread` (combined reads that failed,
   plus a problem card) (`crates/engine-github/src/domain_merges.rs::Merger`).
 - **Source of truth**: the domain for "what is due"; GitHub for the real state; everything else is lost on restart.
 - **Events and steps**: every domain commit wakes the loop (`domain.subscribe()`), or the pause (`poll`=60 s, or the
@@ -5873,8 +5873,10 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   back to the node with only what the combination added, whichever look settles the update (`settle` reads `added` from
   the record, so a later look or a restart tells the node the same); when it lists nothing, the loop looks again and
   merges at the updated head; when the update is declined (files that are not derived conflict, the worktree is not at
-  the head, the record is refused), the delivery goes back with why. A planning, a fetch or a push that fails or
-  outlasts `LIMIT` (`Outcome::Failed`) counts as a failed reading below and hands nothing back. The update takes the
+  the head, the record is refused), the delivery goes back with why. A planning or a fetch that fails or
+  outlasts `LIMIT`, or a push that fails (`Outcome::Failed`), counts as a failed reading below and hands nothing back; a
+  push that outlasts `LIMIT` leaves the record `Planned` and the pull request waiting for GitHub (`Outcome::Pending`,
+  `Gate::Wait`), which withdraws the card instead of counting. The update takes the
   default branch the combined read already read instead of asking GitHub again; while an update it started has not been
   pushed and read yet, the loop waits for it with no message (that reading worked: it withdraws the card below). A
   fetch or a reading that fails leaves the pull request unmerged at that look, and the node gets no message. Every failed reading counts in `Merger.unread` (unlike `trouble`, which counts toward its three only
@@ -5887,8 +5889,10 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   request (`combined-read:<pr id>`), so two pull requests of one delivery never replace each other's card. A default
   branch GitHub fails to report counts as a failed reading too, except when GitHub's API limit is spent: that look waits
   without counting toward the card or withdrawing it (`Gate::Limited`, F-GH-8). A conflicting pull request whose default
-  branch the spent limit keeps from being read is not updated or handed back at that look either (`Outcome::Pending`). The head and tip read as validated are kept in
-  `Merger.combined`, in the process's memory only, so the same pair is read once.
+  branch the spent limit keeps from being read is not updated or handed back at that look either (`Outcome::Pending`). The head and tip of a look that lets the merge go on
+  (the head holds the tip, or the combination adds nothing, is in conflict or reads as a project without specs) are kept
+  in `Merger.combined`, in the process's memory only, so that pair is not read again. A pair whose combination adds
+  something is not kept: the next look reads it again, which is how an update that failed is tried again.
 - **Concurrency**: the details loop of the daemon does not take up a delivered pull request the merge loop is due to
   merge, an auto-merge delivery among them (`domain_merges::Updates` asks `due` first). The check is not a lock: a pull
   request that becomes due while the details loop is updating it (the user accepts it then, or a blocker clears) can
@@ -5898,7 +5902,7 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   reading GitHub: the head is `to_head` (pushed before the stop) or it is not (dropped, and a new attempt may follow;
   for a record that carries what a combination added, the merge loop's own look drops it and waits, so the next look
   reads the combination again instead of remaking the update without it). A
-  `Pushed` one is settled. A restart forgets the pairs read as validated and costs one more combined read. Two times
+  `Pushed` one is settled. A restart forgets the pairs kept in `Merger.combined` and costs one more combined read. Two times
   decide: `GIVE_UP` (15 minutes, `Merger.give_up`), after which failures of a reading raise its card when fewer than
   three were counted, and `LIMIT` (300 s), which bounds each git step of a look. A fetch of the base, a combined read,
   or, on the combined path, a planning that outlasts it counts as a failed reading; a planning that outlasts it on the
