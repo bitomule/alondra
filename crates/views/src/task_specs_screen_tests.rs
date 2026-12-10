@@ -220,6 +220,10 @@ mod from_the_map {
         assert!(plain.options.is_empty() && matches!(&plain.link, Some(Link::View { key }) if key.contains(":scenario:")), "{plain:?}");
         let decision = action(&map, "decision:refund-what-is-left", "e");
         assert!(matches!(&decision.link, Some(Link::View { key }) if key.contains(":decision:")), "{decision:?}");
+        let link_of = |action: &Action| match &action.link { Some(Link::View { key }) => key.clone(), other => panic!("{other:?}") };
+        let forms = [spec_keys[0].clone(), spec_keys[1].clone(), scenario_keys[0].clone(), scenario_keys[1].clone(), link_of(plain), link_of(decision)];
+        let distinct: std::collections::BTreeSet<&String> = forms.iter().collect();
+        assert_eq!(distinct.len(), forms.len(), "each option opens its own form: {forms:?}");
         let spanish = the_map(&with_map(&planned(), Lang::Es, "task_specs:t-1"));
         assert_eq!(action(&spanish, "spec:billing.partial", "e").label, "Editar");
     }
@@ -285,14 +289,17 @@ mod from_the_map {
             let view = with_map(&planned(), lang, "task_specs:t-1");
             assert!(view.sections.iter().all(|section| section.title.as_deref() != Some(title)), "{:?}", view.sections.iter().map(|s| &s.id).collect::<Vec<_>>());
             assert!(!serde_json::to_string(&view).unwrap().contains(title));
+            let beside: Vec<&Section> = view.sections.iter().filter(|section| !section.items.iter().any(|item| matches!(item, Item::SpecMap(_)))).collect();
+            assert!(!serde_json::to_string(&beside).unwrap().contains("task_specs:t-1:"), "no list beside the map links to a form to edit: {beside:?}");
         }
     }
 
     // spec: task-specs-screen.from-cards/plan-card
     #[test]
     fn a_plan_card_opens_on_the_map_of_its_proposal() {
+        let state = planned();
         for (lang, tabs) in [(Lang::En, ["Specs", "Plan"]), (Lang::Es, ["Specs", "Plan"])] {
-            let view = with_map(&planned(), lang, "card:i-1");
+            let view = with_map(&state, lang, "card:i-1");
             assert_eq!(view.tabs.iter().map(|tab| tab.title.as_str()).collect::<Vec<_>>(), tabs);
             let map_section = view.sections.iter().find(|section| section.items.iter().any(|item| matches!(item, Item::SpecMap(_)))).unwrap();
             assert_eq!(map_section.tab.as_deref(), Some("specs"));
@@ -301,8 +308,12 @@ mod from_the_map {
             assert_eq!(card.tab, None, "the buttons belong to the card, on both tabs");
             let plan: Vec<&Section> = view.sections.iter().filter(|section| section.id != "card" && section.id != map_section.id).collect();
             assert!(plan.iter().all(|section| section.tab.as_deref() == Some("plan")));
-            let planned_text = serde_json::to_string(&plan).unwrap();
-            assert!(planned_text.contains("Partial refunds") || planned_text.contains("billing.partial"), "the Plan tab holds the plan's text: {planned_text}");
+            let mut without = render(&state, &LiveSnapshot::default(), Client::Tui, lang, "card:i-1", "");
+            ClientCapabilities::parse("").unwrap().adapt_view(&mut without, lang);
+            let held_before: Vec<&str> = without.sections.iter().filter(|section| section.id != "card" && section.id != "specs").map(|section| section.id.as_str()).collect();
+            let on_plan_tab: Vec<&str> = plan.iter().map(|section| section.id.as_str()).collect();
+            assert!(!held_before.is_empty(), "the card has text of its own besides its specs");
+            assert_eq!(on_plan_tab, held_before, "the Plan tab holds what the card held before besides its specs");
             let buttons = serde_json::to_string(card).unwrap();
             let (approve, request) = if lang == Lang::En { ("Approve", "Request changes") } else { ("Aprobar", "Pedir cambios") };
             assert!(buttons.contains(approve) && buttons.contains(request), "the card holds {approve} and {request}: {buttons}");
@@ -458,5 +469,9 @@ mod from_the_map {
         assert!(map.nodes.iter().all(|node| node.actions.is_empty()));
         assert_eq!(node(&map, "spec:billing.partial").mark.as_ref().map(|mark| mark.word.as_str()), Some("new"));
         assert_eq!(node(&map, "spec:billing.refund").mark.as_ref().map(|mark| mark.word.as_str()), Some("changed"));
+        let partial = node(&map, "spec:billing.partial");
+        assert!(partial.blocks.iter().any(|block| matches!(block, MapBlock::Text { text, .. } if text == "Any amount up to what is left of the order comes back.")), "{partial:?}");
+        let scenarios = map.nodes.iter().filter(|node| node.kind == MapKind::Scenario && node.parent.as_deref() == Some("spec:billing.partial")).count();
+        assert_eq!(scenarios, 2);
     }
 }
