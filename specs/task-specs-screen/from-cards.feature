@@ -16,9 +16,9 @@ Feature: A card about specs opens on their map
 
   @id:delivery-card
   Scenario: A final delivery opens on the map of what it validated
-    Given a final delivery whose task has approved specs and a delivered validation of 6 scenarios
+    Given a final delivery whose task has approved specs and a delivered validation of 6 scenarios in 2 specs
     When its view "card:<id>" is built for a client that announces "spec_map"
-    Then its tabs are, in order, "Specs", holding the map with the state of each of the 6 scenarios, and "Result" in English and «Resultado» in Spanish, holding what the delivery says, its pull requests and the plan's points
+    Then its tabs are, in order, "Specs", holding the map with one node per spec that says its state and holds no scenario, and "Result" in English and «Resultado» in Spanish, holding what the delivery says, its pull requests and the plan's points
 
   @id:change-card
   Scenario: A change to approved specs opens on the map of the change

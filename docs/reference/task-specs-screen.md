@@ -17,8 +17,9 @@ proposes, the prose read as text.
 
 Every node says how it changed against what the project had, with a mark and a word: + new,
 ~ changed, − removed, · unchanged. A changed scenario marks the steps it removes and adds. Once a
-delivery is validated, each scenario says its state as the delivery card does, and each spec and
-component counts them, the ones not validated first.
+delivery is validated, each spec and component counts its scenarios by state, the ones not
+validated first, and each scenario says its state as the delivery card does once its spec is
+opened (see the next section).
 
 The map is drawn from what Alondra kept with the task: the changed files and, for each component
 they touch, its boundary and its other specs as they were when proposed. A task proposed before
