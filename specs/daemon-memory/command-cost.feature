@@ -29,11 +29,12 @@ Feature: A command costs what it changes, not the size of the domain
     Then the bytes kept allocated afterwards are at most 2 MB above those kept before them
 
   @id:tell-time-independent-of-domain-size
-  Scenario: Telling a running node costs at most eight times more on the realistic HOME than on a small one
+  Scenario: Telling a running node allocates at most 2.5 KB more per extra task of the domain
     Given a HOME with 100 tasks and the realistic HOME with 2,300 tasks, each with 60 running tasks
     And 60 "TellNode" commands already committed on each, one per running task
-    When 200 "TellNode" commands to the running tasks are committed on each, in 10 rounds of 20 that alternate between the two HOMEs
-    Then the median over the rounds of the processor time per command on the realistic HOME is at most 8 times the one on the small HOME
+    When 20 "TellNode" commands to the running tasks are committed on each
+    Then the bytes the process allocates per command on the realistic HOME are at most 2.5 KB per extra task more than on the small HOME
+    And the count does not depend on how busy the Mac is, because bytes allocated are counted, not time
 
   @id:question-time-independent-of-domain-size
   Scenario: Asking and answering a question costs at most eight times more on the realistic HOME than on a small one

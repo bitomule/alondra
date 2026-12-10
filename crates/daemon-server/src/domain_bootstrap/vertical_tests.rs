@@ -656,6 +656,30 @@ async fn http_presenting_a_pr_github_cannot_report_creates_no_card_or_push() {
     fixture.finish().await;
 }
 
+// spec: github-reads.no-card/delivery-refused-names-the-reset
+#[tokio::test]
+async fn http_a_delivery_githubs_limit_holds_back_is_refused_naming_when_github_reads_again() {
+    let mut fixture = Fixture::start().await;
+    fixture.registered_pr().await;
+    let limit = alondra_engine_ports::github_limit::RateLimit {
+        resumes: Some(alondra_core::clock::now_millis() + 107_000),
+        ..alondra_engine_ports::github_limit::RateLimit::primary("API rate limit already exceeded for user ID 1.")
+    };
+    let until = limit.resumes_utc().unwrap();
+    fixture.pr_view.answer(None);
+    fixture.pr_view.limit(limit);
+    let pushes_before = user_pushes(&fixture.domain);
+    let cards_before = fixture.domain.state().unwrap().interactions.len();
+    let (status, refused) = fixture.present_as_mcp(json!({"kind":"pull_request"})).await;
+    assert_eq!((status, refused["code"].as_str()), (StatusCode::CONFLICT, Some("github_unreachable")), "{refused}");
+    let message = refused["message"].as_str().unwrap();
+    assert!(message.contains("GitHub's rate limit") && message.contains(&until), "{message}");
+    assert!(!message.contains("did not report"), "{message}");
+    assert_eq!(fixture.domain.state().unwrap().interactions.len(), cards_before, "no card");
+    assert_eq!(user_pushes(&fixture.domain), pushes_before);
+    fixture.finish().await;
+}
+
 #[tokio::test]
 async fn http_a_pr_closed_just_before_delivery_is_refused_without_a_card_or_push() {
     let mut fixture = Fixture::start().await;
