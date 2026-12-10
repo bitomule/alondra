@@ -3527,6 +3527,9 @@ mod untaken;
 #[path = "release_tests.rs"]
 mod release_tests;
 #[cfg(not(feature = "real-hosts"))]
+#[path = "delivery_leftovers_tests.rs"]
+mod delivery_leftovers_tests;
+#[cfg(not(feature = "real-hosts"))]
 #[path = "capability_tests.rs"]
 mod capability_tests;
 #[cfg(not(feature = "real-hosts"))]

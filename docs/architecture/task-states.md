@@ -65,6 +65,19 @@ implementer cannot start after three tries, the task Needs you, on a card that o
 or cancel it. The task's detail lists the role, model and cost of each of its agents
 (`docs/architecture/state-machines.md`, M-LIFE-15).
 
+## What a node leaves running when it delivers
+
+A node may end its turn with commands running in the background (a build, a test run, a monitor).
+Once its task presented a final result and declared no work for after the merge, nothing of that has
+a use: the lifecycle lets the host close as a resting node's does (`can_release_host`), and the
+owner closes it as soon as it reads the turn's end, with no clock, ending every process under it,
+the commands in a process group of their own included. The task's history keeps their command lines
+(`CommandsStopped`, at the final result or at the close of the session). The end of such work never
+wakes the node (`delivered_owes`, `wake_command`), so it takes no slot to repeat its report; if the
+user sends the result back, a new host resumes the session as for any released node. Work declared
+for after the merge keeps running. Closing the session ends every process under the host too.
+Specs: `task-close.delivery-leftovers`.
+
 ## A task whose work is merged
 
 A task whose agent is not in a turn ends as delivered when the last of its open pull requests is
