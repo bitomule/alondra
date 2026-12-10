@@ -25,6 +25,18 @@ they touch, its boundary and its other specs as they were when proposed. A task 
 Alondra kept them says that the boundary was not kept. A client that does not announce the
 capability `spec_map` keeps getting the screens it got before.
 
+## A delivery's map brings its scenarios when a spec is opened
+<!-- section: task-specs-screen.delivered-specs-overview explains: task-specs-screen.map -->
+
+A delivery can hold hundreds of scenarios, each with its checks, tests and judgments, so its map
+does not carry them. The map of a delivery has one node per spec, with the title, the mark, the
+state and how many scenarios are in each state, and a link to the view that opens that spec. The
+view `delivery_spec:<delivery card>:<spec>` is the one that already opens a spec for clients that do
+not draw the map; for a client that announces `spec_map` it also holds the node of the spec with
+a line for each scenario and one node per scenario, with the same identifiers they would have had in
+the whole map. A client adds those nodes to the map it holds and draws them as it draws any other.
+The maps of a plan, of approved specs and of a change are small enough to hold every node.
+
 ## Cards that open on their specs
 <!-- section: task-specs-screen.from-cards-overview explains: task-specs-screen.from-cards -->
 
