@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:i-1",
   "client": "ios",
-  "version": "v5bcec4e29e3c5321",
+  "version": "v6f6f12641c02163e",
   "cursor": "cursor-1",
   "title": "Body 0",
   "status": {
@@ -331,7 +331,7 @@
                       },
                       "link": {
                         "kind": "view",
-                        "key": "task_specs:t-1:spec:new"
+                        "key": "task_specs:t-1:spec:new:billing"
                       }
                     }
                   ],

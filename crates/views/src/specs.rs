@@ -622,7 +622,7 @@ pub(super) fn tabs(interaction: &Interaction, context: &RenderContext<'_>, secti
 fn plan_card_map(interaction: &Interaction, context: &RenderContext<'_>) -> Option<crate::SpecMap> {
     let task = plan_task(interaction, context)?;
     match task.specs.draft.as_ref() {
-        Some(draft) if !draft.files.is_empty() => {
+        Some(draft) if draft.level != SpecLevel::None && !draft.files.is_empty() => {
             let open = matches!(interaction.payload, InteractionPayload::Question { answer: None, .. });
             Some(draft_map(task, draft, open, context))
         }
@@ -721,9 +721,10 @@ fn spec_form(id: &str, h: &str, context: &RenderContext<'_>) -> Result<View, Bui
     let (task, draft, closed) = editable(id, context)?;
     let key = format!("{EDITOR}:{id}:spec:{h}");
     let save = t!(context.lang, "Save the spec", "Guardar la spec");
-    if h == "new" {
+    if h == "new" || h.starts_with("new:") {
+        let inside = h.strip_prefix("new:").unwrap_or_default();
         let submit = guarded(edit_action(&task.id, draft, "spec-new", save, Style::Primary).ok_or(BuildError::InvalidActionId)?, &closed);
-        let mut component = field("component", t!(context.lang, "Component", "Componente"), text_kind(), json!(""), true);
+        let mut component = field("component", t!(context.lang, "Component", "Componente"), text_kind(), json!(inside), true);
         component.help = Some(tf!(context.lang, "The folder of its boundary under {dir}/", "La carpeta de su frontera dentro de {dir}/", dir = draft.check.dirs.specs));
         let fields = vec![component,
             field("id", t!(context.lang, "Identifier", "Identificador"), text_kind(), json!(""), true),
