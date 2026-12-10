@@ -4,7 +4,7 @@
   "view": "metrics",
   "key": "metrics?period=7d&compare=previous",
   "client": "ios",
-  "version": "v979e80fb9113326a",
+  "version": "v8ab7fc8e8669a858",
   "cursor": "metrics-cursor",
   "title": "Metrics",
   "status": {
@@ -223,6 +223,22 @@
             {
               "label": "Cancelled",
               "value": "0 · before 0"
+            },
+            {
+              "label": "Tokens per merged task (average)",
+              "value": "25.8M · before 25.8M"
+            },
+            {
+              "label": "Turns per validation round (average)",
+              "value": "—"
+            },
+            {
+              "label": "Turns per session (median)",
+              "value": "—"
+            },
+            {
+              "label": "Sessions over 300 turns",
+              "value": "—"
             }
           ]
         }
@@ -285,11 +301,11 @@
             },
             {
               "label": "Cache read",
-              "value": "84.0 M · before 50.0 M (+68%)"
+              "value": "84.0M · before 50.0M (+68%)"
             },
             {
               "label": "Cache written",
-              "value": "2.3 M · before 1.4 M (+64%)"
+              "value": "2.3M · before 1.4M (+64%)"
             },
             {
               "label": "Steps per task (average)",
