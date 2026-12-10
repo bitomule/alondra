@@ -994,6 +994,7 @@ mod validation_calls {
     const BASE: &str = "0000000000000000000000000000000000000000";
     const HEAD: &str = "1111111111111111111111111111111111111111";
     const WAITS: std::time::Duration = std::time::Duration::from_secs(60);
+    const MCP_GIVES_UP_AFTER: std::time::Duration = std::time::Duration::from_secs(30);
 
     #[derive(Clone)]
     struct Tree(BTreeMap<String, Vec<u8>>);
@@ -1085,7 +1086,6 @@ mod validation_calls {
         /// in a repository whose git is `git`.
         async fn approved(&mut self, git: Arc<SlowGit>) {
             self.domain.ports().provide::<dyn SpecWorktrees>(git);
-            self.answering_within(ANSWER_WITHIN);
             self.producer(true, json!({"kind":"create_request", "request_id":"request-vt", "body":"Refund part of an order"})).await;
             let cwd = self.home.to_str().unwrap().to_owned();
             self.producer(true, json!({"kind":"create_task", "task_id":TASK, "request_id":"request-vt", "title":"Refund part of an order",
@@ -1117,6 +1117,14 @@ mod validation_calls {
             assert_eq!(self.rounds(), [(HEAD.to_owned(), true)]);
         }
 
+        /// Holds git up and shortens the answer to the node's wait, so a call that waits on git is
+        /// answered still under way. Setting up the round runs under Alondra's own wait: a short
+        /// one is spent before a busy machine finishes the first read.
+        fn hold_git(&self, git: &SlowGit) {
+            self.answering_within(ANSWER_WITHIN);
+            git.hold(true);
+        }
+
         fn ready(&mut self) -> Value {
             let mut envelope = self.envelope(json!({"kind":"ready_for_validation", "task_id":TASK}));
             envelope["expected_revision"] = json!(0);
@@ -1142,10 +1150,12 @@ mod validation_calls {
                 .map(|round| (round.head.clone(), round.state == alondra_domain_model::RoundState::Validating)).collect()
         }
 
-        /// Sends `envelope` as the node's MCP server does, which stops waiting after NODE_WAITS.
+        /// Sends `envelope` as the node's MCP server does, which gives up after the 30 seconds the
+        /// spec names. Git is held for the whole call, so an answer at all shows Alondra did not
+        /// wait on it; the bound only ends a call that did, and a busy machine cannot spend it.
         async fn send(&self, envelope: &Value) -> (StatusCode, Value) {
-            let node = reqwest::Client::builder().timeout(NODE_WAITS).build().unwrap();
-            self.post_with(&node, &self.agent, envelope).await.unwrap_or_else(|error| panic!("no answer within the node's wait: {error}"))
+            let node = reqwest::Client::builder().timeout(MCP_GIVES_UP_AFTER).build().unwrap();
+            self.post_with(&node, &self.agent, envelope).await.unwrap_or_else(|error| panic!("no answer while git was held: {error}"))
         }
 
         async fn until(&self, what: &str, done: impl Fn(&Self) -> bool) {
@@ -1185,7 +1195,7 @@ mod validation_calls {
         let git = Arc::new(SlowGit::default());
         let _released = Released(git.clone());
         fixture.validating(git.clone()).await;
-        git.hold(true);
+        fixture.hold_git(&git);
         let record = fixture.record("billing/unit", "suite");
 
         let answer = fixture.send(&record).await;
@@ -1239,7 +1249,7 @@ mod validation_calls {
         let _released = Released(git.clone());
         fixture.validating(git.clone()).await;
         let (reads, bases) = (git.reads(HEAD), git.asked("base_commit"));
-        git.hold(true);
+        fixture.hold_git(&git);
         let first = fixture.record("billing/unit", "suite");
         assert_eq!(code(&fixture.send(&first).await), (StatusCode::CONFLICT, "validation_pending"));
         let again = fixture.record("billing/unit", "suite");
@@ -1261,7 +1271,7 @@ mod validation_calls {
         let git = Arc::new(SlowGit::default());
         let _released = Released(git.clone());
         fixture.validating(git.clone()).await;
-        git.hold(true);
+        fixture.hold_git(&git);
         let unit = fixture.record("billing/unit", "suite");
         let part = fixture.record("billing.partial/part", "adequate");
 
@@ -1282,7 +1292,7 @@ mod validation_calls {
         let _released = Released(git.clone());
         fixture.approved(git.clone()).await;
         let checks = git.asked("uncommitted");
-        git.hold(true);
+        fixture.hold_git(&git);
         let first = fixture.ready();
         assert_eq!(code(&fixture.send(&first).await), (StatusCode::CONFLICT, "validation_pending"));
         let again = fixture.ready();
@@ -1303,7 +1313,7 @@ mod validation_calls {
         let git = Arc::new(SlowGit::default());
         let _released = Released(git.clone());
         fixture.validating(git.clone()).await;
-        git.hold(true);
+        fixture.hold_git(&git);
         let unit = fixture.record("billing/unit", "suite");
         let part = fixture.record("billing.partial/part", "adequate");
         assert_eq!(code(&fixture.send(&unit).await), (StatusCode::CONFLICT, "validation_pending"));
