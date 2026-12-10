@@ -217,10 +217,11 @@ impl GhCli {
         clock::timeout(limit, call).await
     }
 
-    /// Lets one `gh` with `args` start: refused while GitHub's limit holds every call, and
+    /// Lets one `gh` with `args` start: refused while GitHub's limit holds a budget it spends, and
     /// counted for the hourly line when it may.
     pub(crate) fn starting(&self, args: &[&str]) -> Result<(), GhFailure> {
-        if let Some(limit) = self.pause.holding(Budget::of_command(args)) {
+        let held = Budget::spent_by(args).into_iter().filter_map(|budget| self.pause.holding(budget)).max_by_key(|limit| limit.resumes);
+        if let Some(limit) = held {
             return Err(GhFailure::RateLimited(limit));
         }
         if let Some(calls) = self.calls {

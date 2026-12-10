@@ -50,6 +50,15 @@ impl Budget {
         }
     }
 
+    /// Every budget a `gh` command with `args` spends: `gh pr diff` finds the pull request through
+    /// GraphQL and reads its diff from the REST pulls endpoint, so either one held holds it.
+    pub fn spent_by(args: &[&str]) -> Vec<Self> {
+        match args {
+            ["pr", "diff", ..] => vec![Self::Graphql, Self::Rest],
+            _ => vec![Self::of_command(args)],
+        }
+    }
+
     fn name(self) -> &'static str {
         match self {
             Self::Rest => "REST",

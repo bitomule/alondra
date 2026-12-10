@@ -115,6 +115,8 @@ fn a_rest_403_with_no_requests_left_holds_every_rest_call_until_its_reset() {
         assert!(cli.api(&[RULES], Duration::from_secs(30)).await.unwrap_err().rate_limited());
         assert_eq!(cli.holding(Budget::Rest).as_ref().map(held_seconds), Some(300));
         assert!(cli.api(&[RULES], Duration::from_secs(30)).await.unwrap_err().rate_limited());
+        assert!(matches!(Gh::diff(&cli, "https://github.com/owner/site/pull/7").await, Err(DiffError::Start(failure)) if failure.rate_limited()),
+            "the diff reads the REST pulls endpoint");
         assert_eq!(gh.calls(), 1, "no REST gh runs while the reset has not come");
     });
 }
