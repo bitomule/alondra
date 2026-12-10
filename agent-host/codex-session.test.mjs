@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, watch, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -9,6 +9,9 @@ import { once } from 'node:events';
 import { CodexSession, codexPolicy, alondraMcpEnvironment } from './codex-session.js';
 import { InputNotOffered } from './host-session.js';
 import { failedAdoptedHost } from './codex-host-failure.mjs';
+import { codexVetoCases } from './codex-veto-cases.mjs';
+import { NODE_VETO_HOOK_ARGUMENT } from './codex-veto.js';
+import { WALK_REFUSAL } from './node-veto.js';
 
 function fixture(t, options = {}) {
   const home = mkdtempSync(join(tmpdir(), 'alondra-codex-'));
@@ -587,4 +590,37 @@ test('an input offered during a turn is confirmed as queued, and the one offered
   const queued = await f.next(method('alondra/inputQueued'));
   assert.equal(queued.payload.params.inputId, '00000000-0000-4000-8000-000000000004');
   assert.equal(queued.payload.params.threadId, f.session.thread);
+});
+
+// The Node binary itself: process.execPath is rules_js's launcher, which needs the test's environment.
+const nodeVeto = [realpathSync(process.env.JS_BINARY__NODE_BINARY ?? process.execPath), realpathSync(resolve('agent-host/codex.cjs')), NODE_VETO_HOOK_ARGUMENT];
+const vetoMcp = { alondra: { command: '/safe/alondra', args: ['mcp-node'] } };
+
+test('a Codex worker receives the veto\'s denial before its tool runs', async (t) => {
+  const cases = codexVetoCases();
+  const results = join(mkdtempSync(join(tmpdir(), 'codex-veto-')), 'hook-results.json');
+  t.after(() => rmSync(resolve(results, '..'), { recursive: true, force: true }));
+  const account = { turnMode: 'tool_calls', toolCalls: cases.map(({ tool_name, tool_input }) => ({ tool_name, tool_input })), hookResults: results };
+  const f = fixture(t, { account, config: { worker: { model: 'fixture-model', plugins: [], settings: { codex: { mcp_servers: vetoMcp, config: { 'features.hooks': false } } } }, nodeVeto } });
+  f.session.offer('00000000-0000-4000-8000-000000000003', 'Run the shared cases');
+  await f.next(method('turn/completed'));
+  const answered = JSON.parse(readFileSync(results, 'utf8'));
+  assert.equal(answered.length, cases.length);
+  answered.forEach((result, at) => assert.equal(result.blocked, cases[at].refusal, JSON.stringify(result)));
+  const denied = f.events.filter(method('hook/completed')).map((event) => event.payload.params.run);
+  assert(denied.some((run) => run.status === 'blocked' && run.entries[0].text === WALK_REFUSAL), 'the session reads the refusal of `find ~ -name x`');
+  assert.equal(f.messages().find((message) => message.method === 'thread/start').params.config['features.hooks'], true, 'the veto runs even when the profile turns hooks off');
+});
+
+test('the orchestrator and a worker without a veto command start without the hook', async (t) => {
+  for (const config of [
+    { orchestrator: { model: 'fixture-model', tools: [], disallowed_tools: [], plugins: [], mcp_servers: {}, settings: { codex: { mcp_servers: vetoMcp } } }, nodeVeto },
+    { worker: { model: 'fixture-model', plugins: [], settings: { codex: { mcp_servers: vetoMcp } } } },
+  ]) {
+    const f = fixture(t, { config });
+    await f.session.ready;
+    assert(!JSON.parse(readFileSync(join(f.home, 'argv'), 'utf8')).some((argument) => argument.startsWith('hooks.')));
+    assert(!f.messages().some((message) => message.method === 'hooks/list'));
+    assert.equal(f.messages().find((message) => message.method === 'thread/start').params.config.hooks, undefined);
+  }
 });
