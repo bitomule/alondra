@@ -42,7 +42,15 @@ struct World {
 /// Pull request 7 delivered and accepted at `HEAD`, which GitHub says conflicts with `main`; the
 /// task's worktree exists and, once the refresher is given a plan, publishing it moves GitHub.
 fn conflicting(tag: &str) -> World {
-    let (home, domain, github) = presented(tag, false);
+    let world = delivered(tag, false);
+    accept(&world.domain);
+    world
+}
+
+/// Pull request 7 delivered at `HEAD` as `conflicting` says, by a request whose work Alondra merges
+/// without the user's review when `auto_merge`, and not accepted yet.
+fn delivered(tag: &str, auto_merge: bool) -> World {
+    let (home, domain, github) = presented(tag, auto_merge);
     let github = Arc::new(github);
     let git = Arc::new(ScriptedRefresher::default());
     domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree(true)));
@@ -50,7 +58,6 @@ fn conflicting(tag: &str) -> World {
     let remote = github.clone();
     git.after_publishing(move |refresh| report(&remote, &refresh.new_head, MergeState::Clean));
     report(&github, HEAD, MergeState::Conflicting);
-    accept(&domain);
     World { _home: home, domain, github, git }
 }
 
@@ -541,4 +548,20 @@ async fn a_default_branch_github_keeps_failing_to_report_raises_the_same_card() 
     rounds(&world, &mut merger, 1).await;
     assert_eq!(merged(&world), vec![(7, HEAD.to_owned(), MergeMethod::Squash)]);
     assert!(problems(&world.domain).iter().all(|card| card.withdrawn));
+}
+
+// spec: branch-update.combined-read/failing-reading-raises-one-card
+#[tokio::test]
+async fn a_card_raised_before_a_restart_goes_when_the_first_look_after_it_settles_the_pull_request_before_reading() {
+    let world = delivered("auto-card-across-restart", true);
+    report(&world.github, HEAD, MergeState::Clean);
+    world.git.base_at(Ok(TIP.into()));
+    left_by_a_restart(&world).await;
+    if let Some(Ok(status)) = world.github.statuses.lock().unwrap().get_mut(&7) {
+        status.state = PrState::Closed;
+    }
+    rounds(&world, &mut now(), 2).await;
+    assert!(merged(&world).is_empty());
+    assert_eq!(world.domain.state().unwrap().pull_requests[&PrId::from("pr")].state, PrState::Closed);
+    assert!(problems(&world.domain).iter().all(|card| card.withdrawn), "{:?}", problems(&world.domain));
 }

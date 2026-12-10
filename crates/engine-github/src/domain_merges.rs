@@ -175,7 +175,7 @@ pub struct Merger {
     combined: BTreeMap<PrId, (String, String)>,
     /// Reading a PR combined with its base failed: cleared by the next reading that works.
     unread: BTreeMap<PrId, Trouble>,
-    /// The cards of combined readings a process before a restart left open were looked at.
+    /// The cards of combined readings a process before a restart left open were taken over.
     swept: bool,
 }
 
@@ -199,8 +199,7 @@ impl Merger {
         let open: BTreeSet<_> = due.iter().map(|item| item.pr.id.clone()).collect();
         if !self.swept {
             self.swept = true;
-            let due_slugs: BTreeSet<&str> = due.iter().map(|item| item.pr.slug()).collect();
-            withdraw_unread_cards(domain, |slug| !due_slugs.contains(slug));
+            self.adopt_unread_cards(domain, &due);
         }
         self.forget_all_but(domain, &open);
         for item in due {
@@ -726,11 +725,28 @@ impl Merger {
         raise_trouble(domain, pr, reason, true, trouble, self.give_up, unread_combination);
     }
 
-    /// A reading worked: the card of its failures goes, also one a process before a restart raised.
     fn read(&mut self, domain: &dyn Runtime, pr: &PullRequest) {
-        match self.unread.remove(&pr.id).and_then(|trouble| trouble.card) {
-            Some(card) => { let _ = domain.withdraw_problem(&card); }
-            None => withdraw_unread_cards(domain, |slug| slug == pr.slug()),
+        if let Some(Trouble { card: Some(card), .. }) = self.unread.remove(&pr.id) {
+            let _ = domain.withdraw_problem(&card);
+        }
+    }
+
+    /// The cards of failed combined readings a process before a restart left open, found by their
+    /// cause: one of a PR still due is kept as this process's own, so `read` and `forget` withdraw
+    /// it; the others are withdrawn now.
+    fn adopt_unread_cards(&mut self, domain: &dyn Runtime, due: &[Due]) {
+        let prefix = format!("{UNREAD}:");
+        let open: Vec<(InteractionId, String)> = domain.state().interactions.values()
+            .filter(|card| !card.withdrawn && card.card.kind == CardKind::Problem)
+            .filter_map(|card| Some((card.id.clone(), card.card.cause.as_deref()?.strip_prefix(&prefix)?.to_owned())))
+            .collect();
+        for (card, slug) in open {
+            match due.iter().find(|item| item.pr.slug() == slug) {
+                Some(item) if !self.unread.contains_key(&item.pr.id) => {
+                    self.unread.insert(item.pr.id.clone(), Trouble { count: 0, since: clock::instant(), card: Some(card) });
+                }
+                _ => { let _ = domain.withdraw_problem(&card); }
+            }
         }
     }
 
@@ -742,12 +758,8 @@ impl Merger {
         self.queued.remove(pr);
         self.bypass_refused.remove(pr);
         self.combined.remove(pr);
-        let unread = self.unread.remove(pr).and_then(|t| t.card);
-        if unread.is_none() && let Some(slug) = domain.state().pull_requests.get(pr).map(|pr| pr.slug().to_owned()) {
-            withdraw_unread_cards(domain, |stray| stray == slug);
-        }
         let cards = [self.trouble.remove(pr).and_then(|t| t.card), self.merge_trouble.remove(pr).and_then(|t| t.card),
-            unread, self.action.remove(pr), self.review.remove(pr)];
+            self.unread.remove(pr).and_then(|t| t.card), self.action.remove(pr), self.review.remove(pr)];
         for card in cards.into_iter().flatten() {
             let _ = domain.withdraw_problem(&card);
         }
@@ -797,20 +809,6 @@ fn github_failure(pr: &PullRequest, reason: &str) -> Told {
 }
 
 const UNREAD: &str = "combined-read";
-
-/// Withdraws the open cards of failed combined readings whose PR `stray` says, found by their cause
-/// in the domain, so a card a process before a restart raised goes too.
-fn withdraw_unread_cards(domain: &dyn Runtime, stray: impl Fn(&str) -> bool) {
-    let prefix = format!("{UNREAD}:");
-    let cards: Vec<InteractionId> = domain.state().interactions.values()
-        .filter(|card| !card.withdrawn && card.card.kind == CardKind::Problem)
-        .filter(|card| card.card.cause.as_deref().and_then(|cause| cause.strip_prefix(&prefix)).is_some_and(&stray))
-        .map(|card| card.id.clone())
-        .collect();
-    for card in cards {
-        let _ = domain.withdraw_problem(&card);
-    }
-}
 
 fn unread_combination(pr: &PullRequest, reason: &str) -> Told {
     Told {
