@@ -252,8 +252,12 @@ mod from_the_map {
         let ids: Vec<&str> = decision_form.fields.iter().map(|field| field.id.as_str()).collect();
         assert_eq!(ids, ["id", "title", "context", "decision", "consequences", "confirmation", "supersedes"], "the form of a decision holds its title, its four sections and what it supersedes");
         assert_eq!(values(&decision_form)[1].1, serde_json::json!("A refund never exceeds what is left of its order"));
-        let spanish = the_map(&with_map(&planned(), Lang::Es, "task_specs:t-1"));
-        assert_eq!(action(&spanish, "spec:billing.partial", "e").label, "Editar");
+        for (lang, wanted) in [(Lang::En, "Edit"), (Lang::Es, "Editar")] {
+            let map = the_map(&with_map(&planned(), lang, "task_specs:t-1"));
+            for id in ["spec:billing.partial", "scenario:billing.partial/part", "scenario:billing.partial/at-once", "decision:refund-what-is-left"] {
+                assert_eq!(action(&map, id, "e").label, wanted, "{lang:?}: the action of {id}");
+            }
+        }
     }
 
     // spec: task-specs-screen.editing/add-inside
@@ -290,7 +294,9 @@ mod from_the_map {
         assert_eq!(component_of("task_specs:t-1:spec:new:billing"), serde_json::json!("billing"), "a spec added inside a component starts in that component");
         assert_eq!(component_of("task_specs:t-1:spec:new"), serde_json::json!(""), "a spec in a new component starts without one");
         let spanish = the_map(&with_map(&planned(), Lang::Es, "task_specs:t-1"));
-        assert_eq!(action(&spanish, "component:billing", "a").label, "Añadir");
+        for id in ["component:billing", "spec:billing.partial", "scenario:billing.partial/at-once", "decisions", "components"] {
+            assert_eq!(action(&spanish, id, "a").label, "Añadir", "{id}");
+        }
     }
 
     // spec: task-specs-screen.editing/take-out
