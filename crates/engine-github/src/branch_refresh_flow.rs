@@ -41,6 +41,10 @@ async fn update(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, 
             }
             BranchRefreshState::Planned => {
                 recorded(execute_system(domain, Command::DropBranchRefresh { pr_id: pr.id.clone() }))?;
+                if refresh.added.is_some() && added.is_none() {
+                    log!("{}'s update was never pushed: its combination with {} is read again before another one", pr.id, pr.base);
+                    return Ok(Outcome::Pending);
+                }
             }
             BranchRefreshState::Pushed => return settle(domain, &pr.id).await,
             BranchRefreshState::Settled | BranchRefreshState::Dropped => {}

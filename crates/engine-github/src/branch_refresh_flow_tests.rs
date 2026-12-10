@@ -779,8 +779,35 @@ async fn a_delivery_alondra_merges_by_itself_is_brought_up_to_date_by_the_merge_
     let pr = world.domain.state().unwrap().pull_requests[&PrId::from("pr")].clone();
     let status = alondra_engine_ports::github::PrMerger::status(&*world.github, &pr).await.unwrap();
     assert_eq!(status.head, HEAD, "GitHub does not report the pushed head yet");
-    let outcome = crate::domain_merges::bring_delivered_up_to_date(&*world.domain, &*world.github, &pr, &status).await.unwrap();
+    let port: &dyn alondra_engine_ports::branch_refresh::DeliveredUpdates = &crate::domain_merges::Updates;
+    let outcome = port.bring_up_to_date(&*world.domain, &pr, &status).await.unwrap();
     assert_eq!(outcome, alondra_engine_ports::branch_refresh::Outcome::Pending);
     assert_eq!(refresh_state(&world), Some(BranchRefreshState::Planned));
     assert!(world.git.planned_requests().is_empty() && world.git.publications().is_empty());
+}
+
+// spec: branch-update.combined-read/unpushed-update-is-read-again
+#[tokio::test]
+async fn an_update_the_combined_read_planned_but_never_pushed_is_read_again_before_another_one() {
+    let world = moved("unpushed");
+    command(&world.domain, Actor::System, "plan", Command::RecordBranchRefresh {
+        pr_id: "pr".into(), from_head: HEAD.into(), to_head: PUSHED.into(), added: Some("the suite billing/unit".into()) });
+    world.git.combines(limited_tip_and_billing_added());
+    world.git.plans(builds_pushed());
+    world.git.expires(Ok(vec!["billing/unit".into(), "shipping/unit".into()]));
+    let (remote, git) = (world.github.clone(), Arc::downgrade(&world.git));
+    world.git.after_publishing(move |refresh| {
+        report(&remote, &refresh.new_head, MergeState::Clean);
+        if let Some(git) = git.upgrade() { git.head_holds(TIP) }
+    });
+    let mut merger = now();
+    rounds(&world, &mut merger, 1).await;
+    assert_eq!(refresh_state(&world), Some(BranchRefreshState::Dropped));
+    assert!(world.git.planned_requests().is_empty(), "nothing is remade before the combination is read again");
+    rounds(&world, &mut merger, 3).await;
+    assert_eq!(world.git.combinations(), vec![(HEAD.to_owned(), TIP.to_owned())]);
+    assert!(merged(&world).is_empty(), "{:?}", merged(&world));
+    let handed_back = feedback(&world.domain);
+    assert_eq!(handed_back.len(), 1, "{handed_back:?}");
+    assert!(handed_back[0].contains("billing/unit") && !handed_back[0].contains("shipping/unit"), "{}", handed_back[0]);
 }

@@ -1164,27 +1164,21 @@ impl PrMerger for FakeGithub {
     }
 }
 
-/// `bring_up_to_date` for the details loop of the daemon: a pull request the merge loop is due to
-/// merge, an auto-merge delivery among them, is that loop's alone to update, so the two never drop
-/// or repeat each other's update.
-pub async fn bring_delivered_up_to_date(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, status: &Status) -> Result<Outcome> {
-    if due(&domain.state()).iter().any(|item| item.pr.id == pr.id) {
-        return Ok(Outcome::Pending);
-    }
-    crate::branch_refresh_flow::bring_up_to_date(domain, github, pr, status).await
-}
-
 /// The update flow of M-GH-14 as the port the details loop of the daemon reaches it through, on the GitHub the
-/// engine was wired with.
+/// engine was wired with. A pull request the merge loop is due to merge, an auto-merge delivery among them, is
+/// that loop's to update: the details loop does not take it up.
 pub struct Updates;
 
 impl alondra_engine_ports::branch_refresh::DeliveredUpdates for Updates {
     fn bring_up_to_date<'a>(&'a self, domain: &'a dyn Runtime, pr: &'a PullRequest, status: &'a Status) -> alondra_engine_ports::branch_refresh::Updating<'a> {
         Box::pin(async move {
+            if due(&domain.state()).iter().any(|item| item.pr.id == pr.id) {
+                return Ok(Outcome::Pending);
+            }
             let Some(github) = domain.ports().port::<alondra_engine_ports::github::GitHub>() else {
                 return Ok(Outcome::Declined("Alondra has no GitHub".into()));
             };
-            bring_delivered_up_to_date(domain, &github.merger, pr, status).await
+            crate::branch_refresh_flow::bring_up_to_date(domain, &github.merger, pr, status).await
         })
     }
 

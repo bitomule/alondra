@@ -348,6 +348,23 @@ fn a_worktree_with_uncommitted_changes_is_left_alone() {
     assert_eq!(std::fs::read_to_string(fixture.task.join("README.md")).unwrap(), "Billing, in progress\n");
 }
 
+// spec: branch-update.combined-read/failing-update-counts-toward-the-card
+#[test]
+fn a_base_that_cannot_be_fetched_is_a_failed_plan_that_changes_nothing() {
+    let fixture = Fixture::new(&[(UNIT, Some("unit base\n"))]);
+    let old = fixture.on_task("Record validations", &[(UNIT, Some("unit task\n"))]);
+    fixture.on_main(&[(UNIT, Some("unit main\n"))]);
+    let request = fixture.request(BranchUpdate::Merge);
+    run(&fixture.task, &["remote", "set-url", "origin", fixture.task.join("gone.git").to_str().unwrap()]);
+
+    let planned = GitBranchRefresher.plan(&request);
+
+    assert!(matches!(&planned, Planned::Failed(reason) if !reason.is_empty()), "a fetch that fails may work at the next look: {planned:?}");
+    assert_eq!(fixture.remote_head("task"), old);
+    assert_eq!(fixture.worktree_head(), old);
+    assert!(fixture.worktree_clean());
+}
+
 // spec: branch-update.derived-files/worktree-elsewhere-changes-nothing
 #[test]
 fn a_worktree_at_another_commit_than_the_pull_requests_head_is_left_alone() {

@@ -5889,11 +5889,15 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   without counting toward the card or withdrawing it (`Gate::Limited`, F-GH-8). A conflicting pull request whose default
   branch the spent limit keeps from being read is not updated or handed back at that look either (`Outcome::Pending`). The head and tip read as validated are kept in
   `Merger.combined`, in the process's memory only, so the same pair is read once.
-- **Concurrency**: the details loop of the daemon brings up to date only the delivered pull requests the merge loop is
-  not due to merge (`domain_merges::bring_delivered_up_to_date` asks `due`), so an auto-merge delivery has one owner and
-  neither loop drops or repeats the other's update.
+- **Concurrency**: the details loop of the daemon does not take up a delivered pull request the merge loop is due to
+  merge, an auto-merge delivery among them (`domain_merges::Updates` asks `due` first). The check is not a lock: a pull
+  request that becomes due while the details loop is updating it (the user accepts it then, or a blocker clears) can
+  have its `Planned` record dropped by the merge loop, which plans again; each push carries a lease on the head it read,
+  so the later one fails instead of overwriting the earlier.
 - **Persistence and restart**: the record survives, with what the combination added. A `Planned` record is resolved by
-  reading GitHub: the head is `to_head` (pushed before the stop) or it is not (dropped, and a new attempt may follow). A
+  reading GitHub: the head is `to_head` (pushed before the stop) or it is not (dropped, and a new attempt may follow;
+  for a record that carries what a combination added, the merge loop's own look drops it and waits, so the next look
+  reads the combination again instead of remaking the update without it). A
   `Pushed` one is settled. A restart forgets the pairs read as validated and costs one more combined read. Two times
   decide: `GIVE_UP` (15 minutes, `Merger.give_up`), after which failures of a reading raise its card when fewer than
   three were counted, and `LIMIT` (300 s), which bounds each git step of a look. A fetch of the base, a combined read,

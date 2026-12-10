@@ -186,3 +186,12 @@ Feature: An accepted pull request whose base moved is merged only if its combina
     When bringing the branch up to date works again and the updated head lists nothing to validate
     Then pull request 7 is merged at the updated head
     And the card is withdrawn
+
+  @id:unpushed-update-is-read-again
+  Scenario: An update Alondra planned from the combination but never pushed is read again before another one
+    Given "main" moved to a commit on which the spec engine lists the suite "shipping/unit" to validate
+    And Alondra planned an update of pull request 7 from its combination with that tip, which added the suite "billing/unit", and the daemon stopped before pushing it
+    When the daemon starts and Alondra looks at pull request 7 to merge it
+    Then that update is dropped and nothing is pushed at that look
+    And the next look reads the combination with the tip of "main" again before bringing the branch up to date
+    And if the updated head lists the suites "billing/unit" and "shipping/unit", the node is told to validate exactly the suite "billing/unit" again
