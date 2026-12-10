@@ -220,6 +220,12 @@ mod from_the_map {
         assert!(plain.options.is_empty() && matches!(&plain.link, Some(Link::View { key }) if key.contains(":scenario:")), "{plain:?}");
         let decision = action(&map, "decision:refund-what-is-left", "e");
         assert!(matches!(&decision.link, Some(Link::View { key }) if key.contains(":decision:")), "{decision:?}");
+        let drawn = sheets(&shown(&planned(), Lang::En, "task_specs:t-1"));
+        let partial = drawn.iter().find(|sheet| sheet.spec == "billing.partial").expect("the sheet of billing.partial");
+        let edit_of = |id: &str| partial.all_scenarios().find(|scenario| scenario.id == id).unwrap_or_else(|| panic!("no scenario {id}")).edit.clone();
+        assert_eq!(spec.options[0].link, partial.edit, "the spec's option opens the form of that spec");
+        assert_eq!(scenario.options[0].link, edit_of("billing.partial/part"), "the scenario's option opens the form of that scenario");
+        assert_eq!(plain.link, edit_of("billing.partial/at-once"), "the scenario's Edit opens the form of that scenario");
         let link_of = |action: &Action| match &action.link { Some(Link::View { key }) => key.clone(), other => panic!("{other:?}") };
         let forms = [spec_keys[0].clone(), spec_keys[1].clone(), scenario_keys[0].clone(), scenario_keys[1].clone(), link_of(plain), link_of(decision)];
         let distinct: std::collections::BTreeSet<&String> = forms.iter().collect();
@@ -297,7 +303,12 @@ mod from_the_map {
     // spec: task-specs-screen.from-cards/plan-card
     #[test]
     fn a_plan_card_opens_on_the_map_of_its_proposal() {
-        let state = planned();
+        let mut state = planned();
+        let plan = "Refund part of an order in two steps.\n\n- [ ] Pay the first refund\n- [ ] Pay the second refund";
+        let card = alondra_domain_model::CardSpec::new(alondra_domain_model::CardKind::Review, "Refund part of an order")
+            .why("Two steps.").content(alondra_domain_model::ContentKind::Report, plan);
+        let held = super::super::held_fixture(Hold::Plan, card);
+        state.interactions.insert("i-1".into(), held.interactions[&"i-1".into()].clone());
         for (lang, tabs) in [(Lang::En, ["Specs", "Plan"]), (Lang::Es, ["Specs", "Plan"])] {
             let view = with_map(&state, lang, "card:i-1");
             assert_eq!(view.tabs.iter().map(|tab| tab.title.as_str()).collect::<Vec<_>>(), tabs);
@@ -311,9 +322,14 @@ mod from_the_map {
             let mut without = render(&state, &LiveSnapshot::default(), Client::Tui, lang, "card:i-1", "");
             ClientCapabilities::parse("").unwrap().adapt_view(&mut without, lang);
             let held_before: Vec<&str> = without.sections.iter().filter(|section| section.id != "card" && section.id != "specs").map(|section| section.id.as_str()).collect();
+            let plan_sections: Vec<&Section> = plan.clone();
             let on_plan_tab: Vec<&str> = plan.iter().map(|section| section.id.as_str()).collect();
             assert!(!held_before.is_empty(), "the card has text of its own besides its specs");
             assert_eq!(on_plan_tab, held_before, "the Plan tab holds what the card held before besides its specs");
+            let in_the_plan_tab = serde_json::to_string(&plan_sections).unwrap();
+            for held in ["Refund part of an order in two steps.", "Pay the first refund", "Pay the second refund"] {
+                assert!(in_the_plan_tab.contains(held), "the Plan tab holds {held:?}: {in_the_plan_tab}");
+            }
             let buttons = serde_json::to_string(card).unwrap();
             let (approve, request) = if lang == Lang::En { ("Approve", "Request changes") } else { ("Aprobar", "Pedir cambios") };
             assert!(buttons.contains(approve) && buttons.contains(request), "the card holds {approve} and {request}: {buttons}");
