@@ -17,7 +17,7 @@ pub const PREVIOUS_FILE: &str = "fleet-gate.json";
 pub enum Key {
     Task(TaskId),
     Run(String),
-    /// A node coming back to work, by its session: paused, or revived after its connection was lost.
+    /// A paused node coming back to work, by its session.
     Resume(String),
     /// The turn an input or an answer starts in a node that rests. It only needs a slot: its process
     /// exists or costs little to resume, and the user's answers do not go out one a minute.
@@ -68,8 +68,8 @@ pub enum Reason {
 }
 
 impl Reason {
-    /// A pause only Alondra or the user ends: a turn the node starts by itself is cut again and its
-    /// tools are refused, since that turn is the node reacting to what the pause killed.
+    /// A pause only Alondra or the user ends: a turn the node starts by itself does not end it,
+    /// since that turn is the node reacting to what the pause stopped.
     pub fn holds(&self) -> bool {
         matches!(self, Reason::ByUser | Reason::Memory)
     }
@@ -225,7 +225,7 @@ pub trait AdmissionGate: Send + Sync {
     fn disk_low(&self, runtime: &dyn Runtime) -> bool;
 }
 
-/// What a node's mod last reported, as the gate reads it.
+/// What a node's host last reported, as the gate reads it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct NodeReport {
     pub working_since: Option<Millis>,

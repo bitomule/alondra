@@ -77,7 +77,7 @@ fn engine_alone(home: &Path, database: &Path, files: &dyn JournalFiles) -> Resul
     Ok(runtime)
 }
 
-/// The decisions of the cards a node's mod holds.
+/// How the card of a decision a node's SDK host asks for is built.
 pub fn held_cards() -> Arc<crate::domain_holds::HeldCards> {
     Arc::new(crate::domain_holds::HeldCards)
 }

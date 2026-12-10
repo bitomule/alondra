@@ -12,13 +12,12 @@
 //! (`usage_probe`) finds again a window that ran out, and a pause the user chose comes back from
 //! the answered card, which the domain keeps.
 //!
-//! How a limit shows up (Claude Code docs): a node's `StopFailure` hook with `error_type`
-//! `rate_limit` carries no reset time (code.claude.com/docs/en/hooks), so the reset comes from
-//! the plan windows measured for the account (`usage_probe`) or from the text
-//! "You've hit your session limit · resets 3:45pm" (code.claude.com/docs/en/errors); a `claude -p`
-//! stream says it with a `rate_limit_event` whose `rate_limit_info.status` is `rejected` and
-//! whose `resetsAt` is Unix seconds, and with an assistant message whose `error` is `rate_limit`
-//! (code.claude.com/docs/en/agent-sdk/python, RateLimitEvent).
+//! How a limit shows up: the nodes' SDK hosts report each `rate_limit_event` of their account,
+//! whose `rate_limit_info.status` is `rejected` and whose `resetsAt` is Unix seconds
+//! (code.claude.com/docs/en/agent-sdk/python, RateLimitEvent), and the account's readings
+//! (`usage_probe`) decide the pause; a reset no event gives comes from the plan windows measured
+//! for the account. Claude Code's `StopFailure` hook with `error_type` `rate_limit` carries no
+//! reset time (code.claude.com/docs/en/hooks), and since the mod went only tests send one.
 use alondra_engine_ports::Runtime;
 use crate::gate::GateOf as _;
 use crate::live::LiveOf as _;
@@ -440,7 +439,7 @@ pub(crate) fn session_is_back(domain: &dyn Runtime) {
 }
 
 /// Puts every node the limit stopped in the admission gate's queue, which tells them to carry on one
-/// at a time, and brings back the ones whose connection was lost meanwhile.
+/// at a time.
 pub fn wake_nodes(domain: &dyn Runtime) {
     wake_legacy_nodes(domain, true);
 }

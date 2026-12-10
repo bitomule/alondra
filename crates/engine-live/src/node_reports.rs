@@ -201,13 +201,13 @@ impl Reports {
         self.changed.publish();
     }
 
-    /// What a session whose mod loaded reports first, for tests that launch through a fake Claude.
+    /// A `SessionStart` report with no launch key, for tests that need a session known as a node.
     pub fn loaded_in(&self, session_id: &str) {
         self.loaded_for(session_id, None);
     }
 
-    /// A fake Claude's launch whose mod loads: the session reports the key of the settings file
-    /// the launch passed with `--settings`, as the real mod reports `ALONDRA_DOMAIN_SETTINGS`.
+    /// A `SessionStart` report with the key of the settings file a fake Claude's launch passed with
+    /// `--settings`, for tests that launch through it.
     pub fn loaded_by(&self, session_id: &str, launch_args: &[String]) {
         let settings = launch_args.windows(2).find(|pair| pair[0] == "--settings").expect("a launch passes --settings");
         let key = std::path::Path::new(&settings[1]).file_stem().and_then(|stem| stem.to_str()).expect("a settings file name");
@@ -228,7 +228,8 @@ impl Reports {
         self.sessions.lock_or_exit("the node reports").get(session_id).cloned()
     }
 
-    /// Whether the session's mod said it loaded: only Alondra's launches carry the node mod.
+    /// Whether a `SessionStart` report made the session known; since the mod went only tests send
+    /// one.
     pub fn is_node(&self, session_id: &str) -> bool {
         self.sessions.lock_or_exit("the node reports").get(session_id).is_some_and(|session| session.started_at.is_some())
     }
@@ -440,7 +441,7 @@ mod tests {
     }
 
     /// The user's rule, 15 October: what a node does (working or idle) and whether its own work is
-    /// over follow from what the mod reported, in their order, never from how long any of it has
+    /// over follow from what the session reported, in their order, never from how long any of it has
     /// run. The same 256 generated histories on a clock that moves a millisecond a fact and
     /// on one that moves up to two days give the same answers.
     #[test]

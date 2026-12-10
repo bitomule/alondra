@@ -1915,7 +1915,7 @@ commands are accepted).
 
 #### H-CARDS-1 · The plan slot withdraws a card held by a hook
 `replaceable` refuses to replace a hook card (`crates/domain-model/src/checks.rs::replaceable`), but `slot_holders` (`slot_holders`) withdraws any open card of the task's `Plan` slot, whatever the author and even if it is in `holds`. A held plan (`HoldHook{Plan}` with `Plan` content, `crates/daemon-engine/src/domain_holds.rs::hold_card`) would be withdrawn without an answer if another card with `Plan` content reaches the same task. Missing: who can create today a non-held card with `Plan` content (MCP passes the content through `unplan_content`, `crates/cli-mcp/src/mcp.rs::attach_card`; the orchestrator or the HTTP route remain) and what the Claude hook does when its card appears withdrawn (does it deny or wait forever?).
-- **Status: moot**. The held plan card came only from the `claude --bg` mod's `ExitPlanMode` hook (`HoldHook{Plan}`), removed on 2026-12-08 with the rest of the bg path (M-ENGINE-26); `domain_holds::ask` now opens only questions.
+- **Status: moot**. The held plan card came only from the `claude --bg` mod's `ExitPlanMode` hook (`HoldHook{Plan}`), removed on 2026-12-08 with the rest of the bg path (M-ENGINE-26), together with `domain_holds::ask`, which opened every held card: no production code issues `HoldHook` any more, only tests do.
 
 #### H-CARDS-2 · Alondra problems that outlive their task and reappear when it is reopened
 `retire_cards_of_ended_tasks` only withdraws questions whose author is not System (`unanswered_card`, `crates/domain-model/src/checks.rs::unanswered_card`) and `finish_task` withdraws nothing (`crates/domain-model/src/lifecycle.rs::finish_task`); `cancel` withdraws only closing/start problems and the journal's cards (`crates/domain-rules/src/rules.rs`). An open `system:*_problem` on a Done task is still `open()` (hidden because the inbox requires an active task, `crates/domain-model/src/projection.rs::item`) and would come back to the inbox with `ReopenTask` (`crates/domain-rules/src/rules.rs::apply`, which does not touch it). The contract says `task_ended` for all of them, but `Contract.retires` is not applied (`crates/domain-model/src/card_contract.rs::catalog_table`). Missing: which system problems can still be open when the task reaches Done and whether any daemon sweep withdraws them ("resolved").
@@ -3835,15 +3835,17 @@ truth = ["memory"]
 - **Source of truth**: memory only (`Mutex<HashMap<String, Reported>>`); the domain never records it (`crates/engine-live/src/node_reports.rs`). Two
   producers: the SDK host (`sdk_live::feed`) and Codex's (`codex_live::feed`), both reached from `daemon-engine/src/wiring.rs` (`SdkEngine::feed`) through
   `LiveReports::host_said` (`engine-live/src/port.rs`).
-- **Composite states**: `known` (`started_at`) × `ended` × `in turn` (`working_since`/`tool`) × `background work`
+- **Composite states**: `known` (`started_at`) × `ended` (tests only) × `in turn` (`working_since`/`tool`) × `background work`
   (`background`, `background_known`). The mod's connection, its process and the `halt` it derived went with the
   `claude --bg` mod (M-ENGINE-26).
 - **Transitions**: only a `SessionStart` report makes a session known (`apply_on`), and since the mod went no
   producer sends one: `loaded_in`, `loaded_by` and `loaded_for` send it for tests. So `is_node` and
   `started_with_a_launch_key` read false for every real session, and `launched_by_alondra`
-  (`crates/daemon-engine/src/live.rs`) rests on the launches the store recorded and the scheduled runs. A session's end → ended, all
-  background `Stopped` (`sdk_ended`); `TurnStart`/`TurnComplete`; `ToolStart` replaces the single `tool` slot; `ToolEnd` empties it
-  only if the id matches (`crates/engine-live/src/node_reports.rs::record`).
+  (`crates/daemon-engine/src/live.rs`) rests on the launches the store recorded and the scheduled runs. `ended` is the
+  same: only a `SessionEnd` report sets it (`record`), no producer sends one, and nothing outside tests reads it. When a host
+  ends, `sdk_ended` stops every background run (`Stopped`) and empties the tool and readings, without setting `ended`;
+  `TurnStart`/`TurnComplete`; `ToolStart` replaces the single `tool` slot; `ToolEnd` empties it only if the id matches
+  (`crates/engine-live/src/node_reports.rs::record`).
 - **SDK/Codex**: `sdk_live::observe` and `codex_live::observe` translate messages into the same `Reported`; `ended`
   clears tool, background and readings (`crates/engine-live/src/sdk_live.rs::ended`, `crates/engine-live/src/codex_live.rs::ended`).
 - **What it decides**: nothing. It is display text: the state and label come from the domain

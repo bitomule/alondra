@@ -795,9 +795,9 @@ fn record_worktree(domain: &dyn Runtime, agent: Option<&str>, workplace: &Workpl
     }
 }
 
-/// Stops the `claude --bg` node being replaced once its turn ends, so it is not cut mid-edit, or
-/// past the turn deadline. Its watch keeps the revival off
-/// it meanwhile; if the stop fails it is handed back to the revival and the task keeps it.
+/// Stops the `claude --bg` node being replaced once its turn ends, so it is not stopped mid-edit,
+/// or past the turn deadline. Its watch keeps the other closes off it meanwhile; if the stop
+/// fails, why is noted for when the node ends, and the task keeps it.
 pub async fn stop_replaced(domain: &dyn Runtime, old: &AgentId) -> Result<(), String> {
     let busy = || domain.live().node(&old.0).is_some_and(|node| node.busy);
     let deadline = domain.handovers().turn_deadline();

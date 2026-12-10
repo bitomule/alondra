@@ -1,5 +1,5 @@
 //! What the admission gate asks of the engine, answered from a script the test writes: what each
-//! node's mod reports, which nodes are closed or launching, whether usage holds new work. It keeps
+//! node's host reports, which nodes are closed or launching, whether usage holds new work. It keeps
 //! what the gate told it, and moves nodes and tells them in the real domain, as the engine does, so
 //! a test reads the gate's decisions in the domain it opened.
 use alondra_core::Millis;
@@ -71,7 +71,7 @@ impl Engine {
         self.script.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// `session`'s mod reports a turn started at `since`, or none running.
+    /// `session`'s host reports a turn started at `since`, or none running.
     pub fn working(&self, session: &str, since: Option<Millis>) {
         self.script().reports.entry(session.to_owned()).or_default().working_since = since;
     }
