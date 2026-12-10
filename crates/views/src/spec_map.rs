@@ -492,7 +492,7 @@ impl Builder<'_, '_> {
         if !lines.is_empty() {
             node.blocks.push(MapBlock::Lines { label: Some(t!(lang, "Specs", "Specs").into()), lines });
         }
-        node.actions = self.add_action(t!(lang, "A spec", "Una spec"), "spec:new");
+        node.actions = self.add_action(t!(lang, "A spec", "Una spec"), &format!("spec:new:{id}"));
         self.push(node);
         let mut specs: Vec<&Touched> = mine;
         if self.origin.delivered.is_some() {

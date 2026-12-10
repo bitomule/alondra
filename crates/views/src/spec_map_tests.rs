@@ -179,6 +179,18 @@ fn the_map_lists_its_nodes_in_a_fixed_order() {
     ]);
     let partial: Vec<&str> = map.nodes.iter().filter(|node| node.parent.as_deref() == Some("spec:billing.partial")).map(|node| node.title.as_str()).collect();
     assert_eq!(partial, ["Part of an order", "More than what is left", "Two refunds at the same time"]);
+    let (mut files, mut check) = proposal();
+    for tree in [&mut files, &mut check.before] {
+        for (from, to) in [(PARTIAL_PATH, "specs/billing/z-partial.feature"), (REFUNDS_PATH, "specs/billing/a-refunds.feature")] {
+            let content = tree.remove(from).unwrap();
+            tree.insert(to.into(), content);
+        }
+    }
+    let map = the_map(&with_map(&planned_with((files, check)), Lang::En, "task_specs:t-1"));
+    let of_billing: Vec<&str> = map.nodes.iter().filter(|node| node.parent.as_deref() == Some("component:billing")).map(|node| node.id.as_str()).collect();
+    assert_eq!(of_billing, ["spec:billing.partial", "spec:billing.refunds"], "inside a component the specs follow the order of their identifiers, not of their files");
+    let components: Vec<&str> = map.nodes.iter().filter(|node| node.kind == MapKind::Component).map(|node| node.id.as_str()).collect();
+    assert_eq!(components, ["component:billing", "component:payments"]);
 }
 
 // spec: task-specs-screen.map/marks
@@ -266,7 +278,9 @@ fn once_delivered_each_scenario_says_its_state() {
         assert!(failed.state.as_ref().is_some_and(|state| state.icon == Icon::Warning), "{failed:?}");
         assert!(failed.blocks.iter().any(|block| matches!(block, MapBlock::Result { .. })));
         let partial = node(&map, "spec:billing.partial");
-        assert!(partial.note.as_deref().unwrap().contains(if lang == Lang::En { "1 not validated" } else { "1 sin validar" }));
+        let (own, refunds) = if lang == Lang::En { ("1 validated · 1 by judgment · 1 not validated", "3 validated") } else { ("1 validado · 1 por juicio · 1 sin validar", "3 validados") };
+        assert_eq!(partial.note.as_deref(), Some(own), "a spec counts its own scenarios, not its component's");
+        assert_eq!(node(&map, "spec:billing.refunds").note.as_deref(), Some(refunds));
         let first = &lines(held("spec:billing.partial"), if lang == Lang::En { "Scenarios" } else { "Escenarios" })[0];
         assert_eq!(first.text, "Two refunds at the same time", "the scenarios not validated come first");
         let counted = if lang == Lang::En { "4 validated · 1 by judgment · 1 not validated" } else { "4 validados · 1 por juicio · 1 sin validar" };
@@ -316,7 +330,12 @@ fn a_component_shows_its_boundary_all_its_specs_and_what_it_depends_on() {
         assert_eq!(names, ["Partial refunds", "Refunds", "Refund receipts", "Refund reports"]);
         assert_eq!(specs[2].detail.as_deref(), Some(receipts));
         assert!(specs[2].node.is_none(), "an unchanged spec shows no steps");
+        let (new, changed, same, reports) = if lang == Lang::En { ("new", "changed", "unchanged", "2 scenarios") } else { ("nueva", "cambiada", "sin cambios", "2 escenarios") };
+        let marks: Vec<Option<&str>> = specs.iter().map(|line| line.mark.as_ref().map(|mark| mark.word.as_str())).collect();
+        assert_eq!(marks, [Some(new), Some(changed), Some(same), Some(same)], "each spec line carries its mark");
+        assert_eq!((specs[3].detail.as_deref(), specs[3].node.as_deref()), (Some(reports), None), "an unchanged spec says its scenarios and shows no steps");
         assert!(diagram(billing).contains("billing --> payments"));
+        assert_eq!(diagram(billing).matches("-->").count(), 1, "one arrow from billing to what it depends on");
     }
 }
 
@@ -395,7 +414,10 @@ fn a_changed_scenario_shows_the_steps_it_removes_and_adds() {
             ("the customer receives 30 EUR and the sheet says \"Refunded\"", Some(added)),
             ("nothing is left to refund", Some(added)),
         ]);
-        assert!(lanes[0].steps.iter().chain(&lanes[1].steps).all(|step| step.mark.is_none()));
+        let labels: Vec<&str> = lanes.iter().map(|lane| lane.label.as_str()).collect();
+        assert_eq!(labels, if lang == Lang::En { ["Given", "When", "Then"] } else { ["Partiendo de", "Cuando", "Entonces"] });
+        let unchanged: Vec<(&str, Option<&str>)> = lanes[0].steps.iter().chain(&lanes[1].steps).map(|step| (step.text.as_str(), step.mark.as_ref().map(|mark| mark.word.as_str()))).collect();
+        assert_eq!(unchanged, [("a paid order of 30 EUR", None), ("the order is refunded", None)], "the steps it does not change are there, unmarked");
         let (kind, title, word) = if lang == Lang::En { ("test", "Refunds", "changed") } else { ("test", "Refunds", "cambiado") };
         let found = facts(full);
         assert_eq!((found[0].1.as_str(), found[1].1.as_str(), full.mark.as_ref().unwrap().word.as_str()), (kind, title, word));
@@ -428,7 +450,8 @@ fn a_project_whose_settings_cannot_be_read_says_so_first() {
         let map = the_map(&with_map(&state, lang, "card:i-1"));
         assert_eq!(map.stage, stage);
         let MapBlock::Notice { text, .. } = &node(&map, "summary").blocks[0] else { panic!("{map:?}") };
-        assert!(text.starts_with(fix) && text.contains("alondra.toml:3"), "{text}");
+        let cannot = if lang == Lang::En { "The project's alondra.toml cannot be read: alondra.toml:3: expected a table" } else { "No se puede leer el alondra.toml del proyecto: alondra.toml:3: expected a table" };
+        assert!(text.starts_with(fix) && text.contains(cannot), "the problem is said with where it is and what it says: {text}");
     }
 }
 
@@ -508,11 +531,35 @@ fn opening_a_spec_of_a_delivery_brings_its_scenarios() {
         assert_eq!(held, in_the_order_of_the_spec, "the nodes come in the order the spec lists its scenarios");
         for node in &map.nodes[1..] {
             assert_eq!((node.kind, node.parent.as_deref()), (MapKind::Scenario, Some("spec:billing.part2")));
-            assert!(node.state.as_ref().is_some_and(|state| state.icon == Icon::Check), "{node:?}");
-            assert!(node.blocks.iter().any(|block| matches!(block, MapBlock::Result { result } if !result.tests.is_empty() && !result.checks.is_empty())), "{node:?}");
         }
         assert!(map.nodes.iter().all(|node| node.detail.is_none()));
         assert!(!view.sections.iter().flat_map(|section| &section.items).any(|item| matches!(item, Item::SpecSheet(_))), "a client that draws the map gets no sheet");
+    }
+    let mut mixed = many_specs();
+    let spec = &mut mixed.tasks.get_mut(&"t-1".into()).unwrap().validation.delivered.last_mut().unwrap().specs[2];
+    spec.scenarios[3].states = vec![("passes".into(), "failed".into())];
+    let judged = &mut spec.scenarios[7];
+    judged.states = vec![("judged".into(), "valid".into())];
+    judged.tests.clear();
+    judged.judged = Some("judged".into());
+    judged.verdicts = vec![DeliveredVerdict { kind: ValidationKind::Judged, verdict: ValidationVerdict::Met, reasoning: Some("It is refused.".into()), nearest_wrong: None, evidence: vec![], captures: vec![] }];
+    for lang in [Lang::En, Lang::Es] {
+        let mut sheet = render(&mixed, &LiveSnapshot::default(), Client::Tui, lang, "delivery_spec:i-3:billing.part2", "");
+        ClientCapabilities::parse("").unwrap().adapt_view(&mut sheet, lang);
+        let card: BTreeMap<String, SheetResult> = sheet.sections.iter().flat_map(|section| &section.items)
+            .filter_map(|item| match item { Item::SpecSheet(sheet) => Some(sheet), _ => None })
+            .flat_map(|sheet| sheet.all_scenarios()).map(|scenario| (scenario.id.clone(), scenario.result.clone().expect("a result"))).collect();
+        assert_eq!(card.len(), 160);
+        assert!(card.values().any(|result| result.state.icon == Icon::Warning) && card.values().any(|result| !result.verdicts.is_empty()), "the fixture holds a failed scenario and a judged one");
+        let map = the_map(&with_map(&mixed, lang, "delivery_spec:i-3:billing.part2"));
+        assert_eq!(map.nodes.len(), 161);
+        for node in &map.nodes[1..] {
+            let id = node.id.strip_prefix("scenario:").expect("a scenario node");
+            let wanted = &card[id];
+            let result = node.blocks.iter().find_map(|block| match block { MapBlock::Result { result } => Some(result), _ => None });
+            assert_eq!(result, Some(wanted), "{id}: the node holds the state, checks, tests and judgments the card holds");
+            assert_eq!(node.state.as_ref(), Some(&wanted.state), "{id}");
+        }
     }
     let mut sheet = render(&state, &LiveSnapshot::default(), Client::Tui, Lang::En, "delivery_spec:i-3:billing.part2", "");
     ClientCapabilities::parse("").unwrap().adapt_view(&mut sheet, Lang::En);
