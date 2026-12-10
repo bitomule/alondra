@@ -12,7 +12,7 @@ extern crate alondra_foundation;
 pub mod runner;
 pub mod runs;
 
-use alondra_domain_model::{Actor, Command, CommandEnvelope, DomainState, PROTOCOL_VERSION};
+use alondra_domain_model::{Command, CommandEnvelope, DomainState, PROTOCOL_VERSION};
 use alondra_engine_ports::Runtime;
 use alondra_engine_ports::journal::StoreError;
 use runs::{Ended, Runs};
@@ -77,10 +77,10 @@ fn record(domain: &dyn Runtime, command: Command) {
             expected_revision: state.revision,
             command: command.clone(),
         };
-        let refused = match state.guard(&Actor::System, &envelope).map(|_| domain.execute_as_system(envelope)) {
-            Ok(Ok(_)) => return,
-            Ok(Err(StoreError::Domain(error))) | Err(error) => error,
-            Ok(Err(StoreError::Storage(error))) => {
+        let refused = match domain.execute_as_system(envelope) {
+            Ok(_) => return,
+            Err(StoreError::Domain(error)) => error,
+            Err(StoreError::Storage(error)) => {
                 log!("could not record a command Alondra ran for a node: {error}");
                 return;
             }

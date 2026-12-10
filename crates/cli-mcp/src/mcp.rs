@@ -2303,6 +2303,24 @@ mod tests {
     }
 
     #[test]
+    fn the_node_hands_alondra_its_commands_and_the_same_call_keeps_its_command_id() {
+        let node = tools(Role::Node, "Ana");
+        let tool = node.as_array().unwrap().iter().find(|t| t["name"] == "run_command").unwrap();
+        assert_eq!(tool["inputSchema"]["required"], json!(["task_id", "interaction_id", "commands"]));
+        assert_eq!((tool["inputSchema"]["properties"]["commands"]["minItems"].clone(), tool["inputSchema"]["properties"]["commands"]["maxItems"].clone()), (json!(1), json!(4)));
+        assert!(!tools(Role::Orchestrator, "Ana").as_array().unwrap().iter().any(|t| t["name"] == "run_command"));
+        let args = json!({"task_id":"t-1", "interaction_id":"t-1-run-1", "commands":[{"arguments":["make","test"], "time_limit_minutes":30}]});
+        let (method, path, body) = command_request("run_command", &args, "epoch").unwrap();
+        assert_eq!((method, path.as_str()), ("POST", "/tasks/t-1/command-runs"));
+        assert_eq!(body["commands"], args["commands"]);
+        assert_eq!(command_request("run_command", &args, "epoch").unwrap().2["command_id"], body["command_id"]);
+        let envelope = domain_envelope("run_command", &args, "epoch", "one").unwrap();
+        let command: alondra_domain_model::Command = serde_json::from_value(envelope["command"].clone()).unwrap();
+        assert!(matches!(command, alondra_domain_model::Command::RunCommands { .. }));
+        assert!(instructions(Role::Node, "Ana").contains("run_command"));
+    }
+
+    #[test]
     fn only_the_node_waits_for_an_mcp_server_and_its_wait_is_a_typed_command() {
         fn names(role: Role) -> HashSet<String> { tools(role, "Ana").as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_owned()).collect() }
         assert!(names(Role::Node).contains("wait_for_mcp") && !names(Role::Orchestrator).contains("wait_for_mcp"));
