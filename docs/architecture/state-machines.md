@@ -5539,13 +5539,13 @@ truth = ["memory", "sqlite:branch_update"]
   plus a problem card) (`domain_merges.rs:154-180`).
 - **Source of truth**: the domain for "what is due"; GitHub for the real state; everything else is lost on restart.
 - **Events and steps**: every domain commit wakes the loop (`domain.subscribe()`), or the pause (`poll`=60 s, or the
-  nearest retry). Steps of `step` (`domain_merges.rs:328-538`): read state; Merged: record; Closed or Open with another
+  nearest retry). Steps of `step` (`domain_merges.rs:327-536`): read state; Merged: record; Closed or Open with another
   head: `Settled` **without recording anything**; conflict or failed checks: `hand_back` (system `Conflicts` feedback);
   checks that ask for action: card; pending/required checks: wait, or skip them if the user authorized and GitHub allows
   skipping; a required review: wait with one card; the combined read of M-GH-14 (`combined_read`), which merges on,
   waits, looks again after updating the branch or hands back; authorize (auto-merge) and claim; `still_due` right before `ready` and before `merge`; `merge` or
   `merge_bypassing`; `confirm` (Merged: record; otherwise `queued`).
-- **Rejected**: a command the domain rejects is logged and the step stays in `Wait` (`recorded`, `branch_refresh_flow.rs:293-302`).
+- **Rejected**: a command the domain rejects is logged and the step stays in `Wait` (`recorded`, `branch_refresh_flow.rs:294-303`).
 - **Since G7**: Closed or Open at another head is recorded before `Settled` (F-GH-9); a required review
   (`Status.review_required`) waits with one card (`review`, F-GH-7); GitHub's rate limit (`GhFailure::RateLimited`)
   waits and never counts toward a card or a hand-back (F-GH-8).
@@ -5831,7 +5831,7 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   `Planned` record): when the updated head lists something, the delivery goes back to the node with only what the
   combination added; when it lists nothing, the loop looks again and merges at the updated head; when the update cannot
   be made, the delivery goes back with why; while an update it started has not been pushed and read yet, the loop waits
-  for it with no message. A fetch or a reading that fails leaves the pull request unmerged at that
+  for it with no message (that reading worked: it withdraws the card below). A fetch or a reading that fails leaves the pull request unmerged at that
   look, and the node gets no message. Failed readings count in `Merger.unread` like GitHub's failures in `trouble`: at
   the third, or once they have gone on for `give_up` (15 minutes), the user gets one problem card per pull request, in its task ("Alondra
   can't merge PR #N: it could not read it combined with main", with the last error and what to check), withdrawn by the

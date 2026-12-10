@@ -89,7 +89,8 @@ pub async fn bring_up_to_date(domain: &dyn Runtime, github: &impl PrMerger, pr: 
 pub enum Gate {
     /// It may be merged at the head its node pushed.
     Merge,
-    /// It is not merged at this look, and nobody is told.
+    /// Its combination was read and the update of its branch that started is not settled yet: it
+    /// is not merged at this look, and nobody is told.
     Wait,
     /// It is not merged at this look because its combination could not be read, for this reason.
     Unread(String),

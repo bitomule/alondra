@@ -446,8 +446,7 @@ impl Merger {
         let gate = combined_read(domain, github, pr, &item.head, &status, &mut self.combined).await?;
         match &gate {
             Gate::Unread(reason) => self.unreadable(domain, pr, reason),
-            Gate::Wait => {}
-            Gate::Merge | Gate::Again | Gate::HandedBack | Gate::Refused(_) => self.read(domain, pr),
+            Gate::Merge | Gate::Wait | Gate::Again | Gate::HandedBack | Gate::Refused(_) => self.read(domain, pr),
         }
         match gate {
             Gate::Merge => {}

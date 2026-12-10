@@ -611,3 +611,22 @@ async fn two_pull_requests_of_one_task_whose_readings_fail_each_have_their_own_c
     assert_eq!(merged(&world), vec![(8, HEAD.to_owned(), MergeMethod::Squash)], "pull request 7 is looked at first and its fetch fails");
     assert_eq!(open_cards(&world), ["Alondra can't merge PR #7: it could not read it combined with main"]);
 }
+
+// spec: branch-update.combined-read/failing-reading-raises-one-card
+#[tokio::test]
+async fn a_reading_that_works_withdraws_the_card_while_the_update_it_started_is_pending() {
+    let world = moved("card-while-update-pending");
+    world.git.base_at(Err("fatal: 'origin' does not appear to be a git repository".into()));
+    let mut merger = now();
+    rounds(&world, &mut merger, 3).await;
+    assert_eq!(open_cards(&world).len(), 1);
+    world.git.base_at(Ok(TIP.into()));
+    world.git.combines(Combination::Read { combined: Listing::Owed(vec!["billing/unit".into()]), tip: Listing::Owed(vec![]) });
+    world.git.plans(builds_pushed());
+    world.git.after_publishing(|_| {});
+    rounds(&world, &mut merger, 1).await;
+    assert_eq!(world.git.publications().len(), 1);
+    assert_eq!(refresh_state(&world), Some(BranchRefreshState::Planned), "GitHub has not reported the pushed head yet");
+    assert!(merged(&world).is_empty() && feedback(&world.domain).is_empty());
+    assert!(open_cards(&world).is_empty(), "the reading worked: {:?}", open_cards(&world));
+}
