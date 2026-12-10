@@ -978,6 +978,24 @@ pub(crate) fn end_unowned_host(domain: Arc<dyn Runtime>, backend: &SdkBackend, t
     take(domain, backend, task, None, false).map(drop)
 }
 
+/// What the closer found when it ended the host of a task no owner of this daemon held.
+pub(crate) enum UnownedEnd {
+    Ended,
+    /// A takeover under way gave the task an owner: its host is that owner's to close.
+    TakenOver,
+}
+
+/// `end_unowned_host`, once no takeover of the task runs. Ending the host reserves the next owner:
+/// at once with a takeover, one fences the other, or the host the takeover started takes the
+/// reservation that was to end it.
+pub(crate) fn end_unless_taken_over(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId) -> Result<UnownedEnd, Failed> {
+    let _turn = TakeoverTurn::wait(&*domain, &task);
+    if owned_now(&*domain, &task) {
+        return Ok(UnownedEnd::TakenOver);
+    }
+    take(Arc::clone(&domain), backend, task.clone(), None, false).map(|_| UnownedEnd::Ended)
+}
+
 /// `end_unowned_host`, keeping the ended host's folder locked from the moment its end was read:
 /// the proof that nothing of the host writes any more is never released and taken again.
 pub(crate) fn end_and_claim_unowned_host(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId) -> Result<Option<EndedHost>, Failed> {

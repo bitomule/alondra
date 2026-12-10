@@ -2095,7 +2095,7 @@ truth = ["memory", "sqlite:provider_execution_owners"]
 |---|---|
 | No owner | no unfinished `Owner` for the agent, `in_hand` = 0, no live `retakes`, no move/transition holding it |
 | In hand (launching/taking) | `in_hand[task] > 0` (a counter, **not exclusive**) |
-| Taking (exclusive) | `taking_over ∋ task`: only `take_over_unowned` and `take_again` use it (`begin`) |
+| Taking (exclusive) | `taking_over ∋ task` (`crates/engine-sdk/src/sdk_owner.rs::TakeoverTurn`): `take_over_unowned`, `take_again`, `adopt_for_transition` and the closer's `end_unless_taken_over` hold it |
 | With owner | `Owner` in `held`, thread alive, `ended=false` |
 | Released (idle_release) | `lifecycle.host_released()` and the `Owner` finished |
 | Waiting for space | `waiting_for_space ∋ task` |
@@ -2130,15 +2130,17 @@ truth = ["memory", "sqlite:provider_execution_owners"]
 - **Paths that create or adopt a host**:
   - `start_bound` / `launch_prepared` (`crates/domain-model/src/lifecycle.rs`, `crates/domain-model/src/lifecycle.rs`);
   - `launch_admitted` (`crates/domain-model/src/lifecycle.rs`);
-  - `take_host_into` (`crates/domain-model/src/lifecycle.rs`), through `adopt`, `end_unowned_host`, `end_and_claim_unowned_host` and
-    `adopt_for_transition`;
+  - `take_host_into` (`crates/domain-model/src/lifecycle.rs`), through `adopt`, `end_unowned_host`, `end_unless_taken_over`,
+    `end_and_claim_unowned_host` and `adopt_for_transition`;
   - `take_all` (`crates/domain-model/src/lifecycle.rs`) and `adopt_all`;
   - the `Owner` itself with `replace_ended_host` (`crates/domain-model/src/lifecycle.rs`);
   - `account_move::admit/finish`, `bg_handover::admit/finish` and `provider_transition::{start_target, advance}`.
 - **Exclusion guards**:
   - `unowned()` (`crates/domain-model/src/lifecycle.rs`), which only the retake paths consult (`to_take`, `retake_waiting_for_space`,
     `wake_released`);
-  - `TakeoverTurn`, in only two paths;
+  - `TakeoverTurn`, held by the two takeovers (`take_over_unowned`, `take_again`), by `adopt_for_transition` and
+    by the closer ending a host no owner holds (`crates/engine-sdk/src/sdk_owner.rs::end_unless_taken_over`), which waits for a takeover under
+    way and ends nothing when it left the task an owner;
   - the takeover `take_working_unowned` asks for (`Retaking::FoundWorking`) judged the task on a state read before
     it, while the owner may have recorded the host-lost card and let go meanwhile. Under the `TakeoverTurn`,
     `take_again` checks again with `still_working_unowned`: `in_hand` first, then `reads_as_working` on the current
@@ -2412,6 +2414,18 @@ truth = ["sqlite:task_closings"]
   (`io_timeout`) longer; it runs inside `blocking`, so it holds no store lock. What the gate does not cover: an
   unowned host (`end_unowned_host`, `close_sdk_node`, no handoff in flight by construction) and a second live owner of the
   same node (F-ENGINE-12).
+- **An unowned host taken over while it closes** (#938): the closer reads `owned` before it ends a host no owner
+  holds, and a takeover (`take_over_unowned`, `take_again`) may be adopting that host meanwhile. The end of the
+  unowned host (`crates/engine-sdk/src/task_closer.rs::end_unowned_host`, through
+  `crates/engine-sdk/src/sdk_owner.rs::end_unless_taken_over`) now waits for the task's `TakeoverTurn`, then reads `owned_now` again. With no
+  owner it ends the host as before and records `NodeEnd::Gone`; with one (`crates/engine-sdk/src/sdk_owner.rs::UnownedEnd`, `TakenOver`) it ends
+  nothing and closes that owner's host in the same pass (`close_sdk_host`, `NodeEnd::Closed`). Before, both reserved
+  the next owner at once: one was fenced (`StaleOwner`), the close counted a failure and waited for its retry, or the
+  new host took the reservation that was to end it. The wait runs inside `blocking` and holds no store lock. A later
+  takeover (`take_again`) records `TakenOver`, which the domain refuses with `CLOSING` once the task's node is closing
+  (`crates/domain-model/src/checks.rs::node_closing`: terminal, node end recorded or cleanup confirmed; refused in
+  `crates/domain-model/src/lifecycle.rs::record_runtime_facts`), and takes nothing. Test:
+  `the_closer_ending_a_host_waits_for_a_takeover_under_way_and_closes_at_its_first_pass` (`crates/engine-sdk/src/sdk_owner/release_tests.rs`).
 
 ### Timers that act on state outside `obligation_policy`
 
