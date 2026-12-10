@@ -446,11 +446,12 @@ impl Merger {
         let gate = combined_read(domain, github, pr, &item.head, &status, &mut self.combined).await?;
         match &gate {
             Gate::Unread(reason) => self.unreadable(domain, pr, reason),
+            Gate::Limited => {}
             Gate::Merge | Gate::Wait | Gate::Again | Gate::HandedBack | Gate::Refused(_) => self.read(domain, pr),
         }
         match gate {
             Gate::Merge => {}
-            Gate::Wait | Gate::Unread(_) => return Ok(Step::Wait),
+            Gate::Wait | Gate::Unread(_) | Gate::Limited => return Ok(Step::Wait),
             Gate::Again => return Ok(Step::Retry),
             Gate::HandedBack => {
                 self.clear_action(domain, pr);
@@ -1002,7 +1003,7 @@ pub struct FakeGithub {
     pub no_access: std::sync::Mutex<BTreeSet<u64>>,
     pub default_base: std::sync::Mutex<String>,
     /// How reading the repository's default branch fails, while set.
-    pub default_failure: std::sync::Mutex<Option<String>>,
+    pub default_failure: std::sync::Mutex<Option<GhFailure>>,
     pub retargets: std::sync::Mutex<Vec<(u64, String)>>,
     pub after_retarget: std::sync::Mutex<BTreeMap<u64, Status>>,
     pub on_draft: std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>,
@@ -1083,7 +1084,7 @@ impl PrMerger for FakeGithub {
         if let Some(hook) = hook { hook(); }
         let base = self.default_base.lock_or_recover("a test's fixture").clone();
         let failure = self.default_failure.lock_or_recover("a test's fixture").clone();
-        Box::pin(async move { failure.map_or(Ok(base), |failure| Err(failure.as_str().into())) })
+        Box::pin(async move { failure.map_or(Ok(base), Err) })
     }
     fn retarget<'a>(&'a self, pr: &'a PullRequest, expected: &'a ProviderPrKey, base: &'a str) -> Pending<'a, ()> {
         if let Some(mismatch) = self.mismatch(pr.number, expected) {

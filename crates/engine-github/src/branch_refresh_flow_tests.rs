@@ -630,3 +630,20 @@ async fn a_reading_that_works_withdraws_the_card_while_the_update_it_started_is_
     assert!(merged(&world).is_empty() && feedback(&world.domain).is_empty());
     assert!(open_cards(&world).is_empty(), "the reading worked: {:?}", open_cards(&world));
 }
+
+// spec: branch-update.combined-read/failing-reading-raises-one-card
+#[tokio::test]
+async fn a_default_branch_githubs_spent_api_limit_holds_back_raises_no_card() {
+    let world = moved("default-branch-limited");
+    world.git.combines(nothing_owed());
+    *world.github.default_failure.lock().unwrap() = Some(crate::domain_github::GhFailure::RateLimited(
+        alondra_engine_ports::github_limit::RateLimit::primary("API rate limit exceeded for user ID 1.")));
+    let mut merger = now();
+    rounds(&world, &mut merger, 5).await;
+    assert!(merged(&world).is_empty() && world.git.fetches() == 0);
+    assert!(problems(&world.domain).is_empty(), "the limit resets by itself: {:?}", open_cards(&world));
+    assert!(feedback(&world.domain).is_empty() && told(&world.domain).is_empty());
+    *world.github.default_failure.lock().unwrap() = None;
+    rounds(&world, &mut merger, 1).await;
+    assert_eq!(merged(&world), vec![(7, HEAD.to_owned(), MergeMethod::Squash)]);
+}

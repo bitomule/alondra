@@ -94,6 +94,9 @@ pub enum Gate {
     Wait,
     /// It is not merged at this look because its combination could not be read, for this reason.
     Unread(String),
+    /// GitHub's spent API limit kept the default branch from being read: it is not merged at this
+    /// look, and that never counts toward a card, since the limit resets by itself.
+    Limited,
     /// Its branch was brought up to date and holds nothing more to validate: it is looked at again.
     Again,
     /// It went back to its node with only what the combination added.
@@ -116,6 +119,10 @@ pub async fn combined_read(domain: &dyn Runtime, github: &impl PrMerger, pr: &Pu
     match github.default_branch(pr).await {
         Ok(default) if default == pr.base => {}
         Ok(_) => return Ok(Gate::Merge),
+        Err(reason) if reason.rate_limited() => {
+            log!("GitHub's API limit is spent: the default branch of {} is read again later ({reason})", pr.id);
+            return Ok(Gate::Limited);
+        }
         Err(reason) => {
             log!("the default branch of {} could not be read before its merge: {reason}", pr.id);
             return Ok(Gate::Unread(format!("the default branch of {} could not be read: {reason}", pr.repository)));
