@@ -18,8 +18,7 @@ pub(crate) fn moved(domain: &dyn Runtime, agent: &AgentId) -> bool {
     handover_of(domain, agent).is_some()
 }
 
-/// Whether the outbox messages for `agent` wait for its move instead of reaching it through its
-/// node mod.
+/// Whether the outbox messages for `agent` wait for its move to the SDK.
 pub(crate) fn holds_messages(domain: &dyn Runtime, agent: &AgentId) -> bool {
     domain.sdk().is_some() && moved(domain, agent)
 }

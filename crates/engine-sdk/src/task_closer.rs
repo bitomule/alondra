@@ -2,8 +2,9 @@
 //! waits for it to say so (or, while it is idle, for the configured wait to run out), closes its
 //! session with `claude rm` and records what became of it, which is what makes a closing task done.
 //! A node of a finished task is closed only between turns, however long its turn runs; only a
-//! cancelled task's node has its turn cut. Work it declared after the merge holds the close until
-//! a fact ends it, never a clock. A close that keeps failing ends in a card the user answers.
+//! cancelled task's node of the Agent SDK has its turn cut, and a cancelled `claude --bg` node
+//! still in a turn after the retry wait fails to close as still working. Work it declared after the
+//! merge holds the close until a fact ends it, never a clock. A close that keeps failing ends in a card the user answers.
 //! Nothing is closed while the node waits for the user.
 use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use crate::blocking_work::blocking;

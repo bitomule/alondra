@@ -427,8 +427,8 @@ impl Admission {
     }
 
     /// The user wrote to a `claude --bg` node paused by them, or for memory by an older daemon: the
-    /// message already went down its connection and is what it goes on with, so the pause ends
-    /// without the resume notice.
+    /// message already reached it and is what it goes on with, so the pause ends without the resume
+    /// notice.
     pub(crate) fn release_by_user_message(&self, domain: &dyn Runtime, session: &str) {
         let mut inner = self.lock_with(domain);
         if inner.saved.pauses.paused.get(session).is_some_and(|paused| paused.reason.holds()) {

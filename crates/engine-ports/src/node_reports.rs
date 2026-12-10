@@ -1,5 +1,4 @@
-//! What each session's node mod reports (`plugin/hooks/register.ts`) and what a node's host observes,
-//! as the live view keeps it: the values `engine-live` records and the engine reads, and the port
+//! What a node's host observes (the Agent SDK's, Codex's and Antigravity's), as the live view keeps it: the values `engine-live` records and the engine reads, and the port
 //! `LiveReports` through which the engine asks `engine-live` for them. The domain never records
 //! any of it.
 use crate::node_work::End;
@@ -97,7 +96,7 @@ pub struct Reported {
     pub started_at: Option<Millis>,
     pub ended: bool,
     pub working_since: Option<Millis>,
-    /// When the mod last reported anything or connected.
+    /// When the session's host last reported anything.
     pub last_event_at: Option<Millis>,
     /// What Claude Code's own job state says, when its file could be read.
     pub job: Option<crate::job_state::Job>,
@@ -130,7 +129,7 @@ pub fn short_label(text: &str) -> String {
     format!("{}…", cut.trim_end())
 }
 
-/// What a node does, as its mod's events and connection say it.
+/// What a node does, as its reports say it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Activity {
     /// Inside a turn, a call or background work runs, or Claude Code's job state says it works.
@@ -271,11 +270,12 @@ impl AntigravityReadings {
 /// observed, and what each task measured of its conversation. `engine-live` gives it to the
 /// registry in its `wire`.
 pub trait LiveReports: Send + Sync {
-    /// What `session`'s mod and host reported.
+    /// What `session`'s host reported.
     fn session(&self, runtime: &dyn Runtime, session: &str) -> Option<Reported>;
-    /// A node mod's report.
+    /// A session report; since the mod went only tests send one.
     fn report(&self, runtime: &dyn Runtime, envelope: Envelope, at: Millis);
-    /// Whether the session's mod said it loaded: only Alondra's launches carry the node mod.
+    /// Whether a `SessionStart` report made the session known; since the mod went only tests send
+    /// one, so it is false for every real session.
     fn is_node(&self, runtime: &dyn Runtime, session: &str) -> bool;
     /// The session started with a launch key, which only Alondra's own launches carry.
     fn started_with_a_launch_key(&self, runtime: &dyn Runtime, session: &str) -> bool;

@@ -1232,7 +1232,8 @@ impl Rig {
         });
     }
 
-    /// The node's session ends on its own, as Claude Code's SessionEnd hook reports it.
+    /// The node's session ends on its own: gone from `claude agents`, a `SessionEnd` hook for the
+    /// live view, and the session closed for the domain.
     fn session_ends(&self) {
         self.sessions.listed.lock().unwrap().clear();
         self.domain.live().observe(&hook("SessionEnd"));

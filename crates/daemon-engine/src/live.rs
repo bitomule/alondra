@@ -1,6 +1,8 @@
-//! What the daemon observes of each Claude session through its hooks and its node mod. The
-//! domain never records it: it is the live state a client shows next to the projection, kept in
-//! memory with the legacy reducer so a node keeps the shape every client already reads.
+//! What the daemon keeps of each session beside the domain: the live view a client shows next to
+//! the projection, which sessions the user closed, which launches and closes run, and which
+//! clients the user was at. The domain never records it: it is kept in memory with the legacy
+//! reducer so a node keeps the shape every client already reads. Since the mod went, only tests
+//! send Claude hook events to the view.
 use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
 use crate::locks::{Poisonable as _, AfterPanic as _};
 use alondra_core::{Event, HookEvent, Node, View, now_millis};
@@ -33,7 +35,7 @@ fn save<T: serde::Serialize>(file: &std::path::Path, value: &T) {
 #[derive(Default)]
 pub struct Live {
     /// A holder that panics can leave it half-changed, so the daemon exits: `View::apply` changes
-    /// several maps in a row, and the hooks rebuild the whole view after a fresh start.
+    /// several maps in a row, and a fresh start begins the view anew.
     view: Mutex<View>,
     sequence: AtomicU64,
     pub changed: crate::node_reports::LiveChanges,
@@ -62,7 +64,8 @@ pub struct Live {
     /// A holder that panics leaves it whole, so it is recovered: one insert or remove of a marker.
     watching: Mutex<std::collections::HashSet<String>>,
     launching: tokio::sync::watch::Sender<std::collections::HashSet<String>>,
-    /// When Alondra last cut the turn of a session it has to close, by session.
+    /// When Alondra first found a `claude --bg` session it has to close still in a turn, by
+    /// session: past the retry wait the close counts as failed.
     /// A holder that panics leaves it whole, so it is recovered: one insert or remove.
     close_interrupts: Mutex<HashMap<String, i64>>,
     /// A holder that panics leaves it whole, so it is recovered: one insert, then a save whose
@@ -160,7 +163,6 @@ impl Live {
         self.tracked(&self.closed, "the closed sessions").contains(session_id)
     }
 
-    /// False when something is watching the session's connection back already.
     /// Takes the right to launch a node for a task; false while another launch of it runs.
     pub fn begin_launch(&self, task_id: &str) -> bool {
         self.launching.send_if_modified(|launching| launching.insert(task_id.to_owned()))
@@ -179,6 +181,7 @@ impl Live {
         launching.wait_for(|launching| !launching.contains(task_id)).await.expect("Live owns the sender");
     }
 
+    /// Marks the session as being stopped or closed; false when something else already is.
     pub fn begin_watch(&self, session_id: &str) -> bool {
         self.watching.lock_or_recover("the closed sessions").insert(session_id.to_owned())
     }
@@ -187,7 +190,7 @@ impl Live {
         self.watching.lock_or_recover("the closed sessions").remove(session_id);
     }
 
-    /// When Alondra last cut the session's turn to close it, if it did.
+    /// When Alondra first found the session in a turn as it came to close it, if it did.
     pub fn close_interrupted_at(&self, session_id: &str) -> Option<i64> {
         self.tracked(&self.close_interrupts, "the close interrupts").get(session_id).copied()
     }
@@ -201,8 +204,9 @@ impl Live {
         if previous != at { self.changes.record(LiveChangeKey::Node(session_id.to_owned())); }
     }
 
-    /// A hook a session sent. What a node of the Agent SDK does is its task's lifecycle, so its
-    /// hooks never feed the deduction kept for `claude --bg` nodes.
+    /// A Claude hook event, which only tests send since the mod went. What a node of the Agent SDK
+    /// does is its task's lifecycle, so its hooks never feed the deduction kept for `claude --bg`
+    /// nodes.
     pub(crate) fn observe_hook(&self, state: &alondra_domain_model::DomainState, payload: &Value) {
         let session = payload.get("session_id").and_then(Value::as_str).unwrap_or_default();
         if !through_sdk(state, &alondra_domain_model::AgentId(session.into())) {
@@ -567,7 +571,8 @@ crate::extension!(Live, |runtime: &dyn alondra_engine_ports::Runtime| Live::pers
 pub trait LiveOf {
     fn live(&self) -> &Live;
 
-    /// A node mod's report: what it says is kept for the views.
+    /// A session report, which only tests send since the mod went: what it says is kept for the
+    /// views.
     fn report(&self, envelope: crate::node_reports::Envelope, at: alondra_core::Millis);
 
     /// Whether Alondra launched this session: a recorded launch, or a scheduled run it started.

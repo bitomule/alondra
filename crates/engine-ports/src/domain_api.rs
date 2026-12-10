@@ -111,7 +111,7 @@ pub trait RuntimeApi: Send + Sync {
     fn remove_allowed_rule(&self, runtime: &dyn Runtime, id: i64) -> anyhow::Result<Option<AllowedRule>>;
 }
 
-/// What the engine observes of each node beside the domain: what its hooks deduced, what its mod
+/// What the engine observes of each node beside the domain: its live view, what its host
 /// reported, the context each task used and the wait a node reported. Kept in memory while the
 /// daemon runs; the screens read it next to the projection.
 pub trait LiveApi: Send + Sync {
@@ -119,9 +119,9 @@ pub trait LiveApi: Send + Sync {
     fn nodes(&self, runtime: &dyn Runtime) -> Vec<Node>;
     fn threads(&self, runtime: &dyn Runtime, session: &str) -> Option<Vec<Activity>>;
     fn closed_sessions(&self, runtime: &dyn Runtime) -> Vec<String>;
-    /// A hook event, as the live view applies it.
+    /// An event the live view applies.
     fn apply(&self, runtime: &dyn Runtime, event: &Event);
-    /// What `session`'s mod reported, as the screens read it.
+    /// What `session`'s host reported, as the screens read it.
     fn session(&self, runtime: &dyn Runtime, session: &str) -> Option<SessionReading>;
     /// A sandbox daemon lets its operator reach any probe node.
     fn sandbox(&self, runtime: &dyn Runtime) -> bool;
@@ -131,14 +131,14 @@ pub trait LiveApi: Send + Sync {
     /// The usage limit every node waits for, while one holds.
     fn usage(&self, runtime: &dyn Runtime) -> Option<Exhausted>;
     fn usage_changes(&self, runtime: &dyn Runtime) -> tokio::sync::watch::Receiver<Option<Exhausted>>;
-    /// Wakes on every change the hooks make.
+    /// Wakes on every change of the live view.
     fn hooks_changes(&self, runtime: &dyn Runtime) -> tokio::sync::watch::Receiver<()>;
-    /// The sessions the hooks changed since `cursor`.
+    /// The sessions the live view changed since `cursor`.
     fn hooks_cursor(&self, runtime: &dyn Runtime) -> Cursor;
     fn hooks_since(&self, runtime: &dyn Runtime, cursor: &Cursor) -> Delta<String>;
-    /// Wakes on every report of a node's mod.
+    /// Wakes on every report of a node's host.
     fn reports_changes(&self, runtime: &dyn Runtime) -> tokio::sync::watch::Receiver<()>;
-    /// The sessions whose mods reported since `cursor`.
+    /// The sessions whose hosts reported since `cursor`.
     fn reports_cursor(&self, runtime: &dyn Runtime) -> Cursor;
     fn reports_since(&self, runtime: &dyn Runtime, cursor: &Cursor) -> Delta<String>;
     /// How far the contexts the tasks used changed, counted.

@@ -33,7 +33,7 @@ pub(crate) fn resume_text(paused: &Paused, now: Millis) -> String {
     }
 }
 
-/// The command a node's turn is running, as its mod reports it.
+/// The command a node's turn is running, as its host reports it.
 fn cut_of(domain: &dyn Runtime, session: &str) -> Option<String> {
     domain.engine().report(session)?.running
 }
@@ -48,8 +48,8 @@ pub(crate) fn through_sdk(domain: &dyn Runtime, session: &str) -> bool {
     domain.read().index().node(&alondra_domain_model::AgentId(session.to_owned())).is_some_and(|node| node.through_sdk)
 }
 
-/// Stops a node's turn and records it as paused. A node of the Agent SDK is only recorded here:
-/// `hold_sdk_turn` stops it once the node machine holds the pause.
+/// Records a node as paused, with the call it was in the middle of. Nothing is stopped here: a
+/// node of the Agent SDK is stopped by `hold_sdk_turn` once the node machine holds the pause.
 pub(crate) fn stop(domain: &dyn Runtime, pauses: &mut Pauses, session: &str, task: TaskId, reason: Reason, now: Millis) {
     if through_sdk(domain, session) {
         log!("pausing {session} ({task}) for {reason:?}");
@@ -58,7 +58,7 @@ pub(crate) fn stop(domain: &dyn Runtime, pauses: &mut Pauses, session: &str, tas
     }
     let cut = cut_of(domain, session);
     let turn_since = domain.engine().report(session).and_then(|reported| reported.working_since);
-    log!("pausing {session} ({task}) for {reason:?}{}", cut.as_ref().map(|cut| format!(", cutting {cut}")).unwrap_or_default());
+    log!("pausing {session} ({task}) for {reason:?}{}", cut.as_ref().map(|cut| format!(", in the middle of {cut}")).unwrap_or_default());
     pauses.paused.insert(session.to_owned(), Paused { task, reason, since: now, cut, turn_since, cleanup: Cleanup::Pending, released: false });
 }
 
@@ -99,9 +99,9 @@ pub(crate) fn to_halt(domain: &dyn Runtime, state: &DomainState, pauses: &Pauses
         .map(|(session, paused)| (session.clone(), paused.clone())).collect()
 }
 
-/// One look at the pauses: forgets the nodes that went on or ended, stops again a node paused by
-/// the user, or for memory by an older daemon, that started a turn by itself, and stops what
-/// interrupted nodes left running. It never pauses a working node.
+/// One look at the pauses: forgets the nodes that went on or ended, and notes the turn a node
+/// paused by the user, or for memory by an older daemon, started by itself, keeping it paused.
+/// It never stops or pauses a working node.
 pub(crate) fn look(domain: &dyn Runtime, state: &DomainState, pauses: &mut Pauses, now: Millis) {
     pauses.paused.retain(|session, paused| {
         let open = state.tasks.get(&paused.task).is_some_and(|task| !task.archived && !task.state.terminal() && !matches!(task.state, TaskState::Closing))
@@ -125,7 +125,7 @@ pub(crate) fn look(domain: &dyn Runtime, state: &DomainState, pauses: &mut Pause
     clean_up(domain, pauses, now);
 }
 
-/// The pause of an interrupted node is settled `TERMINATE_AFTER` after it began.
+/// The pause of a node outside the Agent SDK is marked settled `TERMINATE_AFTER` after it began.
 fn clean_up(domain: &dyn Runtime, pauses: &mut Pauses, now: Millis) {
     for (session, paused) in pauses.paused.iter_mut() {
         let due = matches!(paused.reason, Reason::Memory | Reason::ByUser) && paused.cleanup != Cleanup::Done

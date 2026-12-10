@@ -2,7 +2,7 @@
 //! their own node, and the ones stopped without a task for more than a day; a session stopped in
 //! Claude agents while its task was open frees that task for a relaunch. It looks only at sessions
 //! Alondra launched, and closes only what `claude agents` lists. One that still works after its task
-//! ended has its turn cut first; a task whose node declared work after the merge has not ended, so
+//! ended gets `STOP_WAIT` to stop by itself and is left as working otherwise; a task whose node declared work after the merge has not ended, so
 //! that node is never touched. It never closes one that waits for a permission, has work that is
 //! not saved or that the user chose to leave open. It also deletes the worktrees Alondra made for
 //! tasks that ended and whose session is gone, unless they hold work not saved.
@@ -88,7 +88,8 @@ fn worked_in(state: &DomainState, domain: &dyn Runtime, agent: &AgentId, dir: &P
         .any(|cwd| Path::new(&cwd).starts_with(dir))
 }
 
-/// How long a session whose turn was cut gets to stop before it is left as working.
+/// How long a session still working after its task ended gets to stop by itself before it is left
+/// as working.
 pub const STOP_WAIT: Duration = Duration::from_secs(20);
 
 /// Waits up to `wait` for the session's turn to stop; true once it no longer works.

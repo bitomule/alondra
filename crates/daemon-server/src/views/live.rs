@@ -148,8 +148,8 @@ pub(crate) struct LiveSnapshots {
     keyed: std::sync::atomic::AtomicUsize,
 }
 
-/// What a snapshot was read from: the domain revision, every row written to the store, hooks,
-/// node reports, the SDK tasks' measured contexts, the usage pause, the admission gate, pull request
+/// What a snapshot was read from: the domain revision, every row written to the store, the live
+/// view, node reports, the SDK tasks' measured contexts, the usage pause, the admission gate, pull request
 /// details, and what only the live sampler sees by looking (clocks, files, gauges), which it
 /// announces on the feeds' clock.
 #[derive(Clone)]
