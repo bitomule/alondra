@@ -14,10 +14,13 @@ Feature: An accepted pull request whose base moved is merged only if its combina
   there, the branch is brought up to date with the base following the user's setting to update a
   branch with its base, and the node is told only that. What the base's tip already lists to
   validate is the base's own debt and never holds a pull request back. A conflict still goes the
-  way it goes today. A repository without specs, a pull request stacked on another, or one that
-  targets a branch other than the repository's default is merged as before. The seconds between
-  the last reading of the base and GitHub's merge are out of scope: a pull request another merge
-  enters in that window is not read again.
+  way it goes today, and so does a combination git reports in conflict when GitHub reported none:
+  GitHub's own merge decides it. A repository without specs, a pull request stacked on another, one
+  that targets a branch other than the repository's default, or one whose task has no worktree of
+  its own is merged as before. A reading that keeps failing is never a silent wait: after the
+  wait the merge loop already gives GitHub's failures, the user gets one card, withdrawn once a
+  reading works. The seconds between the last reading of the base and GitHub's merge are out of
+  scope: a pull request another merge enters in that window is not read again.
 
   Background:
     Given task "t1" without stages delivered pull request 7, which targets the default branch "main", from its own clean worktree
@@ -99,6 +102,42 @@ Feature: An accepted pull request whose base moved is merged only if its combina
     When Alondra looks at pull request 7 to merge it
     Then pull request 7 is not merged and the node got no message
     And the next look fetches "main" and reads the combination again
+
+  @id:failing-reading-raises-one-card
+  Scenario: A combination Alondra keeps failing to read raises one card for the user and withdraws it once a reading works
+    Given "main" moved to a commit the head of pull request 7 does not contain
+    And fetching "main" into the task's worktree fails at every look
+    When Alondra has looked at pull request 7 to merge it 3 times
+    Then pull request 7 is not merged
+    And the user has one card for task "t1" saying Alondra can't merge pull request 7 because it could not read it combined with "main", with the last error
+    And the node got no message
+    When fetching "main" works again and Alondra looks at pull request 7 to merge it
+    Then pull request 7 is merged at the head the node pushed
+    And the card is withdrawn
+
+  @id:conflicted-combination-goes-to-github
+  Scenario: A combination git reports in conflict when GitHub reported none goes on to GitHub's merge
+    Given "main" moved to a commit the head of pull request 7 does not contain
+    And git reports the combination of that head with the tip of "main" in conflict
+    When Alondra looks at pull request 7 to merge it
+    Then Alondra asks GitHub to merge pull request 7 at the head the node pushed
+    And the branch of pull request 7 was never pushed to
+
+  @id:no-own-worktree-merges-as-before
+  Scenario: A pull request whose task has no worktree of its own is merged as before
+    Given task "t1" has no worktree of its own
+    And "main" moved to a commit the head of pull request 7 does not contain
+    When Alondra looks at pull request 7 to merge it
+    Then no combination was read
+    And pull request 7 is merged at the head the node pushed
+
+  @id:updated-head-owing-nothing-merges-there
+  Scenario: A pull request whose updated head owes nothing is merged there without a message
+    Given "main" moved to a commit whose combination with the head of pull request 7 lists the suite "billing/unit" to validate
+    And the head Alondra brings the branch up to date to lists nothing to validate
+    When Alondra looks at pull request 7 to merge it until it settles
+    Then pull request 7 is merged at that updated head
+    And the node got no message
 
   @id:restart-reads-once-more
   Scenario: A restart costs one more reading and nothing else
