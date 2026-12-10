@@ -123,8 +123,6 @@ pub trait LiveApi: Send + Sync {
     fn apply(&self, runtime: &dyn Runtime, event: &Event);
     /// What `session`'s mod reported, as the screens read it.
     fn session(&self, runtime: &dyn Runtime, session: &str) -> Option<SessionReading>;
-    /// Asks `session`'s node, through its mod, to cut its turn; false when no connection reaches it.
-    fn interrupt(&self, runtime: &dyn Runtime, session: &str) -> bool;
     /// A sandbox daemon lets its operator reach any probe node.
     fn sandbox(&self, runtime: &dyn Runtime) -> bool;
     /// A client was seen at its desk now.

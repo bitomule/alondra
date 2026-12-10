@@ -1,14 +1,10 @@
 //! What a node is told, and the facts of a session that end with it. A message Alondra writes for
-//! an Agent reaches it as the text `render` makes; the session's end revokes its bearer; a node
-//! whose turn ended without a result or a question is a case for the orchestrator.
+//! an Agent reaches it as the text `render` makes; the session's end revokes its bearer.
 use alondra_engine_ports::Runtime;
 
 use crate::domain_store::OutboxMessage;
-use crate::gate::GateOf as _;
-use crate::live::LiveOf as _;
 use alondra_domain_model::{
-    AgentId, Author, DomainState, InteractionId, InteractionPayload, Recipient, Scope, SuggestionDecision, Task, TaskId,
-    TaskState,
+    AgentId, Author, DomainState, InteractionId, InteractionPayload, Recipient, Scope, SuggestionDecision,
 };
 use anyhow::Result;
 
@@ -21,66 +17,6 @@ pub fn session_ended(domain: &dyn Runtime, agent: &AgentId) -> Result<()> {
     } else {
         crate::domain_sessions::remove_for(domain.home(), agent)
     }
-}
-
-/// Turn ends Alondra holds back in a row for one Task before it lets the turn end; the stopped
-/// node is then a case for the orchestrator (`start_failures`), never a card for the user.
-pub(crate) const STOP_BLOCKS: u32 = 3;
-
-fn driven_by_user(domain: &dyn Runtime, agent_id: &AgentId) -> bool {
-    !crate::reports(domain).is_node(domain, &agent_id.0) || domain.live().node(&agent_id.0).is_some_and(|node| node.attached)
-}
-
-/// The node machine paused the node (the Mac, its own `wait_for_machine`, Alondra's pacing of
-/// usage, the user, an API error's retry): the one stop that is not Alondra's to undo, and it ends
-/// with the resume whoever writes to the node then. What the node says of itself, such as a
-/// budget it thinks is spent, is no pause.
-fn paused(state: &DomainState, agent_id: &AgentId) -> bool {
-    state.node_pause(agent_id).is_some()
-}
-
-/// The node of an open Task ended its turn with nothing running that will wake it, neither a
-/// result nor a question: whether Alondra still sends it back (`Some(true)`) or its cap was
-/// reached (`Some(false)`). A node the user drives, one the node machine
-/// paused, one waiting on a card, one whose session stopped mid-turn (restarted by
-/// `node_revival`) and one that is not connected are not stopped this way. One Claude Code shows
-/// blocked waits on the user in a terminal nobody reads, whatever turn its mod last reported: it
-/// is sent back too, so it asks through a card.
-/// `stop_blocks` reads the count kept for a Task, so a caller holding the store can answer.
-pub(crate) fn stopped_without_delivering(domain: &dyn Runtime, state: &DomainState, agent_id: &AgentId,
-    stop_blocks: impl Fn(&TaskId) -> Option<(u32, i64)>) -> Option<bool> {
-    let session = agent_id.0.as_str();
-    let idle = crate::reports(domain).session(domain, session).is_some_and(|reported| reported.connection.is_some()
-        && reported.tool.is_none() && (reported.background.is_empty() || reported.work_gone())
-        && (reported.job.as_ref().is_some_and(|job| job.phase == crate::job_state::Phase::Blocked)
-            || reported.working_since.is_none() && reported.halt().is_none()));
-    if !idle || driven_by_user(domain, agent_id) || paused(state, agent_id)
-        || domain.live().is_closed(session) || domain.gate().paused(session).is_some()
-        || crate::domain_holds::waits_on_user(state, session)
-    {
-        return None;
-    }
-    let (task, marker) = undelivered_task(state, agent_id)?;
-    Some(!stop_blocks(&task.id).is_some_and(|(blocks, previous)| previous == marker && blocks >= STOP_BLOCKS))
-}
-
-/// The agent's open Task that has neither a result for the user nor an open question from it,
-/// with the order of its latest card, which starts the count of held-back turn ends again.
-fn undelivered_task<'a>(state: &'a DomainState, agent_id: &AgentId) -> Option<(&'a Task, i64)> {
-    let task = state.tasks.values().find(|task| task.agent_id.as_ref() == Some(agent_id)
-        && matches!(task.state, TaskState::NotStarted | TaskState::Running)
-        && (task.final_presentation.is_none() || state.task_handed_back(&task.id).is_some() || state.undelivered_pr(task).is_some()))?;
-    let scope = Scope::Task { task_id: task.id.clone() };
-    let author = Author::Agent { agent_id: agent_id.clone() };
-    let mine = || state.interactions.values().filter(|card| card.scope == scope && card.author == author);
-    if mine().any(|card| !card.withdrawn && matches!(card.payload,
-        InteractionPayload::Question { answer: None, .. } | InteractionPayload::ActionRequest { answer: None, .. }))
-    {
-        return None;
-    }
-    let marker = mine().filter(|card| !matches!(card.payload, InteractionPayload::Information { .. }))
-        .map(|card| card.order as i64).max().unwrap_or(0);
-    Some((task, marker))
 }
 
 /// The user's answer to a card reaches the session as the user's own words, which Claude Code

@@ -59,10 +59,6 @@ impl LiveApi for Api {
         crate::reports(runtime).session(runtime, session).map(|reported| reported.reading())
     }
 
-    fn interrupt(&self, runtime: &dyn Runtime, session: &str) -> bool {
-        runtime.live().pushes.interrupt(session).is_ok()
-    }
-
     fn sandbox(&self, runtime: &dyn Runtime) -> bool {
         runtime.live().sandbox.load(std::sync::atomic::Ordering::Relaxed)
     }

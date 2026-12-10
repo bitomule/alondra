@@ -453,7 +453,7 @@ fn wake_legacy_nodes(domain: &dyn Runtime, require_capacity: bool) {
             continue;
         }
         if !domain.gate().hold_back(&node.session_id, alondra_engine_ports::admission::Reason::Usage, now) {
-            let _ = crate::sdk_handover::tell(domain, &node.session_id, crate::node_push::ALONDRA, RESUME_MESSAGE, true);
+            let _ = crate::sdk_handover::tell(domain, &node.session_id, crate::node_push::ALONDRA, RESUME_MESSAGE);
         }
     }
 }
@@ -678,7 +678,6 @@ mod tests {
         assert_eq!(out_text(at(12, 0, 0), now, true), "Sin margen hasta lun 00:00");
     }
 
-    use crate::node_push::testing::Node;
     use alondra_core::usage::{Share, UsageReading, WindowKind, WindowReading};
     use serde_json::json;
     use std::sync::{Arc, Mutex};
@@ -738,20 +737,6 @@ mod tests {
         assert!(!opus.live().usage_pause.is_active(), "one model's window alone leaves the others working");
     }
 
-    #[tokio::test]
-    async fn waking_tells_each_node_the_limit_stopped_to_carry_on_and_nobody_else() {
-        let (domain, home) = domain();
-        domain.live().observe(&stop_failure("limited", "rate_limit", None));
-        domain.live().observe(&json!({"session_id": "fine", "hook_event_name": "UserPromptSubmit", "prompt": "go"}));
-        let limited = Node::connect(domain.clone(), "limited");
-        let fine = Node::connect(domain.clone(), "fine");
-        wake_nodes(&*domain);
-        tokio::task::yield_now().await;
-        assert_eq!(limited.texts(), [RESUME_MESSAGE]);
-        assert!(fine.texts().is_empty());
-        std::fs::remove_dir_all(home).unwrap();
-    }
-
     #[derive(Clone)]
     struct Told(Arc<Mutex<Vec<(String, bool)>>>);
     impl Alerts for Told {
@@ -761,17 +746,16 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_watcher_tells_once_when_it_starts_resumes_at_the_reset_wakes_the_nodes_and_tells_once_when_it_ends() {
+    async fn the_watcher_tells_once_when_it_starts_resumes_at_the_reset_and_tells_once_when_it_ends() {
         let (domain, home) = domain();
         domain.live().apply(&alondra_core::Event::Hook(alondra_core::HookEvent {
             session_id: "limited".into(), event: "StopFailure".into(), error_type: Some("rate_limit".into()), ..Default::default()
         }));
-        let node = Node::connect(domain.clone(), "limited");
         let told = Told(Arc::new(Mutex::new(vec![])));
         domain.live().usage_pause.exhaust(Some(now_millis() + 150), now_millis());
         let watcher = tokio::spawn(watch(domain.clone(), told.clone(), 0));
         for _ in 0..200 {
-            if !domain.live().usage_pause.is_active() && !node.texts().is_empty() {
+            if !domain.live().usage_pause.is_active() {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -779,7 +763,6 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(50)).await;
         watcher.abort();
         assert!(!domain.live().usage_pause.is_active(), "resumed at the reset");
-        assert_eq!(node.texts(), [RESUME_MESSAGE], "the node the limit stopped is told once");
         let told = told.0.lock().unwrap().clone();
         assert_eq!(told.len(), 2, "one when it started and one when it ended: {told:?}");
         assert!(told[0].0.starts_with("No usage capacity until "), "{told:?}");

@@ -2059,7 +2059,7 @@ truth = ["derived"]
     `release_declared` (`release_declared`) has no effect. Harmless today because `returns()` ignores `released`;
   - the `resumed` entry is deleted in `resume_locked` (`resume_locked`) **before** it is known whether the domain
     accepts `Resumed` (see H-ENGINE-3).
-- **Timers**: `TERMINATE_AFTER` = 10 s and `KILL_AFTER` = 20 s (`crates/engine-admission/src/pauses.rs::TERMINATE_AFTER`, `--bg` only).
+- **Timers**: `TERMINATE_AFTER` = 10 s (`crates/engine-admission/src/pauses.rs::TERMINATE_AFTER`, `--bg` only).
 
 ### M-ENGINE-3 · Queued start paused by the user (implicit, across two stores)
 
@@ -2537,7 +2537,7 @@ policy holds the deadlines on what a task owes and lists every timer of this tab
 | `RESUMES_WITHOUT_PROGRESS` = 10 (a count, not a time) | `domain-model/src/lifecycle.rs` | After 10 host ends with no turn finished, counted from the durable journal, no new host resumes the session and the task holds on the same card |
 | idle_release 2 min | `idle_release.rs` | Closes the host of an idle node (documented in admission.md) |
 | `UNKNOWN_RESET_WAIT_MS` 30 min | `crates/daemon-engine/src/usage_pause.rs::UNKNOWN_RESET_WAIT_MS`, `crates/daemon-engine/src/usage_pause.rs::legacy_account_retry_ready` | An exhausted window with no reset time stops blocking |
-| `TERMINATE_AFTER`/`KILL_AFTER` | `crates/engine-admission/src/pauses.rs::TERMINATE_AFTER` | Signals to processes of paused `--bg` nodes |
+| `TERMINATE_AFTER` | `crates/engine-admission/src/pauses.rs::TERMINATE_AFTER` | Settles the pause of an interrupted `--bg` node |
 | `Timing.wait`, `RETRY` | `crates/engine-sdk/src/task_closer.rs::RETRY` | Forced close of a `claude --bg` node after the cleanup wait; an SDK node closes on the rest of its turn after the request instead (M-LIFE-10) |
 | `INTERRUPT_GRACE` 10 s | `sdk_owner.rs` (`settle_interrupt`) | How long the owner waits for a host asked to interrupt its turn and stop to close, reading its interrupted result, before killing it |
 | GitHub's own time to resume (`x-ratelimit-reset` from its `Date`, or `retry-after`) | `engine-ports/src/github_limit.rs` (`RateLimit::of`) | Holds the `gh` calls of the refused budget (every `gh` for a secondary limit) until the time the refusal named, and wakes the PR watcher then (M-GH-15). A time GitHub gives, not one Alondra decides |
@@ -3088,17 +3088,11 @@ name = "TICK"
 where = "crates/engine-admission/src/machine_watch.rs"
 decides = "pace"
 [[timer]]
-name = "KILL_AFTER"
-where = "crates/engine-admission/src/pauses.rs"
-decides = "state"
-machine = "M-ENGINE-2"
-triggers = "kills the processes of a paused node that did not end"
-[[timer]]
 name = "TERMINATE_AFTER"
 where = "crates/engine-admission/src/pauses.rs"
 decides = "state"
 machine = "M-ENGINE-2"
-triggers = "terminates the processes of a paused node"
+triggers = "settles the pause of an interrupted node"
 [[timer]]
 name = "FIRST_BACKOFF"
 where = "crates/engine-github/src/domain_merges.rs"
@@ -3922,14 +3916,15 @@ At the audited commit (kept for history; the current state is the last bullet):
 id = "M-ENGINE-26"
 code = []
 removed = true
-truth = ["sqlite:stop_blocks"]
+truth = []
 ```
 
 **Removed** by the user's decision of 2026-12-08: Alondra no longer supports Claude sessions that load its plugin by
 hand nor `claude --bg` nodes; every node runs through the Agent SDK host. The hook socket (`hooks.sock`), the node
 mod (`plugin/hooks/register.ts`), `alondra node event|connect|ack|hold` and every hook but the plugin's PreToolUse
-guard are gone. `stop_blocks` stays: `start_failures` still reads it through `stopped_without_delivering`, though
-nothing writes it any more. What follows describes the machine as it was audited.
+guard are gone. The daemon's leftovers of the mod went with them: its connection state, the pushes down its
+connection and the `stop_blocks` table, which the daemon drops when it opens a database that still has it. What
+follows describes the machine as it was audited.
 
 - **Kind**: composite. **Defined in**: `crates/daemon-engine/src/domain_transport.rs`.
 - **Sub-machines**:
@@ -4236,7 +4231,7 @@ list of exceptions is unchanged.
   deadline on what a task owes: `IN_FLIGHT` (memory estimate; a start keeps its slot until its node exists or its
   launch ends since #556), `OPENING_TIMEOUT` (owned by the stalled-node recovery work), `RELAUNCH_WAITS` and
   `SILENT_HOSTS` (a back-off and a count of ended hosts, not a time a step may take; the one rule there that opens a card), `UNOWNED_TAKE_EVERY` (a cadence, as decided, since removed by the stalled-node recovery work, phase 3), idle release,
-  `UNKNOWN_RESET_WAIT_MS`, `TERMINATE_AFTER`/`KILL_AFTER`, the closer's wait and `RETRY`, and the handoff I/O timeout.
+  `UNKNOWN_RESET_WAIT_MS`, `TERMINATE_AFTER`, the closer's wait and `RETRY`, and the handoff I/O timeout.
   `STRANDED_AFTER` is gone from the doc (removed in #179).
 
 #### F-ENGINE-12 · A retake in progress and the adoption of a model transition take the same host at once: a false "host lost" card, or two live `Owner`s for one agent (formerly H-ENGINE-1)

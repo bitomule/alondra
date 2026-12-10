@@ -136,10 +136,6 @@ impl<'a> Engine<'a> {
         self.port.end_watch(self.runtime, session);
     }
 
-    pub fn interrupt(&self, session: &str) -> bool {
-        self.admission().interrupt(self.runtime, session)
-    }
-
     pub async fn close_node(&self, sessions: &dyn Sessions, agent: &AgentId, leave_if_not_listed: bool) -> anyhow::Result<CloseOutcome> {
         self.port.close_node(self.runtime, sessions, agent, leave_if_not_listed).await
     }
@@ -168,8 +164,8 @@ impl<'a> Engine<'a> {
         self.admission().tell_node(self.runtime, task, text, command)
     }
 
-    pub fn tell_session(&self, session: &str, text: &str, as_user: bool) -> bool {
-        self.admission().tell_session(self.runtime, session, text, as_user)
+    pub fn tell_session(&self, session: &str, text: &str) -> bool {
+        self.admission().tell_session(self.runtime, session, text)
     }
 
     pub fn feed(&self, provider: Provider, agent: &AgentId, observation: &OrderedObservation) {

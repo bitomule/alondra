@@ -24,26 +24,13 @@ pub(crate) fn holds_messages(domain: &dyn Runtime, agent: &AgentId) -> bool {
     domain.sdk().is_some() && moved(domain, agent)
 }
 
-/// How `tell` reached the node.
-pub enum Told {
-    /// Down its node mod's connection: resolved once the session takes it.
-    Pushed(tokio::sync::oneshot::Receiver<()>),
-    /// Through the SDK: it opens the node's session there, or follows it to the SDK node.
-    Moving,
-}
-
-/// Tells the `claude --bg` node `session` `text` from `from`: down its connection, or to the SDK
-/// node its move leads to.
-pub fn tell(domain: &dyn Runtime, session: &str, from: &str, text: &str, as_user: bool) -> Result<Told, Unreachable> {
+/// Tells the `claude --bg` node `session` `text` from `from`, to the SDK node its move leads to:
+/// it is unreachable when it does not move.
+pub fn tell(domain: &dyn Runtime, session: &str, from: &str, text: &str) -> Result<(), Unreachable> {
     let agent = AgentId(session.to_owned());
-    if domain.sdk().is_some() {
-        let stamped = crate::node_push::stamped(from, alondra_core::now_millis(), text);
-        if let Some(handover) = handover_of(domain, &agent) {
-            follow(domain, handover, stamped);
-            return Ok(Told::Moving);
-        }
-    }
-    domain.live().pushes.message(session, from, text, as_user).map(Told::Pushed)
+    let Some(handover) = domain.sdk().and(handover_of(domain, &agent)) else { return Err(Unreachable) };
+    follow(domain, handover, crate::node_push::stamped(from, alondra_core::now_millis(), text));
+    Ok(())
 }
 
 /// What reaches a node that already moves goes to the SDK node once the move is done.

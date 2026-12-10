@@ -162,7 +162,6 @@ pub fn router(state: Arc<DomainDaemon>) -> Router {
         .route("/orchestrator/launch-plan/update", post(orchestrator_update_launch_plan))
         .route("/orchestrator/send", post(orchestrator_send))
         .route("/orchestrator/interrupt", post(orchestrator_interrupt))
-        .route("/sandbox/interrupt/{session}", post(sandbox_interrupt))
         .route("/orchestrator/machine", get(orchestrator_machine))
         .route("/orchestrator/log", get(orchestrator_log))
         .route("/orchestrator/outcomes", post(orchestrator_outcomes))
@@ -1135,26 +1134,6 @@ async fn orchestrator_send(
     let Ok(Json(request)) = body else { return crate::domain_api::domain_error(DomainError::new("invalid_input","Invalid message")); };
     let Ok(work) = state.api.tools.send(state.domain(), state.home.clone(), actor, &request) else { return crate::domain_api::domain_error(DomainError::new("invalid_input","Invalid message")) };
     tool_answer(tracked_tool(&state,&headers,"send",request,work).await)
-}
-
-/// Lets a sandbox's operator interrupt a probe node, which has no orchestrator to ask.
-async fn sandbox_interrupt(
-    State(state): State<Arc<DomainDaemon>>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
-    headers: HeaderMap,
-    axum::extract::Path(session): axum::extract::Path<String>,
-) -> Response {
-    if !state.api.live.sandbox(&*state.domain) {
-        return StatusCode::NOT_FOUND.into_response();
-    }
-    if let Some(refused) = local_only(&peer, &headers) {
-        return refused;
-    }
-    if state.api.live.interrupt(&*state.domain, &session) {
-        Json(json!({"interrupted": session})).into_response()
-    } else {
-        crate::domain_api::domain_error(DomainError::new("session_unreachable", "no connection from that session"))
-    }
 }
 
 async fn orchestrator_interrupt(
@@ -3152,6 +3131,24 @@ mod tests {
             "must not create an empty authority on missing stage"
         );
         std::fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn the_daemon_starts_on_a_database_that_still_has_the_stop_blocks_table() {
+        let home = crate::test_support::Directory::new();
+        std::fs::create_dir_all(&home).unwrap();
+        drop(crate::engine_tests::open(&home).unwrap());
+        let path = home.join("domain.db");
+        let table = |conn: &rusqlite::Connection| conn.query_row(
+            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='stop_blocks'", [], |row| row.get::<_, i64>(0)).unwrap();
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.execute_batch("CREATE TABLE stop_blocks(task_id TEXT PRIMARY KEY, blocks INTEGER NOT NULL CHECK(blocks>=0), marker INTEGER NOT NULL);\
+            INSERT INTO stop_blocks VALUES('t-old', 3, 42);").unwrap();
+        drop(conn);
+        for _ in 0..2 {
+            drop(DomainDaemon::open(&home, &alondra_store_sqlite::Sqlite(&alondra_domain_rules::Rules)).unwrap());
+            assert_eq!(table(&rusqlite::Connection::open(&path).unwrap()), 0);
+        }
     }
 }
 

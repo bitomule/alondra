@@ -41,9 +41,7 @@ pub struct Live {
     changes: alondra_foundation::changes::Changes<LiveChangeKey>,
     /// A holder that panics leaves it whole, so it is recovered: one insert.
     presence: Mutex<HashMap<String, i64>>,
-    pub pushes: crate::node_push::Pushes,
-    /// A sandbox daemon registers the Agent of any session whose mod connects, so a hand-launched
-    /// probe node can be sent to.
+    /// Whether this daemon is a sandbox, as its health says.
     pub sandbox: std::sync::atomic::AtomicBool,
     pub usage_pause: crate::usage_pause::UsagePause,
     pub account_wait: crate::accounts::AccountWait,
@@ -569,9 +567,6 @@ crate::extension!(Live, |runtime: &dyn alondra_engine_ports::Runtime| Live::pers
 pub trait LiveOf {
     fn live(&self) -> &Live;
 
-    /// A node mod connected.
-    fn connect_node(&self, hello: crate::node_reports::Hello, at: alondra_core::Millis) -> u64;
-
     /// A node mod's report: what it says is kept for the views.
     fn report(&self, envelope: crate::node_reports::Envelope, at: alondra_core::Millis);
 
@@ -586,10 +581,6 @@ pub trait LiveOf {
 impl<R: alondra_engine_ports::Runtime + ?Sized> LiveOf for R {
     fn live(&self) -> &Live {
         alondra_engine_ports::extension(self.as_runtime())
-    }
-
-    fn connect_node(&self, hello: crate::node_reports::Hello, at: alondra_core::Millis) -> u64 {
-        crate::reports(self.as_runtime()).connect(self.as_runtime(), hello, at)
     }
 
     fn report(&self, envelope: crate::node_reports::Envelope, at: alondra_core::Millis) {

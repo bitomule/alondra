@@ -214,7 +214,11 @@ fn a_gap_in_report_history_uses_full_rows_instead_of_losing_unread_changes() {
     let cache = Cache::default();
     fixture.gather(&cache, Lang::En);
     fixture.result("node-00007", "This unread report must survive a history gap.");
-    for peer in 1..=4097 { fixture.client.domain.reports().set_peer("node-00000", peer); }
+    for _ in 1..=4097 {
+        fixture.client.domain.reports().apply(serde_json::from_value(json!({
+            "session_id": "node-00000", "event": "model", "model": "claude-opus-5-5"
+        })).unwrap(), NOW - 5_000);
+    }
     let before = fixture.observation.totals();
     let changed = fixture.gather(&cache, Lang::En);
     assert_eq!(fixture.delta(&before, Metric::NodeFullBuilds), 1);
