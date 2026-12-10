@@ -101,8 +101,30 @@ Feature: A task's specs are one map, from its components to its scenarios
     Given a task whose final delivery validated 6 scenarios on the commit "0123456": 4 by a test, 1 by a judgment, and 1 whose test failed
     When its map is built
     Then its summary reads "6 scenarios: 4 validated · 1 by judgment · 1 not validated · on the commit 0123456" in English and «6 escenarios: 4 validados · 1 por juicio · 1 sin validar · en el commit 0123456» in Spanish
-    And each scenario node holds the state, checks, tests and judgments the delivery card shows for it, a judgment always labelled as one
+    And each scenario node, once its spec is opened, holds the state, checks, tests and judgments the delivery card shows for it, a judgment always labelled as one
     And each spec and component node holds how many of its scenarios are in each state, and lists the scenarios not validated first
+
+  @id:delivered-specs-on-demand
+  Scenario: A delivery's map holds one node per spec and brings the scenarios when a spec is opened
+    Given a task whose final delivery validated 640 scenarios in 4 specs, 160 in each, each with a test
+    When the view "card:<delivery card>" is built for a client that announces "spec_map"
+    Then each spec node holds its title, its mark, its state, how many of its scenarios are in each state and a link to the view "delivery_spec:<delivery card>:<spec>"
+    And the map holds no scenario node and no line that lists the scenarios of a spec
+    And the whole view weighs less than 64 KiB
+
+  @id:delivered-spec-opens
+  Scenario: Opening a spec of a delivery brings its scenarios
+    Given the same delivery
+    When the view "delivery_spec:<delivery card>:<spec>" is built for a client that announces "spec_map"
+    Then its map holds the node of the spec with its line for each scenario, and one node per scenario with the identifier the map held for it before, in the order the spec lists them
+    And each of those scenario nodes holds the state, checks, tests and judgments of the delivery card, and the node of the spec is the selected one
+    And for a client that does not announce "spec_map" the same view holds the spec sheet it held before, and no map
+
+  @id:other-maps-hold-everything
+  Scenario: The map of a plan, of approved specs or of a change holds every node
+    Given a plan that waits for approval, the approved specs of a task and a change to them that waits for approval, each with scenarios
+    When their maps are built for a client that announces "spec_map"
+    Then each holds a node for every spec and every scenario, and no node holds a link to bring more of itself
 
   @id:reference-as-prose
   Scenario: Reference prose reads as text
