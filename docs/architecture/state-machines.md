@@ -5532,20 +5532,20 @@ code = ["crates/engine-github/src/domain_merges.rs::Merger", "crates/engine-gith
 truth = ["memory", "sqlite:branch_update"]
 ```
 
-- **Kind**: implicit, in memory. **Defined in**: `domain_merges.rs`. `due(state)` (`:38-74`) decides which PR is next. Per
+- **Kind**: implicit, in memory. **Defined in**: `domain_merges.rs`. `due(state)` (`:44-75`) decides which PR is next. Per
   PR it keeps `waited`, `transient` (retries 30 s x 2^n, 6 attempts), `trouble`/`merge_trouble` (plus a problem card),
   `queued` (GitHub's merge queue), `action` (the "act on the checks" card), `pressed`, `bypass_refused`, `combined`
   (the head and base tip whose combination last read as validated, M-GH-14) and `unread` (combined reads that failed,
-  plus a problem card) (`domain_merges.rs:127-150`).
+  plus a problem card) (`domain_merges.rs:154-180`).
 - **Source of truth**: the domain for "what is due"; GitHub for the real state; everything else is lost on restart.
 - **Events and steps**: every domain commit wakes the loop (`domain.subscribe()`), or the pause (`poll`=60 s, or the
-  nearest retry). Steps of `step` (`domain_merges.rs:291-457`): read state; Merged: record; Closed or Open with another
+  nearest retry). Steps of `step` (`domain_merges.rs:328-538`): read state; Merged: record; Closed or Open with another
   head: `Settled` **without recording anything**; conflict or failed checks: `hand_back` (system `Conflicts` feedback);
   checks that ask for action: card; pending/required checks: wait, or skip them if the user authorized and GitHub allows
   skipping; a required review: wait with one card; the combined read of M-GH-14 (`combined_read`), which merges on,
   waits, looks again after updating the branch or hands back; authorize (auto-merge) and claim; `still_due` right before `ready` and before `merge`; `merge` or
   `merge_bypassing`; `confirm` (Merged: record; otherwise `queued`).
-- **Rejected**: a command the domain rejects is logged and the step stays in `Wait` (`recorded`, `:658-669`).
+- **Rejected**: a command the domain rejects is logged and the step stays in `Wait` (`recorded`, `branch_refresh_flow.rs:293-302`).
 - **Since G7**: Closed or Open at another head is recorded before `Settled` (F-GH-9); a required review
   (`Status.review_required`) waits with one card (`review`, F-GH-7); GitHub's rate limit (`GhFailure::RateLimited`)
   waits and never counts toward a card or a hand-back (F-GH-8).
@@ -5553,7 +5553,10 @@ truth = ["memory", "sqlite:branch_update"]
   `await` between it and `gh pr merge`; a cancellation that arrives during the `gh` call cannot be avoided.
 - **Persistence and restart**: `queued` is lost. A PR already in GitHub's merge queue goes through checks and
   `gh pr merge` again (which GitHub resolves). The retry counters are lost (6 attempts again). `combined` is lost: the
-  next look reads the combination once more. `unread` is lost: the count toward its card starts again.
+  next look reads the combination once more. `unread` is lost: the count toward its card starts again, and a card it had
+  raised stays open. The first look after the start withdraws every open combined-read card (found in the domain by its
+  cause, `combined-read:<pr>`) whose PR is no longer due; a reading of a due PR that works, or its PR leaving the loop,
+  withdraws the one of that PR (`withdraw_unread_cards`).
 
 ### M-GH-4 · Open PR of a closed task (`OpenPrPending`, table `task_open_prs`)
 
@@ -5831,7 +5834,9 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   look, and the node gets no message. Failed readings count in `Merger.unread` like GitHub's failures in `trouble`: at
   the third, or once they have gone on for `give_up` (15 minutes), the user gets one problem card for the task ("Alondra
   can't merge PR #N: it could not read it combined with main", with the last error and what to check), withdrawn by the
-  next reading that works; the loop keeps trying meanwhile. The head and tip read as validated are kept in
+  next reading that works or once the pull request is no longer due, also when a process before a restart raised it
+  (looked up in the domain by its cause); the loop keeps trying meanwhile. A default branch GitHub fails to report
+  counts as a failed reading too. The head and tip read as validated are kept in
   `Merger.combined`, in the process's memory only, so the same pair is read once.
 - **Persistence and restart**: the record survives. A `Planned` record is resolved by reading GitHub: the head is `to_head`
   (pushed before the stop) or it is not (dropped, and a new attempt may follow). A `Pushed` one is settled. A restart forgets

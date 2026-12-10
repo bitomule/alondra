@@ -117,7 +117,7 @@ pub async fn combined_read(domain: &dyn Runtime, github: &impl PrMerger, pr: &Pu
         Ok(_) => return Ok(Gate::Merge),
         Err(reason) => {
             log!("the default branch of {} could not be read before its merge: {reason}", pr.id);
-            return Ok(Gate::Wait);
+            return Ok(Gate::Unread(format!("the default branch of {} could not be read: {reason}", pr.repository)));
         }
     }
     let Some(worktree) = port.own(&state, &pr.task_id) else {

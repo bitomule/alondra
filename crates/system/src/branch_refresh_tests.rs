@@ -579,3 +579,19 @@ fn a_base_fetched_before_that_cannot_be_fetched_now_is_an_error_not_its_old_tip(
     run(&fixture.task, &["remote", "set-url", "origin", fixture.task.join("gone.git").to_str().unwrap()]);
     assert!(GitBranchRefresher.fetch_base(&fixture.task, "main").is_err());
 }
+
+// spec: branch-update.combined-read/conflicted-combination-goes-to-github
+#[test]
+fn a_combination_git_cannot_make_without_a_conflict_is_reported_conflicted_and_moves_nothing() {
+    let fixture = Fixture::new(&[(LIB, Some("pub fn refund() -> u8 { 0 }\n"))]);
+    let head = fixture.on_task("Refund one", &[(LIB, Some("pub fn refund() -> u8 { 1 }\n"))]);
+    let tip = fixture.on_main(&[(LIB, Some("pub fn refund() -> u8 { 2 }\n"))]);
+    let before = references(&fixture);
+    GitBranchRefresher.fetch_base(&fixture.task, "main").expect("main is fetched");
+    assert_eq!(GitBranchRefresher.holds(&fixture.task, &head, &tip), Ok(false));
+    assert_eq!(GitBranchRefresher.combine(&fixture.task, &head, &tip), Ok(Combination::Conflicted));
+    assert_eq!(references(&fixture), before, "no branch moved");
+    assert_eq!(fixture.worktree_head(), head);
+    assert_eq!(fixture.remote_head("task"), head);
+    assert!(run(&fixture.task, &["status", "--porcelain"]).is_empty(), "no file of the worktree changed");
+}

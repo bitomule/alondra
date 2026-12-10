@@ -1,7 +1,7 @@
 //! A pull request in the user's hands that conflicts only in derived files is brought up to date
 //! by the merge loop: recorded before it is pushed, carried to the pushed head, merged without
 //! asking again when nothing expired, handed back as exactly that list when something did.
-use crate::domain_merges::tests::{HEAD, Home, accept, accepted, command, feedback, now, presented, problems, told, user};
+use crate::domain_merges::tests::{HEAD, Home, accept, accepted, command, feedback, now, presented, problems, targets, told, user};
 use crate::domain_merges::{Checks, FakeGithub, MergeState, Merger};
 use crate::domain_runtime::DomainRuntime;
 use alondra_domain_model::*;
@@ -258,6 +258,7 @@ async fn a_pull_request_whose_combination_with_the_moved_base_reads_as_validated
 #[tokio::test]
 async fn a_pull_request_whose_combination_breaks_a_rule_of_the_specs_goes_back_naming_it() {
     let world = moved("combination-breaks");
+    command(&world.domain, user(), "merge-setting", Command::SetBranchUpdate { update: BranchUpdate::Merge });
     let problem = "specs/billing/late.feature:2: cites the decision refund-what-is-left, which does not exist";
     world.git.combines(Combination::Read { combined: Listing::Unloadable(vec![problem.into()]), tip: Listing::Owed(vec![]) });
     world.git.plans(builds_pushed());
@@ -265,7 +266,7 @@ async fn a_pull_request_whose_combination_breaks_a_rule_of_the_specs_goes_back_n
     rounds(&world, &mut now(), 3).await;
     assert!(merged(&world).is_empty());
     assert_eq!(world.git.publications().len(), 1, "the branch is brought up to date once");
-    assert_eq!(world.git.planned_requests()[0].method, world.domain.state().unwrap().branch_update);
+    assert_eq!(world.git.planned_requests()[0].method, BranchUpdate::Merge, "the user's setting, not the default");
     let handed_back = feedback(&world.domain);
     assert_eq!(handed_back.len(), 1, "{handed_back:?}");
     for said in ["do not load", "specs/billing/late.feature", "refund-what-is-left", PUSHED, "nothing to resolve"] {
@@ -412,9 +413,12 @@ async fn a_new_tip_whose_combination_adds_something_holds_the_pull_request_back(
 #[tokio::test]
 async fn a_combination_alondra_keeps_failing_to_read_raises_one_card_and_withdraws_it_once_a_reading_works() {
     let world = moved("failing-reading");
-    let error = "fatal: 'origin' does not appear to be a git repository";
+    let (first, error) = ("fatal: unable to access the remote: timed out", "fatal: 'origin' does not appear to be a git repository");
     world.git.combines(nothing_owed());
-    world.git.base_at(Err(error.into()));
+    world.git.next_fetch(Err(first.into()));
+    world.git.next_fetch(Err("fatal: could not read Username: terminal prompts disabled".into()));
+    world.git.next_fetch(Err(error.into()));
+    world.git.base_at(Err("fatal: later".into()));
     let mut merger = now();
     rounds(&world, &mut merger, 2).await;
     assert!(problems(&world.domain).is_empty(), "two failed looks raise nothing yet");
@@ -424,7 +428,7 @@ async fn a_combination_alondra_keeps_failing_to_read_raises_one_card_and_withdra
     assert_eq!(raised.len(), 1, "{raised:?}");
     assert_eq!(raised[0].card.effective_title(), "Alondra can't merge PR #7: it could not read it combined with main");
     let card = format!("{:?}", raised[0].card);
-    assert!(card.contains(error) && card.contains("git fetch origin main"), "{card}");
+    assert!(card.contains(error) && !card.contains(first) && card.contains("git fetch origin main"), "the last error: {card}");
     assert_eq!(raised[0].scope, Scope::Task { task_id: "t".into() });
     rounds(&world, &mut merger, 2).await;
     assert_eq!(problems(&world.domain).len(), 1, "it stays one card while the reading keeps failing");
@@ -479,4 +483,62 @@ async fn a_pull_request_whose_updated_head_owes_nothing_is_merged_there_without_
     assert!(feedback(&world.domain).is_empty() && problems(&world.domain).is_empty());
     assert!(!told(&world.domain).iter().any(|message| message.contains("billing/unit") || message.contains("up to date") || message.contains("combin")),
         "{:?}", told(&world.domain));
+}
+
+/// A card for pull request 7 whose combined reading failed 3 times, raised by a merge loop that
+/// then stopped, as the daemon does on a restart.
+async fn left_by_a_restart(world: &World) {
+    world.git.combines(nothing_owed());
+    world.git.base_at(Err("fatal: 'origin' does not appear to be a git repository".into()));
+    rounds(world, &mut now(), 3).await;
+    assert_eq!(problems(&world.domain).iter().filter(|card| !card.withdrawn).count(), 1);
+}
+
+// spec: branch-update.combined-read/failing-reading-raises-one-card
+#[tokio::test]
+async fn a_card_raised_before_a_restart_is_withdrawn_once_a_reading_works() {
+    let world = moved("card-across-restart");
+    left_by_a_restart(&world).await;
+    world.git.base_at(Ok(TIP.into()));
+    rounds(&world, &mut now(), 1).await;
+    assert_eq!(merged(&world), vec![(7, HEAD.to_owned(), MergeMethod::Squash)]);
+    assert!(problems(&world.domain).iter().all(|card| card.withdrawn), "{:?}", problems(&world.domain));
+}
+
+// spec: branch-update.combined-read/failing-reading-raises-one-card
+#[tokio::test]
+async fn a_card_raised_before_a_restart_goes_when_its_pull_request_is_no_longer_merged() {
+    for looked_after_restart in [false, true] {
+        let world = moved("card-of-a-pr-not-due");
+        left_by_a_restart(&world).await;
+        let mut merger = now();
+        if looked_after_restart {
+            rounds(&world, &mut merger, 1).await;
+            assert_eq!(problems(&world.domain).iter().filter(|card| !card.withdrawn).count(), 1, "still failing: the card stays");
+        }
+        command(&world.domain, user(), "changes", Command::SubmitFeedback { merge_failure: None, attachments: vec![], presentation_id: "d".into(),
+            targets: targets(), body: "One more fix".into(), instruction: Instruction::Changes });
+        rounds(&world, &mut merger, 1).await;
+        assert!(merged(&world).is_empty());
+        assert!(problems(&world.domain).iter().all(|card| card.withdrawn), "looked after restart {looked_after_restart}: {:?}", problems(&world.domain));
+    }
+}
+
+// spec: branch-update.combined-read/failing-reading-raises-one-card
+#[tokio::test]
+async fn a_default_branch_github_keeps_failing_to_report_raises_the_same_card() {
+    let world = moved("default-branch-unread");
+    world.git.combines(nothing_owed());
+    *world.github.default_failure.lock().unwrap() = Some("HTTP 502: Bad Gateway".into());
+    let mut merger = now();
+    rounds(&world, &mut merger, 3).await;
+    assert!(merged(&world).is_empty() && world.git.fetches() == 0);
+    let raised = problems(&world.domain);
+    assert_eq!(raised.len(), 1, "{raised:?}");
+    assert_eq!(raised[0].card.effective_title(), "Alondra can't merge PR #7: it could not read it combined with main");
+    assert!(format!("{:?}", raised[0].card).contains("HTTP 502: Bad Gateway"));
+    *world.github.default_failure.lock().unwrap() = None;
+    rounds(&world, &mut merger, 1).await;
+    assert_eq!(merged(&world), vec![(7, HEAD.to_owned(), MergeMethod::Squash)]);
+    assert!(problems(&world.domain).iter().all(|card| card.withdrawn));
 }

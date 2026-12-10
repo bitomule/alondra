@@ -17,7 +17,7 @@ use crate::pr_identity::{identify, read_start};
 use alondra_engine_ports::Runtime;
 use alondra_engine_ports::github_limit::{Origin, counted_as};
 use alondra_domain_model::{
-    AuthorizationId, CardSpec, Command, DeliveryTarget, DomainError, DomainState, Feedback, FeedbackTarget, Instruction, InteractionId, InteractionPayload,
+    AuthorizationId, CardKind, CardSpec, Command, DeliveryTarget, DomainError, DomainState, Feedback, FeedbackTarget, Instruction, InteractionId, InteractionPayload,
     MergeAttemptState, MergeBlocker, MergeMethod, MergeVerdict, PrId, PrState, ProviderPrKey, PullRequest, Scope, clip,
 };
 use anyhow::Result;
@@ -175,6 +175,8 @@ pub struct Merger {
     combined: BTreeMap<PrId, (String, String)>,
     /// Reading a PR combined with its base failed: cleared by the next reading that works.
     unread: BTreeMap<PrId, Trouble>,
+    /// The cards of combined readings a process before a restart left open were looked at.
+    swept: bool,
 }
 
 impl Default for Merger {
@@ -187,7 +189,7 @@ impl Merger {
     pub fn with(poll: Duration, give_up: Duration) -> Self {
         Self { poll, give_up, first_retry: FIRST_MERGE_RETRY, waited: BTreeMap::new(), transient: BTreeMap::new(),
             trouble: BTreeMap::new(), merge_trouble: BTreeMap::new(), queued: BTreeSet::new(), action: BTreeMap::new(), review: BTreeMap::new(),
-            pressed: BTreeMap::new(), bypass_refused: BTreeSet::new(), combined: BTreeMap::new(), unread: BTreeMap::new() }
+            pressed: BTreeMap::new(), bypass_refused: BTreeSet::new(), combined: BTreeMap::new(), unread: BTreeMap::new(), swept: false }
     }
 
     /// Merges what is due. `true` while something waits, so the caller looks again.
@@ -195,6 +197,11 @@ impl Merger {
         let mut waiting = false;
         let due = due(&*domain.state());
         let open: BTreeSet<_> = due.iter().map(|item| item.pr.id.clone()).collect();
+        if !self.swept {
+            self.swept = true;
+            let due_slugs: BTreeSet<&str> = due.iter().map(|item| item.pr.slug()).collect();
+            withdraw_unread_cards(domain, |slug| !due_slugs.contains(slug));
+        }
         self.forget_all_but(domain, &open);
         for item in due {
             let now = clock::instant();
@@ -719,9 +726,11 @@ impl Merger {
         raise_trouble(domain, pr, reason, true, trouble, self.give_up, unread_combination);
     }
 
+    /// A reading worked: the card of its failures goes, also one a process before a restart raised.
     fn read(&mut self, domain: &dyn Runtime, pr: &PullRequest) {
-        if let Some(Trouble { card: Some(card), .. }) = self.unread.remove(&pr.id) {
-            let _ = domain.withdraw_problem(&card);
+        match self.unread.remove(&pr.id).and_then(|trouble| trouble.card) {
+            Some(card) => { let _ = domain.withdraw_problem(&card); }
+            None => withdraw_unread_cards(domain, |slug| slug == pr.slug()),
         }
     }
 
@@ -733,8 +742,12 @@ impl Merger {
         self.queued.remove(pr);
         self.bypass_refused.remove(pr);
         self.combined.remove(pr);
+        let unread = self.unread.remove(pr).and_then(|t| t.card);
+        if unread.is_none() && let Some(slug) = domain.state().pull_requests.get(pr).map(|pr| pr.slug().to_owned()) {
+            withdraw_unread_cards(domain, |stray| stray == slug);
+        }
         let cards = [self.trouble.remove(pr).and_then(|t| t.card), self.merge_trouble.remove(pr).and_then(|t| t.card),
-            self.unread.remove(pr).and_then(|t| t.card), self.action.remove(pr), self.review.remove(pr)];
+            unread, self.action.remove(pr), self.review.remove(pr)];
         for card in cards.into_iter().flatten() {
             let _ = domain.withdraw_problem(&card);
         }
@@ -783,9 +796,25 @@ fn github_failure(pr: &PullRequest, reason: &str) -> Told {
     }
 }
 
+const UNREAD: &str = "combined-read";
+
+/// Withdraws the open cards of failed combined readings whose PR `stray` says, found by their cause
+/// in the domain, so a card a process before a restart raised goes too.
+fn withdraw_unread_cards(domain: &dyn Runtime, stray: impl Fn(&str) -> bool) {
+    let prefix = format!("{UNREAD}:");
+    let cards: Vec<InteractionId> = domain.state().interactions.values()
+        .filter(|card| !card.withdrawn && card.card.kind == CardKind::Problem)
+        .filter(|card| card.card.cause.as_deref().and_then(|cause| cause.strip_prefix(&prefix)).is_some_and(&stray))
+        .map(|card| card.id.clone())
+        .collect();
+    for card in cards {
+        let _ = domain.withdraw_problem(&card);
+    }
+}
+
 fn unread_combination(pr: &PullRequest, reason: &str) -> Told {
     Told {
-        about: "combined-read",
+        about: UNREAD,
         need: format!("Alondra can't merge PR #{}: it could not read it combined with {}", pr.number, pr.base),
         why: format!("Before merging PR #{}, Alondra reads it combined with the current {} in the task's worktree, and that keeps failing: {reason}",
             pr.number, pr.base),
@@ -964,6 +993,8 @@ pub struct FakeGithub {
     /// PRs the signed-in account may not merge into.
     pub no_access: std::sync::Mutex<BTreeSet<u64>>,
     pub default_base: std::sync::Mutex<String>,
+    /// How reading the repository's default branch fails, while set.
+    pub default_failure: std::sync::Mutex<Option<String>>,
     pub retargets: std::sync::Mutex<Vec<(u64, String)>>,
     pub after_retarget: std::sync::Mutex<BTreeMap<u64, Status>>,
     pub on_draft: std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>,
@@ -976,7 +1007,7 @@ impl FakeGithub {
             merged: Default::default(), reads: Default::default(), on_read: Default::default(), merged_by_queue: Default::default(),
             drafts: Default::default(), readies: Default::default(), calls: Default::default(),
             required: Default::default(), bypassable: Default::default(), verdicts: Default::default(), refused_as: Default::default(), merged_anyway: Default::default(),
-            no_access: Default::default(), default_base: std::sync::Mutex::new("main".into()),
+            no_access: Default::default(), default_base: std::sync::Mutex::new("main".into()), default_failure: Default::default(),
             retargets: Default::default(), after_retarget: Default::default(), on_draft: Default::default(), on_default: Default::default() }
     }
     pub fn open(&self, number: u64, head: &str, checks: Checks) {
@@ -1043,7 +1074,8 @@ impl PrMerger for FakeGithub {
         let hook = self.on_default.lock_or_recover("a test's fixture").take();
         if let Some(hook) = hook { hook(); }
         let base = self.default_base.lock_or_recover("a test's fixture").clone();
-        Box::pin(async move { Ok(base) })
+        let failure = self.default_failure.lock_or_recover("a test's fixture").clone();
+        Box::pin(async move { failure.map_or(Ok(base), |failure| Err(failure.as_str().into())) })
     }
     fn retarget<'a>(&'a self, pr: &'a PullRequest, expected: &'a ProviderPrKey, base: &'a str) -> Pending<'a, ()> {
         if let Some(mismatch) = self.mismatch(pr.number, expected) {
