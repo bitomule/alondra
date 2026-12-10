@@ -4682,7 +4682,7 @@ hook on the machine). **Probability**: low: only `--bg` sessions of an earlier r
      permission of a cancelled task is not denied.
 - **Missing to confirm**: what Claude Code `--bg` does with an `ExitPlanMode`/`AskUserQuestion` without an answer from
   the plugin (asks in the terminal or denies by itself), and whether `job.phase == Blocked`
-  (`crates/daemon-engine/src/domain_transport.rs::stopped_without_delivering`) ends up sending the node back.
+  (read by `stopped_without_delivering`, since removed) ended up sending the node back.
 - **Proposed test**: a `daemon-engine` test with `fixtures::node_with_task`, without a prior `connect` (equivalent to
   a freshly opened daemon) and a `node_hold` of kind `plan`. Today it answers `held: false`; the right answer is
   `held` or `Denied`. Ablation: decide `background` by "the agent is the node of an open task", taken from the domain
