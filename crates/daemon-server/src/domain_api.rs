@@ -78,7 +78,7 @@ pub fn routes<H: DomainHost>() -> Router<Arc<H>> {
         ("/tasks/{id}/completion", "POST"), ("/tasks/{id}/cancellation", "POST"),
         ("/tasks/{id}/absorption", "POST"),
         ("/tasks/{id}/reopening", "POST"), ("/tasks/{id}/plan-review", "POST"), ("/tasks/{id}/stall-settlement", "POST"),
-        ("/tasks/{id}/cleanup", "POST"), ("/tasks/{id}/post-merge-work", "PUT"), ("/tasks/{id}/mcp-wait", "PUT"), ("/tasks/{id}/task-wait", "PUT"),
+        ("/tasks/{id}/cleanup", "POST"), ("/tasks/{id}/post-merge-work", "PUT"), ("/tasks/{id}/mcp-wait", "PUT"), ("/tasks/{id}/task-wait", "PUT"), ("/tasks/{id}/command-runs", "POST"),
         ("/tasks/{id}/specs", "POST"), ("/tasks/{id}/spec-changes", "POST"), ("/tasks/{id}/spec-amendments", "POST"), ("/tasks/{id}/decisions", "POST"),
         ("/tasks/{id}/validation-ready", "POST"), ("/tasks/{id}/validations", "POST"), ("/tasks/{id}/validation-end", "POST"),
         ("/interactions/{id}/answers", "POST"), ("/interactions/{id}/settlement", "POST"),
@@ -518,6 +518,12 @@ pub(crate) fn auto_merge_notice(domain: &dyn Runtime, command: &Command) -> Opti
     Some("This task merges automatically: present the pull request as your final result with present_result, and once its checks pass Alondra merges it and tells you; do not merge it yourself.".into())
 }
 
+fn run_commands_notice(command: &Command) -> Option<String> {
+    let Command::RunCommands { commands, .. } = command else { return None };
+    let count = commands.len();
+    Some(format!("Alondra runs the {count} command(s) in your task's worktree. End your turn now: it wakes you once, when the last one ends, with each exit code, how long it ran, the end of its output and where the whole output is. Do not wait for them yourself."))
+}
+
 fn task_wait_notice(domain: &dyn Runtime, command: &Command) -> Option<String> {
     let Command::WaitForTasks { task_id, .. } = command else { return None };
     let state = domain.state();
@@ -698,6 +704,7 @@ pub(crate) fn resource_envelope(
         ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/cleanup") => ("confirm_cleanup", Some(("task_id", task?))),
         ("PUT", p) if p.starts_with("/tasks/") && p.ends_with("/post-merge-work") => ("declare_post_merge_work", Some(("task_id", task?))),
         ("PUT", p) if p.starts_with("/tasks/") && p.ends_with("/task-wait") => ("wait_for_tasks", Some(("task_id", task?))),
+        ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/command-runs") => ("run_commands", Some(("task_id", task?))),
         ("PUT", p) if p.starts_with("/tasks/") && p.ends_with("/mcp-wait") => ("wait_for_mcp", Some(("task_id", task?))),
         ("POST", p) if p.starts_with("/interactions/") && p.ends_with("/answers") => ("answer_question", Some(("interaction_id", interaction?))),
         ("POST", p) if p.starts_with("/interactions/") && p.ends_with("/settlement") => ("settle_suggestion", Some(("interaction_id", interaction?))),
@@ -791,6 +798,7 @@ pub(crate) fn is_resource_mutation_path(method: &str, path: &str) -> bool {
         | ("POST", ["tasks", _, "verdict"] | ["tasks", _, "start"] | ["tasks", _, "documents"] | ["tasks", _, "document-links"]
             | ["tasks", _, "pull-requests"] | ["tasks", _, "results"] | ["tasks", _, "stack-readiness"]
             | ["tasks", _, "completion"] | ["tasks", _, "cancellation"] | ["tasks", _, "absorption"] | ["tasks", _, "reopening"] | ["tasks", _, "cleanup"]
+            | ["tasks", _, "command-runs"]
             | ["interactions", _, "answers"] | ["interactions", _, "withdrawal"] | ["interactions", _, "clarification"]
             | ["interactions", _, "feedback"] | ["interactions", _, "acceptance"] | ["interactions", _, "merge-authorizations"]) => true,
         ("PUT", ["tasks", _, "assignee"] | ["tasks", _, "post-merge-work"] | ["tasks", _, "mcp-wait"] | ["tasks", _, "task-wait"] | ["tasks", _, "dependencies"] | ["tasks", _, "relations"] | ["tasks", _, "priority"]
@@ -1167,7 +1175,8 @@ async fn checked_producer_command<H: DomainHost>(
                 if replayed {
                     answer["replayed"] = json!(true);
                 }
-                if let Some(notice) = task_wait_notice(host.domain(), &envelope.command).or_else(|| auto_merge_notice(host.domain(), &envelope.command)) {
+                if let Some(notice) = task_wait_notice(host.domain(), &envelope.command).or_else(|| run_commands_notice(&envelope.command))
+                    .or_else(|| auto_merge_notice(host.domain(), &envelope.command)) {
                     answer["notice"] = json!(notice);
                 }
                 Ok(answer)

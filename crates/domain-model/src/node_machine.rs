@@ -248,6 +248,7 @@ impl TaskActivity {
             Self::Live(LiveState::WaitingCapacity(Capacity::Usage)) => "waiting_usage",
             Self::Live(LiveState::WaitingCapacity(Capacity::ClaudeApi)) => "waiting_claude_api",
             Self::Live(LiveState::WaitingTask(_)) => "waiting_dependency",
+            Self::Live(LiveState::RunningCommands) => "running_commands",
             Self::Live(LiveState::Paused) => "paused",
             Self::NodeClosed => "node_closed",
         }

@@ -29,7 +29,9 @@ formats.
 
 For each component with a suite listed (`<component>/<suite>`, kind `suite`):
 
-1. `alondra spec run`, with no component: one command runs every suite that is not validated,
+1. `alondra spec run`, with no component, handed to Alondra with `run_command`
+   (`["alondra", "spec", "run"]`), and end your turn: Alondra wakes you with its output when it
+   ends. Never wait for it with sleep, until, tail or repeated checks. It runs every suite that is not validated,
    one command after another, and suites whose commands are exactly the same share one run. It
    prints one line per suite (`met` or `unmet`) and, once per failing command, its output. Never loop over components yourself, and do
    not run `alondra spec validate` again to see what is left: that line per suite is the answer.
@@ -125,8 +127,8 @@ done-check, you finish it:
 1. Find it in the repository's own instructions (`AGENTS.md`, `docs/`): the command that must be
    empty or green before a commit is pushed. In a repository with `MUSTS.yml` it is
    `musts validate`, and the check to run is the one it lists as pending (`musts run <check>`, for
-   example `musts run bazel-test-root`). Follow the repository's rules for running it (background,
-   one pass at a time, never a filtered run, environment it names for private values: where the
+   example `musts run bazel-test-root`). Follow the repository's rules for running it (hand it to
+   Alondra with `run_command` and end your turn, one pass at a time, never a filtered run, environment it names for private values: where the
    repository says a Mac without its private list sets `ALONDRA_PRIVATE_LITERALS=none`, set it).
 2. Run it on the commit that holds the specs' ledger. A check that fails is a finding, not
    something you fix: `end_validation` with its output.

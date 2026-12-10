@@ -151,7 +151,7 @@ fn scheduled_request_task(request_id: &str, task_id: &str) -> (Request, Task) {
         documents: BTreeMap::new(),
         archived: false,
         model: None,
-        waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: Default::default(), paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, account: None, allowed: Default::default(), project: None,
+        waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: Default::default(), paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, account: None, allowed: Default::default(), project: None,
     };
     (request, task)
 }
@@ -3302,9 +3302,12 @@ fn variant_index(c: &Command) -> usize {
         Command::RecordForceUnapplied { .. } => 167,
         Command::RecordProviderIdle { .. } => 168,
         Command::RecordCommandsStopped { .. } => 169,
+        Command::RunCommands { .. } => 170,
+        Command::RecordCommandStarted { .. } => 171,
+        Command::RecordCommandEnded { .. } => 172,
     }
 }
-const COMMAND_KINDS: usize = 170;
+const COMMAND_KINDS: usize = 173;
 /// Every command kind naming the given ids. The flag marks commands that only
 /// create a fresh entity and therefore may succeed with an unknown id.
 fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
@@ -3484,6 +3487,9 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::RecordHostReleased { task_id: ids.task.into(), generation: 1 }, false),
         (Command::RecordHostRetaken { task_id: ids.task.into(), generation: 1 }, false),
         (Command::RecordCommandsStopped { task_id: ids.task.into(), at: StoppedAtRecord::Close, commands: vec![] }, false),
+        (Command::RunCommands { task_id: ids.task.into(), interaction_id: "fresh-run".into(), commands: vec![] }, false),
+        (Command::RecordCommandStarted { task_id: ids.task.into(), run: "run".into(), index: 0, boot: "boot".into(), at_ms: 1 }, false),
+        (Command::RecordCommandEnded { task_id: ids.task.into(), run: "run".into(), index: 0, end: alondra_domain_model::command_runs::CommandEnd::Cut }, false),
         (Command::RecordUnappliedEvidence { task_id: ids.task.into(), generation: 1, evidence: UnappliedEvidence::TurnEnd }, false),
         (Command::RecordHostState { task_id: ids.task.into(), generation: 1, state: HostReport::default(), handed: None }, false),
         (Command::RecordOwnerEnded { task_id: ids.task.into(), generation: 1, cause: OwnerEndCause::Panicked }, false),

@@ -1713,6 +1713,7 @@ impl DomainState {
             | Command::RetitleTask { task_id, .. }
             | Command::SetDependencies { task_id, .. }
             | Command::WaitForTasks { task_id, .. }
+            | Command::RunCommands { task_id, .. }
             | Command::StartTask { task_id }
             | Command::CreateDocument { task_id, .. }
             | Command::ReviseDocument { task_id, .. }
@@ -1763,6 +1764,8 @@ impl DomainState {
             | Command::StageHandoverFailed { task_id, .. }
             | Command::RecordHostReleased { task_id, .. }
             | Command::RecordCommandsStopped { task_id, .. }
+            | Command::RecordCommandStarted { task_id, .. }
+            | Command::RecordCommandEnded { task_id, .. }
             | Command::RecordHostRetaken { task_id, .. }
             | Command::RecordUnappliedEvidence { task_id, .. }
             | Command::RecordHostState { task_id, .. }

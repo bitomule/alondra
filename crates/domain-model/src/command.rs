@@ -209,6 +209,13 @@ pub enum Command {
         task_id: TaskId,
         tasks: BTreeSet<TaskId>,
     },
+    /// The assigned node hands Alondra 1 to 4 commands to run in its task's worktree, and is told
+    /// once how all of them ended. `interaction_id` names the call: sent again, it runs nothing more.
+    RunCommands {
+        task_id: TaskId,
+        interaction_id: String,
+        commands: Vec<crate::command_runs::CommandToRun>,
+    },
     SetDependencies {
         task_id: TaskId,
         dependencies: BTreeSet<TaskId>,
@@ -1097,6 +1104,21 @@ pub enum Command {
         task_id: TaskId,
         at: StoppedAtRecord,
         commands: Vec<String>,
+    },
+    /// Alondra's run `boot` started command `index` of the node's call `run`.
+    RecordCommandStarted {
+        task_id: TaskId,
+        run: String,
+        index: usize,
+        boot: String,
+        at_ms: i64,
+    },
+    /// Command `index` of the node's call `run` ended.
+    RecordCommandEnded {
+        task_id: TaskId,
+        run: String,
+        index: usize,
+        end: crate::command_runs::CommandEnd,
     },
     /// A host that resumes the released session of `generation` takes over.
     RecordHostRetaken {

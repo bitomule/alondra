@@ -349,6 +349,7 @@ pub(crate) async fn assemble_with(
     tasks.spawn(accounts::run(domain.clone(), config.home.clone()));
     tasks.spawn(usage_probe::run(domain.clone(), config.home.clone()));
     tasks.spawn(mcp_waits::run(domain.clone()));
+    tasks.spawn(alondra_command_runs::run(domain.clone()));
     tasks.spawn(alondra_daemon_server::validation_checks::keep_missing_evidence(domain.clone()));
     let machine_watch = tasks.spawn(machine_watch::run(
         domain.clone(),
