@@ -130,25 +130,13 @@ task = "t1"
 message = "Record the validation"
 
 [[step]]
-do = "record_validation"
+do = "record_validations"
 task = "t1"
-subject = "billing/unit"
-check = "suite"
-verdict = "met"
-
-[[step]]
-do = "record_validation"
-task = "t1"
-subject = "billing.partial/part"
-check = "adequate"
-verdict = "met"
-
-[[step]]
-do = "record_validation"
-task = "t1"
-subject = "billing.partial/alone"
-check = "adequate"
-verdict = "met"
+results = [
+  { subject = "billing/unit", check = "suite", verdict = "met" },
+  { subject = "billing.partial/part", check = "adequate", verdict = "met" },
+  { subject = "billing.partial/alone", check = "adequate", verdict = "met" },
+]
 
 [[step]]
 do = "commit"

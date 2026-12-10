@@ -1756,6 +1756,7 @@ impl DomainState {
             | Command::ProposeDecision { task_id, .. }
             | Command::ReadyForValidation { task_id, .. }
             | Command::RecordValidation { task_id, .. }
+            | Command::RecordValidations { task_id, .. }
             | Command::EndValidation { task_id, .. }
             | Command::RecordDeliveredValidation { task_id, .. }
             | Command::RecordCommitReading { task_id, .. }

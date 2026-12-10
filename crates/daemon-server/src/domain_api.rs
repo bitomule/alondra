@@ -668,7 +668,7 @@ pub(crate) fn resource_envelope(
         ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/spec-amendments") => ("propose_amendment", Some(("task_id", task?))),
         ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/decisions") => ("propose_decision", Some(("task_id", task?))),
         ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/validation-ready") => ("ready_for_validation", Some(("task_id", task?))),
-        ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/validations") => ("record_validation", Some(("task_id", task?))),
+        ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/validations") => (if body.get("results").is_some() { "record_validations" } else { "record_validation" }, Some(("task_id", task?))),
         ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/validation-end") => ("end_validation", Some(("task_id", task?))),
         ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/start") => ("start_task", Some(("task_id", task?))),
         ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/documents") => ("create_document", Some(("task_id", task?))),
@@ -953,6 +953,8 @@ fn validation_call(principal: &Principal, command: &Command) -> Option<String> {
         (Principal::Agent { .. }, Command::ReadyForValidation { task_id, .. }) => Some(format!("ready_for_validation of {task_id}")),
         (Principal::Agent { .. }, Command::RecordValidation { task_id, subject, check, .. }) =>
             Some(format!("record_validation of {task_id} ({} {})", subject.trim(), check.as_str())),
+        (Principal::Agent { .. }, Command::RecordValidations { task_id, results, .. }) =>
+            Some(format!("record_validation of {task_id} ({} results)", results.len())),
         _ => None,
     }
 }
@@ -1134,12 +1136,12 @@ async fn checked_producer_command<H: DomainHost>(
         steps.step("the public content review", final_delivery_review(host.api(), host.home(), merger, github.reads.clone(), state, &envelope.command)).await?
     } else { None };
     let tips = match (&envelope.command, host.new_work_client()) {
-        (Command::ReadyForValidation { task_id, .. } | Command::RecordValidation { task_id, .. }, Some(client)) =>
+        (Command::ReadyForValidation { task_id, .. } | Command::RecordValidation { task_id, .. } | Command::RecordValidations { task_id, .. }, Some(client)) =>
             steps.step("reading the base branches of the task's pull requests on GitHub", async { Ok::<_, DomainError>(client.base_heads(task_id).await) }).await?,
         _ => Default::default(),
     };
     let mut envelope = envelope;
-    if matches!(envelope.command, Command::ReadyForValidation { .. } | Command::RecordValidation { .. }) {
+    if matches!(envelope.command, Command::ReadyForValidation { .. } | Command::RecordValidation { .. } | Command::RecordValidations { .. }) {
         let (reading, mut command) = (host.clone(), envelope.command.clone());
         let stamped = steps.step("reading the task's commit with git", alondra_core::clock::spawn_blocking(move || {
             crate::validation_checks::stamp(reading.domain(), reading.delivery_reviews().readings(), &mut command, &tips).map(|()| command)
