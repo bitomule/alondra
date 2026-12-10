@@ -115,7 +115,7 @@ mark and weighs your verdicts by it.
   (`billing.partial/part`). Alondra checks the delivered commit before the user sees it: the
   engine reads it clean, the specs are the approved ones, every ledger entry the branch changed is
   one you recorded, and only the ledgers changed since the commit you validated.
-- **Something unmet**: record it first, as `unmet` with your reasoning, like every other check; then
+- **Something unmet**: record it first, as an `unmet` item with your reasoning in the same `results` as the other checks; then
   `end_validation` with `findings` (what failed, why, and where), and end your turn. The work goes back to the implementer; after the third round in a row the user decides.
 - **Something could not run**: `end_validation` with why; a new validator tries once more, then the
   user decides.

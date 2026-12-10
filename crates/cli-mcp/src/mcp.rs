@@ -3594,26 +3594,28 @@ mod card_tool_tests {
         assert!(told.starts_with("Alondra refused it [unknown_subject]"), "{told}");
     }
 
-    fn two_results() -> Value {
+    fn three_results() -> Value {
         json!({"task_id":"t-1","results":[
             {"subject":"billing/unit","check":"suite","verdict":"met","output":"test result: ok. 12 passed"},
-            {"subject":"billing.partial/part","check":"adequate","verdict":"met","reasoning":"It asserts the amount","nearest_wrong":"Refunding the whole order"}]})
+            {"subject":"billing.partial/part","check":"adequate","verdict":"met","reasoning":"It asserts the amount","nearest_wrong":"Refunding the whole order"},
+            {"subject":"billing.partial/screen","check":"judged","verdict":"unmet","reasoning":"The screen shows the wrong amount"}]})
     }
 
     #[test]
     fn a_list_of_results_is_one_command_and_a_single_record_stays_the_command_it_was() {
-        let list = domain_envelope("record_validation", &two_results(), "epoch", "one").unwrap();
+        let list = domain_envelope("record_validation", &three_results(), "epoch", "one").unwrap();
         assert_eq!(list["command"]["kind"], "record_validations");
-        assert_eq!(list["command"]["results"].as_array().unwrap().len(), 2);
+        assert_eq!(list["command"]["results"].as_array().unwrap().len(), 3);
         let single = domain_envelope("record_validation", &suite_met(), "epoch", "one").unwrap();
         assert_eq!(single["command"]["kind"], "record_validation");
-        assert_eq!(command_request("record_validation", &two_results(), "epoch").unwrap().1, "/tasks/t-1/validations");
+        assert_eq!(command_request("record_validation", &three_results(), "epoch").unwrap().1, "/tasks/t-1/validations");
     }
 
+    // spec: node-calls.validation-batch/batch-records-every-item
     #[test]
     fn a_node_is_told_how_many_results_were_recorded() {
-        let told = validation_answer("record_validation", &two_results(), String::new());
-        assert!(told.starts_with("2 validations recorded"), "{told}");
+        let told = validation_answer("record_validation", &three_results(), String::new());
+        assert!(told.starts_with("3 validations recorded"), "{told}");
         let single = validation_answer("record_validation", &suite_met(), String::new());
         assert!(single.starts_with("Recorded at the fingerprint"), "{single}");
     }

@@ -3194,7 +3194,7 @@ impl EmptyTurn {
         match self {
             Self::Unexplained => WAKE_INSTRUCTION.to_owned(),
             Self::UnpresentedPr { pr } => format!("Your pull request {pr} is open and not presented: present it with present_result, or ask the user with ask. {WAKE_LIMIT}"),
-            Self::UnrecordedValidation { task, round } => format!("You validate round {round} of task {task} and have recorded no result: record the results of each spec or suite together in one call of record_validation with `results`, then deliver or send the work back with end_validation. {WAKE_LIMIT}"),
+            Self::UnrecordedValidation { task, round } => format!("You validate round {round} of task {task} and have recorded no result: record each one with record_validation, then deliver or send the work back with end_validation. {WAKE_LIMIT}"),
             Self::UnactedAnswer { card, need, said } => format!("You asked “{need}” (card {card}) and the user answered: “{said}”. That answer is final and already yours: act on it now. If your delivery changes, present it again with `present_result`; if it stands as it is, present it again as it is. {WAKE_LIMIT}"),
             Self::AfterMerge { reason } => format!("{} {WAKE_LIMIT}", post_merge_carry_on_instruction(reason)),
             Self::Contradicted(alondra_domain::Contradiction::TurnEndUnapplied) => format!("Alondra could not read how your last turn ended, so it ended that turn for you. Check where you were and go on with your task: deliver your result with `present_result`, ask the user with `ask`, or wait through its Alondra tool. {WAKE_LIMIT}"),

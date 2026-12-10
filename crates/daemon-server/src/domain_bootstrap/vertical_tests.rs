@@ -1402,7 +1402,11 @@ mod validation_calls {
         for result in &results {
             let kept = records.iter().find(|record| record.subject == result["subject"].as_str().unwrap() && record.kind.as_str() == result["check"].as_str().unwrap()).expect("every item is recorded");
             assert_eq!(kept.verdict.as_str(), result["verdict"].as_str().unwrap(), "{result}");
+            assert_eq!(kept.reasoning.as_deref(), result["reasoning"].as_str(), "{result}");
+            assert_eq!(kept.nearest_wrong.as_deref(), result["nearest_wrong"].as_str(), "{result}");
         }
+        let states: Vec<_> = fixture.domain.state().unwrap().tasks[&TaskId::from(TASK)].validation.current().unwrap().items.iter().map(|item| item.state).collect();
+        assert!(states.iter().all(|state| *state != alondra_domain_model::ValidationState::Running), "every item of the round has its verdict: {states:?}");
         fixture.finish().await;
     }
 
@@ -1505,6 +1509,7 @@ mod validation_calls {
         let git = Arc::new(SlowGit::default());
         let _released = Released(git.clone());
         fixture.validating(git.clone()).await;
+        let bases = git.asked("base_commit");
         fixture.hold_git(&git);
         let results = fixture.owed_results();
         let first = fixture.record_batch(results.clone());
@@ -1518,6 +1523,7 @@ mod validation_calls {
         assert_eq!(second.0, StatusCode::OK, "{}", second.1);
         let records = fixture.all_records();
         assert_eq!(records.len(), results.len(), "one record of each, none twice");
+        assert_eq!(git.asked("base_commit"), bases + 1, "one list ran for both sends");
         fixture.finish().await;
     }
 }

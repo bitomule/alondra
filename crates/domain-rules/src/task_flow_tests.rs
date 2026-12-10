@@ -1455,7 +1455,7 @@ fn a_validator_that_stopped_before_recording_is_told_to_record_its_results() {
     let (mut s, turn) = validator_with_nothing_waiting();
     must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 3, turn, failure: None, failed: None });
     let LifecycleRecord::TurnEnded { wake: Some(_), text: Some(text), .. } = last(&s, "t") else { panic!("woken: {:?}", last(&s, "t")) };
-    assert!(text.contains("You validate round 1 of task t and have recorded no result: record the results of each spec or suite together in one call of record_validation with `results`, then deliver or send the work back with end_validation."), "{text}");
+    assert!(text.contains("You validate round 1 of task t and have recorded no result: record each one with record_validation, then deliver or send the work back with end_validation."), "{text}");
 }
 
 // spec: task-flow.stall/wake-ignores-what-the-node-wrote

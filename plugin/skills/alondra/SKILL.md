@@ -654,7 +654,7 @@ component's `boundary.toml` with the scenarios that say what it does, or add it 
 approves. A delivery refused with `specs_differ` for files you already wrote goes on the
 same way: propose them as your branch holds them and present a plan. Once specs are approved you
 validate your own work against them with the `spec-validation` skill (`ready_for_validation`, then
-`record_validation` for each item, then commit only the ledger and deliver); what you find unmet
+`record_validation` with `results` for each spec or suite, then commit only the ledger and deliver); what you find unmet
 comes back to you, and a change the approved specs need goes through `request_spec_change`, which
 you then draft yourself with `propose_amendment`.
 
