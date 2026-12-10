@@ -61,6 +61,11 @@ class GuardTest(unittest.TestCase):
         self.write("docs/on-your-mac.md", INVENTORY + "[disks](../crates/system/src/disk.rs#L12)\n")
         self.assertEqual(self.problems(), ["docs/on-your-mac.md:4: cites a line, #L12: name the file alone"])
 
+    # spec: mac-inventory.inventory/every-cited-source-exists
+    def test_a_link_that_cites_a_line_after_a_colon_is_named(self):
+        self.write("docs/on-your-mac.md", INVENTORY + "[disks](../crates/system/src/disk.rs:12)\n")
+        self.assertEqual(self.problems(), ["docs/on-your-mac.md:4: cites a line, ../crates/system/src/disk.rs:12: name the file alone"])
+
     # spec: mac-inventory.inventory/every-launched-program-is-named
     def test_a_program_the_inventory_does_not_name_is_named_with_its_source(self):
         self.write("crates/system/src/disk.rs", DISK + 'pub fn eject() { Command::new("hdiutil"); }\n')
