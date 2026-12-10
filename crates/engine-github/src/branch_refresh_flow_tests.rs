@@ -779,7 +779,7 @@ async fn a_delivery_alondra_merges_by_itself_is_brought_up_to_date_by_the_merge_
     let pr = world.domain.state().unwrap().pull_requests[&PrId::from("pr")].clone();
     let status = alondra_engine_ports::github::PrMerger::status(&*world.github, &pr).await.unwrap();
     assert_eq!(status.head, HEAD, "GitHub does not report the pushed head yet");
-    let outcome = crate::branch_refresh_flow::bring_delivered_up_to_date(&*world.domain, &*world.github, &pr, &status).await.unwrap();
+    let outcome = crate::domain_merges::bring_delivered_up_to_date(&*world.domain, &*world.github, &pr, &status).await.unwrap();
     assert_eq!(outcome, alondra_engine_ports::branch_refresh::Outcome::Pending);
     assert_eq!(refresh_state(&world), Some(BranchRefreshState::Planned));
     assert!(world.git.planned_requests().is_empty() && world.git.publications().is_empty());

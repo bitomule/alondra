@@ -5890,7 +5890,7 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   branch the spent limit keeps from being read is not updated or handed back at that look either (`Outcome::Pending`). The head and tip read as validated are kept in
   `Merger.combined`, in the process's memory only, so the same pair is read once.
 - **Concurrency**: the details loop of the daemon brings up to date only the delivered pull requests the merge loop is
-  not due to merge (`bring_delivered_up_to_date` asks `domain_merges::due`), so an auto-merge delivery has one owner and
+  not due to merge (`domain_merges::bring_delivered_up_to_date` asks `due`), so an auto-merge delivery has one owner and
   neither loop drops or repeats the other's update.
 - **Persistence and restart**: the record survives, with what the combination added. A `Planned` record is resolved by
   reading GitHub: the head is `to_head` (pushed before the stop) or it is not (dropped, and a new attempt may follow). A

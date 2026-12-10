@@ -12,7 +12,7 @@ use alondra_domain_model::{BranchRefreshState, Command, DeliveryTarget, DomainSt
 use crate::domain_github::pr_url;
 use alondra_engine_ports::Runtime as _;
 use alondra_engine_ports::Runtime;
-use alondra_engine_ports::branch_refresh::{BranchRefresher, Combination, DeliveredUpdates, Listing, Outcome, Planned, RefreshRequest, Updating};
+use alondra_engine_ports::branch_refresh::{BranchRefresher, Combination, Listing, Outcome, Planned, RefreshRequest};
 use alondra_engine_ports::github::PrMerger;
 use anyhow::Result;
 use std::sync::Arc;
@@ -296,35 +296,6 @@ pub fn hand_back_expired(domain: &dyn Runtime, pr_id: &PrId, head: &str, what: &
         body: alondra_domain_model::refreshed_but_expired_text(pr.number, &url, &pr.base, head, what), instruction: Instruction::Conflicts,
         merge_failure: Some(MergeFailure { number: pr.number, reason: reason.trim().trim_end_matches('.').to_owned() }),
     })).map(|_| ())
-}
-
-/// `bring_up_to_date` for the details loop of the daemon: a pull request the merge loop is due to
-/// merge, an auto-merge delivery among them, is that loop's alone to update, so the two never drop
-/// or repeat each other's update.
-pub async fn bring_delivered_up_to_date(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, status: &Status) -> Result<Outcome> {
-    if crate::domain_merges::due(&domain.state()).iter().any(|item| item.pr.id == pr.id) {
-        return Ok(Outcome::Pending);
-    }
-    bring_up_to_date(domain, github, pr, status).await
-}
-
-/// The flow as the port the details loop of the daemon reaches it through, on the GitHub the
-/// engine was wired with.
-pub struct Updates;
-
-impl DeliveredUpdates for Updates {
-    fn bring_up_to_date<'a>(&'a self, domain: &'a dyn Runtime, pr: &'a PullRequest, status: &'a Status) -> Updating<'a> {
-        Box::pin(async move {
-            let Some(github) = domain.ports().port::<alondra_engine_ports::github::GitHub>() else {
-                return Ok(Outcome::Declined("Alondra has no GitHub".into()));
-            };
-            bring_delivered_up_to_date(domain, &github.merger, pr, status).await
-        })
-    }
-
-    fn hand_back_expired(&self, domain: &dyn Runtime, pr_id: &PrId, head: &str, what: &str) -> Result<()> {
-        hand_back_expired(domain, pr_id, head, what)
-    }
 }
 
 pub(crate) fn observe_status(domain: &dyn Runtime, pr_id: &PrId, status: &Status) -> Result<bool> {

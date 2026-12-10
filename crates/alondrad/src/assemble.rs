@@ -44,7 +44,7 @@ impl GithubSeams {
     /// Gives the registry this GitHub, as the daemon does before it serves.
     pub fn wire(&self, registry: &alondra_engine_ports::Registry) {
         registry.provide(Arc::new(self.port()));
-        registry.provide::<dyn alondra_engine_ports::branch_refresh::DeliveredUpdates>(Arc::new(alondra_engine_github::branch_refresh_flow::Updates));
+        registry.provide::<dyn alondra_engine_ports::branch_refresh::DeliveredUpdates>(Arc::new(alondra_engine_github::domain_merges::Updates));
     }
 }
 
