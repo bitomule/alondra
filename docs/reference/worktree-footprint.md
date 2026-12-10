@@ -20,14 +20,3 @@ The repository's committed Claude Code settings refuse, before it runs, any carg
 compiles, and point to the Bazel target instead. After every shell command they remove a cargo
 `target` folder that git does not track beside a tracked `Cargo.toml`, and tell the agent how much
 space was freed. Cargo commands that only read the workspace still run.
-
-## Releasing the worktree of a task that waits
-<!-- section: task-close.idle-worktree-release-overview explains: task-close.idle-worktree-release, decision:an-idle-task-keeps-no-clean-worktree -->
-
-When Alondra closes the agent process of a task that stays open (a resting process while the task
-waits for the user, a pause for memory, a pause by the user, a return to the queue), it removes the
-task's worktree folder if everything in it is committed and pushed. The branch stays and the
-worktree's record reads "released while idle". Before the next launch the folder is recreated at the
-same path from the branch, and the session resumes there. A worktree with uncommitted or untracked
-files, or commits no remote has, stays as it is. A task that ends while released has nothing to
-remove.
