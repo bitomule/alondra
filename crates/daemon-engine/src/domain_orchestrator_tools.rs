@@ -432,7 +432,6 @@ fn tell_replace_failed(domain: &dyn Runtime, task: &TaskId, error: &DomainError)
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 /// A start that failed after the worktree was made, of a task that never started: the worktree
 /// goes unless it holds work of its own, and comes back when the task is admitted again.
 async fn release_unstarted(domain: &dyn Runtime, task: &alondra_domain_model::TaskId) {
@@ -447,6 +446,7 @@ async fn release_unstarted(domain: &dyn Runtime, task: &alondra_domain_model::Ta
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
     choices: impl FnOnce(&RequestId) -> Option<Choices>, origin: Origin,
     checked: Option<Box<dyn FnOnce() + Send>>) -> Result<Value, DomainError> {
