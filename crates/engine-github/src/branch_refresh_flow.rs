@@ -24,12 +24,14 @@ pub const LIMIT: Duration = Duration::from_secs(300);
 /// Brings `pr` up to date, or finishes the update it already has. `status` is what GitHub reported
 /// of it in this same round.
 pub async fn bring_up_to_date(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, status: &Status) -> Result<Outcome> {
-    update(domain, github, pr, status, None).await
+    update(domain, github, pr, status, None, None).await
 }
 
 /// `default` is the default branch GitHub already reported at this look, so that a second
-/// question GitHub's spent API limit refuses cannot turn into a decline.
-async fn update(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, status: &Status, default: Option<&str>) -> Result<Outcome> {
+/// question GitHub's spent API limit refuses cannot turn into a decline. `added` is what the
+/// combined reading that starts the update added: the record keeps it, so the node is told only
+/// that whichever look settles the update.
+async fn update(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, status: &Status, default: Option<&str>, added: Option<&str>) -> Result<Outcome> {
     let state = domain.state();
     if let Some(refresh) = state.live_refresh(&pr.id).cloned() {
         match refresh.state {
@@ -74,9 +76,12 @@ async fn update(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, 
         Ok(Ok(Planned::Ready(refresh))) => refresh,
         Ok(Ok(Planned::NotDerived { conflicted })) => return Ok(Outcome::Declined(format!("files that are not derived conflict: {}", conflicted.join(", ")))),
         Ok(Ok(Planned::Unavailable(reason))) => return Ok(Outcome::Declined(reason)),
-        Ok(Err(_)) | Err(_) => return Ok(Outcome::Declined("planning the update did not finish".into())),
+        Ok(Ok(Planned::Failed(reason))) => return Ok(Outcome::Failed(reason)),
+        Ok(Err(_)) | Err(_) => return Ok(Outcome::Failed("planning the update did not finish".into())),
     };
-    if !recorded(execute_system(domain, Command::RecordBranchRefresh { pr_id: pr.id.clone(), from_head: pr.head.clone(), to_head: refresh.new_head.clone() }))? {
+    if !recorded(execute_system(domain, Command::RecordBranchRefresh {
+        pr_id: pr.id.clone(), from_head: pr.head.clone(), to_head: refresh.new_head.clone(), added: added.map(str::to_owned),
+    }))? {
         return Ok(Outcome::Declined("the update could not be recorded".into()));
     }
     let publisher = refresher.clone();
@@ -85,7 +90,7 @@ async fn update(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, 
         Ok(Ok(Ok(()))) => {}
         Ok(Ok(Err(reason))) => {
             recorded(execute_system(domain, Command::DropBranchRefresh { pr_id: pr.id.clone() }))?;
-            return Ok(Outcome::Declined(reason));
+            return Ok(Outcome::Failed(format!("pushing the update failed: {reason}")));
         }
         Ok(Err(_)) | Err(_) => return Ok(Outcome::Pending),
     }
@@ -188,14 +193,18 @@ pub async fn combined_read(domain: &dyn Runtime, github: &impl PrMerger, pr: &Pu
         return Ok(Gate::Merge);
     };
     log!("{} combined with {} at {tip} does not read as validated: {what}", pr.id, pr.base);
-    match update(domain, github, pr, status, Some(&pr.base)).await? {
+    match update(domain, github, pr, status, Some(&pr.base), Some(&what)).await? {
         Outcome::Declined(reason) => Ok(Gate::Refused(format!("combined with {} it does not read as validated, and Alondra could not bring it up to date ({reason}): {what}", pr.base))),
+        Outcome::Failed(reason) => {
+            log!("{} is not merged yet: bringing it up to date with {} failed ({reason})", pr.id, pr.base);
+            Ok(Gate::Unread(format!("bringing it up to date with {} failed: {reason}", pr.base)))
+        }
         Outcome::Pending => Ok(Gate::Wait),
         Outcome::Current { head } => {
             log!("{} was brought up to date with {} at {head} and nothing is owed there", pr.id, pr.base);
             Ok(Gate::Again)
         }
-        Outcome::Expired { head, .. } => {
+        Outcome::Expired { head, what } => {
             hand_back_expired(domain, &pr.id, &head, &what)?;
             Ok(Gate::HandedBack)
         }
@@ -227,7 +236,10 @@ async fn settle(domain: &dyn Runtime, pr_id: &PrId) -> Result<Outcome> {
     let Some(refresh) = state.branch_refreshes.get(pr_id).filter(|refresh| refresh.state == BranchRefreshState::Pushed).cloned() else {
         return Ok(Outcome::Pending);
     };
-    let outcome = expired_at(domain, &state, pr_id, &refresh.to_head).await;
+    let outcome = match (expired_at(domain, &state, pr_id, &refresh.to_head).await, refresh.added) {
+        (Outcome::Expired { head, .. }, Some(added)) => Outcome::Expired { head, what: added },
+        (outcome, _) => outcome,
+    };
     recorded(execute_system(domain, Command::SettleBranchRefresh { pr_id: pr_id.clone() }))?;
     if matches!(outcome, Outcome::Current { .. }) {
         read_new_head(domain, pr_id).await;
@@ -286,6 +298,16 @@ pub fn hand_back_expired(domain: &dyn Runtime, pr_id: &PrId, head: &str, what: &
     })).map(|_| ())
 }
 
+/// `bring_up_to_date` for the details loop of the daemon: a pull request the merge loop is due to
+/// merge, an auto-merge delivery among them, is that loop's alone to update, so the two never drop
+/// or repeat each other's update.
+pub async fn bring_delivered_up_to_date(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, status: &Status) -> Result<Outcome> {
+    if crate::domain_merges::due(&domain.state()).iter().any(|item| item.pr.id == pr.id) {
+        return Ok(Outcome::Pending);
+    }
+    bring_up_to_date(domain, github, pr, status).await
+}
+
 /// The flow as the port the details loop of the daemon reaches it through, on the GitHub the
 /// engine was wired with.
 pub struct Updates;
@@ -296,7 +318,7 @@ impl DeliveredUpdates for Updates {
             let Some(github) = domain.ports().port::<alondra_engine_ports::github::GitHub>() else {
                 return Ok(Outcome::Declined("Alondra has no GitHub".into()));
             };
-            bring_up_to_date(domain, &github.merger, pr, status).await
+            bring_delivered_up_to_date(domain, &github.merger, pr, status).await
         })
     }
 

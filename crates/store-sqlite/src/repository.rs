@@ -1101,8 +1101,8 @@ pub(super) fn save_changes(
     }
     for (pr, refresh) in &after.branch_refreshes {
         if before.branch_refreshes.get(pr) != Some(refresh) {
-            exec(c, "INSERT INTO branch_refreshes(pr_id,from_head,to_head,state) VALUES(?1,?2,?3,?4) ON CONFLICT(pr_id) DO UPDATE SET from_head=excluded.from_head, to_head=excluded.to_head, state=excluded.state",
-                params![pr.0, refresh.from_head, refresh.to_head, refresh.state.as_str()])?;
+            exec(c, "INSERT INTO branch_refreshes(pr_id,from_head,to_head,state,added) VALUES(?1,?2,?3,?4,?5) ON CONFLICT(pr_id) DO UPDATE SET from_head=excluded.from_head, to_head=excluded.to_head, state=excluded.state, added=excluded.added",
+                params![pr.0, refresh.from_head, refresh.to_head, refresh.state.as_str(), refresh.added])?;
         }
     }
     for (t, prior) in &tasks {
@@ -1593,12 +1593,14 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
     }
     drop(stored);
     drop(verdicts);
-    let mut refreshes = c.prepare("SELECT pr_id, from_head, to_head, state FROM branch_refreshes")?;
+    let mut refreshes = c.prepare("SELECT pr_id, from_head, to_head, state, added FROM branch_refreshes")?;
     let mut stored = refreshes.query([])?;
     while let Some(row) = stored.next()? {
         let (pr, text): (String, String) = (row.get(0)?, row.get(3)?);
         let refresh_state = alondra_domain_model::BranchRefreshState::parse(&text).ok_or_else(|| anyhow::anyhow!("branch refresh of {pr} is {text}"))?;
-        state.branch_refreshes.insert(pr.clone().into(), alondra_domain_model::BranchRefresh { pr_id: pr.into(), from_head: row.get(1)?, to_head: row.get(2)?, state: refresh_state });
+        state.branch_refreshes.insert(pr.clone().into(), alondra_domain_model::BranchRefresh {
+            pr_id: pr.into(), from_head: row.get(1)?, to_head: row.get(2)?, state: refresh_state, added: row.get(4)?,
+        });
     }
     drop(stored);
     drop(refreshes);
@@ -1953,6 +1955,14 @@ pub(super) fn add_merge_override_column(tx: &rusqlite::Transaction<'_>) -> rusql
     let present = tx.query_row("SELECT count(*) FROM pragma_table_info('merge_authorizations') WHERE name='despite_pending_message'", [], |row| row.get::<_, i64>(0))? == 1;
     if !present {
         tx.execute_batch("ALTER TABLE merge_authorizations ADD COLUMN despite_pending_message INTEGER NOT NULL DEFAULT 0 CHECK(despite_pending_message IN(0,1))")?;
+    }
+    Ok(())
+}
+/// An update recorded before it kept what its combined reading added started with none.
+pub(super) fn add_branch_refresh_added_column(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
+    let present = tx.query_row("SELECT count(*) FROM pragma_table_info('branch_refreshes') WHERE name='added'", [], |row| row.get::<_, i64>(0))? == 1;
+    if !present {
+        tx.execute_batch("ALTER TABLE branch_refreshes ADD COLUMN added TEXT")?;
     }
     Ok(())
 }

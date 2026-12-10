@@ -140,7 +140,7 @@ async fn an_accepted_pull_request_with_a_conflict_outside_derived_files_goes_bac
 #[tokio::test]
 async fn a_restart_between_the_push_and_its_record_carries_the_delivery_to_the_pushed_head() {
     let world = conflicting("after-push");
-    command(&world.domain, Actor::System, "plan", Command::RecordBranchRefresh { pr_id: "pr".into(), from_head: HEAD.into(), to_head: PUSHED.into() });
+    command(&world.domain, Actor::System, "plan", Command::RecordBranchRefresh { pr_id: "pr".into(), from_head: HEAD.into(), to_head: PUSHED.into(), added: None });
     report(&world.github, PUSHED, MergeState::Clean);
     let mut merger = now();
     rounds(&world, &mut merger, 3).await;
@@ -156,7 +156,7 @@ async fn a_restart_between_the_push_and_its_record_carries_the_delivery_to_the_p
 async fn a_planned_update_whose_pushed_head_github_reports_is_carried_and_settled_without_pushing_again() {
     use alondra_engine_ports::github::PrMerger as _;
     let world = conflicting("carried");
-    command(&world.domain, Actor::System, "plan", Command::RecordBranchRefresh { pr_id: "pr".into(), from_head: HEAD.into(), to_head: PUSHED.into() });
+    command(&world.domain, Actor::System, "plan", Command::RecordBranchRefresh { pr_id: "pr".into(), from_head: HEAD.into(), to_head: PUSHED.into(), added: None });
     report(&world.github, PUSHED, MergeState::Clean);
     let pr = world.domain.state().unwrap().pull_requests[&PrId::from("pr")].clone();
     let status = world.github.status(&pr).await.unwrap();
@@ -172,7 +172,7 @@ async fn a_planned_update_whose_pushed_head_github_reports_is_carried_and_settle
 async fn a_restart_before_the_push_drops_the_update_and_goes_on_as_before() {
     let world = conflicting("before-push");
     world.git.plans(Planned::Unavailable("the worktree is not at the pull request's head".into()));
-    command(&world.domain, Actor::System, "plan", Command::RecordBranchRefresh { pr_id: "pr".into(), from_head: HEAD.into(), to_head: PUSHED.into() });
+    command(&world.domain, Actor::System, "plan", Command::RecordBranchRefresh { pr_id: "pr".into(), from_head: HEAD.into(), to_head: PUSHED.into(), added: None });
     let mut merger = now();
     rounds(&world, &mut merger, 2).await;
     assert_eq!(refresh_state(&world), Some(BranchRefreshState::Dropped));
@@ -696,4 +696,91 @@ async fn a_conflicting_pull_request_whose_default_branch_githubs_spent_limit_hol
     *world.github.default_failure.lock().unwrap() = None;
     rounds(&world, &mut merger, 3).await;
     assert_eq!(merged(&world), vec![(7, PUSHED.to_owned(), MergeMethod::Squash)]);
+}
+
+fn limited_tip_and_billing_added() -> Combination {
+    Combination::Read { combined: Listing::Owed(vec!["billing/unit".into(), "shipping/unit".into()]), tip: Listing::Owed(vec!["shipping/unit".into()]) }
+}
+
+/// Pull request 7 brought up to date at its first look, whose pushed head GitHub reports only after
+/// that look, and whose updated head lists the base's debt besides what the combination added.
+async fn reported_on_a_later_look(tag: &str, restart: bool) -> World {
+    let world = moved(tag);
+    world.git.combines(limited_tip_and_billing_added());
+    world.git.plans(builds_pushed());
+    world.git.expires(Ok(vec!["billing/unit".into(), "shipping/unit".into()]));
+    world.git.after_publishing(|_| {});
+    let mut merger = now();
+    rounds(&world, &mut merger, 1).await;
+    assert_eq!(world.git.publications().len(), 1);
+    assert!(feedback(&world.domain).is_empty(), "GitHub has not reported the pushed head yet");
+    report(&world.github, PUSHED, MergeState::Clean);
+    world.git.head_holds(TIP);
+    let mut merger = if restart { now() } else { merger };
+    rounds(&world, &mut merger, 2).await;
+    world
+}
+
+// spec: branch-update.combined-read/later-settled-update-names-only-what-it-added
+#[tokio::test]
+async fn an_update_github_reports_on_a_later_look_hands_back_only_what_the_combination_added() {
+    for restart in [false, true] {
+        let world = reported_on_a_later_look(if restart { "later-look-restart" } else { "later-look" }, restart).await;
+        assert!(merged(&world).is_empty(), "{:?}", merged(&world));
+        let handed_back = feedback(&world.domain);
+        assert_eq!(handed_back.len(), 1, "{handed_back:?}");
+        assert!(handed_back[0].contains("billing/unit") && handed_back[0].contains(PUSHED), "{}", handed_back[0]);
+        assert!(!handed_back[0].contains("shipping/unit"), "the base's own debt: {}", handed_back[0]);
+        assert_eq!(refresh_state(&world), Some(BranchRefreshState::Settled));
+    }
+}
+
+// spec: branch-update.combined-read/failing-update-counts-toward-the-card
+#[tokio::test]
+async fn an_update_alondra_keeps_failing_to_make_raises_the_same_card_and_hands_nothing_back() {
+    let world = moved("failing-update");
+    let (first, last) = ("fatal: unable to access the remote: timed out", "error: failed to push some refs: the remote hung up");
+    world.git.combines(Combination::Read { combined: Listing::Owed(vec!["billing/unit".into()]), tip: Listing::Owed(vec![]) });
+    world.git.plans(Planned::Failed(first.into()));
+    world.git.plans(Planned::Failed("fatal: could not read from remote repository".into()));
+    world.git.plans(builds_pushed());
+    world.git.publishes(Err(last.into()));
+    let mut merger = now();
+    rounds(&world, &mut merger, 2).await;
+    assert!(problems(&world.domain).is_empty(), "two failed looks raise nothing yet");
+    rounds(&world, &mut merger, 1).await;
+    assert!(merged(&world).is_empty());
+    assert!(feedback(&world.domain).is_empty() && told(&world.domain).is_empty(), "{:?}", told(&world.domain));
+    let raised = problems(&world.domain);
+    assert_eq!(raised.len(), 1, "{raised:?}");
+    assert_eq!(raised[0].card.effective_title(), "Alondra can't merge PR #7: it could not read it combined with main");
+    let card = format!("{:?}", raised[0].card);
+    assert!(card.contains(last) && !card.contains(first), "the last error: {card}");
+    assert_eq!(refresh_state(&world), Some(BranchRefreshState::Dropped), "the failed push left nothing to settle");
+    world.git.plans(builds_pushed());
+    world.git.expires(Ok(vec![]));
+    let (remote, git) = (world.github.clone(), Arc::downgrade(&world.git));
+    world.git.after_publishing(move |refresh| {
+        report(&remote, &refresh.new_head, MergeState::Clean);
+        if let Some(git) = git.upgrade() { git.head_holds(TIP) }
+    });
+    rounds(&world, &mut merger, 3).await;
+    assert_eq!(merged(&world), vec![(7, PUSHED.to_owned(), MergeMethod::Squash)]);
+    assert!(problems(&world.domain).iter().all(|card| card.withdrawn));
+    assert!(feedback(&world.domain).is_empty());
+}
+
+// spec: branch-update.delivered-pr/auto-merge-update-has-one-owner
+#[tokio::test]
+async fn a_delivery_alondra_merges_by_itself_is_brought_up_to_date_by_the_merge_loop_alone() {
+    let world = delivered("one-owner", true);
+    command(&world.domain, Actor::System, "plan", Command::RecordBranchRefresh { pr_id: "pr".into(), from_head: HEAD.into(), to_head: PUSHED.into(), added: None });
+    world.git.plans(builds_pushed());
+    let pr = world.domain.state().unwrap().pull_requests[&PrId::from("pr")].clone();
+    let status = alondra_engine_ports::github::PrMerger::status(&*world.github, &pr).await.unwrap();
+    assert_eq!(status.head, HEAD, "GitHub does not report the pushed head yet");
+    let outcome = crate::branch_refresh_flow::bring_delivered_up_to_date(&*world.domain, &*world.github, &pr, &status).await.unwrap();
+    assert_eq!(outcome, alondra_engine_ports::branch_refresh::Outcome::Pending);
+    assert_eq!(refresh_state(&world), Some(BranchRefreshState::Planned));
+    assert!(world.git.planned_requests().is_empty() && world.git.publications().is_empty());
 }

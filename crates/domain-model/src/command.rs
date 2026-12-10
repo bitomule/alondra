@@ -522,6 +522,9 @@ pub enum Command {
         pr_id: PrId,
         from_head: String,
         to_head: String,
+        /// What the combination with the base added, when that reading started the update.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        added: Option<String>,
     },
     /// What the pushed update left to decide was decided.
     SettleBranchRefresh {

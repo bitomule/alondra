@@ -3879,9 +3879,9 @@ pub(crate) fn apply(
             }
             domain.merge_verdicts.insert(pr_id.clone(), ObservedVerdict { head: sha.clone(), verdict: verdict.clone() });
         }
-        Command::RecordBranchRefresh { pr_id, from_head, to_head } => {
+        Command::RecordBranchRefresh { pr_id, from_head, to_head, added } => {
             system(actor)?;
-            branch_refresh_rules::record(domain, pr_id, from_head, to_head)?;
+            branch_refresh_rules::record(domain, pr_id, from_head, to_head, added.as_deref())?;
         }
         Command::SettleBranchRefresh { pr_id } => {
             system(actor)?;

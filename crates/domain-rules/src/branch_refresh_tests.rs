@@ -21,7 +21,7 @@ fn accepted() -> DomainState {
 }
 
 fn plan(s: &mut DomainState, from: &str, to: &str) -> Result<CommandOutcome, DomainError> {
-    exec(s, Actor::System, Command::RecordBranchRefresh { pr_id: PUBLIC.into(), from_head: from.into(), to_head: to.into() })
+    exec(s, Actor::System, Command::RecordBranchRefresh { pr_id: PUBLIC.into(), from_head: from.into(), to_head: to.into(), added: None })
 }
 
 fn state_of(s: &DomainState) -> Option<BranchRefreshState> {
@@ -43,7 +43,7 @@ fn accepted_and_authorized(s: &DomainState) -> (bool, bool) {
 #[test]
 fn an_update_is_recorded_as_planned_one_at_a_time() {
     let mut s = accepted();
-    must(&mut s, Actor::System, Command::RecordBranchRefresh { pr_id: PUBLIC.into(), from_head: FIRST_HEAD.into(), to_head: PUSHED.into() });
+    must(&mut s, Actor::System, Command::RecordBranchRefresh { pr_id: PUBLIC.into(), from_head: FIRST_HEAD.into(), to_head: PUSHED.into(), added: None });
     assert_eq!(state_of(&s), Some(BranchRefreshState::Planned));
     assert_eq!(plan(&mut s, FIRST_HEAD, OTHER).unwrap_err().code, "branch_refresh_live");
     assert_eq!((delivered_head(&s), accepted_and_authorized(&s), s.merge_authorizations[&"go".into()].head.as_str()), (FIRST_HEAD.to_owned(), (true, true), FIRST_HEAD));

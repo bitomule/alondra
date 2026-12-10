@@ -2832,7 +2832,7 @@ name = "LIMIT"
 where = "crates/engine-github/src/branch_refresh_flow.rs"
 decides = "state"
 machine = "M-GH-14"
-triggers = "a fetch of the base or a combined read that outlasts it counts as a failed reading toward the merge loop's card; a planning that outlasts it declines the update, which hands an accepted delivery back (M-GH-14)"
+triggers = "a fetch of the base, a combined read or a planning the combined read started that outlasts it counts as a failed reading toward the merge loop's card; on the conflict path a planning that outlasts it leaves the conflict to go back as before; a push that outlasts it leaves the update planned; a read of what expired at the new head that outlasts it hands the delivery back (M-GH-14)"
 [[timer]]
 name = "AFTER_START"
 where = "crates/engine-ports/src/local_network.rs"
@@ -2973,6 +2973,12 @@ decides = "pace"
 name = "FIRST_MERGE_RETRY"
 where = "crates/engine-github/src/domain_merges.rs"
 decides = "pace"
+[[timer]]
+name = "GIVE_UP"
+where = "crates/engine-github/src/domain_merges.rs"
+decides = "state"
+machine = "M-GH-3"
+triggers = "failures of the merge loop that go on this long raise their problem card even when fewer than three were counted: a combined read of M-GH-14, or a GitHub failure of a merge"
 [[timer]]
 name = "LAST_BACKOFF"
 where = "crates/engine-github/src/domain_merges.rs"
@@ -5816,7 +5822,7 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
 ```
 
 - **Kind**: explicit, one record per pull request (`DomainState.branch_refreshes`, table `branch_refreshes`: `pr_id`, `from_head`,
-  `to_head`, `state`). Only one record per pull request is live (`Planned` or `Pushed`); a new one replaces a terminal one.
+  `to_head`, `state`, and `added`, what the combined read that started the update added, empty for any other update). Only one record per pull request is live (`Planned` or `Pushed`); a new one replaces a terminal one.
 - **Transitions**: `RecordBranchRefresh` writes `Planned` before anything is pushed. `ObservePrState` reporting `to_head`
   moves the delivery, the authorization to merge and the review decisions to it and makes the record `Pushed`; any other
   head, or a closed or merged pull request, makes it `Dropped`. `SettleBranchRefresh` ends a `Pushed` record once what the
@@ -5830,28 +5836,38 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   hold its tip, combines the two with `git merge-tree` in git's objects alone and reads the combination and the tip with
   the spec engine. Nothing the tip does not list already lets the merge go on at the head the node pushed, and so does a
   combination git reports in conflict (GitHub's own merge decides it). Anything more starts `bring_up_to_date` (a new
-  `Planned` record): when the updated head lists something, the delivery goes back to the node with only what the
-  combination added; when it lists nothing, the loop looks again and merges at the updated head; when the update cannot
-  be made, the delivery goes back with why. The update takes the default branch this look already read, so GitHub is
-  asked for it once per look; while an update it started has not been pushed and read yet, the loop waits
-  for it with no message (that reading worked: it withdraws the card below). A fetch or a reading that fails leaves the pull request unmerged at that
-  look, and the node gets no message. Every failed reading counts in `Merger.unread` (unlike `trouble`, which counts toward its three only
+  `Planned` record that keeps what the combination added): when the updated head lists something, the delivery goes
+  back to the node with only what the combination added, whichever look settles the update (`settle` reads `added` from
+  the record, so a later look or a restart tells the node the same); when it lists nothing, the loop looks again and
+  merges at the updated head; when the update is declined (files that are not derived conflict, the worktree is not at
+  the head, the record is refused), the delivery goes back with why. A planning, a fetch or a push that fails or
+  outlasts `LIMIT` (`Outcome::Failed`) counts as a failed reading below and hands nothing back. The update takes the
+  default branch the combined read already read instead of asking GitHub again; while an update it started has not been
+  pushed and read yet, the loop waits for it with no message (that reading worked: it withdraws the card below). A
+  fetch or a reading that fails leaves the pull request unmerged at that look, and the node gets no message. Every failed reading counts in `Merger.unread` (unlike `trouble`, which counts toward its three only
   the GitHub failures that need setup): at
   the third, or once they have gone on for `give_up` (15 minutes), the user gets one problem card per pull request, in its task ("Alondra
   can't merge PR #N: it could not read it combined with main", with the last error and what to check), withdrawn by the
-  next reading that works or once the pull request is no longer due, also when a process before a restart raised it
+  next look that reads the combination or finds none to read (a stacked pull request, a head read as a project without
+  specs, a base that is not the default branch, no worktree of its own) or once the pull request is no longer due, also when a process before a restart raised it
   (the first look after a start takes it over, M-GH-3); the loop keeps trying meanwhile. The card's cause names the pull
   request (`combined-read:<pr id>`), so two pull requests of one delivery never replace each other's card. A default
   branch GitHub fails to report counts as a failed reading too, except when GitHub's API limit is spent: that look waits
   without counting toward the card or withdrawing it (`Gate::Limited`, F-GH-8). A conflicting pull request whose default
   branch the spent limit keeps from being read is not updated or handed back at that look either (`Outcome::Pending`). The head and tip read as validated are kept in
   `Merger.combined`, in the process's memory only, so the same pair is read once.
-- **Persistence and restart**: the record survives. A `Planned` record is resolved by reading GitHub: the head is `to_head`
-  (pushed before the stop) or it is not (dropped, and a new attempt may follow). A `Pushed` one is settled. A restart forgets
-  the pairs read as validated and costs one more combined read. Two times decide: the card of a reading that keeps
-  failing, raised once the failures have gone on for `give_up` when fewer than three were counted, and `LIMIT` (300 s),
-  which bounds each git step of a look: a fetch of the base or a combined read that outlasts it counts as a failed
-  reading, and a planning that outlasts it declines the update, which hands the delivery back with why.
+- **Concurrency**: the details loop of the daemon brings up to date only the delivered pull requests the merge loop is
+  not due to merge (`bring_delivered_up_to_date` asks `domain_merges::due`), so an auto-merge delivery has one owner and
+  neither loop drops or repeats the other's update.
+- **Persistence and restart**: the record survives, with what the combination added. A `Planned` record is resolved by
+  reading GitHub: the head is `to_head` (pushed before the stop) or it is not (dropped, and a new attempt may follow). A
+  `Pushed` one is settled. A restart forgets the pairs read as validated and costs one more combined read. Two times
+  decide: `GIVE_UP` (15 minutes, `Merger.give_up`), after which failures of a reading raise its card when fewer than
+  three were counted, and `LIMIT` (300 s), which bounds each git step of a look. A fetch of the base, a combined read,
+  or, on the combined path, a planning that outlasts it counts as a failed reading; a planning that outlasts it on the
+  conflict path is not an update, and the conflict goes back to the node as before; a push that outlasts it leaves the
+  record `Planned` and the pull request waiting for GitHub; a read of what expired at the new head that outlasts it
+  hands the delivery back saying so, or with what the combination added when that started the update.
 
 ### Findings
 

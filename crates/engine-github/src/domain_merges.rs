@@ -139,6 +139,8 @@ const NON_TRANSIENT_FAILURES_BEFORE_CARD: u32 = 3;
 /// Tries of `gh pr merge` that fail transiently before the delivery goes back to its node.
 const TRANSIENT_MERGE_TRIES: u32 = 6;
 const FIRST_MERGE_RETRY: Duration = Duration::from_secs(30);
+/// How long failures of a reading may go on before its card is raised, fewer than three counted.
+const GIVE_UP: Duration = Duration::from_secs(15 * 60);
 
 /// The wait before retrying a merge that failed transiently `failures` times: 30 s doubling,
 /// about 15 minutes across all tries.
@@ -181,7 +183,7 @@ pub struct Merger {
 
 impl Default for Merger {
     fn default() -> Self {
-        Self::with(Duration::from_secs(60), Duration::from_secs(15 * 60))
+        Self::with(Duration::from_secs(60), GIVE_UP)
     }
 }
 
@@ -564,7 +566,7 @@ impl Merger {
             return Ok(None);
         }
         match bring_up_to_date(domain, github, &item.pr, status).await? {
-            Outcome::Declined(reason) => {
+            Outcome::Declined(reason) | Outcome::Failed(reason) => {
                 log!("{} is not brought up to date with {}: {reason}", item.pr.id, status.base);
                 Ok(None)
             }

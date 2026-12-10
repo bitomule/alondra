@@ -92,3 +92,10 @@ Feature: A delivered or accepted pull request that conflicts only in derived fil
     When Alondra looks at the pull request to merge it
     Then the node is told that the pull request conflicts with "release"
     And no update is recorded and the remote branch is where the node pushed it
+
+  @id:auto-merge-update-has-one-owner
+  Scenario: A delivery Alondra merges by itself is brought up to date by the merge loop alone
+    Given the request of task "t1" lets Alondra merge its work without the user's review, and the user has not accepted the delivery
+    And Alondra planned and pushed an update of pull request 7 while merging it, and GitHub does not report the pushed head yet
+    When Alondra looks at the delivered pull requests it brings up to date
+    Then the planned update is kept, and nothing is planned or pushed again

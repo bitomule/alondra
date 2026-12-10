@@ -43,6 +43,10 @@ pub struct BranchRefresh {
     pub from_head: String,
     pub to_head: String,
     pub state: BranchRefreshState,
+    /// What the combination with the base added to validate, when the update started from that
+    /// reading: what the node is told if the updated head lists something.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub added: Option<String>,
 }
 
 impl DomainState {

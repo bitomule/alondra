@@ -38,6 +38,9 @@ pub enum Planned {
     NotDerived { conflicted: Vec<String> },
     /// Why nothing could be built; nothing was changed.
     Unavailable(String),
+    /// A git command or the fetch of the base failed, which may work at the next attempt; nothing
+    /// was changed.
+    Failed(String),
 }
 
 /// What the spec engine reads at a commit.
@@ -91,6 +94,10 @@ pub trait BranchRefresher: Send + Sync {
 pub enum Outcome {
     /// Nothing was changed: the conflict, if there is one, goes back as it always did.
     Declined(String),
+    /// A step that may work at the next look failed (planning, fetching or pushing), and nothing
+    /// is left to settle: the pull request waits, and its conflict, if there is one, goes back as
+    /// it always did.
+    Failed(String),
     /// Nothing is settled yet: the update may be pushed and GitHub does not report its head yet,
     /// or GitHub's spent API limit kept it from starting. The pull request waits for the next look.
     Pending,

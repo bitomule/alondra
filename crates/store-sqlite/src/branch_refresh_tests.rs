@@ -17,12 +17,13 @@ fn a_planned_update_is_read_back_after_the_store_is_opened_again() {
             task_id: "task-1".into(), pr_id: pr.clone(), host: "github.com".into(), repository: "ana/lumo".into(), number: 7,
             head: OLD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
         });
-        execute(&mut store, &Actor::System, "plan", Command::RecordBranchRefresh { pr_id: pr.clone(), from_head: OLD.into(), to_head: NEW.into() });
+        execute(&mut store, &Actor::System, "plan", Command::RecordBranchRefresh { pr_id: pr.clone(), from_head: OLD.into(), to_head: NEW.into(), added: Some("the suite billing/unit".into()) });
     }
     let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
     let state = store.load().unwrap();
     assert_eq!(state.branch_refreshes.get(&pr), Some(&BranchRefresh {
-        pr_id: pr.clone(), from_head: OLD.into(), to_head: NEW.into(), state: BranchRefreshState::Planned }));
+        pr_id: pr.clone(), from_head: OLD.into(), to_head: NEW.into(), state: BranchRefreshState::Planned,
+        added: Some("the suite billing/unit".into()) }));
     execute(&mut store, &Actor::System, "observe", Command::ObservePrState {
         pr_id: pr.clone(), head: NEW.into(), base: "main".into(), state: PrState::Open, merged_head: None });
     assert_eq!(store.load().unwrap().branch_refreshes[&pr].state, BranchRefreshState::Pushed);

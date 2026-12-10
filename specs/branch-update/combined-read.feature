@@ -165,3 +165,24 @@ Feature: An accepted pull request whose base moved is merged only if its combina
     Then pull request 7 is merged at the head its node pushed and the spec engine lists nothing to validate on "main"
     And pull request 8 is not merged
     And the node of "t2" is told that the specs do not load on its updated head, naming "specs/billing/late.feature" and "refund-what-is-left"
+
+  @id:later-settled-update-names-only-what-it-added
+  Scenario: An update GitHub reports on a later look hands back only what the combination added
+    Given "main" moved to a commit on which the spec engine lists the suite "shipping/unit" to validate
+    And the combination of the head of pull request 7 with that tip lists the suites "billing/unit" and "shipping/unit"
+    And Alondra brought the branch up to date, and GitHub did not report the pushed head at that look
+    And the updated head lists the suites "billing/unit" and "shipping/unit" to validate
+    When GitHub reports the pushed head and Alondra looks at pull request 7 to merge it again, before or after a restart
+    Then pull request 7 is not merged
+    And the node is told to validate exactly the suite "billing/unit" again
+
+  @id:failing-update-counts-toward-the-card
+  Scenario: An update Alondra keeps failing to make raises the same card and hands nothing back
+    Given "main" moved to a commit whose combination with the head of pull request 7 lists the suite "billing/unit" to validate
+    And fetching "main" or pushing the updated branch fails every time Alondra brings the branch up to date
+    When Alondra has looked at pull request 7 to merge it 3 times
+    Then pull request 7 is not merged and the node got no message
+    And the user has one card for task "t1" saying Alondra can't merge pull request 7 because it could not read it combined with "main", with the last error
+    When bringing the branch up to date works again and the updated head lists nothing to validate
+    Then pull request 7 is merged at the updated head
+    And the card is withdrawn

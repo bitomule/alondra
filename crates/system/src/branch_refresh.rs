@@ -25,7 +25,7 @@ impl BranchRefresher for GitBranchRefresher {
     fn plan(&self, request: &RefreshRequest) -> Planned {
         match plan(request) {
             Ok(planned) => planned,
-            Err(reason) => Planned::Unavailable(reason),
+            Err(reason) => Planned::Failed(reason),
         }
     }
 
