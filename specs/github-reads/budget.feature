@@ -1,5 +1,5 @@
 @spec:github-reads.budget
-@decision:a-github-limit-waits-for-its-reset
+@decision:a-github-limit-holds-its-own-budget
 Feature: Following pull requests costs a few GitHub calls an hour
   The account's GraphQL budget, 5000 points an hour, is shared with every node's "gh". The
   daemon follows only the pull requests of tasks that are still alive, and of tasks closed while
