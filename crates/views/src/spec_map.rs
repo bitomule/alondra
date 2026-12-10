@@ -421,7 +421,10 @@ impl Builder<'_, '_> {
     fn component_node(&mut self, id: &str, touched: &[Touched], decisions: &[(String, DecisionSheet)], prose: &[Prose]) {
         let lang = self.lang;
         let kept = self.origin.kept.get(id);
-        let mine: Vec<&Touched> = touched.iter().filter(|spec| spec.component == id).collect();
+        let mut mine: Vec<&Touched> = touched.iter().filter(|spec| spec.component == id).collect();
+        if self.origin.delivered.is_some() {
+            mine.sort_by_key(|spec| *tally(spec.sheet.all_scenarios()).keys().next().unwrap_or(&Standing::Validated));
+        }
         let mut node = self.node(format!("component:{id}"), Some("components"), MapKind::Component, id);
         node.open = true;
         let total = self.component_total(id, touched);
@@ -494,11 +497,7 @@ impl Builder<'_, '_> {
         }
         node.actions = self.add_action(t!(lang, "A spec", "Una spec"), &format!("spec:new:{id}"));
         self.push(node);
-        let mut specs: Vec<&Touched> = mine;
-        if self.origin.delivered.is_some() {
-            specs.sort_by_key(|spec| *tally(spec.sheet.all_scenarios()).keys().next().unwrap_or(&Standing::Validated));
-        }
-        for spec in specs {
+        for spec in mine {
             self.spec_node(id, spec, decisions, prose);
         }
     }

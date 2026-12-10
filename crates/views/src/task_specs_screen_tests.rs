@@ -234,6 +234,24 @@ mod from_the_map {
         let forms = [spec_keys[0].clone(), spec_keys[1].clone(), scenario_keys[0].clone(), scenario_keys[1].clone(), link_of(plain), link_of(decision)];
         let distinct: std::collections::BTreeSet<&String> = forms.iter().collect();
         assert_eq!(distinct.len(), forms.len(), "each option opens its own form: {forms:?}");
+        let part_of = |parts: &[SheetPart]| parts.first().expect("a part").edit.clone();
+        assert_eq!(spec.options[1].link, part_of(&partial.parts), "the diagram option opens the form of that diagram");
+        let part_scenario = partial.all_scenarios().find(|scenario| scenario.id == "billing.partial/part").unwrap();
+        assert_eq!(scenario.options[1].link, part_of(&part_scenario.parts), "the mockup option opens the form of that mockup");
+        let form = |key: &str| shown(&planned(), Lang::En, key).sections.iter().flat_map(|section| &section.items)
+            .find_map(|item| match item { Item::Form(form) => Some(form.clone()), _ => None }).expect("a form");
+        let values = |form: &Form| -> Vec<(String, serde_json::Value)> { form.fields.iter().map(|field| (field.id.clone(), field.value.clone())).collect() };
+        let scenario_form = form(&link_of(plain));
+        let ids: Vec<&str> = scenario_form.fields.iter().map(|field| field.id.as_str()).collect();
+        assert_eq!(ids, ["id", "title", "steps", "judged"], "the form of a scenario holds its title, its steps and whether it is judged");
+        let held = values(&scenario_form);
+        assert_eq!(held[1].1, serde_json::json!("Two refunds at the same time"));
+        assert!(held[2].1.as_str().is_some_and(|steps| steps.contains("When two refunds of 20 EUR arrive together")), "{held:?}");
+        assert_eq!(held[3].1, serde_json::json!(false));
+        let decision_form = form(&link_of(decision));
+        let ids: Vec<&str> = decision_form.fields.iter().map(|field| field.id.as_str()).collect();
+        assert_eq!(ids, ["id", "title", "context", "decision", "consequences", "confirmation", "supersedes"], "the form of a decision holds its title, its four sections and what it supersedes");
+        assert_eq!(values(&decision_form)[1].1, serde_json::json!("A refund never exceeds what is left of its order"));
         let spanish = the_map(&with_map(&planned(), Lang::Es, "task_specs:t-1"));
         assert_eq!(action(&spanish, "spec:billing.partial", "e").label, "Editar");
     }
@@ -296,6 +314,21 @@ mod from_the_map {
         draft.files = files;
         let after = the_map(&with_map(&state, Lang::En, "task_specs:t-1"));
         assert_eq!(node(&after, "spec:billing.partial").note.as_deref(), Some("2 scenarios"));
+        let held: Vec<&str> = after.nodes.iter().filter(|node| node.parent.as_deref() == Some("spec:billing.partial")).map(|node| node.id.as_str()).collect();
+        assert_eq!(held, ["scenario:billing.partial/part", "scenario:billing.partial/more-than-left"], "the proposal no longer holds that scenario, and the others stay");
+        for (id, left) in [("part", ["more-than-left", "at-once"]), ("more-than-left", ["part", "at-once"])] {
+            let take = action(&map, &format!("scenario:billing.partial/{id}"), "x");
+            let removal = alondra_view_model::action_id::ActionId::parse(&take.id).unwrap();
+            let mut state = planned();
+            let draft = state.tasks.get_mut(&"t-1".into()).unwrap().specs.draft.as_mut().unwrap();
+            let confirmed = model_specs::removal(draft, removal.extra.as_deref().unwrap()).unwrap();
+            let (_, files) = model_specs::edited(draft, &confirmed).unwrap();
+            draft.files = files;
+            let after = the_map(&with_map(&state, Lang::En, "task_specs:t-1"));
+            let held: Vec<String> = after.nodes.iter().filter(|node| node.parent.as_deref() == Some("spec:billing.partial")).map(|node| node.id.clone()).collect();
+            let wanted: Vec<String> = left.iter().map(|scenario| format!("scenario:billing.partial/{scenario}")).collect();
+            assert_eq!(held, wanted, "taking out {id} leaves the others");
+        }
     }
 
     // spec: task-specs-screen.editing/change-level

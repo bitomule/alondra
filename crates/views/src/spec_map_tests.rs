@@ -189,6 +189,13 @@ fn the_map_lists_its_nodes_in_a_fixed_order() {
     let map = the_map(&with_map(&planned_with((files, check)), Lang::En, "task_specs:t-1"));
     let of_billing: Vec<&str> = map.nodes.iter().filter(|node| node.parent.as_deref() == Some("component:billing")).map(|node| node.id.as_str()).collect();
     assert_eq!(of_billing, ["spec:billing.partial", "spec:billing.refunds"], "inside a component the specs follow the order of their identifiers, not of their files");
+    let specs: Vec<(&str, Option<&str>)> = lines(node(&map, "component:billing"), "Specs").iter().map(|line| (line.text.as_str(), line.node.as_deref())).collect();
+    assert_eq!(specs, [
+        ("Partial refunds", Some("spec:billing.partial")),
+        ("Refunds", Some("spec:billing.refunds")),
+        ("Refund receipts", None),
+        ("Refund reports", None),
+    ], "the specs the plan changes come first, in the order of their identifiers, then the ones it does not change");
     let components: Vec<&str> = map.nodes.iter().filter(|node| node.kind == MapKind::Component).map(|node| node.id.as_str()).collect();
     assert_eq!(components, ["component:billing", "component:payments"]);
 }
@@ -307,6 +314,24 @@ fn once_delivered_each_scenario_says_its_state() {
             assert_eq!(wanted.tests.is_empty(), id.ends_with("more-than-left"), "{id}");
         }
     }
+}
+
+// spec: task-specs-screen.map/validated-states
+#[test]
+fn a_component_lists_what_is_not_validated_first() {
+    let mut state = delivery();
+    let task = state.tasks.get_mut(&"t-1".into()).unwrap();
+    let specs = &mut task.validation.delivered.last_mut().unwrap().specs;
+    let at_once = specs[0].scenarios.iter_mut().find(|scenario| scenario.id.ends_with("/at-once")).unwrap();
+    at_once.states = vec![("passes".into(), "valid".into())];
+    at_once.tests = vec![DeclaringTest { path: "src/billing/at-once.rs".into(), line: 12, name: None, suites: vec!["billing/unit".into()] }];
+    let third = specs[1].scenarios.iter_mut().find(|scenario| scenario.id.ends_with("/third")).unwrap();
+    third.states = vec![("passes".into(), "failed".into())];
+    let map = the_map(&with_map(&state, Lang::En, "card:i-3"));
+    let nodes: Vec<&str> = map.nodes.iter().filter(|node| node.kind == MapKind::Spec).map(|node| node.id.as_str()).collect();
+    assert_eq!(nodes, ["spec:billing.refunds", "spec:billing.partial"], "the spec with the scenario not validated comes first although it sorts last by identifier");
+    let listed: Vec<Option<&str>> = lines(node(&map, "component:billing"), "Specs").iter().map(|line| line.node.as_deref()).collect();
+    assert_eq!(&listed[..2], [Some("spec:billing.refunds"), Some("spec:billing.partial")], "and so does the component's line for it");
 }
 
 // spec: task-specs-screen.map/component-node
@@ -464,6 +489,11 @@ fn a_client_that_does_not_announce_the_map_gets_the_screen_it_got_before() {
     assert!(!json.contains("spec_map") && !json.contains(r#""type":"spec_map""#) && !json.contains(r#""only""#), "no map");
     let ids: Vec<&str> = view.sections.iter().map(|section| section.id.as_str()).collect();
     assert_eq!(ids, ["level", "documents", "specs", "decisions", "files"], "{ids:?}");
+    let items = |id: &str| view.sections.iter().find(|section| section.id == id).map(|section| section.items.clone()).unwrap_or_default();
+    let specs: Vec<String> = items("specs").iter().filter_map(|item| match item { Item::SpecSheet(sheet) => Some(sheet.spec.clone()), _ => None }).collect();
+    assert_eq!(specs, ["billing.partial", "billing.refunds", "payments.balances"], "the spec sheets it held before");
+    let decisions: Vec<String> = items("decisions").iter().filter_map(|item| match item { Item::DecisionSheet(sheet) => Some(sheet.decision.clone()), _ => None }).collect();
+    assert_eq!(decisions, ["refund-what-is-left"], "the decision sheets it held before");
     assert!(view.tabs.is_empty());
 }
 
