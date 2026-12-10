@@ -1560,10 +1560,16 @@ pub(crate) fn reads_as_working(state: &DomainState) -> Vec<TaskId> {
 
 /// Whether `task` reads as working with its execution in no owner's hand, judged now. The hand is
 /// read first: an owner lets go only after it recorded what became of the task, such as the card
-/// that holds it for the user, so a task let go of already reads as held.
+/// that holds it for the user, so a task let go of already reads as held. One whose owner released
+/// its host is not: the owner's thread ends after that release is recorded, and what the task was
+/// told meanwhile reads as starting, but it waits for a slot of the gate, which takes the session
+/// over when it gives one.
 fn still_working_unowned(domain: &dyn Runtime, task: &TaskId) -> bool {
-    !domain.sdk_owners().in_hand.lock_or_recover("the executions in hand").contains_key(task)
-        && reads_as_working(&domain.state()).contains(task)
+    if domain.sdk_owners().in_hand.lock_or_recover("the executions in hand").contains_key(task) {
+        return false;
+    }
+    let state = domain.state();
+    reads_as_working(&state).contains(task) && !state.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.host_released())
 }
 
 /// Whether an adopted host's process is gone. A host whose process this daemon could not learn is
