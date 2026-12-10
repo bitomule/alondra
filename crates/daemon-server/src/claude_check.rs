@@ -1,5 +1,5 @@
 //! At start, alondrad checks that the Claude Code its Agent SDK host runs can run Alondra's node
-//! plugin: version 2.1.321 or later, and the plugin passes `claude plugin validate --strict`. A
+//! plugin: version 2.1.321 or later, and the plugin passes `claude plugin validate` (its exit status). A
 //! Claude Code below that release is updated by Alondra, once per release it finds and every six
 //! hours at most. A failure is logged and reported by `/daemon`, and re-checked every ten minutes
 //! until it passes; each host start checks the version again for itself.
@@ -49,8 +49,8 @@ pub fn judge(plugin: Option<&Path>, outcomes: &Outcomes) -> Status {
         _ => return failed("Claude Code (`claude`) did not answer `claude --version`".into()),
     }
     match &outcomes.validate {
-        Some((ok, text)) if claude_code::plugin_validates(*ok, text) => Status { ok: true, detail: format!("Claude Code runs Alondra's node plugin from {}", plugin.display()) },
-        Some((_, text)) => failed(format!("claude plugin validate --strict {} failed: {}", plugin.display(), claude_code::tail(text))),
+        Some((true, _)) => Status { ok: true, detail: format!("Claude Code runs Alondra's node plugin from {}", plugin.display()) },
+        Some((_, text)) => failed(format!("claude plugin validate {} failed: {}", plugin.display(), claude_code::tail(text))),
         None => failed("claude plugin validate did not finish".into()),
     }
 }
@@ -135,7 +135,7 @@ async fn check(plugin: Option<&Path>) -> Status {
         }
     }
     let dir = dir.display().to_string();
-    let validate = claude(&["plugin", "validate", "--strict", &dir], Duration::from_secs(60)).await;
+    let validate = claude(&["plugin", "validate", &dir], Duration::from_secs(60)).await;
     judge(plugin, &Outcomes { version, validate, update })
 }
 
@@ -173,8 +173,11 @@ mod tests {
 
         let old = judge(Some(plugin), &Outcomes { version: ran("2.1.320 (Claude Code)"), ..passing() });
         assert!(!old.ok && old.detail.contains("2.1.320") && old.detail.contains("2.1.321") && old.detail.contains("claude update"), "{}", old.detail);
-        let invalid = judge(Some(plugin), &Outcomes { validate: Some((false, "✘ Validation failed (--strict treats warnings as errors)".into())), ..passing() });
-        assert!(!invalid.ok && invalid.detail.contains("validate --strict /r/plugin") && invalid.detail.contains("Validation failed"), "{}", invalid.detail);
+        let invalid = judge(Some(plugin), &Outcomes { validate: Some((false, "✘ Validation failed".into())), ..passing() });
+        assert!(!invalid.ok && invalid.detail.contains("validate /r/plugin") && invalid.detail.contains("Validation failed"), "{}", invalid.detail);
+        assert!(judge(Some(plugin), &Outcomes { validate: ran("warnings, in any wording"), ..passing() }).ok, "the exit status decides, not the text");
+        let refused = judge(Some(plugin), &Outcomes { validate: Some((false, "anything".into())), ..passing() });
+        assert!(!refused.ok);
         assert!(!judge(Some(plugin), &Outcomes { validate: None, ..passing() }).ok);
         assert!(!judge(None, &passing()).ok, "no plugin, nothing to run");
     }
