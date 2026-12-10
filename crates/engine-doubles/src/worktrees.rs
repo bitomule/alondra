@@ -601,14 +601,12 @@ impl Port for Worktrees {
             Ok(Held { files, commits })
         })
     }
-    fn own_work<'a>(&'a self, top: &'a Path) -> Git<'a, Result<Option<String>, String>> {
+    fn own_work<'a>(&'a self, top: &'a Path) -> Git<'a, Result<Held, String>> {
         answer(async move {
             let Some(top) = linked_top(top).or_else(|| main_top(top)) else { return Err(format!("{} is in no checkout", top.display())) };
             let files = self.uncommitted(&top).len();
             let commits = usize::from(self.state().tips.contains_key(&key(&top)));
-            let parts: Vec<String> = [(files, "uncommitted file(s)"), (commits, "commit(s) of its own")]
-                .into_iter().filter(|(count, _)| *count > 0).map(|(count, what)| format!("{count} {what}")).collect();
-            Ok((!parts.is_empty()).then(|| format!("{} in {}", parts.join(" and "), top.display())))
+            Ok(Held { files, commits })
         })
     }
     fn remove_linked<'a>(&'a self, top: &'a Path) -> Git<'a, Result<TaskWorktree, String>> {

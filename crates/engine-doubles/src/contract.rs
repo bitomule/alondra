@@ -10,7 +10,7 @@ use alondra_engine_ports::disk::Disk;
 use alondra_engine_ports::machine::MachineProbe;
 use alondra_core::secret_destination::SecretDestination;
 use alondra_domain_model::{Actor, Command, CommandEnvelope, DomainRules, DomainState, LaunchPlan, PROTOCOL_VERSION, TaskId, WorktreeOrigin};
-use alondra_engine_ports::worktrees::{LaunchError, Protected, TaskWorktree, Workplace, Worktrees, CHECK_LIMIT};
+use alondra_engine_ports::worktrees::{Held, LaunchError, Protected, TaskWorktree, Workplace, Worktrees, CHECK_LIMIT};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::future::Future as _;
@@ -282,15 +282,15 @@ pub fn idle_release(worktrees: &dyn Worktrees, idling: &Idling) {
     let scratch = Directory::new();
     let dir = (idling.fresh_worktree)(&scratch, "t");
     let own = |dir: &Path| ready(worktrees.own_work(dir)).unwrap();
-    assert_eq!(own(&dir), None, "a fresh worktree holds no work of its own");
+    assert_eq!(own(&dir), Held::default(), "a fresh worktree holds no work of its own");
     std::fs::write(dir.join("notes.md"), "draft").unwrap();
-    assert!(own(&dir).is_some_and(|work| work.starts_with("1 uncommitted file(s) in")), "an untracked file is: {:?}", own(&dir));
+    assert_eq!(own(&dir), Held { files: 1, commits: 0 }, "an untracked file is");
     (idling.commit)(&dir);
-    assert!(own(&dir).is_some_and(|work| work.starts_with("1 commit(s) of its own in")), "a commit no remote has is: {:?}", own(&dir));
+    assert_eq!(own(&dir), Held { files: 0, commits: 1 }, "a commit no remote has is");
     (idling.push)(&dir);
-    assert!(own(&dir).is_some_and(|work| work.starts_with("1 commit(s) of its own in")), "a pushed commit over the default branch still is: {:?}", own(&dir));
+    assert_eq!(own(&dir), Held { files: 0, commits: 1 }, "a pushed commit over the default branch still is");
     std::fs::write(dir.join("notes.md"), "second draft").unwrap();
-    assert!(own(&dir).is_some_and(|work| work.starts_with("1 uncommitted file(s) and 1 commit(s) of its own in")), "a changed file is: {:?}", own(&dir));
+    assert_eq!(own(&dir), Held { files: 1, commits: 1 }, "a changed file is");
 
     let other = Directory::new();
     let clean = (idling.fresh_worktree)(&other, "u");
@@ -305,7 +305,7 @@ pub fn idle_release(worktrees: &dyn Worktrees, idling: &Idling) {
     assert!(original, "it comes back at its original path: {workplace:?}");
     assert!(clean.join(".git").is_file());
     assert_eq!(ready(worktrees.branch_in(&clean)).as_deref(), Some("worktree-u"));
-    assert_eq!(own(&clean), None, "and holds no work of its own");
+    assert_eq!(own(&clean), Held::default(), "and holds no work of its own");
 }
 
 /// How a contract test makes a task's worktree and commits in it, returning the commit's id.

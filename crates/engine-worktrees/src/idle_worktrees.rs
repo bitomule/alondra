@@ -37,8 +37,9 @@ pub async fn release(domain: &dyn Runtime, task: &TaskId) -> Result<Freed> {
         if !worktrees.exists(dir) || worktrees.unreachable_link(dir).is_some() || crate::task_worktrees::may_handle(domain, &path).is_err() {
             continue;
         }
-        if let Some(work) = worktrees.own_work(dir).await.map_err(|why| anyhow!(why))? {
-            log!("keeping the worktree of {task} while it waits: {work}");
+        let work = worktrees.own_work(dir).await.map_err(|why| anyhow!(why))?;
+        if !work.nothing() {
+            log!("keeping the worktree {path} of {task} while it waits: {} uncommitted file(s), {} commit(s) of its own", work.files, work.commits);
             continue;
         }
         match worktrees.remove_linked(dir).await.map_err(|why| anyhow!("the worktree {path} of {task} could not be released: {why}"))? {

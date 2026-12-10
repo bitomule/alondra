@@ -723,16 +723,13 @@ pub async fn remove_linked(top: &Path) -> Result<TaskWorktree, String> {
 }
 
 /// The work of its own the worktree at `top` holds: files no commit has, and commits the default
-/// branch of its remote lacks, pushed or not. None when it holds none. Reads only what git already
-/// has: nothing is fetched.
-pub async fn own_work(top: &Path) -> Result<Option<String>, String> {
+/// branch of its remote lacks, pushed or not. Reads only what git already has: nothing is fetched.
+pub async fn own_work(top: &Path) -> Result<Held, String> {
     let files = uncommitted_files(top).await?;
     let base = own_base(top).await.ok_or_else(|| format!("git could not tell which branch {} starts from", top.display()))?;
     let commits: usize = git(top, &["rev-list", "--count", "HEAD", "--not", &base]).await.and_then(|count| count.parse().ok())
         .ok_or_else(|| format!("git could not count the commits of {} over {base}", top.display()))?;
-    let parts: Vec<String> = [(files, "uncommitted file(s)"), (commits, "commit(s) of its own")]
-        .into_iter().filter(|(count, _)| *count > 0).map(|(count, what)| format!("{count} {what}")).collect();
-    Ok((!parts.is_empty()).then(|| format!("{} in {}", parts.join(" and "), top.display())))
+    Ok(Held { files, commits })
 }
 
 /// The branch the work of a worktree is counted from: its remote's default branch as git last

@@ -208,9 +208,9 @@ pub trait Worktrees: Send + Sync {
     /// commits no remote has. A commit that is, or comes before, one of `saved` (the heads of
     /// merged pull requests) is saved.
     fn held<'a>(&'a self, top: &'a Path, saved: &'a [String]) -> Git<'a, Result<Held, String>>;
-    /// The work of its own the worktree at `top` holds, in words: files no commit has, and commits
-    /// the default branch of its remote lacks, pushed or not. None when it holds none.
-    fn own_work<'a>(&'a self, top: &'a Path) -> Git<'a, Result<Option<String>, String>>;
+    /// The work of its own the worktree at `top` holds: files no commit has, and commits the default
+    /// branch of its remote lacks, pushed or not.
+    fn own_work<'a>(&'a self, top: &'a Path) -> Git<'a, Result<Held, String>>;
     /// Deletes the linked worktree at `top`, wherever it is and as it is: never a main checkout.
     fn remove_linked<'a>(&'a self, top: &'a Path) -> Git<'a, Result<TaskWorktree, String>>;
     /// Where a node launched in `cwd` works.
