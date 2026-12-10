@@ -964,7 +964,7 @@ fn card_detail_starts_with_the_title_and_keeps_agent_and_age_metadata() {
     let card = question_card();
     let lines = text_of(&crate::tui::view_render::document_lines(&card, 80, false, false));
     assert_eq!(lines[0], "Choose the welcome copy");
-    assert!(lines.iter().any(|line| line.starts_with("Restore the native review experience · Demo Garden · ")
+    assert!(lines.iter().any(|line| line.starts_with("? Decide · Restore the native review experience · Demo Garden · ")
         && (line.ends_with(" ago") || line.ends_with("Sep 30"))), "{lines:#?}");
     assert!(!lines.iter().any(|line| line.contains("DECIDE")), "the frame carries the kind: {lines:#?}");
     assert_eq!(
@@ -976,7 +976,7 @@ fn card_detail_starts_with_the_title_and_keeps_agent_and_age_metadata() {
 }
 
 #[test]
-fn detail_pane_is_titled_with_the_kind_of_the_card() {
+fn detail_pane_names_the_kind_of_the_card_in_its_body_and_keeps_a_plain_frame() {
     crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
     let (tx, _rx) = std::sync::mpsc::sync_channel(8);
     let mut app = App::new(tx);
@@ -987,8 +987,8 @@ fn detail_pane_is_titled_with_the_kind_of_the_card() {
         result: Ok(question_card()),
     });
     let shown = screen(&mut app, 120, 26);
-    assert!(shown.contains(" decide "), "{shown}");
-    assert!(!shown.contains(" Detail "), "{shown}");
+    assert!(shown.contains("? Decide"), "{shown}");
+    assert!(shown.contains(" Detail ") && !shown.contains(" decide "), "{shown}");
 }
 
 #[test]
@@ -1002,7 +1002,7 @@ fn reader_header_names_the_real_kind_and_the_agent() {
     app.open_reader();
     let shown = screen(&mut app, 120, 20);
     assert!(
-        shown.contains("? decide · Restore the native review experience · Choose the welcome copy"),
+        shown.contains("? decide · Restore the native review experience") && shown.matches("Choose the welcome copy").count() == 1,
         "{shown}"
     );
     assert!(!shown.contains("item"), "{shown}");
@@ -2313,7 +2313,7 @@ fn card_title_contract_tui_uses_fields_without_text_comparison() {
     let kind = crate::tui::view_render::document_kind(&view).unwrap();
     assert!(!kind.is_empty());
     let lines = text_of(&crate::tui::view_render::document_lines(&view, 100, false, false)).join("\n");
-    assert!(!lines.contains(&kind.to_uppercase()), "the kind belongs to the pane frame: {lines}");
+    assert!(!lines.contains(&kind.to_uppercase()), "the kind is named as a glyph and a name, not in capitals: {lines}");
     assert_eq!(lines.matches("Release design").count(), 1, "{lines}");
     assert_eq!(lines.matches("Choose a design").count(), 1, "{lines}");
     assert!(!lines.contains("A wrapper title"), "{lines}");
@@ -2342,7 +2342,7 @@ fn card_title_contract_tui_uses_fields_without_text_comparison() {
     card.state = Some(alondra_views::Label { text: "Ready for review".into(), tone: alondra_views::Tone::Info, elapsed: None });
     let lines = text_of(&crate::tui::view_render::card_lines(&card, 100));
     assert_eq!(lines[0], "Release design");
-    assert!(lines.iter().any(|line| line.starts_with("Ready for review")), "{lines:#?}");
+    assert!(lines.iter().any(|line| line.contains("Ready for review")), "{lines:#?}");
 }
 
 #[test]

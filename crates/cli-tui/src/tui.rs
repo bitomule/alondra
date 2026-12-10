@@ -3247,7 +3247,9 @@ impl App {
                             });
                         }
                         alondra_view_model::Item::Card(card) => {
-                            text.push_str(&format!("\n\n## {}", card.title));
+                            if md::inline_text(&card.title) != md::inline_text(&title) {
+                                text.push_str(&format!("\n\n## {}", card.title));
+                            }
                             if let Some(why) = card.why.as_ref().filter(|why| !why.is_empty()) {
                                 text.push_str(&format!("\n\n{why}"));
                             }

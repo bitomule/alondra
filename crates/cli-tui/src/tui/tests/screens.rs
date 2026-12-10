@@ -740,7 +740,8 @@ fn decide_detail_shows_header_content_context_then_numbered_buttons() {
     let screen = rendered(&mut app, 120, 40);
     dump("detail: Decide", &screen);
     let at = |needle: &str| screen.find(needle).unwrap_or_else(|| panic!("{needle}: {screen}"));
-    assert!(at("╭ decide ") < at("Choose the welcome copy"));
+    assert!(at("╭ Detail ") < at("Choose the welcome copy"));
+    assert!(at("Choose the welcome copy") < at("? Decide"));
     assert!(at("Choose the welcome copy") < at("The new empty state is ready"));
     assert!(at("The new empty state is ready") < at("Context"));
     assert!(!screen.contains("? DECIDE ·") && !screen.contains("│Content"), "{screen}");
@@ -826,7 +827,7 @@ fn the_reader_reads_a_cards_why_as_markdown() {
     let mut app = english(markdown_card());
     app.open_reader();
     let screen = rendered(&mut app, 120, 30);
-    assert!(screen.lines().nth(1).is_some_and(|border| border.contains("Choose the welcome copy")), "{screen}");
+    assert_eq!(screen.matches("Choose the welcome copy").count(), 1, "{screen}");
     assert!(!screen.contains("**"), "{screen}");
     let reader = app.reader.as_ref().unwrap();
     let headings: Vec<String> = reader.blocks.iter().filter(|block| matches!(block.kind, md::Kind::Heading(_))).map(md::Block::plain).collect();
@@ -902,7 +903,7 @@ fn authorize_detail_has_a_risk_button_and_the_command_to_run() {
     let mut app = card_screen(held_card(Hold::Permission, spec), crate::i18n::Lang::Es);
     let screen = rendered(&mut app, 120, 34);
     dump("detail: Authorize", &screen);
-    assert!(screen.contains("╭ autorizar "), "{screen}");
+    assert!(screen.contains("◆ Autorizar"), "{screen}");
     assert!(screen.contains("Allow publishing Brew 0.2.36") && screen.contains("Restarts the daemon"), "{screen}");
     assert!(screen.contains("alondra update"), "the command is shown whole: {screen}");
     assert!(screen.contains(" 1  Permitir") && screen.contains(" 2  Denegar") && screen.contains(" r  Responder"), "{screen}");
@@ -913,7 +914,7 @@ fn review_pr_detail_shows_what_blocks_it_and_offers_no_merge() {
     let mut app = english(blocked_pr());
     let screen = rendered(&mut app, 120, 46);
     dump("detail: Review PR, blocked", &screen);
-    assert!(screen.contains("╭ review · pr #12 "), "{screen}");
+    assert!(screen.contains("Review") && screen.contains("PR #12") && screen.contains(" Detail "), "{screen}");
     assert!(!screen.contains("view changes") && !screen.contains("0 B"), "{screen}");
     assert!(screen.contains("blocked by Ship the compact schedule editor"), "{screen}");
     assert!(!screen.contains("Merge") && !screen.contains("Answer “Ship"), "a blocked merge is not on the card, grey or not: {screen}");
@@ -941,7 +942,7 @@ fn problem_detail_leads_with_its_kind_and_offers_what_to_do() {
     }));
     let screen = rendered(&mut app, 120, 34);
     dump("detail: Problem", &screen);
-    assert!(screen.contains("╭ problem ") && screen.contains("The orchestrator run failed"), "{screen}");
+    assert!(screen.contains("! Problem") && screen.contains("The orchestrator run failed"), "{screen}");
     assert!(screen.contains(" 1  Retry") && screen.contains(" 2  Stop"), "{screen}");
 }
 
@@ -950,7 +951,7 @@ fn know_detail_only_offers_seen_and_the_reply() {
     let mut app = english(fixture_view("card-information.json"));
     let screen = rendered(&mut app, 120, 34);
     dump("detail: Know", &screen);
-    assert!(screen.contains("╭ fyi ") || screen.contains("╭ know "), "{screen}");
+    assert!(screen.contains("· FYI") || screen.contains("FYI ·"), "{screen}");
     assert!(screen.contains("The simulator pass is clean"), "{screen}");
     assert!(screen.contains(" 1  Seen") && screen.contains(" r  Reply") && !screen.contains(" m  "), "{screen}");
     let footer = draw::footer_keys(&app);
@@ -1504,9 +1505,7 @@ fn the_reader_border_names_the_card_whole_or_leaves_it_to_the_page() {
             app.open_reader();
             let screen = rendered(&mut app, width, 24);
             dump(&format!("reader {lang:?} {width}"), &screen);
-            let border = screen.lines().nth(1).unwrap();
-            assert!(border.contains(need) || !border.contains(&need[..10]), "{width} columns: {border:?}");
-            assert!(joined(&screen).contains(need), "{width} columns: {screen}");
+            assert_eq!(joined(&screen).matches(need).count(), 1, "{width} columns: {screen}");
         }
     }
 }
@@ -1681,4 +1680,59 @@ fn headings_and_titles_are_never_yellow() {
         .unwrap();
     let heading = (0..buffer.area.width).find(|&x| buffer[(x, row)].symbol() == "W").unwrap();
     assert_ne!(buffer[(heading, row)].fg, palette::ACCENT, "the accent marks keys and glyphs, not text");
+}
+
+fn cell_of(app: &mut App, width: u16, height: u16, symbol: &str) -> (ratatui::buffer::Cell, usize) {
+    let backend = ratatui::backend::TestBackend::new(width, height);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal.draw(|frame| draw::draw(frame, app)).unwrap();
+    let buffer = terminal.backend().buffer();
+    let at = (0..height).flat_map(|y| (0..width).map(move |x| (x, y)))
+        .find(|&(x, y)| buffer[(x, y)].symbol() == symbol && buffer[(x + 1, y)].symbol() == " " && buffer[(x + 3, y)].symbol() == "★")
+        .unwrap_or_else(|| panic!("no {symbol} key before a ★ label"));
+    (buffer[at].clone(), usize::from(at.1))
+}
+
+fn row_of(screen: &str, needle: &str) -> usize {
+    screen.lines().position(|line| line.contains(needle)).unwrap_or_else(|| panic!("{needle}: {screen}"))
+}
+
+#[test]
+fn the_answers_follow_the_content_when_it_fits_and_stay_at_the_bottom_when_it_overflows() {
+    let mut app = english(fixture_view("card-question.json"));
+    let tall = rendered(&mut app, 120, 40);
+    let after_content = row_of(&tall, "Context");
+    let first_answer = row_of(&tall, " 1  ★ Ship the concise copy");
+    assert!(first_answer <= after_content + 4, "the answers sit right below the content: {tall}");
+    assert!(row_of(&tall, " r  Reply") + 1 < 39, "no empty pane between them and the border: {tall}");
+    let short = rendered(&mut app, 120, 13);
+    assert_eq!(row_of(&short, " r  Reply") + 1, row_of(&short, "╰"), "the answers stay fixed at the bottom: {short}");
+    assert!(short.contains(" 1  ★ Ship the concise copy"), "{short}");
+}
+
+#[test]
+fn an_answers_digit_is_bold_in_its_roles_colour_without_a_key_background() {
+    use ratatui::style::{Color, Modifier};
+    let mut app = english(fixture_view("card-question.json"));
+    let (cell, _) = cell_of(&mut app, 120, 40, "1");
+    assert_eq!(cell.fg, Color::Green, "the recommended answer's digit takes its role's colour");
+    assert!(cell.modifier.contains(Modifier::BOLD));
+    assert_eq!(cell.bg, Color::Reset, "no key background");
+    let risk = edited("card-question.json", |card| card["actions"][0]["role"] = serde_json::json!("risk"));
+    let (cell, _) = cell_of(&mut english(risk), 120, 40, "1");
+    assert_eq!(cell.fg, Color::LightRed, "the destructive answer's digit is red");
+}
+
+#[test]
+fn the_detail_names_the_type_with_its_glyph_and_colour_in_the_metadata_line_not_in_the_frame() {
+    use ratatui::style::Modifier;
+    let view = fixture_view("card-question.json");
+    let card = view_render::typed_card(&view).unwrap();
+    let lines = view_render::card_lines(card, 100);
+    let kind = lines.iter().find(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>().starts_with("? Decide")).expect("the type leads a line");
+    let span = kind.spans.iter().find(|span| span.content.contains('?')).unwrap();
+    assert_eq!(span.style.fg, Some(view_render::kind_color(alondra_domain_model::CardKind::Decide)));
+    assert!(span.style.add_modifier.contains(Modifier::BOLD));
+    let screen = rendered(&mut english(view), 120, 40);
+    assert!(screen.lines().nth(1).is_some_and(|border| border.contains(" Detail ") && !border.contains("decide")), "{screen}");
 }
