@@ -559,3 +559,23 @@ fn a_base_that_cannot_be_fetched_is_an_error_and_moves_nothing() {
     assert!(GitBranchRefresher.fetch_base(&fixture.task, "nowhere").is_err());
     assert_eq!(references(&fixture), before);
 }
+
+// spec: branch-update.combined-read/combination-breaks-a-rule-goes-back
+#[test]
+fn a_commit_whose_specs_do_not_load_is_read_as_an_error_naming_what_breaks() {
+    let fixture = Fixture::new(&[("alondra.toml", Some(DECIDED)), ("specs/billing/boundary.toml", Some(BOUNDARY_TOML)), ("specs/billing/partial.feature", Some(FEATURE)),
+        ("crates/billing/tests/refunds.rs", Some(TESTS))]);
+    let head = fixture.on_task("Refund late orders", &[("specs/billing/late.feature", Some(LATE))]);
+    let error = GitBranchRefresher.expired(&fixture.task, &head).expect_err("the specs do not load");
+    assert!(error.contains("specs/billing/late.feature") && error.contains("refund-what-is-left"), "{error}");
+}
+
+// spec: branch-update.combined-read/unfetchable-base-is-not-merged
+#[test]
+fn a_base_fetched_before_that_cannot_be_fetched_now_is_an_error_not_its_old_tip() {
+    let fixture = Fixture::new(&[]);
+    GitBranchRefresher.fetch_base(&fixture.task, "main").expect("main is fetched");
+    fixture.on_main(&[("crates/shipping/src/lib.rs", Some("pub fn ship() {}\n"))]);
+    run(&fixture.task, &["remote", "set-url", "origin", fixture.task.join("gone.git").to_str().unwrap()]);
+    assert!(GitBranchRefresher.fetch_base(&fixture.task, "main").is_err());
+}

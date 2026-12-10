@@ -13,10 +13,10 @@ use std::sync::Arc;
 const PUSHED: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const UNIT: &str = "specs/ledger/billing/suites/unit.toml";
 
-/// A worktree that only says it exists: a reading that went further would reach a method that panics.
-struct OwnWorktree;
+/// A worktree that only says whether it exists: a reading that went further would reach a method that panics.
+struct OwnWorktree(bool);
 impl SpecWorktrees for OwnWorktree {
-    fn own(&self, _: &DomainState, _: &TaskId) -> Option<std::path::PathBuf> { Some("/worktree".into()) }
+    fn own(&self, _: &DomainState, _: &TaskId) -> Option<std::path::PathBuf> { self.0.then(|| "/worktree".into()) }
     fn repository(&self, _: &DomainState, _: &TaskId) -> Option<std::path::PathBuf> { unimplemented!() }
     fn all(&self, _: &DomainState, _: &TaskId) -> Vec<std::path::PathBuf> { unimplemented!() }
     fn head(&self, _: &std::path::Path) -> Result<alondra_engine_ports::spec_worktrees::SpecSource, String> { unimplemented!() }
@@ -45,7 +45,7 @@ fn conflicting(tag: &str) -> World {
     let (home, domain, github) = presented(tag, false);
     let github = Arc::new(github);
     let git = Arc::new(ScriptedRefresher::default());
-    domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree));
+    domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree(true)));
     domain.ports().provide::<dyn BranchRefresher>(git.clone());
     let remote = github.clone();
     git.after_publishing(move |refresh| report(&remote, &refresh.new_head, MergeState::Clean));
@@ -181,7 +181,7 @@ async fn a_pull_request_stacked_on_another_goes_back_as_before() {
     let (_home, domain, github) = crate::domain_merges::tests::stacked("main");
     let github = Arc::new(github);
     let git = Arc::new(ScriptedRefresher::default());
-    domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree));
+    domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree(true)));
     domain.ports().provide::<dyn BranchRefresher>(git.clone());
     git.plans(builds_pushed());
     if let Some(Ok(child)) = github.statuses.lock().unwrap().get_mut(&8) {
@@ -251,6 +251,7 @@ async fn a_pull_request_whose_combination_with_the_moved_base_reads_as_validated
     assert_eq!(merged(&world), vec![(7, HEAD.to_owned(), MergeMethod::Squash)]);
     assert!(world.git.planned_requests().is_empty() && world.git.publications().is_empty(), "the branch is not touched");
     assert!(feedback(&world.domain).is_empty() && problems(&world.domain).is_empty());
+    assert!(!told(&world.domain).iter().any(|message| message.contains("combin") || message.contains("up to date")), "{:?}", told(&world.domain));
 }
 
 // spec: branch-update.combined-read/combination-breaks-a-rule-goes-back
@@ -276,8 +277,8 @@ async fn a_pull_request_whose_combination_breaks_a_rule_of_the_specs_goes_back_n
 #[tokio::test]
 async fn what_the_tip_of_the_base_already_lists_does_not_hold_the_pull_request_back() {
     let world = moved("base-debt");
-    let debt = Listing::Owed(vec!["shipping/unit".into()]);
-    world.git.combines(Combination::Read { combined: debt.clone(), tip: debt });
+    world.git.combines(Combination::Read { combined: Listing::Owed(vec!["shipping/unit".into()]),
+        tip: Listing::Owed(vec!["billing/unit".into(), "shipping/unit".into()]) });
     rounds(&world, &mut now(), 1).await;
     assert_eq!(merged(&world), vec![(7, HEAD.to_owned(), MergeMethod::Squash)]);
     assert!(feedback(&world.domain).is_empty() && world.git.publications().is_empty());
@@ -287,7 +288,7 @@ async fn what_the_tip_of_the_base_already_lists_does_not_hold_the_pull_request_b
 #[tokio::test]
 async fn a_pull_request_whose_head_holds_the_tip_of_its_base_is_merged_without_reading_a_combination() {
     let world = moved("head-holds");
-    world.git.base_at(Ok(HEAD.into()));
+    world.git.head_holds(TIP);
     rounds(&world, &mut now(), 1).await;
     assert!(world.git.combinations().is_empty());
     assert_eq!(merged(&world), vec![(7, HEAD.to_owned(), MergeMethod::Squash)]);
@@ -309,11 +310,15 @@ async fn a_pull_request_of_a_repository_without_specs_is_merged_as_before() {
 async fn a_pull_request_stacked_on_another_is_merged_without_reading_a_combination() {
     let (_home, domain, github) = crate::domain_merges::tests::stacked("main");
     let git = Arc::new(ScriptedRefresher::default());
-    domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree));
+    domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree(true)));
     domain.ports().provide::<dyn BranchRefresher>(git.clone());
     git.base_at(Ok(TIP.into()));
-    now().merge_due(&*domain, &github).await.unwrap();
     let child = "2".repeat(40);
+    command(&domain, Actor::System, "child-on-main", Command::ObservePrState { pr_id: "pr-down".into(), head: child.clone(), base: "main".into(), state: PrState::Open, merged_head: None });
+    if let Some(Ok(status)) = github.statuses.lock().unwrap().get_mut(&8) {
+        status.base = "main".into();
+    }
+    now().merge_due(&*domain, &github).await.unwrap();
     assert!(!git.combinations().iter().any(|(head, _)| *head == child), "{:?}", git.combinations());
     assert!(github.merged.lock().unwrap().iter().any(|(number, head, _)| *number == 8 && *head == child), "{:?}", github.merged.lock().unwrap());
 }
@@ -359,7 +364,7 @@ async fn a_base_alondra_cannot_fetch_leaves_the_pull_request_unmerged_at_that_lo
     let mut merger = now();
     rounds(&world, &mut merger, 1).await;
     assert!(merged(&world).is_empty() && world.git.combinations().is_empty());
-    assert!(feedback(&world.domain).is_empty() && problems(&world.domain).is_empty());
+    assert!(feedback(&world.domain).is_empty() && problems(&world.domain).is_empty() && told(&world.domain).is_empty());
     rounds(&world, &mut merger, 1).await;
     assert_eq!(world.git.fetches(), 2);
     assert_eq!(world.git.combinations(), vec![(HEAD.to_owned(), TIP.to_owned())]);
@@ -377,5 +382,101 @@ async fn a_restart_costs_one_more_reading_and_nothing_else() {
     rounds(&world, &mut now(), 1).await;
     assert_eq!(world.git.combinations().len(), 2);
     assert_eq!(merged(&world), vec![(7, HEAD.to_owned(), MergeMethod::Squash)]);
-    assert!(feedback(&world.domain).is_empty() && world.git.publications().is_empty());
+    assert!(feedback(&world.domain).is_empty() && world.git.publications().is_empty() && problems(&world.domain).is_empty());
+}
+
+// spec: branch-update.combined-read/new-tip-is-read-again
+#[tokio::test]
+async fn a_new_tip_whose_combination_adds_something_holds_the_pull_request_back() {
+    let world = moved("new-tip-adds");
+    let (a1, b2) = ("a1".repeat(20), "b2".repeat(20));
+    world.git.base_at(Ok(a1.clone()));
+    world.git.combines(nothing_owed());
+    refuses_merges(&world, true);
+    let mut merger = now();
+    rounds(&world, &mut merger, 1).await;
+    world.git.base_at(Ok(b2.clone()));
+    world.git.combines(Combination::Read { combined: Listing::Owed(vec!["billing/unit".into()]), tip: Listing::Owed(vec![]) });
+    world.git.plans(builds_pushed());
+    world.git.expires(Ok(vec!["billing/unit".into()]));
+    refuses_merges(&world, false);
+    rounds(&world, &mut merger, 2).await;
+    assert_eq!(world.git.combinations(), vec![(HEAD.to_owned(), a1), (HEAD.to_owned(), b2)]);
+    assert!(merged(&world).is_empty(), "{:?}", merged(&world));
+    let handed_back = feedback(&world.domain);
+    assert_eq!(handed_back.len(), 1, "{handed_back:?}");
+    assert!(handed_back[0].contains("billing/unit") && handed_back[0].contains(PUSHED), "{}", handed_back[0]);
+}
+
+// spec: branch-update.combined-read/failing-reading-raises-one-card
+#[tokio::test]
+async fn a_combination_alondra_keeps_failing_to_read_raises_one_card_and_withdraws_it_once_a_reading_works() {
+    let world = moved("failing-reading");
+    let error = "fatal: 'origin' does not appear to be a git repository";
+    world.git.combines(nothing_owed());
+    world.git.base_at(Err(error.into()));
+    let mut merger = now();
+    rounds(&world, &mut merger, 2).await;
+    assert!(problems(&world.domain).is_empty(), "two failed looks raise nothing yet");
+    rounds(&world, &mut merger, 1).await;
+    assert!(merged(&world).is_empty());
+    let raised = problems(&world.domain);
+    assert_eq!(raised.len(), 1, "{raised:?}");
+    assert_eq!(raised[0].card.effective_title(), "Alondra can't merge PR #7: it could not read it combined with main");
+    let card = format!("{:?}", raised[0].card);
+    assert!(card.contains(error) && card.contains("git fetch origin main"), "{card}");
+    assert_eq!(raised[0].scope, Scope::Task { task_id: "t".into() });
+    rounds(&world, &mut merger, 2).await;
+    assert_eq!(problems(&world.domain).len(), 1, "it stays one card while the reading keeps failing");
+    assert!(feedback(&world.domain).is_empty() && told(&world.domain).is_empty() && merged(&world).is_empty());
+    world.git.base_at(Ok(TIP.into()));
+    rounds(&world, &mut merger, 1).await;
+    assert_eq!(merged(&world), vec![(7, HEAD.to_owned(), MergeMethod::Squash)]);
+    assert!(problems(&world.domain).iter().all(|card| card.withdrawn));
+    assert!(feedback(&world.domain).is_empty());
+}
+
+// spec: branch-update.combined-read/conflicted-combination-goes-to-github
+#[tokio::test]
+async fn a_combination_git_reports_in_conflict_goes_on_to_the_merge_github_decides() {
+    let world = moved("conflicted-combination");
+    world.git.combines(Combination::Conflicted);
+    rounds(&world, &mut now(), 1).await;
+    assert_eq!(world.git.combinations(), vec![(HEAD.to_owned(), TIP.to_owned())]);
+    assert_eq!(merged(&world), vec![(7, HEAD.to_owned(), MergeMethod::Squash)]);
+    assert!(world.git.planned_requests().is_empty() && world.git.publications().is_empty(), "the branch is never pushed to");
+    assert!(feedback(&world.domain).is_empty() && problems(&world.domain).is_empty());
+}
+
+// spec: branch-update.combined-read/no-own-worktree-merges-as-before
+#[tokio::test]
+async fn a_pull_request_whose_task_has_no_worktree_of_its_own_is_merged_without_reading() {
+    let world = moved("no-worktree");
+    world.domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree(false)));
+    world.git.combines(Combination::Read { combined: Listing::Owed(vec!["billing/unit".into()]), tip: Listing::Owed(vec![]) });
+    rounds(&world, &mut now(), 1).await;
+    assert!(world.git.combinations().is_empty() && world.git.fetches() == 0);
+    assert_eq!(merged(&world), vec![(7, HEAD.to_owned(), MergeMethod::Squash)]);
+    assert!(feedback(&world.domain).is_empty() && problems(&world.domain).is_empty());
+}
+
+// spec: branch-update.combined-read/updated-head-owing-nothing-merges-there
+#[tokio::test]
+async fn a_pull_request_whose_updated_head_owes_nothing_is_merged_there_without_a_message() {
+    let world = moved("updated-owes-nothing");
+    world.git.combines(Combination::Read { combined: Listing::Owed(vec!["billing/unit".into()]), tip: Listing::Owed(vec![]) });
+    world.git.plans(builds_pushed());
+    world.git.expires(Ok(vec![]));
+    let (remote, git) = (world.github.clone(), Arc::downgrade(&world.git));
+    world.git.after_publishing(move |refresh| {
+        report(&remote, &refresh.new_head, MergeState::Clean);
+        if let Some(git) = git.upgrade() { git.head_holds(TIP) }
+    });
+    rounds(&world, &mut now(), 4).await;
+    assert_eq!(world.git.publications().len(), 1);
+    assert_eq!(merged(&world), vec![(7, PUSHED.to_owned(), MergeMethod::Squash)]);
+    assert_eq!(world.git.combinations(), vec![(HEAD.to_owned(), TIP.to_owned())], "the updated head holds the tip");
+    assert!(feedback(&world.domain).is_empty() && problems(&world.domain).is_empty());
+    assert!(!told(&world.domain).iter().any(|message| message.contains("billing/unit") || message.contains("up to date") || message.contains("combin")),
+        "{:?}", told(&world.domain));
 }

@@ -91,6 +91,8 @@ pub enum Gate {
     Merge,
     /// It is not merged at this look, and nobody is told.
     Wait,
+    /// It is not merged at this look because its combination could not be read, for this reason.
+    Unread(String),
     /// Its branch was brought up to date and holds nothing more to validate: it is looked at again.
     Again,
     /// It went back to its node with only what the combination added.
@@ -128,11 +130,11 @@ pub async fn combined_read(domain: &dyn Runtime, github: &impl PrMerger, pr: &Pu
         Ok(Ok(Ok(tip))) => tip,
         Ok(Ok(Err(reason))) => {
             log!("{} is not merged yet: {} could not be fetched ({reason})", pr.id, pr.base);
-            return Ok(Gate::Wait);
+            return Ok(Gate::Unread(format!("{} could not be fetched: {reason}", pr.base)));
         }
         Ok(Err(_)) | Err(_) => {
             log!("{} is not merged yet: fetching {} did not finish", pr.id, pr.base);
-            return Ok(Gate::Wait);
+            return Ok(Gate::Unread(format!("fetching {} did not finish", pr.base)));
         }
     };
     let pair = (head.to_owned(), tip.clone());
@@ -152,11 +154,11 @@ pub async fn combined_read(domain: &dyn Runtime, github: &impl PrMerger, pr: &Pu
         Ok(Ok(Ok(Some(combination)))) => combination,
         Ok(Ok(Err(reason))) => {
             log!("{} is not merged yet: its combination with {} at {tip} could not be read ({reason})", pr.id, pr.base);
-            return Ok(Gate::Wait);
+            return Ok(Gate::Unread(format!("its combination with {} at {tip} could not be read: {reason}", pr.base)));
         }
         Ok(Err(_)) | Err(_) => {
             log!("{} is not merged yet: reading its combination with {} at {tip} did not finish", pr.id, pr.base);
-            return Ok(Gate::Wait);
+            return Ok(Gate::Unread(format!("reading its combination with {} at {tip} did not finish", pr.base)));
         }
     };
     let Some(what) = added(&combination) else {

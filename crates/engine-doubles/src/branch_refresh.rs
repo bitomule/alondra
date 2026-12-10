@@ -21,6 +21,7 @@ struct State {
     tips: VecDeque<Result<String, String>>,
     tip: Option<Result<String, String>>,
     combination: Option<Combination>,
+    held_tips: Vec<String>,
     fetches: usize,
     combined: Vec<(String, String)>,
 }
@@ -63,6 +64,11 @@ impl ScriptedRefresher {
     /// What every combination reads as; with nothing scripted, nothing is listed on either side.
     pub fn combines(&self, combination: Combination) {
         self.state().combination = Some(combination);
+    }
+
+    /// Every head holds `tip` from now on, as a head that merged it does.
+    pub fn head_holds(&self, tip: &str) {
+        self.state().held_tips.push(tip.to_owned());
     }
 
     pub fn fetches(&self) -> usize {
@@ -116,7 +122,7 @@ impl BranchRefresher for ScriptedRefresher {
 
     /// A base whose tip was never scripted is held by every head.
     fn holds(&self, _: &std::path::Path, head: &str, tip: &str) -> Result<bool, String> {
-        Ok(tip.is_empty() || head == tip)
+        Ok(tip.is_empty() || head == tip || self.state().held_tips.iter().any(|held| held == tip))
     }
 
     fn combine(&self, _: &std::path::Path, head: &str, tip: &str) -> Result<Combination, String> {

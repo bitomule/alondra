@@ -173,6 +173,8 @@ pub struct Merger {
     bypass_refused: BTreeSet<PrId>,
     /// The head and the tip of its base each PR's combination was last read as validated at.
     combined: BTreeMap<PrId, (String, String)>,
+    /// Reading a PR combined with its base failed: cleared by the next reading that works.
+    unread: BTreeMap<PrId, Trouble>,
 }
 
 impl Default for Merger {
@@ -185,7 +187,7 @@ impl Merger {
     pub fn with(poll: Duration, give_up: Duration) -> Self {
         Self { poll, give_up, first_retry: FIRST_MERGE_RETRY, waited: BTreeMap::new(), transient: BTreeMap::new(),
             trouble: BTreeMap::new(), merge_trouble: BTreeMap::new(), queued: BTreeSet::new(), action: BTreeMap::new(), review: BTreeMap::new(),
-            pressed: BTreeMap::new(), bypass_refused: BTreeSet::new(), combined: BTreeMap::new() }
+            pressed: BTreeMap::new(), bypass_refused: BTreeSet::new(), combined: BTreeMap::new(), unread: BTreeMap::new() }
     }
 
     /// Merges what is due. `true` while something waits, so the caller looks again.
@@ -435,9 +437,15 @@ impl Merger {
             return Ok(Step::Wait);
         }
         self.clear_review(domain, pr);
-        match combined_read(domain, github, pr, &item.head, &status, &mut self.combined).await? {
+        let gate = combined_read(domain, github, pr, &item.head, &status, &mut self.combined).await?;
+        match &gate {
+            Gate::Unread(reason) => self.unreadable(domain, pr, reason),
+            Gate::Wait => {}
+            Gate::Merge | Gate::Again | Gate::HandedBack | Gate::Refused(_) => self.read(domain, pr),
+        }
+        match gate {
             Gate::Merge => {}
-            Gate::Wait => return Ok(Step::Wait),
+            Gate::Wait | Gate::Unread(_) => return Ok(Step::Wait),
             Gate::Again => return Ok(Step::Retry),
             Gate::HandedBack => {
                 self.clear_action(domain, pr);
@@ -695,13 +703,26 @@ impl Merger {
             return;
         }
         let trouble = self.trouble.entry(pr.id.clone()).or_insert_with(|| Trouble { count: 0, since: clock::instant(), card: None });
-        raise_trouble(domain, pr, failure, failure.needs_setup(), trouble, self.give_up);
+        raise_trouble(domain, pr, &failure.to_string(), failure.needs_setup(), trouble, self.give_up, github_failure);
     }
 
     /// Merging needs `gh` set up or access to the repository, which only the user can give.
     fn merge_troubled(&mut self, domain: &dyn Runtime, pr: &PullRequest, failure: &GhFailure) {
         let trouble = self.merge_trouble.entry(pr.id.clone()).or_insert_with(|| Trouble { count: 0, since: clock::instant(), card: None });
-        raise_trouble(domain, pr, failure, true, trouble, self.give_up);
+        raise_trouble(domain, pr, &failure.to_string(), true, trouble, self.give_up, github_failure);
+    }
+
+    /// Reading a PR combined with its base failed: only the user can mend what keeps it failing
+    /// (the worktree's remote, git's credentials), so it waits as long as GitHub's failures do.
+    fn unreadable(&mut self, domain: &dyn Runtime, pr: &PullRequest, reason: &str) {
+        let trouble = self.unread.entry(pr.id.clone()).or_insert_with(|| Trouble { count: 0, since: clock::instant(), card: None });
+        raise_trouble(domain, pr, reason, true, trouble, self.give_up, unread_combination);
+    }
+
+    fn read(&mut self, domain: &dyn Runtime, pr: &PullRequest) {
+        if let Some(Trouble { card: Some(card), .. }) = self.unread.remove(&pr.id) {
+            let _ = domain.withdraw_problem(&card);
+        }
     }
 
     /// Everything kept about a PR that is no longer due, with the cards raised for it.
@@ -713,7 +734,7 @@ impl Merger {
         self.bypass_refused.remove(pr);
         self.combined.remove(pr);
         let cards = [self.trouble.remove(pr).and_then(|t| t.card), self.merge_trouble.remove(pr).and_then(|t| t.card),
-            self.action.remove(pr), self.review.remove(pr)];
+            self.unread.remove(pr).and_then(|t| t.card), self.action.remove(pr), self.review.remove(pr)];
         for card in cards.into_iter().flatten() {
             let _ = domain.withdraw_problem(&card);
         }
@@ -722,7 +743,7 @@ impl Merger {
     fn forget_all_but(&mut self, domain: &dyn Runtime, due: &BTreeSet<PrId>) {
         let known: BTreeSet<PrId> = self.waited.keys().chain(self.pressed.keys()).chain(self.transient.keys()).chain(self.queued.iter())
             .chain(self.bypass_refused.iter()).chain(self.trouble.keys()).chain(self.merge_trouble.keys())
-            .chain(self.action.keys()).chain(self.review.keys()).chain(self.combined.keys()).cloned().collect();
+            .chain(self.action.keys()).chain(self.review.keys()).chain(self.combined.keys()).chain(self.unread.keys()).cloned().collect();
         for pr in known.difference(due) {
             self.forget(domain, pr);
         }
@@ -736,12 +757,50 @@ impl Merger {
 
     pub fn tracked(&self) -> usize {
         self.waited.len() + self.pressed.len() + self.transient.len() + self.queued.len() + self.bypass_refused.len() + self.trouble.len()
-            + self.merge_trouble.len() + self.action.len() + self.review.len() + self.combined.len()
+            + self.merge_trouble.len() + self.action.len() + self.review.len() + self.combined.len() + self.unread.len()
     }
 }
 
-fn raise_trouble(domain: &dyn Runtime, pr: &PullRequest, failure: &GhFailure, counts: bool, trouble: &mut Trouble, give_up: Duration) {
-    let reason = failure.to_string();
+/// What a problem card says about a failure that keeps a PR unmerged.
+struct Told {
+    /// What the card is about, which names its id and its cause.
+    about: &'static str,
+    need: String,
+    why: String,
+    diagnosis: String,
+}
+
+fn github_failure(pr: &PullRequest, reason: &str) -> Told {
+    Told {
+        about: "merge",
+        need: format!("Alondra can't merge PR #{}: {reason}", pr.number),
+        why: format!("GitHub keeps failing when Alondra reads or merges PR #{}, so it stays unmerged until this is fixed.", pr.number),
+        diagnosis: format!(
+            "Alondra uses the GitHub CLI (gh) on this Mac to merge {}. Last error: {reason}. Check that gh is installed and logged in \
+             (gh auth status) with access to {}. Alondra keeps trying and withdraws this card once it works.",
+            pr_url(&pr.host, &pr.repository, pr.number), pr.repository
+        ),
+    }
+}
+
+fn unread_combination(pr: &PullRequest, reason: &str) -> Told {
+    Told {
+        about: "combined-read",
+        need: format!("Alondra can't merge PR #{}: it could not read it combined with {}", pr.number, pr.base),
+        why: format!("Before merging PR #{}, Alondra reads it combined with the current {} in the task's worktree, and that keeps failing: {reason}",
+            pr.number, pr.base),
+        diagnosis: format!(
+            "Alondra fetches {base} from the remote origin in the task's own worktree and reads {} combined with it before merging it. \
+             Last error: {reason}. Check that git fetch origin {base} works from that worktree: that it has a remote named origin and that \
+             git has credentials for it. Alondra keeps trying and withdraws this card once a reading works. The task's agent is not told.",
+            pr_url(&pr.host, &pr.repository, pr.number), base = pr.base
+        ),
+    }
+}
+
+fn raise_trouble(domain: &dyn Runtime, pr: &PullRequest, reason: &str, counts: bool, trouble: &mut Trouble, give_up: Duration,
+    told: fn(&PullRequest, &str) -> Told) {
+    let reason = reason.trim();
     log!("cannot merge {}: {reason}", pr.id);
     if counts {
         trouble.count += 1;
@@ -749,16 +808,10 @@ fn raise_trouble(domain: &dyn Runtime, pr: &PullRequest, failure: &GhFailure, co
     if trouble.card.is_some() || (trouble.count < NON_TRANSIENT_FAILURES_BEFORE_CARD && alondra_core::clock::since(trouble.since) < give_up) {
         return;
     }
-    let id = format!("problem-merge-{}-{}", pr.slug(), alondra_foundation::random_hex(6));
-    let need = clip(&format!("Alondra can't merge PR #{}: {}", pr.number, reason.trim()), CardSpec::NEED_MAX);
-    let why = clip(&format!("GitHub keeps failing when Alondra reads or merges PR #{}, so it stays unmerged until this is fixed.", pr.number),
-        CardSpec::WHY_MAX);
-    let diagnosis = format!(
-        "Alondra uses the GitHub CLI (gh) on this Mac to merge {}. Last error: {}. Check that gh is installed and logged in \
-         (gh auth status) with access to {}. Alondra keeps trying and withdraws this card once it works.",
-        pr_url(&pr.host, &pr.repository, pr.number), reason.trim(), pr.repository
-    );
-    match domain.raise_problem(&id, None, Some(&format!("merge:{}", pr.slug())), Scope::Task { task_id: pr.task_id.clone() }, need, why, diagnosis, vec![]) {
+    let Told { about, need, why, diagnosis } = told(pr, reason);
+    let id = format!("problem-{about}-{}-{}", pr.slug(), alondra_foundation::random_hex(6));
+    let (need, why) = (clip(&need, CardSpec::NEED_MAX), clip(&why, CardSpec::WHY_MAX));
+    match domain.raise_problem(&id, None, Some(&format!("{about}:{}", pr.slug())), Scope::Task { task_id: pr.task_id.clone() }, need, why, diagnosis, vec![]) {
         Ok(_) => trouble.card = Some(id.into()),
         Err(error) => log!("could not tell the user Alondra cannot merge {}: {error:?}", pr.id),
     }

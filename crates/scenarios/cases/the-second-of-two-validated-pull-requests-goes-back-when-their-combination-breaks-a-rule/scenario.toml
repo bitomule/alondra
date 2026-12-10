@@ -285,6 +285,12 @@ state = "merged"
 check = "main_validated"
 task = "t1"
 
+[[step.expect]]
+check = "pr_head"
+pr = 7
+task = "t1"
+moved = false
+
 [[step]]
 do = "press"
 presentation = "result-2"
@@ -318,3 +324,13 @@ task = "t2"
 check = "task_state"
 task = "t2"
 state = "running"
+
+[[step.expect]]
+check = "node_told"
+text = "The specs do not load there: specs/billing/late.feature"
+times = 1
+
+[[step.expect]]
+check = "node_told"
+text = "there is no decision refund-what-is-left"
+times = 1
