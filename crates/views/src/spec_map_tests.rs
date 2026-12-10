@@ -245,6 +245,9 @@ fn what_starts_open_is_decided_by_the_daemon() {
     let map = the_map(&with_map(&delivery(), Lang::En, "card:i-3"));
     let opened: Vec<&str> = map.nodes.iter().filter(|node| node.kind == MapKind::Spec && node.open).map(|node| node.id.as_str()).collect();
     assert_eq!(opened, ["spec:billing.partial"]);
+    for open in ["components", "component:billing", "component:payments", "decisions", "reference"] {
+        assert!(node(&map, open).open, "{open} starts open in a delivery too");
+    }
     assert!(node(&map, "component:billing").open);
 }
 
@@ -328,6 +331,7 @@ fn a_boundary_the_plan_changes_says_what_it_adds() {
     let map = the_map(&with_map(&planned_with((files, check)), Lang::En, "task_specs:t-1"));
     let billing = node(&map, "component:billing");
     assert!(facts(billing).contains(&("Stored data".into(), "specs/payments/**".into(), Some("added".into()))), "{:?}", facts(billing));
+    assert!(facts(billing).iter().filter(|(label, ..)| label != "Stored data").all(|(.., mark)| mark.is_none()), "only what the plan adds is marked: {:?}", facts(billing));
     assert!(billing.blocks.iter().any(|block| matches!(block, MapBlock::Text { text, .. } if text == "boundary changed")));
     let (mut files, mut check) = proposal();
     let proposed = BILLING_BOUNDARY.replace("depends_on", "data = [\"specs/payments/**\"]\ndepends_on");
@@ -475,7 +479,8 @@ fn the_map_of_a_delivery_holds_one_node_per_spec_and_no_scenario() {
         for (k, spec) in specs.iter().enumerate() {
             assert_eq!(spec.detail, Some(Link::View { key: format!("delivery_spec:i-3:billing.part{k}") }));
             assert!(spec.state.as_ref().is_some_and(|state| state.icon == Icon::Check), "{spec:?}");
-            assert!(spec.note.as_deref().is_some_and(|note| note.starts_with("160 ")), "{:?}", spec.note);
+            assert_eq!(spec.title, format!("Part {k}"));
+            assert_eq!(spec.note.as_deref(), Some(if lang == Lang::En { "160 validated" } else { "160 validados" }));
             assert!(spec.mark.is_some());
             assert!(spec.blocks.iter().all(|block| !matches!(block, MapBlock::Lines { label: Some(label), .. } if label == "Scenarios" || label == "Escenarios")), "no line lists the scenarios");
         }
@@ -499,7 +504,8 @@ fn opening_a_spec_of_a_delivery_brings_its_scenarios() {
         let listed: Vec<&str> = lines(&map.nodes[0], if lang == Lang::En { "Scenarios" } else { "Escenarios" }).iter().map(|line| line.node.as_deref().unwrap()).collect();
         let held: Vec<&str> = map.nodes[1..].iter().map(|node| node.id.as_str()).collect();
         assert_eq!(listed, held, "a node for each line, in the same order");
-        assert_eq!(held[0], "scenario:billing.part2/s0");
+        let in_the_order_of_the_spec: Vec<String> = (0..160).map(|n| format!("scenario:billing.part2/s{n}")).collect();
+        assert_eq!(held, in_the_order_of_the_spec, "the nodes come in the order the spec lists its scenarios");
         for node in &map.nodes[1..] {
             assert_eq!((node.kind, node.parent.as_deref()), (MapKind::Scenario, Some("spec:billing.part2")));
             assert!(node.state.as_ref().is_some_and(|state| state.icon == Icon::Check), "{node:?}");

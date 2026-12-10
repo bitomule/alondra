@@ -226,6 +226,10 @@ mod from_the_map {
         assert_eq!(spec.options[0].link, partial.edit, "the spec's option opens the form of that spec");
         assert_eq!(scenario.options[0].link, edit_of("billing.partial/part"), "the scenario's option opens the form of that scenario");
         assert_eq!(plain.link, edit_of("billing.partial/at-once"), "the scenario's Edit opens the form of that scenario");
+        let decision_edit = shown(&planned(), Lang::En, "task_specs:t-1").sections.iter().flat_map(|section| &section.items)
+            .find_map(|item| match item { Item::DecisionSheet(sheet) if sheet.decision == "refund-what-is-left" => Some(sheet.edit.clone()), _ => None })
+            .expect("the sheet of the decision");
+        assert_eq!(decision.link, decision_edit, "the decision's Edit opens the form of that decision");
         let link_of = |action: &Action| match &action.link { Some(Link::View { key }) => key.clone(), other => panic!("{other:?}") };
         let forms = [spec_keys[0].clone(), spec_keys[1].clone(), scenario_keys[0].clone(), scenario_keys[1].clone(), link_of(plain), link_of(decision)];
         let distinct: std::collections::BTreeSet<&String> = forms.iter().collect();
@@ -315,6 +319,9 @@ mod from_the_map {
             let map_section = view.sections.iter().find(|section| section.items.iter().any(|item| matches!(item, Item::SpecMap(_)))).unwrap();
             assert_eq!(map_section.tab.as_deref(), Some("specs"));
             assert_eq!(the_map(&view).selected, "summary");
+            let map = the_map(&view);
+            let proposed: Vec<&str> = map.nodes.iter().filter(|node| node.kind == MapKind::Spec).map(|node| node.id.as_str()).collect();
+            assert_eq!(proposed, ["spec:billing.partial", "spec:billing.refunds", "spec:payments.balances"], "the Specs tab holds the map of the proposal");
             let card = view.sections.iter().find(|section| section.id == "card").unwrap();
             assert_eq!(card.tab, None, "the buttons belong to the card, on both tabs");
             let plan: Vec<&Section> = view.sections.iter().filter(|section| section.id != "card" && section.id != map_section.id).collect();
@@ -373,7 +380,8 @@ mod from_the_map {
             assert!(serde_json::to_string(view.sections.iter().find(|section| section.id == "card").unwrap()).unwrap().contains("#12"));
             assert_eq!(view.tabs.iter().map(|tab| tab.title.as_str()).collect::<Vec<_>>(), ["Specs", second]);
             let map = the_map(&view);
-            assert_eq!(map.nodes.iter().filter(|node| node.kind == MapKind::Spec && node.state.is_some()).count(), 2, "one node with its state per spec");
+            let states: Vec<(&str, Option<Icon>)> = map.nodes.iter().filter(|node| node.kind == MapKind::Spec).map(|node| (node.id.as_str(), node.state_icon())).collect();
+            assert_eq!(states, [("spec:billing.partial", Some(Icon::Warning)), ("spec:billing.refunds", Some(Icon::Check))], "one node per spec, with the state of its worst scenario");
             assert!(map.nodes.iter().all(|node| node.kind != MapKind::Scenario), "the scenarios come when a spec is opened");
         }
     }
@@ -423,8 +431,9 @@ mod from_the_map {
     // spec: task-specs-screen.map/other-maps-hold-everything
     #[test]
     fn the_map_of_a_plan_of_approved_specs_and_of_a_change_holds_every_node() {
-        for (state, key) in [(planned(), "card:i-1"), (delivery(), "task_specs:t-1"), (amended(), "card:i-2")] {
+        for (state, key, specs) in [(planned(), "card:i-1", 3), (delivery(), "task_specs:t-1", 3), (amended(), "card:i-2", 1)] {
             let map = the_map(&with_map(&state, Lang::En, key));
+            assert_eq!(map.nodes.iter().filter(|node| node.kind == MapKind::Spec).count(), specs, "{key} holds a node for every spec");
             let held = map.nodes.iter().filter(|node| node.kind == MapKind::Scenario).count();
             let listed: usize = map.nodes.iter().filter(|node| node.kind == MapKind::Spec).flat_map(|spec| &spec.blocks)
                 .map(|block| match block { MapBlock::Lines { label: Some(label), lines } if label == "Scenarios" => lines.len(), _ => 0 }).sum();
@@ -475,6 +484,7 @@ mod from_the_map {
         assert!(view.tabs.is_empty() && view.sections.iter().all(|section| section.tab.is_none()));
         let specs = view.sections.iter().find(|section| section.id == "specs").unwrap();
         assert!(specs.items.iter().any(|item| matches!(item, Item::SpecSheet(_))));
+        assert!(specs.items.iter().any(|item| matches!(item, Item::DecisionSheet(sheet) if sheet.decision == "refund-what-is-left")), "the decision sheets it held before");
         assert!(!serde_json::to_string(&view).unwrap().contains("spec_map"));
     }
 
