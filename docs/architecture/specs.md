@@ -333,7 +333,7 @@ otherwise. Problems are ordered by path, line and code.
 ```
 alondra spec validate [--json] [--junit <file>] [--why]   0 clean, 1 pending, 2 unreadable
 alondra spec replay <from>..<to> | --merge <ours> <theirs> [--json]
-alondra spec lint [--json] [--max-owned-files <n>] [--max-document-lines <n>] [--max-shared-inputs <n>]   0 read, 2 unreadable
+alondra spec lint [--json] [--max-owned-files <n>] [--max-document-lines <n>] [--max-shared-inputs <n>]   0 read, 1 a line cited, 2 unreadable
 alondra spec run [<component> [--suite <id>]] [--commit]  0 recorded, 1 a suite failed, 2 not runnable
 alondra spec record <subject> --kind adequate|judged|reference --verdict met|unmet [--evidence <file>]...
 alondra spec list
@@ -380,7 +380,8 @@ as re-opened with the suites that hold its tests, direct when one of them was re
 
 `lint` reads the specs offline and warns where a validation rests on more than it is about, so
 that work elsewhere re-opens it. Each warning is `path:line: rule: subject: message`; `--json`
-prints the limits and the findings. Warnings never fail it: it ends with 0, and with 2 only when the
+prints the limits and the findings. Warnings never fail it: it ends with 0, with 1 when it finds a
+`line_reference`, and with 2 when the
 specs cannot be read.
 
 | Rule | Warns about |
@@ -391,6 +392,7 @@ specs cannot be read.
 | `whole_document` | a document (`.md`, `.markdown`, `.txt`, `.rst`, `.adoc`) longer than `--max-document-lines` (1000) that a component owns or names as an input whole |
 | `whole_component_dependency` | each `depends_on`, which rests on the whole of the other component |
 | `undeclared_global_input` | a file the `inputs` of `--max-shared-inputs` (3) or more components name |
+| `line_reference` | not a warning: a spec, or a document a component reads, that cites `file.ext` with a line number. Cite the file and the symbol |
 
 A suite whose tests assert that the whole ledger is validated is not detected: telling it apart
 needs the files a suite's tests read, which the specs do not declare yet.
