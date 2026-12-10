@@ -1,9 +1,7 @@
-//! What each session's node mod reports (`plugin/hooks/register.ts`): that it loaded, its turns
-//! and the tool it runs. Kept in
-//! memory beside the hooks' live view; the domain never records it.
-//! A session binds to its launch by the key of the settings file the launch gave it
-//! (`ALONDRA_DOMAIN_SETTINGS`), which its mod reports in `session.start`. The values are
-//! `engine-ports`'s, which the engine reads through `LiveReports`.
+//! What the hosts of the Agent SDK and Codex say of each session: its turns, the tool it runs and
+//! the work it left running. Kept in memory; the domain never records it. A `SessionStart` report,
+//! which only tests send since the Claude Code mod went, marks a session as a node and binds it to
+//! a launch key. The values are `engine-ports`'s, which the engine reads through `LiveReports`.
 use crate::locks::Poisonable as _;
 use alondra_view_model::RunOutcome;
 use alondra_core::{BackgroundItem, BackgroundKind, Millis, ToolInFlight};
