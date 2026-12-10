@@ -142,8 +142,8 @@ impl AdmissionGate for Gate {
         runtime.admission().waits_for_slot(runtime, state, task)
     }
 
-    fn owner_ended(&self, runtime: &dyn Runtime, task: &TaskId) {
-        runtime.admission().owner_ended(task);
+    fn owner_ended(&self, runtime: &dyn Runtime, task: &TaskId, ends: &dyn Fn()) {
+        runtime.admission().owner_ended(task, ends);
     }
 
     fn hold_back(&self, runtime: &dyn Runtime, session: &str, reason: Reason, now: Millis) -> bool {

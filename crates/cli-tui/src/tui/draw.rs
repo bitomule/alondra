@@ -13,7 +13,7 @@ use ratatui::widgets::{
 
 use super::md::{self, str_width, truncate, wrap};
 use super::usage_sheet::{USAGE, draw_usage_sheet, usage_badge};
-use super::palette::{ACCENT, DIM, TEXT, title_text, selection_bar};
+use super::palette::{ACCENT, DIM, TEXT, section_label, selection_bar, title_text};
 use super::{App, FlashKind, Key, Pane, Screen, Target, View, unavailable};
 use crate::i18n::{self, Occupancy};
 use crate::runtime::RuntimeNode;
@@ -609,12 +609,6 @@ fn draw_views_inbox_list(
         let folded = super::view_render::folded(home, section, &app.open_sections);
         if let Some(title) = &section.title {
             let count = section.count.unwrap_or_else(|| section.items.len() as u32);
-            let (text, color) = match section.id.as_str() {
-                "pull_requests" => (title.to_uppercase(), Color::Magenta),
-                "to_read" => (title.to_uppercase(), Color::Cyan),
-                id if id.starts_with("project:") => (title.clone(), Color::Reset),
-                _ => (title.to_uppercase(), TEXT),
-            };
             let header = super::view_render::header_key(home, section);
             let selected = header
                 .as_ref()
@@ -626,13 +620,8 @@ fn draw_views_inbox_list(
                     Span::styled(if folded { "▸" } else { "▾" }, Style::new().fg(DIM)),
                 ]);
             }
-            spans.extend([
-                Span::styled(
-                    format!(" {text} "),
-                    Style::new().fg(color).add_modifier(Modifier::BOLD),
-                ),
-                Span::styled(count.to_string(), Style::new().fg(DIM)),
-            ]);
+            spans.push(Span::raw(" "));
+            spans.extend(section_label(title, Some(count)));
             spans.extend(header_actions(section, &spans, inner.width as usize));
             if selected {
                 selected_range = Some((lines.len(), lines.len() + 1));
@@ -926,22 +915,25 @@ fn draw_mcp_servers(f: &mut Frame, app: &mut App, area: Rect) {
     let mut lines: Vec<Line<'static>> = Vec::new();
     let mut selected = (0, 0);
     let mut index = 0;
-    for entry in screen.entries() {
+    let entries: Vec<_> = screen.entries();
+    for (at, entry) in entries.iter().enumerate() {
         match entry {
             super::mcp_servers::Entry::Group(title) => {
                 if !lines.is_empty() {
                     lines.push(Line::default());
                 }
-                lines.push(Line::from(Span::styled(title.to_uppercase(), title_text())));
+                let rows = entries[at + 1..].iter().take_while(|next| !matches!(next, super::mcp_servers::Entry::Group(_)))
+                    .filter(|next| matches!(next, super::mcp_servers::Entry::Row(_))).count();
+                lines.push(Line::from(section_label(title, u32::try_from(rows).ok().filter(|rows| *rows > 0))));
             }
             super::mcp_servers::Entry::Heading(title) => {
                 if !lines.is_empty() {
                     lines.push(Line::default());
                 }
-                lines.push(Line::from(title.to_owned().bold().fg(DIM)));
+                lines.push(Line::from(section_label(title, None)));
             }
             super::mcp_servers::Entry::Note(text) => lines.extend(super::md::wrap(
-                vec![Span::styled(text.to_owned(), Style::new().fg(DIM))], width.saturating_sub(2), vec![Span::raw("  ")], vec![Span::raw("  ")])),
+                vec![Span::styled((*text).to_owned(), Style::new().fg(DIM))], width.saturating_sub(2), vec![Span::raw("  ")], vec![Span::raw("  ")])),
             super::mcp_servers::Entry::Row(row) => {
                 let start = lines.len();
                 lines.extend(super::mcp_servers::row_lines(&screen.shown(row), width, index == screen.sel));

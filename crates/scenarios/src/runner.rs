@@ -2141,6 +2141,14 @@ impl Context<'_> {
                     ));
                 }
             }
+            Expect::HandedOff { host, holds } => {
+                let peer = self.peer.as_ref().ok_or_else(|| ScenarioError::Invalid("no step of this case starts a provider".into()))?;
+                let seen = peer.seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                let handed = host.checked_sub(1).and_then(|index| seen.handoffs.get(index));
+                if !handed.and_then(Option::as_deref).is_some_and(|context| context.contains(holds.as_str())) {
+                    return Err(failed(format!("host {host} handed the task's context, holding {holds:?}"), format!("{handed:?}")));
+                }
+            }
             Expect::NoPushes { delivery } => {
                 let sent = sent.ok_or_else(|| ScenarioError::Invalid("a check on pushes needs `pushes = true` on its checkpoint".into()))?;
                 let unwanted: Vec<&SentPush> = sent.iter().filter(|push| delivery.as_deref().is_none_or(|kind| push.delivery == kind)).collect();

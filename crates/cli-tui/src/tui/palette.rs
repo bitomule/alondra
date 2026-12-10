@@ -16,3 +16,12 @@ pub(super) fn selection_bar(selected: bool) -> Span<'static> {
 pub(super) fn title_text() -> Style {
     Style::new().fg(TEXT).add_modifier(Modifier::BOLD)
 }
+
+/// The one heading of a section on every screen: its name in capitals, dim, and how many it holds.
+pub(super) fn section_label(title: &str, count: Option<u32>) -> Vec<Span<'static>> {
+    let label = match count {
+        Some(count) => format!("{} {count}", title.trim().to_uppercase()),
+        None => title.trim().to_uppercase(),
+    };
+    vec![Span::styled(label, Style::new().fg(DIM))]
+}

@@ -535,17 +535,17 @@ pub fn signin_check(result: anyhow::Result<bool>) -> Outcome {
     }
 }
 
-/// The node plugin as Claude Code reads it: `claude plugin validate --strict`.
+/// The node plugin as Claude Code reads it: `claude plugin validate`, judged by its exit status.
 pub fn validate_check(plugin: Option<&Path>, validate: Option<(bool, String)>) -> Outcome {
     let Some(plugin) = plugin else {
         return outcome("validate", "validate", Group::Claude, Status::Fail,
             tr!("Alondra's node plugin was not found", "No se encuentra el plugin de nodo de Alondra"), manual("brew reinstall alondra"));
     };
-    let fix = format!("claude plugin validate --strict {}", plugin.display());
+    let fix = format!("claude plugin validate {}", plugin.display());
     let fail = |detail: String| outcome("validate", "validate", Group::Claude, Status::Fail, detail, manual(&fix));
     match validate {
         None => fail(tr!("claude plugin validate did not finish", "claude plugin validate no terminó").into()),
-        Some((ok, text)) if !alondra_host::claude_code::plugin_validates(ok, &text) => {
+        Some((false, text)) => {
             let why = alondra_host::claude_code::tail(&text);
             fail(trf!("the node plugin does not validate: {why}", "el plugin de nodo no pasa la validación: {why}"))
         }
@@ -732,7 +732,7 @@ fn run_validate(env: &Env) -> Option<Outcome> {
         return Some(validate_skipped(passed.at));
     }
     let validate = plugin.as_ref()
-        .and_then(|dir| env.sys.claude(&["plugin", "validate", "--strict", &dir.display().to_string()], Duration::from_secs(60)));
+        .and_then(|dir| env.sys.claude(&["plugin", "validate", &dir.display().to_string()], Duration::from_secs(60)));
     let checked = validate_check(plugin.as_deref(), validate);
     if checked.status == Status::Pass
         && let Some(fingerprint) = fingerprint

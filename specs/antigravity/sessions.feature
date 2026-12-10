@@ -119,3 +119,14 @@ Feature: A node's agy session lasts across hosts and turns
     Given an agy that started a child process which ignores SIGTERM
     When the node is force stopped
     Then agy and every process of its process group have ended
+
+  @id:a-session-agy-forgot-starts-with-the-handoff
+  Scenario Outline: A session agy forgot starts with the task's handoff
+    Given a node whose stored session agy no longer holds
+    When the node goes on after <event> and agy refuses to resume the session
+    Then the new session's first prompt holds the node's instructions, the task's handoff and the next input, in that order
+
+    Examples:
+      | event                              |
+      | its host died                      |
+      | a new daemon took over its host    |
