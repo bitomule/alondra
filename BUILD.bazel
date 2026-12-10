@@ -235,6 +235,11 @@ exports_files(
 )
 
 exports_files(
+    ["specs/node-veto/boundary.toml"],
+    visibility = ["//crates/core:__pkg__"],
+)
+
+exports_files(
     ["specs/disk-gate/boundary.toml"],
     visibility = ["//crates/engine-admission:__pkg__"],
 )
