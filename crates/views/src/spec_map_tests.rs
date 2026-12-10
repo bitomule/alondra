@@ -329,6 +329,13 @@ fn a_boundary_the_plan_changes_says_what_it_adds() {
     let billing = node(&map, "component:billing");
     assert!(facts(billing).contains(&("Stored data".into(), "specs/payments/**".into(), Some("added".into()))), "{:?}", facts(billing));
     assert!(billing.blocks.iter().any(|block| matches!(block, MapBlock::Text { text, .. } if text == "boundary changed")));
+    let (mut files, mut check) = proposal();
+    let proposed = BILLING_BOUNDARY.replace("depends_on", "data = [\"specs/payments/**\"]\ndepends_on");
+    files.insert(BOUNDARY_PATH.into(), text(&proposed));
+    check.before.insert(BOUNDARY_PATH.into(), text(BILLING_BOUNDARY));
+    check.kept.get_mut("billing").unwrap().boundary = proposed;
+    let spanish = the_map(&with_map(&planned_with((files, check)), Lang::Es, "task_specs:t-1"));
+    assert!(node(&spanish, "component:billing").blocks.iter().any(|block| matches!(block, MapBlock::Text { text, .. } if text == "frontera cambiada")));
 }
 
 // spec: task-specs-screen.map/boundary-not-kept
@@ -361,6 +368,8 @@ fn a_spec_shows_its_explanation_what_it_rests_on_its_diagrams_and_its_scenarios(
     assert_eq!(scenarios.len(), 3);
     assert_eq!(scenarios[0].detail.as_deref(), Some("test · 1 mockup"));
     assert_eq!(scenarios[1].detail.as_deref(), Some("test"));
+    assert_eq!(scenarios.iter().map(|line| line.text.as_str()).collect::<Vec<_>>(), ["Part of an order", "More than what is left", "Two refunds at the same time"]);
+    assert!(scenarios.iter().all(|line| line.mark.as_ref().is_some_and(|mark| mark.word == "new")), "{scenarios:?}");
 }
 
 // spec: task-specs-screen.map/scenario-node
