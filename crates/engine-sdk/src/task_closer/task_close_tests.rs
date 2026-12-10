@@ -779,6 +779,13 @@ async fn a_start_that_fails_after_its_worktree_was_made_leaves_no_worktree() {
         let state = f.domain.state().unwrap();
         let task = &state.tasks[&TaskId::from("t")];
         assert!(!task.started && !task.state.terminal(), "{:?}", task.state);
+        drop(state);
+        if host_fails {
+            alondra_daemon_engine::domain_orchestrator_tools::launch(&*f.domain, &f.home, launch_of(&f), |_| None).await.unwrap();
+            assert_eq!(f.launched(1).await.0, [folder.clone()], "the next start makes the worktree again at the same path");
+            assert!(folder.join(".git").is_file());
+            assert_eq!(launched_end(&f, &folder), Some(None));
+        }
     }
 }
 

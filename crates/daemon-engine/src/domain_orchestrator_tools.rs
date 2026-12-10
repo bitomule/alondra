@@ -596,13 +596,6 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
             return queue_at_gate(domain, &body, &task.id, &task.title);
         }
     }
-    if task.worktrees.values().any(|worktree| worktree.end == Some(alondra_domain_model::WorktreeEnd::ReleasedWhileIdle)) {
-        alondra_engine_ports::task_worktrees::of(domain.ports()).restore_idle(domain, &task.id).await.map_err(|why| {
-            domain.gate().not_started(&alondra_engine_ports::admission::Key::Task(task.id.clone()));
-            remember_refusal(domain, &task.id, Some(("worktrees_unavailable", None)));
-            DomainError::new("worktrees_unavailable", format!("{why:#}"))
-        })?;
-    }
     let known = if reopening.is_some() {
         domain.hosts().original_directory(&task.id)
             .map_err(|error| DomainError::new("storage_unavailable", error.to_string()))?
