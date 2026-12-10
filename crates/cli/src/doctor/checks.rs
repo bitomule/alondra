@@ -545,11 +545,11 @@ pub fn validate_check(plugin: Option<&Path>, validate: Option<(bool, String)>) -
     let fail = |detail: String| outcome("validate", "validate", Group::Claude, Status::Fail, detail, manual(&fix));
     match validate {
         None => fail(tr!("claude plugin validate did not finish", "claude plugin validate no terminó").into()),
-        Some((false, text)) => {
+        Some((ok, text)) if !alondra_host::claude_code::plugin_validates(ok, &text) => {
             let why = alondra_host::claude_code::tail(&text);
             fail(trf!("the node plugin does not validate: {why}", "el plugin de nodo no pasa la validación: {why}"))
         }
-        Some((true, _)) => outcome("validate", "validate", Group::Claude, Status::Pass,
+        Some(_) => outcome("validate", "validate", Group::Claude, Status::Pass,
             tr!("the node plugin validates", "el plugin de nodo pasa la validación"), None),
     }
 }
