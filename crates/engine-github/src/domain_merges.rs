@@ -568,15 +568,25 @@ impl Merger {
         match bring_up_to_date(domain, github, &item.pr, status).await? {
             Outcome::Declined(reason) | Outcome::Failed(reason) => {
                 log!("{} is not brought up to date with {}: {reason}", item.pr.id, status.base);
-                // An update still recorded may be on the branch already: it is looked at again, never handed back.
-                Ok(domain.state().live_refresh(&item.pr.id).is_some().then_some(Step::Wait))
+                if domain.state().live_refresh(&item.pr.id).is_none() {
+                    return Ok(None);
+                }
+                // An update still recorded may be on the branch already: it is looked at again, never handed back, and
+                // the failure counts toward the same card as a combined reading that fails.
+                self.unreadable(domain, &item.pr, &reason);
+                Ok(Some(Step::Wait))
             }
-            Outcome::Pending => Ok(Some(Step::Wait)),
+            Outcome::Pending => {
+                self.read(domain, &item.pr);
+                Ok(Some(Step::Wait))
+            }
             Outcome::Current { head } => {
+                self.read(domain, &item.pr);
                 log!("{} was brought up to date with {} at {head} and nothing expired there", item.pr.id, status.base);
                 Ok(Some(Step::Retry))
             }
             Outcome::Expired { .. } => {
+                self.read(domain, &item.pr);
                 self.clear_action(domain, &item.pr);
                 Ok(Some(Step::Settled))
             }

@@ -833,15 +833,48 @@ async fn a_pushed_update_github_does_not_report_yet_is_waited_for_and_not_made_a
 }
 
 // spec: branch-update.delivered-pr/pushed-head-github-does-not-show-yet
+// spec: branch-update.combined-read/failing-update-counts-toward-the-card
 #[tokio::test]
-async fn a_remote_branch_that_cannot_be_read_keeps_the_update_and_hands_nothing_back() {
+async fn a_remote_branch_that_keeps_failing_to_be_read_keeps_the_update_and_raises_the_same_card() {
     let world = conflicting("branch-unread");
     command(&world.domain, Actor::System, "plan", Command::RecordBranchRefresh { pr_id: "pr".into(), from_head: HEAD.into(), to_head: PUSHED.into(), added: None });
-    world.git.branch_at(Err("fatal: unable to access the remote".into()));
+    let unreachable = "fatal: unable to access the remote";
+    world.git.branch_at(Err(unreachable.into()));
+    let mut merger = now();
+    rounds(&world, &mut merger, 2).await;
+    assert!(problems(&world.domain).is_empty(), "two failed looks raise nothing yet");
+    rounds(&world, &mut merger, 1).await;
+    assert_eq!(refresh_state(&world), Some(BranchRefreshState::Planned));
+    assert!(world.git.planned_requests().is_empty() && feedback(&world.domain).is_empty() && merged(&world).is_empty());
+    assert!(told(&world.domain).is_empty(), "{:?}", told(&world.domain));
+    let raised = problems(&world.domain);
+    assert_eq!(raised.len(), 1, "{raised:?}");
+    assert_eq!(raised[0].card.effective_title(), "Alondra can't merge PR #7: it could not read it combined with main");
+    assert!(format!("{:?}", raised[0].card).contains(unreachable));
+    world.git.branch_at(Ok(Some(PUSHED.into())));
+    rounds(&world, &mut merger, 1).await;
+    assert!(problems(&world.domain).iter().all(|card| card.withdrawn), "a read that works withdraws the card");
+    report(&world.github, PUSHED, MergeState::Clean);
+    rounds(&world, &mut merger, 3).await;
+    assert_eq!(merged(&world), vec![(7, PUSHED.to_owned(), MergeMethod::Squash)]);
+}
+
+// spec: branch-update.delivered-pr/pushed-head-github-does-not-show-yet
+#[tokio::test]
+async fn a_push_that_reports_a_failure_but_reached_the_remote_is_waited_for_and_not_made_again() {
+    let world = conflicting("push-reached");
+    world.git.plans(builds_pushed());
+    world.git.publishes(Err("error: the remote end hung up unexpectedly".into()));
+    world.git.branch_at(Ok(Some(PUSHED.into())));
     let mut merger = now();
     rounds(&world, &mut merger, 2).await;
     assert_eq!(refresh_state(&world), Some(BranchRefreshState::Planned));
-    assert!(world.git.planned_requests().is_empty() && feedback(&world.domain).is_empty() && merged(&world).is_empty());
+    assert_eq!((world.git.planned_requests().len(), world.git.publications().len()), (1, 1), "nothing is planned or pushed again");
+    assert!(feedback(&world.domain).is_empty() && told(&world.domain).is_empty(), "{:?}", feedback(&world.domain));
+    report(&world.github, PUSHED, MergeState::Clean);
+    rounds(&world, &mut merger, 3).await;
+    assert_eq!(merged(&world), vec![(7, PUSHED.to_owned(), MergeMethod::Squash)]);
+    assert!(accepted(&world.domain), "the acceptance moved with the delivery");
 }
 
 /// Lets the plan that waits go on when the test ends, also when an assertion fails before it does.

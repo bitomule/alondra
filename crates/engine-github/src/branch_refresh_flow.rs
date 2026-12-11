@@ -117,6 +117,13 @@ async fn update(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, 
     match clock::timeout(LIMIT, clock::spawn_blocking(move || publisher.publish(&publishing.0, &publishing.1))).await {
         Ok(Ok(Ok(()))) => {}
         Ok(Ok(Err(reason))) => {
+            let state = domain.state();
+            if let Some(Ok(Some(head))) = branch_head(domain, &state, pr, &status.head_ref).await
+                && head == refresh.new_head
+            {
+                log!("pushing {}'s update reported a failure, but the remote branch is at {head}: it is waited for ({reason})", pr.id);
+                return Ok(Outcome::Pending);
+            }
             recorded(execute_system(domain, Command::DropBranchRefresh { pr_id: pr.id.clone() }))?;
             return Ok(Outcome::Failed(format!("pushing the update failed: {reason}")));
         }
