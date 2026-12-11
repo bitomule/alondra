@@ -360,18 +360,6 @@ pub fn plugin_check(list: Option<&Value>, marketplace: bool, repo: Option<&Path>
         tr!("loaded only into the sessions Alondra launches", "cargado solo en las sesiones que lanza Alondra"), None)
 }
 
-pub fn hooks_port_check(port: u16) -> Option<Outcome> {
-    (port != alondra_core::DEFAULT_PORT).then(|| {
-        let default = alondra_core::DEFAULT_PORT;
-        outcome("hooks", "hooks", Group::Service, Status::Warn,
-            trf!(
-                "alondrad uses port {port}, but the plugin's hooks post to {default}: nodes will not report their state",
-                "alondrad usa el puerto {port}, pero los hooks del plugin llaman al {default}: los nodos no informarán de su estado"
-            ),
-            manual(trf!("use port {default} (remove `port` from config.toml and ALONDRA_PORT)", "usa el puerto {default} (quita `port` de config.toml y ALONDRA_PORT)")))
-    })
-}
-
 /// Older installs without `service.toml` send notifications with their own APNs key; nothing
 /// here proves delivery.
 pub fn apns_file_check(text: Option<&str>, key_exists: impl Fn(&Path) -> bool) -> Outcome {
@@ -704,11 +692,6 @@ fn run_update(env: &Env) -> Option<Outcome> {
     env.sys.health().ok().and_then(|h| update_check(&h))
 }
 
-fn run_hooks(env: &Env) -> Option<Outcome> {
-    if !connected(env, alondra_core::accounts::Provider::Claude) { return None; }
-    hooks_port_check(env.sys.config().port)
-}
-
 fn run_plugin(env: &Env) -> Option<Outcome> {
     if !connected(env, alondra_core::accounts::Provider::Claude) { return None; }
     let view = env.sys.service();
@@ -775,7 +758,6 @@ pub const CHECKS: &[Check] = &[
     Check { id: "startup", run: run_startup },
     Check { id: "upgrade", run: run_upgrade },
     Check { id: "update", run: run_update },
-    Check { id: "hooks", run: run_hooks },
     Check { id: "codex.signin", run: run_codex_signin },
     Check { id: "plugin", run: run_plugin },
     Check { id: "validate", run: run_validate },

@@ -225,11 +225,9 @@ pub trait Journal: Send {
     fn set_inherited_worktree(&mut self, agent_id: &str, dir: &str, from_agent: &str, now: i64) -> Result<()>;
     fn set_launch_refusal(&mut self, task_id: &TaskId, refusal: Option<(&str, Option<&str>)>, now: i64) -> Result<()>;
     fn set_start_retry(&mut self, task_id: &TaskId, retry: Option<(u8, i64)>) -> Result<()>;
-    fn set_stop_blocks(&self, task_id: &TaskId, blocks: u32, marker: i64) -> Result<()>;
     fn set_task_worktree(&mut self, task_id: &TaskId, dir: &str, now: i64) -> Result<()>;
     fn settle_orchestrator_batch(&mut self, run: &str, target: alondra_core::delivery::State, reason: Option<&str>) -> Result<bool>;
     fn start_retries(&self) -> Result<std::collections::BTreeMap<TaskId, (u8, i64)>>;
-    fn stop_blocks(&self, task_id: &TaskId) -> Result<Option<(u32, i64)>>;
     fn task_closing(&self, task_id: &TaskId) -> Result<Option<TaskClosing>>;
     fn task_closings(&self) -> Result<Vec<TaskClosing>>;
     fn task_history(&self, task_id: &TaskId) -> Result<Vec<HistoryStep>>;

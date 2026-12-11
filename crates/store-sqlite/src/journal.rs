@@ -198,11 +198,9 @@ impl Journal for DomainStore {
     fn set_inherited_worktree(&mut self, agent_id: &str, dir: &str, from_agent: &str, now: i64) -> Result<()> { DomainStore::set_inherited_worktree(self, agent_id, dir, from_agent, now) }
     fn set_launch_refusal(&mut self, task_id: &TaskId, refusal: Option<(&str, Option<&str>)>, now: i64) -> Result<()> { DomainStore::set_launch_refusal(self, task_id, refusal, now) }
     fn set_start_retry(&mut self, task_id: &TaskId, retry: Option<(u8, i64)>) -> Result<()> { DomainStore::set_start_retry(self, task_id, retry) }
-    fn set_stop_blocks(&self, task_id: &TaskId, blocks: u32, marker: i64) -> Result<()> { DomainStore::set_stop_blocks(self, task_id, blocks, marker) }
     fn set_task_worktree(&mut self, task_id: &TaskId, dir: &str, now: i64) -> Result<()> { DomainStore::set_task_worktree(self, task_id, dir, now) }
     fn settle_orchestrator_batch(&mut self, run: &str, target: alondra_core::delivery::State, reason: Option<&str>) -> Result<bool> { DomainStore::settle_orchestrator_batch(self, run, target, reason) }
     fn start_retries(&self) -> Result<std::collections::BTreeMap<TaskId, (u8, i64)>> { DomainStore::start_retries(self) }
-    fn stop_blocks(&self, task_id: &TaskId) -> Result<Option<(u32, i64)>> { DomainStore::stop_blocks(self, task_id) }
     fn task_closing(&self, task_id: &TaskId) -> Result<Option<TaskClosing>> { DomainStore::task_closing(self, task_id) }
     fn task_closings(&self) -> Result<Vec<TaskClosing>> { DomainStore::task_closings(self) }
     fn task_history(&self, task_id: &TaskId) -> Result<Vec<HistoryStep>> { DomainStore::task_history(self, task_id) }

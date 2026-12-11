@@ -20,7 +20,6 @@ use alondra_engine_admission::AdmissionOf as _;
 
 use crate::domain_store::HandoverProcess;
 use crate::node_close::Answer;
-use crate::node_push::testing::Node;
 use crate::sdk_handover::BgSessions;
 use alondra_daemon_engine_model::LaunchOptions;
 use crate::model_fixture::SdkLaunches;
@@ -465,21 +464,33 @@ pub fn give(f: &Fixture, task: &str, agent: &str) {
     command(&f.domain, user(), Command::AssignTask { task_id: task.into(), agent_id: agent.into(), model: None });
 }
 
-#[tokio::test]
-async fn a_message_with_a_task_reaches_only_that_tasks_node() {
-    super::wired();
-    let f = bare_world();
-    let actor = the_orchestrator(&f.domain);
-    let node = Node::connect(f.domain.clone(), "agent-b");
-    give(&f, "t", "agent-b");
+/// What the orchestrator told task `t`'s node, as the lifecycle keeps it.
+fn told_by_the_orchestrator(f: &Fixture) -> Vec<String> {
+    f.domain.state().unwrap().lifecycle_journal[&TaskId::from("t")].iter().filter_map(|record| match record {
+        alondra_domain_model::LifecycleRecord::Told { text: Some(text), .. } if text.starts_with("[From The orchestrator · ") => Some(text.clone()),
+        _ => None,
+    }).collect()
+}
+
+fn create_t2(f: &Fixture) {
     command(&f.domain, Actor::Orchestrator { generation: 0 }, Command::CreateTask { priority: Default::default(), plan_items: None, continues: None, task_id: "t2".into(), request_id: "r".into(), title: "Editor fonts".into(),
         agent_id: None, review_prs: false, dependencies: Default::default(), stack: None,
         launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")), });
-    let body = |task: &str, text: &str| -> SendBody { serde_json::from_value(json!({"node": "Instance B", "text": text, "task": task})).unwrap() };
+}
+
+#[tokio::test]
+async fn a_message_with_a_task_reaches_only_that_tasks_node() {
+    super::wired();
+    let f = world();
+    let actor = the_orchestrator(&f.domain);
+    let node = sdk_node_on_the_task(&f, &f.project).await;
+    create_t2(&f);
+    let body = |task: &str, text: &str| -> SendBody { serde_json::from_value(json!({"node": node.0, "text": text, "task": task})).unwrap() };
     let answer = send(&*f.domain, &f.home, &actor, body("t", "Take the editor colours")).await.unwrap();
-    assert_eq!(answer["delivery_state"], "handed");
-    assert_eq!(node.texts()[0], "[Task t “Editor colours”] Take the editor colours");
-    assert_eq!(node.lines.lock().unwrap()[0]["as_user"], false, "the orchestrator's words reach the model as its own");
+    assert_eq!(answer["delivery_state"], "dispatching");
+    let told = told_by_the_orchestrator(&f);
+    assert!(told.len() == 1 && told[0].ends_with("] [Task t “Editor colours”] Take the editor colours"),
+        "the orchestrator's words reach the model as its own, about the task: {told:?}");
 
     let unassigned = send(&*f.domain, &f.home, &actor, body("t2", "Take these too")).await.unwrap_err();
     assert_eq!(unassigned.code, "not_assigned");
@@ -489,7 +500,7 @@ async fn a_message_with_a_task_reaches_only_that_tasks_node() {
     command(&f.domain, Actor::System, Command::RegisterAgent { agent_id: "agent-c".into(), name: "Instance C".into(), at: 0 });
     let foreign: SendBody = serde_json::from_value(json!({"node": "agent-c", "text": "Mine now", "task": "t"})).unwrap();
     assert_eq!(send(&*f.domain, &f.home, &actor, foreign).await.unwrap_err().code, "not_assigned");
-    assert_eq!(node.texts().len(), 1, "the refused messages sent nothing");
+    assert_eq!(told_by_the_orchestrator(&f).len(), 1, "the refused messages sent nothing");
 }
 
 #[tokio::test]
@@ -497,7 +508,6 @@ async fn a_message_about_a_closed_task_is_refused_as_closed() {
     super::wired();
     let f = bare_world();
     let actor = the_orchestrator(&f.domain);
-    let node = Node::connect(f.domain.clone(), "agent-b");
     give(&f, "t", "agent-b");
     command(&f.domain, user(), Command::CancelTask { task_id: "t".into(), reason: None });
     let body: SendBody = serde_json::from_value(json!({"node": "Instance B", "text": "Carry on after all", "task": "t"})).unwrap();
@@ -505,53 +515,24 @@ async fn a_message_about_a_closed_task_is_refused_as_closed() {
     assert_eq!(refused.code, "task_closed");
     assert!(refused.message.contains("create_task") && refused.message.contains("dependencies [t]"), "{}", refused.message);
     assert!(f.domain.state().unwrap().tasks[&TaskId::from("t")].cancelled(), "a message never reopens");
-    assert!(node.texts().is_empty());
 }
 
 #[tokio::test]
 async fn a_node_on_a_task_takes_no_other_but_still_gets_plain_messages() {
     super::wired();
-    let f = bare_world();
+    let f = world();
     let actor = the_orchestrator(&f.domain);
-    let node = Node::connect(f.domain.clone(), "agent-b");
-    give(&f, "t", "agent-b");
-    command(&f.domain, Actor::Orchestrator { generation: 0 }, Command::CreateTask { priority: Default::default(), plan_items: None, continues: None, task_id: "t2".into(), request_id: "r".into(), title: "Editor fonts".into(),
-        agent_id: None, review_prs: false, dependencies: Default::default(), stack: None,
-        launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")), });
-    let body = |task: Option<&str>| -> SendBody { serde_json::from_value(json!({"node": "Instance B", "text": "Go", "task": task})).unwrap() };
+    let node = sdk_node_on_the_task(&f, &f.project).await;
+    create_t2(&f);
+    let body = |task: Option<&str>| -> SendBody { serde_json::from_value(json!({"node": node.0, "text": "Go", "task": task})).unwrap() };
     assert_eq!(send(&*f.domain, &f.home, &actor, body(Some("t2"))).await.unwrap_err().code, "not_assigned");
     send(&*f.domain, &f.home, &actor, body(None)).await.unwrap();
     send(&*f.domain, &f.home, &actor, body(Some("t"))).await.unwrap();
-    assert_eq!(node.texts().len(), 2, "the refused task sent nothing");
+    assert_eq!(told_by_the_orchestrator(&f).len(), 2, "the refused task sent nothing");
 
     command(&f.domain, user(), Command::CancelTask { task_id: "t".into(), reason: None });
     assert_eq!(send(&*f.domain, &f.home, &actor, body(Some("t2"))).await.unwrap_err().code, "not_assigned",
         "not even when its own task ended");
-}
-
-
-// spec: task-flow.interrupt/mod-session
-#[tokio::test]
-async fn an_interrupt_is_a_line_for_the_connected_agent() {
-    super::wired();
-    let f = bare_world();
-    let node = Node::connect(f.domain.clone(), "agent-b");
-    let named = || -> NodeBody { serde_json::from_value(json!({"node": "agent-b"})).unwrap() };
-    assert_eq!(interrupt(&*f.domain, named()).unwrap(), json!({"interrupted": "agent-b"}));
-    tokio::task::yield_now().await;
-    assert_eq!(node.interrupts(), 1);
-}
-
-// spec: task-flow.interrupt/mod-disconnected
-#[tokio::test]
-async fn an_interrupt_is_refused_for_a_claude_code_session_without_its_mod() {
-    super::wired();
-    let f = bare_world();
-    let node = Node::connect(f.domain.clone(), "agent-b");
-    command(&f.domain, Actor::System, Command::RegisterAgent { agent_id: "agent-a".into(), name: "Instance A".into(), at: 0 });
-    let gone: NodeBody = serde_json::from_value(json!({"node": "agent-a"})).unwrap();
-    assert_eq!(interrupt(&*f.domain, gone).unwrap_err().code, "session_unreachable");
-    assert_eq!(node.interrupts(), 0);
 }
 
 fn stages(f: &Fixture) {
@@ -580,20 +561,6 @@ async fn staged_sdk_agent(f: &Fixture, turns: alondra_claude_host_model::Turns, 
 }
 fn interrupt_of(node: &AgentId) -> NodeBody {
     serde_json::from_value(json!({"node": node.0})).unwrap()
-}
-
-// spec: task-flow.interrupt/sdk-agent
-#[tokio::test]
-async fn the_validator_of_a_staged_task_is_interrupted_through_alondra() {
-    super::wired();
-    let f = world();
-    let agent = staged_sdk_agent(&f, alondra_claude_host_model::Turns::Played, true).await;
-    let turn = f.domain.state().unwrap().lifecycle_of(&"t".into()).unwrap().turn().map(|turn| turn.as_str().to_owned());
-    assert_eq!(interrupt(&*f.domain, interrupt_of(&agent)).unwrap(), json!({"interrupted": agent.0}));
-    let state = f.domain.state().unwrap();
-    assert!(state.lifecycle_journal[&TaskId::from("t")].iter().any(|record|
-        matches!(record, alondra_domain_model::LifecycleRecord::ControlRequested { operation: alondra_domain_model::ControlRecord::Interrupt { turn: asked }, .. } if *asked == turn)),
-        "the running turn is interrupted: {:?}", state.lifecycle_journal[&TaskId::from("t")].last());
 }
 
 // spec: task-flow.interrupt/sdk-agent-resting
@@ -899,13 +866,12 @@ async fn a_launch_with_an_approach_writes_how_to_work_into_the_mission() {
 #[tokio::test]
 async fn a_message_with_an_approach_ends_with_how_to_work() {
     super::wired();
-    let f = bare_world();
+    let f = world();
     let actor = the_orchestrator(&f.domain);
-    let node = Node::connect(f.domain.clone(), "agent-b");
-    give(&f, "t", "agent-b");
-    let body: SendBody = serde_json::from_value(json!({"node": "Instance B", "text": "Take it", "task": "t", "approach": "workflow"})).unwrap();
+    let node = sdk_node_on_the_task(&f, &f.project).await;
+    let body: SendBody = serde_json::from_value(json!({"node": node.0, "text": "Take it", "task": "t", "approach": "workflow"})).unwrap();
     send(&*f.domain, &f.home, &actor, body).await.unwrap();
-    let text = &node.texts()[0];
+    let text = &told_by_the_orchestrator(&f)[0];
     assert!(text.contains("Take it") && text.contains("## How to work") && text.contains("the Workflow tool"), "{text}");
 }
 
@@ -950,22 +916,22 @@ async fn every_launch_records_the_model_effort_approach_and_reason_the_orchestra
 #[tokio::test]
 async fn a_message_with_an_approach_is_recorded_and_a_plain_one_is_not() {
     super::wired();
-    let f = bare_world();
+    let f = world();
     let actor = the_orchestrator(&f.domain);
-    let _node = Node::connect(f.domain.clone(), "agent-b");
-    give(&f, "t", "agent-b");
-    f.domain.report(serde_json::from_value(json!({"session_id": "agent-b", "event": "model", "model": "claude-sonnet-5-5"})).unwrap(), 1);
+    let node = sdk_node_on_the_task(&f, &f.project).await;
+    f.domain.report(serde_json::from_value(json!({"session_id": node.0, "event": "model", "model": "claude-sonnet-5-5"})).unwrap(), 1);
     let body = |extra: Value| -> SendBody {
-        let mut body = json!({"node": "Instance B", "text": "Go", "task": "t"});
+        let mut body = json!({"node": node.0, "text": "Go", "task": "t"});
         body.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
         serde_json::from_value(body).unwrap()
     };
+    let sends = || decisions(&f.domain).into_iter().filter(|(_, kind, ..)| kind == "send").collect::<Vec<_>>();
     send(&*f.domain, &f.home, &actor, body(json!({}))).await.unwrap();
     send(&*f.domain, &f.home, &actor, body(json!({"task": null, "approach": "solo"}))).await.unwrap();
-    assert!(decisions(&f.domain).is_empty(), "a message without a task, or without an approach, is no decision");
+    assert!(sends().is_empty(), "a message without a task, or without an approach, is no decision");
     send(&*f.domain, &f.home, &actor, body(json!({"approach": "workflow", "reason": "Same files as its last task"}))).await.unwrap();
     send(&*f.domain, &f.home, &actor, body(json!({"approach": "solo"}))).await.unwrap();
-    assert_eq!(decisions(&f.domain), [
+    assert_eq!(sends(), [
         row("send", Some("sonnet"), None, Some("workflow"), Some("Same files as its last task")),
         row("send", Some("sonnet"), None, Some("solo"), None),
     ]);
@@ -1301,14 +1267,15 @@ fn assert_resumed(f: &Fixture, original: &str) {
     assert!(resumed["history"].as_u64().unwrap() > 0, "the native history is preserved: {starts:?}");
 }
 
-fn connected_node_on_the_task(f: &Fixture) -> u64 {
-    connected_node(f, "agent-b")
+fn bg_node_on_the_task(f: &Fixture) {
+    bg_node(f, "agent-b")
 }
 
-fn connected_node(f: &Fixture, agent: &str) -> u64 {
+/// A `claude --bg` node working on task `t`, whose session reported its start in the project.
+fn bg_node(f: &Fixture, agent: &str) {
     give(f, "t", agent);
     command(&f.domain, Actor::Agent { agent_id: agent.into() }, Command::StartTask { task_id: "t".into() });
-    f.domain.connect_node(serde_json::from_value(json!({"session_id": agent, "version": "2.1.287", "cwd": f.project.to_str().unwrap()})).unwrap(), 1)
+    f.domain.report(serde_json::from_value(json!({"session_id": agent, "event": "session.start", "version": "2.1.287", "cwd": f.project.to_str().unwrap()})).unwrap(), 1);
 }
 
 #[tokio::test]
@@ -1341,7 +1308,7 @@ async fn replacing_a_tasks_node_stops_it_keeps_its_folder_and_gives_the_task_to_
 async fn a_replacement_that_cannot_launch_leaves_the_old_node_working() {
     super::wired();
     let f = world();
-    connected_node_on_the_task(&f);
+    bg_node_on_the_task(&f);
     let body = serde_json::from_value(json!({"task": "t", "replace": true, "model": "opus", "reason": "Needs opus", "cwd": "/no/such/folder"})).unwrap();
     let refused = launch(&*f.domain, &f.home, body, |_| None).await.unwrap_err();
     assert_eq!(refused.code, "invalid_input");
@@ -1384,7 +1351,7 @@ async fn a_replacement_works_in_a_worktree_of_a_trusted_repository() {
 async fn a_replacement_whose_stop_fails_launches_nothing_and_the_old_node_keeps_the_task() {
     super::wired();
     let f = world();
-    connected_node_on_the_task(&f);
+    bg_node_on_the_task(&f);
     *f.sessions.stop_fails.lock().unwrap() = Some("claude agents still shows agent-b running after claude stop".into());
     let refused = stop_replaced(&*f.domain, &"agent-b".into()).await.unwrap_err();
     assert!(refused.contains("still shows agent-b running"), "the stop returns its actual reason: {refused}");
@@ -1433,7 +1400,7 @@ async fn a_replacement_inherits_only_a_worktree_alondra_owned() {
 async fn a_node_that_ends_after_its_replacement_stopped_short_frees_its_task_to_be_relaunched_by_itself() {
     super::wired();
     let f = world();
-    connected_node_on_the_task(&f);
+    bg_node_on_the_task(&f);
     *f.sessions.stop_fails.lock().unwrap() = Some("claude agents still shows agent-b running after claude stop".into());
     stop_replaced(&*f.domain, &"agent-b".into()).await.unwrap_err();
     crate::node_exit::user_closed(&*f.domain, "agent-b").unwrap();
@@ -1456,7 +1423,7 @@ fn on_a_turn(f: &Fixture) {
 async fn a_node_on_a_turn_is_stopped_once_the_turn_ends() {
     super::wired();
     let f = world();
-    connected_node_on_the_task(&f);
+    bg_node_on_the_task(&f);
     on_a_turn(&f);
     let old = AgentId::from("agent-b");
     let mut stopping = Box::pin(stop_replaced(&*f.domain, &old));
@@ -1472,14 +1439,13 @@ async fn a_node_on_a_turn_is_stopped_once_the_turn_ends() {
 }
 
 #[tokio::test]
-async fn a_node_whose_turn_does_not_end_is_interrupted_before_it_is_stopped() {
+async fn a_node_whose_turn_does_not_end_is_stopped_past_the_deadline() {
     super::wired();
     let f = world();
-    connected_node_on_the_task(&f);
-    let node = Node::connect(f.domain.clone(), "agent-b");
+    bg_node_on_the_task(&f);
     on_a_turn(&f);
     stop_replaced(&*f.domain, &"agent-b".into()).await.unwrap();
-    assert_eq!(node.interrupts(), 1, "past the deadline the turn is interrupted first");
+    assert_eq!(*f.sessions.busy_at_stop.lock().unwrap(), [true], "past the deadline the stop does not wait for the turn");
     assert_eq!(f.sessions.stopped.lock().unwrap().len(), 1);
     assert!(f.sdk().starts().is_empty());
 }
@@ -1613,7 +1579,7 @@ async fn until_launchable(f: &Fixture) {
 async fn a_replacement_answers_before_the_old_node_stops_and_finishes_without_a_notice() {
     super::wired();
     let f = world();
-    connected_node_on_the_task(&f);
+    bg_node_on_the_task(&f);
     on_a_turn(&f);
     let (release, released) = tokio::sync::oneshot::channel();
     let domain = Arc::clone(&f.domain);
@@ -1640,7 +1606,7 @@ async fn a_replacement_answers_before_the_old_node_stops_and_finishes_without_a_
 async fn a_replacement_that_fails_after_answering_tells_the_orchestrator_why() {
     super::wired();
     let f = world();
-    connected_node_on_the_task(&f);
+    bg_node_on_the_task(&f);
     *f.sessions.stop_fails.lock().unwrap() = Some("claude agents still shows agent-b running after claude stop".into());
     let domain = Arc::clone(&f.domain);
     let answer = launch_replacement_work(f.domain.clone(), "t".into(), move |checked| async move {
@@ -1661,7 +1627,7 @@ async fn a_replacement_that_fails_after_answering_tells_the_orchestrator_why() {
 async fn a_replacement_refused_before_stopping_anything_answers_with_the_refusal() {
     super::wired();
     let f = world();
-    connected_node_on_the_task(&f);
+    bg_node_on_the_task(&f);
     let body = serde_json::from_value(json!({"task": "t", "replace": true, "model": "opus", "reason": "Needs opus", "cwd": "/no/such/folder"})).unwrap();
     let refused = launch_replacing(f.domain.clone(), f.home.clone(), body, |_| None).await.unwrap_err();
     assert_eq!(refused.code, "invalid_input");
@@ -1717,7 +1683,7 @@ async fn a_dropped_replace_call_still_finishes_the_replacement() {
 async fn a_replacement_that_panics_releases_the_task_and_tells_the_orchestrator() {
     super::wired();
     let f = world();
-    connected_node_on_the_task(&f);
+    bg_node_on_the_task(&f);
     f.sessions.stop_panics.store(true, Ordering::SeqCst);
     let domain = Arc::clone(&f.domain);
     let reason = match launch_replacement_work(f.domain.clone(), "t".into(), move |checked| async move {
@@ -1749,7 +1715,7 @@ async fn a_legacy_worktree_is_found_without_replacing_an_unverified_native_sessi
     std::fs::create_dir_all(claude_home.join("jobs/0ldn0de0")).unwrap();
     std::fs::write(claude_home.join("jobs/0ldn0de0/state.json"),
         json!({"cwd": f.project.to_str().unwrap(), "worktreePath": made.to_str().unwrap()}).to_string()).unwrap();
-    connected_node(&f, old);
+    bg_node(&f, old);
     assert_eq!(owned_worktree(&*f.domain, old).as_deref(), made.to_str());
     let refused = launch(&*f.domain, &f.home, replace_body(), |_| None).await.unwrap_err();
     assert_eq!(refused.code, "native_session_required");
@@ -1763,7 +1729,7 @@ async fn a_legacy_worktree_is_found_without_replacing_an_unverified_native_sessi
 async fn an_ended_session_leaves_no_inherited_worktree_or_aborted_replace_behind() {
     super::wired();
     let f = bare_world();
-    connected_node_on_the_task(&f);
+    bg_node_on_the_task(&f);
     f.domain.set_inherited_worktree("agent-b", f.project.to_str().unwrap(), "agent-a").unwrap();
     f.domain.live().note_aborted_replace("agent-b", "stop failed");
     crate::node_exit::take_out(&*f.domain, "agent-b", "node closed by the user", None, crate::live::Relaunch::AskUser).unwrap();
@@ -1914,7 +1880,7 @@ async fn a_launch_of_one_phase_of_an_approved_plan_carries_the_whole_plan_and_na
 async fn an_unverified_legacy_native_session_is_kept_until_it_can_be_recovered() {
     super::wired();
     let f = world();
-    connected_node_on_the_task(&f);
+    bg_node_on_the_task(&f);
     let original = f.domain.state().unwrap().tasks[&TaskId::from("t")].clone();
     let refused = launch(&*f.domain, &f.home, replace_body(), |_| None).await.unwrap_err();
     assert_eq!(refused.code, "native_session_required");
@@ -2096,13 +2062,13 @@ async fn a_request_that_chose_an_account_paid_per_use_runs_there_and_only_then()
 async fn a_started_legacy_background_node_cannot_be_stopped_to_select_another_account(){
     super::wired();
     use alondra_core::accounts::{AccountId,AccountState};
-    let f=world();with_work_account(&f);connected_node_on_the_task(&f);
+    let f=world();with_work_account(&f);bg_node_on_the_task(&f);
     let mut accounts=f.domain.state().unwrap().accounts.clone();
     accounts.iter_mut().find(|account|account.id.is_default()).unwrap().state=AccountState::Disabled;
     command(&f.domain,Actor::System,Command::RecordAccounts{accounts,reserve:alondra_core::usage::default_reserve()});
     let choices=Choices{project:None,options:OptionsFile::parse("[[accounts.claude]]\nid=\"default\"\nname=\"Native default\"\n[[accounts.claude]]\nid=\"work\"\nname=\"Work\"\n[defaults]\naccount=\"claude/work\"\n").unwrap().resolve(None,&std::collections::BTreeMap::new()).unwrap(),issue:None,issue_text:None,attachments:vec![]};
     let original=f.task_node();let before=f.sdk().starts();
-    assert!(f.domain.reports().session("agent-b").is_some(), "the fixture has an actual connected mod session");
+    assert!(f.domain.reports().session("agent-b").is_some(), "the fixture has a started claude --bg session");
     let error=launch(&*f.domain,&f.home,launch_body(&f,json!({"replace":true,"model":"sonnet"})),|_|Some(choices)).await.unwrap_err();
     assert_eq!(error.code,"active_account_immutable");assert_eq!(f.task_node(),original);
     assert!(f.sessions.stopped.lock().unwrap().is_empty(),"wrong-account replacement is refused before stopping the legacy native session");

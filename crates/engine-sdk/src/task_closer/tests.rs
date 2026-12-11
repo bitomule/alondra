@@ -5,7 +5,6 @@ use crate::live::LiveOf as _;
 use super::*;
 use crate::domain_store::model_metrics::{Decision, DecisionKind};
 use crate::node_close::Answer;
-use crate::node_push::testing::Node;
 use alondra_domain_model::{
     Actor, CardSpec, CommandEnvelope, DeliveryTarget, Instruction, ModelChooser, POST_MERGE_CLOSE, POST_MERGE_PROBLEM_PREFIX,
     PROTOCOL_VERSION, QuestionOption, TaskState,
@@ -98,7 +97,6 @@ struct Rig {
     _home: Home,
     domain: Arc<DomainRuntime>,
     sessions: Arc<FakeSessions>,
-    node: Node,
     timing: Timing,
 }
 
@@ -234,9 +232,8 @@ impl Rig {
         }));
         domain.live().observe(&hook("SessionStart"));
         domain.live().observe(&hook("Stop"));
-        let node = Node::connect(domain.clone(), SESSION);
         let sessions = FakeSessions::listing(&[SHORT]);
-        Self { _home: Home(home), domain, sessions, node, timing: Timing::new(wait) }
+        Self { _home: Home(home), domain, sessions, timing: Timing::new(wait) }
     }
 
     fn deliver_and_accept(&self) {
@@ -266,10 +263,6 @@ impl Rig {
 
     fn closing(&self) -> Option<TaskClosing> {
         self.domain.store.lock().unwrap().task_closing(&"t".into()).unwrap()
-    }
-
-    fn told(&self) -> Vec<String> {
-        self.node.texts()
     }
 
     fn cards(&self) -> Vec<alondra_domain_model::Interaction> {
@@ -431,35 +424,26 @@ async fn a_node_waiting_for_a_permission_is_never_closed_and_counts_no_failure()
     rig.pass(T0 + 120 * MINUTE).await;
     assert_eq!(rig.sessions.removals(), 0);
     assert_eq!(rig.closing().unwrap().failures, 0);
-    assert!(rig.told().iter().all(|text| !text.contains("could not close")));
 }
 
-// 21 October: a close that kept failing for the same reason told the node so on every attempt, and
-// each message was one more turn of its Claude. The node is told once per reason, and again only
-// after it confirms its cleanup anew.
 #[tokio::test]
-async fn a_refused_close_tells_the_node_why_once_and_again_only_after_its_new_confirmation() {
+async fn a_refused_close_tries_again_after_its_pause_or_at_once_after_a_new_confirmation() {
     let rig = Rig::new(thirty_minutes());
     *rig.sessions.leftovers.lock().unwrap() = Some("a.txt is not committed".into());
     rig.confirm();
     rig.pass(T0).await;
     let reason = format!("{SHORT} still has something pending, so it was not closed: a.txt is not committed");
-    let expected = close_failed_text(&reason, &"t".into(), 5);
-    let told = rig.told();
-    assert_eq!(told.last().unwrap(), &expected);
-    assert_eq!(told.len(), 1);
+    assert_eq!(rig.closing().unwrap().last_error.as_deref(), Some(reason.as_str()));
     assert_eq!(rig.sessions.removals(), 0);
 
     rig.pass(T0 + MINUTE).await;
-    assert_eq!(rig.told().len(), 1, "no new attempt before the pause is over");
+    assert_eq!(rig.closing().unwrap().failures, 1, "no new attempt before the pause is over");
     rig.pass(T0 + 5 * MINUTE).await;
     assert_eq!(rig.closing().unwrap().failures, 2, "tried again after the pause");
-    assert_eq!(rig.told().len(), 1, "the same reason is not told again");
 
     rig.confirm();
     rig.pass(T0 + 6 * MINUTE).await;
     assert_eq!(rig.closing().unwrap().failures, 3, "a new confirmation tries at once");
-    assert_eq!(rig.told().len(), 2, "and is answered with why it still does not close");
 }
 
 #[tokio::test]
@@ -479,10 +463,9 @@ async fn three_failed_closes_raise_one_card_with_try_again_and_leave_it_open() {
     assert_eq!((card.stop, card.detail.as_str(), card.cancelled), (alondra_domain_model::close_problem::CloseStop::Unsaved, "work", false));
     assert_eq!(cards[0].card.recommended.as_deref(), Some("leave"), "closing would lose the unsaved work");
     assert_eq!(rig.closing().unwrap().problem_id.as_deref(), Some(cards[0].id.0.as_str()));
-    let told = rig.told().len();
     rig.pass(T0 + 15 * MINUTE).await;
     rig.pass(T0 + 600 * MINUTE).await;
-    assert_eq!(rig.told().len(), told, "no fourth attempt while the user decides");
+    assert_eq!(rig.closing().unwrap().failures, 3, "no fourth attempt while the user decides");
     assert_eq!(rig.cards().len(), 1);
 }
 
@@ -558,20 +541,17 @@ async fn the_wait_is_not_restarted_by_a_daemon_restart() {
 }
 
 #[tokio::test]
-async fn a_cancelled_tasks_busy_node_has_its_turn_cut_is_closed_once_idle_and_gets_no_message() {
+async fn a_cancelled_tasks_busy_node_is_closed_once_idle() {
     let rig = Rig::new(thirty_minutes());
     command(&rig.domain, user(), "cancel", Command::CancelTask { task_id: "t".into(), reason: None });
-    let told = rig.told().len();
     rig.domain.live().observe(&hook("UserPromptSubmit"));
     rig.pass(T0).await;
     assert_eq!(rig.sessions.removals(), 0, "not while it works");
-    assert_eq!(rig.node.interrupts(), 1, "its turn is cut at once: the task no longer exists");
     rig.domain.live().observe(&hook("Stop"));
     rig.pass(T0 + MINUTE).await;
     assert_eq!(rig.sessions.removals(), 1);
     let task = rig.task();
     assert_eq!((task.state, task.wrap_up.node), (TaskState::Cancelled, Some(NodeEnd::Closed)));
-    assert_eq!(rig.told().len(), told, "nothing is sent after the cancellation");
 }
 
 #[tokio::test]
@@ -699,7 +679,7 @@ async fn a_busy_node_of_a_finished_task_is_never_cut_and_closes_once_its_turn_en
     for hours in [0, 1, 6, 24, 72] {
         rig.pass(T0 + hours * HOUR).await;
     }
-    assert_eq!((rig.node.interrupts(), rig.sessions.removals(), rig.closing().unwrap().failures), (0, 0, 0));
+    assert_eq!((rig.sessions.removals(), rig.closing().unwrap().failures), (0, 0));
     assert!(rig.cards().is_empty());
     rig.domain.live().observe(&hook("Stop"));
     rig.pass(T0 + 72 * HOUR + MINUTE).await;
@@ -715,7 +695,6 @@ async fn a_busy_node_that_declared_work_after_the_merge_never_has_its_turn_cut()
     for minutes in [0, 31, 62, 120, 179] {
         rig.pass(T0 + minutes * MINUTE).await;
     }
-    assert_eq!(rig.node.interrupts(), 0);
     assert_eq!(rig.sessions.removals(), 0);
 }
 
@@ -866,12 +845,11 @@ impl Rig {
 async fn hours_of_work_after_the_merge_ask_nothing_raise_no_card_and_close_nothing() {
     let rig = Rig::new(thirty_minutes());
     rig.declare_post_merge_work(Some("release.sh publishes 0.2.54"));
-    let told = rig.told().len();
     for hours in [0, 3, 4, 8, 24, 72] {
         rig.pass(T0 + hours * HOUR).await;
     }
     assert!(rig.domain.state().unwrap().post_merge_owed(&rig.task()), "only a fact ends it");
-    assert_eq!((rig.sessions.removals(), rig.node.interrupts(), rig.told().len()), (0, 0, told));
+    assert_eq!(rig.sessions.removals(), 0);
     assert!(rig.post_merge_cards().is_empty() && rig.cards().is_empty());
 }
 
@@ -1065,11 +1043,11 @@ async fn a_failed_claude_rm_whose_worktree_git_still_lists_fails_and_deletes_not
 
 
 // The user's rule, 19 October: a task owns every worktree its node's subagents make. One with work
-// not committed and one with a commit no remote has hold the close, and the node is told which
-// and what to do; a clean one goes. The one the node gives up goes as it is, the one it pushes
+// not committed and one with a commit no remote has hold the close, which names them; a clean one
+// goes. The one the node gives up goes as it is, the one it pushes
 // goes once pushed, and only then is the task done.
 #[tokio::test]
-async fn a_dirty_subagent_worktree_holds_the_close_and_tells_the_node() {
+async fn a_dirty_subagent_worktree_holds_the_close() {
     let rig = Rig::new(thirty_minutes());
     let root = crate::test_support::Directory::new();
     let own = alondra_engine_doubles::worktrees::testing::task_worktree(&root, "t");
@@ -1091,12 +1069,11 @@ async fn a_dirty_subagent_worktree_holds_the_close_and_tells_the_node() {
     rig.confirm();
     rig.pass(T0).await;
     assert_eq!(rig.task().state, TaskState::Closing, "a task with work left in a worktree of its own does not close");
-    let told = rig.told().join("\n");
+    let held = rig.closing().unwrap().last_error.unwrap_or_default();
     for dir in [&given_up, &unpushed] {
-        assert!(told.contains(dir.to_str().unwrap()), "the node is told which worktree holds work: {told}");
+        assert!(held.contains(dir.to_str().unwrap()), "the close names which worktree holds work: {held}");
     }
-    assert!(!told.contains(clean.to_str().unwrap()), "a clean worktree is not named: {told}");
-    assert!(told.contains("discard"), "and how to give one up: {told}");
+    assert!(!held.contains(clean.to_str().unwrap()), "a clean worktree is not named: {held}");
     assert!(given_up.join("draft.txt").exists() && unpushed.exists(), "nothing with work is deleted");
 
     alondra_engine_doubles::worktrees::push(&unpushed);
@@ -1145,7 +1122,7 @@ async fn a_clean_subagent_worktree_alondra_never_saw_made_goes_with_its_task() {
 }
 
 #[tokio::test]
-async fn an_unseen_subagent_worktree_with_work_not_saved_holds_the_close_and_tells_the_node() {
+async fn an_unseen_subagent_worktree_with_work_not_saved_holds_the_close() {
     let rig = Rig::new(thirty_minutes());
     let root = crate::test_support::Directory::new();
     let (dir, _notes) = unseen_subagent_worktree(&rig, &root);
@@ -1153,8 +1130,8 @@ async fn an_unseen_subagent_worktree_with_work_not_saved_holds_the_close_and_tel
     rig.confirm();
     rig.pass(T0).await;
     assert_eq!(rig.task().state, TaskState::Closing, "work left in a subagent's worktree keeps the task closing");
-    let told = rig.told().join("\n");
-    assert!(told.contains(dir.to_str().unwrap()), "the node is told which worktree holds work: {told}");
+    let held = rig.closing().unwrap().last_error.unwrap_or_default();
+    assert!(held.contains(dir.to_str().unwrap()), "the close names which worktree holds work: {held}");
     assert!(dir.join("draft.txt").exists(), "nothing with work is deleted");
 }
 
@@ -1255,7 +1232,8 @@ impl Rig {
         });
     }
 
-    /// The node's session ends on its own, as Claude Code's SessionEnd hook reports it.
+    /// The node's session ends on its own: gone from `claude agents`, a `SessionEnd` hook for the
+    /// live view, and the session closed for the domain.
     fn session_ends(&self) {
         self.sessions.listed.lock().unwrap().clear();
         self.domain.live().observe(&hook("SessionEnd"));

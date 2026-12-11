@@ -47,7 +47,7 @@ fn settle_api_failure_cards(domain: &dyn Runtime) -> Result<()> {
                 _ => alondra_engine_ports::api::resume_text("unknown", None),
             };
             log!("the user asked to try {} again after its Claude API errors", agent.0);
-            domain.engine().tell_session(&agent.0, &text, true);
+            domain.engine().tell_session(&agent.0, &text);
         }
         domain.store().lock_or_exit("the domain store").set_api_failures(&agent, None)?;
     }

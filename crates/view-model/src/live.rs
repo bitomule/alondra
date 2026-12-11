@@ -323,7 +323,7 @@ pub struct LiveNode {
     pub state_since: Option<String>,
     pub last_message: Option<String>,
     pub last_message_at: Option<String>,
-    /// The rest is what the node mod reports.
+    /// The rest is what the node's host reports.
     #[serde(default)]
     pub last_turn_aborted: bool,
     #[serde(default)]

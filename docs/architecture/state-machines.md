@@ -881,7 +881,7 @@ transitions = ["ThroughSdk -> Closed"]
 ```
 
 - **Kind**: explicit. **Defined in**: `crates/domain-model/src/node_machine.rs::NodePhase`, `node_next` (`node_next`).
-- **States**: `NodePhase ∈ {ThroughSdk, Closed}` (any old value reads as `Closed`). `Pause{reason, since, cut, turn_since, cleanup ∈ {Pending, Terminated, Done}, released}`.
+- **States**: `NodePhase ∈ {ThroughSdk, Closed}` (any old value reads as `Closed`). `Pause{reason, since, cut, turn_since, cleanup ∈ {Pending, Terminated, Done}, released}` (`Terminated` is only read back from an older daemon's state).
 - **Events**: `SessionClosed`, `Paused`, `PauseCleanup`, `PauseReleased`, `Resumed`. The node's pause is mirrored as a `Pause` card in the aggregate (`hold_node_pause`, `hold_node_pause`); its end decides `PauseEnded` or, if the aggregate refuses or the task would be left stranded, `Resumed` with text (`end_of_pause`, `end_of_pause`).
 - **Terminals**: `Closed` is terminal for the node; `node_next` rejects everything except a repeated `SessionClosed`.
 
@@ -1559,7 +1559,7 @@ truth = ["sqlite:interactions", "sqlite:interaction_attachments", "sqlite:intera
 - **Rejected**: all with a typed `DomainError` (code + field + fix); no panic reachable by input (the `unwrap`s come after prior checks). A command that changes nothing → `no_effect`.
 - **Terminals**: answered (except `ReopenAnswer` in groups), withdrawn, read, accepted-and-task-terminal. `acceptance.valid` is **not** terminal: `invalidate` (`crates/domain-rules/src/rules/snooze.rs`) turns it off on any feedback, document revision, push or reassignment.
 - **Invariants**: enforced (`validate`): identity/revision, agent card with task, coherent subject, answers within the options, valid acceptance only on the current final delivery (`crates/domain-rules/src/rules.rs`), feedback directed at a target of the delivery. **Enforced since #551**: (a) a non-ended task's `final_presentation` points to a non-withdrawn delivery (`hand_back_replaced_deliveries`, and `presentation()` refuses a withdrawn one) → F-CARDS-5; (b) a question group stays complete or is withdrawn whole (`replaceable` refuses a member) → F-CARDS-2; (c) the targets of the current delivery stay current, documents as PRs (`withdraw_deliveries_behind_their_targets`) → F-CARDS-4. **Assumed, not enforced**: (d) the contract's "Goes away when" (`crates/domain-model/src/card_contract.rs::Retirement`, column of `docs/architecture/cards.md`) is **documentation only**: `Contract.retires` is only read to generate the table (`crates/domain-model/src/card_contract.rs::catalog_table`); no rule applies it.
-- **Persistence and restart**: everything persisted; the Claude hook waiting on a `HoldHook` lives in the host process (out of scope).
+- **Persistence and restart**: everything persisted. Only tests issue `HoldHook` since the `claude --bg` mod went (M-ENGINE-26), and the Claude hook that waited on one went with it.
 
 ### M-CARDS-2 · Final delivery, acceptance and merge (`acceptance_valid` × `MergeAuthorization`)
 
@@ -1915,7 +1915,7 @@ commands are accepted).
 
 #### H-CARDS-1 · The plan slot withdraws a card held by a hook
 `replaceable` refuses to replace a hook card (`crates/domain-model/src/checks.rs::replaceable`), but `slot_holders` (`slot_holders`) withdraws any open card of the task's `Plan` slot, whatever the author and even if it is in `holds`. A held plan (`HoldHook{Plan}` with `Plan` content, `crates/daemon-engine/src/domain_holds.rs::hold_card`) would be withdrawn without an answer if another card with `Plan` content reaches the same task. Missing: who can create today a non-held card with `Plan` content (MCP passes the content through `unplan_content`, `crates/cli-mcp/src/mcp.rs::attach_card`; the orchestrator or the HTTP route remain) and what the Claude hook does when its card appears withdrawn (does it deny or wait forever?).
-- **Status: moot**. The held plan card came only from the `claude --bg` mod's `ExitPlanMode` hook (`HoldHook{Plan}`), removed on 2026-12-08 with the rest of the bg path (M-ENGINE-26); `domain_holds::ask` now opens only questions.
+- **Status: moot**. The held plan card came only from the `claude --bg` mod's `ExitPlanMode` hook (`HoldHook{Plan}`), removed on 2026-12-08 with the rest of the bg path (M-ENGINE-26), together with `domain_holds::ask`, which opened every held card: no production code issues `HoldHook` any more, only tests do.
 
 #### H-CARDS-2 · Alondra problems that outlive their task and reappear when it is reopened
 `retire_cards_of_ended_tasks` only withdraws questions whose author is not System (`unanswered_card`, `crates/domain-model/src/checks.rs::unanswered_card`) and `finish_task` withdraws nothing (`crates/domain-model/src/lifecycle.rs::finish_task`); `cancel` withdraws only closing/start problems and the journal's cards (`crates/domain-rules/src/rules.rs`). An open `system:*_problem` on a Done task is still `open()` (hidden because the inbox requires an active task, `crates/domain-model/src/projection.rs::item`) and would come back to the inbox with `ReopenTask` (`crates/domain-rules/src/rules.rs::apply`, which does not touch it). The contract says `task_ended` for all of them, but `Contract.retires` is not applied (`crates/domain-model/src/card_contract.rs::catalog_table`). Missing: which system problems can still be open when the task reaches Done and whether any daemon sweep withdraws them ("resolved").
@@ -2037,7 +2037,8 @@ truth = ["derived"]
   (`crates/engine-admission/src/admission.rs::hand_pauses`).
 - **States**:
   - `Memory` (legacy only), `Declared`, `Usage` (`--bg` nodes only), `ByUser`, `ApiError`, `Disk`;
-  - cleanup `Pending → Terminated → Done`, which only exists on `--bg` nodes;
+  - cleanup `Pending → Done`, `TERMINATE_AFTER` after the pause began, on a node that does not run through the Agent
+    SDK (`crates/engine-admission/src/pauses.rs::clean_up`); nothing is signalled any more. `Terminated` is only read back from an older daemon's state;
   - extras in the gate: `released`, `resumed[session]` and `owed[session]`.
 - **Transitions**:
 
@@ -2059,7 +2060,8 @@ truth = ["derived"]
     `release_declared` (`release_declared`) has no effect. Harmless today because `returns()` ignores `released`;
   - the `resumed` entry is deleted in `resume_locked` (`resume_locked`) **before** it is known whether the domain
     accepts `Resumed` (see H-ENGINE-3).
-- **Timers**: `TERMINATE_AFTER` = 10 s and `KILL_AFTER` = 20 s (`crates/engine-admission/src/pauses.rs::TERMINATE_AFTER`, `--bg` only).
+- **Timers**: `TERMINATE_AFTER` = 10 s (`crates/engine-admission/src/pauses.rs::TERMINATE_AFTER`): marks the cleanup of a
+  pause of a node outside the Agent SDK done; it stops and signals nothing, so no fact is decided by it.
 
 ### M-ENGINE-3 · Queued start paused by the user (implicit, across two stores)
 
@@ -2537,7 +2539,7 @@ policy holds the deadlines on what a task owes and lists every timer of this tab
 | `RESUMES_WITHOUT_PROGRESS` = 10 (a count, not a time) | `domain-model/src/lifecycle.rs` | After 10 host ends with no turn finished, counted from the durable journal, no new host resumes the session and the task holds on the same card |
 | idle_release 2 min | `idle_release.rs` | Closes the host of an idle node (documented in admission.md) |
 | `UNKNOWN_RESET_WAIT_MS` 30 min | `crates/daemon-engine/src/usage_pause.rs::UNKNOWN_RESET_WAIT_MS`, `crates/daemon-engine/src/usage_pause.rs::legacy_account_retry_ready` | An exhausted window with no reset time stops blocking |
-| `TERMINATE_AFTER`/`KILL_AFTER` | `crates/engine-admission/src/pauses.rs::TERMINATE_AFTER` | Signals to processes of paused `--bg` nodes |
+| `TERMINATE_AFTER` | `crates/engine-admission/src/pauses.rs::TERMINATE_AFTER` | Marks done the cleanup of a pause of a node outside the Agent SDK; it signals nothing |
 | `Timing.wait`, `RETRY` | `crates/engine-sdk/src/task_closer.rs::RETRY` | Forced close of a `claude --bg` node after the cleanup wait; an SDK node closes on the rest of its turn after the request instead (M-LIFE-10) |
 | `INTERRUPT_GRACE` 10 s | `sdk_owner.rs` (`settle_interrupt`) | How long the owner waits for a host asked to interrupt its turn and stop to close, reading its interrupted result, before killing it |
 | GitHub's own time to resume (`x-ratelimit-reset` from its `Date`, or `retry-after`) | `engine-ports/src/github_limit.rs` (`RateLimit::of`) | Holds the `gh` calls of the refused budget (every `gh` for a secondary limit) until the time the refusal named, and wakes the PR watcher then (M-GH-15). A time GitHub gives, not one Alondra decides |
@@ -3088,17 +3090,11 @@ name = "TICK"
 where = "crates/engine-admission/src/machine_watch.rs"
 decides = "pace"
 [[timer]]
-name = "KILL_AFTER"
-where = "crates/engine-admission/src/pauses.rs"
-decides = "state"
-machine = "M-ENGINE-2"
-triggers = "kills the processes of a paused node that did not end"
-[[timer]]
 name = "TERMINATE_AFTER"
 where = "crates/engine-admission/src/pauses.rs"
 decides = "state"
 machine = "M-ENGINE-2"
-triggers = "terminates the processes of a paused node"
+triggers = "marks done the cleanup of a pause of a node outside the Agent SDK"
 [[timer]]
 name = "FIRST_BACKOFF"
 where = "crates/engine-github/src/domain_merges.rs"
@@ -3128,7 +3124,7 @@ name = "TURN_DEADLINE"
 where = "crates/engine-kernel-api/src/bg_sessions.rs"
 decides = "state"
 machine = "M-LIFE-3"
-triggers = "interrupts a claude --bg node turn that did not end"
+triggers = "stops a replaced claude --bg node whose turn did not end"
 [[timer]]
 name = "EVERY"
 where = "crates/engine-kernel/src/retention.rs"
@@ -3676,9 +3672,9 @@ commit), `cli/src/args.rs` (`hook`), `plugin/hooks/{hooks.json,register.ts}`.
 
 Context that changes the severity of everything in `domain_transport.rs`: **no node runs on `claude --bg` any more**
 (`crates/engine-sdk/src/bg_handover.rs`: "No node runs on `claude --bg` any more, so no new move is planned"), and the
-hooks of an SDK node do not reach the daemon: `alondra hook` with `ALONDRA_SDK_HOST` only applies
-`forbidden_for_nodes` locally and exits (`crates/cli/src/args.rs::SDK_HOST`); the mod does not open a connection or a
-`node hold` under the SDK either (`plugin/hooks/register.ts`, `plugin/hooks/register.ts`). What stayed alive of that transport
+hooks of an SDK node did not reach the daemon: `alondra hook` with `ALONDRA_SDK_HOST` only applied
+`forbidden_for_nodes` locally and exited (`crates/cli/src/args.rs::SDK_HOST`); the mod opened no connection and no
+`node hold` under the SDK either (`plugin/hooks/register.ts`, removed since). What stayed alive of that transport
 was: sessions the user drove with the plugin, `--bg` sessions of an earlier release, and the sandbox
 (`register_probe`). That is why the findings about that file carry low probability. By the user's decision of
 2026-12-08 Alondra supports neither of those sessions any more and the transport is removed (M-ENGINE-26): the node
@@ -3835,24 +3831,52 @@ truth = ["memory"]
 ```
 
 - **Kind**: implicit, composite. **Defined in**: `crates/engine-ports/src/node_reports.rs` (state, read by the engine
-  through the port `LiveReports`), `crates/engine-live/src/node_reports.rs` (`record`), `apply_codex` (`apply_on`, `apply_sdk`, `apply_codex`, `sdk_ended`, `connect`, `disconnect`).
-- **Source of truth**: memory only (`Mutex<HashMap<String, Reported>>`); the domain never records it (`crates/engine-live/src/node_reports.rs`). Two
-  producers: the SDK host (`sdk_live::feed`) and Codex's (`codex_live::feed`), both reached from `daemon-engine/src/wiring.rs` (`SdkEngine::feed`) through
-  `LiveReports::host_said` (`engine-live/src/port.rs`).
-- **Composite states** (bg, no producer since the `claude --bg` mod was removed on 2026-12-08, M-ENGINE-26; `connect`
-  is only called from tests): `known` (`started_at`) × `connection` (`connection: Option<u64>`) × `ended` × `in turn`
-  (`working_since`/`tool`/`job`) × `background work` (`background`, `background_known`).
-  - `connection_lost` = known ∧ ¬ended ∧ no connection (`crates/engine-live/src/port.rs`).
-  - `halt` = in turn ∧ (session process dead ∨ Bash without a shell in two looks) (`crates/engine-live/src/port.rs`).
-- **Transitions** (bg, same): `connect` → connected with a new number, `ended=false`, `working_since` per the hello
-  (`crates/engine-live/src/port.rs`); `disconnect(n)` only if `n` is the current one (`crates/engine-live/src/port.rs`); `SessionEnd` → ended, no connection, all
-  background `Stopped` (`crates/engine-live/src/port.rs`); `TurnStart`/`TurnComplete`; `ToolStart` replaces the single `tool` slot;
-  `ToolEnd` empties it only if the id matches (`crates/engine-live/src/port.rs`).
-- **SDK/Codex**: `sdk_live::observe` and `codex_live::observe` translate messages into the same `Reported`; `ended`
-  clears tool, background and readings (`crates/engine-live/src/sdk_live.rs::ended`, `crates/engine-live/src/codex_live.rs::ended`).
-- **What it decides**: nothing that still runs. The bg branches (`stopped_without_delivering`, `driven_by_user`,
-  `node_revival` by `halt`) read a connection no producer sets any more. For SDK nodes it is display text: the state and label come from the domain
-  (`crates/daemon-server/src/views/live.rs::node_row`); `Reported` supplies tool, summary and background counts.
+  through the port `LiveReports`), `crates/engine-live/src/node_reports.rs` (`record`, `apply_on`, `apply_sdk`, `apply_codex`, `apply_with`, `sdk_ended`).
+- **Source of truth**: memory only (`Mutex<HashMap<String, Reported>>`); the domain never records it (`crates/engine-live/src/node_reports.rs`). Three
+  producers: the SDK host (`sdk_live::feed`), Codex's (`codex_live::feed`) and Antigravity's (`antigravity_live::feed`, through
+  `Reports::apply_with`), all reached from `daemon-engine/src/wiring.rs` (`SdkEngine::feed`) through `LiveReports::host_said`
+  (`engine-live/src/port.rs`).
+- **Composite states**: `known` (`started_at`) × `ended` (tests only) × `in turn` (`working_since`/`tool`) × `background work`
+  (`background`, `background_known`). The mod's connection, its process and the `halt` it derived went with the
+  `claude --bg` mod (M-ENGINE-26).
+- **Transitions**: only a `SessionStart` report makes a session known (`apply_on`), and since the mod went no
+  producer sends one: `loaded_in`, `loaded_by` and `loaded_for` send it for tests. So `is_node` and
+  `started_with_a_launch_key` read false for every real session, and `launched_by_alondra`
+  (`crates/daemon-engine/src/live.rs`) rests on the launches the store recorded and the scheduled runs. `ended` is the
+  same: only a `SessionEnd` report sets it (`record`), no producer sends one, and nothing outside tests reads it. When a host
+  ends, `sdk_ended` stops every background run (`Stopped`) and empties the tool and readings, without setting `ended`;
+  `TurnStart`/`TurnComplete`; `ToolStart` replaces the single `tool` slot; `ToolEnd` empties it only if the id matches
+  (`crates/engine-live/src/node_reports.rs::record`).
+- **SDK/Codex/Antigravity**: `sdk_live::observe`, `codex_live::observe` and `antigravity_live::observe` translate messages
+  into the same `Reported`. Only Codex and Antigravity set `working_since`; Claude's (`sdk_live`) never does. When a host ends,
+  `sdk_ended` clears tool, background and readings (`crates/engine-live/src/sdk_live.rs::ended`,
+  `crates/engine-live/src/codex_live.rs::ended`, `AntigravityReadings::end`).
+- **What it decides**, by field (every production reader, through `LiveReports::session` or the admission port's
+  `Engine::report` in `crates/daemon-engine/src/wiring.rs`):
+  - `working_since` (Codex and Antigravity only): `crates/engine-admission/src/pauses.rs::look` ends the pause of a node
+    whose turn started after it, unless the pause holds (user, memory), and keeps that turn as `turn_since` when it holds;
+    `crates/engine-admission/src/admission.rs::hand_pauses` hands the end to the domain as `NodeEvent::Resumed`.
+    `crates/engine-admission/src/admission.rs::Admission::hold_back` records the turn under way as `turn_since`, so it does not count as a new one.
+    `crates/engine-admission/src/pauses.rs::stop` reads it too, but only for a node outside the host (`through_sdk` false: a `claude --bg` node),
+    which no producer reports, so there it is always empty.
+  - `tool` (as `NodeReport::running`): `crates/engine-admission/src/pauses.rs::cut_of` would name the command such a node was in the middle of
+    for `resume_text`; `stop` reads it only for a node outside the host, so it decides nothing today.
+  - `cwd`: `crates/daemon-engine/src/cleanup.rs::worked_in` and `open_task_works_in` keep a worktree a node of another open
+    task works in; `crates/daemon-engine/src/node_exit.rs::user_closed` hands it to `take_out`, which sends it as the
+    `cwd` of `Command::ReleaseTask`; `crates/daemon-engine/src/domain_orchestrator_tools.rs::node_folder` picks it as the
+    relaunch folder when Claude Code made no worktree for the node.
+  - `model`: `crates/daemon-engine/src/domain_orchestrator_tools.rs::send` records its family as the model of the `Send` decision.
+  - `answer`: `crates/daemon-engine/src/wiring.rs::Engine::last_words` gives it to `crates/engine-orchestrator/src/stall_context.rs::context`,
+    which shows the orchestrator a stalled node's last words.
+  - `codex`: `crates/engine-live/src/codex_live.rs::feed` passes the readings to `update_context`, which keeps or forgets
+    what the task's context measured.
+  - `job_dir`: `crates/daemon-engine/src/node_exit.rs::session_ended_in` reads it first, but no producer sets it, so it always falls back to
+    `job_state::locate`.
+  - Everything else is display: the state and label come from the domain
+    (`crates/daemon-server/src/views/live.rs::node_row`, which reads `cwd` and `started_at` only to show a row);
+    `Reported` supplies tool, summary, background counts, activity (`crates/engine-live/src/port.rs::threads`), the reading
+    (`daemon-engine/src/server_api.rs`), workflow transcripts (`crates/daemon-server/src/views/node_rows.rs::has_external_source`)
+    and the orchestrator's overview (`crates/daemon-engine/src/domain_orchestrator_reads.rs::model_of`, `sdk_node_row`).
 - **Persistence and restart**: lost. An adopted SDK node does not know the tool or background work it
   had in progress until the next message that names them.
 - **Concurrency**: every report goes through `record` under the one mutex; each host feeds its own session in the
@@ -3922,14 +3946,15 @@ At the audited commit (kept for history; the current state is the last bullet):
 id = "M-ENGINE-26"
 code = []
 removed = true
-truth = ["sqlite:stop_blocks"]
+truth = []
 ```
 
 **Removed** by the user's decision of 2026-12-08: Alondra no longer supports Claude sessions that load its plugin by
 hand nor `claude --bg` nodes; every node runs through the Agent SDK host. The hook socket (`hooks.sock`), the node
 mod (`plugin/hooks/register.ts`), `alondra node event|connect|ack|hold` and every hook but the plugin's PreToolUse
-guard are gone. `stop_blocks` stays: `start_failures` still reads it through `stopped_without_delivering`, though
-nothing writes it any more. What follows describes the machine as it was audited.
+guard are gone. The daemon's leftovers of the mod went with them: its connection state, the pushes down its
+connection and the `stop_blocks` table, which the daemon drops when it opens a database that still has it. What
+follows describes the machine as it was audited.
 
 - **Kind**: composite. **Defined in**: `crates/daemon-engine/src/domain_transport.rs`.
 - **Sub-machines**:
@@ -4236,7 +4261,7 @@ list of exceptions is unchanged.
   deadline on what a task owes: `IN_FLIGHT` (memory estimate; a start keeps its slot until its node exists or its
   launch ends since #556), `OPENING_TIMEOUT` (owned by the stalled-node recovery work), `RELAUNCH_WAITS` and
   `SILENT_HOSTS` (a back-off and a count of ended hosts, not a time a step may take; the one rule there that opens a card), `UNOWNED_TAKE_EVERY` (a cadence, as decided, since removed by the stalled-node recovery work, phase 3), idle release,
-  `UNKNOWN_RESET_WAIT_MS`, `TERMINATE_AFTER`/`KILL_AFTER`, the closer's wait and `RETRY`, and the handoff I/O timeout.
+  `UNKNOWN_RESET_WAIT_MS`, `TERMINATE_AFTER`, the closer's wait and `RETRY`, and the handoff I/O timeout.
   `STRANDED_AFTER` is gone from the doc (removed in #179).
 
 #### F-ENGINE-12 · A retake in progress and the adoption of a model transition take the same host at once: a false "host lost" card, or two live `Owner`s for one agent (formerly H-ENGINE-1)
@@ -4673,6 +4698,8 @@ the tests-by-layer work (host model) (points 22 and 35) moves the `bg_handover` 
   `look` runs in `spawn_blocking` and is awaited (`watch`).
 
 #### H-ENGINE-6 · After a daemon restart, a `--bg` node that has not reconnected yet is not a "node", and its plan or question falls to the terminal
+**Status: moot**. The mod, `node hold` and `domain_holds::post` went with the bg path on 2026-12-08 (M-ENGINE-26);
+what follows describes it as it was audited.
 **Severity if confirmed**: S2 (a task stopped on a terminal question nobody reads, or a plan approved by another plan
 hook on the machine). **Probability**: low: only `--bg` sessions of an earlier release remain. **Overlap**: none.
 - **Path**:
@@ -4687,7 +4714,7 @@ hook on the machine). **Probability**: low: only `--bg` sessions of an earlier r
      permission of a cancelled task is not denied.
 - **Missing to confirm**: what Claude Code `--bg` does with an `ExitPlanMode`/`AskUserQuestion` without an answer from
   the plugin (asks in the terminal or denies by itself), and whether `job.phase == Blocked`
-  (`crates/daemon-engine/src/domain_transport.rs::stopped_without_delivering`) ends up sending the node back.
+  (read by `stopped_without_delivering`, since removed) ended up sending the node back.
 - **Proposed test**: a `daemon-engine` test with `fixtures::node_with_task`, without a prior `connect` (equivalent to
   a freshly opened daemon) and a `node_hold` of kind `plan`. Today it answers `held: false`; the right answer is
   `held` or `Denied`. Ablation: decide `background` by "the agent is the node of an open task", taken from the domain

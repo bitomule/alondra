@@ -289,8 +289,9 @@ pub enum Command {
         options: Vec<QuestionOption>,
         card: CardSpec,
     },
-    /// Alondra turns a Claude Code permission prompt or plan approval of an assigned Agent
-    /// into a blocking question for the User; the hook waits for the answer.
+    /// A Claude Code permission prompt or plan approval of an assigned Agent as a blocking question
+    /// for the User, which the mod's hook waited on. Since the mod went only tests send it; stored
+    /// commands still decode.
     HoldHook {
         interaction_id: InteractionId,
         task_id: TaskId,

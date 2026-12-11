@@ -77,7 +77,7 @@ fn engine_alone(home: &Path, database: &Path, files: &dyn JournalFiles) -> Resul
     Ok(runtime)
 }
 
-/// The decisions of the cards a node's mod holds.
+/// How the card of a decision a node's SDK host asks for is built.
 pub fn held_cards() -> Arc<crate::domain_holds::HeldCards> {
     Arc::new(crate::domain_holds::HeldCards)
 }
@@ -173,15 +173,11 @@ impl AdmissionEngine for Engine {
     fn report(&self, runtime: &dyn Runtime, session: &str) -> Option<NodeReport> {
         let reported = crate::reports(runtime).session(runtime, session)?;
         let running = reported.tool.map(|tool| alondra_engine_ports::node_reports::short_label(tool.summary.as_deref().unwrap_or(&tool.name)));
-        Some(NodeReport { working_since: reported.working_since, peer_pid: reported.peer_pid, running })
+        Some(NodeReport { working_since: reported.working_since, running })
     }
 
     fn turn(&self, runtime: &dyn Runtime, session: &str) -> Option<u64> {
         runtime.live().node(session).map(|node| node.turn)
-    }
-
-    fn interrupt(&self, runtime: &dyn Runtime, session: &str) -> bool {
-        runtime.live().pushes.interrupt(session).is_ok()
     }
 
     fn is_closed(&self, runtime: &dyn Runtime, session: &str) -> bool {
@@ -208,8 +204,8 @@ impl AdmissionEngine for Engine {
         crate::domain_messages::tell_sdk_node(runtime, task, crate::node_push::ALONDRA, text, command, false).map_err(|error| error.to_string())
     }
 
-    fn tell_session(&self, runtime: &dyn Runtime, session: &str, text: &str, as_user: bool) -> bool {
-        crate::sdk_handover::tell(runtime, session, crate::node_push::ALONDRA, text, as_user).is_ok()
+    fn tell_session(&self, runtime: &dyn Runtime, session: &str, text: &str) -> bool {
+        crate::sdk_handover::tell(runtime, session, crate::node_push::ALONDRA, text).is_ok()
     }
 
     fn node_event(&self, runtime: &dyn Runtime, agent: &AgentId, event: NodeEvent) -> Result<bool, String> {

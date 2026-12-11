@@ -1,6 +1,6 @@
-//! What a node's Agent SDK host observes, read as the live state a node mod reports for a
-//! `claude --bg` session: the call it runs, what it said last, what it cost, what it runs in the
-//! background, its subagents, workflows and task list. The SDK's messages say all of it (the
+//! What a node's Agent SDK host observes, read as the live state of its session: the call it runs,
+//! what it said last, what it cost, what it runs in the background, its subagents, workflows and
+//! task list. The SDK's messages say all of it (the
 //! `SDKMessage` types of `@anthropic-ai/claude-agent-sdk`); nothing here makes a node connected,
 //! starts its turn or moves its state, which the domain alone decides for a node of the SDK.
 use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
@@ -362,8 +362,7 @@ fn id_of(value: &Value) -> Option<String> {
     }
 }
 
-/// What the result of a task-list or workflow call adds to the node's plan, as the node mod
-/// reads it (`plugin/hooks/register.ts` `progress`).
+/// What the result of a task-list or workflow call adds to the node's plan.
 fn progress(name: &str, input: &Value, result: &Value) -> Option<Report> {
     match name {
         "TaskCreate" => step(id_of(&result["task"]["id"])?, input).map(Report::StepCreate),
@@ -381,8 +380,7 @@ fn progress(name: &str, input: &Value, result: &Value) -> Option<Report> {
     }
 }
 
-/// What one Agent SDK message of a node's host says, kept with what its node mod would have
-/// reported.
+/// What one Agent SDK message of a node's host says, kept in the node's reports.
 pub fn feed(domain: &dyn alondra_engine_ports::Runtime, reports: &crate::node_reports::Reports, agent: &alondra_domain_model::AgentId, message: &Value) {
     let now = alondra_core::now_millis();
     if let Some(steps) = reports.apply_sdk(&agent.0, message, now) {
@@ -677,16 +675,12 @@ mod tests {
         ]);
         let session = reports.session("sdk-a").unwrap();
         let hours = 5 * 60 * MINUTE;
-        assert!(!reports.connected("sdk-a"));
-        assert!(!reports.is_node("sdk-a"), "only a mod that loaded makes a session a node of Claude Code");
-        assert!(!session.connection_lost(), "nothing brings an SDK node back as a claude --bg one");
-        assert_eq!(session.halt(), None);
+        assert!(!reports.is_node("sdk-a"), "only a SessionStart report, which no host sends, makes a session a node of Claude Code");
         assert_eq!(session.activity(), crate::node_reports::Activity::Working, "a call the SDK has not ended is still running");
         assert_eq!(session.working_since, None, "its turn is the domain's to start");
         reports.sdk_ended("sdk-a", hours);
         let session = reports.session("sdk-a").unwrap();
         assert!(session.tool.is_none() && session.background.is_empty());
-        assert!(!reports.connected("sdk-a"));
     }
 }
 

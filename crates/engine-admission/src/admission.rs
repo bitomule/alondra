@@ -11,7 +11,7 @@
 //! A turn that starts in a resting node passes here too (`may_take_turn`), and only needs a slot.
 //!
 //! Launches the orchestrator or the user asked for wait in the durable `launch_queue` and this
-//! gate starts them; the automatic launches, the scheduled runs and the revival of lost nodes keep
+//! gate starts them; the automatic launches and the scheduled runs keep
 //! their own durable claims and only ask the gate, which wakes them when their turn comes. Nodes
 //! paused for the machine (`pauses`) wait here too and the gate tells them to carry on.
 use crate::engine::EngineOf as _;
@@ -38,7 +38,7 @@ use std::time::Duration;
 pub const SPACING: Millis = 60_000;
 /// The limit of tests and of a sandbox with fast timing, in place of automatic.
 pub const UNPACED: u32 = 12;
-/// A node admitted this recently counts as working even before its mod reports a turn, and its
+/// A node admitted this recently counts as working even before its host reports a turn, and its
 /// memory, which does not show yet, is reserved before one more starts. A start whose launch is
 /// still under way holds its slot past it, however long the launch takes (`holds_slot`).
 const IN_FLIGHT: Millis = 3 * 60_000;
@@ -375,8 +375,10 @@ impl Admission {
         true
     }
 
-    /// The user paused a node: it stops at once and only the user brings it back. One the user
-    /// resumed that still waits in the queue to come back leaves it and keeps its pause.
+    /// The user paused a node, and only the user brings it back: a node of the Agent SDK stops at
+    /// once (`hold_sdk_turn`); for a `claude --bg` node the pause is only recorded and stops
+    /// nothing. One the user resumed that still waits in the queue to come back leaves it and keeps
+    /// its pause.
     pub fn pause_by_user(&self, domain: &dyn Runtime, session: &str, now: Millis) -> Result<(), &'static str> {
         let task = open_task_of(&domain.state(), session).ok_or("This node has no open task")?;
         let mut inner = self.lock_with(domain);
@@ -427,8 +429,8 @@ impl Admission {
     }
 
     /// The user wrote to a `claude --bg` node paused by them, or for memory by an older daemon: the
-    /// message already went down its connection and is what it goes on with, so the pause ends
-    /// without the resume notice.
+    /// message, accepted because the node moves to the Agent SDK and delivered once the move is
+    /// done, is what it goes on with, so the pause ends without the resume notice.
     pub(crate) fn release_by_user_message(&self, domain: &dyn Runtime, session: &str) {
         let mut inner = self.lock_with(domain);
         if inner.saved.pauses.paused.get(session).is_some_and(|paused| paused.reason.holds()) {
@@ -858,7 +860,7 @@ fn lifecycle_revision(state: &DomainState, session: &str) -> Option<u64> {
 }
 
 /// A paused node's turn came: it is owed the word to carry on, told once the gate's lock is free
-/// (`deliver_owed`), or brought back first if it is not connected.
+/// (`deliver_owed`).
 fn resume_locked(domain: &dyn Runtime, inner: &mut Inner, session: &str, now: Millis) {
     let Some(mut paused) = inner.saved.pauses.paused.remove(session) else { return };
     if let Reason::ApiError(retry) = &paused.reason && retry.outage {
@@ -881,7 +883,7 @@ fn fixes_accepted_pr(domain: &dyn Runtime, task: &TaskId) -> bool {
 }
 
 /// Tells a node it goes on: as an input of its Agent SDK task, which its host takes once the pause
-/// ends, or down the connection of a `claude --bg` node.
+/// ends; a `claude --bg` node is reached only once it moved to the SDK (`tell_session`).
 fn tell_to_go_on(domain: &dyn Runtime, session: &str, text: &str) -> bool {
     if crate::pauses::through_sdk(domain, session) {
         let Some(task) = open_task_of(&domain.state(), session) else { return true };
