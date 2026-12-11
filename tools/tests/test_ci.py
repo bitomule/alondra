@@ -59,6 +59,12 @@ class WorkflowContract(unittest.TestCase):
         self.assertEqual(len(toolchains), 1)
         self.assertRegex(toolchains[0], r'(?m)^    versions = \["\d+\.\d+\.\d+"\],$')
 
+    # spec: ci/pull-request-check/stale-module-lock-refused [unit]
+    def test_ci_and_a_release_refuse_a_stale_module_lock_and_a_local_build_updates_it(self):
+        lines = [line.split() for line in (ROOT / ".bazelrc").read_text().splitlines() if not line.startswith("#")]
+        modes = {(words[0], word) for words in lines for word in words[1:] if word.startswith("--lockfile_mode")}
+        self.assertEqual(modes, {("common:ci", "--lockfile_mode=error"), ("common:release", "--lockfile_mode=error")})
+
     # spec: ci/pull-request-check/no-musts [unit]
     def test_nothing_of_musts_is_left_in_the_workflow(self):
         self.assertNotIn("musts", workflow_text().lower())
