@@ -122,7 +122,7 @@ These go on without asking:
 - Turns already running when a daemon adopts their hosts, or when the limit goes down. A working
   node is never cut, so the queue waits for the count to fall.
 - A `claude --bg` node left paused by an older daemon that the user writes to: the message already
-  went down its connection. These nodes move to the Agent SDK as soon as they rest.
+  reached it, which only happens once it moved to the Agent SDK.
 
 Available bytes must cover the 20% memory floor, the next node's estimated cost, and the unobserved
 part of nodes admitted in the last three minutes. A recent node footprint taken before the system
