@@ -187,6 +187,7 @@ impl Fixture {
             "ask_question" => ("POST", "/questions".to_owned()),
             "ready_for_validation" => ("POST", format!("/tasks/{}/validation-ready", task.unwrap())),
             "record_validation" => ("POST", format!("/tasks/{}/validations", task.unwrap())),
+            "record_validations" => ("POST", format!("/tasks/{}/validations", task.unwrap())),
             "answer_question" => ("POST", format!("/interactions/{}/answers", interaction.unwrap())),
             "accept_delivery" => ("POST", format!("/interactions/{}/acceptance", interaction.unwrap())),
             "create_document" => ("POST", format!("/tasks/{}/documents", task.unwrap())),
@@ -1163,6 +1164,31 @@ mod validation_calls {
             envelope
         }
 
+        /// What the MCP server sends for a list of results: one record per item the round owes,
+        /// each as the validator would record it.
+        fn record_batch(&mut self, results: Vec<Value>) -> Value {
+            let mut envelope = self.envelope(json!({"kind":"record_validations", "task_id":TASK, "results":results}));
+            envelope["expected_revision"] = json!(0);
+            envelope
+        }
+
+        /// A result for every validation of the round, the judged one unmet.
+        fn owed_results(&self) -> Vec<Value> {
+            let state = self.domain.state().unwrap();
+            state.tasks[&TaskId::from(TASK)].validation.current().unwrap().items.iter().map(|item| {
+                let verdict = if item.kind == ValidationKind::Judged { "unmet" } else { "met" };
+                let mut result = json!({"subject":item.subject, "check":item.kind.as_str(), "verdict":verdict});
+                if item.kind.judgment() { result["reasoning"] = json!("The test checks the refunded amount"); }
+                if item.kind == ValidationKind::Adequate { result["nearest_wrong"] = json!("Refunding the whole order"); }
+                if item.kind == ValidationKind::Suite { result["output"] = json!("test result: ok. 12 passed"); }
+                result
+            }).collect()
+        }
+
+        fn all_records(&self) -> Vec<alondra_domain_model::ValidationRecord> {
+            self.domain.state().unwrap().tasks[&TaskId::from(TASK)].validation.records.clone()
+        }
+
         fn records(&self, subject: &str, kind: ValidationKind) -> Vec<alondra_domain_model::ValidationRecord> {
             let state = self.domain.state().unwrap();
             state.tasks[&TaskId::from(TASK)].validation.records.iter().filter(|record| record.subject == subject && record.kind == kind).cloned().collect()
@@ -1354,6 +1380,150 @@ mod validation_calls {
         assert!(fixture.records("billing/unit", ValidationKind::Suite).is_empty() && fixture.records("billing.partial/part", ValidationKind::Adequate).is_empty(),
             "both records still wait on git");
         git.hold(false);
+        fixture.finish().await;
+    }
+
+    // spec: node-calls.validation-batch/batch-records-every-item
+    #[tokio::test]
+    async fn a_list_of_results_is_recorded_in_one_call_each_with_its_own_verdict() {
+        let mut fixture = Fixture::start().await;
+        let git = Arc::new(SlowGit::default());
+        let _released = Released(git.clone());
+        fixture.validating(git.clone()).await;
+        let results = fixture.owed_results();
+        assert!(results.len() >= 3, "the round owes a suite, an adequacy and a judgment: {results:?}");
+        let batch = fixture.record_batch(results.clone());
+
+        let (status, body) = fixture.post(&fixture.agent, &batch).await;
+
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let records = fixture.all_records();
+        assert_eq!(records.len(), results.len());
+        for result in &results {
+            let kept = records.iter().find(|record| record.subject == result["subject"].as_str().unwrap() && record.kind.as_str() == result["check"].as_str().unwrap()).expect("every item is recorded");
+            assert_eq!(kept.verdict.as_str(), result["verdict"].as_str().unwrap(), "{result}");
+            assert_eq!(kept.reasoning.as_deref(), result["reasoning"].as_str(), "{result}");
+            assert_eq!(kept.nearest_wrong.as_deref(), result["nearest_wrong"].as_str(), "{result}");
+        }
+        let states: Vec<_> = fixture.domain.state().unwrap().tasks[&TaskId::from(TASK)].validation.current().unwrap().items.iter().map(|item| item.state).collect();
+        assert!(states.iter().all(|state| *state != alondra_domain_model::ValidationState::Running), "every item of the round has its verdict: {states:?}");
+        fixture.finish().await;
+    }
+
+    // spec: node-calls.validation-batch/one-wrong-item-refuses-the-batch
+    #[tokio::test]
+    async fn one_wrong_item_refuses_the_whole_list_and_every_wrong_item_is_named() {
+        let mut fixture = Fixture::start().await;
+        let git = Arc::new(SlowGit::default());
+        let _released = Released(git.clone());
+        fixture.validating(git.clone()).await;
+        let revision = fixture.domain.state().unwrap().revision;
+        let batch = fixture.record_batch(vec![
+            json!({"subject":"billing/unit", "check":"suite", "verdict":"met", "output":"test result: ok. 12 passed"}),
+            json!({"subject":"billing.partial/part", "check":"adequate", "verdict":"met", "reasoning":"The test checks the refunded amount"}),
+            json!({"subject":"billing.nothing/here", "check":"judged", "verdict":"met", "reasoning":"It holds"}),
+        ]);
+
+        let (status, body) = fixture.post(&fixture.agent, &batch).await;
+
+        assert_ne!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["code"], json!("invalid_batch"), "{body}");
+        let said = body["message"].as_str().unwrap();
+        assert!(said.contains("item 2 billing.partial/part") && said.contains("field nearest_wrong"), "{said}");
+        assert!(said.contains("item 3 billing.nothing/here") && said.contains("code unknown_subject"), "{said}");
+        assert!(!said.contains("item 1"), "the right item is not named: {said}");
+        assert!(fixture.all_records().is_empty(), "nothing of the list was recorded");
+        assert_eq!(fixture.domain.state().unwrap().revision, revision);
+        fixture.finish().await;
+    }
+
+    // spec: node-calls.validation-batch/one-reading-per-batch
+    #[tokio::test]
+    async fn the_commit_is_read_once_for_a_whole_list() {
+        let mut fixture = Fixture::start().await;
+        let git = Arc::new(SlowGit::default());
+        let _released = Released(git.clone());
+        fixture.validating(git.clone()).await;
+        let (reads, bases) = (git.reads(HEAD), git.asked("base_commit"));
+        let results = fixture.owed_results();
+        let batch = fixture.record_batch(results.clone());
+
+        let (status, body) = fixture.post(&fixture.agent, &batch).await;
+
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(fixture.all_records().len(), results.len());
+        assert_eq!(git.reads(HEAD), reads, "the files of the round's commit were not read again");
+        assert_eq!(git.asked("base_commit"), bases + 1, "one reading of the commit served every result of the list");
+        fixture.finish().await;
+    }
+
+    // spec: node-calls.validation-batch/list-limits
+    #[tokio::test]
+    async fn a_list_outside_its_limits_is_refused_whole() {
+        let mut fixture = Fixture::start().await;
+        let git = Arc::new(SlowGit::default());
+        let _released = Released(git.clone());
+        fixture.validating(git.clone()).await;
+        let revision = fixture.domain.state().unwrap().revision;
+        let unit = json!({"subject":"billing/unit", "check":"suite", "verdict":"met"});
+        let cases = [
+            (vec![], "results holds 1 to 100 items"),
+            (vec![unit.clone(); 101], "results holds 1 to 100 items"),
+            (vec![unit.clone(), unit.clone()], "item 2 repeats item 1: billing/unit (suite)"),
+        ];
+        for (results, message) in cases {
+            let batch = fixture.record_batch(results);
+
+            let (status, body) = fixture.post(&fixture.agent, &batch).await;
+
+            assert_ne!(status, StatusCode::OK, "{body}");
+            assert_eq!((body["code"].as_str(), body["subject"].as_str()), (Some("invalid_input"), Some("results")), "{body}");
+            assert!(body["message"].as_str().unwrap().contains(message), "{body}");
+        }
+        assert!(fixture.all_records().is_empty());
+        assert_eq!(fixture.domain.state().unwrap().revision, revision);
+        fixture.finish().await;
+    }
+
+    // spec: node-calls.validation-batch/single-form-still-records
+    #[tokio::test]
+    async fn a_single_record_with_its_fields_at_the_top_level_is_recorded_as_before() {
+        let mut fixture = Fixture::start().await;
+        let git = Arc::new(SlowGit::default());
+        let _released = Released(git.clone());
+        fixture.validating(git.clone()).await;
+        let single = fixture.record("billing/unit", "suite");
+
+        let (status, body) = fixture.post(&fixture.agent, &single).await;
+
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let [kept] = fixture.all_records().try_into().unwrap();
+        assert_eq!((kept.subject.as_str(), kept.kind, kept.verdict), ("billing/unit", ValidationKind::Suite, alondra_domain_model::ValidationVerdict::Met));
+        fixture.finish().await;
+    }
+
+    // spec: node-calls.validation-batch/cut-batch-is-recorded-once
+    #[tokio::test]
+    async fn a_list_whose_call_was_cut_is_recorded_once_when_it_is_sent_again() {
+        let mut fixture = Fixture::start().await;
+        let git = Arc::new(SlowGit::default());
+        let _released = Released(git.clone());
+        fixture.validating(git.clone()).await;
+        let bases = git.asked("base_commit");
+        fixture.hold_git(&git);
+        let results = fixture.owed_results();
+        let first = fixture.record_batch(results.clone());
+        assert_eq!(code(&fixture.send(&first).await), (StatusCode::CONFLICT, "validation_pending"));
+        let again = fixture.record_batch(results.clone());
+        assert_ne!(again["command_id"], first["command_id"]);
+        fixture.answering_within(WAITS);
+
+        let (second, ()) = tokio::join!(fixture.post(&fixture.agent, &again), release(&git));
+
+        assert_eq!(second.0, StatusCode::OK, "{}", second.1);
+        let records = fixture.all_records();
+        assert_eq!(records.len(), results.len(), "one record of each, none twice");
+        assert_eq!(git.asked("base_commit"), bases + 1, "one list ran for both sends");
         fixture.finish().await;
     }
 }

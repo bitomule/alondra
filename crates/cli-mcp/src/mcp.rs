@@ -146,6 +146,12 @@ fn domain_tool(name: &str, description: &str, mut fields: Value, required: &[&st
     if name == "ask" {
         tool["inputSchema"]["anyOf"] = json!([{"type":"object","additionalProperties":true,"required":["title","need"]},{"type":"object","additionalProperties":true,"required":["questions"]}]);
     }
+    if name == "record_validation" {
+        tool["inputSchema"]["anyOf"] = json!([
+            {"type":"object","additionalProperties":true,"required":["results"]},
+            {"type":"object","additionalProperties":true,"required":["subject","check","verdict"]}
+        ]);
+    }
     if name == "answer_clarification" && tool["inputSchema"]["properties"].get("text").is_some() {
         tool["inputSchema"]["anyOf"] = json!([
             {"type":"object","additionalProperties":true,"required":["replacement"]},
@@ -513,9 +519,9 @@ fn node_domain_tools(user: &str) -> Vec<Value> {
         (
             "record_validation",
             "record_validation",
-            "Validator: record what one check found, right after you run or judge it. subject is what alondra spec validate names (<component>/<suite>, <spec>/<scenario>, or a reference section id) and check is suite, adequate (the tests that declare the scenario really check it), judged (a judgment scenario holds on its evidence) or reference (a reference section is still true). verdict met, unmet, or incomplete when it could not run (a tool missing, a time limit), with why in reasoning. A suite carries the end of its output; a judgment carries its reasoning; adequate met carries nearest_wrong, the nearest wrong behaviour those tests would still accept. Alondra stamps the fingerprint itself from the commit you validate: a ledger entry no validator recorded is refused at delivery.",
-            json!({"task_id":{"type":"string"},"subject":{"type":"string"},"check":{"type":"string","enum":["suite","adequate","judged","reference"]},"verdict":{"type":"string","enum":["met","unmet","incomplete"]},"reasoning":{"type":"string","description":"At most 4000 characters"},"nearest_wrong":{"type":"string","description":"At most 4000 characters"},"output":{"type":"string","description":"The end of what the run printed"},"evidence":{"type":"array","maxItems":32,"items":{"type":"string","description":"A committed capture or video the judgment looked at, relative to the repository root"}}}),
-            vec!["task_id", "subject", "check", "verdict"],
+            "Validator: record what your checks found, right after you run or judge them: one call per spec or suite, with all its results in results (1 to 100 items, each with the fields below), recorded whole or not at all with the commit read once; when any item is wrong nothing is recorded and the refusal names every wrong item, so fix them and send the list again. A single result may still be sent with its fields at the top level. subject is what alondra spec validate names (<component>/<suite>, <spec>/<scenario>, or a reference section id) and check is suite, adequate (the tests that declare the scenario really check it), judged (a judgment scenario holds on its evidence) or reference (a reference section is still true). verdict met, unmet, or incomplete when it could not run (a tool missing, a time limit), with why in reasoning. A suite carries the end of its output; a judgment carries its reasoning; adequate met carries nearest_wrong, the nearest wrong behaviour those tests would still accept. Alondra stamps the fingerprint itself from the commit you validate: a ledger entry no validator recorded is refused at delivery.",
+            json!({"task_id":{"type":"string"},"subject":{"type":"string"},"check":{"type":"string","enum":["suite","adequate","judged","reference"]},"verdict":{"type":"string","enum":["met","unmet","incomplete"]},"reasoning":{"type":"string","description":"At most 4000 characters"},"nearest_wrong":{"type":"string","description":"At most 4000 characters"},"output":{"type":"string","description":"The end of what the run printed"},"evidence":{"type":"array","maxItems":32,"items":{"type":"string","description":"A committed capture or video the judgment looked at, relative to the repository root"}},"results":{"type":"array","minItems":1,"maxItems":100,"description":"The results of a whole spec or suite, each with the fields of a single record","items":{"type":"object","properties":{"subject":{"type":"string"},"check":{"type":"string","enum":["suite","adequate","judged","reference"]},"verdict":{"type":"string","enum":["met","unmet","incomplete"]},"reasoning":{"type":"string","description":"At most 4000 characters"},"nearest_wrong":{"type":"string","description":"At most 4000 characters"},"output":{"type":"string","description":"The end of what the run printed"},"evidence":{"type":"array","maxItems":32,"items":{"type":"string"}}},"required":["subject","check","verdict"],"additionalProperties":false}}}),
+            vec!["task_id"],
         ),
         (
             "end_validation",
@@ -884,8 +890,10 @@ fn call_orchestrator(client: &Client, name: &str, args: &Value) -> Result<String
 const HANDED_OVER: &str = "Noted. End your turn now: the next agent of this task takes it over from what Alondra writes for it.";
 
 /// What the agent reads when Alondra accepted its validation call, given what Alondra answered.
-fn validation_answer(name: &str, answer: String) -> String {
+fn validation_answer(name: &str, args: &Value, answer: String) -> String {
     match name {
+        "record_validation" if let Some(results) = args.get("results").and_then(Value::as_array) => format!(
+            "{} validations recorded at the fingerprint Alondra read of the commit you validate. Record the rest; once every validation is met, commit only the ledger, push and deliver with present_result.", results.len()),
         "record_validation" => "Recorded at the fingerprint Alondra read of the commit you validate. Record the rest; once every validation is met, commit only the ledger, push and deliver with present_result.".to_owned(),
         _ => format!("{answer}\n\n{HANDED_OVER}"),
     }
@@ -957,7 +965,7 @@ fn execute_tool(client: &Client, name: &str, args: &Value) -> Result<String> {
             submit(client, &domain_bearer()?, name, args)?;
             HANDED_OVER.to_owned()
         }
-        "ready_for_validation" | "record_validation" => validation_answer(name, submit(client, &domain_bearer()?, name, args)?),
+        "ready_for_validation" | "record_validation" => validation_answer(name, args, submit(client, &domain_bearer()?, name, args)?),
         "wait_for_mcp" => {
             submit(client, &domain_bearer()?, name, args)?;
             let server = args.get("server").and_then(Value::as_str).unwrap_or("the server");
@@ -1385,6 +1393,7 @@ fn domain_envelope(name: &str, args: &Value, data_epoch: &str, command_id: &str)
         "propose_amendment" => "propose_amendment",
         "propose_decision" => "propose_decision",
         "ready_for_validation" => "ready_for_validation",
+        "record_validation" if args.get("results").is_some() => "record_validations",
         "record_validation" => "record_validation",
         "end_validation" => "end_validation",
         "start_task" => "start_task",
@@ -3562,7 +3571,7 @@ mod card_tool_tests {
 
         let answer = submit(&crate::test_client(base), &"a".repeat(64), "record_validation", &suite_met());
 
-        let told = validation_answer("record_validation", answer.expect("sent until it was recorded"));
+        let told = validation_answer("record_validation", &suite_met(), answer.expect("sent until it was recorded"));
         assert!(told.starts_with("Recorded at the fingerprint Alondra read of the commit you validate"), "{told}");
         assert_eq!(commands(&daemon.join().unwrap()), 3, "the same record was sent three times");
     }
@@ -3577,7 +3586,7 @@ mod card_tool_tests {
 
         let answer = submit(&crate::test_client(base), &"a".repeat(64), "ready_for_validation", &json!({"task_id":"t-1"}));
 
-        let told = validation_answer("ready_for_validation", answer.expect("sent again after the lost answer"));
+        let told = validation_answer("ready_for_validation", &json!({}), answer.expect("sent again after the lost answer"));
         assert!(told.starts_with("Round 1 of validation opened on the commit."), "the agent hears the second send's answer: {told}");
         assert_eq!(commands(&daemon.join().unwrap()), 2, "sent twice");
     }
@@ -3611,6 +3620,44 @@ mod card_tool_tests {
         assert_eq!(commands(&daemon.join().unwrap()), 1);
         let told = explain(&error);
         assert!(told.starts_with("Alondra refused it [unknown_subject]"), "{told}");
+    }
+
+    fn three_results() -> Value {
+        json!({"task_id":"t-1","results":[
+            {"subject":"billing/unit","check":"suite","verdict":"met","output":"test result: ok. 12 passed"},
+            {"subject":"billing.partial/part","check":"adequate","verdict":"met","reasoning":"It asserts the amount","nearest_wrong":"Refunding the whole order"},
+            {"subject":"billing.partial/screen","check":"judged","verdict":"unmet","reasoning":"The screen shows the wrong amount"}]})
+    }
+
+    #[test]
+    fn a_list_of_results_is_one_command_and_a_single_record_stays_the_command_it_was() {
+        let list = domain_envelope("record_validation", &three_results(), "epoch", "one").unwrap();
+        assert_eq!(list["command"]["kind"], "record_validations");
+        assert_eq!(list["command"]["results"].as_array().unwrap().len(), 3);
+        let single = domain_envelope("record_validation", &suite_met(), "epoch", "one").unwrap();
+        assert_eq!(single["command"]["kind"], "record_validation");
+        assert_eq!(command_request("record_validation", &three_results(), "epoch").unwrap().1, "/tasks/t-1/validations");
+    }
+
+    // spec: node-calls.validation-batch/batch-records-every-item
+    #[test]
+    fn a_node_is_told_how_many_results_were_recorded() {
+        let told = validation_answer("record_validation", &three_results(), String::new());
+        assert!(told.starts_with("3 validations recorded"), "{told}");
+        let single = validation_answer("record_validation", &suite_met(), String::new());
+        assert!(single.starts_with("Recorded at the fingerprint"), "{single}");
+    }
+
+    #[test]
+    fn record_validation_takes_a_list_of_results_or_the_fields_of_one() {
+        let catalog = tools(Role::Node, "Ana");
+        let tool = catalog.as_array().unwrap().iter().find(|tool| tool["name"] == "record_validation").unwrap();
+        let results = &tool["inputSchema"]["properties"]["results"];
+        assert_eq!((results["minItems"].as_u64(), results["maxItems"].as_u64()), (Some(1), Some(100)));
+        assert_eq!(results["items"]["required"], json!(["subject", "check", "verdict"]));
+        assert_eq!(tool["inputSchema"]["required"], json!(["task_id"]));
+        let alternatives = tool["inputSchema"]["anyOf"].as_array().unwrap();
+        assert!(alternatives.iter().any(|one| one["required"] == json!(["results"])) && alternatives.iter().any(|one| one["required"] == json!(["subject", "check", "verdict"])));
     }
 
     #[test]

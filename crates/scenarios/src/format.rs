@@ -167,6 +167,17 @@ pub struct StackOn {
     pub pr: u64,
 }
 
+/// One check a `record_validations` step records.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ValidationResultStep {
+    pub subject: String,
+    pub check: String,
+    pub verdict: String,
+    #[serde(default)]
+    pub evidence: Vec<String>,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(tag = "do", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Step {
@@ -370,6 +381,9 @@ pub enum Step {
     ReadyForValidation { task: String, #[serde(default)] refused: Option<String> },
     /// The validator of `task` records what one check found, as `record_validation` does.
     RecordValidation { task: String, subject: String, check: String, verdict: String, #[serde(default)] evidence: Vec<String>, refused: Option<String> },
+    /// The validator of `task` records the results of several checks in one call, as
+    /// `record_validation` does with `results`.
+    RecordValidations { task: String, results: Vec<ValidationResultStep>, refused: Option<String> },
     /// The validator of `task` ends its round without delivering, as `end_validation` does.
     EndValidation { task: String, findings: String },
     /// The node of `task` writes, for everything the spec engine lists as not validated in its

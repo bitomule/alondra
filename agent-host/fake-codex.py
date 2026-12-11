@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 import json, os, sys, subprocess, threading
-import signal
+import hashlib, re, shlex, signal
 if os.environ.get('ALONDRA_FAKE_ARGV'):
     with open(os.environ['ALONDRA_FAKE_ARGV'], 'w') as target: json.dump(sys.argv[1:], target)
 if os.environ.get('ALONDRA_FAKE_WAIT_CAPTURE'):
@@ -42,6 +42,37 @@ def auth_status(fixture):
 def model_list(fixture):
     models = [{'id': model, 'model': model, 'displayName': model, 'isDefault': i == 0, 'hidden': False, 'supportedReasoningEfforts': [{'reasoningEffort': 'high', 'description': 'High'}], 'defaultReasoningEffort': 'high', 'inputModalities': ['text']} for i, model in enumerate(os.environ.get('ALONDRA_FAKE_MODELS', 'fixture-model').split(','))]
     return fixture.get('models', {'data': models, 'nextCursor': None})
+
+# Like Codex, a PreToolUse hook runs only when the configuration that declares it trusts its hash.
+def launch_hooks():
+    declared = []
+    for flag, value in zip(sys.argv[1:], sys.argv[2:]):
+        command = re.search(r'command=("(?:[^"\\]|\\.)*")', value) if flag == '-c' and value.startswith('hooks.PreToolUse=') else None
+        timeout = re.search(r'timeout=(\d+)', value)
+        if command and timeout: declared = [{'hooks': [{'type': 'command', 'command': json.loads(command.group(1)), 'timeout': int(timeout.group(1))}]}]
+    return declared
+def hook_hash(group, handler):
+    return 'sha256:' + hashlib.sha256(json.dumps({'event_name': 'pre_tool_use', 'matcher': group.get('matcher'), 'hooks': [handler]}, sort_keys=True).encode()).hexdigest()
+def hook_entries(groups, state=None):
+    return [{'key': '/<session-flags>/config.toml:pre_tool_use:%d:%d' % (g, h), 'eventName': 'preToolUse', 'handlerType': 'command', 'command': handler.get('command'), 'source': 'sessionFlags', 'currentHash': hook_hash(group, handler),
+             'trustStatus': 'trusted' if (state or {}).get('/<session-flags>/config.toml:pre_tool_use:%d:%d' % (g, h), {}).get('trusted_hash') == hook_hash(group, handler) else 'untrusted'}
+            for g, group in enumerate(groups) for h, handler in enumerate(group.get('hooks', []))]
+thread_hooks = []
+def run_tool_calls(fixture, cwd):
+    results = []
+    for number, call in enumerate(fixture.get('toolCalls', [])):
+        blocked = None
+        for hook in thread_hooks:
+            payload = {'session_id': thread, 'turn_id': turn, 'cwd': cwd, 'hook_event_name': 'PreToolUse', 'permission_mode': 'default', 'tool_name': call['tool_name'], 'tool_input': call['tool_input'], 'tool_use_id': 'call-%d' % number}
+            ran = subprocess.run(shlex.split(hook['command']), input=json.dumps(payload), capture_output=True, text=True, cwd=cwd)
+            answer = json.loads(ran.stdout) if ran.returncode == 0 and ran.stdout.strip() else {}
+            decision = answer.get('hookSpecificOutput', {})
+            if decision.get('permissionDecision') == 'deny':
+                blocked = decision.get('permissionDecisionReason')
+                note('hook/completed', {'threadId': thread, 'turnId': turn, 'run': {'id': 'pre-tool-use:%d' % number, 'eventName': 'preToolUse', 'handlerType': 'command', 'source': 'sessionFlags', 'status': 'blocked', 'entries': [{'kind': 'feedback', 'text': blocked}]}})
+                break
+        results.append({'tool_name': call['tool_name'], 'tool_input': call['tool_input'], 'blocked': blocked})
+    with open(fixture['hookResults'], 'w') as target: json.dump(results, target)
 
 output_lock = threading.Lock()
 def send(value):
@@ -98,6 +129,9 @@ for line in sys.stdin:
         if method == 'thread/start': thread = fixture.get('freshThreadId', thread)
         else: thread = message.get('params', {}).get('threadId', thread)
         retain_thread(thread, message.get('params', {}).get('cwd'))
+        configured = message.get('params', {}).get('config') or {}
+        hooks = configured.get('hooks', {}) if configured.get('features.hooks') is not False else {}
+        thread_hooks = [entry for entry in hook_entries(hooks.get('PreToolUse', []), hooks.get('state')) if entry['trustStatus'] == 'trusted']
         result = {'thread': {'id': thread}, 'model': message.get('params', {}).get('model') or 'fixture-model', 'modelProvider': 'openai'}
     elif method == 'account/read': result = account_read(fixture)
     elif method == 'getAuthStatus':
@@ -109,6 +143,7 @@ for line in sys.stdin:
             continue
         result = fixture.get('rateLimits', {'accountId': 'fixture-workspace', 'ordinaryUsageAllowed': True, 'rateLimits': {'primary': {'usedPercent': 10, 'windowDurationMins': 300, 'resetsAt': 4102444800}, 'secondary': {'usedPercent': 20, 'windowDurationMins': 10080, 'resetsAt': 4102444800}}, 'rateLimitsByLimitId': None})
     elif method == 'model/list': result = model_list(fixture)
+    elif method == 'hooks/list': result = {'data': [{'cwd': cwd, 'hooks': hook_entries(launch_hooks()), 'warnings': [], 'errors': []} for cwd in message.get('params', {}).get('cwds', [])]}
     elif method == 'thread/backgroundTerminals/list': result = {'data': [], 'nextCursor': None}
     elif method == 'thread/items/list': result = {'data': [{'turnId': child_turn, 'item': {'type': 'agentMessage', 'id': 'child-final', 'phase': 'final_answer', 'text': 'Managed native child public result'}}], 'nextCursor': None}
     elif method == 'thread/turns/list': result = {'data': [{'id': child_turn, 'status': 'completed', 'items': []}], 'nextCursor': None}
@@ -228,6 +263,9 @@ for line in sys.stdin:
                 child.stdout.close()
                 note('item/completed', {'threadId': thread, 'turnId': command_turn, 'item': {'type': 'commandExecution', 'id': 'owned-command', 'command': 'fixture command waits on its explicit barrier', 'cwd': os.getcwd(), 'processId': str(pid), 'status': 'completed', 'aggregatedOutput': 'The explicit child barrier was released', 'exitCode': code}})
             threading.Thread(target=completed_owned_command, daemon=True).start()
+        elif turn_mode == 'tool_calls':
+            run_tool_calls(fixture, retained.get('cwd') or os.getcwd())
+            finish()
         elif turn_mode == 'close_stdout':
             os.close(sys.stdout.fileno())
         elif turn_mode == 'exit_with_descendant':

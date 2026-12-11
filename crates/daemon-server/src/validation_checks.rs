@@ -83,7 +83,7 @@ fn outside(project: &engine::Project, task: &Task, changed: &[String]) -> Vec<St
 /// `tips` are the base branches GitHub reports for the task's open pull requests, as a delivery
 /// reads them; without them the ledger is compared with the repository's own references.
 pub(crate) fn stamp(domain: &dyn Runtime, readings: &CommitReadings, command: &mut Command, tips: &Tips) -> Result<(), DomainError> {
-    if !matches!(command, Command::ReadyForValidation { .. } | Command::RecordValidation { .. }) {
+    if !matches!(command, Command::ReadyForValidation { .. } | Command::RecordValidation { .. } | Command::RecordValidations { .. }) {
         return Ok(());
     }
     let state = domain.state();
@@ -167,7 +167,7 @@ impl CommitReadings {
 
 pub(crate) fn stamp_with(port: &dyn SpecWorktrees, readings: &CommitReadings, state: &DomainState, command: &mut Command, tips: &Tips) -> Result<(), DomainError> {
     let whole = match &*command {
-        Command::ReadyForValidation { task_id, .. } | Command::RecordValidation { task_id, .. } => state.with_details_for(task_id)?,
+        Command::ReadyForValidation { task_id, .. } | Command::RecordValidation { task_id, .. } | Command::RecordValidations { task_id, .. } => state.with_details_for(task_id)?,
         _ => std::borrow::Cow::Borrowed(state),
     };
     let state: &DomainState = &whole;
@@ -217,25 +217,42 @@ pub(crate) fn stamp_with(port: &dyn SpecWorktrees, readings: &CommitReadings, st
         }
         Command::RecordValidation { task_id, subject, check: kind, inputs, listed, head, .. } => {
             inputs.clear();
-            *listed = None;
-            *head = None;
-            let Some(task) = state.tasks.get(task_id) else { return Ok(()) };
-            let Some(round) = task.validation.current().filter(|round| round.state == RoundState::Validating) else { return Ok(()) };
-            let Some(root) = port.own(state, task_id) else { return Ok(()) };
-            let follows = followed(port, readings, &root, state, task, round, tips);
-            let at = follows.clone().unwrap_or_else(|| round.head.clone());
-            let reading = readings.read(port, &root, &at).map_err(unreadable)?;
-            if let Ok(Some((project, report))) = &reading.0 {
-                *inputs = project.fingerprint(subject.trim(), kind.engine()).unwrap_or_default();
-                if follows.is_some() {
-                    *head = follows;
-                    return Ok(());
-                }
-                let before = ledger_base(port, &root, state, task, &round.head, tips)?.and_then(|base| readings.read(port, &root, &base).ok());
-                *listed = Some(state.to_validate(task_id, owed_items(project, report), &spec_reading::branch_ledger(project, report, before.as_ref().and_then(|before| before.project()))));
-            }
+            let mut fingerprints = |project: &engine::Project| *inputs = project.fingerprint(subject.trim(), kind.engine()).unwrap_or_default();
+            stamp_reading(port, readings, state, task_id, tips, &mut fingerprints, listed, head)?;
+        }
+        Command::RecordValidations { task_id, results, listed, head } => {
+            results.iter_mut().for_each(|result| result.inputs.clear());
+            let mut fingerprints = |project: &engine::Project| for result in results.iter_mut() {
+                result.inputs = project.fingerprint(result.subject.trim(), result.kind.engine()).unwrap_or_default();
+            };
+            stamp_reading(port, readings, state, task_id, tips, &mut fingerprints, listed, head)?;
         }
         _ => {}
+    }
+    Ok(())
+}
+
+/// Reads the commit the open round validates once, and gives `fingerprints` the project of that
+/// reading so every result of a call takes its fingerprint from the same reading.
+#[allow(clippy::too_many_arguments)]
+fn stamp_reading(port: &dyn SpecWorktrees, readings: &CommitReadings, state: &DomainState, task_id: &TaskId, tips: &Tips,
+    fingerprints: &mut dyn FnMut(&engine::Project), listed: &mut Option<Vec<alondra_domain_model::ValidationItem>>, head: &mut Option<String>) -> Result<(), DomainError> {
+    *listed = None;
+    *head = None;
+    let Some(task) = state.tasks.get(task_id) else { return Ok(()) };
+    let Some(round) = task.validation.current().filter(|round| round.state == RoundState::Validating) else { return Ok(()) };
+    let Some(root) = port.own(state, task_id) else { return Ok(()) };
+    let follows = followed(port, readings, &root, state, task, round, tips);
+    let at = follows.clone().unwrap_or_else(|| round.head.clone());
+    let reading = readings.read(port, &root, &at).map_err(unreadable)?;
+    if let Ok(Some((project, report))) = &reading.0 {
+        fingerprints(project);
+        if follows.is_some() {
+            *head = follows;
+            return Ok(());
+        }
+        let before = ledger_base(port, &root, state, task, &round.head, tips)?.and_then(|base| readings.read(port, &root, &base).ok());
+        *listed = Some(state.to_validate(task_id, owed_items(project, report), &spec_reading::branch_ledger(project, report, before.as_ref().and_then(|before| before.project()))));
     }
     Ok(())
 }

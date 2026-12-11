@@ -1,6 +1,6 @@
 ---
 name: spec-validation
-description: How the validator of a task in stages, or the agent of a task without stages, checks the work against its specs — run every suite the spec engine lists, judge whether each test really checks its scenario and each judgment scenario holds, record every result in Alondra with record_validation, then deliver with only the ledgers committed (the specs', and the repository's done-check) or send the work back with end_validation. Use it when Alondra starts you as the validator of a task, or before delivering a task without stages whose specs the user approved.
+description: How the validator of a task in stages, or the agent of a task without stages, checks the work against its specs — run every suite the spec engine lists, judge whether each test really checks its scenario and each judgment scenario holds, record the results of each spec or suite together in Alondra with one call of record_validation, then deliver with only the ledgers committed (the specs', and the repository's done-check) or send the work back with end_validation. Use it when Alondra starts you as the validator of a task, or before delivering a task without stages whose specs the user approved.
 ---
 
 # Validating a task against its specs
@@ -37,15 +37,27 @@ For each component with a suite listed (`<component>/<suite>`, kind `suite`):
    not run `alondra spec validate` again to see what is left: that line per suite is the answer.
    `alondra spec run <component>` (or `--suite <id>`) runs one component when you need only it.
    A suite that passes gets its ledger entry; the public surface is compared by a suite too.
-2. Record it at once: `record_validation` with your `task_id`, `subject` `<component>/<suite>`, `check` `suite`,
+2. Record every suite it printed together, in one call of `record_validation` with your `task_id`
+   and `results`: one item per suite, with `subject` `<component>/<suite>`, `check` `suite`,
    `verdict` `met` when it ended well or `unmet` when it failed, and the end of what it printed in
    `output`.
-3. When it could not run at all (a tool missing, its time limit, an error before the tests
-   started), record `verdict` `incomplete` with why in `reasoning`. Incomplete is never a failure
-   and never a pass.
+3. When one could not run at all (a tool missing, its time limit, an error before the tests
+   started), its item has `verdict` `incomplete` with why in `reasoning`. Incomplete is never a
+   failure and never a pass.
 
-Record every check the moment you have its result, met or not: what you did not record does not
-count, and an unmet check sends the work back only once it is recorded.
+## How to record: together, in one call
+
+`record_validation` takes `results`, a list of 1 to 100 items, each with the fields of a single
+record (`subject`, `check`, `verdict`, and `reasoning`, `nearest_wrong`, `output` or `evidence`
+where its check asks for them). Always send the results in `results`, also when there is one.
+Judge every scenario of a spec, or run every suite, first; then record all their results in one
+call. Alondra checks the whole list before it stores anything: when any item is wrong nothing is
+recorded and its refusal names every wrong item by position and subject, so fix them all and send
+the whole list again. What you did not record does not count, and an unmet check sends the work
+back only once it is recorded: record every result, met or not, before you end your turn.
+
+Write the ledger entries the same way: every `alondra spec record` of the spec or suite in one
+shell call, one command per line, never one shell call per scenario.
 
 ## 2. Judge every judgment it lists
 
@@ -58,20 +70,22 @@ behaviour the scenario states were broken.
   itself, the tests are too weak: `unmet`.
 - A test whose assertions were loosened, that checks nothing the scenario says, or that only
   checks a negative an empty implementation satisfies, is `unmet`.
-- Record it with `record_validation` (`task_id`, `subject` `<spec>/<scenario>`, `check` `adequate`) with `reasoning` (what you read and why it holds or not) and `nearest_wrong`;
+- Its item in `results` (`subject` `<spec>/<scenario>`, `check` `adequate`) carries `reasoning` (what you read and why it holds or not) and `nearest_wrong`;
   then `alondra spec record <spec>/<scenario> --kind adequate --verdict met|unmet`.
 
 For each scenario listed as `judged`: look at its evidence (the committed captures its
 `@evidence` names, or run what it describes) and judge whether it shows what the scenario says.
-Record `judged` with `reasoning` and the paths you looked at in `evidence` (the delivery shows
+Its item has `check` `judged`, `reasoning` and the paths you looked at in `evidence` (the delivery shows
 the user the PNG and JPEG captures the delivered commit holds at those paths, so a capture that
 is not committed reads as not available), then
 `alondra spec record <spec>/<scenario> --kind judged --verdict met|unmet [--evidence <file>]...`.
 
-For each section listed as `reference`: read it and what it explains; record whether it is still
-true (`reference`), then `alondra spec record <section> --kind reference --verdict met|unmet`.
+For each section listed as `reference`: read it and what it explains; its item says whether it is
+still true (`check` `reference`), then `alondra spec record <section> --kind reference --verdict met|unmet`.
 
-Every judgment is labelled a judgment wherever the user sees it: say what you checked, plainly.
+Once you judged every scenario of a spec, record all its items in one call of `record_validation`
+with `results` and write its ledger entries in one shell call. Every judgment is labelled a
+judgment wherever the user sees it: say what you checked, plainly.
 
 ## 3. Look at the scope
 
@@ -103,7 +117,7 @@ mark and weighs your verdicts by it.
   (`billing.partial/part`). Alondra checks the delivered commit before the user sees it: the
   engine reads it clean, the specs are the approved ones, every ledger entry the branch changed is
   one you recorded, and only the ledgers changed since the commit you validated.
-- **Something unmet**: record it first, as `unmet` with your reasoning, like every other check; then
+- **Something unmet**: record it first, as an `unmet` item with your reasoning in the same `results` as the other checks; then
   `end_validation` with `findings` (what failed, why, and where), and end your turn. The work goes back to the implementer; after the third round in a row the user decides.
 - **Something could not run**: `end_validation` with why; a new validator tries once more, then the
   user decides.
