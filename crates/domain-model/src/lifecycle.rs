@@ -1853,6 +1853,7 @@ impl DomainState {
     /// clean up the node never confirmed.
     fn turn_began(&mut self, task: &TaskId) {
         let Some(t) = self.tasks.get_mut(task) else { return };
+        t.stages.returned = false;
         if let Some(work) = t.wrap_up.post_merge_work.as_mut() {
             work.turn_since = true;
         }

@@ -667,7 +667,7 @@ async fn a_node_whose_host_closed_while_it_rests_holds_no_capability_until_its_s
 }
 
 /// A model selection of Claude's fixture catalog, as a launch records it.
-fn claude_selection() -> alondra_core::model_selection::TaskSelection {
+pub(super) fn claude_selection() -> alondra_core::model_selection::TaskSelection {
     use alondra_core::model_selection::*;
     let key = ModelKey { provider: Provider::Claude, model: "claude-fixture".into() };
     let mut selection = TaskSelection::automatic(ModelProfile::General);

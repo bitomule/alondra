@@ -147,12 +147,18 @@ pub enum HandoverCause {
     /// The user asked for changes, or the work needs something after its delivery: the validator
     /// delivered it, and an implementer does that work.
     DeliveryReturned,
+    /// Delivered work came back (the user asked for changes on its pull request, Alondra found
+    /// conflicts with its base, or its merge failed): a new implementer does it in a new round.
+    WorkReturned,
+    /// The pull request a validator delivered in this round received a commit after it: a new
+    /// validator validates that commit.
+    HeadMoved { round: u32 },
 }
 
 impl HandoverCause {
     /// A new execution starts even when the one working already plays the role it hands over to.
     pub fn renews(&self) -> bool {
-        matches!(self, Self::ValidatorRetry { .. })
+        matches!(self, Self::ValidatorRetry { .. } | Self::WorkReturned | Self::HeadMoved { .. })
     }
 }
 
@@ -246,6 +252,11 @@ pub struct TaskStages {
     /// The arm of the implementer trial the task took, whose model its implementers run on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trial_arm: Option<alondra_core::model_selection::TrialArm>,
+    /// Delivered work came back to this task without stages: the input that brings it starts a
+    /// new session from the task's records instead of resuming the one that delivered it. A turn
+    /// that starts, in either, ends it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub returned: bool,
 }
 
 impl TaskStages {
