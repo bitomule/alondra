@@ -2709,7 +2709,7 @@ name = "LOCAL_LIMIT"
 where = "crates/system/src/branch_refresh.rs"
 decides = "state"
 machine = "M-GH-14"
-triggers = "a local git step of the refresher killed after it fails as that step would, measured on the real clock because it bounds a real process: the worktree check of a planning declines the update; the other steps of a planning fail it; checking that a head holds a tip or combining fails the combined read; the reset after a push fails the push; each then goes as the failure table of M-GH-14 says (M-GH-14)"
+triggers = "a local git step of the refresher killed after it fails as that step would, measured on the real clock because it bounds a real process: the worktree check of a planning declines the update; the other steps of a planning fail it; checking that a head holds a tip or building a combination fails the combined read; the worktree check before a push and the reset after it fail the push; each then goes as the failure table of M-GH-14 says. The spec engine's reads of a commit (of a combination, of what expired) are bounded by CHECK_LIMIT instead (M-GH-14)"
 [[timer]]
 name = "NETWORK_LIMIT"
 where = "crates/system/src/branch_refresh.rs"
@@ -2867,7 +2867,7 @@ name = "LIMIT"
 where = "crates/engine-github/src/branch_refresh_flow.rs"
 decides = "state"
 machine = "M-GH-14"
-triggers = "how long a look waits for each git step before it stops waiting (the step is not stopped: its thread goes on, and an update's steps keep their pull request claimed until they end): a fetch or combination of a combined read fails the reading; a planning fails the update; a push leaves the update planned; a read of the remote branch fails it with the record kept; a read of what expired at the new head hands the delivery back saying so (M-GH-14)"
+triggers = "how long a look waits for each git step before it stops waiting (the step is not stopped: its thread goes on; the planning and the push of an update keep their pull request claimed until they end, while the reads of the remote branch and of what expired only read and hold no claim): a fetch or combination of a combined read fails the reading; a planning fails the update; a push leaves the update planned; a read of the remote branch fails it with the record kept; a read of what expired at the new head hands the delivery back saying so (M-GH-14)"
 [[timer]]
 name = "AFTER_START"
 where = "crates/engine-ports/src/local_network.rs"
@@ -3111,7 +3111,9 @@ triggers = "a message to the orchestrator older than this is dropped"
 [[timer]]
 name = "CHECK_LIMIT"
 where = "crates/engine-ports/src/worktrees.rs"
-decides = "pace"
+decides = "state"
+machine = "M-GH-14"
+triggers = "a git read of a worktree check or of the spec worktree killed after it fails, measured on the real clock because it bounds a real process; in M-GH-14 the spec engine's read of a combination fails the combined read (a failed reading toward the merge loop's card) and its read of what expired at the new head hands the delivery back saying so (M-GH-14)"
 [[timer]]
 name = "EVERY"
 where = "crates/engine-sdk/src/account_move.rs"
@@ -5916,10 +5918,12 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   merge, an auto-merge delivery among them (`domain_merges::Updates` asks `due` first). Which loop takes it up is that
   check; that only one updates it at a time is a lock: every update holds a `Claim` on its pull request, in the set
   `Updating` the runtime's registry shares between both loops (`Registry::shared`), from before it reads the record
-  until both the look and the git steps it started have ended: the planning and the push each hold the claim in their
-  own thread, so a look that stops waiting for them at `LIMIT` leaves the pull request claimed until git really ends. A
+  until the look has ended and, for the planning and the push, until their git has ended too: each holds the claim in its
+  own thread, so a look that stops waiting for them at `LIMIT` leaves the pull request claimed until git really ends. The
+  reads of the remote branch and of what expired hold no claim: they only read. A
   loop that finds the pull request claimed (the user accepted it while the details loop prepared its update, say) plans
-  and pushes nothing and waits (`Outcome::Pending`), which neither counts toward the merge loop's card nor withdraws it.
+  and pushes nothing and waits (`Outcome::Pending`): on the conflict path that neither counts toward the merge loop's card
+  nor withdraws it; on the combined path the combination was read at that look, so `Gate::Wait` withdraws the card.
   The lock lives in the process: two processes are not, and each push still carries a lease on the head it read.
 - **Persistence and restart**: the record survives, with what the combination added. A `Planned` record is resolved by
   reading GitHub: the head is `to_head` (pushed before the stop, or by this look) or it is not. When GitHub still reports
@@ -5949,8 +5953,9 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   three were counted. `LOCAL_LIMIT` (60 s) and `NETWORK_LIMIT` (120 s): the refresher kills a local git step, or a
   network one (fetch, push, `ls-remote`), after them, measured on the real clock in the step's own thread because they
   bound a real process (virtual time in the scenarios never kills git), and the step fails as it would otherwise, by the
-  failure table. `LIMIT` (300 s): how long a look waits for each step; the step goes on in its thread, and the steps of an
-  update keep their pull request claimed until they end. A read of what expired at the new head that fails or outlasts
+  failure table; the spec engine's reads of a commit go through the spec worktree and are bounded by `CHECK_LIMIT` (60 s). `LIMIT`
+  (300 s): how long a look waits for each step; the step goes on in its thread, and the planning and the push of an update
+  keep their pull request claimed until they end. A read of what expired at the new head that fails or outlasts
   `LIMIT` hands the delivery back saying so, or with what the combination added when that started the update.
 
 ### Findings
