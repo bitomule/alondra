@@ -2147,10 +2147,6 @@ truth = ["memory", "sqlite:provider_execution_owners"]
     way and ends nothing when it left the task an owner;
   - under the `TakeoverTurn`, `take_again` and `take_over_unowned` check `owned_now` again: an owner of this
     daemon that does not read as ended holds the node's host, so nothing is taken over;
-  - `provider_transition::advance`, in `TargetAdmitted` and `TargetReady`, retakes a task no owner holds only while
-    `crates/engine-sdk/src/sdk_owner.rs::execution_in_hand` is false: the owner of a new session reads as ended before
-    `give_up` aborts the change and commits the card, and a pass that lands there must not start a host for a task
-    being given up;
   - `owner_ended` (`crates/engine-sdk/src/sdk_owner.rs`), which the owner's thread asks once it ended, takes the
     task over only while `still_working_unowned`: `in_hand` first, then `reads_as_working` on the current state,
     and retakes only if the task still reads as working once `RecordOwnerEnded` is committed.
