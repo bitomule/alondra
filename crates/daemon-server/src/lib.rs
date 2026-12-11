@@ -112,6 +112,7 @@ pub mod domain_delivery;
 mod iroh_admission;
 pub mod iroh_endpoint;
 pub mod reachability;
+pub(crate) mod app_requests;
 pub mod device_expiry;
 pub mod notices;
 pub mod public_content;

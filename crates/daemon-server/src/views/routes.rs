@@ -186,6 +186,7 @@ pub(super) async fn respond(
         return error_lang(language, "storage_unavailable", "view serialization failed");
     };
     if bytes.len() > super::VIEW_BUDGET_BYTES {
+        log!("view rejected: view={} status=413 reason=payload_too_large bytes={} budget={}", key.split([':', '?']).next().unwrap_or(""), bytes.len(), super::VIEW_BUDGET_BYTES);
         return error_lang(
             language,
             "payload_too_large",
