@@ -254,7 +254,7 @@ pub struct TaskStages {
     pub trial_arm: Option<alondra_core::model_selection::TrialArm>,
     /// Delivered work came back to this task without stages: the input that brings it starts a
     /// new session from the task's records instead of resuming the one that delivered it. A turn
-    /// that starts, in either, ends it.
+    /// that starts, in either, or a new delivery ends it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub returned: bool,
 }

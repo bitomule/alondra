@@ -2930,5 +2930,12 @@ fn delivered_work_that_comes_back_to_a_task_without_stages_owes_a_new_session_un
     let input = crate::replay(&"t".into(), &s.lifecycle_journal[&TaskId::from("t")]).unwrap().pending_inputs().last().unwrap().as_str().to_owned();
     must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![RuntimeObservation::ResourceAvailable, RuntimeObservation::TurnStarted { turn: "turn-2".into(), input }] });
     assert!(!the(&s, "t").stages.returned, "the turn that takes the changes ends it");
+    must(&mut s, node("a"), present("result-2"));
+    let (actor, mut command) = sent_back(Instruction::Changes);
+    if let Command::SubmitFeedback { presentation_id, .. } = &mut command { *presentation_id = "result-2".into(); }
+    must(&mut s, actor, command);
+    assert!(the(&s, "t").stages.returned, "the work came back again");
+    must(&mut s, node("a"), present("result-3"));
+    assert!(!the(&s, "t").stages.returned, "a new delivery ends it");
     assert_aggregate_rules(&s);
 }
