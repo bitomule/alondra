@@ -853,10 +853,52 @@ async fn a_remote_branch_that_keeps_failing_to_be_read_keeps_the_update_and_rais
     assert!(format!("{:?}", raised[0].card).contains(unreachable));
     world.git.branch_at(Ok(Some(PUSHED.into())));
     rounds(&world, &mut merger, 1).await;
-    assert!(problems(&world.domain).iter().all(|card| card.withdrawn), "a read that works withdraws the card");
+    assert_eq!(refresh_state(&world), Some(BranchRefreshState::Planned), "the push landed: the update waits for GitHub");
     report(&world.github, PUSHED, MergeState::Clean);
     rounds(&world, &mut merger, 3).await;
     assert_eq!(merged(&world), vec![(7, PUSHED.to_owned(), MergeMethod::Squash)]);
+    assert!(problems(&world.domain).iter().all(|card| card.withdrawn), "the update that settles withdraws the card");
+}
+
+// spec: branch-update.delivered-pr/pushed-head-github-does-not-show-yet
+#[tokio::test]
+async fn a_failed_push_whose_remote_branch_cannot_be_read_keeps_the_update_until_it_can_be() {
+    let world = conflicting("push-unread");
+    world.git.plans(builds_pushed());
+    world.git.publishes(Err("error: the remote end hung up unexpectedly".into()));
+    world.git.branch_at(Err("fatal: unable to access the remote".into()));
+    let mut merger = now();
+    rounds(&world, &mut merger, 2).await;
+    assert_eq!(refresh_state(&world), Some(BranchRefreshState::Planned), "the update is kept while the remote cannot be read");
+    assert!(feedback(&world.domain).is_empty() && merged(&world).is_empty(), "{:?}", feedback(&world.domain));
+    assert_eq!((world.git.planned_requests().len(), world.git.publications().len()), (1, 1));
+    world.git.branch_at(Ok(Some(PUSHED.into())));
+    report(&world.github, PUSHED, MergeState::Clean);
+    rounds(&world, &mut merger, 3).await;
+    assert_eq!(merged(&world), vec![(7, PUSHED.to_owned(), MergeMethod::Squash)]);
+    assert!(accepted(&world.domain), "the acceptance moved with the delivery");
+}
+
+// spec: branch-update.delivered-pr/one-update-at-a-time
+#[tokio::test]
+async fn a_look_that_stopped_waiting_for_a_plan_keeps_the_pull_request_claimed_until_git_ends() {
+    use alondra_engine_ports::github::PrMerger as _;
+    let world = delivered("claimed-until-git-ends", false);
+    world.git.plans(builds_pushed());
+    let planning = world.git.hold_plans();
+    let _release = Release(world.git.clone());
+    let pr = world.domain.state().unwrap().pull_requests[&PrId::from("pr")].clone();
+    let status = world.github.status(&pr).await.unwrap();
+    let (domain, github) = (world.domain.clone(), world.github.clone());
+    let first = tokio::spawn(async move { crate::branch_refresh_flow::bring_up_to_date(&*domain, &*github, &pr, &status).await.unwrap() });
+    alondra_core::clock::spawn_blocking(move || planning.recv()).await.unwrap().unwrap();
+    first.abort();
+    let _ = first.await;
+    accept(&world.domain);
+    let mut merger = now();
+    rounds(&world, &mut merger, 1).await;
+    assert_eq!(world.git.planned_requests().len(), 1, "the abandoned plan still runs, so the look plans nothing");
+    assert!(world.git.publications().is_empty() && merged(&world).is_empty());
 }
 
 // spec: branch-update.delivered-pr/pushed-head-github-does-not-show-yet

@@ -34,7 +34,7 @@ pub async fn bring_up_to_date(domain: &dyn Runtime, github: &impl PrMerger, pr: 
 /// combined reading that starts the update added: the record keeps it, so the node is told only
 /// that whichever look settles the update.
 async fn update(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, status: &Status, default: Option<&str>, added: Option<&str>) -> Result<Outcome> {
-    let Some(_claim) = Claim::take(domain, &pr.id) else {
+    let Some(claim) = Claim::take(domain, &pr.id).map(Arc::new) else {
         log!("{} is already being brought up to date with {}: this look waits for that update", pr.id, pr.base);
         return Ok(Outcome::Pending);
     };
@@ -96,7 +96,13 @@ async fn update(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, 
     drop(state);
     let planner = refresher.clone();
     let planning = request.clone();
-    let refresh = match clock::timeout(LIMIT, clock::spawn_blocking(move || planner.plan(&planning))).await {
+    // Each git step holds the claim until it really ends: a look that stops waiting for it at LIMIT
+    // releases nothing while git still works in the worktree or on the remote.
+    let held = claim.clone();
+    let refresh = match clock::timeout(LIMIT, clock::spawn_blocking(move || {
+        let _held = held;
+        planner.plan(&planning)
+    })).await {
         Ok(Ok(Planned::Ready(refresh))) => refresh,
         Ok(Ok(Planned::NotDerived { conflicted })) => return Ok(Outcome::Declined(format!("files that are not derived conflict: {}", conflicted.join(", ")))),
         Ok(Ok(Planned::Unavailable(reason))) => return Ok(Outcome::Declined(reason)),
@@ -114,15 +120,24 @@ async fn update(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, 
     }
     let publisher = refresher.clone();
     let publishing = (request, refresh.clone());
-    match clock::timeout(LIMIT, clock::spawn_blocking(move || publisher.publish(&publishing.0, &publishing.1))).await {
+    let held = claim.clone();
+    match clock::timeout(LIMIT, clock::spawn_blocking(move || {
+        let _held = held;
+        publisher.publish(&publishing.0, &publishing.1)
+    })).await {
         Ok(Ok(Ok(()))) => {}
         Ok(Ok(Err(reason))) => {
             let state = domain.state();
-            if let Some(Ok(Some(head))) = branch_head(domain, &state, pr, &status.head_ref).await
-                && head == refresh.new_head
-            {
-                log!("pushing {}'s update reported a failure, but the remote branch is at {head}: it is waited for ({reason})", pr.id);
-                return Ok(Outcome::Pending);
+            match branch_head(domain, &state, pr, &status.head_ref).await {
+                Some(Ok(Some(head))) if head == refresh.new_head => {
+                    log!("pushing {}'s update reported a failure, but the remote branch is at {head}: it is waited for ({reason})", pr.id);
+                    return Ok(Outcome::Pending);
+                }
+                Some(Err(unread)) => {
+                    log!("pushing {}'s update reported a failure and the remote branch could not be read: the update is kept until it can be", pr.id);
+                    return Ok(Outcome::Failed(format!("pushing the update failed ({reason}), and where the branch is could not be read: {unread}")));
+                }
+                Some(Ok(_)) | None => {}
             }
             recorded(execute_system(domain, Command::DropBranchRefresh { pr_id: pr.id.clone() }))?;
             return Ok(Outcome::Failed(format!("pushing the update failed: {reason}")));

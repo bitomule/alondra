@@ -2709,13 +2709,13 @@ name = "LOCAL_LIMIT"
 where = "crates/system/src/branch_refresh.rs"
 decides = "state"
 machine = "M-GH-14"
-triggers = "a local git step of the refresher (checking the worktree, planning, combining, checking that a head holds a tip) killed after it fails as that step: a planning on the combined path and a combined read count as a failed reading toward the merge loop's card, a planning on the conflict path leaves the conflict to go back as before (M-GH-14)"
+triggers = "a local git step of the refresher killed after it fails as that step would, measured on the real clock because it bounds a real process: the worktree check of a planning declines the update; the other steps of a planning fail it; checking that a head holds a tip or combining fails the combined read; the reset after a push fails the push; each then goes as the failure table of M-GH-14 says (M-GH-14)"
 [[timer]]
 name = "NETWORK_LIMIT"
 where = "crates/system/src/branch_refresh.rs"
 decides = "state"
 machine = "M-GH-14"
-triggers = "a fetch, a push or a read of the remote branch killed after it fails: a fetch counts as a failed reading toward the merge loop's card; a push is checked against the remote branch, which keeps the update planned when the push landed and drops it otherwise; a read of the remote branch keeps the update planned and counts toward that card (M-GH-14)"
+triggers = "a fetch, a push or a read of the remote branch killed after it fails as that step would, measured on the real clock because it bounds a real process: the fetch of a combined read fails the reading, the fetch of a planning fails the update, a push and a read of the remote branch go as the failure table of M-GH-14 says (M-GH-14)"
 [[timer]]
 name = "BUILD"
 where = "crates/daemon-server/src/client_routes/reports.rs"
@@ -2867,7 +2867,7 @@ name = "LIMIT"
 where = "crates/engine-github/src/branch_refresh_flow.rs"
 decides = "state"
 machine = "M-GH-14"
-triggers = "bounds each step of a look as a whole, above the refresher's own LOCAL_LIMIT and NETWORK_LIMIT: a fetch of the base, a combined read or a planning the combined read started that outlasts it counts as a failed reading toward the merge loop's card; on the conflict path a planning that outlasts it leaves the conflict to go back as before; a push that outlasts it leaves the update planned; a read of the remote branch that outlasts it leaves the update planned and counts toward the merge loop's card; a read of what expired at the new head that outlasts it hands the delivery back (M-GH-14)"
+triggers = "how long a look waits for each git step before it stops waiting (the step is not stopped: its thread goes on, and an update's steps keep their pull request claimed until they end): a fetch or combination of a combined read fails the reading; a planning fails the update; a push leaves the update planned; a read of the remote branch fails it with the record kept; a read of what expired at the new head hands the delivery back saying so (M-GH-14)"
 [[timer]]
 name = "AFTER_START"
 where = "crates/engine-ports/src/local_network.rs"
@@ -5891,11 +5891,11 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   back to the node with only what the combination added, whichever look settles the update (`settle` reads `added` from
   the record, so a later look or a restart tells the node the same); when it lists nothing, the loop looks again and
   merges at the updated head; when the update is declined (files that are not derived conflict, the worktree is not at
-  the head, the record is refused), the delivery goes back with why. A planning or a fetch that fails or
-  outlasts `LIMIT`, or a push that fails while the remote branch is not at the pushed head (`Outcome::Failed`), counts
-  as a failed reading below and hands nothing back; a push that outlasts `LIMIT`, or that fails while the remote branch
-  is at the pushed head, leaves the record `Planned` and the pull request waiting for GitHub (`Outcome::Pending`,
-  `Gate::Wait`), which withdraws the card instead of counting. The update takes the
+  the head or its check fails, the record is refused), the delivery goes back with why. An update that fails
+  (`Outcome::Failed`, by the failure table below) counts as a failed reading below and hands nothing back; one that
+  waits (`Outcome::Pending`: a push GitHub does not show yet, another loop's claim, a changed delivery) leaves the pull
+  request waiting (`Gate::Wait`), which withdraws the card instead of counting, since the combination was read at that
+  look. The update takes the
   default branch the combined read already read instead of asking GitHub again; while an update it started has not been
   pushed and read yet, the loop waits for it with no message (that reading worked: it withdraws the card below). A
   fetch or a reading that fails leaves the pull request unmerged at that look, and the node gets no message. Every failed reading counts in `Merger.unread` (unlike `trouble`, which counts toward its three only
@@ -5915,33 +5915,43 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
 - **Concurrency**: the details loop of the daemon does not take up a delivered pull request the merge loop is due to
   merge, an auto-merge delivery among them (`domain_merges::Updates` asks `due` first). Which loop takes it up is that
   check; that only one updates it at a time is a lock: every update holds a `Claim` on its pull request, in the set
-  `Updating` the runtime's registry shares between both loops (`Registry::shared`), from before it reads the record to
-  after it settles. A loop that finds the pull request claimed (the user accepted it while the details loop prepared its
-  update, say) plans and pushes nothing and waits (`Outcome::Pending`). The lock lives in the process: two processes are
-  not, and each push still carries a lease on the head it read.
+  `Updating` the runtime's registry shares between both loops (`Registry::shared`), from before it reads the record
+  until both the look and the git steps it started have ended: the planning and the push each hold the claim in their
+  own thread, so a look that stops waiting for them at `LIMIT` leaves the pull request claimed until git really ends. A
+  loop that finds the pull request claimed (the user accepted it while the details loop prepared its update, say) plans
+  and pushes nothing and waits (`Outcome::Pending`), which neither counts toward the merge loop's card nor withdraws it.
+  The lock lives in the process: two processes are not, and each push still carries a lease on the head it read.
 - **Persistence and restart**: the record survives, with what the combination added. A `Planned` record is resolved by
   reading GitHub: the head is `to_head` (pushed before the stop, or by this look) or it is not. When GitHub still reports
   `from_head`, the remote branch is read (`BranchRefresher::branch_head`, `git ls-remote`): at `to_head` the push landed
-  and GitHub has not caught up, so the record stays `Planned` and the loop waits (`Outcome::Pending`, which withdraws the
-  card below); a remote branch that cannot be read keeps the record (`Outcome::Failed`): the merge loop waits instead of
-  handing the conflict back and counts the failure in `Merger.unread`, toward the same card as a combined reading that
-  fails (`brought_up_to_date`), and the details loop leaves the pull request alone; anywhere else, or when Alondra has
+  and GitHub has not caught up, so the record stays `Planned` and the loop waits (`Outcome::Pending`); a remote branch
+  that cannot be read keeps the record (`Outcome::Failed` with a live record, below); anywhere else, or when Alondra has
   no way to read it (no branch refresher, or the task has no worktree of its own, so no update could have been made
   there either), the push never happened (dropped, and a new attempt may follow;
   for a record that carries what a combination added, the merge loop's own look drops it and waits, so the next look
   reads the combination again instead of remaking the update without it). A
-  `Pushed` one is settled. A restart forgets the pairs kept in `Merger.combined` and costs one more combined read. These times
-  decide: `GIVE_UP` (15 minutes, `Merger.give_up`), after which failures of a reading raise its card when fewer than
-  three were counted, and the limits on git: the refresher kills a local git step after `LOCAL_LIMIT` (60 s) and a
-  network one (fetch, push, `ls-remote`) after `NETWORK_LIMIT` (120 s), and the step then fails; `LIMIT` (300 s) bounds
-  each step of a look as a whole, above them. A fetch of the base, a combined read, or, on the combined path, a planning
-  that fails or outlasts its limit counts as a failed reading; a planning that does on the conflict path is not an
-  update, and the conflict goes back to the node as before; a push killed by `NETWORK_LIMIT` fails, and the remote branch
-  is read: at the pushed head the record stays `Planned` and the pull request waits for GitHub, elsewhere the record is
-  dropped and the failure counts as a failed reading; a push that outlasts `LIMIT` leaves the record `Planned` and the
-  pull request waiting for GitHub; a read of the remote branch that fails or outlasts its limit keeps the record and
-  counts toward the card; a read of what expired at the new head that does hands the delivery back saying so, or with
-  what the combination added when that started the update.
+  `Pushed` one is settled. A restart forgets the pairs kept in `Merger.combined` and costs one more combined read.
+- **Failure table** (what each outcome of an update does where it lands): `Outcome::Declined` (files that are not
+  derived conflict, the worktree is not at the head or its check fails, the base is not the default branch, a stacked
+  pull request, the record is refused) makes the combined read hand the delivery back with why (`Gate::Refused`), and
+  on the conflict path leaves the conflict to go back as before. `Outcome::Failed` with no live record (a planning that
+  fails, a push that fails while the remote branch is elsewhere, so the record is dropped) counts as a failed reading on
+  the combined path (`Gate::Unread`) and on the conflict path leaves the conflict to go back as before. `Outcome::Failed`
+  with the record kept (the remote branch could not be read, at a later look or right after a push that failed) makes
+  the merge loop wait and count the failure in `Merger.unread`, toward the combined-read card (`brought_up_to_date`),
+  makes the combined read count it (`Gate::Unread`), and makes the details loop leave the pull request alone; it never
+  hands the conflict back, since the push may have landed. `Outcome::Pending` waits without counting toward the card or
+  withdrawing it on the conflict path. `Outcome::Current` and `Outcome::Expired` withdraw the card: the update was read
+  to its end. A push is read against the remote branch after it fails: at the pushed head the record stays `Planned`
+  and the pull request waits for GitHub; a remote branch that cannot be read keeps the record; anywhere else, or with
+  no way to read it, the record is dropped. A push that outlasts `LIMIT` leaves the record `Planned`.
+- **Times**: `GIVE_UP` (15 minutes, `Merger.give_up`), after which failures of a reading raise its card when fewer than
+  three were counted. `LOCAL_LIMIT` (60 s) and `NETWORK_LIMIT` (120 s): the refresher kills a local git step, or a
+  network one (fetch, push, `ls-remote`), after them, measured on the real clock in the step's own thread because they
+  bound a real process (virtual time in the scenarios never kills git), and the step fails as it would otherwise, by the
+  failure table. `LIMIT` (300 s): how long a look waits for each step; the step goes on in its thread, and the steps of an
+  update keep their pull request claimed until they end. A read of what expired at the new head that fails or outlasts
+  `LIMIT` hands the delivery back saying so, or with what the combination added when that started the update.
 
 ### Findings
 

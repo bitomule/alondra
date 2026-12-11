@@ -576,10 +576,7 @@ impl Merger {
                 self.unreadable(domain, &item.pr, &reason);
                 Ok(Some(Step::Wait))
             }
-            Outcome::Pending => {
-                self.read(domain, &item.pr);
-                Ok(Some(Step::Wait))
-            }
+            Outcome::Pending => Ok(Some(Step::Wait)),
             Outcome::Current { head } => {
                 self.read(domain, &item.pr);
                 log!("{} was brought up to date with {} at {head} and nothing expired there", item.pr.id, status.base);
