@@ -19,6 +19,11 @@ A task with points of its approved plan without evidence asks the user once: clo
 resume it with the merged notice. A task with no pull request never ends this way, even if its
 branch has no commits of its own.
 
+## Commits cited as evidence after a branch update
+<!-- section: task-close.rebased-evidence-overview explains: task-close.rebased-evidence -->
+
+A final result can cite a commit of the branch as the evidence of a point of its plan. Replaying a branch on its base gives every commit a new hash, so a cited commit counts when the branch holds it or holds a commit with the same change. A commit whose change the branch does not hold, or that the repository does not know, is refused with `evidence_commit_not_in_work`.
+
 ## Releasing the worktrees of a task that ends
 <!-- section: task-close.worktree-removal-overview explains: task-close.worktree-removal, decision:an-ended-task-keeps-only-the-worktrees-the-user-kept -->
 

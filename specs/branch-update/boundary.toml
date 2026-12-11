@@ -15,7 +15,6 @@ inputs = [
   "crates/domain-model/src/command.rs",
   "crates/domain-model/src/model.rs",
   "crates/domain-rules/src/rules.rs",
-  "crates/engine-github/src/domain_merges.rs",
   "crates/engine-github/src/github_world.rs",
   "crates/engine-ports/src/registry.rs",
   "crates/scenarios/src/format.rs",
@@ -41,14 +40,15 @@ timeout_minutes = 60
 id = "scenarios"
 run = ["bazelisk", "test", "//crates/scenarios:scenarios_test"]
 tests = [
-  "crates/scenarios/cases/a-presented-pull-request-whose-only-conflicts-are-ledgers-is-brought-up-to-date/scenario.toml",
+  "crates/scenarios/cases/a-presented-pull-request-whose-only-conflicts-are-ledgers-is-delivered-as-is/scenario.toml",
+  "crates/scenarios/cases/a-presented-pull-request-that-is-only-behind-is-delivered-as-is/scenario.toml",
   "crates/scenarios/cases/a-presented-pull-request-whose-ledger-expired-lists-it-again/scenario.toml",
   "crates/scenarios/cases/a-presented-pull-request-with-a-real-conflict-is-refused-as-before/scenario.toml",
+  "crates/scenarios/cases/a-presented-pull-request-whose-joined-ledger-still-holds-is-delivered/scenario.toml",
   "crates/scenarios/cases/an-accepted-pull-request-whose-only-conflicts-are-ledgers-is-merged-without-the-node/scenario.toml",
   "crates/scenarios/cases/an-accepted-pull-request-whose-ledger-expired-goes-back-naming-it/scenario.toml",
   "crates/scenarios/cases/an-accepted-pull-request-with-a-real-conflict-goes-back-as-before/scenario.toml",
-  "crates/scenarios/cases/a-delivered-pull-request-awaiting-review-is-brought-up-to-date/scenario.toml",
-  "crates/scenarios/cases/a-presented-pull-request-whose-joined-ledger-still-holds-is-delivered/scenario.toml",
+  "crates/scenarios/cases/a-delivered-pull-request-awaiting-review-stays-as-is/scenario.toml",
   "crates/scenarios/cases/an-accepted-pull-request-whose-joined-ledger-still-holds-is-merged-without-the-node/scenario.toml",
 ]
 timeout_minutes = 60

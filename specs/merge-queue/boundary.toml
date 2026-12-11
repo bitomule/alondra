@@ -1,0 +1,37 @@
+id = "merge-queue"
+owns = [
+  "crates/engine-github/src/domain_merges.rs",
+  "crates/engine-github/src/merge_queue.rs",
+  "crates/engine-github/src/merge_queue/**",
+  "crates/engine-github/src/merge_queue_tests.rs",
+  "crates/engine-ports/src/suite_runs.rs",
+  "crates/system/src/suite_runs.rs",
+  "crates/system/src/suite_runs_tests.rs",
+  "crates/scenarios/cases/merge-queue-*/**",
+]
+inputs = [
+  "crates/domain-model/src/model.rs",
+  "crates/engine-github/src/github_world.rs",
+  "crates/github-gh/src/merges.rs",
+  "crates/scenarios/src/format.rs",
+  "crates/scenarios/src/runner.rs",
+]
+depends_on = ["branch-update", "spec-engine"]
+
+[[suite]]
+id = "queue"
+run = ["bazelisk", "test", "//crates/engine-github:engine_github_test"]
+tests = ["crates/engine-github/src/merge_queue_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "runs"
+run = ["bazelisk", "test", "//crates/system:system_test"]
+tests = ["crates/system/src/suite_runs_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "scenarios"
+run = ["bazelisk", "test", "//crates/scenarios:scenarios_test"]
+tests = ["crates/scenarios/cases/merge-queue-*/scenario.toml"]
+timeout_minutes = 60
