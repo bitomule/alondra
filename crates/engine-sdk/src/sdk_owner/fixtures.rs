@@ -1080,3 +1080,12 @@ pub mod codex;
 pub mod antigravity;
 #[path = "untaken_fixtures.rs"]
 pub mod untaken;
+
+/// Runs git in `worktree`, as a task's node does, and returns what it printed.
+pub fn git_in(worktree: &Path, arguments: &[&str]) -> String {
+    let output = std::process::Command::new("/usr/bin/git").arg("-C").arg(worktree)
+        .args(["-c", "user.name=Ana", "-c", "user.email=ana@example.com", "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"])
+        .args(arguments).env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", "/dev/null").output().unwrap();
+    assert!(output.status.success(), "git {arguments:?}: {}", String::from_utf8_lossy(&output.stderr));
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+}

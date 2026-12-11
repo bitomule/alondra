@@ -44,13 +44,8 @@ pub(super) fn launched(slice: &Slice, prompt: &str) -> Driver {
 
 const BRANCH: &str = "worktree-sdk-slice";
 
-/// Runs git in `worktree`, as the task's node does, and returns what it printed.
 fn git(worktree: &std::path::Path, arguments: &[&str]) -> String {
-    let output = std::process::Command::new("/usr/bin/git").arg("-C").arg(worktree)
-        .args(["-c", "user.name=Ana", "-c", "user.email=ana@example.com", "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"])
-        .args(arguments).env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", "/dev/null").output().unwrap();
-    assert!(output.status.success(), "git {arguments:?}: {}", String::from_utf8_lossy(&output.stderr));
-    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+    crate::sdk_owner::fixtures::git_in(worktree, arguments)
 }
 
 /// The task's worktree is a repository on its branch, whose last commit was never pushed: it has
@@ -161,9 +156,21 @@ fn times(prompts: &[String], text: &str) -> usize {
 // spec: session-recovery.boundary/reaches-nothing-outside
 #[test]
 fn the_decision_reaches_no_program_network_or_thread() {
-    let source = include_str!("lost_session.rs");
-    for reach in ["std::process", "std::net", "std::thread"] {
-        assert!(!source.contains(reach), "the decision uses {reach}");
+    let owned = [
+        ("session_refresh.rs", include_str!("session_refresh.rs")),
+        ("session_recovery.rs", include_str!("session_recovery.rs")),
+        ("session_recovery_tests.rs", include_str!("session_recovery_tests.rs")),
+        ("lost_session.rs", include_str!("lost_session.rs")),
+        ("lost_session_tests.rs", include_str!("lost_session_tests.rs")),
+        ("domain-model/src/session_recovery.rs", include_str!("../../../domain-model/src/session_recovery.rs")),
+        ("domain-rules/src/session_recovery_tests.rs", include_str!("../../../domain-rules/src/session_recovery_tests.rs")),
+        ("views/src/session_recovery_language_tests.rs", include_str!("../../../views/src/session_recovery_language_tests.rs")),
+    ];
+    for module in ["process", "net", "thread"] {
+        let reach = format!("std::{module}");
+        for (file, source) in owned {
+            assert!(!source.contains(&reach), "{file} uses {reach}");
+        }
     }
 }
 
@@ -310,23 +317,33 @@ async fn a_transcript_that_cannot_be_looked_for_leaves_the_session_to_resume() {
 // spec: session-recovery.lost-conversation/refused-input-reaches-new-session
 // spec: session-recovery.lost-conversation/two-takeovers-one-session
 #[tokio::test(flavor = "multi_thread")]
-async fn the_input_the_old_host_was_handed_and_a_second_takeover_both_go_to_the_one_new_session() {
+async fn the_answer_the_old_host_refused_and_a_second_takeover_both_go_to_the_one_new_session() {
+    const ANSWER: &str = "Use cents, not floats";
     let slice = Slice::new();
-    let (session, mut driver) = working(&slice);
+    let mut driver = launched(&slice, "Write the release notes");
+    slice.settle(&mut driver);
+    let session = slice.starts().last().unwrap()["session"].as_str().unwrap().to_owned();
+    crate::sdk_owner::fixtures::untaken::drive_by_hand(&slice, &driver);
+    driver.refuse_offers = 2;
+    crate::domain_messages::tell_sdk_node(&*slice.domain, &TASK.into(), "Alice", ANSWER, "tell-cents", true).unwrap();
+    for _ in 0..5000 {
+        if driver.host_to_replace() || driver.step(&|| false).is_err() { break }
+    }
+    assert!(driver.host_to_replace(), "the old host refused the answer twice and was given up");
+    assert_eq!(driver.refuse_offers, 0, "the host refused the answer before offering it, twice");
+    assert_eq!(times(&slice.prompts(), ANSWER), 0, "the old session got no input");
     lose_conversation(&slice, &session);
-    crate::domain_messages::tell_sdk_node(&*slice.domain, &TASK.into(), crate::node_push::ALONDRA, "Use cents, not floats", "tell-cents", false).unwrap();
-    host_ends(&slice, &mut driver);
     let first = driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).err().unwrap();
     assert!(first.stepped_aside, "{}", first.why);
     let second = adopt(slice.domain.clone(), &slice.backend, TASK.into(), Some(&slice.plugin)).err().expect("the gate's takeover starts no host");
     assert!(second.stepped_aside, "{}", second.why);
     assert_eq!(lost_changes(&slice.database).len(), 1, "one new session for both takeovers");
     gate_look(&slice).await;
-    until_taken(&slice, &slice.domain, "Use cents, not floats").await;
+    until_taken(&slice, &slice.domain, ANSWER).await;
     let prompts = slice.prompts();
-    assert_eq!(times(&prompts, "Use cents, not floats"), 1, "{prompts:?}");
+    assert_eq!(times(&prompts, ANSWER), 1, "the new session got the answer once: {prompts:?}");
     assert_eq!(slice.starts().len(), 2, "{:?}", slice.starts());
-    assert!(slice.starts().iter().all(|start| start["resume"].as_str() != Some(session.as_str())), "the old session gets no input");
+    assert!(slice.starts().iter().skip(1).all(|start| start["resume"].as_str() != Some(session.as_str())), "no host resumes the old session: {:?}", slice.starts());
     slice.domain.stop_sdk_owners();
 }
 

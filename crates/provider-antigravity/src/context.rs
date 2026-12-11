@@ -109,6 +109,28 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    /// What the host reports as `payload`, as the owner reads it.
+    fn observed(payload: Value) -> OrderedObservation {
+        use alondra_agent_protocol::{Body, Event, Fence, Frame, NativeCorrelation, SdkEventKind, TaskExecution, encode, Execution};
+        use alondra_foundation::{AgentId, ConversationId, DataEpoch, ExecutionStamp, HostId, InstanceId, TaskId};
+        let frame = Frame::new(Body::Event(Event {
+            fence: Fence { profile_id: "alondra".into(), account_id: "native-login".into(), data_epoch: DataEpoch::from("epoch"), host_id: "alondra-sdk".into() },
+            execution: Execution::Task(TaskExecution { task_id: TaskId::from("task"), agent_id: AgentId::from("agent"), conversation_id: "conversation".into(), process_instance_id: "instance".into(), generation: 1 }),
+            cursor: 1,
+            observation: Observation::Sdk { kind: SdkEventKind::Message, native: NativeCorrelation::default(), payload, failures: vec![] },
+        }));
+        let stamp = ExecutionStamp::new(TaskId("task".into()), AgentId("agent".into()), ConversationId::new("conversation").unwrap(), InstanceId::new("instance").unwrap(), HostId::new("alondra-sdk").unwrap(), 1).unwrap();
+        OrderedObservation { owner_generation: 1, execution: stamp, cursor: 1, evidence: encode(&frame).unwrap()[4..].to_vec() }
+    }
+
+    // spec: session-recovery.never-starts/startup-cause-recorded
+    #[test]
+    fn agy_refusing_the_resume_with_32603_is_recorded_as_the_provider_error_32603() {
+        let refused = observed(json!({"method": "alondra/resumeRefused", "params": {"code": -32603}}));
+        assert_eq!(resume_refusal(&refused), Some(alondra_engine_ports::agent_workers::StartupCause::ProviderError { code: -32603 }));
+        assert_eq!(resume_refusal(&observed(json!({"method": "alondra/sessionReady", "params": {}}))), None, "only a refused resume is a startup cause");
+    }
+
     // spec: antigravity.turns/a-session-that-never-opened-names-its-step
     #[test]
     fn a_session_that_never_opened_names_the_step_agy_did_not_answer() {

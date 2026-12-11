@@ -153,7 +153,12 @@ incremental_rust_test(
     name = "engine_sdk_engine_test",
     size = "large",
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs", "//crates/daemon-engine:fixtures"],
-    compile_data = SDK_TEST_COMPILE_DATA + ["//:specs/spec-writes/boundary.toml"],
+    compile_data = SDK_TEST_COMPILE_DATA + [
+        "//:specs/spec-writes/boundary.toml",
+        "//crates/domain-model:src/session_recovery.rs",
+        "//crates/domain-rules:src/session_recovery_tests.rs",
+        "//crates/views:src/session_recovery_language_tests.rs",
+    ],
     crate_features = ["whole-engine"],
     crate_name = "alondra_engine_sdk",
     crate_root = "src/lib.rs",

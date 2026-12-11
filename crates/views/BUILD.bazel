@@ -304,3 +304,6 @@ filegroup(
     ],
     visibility = ["//:__pkg__"],
 )
+
+# Read by the session-recovery boundary test of engine-sdk, which checks every Rust file the component owns.
+exports_files(["src/session_recovery_language_tests.rs"], visibility = ["//crates/engine-sdk:__pkg__"])

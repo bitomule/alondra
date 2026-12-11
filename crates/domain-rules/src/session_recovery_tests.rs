@@ -326,11 +326,15 @@ fn a_card_claude_does_not_start_even_in_a_new_session_of_the_previous_version_ke
     let mut s = world();
     sdk_turn(&mut s, "t", "a");
     with_accounts(&mut s, vec![account("default", "Work"), account("personal", "Personal")]);
-    let card = lost_for(&mut s, HostLostCause::SessionNeverStarts { account: "Work".into() });
-    let read: Interaction = serde_json::from_value(serde_json::to_value(&s.interactions[&card]).unwrap()).unwrap();
-    assert_eq!(read, s.interactions[&card], "the card reads back with the same title and options");
-    assert_eq!(read.system_card, Some(SystemCard::SessionNeverStarts { account: "Work".into() }));
+    let stored: Command = serde_json::from_value(serde_json::json!({"kind": "record_host_lost", "task_id": "t", "reason": "Claude did not start in the hosts of a new session either",
+        "cause": {"session_never_starts": {"account": "Work"}}})).expect("the command the previous version stored reads back");
+    must(&mut s, Actor::System, stored);
+    let card = s.interactions.keys().find(|id| id.0.starts_with(HOST_LOST_PREFIX)).expect("the task holds on the card").clone();
+    let stored_card: SystemCard = serde_json::from_value(serde_json::json!({"kind": "session_never_starts", "account": "Work"})).expect("the card the previous version stored reads back");
+    assert_eq!(s.interactions[&card].system_card, Some(stored_card));
+    assert!(s.interactions[&card].card.title.as_deref().is_some_and(|title| title.ends_with("stopped: Claude does not start even in a new session")), "{:?}", s.interactions[&card].card.title);
     assert_eq!(option_ids(&s, &card), ["move_to:claude/personal", CANCEL_TASK]);
     must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card.clone(), option_id: "move_to:claude/personal".into(), inputs: Default::default() });
-    assert!(!s.open(&s.interactions[&card]), "answering it closes the card and lets the task move");
+    assert!(!s.open(&s.interactions[&card]), "answering it closes the card");
+    assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::Running, "the task goes on, to move to Personal");
 }

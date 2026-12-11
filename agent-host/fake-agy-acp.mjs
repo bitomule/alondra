@@ -181,6 +181,7 @@ function request(message) {
       if (env.ALONDRA_FAKE_AGY_NO_RESUME === '1') inject('agy does not advertise resuming a session');
       if (env.ALONDRA_FAKE_AGY_CLOSE === '0') inject('agy does not advertise closing a session');
       if (env.ALONDRA_FAKE_AGY_SYSTEM_PROMPT === '0') inject('agy does not advertise appending to its system prompt');
+      if (env.ALONDRA_FAKE_AGY_NO_LIST === '1') inject('agy does not advertise listing sessions');
       if (env.ALONDRA_FAKE_AGY_PROTOCOL !== undefined) inject('agy answers with another protocol version');
       if ((env.ALONDRA_FAKE_AGY_AGENT_NAME ?? 'Antigravity ACP Server') !== 'Antigravity ACP Server') inject('another agent answers in place of agy');
       const sessionCapabilities = { ...(env.ALONDRA_FAKE_AGY_NO_RESUME === '1' ? {} : { resume: {} }), ...(env.ALONDRA_FAKE_AGY_CLOSE === '0' ? {} : { close: {} }), load: {}, ...(env.ALONDRA_FAKE_AGY_NO_LIST === '1' ? {} : { list: {} }), additionalDirectories: {} };
@@ -269,7 +270,7 @@ function request(message) {
     case 'session/prompt':
       void runPrompt(id);
       return;
-    // The host never loads or lists a session, though agy offers both.
+    // The host never loads a session, and lists them only of an agy that advertises listing.
     default:
       unfaked(method);
   }
