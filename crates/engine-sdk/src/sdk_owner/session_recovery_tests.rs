@@ -255,6 +255,13 @@ async fn a_new_session_claude_never_starts_in_either_stops_the_task_on_a_card_wi
     let session = resting_in(&mut slice, &directory).await;
     slice.hosts.forget(&session);
     slice.hosts.model().set_claude_broken(TASK, true);
+    // The change of session is still open when the owner of the new session reads as ended and gives
+    // the task up: a pass over the changes that lands there must start no host for a task that is
+    // being given up.
+    let (runtime, handle): (std::sync::Arc<dyn alondra_engine_ports::Runtime>, _) = (slice.domain.clone(), tokio::runtime::Handle::current());
+    slice.domain.before_owner_gives_up(move || {
+        handle.block_on(crate::provider_transition::advance(&runtime, &TaskId::from(TASK))).expect("the pass over the open change");
+    });
     let card = told(&slice).await.expect("the task stops on a card");
     slice.domain.stop_sdk_owners();
     assert!(matches!(card.system_card, Some(SystemCard::SessionNeverStarts { .. })), "{:?}", card.system_card);

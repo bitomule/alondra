@@ -1848,6 +1848,12 @@ pub(crate) fn closing_without_folder(domain: &dyn Runtime, state: &DomainState, 
         && domain.task_worktree(task).ok().flatten().is_some_and(|dir| !std::path::Path::new(&dir).exists())
 }
 
+/// Whether a launch, a takeover or the driver of a host holds the task's execution: it ends in an
+/// owner or in a card, and nothing starts a host for the task meanwhile.
+pub(crate) fn execution_in_hand(domain: &dyn Runtime, task: &TaskId) -> bool {
+    domain.sdk_owners().in_hand.lock_or_recover("the executions in hand").contains_key(task)
+}
+
 fn unowned(domain: &dyn Runtime, state: &DomainState, task: &TaskId) -> bool {
     state.tasks.get(task).and_then(|task| task.agent_id.as_ref()).is_some_and(|agent| !domain.owns_sdk_host(agent))
         && !domain.sdk_owners().in_hand.lock_or_recover("the executions in hand").contains_key(task)
@@ -3171,6 +3177,7 @@ impl Owner {
             if let Some(why) = lost_because {
                 let cause = driver.never_starts_cause();
                 driver.end_hold(&|| ending.store(true, Ordering::SeqCst));
+                driver.domain.owner_gives_up();
                 give_up(&*driver.domain, &driver.task, &why, driver.native_signed_out, Some(&driver.agent), cause);
             }
             let capability = driver.ended_capability();
@@ -3386,6 +3393,7 @@ pub struct Owners {
     after_owner_reserved: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     after_permits_reserved: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     after_owner_ended: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    before_giving_up: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     before_replacement: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     while_owners_stop: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     takeover_waits: Mutex<Option<Box<dyn FnMut() + Send>>>,
@@ -3472,6 +3480,12 @@ pub trait SdkOwners {
     fn after_owner_ended(&self, hook: impl FnOnce() + Send + 'static);
 
     fn owner_end_recorded(&self);
+
+    /// Runs `hook` once, on the thread of the next owner that gives its task up, after it reads as
+    /// ended and before it records why the task has no host.
+    fn before_owner_gives_up(&self, hook: impl FnOnce() + Send + 'static);
+
+    fn owner_gives_up(&self);
 
     fn owner_reserved(&self);
 
@@ -3635,6 +3649,17 @@ impl<R: alondra_engine_ports::Runtime + ?Sized> SdkOwners for R {
 
     fn owner_end_recorded(&self) {
         let hook = self.sdk_owners().after_owner_ended.lock_or_recover("the owner ended hook").take();
+        if let Some(hook) = hook {
+            hook();
+        }
+    }
+
+    fn before_owner_gives_up(&self, hook: impl FnOnce() + Send + 'static) {
+        *self.sdk_owners().before_giving_up.lock_or_recover("the owner gives up hook") = Some(Box::new(hook));
+    }
+
+    fn owner_gives_up(&self) {
+        let hook = self.sdk_owners().before_giving_up.lock_or_recover("the owner gives up hook").take();
         if let Some(hook) = hook {
             hook();
         }
