@@ -919,6 +919,10 @@ fn left(slice: &Slice, agent: &AgentId) {
     assert_ne!(task.agent_id.as_ref(), Some(agent), "a new session holds the task");
     assert!(!slice.domain.owns_sdk_host(agent), "no host of {agent} is left to take a message");
     assert!(task.stages.runs.last().is_some_and(|run| &run.agent != agent));
+    let starts = slice.starts();
+    let (newest, earlier) = starts.split_last().expect("a host started");
+    assert!(newest["resume"].is_null() && earlier.iter().all(|start| start["session"] != newest["session"]),
+        "the new agent starts a conversation of its own instead of resuming an earlier one: {starts:?}");
 }
 
 async fn within<T>(expected: impl std::future::Future<Output = T>) -> T {
