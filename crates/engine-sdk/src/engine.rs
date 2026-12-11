@@ -259,6 +259,10 @@ impl<'a> Engine<'a> {
         (tasks, bytes)
     }
 
+    pub async fn lock_open_worktrees(&self) {
+        self.worktrees().lock_open(self.runtime).await
+    }
+
     pub async fn sweep_ended_worktrees(&self) -> anyhow::Result<()> {
         self.worktrees().sweep_ended(self.runtime).await
     }

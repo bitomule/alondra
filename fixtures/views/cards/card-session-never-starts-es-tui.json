@@ -1,0 +1,221 @@
+{
+  "protocol": 1,
+  "data_epoch": "test-epoch",
+  "view": "card",
+  "key": "card:host-lost-t-9",
+  "client": "tui",
+  "version": "vd701e026e07252d9",
+  "cursor": "cursor-1",
+  "title": "«Publish the release» se paró: Claude no arranca ni en una sesión nueva",
+  "status": {
+    "version": "vf15279786b13f197",
+    "summary": "1 pregunta · 1 por leer · 0 tareas trabajando",
+    "summary_parts": [
+      {
+        "id": "questions",
+        "count": 1,
+        "one": "{count} pregunta",
+        "other": "{count} preguntas"
+      },
+      {
+        "id": "to_read",
+        "count": 1,
+        "one": "{count} por leer",
+        "other": "{count} por leer"
+      },
+      {
+        "id": "working",
+        "count": 0,
+        "one": "{count} tarea trabajando",
+        "other": "{count} tareas trabajando"
+      }
+    ],
+    "badge": 2,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Bandeja",
+        "value": 2
+      },
+      {
+        "id": "tasks",
+        "label": "Tareas",
+        "value": 1
+      },
+      {
+        "id": "working",
+        "label": "trabajando",
+        "value": 0
+      },
+      {
+        "id": "needs_you",
+        "label": "esperando por ti",
+        "value": 1
+      },
+      {
+        "id": "paused",
+        "label": "en pausa",
+        "value": 0
+      },
+      {
+        "id": "other_waiting",
+        "label": "en espera",
+        "value": 0
+      }
+    ],
+    "gauges": [],
+    "orchestrator": {
+      "text": "inactivo",
+      "tone": "neutral"
+    }
+  },
+  "sections": [
+    {
+      "id": "card",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "card",
+          "id": "host-lost-t-9",
+          "kind": "problem",
+          "need": "Resuelve el problema",
+          "title_is_separate": true,
+          "why": "Alondra empezó una sesión nueva con todo su contexto y Claude tampoco arrancó en 4 intentos seguidos en la cuenta «Work».",
+          "meta": "Alondra",
+          "content_row": {
+            "kind": "diagnosis",
+            "icon": "warning",
+            "label": "Diagnóstico",
+            "summary": "Claude did not start"
+          },
+          "reply": {
+            "id": "reply:host-lost-t-9@9",
+            "label": "Responder",
+            "style": "secondary",
+            "role": "neutral",
+            "presentation": "button",
+            "input": {
+              "kind": "text",
+              "placeholder": "Responder a Publish the release…",
+              "required": true,
+              "multiline": true
+            },
+            "attachments": true,
+            "enabled": true,
+            "stamp": "Respondiste",
+            "key": "r",
+            "resolves_card": true
+          },
+          "link": {
+            "kind": "view",
+            "key": "card:host-lost-t-9"
+          },
+          "icon": "warning",
+          "eyebrow": {
+            "text": "Problema",
+            "tone": "critical"
+          },
+          "title": "«Publish the release» se paró: Claude no arranca ni en una sesión nueva",
+          "subtitle": "Alondra empezó una sesión nueva con todo su contexto y Claude tampoco arrancó en 4 intentos seguidos en la cuenta «Work».",
+          "context": [
+            {
+              "icon": "task",
+              "text": "Publish the release",
+              "link": {
+                "kind": "view",
+                "key": "task:t"
+              },
+              "state": {
+                "text": "Te necesita",
+                "tone": "warning"
+              }
+            }
+          ],
+          "state": {
+            "text": "Bloquea a Publish the release",
+            "tone": "warning"
+          },
+          "detail": "included",
+          "actions": [
+            {
+              "id": "ans:host-lost-t-9@9",
+              "label": "★ Pasar a «Personal»",
+              "style": "primary",
+              "role": "advance",
+              "option_id": "move_to:claude/personal",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "enabled": true,
+              "stamp": "Respondida",
+              "key": "1",
+              "resolves_card": true
+            },
+            {
+              "id": "ans:host-lost-t-9@9",
+              "label": "Cancelar la tarea",
+              "style": "secondary",
+              "role": "neutral",
+              "option_id": "cancel_task",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "enabled": true,
+              "stamp": "Respondida",
+              "key": "2",
+              "resolves_card": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "content",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "markdown",
+          "text": "Claude did not start",
+          "truncated": false,
+          "commentable": false
+        },
+        {
+          "type": "markdown",
+          "text": "Pasar a «Personal»\n\nLa tarea sigue en una sesión nueva en esa cuenta, con todo su contexto",
+          "truncated": false,
+          "commentable": false
+        },
+        {
+          "type": "markdown",
+          "text": "Cancelar la tarea\n\nLa tarea termina y se cierra su ejecución",
+          "truncated": false,
+          "commentable": false
+        }
+      ]
+    },
+    {
+      "id": "context",
+      "title": "Contexto",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "facts",
+          "items": [
+            {
+              "label": "Tarea",
+              "value": "Publish the release",
+              "link": {
+                "kind": "view",
+                "key": "task:t"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

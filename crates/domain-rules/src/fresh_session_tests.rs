@@ -5,7 +5,7 @@ use super::*;
 use alondra_core::claude_account::MissingHistory;
 
 fn fresh(cause: MissingHistory) -> Command {
-    Command::RecordFreshSession { task_id: "t".into(), cause }
+    Command::RecordFreshSession { task_id: "t".into(), cause: cause.into() }
 }
 
 #[test]
@@ -15,9 +15,9 @@ fn only_alondra_records_why_a_new_session_took_the_task_over() {
     assert_eq!(exec(&mut s, user(), fresh(MissingHistory::TranscriptDeleted)).unwrap_err().code, "forbidden");
     assert_eq!(s.tasks[&TaskId::from("t")].fresh_session, None);
     must(&mut s, Actor::System, fresh(MissingHistory::ProfileNotShared));
-    assert_eq!(s.tasks[&TaskId::from("t")].fresh_session, Some(MissingHistory::ProfileNotShared), "the task says why its session was replaced");
+    assert_eq!(s.tasks[&TaskId::from("t")].fresh_session, Some(MissingHistory::ProfileNotShared.into()), "the task says why its session was replaced");
     must(&mut s, Actor::System, fresh(MissingHistory::TranscriptDeleted));
-    assert_eq!(s.tasks[&TaskId::from("t")].fresh_session, Some(MissingHistory::TranscriptDeleted), "the last replacement says why");
+    assert_eq!(s.tasks[&TaskId::from("t")].fresh_session, Some(MissingHistory::TranscriptDeleted.into()), "the last replacement says why");
 }
 
 #[test]

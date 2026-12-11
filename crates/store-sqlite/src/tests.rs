@@ -924,6 +924,22 @@ fn work_declared_after_the_merge_survives_a_restart_and_leaves_no_row_once_it_en
 }
 
 #[test]
+fn a_cancelled_new_session_survives_a_restart_and_leaves_no_row_once_it_is_asked_for_again() {
+    let fixture = Fixture::new();
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    seeded(&mut store);
+    execute(&mut store, &Actor::System, "asked", Command::RecordFreshSession { task_id: "task-1".into(), cause: alondra_domain_model::FreshSessionCause::ResumedSessionNeverStarted });
+    execute(&mut store, &Actor::System, "cancelled", Command::RecordCancelledNewSession { task_id: "task-1".into(), conversation: "conversation-1".into() });
+    drop(store);
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    let cancelled = store.load().unwrap().tasks[&"task-1".into()].cancelled_new_session.clone();
+    assert_eq!(cancelled, Some(alondra_domain_model::CancelledNewSession { conversation: "conversation-1".into(), cause: alondra_domain_model::FreshSessionCause::ResumedSessionNeverStarted }));
+    assert_eq!(count(&store, "task_cancelled_new_sessions"), 1);
+    execute(&mut store, &Actor::System, "asked-again", Command::RecordFreshSession { task_id: "task-1".into(), cause: alondra_domain_model::FreshSessionCause::TranscriptDeleted });
+    assert_eq!(count(&store, "task_cancelled_new_sessions"), 0);
+}
+
+#[test]
 fn a_requests_auto_merge_choice_survives_restart() {
     let fixture = Fixture::new();
     let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();

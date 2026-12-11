@@ -72,6 +72,7 @@ pub async fn run(domain: Arc<dyn Runtime>, sessions: Arc<dyn Sessions>, timing: 
             Err(error) => log!("could not delete the folders of ended hosts: {error}"),
         }
     }
+    domain.engine().lock_open_worktrees().await;
     if let Err(error) = domain.engine().sweep_ended_worktrees().await {
         log!("could not release the worktrees of ended tasks: {error:#}");
     }

@@ -908,3 +908,87 @@ async fn resuming_a_node_whose_worktree_was_released_makes_it_again_and_resumes_
     assert_eq!(node.domain.state().unwrap().interactions.len(), cards, "no new card");
     node.domain.stop_sdk_owners();
 }
+
+// spec: task-close.open-task-lock/existing-worktrees-locked
+#[tokio::test]
+async fn each_start_of_the_daemon_locks_the_worktrees_of_the_tasks_that_are_open() {
+    let world = World::undelivered();
+    assert!(!git::is_locked(&world.own), "the previous version made it unlocked");
+    world.start().await;
+    assert!(git::is_locked(&world.own));
+    assert_eq!(git::locked_for(&world.own).as_deref(), Some(alondra_engine_ports::worktrees::slug("t").as_str()), "the lock names the open task");
+}
+
+impl World {
+    /// The task's worktree is locked for it, as it is while the task is open.
+    async fn locked_while_open(&self) {
+        self.start().await;
+        let repository = self.root.join("repo");
+        assert!(git::is_locked(&self.own) && git::locks_of(&repository) == 1, "the worktree of the open task is locked");
+    }
+
+    /// The task ended and its worktree is gone and no lock of it is left in git.
+    async fn ended_unlocked(&self) {
+        assert_removed(self, &self.own).await;
+        assert_eq!(git::locks_of(&self.root.join("repo")), 0, "no lock of the removed worktree is left");
+    }
+}
+
+// spec: task-close.open-task-lock/end-unlocks-and-removes
+#[tokio::test]
+async fn cancelling_a_task_removes_its_locked_worktree_and_leaves_no_lock() {
+    let world = World::undelivered();
+    world.locked_while_open().await;
+    world.cancel(user());
+    world.close().await;
+    world.ended_unlocked().await;
+}
+
+// spec: task-close.open-task-lock/end-unlocks-and-removes
+#[tokio::test]
+async fn a_task_that_ends_because_its_work_is_merged_removes_its_locked_worktree_and_leaves_no_lock() {
+    let world = World::undelivered();
+    world.register_pr("pr", "example/repo", 7, HEAD);
+    world.locked_while_open().await;
+    world.pause_by_user();
+    world.merge("pr", HEAD);
+    world.close().await;
+    assert_eq!(world.rig.task().state, TaskState::Done);
+    world.ended_unlocked().await;
+}
+
+// spec: task-close.open-task-lock/end-unlocks-and-removes
+#[tokio::test]
+async fn accepting_the_close_of_merged_work_removes_the_locked_worktree_and_leaves_no_lock() {
+    let world = World::undelivered();
+    let plan = "- [ ] Prepare the release\n- [ ] Publish the release\n";
+    world.send(Actor::System, Command::HoldHook {
+        interaction_id: "plan".into(), task_id: "t".into(), agent_id: SESSION.into(), hold: Hold::Plan, body: plan.into(), options: Hold::Plan.options(),
+        card: CardSpec::new(CardKind::Review, "Review the release plan").content(ContentKind::Plan, plan),
+    });
+    world.send(user(), Command::AnswerQuestion { attachments: vec![], interaction_id: "plan".into(), option_id: Hold::APPROVE.into(), inputs: Default::default() });
+    world.register_pr("pr", "example/repo", 7, HEAD);
+    world.locked_while_open().await;
+    world.pause_by_user();
+    world.merge("pr", HEAD);
+    let card = world.rig.domain.state().unwrap().interactions.values()
+        .find(|card| card.system_card == Some(SystemCard::MergedUnproven)).expect("the card about the unproven points").id.clone();
+    world.send(user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card, option_id: MERGED_CLOSE.into(), inputs: Default::default() });
+    world.close().await;
+    assert_eq!(world.rig.task().state, TaskState::Done);
+    world.ended_unlocked().await;
+}
+
+// spec: task-close.open-task-lock/kept-worktree-unlocked
+#[tokio::test]
+async fn a_worktree_the_user_keeps_with_unsaved_work_is_unlocked() {
+    let world = World::undelivered();
+    world.start().await;
+    std::fs::write(world.own.join("a.txt"), "a").unwrap();
+    world.cancel(user());
+    world.close().await;
+    world.rig.answer_discard("keep");
+    world.close().await;
+    assert!(world.own.exists());
+    assert!(!git::is_locked(&world.own), "it is the user's from then on");
+}

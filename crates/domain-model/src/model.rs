@@ -238,7 +238,11 @@ pub struct Task {
     pub move_refused: Option<alondra_core::model_selection::MoveRefused>,
     /// Why a new session took the task over: Claude no longer had the history of the one before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub fresh_session: Option<alondra_core::claude_account::MissingHistory>,
+    pub fresh_session: Option<crate::FreshSessionCause>,
+    /// The new session asked for in place of the task's session that was cancelled before any host
+    /// started in it; it holds only while the task is still in that session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cancelled_new_session: Option<crate::CancelledNewSession>,
     /// What the user allowed for the rest of the task from its permission cards, by the card each
     /// was allowed on. It is forgotten when the task ends.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

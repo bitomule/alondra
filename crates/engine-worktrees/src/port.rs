@@ -39,6 +39,10 @@ impl TaskWorktrees for Port {
         Box::pin(crate::idle_worktrees::restore(runtime, task))
     }
 
+    fn lock_open<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, ()> {
+        Box::pin(crate::ended_worktrees::lock_open(runtime))
+    }
+
     fn sweep_ended<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>> {
         Box::pin(crate::ended_worktrees::sweep(runtime))
     }

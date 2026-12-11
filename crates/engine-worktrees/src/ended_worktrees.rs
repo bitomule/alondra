@@ -175,6 +175,7 @@ async fn release_one(domain: &dyn Runtime, task: &Task, path: &str, source: Sour
         let saved = crate::task_worktrees::saved_heads(&domain.state(), task);
         let held = worktrees.held(dir, &saved).await.map_err(|why| anyhow!(why))?;
         if !held.nothing() {
+            worktrees.unlock(dir).await;
             return Ok(Released::Unsaved(Holding { path: path.to_owned(), files: held.files, commits: held.commits }));
         }
     }
@@ -245,6 +246,27 @@ async fn release_paths(domain: &dyn Runtime, task: &Task, paths: Vec<(String, So
         return Err(anyhow!(failed.join("; ")));
     }
     Ok(())
+}
+
+/// Locks the worktree of each open task that Alondra made before it locked them, so a cleanup
+/// tool cannot remove it from under the task.
+pub async fn lock_open(domain: &dyn Runtime) {
+    let open: Vec<(TaskId, String)> = {
+        let state = domain.state();
+        state.tasks.values().filter(|task| !task.over()).flat_map(|task| {
+            let recorded = task.worktrees.iter().filter(|(_, worktree)| worktree.end.is_none()).map(|(path, _)| path.clone());
+            let launched = domain.task_worktree(&task.id).ok().flatten();
+            recorded.chain(launched).map(|path| (task.id.clone(), path)).collect::<Vec<_>>()
+        }).collect()
+    };
+    let worktrees = domain.ports().worktrees();
+    for (task, path) in open {
+        let dir = Path::new(&path);
+        if !worktrees.exists(dir) || worktrees.is_empty_shell(dir) || !matches!(worktrees.uncommitted_files_of_alondras_worktree(dir).await, Ok(Some(_))) {
+            continue;
+        }
+        worktrees.lock(dir, &alondra_engine_ports::worktrees::slug(&task.0)).await;
+    }
 }
 
 /// Releases every worktree of a task that is ending.

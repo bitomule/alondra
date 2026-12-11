@@ -27,6 +27,15 @@ pub enum WorktreeOrigin {
     LaunchedIn(PathBuf),
 }
 
+/// How the deleted work folder of a task was made again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Recreated {
+    /// On the task's branch, local or the remote's copy of it.
+    FromBranch,
+    /// On a new branch from the remote's default branch, named here, because the branch was gone.
+    FromBase(String),
+}
+
 /// The folders a task's worktree can never be, whatever git says of them: the user's home and the
 /// projects root, and every folder above them.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -64,10 +73,18 @@ pub enum TaskWorktree {
 pub enum LaunchError {
     Workspace(String),
     Storage(String),
+    /// The remote could not be asked whether it holds the task's branch.
+    Remote(String),
 }
 impl std::fmt::Display for LaunchError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self { Self::Workspace(why) | Self::Storage(why) => f.write_str(why) }
+        match self { Self::Workspace(why) | Self::Storage(why) | Self::Remote(why) => f.write_str(why) }
+    }
+}
+impl LaunchError {
+    /// Whether git failed for want of room on the disk, which it reports only in its message.
+    pub fn ran_out_of_disk(&self) -> bool {
+        matches!(self, Self::Workspace(why) if why.contains("No space left on device"))
     }
 }
 impl From<String> for LaunchError { fn from(why: String) -> Self { Self::Workspace(why) } }
@@ -211,6 +228,18 @@ pub trait Worktrees: Send + Sync {
     /// The work of its own the worktree at `top` holds: files no commit has, and commits the default
     /// branch of its remote lacks, pushed or not.
     fn own_work<'a>(&'a self, top: &'a Path) -> Git<'a, Result<Held, String>>;
+    /// Makes the work folder of the open task whose id is `slug`, deleted from `original`, again.
+    fn recreate<'a>(&'a self, original: &'a Path, slug: &'a str) -> Git<'a, Result<Recreated, LaunchError>>;
+    /// Locks the worktree at `dir` for the open task `task`, so a cleanup tool cannot remove it
+    /// from under the task.
+    fn lock<'a>(&'a self, _dir: &'a Path, _task: &'a str) -> Git<'a, ()> {
+        Box::pin(async {})
+    }
+    /// Unlocks the worktree at `dir` when Alondra locked it: the task ended and the worktree is
+    /// removed, or left to the user.
+    fn unlock<'a>(&'a self, _dir: &'a Path) -> Git<'a, ()> {
+        Box::pin(async {})
+    }
     /// Deletes the linked worktree at `top`, wherever it is and as it is: never a main checkout.
     fn remove_linked<'a>(&'a self, top: &'a Path) -> Git<'a, Result<TaskWorktree, String>>;
     /// Where a node launched in `cwd` works.

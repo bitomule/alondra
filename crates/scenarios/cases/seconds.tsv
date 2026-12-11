@@ -87,3 +87,8 @@ owner-panics-mid-turn	0.30
 work-ended-nobody-woke	0.30
 a-presented-pull-request-whose-joined-ledger-still-holds-is-delivered	4.20
 an-accepted-pull-request-whose-joined-ledger-still-holds-is-merged-without-the-node	4.52
+session-recovery-deleted-worktree-and-transcript	0.30
+session-recovery-new-session-never-starts	0.30
+session-recovery-old-retry-card	0.30
+session-recovery-resumed-session-never-starts	0.30
+session-recovery-waiting-task-with-deleted-worktree	0.30

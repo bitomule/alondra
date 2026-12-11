@@ -172,6 +172,11 @@ impl OwnerTransaction<'_> {
             append(c,&plan.id,Phase::Draining,Phase::SourceFenced,&serde_json::json!({"bootstrap_digest":sha2::Sha256::digest(proof.bootstrap()).iter().map(|byte|format!("{byte:02x}")).collect::<String>(),"generation":plan.source.generation}))
         })
     }
+    /// The source never ran a host: its folder holds no bootstrap, so nothing of it can write and
+    /// there is no ended host to prove it with.
+    pub fn source_unhosted(&mut self,plan:&Plan)->std::result::Result<(),StoreError>{
+        self.sql(|c|append(c,&plan.id,Phase::Draining,Phase::SourceFenced,&serde_json::json!({"unhosted":true,"generation":plan.source.generation})))
+    }
     pub fn selection_source(&mut self,task:&TaskId,host_directory:std::path::PathBuf)->std::result::Result<Source,StoreError>{
         let current=self.state().tasks.get(task).ok_or_else(||DomainError::new("not_found","Task missing"))?;
         let selection=current.selection.clone();let account=current.account_key();

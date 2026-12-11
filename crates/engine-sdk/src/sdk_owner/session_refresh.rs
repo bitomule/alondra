@@ -56,7 +56,7 @@ fn basis(last: Option<LastRequest>, source: Option<Source>, absent: &str, now: M
 }
 
 /// The Claude session the task's conversation `stamp_conversation` records.
-fn session_of(domain: &dyn Runtime, task: &TaskId, stamp_conversation: &str) -> Result<String, &'static str> {
+pub(super) fn session_of(domain: &dyn Runtime, task: &TaskId, stamp_conversation: &str) -> Result<String, &'static str> {
     let metadata = domain.store().lock_or_exit("the domain store").conversation_metadata(task, stamp_conversation);
     let claude = alondra_engine_ports::agent_workers::of(domain.ports(), alondra_core::accounts::Provider::Claude).map_err(|_| "no provider for Claude is wired")?;
     metadata.ok().flatten().as_deref().and_then(|metadata| claude.conversation_session(metadata)).ok_or("its session is not recorded")
@@ -142,7 +142,7 @@ pub(super) fn refresh(domain: &dyn Runtime, task: &TaskId, provider: Provider, h
         return false;
     }
     if resumes && let Some(cause) = missing_history(domain, task, &stamp_conversation, host_directory, conversation) {
-        return lost_history(domain, task, &instance, host_directory, cause);
+        return lost_history(domain, task, host_directory, cause.into());
     }
     let now = alondra_core::now_millis();
     let mut found = None;
@@ -217,34 +217,26 @@ fn missing_history(domain: &dyn Runtime, task: &TaskId, stamp_conversation: &str
     claude_history::diagnose(&profile, &session).err()
 }
 
-/// Requests the new session that takes over a task whose Claude session lost its history, unless a
-/// change of its session is under way or a new session was already tried for this execution and
-/// did not start: then the session is resumed, and the card that says it could not be ends it.
-fn lost_history(domain: &dyn Runtime, task: &TaskId, instance: &str, host_directory: &std::path::Path, cause: claude_history::MissingHistory) -> bool {
+/// Requests the new session that takes over a task whose session cannot open (`cause`). While a
+/// change of its session is under way the input waits for that change, and a new session an
+/// earlier try aborted is tried again. A task that never ran a turn has nothing to hand over: the
+/// launch that starts its host starts the session anew.
+pub(super) fn lost_history(domain: &dyn Runtime, task: &TaskId, host_directory: &std::path::Path, cause: alondra_domain_model::FreshSessionCause) -> bool {
     let resumes = |why: &str| {
-        log!("{task} resumes its session, whose history is gone ({}), instead of starting a new one: {why}", cause.key());
+        log!("{task} resumes its session, which cannot open ({}), instead of starting a new one: {why}", cause.key());
         false
     };
-    let (open, latest) = {
-        let store = domain.store().lock_or_exit("the domain store");
-        (store.provider_transition(task), store.latest_provider_transition(task))
-    };
-    if !matches!(open, Ok(None)) {
-        return resumes("a change of its session is under way");
-    }
-    if let Ok(Some(change)) = latest
-        && change.plan.kind == crate::domain_store::provider_transition::Kind::Refresh
-        && change.plan.source.instance == instance
-        && change.phase == crate::domain_store::provider_transition::Phase::Aborted {
-        return resumes("a new session was already tried for it and did not start");
+    if !matches!(domain.store().lock_or_exit("the domain store").provider_transition(task), Ok(None)) {
+        log!("{task} waits for the change of its session that is under way before its input goes on");
+        return true;
     }
     let scope = match AuthorityScope::new(domain.read().state().data_epoch.clone()) {
         Ok(scope) => scope,
         Err(error) => return resumes(&format!("{error:?}")),
     };
-    match domain.own(scope, |owner| crate::provider_transition::request_refresh(owner, domain.home(), task, host_directory.to_path_buf(), Anew::HistoryMissing(cause))) {
+    match domain.own(scope, |owner| crate::provider_transition::request_refresh(owner, domain.home(), task, host_directory.to_path_buf(), Anew::Fresh(cause.clone()))) {
         Ok((id, _)) => {
-            log!("{task} starts a new session ({id}): Claude cannot resume its session, whose history is gone ({})", cause.key());
+            log!("{task} starts a new session ({id}): its session cannot open ({})", cause.key());
             true
         }
         Err(error) => resumes(&format!("the new session could not be prepared ({})", store_text(&error))),

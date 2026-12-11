@@ -24,6 +24,10 @@ pub trait TaskWorktrees: Send + Sync {
     fn release_idle<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a TaskId) -> Work<'a, anyhow::Result<(usize, u64)>>;
     /// Makes again, at the same paths, the worktrees of `task` released while it waited; how many.
     fn restore_idle<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a TaskId) -> Work<'a, anyhow::Result<usize>>;
+    /// Locks the worktree of each open task that is not locked yet.
+    fn lock_open<'a>(&'a self, _runtime: &'a dyn Runtime) -> Work<'a, ()> {
+        Box::pin(async {})
+    }
     /// Releases what ended tasks still have on disk.
     fn sweep_ended<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>>;
     /// Deletes what ended tasks left of their worktrees once git removed the contents; how many went.
