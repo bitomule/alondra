@@ -13,6 +13,11 @@ waiting. The same call sent again by the same node, with the same arguments, joi
 and gets its outcome, so a judgment is never recorded twice. The reading runs apart from the workers
 that store every node's cards, so it never holds them back.
 
+What the answer to ready_for_validation tells the agent to do next depends on who validates. In a
+task in stages a validator takes the work over, so the implementer ends its turn. In a task
+without stages the agent validates the round itself: it is told to run and record each check and
+then deliver, and never to end its turn waiting for another agent.
+
 ## How the MCP server sends a validation call again
 <!-- section: node-calls.resends-overview explains: node-calls.resends -->
 

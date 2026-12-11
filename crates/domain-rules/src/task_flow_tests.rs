@@ -2854,6 +2854,21 @@ fn a_round_its_own_agent_ended_unfinished_does_not_hold_the_delivery() {
     assert_aggregate_rules(&s);
 }
 
+// spec: task-flow.validation-ways-out/used-delivery-id
+#[test]
+fn a_delivery_sent_with_the_id_of_a_stored_card_is_refused_at_once_not_as_unread() {
+    let mut s = approved();
+    must(&mut s, Actor::System, reading(vec![]));
+    must(&mut s, node("a"), present_checked("result-1", FULL));
+    must(&mut s, node("a"), Command::Withdraw { interaction_id: "result-1".into() });
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().validation.readings.clear();
+
+    let refused = exec(&mut s, node("a"), present_checked("result-1", FULL)).unwrap_err();
+
+    assert_eq!((refused.code.as_str(), refused.subject.as_deref()), ("invalid_input", Some("interaction_id")), "{refused:?}");
+    assert!(refused.message.contains("result-1") && refused.message.contains("interaction_id you have not used"), "{}", refused.message);
+}
+
 // spec: task-flow.validation-ways-out/round-no-validator-takes
 #[test]
 fn a_stored_round_whose_validator_never_started_does_not_hold_the_implementers_delivery() {

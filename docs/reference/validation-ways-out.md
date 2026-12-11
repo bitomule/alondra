@@ -28,3 +28,8 @@ lists nothing to validate on its commit, its delivery goes through. The same hol
 earlier build stored waiting for a validator that will never start. Either way the delivered
 commit is still judged by what the spec engine lists on it and by the ledger entries a validator
 recorded, so nothing unvalidated slips through.
+
+A delivery always carries an interaction id its agent has not used. A stored card, withdrawn or
+not, keeps its id, and sending it again is answered as already recorded without reading the commit
+again; so a new result sent under the id of an earlier delivery would stay unread on every send.
+Alondra refuses it at once, saying that the id is used and that a new one presents the result.

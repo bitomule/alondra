@@ -3492,6 +3492,11 @@ pub(crate) fn apply(
             card,
         } => {
             domain.assigned(actor, task_id)?;
+            if domain.interactions.contains_key(interaction_id) {
+                return refuse("invalid_input", "interaction_id", &format!(
+                    "Nothing was presented: the interaction_id {} already names a card Alondra stored, withdrawn or not, and a stored card is never presented again. \
+                     Present the result again with an interaction_id you have not used.", interaction_id.0));
+            }
             if targets.iter().any(|target| matches!(target, DeliveryTarget::PullRequest { .. })) {
                 role_allows(domain, actor, task_id, RoleTool::PresentPullRequest)?;
             }
