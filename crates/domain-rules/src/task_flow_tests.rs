@@ -2881,3 +2881,61 @@ fn a_round_a_validator_is_coming_for_still_holds_the_implementers_delivery() {
 
     assert_eq!(refused.code, "validation_open");
 }
+
+/// What sends delivered work back: the user's changes, conflicts Alondra found, a merge it could
+/// not make.
+fn sent_back(how: Instruction) -> (Actor, Command) {
+    let failure = (how == Instruction::Conflicts).then(|| MergeFailure { number: 7, reason: "review required".into() });
+    let actor = if how == Instruction::Changes { user() } else { Actor::System };
+    (actor, Command::SubmitFeedback { attachments: vec![], presentation_id: "result-1".into(), targets: vec![DeliveryTarget::Text { text: "Done".into() }],
+        body: "Name the refund in the receipt".into(), instruction: how, merge_failure: failure })
+}
+
+#[test]
+fn work_that_comes_back_to_the_implementer_that_delivered_it_goes_to_a_new_implementer() {
+    for (how, merge_failure) in [(Instruction::Changes, false), (Instruction::Conflicts, false), (Instruction::Conflicts, true)] {
+        let mut s = super::spec_tests::implementing();
+        must(&mut s, Actor::System, reading(vec![]));
+        must(&mut s, node("b"), present_checked("result-1", PART));
+        assert!(handover(&s).is_none(), "the delivery ends the round");
+        let (actor, mut command) = sent_back(how);
+        if let Command::SubmitFeedback { merge_failure: failure, .. } = &mut command && !merge_failure { *failure = None; }
+        must(&mut s, actor, command);
+        let owed = handover(&s).expect("a new implementer takes the work that came back");
+        assert_eq!((owed.to, owed.cause.clone()), (ExecutionRole::Implementer, HandoverCause::WorkReturned), "{how:?}");
+        assert!(owed.owed_by(the(&s, "t").stages.role()), "the implementer that delivered it owes it: {how:?}");
+        hand_over(&mut s, "c", 3);
+        assert!(handover(&s).is_none());
+        assert_eq!(the(&s, "t").stages.runs.last().map(|run| run.role), Some(Some(ExecutionRole::Implementer)));
+        assert_aggregate_rules(&s);
+    }
+}
+
+#[test]
+fn delivered_work_that_comes_back_to_a_task_without_stages_owes_a_new_session_until_a_turn_starts() {
+    let mut asked = unstaged();
+    must(&mut asked, node("a"), present("result-1"));
+    must(&mut asked, user(), Command::SubmitFeedback { attachments: vec![], presentation_id: "result-1".into(), targets: vec![DeliveryTarget::Text { text: "Done".into() }],
+        body: "What does a refund of zero do?".into(), instruction: Instruction::Question, merge_failure: None });
+    assert!(!the(&asked, "t").stages.returned, "a question about the result is answered in the same session");
+
+    let mut s = unstaged();
+    must(&mut s, node("a"), present("result-1"));
+    let (actor, command) = sent_back(Instruction::Changes);
+    must(&mut s, actor, command);
+    assert!(the(&s, "t").stages.returned, "the changes start a new session");
+    assert!(handover(&s).is_none(), "a task without stages changes no role");
+    let stored: TaskStages = serde_json::from_str(&serde_json::to_string(&the(&s, "t").stages).unwrap()).unwrap();
+    assert_eq!(stored, the(&s, "t").stages);
+    let input = crate::replay(&"t".into(), &s.lifecycle_journal[&TaskId::from("t")]).unwrap().pending_inputs().last().unwrap().as_str().to_owned();
+    must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![RuntimeObservation::ResourceAvailable, RuntimeObservation::TurnStarted { turn: "turn-2".into(), input }] });
+    assert!(!the(&s, "t").stages.returned, "the turn that takes the changes ends it");
+    must(&mut s, node("a"), present("result-2"));
+    let (actor, mut command) = sent_back(Instruction::Changes);
+    if let Command::SubmitFeedback { presentation_id, .. } = &mut command { *presentation_id = "result-2".into(); }
+    must(&mut s, actor, command);
+    assert!(the(&s, "t").stages.returned, "the work came back again");
+    must(&mut s, node("a"), present("result-3"));
+    assert!(!the(&s, "t").stages.returned, "a new delivery ends it");
+    assert_aggregate_rules(&s);
+}

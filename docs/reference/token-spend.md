@@ -12,6 +12,11 @@ A node that needs a build or a test suite calls run_command with up to 4 command
 
 A validator judges every scenario of a spec or suite and then records all the results in one call of record_validation, with a list `results` of up to 100 items. Alondra checks the whole list before storing anything: if one item is wrong, nothing is stored and the refusal names every wrong item, so the validator fixes them and sends the list again. The commit is read once for the list. The old single form still works.
 
+## A new session for every round
+<!-- section: stage-handover.fresh-session-overview explains: stage-handover.fresh-session, decision:a-new-session-per-round -->
+
+An implementer or validator never carries its conversation into another round. Work sent back, changes asked on the pull request, conflicts, a failed merge, a validator's commit that moved, and delivered work that comes back to a task without stages all start a new session from the handover packet. Answers, finished waits and command outcomes inside a round reach the session that is working.
+
 ## What the work spends
 <!-- section: metrics-report.token-spend-overview explains: metrics-report.token-spend -->
 

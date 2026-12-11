@@ -312,6 +312,7 @@ fn refresh_handoff(state:&DomainState,plan:&Plan,home:&std::path::Path,canonical
         plan:Some(approved).filter(|text|!text.is_empty()),plan_file,
         last_assistant_message:entries.iter().rev().find(|entry|entry.item.source==alondra_store::ContextSource::Assistant).map(|entry|entry.item.content.clone()),
         records_file,conversation_file:plan.conversation_file.as_ref().map(|conversation|conversation.display().to_string()),
+        returned:plan.conversation_file.is_none() && task.stages.returned,
     };
     let through=entries.last().map(|entry|entry.reference.clone());
     alondra_store::prepare_refresh_handoff(&parts,"Continue this Alondra task.",through,HandoffBudget{destination_context_tokens:window,reserved_tokens:alondra_store::HANDOFF_RESERVED_TOKENS}).map_err(|error|failure(handoff_refusal(error)).into())
@@ -469,8 +470,9 @@ fn prepare_context(domain:&dyn Runtime,plan:&Plan)->Result<PreparedHandoff,Domai
     }).map_err(store_failure).map(|(value,_)|value)
 }
 /// Why a session starts anew: its conversation's prompt cache expired, and the new session reads
-/// that conversation from a file when it needs to, or Claude lost its history.
-pub(crate) enum Anew{CacheExpired{conversation_file:std::path::PathBuf},Fresh(alondra_domain_model::FreshSessionCause)}
+/// that conversation from a file when it needs to, or its session cannot open, or delivered work
+/// came back to a task without stages and its new round starts in a new session.
+pub(crate) enum Anew{CacheExpired{conversation_file:std::path::PathBuf},Fresh(alondra_domain_model::FreshSessionCause),WorkReturned}
 /// Starts the task's execution in `host_directory` again as a new session of its model and
 /// account, in the owner's transaction that decided it: the new session carries on from the task's
 /// records, and from the conversation before it when Claude still has it. The task keeps a pending
@@ -482,6 +484,7 @@ pub(crate) fn request_refresh(owner:&mut dyn OwnerJournal,home:&std::path::Path,
     let (reason,conversation_file,missing)=match anew{
         Anew::CacheExpired{conversation_file}=>("The prompt cache of the conversation expired",Some(conversation_file),None),
         Anew::Fresh(cause)=>(fresh_reason(&cause),None,Some(cause)),
+        Anew::WorkReturned=>("Delivered work came back: its new round starts in a new session",None,None),
     };
     if missing.is_some() && !ran_a_turn(owner.state(),task){return Err(failure("The task's session never started a turn; a new one would not start either").into())}
     let source=owner.selection_source(task,host_directory)?;

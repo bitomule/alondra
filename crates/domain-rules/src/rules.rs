@@ -3599,6 +3599,7 @@ pub(crate) fn apply(
                 domain.node_has_run(task_id, lifecycles)?;
                 domain.decide(lifecycles, task_id, LifecycleRecord::Presented { delivery: interaction_id.clone() })?;
                 validator_delivered(domain, task_id);
+                domain.tasks.get_mut(task_id).expect("presented above").stages.returned = false;
                 if let Some(notice) = replacement_notice {
                     domain.consume_replacement_notice(task_id, notice, lifecycles)?;
                 }

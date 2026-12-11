@@ -32,7 +32,7 @@ fn bounded(field: &'static str, text: Option<&str>) -> Result<Option<String>> {
 
 fn open_validation_round<'a>(domain: &'a DomainState, task_id: &TaskId) -> Result<&'a ValidationRound> {
     match domain.tasks.get(task_id).and_then(|task| task.validation.current()) {
-        Some(round) if round.state == RoundState::Validating => Ok(round),
+        Some(round) if round.state == RoundState::Validating && round.generation.is_some() => Ok(round),
         _ => refuse("no_validation", "task_id",
             "No round of validation is open for you: the implementer says the work is ready with ready_for_validation, and a validator records only inside that round"),
     }
@@ -402,9 +402,9 @@ pub(crate) fn validator_delivered(domain: &mut DomainState, task_id: &TaskId) {
     }
 }
 
-/// The PR of the validator's delivery received a commit after it: the same validator validates
-/// again on that commit, and only what changed fingerprint is owed. Code in that commit is not the
-/// implementer's: the validator never delivers it, it ends the round so the implementer takes it.
+/// The PR of the validator's delivery received a commit after it: a new validator validates that
+/// commit, and only what changed fingerprint is owed. Code in that commit is not the implementer's:
+/// the validator never delivers it, it ends the round so the implementer takes it.
 pub(crate) fn validated_head_moved(domain: &mut DomainState, task_id: &TaskId, head: &str) -> Option<String> {
     let task = domain.tasks.get_mut(task_id)?;
     if task.stages.role() != Some(ExecutionRole::Validator) || task.stages.handover.is_some() {
@@ -413,18 +413,26 @@ pub(crate) fn validated_head_moved(domain: &mut DomainState, task_id: &TaskId, h
     let round = task.validation.current_mut().filter(|round| round.state == RoundState::Delivered)?;
     round.head = head.to_owned();
     round.state = RoundState::Validating;
+    round.generation = None;
+    let number = round.number;
+    task.stages.handover = Some(handover(ExecutionRole::Validator, HandoverCause::HeadMoved { round: number }));
     Some(format!(
-        "Your validated pull request received commit {head} after your delivery, so the delivery was withdrawn. Bring that commit into your worktree, run alondra spec validate, \
+        "The validated pull request received commit {head} after its delivery, so the delivery was withdrawn. Bring that commit into your worktree, run alondra spec validate, \
          validate again only what it lists (record the results of each spec or suite together in one call of record_validation with `results`), commit only the ledger, push, and deliver again with present_result. \
          If that commit changed anything but the ledger, end the round with end_validation instead, naming those files: the implementer takes them."))
 }
 
-/// The user asked for changes, or the PR has conflicts: an implementer does that work, never the
-/// validator.
+/// Delivered work came back: the user asked for changes on it, Alondra found conflicts with its
+/// base, or its merge failed. A staged task's implementer does it in a new session, even when an
+/// implementer delivered it; a task without stages starts a new session of its own.
 pub(crate) fn return_to_implementer(domain: &mut DomainState, task_id: &TaskId) {
     let Some(task) = domain.tasks.get_mut(task_id) else { return };
-    if task.stages.role() == Some(ExecutionRole::Validator) && task.stages.handover.is_none() {
-        task.stages.handover = Some(handover(ExecutionRole::Implementer, HandoverCause::DeliveryReturned));
+    if !task.stages.staged {
+        task.stages.returned = true;
+        return;
+    }
+    if matches!(task.stages.role(), Some(ExecutionRole::Implementer | ExecutionRole::Validator)) && task.stages.handover.is_none() {
+        task.stages.handover = Some(handover(ExecutionRole::Implementer, HandoverCause::WorkReturned));
     }
 }
 
