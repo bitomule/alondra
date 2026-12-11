@@ -42,9 +42,11 @@ common:upload --config=buildbuddy
 common:upload --remote_upload_local_results
 
 # Signing, linking and bundling outputs are machine-specific or cheap to redo; never cache them.
-# --modify_execution_info keeps only its last value, so every configuration restates the whole list.
+# Every --modify_execution_info adds to the ones before it, so this list is the only one: a
+# configuration that needs more tags adds its own rules instead of restating these.
 # An rlib that incremental state leaves incoherent has the same action key in every checkout, so the
 # libraries and binaries of this repository carry `no-cache` (bazel/rules/rust.bzl).
+common --incompatible_modify_execution_info_additive
 common --modify_execution_info=^(AppleLipo|BitcodeSymbolsCopy|BundleApp|BundleTreeApp|DsymDwarf|DsymLipo|GenerateAppleSymbolsFile|ObjcBinarySymbolStrip|CppArchive|CppLink|ObjcLink|ProcessAndSign|SignBinary|SwiftArchive|SwiftStdlibCopy)$=+no-remote,^(BundleResources|ImportedDynamicFrameworkProcessor)$=+no-remote-exec
 
 common:ci --color=yes
@@ -52,8 +54,9 @@ common:ci --announce_rc
 common:ci --remote_cache=
 common:ci --noremote_upload_local_results
 common:ci --bes_backend=
+# A MODULE.bazel.lock that does not match MODULE.bazel fails here, not later in a release.
+common:ci --lockfile_mode=error
 build:ci --jobs=2
-common:ci --modify_execution_info=^(AppleLipo|BitcodeSymbolsCopy|BundleApp|BundleTreeApp|DsymDwarf|DsymLipo|GenerateAppleSymbolsFile|ObjcBinarySymbolStrip|CppArchive|CppLink|ObjcLink|ProcessAndSign|SignBinary|SwiftArchive|SwiftStdlibCopy)$=+no-remote,^(BundleResources|ImportedDynamicFrameworkProcessor)$=+no-remote-exec
 # A runner starts empty and is thrown away: it compiles from scratch, like a release.
 build:ci --//bazel/incremental=false
 build:ci --@rules_rust//rust/settings:extra_rustc_flags=
@@ -69,7 +72,7 @@ common:warming --remote_download_minimal
 
 # What ships never compiles incrementally, whatever else is configured; the release tests the same
 # binaries in this configuration, so it never compiles them twice.
-common:release --modify_execution_info=^(AppleLipo|BitcodeSymbolsCopy|BundleApp|BundleTreeApp|DsymDwarf|DsymLipo|GenerateAppleSymbolsFile|ObjcBinarySymbolStrip|CppArchive|CppLink|ObjcLink|ProcessAndSign|SignBinary|SwiftArchive|SwiftStdlibCopy)$=+no-remote,^(BundleResources|ImportedDynamicFrameworkProcessor)$=+no-remote-exec
+common:release --lockfile_mode=error
 build:release --//bazel/incremental=false
 build:release --@rules_rust//rust/settings:extra_rustc_flags=
 build:release --@rules_rust//rust/settings:clippy_flags=-Aclippy::all,-Dclippy::disallowed_methods

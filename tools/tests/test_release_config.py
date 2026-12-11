@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Every build but a release and CI compiles the repository's libraries and binaries incrementally, never
-sandboxed, with clippy's state apart from rustc's; third-party crates keep their cache."""
+sandboxed, with clippy's state apart from rustc's; third-party crates keep their cache; CI and a release
+refuse a stale MODULE.bazel.lock."""
 import os
 from pathlib import Path
 import re
@@ -9,6 +10,7 @@ import unittest
 EXTRA = "--@rules_rust//rust/settings:extra_rustc_flags="
 CLIPPY = "--@rules_rust//rust/settings:clippy_flags="
 MODIFY = "--modify_execution_info="
+ADDITIVE = "common --incompatible_modify_execution_info_additive"
 SWITCH = "--//bazel/incremental="
 INCREMENTAL = re.compile(r"^-Cincremental=(.+)$")
 STATE = re.compile(r'^INCREMENTAL_STATE = "(.+)"$', re.M)
@@ -35,13 +37,25 @@ def settings(bazelrc, command):
 
 
 def execution_info(bazelrc, command):
-    """The last `--modify_execution_info` of one `command` or `command:config`, as a regex-to-tags map."""
-    value = ""
+    """Every `--modify_execution_info` rule of one `command` or `command:config`, as a regex-to-tags map:
+    with the additive flag each line adds to the ones before it."""
+    rules = {}
     for line in bazelrc.splitlines():
         parts = line.split(None, 1)
         if len(parts) == 2 and parts[0] == command and parts[1].startswith(MODIFY):
             value = parts[1][len(MODIFY):]
-    return dict(rule.rsplit("=", 1) for rule in re.split(r",(?=\^)", value) if rule)
+            rules |= dict(rule.rsplit("=", 1) for rule in re.split(r",(?=\^)", value) if rule)
+    return rules
+
+
+def lockfile_mode(bazelrc, command):
+    """The last `--lockfile_mode` of one `command` or `command:config`, if any."""
+    value = None
+    for line in bazelrc.splitlines():
+        parts = line.split(None, 1)
+        if len(parts) == 2 and parts[0] == command and parts[1].startswith("--lockfile_mode="):
+            value = parts[1].split("=", 1)[1]
+    return value
 
 
 def switch(bazelrc, command):
@@ -91,12 +105,17 @@ class ReleaseConfigTests(unittest.TestCase):
             self.assertIn(f"build --strategy={mnemonic}=worker,local\n", self.rc)
 
     def test_third_party_crates_keep_their_cache_in_every_configuration(self):
-        lists = {config: execution_info(self.rc, config) for config in ("common", "common:release", "common:ci")}
-        for config, rules in lists.items():
-            for rule in rules:
-                self.assertNotRegex(rule, "Rustc|Clippy", f"{config} would drop the third-party crates' cache")
-        self.assertEqual(lists["common"], lists["common:release"])
-        self.assertEqual(lists["common"], lists["common:ci"])
+        self.assertIn(ADDITIVE + "\n", self.rc)
+        lines = [line for line in self.rc.splitlines() if MODIFY in line and not line.startswith("#")]
+        self.assertEqual(len(lines), 1, "one list of execution info, never a copy that drifts")
+        self.assertTrue(lines[0].startswith("common "))
+        for rule in execution_info(self.rc, "common"):
+            self.assertNotRegex(rule, "Rustc|Clippy", "the third-party crates would lose their cache")
+
+    def test_ci_and_a_release_refuse_a_stale_module_lock(self):
+        for config in ("common:ci", "common:release"):
+            self.assertEqual(lockfile_mode(self.rc, config), "error", config)
+        self.assertIsNone(lockfile_mode(self.rc, "common"), "a local build updates the lock")
 
     def test_every_bazel_call_of_a_release_uses_the_release_config(self):
         self.assertIn("RELEASE_CONFIG = '--config=release'", self.script)
@@ -108,11 +127,11 @@ class ReleaseConfigTests(unittest.TestCase):
         self.assertEqual(settings(rc, "build")[EXTRA], ["-Cincremental=b", "-Cx"])
         self.assertEqual(settings(rc, "build:release")[EXTRA], [])
 
-    def test_the_execution_info_reader_splits_rules_and_takes_the_last_value(self):
+    def test_the_execution_info_reader_splits_rules_and_adds_every_line(self):
         rc = f"common {MODIFY}^(A|B)$=+x,^(C)$=+y\n"
         self.assertEqual(execution_info(rc, "common"), {"^(A|B)$": "+x", "^(C)$": "+y"})
         rc += f"common:ci {MODIFY}^(A|B)$=+x\ncommon {MODIFY}^(D)$=+z\n"
-        self.assertEqual(execution_info(rc, "common"), {"^(D)$": "+z"})
+        self.assertEqual(execution_info(rc, "common"), {"^(A|B)$": "+x", "^(C)$": "+y", "^(D)$": "+z"})
         self.assertEqual(execution_info(rc, "common:ci"), {"^(A|B)$": "+x"})
 
 
