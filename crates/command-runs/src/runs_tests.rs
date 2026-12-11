@@ -7,7 +7,7 @@ use alondra_domain_rules::Apply as _;
 use serde_json::json;
 use std::sync::mpsc;
 
-fn state_with(dir: &Directory, commands: &[Vec<String>], started_by: Option<&str>) -> DomainState {
+pub(crate) fn state_with(dir: &Directory, commands: &[Vec<String>], started_by: Option<&str>) -> DomainState {
     let mut state = DomainState::new("epoch");
     let commands: Vec<_> = commands.iter().map(|arguments| json!({"arguments": arguments, "time_limit_minutes": 120})).collect();
     let mut task: Task = serde_json::from_value(json!({
@@ -58,7 +58,7 @@ fn handed_over(dir: &Directory, arguments: Vec<String>) -> DomainState {
     state
 }
 
-fn fixture() -> Directory {
+pub(crate) fn fixture() -> Directory {
     let dir = Directory::new();
     std::fs::create_dir_all(&*dir).unwrap();
     dir

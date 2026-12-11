@@ -169,4 +169,4 @@ fn keep_out_of_git(dir: &Path) {
 
 #[cfg(test)]
 #[path = "runs_tests.rs"]
-mod tests;
+pub(crate) mod tests;

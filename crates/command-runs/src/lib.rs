@@ -21,24 +21,34 @@ use std::sync::{Arc, Mutex, mpsc};
 
 /// Keeps the commands of every task in line with the domain for as long as the daemon runs.
 pub async fn run(domain: Arc<dyn Runtime>) {
+    let changes = domain.subscribe();
+    let reader = domain.clone();
+    serve(changes, Arc::new(move || reader.state()), Arc::new(move |command| record(&*domain, command))).await;
+}
+
+type ReadState = Arc<dyn Fn() -> Arc<DomainState> + Send + Sync>;
+type Record = Arc<dyn Fn(Command) + Send + Sync>;
+
+/// One pass each time the state changes, a command ends or the earliest time limit comes; it ends
+/// when the state stops changing.
+async fn serve<T: Send + Sync>(mut changes: tokio::sync::watch::Receiver<T>, state: ReadState, recorder: Record) {
     let boot = alondra_foundation::random_hex(16);
     let (sender, ended) = mpsc::channel::<Ended>();
     let (wake, mut woken) = tokio::sync::mpsc::unbounded_channel::<()>();
     let ended = Arc::new(Mutex::new(ended));
     let runs = Arc::new(Mutex::new(Runs::new(boot, forwarding(sender, wake))));
-    let mut changes = domain.subscribe();
     loop {
-        let (domain_now, runs_now, ended_now) = (domain.clone(), runs.clone(), ended.clone());
+        let (state_now, recorder_now, runs_now, ended_now) = (state.clone(), recorder.clone(), runs.clone(), ended.clone());
         let pass = clock::spawn_blocking(move || {
             let mut runs = runs_now.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             let mut commands: Vec<Command> = ended_now.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
                 .try_iter().map(|end| runs.ended(end)).collect();
             runs.expire(clock::instant());
-            commands.extend(runs.reconcile(&domain_now.state(), clock::now_millis()));
+            commands.extend(runs.reconcile(&state_now(), clock::now_millis()));
             let next = runs.next_deadline();
             drop(runs);
             for command in commands {
-                record(&*domain_now, command);
+                recorder_now(command);
             }
             next
         });
@@ -108,3 +118,7 @@ fn record(domain: &dyn Runtime, command: Command) {
     }
     log!("could not record a command Alondra ran for a node: the state kept moving");
 }
+
+#[cfg(test)]
+#[path = "serve_tests.rs"]
+mod serve_tests;
