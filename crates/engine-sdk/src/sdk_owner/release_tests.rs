@@ -1052,7 +1052,7 @@ async fn a_closed_node_whose_claude_history_is_gone_goes_on_in_a_new_session_wit
     assert!(resumed.prompt.contains(&slice._home.join("files/tasks").join(TASK).join("task-records.md").display().to_string()), "the new session goes on from the task's records: {}", resumed.prompt);
     assert!(open_card(&slice.domain, SESSION_ENDED_PREFIX).is_none(), "no card asks the user");
     let task = &slice.domain.state().unwrap().tasks[&TaskId::from(TASK)];
-    assert_eq!(task.fresh_session, Some(alondra_core::claude_account::MissingHistory::TranscriptDeleted), "the task says why");
+    assert_eq!(task.fresh_session, Some(alondra_domain_model::FreshSessionCause::TranscriptDeleted), "the task says why");
     assert!(task.pending_selection.is_none());
 }
 
@@ -1073,10 +1073,13 @@ fn a_session_whose_history_is_missing_that_never_started_a_turn_is_not_replaced(
     let host_directory = driver.worker.state_directory().to_path_buf();
     let scope = alondra_store::AuthorityScope::new(slice.domain.state().unwrap().data_epoch.clone()).unwrap();
     let refused = slice.domain.own(scope, |owner| crate::provider_transition::request_refresh(owner, slice.domain.home(), &TASK.into(), host_directory,
-        crate::provider_transition::Anew::HistoryMissing(alondra_core::claude_account::MissingHistory::TranscriptDeleted)));
+        crate::provider_transition::Anew::Fresh(alondra_domain_model::FreshSessionCause::TranscriptDeleted)));
     let Err(crate::domain_store::StoreError::Domain(refusal)) = refused else { panic!("a session that never started a turn was replaced") };
     assert!(refusal.message.contains("never started a turn"), "{}", refusal.message);
     let task = &slice.domain.state().unwrap().tasks[&TaskId::from(TASK)];
-    assert_eq!((task.pending_selection.clone(), task.fresh_session), (None, None), "nothing is pending");
+    assert_eq!((task.pending_selection.clone(), task.fresh_session.clone()), (None, None), "nothing is pending");
     driver.stop().unwrap();
 }
+
+#[path = "session_recovery_tests.rs"]
+mod session_recovery_tests;

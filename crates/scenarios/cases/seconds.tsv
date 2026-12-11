@@ -90,3 +90,8 @@ an-accepted-pull-request-whose-joined-ledger-still-holds-is-merged-without-the-n
 an-accepted-pull-request-whose-combination-with-main-reads-as-validated-is-merged-at-its-head	7.00
 two-validated-pull-requests-leave-main-validated	9.00
 the-second-of-two-validated-pull-requests-goes-back-when-their-combination-breaks-a-rule	9.00
+session-recovery-deleted-worktree-and-transcript	0.30
+session-recovery-new-session-never-starts	0.30
+session-recovery-old-retry-card	0.30
+session-recovery-resumed-session-never-starts	0.30
+session-recovery-waiting-task-with-deleted-worktree	0.30

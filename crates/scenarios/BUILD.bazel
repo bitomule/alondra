@@ -232,6 +232,13 @@ filegroup(
     visibility = ["//:__pkg__"],
 )
 
+# What the component session-recovery owns or reads here, for the test that validates the repository's specs.
+filegroup(
+    name = "session_recovery_files",
+    srcs = glob(["cases/session-recovery-*/**"]) + ["src/format.rs", "src/runner.rs"],
+    visibility = ["//:__pkg__"],
+)
+
 repo_tree()
 
 # What the component disk-gate reads here, for the test that validates the repository's specs.

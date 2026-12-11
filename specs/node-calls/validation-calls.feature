@@ -8,7 +8,9 @@ Feature: A validation call always gets a sure answer
   same call sent again joins the work under way. The work goes on when the node stops waiting. The
   same call sent again, by the same node with the same arguments, joins it instead of starting
   another, whatever command id it carries. Reading the commit never holds back the calls of other
-  nodes.
+  nodes. What it answers to ready_for_validation says what the agent does next: the agent of a task
+  without stages validates the round itself, so it is told to run and record the checks, never to
+  end its turn as if another agent took the round over.
 
   @id:slow-record-answers-pending
   Scenario: A record that waits on git is answered within the wait
@@ -59,3 +61,11 @@ Feature: A validation call always gets a sure answer
     Given two records of different validations of a round, both waiting on git to read the round's commit
     When the agent asks the user a question
     Then the question's card is stored while both records still wait on git
+
+  @id:own-round-answer
+  Scenario: The agent that validates its own round is told to validate it
+    Given a task without stages with approved specs whose commit the engine lists as not validated
+    When its agent calls ready_for_validation and the round opens
+    Then the answer says the agent validates the round itself and no other agent takes it over
+    And the answer tells it to run and judge each listed check, record each with record_validation and deliver with present_result
+    And the answer does not tell it to end its turn

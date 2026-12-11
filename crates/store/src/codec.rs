@@ -440,6 +440,7 @@ pub(super) enum AwaitRecord {
     Orchestrator(String),
     Machine,
     Tasks(Vec<String>),
+    Commands,
 }
 impl From<&Await> for AwaitRecord {
     fn from(event: &Await) -> Self {
@@ -449,6 +450,7 @@ impl From<&Await> for AwaitRecord {
             Await::Orchestrator(card) => Self::Orchestrator(card.0.clone()),
             Await::Machine => Self::Machine,
             Await::Tasks(tasks) => Self::Tasks(tasks.iter().map(|task| task.0.clone()).collect()),
+            Await::Commands => Self::Commands,
         }
     }
 }
@@ -462,6 +464,7 @@ impl AwaitRecord {
             AwaitRecord::Tasks(tasks) => {
                 Await::Tasks(Several::new(tasks.into_iter().map(TaskId)).ok_or(Error::CorruptJournal)?)
             }
+            AwaitRecord::Commands => Await::Commands,
         })
     }
 }

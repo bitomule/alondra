@@ -72,7 +72,7 @@ struct Native {
 impl Native {
     /// Keeps the session's history where the native Claude does: under the profile its environment
     /// names, in the folder named after its working directory, so a host that replaces this one
-    /// finds the session to resume.
+    /// finds the session to resume: a record of what the user said, which is what makes Claude keep a session.
     fn keep_history(&self) -> std::io::Result<()> {
         let Some(session) = &self.session_id else { return Ok(()) };
         let profile = ["CLAUDE_CONFIG_DIR", "CLAUDE_HOME"].iter().find_map(|key| self.env.get(*key).filter(|value| !value.trim().is_empty()).map(PathBuf::from))
@@ -84,7 +84,7 @@ impl Native {
         std::fs::create_dir_all(&folder)?;
         use std::io::Write as _;
         let mut file = std::fs::OpenOptions::new().create(true).append(true).open(folder.join(format!("{session}.jsonl")))?;
-        writeln!(file, "{}", serde_json::json!({"type": "system", "sessionId": session, "cwd": cwd}))
+        writeln!(file, "{}", serde_json::json!({"type": "user", "sessionId": session, "cwd": cwd, "message": {"role": "user", "content": "the scripted session"}}))
     }
 }
 

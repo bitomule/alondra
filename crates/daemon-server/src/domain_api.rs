@@ -78,7 +78,7 @@ pub fn routes<H: DomainHost>() -> Router<Arc<H>> {
         ("/tasks/{id}/completion", "POST"), ("/tasks/{id}/cancellation", "POST"),
         ("/tasks/{id}/absorption", "POST"),
         ("/tasks/{id}/reopening", "POST"), ("/tasks/{id}/plan-review", "POST"), ("/tasks/{id}/stall-settlement", "POST"),
-        ("/tasks/{id}/cleanup", "POST"), ("/tasks/{id}/post-merge-work", "PUT"), ("/tasks/{id}/mcp-wait", "PUT"), ("/tasks/{id}/task-wait", "PUT"),
+        ("/tasks/{id}/cleanup", "POST"), ("/tasks/{id}/post-merge-work", "PUT"), ("/tasks/{id}/mcp-wait", "PUT"), ("/tasks/{id}/task-wait", "PUT"), ("/tasks/{id}/command-runs", "POST"),
         ("/tasks/{id}/specs", "POST"), ("/tasks/{id}/spec-changes", "POST"), ("/tasks/{id}/spec-amendments", "POST"), ("/tasks/{id}/decisions", "POST"),
         ("/tasks/{id}/validation-ready", "POST"), ("/tasks/{id}/validations", "POST"), ("/tasks/{id}/validation-end", "POST"),
         ("/interactions/{id}/answers", "POST"), ("/interactions/{id}/settlement", "POST"),
@@ -518,6 +518,12 @@ pub(crate) fn auto_merge_notice(domain: &dyn Runtime, command: &Command) -> Opti
     Some("This task merges automatically: present the pull request as your final result with present_result, and once its checks pass Alondra merges it and tells you; do not merge it yourself.".into())
 }
 
+fn run_commands_notice(command: &Command) -> Option<String> {
+    let Command::RunCommands { commands, .. } = command else { return None };
+    let count = commands.len();
+    Some(format!("Alondra runs the {count} command(s) in your task's worktree. End your turn now: it wakes you once, when the last one ends, with each exit code, how long it ran, the end of its output and where the whole output is. Do not wait for them yourself."))
+}
+
 fn task_wait_notice(domain: &dyn Runtime, command: &Command) -> Option<String> {
     let Command::WaitForTasks { task_id, .. } = command else { return None };
     let state = domain.state();
@@ -529,6 +535,26 @@ fn task_wait_notice(domain: &dyn Runtime, command: &Command) -> Option<String> {
     } else {
         "Your task now waits for the tasks you named. End your turn; Alondra resumes you with their results when they finish or are cancelled. No question or review card was created.".into()
     })
+}
+
+/// What the agent does after `ready_for_validation` opened its round: the implementer of a task in
+/// stages ends its turn for the validator, and the agent of a task without stages validates the
+/// round itself.
+fn ready_for_validation_notice(domain: &dyn Runtime, command: &Command) -> Option<String> {
+    let Command::ReadyForValidation { task_id, .. } = command else { return None };
+    let state = domain.state();
+    own_round_notice(state.tasks.get(task_id)?)
+}
+
+fn own_round_notice(task: &alondra_domain_model::Task) -> Option<String> {
+    if task.stages.staged {
+        return Some("End your turn now: the validator of this task takes the round over from what Alondra writes for it.".into());
+    }
+    let round = task.validation.current().filter(|round| round.state == alondra_domain_model::RoundState::Validating)?;
+    task.validates_itself().then(|| format!(
+        "Round {} of validation is yours: in this task you validate your own work and no other agent takes it over, so do not end your turn. \
+         Run and judge each check the round lists, record each with record_validation, commit only the ledger and deliver with present_result \
+         under an interaction_id you have not used.", round.number))
 }
 
 async fn resource_command<H: DomainHost>(
@@ -668,7 +694,7 @@ pub(crate) fn resource_envelope(
         ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/spec-amendments") => ("propose_amendment", Some(("task_id", task?))),
         ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/decisions") => ("propose_decision", Some(("task_id", task?))),
         ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/validation-ready") => ("ready_for_validation", Some(("task_id", task?))),
-        ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/validations") => ("record_validation", Some(("task_id", task?))),
+        ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/validations") => (if body.get("results").is_some() { "record_validations" } else { "record_validation" }, Some(("task_id", task?))),
         ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/validation-end") => ("end_validation", Some(("task_id", task?))),
         ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/start") => ("start_task", Some(("task_id", task?))),
         ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/documents") => ("create_document", Some(("task_id", task?))),
@@ -698,6 +724,7 @@ pub(crate) fn resource_envelope(
         ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/cleanup") => ("confirm_cleanup", Some(("task_id", task?))),
         ("PUT", p) if p.starts_with("/tasks/") && p.ends_with("/post-merge-work") => ("declare_post_merge_work", Some(("task_id", task?))),
         ("PUT", p) if p.starts_with("/tasks/") && p.ends_with("/task-wait") => ("wait_for_tasks", Some(("task_id", task?))),
+        ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/command-runs") => ("run_commands", Some(("task_id", task?))),
         ("PUT", p) if p.starts_with("/tasks/") && p.ends_with("/mcp-wait") => ("wait_for_mcp", Some(("task_id", task?))),
         ("POST", p) if p.starts_with("/interactions/") && p.ends_with("/answers") => ("answer_question", Some(("interaction_id", interaction?))),
         ("POST", p) if p.starts_with("/interactions/") && p.ends_with("/settlement") => ("settle_suggestion", Some(("interaction_id", interaction?))),
@@ -791,6 +818,7 @@ pub(crate) fn is_resource_mutation_path(method: &str, path: &str) -> bool {
         | ("POST", ["tasks", _, "verdict"] | ["tasks", _, "start"] | ["tasks", _, "documents"] | ["tasks", _, "document-links"]
             | ["tasks", _, "pull-requests"] | ["tasks", _, "results"] | ["tasks", _, "stack-readiness"]
             | ["tasks", _, "completion"] | ["tasks", _, "cancellation"] | ["tasks", _, "absorption"] | ["tasks", _, "reopening"] | ["tasks", _, "cleanup"]
+            | ["tasks", _, "command-runs"]
             | ["interactions", _, "answers"] | ["interactions", _, "withdrawal"] | ["interactions", _, "clarification"]
             | ["interactions", _, "feedback"] | ["interactions", _, "acceptance"] | ["interactions", _, "merge-authorizations"]) => true,
         ("PUT", ["tasks", _, "assignee"] | ["tasks", _, "post-merge-work"] | ["tasks", _, "mcp-wait"] | ["tasks", _, "task-wait"] | ["tasks", _, "dependencies"] | ["tasks", _, "relations"] | ["tasks", _, "priority"]
@@ -953,6 +981,8 @@ fn validation_call(principal: &Principal, command: &Command) -> Option<String> {
         (Principal::Agent { .. }, Command::ReadyForValidation { task_id, .. }) => Some(format!("ready_for_validation of {task_id}")),
         (Principal::Agent { .. }, Command::RecordValidation { task_id, subject, check, .. }) =>
             Some(format!("record_validation of {task_id} ({} {})", subject.trim(), check.as_str())),
+        (Principal::Agent { .. }, Command::RecordValidations { task_id, results, .. }) =>
+            Some(format!("record_validation of {task_id} ({} results)", results.len())),
         _ => None,
     }
 }
@@ -1134,12 +1164,12 @@ async fn checked_producer_command<H: DomainHost>(
         steps.step("the public content review", final_delivery_review(host.api(), host.home(), merger, github.reads.clone(), state, &envelope.command)).await?
     } else { None };
     let tips = match (&envelope.command, host.new_work_client()) {
-        (Command::ReadyForValidation { task_id, .. } | Command::RecordValidation { task_id, .. }, Some(client)) =>
+        (Command::ReadyForValidation { task_id, .. } | Command::RecordValidation { task_id, .. } | Command::RecordValidations { task_id, .. }, Some(client)) =>
             steps.step("reading the base branches of the task's pull requests on GitHub", async { Ok::<_, DomainError>(client.base_heads(task_id).await) }).await?,
         _ => Default::default(),
     };
     let mut envelope = envelope;
-    if matches!(envelope.command, Command::ReadyForValidation { .. } | Command::RecordValidation { .. }) {
+    if matches!(envelope.command, Command::ReadyForValidation { .. } | Command::RecordValidation { .. } | Command::RecordValidations { .. }) {
         let (reading, mut command) = (host.clone(), envelope.command.clone());
         let stamped = steps.step("reading the task's commit with git", alondra_core::clock::spawn_blocking(move || {
             crate::validation_checks::stamp(reading.domain(), reading.delivery_reviews().readings(), &mut command, &tips).map(|()| command)
@@ -1167,7 +1197,9 @@ async fn checked_producer_command<H: DomainHost>(
                 if replayed {
                     answer["replayed"] = json!(true);
                 }
-                if let Some(notice) = task_wait_notice(host.domain(), &envelope.command).or_else(|| auto_merge_notice(host.domain(), &envelope.command)) {
+                if let Some(notice) = task_wait_notice(host.domain(), &envelope.command).or_else(|| run_commands_notice(&envelope.command))
+                    .or_else(|| auto_merge_notice(host.domain(), &envelope.command))
+                    .or_else(|| ready_for_validation_notice(host.domain(), &envelope.command)) {
                     answer["notice"] = json!(notice);
                 }
                 Ok(answer)
@@ -1332,6 +1364,21 @@ mod tests {
     use p256::ecdsa::{Signature, SigningKey, signature::Signer};
     use sha2::{Digest as _, Sha256};
     use std::collections::BTreeSet;
+
+    #[test]
+    fn the_implementer_of_a_task_in_stages_is_told_to_end_its_turn_for_the_validator() {
+        let mut task: alondra_domain_model::Task = serde_json::from_value(serde_json::json!({
+            "id": "t", "request_id": "r", "agent_id": "c", "title": "Refund part of an order", "state": "running", "revision": 1,
+            "started": true, "review_prs": false, "created_revision": 0, "pending_user_inputs": [], "final_presentation": null, "pr_id": null,
+            "dependencies": [], "stack": null, "documents": {}, "archived": false, "model": null,
+        })).expect("a task as it is stored");
+        assert_eq!(own_round_notice(&task), None, "a task without stages and without a round of its own says nothing");
+        task.stages.staged = true;
+
+        let told = own_round_notice(&task).expect("the implementer is told what happens next");
+
+        assert!(told.starts_with("End your turn now") && told.contains("validator"), "{told}");
+    }
 
     #[tokio::test(start_paused = true)]
     async fn shared_terminal_feeds_recheck_revocation_and_same_identity_key_replacement() {

@@ -1,0 +1,199 @@
+{
+  "protocol": 1,
+  "data_epoch": "test-epoch",
+  "view": "card",
+  "key": "card:host-lost-t-9",
+  "client": "tui",
+  "version": "ve34f170a89380d3c",
+  "cursor": "cursor-1",
+  "title": "“Publish the r…” stopped: its work folder was deleted and could not be recreated",
+  "status": {
+    "version": "v06ba2f0ffd2d446d",
+    "summary": "1 question · 1 to read · 0 tasks working",
+    "summary_parts": [
+      {
+        "id": "questions",
+        "count": 1,
+        "one": "{count} question",
+        "other": "{count} questions"
+      },
+      {
+        "id": "to_read",
+        "count": 1,
+        "one": "{count} to read",
+        "other": "{count} to read"
+      },
+      {
+        "id": "working",
+        "count": 0,
+        "one": "{count} task working",
+        "other": "{count} tasks working"
+      }
+    ],
+    "badge": 2,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Inbox",
+        "value": 2
+      },
+      {
+        "id": "tasks",
+        "label": "Tasks",
+        "value": 1
+      },
+      {
+        "id": "working",
+        "label": "working",
+        "value": 0
+      },
+      {
+        "id": "needs_you",
+        "label": "waiting for you",
+        "value": 1
+      },
+      {
+        "id": "paused",
+        "label": "paused",
+        "value": 0
+      },
+      {
+        "id": "other_waiting",
+        "label": "waiting",
+        "value": 0
+      }
+    ],
+    "gauges": [],
+    "orchestrator": {
+      "text": "idle",
+      "tone": "neutral"
+    }
+  },
+  "sections": [
+    {
+      "id": "card",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "card",
+          "id": "host-lost-t-9",
+          "kind": "problem",
+          "need": "Resolve the problem",
+          "title_is_separate": true,
+          "why": "Git could not make the task's work folder again; the details say what it said.",
+          "meta": "Alondra",
+          "content_row": {
+            "kind": "diagnosis",
+            "icon": "warning",
+            "label": "Diagnosis",
+            "summary": "Fatal: invalid reference: worktree-publish-release"
+          },
+          "reply": {
+            "id": "reply:host-lost-t-9@9",
+            "label": "Reply",
+            "style": "secondary",
+            "role": "neutral",
+            "presentation": "button",
+            "input": {
+              "kind": "text",
+              "placeholder": "Reply to Publish the release…",
+              "required": true,
+              "multiline": true
+            },
+            "attachments": true,
+            "enabled": true,
+            "stamp": "You answered",
+            "key": "r",
+            "resolves_card": true
+          },
+          "link": {
+            "kind": "view",
+            "key": "card:host-lost-t-9"
+          },
+          "icon": "warning",
+          "eyebrow": {
+            "text": "Problem",
+            "tone": "critical"
+          },
+          "title": "“Publish the r…” stopped: its work folder was deleted and could not be recreated",
+          "subtitle": "Git could not make the task's work folder again; the details say what it said.",
+          "context": [
+            {
+              "icon": "task",
+              "text": "Publish the release",
+              "link": {
+                "kind": "view",
+                "key": "task:t"
+              },
+              "state": {
+                "text": "Needs you",
+                "tone": "warning"
+              }
+            }
+          ],
+          "state": {
+            "text": "Blocks Publish the release",
+            "tone": "warning"
+          },
+          "detail": "included",
+          "actions": [
+            {
+              "id": "ans:host-lost-t-9@9",
+              "label": "★ Cancel the task",
+              "style": "primary",
+              "role": "advance",
+              "option_id": "cancel_task",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "enabled": true,
+              "stamp": "Answered",
+              "key": "1",
+              "resolves_card": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "content",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "markdown",
+          "text": "Fatal: invalid reference: worktree-publish-release",
+          "truncated": false,
+          "commentable": false
+        },
+        {
+          "type": "markdown",
+          "text": "Cancel the task\n\nThe task ends and its execution is closed",
+          "truncated": false,
+          "commentable": false
+        }
+      ]
+    },
+    {
+      "id": "context",
+      "title": "Context",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "facts",
+          "items": [
+            {
+              "label": "Task",
+              "value": "Publish the release",
+              "link": {
+                "kind": "view",
+                "key": "task:t"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

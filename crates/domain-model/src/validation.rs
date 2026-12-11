@@ -135,6 +135,30 @@ pub struct ValidationItem {
     pub inputs: String,
 }
 
+/// What the validator says of one validation in a list of results: the fields of a single
+/// record. Alondra fills `inputs` with the fingerprint it reads of the subject.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ValidationResult {
+    pub subject: String,
+    #[serde(rename = "check")]
+    pub kind: ValidationKind,
+    pub verdict: ValidationVerdict,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nearest_wrong: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub evidence: Vec<String>,
+    #[serde(default)]
+    pub inputs: String,
+}
+
+/// The most results one call of record_validation holds.
+pub const MAX_VALIDATION_RESULTS: usize = 100;
+
 /// One validation of a round and where it stands.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RoundItem {

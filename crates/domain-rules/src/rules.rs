@@ -35,6 +35,7 @@ mod scheduled_launch;
 mod snooze;
 mod spec_rules;
 mod validation_rules;
+mod command_run_rules;
 #[path = "stage_rules.rs"]
 mod stage_rules;
 mod stall;
@@ -2300,7 +2301,7 @@ pub(crate) fn apply(
                     documents: BTreeMap::new(),
                     archived: false,
                     model: None,
-                    waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: *priority, paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: continues.clone(), worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, account: None, allowed: Default::default(), project: launch.as_ref().and_then(|launch| launch.project.clone()),
+                    waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: *priority, paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: continues.clone(), worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: launch.as_ref().and_then(|launch| launch.project.clone()),
                 },
             );
             domain.dependency_graph()?;
@@ -3496,6 +3497,11 @@ pub(crate) fn apply(
             card,
         } => {
             domain.assigned(actor, task_id)?;
+            if domain.interactions.contains_key(interaction_id) {
+                return refuse("invalid_input", "interaction_id", &format!(
+                    "Nothing was presented: the interaction_id {} already names a card Alondra stored, withdrawn or not, and a stored card is never presented again. \
+                     Present the result again with an interaction_id you have not used.", interaction_id.0));
+            }
             if targets.iter().any(|target| matches!(target, DeliveryTarget::PullRequest { .. })) {
                 role_allows(domain, actor, task_id, RoleTool::PresentPullRequest)?;
             }
@@ -4258,7 +4264,15 @@ pub(crate) fn apply(
             system(actor)?;
             domain.not_ending(task_id)?;
             domain.active(task_id)?;
-            domain.tasks.get_mut(task_id).expect("checked above").fresh_session = Some(*cause);
+            let task = domain.tasks.get_mut(task_id).expect("checked above");
+            task.fresh_session = Some(cause.clone());
+            task.cancelled_new_session = None;
+        }
+        Command::RecordCancelledNewSession { task_id, conversation } => {
+            system(actor)?;
+            domain.task(task_id)?;
+            let task = domain.tasks.get_mut(task_id).expect("checked above");
+            task.cancelled_new_session = task.fresh_session.clone().map(|cause| alondra_domain_model::CancelledNewSession { conversation: conversation.clone(), cause });
         }
         Command::RecordHostReleased { task_id, generation } => {
             system(actor)?;
@@ -4269,6 +4283,15 @@ pub(crate) fn apply(
             system(actor)?;
             domain.task(task_id)?;
             domain.record_commands_stopped(task_id, *at, commands, lifecycles)?;
+        }
+        Command::RunCommands { task_id, interaction_id, commands } => {
+            command_run_rules::run_commands(domain, actor, task_id, interaction_id, commands)?;
+        }
+        Command::RecordCommandStarted { task_id, run, index, boot, at_ms } => {
+            command_run_rules::record_started(domain, actor, task_id, run, *index, boot, *at_ms)?;
+        }
+        Command::RecordCommandEnded { task_id, run, index, end } => {
+            command_run_rules::record_ended(domain, actor, task_id, run, *index, end, effects)?;
         }
         Command::RecordHostRetaken { task_id, generation } => {
             system(actor)?;
@@ -4338,6 +4361,9 @@ pub(crate) fn apply(
             let record = Recorded { subject, kind: *check, verdict: *verdict, reasoning: reasoning.as_deref(), nearest_wrong: nearest_wrong.as_deref(), output: output.as_deref(), evidence, inputs, listed: listed.as_deref(), head: head.as_deref() };
             record_validation(domain, actor, task_id, record)?;
         }
+        Command::RecordValidations { task_id, results, listed, head } => {
+            record_validations(domain, actor, task_id, results, listed.as_deref(), head.as_deref())?;
+        }
         Command::EndValidation { task_id, findings } => {
             end_validation(domain, actor, task_id, findings, effects, created, lifecycles)?;
         }
@@ -4369,14 +4395,14 @@ pub(crate) fn apply(
             domain.task(task_id)?;
             domain.reconcile_recovery_cards(task_id, lifecycles)?;
         }
-        Command::RecordHostLost { task_id, reason, quiet, signed_out, node } => {
+        Command::RecordHostLost { task_id, reason, quiet, signed_out, node, cause } => {
             system(actor)?;
             if node.is_some() && domain.task(task_id)?.agent_id != *node {
                 return Err(DomainError::new("conflict", format!("Task {task_id} no longer runs on the node whose host was lost")));
             }
             domain.task(task_id)?;
             nonempty(reason)?;
-            domain.record_host_lost(task_id, reason, *quiet, *signed_out, effects, lifecycles)?;
+            domain.record_host_lost(task_id, reason, *quiet, *signed_out, cause.as_ref(), effects, lifecycles)?;
         }
         Command::ResendUntakenInput { task_id, generation, input, text } => {
             system(actor)?;
