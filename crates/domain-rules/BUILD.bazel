@@ -25,6 +25,7 @@ rules_crate(
         "//crates/memory-budget:__pkg__",
         "//crates/cli:__pkg__",
         "//crates/cli-tui:__pkg__",
+        "//crates/command-runs:__pkg__",
         "//crates/daemon-engine:__pkg__",
         "//crates/daemon-server:__pkg__",
         "//crates/domain-model:__pkg__",

@@ -9,6 +9,8 @@ use alondra_domain_model::{
 use std::collections::{BTreeMap, BTreeSet};
 use crate::domain_fixtures::inbox_items;
 
+#[path = "command_runs_tests.rs"]
+mod command_runs_tests;
 #[path = "client_language_tests.rs"]
 mod client_language_tests;
 #[path = "problem_card_language_tests.rs"]

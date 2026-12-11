@@ -4,6 +4,7 @@
 use crate::runner::{self, Running, Spec};
 use alondra_domain_model::command_runs::{CommandEnd, CommandRun, RUNS_DIR};
 use alondra_domain_model::{Command, DomainState, Task, TaskId, WorktreeEnd, WorktreeOrigin};
+use alondra_foundation::clock;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
@@ -81,6 +82,18 @@ impl Runs {
         }
         self.reported.insert(ended.key.clone());
         ended_command(&ended.key, ended.end)
+    }
+
+    /// Stops the commands that reached their time limit at `now`; each reports its end as timed out.
+    pub fn expire(&mut self, now: clock::Instant) {
+        for (running, _) in self.live.values().filter(|(running, _)| running.expired(now)) {
+            running.time_out();
+        }
+    }
+
+    /// The earliest time limit of a command still running.
+    pub fn next_deadline(&self) -> Option<clock::Instant> {
+        self.live.values().filter(|(running, _)| !running.timed_out()).map(|(running, _)| running.deadline()).min()
     }
 
     /// The commands this run of Alondra has running.

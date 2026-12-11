@@ -50,6 +50,15 @@ fn waits_until_it_is_stopped() {
 
 #[test]
 #[ignore = "run by the tests below as a command"]
+fn passes_once_told_to_go() {
+    while !std::path::Path::new("go").exists() {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    println!("every test passed");
+}
+
+#[test]
+#[ignore = "run by the tests below as a command"]
 fn starts_a_child_and_waits() {
     let child = std::process::Command::new(std::env::current_exe().unwrap()).args(&helper("waits_until_it_is_stopped")[1..]).spawn().unwrap();
     fs::write("child", child.id().to_string()).unwrap();
@@ -100,12 +109,23 @@ fn the_end_of_an_output_longer_than_16_kb_is_cut_to_its_last_16_kb() {
 
 // spec: command-runs.run-and-wake/time-limit
 #[test]
-fn a_command_still_running_at_its_time_limit_is_stopped() {
+fn a_command_still_running_at_its_time_limit_is_stopped_with_every_process_it_started() {
     let dir = fixture();
+    let (sender, ended) = mpsc::channel();
+    let limit = Duration::from_secs(30 * 60);
+    let before = clock::instant();
+    let running = start(spec(&dir, helper("starts_a_child_and_waits"), limit), move |end| sender.send(end).unwrap()).unwrap();
+    let child = wait_for_child(&dir);
+    assert!(!running.expired(before + limit - Duration::from_secs(1)), "a command within its time limit keeps running");
+    assert!(running.expired(clock::instant() + limit));
 
-    let end = run(&dir, helper("waits_until_it_is_stopped"), Duration::from_millis(500));
+    running.time_out();
 
+    let end = ended.recv().unwrap();
     assert!(matches!(end, CommandEnd::TimedOut { .. }), "{end:?}");
+    assert!(!running.expired(clock::instant() + limit), "a command is stopped at its time limit once");
+    assert!(!is_running(running.pid()));
+    assert!(!is_running(child), "the process the command started still runs");
 }
 
 // spec: command-runs.run-and-wake/cannot-start
@@ -172,11 +192,17 @@ fn command_runs_depend_only_on_the_task_flow() {
     const BUILD: &str = include_str!("../BUILD.bazel");
     let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
     assert_eq!(listed, [r#"["task-flow"]"#]);
-    let crates: Vec<&str> = BUILD.lines().map(str::trim).filter(|line| line.starts_with("\"//crates/")).collect();
-    assert_eq!(crates, [
+    let list = |name: &str| -> Vec<&str> {
+        let rest = BUILD.split(&format!("\n{name} = [")).nth(1).unwrap_or_default();
+        rest.split(']').next().unwrap_or_default().lines().map(str::trim).filter(|line| !line.is_empty()).collect()
+    };
+    assert_eq!(list("WORKSPACE_DEPS"), [
         r#""//crates/domain-model:domain_model","#,
         r#""//crates/engine-ports:engine_ports","#,
         r#""//crates/foundation:foundation","#,
         r#""//crates/process-group:process_group","#,
     ], "it reads and records the task flow's state, and runs processes; nothing else of Alondra");
+    assert_eq!(list("TEST_DEPS"), [r#""//crates/domain-rules:domain_rules","#], "its tests build the state with the task flow's own rules");
+    let named = BUILD.lines().map(str::trim).filter(|line| line.starts_with("\"//crates/")).count();
+    assert_eq!(named, 5, "no crate of Alondra outside those two lists");
 }

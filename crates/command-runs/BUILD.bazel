@@ -14,6 +14,11 @@ WORKSPACE_DEPS = [
     "//crates/process-group:process_group",
 ]
 
+# Its tests build the task flow's state with the task flow's own rules.
+TEST_DEPS = [
+    "//crates/domain-rules:domain_rules",
+]
+
 application_crate(
     name = "command_runs",
     srcs = production_sources(),
@@ -31,7 +36,7 @@ low_opt_rust_test(
     crate_root = "src/lib.rs",
     edition = "2024",
     version = VERSION,
-    deps = all_crate_deps(normal = True, normal_dev = True) + WORKSPACE_DEPS,
+    deps = all_crate_deps(normal = True, normal_dev = True) + WORKSPACE_DEPS + TEST_DEPS,
 )
 
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])

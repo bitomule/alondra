@@ -15,6 +15,7 @@ pub mod runs;
 use alondra_domain_model::{Command, CommandEnvelope, DomainState, PROTOCOL_VERSION};
 use alondra_engine_ports::Runtime;
 use alondra_engine_ports::journal::StoreError;
+use alondra_foundation::clock;
 use runs::{Ended, Runs};
 use std::sync::{Arc, Mutex, mpsc};
 
@@ -28,22 +29,33 @@ pub async fn run(domain: Arc<dyn Runtime>) {
     let mut changes = domain.subscribe();
     loop {
         let (domain_now, runs_now, ended_now) = (domain.clone(), runs.clone(), ended.clone());
-        let pass = alondra_foundation::clock::spawn_blocking(move || {
+        let pass = clock::spawn_blocking(move || {
             let mut runs = runs_now.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             let mut commands: Vec<Command> = ended_now.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
                 .try_iter().map(|end| runs.ended(end)).collect();
-            commands.extend(runs.reconcile(&domain_now.state(), alondra_foundation::clock::now_millis()));
+            runs.expire(clock::instant());
+            commands.extend(runs.reconcile(&domain_now.state(), clock::now_millis()));
+            let next = runs.next_deadline();
             drop(runs);
             for command in commands {
                 record(&*domain_now, command);
             }
+            next
         });
-        if pass.await.is_err() {
+        let next = pass.await.unwrap_or_else(|_| {
             log!("a pass over the commands Alondra runs for nodes failed");
-        }
+            None
+        });
+        let time_limit = async {
+            match next {
+                Some(deadline) => clock::sleep_until(deadline).await,
+                None => std::future::pending().await,
+            }
+        };
         tokio::select! {
             changed = changes.changed() => if changed.is_err() { return },
             _ = woken.recv() => {}
+            () = time_limit => {}
         }
     }
 }

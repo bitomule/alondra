@@ -272,6 +272,7 @@ name = "alondra-command-runs"
 version = "0.3.90"
 dependencies = [
  "alondra-domain-model",
+ "alondra-domain-rules",
  "alondra-engine-ports",
  "alondra-foundation",
  "alondra-process-group",

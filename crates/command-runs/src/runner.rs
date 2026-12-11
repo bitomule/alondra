@@ -1,14 +1,17 @@
 //! One command a node handed Alondra: run without a shell in a process group of its own, its whole
 //! output in a file, stopped with everything it started at its time limit or when Alondra stops it.
 use alondra_domain_model::command_runs::{CommandEnd, TAIL_BYTES, tail};
-use alondra_process_group::{Exits, Member};
+use alondra_foundation::clock;
+use alondra_process_group::Member;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
-use std::time::{Duration, Instant};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 /// How long a process may take to end after it is asked to, before it is killed.
 const GRACE: Duration = Duration::from_secs(2);
@@ -23,10 +26,12 @@ pub struct Spec {
     pub shown: String,
 }
 
-/// A command that runs: its first process, the leader of its group.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A command that runs: its first process, the leader of its group, and when its time is up.
+#[derive(Clone, Debug)]
 pub struct Running {
     leader: Member,
+    deadline: clock::Instant,
+    timed_out: Arc<AtomicBool>,
 }
 
 /// What a later run of Alondra needs to stop a command this one started.
@@ -48,17 +53,14 @@ pub fn start(spec: Spec, ended: impl FnOnce(CommandEnd) + Send + 'static) -> Res
         .spawn().map_err(|error| cannot(error.to_string()))?;
     let pid = i32::try_from(child.id()).unwrap_or(0);
     let leader = alondra_process_group::process(pid).ok().flatten().unwrap_or(Member { pid, started: (0, 0), zombie: false });
-    let running = Running { leader };
-    let started = Instant::now();
-    std::thread::spawn(move || {
-        let timed_out = !exits_within(&leader, spec.limit);
-        if timed_out {
-            running.stop();
-        }
-        let status = child.wait();
-        let millis = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    let started = clock::instant();
+    let running = Running { leader, deadline: started + spec.limit, timed_out: Arc::new(AtomicBool::new(false)) };
+    let timed_out = running.timed_out.clone();
+    clock::spawn_thread(move || {
+        let status = clock::resting(|| child.wait());
+        let millis = u64::try_from(clock::since(started).as_millis()).unwrap_or(u64::MAX);
         let tail = last_output(&spec.output);
-        ended(match (timed_out, status) {
+        ended(match (timed_out.load(Ordering::SeqCst), status) {
             (true, _) => CommandEnd::TimedOut { millis, tail, output: spec.shown },
             (false, Ok(status)) => CommandEnd::Exited { code: code(status), millis, tail, output: spec.shown },
             (false, Err(error)) => CommandEnd::CannotStart { reason: format!("its end could not be read: {error}") },
@@ -70,6 +72,27 @@ pub fn start(spec: Spec, ended: impl FnOnce(CommandEnd) + Send + 'static) -> Res
 impl Running {
     pub fn pid(&self) -> i32 {
         self.leader.pid
+    }
+
+    /// When the command reaches its time limit.
+    pub fn deadline(&self) -> clock::Instant {
+        self.deadline
+    }
+
+    /// Whether the command reached its time limit at `now` and was not stopped for it yet.
+    pub fn expired(&self, now: clock::Instant) -> bool {
+        now >= self.deadline && !self.timed_out()
+    }
+
+    /// Whether the command was stopped at its time limit.
+    pub fn timed_out(&self) -> bool {
+        self.timed_out.load(Ordering::SeqCst)
+    }
+
+    /// Stops the command at its time limit: its end is reported as timed out.
+    pub fn time_out(&self) {
+        self.timed_out.store(true, Ordering::SeqCst);
+        self.stop();
     }
 
     /// Stops the command and every process it started, those that left its group too.
@@ -104,15 +127,6 @@ fn stop(leader: Member) {
     if let Err(error) = alondra_process_group::end_tree(&members, GRACE) {
         log!("a command Alondra ran for a node did not stop: {error}");
     }
-}
-
-/// Whether `leader` exited before `limit`, without reaping it.
-fn exits_within(leader: &Member, limit: Duration) -> bool {
-    let watched = Exits::new().and_then(|mut exits| {
-        exits.watch(leader)?;
-        exits.wait_for(limit)
-    });
-    watched.unwrap_or(true)
 }
 
 fn open_output(path: &Path) -> std::io::Result<File> {

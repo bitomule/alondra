@@ -1,7 +1,9 @@
 use super::*;
 use crate::runner::tests::{helper, wait_for_child};
 use crate::test_support::Directory;
-use alondra_domain_model::command_runs::CommandStart;
+use alondra_domain_model::command_runs::{CommandStart, CommandToRun};
+use alondra_domain_model::{Actor, CommandEnvelope, CommandOutcome, DomainEffect, NodeEvent, Pause, PauseCleanup, PauseReason, RuntimeObservation};
+use alondra_domain_rules::Apply as _;
 use serde_json::json;
 use std::sync::mpsc;
 
@@ -20,6 +22,39 @@ fn state_with(dir: &Directory, commands: &[Vec<String>], started_by: Option<&str
         }
     }
     state.tasks.insert(task.id.clone(), task);
+    state
+}
+
+fn execute(state: &mut DomainState, actor: Actor, command: Command) -> CommandOutcome {
+    let envelope = CommandEnvelope {
+        protocol_version: alondra_domain_model::PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(),
+        command_id: format!("c-{}", state.revision).into(), expected_revision: state.revision, command,
+    };
+    state.execute(&actor, &envelope).unwrap()
+}
+
+/// Task "t-1" of node "a", built with the task flow's own rules: its turn runs and handed Alondra
+/// `arguments` as call "t-1-run-1"; its worktree is `dir`.
+fn handed_over(dir: &Directory, arguments: Vec<String>) -> DomainState {
+    let mut state = DomainState::new("epoch");
+    let task = TaskId::from("t-1");
+    for (actor, command) in [
+        (Actor::System, Command::RegisterAgent { agent_id: "a".into(), name: "a".into(), at: 0 }),
+        (Actor::User { user_id: "u".into() }, Command::CreateRequest { request_id: "r-1".into(), body: "Fix the crash".into(), auto_merge: false, maintenance: false, message: false }),
+        (Actor::Orchestrator { generation: 0 }, Command::CreateTask { priority: Default::default(), plan_items: None, continues: None, task_id: task.clone(), request_id: "r-1".into(),
+            title: "Fix the crash".into(), agent_id: None, review_prs: false, dependencies: BTreeSet::new(), stack: None,
+            launch: Some(alondra_domain_model::LaunchPlan::new("node", dir.display().to_string())) }),
+        (Actor::System, Command::AdmitExecution { provider: Default::default(), task_id: task.clone(), agent_id: "a".into(), conversation: "conversation-t-1".into(),
+            instance: "instance-t-1".into(), host: "sdk-host".into(), model: None, account: None, leaves_limit: None }),
+    ] {
+        execute(&mut state, actor, command);
+    }
+    let input = state.lifecycle_of(&task).unwrap().pending_inputs()[0].as_str().to_owned();
+    execute(&mut state, Actor::System, Command::RecordRuntimeFacts { task_id: task.clone(), generation: 1, facts: vec![
+        RuntimeObservation::ResourceAvailable, RuntimeObservation::TurnStarted { turn: "turn-1".into(), input }] });
+    execute(&mut state, Actor::Agent { agent_id: "a".into() }, Command::RunCommands { task_id: task.clone(), interaction_id: "t-1-run-1".into(),
+        commands: vec![CommandToRun { arguments, time_limit_minutes: None }] });
+    state.tasks.get_mut(&task).unwrap().worktrees.insert(dir.display().to_string(), serde_json::from_value(json!({"origin": "task"})).unwrap());
     state
 }
 
@@ -93,6 +128,61 @@ fn a_restart_stops_what_the_earlier_run_started_and_reports_it_cut_short() {
         assert!(!is_running(pid), "process {pid} of the earlier run still runs");
     }
     assert_eq!(after.running().count(), 0, "a command cut short is not started again by itself");
+}
+
+// spec: command-runs.run-and-wake/node-paused-meanwhile
+#[test]
+fn a_command_keeps_running_while_its_node_is_paused_and_its_end_waits_for_the_node() {
+    let dir = fixture();
+    let (sender, ended) = mpsc::channel();
+    let mut runs = Runs::new("boot-1", sender);
+    let mut state = handed_over(&dir, helper("passes_once_told_to_go"));
+    for command in runs.reconcile(&state, 1_000) {
+        execute(&mut state, Actor::System, command);
+    }
+    let pids: Vec<i32> = runs.running().map(|(_, pid)| pid).collect();
+    execute(&mut state, Actor::System, Command::MoveNode { agent_id: "a".into(), event: NodeEvent::Paused {
+        pause: Pause { reason: PauseReason::Memory, since: 1, cut: None, turn_since: None, cleanup: PauseCleanup::Done, released: false } } });
+    execute(&mut state, Actor::System, Command::RecordTurnBoundary { task_id: "t-1".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: None });
+    assert!(state.node_pause(&"a".into()).is_some(), "the node is paused for the Mac's memory");
+
+    let recorded = runs.reconcile(&state, 2_000);
+
+    assert!(recorded.is_empty(), "a pause changes nothing of the command: {recorded:?}");
+    assert_eq!(pids.len(), 1);
+    assert!(is_running(pids[0]), "the command keeps running while its node is paused");
+    std::fs::write(dir.join("go"), "").unwrap();
+    let end = ended.recv().unwrap();
+    let outcome = execute(&mut state, Actor::System, runs.ended(end));
+    let command = &state.tasks[&TaskId::from("t-1")].command_runs[0].commands[0];
+    assert!(matches!(command.end, Some(CommandEnd::Exited { code: 0, .. })), "{:?}", command.end);
+    assert!(state.node_pause(&"a".into()).is_some(), "its end does not resume the node");
+    assert!(outcome.effects.iter().any(|effect| matches!(effect, DomainEffect::NotifyAgent { agent_id, message, .. }
+        if agent_id.0 == "a" && message.contains("exit 0"))), "the outcome is kept for the node: {:?}", outcome.effects);
+}
+
+// spec: command-runs.run-and-wake/time-limit
+#[test]
+fn a_command_past_its_time_limit_is_stopped_and_reported_timed_out() {
+    let dir = fixture();
+    let (sender, ended) = mpsc::channel();
+    let mut runs = Runs::new("boot-1", sender);
+    let limit = Duration::from_secs(120 * 60);
+    let before = clock::instant();
+    runs.reconcile(&state_with(&dir, &[helper("waits_until_it_is_stopped")], None), 1_000);
+    let deadline = runs.next_deadline().expect("a command that runs has a time limit");
+    assert!(deadline >= before + limit && deadline <= clock::instant() + limit, "its time limit is 120 minutes from its start");
+    let pids: Vec<i32> = runs.running().map(|(_, pid)| pid).collect();
+    runs.expire(deadline - Duration::from_secs(1));
+    assert!(is_running(pids[0]), "a command within its time limit keeps running");
+
+    runs.expire(deadline);
+
+    let end = ended.recv().unwrap();
+    assert!(matches!(end.end, CommandEnd::TimedOut { .. }), "{end:?}");
+    assert_eq!(runs.next_deadline(), None, "a command stopped at its time limit is not stopped again");
+    assert!(matches!(runs.ended(end), Command::RecordCommandEnded { end: CommandEnd::TimedOut { .. }, .. }));
+    assert!(!is_running(pids[0]));
 }
 
 #[test]

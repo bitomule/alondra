@@ -15,4 +15,5 @@ serde_json.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
+alondra-domain-rules.workspace = true
 tempfile.workspace = true
