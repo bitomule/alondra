@@ -410,11 +410,13 @@ impl DomainRuntime {
     }
     /// Ends every wait the store keeps whose waits are over, such as one whose dependency a newer
     /// release counts as landed: the task goes on, saved, and its node is told or it starts. A task
-    /// whose work is merged ends too.
+    /// whose work is merged ends too, and one left in review on a merged delivery nobody sees goes
+    /// back to work.
     fn review_waits(&self) -> Result<()> {
         let state = self.state()?;
         let ended = state.ended_waits();
-        let merged = state.merged_work_candidates();
+        let mut merged = state.merged_work_candidates();
+        merged.extend(state.unseen_merged_reviews());
         if ended.is_empty() && merged.is_empty() {
             return Ok(());
         }

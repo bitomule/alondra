@@ -2010,11 +2010,12 @@ impl DomainState {
 
     /// Why a turn of `task` that ended with nothing explaining its next step is empty.
     /// It is read from the task's state alone, never from what the node wrote: a validator owes
-    /// the results of its round, any other node the pull request it registered and did not present,
-    /// or else a new plan in place of the one the user sent back.
+    /// the results of its round, and so does the agent of a task without stages that opened its
+    /// own; any other node the pull request it registered and did not present, or else a new plan
+    /// in place of the one the user sent back.
     pub fn empty_turn(&self, task: &TaskId) -> EmptyTurn {
         let Some(t) = self.tasks.get(task) else { return EmptyTurn::Unexplained };
-        if t.stages.role() == Some(ExecutionRole::Validator)
+        if (t.stages.role() == Some(ExecutionRole::Validator) || !t.stages.staged)
             && let Some(round) = t.validation.open_round()
             && round.items.iter().all(|item| item.state == crate::validation::ValidationState::Running) {
             return EmptyTurn::UnrecordedValidation { task: task.clone(), round: round.number };

@@ -11,6 +11,7 @@ a-permission-answer-goes-on-with-no-slot-free-and-is-not-given-again-after-a-res
 a-presented-pull-request-with-a-real-conflict-is-refused-as-before	4.06
 a-pull-request-a-task-in-stages-opens-in-another-repository-reaches-the-user	5.60
 a-pull-request-of-another-repository-whose-worktree-the-node-made-is-delivered	5.60
+a-pull-request-registered-after-the-merge-takes-the-task-back-to-work	6.00
 a-record-alondra-could-not-check-leaves-once-it-adds-the-open-pull-request	3.30
 a-stopped-node-told-of-its-unpresented-pr-presents-it-and-the-merge-closes-its-task	2.92
 a-task-ends-although-another-program-locked-its-worktree	4.30
