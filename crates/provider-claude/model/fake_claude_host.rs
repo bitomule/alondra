@@ -43,6 +43,8 @@ const SDK_ERRORS: &str = include_str!("../../agent-protocol/fixtures/sdk-errors.
 
 /// The models Claude offers to switch to, as the repository's fake native Claude lists them.
 const OFFERED_MODELS: &[&str] = &["fixture-model"];
+/// As `SELF_WAKE_TOOLS` in `agent-host/session.ts`: no Claude session is offered them.
+const SELF_WAKE_TOOLS: &[&str] = &["CronCreate", "ScheduleWakeup"];
 
 /// Claude's tool for Alondra's questions, served by the Alondra plugin.
 const ALONDRA_TOOL: &str = "mcp__plugin_alondra_alondra__ask";
@@ -116,6 +118,21 @@ pub enum Interrupted {
     Ignores,
 }
 
+/// How Claude ends before its session opens.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ClaudeEnd {
+    /// Its SDK gives this startup failure reason, and it exits with status 1.
+    Reason(String),
+    /// It exits with this status and says nothing of why.
+    Status(i32),
+    /// This signal ends it, named as the host reports it, as `SIGKILL`.
+    Signal(String),
+}
+
+impl Default for ClaudeEnd {
+    fn default() -> Self { Self::Status(1) }
+}
+
 /// The provider's side of the world: its accounts and whether its API answers.
 #[derive(Default)]
 struct World {
@@ -135,6 +152,12 @@ struct World {
     weekly_used: BTreeMap<String, f64>,
     /// Tasks no new host can start for.
     unstartable: BTreeSet<String>,
+    /// The tasks whose hosts' Claude exits as soon as it starts, in any session.
+    broken: BTreeSet<String>,
+    /// How Claude ends, by task, when it cannot start (it is broken for the task, or the session a
+    /// host resumes is forgotten): the startup failure reason its SDK gives, else its exit status,
+    /// else the signal that ends it. Exit status 1 when none is set.
+    ends_with: BTreeMap<String, ClaudeEnd>,
     /// How many tokens each session's conversation holds, for the tasks whose answers report what
     /// their requests cost; the hosts of other tasks report nothing.
     conversations: BTreeMap<String, u64>,
@@ -355,9 +378,13 @@ impl Bootstrap {
         if let Some(effort) = worker.and_then(|worker| worker.effort.as_ref()) {
             arguments.extend(["--effort".to_owned(), effort.clone()]);
         }
-        if let Some(tools) = worker.map(|worker| &worker.disallowed_tools).filter(|tools| !tools.is_empty()) {
-            arguments.extend(["--disallowedTools".to_owned(), tools.join(",")]);
+        let mut disallowed: Vec<String> = worker.map(|worker| worker.disallowed_tools.clone()).unwrap_or_default();
+        for &tool in SELF_WAKE_TOOLS {
+            if !disallowed.iter().any(|known| known == tool) {
+                disallowed.push(tool.to_owned());
+            }
         }
+        arguments.extend(["--disallowedTools".to_owned(), disallowed.join(",")]);
         if let Some(worker) = worker {
             if !worker.settings.is_empty() {
                 arguments.extend(["--settings".to_owned(), Value::Object(worker.settings.clone()).to_string()]);
@@ -477,6 +504,21 @@ impl ClaudeModel {
         }
     }
 
+    /// Claude exits as soon as a host of `task` starts it, resuming a session or not, from now on.
+    pub fn set_claude_broken(&self, task: &str, broken: bool) {
+        let mut world = lock(&self.0.world);
+        if broken {
+            world.broken.insert(task.to_owned());
+        } else {
+            world.broken.remove(task);
+        }
+    }
+
+    /// How Claude ends from now on, for `task`, whenever it cannot start.
+    pub fn set_claude_end(&self, task: &str, end: ClaudeEnd) {
+        lock(&self.0.world).ends_with.insert(task.to_owned(), end);
+    }
+
     pub fn set_startable(&self, task: &str, startable: bool) {
         let mut world = lock(&self.0.world);
         if startable {
@@ -592,12 +634,21 @@ impl ClaudeModel {
     /// Claude's profile loses the history of every session of `task`, as when its transcripts are
     /// deleted: a host that resumes one of them fails before Claude starts.
     pub fn forget_history(&self, task: &str) -> Result<(), String> {
+        self.forget_sessions(task, true)
+    }
+
+    /// Claude can no longer open any session of `task`, though its transcripts are still where
+    /// Claude Code keeps them: a host that resumes one fails before Claude starts.
+    pub fn forget_sessions(&self, task: &str, delete_transcripts: bool) -> Result<(), String> {
         let hosts = self.hosts_of(task);
         if hosts.is_empty() {
             return Err(format!("no host of {task} ever ran"));
         }
         for host in hosts {
             self.forget(&host.session);
+            if !delete_transcripts {
+                continue;
+            }
             let Some((transcript, _)) = Self::transcript_of(&host) else { continue };
             match std::fs::remove_file(&transcript) {
                 Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(format!("{}: {error}", transcript.display())),
@@ -710,12 +761,19 @@ impl ClaudeModel {
         state.turns = Some(lock(&self.0.world).turns);
         let session = host.session.to_lowercase();
         let history = lock(&self.0.sessions).get(&session).copied().unwrap_or_default();
-        if host.resumes && lock(&self.0.forgotten).contains(&session) {
+        let broken = lock(&self.0.world).broken.contains(&host.task);
+        if broken || (host.resumes && lock(&self.0.forgotten).contains(&session)) {
             state.native_ended = true;
-            let said = format!("RuntimeError: No conversation found with session ID: {session}\n");
+            let said = if broken { "RuntimeError: Claude exited before it started\n".to_owned() } else { format!("RuntimeError: No conversation found with session ID: {session}\n") };
             host.write_errors(&said);
             self.event(host, state, json!({"type": "sdk", "kind": "diagnostic", "native": {}, "payload": {"source": "stderr", "text": said, "truncated_at_bytes": 16_384}, "failures": []}));
-            self.event(host, state, json!({"type": "process_exited", "exit_code": 1, "signal": null}));
+            let end = lock(&self.0.world).ends_with.get(&host.task).cloned().unwrap_or_default();
+            if let ClaudeEnd::Reason(reason) = &end {
+                self.event(host, state, json!({"type": "sdk", "kind": "result", "native": {}, "payload": {"type": "result", "subtype": "error_during_execution", "startup_failure_reason": reason},
+                    "failures": [{"surface": "startup", "code": reason, "details": {"startup_failure_reason": reason}}]}));
+            }
+            let (exit_code, signal) = match end { ClaudeEnd::Signal(signal) => (None, Some(signal)), ClaudeEnd::Status(code) => (Some(code), None), ClaudeEnd::Reason(_) => (Some(1), None) };
+            self.event(host, state, json!({"type": "process_exited", "exit_code": exit_code, "signal": signal}));
             return;
         }
         lock(&self.0.starts).push(NativeStart {
@@ -1060,6 +1118,12 @@ impl ClaudeModel {
                 self.emit(host, state, "task", json!({"type": "system", "subtype": "task_started", "task_id": "fixture-background", "description": "Fixture owned work",
                     "task_type": "local_agent", "uuid": "00000000-0000-4000-8000-000000000101", "session_id": session}));
                 state.turn = Some(taken);
+            }
+            _ if prompt.starts_with("leave:") => {
+                let Some(served) = self.doubled(host, state) else { return };
+                let commands: Vec<Member> = prompt["leave:".len()..].split('|').map(|command| served.start_command(None, true, command)).collect();
+                lock(&self.0.background).extend(commands);
+                self.background_bash(host, state, &input, &taken, ("toolu_fixture_leave", "left running", "bfixture-leave"));
             }
             _ if prompt.ends_with("background-group") => {
                 let Some(served) = self.doubled(host, state) else { return };

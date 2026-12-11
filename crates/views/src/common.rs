@@ -79,7 +79,7 @@ pub(super) fn state_tone(state: &str) -> super::Tone {
         "your_turn" => Tone::YourTurn,
         "in_review" | "for_your_review" | "awaiting_blocker" | "waiting_merge" | "waiting_machine"
         | "waiting_dependency" | "closing" | "defining" => Tone::Info,
-        "running" | "working" | "busy" | "free" | "waiting_answer" => Tone::Accent,
+        "running" | "working" | "busy" | "free" | "waiting_answer" | "running_commands" => Tone::Accent,
         "done" | "delivered" => Tone::Success,
         "cancelled" | "not_started" | "connected" | "idle" => Tone::Neutral,
         "offline" => Tone::Critical,

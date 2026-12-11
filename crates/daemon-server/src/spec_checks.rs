@@ -125,30 +125,17 @@ pub(crate) fn delivery_refusal_with(port: &dyn SpecWorktrees, state: &DomainStat
     if task.spec_change_open() {
         return DeliveryCheck::SpecChangeOpen.refusal_to(Deliverer::of(task));
     }
-    let allowed = state.allowed_specs(task);
-    let mut unapproved = vec![];
-    let mut other = vec![];
-    for root in port.all(state, task_id) {
+    let nothing_approved = state.allowed_specs(task).is_empty();
+    let trees = port.all(state, task_id).into_iter().filter_map(|root| {
         let head = match port.head(&root) {
             Ok(head) => head,
-            Err(error) => return Some(unreadable(error)),
+            Err(error) => return Some(Err(unreadable(error))),
         };
-        let base = match port.base(&root) {
-            Ok(base) => base,
-            Err(_) if allowed.is_empty() && matches!(specs::mode(&*head), Ok((SpecMode::Off, _))) => continue,
-            Err(error) => return Some(unreadable(error)),
-        };
-        match specs::drift(&*head, &*base, &allowed) {
-            Err(problem) => return Some(DomainError::new("spec_settings_unreadable", format!(
-                "Nothing was presented: the project's alondra.toml cannot be read ({}). Fix it and present the result again: a broken settings file never turns specs off.",
-                problem.located()))),
-            Ok(found) => for drift in found {
-                if drift.approved { other.push(drift.path) } else { unapproved.push(drift.path) }
-            },
+        match port.base(&root) {
+            Ok(base) => Some(Ok((head, base))),
+            Err(_) if nothing_approved && matches!(specs::mode(&*head), Ok((SpecMode::Off, _))) => None,
+            Err(error) => Some(Err(unreadable(error))),
         }
-    }
-    if unapproved.is_empty() && other.is_empty() {
-        return None;
-    }
-    Some(DomainError::new("specs_differ", alondra_domain_model::specs_differ_text(&unapproved, &other, task.stages.staged)))
+    });
+    state.specs_delivery_refusal(task, trees)
 }

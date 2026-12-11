@@ -9,10 +9,14 @@ use alondra_domain_model::{
 use std::collections::{BTreeMap, BTreeSet};
 use crate::domain_fixtures::inbox_items;
 
+#[path = "command_runs_tests.rs"]
+mod command_runs_tests;
 #[path = "client_language_tests.rs"]
 mod client_language_tests;
 #[path = "problem_card_language_tests.rs"]
 mod problem_card_language_tests;
+#[path = "session_recovery_language_tests.rs"]
+mod session_recovery_language_tests;
 #[path = "disk_gate_tests.rs"]
 mod disk_gate_tests;
 #[path = "metrics_report_tests.rs"]
@@ -88,7 +92,7 @@ fn fixture() -> DomainState {
             documents: BTreeMap::new(),
             archived: false,
             model: None,
-            waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, account: None, allowed: Default::default(), project: None,
+            waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
         },
     );
     for (index, kind) in ["question", "information", "delivery"].iter().enumerate() {
@@ -9113,13 +9117,14 @@ fn live_states() -> Vec<alondra_domain::LiveState> {
         LiveState::WaitingCapacity(Capacity::Gate), LiveState::WaitingCapacity(Capacity::Machine), LiveState::WaitingCapacity(Capacity::Disk),
         LiveState::WaitingCapacity(Capacity::Usage), LiveState::WaitingCapacity(Capacity::ClaudeApi),
         LiveState::WaitingTask(Several::new([alondra_domain_model::TaskId::from("t-2")]).unwrap()),
+        LiveState::RunningCommands,
     ];
     for state in &states {
         match state {
             LiveState::Working(Worker::Turn | Worker::OwnWork | Worker::AfterMerge
                 | Worker::Alondra(Step::Starting | Step::Delivering | Step::Waking | Step::Answering | Step::Merging | Step::Finishing))
             | LiveState::WaitingUser(_) | LiveState::WaitingCapacity(Capacity::Gate | Capacity::Machine | Capacity::Disk | Capacity::Usage | Capacity::ClaudeApi)
-            | LiveState::WaitingTask(_) | LiveState::Paused => {}
+            | LiveState::WaitingTask(_) | LiveState::Paused | LiveState::RunningCommands => {}
         }
     }
     states
@@ -9234,9 +9239,9 @@ fn each_live_state_reads_one_way_on_every_client() {
     }
     let read = |lang| shown.iter().filter(|(at, _)| *at == lang).map(|(_, text)| text.as_str()).collect::<Vec<_>>();
     assert_eq!(read(Lang::En), ["Working", "Working", "Working", "Waiting", "Waiting", "Waiting", "Waiting", "Delivered", "Delivered",
-        "Delivered", "Needs you", "Paused", "Waiting", "Waiting", "Waiting", "Waiting", "Waiting", "Waiting"]);
+        "Delivered", "Needs you", "Paused", "Waiting", "Waiting", "Waiting", "Waiting", "Waiting", "Waiting", "Waiting"]);
     assert_eq!(read(Lang::Es), ["Trabajando", "Trabajando", "Trabajando", "En espera", "En espera", "En espera", "En espera", "Entregada", "Entregada",
-        "Entregada", "Te necesita", "Pausada", "En espera", "En espera", "En espera", "En espera", "En espera", "En espera"]);
+        "Entregada", "Te necesita", "Pausada", "En espera", "En espera", "En espera", "En espera", "En espera", "En espera", "En espera"]);
 }
 
 #[test]
@@ -10556,7 +10561,7 @@ fn client_text_contracts_account_move_is_only_offered_to_rescue_a_stuck_task() {
     state.account_usage.clear();
     let recovery = state.interactions.get_mut(&"i-1".into()).unwrap();
     recovery.author = Author::System;
-    recovery.system_card = Some(alondra_domain_model::SystemCard::HostLost { signed_out: false, lost_conversation: None });
+    recovery.system_card = Some(alondra_domain_model::SystemCard::HostLost { signed_out: false });
     let detail = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::Es, "task:t-1", "");
     let moving = find_action(&detail, "move_task:t-1").expect("the task's detail offers to move it");
     assert_eq!(moving.label, "Mover a Codex · Work", "a single destination is named on the button");
@@ -10839,10 +10844,9 @@ fn host_recovery_cards_use_plain_localized_content_in_the_list_and_detail() {
             });
         }
         execute(&mut state, Actor::System, Command::RecordHostLost {
-            task_id: "t".into(), reason: "StaleOwner: the provider rejected the execution token".into(), quiet: false, signed_out: false, node: None, lost_conversation: None
-        });
+            task_id: "t".into(), reason: "StaleOwner: the provider rejected the execution token".into(), quiet: false, signed_out: false, node: None, cause: None });
         let id = state.interactions.values().find(|i| alondra_domain_model::retakes(i)).unwrap().id.clone();
-        assert_eq!(state.interactions[&id].system_card, Some(if legacy { SystemCard::SessionEnded } else { SystemCard::HostLost { signed_out: false, lost_conversation: None } }));
+        assert_eq!(state.interactions[&id].system_card, Some(if legacy { SystemCard::SessionEnded } else { SystemCard::HostLost { signed_out: false } }));
         let live = LiveSnapshot::default();
         for client in [Client::Tui, Client::Mac, Client::Ios] {
             for lang in [Lang::En, Lang::Es] {
@@ -11097,7 +11101,7 @@ fn a_task_that_went_on_in_a_new_session_says_why_in_each_language() {
     let id = task.id.clone();
     let quiet = serde_json::to_string(&render(&state, &live, Client::Ios, Lang::En, &format!("task:{id}"), "")).unwrap();
     assert!(!quiet.contains("New session"), "{quiet}");
-    state.tasks.get_mut(&id).unwrap().fresh_session = Some(MissingHistory::TranscriptDeleted);
+    state.tasks.get_mut(&id).unwrap().fresh_session = Some(MissingHistory::TranscriptDeleted.into());
     let english = serde_json::to_string(&render(&state, &live, Client::Ios, Lang::En, &format!("task:{id}"), "")).unwrap();
     assert!(english.contains("New session: the history of the earlier one was deleted"), "{english}");
     let spanish = serde_json::to_string(&render(&state, &live, Client::Ios, Lang::Es, &format!("task:{id}"), "")).unwrap();

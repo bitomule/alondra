@@ -35,7 +35,7 @@ fn instructions(role: Role, user: &str) -> String {
     );
     match role {
         Role::Node => format!(
-            "{common} Your terminal does not reach {user}: these tools do; answers return here. Work only on your assigned Task; never install, restart or replace the Alondra daemon or CLI: test with the e2e sandbox. Use ask only for a real decision whose options change what you do next, then end your turn; request_input, request_action and request_test for what only {user} has, does or tries. Never send the same card twice: replace your open one with replaces. Use request_plan_mode for an Alondra-managed planning turn, then end this turn. Produce the complete checklist plan in native plan mode; Alondra must receive and approve it before implementation. Native update_plan is progress, not approval. When you are done, deliver with present_result and is_final true; Alondra merges your PRs: never merge one yourself or ask {user} to authorize a merge. Stopped by the Mac's memory, disk or CPU: wait_for_machine. A missing MCP server: wait_for_mcp. Tasks: wait_for_tasks, never a card. Never wait out a usage limit yourself: end your turn."
+            "{common} Your terminal does not reach {user}: these tools do; answers return here. Work only on your assigned Task; never install, restart or replace the Alondra daemon or CLI: test with the e2e sandbox. Use ask only for a real decision whose options change what you do next, then end your turn; request_input, request_action and request_test for what only {user} has, does or tries. Never send the same card twice: replace your open one with replaces. Use request_plan_mode for an Alondra-managed planning turn, then end this turn. Produce the complete checklist plan in native plan mode; Alondra must receive and approve it before implementation. Native update_plan is progress, not approval. When you are done, deliver with present_result and is_final true; Alondra merges your PRs: never merge one yourself or ask {user} to authorize a merge. Stopped by the Mac's memory, disk or CPU: wait_for_machine. A missing MCP server: wait_for_mcp. Tasks: wait_for_tasks, never a card. Long commands: run_command. Never wait out a usage limit yourself: end your turn."
         ),
         Role::Orchestrator => format!(
             "{common} Name a Request with title_request before its second Task, then create cohesive Tasks with create_task, each with its launch plan; Alondra starts them itself. A node works on one Task for its whole life and closes with it; a Task owns every PR it opens. Answer a Request without a Task with close_request (headline and answer, outcome answered): Alondra writes the user's card; close one whose Tasks are over with close_request and outcome tasks_ended, its answer saying what came of it. A failure only {user} can resolve goes in raise_problem, never in an ask. Alondra merges PRs: never merge one yourself or ask {user} to authorize a merge."
@@ -145,6 +145,12 @@ fn domain_tool(name: &str, description: &str, mut fields: Value, required: &[&st
     let mut tool = json!({"name":name,"description":description,"inputSchema":{"type":"object","properties":fields,"required":required,"additionalProperties":false}});
     if name == "ask" {
         tool["inputSchema"]["anyOf"] = json!([{"type":"object","additionalProperties":true,"required":["title","need"]},{"type":"object","additionalProperties":true,"required":["questions"]}]);
+    }
+    if name == "record_validation" {
+        tool["inputSchema"]["anyOf"] = json!([
+            {"type":"object","additionalProperties":true,"required":["results"]},
+            {"type":"object","additionalProperties":true,"required":["subject","check","verdict"]}
+        ]);
     }
     if name == "answer_clarification" && tool["inputSchema"]["properties"].get("text").is_some() {
         tool["inputSchema"]["anyOf"] = json!([
@@ -391,6 +397,13 @@ fn node_domain_tools(user: &str) -> Vec<Value> {
             vec!["task_id", "tasks"],
         ),
         (
+            "run_command",
+            "run_command",
+            "Hand Alondra the builds, test suites and `alondra spec run` you would otherwise wait for: 1 to 4 commands, each a program and its arguments, run without a shell in your task's worktree (a task runs at most 4 at once). End your turn right after the call: Alondra wakes you once, when the last command ends, with each exit code, how long it ran, the end of its output and the path of its whole output under .scratch/runs/. Never wait for them with sleep, until, tail or repeated checks. A command stops at its time limit (120 minutes unless you give another, at most 240). Sent again with the same interaction_id, nothing runs twice.",
+            json!({"task_id":{"type":"string"},"interaction_id":{"type":"string","description":"A new unique id for this call, e.g. t-12-run-1"},"commands":{"type":"array","minItems":1,"maxItems":4,"items":{"type":"object","properties":{"arguments":{"type":"array","minItems":1,"items":{"type":"string"},"description":"The program first, then each argument, e.g. [\"bazelisk\", \"test\", \"//crates/core:alondra_core_test\"]"},"time_limit_minutes":{"type":"integer","minimum":1,"maximum":240}},"required":["arguments"],"additionalProperties":false}}}),
+            vec!["task_id", "interaction_id", "commands"],
+        ),
+        (
             "wait_for_mcp",
             "wait_for_mcp",
             "Say that your task needs an MCP server that is not connected (it needs a sign-in, failed or is off), then end your turn. The user sees one card to sign in to it, however many tasks wait for it; never call its mcp__<server>__authenticate tool yourself. Alondra tells you when it is connected, or that you go on without it.",
@@ -506,9 +519,9 @@ fn node_domain_tools(user: &str) -> Vec<Value> {
         (
             "record_validation",
             "record_validation",
-            "Validator: record what one check found, right after you run or judge it. subject is what alondra spec validate names (<component>/<suite>, <spec>/<scenario>, or a reference section id) and check is suite, adequate (the tests that declare the scenario really check it), judged (a judgment scenario holds on its evidence) or reference (a reference section is still true). verdict met, unmet, or incomplete when it could not run (a tool missing, a time limit), with why in reasoning. A suite carries the end of its output; a judgment carries its reasoning; adequate met carries nearest_wrong, the nearest wrong behaviour those tests would still accept. Alondra stamps the fingerprint itself from the commit you validate: a ledger entry no validator recorded is refused at delivery.",
-            json!({"task_id":{"type":"string"},"subject":{"type":"string"},"check":{"type":"string","enum":["suite","adequate","judged","reference"]},"verdict":{"type":"string","enum":["met","unmet","incomplete"]},"reasoning":{"type":"string","description":"At most 4000 characters"},"nearest_wrong":{"type":"string","description":"At most 4000 characters"},"output":{"type":"string","description":"The end of what the run printed"},"evidence":{"type":"array","maxItems":32,"items":{"type":"string","description":"A committed capture or video the judgment looked at, relative to the repository root"}}}),
-            vec!["task_id", "subject", "check", "verdict"],
+            "Validator: record what your checks found, right after you run or judge them: one call per spec or suite, with all its results in results (1 to 100 items, each with the fields below), recorded whole or not at all with the commit read once; when any item is wrong nothing is recorded and the refusal names every wrong item, so fix them and send the list again. A single result may still be sent with its fields at the top level. subject is what alondra spec validate names (<component>/<suite>, <spec>/<scenario>, or a reference section id) and check is suite, adequate (the tests that declare the scenario really check it), judged (a judgment scenario holds on its evidence) or reference (a reference section is still true). verdict met, unmet, or incomplete when it could not run (a tool missing, a time limit), with why in reasoning. A suite carries the end of its output; a judgment carries its reasoning; adequate met carries nearest_wrong, the nearest wrong behaviour those tests would still accept. Alondra stamps the fingerprint itself from the commit you validate: a ledger entry no validator recorded is refused at delivery.",
+            json!({"task_id":{"type":"string"},"subject":{"type":"string"},"check":{"type":"string","enum":["suite","adequate","judged","reference"]},"verdict":{"type":"string","enum":["met","unmet","incomplete"]},"reasoning":{"type":"string","description":"At most 4000 characters"},"nearest_wrong":{"type":"string","description":"At most 4000 characters"},"output":{"type":"string","description":"The end of what the run printed"},"evidence":{"type":"array","maxItems":32,"items":{"type":"string","description":"A committed capture or video the judgment looked at, relative to the repository root"}},"results":{"type":"array","minItems":1,"maxItems":100,"description":"The results of a whole spec or suite, each with the fields of a single record","items":{"type":"object","properties":{"subject":{"type":"string"},"check":{"type":"string","enum":["suite","adequate","judged","reference"]},"verdict":{"type":"string","enum":["met","unmet","incomplete"]},"reasoning":{"type":"string","description":"At most 4000 characters"},"nearest_wrong":{"type":"string","description":"At most 4000 characters"},"output":{"type":"string","description":"The end of what the run printed"},"evidence":{"type":"array","maxItems":32,"items":{"type":"string"}}},"required":["subject","check","verdict"],"additionalProperties":false}}}),
+            vec!["task_id"],
         ),
         (
             "end_validation",
@@ -761,6 +774,7 @@ fn call_node(client: &Client, name: &str, args: &Value) -> Result<String> {
         | "open_cards"
         | "post_merge_work"
         | "wait_for_tasks"
+        | "run_command"
         | "wait_for_mcp"
         | "wait_for_machine" => {
             let (args, notice) = match (std::env::current_dir(), name) {
@@ -876,8 +890,10 @@ fn call_orchestrator(client: &Client, name: &str, args: &Value) -> Result<String
 const HANDED_OVER: &str = "Noted. End your turn now: the next agent of this task takes it over from what Alondra writes for it.";
 
 /// What the agent reads when Alondra accepted its validation call, given what Alondra answered.
-fn validation_answer(name: &str, answer: String) -> String {
+fn validation_answer(name: &str, args: &Value, answer: String) -> String {
     match name {
+        "record_validation" if let Some(results) = args.get("results").and_then(Value::as_array) => format!(
+            "{} validations recorded at the fingerprint Alondra read of the commit you validate. Record the rest; once every validation is met, commit only the ledger, push and deliver with present_result.", results.len()),
         "record_validation" => "Recorded at the fingerprint Alondra read of the commit you validate. Record the rest; once every validation is met, commit only the ledger, push and deliver with present_result.".to_owned(),
         _ => format!("{answer}\n\n{HANDED_OVER}"),
     }
@@ -935,7 +951,8 @@ fn execute_tool(client: &Client, name: &str, args: &Value) -> Result<String> {
         | "reopen_task"
         | "cleanup_done"
         | "post_merge_work"
-        | "wait_for_tasks" => submit(client, &domain_bearer()?, name, args)?,
+        | "wait_for_tasks"
+        | "run_command" => submit(client, &domain_bearer()?, name, args)?,
         "propose_specs" => {
             submit(client, &domain_bearer()?, name, args)?;
             "Specs recorded with your plan. Now present the plan through plan mode: its card shows these specs to the user.".to_owned()
@@ -948,7 +965,7 @@ fn execute_tool(client: &Client, name: &str, args: &Value) -> Result<String> {
             submit(client, &domain_bearer()?, name, args)?;
             HANDED_OVER.to_owned()
         }
-        "ready_for_validation" | "record_validation" => validation_answer(name, submit(client, &domain_bearer()?, name, args)?),
+        "ready_for_validation" | "record_validation" => validation_answer(name, args, submit(client, &domain_bearer()?, name, args)?),
         "wait_for_mcp" => {
             submit(client, &domain_bearer()?, name, args)?;
             let server = args.get("server").and_then(Value::as_str).unwrap_or("the server");
@@ -1209,7 +1226,7 @@ fn send_command(client: &Client, bearer: &str, name: &str, args: &Value) -> Resu
 /// The interaction id of a card whose command id is the same on every send.
 fn stable_card<'a>(name: &str, args: &'a Value) -> Option<&'a str> {
     args.get("interaction_id").and_then(Value::as_str)
-        .filter(|id| CARD_COMMANDS.contains(&name) && id.len() <= 200 && !id.chars().any(char::is_control))
+        .filter(|id| (CARD_COMMANDS.contains(&name) || name == "run_command") && id.len() <= 200 && !id.chars().any(char::is_control))
 }
 
 fn send_command_once(client: &Client, bearer: &str, name: &str, args: &Value) -> Result<String> {
@@ -1376,12 +1393,14 @@ fn domain_envelope(name: &str, args: &Value, data_epoch: &str, command_id: &str)
         "propose_amendment" => "propose_amendment",
         "propose_decision" => "propose_decision",
         "ready_for_validation" => "ready_for_validation",
+        "record_validation" if args.get("results").is_some() => "record_validations",
         "record_validation" => "record_validation",
         "end_validation" => "end_validation",
         "start_task" => "start_task",
         "cleanup_done" => "confirm_cleanup",
         "post_merge_work" => "declare_post_merge_work",
         "wait_for_tasks" => "wait_for_tasks",
+        "run_command" => "run_commands",
         "wait_for_mcp" => "wait_for_mcp",
         "create_document" => "create_document",
         "revise_document" => "revise_document",
@@ -2290,6 +2309,24 @@ mod tests {
         assert!(matches!(command, alondra_domain_model::Command::WaitForTasks { .. }));
         assert!(instructions(Role::Node, "Ana").contains("wait_for_tasks"));
         assert!(skill_text(Role::Node).contains("never open a question, action request or review card"));
+    }
+
+    #[test]
+    fn the_node_hands_alondra_its_commands_and_the_same_call_keeps_its_command_id() {
+        let node = tools(Role::Node, "Ana");
+        let tool = node.as_array().unwrap().iter().find(|t| t["name"] == "run_command").unwrap();
+        assert_eq!(tool["inputSchema"]["required"], json!(["task_id", "interaction_id", "commands"]));
+        assert_eq!((tool["inputSchema"]["properties"]["commands"]["minItems"].clone(), tool["inputSchema"]["properties"]["commands"]["maxItems"].clone()), (json!(1), json!(4)));
+        assert!(!tools(Role::Orchestrator, "Ana").as_array().unwrap().iter().any(|t| t["name"] == "run_command"));
+        let args = json!({"task_id":"t-1", "interaction_id":"t-1-run-1", "commands":[{"arguments":["make","test"], "time_limit_minutes":30}]});
+        let (method, path, body) = command_request("run_command", &args, "epoch").unwrap();
+        assert_eq!((method, path.as_str()), ("POST", "/tasks/t-1/command-runs"));
+        assert_eq!(body["commands"], args["commands"]);
+        assert_eq!(command_request("run_command", &args, "epoch").unwrap().2["command_id"], body["command_id"]);
+        let envelope = domain_envelope("run_command", &args, "epoch", "one").unwrap();
+        let command: alondra_domain_model::Command = serde_json::from_value(envelope["command"].clone()).unwrap();
+        assert!(matches!(command, alondra_domain_model::Command::RunCommands { .. }));
+        assert!(instructions(Role::Node, "Ana").contains("run_command"));
     }
 
     #[test]
@@ -3534,7 +3571,7 @@ mod card_tool_tests {
 
         let answer = submit(&crate::test_client(base), &"a".repeat(64), "record_validation", &suite_met());
 
-        let told = validation_answer("record_validation", answer.expect("sent until it was recorded"));
+        let told = validation_answer("record_validation", &suite_met(), answer.expect("sent until it was recorded"));
         assert!(told.starts_with("Recorded at the fingerprint Alondra read of the commit you validate"), "{told}");
         assert_eq!(commands(&daemon.join().unwrap()), 3, "the same record was sent three times");
     }
@@ -3549,7 +3586,7 @@ mod card_tool_tests {
 
         let answer = submit(&crate::test_client(base), &"a".repeat(64), "ready_for_validation", &json!({"task_id":"t-1"}));
 
-        let told = validation_answer("ready_for_validation", answer.expect("sent again after the lost answer"));
+        let told = validation_answer("ready_for_validation", &json!({}), answer.expect("sent again after the lost answer"));
         assert!(told.starts_with("Round 1 of validation opened on the commit."), "the agent hears the second send's answer: {told}");
         assert_eq!(commands(&daemon.join().unwrap()), 2, "sent twice");
     }
@@ -3583,6 +3620,44 @@ mod card_tool_tests {
         assert_eq!(commands(&daemon.join().unwrap()), 1);
         let told = explain(&error);
         assert!(told.starts_with("Alondra refused it [unknown_subject]"), "{told}");
+    }
+
+    fn three_results() -> Value {
+        json!({"task_id":"t-1","results":[
+            {"subject":"billing/unit","check":"suite","verdict":"met","output":"test result: ok. 12 passed"},
+            {"subject":"billing.partial/part","check":"adequate","verdict":"met","reasoning":"It asserts the amount","nearest_wrong":"Refunding the whole order"},
+            {"subject":"billing.partial/screen","check":"judged","verdict":"unmet","reasoning":"The screen shows the wrong amount"}]})
+    }
+
+    #[test]
+    fn a_list_of_results_is_one_command_and_a_single_record_stays_the_command_it_was() {
+        let list = domain_envelope("record_validation", &three_results(), "epoch", "one").unwrap();
+        assert_eq!(list["command"]["kind"], "record_validations");
+        assert_eq!(list["command"]["results"].as_array().unwrap().len(), 3);
+        let single = domain_envelope("record_validation", &suite_met(), "epoch", "one").unwrap();
+        assert_eq!(single["command"]["kind"], "record_validation");
+        assert_eq!(command_request("record_validation", &three_results(), "epoch").unwrap().1, "/tasks/t-1/validations");
+    }
+
+    // spec: node-calls.validation-batch/batch-records-every-item
+    #[test]
+    fn a_node_is_told_how_many_results_were_recorded() {
+        let told = validation_answer("record_validation", &three_results(), String::new());
+        assert!(told.starts_with("3 validations recorded"), "{told}");
+        let single = validation_answer("record_validation", &suite_met(), String::new());
+        assert!(single.starts_with("Recorded at the fingerprint"), "{single}");
+    }
+
+    #[test]
+    fn record_validation_takes_a_list_of_results_or_the_fields_of_one() {
+        let catalog = tools(Role::Node, "Ana");
+        let tool = catalog.as_array().unwrap().iter().find(|tool| tool["name"] == "record_validation").unwrap();
+        let results = &tool["inputSchema"]["properties"]["results"];
+        assert_eq!((results["minItems"].as_u64(), results["maxItems"].as_u64()), (Some(1), Some(100)));
+        assert_eq!(results["items"]["required"], json!(["subject", "check", "verdict"]));
+        assert_eq!(tool["inputSchema"]["required"], json!(["task_id"]));
+        let alternatives = tool["inputSchema"]["anyOf"].as_array().unwrap();
+        assert!(alternatives.iter().any(|one| one["required"] == json!(["results"])) && alternatives.iter().any(|one| one["required"] == json!(["subject", "check", "verdict"])));
     }
 
     #[test]

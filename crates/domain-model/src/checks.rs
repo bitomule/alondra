@@ -1438,7 +1438,7 @@ impl DomainState {
             t.pending_selection = None;
         }
         let closing_cards: Vec<InteractionId> = self.interactions.values().filter(|i| {
-            matches!(i.system_card, Some(SystemCard::CloseProblem | SystemCard::SessionEnded | SystemCard::HostLost { .. } | SystemCard::HandoffDoubt))
+            matches!(i.system_card, Some(SystemCard::CloseProblem | SystemCard::SessionEnded | SystemCard::HostLost { .. } | SystemCard::SessionNeverStarts { .. } | SystemCard::NewSessionEndedWithoutCause { .. } | SystemCard::DoesNotStart { .. } | SystemCard::WorktreeUnrecoverable | SystemCard::NewSessionCancelled | SystemCard::HandoffDoubt))
                 && i.scope == (Scope::Task { task_id: task_id.clone() })
                 && !i.withdrawn && matches!(&i.payload, InteractionPayload::Question { answer: None, .. })
         }).map(|i| i.id.clone()).collect();
@@ -1713,6 +1713,7 @@ impl DomainState {
             | Command::RetitleTask { task_id, .. }
             | Command::SetDependencies { task_id, .. }
             | Command::WaitForTasks { task_id, .. }
+            | Command::RunCommands { task_id, .. }
             | Command::StartTask { task_id }
             | Command::CreateDocument { task_id, .. }
             | Command::ReviseDocument { task_id, .. }
@@ -1745,6 +1746,7 @@ impl DomainState {
             | Command::RecordHostEnded { task_id, .. }
             | Command::DeferTaskMove { task_id, .. }
             | Command::RecordFreshSession { task_id, .. }
+            | Command::RecordCancelledNewSession { task_id, .. }
             | Command::AbortTaskSelection { task_id, .. }
             | Command::RecordTaskStages { task_id, .. }
             | Command::ProposeSpecs { task_id, .. }
@@ -1756,12 +1758,16 @@ impl DomainState {
             | Command::ProposeDecision { task_id, .. }
             | Command::ReadyForValidation { task_id, .. }
             | Command::RecordValidation { task_id, .. }
+            | Command::RecordValidations { task_id, .. }
             | Command::EndValidation { task_id, .. }
             | Command::RecordDeliveredValidation { task_id, .. }
             | Command::RecordCommitReading { task_id, .. }
             | Command::BeginStageHandover { task_id, .. }
             | Command::StageHandoverFailed { task_id, .. }
             | Command::RecordHostReleased { task_id, .. }
+            | Command::RecordCommandsStopped { task_id, .. }
+            | Command::RecordCommandStarted { task_id, .. }
+            | Command::RecordCommandEnded { task_id, .. }
             | Command::RecordHostRetaken { task_id, .. }
             | Command::RecordUnappliedEvidence { task_id, .. }
             | Command::RecordHostState { task_id, .. }

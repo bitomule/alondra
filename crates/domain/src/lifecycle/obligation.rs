@@ -36,6 +36,8 @@ pub enum Owed {
     Close,
     Room(Capacity),
     Tasks,
+    /// The commands Alondra runs for the node end.
+    Commands,
     User,
 }
 
@@ -78,17 +80,23 @@ impl TaskLifecycle {
                     .or_else(|| session.execution().and_then(answer_on_its_way))
                     .unwrap_or((Party::Tasks, Owed::Tasks)),
             ),
-            State::Delivered(delivered) => Some(delivered_owes(delivered)),
+            State::Delivered(delivered) => Some(delivered_owes(delivered, self.post_merge().is_some())),
         }
     }
 }
 
-fn delivered_owes(delivered: &Delivered) -> (Party, Owed) {
+/// The next step of a delivered task. Work of the node's own that ended after its final result
+/// wakes the node only while work after the merge needs it to hear that: otherwise the delivery
+/// stays with whoever owes it, and the node takes no turn to repeat its report.
+fn delivered_owes(delivered: &Delivered, works_after_merge: bool) -> (Party, Owed) {
     let execution = delivered.session.execution().filter(|execution| execution.resource != ResourceEvidence::Released);
     let session = || {
         execution.and_then(answer_on_its_way).or_else(|| {
             execution
-                .filter(|execution| matches!(execution.activity, Activity::Launching(_) | Activity::InputPending(_) | Activity::Turn { .. } | Activity::Continuation(_) | Activity::Awaiting(Await::Tasks(_))))
+                .filter(|execution| match &execution.activity {
+                    Activity::Continuation(_) => works_after_merge || !execution.inbox.is_empty(),
+                    activity => matches!(activity, Activity::Launching(_) | Activity::InputPending(_) | Activity::Turn { .. } | Activity::Awaiting(Await::Tasks(_))),
+                })
                 .map(|execution| {
                     if matches!(execution.activity, Activity::Awaiting(Await::Tasks(_))) {
                         cards_owe(delivered.decisions.values()).unwrap_or_else(|| by_activity(execution))
@@ -158,6 +166,7 @@ fn by_activity(execution: &Execution) -> (Party, Owed) {
         Activity::Awaiting(Await::Orchestrator(_)) => (Party::Alondra, Owed::Answer),
         Activity::Awaiting(Await::Machine) => room(Capacity::Machine),
         Activity::Awaiting(Await::Tasks(_)) => (Party::Tasks, Owed::Tasks),
+        Activity::Awaiting(Await::Commands) => (Party::Alondra, Owed::Commands),
         Activity::Awaiting(Await::User(_) | Await::Instruction) | Activity::Resting => (Party::User, Owed::User),
     }
 }

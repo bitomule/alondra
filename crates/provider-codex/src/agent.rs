@@ -101,6 +101,9 @@ impl AgentProvider for Codex {
     fn live_scope(&self, checkpoint: &[u8]) -> Option<alondra_provider_contract::LiveScope> { crate::normalizer::live_scope(checkpoint) }
     fn signed_out(&self, _: &OrderedObservation) -> bool { false }
     fn session_failure(&self, observation: &OrderedObservation) -> Option<String> { crate::context::session_failure(observation).map(|failure| failure.to_string()) }
+    fn session_opened(&self, observation: &OrderedObservation) -> bool { crate::context::native_message(observation).is_some_and(|message| message["method"] == "alondra/threadReady") }
+    fn native_exit(&self, observation: &OrderedObservation) -> Option<alondra_engine_ports::agent_workers::StartupCause> { alondra_provider_host::native_exit(observation) }
+    fn startup_cause(&self, observation: &OrderedObservation) -> Option<alondra_engine_ports::agent_workers::StartupCause> { crate::context::resume_refusal(observation) }
     fn account_refusal(&self, observation: &OrderedObservation) -> Option<&'static str> { crate::context::account_refusal(observation) }
     fn blocked_policy(&self, checkpoint: &[u8]) -> Option<String> { crate::normalizer::blocked_policy(checkpoint) }
 }

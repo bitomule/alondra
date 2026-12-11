@@ -134,7 +134,7 @@ rust_link_test(
 sh_test(
     name = "scenarios_test",
     size = "medium",
-    shard_count = 25,
+    shard_count = 26,
     srcs = ["run_scenarios.sh"],
     data = [":host_relay", ":scenarios_runner"] + glob(["cases/**"]),
     env = {"HOME": ".", "TEST_EXECS": "own-sandbox", "TZ": "UTC"} | RELAY_ENV,
@@ -229,6 +229,13 @@ exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
 filegroup(
     name = "task_close_files",
     srcs = glob(["cases/task-close-*/**"]),
+    visibility = ["//:__pkg__"],
+)
+
+# What the component session-recovery owns or reads here, for the test that validates the repository's specs.
+filegroup(
+    name = "session_recovery_files",
+    srcs = glob(["cases/session-recovery-*/**"]) + ["src/format.rs", "src/runner.rs"],
     visibility = ["//:__pkg__"],
 )
 

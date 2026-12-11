@@ -1257,9 +1257,9 @@ async fn a_codex_session_whose_rollout_codex_no_longer_keeps_goes_on_in_a_new_th
     let started = |method: &str| transcript(&trace).into_iter().filter(|message| message["method"] == method).count();
     let (hosts, threads) = (started("initialize"), started("thread/start"));
     let taken = adopt(restarted.clone(), &slice.backend, task.clone(), Some(&slice.plugin)).err().expect("no host resumes the lost thread");
-    assert!(taken.goes_on(), "{}", taken.why);
+    assert!(taken.stepped_aside, "{}", taken.why);
     assert_eq!(started("initialize"), hosts, "no host was started to resume it");
-    assert!(restarted.store.lock().unwrap().provider_transition(&task).unwrap().is_some_and(|change| change.plan.id.starts_with("lost-")));
+    assert!(restarted.store.lock().unwrap().provider_transition(&task).unwrap().is_some_and(|change| change.plan.id.starts_with("refresh-")));
 
     crate::domain_messages::tell_sdk_node(&*restarted, &task, crate::node_push::ALONDRA, "Run the failing test again", "tell-lost-codex", false).unwrap();
     let (pulse, mut changed) = tokio::sync::watch::channel(0_u64);

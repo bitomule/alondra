@@ -50,6 +50,9 @@ pub fn wake_command(state: &DomainState, task: &TaskId, agent: &AgentId) -> Opti
         || !matches!(lifecycle.phase(), alondra_domain::TaskPhase::InProgress | alondra_domain::TaskPhase::Delivered) {
         return None;
     }
+    if lifecycle.phase() == alondra_domain::TaskPhase::Delivered && lifecycle.post_merge().is_none() {
+        return None;
+    }
     if state.node_pause(agent).is_some_and(|pause| !pause.released) {
         return None;
     }

@@ -7,6 +7,9 @@
 // an assumption: it calls `assume` with the claim where it does it, which records the claim under
 // ALONDRA_FAKE_AGY_RECORD, and each test names the claims the fake made for it with
 // `// assumption: <claim>` comments, checked against that record (docs/reference/antigravity.md).
+// A fault a test turns on to exercise Alondra's own defences (agy ignoring SIGTERM, never answering
+// a cancel, never replying, exiting in the middle of a call) is no claim about agy: the fake calls
+// `inject` with it where it makes it, which records it apart, and makes it only when a test asks.
 // What the host never asks of agy is not faked: a request for it ends the fake.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -32,6 +35,7 @@ const digest = (name) => env[name] === undefined ? null : createHash('sha256').u
 // GOOGLE_APPLICATION_CREDENTIALS names, else gcloud's own under HOME.
 const defaultCredentials = () => (env.GOOGLE_APPLICATION_CREDENTIALS && existsSync(env.GOOGLE_APPLICATION_CREDENTIALS)) || (env.HOME && existsSync(join(env.HOME, '.config', 'gcloud', 'application_default_credentials.json')));
 const assume = (claim) => record('assumptions.jsonl', claim);
+const inject = (fault) => record('faults.jsonl', fault);
 const unfaked = (what) => { process.stderr.write(`fake agy: ${what} is not faked\n`); process.exit(2); };
 let tmpdirMode = null;
 try { if (env.TMPDIR) { const meta = statSync(env.TMPDIR); tmpdirMode = meta.isDirectory() ? meta.mode & 0o777 : null; } } catch { tmpdirMode = null; }
@@ -44,6 +48,7 @@ record('starts.jsonl', {
 });
 // A folder of agy's TMPDIR the host cannot empty, as one a tool left read-only.
 if (env.ALONDRA_FAKE_AGY_LOCKED_TMPDIR === '1' && env.TMPDIR) {
+  inject('a folder of agy\'s TMPDIR the host cannot empty');
   const locked = join(env.TMPDIR, 'locked');
   mkdirSync(locked, { recursive: true }); writeFileSync(join(locked, 'kept'), ''); chmodSync(locked, 0o500);
 }
@@ -55,7 +60,7 @@ const send = (message) => writeSync(1, JSON.stringify({ jsonrpc: '2.0', ...messa
 const reply = (id, result) => send({ id, result });
 const refuse = (id, code, message, data) => send({ id, error: { code, message, ...(data ? { data } : {}) } });
 const script = JSON.parse(env.ALONDRA_FAKE_AGY_SCRIPT ?? '[]');
-const defaultTurn = [{ thought: 'Thinking about it' }, { message: 'Hello from Antigravity' }, { end: 'end_turn' }];
+const defaultTurn = [{ message: 'Hello from Antigravity' }, { end: 'end_turn' }];
 const state = { model: 'gemini-4-carbon', level: 'medium', mode: 'default', session: env.ALONDRA_FAKE_AGY_SESSION_ID ?? 'fixture-acp-session-1', prompts: 0, requests: 0, tools: 0, ignoringTerm: false };
 const MODELS = { 'gemini-4-carbon': 'Gemini 4 Carbon', 'gemini-4-neon': 'Gemini 4 Neon', 'fixture-model-extra': 'Fixture Extra' };
 const LEVELS = { 'gemini-4-carbon': ['low', 'medium', 'high'], 'gemini-4-neon': ['low', 'medium', 'high', 'xhigh'], 'fixture-model-extra': ['low', 'medium', 'extra'] };
@@ -105,7 +110,10 @@ async function runPrompt(id) {
     reply(id, { stopReason });
   };
   for (const step of turn) {
-    if (step.thought) update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: step.thought } });
+    if (step.thought) {
+      assume("agy reports a step's reasoning as `agent_thought_chunk` updates before its answer.");
+      update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: step.thought } });
+    }
     if (step.message) update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: step.message } });
     if (step.tool) {
       const call = executeCall(step.tool);
@@ -118,12 +126,13 @@ async function runPrompt(id) {
     // ignores SIGTERM and records its PID under ALONDRA_FAKE_AGY_RECORD before the next step.
     if (step.child) {
       assume("a process agy starts stays in agy's process group.");
+      inject('a process agy started ignores SIGTERM');
       const holder = "process.on('SIGTERM', () => {}); setInterval(() => {}, 1 << 30);";
       const child = spawn(process.execPath, ['-e', holder], { stdio: 'ignore' });
       record('children.jsonl', { pid: child.pid });
     }
     // Ignoring SIGTERM, the fake stays alive until SIGKILL even once stdin closes.
-    if (step.ignoreTerm) { state.ignoringTerm = true; process.on('SIGTERM', () => {}); setInterval(() => {}, 1 << 30); }
+    if (step.ignoreTerm) { inject('agy ignores SIGTERM and stays alive after its input closes'); state.ignoringTerm = true; process.on('SIGTERM', () => {}); setInterval(() => {}, 1 << 30); }
     if (step.permission) {
       const request = String(++state.requests);
       const options = step.permission.options ?? [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'deny', name: 'Deny', kind: 'reject_once' }];
@@ -145,7 +154,7 @@ async function runPrompt(id) {
     }
     if (step.hold) {
       await mine.cancel;
-      if (step.hold.ignoreCancel) return;
+      if (step.hold.ignoreCancel) { inject('agy never answers `session/cancel`'); return; }
       assume("agy ends a prompt with the stop reason `cancelled` once it receives `session/cancel`.");
       finish('cancelled');
       return;
@@ -163,12 +172,17 @@ async function runPrompt(id) {
 
 function request(message) {
   const { id, method, params = {} } = message;
-  if (env.ALONDRA_FAKE_AGY_SILENT_ON === method) return;
-  if (env.ALONDRA_FAKE_AGY_EXIT_ON === method) process.exit(3);
+  if (env.ALONDRA_FAKE_AGY_SILENT_ON === method) { inject(`agy never replies to \`${method}\``); return; }
+  if (env.ALONDRA_FAKE_AGY_EXIT_ON === method) { inject(`agy exits in the middle of \`${method}\``); process.exit(3); }
   const signedOut = env.ALONDRA_FAKE_AGY_AUTH === 'signed_out';
   switch (method) {
     case 'initialize': {
       // agy answers `initialize` with this, as measured (docs/reference/antigravity.md); switches take parts out.
+      if (env.ALONDRA_FAKE_AGY_NO_RESUME === '1') inject('agy does not advertise resuming a session');
+      if (env.ALONDRA_FAKE_AGY_CLOSE === '0') inject('agy does not advertise closing a session');
+      if (env.ALONDRA_FAKE_AGY_SYSTEM_PROMPT === '0') inject('agy does not advertise appending to its system prompt');
+      if (env.ALONDRA_FAKE_AGY_PROTOCOL !== undefined) inject('agy answers with another protocol version');
+      if ((env.ALONDRA_FAKE_AGY_AGENT_NAME ?? 'Antigravity ACP Server') !== 'Antigravity ACP Server') inject('another agent answers in place of agy');
       const sessionCapabilities = { ...(env.ALONDRA_FAKE_AGY_NO_RESUME === '1' ? {} : { resume: {} }), ...(env.ALONDRA_FAKE_AGY_CLOSE === '0' ? {} : { close: {} }), load: {}, ...(env.ALONDRA_FAKE_AGY_NO_LIST === '1' ? {} : { list: {} }), additionalDirectories: {} };
       reply(id, {
         protocolVersion: Number(env.ALONDRA_FAKE_AGY_PROTOCOL ?? 1),
@@ -239,6 +253,7 @@ function request(message) {
       }
       else if (params.configId === 'thought_level' && LEVELS[state.model].includes(params.value)) state.level = params.value;
       else { assume("agy refuses a model or a thinking level it does not offer with -32602."); refuse(id, -32602, 'Invalid params'); return; }
+      // agy answers a change of model or thinking level it offers with its config options, as measured.
       reply(id, { configOptions: configOptions() });
       return;
     case 'session/set_mode':
@@ -248,6 +263,7 @@ function request(message) {
       reply(id, {});
       return;
     case 'session/close':
+      // agy answers `session/close` with an empty result, as measured.
       reply(id, {});
       return;
     case 'session/prompt':

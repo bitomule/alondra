@@ -466,6 +466,7 @@ export class AntigravitySession implements HostSession {
         // Any other refusal leaves the stored session behind: agy answers an unknown one with a generic error.
         if (!(error instanceof RpcRefused)) throw error;
         if (error.code === AUTHENTICATION_REQUIRED) throw new AccountRefused('authentication_required');
+        this.emit('alondra/resumeRefused', { sessionId: stored.acpSessionId, code: error.code }, 'diagnostic');
       }
     }
     const resumed = id !== undefined;

@@ -127,6 +127,8 @@ fn normal_absolute(path: &Path) -> bool {
 /// such file or it is not that session's; an error when it is there and could not be read.
 fn witnessed(path: &Path, session: &str, directory: &Path) -> std::io::Result<bool> {
     let Some(directory) = directory.to_str() else { return Ok(false) };
+    let real = std::fs::canonicalize(directory).ok();
+    let real = real.as_deref().and_then(Path::to_str);
     let before = match std::fs::symlink_metadata(path) {
         Ok(before) => before,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
@@ -140,7 +142,7 @@ fn witnessed(path: &Path, session: &str, directory: &Path) -> std::io::Result<bo
         let Ok(record) = serde_json::from_str::<serde_json::Value>(&line) else { return false };
         let Some(kind @ ("user" | "assistant")) = record["type"].as_str() else { return false };
         record["sessionId"].as_str() == Some(session)
-            && record["cwd"].as_str() == Some(directory)
+            && record["cwd"].as_str().is_some_and(|cwd| cwd == directory || Some(cwd) == real)
             && record["message"]["role"].as_str() == Some(kind)
             && match &record["message"]["content"] {
                 serde_json::Value::String(text) => !text.trim().is_empty(),
@@ -226,6 +228,22 @@ mod tests {
         blocks["message"]["content"] = serde_json::json!([{"type":"text", "text":"Retained assistant text"}]);
         f.write(&blocks);
         assert!(f.available());
+    }
+
+    #[test]
+    fn a_folder_reached_through_a_link_is_the_one_claude_wrote_under_its_real_path() {
+        let f = Fixture::new();
+        let link = f._root.join("link");
+        std::os::unix::fs::symlink(f._root.join("."), &link).unwrap();
+        let through_link = link.join("repo");
+        let mut real = f.record("user");
+        real["cwd"] = serde_json::json!(f.directory.canonicalize().unwrap());
+        f.write(&real);
+        assert!(available(&f.environment, SESSION, &through_link), "Claude records the real path of the folder it ran in");
+        let mut elsewhere = f.record("user");
+        elsewhere["cwd"] = serde_json::json!(f._root.join("other"));
+        f.write(&elsewhere);
+        assert!(!available(&f.environment, SESSION, &through_link));
     }
 
     #[test]

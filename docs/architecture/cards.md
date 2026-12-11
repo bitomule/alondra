@@ -169,6 +169,11 @@ or forces, read from the command's words.
 | `system:claude_outage` | alondra | user | problem | decides | — | task | its author | answered, resolved, task_ended |
 | `system:claude_usage` | alondra | user | problem | decides | — | task | its author | answered, resolved, task_ended |
 | `system:host_lost` | alondra | user | problem | decides | — | task | its author | answered, withdrawn, replaced, task_ended |
+| `system:session_never_starts` | alondra | user | problem | decides | — | task | its author | answered, withdrawn, replaced, task_ended |
+| `system:new_session_ended_without_cause` | alondra | user | problem | decides | — | task | its author | answered, withdrawn, replaced, task_ended |
+| `system:does_not_start` | alondra | user | problem | decides | — | task | its author | answered, withdrawn, replaced, task_ended |
+| `system:worktree_unrecoverable` | alondra | user | problem | decides | — | task | its author | answered, withdrawn, replaced, task_ended |
+| `system:new_session_cancelled` | alondra | user | problem | decides | — | task | its author | answered, withdrawn, replaced, task_ended |
 | `system:turn_ended` | alondra | user | decide, problem | decides | — | task | its author | answered, withdrawn, replaced, task_ended |
 | `system:stalled` | alondra | orchestrator | decide | decides | — | task | its author | answered, withdrawn, replaced, task_ended |
 | `system:session_ended` | alondra | user | decide, problem | decides | — | task | its author | answered, withdrawn, replaced, task_ended |

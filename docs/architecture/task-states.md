@@ -65,6 +65,19 @@ implementer cannot start after three tries, the task Needs you, on a card that o
 or cancel it. The task's detail lists the role, model and cost of each of its agents
 (`docs/architecture/state-machines.md`, M-LIFE-15).
 
+## What a node leaves running when it delivers
+
+A node may end its turn with commands running in the background (a build, a test run, a monitor).
+Once its task presented a final result and declared no work for after the merge, nothing of that has
+a use: the lifecycle lets the host close as a resting node's does (`can_release_host`), and the
+owner closes it as soon as it reads the turn's end, with no clock, ending every process under it,
+the commands in a process group of their own included. The task's history keeps their command lines
+(`CommandsStopped`, at the final result or at the close of the session). The end of such work never
+wakes the node (`delivered_owes`, `wake_command`), so it takes no slot to repeat its report; if the
+user sends the result back, a new host resumes the session as for any released node. Work declared
+for after the merge keeps running. Closing the session ends every process under the host too.
+Specs: `task-close.delivery-leftovers`.
+
 ## A task whose work is merged
 
 A task whose agent is not in a turn ends as delivered when the last of its open pull requests is
@@ -146,7 +159,7 @@ bounds the engine's own work, and none opens a card on its own except where the 
 |---|---|---|---|
 | `IN_FLIGHT`, 3 minutes | `crates/engine-admission/src/admission.rs` | A node admitted this recently counts against the Mac's memory before its own use shows. A start whose launch is still under way keeps its slot past it, until its node exists or its launch ends | It estimates memory, not a step anyone owes |
 | `OPENING_TIMEOUT`, 2 minutes | `crates/engine-sdk/src/sdk_owner.rs` | A host handed an input that has not opened its session is replaced, after the owner reads what the host already wrote | Owned by the stalled-node recovery work, which decides whether it moves into the policy |
-| `RELAUNCH_WAITS` (2 s, 10 s, 30 s, 2 min, then 5 min) and `SILENT_HOSTS` (3) | `crates/engine-sdk/src/sdk_owner.rs` | The wait before each new host that replaces one that ended without taking its input; after three hosts in a row whose Claude never showed it ran, the task holds on the card that says its session could not be resumed | A back-off between attempts and a count of ended hosts, not a time a step may take. It is the one rule here that opens a card |
+| `RELAUNCH_WAITS` (2 s, 10 s, 30 s, 2 min, then 5 min) | `crates/engine-sdk/src/sdk_owner.rs` | The wait before each new host that replaces one that ended without taking its input. A host that ended before its session opened is not counted: the cause it ended with decides at once whether a new session, the launch check or a card follows | A back-off between attempts, not a time a step may take |
 | Idle release, 2 minutes | `crates/engine-sdk/src/idle_release.rs` | Closes the host of a node that rests; its next input starts a host that resumes the session | It frees memory; the task owes nothing while it rests |
 | `UNKNOWN_RESET_WAIT_MS`, 30 minutes | `crates/daemon-engine/src/usage_pause.rs` | A usage window reported exhausted with no reset time stops holding starts | It stands in for a reset time the provider did not give |
 | `TERMINATE_AFTER` 10 s, `KILL_AFTER` 20 s | `crates/engine-admission/src/pauses.rs` | Signals to the processes of a paused node that do not stop | Bounds a stop Alondra asked for |

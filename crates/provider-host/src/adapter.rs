@@ -137,6 +137,19 @@ pub fn answered_control(observation: &OrderedObservation) -> Option<CommandId> {
 }
 /// Whether the host observed the end of its native session, as its provider tells it. The host
 /// outlives it with no session left to run, so its owner ends the host as one that ended with it.
+/// How the native process ended, as the host reports it in `process_exited`: its exit status, or
+/// the signal that ended it, by the number POSIX gives it on this Mac.
+pub fn native_exit(observation: &OrderedObservation) -> Option<alondra_engine_ports::agent_workers::StartupCause> {
+    use alondra_engine_ports::agent_workers::StartupCause;
+    let alondra_agent_protocol::Observation::ProcessExited { exit_code, signal } = host_event(observation)?.observation else { return None };
+    if let Some(code) = exit_code {
+        return Some(StartupCause::ExitStatus { code });
+    }
+    const SIGNALS: [(&str, i32); 10] = [("SIGHUP", 1), ("SIGINT", 2), ("SIGQUIT", 3), ("SIGILL", 4), ("SIGABRT", 6), ("SIGBUS", 10), ("SIGKILL", 9), ("SIGSEGV", 11), ("SIGPIPE", 13), ("SIGTERM", 15)];
+    let signal = signal?;
+    SIGNALS.iter().find(|(name, _)| *name == signal).map(|(_, number)| StartupCause::Signal { signal: *number })
+}
+
 pub fn native_exited<P: NativeProvider>(observation: &OrderedObservation) -> bool {
     host_event(observation).is_some_and(|event| P::ends_native(&event.observation))
 }

@@ -47,6 +47,16 @@ struct Bootstrap {
     /// The native session a Claude host runs; a Codex host's bootstrap names none.
     #[serde(default)]
     native: Native,
+    #[serde(default)]
+    worker: Option<Worker>,
+}
+
+/// The part of a task host's profile a case checks.
+#[derive(Deserialize)]
+struct Worker {
+    /// The task's context the daemon handed the host, which it opens a new session with.
+    #[serde(default)]
+    handoff_context: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -62,7 +72,7 @@ struct Native {
 impl Native {
     /// Keeps the session's history where the native Claude does: under the profile its environment
     /// names, in the folder named after its working directory, so a host that replaces this one
-    /// finds the session to resume.
+    /// finds the session to resume: a record of what the user said, which is what makes Claude keep a session.
     fn keep_history(&self) -> std::io::Result<()> {
         let Some(session) = &self.session_id else { return Ok(()) };
         self.keep_history_of(session)
@@ -80,8 +90,7 @@ impl Native {
         std::fs::create_dir_all(&folder)?;
         use std::io::Write as _;
         let mut file = std::fs::OpenOptions::new().create(true).append(true).open(folder.join(format!("{session}.jsonl")))?;
-        writeln!(file, "{}", serde_json::json!({"type": "system", "sessionId": session, "cwd": cwd}))?;
-        writeln!(file, "{}", serde_json::json!({"type": "user", "sessionId": session, "cwd": cwd, "message": {"role": "user", "content": "«first input»"}}))
+        writeln!(file, "{}", serde_json::json!({"type": "user", "sessionId": session, "cwd": cwd, "message": {"role": "user", "content": "the scripted session"}}))
     }
 }
 
@@ -141,6 +150,8 @@ pub struct Seen {
     /// The native session each host was started on, and the process group the daemon supervises
     /// as that host.
     pub hosts: Vec<(Option<String>, i32)>,
+    /// The task's context the daemon handed each host in its bootstrap, by the order it started in.
+    pub handoffs: Vec<Option<String>>,
 }
 
 impl Seen {
@@ -641,6 +652,7 @@ impl HostLauncher for PeerLauncher {
             seen.released.push(false);
             seen.passed.push(0);
             seen.hosts.push((bootstrap.native.session_id.clone(), child.id() as i32));
+            seen.handoffs.push(bootstrap.worker.as_ref().and_then(|worker| worker.handoff_context.clone()));
             seen.remaining.len() - 1
         };
         let mut session = Session { acknowledged: bootstrap.journal_base, ends_after: None, app_server: self.app_server, capabilities, host, activity: self.activity.clone(), group: child.id() as i32, cursor: bootstrap.journal_base, attaches: 0, bootstrap, secret, last: None, ids: self.ids.clone(), clock: alondra_core::clock::Clock::current() };

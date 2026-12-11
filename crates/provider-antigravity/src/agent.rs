@@ -95,8 +95,15 @@ impl AgentProvider for Antigravity {
     fn live_scope(&self, _: &[u8]) -> Option<alondra_provider_contract::LiveScope> { None }
     fn signed_out(&self, observation: &OrderedObservation) -> bool { crate::context::signed_out(observation) }
     fn session_failure(&self, observation: &OrderedObservation) -> Option<String> { crate::context::session_failure(observation).map(|failure| failure.to_string()) }
+    fn session_opened(&self, observation: &OrderedObservation) -> bool { crate::context::native_message(observation).is_some_and(|message| message["method"] == "alondra/sessionReady") }
+    fn native_exit(&self, observation: &OrderedObservation) -> Option<alondra_engine_ports::agent_workers::StartupCause> { alondra_provider_host::native_exit(observation) }
+    fn startup_cause(&self, observation: &OrderedObservation) -> Option<alondra_engine_ports::agent_workers::StartupCause> { crate::context::resume_refusal(observation) }
     fn account_refusal(&self, observation: &OrderedObservation) -> Option<&'static str> { crate::context::account_refusal(observation) }
     fn blocked_policy(&self, checkpoint: &[u8]) -> Option<String> { crate::normalizer::blocked_policy(checkpoint) }
+    fn refused_effort(&self, effort: &str, offered: &[String]) -> Option<String> {
+        crate::level_for(effort, &offered.iter().map(String::as_str).collect::<Vec<_>>()).err().map(|refused| refused.to_string())
+    }
+    fn hands_off_a_forgotten_session(&self) -> bool { true }
 }
 
 #[cfg(test)]

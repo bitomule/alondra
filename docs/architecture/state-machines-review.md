@@ -15,13 +15,13 @@ cannot make.
    have yet is a new machine: write its section.
 2. Read that machine's section: its source of truth, states, allowed and rejected transitions,
    terminals, invariants, persistence and restart, and concurrency.
-3. Answer each question below for the change. Trace each answer through the code to `path:line`
-   in the changed tree; an answer that rests on an assumption says so.
+3. Answer each question below for the change. Trace each answer through the code to the file and symbol
+   that show it in the changed tree, never a line number; an answer that rests on an assumption says so.
 4. Update the section, its `state-machine` block and the `state-files` and `timers` blocks so they
    say what the code now does. A finding the change introduces is fixed in the same change, never
    recorded as a new finding to fix later.
 5. Record the judgment with `alondra spec record`: the machines you reviewed, the answer to each question
-   with its `path:line`, and the inventory lines you changed (or why none changed).
+   with its file and symbol, and the parts of the inventory you changed (or why none changed).
 
 ## Questions
 
@@ -67,4 +67,4 @@ fact exists (the process ended, the provider answered), the fact decides.
 
 - The inventory section, its block and the timers and state-files blocks match the changed code.
 - No question above has an open finding the change introduced.
-- Evidence with `path:line` for every answer.
+- Evidence with the file and symbol (`crates/<crate>/src/<file>.rs::Symbol`) for every answer.

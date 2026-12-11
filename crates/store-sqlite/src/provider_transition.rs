@@ -120,7 +120,7 @@ impl OwnerTransaction<'_> {
         let stamp=lifecycle.execution().ok_or_else(||DomainError::new("native_session_required","The source native session is unavailable"))?;
         let same_account=matches!(plan.kind,Kind::Move|Kind::Stage) || plan.target_account==plan.source.account;
         if stamp.instance().as_str()!=plan.source.instance || stamp.conversation().as_str()!=plan.source.conversation || stamp.generation()!=plan.source.generation || self.state().tasks[&plan.task].account_key()!=plan.source.account || !same_account{return Err(DomainError::new("immutable_session","The active native session changed; refresh instead of transferring it").into())}
-        if matches!(plan.kind,Kind::Move|Kind::Refresh|Kind::Stage|Kind::Lost){return Ok(())}
+        if matches!(plan.kind,Kind::Move|Kind::Refresh|Kind::Stage){return Ok(())}
         let binding=self.execution_binding(stamp)?;
         if binding.id()!=plan.source.binding || binding.driver()!=plan.source.driver || binding.configuration()!=plan.source.configuration{return Err(DomainError::new("stale_native_binding","The native credential or runtime binding changed; this session cannot be transferred").into())}
         let identity=alondra_daemon_engine_model::NativeAccountIdentity::load(&plan.source.host_directory).map_err(|error|StoreError::Storage(anyhow::anyhow!("{error}")))?;
@@ -132,7 +132,7 @@ impl OwnerTransaction<'_> {
         let catalog=self.state().model_catalogs.iter().find(|catalog|catalog.account==plan.target_account).ok_or_else(||DomainError::new("model_catalog_unavailable","Refresh this account's model catalog"))?;
         let candidate=alondra_core::model_selection::ModelCandidate{model:plan.target_model.model.model.clone(),reasoning_effort:plan.target_model.reasoning_effort.clone()};
         if catalog.resolve(&candidate).as_ref()!=Ok(&plan.target_model){return Err(DomainError::new("stale_model_catalog","The native model catalog changed; refresh the requested model").into())}
-        if matches!(plan.kind,Kind::Move|Kind::Refresh|Kind::Stage|Kind::Lost){return Ok(())}
+        if matches!(plan.kind,Kind::Move|Kind::Refresh|Kind::Stage){return Ok(())}
         let effective=plan.source.selection.as_ref().and_then(|selection|selection.effective.as_ref()).ok_or_else(||DomainError::new("native_session_required","The source model identity is unavailable"))?;
         if effective.reasoning_effort!=plan.target_model.reasoning_effort{return Err(DomainError::new("unsupported_live_effort","The verified model control cannot change reasoning effort").into())}
         Ok(())
@@ -163,16 +163,19 @@ impl OwnerTransaction<'_> {
     pub fn request_provider_transition(&mut self,plan:&Plan)->std::result::Result<(),StoreError>{ self.sql(|c|insert(c,plan)) }
     pub fn provider_transition_phase(&mut self,id:&str,expected:Phase,next:Phase,facts:serde_json::Value)->std::result::Result<(),StoreError>{self.sql(|c|append(c,id,expected,next,&facts))}
     pub fn source_fenced(&mut self,plan:&Plan,proof:&EndedHost)->std::result::Result<(),StoreError>{
-        let opened=self.lifecycle(&plan.task)?.resource()==Some(alondra_domain::ResourceEvidence::Available);
         self.sql(|c|{
             anyhow::ensure!(proof.state_dir()==plan.source.host_directory,"source fence belongs to another host");
             let bootstrap:serde_json::Value=serde_json::from_slice(proof.bootstrap())?;
-            let fenced=if plan.kind==Kind::Lost && !opened{lost_fenced(c,plan,&bootstrap)?}else{plan.source.clone()};
-            anyhow::ensure!(bootstrap["execution"]["task_id"].as_str()==Some(&plan.task.0) && runs(&bootstrap,&fenced),"source fence belongs to another execution");
-            anyhow::ensure!(bootstrap["execution"]["agent_id"].as_str()==Some(fenced.agent.0.as_str()) && bootstrap["execution"]["conversation_id"].as_str()==Some(fenced.conversation.as_str()) && bootstrap["fence"]["profile_id"].as_str()==Some("alondra") && bootstrap["fence"]["account_id"].as_str()==Some(fenced.account.account.as_str()),"source bootstrap does not match its recorded binding");
+            anyhow::ensure!(bootstrap["execution"]["task_id"].as_str()==Some(&plan.task.0) && bootstrap["execution"]["process_instance_id"].as_str()==Some(plan.source.instance.as_str()) && bootstrap["execution"]["generation"].as_u64()==Some(plan.source.generation),"source fence belongs to another execution");
+            anyhow::ensure!(bootstrap["execution"]["agent_id"].as_str()==Some(plan.source.agent.0.as_str()) && bootstrap["execution"]["conversation_id"].as_str()==Some(plan.source.conversation.as_str()) && bootstrap["fence"]["profile_id"].as_str()==Some("alondra") && bootstrap["fence"]["account_id"].as_str()==Some(plan.source.account.account.as_str()),"source bootstrap does not match its recorded binding");
             use sha2::Digest;
             append(c,&plan.id,Phase::Draining,Phase::SourceFenced,&serde_json::json!({"bootstrap_digest":sha2::Sha256::digest(proof.bootstrap()).iter().map(|byte|format!("{byte:02x}")).collect::<String>(),"generation":plan.source.generation}))
         })
+    }
+    /// The source never ran a host: its folder holds no bootstrap, so nothing of it can write and
+    /// there is no ended host to prove it with.
+    pub fn source_unhosted(&mut self,plan:&Plan)->std::result::Result<(),StoreError>{
+        self.sql(|c|append(c,&plan.id,Phase::Draining,Phase::SourceFenced,&serde_json::json!({"unhosted":true,"generation":plan.source.generation})))
     }
     pub fn selection_source(&mut self,task:&TaskId,host_directory:std::path::PathBuf)->std::result::Result<Source,StoreError>{
         let current=self.state().tasks.get(task).ok_or_else(||DomainError::new("not_found","Task missing"))?;
@@ -186,28 +189,6 @@ impl OwnerTransaction<'_> {
             Ok(Source{agent:stamp.node().clone(),instance:stamp.instance().as_str().into(),conversation:stamp.conversation().as_str().into(),generation:stamp.generation(),account,configuration,binding,driver,turn_model,directory,host_directory,selection,disallowed_tools})
         })
     }
-}
-
-/// Whether the host whose `bootstrap` this is ran the execution `source`.
-fn runs(bootstrap:&serde_json::Value,source:&Source)->bool{
-    bootstrap["execution"]["process_instance_id"].as_str()==Some(source.instance.as_str()) && bootstrap["execution"]["generation"].as_u64()==Some(source.generation)
-}
-/// The execution whose ended host fences a lost conversation's new session. It is the session's
-/// source, unless that source is a new session an earlier try admitted, which never opened and
-/// started no host: then nothing of it can write, and the fence is that of the execution the
-/// earlier try went on from, the one whose conversation was lost.
-fn lost_fenced(c:&Connection,plan:&Plan,bootstrap:&serde_json::Value)->Result<Source>{
-    let mut source=plan.source.clone();
-    while !runs(bootstrap,&source){
-        let earlier:Option<String>=c.query_row("SELECT a.transition_id FROM provider_transition_steps a WHERE a.task_id=?1 AND a.phase='target_admitted' AND json_extract(a.facts,'$.instance')=?2 AND json_extract(a.facts,'$.generation')=?3
-            AND EXISTS(SELECT 1 FROM provider_transition_steps e WHERE e.transition_id=a.transition_id AND e.phase='aborted')
-            AND NOT EXISTS(SELECT 1 FROM provider_transition_steps r WHERE r.transition_id=a.transition_id AND r.phase='target_ready') ORDER BY a.sequence DESC LIMIT 1",
-            params![plan.task.0,source.instance,i64::try_from(source.generation)?],|r|r.get(0)).optional()?;
-        let Some(earlier)=earlier.map(|id|load(c,&id)).transpose()?.flatten().filter(|change|change.plan.kind==Kind::Lost) else{break};
-        if earlier.plan.source.generation>=source.generation{break}
-        source=earlier.plan.source;
-    }
-    Ok(source)
 }
 
 impl OwnerTransaction<'_> {

@@ -80,6 +80,8 @@ struct Descendant {
     parent: u32,
     /// The host's group, unless it or a process above it moved to a session of its own.
     group: u32,
+    /// What it runs, as its command line.
+    command: String,
     exit: Option<ExitStatus>,
 }
 
@@ -115,6 +117,13 @@ impl Descendants {
             }
             found.extend(children);
         }
+    }
+    /// The command lines of the live descendants of `host` that lead a group of their own.
+    fn commands(&self, host: u32) -> Vec<String> {
+        let processes = self.processes();
+        Self::under(&processes, BTreeSet::from([host])).into_iter()
+            .filter_map(|process| processes.get(&process).filter(|descendant| descendant.group == process).map(|descendant| descendant.command.clone()))
+            .collect()
     }
     fn tree(&self, host: u32) -> Vec<Member> {
         Self::under(&self.processes(), BTreeSet::from([host])).into_iter().filter(|process| *process != host).map(descendant).collect()
@@ -276,13 +285,17 @@ impl Served {
     /// with, or in a session of its own when `own_session`, which outlives the host unless it is
     /// ended.
     pub fn start_descendant(&self, parent: Option<&Member>, own_session: bool) -> Member {
+        self.start_command(parent, own_session, "")
+    }
+    /// Starts a descendant as `start_descendant` does, running `command`.
+    pub fn start_command(&self, parent: Option<&Member>, own_session: bool, command: &str) -> Member {
         let process = NEXT_PROCESS.fetch_add(1, Ordering::Relaxed);
         let mut processes = self.0.descendants.processes();
         let (parent, group) = parent
             .and_then(|parent| Descendants::live(&processes, parent))
             .and_then(|parent| processes.get(&parent).map(|started| (parent, started.group)))
             .unwrap_or((self.0.process, self.0.process));
-        processes.insert(process, Descendant { parent, group: if own_session { process } else { group }, exit: None });
+        processes.insert(process, Descendant { parent, group: if own_session { process } else { group }, command: command.to_owned(), exit: None });
         descendant(process)
     }
     /// Waits until `process`, a descendant of a host, ends, and returns how; none for a process no
@@ -722,6 +735,9 @@ impl StopHandle for Stopper {
     fn end_tree(&self, tree: &[Member], _: Duration) -> io::Result<()> {
         self.shared.descendants.end_tree(tree);
         Ok(())
+    }
+    fn commands(&self) -> io::Result<Vec<String>> {
+        Ok(self.running().map_or_else(Vec::new, |host| self.shared.descendants.commands(host.process)))
     }
     fn native(&self) -> io::Result<Option<Member>> {
         Ok(self.running().filter(|host| host.native_runs()).map(|host| host.native()))

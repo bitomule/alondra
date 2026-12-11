@@ -14,7 +14,8 @@ use ratatui::{
     text::{Line, Span},
 };
 
-use super::palette::{ACCENT, DIM, TEXT, title_text, selection_bar};
+use super::md::str_width;
+use super::palette::{ACCENT, DIM, TEXT, section_label, selection_bar, title_text};
 
 /// The row that opens the schedules: `s` and the header's `Scheduled` tab do that in the TUI, so
 /// the list of tasks starts at the first task.
@@ -349,55 +350,48 @@ fn card_age(card: &Card) -> Option<String> {
         .map(|stamp| format_time(&stamp.at, alondra_view_model::TimeFormat::Relative))
 }
 
-/// One list item per card: its type's glyph, what it needs over as many lines as it takes, and on
-/// the right who sent it and how long ago, or below when that does not fit beside it. A card
-/// another one holds back says by what, dim, on the line below.
+/// One list item per card, always two lines: its type's glyph and its title on the first, cut with
+/// "…" when it does not fit; on the second, dim, where it comes from and, aligned right, how long
+/// ago. The source is cut before the age is. A card another one holds back says by what, dim,
+/// on the lines below.
 pub fn card_row_lines(card: &Card, width: usize, selected: bool) -> Vec<Line<'static>> {
     let bar = selection_bar(selected);
     let (glyph, color) = card_glyph(card);
-    let lead = vec![
+    let mut first = vec![
         bar.clone(),
         Span::styled(format!("{glyph} "), Style::new().fg(color).add_modifier(Modifier::BOLD)),
     ];
-    let lead_width: usize = lead.iter().map(Span::width).sum();
-    let budget = width.saturating_sub(lead_width);
-    let rest = [card.meta.clone(), card_age(card)]
-        .into_iter()
-        .flatten()
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join(" · ");
-    let mut right = Vec::new();
+    let mut title_style = Style::default();
+    if selected {
+        title_style = title_style.add_modifier(Modifier::BOLD);
+    }
+    first.extend(super::md::inline(&card.title, title_style));
+    let mut lines = vec![fit(first, width)];
+
+    let under = vec![bar.clone(), Span::raw("  ")];
+    let under_width = under.iter().map(Span::width).sum::<usize>();
+    let age = card_age(card).unwrap_or_default();
+    let age_width = str_width(&age);
+    let age_room = if age.is_empty() { 0 } else { age_width + 2 };
+    let mut source = vec![];
     if let Some(state) = pr_state(card) {
-        right.push(Span::styled(state.text.clone(), label_style(state)));
-        if !rest.is_empty() {
-            right.push(Span::styled(" · ", Style::new().fg(DIM)));
+        source.push(Span::styled(state.text.clone(), label_style(state)));
+        if card.meta.as_ref().is_some_and(|meta| !meta.is_empty()) {
+            source.push(Span::styled(" · ", Style::new().fg(DIM)));
         }
     }
-    if !rest.is_empty() {
-        right.push(Span::styled(rest, Style::new().fg(DIM)));
+    if let Some(meta) = card.meta.as_ref().filter(|meta| !meta.is_empty()) {
+        source.push(Span::styled(meta.clone(), Style::new().fg(DIM)));
     }
-    let right_width: usize = right.iter().map(Span::width).sum();
-    let right_beside = right_width <= budget / 3;
-    let column = if right_beside && right_width > 0 { budget.saturating_sub(right_width + 2) } else { budget };
-    let need = &card.title;
-    let mut need_style = Style::default();
-    if selected {
-        need_style = need_style.add_modifier(Modifier::BOLD);
+    let source = fit(source, width.saturating_sub(under_width + age_room));
+    let mut second = under;
+    let source_width = source.width();
+    second.extend(source.spans);
+    if !age.is_empty() {
+        second.push(Span::raw(" ".repeat(width.saturating_sub(under_width + source_width + age_width))));
+        second.push(Span::styled(age, Style::new().fg(DIM)));
     }
-    let under = vec![bar.clone(), Span::raw("  ")];
-    let mut lines =
-        super::md::wrap(super::md::inline(need, need_style), lead_width + column, lead, under.clone());
-    if right_beside {
-        let first = &mut lines[0];
-        let padding = width.saturating_sub(first.width() + right_width);
-        first.spans.push(Span::raw(" ".repeat(padding)));
-        first.spans.extend(right);
-    } else {
-        let mut line = under;
-        line.extend(right);
-        lines.push(Line::from(line));
-    }
+    lines.push(Line::from(second));
     for chip in &card.blocked_by {
         lines.extend(super::md::wrap(
             vec![Span::styled(chip.label.clone(), Style::new().fg(DIM))],
@@ -722,6 +716,16 @@ pub fn folded_sections(view: &View) -> bool {
     view.sections.iter().any(|section| section.collapsed && section.title.is_some() && !section.items.is_empty())
 }
 
+/// The section of a node's detail that holds what the agent wrote.
+const LAST_SAID: &str = "last_message";
+
+/// What the agent wrote, set apart from what the daemon says by a bar on the left.
+fn quoted(line: Line<'static>, color: Color) -> Line<'static> {
+    let mut spans = vec![Span::styled("▎ ", Style::new().fg(color))];
+    spans.extend(line.spans);
+    Line::from(spans)
+}
+
 /// The view as one document; `open_checks` shows the checks a summary folds and `open_folds` the
 /// sections the daemon sends folded.
 #[cfg(test)]
@@ -753,15 +757,11 @@ pub fn document_lines_with(view: &View, width: usize, open_checks: bool, open_fo
             if !lines.is_empty() {
                 lines.push(Line::default());
             }
-            let title = match section.count {
-                Some(count) if folds => format!("{title} ({count})"),
-                _ => title.clone(),
-            };
             let mut line = vec![];
             if folds {
                 line.push(Span::styled(if open_folds { "▾ " } else { "▸ " }, Style::new().fg(DIM)));
             }
-            line.push(Span::styled(title, title_text()));
+            line.extend(section_label(title, section.count.filter(|_| folds)));
             lines.push(Line::from(line));
         }
         if folds && !open_folds {
@@ -775,6 +775,12 @@ pub fn document_lines_with(view: &View, width: usize, open_checks: bool, open_fo
                     for child in shown_rows(row, &BTreeSet::new()) {
                         lines.extend(row_lines(&fold_marked(child, &BTreeSet::new()), width, false, true));
                     }
+                }
+                Item::Markdown(text) if section.id == LAST_SAID => {
+                    let color = typed_card(view).and_then(|card| card.kind).map_or(Color::Cyan, kind_color);
+                    let mut said = Vec::new();
+                    markdown(&mut said, &text.text, width.saturating_sub(2), None, None);
+                    lines.extend(said.into_iter().map(|line| quoted(line, color)));
                 }
                 Item::Markdown(text) => markdown(&mut lines, &text.text, width, art.as_deref_mut(), None),
                 Item::ContentRef(content) if content.kind == alondra_view_model::ContentKind::Diff => {}

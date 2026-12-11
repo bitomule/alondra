@@ -171,6 +171,9 @@ pub struct Task {
     /// Satisfied targets stay closed even if a named task is reopened.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub ended_task_waits: BTreeMap<TaskId, Landed>,
+    /// The commands its node handed Alondra with `run_command`, until the node was told how they ended.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub command_runs: Vec<crate::command_runs::CommandRun>,
     /// Tasks this one starts after, as soon as they make their final delivery.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub delivered_dependencies: BTreeSet<TaskId>,
@@ -235,7 +238,11 @@ pub struct Task {
     pub move_refused: Option<alondra_core::model_selection::MoveRefused>,
     /// Why a new session took the task over: Claude no longer had the history of the one before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub fresh_session: Option<alondra_core::claude_account::MissingHistory>,
+    pub fresh_session: Option<crate::FreshSessionCause>,
+    /// The new session asked for in place of the task's session that was cancelled before any host
+    /// started in it; it holds only while the task is still in that session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cancelled_new_session: Option<crate::CancelledNewSession>,
     /// What the user allowed for the rest of the task from its permission cards, by the card each
     /// was allowed on. It is forgotten when the task ends.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

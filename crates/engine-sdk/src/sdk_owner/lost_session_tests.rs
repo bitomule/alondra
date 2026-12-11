@@ -1,7 +1,8 @@
 //! A task whose saved conversation is gone goes on in a new session of the same provider, account
 //! and model, from the task's records, and never in a host that resumes the lost one.
 use super::*;
-use super::super::lost_session::{self as decision, Card, Next, Proof};
+use super::super::lost_session::Proof;
+use alondra_domain_model::{FreshSessionCause, StartupCause};
 use crate::domain_runtime::DomainRuntime;
 use crate::sdk_owner::step_fixtures::release::{enable, gate_look, tell};
 use alondra_provider_claude::capabilities;
@@ -107,9 +108,9 @@ fn steps(database: &std::path::Path) -> Vec<(String, String)> {
     statement.query_map([TASK], |row| Ok((row.get(0)?, row.get(1)?))).unwrap().map(Result::unwrap).collect()
 }
 
-/// The lost conversations' changes of session requested for the task.
+/// The changes of session requested for the task that start it anew from its records.
 fn lost_changes(database: &std::path::Path) -> Vec<String> {
-    steps(database).into_iter().filter(|(id, phase)| id.starts_with("lost-") && phase == "requested").map(|(id, _)| id).collect()
+    steps(database).into_iter().filter(|(id, phase)| id.starts_with("refresh-") && phase == "requested").map(|(id, _)| id).collect()
 }
 
 fn runtime(domain: &Arc<DomainRuntime>) -> Arc<dyn alondra_engine_ports::Runtime> {
@@ -156,10 +157,6 @@ fn times(prompts: &[String], text: &str) -> usize {
     prompts.iter().filter(|prompt| prompt.contains(text)).count()
 }
 
-fn failed(attempt: u32, at: i64, card: Card) -> decision::Failed {
-    decision::Failed { transition: "lost-1".into(), attempt, at: Some(at), reason: "its new host could not start".into(), card }
-}
-
 // spec: session-recovery.boundary/reaches-nothing-outside
 #[test]
 fn the_decision_reaches_no_program_network_or_thread() {
@@ -177,40 +174,13 @@ fn the_decision_uses_nothing_of_another_crate() {
     assert!(imports.is_empty(), "the decision imports {imports:?}");
 }
 
-// spec: session-recovery.lost-conversation/present-conversation-retries-as-before
+// spec: session-recovery.lost-conversation/lost-starts-new-session
 // spec: session-recovery.lost-conversation/unknown-resumes-as-before
 #[test]
-fn a_conversation_that_is_there_or_cannot_be_told_resumes_whatever_was_tried_before() {
-    for proof in [Proof::Kept, Proof::Unknown] {
-        assert_eq!(decision::next(proof, None, 0), Next::Resume);
-        assert_eq!(decision::next(proof, Some(&failed(2, 0, Card::None)), 0), Next::Resume);
-    }
-}
-
-// spec: session-recovery.lost-conversation/lost-starts-new-session
-// spec: session-recovery.lost-conversation/lost-again-later
-#[test]
-fn a_lost_conversation_goes_on_in_a_first_new_session_when_none_failed_since_one_took_its_input() {
-    assert_eq!(decision::next(Proof::Gone, None, 0), Next::NewSession { attempt: 1 });
-}
-
-// spec: session-recovery.lost-conversation/second-start-after-a-wait
-#[test]
-fn the_second_new_session_starts_no_sooner_than_ten_seconds_after_the_first_failed() {
-    let at = 1_000_000;
-    assert_eq!(decision::next(Proof::Gone, Some(&failed(1, at, Card::None)), at), Next::WaitUntil { at: at + 10_000 });
-    assert_eq!(decision::next(Proof::Gone, Some(&failed(1, at, Card::None)), at + 9_999), Next::WaitUntil { at: at + 10_000 });
-    assert_eq!(decision::next(Proof::Gone, Some(&failed(1, at, Card::None)), at + 10_000), Next::NewSession { attempt: 2 });
-}
-
-// spec: session-recovery.lost-conversation/card-after-two-failed-starts
-// spec: session-recovery.lost-conversation/try-again-starts-new-session
-#[test]
-fn two_new_sessions_that_did_not_start_wait_on_the_card_until_the_user_tries_again() {
-    let card = Next::Card { transition: "lost-1".into(), reason: "its new host could not start".into() };
-    assert_eq!(decision::next(Proof::Gone, Some(&failed(2, 0, Card::None)), i64::MAX), card);
-    assert_eq!(decision::next(Proof::Gone, Some(&failed(2, 0, Card::Open)), i64::MAX), card, "no third new session while the card is open");
-    assert_eq!(decision::next(Proof::Gone, Some(&failed(2, 0, Card::TriedAgain)), 0), Next::NewSession { attempt: 1 });
+fn only_a_provider_that_answers_the_conversation_is_gone_keeps_a_host_from_resuming_it() {
+    assert!(Proof::Gone.gone());
+    assert!(!Proof::Kept.gone());
+    assert!(!Proof::Unknown.gone(), "a provider that cannot tell leaves the session to resume");
 }
 
 // spec: session-recovery.lost-conversation/lost-starts-new-session
@@ -228,7 +198,7 @@ async fn a_lost_conversation_starts_no_host_that_resumes_it_and_goes_on_in_one_n
     host_ends(&slice, &mut driver);
     let replaced = driver.replace_ended_host(&slice.backend, Some(&slice.plugin));
     let goes_on = replaced.err().expect("no host takes the place of the ended one");
-    assert!(goes_on.goes_on(), "nothing failed: {}", goes_on.why);
+    assert!(goes_on.stepped_aside, "nothing failed: {}", goes_on.why);
     assert_eq!(slice.starts().len(), before.len(), "no host was started to resume the lost session");
     assert_eq!(lost_changes(&slice.database).len(), 1);
     assert!(user_cards(&slice.domain).is_empty(), "{:?}", user_cards(&slice.domain));
@@ -254,7 +224,8 @@ async fn a_lost_conversation_starts_no_host_that_resumes_it_and_goes_on_in_one_n
     let prompts = slice.prompts();
     let folder = slice.domain.home().join("files/tasks").join(TASK);
     let (records, plan) = (folder.join(RECORDS), folder.join("approved-plan.md"));
-    assert!(records.exists() && plan.exists(), "the task's records and its plan are written to its folder");
+    assert!(records.exists(), "the task's records are written to its folder: {:?}", std::fs::read_dir(&folder).map(|files| files.filter_map(Result::ok).map(|file| file.file_name()).collect::<Vec<_>>()));
+    assert!(plan.exists(), "the plan is written to its folder: {:?}", std::fs::read_dir(&folder).map(|files| files.filter_map(Result::ok).map(|file| file.file_name()).collect::<Vec<_>>()));
     assert!(std::fs::read_to_string(&plan).unwrap().contains("Write the notes of version 2.4"), "the plan the user approved");
     let first_input = prompts.iter().find(|prompt| prompt.contains(records.to_str().unwrap())).unwrap_or_else(|| panic!("the first input names the task's records: {prompts:?}"));
     for named in [plan.to_str().unwrap(), &format!("Branch: {BRANCH}"), "https://github.com/example/repo/pull/7", slice.worktree.to_str().unwrap(), "`git status`"] {
@@ -267,7 +238,7 @@ async fn a_lost_conversation_starts_no_host_that_resumes_it_and_goes_on_in_one_n
     assert_eq!(git(&slice.worktree, &["rev-parse", "HEAD"]), head, "the commit not pushed is still the branch's head");
     assert_eq!(git(&slice.worktree, &["rev-parse", "--abbrev-ref", "HEAD"]), BRANCH);
     assert_eq!(lost_changes(&slice.database).len(), 1);
-    assert_eq!(slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].fresh_session, Some(alondra_core::claude_account::MissingHistory::ProfileRecreated), "the task says why: the fixture's profile is made after its first host");
+    assert_eq!(slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].fresh_session, Some(FreshSessionCause::TranscriptDeleted), "the task says why");
     slice.domain.stop_sdk_owners();
 }
 
@@ -289,11 +260,11 @@ async fn a_host_that_ends_while_its_conversation_is_there_is_replaced_by_one_tha
 }
 
 // spec: session-recovery.lost-conversation/present-conversation-retries-as-before
-// Claude Code keeps the transcript, but Claude no longer opens the session: every new host ends
-// before its session opens. Hosts that resume it are put in place as before, four in a row, and
-// then the task waits on the card that says Alondra could not resume its session.
+// Claude Code keeps the transcript, but the host that resumes the session ends before it opens with
+// the exit status 1 and no reason from Claude: the next host starts a new session from the same
+// first input as a lost conversation's, and no host resumes the earlier one again.
 #[tokio::test(flavor = "multi_thread")]
-async fn hosts_that_keep_ending_while_the_conversation_is_there_resume_it_four_times_then_wait_on_the_card() {
+async fn a_host_that_ends_without_a_cause_while_the_conversation_is_there_goes_on_in_a_new_session() {
     let slice = Slice::new();
     let (session, driver) = working(&slice);
     slice.kill_host_and_daemon(driver);
@@ -302,19 +273,17 @@ async fn hosts_that_keep_ending_while_the_conversation_is_there_resume_it_four_t
     let restarted = slice.restart();
     restarted.enable_sdk(slice.backend.clone());
     let resumed = slice.take_over(&restarted);
-    let first_generation = u64::try_from(owner_generation(&slice.database)).unwrap();
-    let mut changed = restarted.subscribe();
-    let owner = Owner::spawn(resumed);
-    let reader = Arc::clone(&restarted);
-    tokio::time::timeout(std::time::Duration::from_secs(120), changed.wait_for(|_| open_card(&reader, alondra_domain_model::HOST_LOST_PREFIX).is_some())).await
-        .expect("the task ends on its card").unwrap();
-    assert_eq!(u64::try_from(owner_generation(&slice.database)).unwrap(), first_generation + SILENT_HOSTS as u64, "4 hosts in a row, the takeover's and {SILENT_HOSTS} replacements, try to resume the same session");
-    assert_eq!(slice.starts().len(), 1, "none of them started a new session: {:?}", slice.starts());
-    let card = open_card(&restarted, alondra_domain_model::HOST_LOST_PREFIX).unwrap();
-    assert_eq!(card.card.title.as_deref(), Some("“Write the release notes” stopped: Alondra could not resume its session"));
-    assert!(lost_changes(&slice.database).is_empty(), "no new session is started");
-    drop(owner);
-    assert!(lost_changes(&slice.database).is_empty());
+    restarted.add_sdk_owner(Owner::spawn(resumed));
+    crate::domain_messages::tell_sdk_node(&*restarted, &TASK.into(), crate::node_push::ALONDRA, "Run the failing test again", "tell-present", false).unwrap();
+    until_taken(&slice, &restarted, "Run the failing test again").await;
+    let starts = slice.starts();
+    assert_eq!(starts.iter().filter(|start| start["resume"].as_str() == Some(session.as_str())).count(), 0, "no host resumes the earlier session once it ended: {starts:?}");
+    let records = slice.domain.home().join("files/tasks").join(TASK).join(RECORDS);
+    let first = slice.prompts().into_iter().find(|prompt| prompt.contains(records.to_str().unwrap())).expect("the new session's first input names the task's records");
+    assert!(first.contains("`git status`"), "the same first input as a lost conversation's: {first}");
+    assert_eq!(restarted.state().unwrap().tasks[&TaskId::from(TASK)].fresh_session, Some(FreshSessionCause::ResumedSessionEndedWithoutCause { cause: StartupCause::ExitStatus { code: 1 } }));
+    assert!(open_card(&restarted, alondra_domain_model::HOST_LOST_PREFIX).is_none(), "no card");
+    restarted.stop_sdk_owners();
 }
 
 // spec: session-recovery.lost-conversation/unknown-resumes-as-before
@@ -347,9 +316,9 @@ async fn the_input_the_old_host_was_handed_and_a_second_takeover_both_go_to_the_
     crate::domain_messages::tell_sdk_node(&*slice.domain, &TASK.into(), crate::node_push::ALONDRA, "Use cents, not floats", "tell-cents", false).unwrap();
     host_ends(&slice, &mut driver);
     let first = driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).err().unwrap();
-    assert!(first.goes_on(), "{}", first.why);
+    assert!(first.stepped_aside, "{}", first.why);
     let second = adopt(slice.domain.clone(), &slice.backend, TASK.into(), Some(&slice.plugin)).err().expect("the gate's takeover starts no host");
-    assert!(second.goes_on(), "{}", second.why);
+    assert!(second.stepped_aside, "{}", second.why);
     assert_eq!(lost_changes(&slice.database).len(), 1, "one new session for both takeovers");
     gate_look(&slice).await;
     until_taken(&slice, &slice.domain, "Use cents, not floats").await;
@@ -367,7 +336,7 @@ async fn a_restart_before_the_new_session_took_its_input_leaves_exactly_one() {
     let (session, mut driver) = working(&slice);
     lose_conversation(&slice, &session);
     host_ends(&slice, &mut driver);
-    assert!(driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).err().unwrap().goes_on());
+    assert!(driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).err().unwrap().stepped_aside);
     slice.domain.crash_sdk_owners();
     let restarted = slice.restart();
     restarted.enable_sdk(slice.backend.clone());
@@ -381,95 +350,62 @@ async fn a_restart_before_the_new_session_took_its_input_leaves_exactly_one() {
     restarted.stop_sdk_owners();
 }
 
-// spec: session-recovery.lost-conversation/second-start-after-a-wait
-// The first new session was admitted and its host could not start, so it left no host to fence: the
-// second goes on from the end of the host whose conversation was lost, and starts.
-#[tokio::test(flavor = "multi_thread")]
-async fn the_second_new_session_goes_on_from_the_lost_host_when_the_first_one_never_started() {
-    let slice = Slice::new();
-    let (session, mut driver) = working(&slice);
-    lose_conversation(&slice, &session);
-    host_ends(&slice, &mut driver);
-    let lost = driver.worker.state_directory().to_path_buf();
-    drop(driver);
-    slice.hosts.hosts.set_unstartable(true);
-    assert!(adopt(slice.domain.clone(), &slice.backend, TASK.into(), Some(&slice.plugin)).err().unwrap().goes_on());
-    let error = crate::provider_transition::advance(&runtime(&slice.domain), &TASK.into()).await.expect_err("the first new session's host cannot start");
-    crate::provider_transition::abort(&*slice.domain, &TASK.into(), &error.message, false, false).unwrap();
-    let first = crate::provider_transition::lost_failed(&*slice.domain, &TASK.into()).expect("the first new session did not start");
-    assert_eq!(first.source, lost);
-    assert_eq!(steps(&slice.database).iter().filter(|(_, phase)| phase == "target_admitted").count(), 1, "{:?}", steps(&slice.database));
-
-    slice.hosts.hosts.set_unstartable(false);
-    let aborted_at = first.at.expect("when the first new session was given up");
-    let waits = adopt(slice.domain.clone(), &slice.backend, TASK.into(), Some(&slice.plugin)).err().expect("no host starts before the wait ends");
-    assert!(waits.goes_on(), "{}", waits.why);
-    assert_eq!(crate::provider_transition::lost_due_at(&*slice.domain, &TASK.into()), Some(aborted_at + 10_000), "the next new session is due 10 seconds after the first failed");
-    crate::sdk_owner::owner_ended(&*slice.domain, &TASK.into(), crate::sdk_owner::OwnerEndCause::Panicked);
-    crate::provider_transition::retake_due_lost(&*slice.domain);
-    slice.domain.join_retakes();
-    assert_eq!(lost_changes(&slice.database).len(), 1, "nothing starts a second new session before it is due");
-    crate::provider_transition::retake_lost_at(&*slice.domain, &TASK.into(), i64::MIN);
-    crate::provider_transition::retake_due_lost(&*slice.domain);
-    slice.domain.join_retakes();
-    assert_eq!(crate::provider_transition::lost_due_at(&*slice.domain, &TASK.into()), Some(aborted_at + 10_000), "a takeover before the 10 seconds passed waits again for them");
-    assert_eq!(lost_changes(&slice.database).len(), 1, "and starts nothing");
-    assert_eq!(slice.starts().len(), 1, "{:?}", slice.starts());
-    // The 10 seconds passed: the next takeover asks for the second new session, as the decision says.
-    let scope = AuthorityScope::new(slice.domain.state().unwrap().data_epoch.clone()).unwrap();
-    slice.domain.own(scope, |owner| crate::provider_transition::request_lost(owner, &TASK.into(), first.source.clone(), 2, false, None)).unwrap();
-    let second_change = crate::provider_transition::advance(&runtime(&slice.domain), &TASK.into()).await;
-    assert!(matches!(second_change, Ok(crate::domain_store::provider_transition::Phase::TargetAdmitted)), "the second new session is fenced by the lost host's end: {second_change:?}");
-    tell(&slice, TASK, "Run the failing test again").await;
-    until_taken(&slice, &slice.domain, "Run the failing test again").await;
-    assert_eq!(lost_changes(&slice.database).len(), 2);
-    assert!(slice.starts().iter().all(|start| start["resume"].as_str() != Some(session.as_str())), "{:?}", slice.starts());
-    assert!(user_cards(&slice.domain).is_empty(), "{:?}", user_cards(&slice.domain));
-    slice.domain.stop_sdk_owners();
-}
-
-/// The task's last two new sessions did not start, the last because `reason`: as the change of
-/// session leaves them, aborted.
-fn two_new_sessions_did_not_start(slice: &Slice, reason: &str) {
-    let host_directory = {
-        let state = slice.domain.state().unwrap();
-        let instance = state.lifecycle_of(&TaskId::from(TASK)).unwrap().execution().unwrap().instance().as_str().to_owned();
-        slice.backend.state_root.join(instance)
+/// The task's saved conversation is gone and its host ended: the new session that takes it over is
+/// asked for, and Claude, broken for the task, ends as `end` says in that new session's first host.
+/// Returns the card the task stops on.
+async fn new_session_does_not_open(slice: &Slice, end: alondra_claude_host_model::ClaudeEnd) -> Interaction {
+    let (session, mut driver) = working(slice);
+    lose_conversation(slice, &session);
+    host_ends(slice, &mut driver);
+    assert!(driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).err().unwrap().stepped_aside);
+    slice.hosts.model().set_claude_broken(TASK, true);
+    slice.hosts.model().set_claude_end(TASK, end);
+    tell(slice, TASK, "Run the failing test again").await;
+    let task = TaskId::from(TASK);
+    let mut changed = slice.domain.subscribe();
+    let stopped = async {
+        loop {
+            if let Some(card) = open_card(&slice.domain, alondra_domain_model::HOST_LOST_PREFIX) { return card }
+            if slice.domain.store.lock_or_exit("the domain store").provider_transition(&task).unwrap().is_some() {
+                let _ = crate::provider_transition::advance(&runtime(&slice.domain), &task).await;
+            }
+            let _ = tokio::time::timeout(std::time::Duration::from_millis(100), changed.changed()).await;
+        }
     };
-    let scope = AuthorityScope::new(slice.domain.state().unwrap().data_epoch.clone()).unwrap();
-    slice.domain.own(scope, |owner| crate::provider_transition::request_lost(owner, &TASK.into(), host_directory, 2, false, None)).unwrap();
-    crate::provider_transition::abort(&*slice.domain, &TASK.into(), reason, false, false).unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(60), stopped).await.expect("the task stops on a card")
 }
 
+// spec: session-recovery.lost-conversation/second-start-after-a-wait
 // spec: session-recovery.lost-conversation/card-after-two-failed-starts
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lost_conversations_new_session_that_does_not_open_stops_at_once_on_the_card_that_names_its_exit_status() {
+    let slice = Slice::new();
+    let card = new_session_does_not_open(&slice, alondra_claude_host_model::ClaudeEnd::Status(1)).await;
+    slice.domain.stop_sdk_owners();
+    assert!(card.card.title.as_deref().is_some_and(|title| title.ends_with("” stopped: its new session ended without Claude giving a cause")), "{:?}", card.card.title);
+    assert!(matches!(&card.system_card, Some(SystemCard::NewSessionEndedWithoutCause { cause: StartupCause::ExitStatus { code: 1 }, .. })), "{:?}", card.system_card);
+    let InteractionPayload::Question { options, .. } = &card.payload else { panic!("a question") };
+    assert!(options.iter().all(|option| option.id != alondra_domain_model::RETAKE && option.label != "Try again"), "{options:?}");
+    assert_eq!(lost_changes(&slice.database).len(), 1, "no other new session starts");
+    assert_eq!(slice.hosts.model().hosts_of(TASK).len(), 2, "no second host of that new session starts: the first host and the new session's");
+    assert_eq!(user_cards(&slice.domain), vec![card.id.0.clone()], "one card");
+}
+
 // spec: session-recovery.lost-conversation/try-again-starts-new-session
 #[tokio::test(flavor = "multi_thread")]
-async fn two_new_sessions_that_did_not_start_leave_one_card_and_trying_again_starts_another() {
+async fn trying_again_after_a_cause_fixed_outside_alondra_starts_a_new_session_and_never_the_lost_one() {
     let slice = Slice::new();
-    let (session, mut driver) = working(&slice);
-    lose_conversation(&slice, &session);
-    host_ends(&slice, &mut driver);
-    drop(driver);
-    two_new_sessions_did_not_start(&slice, "its new host could not start");
-    let stopped = adopt(slice.domain.clone(), &slice.backend, TASK.into(), Some(&slice.plugin)).err().unwrap();
-    assert!(!stopped.goes_on());
-    not_taken(&*slice.domain, &TASK.into(), stopped);
-    let card = open_card(&slice.domain, alondra_domain_model::HOST_LOST_PREFIX).expect("the task waits on its card");
-    assert_eq!(card.body, "Its saved conversation was gone and two new sessions did not start: its new host could not start");
-    assert_eq!(card.card.title.as_deref(), Some("“Write the release notes” stopped: Alondra could not resume its session"));
-    assert!(matches!(&card.system_card, Some(SystemCard::HostLost { lost_conversation: Some(lost), .. }) if lost.reason == "its new host could not start"));
-    let again = adopt(slice.domain.clone(), &slice.backend, TASK.into(), Some(&slice.plugin)).err().unwrap();
-    not_taken(&*slice.domain, &TASK.into(), again);
-    assert_eq!(user_cards(&slice.domain), vec![card.id.0.clone()], "one card");
-    assert_eq!(lost_changes(&slice.database).len(), 1, "no third new session starts while the card is open");
-
+    let card = new_session_does_not_open(&slice, alondra_claude_host_model::ClaudeEnd::Reason("cli_version_too_old".into())).await;
+    assert_eq!(card.system_card, Some(SystemCard::DoesNotStart { reason: "cli_version_too_old".into() }));
+    assert!(card.card.title.as_deref().is_some_and(|title| title.ends_with("” stopped: Claude does not start (cli_version_too_old)")), "{:?}", card.card.title);
+    let lost = slice.starts()[0]["session"].as_str().unwrap().to_owned();
+    slice.hosts.model().set_claude_broken(TASK, false);
     answer(&slice.domain, &card.id, alondra_domain_model::RETAKE);
     slice.domain.join_retakes();
-    assert_eq!(lost_changes(&slice.database).len(), 2, "trying again starts another new session");
-    tell(&slice, TASK, "Run the failing test again").await;
     until_taken(&slice, &slice.domain, "Run the failing test again").await;
-    assert!(slice.starts().iter().all(|start| start["resume"].as_str() != Some(session.as_str())), "the lost session is never resumed: {:?}", slice.starts());
-    assert!(user_cards(&slice.domain).is_empty(), "{:?}", user_cards(&slice.domain));
+    assert!(slice.starts().iter().all(|start| start["resume"].as_str() != Some(lost.as_str())), "the lost session is never resumed: {:?}", slice.starts());
+    assert!(slice.starts().last().unwrap()["resume"].is_null(), "a new session: {:?}", slice.starts());
+    assert!(user_cards(&slice.domain).is_empty(), "the card is closed: {:?}", user_cards(&slice.domain));
     slice.domain.stop_sdk_owners();
 }
 
@@ -480,7 +416,7 @@ async fn a_card_an_earlier_version_left_open_starts_a_new_session_when_tried_aga
     let (session, mut driver) = working(&slice);
     host_ends(&slice, &mut driver);
     drop(driver);
-    slice.run(&system(), "lost-before", Command::RecordHostLost { task_id: TASK.into(), reason: "its new host stopped before it could take the task's next message".into(), quiet: false, signed_out: false, node: None, lost_conversation: None });
+    slice.run(&system(), "lost-before", Command::RecordHostLost { task_id: TASK.into(), reason: "its new host stopped before it could take the task's next message".into(), quiet: false, signed_out: false, node: None, cause: None });
     crate::domain_messages::tell_sdk_node(&*slice.domain, &TASK.into(), crate::node_push::ALONDRA, "Run the failing test again", "tell-waiting", false).unwrap();
     lose_conversation(&slice, &session);
     let card = open_card(&slice.domain, alondra_domain_model::HOST_LOST_PREFIX).expect("the card the earlier version left");
@@ -502,7 +438,7 @@ async fn a_new_session_that_worked_and_loses_its_conversation_goes_on_in_another
     let (session, mut driver) = working(&slice);
     lose_conversation(&slice, &session);
     host_ends(&slice, &mut driver);
-    assert!(driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).err().unwrap().goes_on());
+    assert!(driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).err().unwrap().stepped_aside);
     tell(&slice, TASK, "First").await;
     until_taken(&slice, &slice.domain, "First").await;
     let second = slice.starts().last().unwrap()["session"].as_str().unwrap().to_owned();
@@ -535,7 +471,7 @@ async fn a_task_in_stages_keeps_the_role_it_was_in_in_its_new_session() {
     assert!(role.is_some(), "the task runs in a role of its stages");
     lose_conversation(&slice, &session);
     host_ends(&slice, &mut driver);
-    assert!(driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).err().unwrap().goes_on());
+    assert!(driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).err().unwrap().stepped_aside);
     tell(&slice, TASK, "Run the failing test again").await;
     until_taken(&slice, &slice.domain, "Run the failing test again").await;
     let state = slice.domain.state().unwrap();

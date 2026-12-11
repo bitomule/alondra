@@ -39,6 +39,23 @@ fn an_antigravity_node_runs_its_turn_through_the_real_host_and_agy() {
     assert_assumed(&record, "an_antigravity_node_runs_its_turn_through_the_real_host_and_agy");
 }
 
+/// The turn a node ends on a Google account marks the account, so the next poll of the Mac's
+/// accounts reads its usage again.
+// spec: antigravity.usage/usage-read-while-nodes-run
+#[test]
+fn a_turn_a_node_ends_marks_its_account_for_the_next_usage_poll() {
+    let slice = Slice::new();
+    let record = configured(&slice, &default_account(), Access::Google, serde_json::json!([]));
+    let account = AccountKey::new(Provider::Antigravity, default_account());
+    let before = alondra_core::now_millis();
+    assert_eq!(alondra_daemon_engine::antigravity_accounts::last_turn(&slice._home, &account), None);
+    let mut driver = launch(&slice, &default_account());
+    drive_until(&slice, &mut driver, &record, |slice, _| alondra_daemon_engine::antigravity_accounts::last_turn(&slice._home, &account).is_some());
+    assert!(alondra_daemon_engine::antigravity_accounts::last_turn(&slice._home, &account).is_some_and(|at| at >= before), "the ended turn marked the account it ran on");
+    assert_eq!(alondra_daemon_engine::antigravity_accounts::last_turn(&slice._home, &AccountKey::new(Provider::Claude, default_account())), None, "and no other");
+    driver.stop().unwrap();
+}
+
 // spec: antigravity.nodes/interrupt-cancels-the-prompt
 #[test]
 fn an_interrupt_cancels_the_prompt_and_ends_the_turn() {
@@ -133,7 +150,6 @@ fn a_new_daemon_adopts_the_running_host_without_a_second_agy_or_prompt() {
 // spec: antigravity.nodes/dead-agy-resumes-the-session
 #[test]
 fn a_turn_whose_agy_died_resumes_the_same_session_in_a_new_host() {
-    // assumption: agy answers `session/list` with the sessions it keeps for the `cwd` it is given, each under `sessions` with its `sessionId` and `cwd`, in one answer without `nextCursor`.
     let slice = Slice::new();
     let record = configured(&slice, &default_account(), Access::Google, serde_json::json!([[{"message": "Working on it"}, {"hold": {}}], [{"message": "Back where I was"}, {"end": "end_turn"}]]));
     let mut driver = launch(&slice, &default_account());
@@ -153,46 +169,77 @@ fn a_turn_whose_agy_died_resumes_the_same_session_in_a_new_host() {
     assert_assumed(&record, "a_turn_whose_agy_died_resumes_the_same_session_in_a_new_host");
 }
 
-/// agy no longer keeps the session of a task whose host ended, and lists its sessions (`listing`)
-/// or offers no listing: the new host opens a new agy session in the same worktree from what the
-/// daemon gives every relaunched host, the lost conversation's first input, then the input the task
-/// goes on with, once.
-fn agy_forgot_the_session(listing: bool) {
+// spec: antigravity.models/unoffered-level-refuses-the-launch
+#[test]
+fn a_launch_whose_model_does_not_offer_the_asked_level_is_refused_before_any_host() {
     let slice = Slice::new();
-    let mut behaviour = BTreeMap::from([("ALONDRA_FAKE_AGY_FORGOTTEN".to_owned(), r#"["fixture-acp-session-1"]"#.to_owned())]);
-    if !listing { behaviour.insert("ALONDRA_FAKE_AGY_NO_LIST".into(), "1".into()); }
-    let script = serde_json::json!([[{"message": "Working on it"}, {"end": "end_turn"}], [{"message": "Going on"}, {"end": "end_turn"}]]);
-    let record = configured_as(&slice, &default_account(), Access::Google, script, behaviour);
+    let record = configured(&slice, &default_account(), Access::Google, serde_json::json!([]));
+    let agents = slice.domain.state().unwrap().agents.len();
+    let mut options = LaunchOptions { provider: Provider::Antigravity, model: Some(MODEL.into()), effort: Some("xhigh".into()), selection: Some(selection(&default_account())), ..LaunchOptions::default() };
+    if let Some(effective) = options.selection.as_mut().and_then(|selection| selection.effective.as_mut()) { effective.reasoning_effort = Some("xhigh".into()); }
+    let refused = start(slice.domain.clone(), &slice.backend, Launch {
+        task: TASK.into(), name: "Antigravity release notes".into(), directory: slice.worktree.display().to_string(),
+        prompt: "Write the release notes through Antigravity".into(), plugin: slice.plugin.clone(),
+        options, model: None, account: default_account(),
+    }).err().expect("the launch is refused");
+    assert!(refused.why.contains("the model does not offer the xhigh thinking level"), "{}", refused.why);
+    assert!(recorded(&record, "starts.jsonl").is_empty(), "no agy started");
+    assert_eq!(slice.domain.state().unwrap().agents.len(), agents, "no node was registered for the task");
+    assert!(std::fs::read_dir(&slice.backend.state_root).map_or(true, |mut hosts| hosts.next().is_none()), "no host folder was made");
+}
+
+/// How a node whose agy forgot its session goes on.
+#[derive(Clone, Copy)]
+enum Forgotten { HostDied, NewDaemonTookOver }
+
+/// The node's first turn ends without a result and its host ends: the input Alondra sends next, the
+/// reminder of that turn, goes to a new host whose agy no longer holds the stored session. The new
+/// session's first prompt carries the node's instructions, the task's handoff and that input, in
+/// that order.
+fn a_session_agy_forgot_starts_with_the_handoff(event: Forgotten) {
+    let slice = Slice::new();
+    let script = serde_json::json!([[{"message": "First draft of the notes written"}, {"end": "end_turn"}], [{"message": "Notes delivered"}, {"end": "end_turn"}]]);
+    let record = configured_behaving(&slice, &default_account(), Access::Google, script, &[("ALONDRA_FAKE_AGY_RESUME", "unknown"), ("ALONDRA_FAKE_AGY_SYSTEM_PROMPT", "0")]);
     let mut driver = launch(&slice, &default_account());
-    slice.settle(&mut driver);
-    slice.kill_host(&driver);
-    while driver.observe().is_ok() {}
-    assert!(driver.host_to_replace());
-    let mut resumed = driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).unwrap();
-    slice.run(&system(), "go-on", Command::TellNode { task_id: TASK.into(), text: "Run the failing test again".into(), from_user: false, answers: None });
-    drive_until(&slice, &mut resumed, &record, |_, _| received(&record, "session/prompt").iter().any(|prompt| prompt["params"]["prompt"].to_string().contains("Run the failing test again")));
-    let opened = received(&record, "session/new");
-    assert_eq!(opened.len(), 2, "a new agy session: {opened:?}");
-    assert_eq!(opened[1]["params"]["cwd"], opened[0]["params"]["cwd"], "in the same worktree");
-    assert_eq!(received(&record, "session/resume").len(), if listing { 0 } else { 1 }, "agy is asked to resume only when it cannot list what it keeps");
-    let prompts: Vec<String> = received(&record, "session/prompt").iter().map(|prompt| prompt["params"]["prompt"].to_string()).collect();
-    let records = slice._home.join("files/tasks").join(TASK).join("task-records.md");
-    let first = prompts.last().unwrap();
-    assert!(first.contains(&records.display().to_string()) && first.contains("`git status`"), "the new session starts from the lost conversation's first input: {first}");
-    assert_eq!(prompts.iter().filter(|prompt| prompt.contains("Run the failing test again")).count(), 1, "{prompts:?}");
-    assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none(), "no card");
-    resumed.stop().unwrap();
+    drive_until(&slice, &mut driver, &record, |slice, _| super::codex_tests::turns_started(&slice.domain) >= 1 && Slice::lifecycle(&*slice.domain).activity() != ActivityView::Working);
+    let agy = recorded(&record, "starts.jsonl")[0]["pid"].as_i64().unwrap() as i32;
+    // SAFETY: the test signals only the fake agy its own node started, by the pid that agy recorded.
+    assert_eq!(unsafe { libc::kill(agy, libc::SIGKILL) }, 0, "{}", std::io::Error::last_os_error());
+    let mut next = match event {
+        Forgotten::HostDied => {
+            let error = loop {
+                if let Err(error) = driver.observe() { break error; }
+            };
+            assert!(driver.host_to_replace(), "the host that lost its agy is replaced: {error}");
+            driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).unwrap()
+        }
+        Forgotten::NewDaemonTookOver => {
+            crate::sdk_owner::fixtures::kill_host(&driver);
+            drop(driver);
+            adopt(slice.domain.clone(), &slice.backend, TASK.into(), Some(&slice.plugin)).unwrap()
+        }
+    };
+    drive_until(&slice, &mut next, &record, |_, _| received(&record, "session/prompt").len() >= 2);
+    assert_eq!(received(&record, "session/resume").len(), 1, "the new host tried the stored session first");
+    assert_eq!(received(&record, "session/new").len(), 2, "and opened a new one when agy refused it");
+    let first = received(&record, "session/prompt")[1]["params"]["prompt"][0]["text"].as_str().unwrap().to_owned();
+    let at = |part: &str| first.find(part).unwrap_or_else(|| panic!("the new session's first prompt lacks {part:?}: {first}"));
+    let (instructions, handoff, input) = (at("You are an Alondra task node"), at("Alondra task context (public records)"), at("Your turn ended without a result"));
+    assert!(instructions < handoff && handoff < input, "instructions, handoff and input go in that order: {first}");
+    assert!(first[handoff..input].contains("First draft of the notes written"), "the handoff carries what the node answered before: {first}");
+    next.stop().unwrap();
 }
 
+// spec: antigravity.sessions/a-session-agy-forgot-starts-with-the-handoff
 #[test]
-fn an_agy_that_no_longer_lists_the_session_goes_on_in_a_new_session_from_the_lost_conversations_input() {
-    // assumption: agy answers `session/list` with the sessions it keeps for the `cwd` it is given, each under `sessions` with its `sessionId` and `cwd`, in one answer without `nextCursor`.
-    agy_forgot_the_session(true);
+fn a_session_agy_forgot_after_its_host_died_starts_with_the_handoff() {
+    a_session_agy_forgot_starts_with_the_handoff(Forgotten::HostDied);
 }
 
+// spec: antigravity.sessions/a-session-agy-forgot-starts-with-the-handoff
 #[test]
-fn an_agy_without_a_listing_that_refuses_the_resume_goes_on_in_a_new_session_from_the_lost_conversations_input() {
-    agy_forgot_the_session(false);
+fn a_session_agy_forgot_after_a_new_daemon_took_over_starts_with_the_handoff() {
+    a_session_agy_forgot_starts_with_the_handoff(Forgotten::NewDaemonTookOver);
 }
 
 /// An API key reaches only the agy of its account, from its file, through its environment: no
@@ -302,4 +349,54 @@ fn an_actual_agy_runs_a_node_on_an_api_key_and_resumes_its_session() {
     slice.settle(&mut resumed);
     assert!(answered(&slice) > before, "the resumed session answered");
     resumed.stop().unwrap();
+}
+
+/// agy no longer keeps the session of a task whose host ended, and lists its sessions (`listing`)
+/// or offers no listing: the new host opens a new agy session in the same worktree from the same
+/// first input as a lost conversation's, then the input the task goes on with, once.
+fn agy_forgot_the_session(listing: bool) {
+    let slice = Slice::new();
+    let mut behaviour = vec![("ALONDRA_FAKE_AGY_FORGOTTEN", r#"["fixture-acp-session-1"]"#)];
+    if !listing { behaviour.push(("ALONDRA_FAKE_AGY_NO_LIST", "1")); }
+    let script = serde_json::json!([[{"message": "Working on it"}, {"end": "end_turn"}], [{"message": "Going on"}, {"end": "end_turn"}]]);
+    let record = configured_behaving(&slice, &default_account(), Access::Google, script, &behaviour);
+    let mut driver = launch(&slice, &default_account());
+    slice.settle(&mut driver);
+    slice.kill_host(&driver);
+    while driver.observe().is_ok() {}
+    assert!(driver.host_to_replace());
+    let mut resumed = driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).unwrap();
+    slice.run(&system(), "go-on", Command::TellNode { task_id: TASK.into(), text: "Run the failing test again".into(), from_user: false, answers: None });
+    drive_until(&slice, &mut resumed, &record, |_, _| received(&record, "session/prompt").iter().any(|prompt| prompt["params"]["prompt"].to_string().contains("Run the failing test again")));
+    let opened = received(&record, "session/new");
+    assert_eq!(opened.len(), 2, "a new agy session: {opened:?}");
+    assert_eq!(opened[1]["params"]["cwd"], opened[0]["params"]["cwd"], "in the same worktree");
+    assert_eq!(received(&record, "session/resume").len(), if listing { 0 } else { 1 }, "agy is asked to resume only when it cannot list what it keeps");
+    let prompts: Vec<String> = received(&record, "session/prompt").iter().map(|prompt| prompt["params"]["prompt"].to_string()).collect();
+    let records = slice._home.join("files/tasks").join(TASK).join("task-records.md");
+    let first = prompts.last().unwrap();
+    assert!(first.contains(&records.display().to_string()) && first.contains("`git status`"), "the new session starts from the lost conversation's first input: {first}");
+    assert_eq!(prompts.iter().filter(|prompt| prompt.contains("Run the failing test again")).count(), 1, "{prompts:?}");
+    assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none(), "no card");
+    if !listing {
+        let fresh = slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].fresh_session.clone();
+        let refused = alondra_domain_model::FreshSessionCause::SessionRefused { cause: alondra_domain_model::StartupCause::ProviderError { code: -32603 } };
+        assert_eq!(fresh, Some(refused), "the lifecycle records the code agy refused the resume with");
+    }
+    resumed.stop().unwrap();
+}
+
+// spec: session-recovery.lost-conversation/lost-starts-new-session
+#[test]
+fn an_agy_that_no_longer_lists_the_session_goes_on_in_a_new_session_from_the_lost_conversations_input() {
+    // assumption: agy answers `session/list` with the sessions it keeps for the `cwd` it is given, each under `sessions` with its `sessionId` and `cwd`, in one answer without `nextCursor`.
+    agy_forgot_the_session(true);
+}
+
+// spec: session-recovery.lost-conversation/antigravity-without-listing
+// spec: session-recovery.never-starts/agy-refused-session-goes-anew
+// spec: session-recovery.never-starts/startup-cause-recorded
+#[test]
+fn an_agy_without_a_listing_that_refuses_the_resume_goes_on_in_a_new_session_from_the_lost_conversations_input() {
+    agy_forgot_the_session(false);
 }

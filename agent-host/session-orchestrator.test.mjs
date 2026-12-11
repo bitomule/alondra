@@ -49,7 +49,7 @@ try {
   const args = fresh.args;
   assert.equal(value(args, '--model'), 'opus', args.join(' '));
   assert.equal(value(args, '--tools'), 'Skill,Read,Glob,Grep', args.join(' '));
-  assert.equal(value(args, '--disallowedTools'), 'AskUserQuestion,ExitPlanMode', args.join(' '));
+  assert.equal(value(args, '--disallowedTools'), 'AskUserQuestion,ExitPlanMode,CronCreate,ScheduleWakeup', args.join(' '));
   assert.equal(value(args, '--permission-mode'), 'auto', args.join(' '));
   assert(args.includes('--strict-mcp-config'), args.join(' '));
   assert(args.includes('--restricted'), args.join(' '));

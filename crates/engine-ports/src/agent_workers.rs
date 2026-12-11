@@ -95,11 +95,17 @@ pub enum NativeLiveness {
     Lost,
 }
 
+pub use alondra_domain_model::StartupCause;
+
 /// How a host ended and the last thing it wrote on its error output.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HostExit {
     pub how: String,
     pub errors: String,
+    /// The exit status, when the host exited.
+    pub code: Option<i32>,
+    /// The signal that ended the host, when one did.
+    pub signal: Option<i32>,
 }
 impl HostExit {
     pub fn of(status: std::process::ExitStatus, errors: &[u8]) -> Self {
@@ -109,7 +115,16 @@ impl HostExit {
             (None, Some(signal)) => format!("was ended by signal {signal}"),
             (None, None) => "ended".to_owned(),
         };
-        Self { how, errors: String::from_utf8_lossy(errors).trim().to_owned() }
+        Self { how, errors: String::from_utf8_lossy(errors).trim().to_owned(), code: status.code(), signal: status.signal() }
+    }
+
+    /// How the host ended, as the cause of a session that did not open when its provider gave none.
+    pub fn cause(&self) -> Option<alondra_domain_model::StartupCause> {
+        match (self.code, self.signal) {
+            (Some(code), _) => Some(alondra_domain_model::StartupCause::ExitStatus { code }),
+            (None, Some(signal)) => Some(alondra_domain_model::StartupCause::Signal { signal }),
+            (None, None) => None,
+        }
     }
 }
 
@@ -258,10 +273,24 @@ pub trait AgentProvider: Send + Sync {
     fn signed_out(&self, observation: &OrderedObservation) -> bool;
     /// Why the native session ended without being asked to, as its host said it.
     fn session_failure(&self, observation: &OrderedObservation) -> Option<String>;
+    /// Why, as the provider said in `observation`, its session did not open: Claude's startup
+    /// failure reason, or the JSON-RPC error code agy or Codex answered the resume with.
+    fn startup_cause(&self, _observation: &OrderedObservation) -> Option<alondra_domain_model::StartupCause> { None }
+    /// Whether `observation` says the native session opened, for a provider whose host announces it
+    /// (Codex, agy). Claude's opens when it says something (`native_said`).
+    fn session_opened(&self, _observation: &OrderedObservation) -> bool { false }
+    /// How the native process ended, when `observation` says it did.
+    fn native_exit(&self, _observation: &OrderedObservation) -> Option<alondra_domain_model::StartupCause> { None }
     /// A refusal of the account before the provider took the input.
     fn account_refusal(&self, observation: &OrderedObservation) -> Option<&'static str>;
     /// The policy a checkpoint says blocked the session.
     fn blocked_policy(&self, checkpoint: &[u8]) -> Option<String>;
+    /// Why a node cannot start with `effort` on a model whose catalog offers the efforts
+    /// `offered`; none when it can, or when the provider leaves the effort to its native.
+    fn refused_effort(&self, _effort: &str, _offered: &[String]) -> Option<String> { None }
+    /// Whether its host keeps the task's handoff and puts it before the next input only when the
+    /// native no longer holds the node's session.
+    fn hands_off_a_forgotten_session(&self) -> bool { false }
 }
 
 /// Every provider the root wired, by the provider it is.

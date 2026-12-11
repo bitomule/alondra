@@ -26,7 +26,12 @@ pub(super) fn system_fixture(kind: SystemCardKind) -> DomainState {
         K::ClaudeSignedOut => (SystemCard::ClaudeSignedOut, String::new()),
         K::ClaudeOutage => (SystemCard::ClaudeOutage { quiet: false, detail: None, said: None }, String::new()),
         K::ClaudeUsage => (SystemCard::ClaudeUsage { resets_at: None }, String::new()),
-        K::HostLost => (SystemCard::HostLost { signed_out: false, lost_conversation: None }, String::new()),
+        K::HostLost => (SystemCard::HostLost { signed_out: false }, String::new()),
+        K::SessionNeverStarts => (SystemCard::SessionNeverStarts { account: "Work".into() }, String::new()),
+        K::NewSessionEndedWithoutCause => (SystemCard::NewSessionEndedWithoutCause { account: "Work".into(), cause: alondra_domain_model::StartupCause::ExitStatus { code: 1 } }, String::new()),
+        K::DoesNotStart => (SystemCard::DoesNotStart { reason: "cli_version_too_old".into() }, String::new()),
+        K::WorktreeUnrecoverable => (SystemCard::WorktreeUnrecoverable, "Fatal: invalid reference: worktree-t-1".into()),
+        K::NewSessionCancelled => (SystemCard::NewSessionCancelled, "could not prepare the handover".into()),
         K::TurnEnded => (SystemCard::TurnEnded, String::new()),
         K::SessionEnded => (SystemCard::SessionEnded, String::new()),
         K::HandoffDoubt => (SystemCard::HandoffDoubt, String::new()),
@@ -83,6 +88,10 @@ pub(super) fn system_fixture(kind: SystemCardKind) -> DomainState {
         InteractionPayload::Question { options: fixture_options(kind, &interaction.body), answer: None }
     };
     interaction.blocking = !matches!(&interaction.payload, InteractionPayload::Information { .. });
+    if matches!(kind, K::SessionNeverStarts | K::NewSessionEndedWithoutCause | K::DoesNotStart | K::WorktreeUnrecoverable | K::NewSessionCancelled) {
+        interaction.card = CardSpec::new(CardKind::Problem, stored_title(kind)).why("Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Work”.")
+            .content(alondra_domain_model::ContentKind::Diagnosis, &interaction.body);
+    }
     if kind == K::HostLost {
         interaction.payload = InteractionPayload::Question { options: vec![QuestionOption {
             id: alondra_domain_model::RETAKE.into(), label: alondra_domain_model::RETAKE_LABEL.into(), description: None,
@@ -125,6 +134,21 @@ fn fixture_options(kind: SystemCardKind, body: &str) -> Vec<QuestionOption> {
         CapabilityCapacity => vec![option(alondra_domain_model::capability_capacity_card::CHECK_AGAIN_OPTION, alondra_domain_model::capability_capacity_card::CHECK_AGAIN_LABEL)],
         McpWait => vec![option(alondra_domain_model::MCP_GO_ON_WITHOUT, "Go on without example")],
         ClaudeSignedOut => vec![option(alondra_domain_model::SIGNED_IN, alondra_domain_model::SIGNED_IN_LABEL)],
+        SessionNeverStarts => vec![
+            QuestionOption { id: format!("{}claude/personal", alondra_domain_model::MOVE_TO_PREFIX), label: "Move to “Personal”".into(),
+                description: Some("The task goes on in a new session on that account, with all its context".into()) },
+            QuestionOption { id: alondra_domain_model::CANCEL_TASK.into(), label: alondra_domain_model::CANCEL_TASK_LABEL.into(), description: Some("The task ends and its execution is closed".into()) },
+        ],
+        NewSessionEndedWithoutCause => vec![
+            QuestionOption { id: format!("{}claude/personal", alondra_domain_model::MOVE_TO_PREFIX), label: "Move to “Personal”".into(),
+                description: Some("The task goes on in a new session on that account, with all its context".into()) },
+            QuestionOption { id: alondra_domain_model::CANCEL_TASK.into(), label: alondra_domain_model::CANCEL_TASK_LABEL.into(), description: Some("The task ends and its execution is closed".into()) },
+        ],
+        DoesNotStart => vec![
+            option(alondra_domain_model::RETAKE, alondra_domain_model::RETAKE_LABEL),
+            QuestionOption { id: alondra_domain_model::CANCEL_TASK.into(), label: alondra_domain_model::CANCEL_TASK_LABEL.into(), description: Some("The task ends and its execution is closed".into()) },
+        ],
+        WorktreeUnrecoverable | NewSessionCancelled => vec![QuestionOption { id: alondra_domain_model::CANCEL_TASK.into(), label: alondra_domain_model::CANCEL_TASK_LABEL.into(), description: Some("The task ends and its execution is closed".into()) }],
         ClaudeOutage | ClaudeUsage => vec![option(alondra_domain_model::TRY_NOW, alondra_domain_model::TRY_NOW_LABEL)],
         PostMergeProblem => vec![option(alondra_domain_model::POST_MERGE_CLOSE, "Close the node"), option(alondra_domain_model::POST_MERGE_LEAVE, "Leave it")],
         LaunchProblem => vec![option(alondra_domain_model::LAUNCH_RETRY_OPTION, "Try again"), option("seen", "Skip it")],
@@ -155,6 +179,11 @@ fn stored_title(kind: SystemCardKind) -> &'static str {
         ClaudeOutage => "Claude's API is failing: a task waits",
         ClaudeUsage => "Claude's usage limit is reached: a task waits",
         HostLost => "“Publicar la versión” stopped: Alondra could not resume its session",
+        SessionNeverStarts => "“Publicar la versión” stopped: Claude does not start even in a new session",
+        WorktreeUnrecoverable => "“Publicar la versión” stopped: its work folder was deleted and could not be recreated",
+        NewSessionCancelled => "“Publicar la versión” stopped: a new session could not be started",
+        NewSessionEndedWithoutCause => "“Publicar la versión” stopped: its new session ended without Claude giving a cause",
+        DoesNotStart => "“Publicar la versión” stopped: Claude does not start (cli_version_too_old)",
         TurnEnded => "“Publicar la versión” stopped without delivering or asking: tell it how to go on",
         SessionEnded => "“Publicar la versión” was interrupted when its session closed: tell it how to go on",
         HandoffDoubt => "“Publicar la versión” closed before confirming it read your message: send it again?",

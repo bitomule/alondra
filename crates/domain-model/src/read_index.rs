@@ -755,12 +755,21 @@ impl<'a> Builder<'a> {
         let problems = StartProblems::new(state);
         for t in self.unkept_tasks(&readings, &waiting_of_task, &moved, &unsettled) {
             let waiting = waiting_of_task.remove(&t.id).unwrap_or_default();
-            if waiting.is_empty() && self.kept(t, readings.get(&t.id), &unsettled, &problems, &index) {
-                continue;
-            }
             let waits_for_user = waiting.iter().any(|item| item.kind != "information");
             let waits_for_review = waits_for_user
                 && waiting.iter().filter(|item| item.kind != "information").all(|item| item.kind == "delivery");
+            let waits_as_before = |prior: &TaskReading| {
+                prior.waits_for_user == waits_for_user
+                    && prior.waits_for_review == waits_for_review
+                    && prior.waiting.len() == waiting.len()
+                    && prior.waiting.iter().zip(&waiting).all(|(id, item)| {
+                        let InboxSubject::Interaction { interaction_id, .. } = &item.subject;
+                        interaction_id == id
+                    })
+            };
+            if readings.get(&t.id).is_some_and(|prior| waits_as_before(prior)) && self.kept(t, readings.get(&t.id), &unsettled, &problems, &index) {
+                continue;
+            }
             let Reckoned { situation, unlisted } = problems.situation(t, &Listing { needs_you: waits_for_user && !waits_for_review, listed: &listed });
             let facts = TaskReading {
                 attention: attention_of(t),
@@ -864,13 +873,12 @@ impl<'a> Builder<'a> {
         tasks.into_iter().filter_map(|id| state.tasks.get(id)).collect()
     }
 
-    /// An ended task nothing touched reads as it did: `prior` stays.
+    /// An ended task nothing touched, still waiting on the same cards, reads as it did: `prior` stays.
     fn kept(&self, t: &Task, prior: Option<&Arc<TaskReading>>, unsettled: &Unsettled<'_>, problems: &StartProblems<'_>, index: &ReadIndex) -> bool {
         let (Some((earlier, _)), Some(prior)) = (self.before, prior) else { return false };
         let state = self.state;
         t.state.terminal()
             && !unsettled.tasks.contains(&t.id)
-            && prior.waiting.is_empty()
             && prior.plan_refusal.is_none()
             && prior.open_dependencies.is_empty()
             && problems.plan_refusal(&t.id).is_none()
@@ -1361,7 +1369,7 @@ pub fn assert_index_matches(state: &DomainState) {
             // their kind is read from the id.
             let kind = match &card.system_card {
                 Some(super::SystemCard::ClaudeOutage { .. }) => Some(super::SystemCard::ClaudeOutage { quiet: false, detail: None, said: None }),
-                Some(super::SystemCard::HostLost { .. }) => Some(super::SystemCard::HostLost { signed_out: false, lost_conversation: None }),
+                Some(super::SystemCard::HostLost { .. } | super::SystemCard::SessionNeverStarts { .. } | super::SystemCard::NewSessionEndedWithoutCause { .. } | super::SystemCard::DoesNotStart { .. } | super::SystemCard::WorktreeUnrecoverable | super::SystemCard::NewSessionCancelled) => Some(super::SystemCard::HostLost { signed_out: false }),
                 other => other.clone(),
             };
             assert_eq!(kind, super::SystemCard::of_stored_id(&card.id.0), "Alondra's card {} says what it is as its id does", card.id);

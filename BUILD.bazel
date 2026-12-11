@@ -53,6 +53,7 @@ filegroup(
         "docs/captures/github-reads/*",
         "docs/on-your-mac.md",
     ]) + [
+        "docs/architecture/specs.md",
         "//tools:files",
         "//tools/sandbox:files",
         "plugin-orchestrator/skills/alondra-orchestrator/SKILL.md",
@@ -132,6 +133,14 @@ filegroup(
         "//crates/domain-model:problem_cards_files",
         "//crates/domain-rules:problem_cards_files",
         "//crates/views:problem_cards_files",
+        "//crates/engine-sdk:session_recovery_files",
+        "//crates/domain-model:session_recovery_files",
+        "//crates/domain-rules:session_recovery_files",
+        "//crates/views:session_recovery_files",
+        "//crates/engine-ports:session_recovery_files",
+        "//crates/system:session_recovery_files",
+        "//crates/provider-claude:session_recovery_files",
+        "//crates/scenarios:session_recovery_files",
         "docs/architecture/worktrees.md",
         "docs/architecture/task-states.md",
         "//crates/domain:task_close_files",
@@ -225,6 +234,11 @@ exports_files(
 )
 
 exports_files(
+    ["specs/command-runs/boundary.toml"],
+    visibility = ["//crates/command-runs:__pkg__"],
+)
+
+exports_files(
     ["specs/usage-hold/boundary.toml"],
     visibility = ["//crates/daemon-engine:__pkg__"],
 )
@@ -232,6 +246,11 @@ exports_files(
 exports_files(
     ["specs/sdd-record/boundary.toml"],
     visibility = ["//crates/store-sqlite:__pkg__"],
+)
+
+exports_files(
+    ["specs/node-veto/boundary.toml"],
+    visibility = ["//crates/core:__pkg__"],
 )
 
 exports_files(

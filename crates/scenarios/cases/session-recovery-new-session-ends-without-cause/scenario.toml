@@ -1,0 +1,124 @@
+# spec: session-recovery.never-starts/new-session-without-cause-card
+# spec: session-recovery.never-starts/card-move-option-moves
+name = "a task whose resumed session ends without a cause from Claude, and whose new session's first host ends the same way, stops on one card that names the exit status and offers to move it to the other account or cancel it and never to try again, and moving it starts it there"
+max_virtual = "3h"
+
+[world]
+accounts = ["default", "personal"]
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "node"
+task = "t1"
+model = "demo-model"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 7
+head = "csv-export"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t1"
+number = 7
+
+[[step]]
+do = "present"
+task = "t1"
+id = "d1"
+prs = [7]
+body = "The CSV export is ready"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "30m"
+
+[[step]]
+do = "session_unopenable"
+task = "t1"
+
+[[step]]
+do = "claude_broken"
+task = "t1"
+
+[[step]]
+do = "tell"
+task = "t1"
+text = "Rename the column to Amount"
+
+[[step]]
+do = "rest"
+max = "1h"
+
+[[step]]
+do = "checkpoint"
+name = "stopped-on-one-card"
+screens = ["home", "task:t1"]
+pushes = true
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t1"
+text = "its new session ended without Claude giving a cause"
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t1"
+text = "Try again"
+present = false
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t1"
+text = "Move to"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 3
+running = 0
+sessions = 2
+
+[[step]]
+do = "claude_broken"
+task = "t1"
+broken = false
+
+[[step]]
+do = "answer"
+card = "host-lost-t1"
+option = "move_to:claude/personal"
+
+[[step]]
+do = "rest"
+max = "30m"
+
+[[step]]
+do = "checkpoint"
+name = "moved-to-the-other-account"
+screens = ["home", "task:t1"]
+pushes = true
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t1"
+text = "its new session ended without Claude giving a cause"
+present = false
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+running = 1
+sessions = 3
+last_account = "personal"

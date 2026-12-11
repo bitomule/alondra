@@ -29,6 +29,14 @@ fn failure_of(message: &Value) -> Option<SessionFailure> {
     Some(SessionFailure { code, step })
 }
 
+/// The JSON-RPC error code Codex answered `thread/resume` with, as its host reports it in
+/// `alondra/transportFailed`.
+pub fn resume_refusal(observation: &OrderedObservation) -> Option<alondra_engine_ports::agent_workers::StartupCause> {
+    let message = native_message(observation)?;
+    if message.get("method")?.as_str()? != "alondra/transportFailed" { return None; }
+    message.pointer("/params/resumeError").and_then(Value::as_i64).map(|code| alondra_engine_ports::agent_workers::StartupCause::ProviderError { code })
+}
+
 /// A positive local guard rejection: no `turn/start` was sent for this input.
 pub fn account_refusal(observation:&OrderedObservation)->Option<&'static str>{
     let message=native_message(observation)?;

@@ -23,6 +23,15 @@ pub fn sdk_message(observation: &OrderedObservation) -> Option<Value> {
     }
 }
 
+/// The startup failure reason Claude's SDK gave in `observation`, when its session did not open.
+pub fn startup_failure(observation: &OrderedObservation) -> Option<alondra_engine_ports::agent_workers::StartupCause> {
+    match host_event(observation)?.observation {
+        WireObservation::Sdk { failures, .. } => failures.into_iter().find(|failure| failure.surface == alondra_agent_protocol::FailureSurface::Startup)
+            .map(|failure| alondra_engine_ports::agent_workers::StartupCause::ProviderReason { reason: failure.code }),
+        _ => None,
+    }
+}
+
 fn of(payload: &Value) -> Option<ContextEvent> {
     let root = payload.get("parent_tool_use_id").is_none_or(Value::is_null);
     match payload.get("type")?.as_str()? {

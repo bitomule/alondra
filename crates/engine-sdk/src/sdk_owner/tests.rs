@@ -3529,6 +3529,8 @@ mod release_tests;
 #[cfg(not(feature = "real-hosts"))]
 #[path = "lost_session_tests.rs"]
 mod lost_session_tests;
+#[path = "delivery_leftovers_tests.rs"]
+mod delivery_leftovers_tests;
 #[cfg(not(feature = "real-hosts"))]
 #[path = "capability_tests.rs"]
 mod capability_tests;
@@ -4087,11 +4089,10 @@ fn an_uncertain_mission_whose_session_never_opened_reaches_claude_without_a_card
 
 #[cfg(not(feature = "real-hosts"))]
 // 2026-11-03, t-deps-done-still-waiting: every host the daemon put in place took an input and lost
-// it, because its Claude never started. Offering the input reset the count of replacements, so the
-// task was resumed without end. After SILENT_HOSTS hosts in a row whose Claude never ran, the
-// task holds on the card that says Alondra could not resume its session.
+// it, because its Claude never started, so the task was resumed without end. The host that resumed
+// the session and ended before it opened is the last: a new session takes the task over.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_claude_that_never_starts_in_its_resumed_session_ends_on_the_lost_host_card_and_not_in_endless_hosts() {
+async fn a_claude_that_never_starts_in_its_resumed_session_goes_on_in_a_new_session_and_not_in_endless_hosts() {
     let slice = Slice::new();
     let mut driver = slice.launch_with("consume-and-hold");
     slice.until_working(&mut driver);
@@ -4105,15 +4106,9 @@ async fn a_claude_that_never_starts_in_its_resumed_session_ends_on_the_lost_host
     let mut changed = restarted.subscribe();
     let owner = Owner::spawn(resumed);
     let reader = Arc::clone(&restarted);
-    let database = slice.database.clone();
-    changed.wait_for(|_| {
-        let generation = u64::try_from(owner_generation(&database)).unwrap();
-        assert!(generation <= first_generation + SILENT_HOSTS as u64, "hosts keep replacing each other: generation {generation}");
-        open_card(&reader, HOST_LOST_PREFIX).is_some()
-    }).await.unwrap();
-    assert_eq!(u64::try_from(owner_generation(&slice.database)).unwrap(), first_generation + SILENT_HOSTS as u64, "{SILENT_HOSTS} replacements, then the card");
-    let card = open_card(&restarted, HOST_LOST_PREFIX).expect("the task holds on the card that says its session could not be resumed");
-    assert!(card.body.contains("Claude did not start in its session"), "{}", card.body);
+    changed.wait_for(|_| reader.store.lock_or_exit("the domain store").provider_transition(&TaskId::from(TASK)).unwrap().is_some()).await.unwrap();
+    assert_eq!(u64::try_from(owner_generation(&slice.database)).unwrap(), first_generation, "no host was put in place of the one that ended before its session opened");
+    assert!(open_card(&restarted, HOST_LOST_PREFIX).is_none(), "no card");
     assert!(open_card(&restarted, HANDOFF_DOUBT_PREFIX).is_none(), "no card asks about a message");
     drop(owner);
 }
@@ -4141,7 +4136,7 @@ async fn host_that_ends_before_its_claude_says_anything() {
     let mut changed = restarted.subscribe();
     let owner = Owner::spawn(resumed);
     let reader = Arc::clone(&restarted);
-    changed.wait_for(|_| open_card(&reader, HOST_LOST_PREFIX).is_some()).await.unwrap();
+    changed.wait_for(|_| reader.store.lock_or_exit("the domain store").provider_transition(&TaskId::from(TASK)).unwrap().is_some()).await.unwrap();
     drop(owner);
     let ended: Vec<String> = log.lines().into_iter().filter(|line| line.contains("before its Claude said anything")).collect();
     assert!(!ended.is_empty(), "{:?}", log.lines());

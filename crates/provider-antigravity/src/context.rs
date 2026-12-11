@@ -13,6 +13,14 @@ pub fn native_message(observation: &OrderedObservation) -> Option<Value> {
     }
 }
 
+/// The JSON-RPC error code agy refused to resume the stored session with, as its host reports it in
+/// `alondra/resumeRefused` before it opens a new session.
+pub fn resume_refusal(observation: &OrderedObservation) -> Option<alondra_engine_ports::agent_workers::StartupCause> {
+    let message = native_message(observation)?;
+    if message.get("method")?.as_str()? != "alondra/resumeRefused" { return None; }
+    message.pointer("/params/code").and_then(Value::as_i64).map(|code| alondra_engine_ports::agent_workers::StartupCause::ProviderError { code })
+}
+
 /// Why a session ended without being asked to, from the host's `alondra/transportFailed`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SessionFailure {

@@ -237,6 +237,7 @@ pub enum TurnAwait {
     Orchestrator { card: InteractionId },
     Machine,
     Tasks { tasks: Vec<TaskId> },
+    Commands,
 }
 impl TurnAwait {
     pub fn of(awaits: &Await) -> Self {
@@ -246,6 +247,7 @@ impl TurnAwait {
             Await::Orchestrator(card) => Self::Orchestrator { card: card.clone() },
             Await::Machine => Self::Machine,
             Await::Tasks(tasks) => Self::Tasks { tasks: tasks.iter().cloned().collect() },
+            Await::Commands => Self::Commands,
         }
     }
     fn awaits(&self, task: &TaskId) -> Result<Await> {
@@ -255,6 +257,7 @@ impl TurnAwait {
             Self::Orchestrator { card } => Await::Orchestrator(card.clone()),
             Self::Machine => Await::Machine,
             Self::Tasks { tasks } => Await::Tasks(Several::new(tasks.iter().cloned()).ok_or_else(|| corrupt(task, "a turn that awaits no task"))?),
+            Self::Commands => Await::Commands,
         })
     }
 }
@@ -294,6 +297,30 @@ impl From<PauseOwner> for Owner {
             PauseOwner::Usage => Self::Capacity(Capacity::Usage),
             PauseOwner::ClaudeApi => Self::Capacity(Capacity::ClaudeApi),
             PauseOwner::Orchestrator => Self::Orchestrator,
+        }
+    }
+}
+
+/// When the commands a node left running were ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StoppedAtRecord {
+    FinalResult,
+    Close,
+}
+impl From<StoppedAtRecord> for alondra_domain::StoppedAt {
+    fn from(at: StoppedAtRecord) -> Self {
+        match at {
+            StoppedAtRecord::FinalResult => Self::FinalResult,
+            StoppedAtRecord::Close => Self::Close,
+        }
+    }
+}
+impl From<alondra_domain::StoppedAt> for StoppedAtRecord {
+    fn from(at: alondra_domain::StoppedAt) -> Self {
+        match at {
+            alondra_domain::StoppedAt::FinalResult => Self::FinalResult,
+            alondra_domain::StoppedAt::Close => Self::Close,
         }
     }
 }
@@ -416,6 +443,9 @@ pub enum LifecycleRecord {
     HostReleased,
     /// A host that resumes the released session took over.
     HostRetaken,
+    /// The commands the node's host ran in process groups of their own were ended `at` the time
+    /// named: `commands` are their command lines.
+    CommandsStopped { at: StoppedAtRecord, commands: Vec<String> },
     /// Claude accepted the interrupt of the root `turn`, which is still open.
     InterruptAccepted { turn: String },
     /// `input` was handed to a host that ended before it showed the input was read: `card` asks
@@ -687,6 +717,7 @@ fn event(task: &TaskId, record: &LifecycleRecord, lifecycle: &TaskLifecycle) -> 
         })?,
         LifecycleRecord::HostReleased => Event::HostReleased,
         LifecycleRecord::HostRetaken => Event::HostRetaken,
+        LifecycleRecord::CommandsStopped { at, commands } => Event::CommandsStopped { at: (*at).into(), commands: commands.clone() },
         LifecycleRecord::InterruptAccepted { turn } => runtime(RuntimeFact::InterruptAccepted {
             turn: TurnId::new(turn.as_str()).map_err(|e| corrupt(task, format!("{e:?}")))?,
         })?,
@@ -1005,6 +1036,7 @@ fn record_of(task: &TaskId, event: &Event, texts: &BTreeMap<InputId, String>, li
         },
         Event::HostReleased => LifecycleRecord::HostReleased,
         Event::HostRetaken => LifecycleRecord::HostRetaken,
+        Event::CommandsStopped { at, commands } => LifecycleRecord::CommandsStopped { at: (*at).into(), commands: commands.clone() },
         Event::Runtime { fact: RuntimeFact::InterruptAccepted { turn }, .. } => LifecycleRecord::InterruptAccepted { turn: turn.as_str().into() },
         Event::DoubtHandoff { card, input } => LifecycleRecord::HandoffDoubted { card: card.clone(), input: input.as_str().into() },
         Event::ResendUntaken { input, resend } => LifecycleRecord::HandoffResent {
@@ -1866,7 +1898,10 @@ impl DomainState {
             return Some(TurnAwait::Orchestrator { card: card.clone() });
         }
         let unmet: Vec<TaskId> = self.unmet_dependency_ids(self.tasks.get(task)?).into_iter().cloned().collect::<BTreeSet<_>>().into_iter().collect();
-        (!unmet.is_empty()).then_some(TurnAwait::Tasks { tasks: unmet })
+        if !unmet.is_empty() {
+            return Some(TurnAwait::Tasks { tasks: unmet });
+        }
+        self.tasks.get(task)?.command_runs.iter().any(|run| run.running() > 0).then_some(TurnAwait::Commands)
     }
 
     /// A wait a turn ended on that ended with nothing told to the node (its question or message
@@ -2075,7 +2110,7 @@ impl DomainState {
                 InteractionPayload::Question { answer, .. } | InteractionPayload::ActionRequest { answer, .. } => answer.is_none(),
                 _ => true,
             }),
-            Await::Machine | Await::Instruction => false,
+            Await::Machine | Await::Instruction | Await::Commands => false,
             Await::Tasks(tasks) => self.tasks.get(task).is_none_or(|t| self.unmet_dependency_ids(t).is_empty()
                 && !tasks.iter().any(|waited| Self::wait_end_told(t, waited))),
         }
@@ -2227,6 +2262,16 @@ impl DomainState {
             self.settle_dropped(&task_id, card, option, written, effects, lifecycles)?;
             return Ok(true);
         }
+        if let Some(wanted) = option.strip_prefix(crate::MOVE_TO_PREFIX)
+            && self.interactions.get(card).is_some_and(|card| matches!(card.system_card, Some(SystemCard::SessionNeverStarts { .. } | SystemCard::NewSessionEndedWithoutCause { .. } | SystemCard::DoesNotStart { .. } | SystemCard::NewSessionCancelled))) {
+            let offered = self.other_accounts(&task_id).into_iter().any(|(key, _)| key.wire_id() == wanted);
+            if !offered {
+                return Err(DomainError::new("invalid_input", "The task cannot move to that account"));
+            }
+            let record = self.end_of_pause(&task_id, card, lifecycles)?;
+            self.decide(lifecycles, &task_id, record)?;
+            return Ok(true);
+        }
         if option == super::NODE_PAUSE_RESUME && self.node_pause_card(card) {
             let record = self.end_of_pause(&task_id, card, lifecycles)?;
             self.decide(lifecycles, &task_id, record)?;
@@ -2356,6 +2401,12 @@ impl DomainState {
         self.decide(lifecycles, task, LifecycleRecord::HostReleased)
     }
 
+    /// The commands the node's host ran in process groups of their own were ended `at` the time
+    /// named: the history of the task keeps their command lines.
+    pub fn record_commands_stopped(&mut self, task: &TaskId, at: StoppedAtRecord, commands: &[String], lifecycles: &mut Lifecycles) -> Result<()> {
+        self.decide(lifecycles, task, LifecycleRecord::CommandsStopped { at, commands: commands.to_vec() })
+    }
+
     /// A host that resumes the released session of `generation` takes over.
     pub fn record_host_retaken(&mut self, task: &TaskId, generation: u64, lifecycles: &mut Lifecycles) -> Result<()> {
         self.sdk_execution(task, generation, lifecycles)?;
@@ -2421,7 +2472,7 @@ impl DomainState {
     /// no other work starts on it, and the card asks to sign in before trying again. A task in the
     /// middle of a change of role or account has its execution held by that change, which takes
     /// the ended host over itself: it is no outage, and no card pauses the task.
-    pub fn record_host_lost(&mut self, task: &TaskId, reason: &str, quiet: bool, signed_out: bool, lost_conversation: Option<LostConversationCard>, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
+    pub fn record_host_lost(&mut self, task: &TaskId, reason: &str, quiet: bool, signed_out: bool, cause: Option<&crate::HostLostCause>, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
         if self.tasks.get(task).is_some_and(|task| self.node_closing(task)) {
             return self.reconcile_recovery_cards(task, lifecycles);
         }
@@ -2447,20 +2498,19 @@ impl DomainState {
         if let Some(key) = &provider {
             self.account_signed_out(key);
         }
+        let moves = cause.map(|_| self.other_accounts(task)).unwrap_or_default();
+        let provider_name = self.tasks[task].provider.display_name();
         let lost_card = |id: InteractionId, revision: u64| {
             let mut card = host_lost_card(id, task, &title, reason, revision);
-            if let Some(lost) = &lost_conversation {
-                let body = capitalized(&lost_conversation_reason(&lost.reason));
-                card.body = body.clone();
-                card.card = card.card.clone().content(ContentKind::Diagnosis, &body);
-                card.system_card = Some(SystemCard::HostLost { signed_out: false, lost_conversation: Some(lost.clone()) });
+            if let Some(cause) = cause {
+                stop_for_cause(&mut card, &title, provider_name, cause, &moves, reason);
             }
             if let Some(key) = &provider {
                 let (need, _) = crate::provider_access::hold_text(key.provider, ProviderHold::SignedOut);
                 let why = format!("{} refused this task's account before taking its input: it is not signed in, or its key was refused. Sign in with the command Accounts shows for it, or set its key, then press {RETAKE_LABEL}.", key.provider.display_name());
                 card.card = CardSpec::new(CardKind::Problem, need).why(&why).content(ContentKind::Diagnosis, &capitalized(reason));
                 card.card.recommended = Some(RETAKE.into());
-                card.system_card = Some(SystemCard::HostLost { signed_out: true, lost_conversation: None });
+                card.system_card = Some(SystemCard::HostLost { signed_out: true });
             }
             card
         };
@@ -2469,7 +2519,7 @@ impl DomainState {
             let order = self.interactions[&card].order;
             let mut lost = lost_card(card.clone(), self.revision + 1);
             lost.order = order;
-            if provider.is_none() {
+            if provider.is_none() && cause.is_none() {
                 lost.system_card = self.interactions[&card].system_card.clone();
             }
             self.insert_system_card(lost)?;
@@ -3406,14 +3456,82 @@ fn host_lost_card(id: InteractionId, task: &TaskId, title: &str, reason: &str, r
         order: revision,
         withdrawn: false,
         card,
-        clarification: None, snoozed_until: None, resurfaced_at_revision: None, system_card: Some(SystemCard::HostLost { signed_out: false, lost_conversation: None }), shortened: false,
+        clarification: None, snoozed_until: None, resurfaced_at_revision: None, system_card: Some(SystemCard::HostLost { signed_out: false }), shortened: false,
     }
 }
 
-/// Why a task whose saved conversation was gone stopped: two new sessions in a row did not start,
-/// the last for `reason`.
-pub fn lost_conversation_reason(reason: &str) -> String {
-    format!("its saved conversation was gone and two new sessions did not start: {reason}")
+const MOVE_TO_MEANS: &str = "The task goes on in a new session on that account, with all its context";
+
+/// How the process of `provider` ended on the account named `account`, when the provider gave no cause.
+pub fn process_end(provider: &str, cause: &crate::StartupCause, account: &str) -> String {
+    match cause {
+        crate::StartupCause::Signal { signal } => format!("{provider}'s process was ended by signal {signal} on the account “{account}”."),
+        crate::StartupCause::ExitStatus { code } => format!("{provider}'s process exited with status {code} on the account “{account}”."),
+        other => format!("{provider} did not start ({other}) on the account “{account}”."),
+    }
+}
+
+fn stop_for_cause(card: &mut Interaction, title: &str, provider: &str, cause: &crate::HostLostCause, moves: &[(alondra_core::accounts::AccountKey, String)], reason: &str) {
+    use crate::HostLostCause;
+    let mut options = Vec::new();
+    let (need, why, system_card) = match cause {
+        HostLostCause::SessionNeverStarts { account } => {
+            let mut why = format!("Alondra started a new session with all its context and Claude did not start in {} tries in a row on the account “{account}”.", crate::SILENT_HOSTS_IN_A_ROW);
+            if moves.is_empty() {
+                why.push_str(" Sign in to another Claude account to be able to move it to it.");
+            }
+            for (key, name) in moves {
+                options.push(QuestionOption { id: format!("{}{}", crate::MOVE_TO_PREFIX, key.wire_id()), label: format!("Move to “{name}”"), description: Some(MOVE_TO_MEANS.into()) });
+            }
+            (fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped: Claude does not start even in a new session")), why, SystemCard::SessionNeverStarts { account: account.clone() })
+        }
+        HostLostCause::NewSessionEndedWithoutCause { account, cause } => {
+            let mut why = process_end(provider, cause, account);
+            if moves.is_empty() {
+                why.push_str(&format!(" Sign in to another {provider} account to be able to move it to it."));
+            }
+            for (key, name) in moves {
+                options.push(QuestionOption { id: format!("{}{}", crate::MOVE_TO_PREFIX, key.wire_id()), label: format!("Move to “{name}”"), description: Some(MOVE_TO_MEANS.into()) });
+            }
+            (fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped: its new session ended without {provider} giving a cause")), why,
+                SystemCard::NewSessionEndedWithoutCause { account: account.clone(), cause: cause.clone() })
+        }
+        HostLostCause::DoesNotStart { reason } => {
+            options.push(QuestionOption { id: RETAKE.into(), label: RETAKE_LABEL.into(), description: Some(RETAKE_MEANS.into()) });
+            (fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped: {provider} does not start ({reason})")),
+                format!("{provider} refused to start for a reason fixed outside Alondra ({reason}): fix it, then try again."),
+                SystemCard::DoesNotStart { reason: reason.clone() })
+        }
+        HostLostCause::NewSessionCancelled => {
+            let mut why = "Alondra asked for a new session with all its context because the earlier one cannot open, and it was cancelled before it started; the details say why.".to_owned();
+            if moves.is_empty() {
+                why.push_str(" Sign in to another Claude account to be able to move it to it.");
+            }
+            for (key, name) in moves {
+                options.push(QuestionOption { id: format!("{}{}", crate::MOVE_TO_PREFIX, key.wire_id()), label: format!("Move to “{name}”"), description: Some(MOVE_TO_MEANS.into()) });
+            }
+            (fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped: a new session could not be started")), why, SystemCard::NewSessionCancelled)
+        }
+        HostLostCause::WorktreeUnrecoverable { .. } => (
+            fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped: its work folder was deleted and could not be recreated")),
+            "Git could not make the task's work folder again; the details say what it said.".to_owned(),
+            SystemCard::WorktreeUnrecoverable,
+        ),
+    };
+    options.push(QuestionOption { id: CANCEL_TASK.into(), label: CANCEL_TASK_LABEL.into(), description: Some(CANCEL_TASK_MEANS.into()) });
+    let body = match cause {
+        HostLostCause::WorktreeUnrecoverable { git } => capitalized(git),
+        HostLostCause::SessionNeverStarts { .. } => card.body.clone(),
+        HostLostCause::NewSessionCancelled => reason.trim().to_owned(),
+        HostLostCause::NewSessionEndedWithoutCause { .. } => card.body.clone(),
+        HostLostCause::DoesNotStart { .. } => card.body.clone(),
+    };
+    let recommended = options.first().map(|option| option.id.clone());
+    card.card = CardSpec::new(CardKind::Problem, need).why(&why).content(ContentKind::Diagnosis, &body);
+    card.card.recommended = recommended;
+    card.body = body;
+    card.payload = InteractionPayload::Question { options, answer: None };
+    card.system_card = Some(system_card);
 }
 
 fn capitalized(text: &str) -> String {

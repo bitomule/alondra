@@ -32,6 +32,7 @@ const CLEAN: i32 = 0;
 const PENDING: i32 = 1;
 const UNREADABLE: i32 = 2;
 const NOT_JOINED: i32 = 1;
+const CITES_LINES: i32 = 1;
 const SETTINGS_PATH: &str = "alondra.toml";
 
 const OUTPUT_LIMIT: usize = 8 * 1024 * 1024;
@@ -272,8 +273,8 @@ fn run_with(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out: 
         SpecCmd::Record { subject, kind, verdict, evidence } => record(&checkout.root, &project, &subject, kind, verdict, &evidence, out),
         SpecCmd::Lint { max_owned_files, max_document_lines, max_shared_inputs } => {
             let limits = LintLimits { owned_files: max_owned_files, document_lines: max_document_lines, shared_inputs: max_shared_inputs };
-            lint::lint(&project, &checkout, &limits, json, out)?;
-            Ok(CLEAN)
+            let cites_lines = lint::lint(&project, &checkout, &limits, json, out)?;
+            Ok(if cites_lines { CITES_LINES } else { CLEAN })
         }
         SpecCmd::List => {
             writeln!(out, "{}", project.listing())?;

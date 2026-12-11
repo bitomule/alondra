@@ -32,28 +32,21 @@ pub struct Failed {
     pub no_space: bool,
     /// The domain's refusal, when the domain refused it.
     pub refusal: Option<alondra_domain_model::DomainError>,
-    /// The execution's saved conversation was gone, which is why no host resumes it.
-    pub lost: Option<LostConversation>,
-}
-
-/// What became of a takeover that found the saved conversation of its execution gone.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum LostConversation {
-    /// A new session takes the task over, now or once its wait passes: nothing failed and nobody
-    /// is told.
-    GoesOn,
-    /// Two new sessions in a row did not start, the last as the change `transition` tried it.
-    Stopped { transition: String },
+    /// Why trying the same again would fail the same way, when Alondra knows: the task's card says
+    /// so and offers something else.
+    pub cause: Option<alondra_domain_model::HostLostCause>,
+    /// A change of the task's session took the execution over: nothing failed and no card is due.
+    pub stepped_aside: bool,
 }
 
 impl Failed {
     pub fn new(why: String) -> Self {
-        Self { why, no_space: false, refusal: None, lost: None }
+        Self { why, no_space: false, refusal: None, cause: None, stepped_aside: false }
     }
 
-    /// Whether the takeover handed the task to a new session instead of failing.
-    pub fn goes_on(&self) -> bool {
-        self.lost == Some(LostConversation::GoesOn)
+    /// A change of the task's session took the execution over, so no host is launched for it.
+    pub fn stepped_aside(why: String) -> Self {
+        Self { stepped_aside: true, ..Self::new(why) }
     }
 }
 

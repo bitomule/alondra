@@ -206,7 +206,7 @@ fn what_could_not_run_goes_to_one_new_validator_then_to_the_user() {
 fn a_lost_validator_keeps_what_it_recorded_and_owes_the_rest_once_taken_over() {
     let mut s = validating();
     must(&mut s, node("c"), record("billing/unit", ValidationKind::Suite, ValidationVerdict::Met));
-    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "The host stopped".into(), quiet: false, signed_out: false, node: None, lost_conversation: None });
+    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "The host stopped".into(), quiet: false, signed_out: false, node: None, cause: None });
     let round = validation(&s).current().unwrap();
     assert_eq!(round.state, RoundState::Interrupted);
     assert_eq!(round.items.iter().map(|item| item.state).collect::<Vec<_>>(), [ValidationState::Met, ValidationState::Incomplete]);
@@ -312,4 +312,53 @@ fn code_a_commit_brought_after_the_delivery_goes_to_the_implementer_even_with_ev
     assert_eq!(handover(&s).map(|h| h.to), Some(ExecutionRole::Implementer));
     assert_eq!(validation(&s).failed, 0, "a commit someone else made is not a failed round");
     assert_aggregate_rules(&s);
+}
+
+fn result(subject: &str, kind: ValidationKind, verdict: ValidationVerdict) -> alondra_domain_model::ValidationResult {
+    let Command::RecordValidation { reasoning, nearest_wrong, output, evidence, inputs, .. } = record(subject, kind, verdict) else { unreachable!() };
+    alondra_domain_model::ValidationResult { subject: subject.into(), kind, verdict, reasoning, nearest_wrong, output, evidence, inputs }
+}
+fn batch(results: Vec<alondra_domain_model::ValidationResult>) -> Command {
+    Command::RecordValidations { task_id: "t".into(), results, listed: None, head: None }
+}
+
+#[test]
+fn a_list_of_results_is_recorded_whole_and_a_list_with_a_wrong_item_records_nothing() {
+    let mut s = validating();
+    let unit = result("billing/unit", ValidationKind::Suite, ValidationVerdict::Met);
+    let part = result("billing.partial/part", ValidationKind::Adequate, ValidationVerdict::Unmet);
+    let unstamped = alondra_domain_model::ValidationResult { inputs: String::new(), ..result("billing/other", ValidationKind::Suite, ValidationVerdict::Met) };
+    let bare = alondra_domain_model::ValidationResult { nearest_wrong: None, ..result("billing.partial/part", ValidationKind::Adequate, ValidationVerdict::Met) };
+    let before = s.clone();
+
+    let refused = exec(&mut s, node("c"), batch(vec![unit.clone(), unstamped, bare])).unwrap_err();
+
+    assert_eq!(refused.code, "invalid_batch");
+    assert!(refused.message.contains("item 2 billing/other") && refused.message.contains("unknown_subject"), "{}", refused.message);
+    assert!(refused.message.contains("item 3 billing.partial/part") && refused.message.contains("nearest_wrong") && !refused.message.contains("item 1"), "{}", refused.message);
+    assert_eq!(s, before, "a list with a wrong item changes nothing");
+    must(&mut s, node("c"), batch(vec![unit, part]));
+    assert_eq!(validation(&s).records.len(), 2);
+    let states: Vec<ValidationState> = validation(&s).current().unwrap().items.iter().map(|item| item.state).collect();
+    assert_eq!(states, [ValidationState::Met, ValidationState::Unmet]);
+    assert_aggregate_rules(&s);
+}
+
+#[test]
+fn a_list_holds_one_to_a_hundred_results_with_no_validation_twice() {
+    let mut s = validating();
+    let unit = result("billing/unit", ValidationKind::Suite, ValidationVerdict::Met);
+    let before = s.clone();
+    for (results, said) in [
+        (vec![], "results holds 1 to 100 items"),
+        (vec![unit.clone(); 101], "results holds 1 to 100 items"),
+        (vec![unit.clone(), unit.clone()], "item 2 repeats item 1: billing/unit (suite)"),
+    ] {
+        let refused = exec(&mut s, node("c"), batch(results)).unwrap_err();
+        assert_eq!((refused.code.as_str(), refused.subject.as_deref()), ("invalid_input", Some("results")));
+        assert!(refused.message.contains(said), "{}", refused.message);
+    }
+    assert_eq!(s, before);
+    let by_implementer = exec(&mut implementing(), node("b"), batch(vec![unit])).unwrap_err();
+    assert_eq!(by_implementer.code, "role_forbids_tool", "only the validator records a list too");
 }

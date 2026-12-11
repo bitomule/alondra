@@ -106,6 +106,8 @@ impl AgentProvider for Claude {
     fn live_scope(&self, _: &[u8]) -> Option<alondra_provider_contract::LiveScope> { None }
     fn signed_out(&self, _: &OrderedObservation) -> bool { false }
     fn session_failure(&self, _: &OrderedObservation) -> Option<String> { None }
+    fn native_exit(&self, observation: &OrderedObservation) -> Option<alondra_engine_ports::agent_workers::StartupCause> { alondra_provider_host::native_exit(observation) }
+    fn startup_cause(&self, observation: &OrderedObservation) -> Option<alondra_engine_ports::agent_workers::StartupCause> { crate::context::startup_failure(observation) }
     fn account_refusal(&self, _: &OrderedObservation) -> Option<&'static str> { None }
     fn blocked_policy(&self, _: &[u8]) -> Option<String> { None }
 }

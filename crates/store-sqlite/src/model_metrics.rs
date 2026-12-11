@@ -36,6 +36,17 @@ const VALIDATION_COLUMNS: [(&str, &str, &str); 9] = [
     ("metric_weeks", "scenarios_failed_twice", "INTEGER NOT NULL DEFAULT 0"),
 ];
 
+const TURN_COLUMNS: [(&str, &str, &str); 8] = [
+    ("task_metrics", "validator_steps", "INTEGER"),
+    ("task_metrics", "session_steps", "TEXT CHECK(session_steps IS NULL OR json_valid(session_steps))"),
+    ("metric_weeks", "merged_measured", "INTEGER NOT NULL DEFAULT 0"),
+    ("metric_weeks", "merged_tokens", "INTEGER NOT NULL DEFAULT 0"),
+    ("metric_weeks", "validator_steps", "INTEGER NOT NULL DEFAULT 0"),
+    ("metric_weeks", "stepped_rounds", "INTEGER NOT NULL DEFAULT 0"),
+    ("metric_weeks", "stepped_sessions", "INTEGER NOT NULL DEFAULT 0"),
+    ("metric_weeks", "long_sessions", "INTEGER NOT NULL DEFAULT 0"),
+];
+
 /// Gives a store made before decisions kept their provider and tags those columns, empty for the
 /// rows it already has.
 pub(super) fn add_routing_columns(tx: &Transaction<'_>) -> rusqlite::Result<()> {
@@ -46,6 +57,12 @@ pub(super) fn add_routing_columns(tx: &Transaction<'_>) -> rusqlite::Result<()> 
 /// folded tasks and its weeks read as not knowing them.
 pub(super) fn add_validation_columns(tx: &Transaction<'_>) -> rusqlite::Result<()> {
     add_columns(tx, &VALIDATION_COLUMNS)
+}
+
+/// Gives a store made before ended tasks kept their sessions' turns and their tokens when merged
+/// those columns: its folded tasks know no turns, and its weeks none of the new sums.
+pub(super) fn add_turn_columns(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    add_columns(tx, &TURN_COLUMNS)
 }
 
 fn add_columns(tx: &Transaction<'_>, columns: &[(&str, &str, &str)]) -> rusqlite::Result<()> {
