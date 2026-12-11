@@ -49,6 +49,7 @@ SPEC_PACKAGES = [
     "//apple/Features",
     "//apple/Testing/MacSnapshots",
     "//apple/Testing/Snapshots",
+    "//crates/agent-protocol",
     "//crates/alondrad",
     "//crates/cli",
     "//crates/command-runs",
