@@ -214,6 +214,20 @@ impl Commit {
         paths.dedup();
         Ok(Self { root: root.to_path_buf(), paths, blobs, read: Mutex::new(Reads::default()) })
     }
+
+    /// The files of `commit`, fetched from the remote first when the worktree does not have it.
+    pub fn fetched(root: &Path, commit: &str) -> Result<Self, String> {
+        if resolved(root, commit).is_err() && commit.len() == 40 && commit.bytes().all(|b| b.is_ascii_hexdigit()) {
+            git(root, &["fetch", "--quiet", "--no-tags", "origin", commit])?;
+        }
+        Self::of(root, commit)
+    }
+
+    /// Whether git stopped answering for this commit's files: a file read after it reads as
+    /// missing, so whatever was read from them is not what the commit holds.
+    pub fn cut_short(&self) -> bool {
+        self.read.lock().unwrap_or_else(std::sync::PoisonError::into_inner).stopped
+    }
 }
 
 impl Files for Commit {
@@ -457,10 +471,7 @@ impl SpecWorktrees for GitSpecWorktrees {
     }
 
     fn commit(&self, root: &Path, commit: &str) -> Result<SpecSource, String> {
-        if resolved(root, commit).is_err() && commit.len() == 40 && commit.bytes().all(|b| b.is_ascii_hexdigit()) {
-            git(root, &["fetch", "--quiet", "--no-tags", "origin", commit])?;
-        }
-        Ok(Box::new(Commit::of(root, commit)?))
+        Ok(Box::new(Commit::fetched(root, commit)?))
     }
 
     fn base_commit(&self, root: &Path, commit: &str) -> Result<String, String> {

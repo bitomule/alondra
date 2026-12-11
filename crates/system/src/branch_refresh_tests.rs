@@ -348,6 +348,23 @@ fn a_worktree_with_uncommitted_changes_is_left_alone() {
     assert_eq!(std::fs::read_to_string(fixture.task.join("README.md")).unwrap(), "Billing, in progress\n");
 }
 
+// spec: branch-update.combined-read/failing-update-counts-toward-the-card
+#[test]
+fn a_base_that_cannot_be_fetched_is_a_failed_plan_that_changes_nothing() {
+    let fixture = Fixture::new(&[(UNIT, Some("unit base\n"))]);
+    let old = fixture.on_task("Record validations", &[(UNIT, Some("unit task\n"))]);
+    fixture.on_main(&[(UNIT, Some("unit main\n"))]);
+    let request = fixture.request(BranchUpdate::Merge);
+    run(&fixture.task, &["remote", "set-url", "origin", fixture.task.join("gone.git").to_str().unwrap()]);
+
+    let planned = GitBranchRefresher.plan(&request);
+
+    assert!(matches!(&planned, Planned::Failed(reason) if !reason.is_empty()), "a fetch that fails may work at the next look: {planned:?}");
+    assert_eq!(fixture.remote_head("task"), old);
+    assert_eq!(fixture.worktree_head(), old);
+    assert!(fixture.worktree_clean());
+}
+
 // spec: branch-update.derived-files/worktree-elsewhere-changes-nothing
 #[test]
 fn a_worktree_at_another_commit_than_the_pull_requests_head_is_left_alone() {
@@ -387,6 +404,37 @@ fn a_remote_branch_that_moved_meanwhile_is_never_overwritten() {
     assert_eq!(published, Err(BRANCH_MOVED.to_owned()));
     assert_eq!(fixture.remote_head("task"), meanwhile);
     assert_eq!(fixture.worktree_head(), old);
+}
+
+// spec: branch-update.delivered-pr/pushed-head-github-does-not-show-yet
+#[test]
+fn the_remote_branch_reads_at_the_head_an_update_pushed_and_a_missing_branch_reads_as_none() {
+    let fixture = Fixture::new(&[(UNIT, Some("unit base\n"))]);
+    let old = fixture.on_task("Record validations", &[(UNIT, Some("unit task\n"))]);
+    fixture.on_main(&[(UNIT, Some("unit main\n"))]);
+    assert_eq!(GitBranchRefresher.branch_head(&fixture.task, "task"), Ok(Some(old)));
+
+    let (_, planned) = fixture.refresh(BranchUpdate::Merge);
+
+    assert_eq!(GitBranchRefresher.branch_head(&fixture.task, "task"), Ok(Some(ready(&planned).new_head.clone())));
+    assert_eq!(GitBranchRefresher.branch_head(&fixture.task, "gone"), Ok(None));
+}
+
+// spec: branch-update.combined-read/failing-reading-raises-one-card
+#[test]
+fn specs_git_stopped_reading_are_an_error_and_not_specs_that_do_not_load() {
+    // Contents no other test reads, so that no file of this commit is already kept from another read.
+    let boundary = "id = \"cut\"\nowns = [\"crates/cut/**\"]\n\n[[suite]]\nid = \"unit\"\nrun = [\"true\"]\ntests = [\"crates/cut/tests/*.rs\"]\n";
+    let feature = "@spec:cut.short\nFeature: A read cut short\n  Git stops answering halfway.\n\n  @id:read @boundary:dependencies\n  Scenario: Nothing is read\n    Given a commit\n    When git stops answering\n    Then nothing is read\n";
+    let fixture = Fixture::new(&[("specs/cut/boundary.toml", Some(boundary)), ("specs/cut/short.feature", Some(feature))]);
+    let head = fixture.worktree_head();
+    let files = crate::spec_worktree::Commit::of(&fixture.task, &head).expect("the commit is listed");
+    std::fs::rename(&fixture.task, fixture._dir.join("task-gone")).unwrap();
+
+    let listed = crate::branch_refresh::listing_of(&files, &head);
+
+    assert!(files.cut_short(), "git could not answer for the commit's files");
+    assert_eq!(listed, Err(format!("reading the specs at {head} did not finish")));
 }
 
 const BOUNDARY_TOML: &str = "id = \"billing\"\nowns = [\"crates/billing/**\"]\n\n[[suite]]\nid = \"unit\"\nrun = [\"true\"]\ntests = [\"crates/billing/tests/*.rs\"]\n";
@@ -478,4 +526,120 @@ fn with_the_rebase_setting_a_branch_that_merged_the_base_by_hand_is_brought_up_t
     assert_eq!(fixture.text(&new, UNIT), Some(suite_entry(&["a1", "b2", "f1"])));
     assert_eq!(fixture.text(&new, LIB).as_deref(), Some("fn refund() { main(); task() }\n"));
     assert_eq!(run(&fixture.remote, &["merge-base", &main, &new]), main);
+}
+
+const DECIDED: &str = "format = 2\n\n[specs]\nenabled = true\n\n[decisions]\nenabled = true\ndir = \"docs/decisions\"\n";
+const DECISION: &str = "+++\nid = \"refund-what-is-left\"\ntitle = \"Refund what is left of the order\"\nstatus = \"accepted\"\ndate = \"2026-12-09\"\nsupersedes = []\nsuperseded_by = \"\"\n+++\n\n## Context\n\nOrders are refunded in parts.\n\n## Decision\n\nA refund never exceeds what is left.\n\n## Consequences\n\nA second refund may be smaller than asked.\n\n## Confirmation\n\nThe billing tests check it.\n";
+const LATE: &str = "@spec:billing.late\n@decision:refund-what-is-left\nFeature: Late refunds\n  A refund asked after delivery comes back too.\n\n  @id:late\n  Scenario: A refund after delivery\n    Given a delivered order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n";
+
+fn references(fixture: &Fixture) -> String {
+    run(&fixture.task, &["for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", "refs/tags"])
+}
+
+// spec: branch-update.combined-read/combination-breaks-a-rule-goes-back
+#[test]
+fn a_combination_where_the_base_deleted_a_decision_the_head_cites_does_not_load_and_moves_nothing() {
+    let fixture = Fixture::new(&[("alondra.toml", Some(DECIDED)), ("specs/billing/boundary.toml", Some(BOUNDARY_TOML)), ("specs/billing/partial.feature", Some(FEATURE)),
+        ("crates/billing/tests/refunds.rs", Some(TESTS)), ("docs/decisions/refund-what-is-left.md", Some(DECISION))]);
+    let head = fixture.on_task("Refund late orders", &[("specs/billing/late.feature", Some(LATE))]);
+    let tip = fixture.on_main(&[("docs/decisions/refund-what-is-left.md", None)]);
+    let before = references(&fixture);
+    assert_eq!(GitBranchRefresher.fetch_base(&fixture.task, "main"), Ok(tip.clone()));
+    assert_eq!(GitBranchRefresher.holds(&fixture.task, &head, &tip), Ok(false));
+    let Ok(Combination::Read { combined: Listing::Unloadable(problems), tip: at_tip }) = GitBranchRefresher.combine(&fixture.task, &head, &tip) else {
+        panic!("the combination does not load")
+    };
+    assert!(problems.iter().any(|p| p.contains("specs/billing/late.feature") && p.contains("refund-what-is-left")), "{problems:?}");
+    assert!(!matches!(at_tip, Listing::Unloadable(_)), "the tip alone loads: {at_tip:?}");
+    assert!(matches!(GitBranchRefresher.combine(&fixture.task, &head, &head), Ok(Combination::Read { combined: Listing::Owed(_), .. })), "the head alone loads");
+    assert_eq!(references(&fixture), before, "no branch moved");
+    assert_eq!(fixture.worktree_head(), head);
+    assert_eq!(fixture.remote_head("task"), head);
+    assert_eq!(fixture.remote_head("main"), tip);
+    assert!(run(&fixture.task, &["status", "--porcelain"]).is_empty(), "no file of the worktree changed");
+}
+
+// spec: branch-update.combined-read/base-debt-does-not-hold-back
+#[test]
+fn a_combination_of_unrelated_changes_lists_what_its_two_sides_list() {
+    let fixture = Fixture::new(&[("specs/billing/boundary.toml", Some(BOUNDARY_TOML)), ("specs/billing/partial.feature", Some(FEATURE)), ("crates/billing/tests/refunds.rs", Some(TESTS))]);
+    let head = fixture.on_task("Billing", &[(LIB, Some("pub fn refund() {}\n"))]);
+    let tip = fixture.on_main(&[("crates/shipping/src/lib.rs", Some("pub fn ship() {}\n"))]);
+    GitBranchRefresher.fetch_base(&fixture.task, "main").expect("main is fetched");
+    let Ok(Combination::Read { combined: Listing::Owed(combined), tip: Listing::Owed(at_tip) }) = GitBranchRefresher.combine(&fixture.task, &head, &tip) else {
+        panic!("both sides load")
+    };
+    let at_head = GitBranchRefresher.expired(&fixture.task, &head).expect("the head is read");
+    let mut both: Vec<String> = at_head.into_iter().chain(at_tip).collect();
+    both.sort();
+    both.dedup();
+    let mut combined = combined;
+    combined.sort();
+    assert_eq!(combined, both);
+}
+
+// spec: branch-update.combined-read/head-holds-the-base-is-not-read
+#[test]
+fn a_head_that_merged_the_tip_of_its_base_holds_it() {
+    let fixture = Fixture::new(&[]);
+    let tip = fixture.on_main(&[("crates/shipping/src/lib.rs", Some("pub fn ship() {}\n"))]);
+    GitBranchRefresher.fetch_base(&fixture.task, "main").expect("main is fetched");
+    run(&fixture.task, &["merge", "--quiet", "--no-edit", "origin/main"]);
+    let head = fixture.worktree_head();
+    assert_eq!(GitBranchRefresher.holds(&fixture.task, &head, &tip), Ok(true));
+}
+
+// spec: branch-update.combined-read/repository-without-specs-merges-as-before
+#[test]
+fn a_head_without_specs_is_not_combined() {
+    let fixture = Fixture::new(&[]);
+    let head = fixture.on_task("Specs off", &[("alondra.toml", None)]);
+    let tip = fixture.on_main(&[("crates/billing/src/lib.rs", Some("fn a() {}\n"))]);
+    GitBranchRefresher.fetch_base(&fixture.task, "main").expect("main is fetched");
+    assert_eq!(GitBranchRefresher.combine(&fixture.task, &head, &tip), Ok(Combination::Off));
+}
+
+// spec: branch-update.combined-read/unfetchable-base-is-not-merged
+#[test]
+fn a_base_that_cannot_be_fetched_is_an_error_and_moves_nothing() {
+    let fixture = Fixture::new(&[]);
+    let before = references(&fixture);
+    assert!(GitBranchRefresher.fetch_base(&fixture.task, "nowhere").is_err());
+    assert_eq!(references(&fixture), before);
+}
+
+// spec: branch-update.combined-read/combination-breaks-a-rule-goes-back
+#[test]
+fn a_commit_whose_specs_do_not_load_is_read_as_an_error_naming_what_breaks() {
+    let fixture = Fixture::new(&[("alondra.toml", Some(DECIDED)), ("specs/billing/boundary.toml", Some(BOUNDARY_TOML)), ("specs/billing/partial.feature", Some(FEATURE)),
+        ("crates/billing/tests/refunds.rs", Some(TESTS))]);
+    let head = fixture.on_task("Refund late orders", &[("specs/billing/late.feature", Some(LATE))]);
+    let error = GitBranchRefresher.expired(&fixture.task, &head).expect_err("the specs do not load");
+    assert!(error.contains("specs/billing/late.feature") && error.contains("refund-what-is-left"), "{error}");
+}
+
+// spec: branch-update.combined-read/unfetchable-base-is-not-merged
+#[test]
+fn a_base_fetched_before_that_cannot_be_fetched_now_is_an_error_not_its_old_tip() {
+    let fixture = Fixture::new(&[]);
+    GitBranchRefresher.fetch_base(&fixture.task, "main").expect("main is fetched");
+    fixture.on_main(&[("crates/shipping/src/lib.rs", Some("pub fn ship() {}\n"))]);
+    run(&fixture.task, &["remote", "set-url", "origin", fixture.task.join("gone.git").to_str().unwrap()]);
+    assert!(GitBranchRefresher.fetch_base(&fixture.task, "main").is_err());
+}
+
+// spec: branch-update.combined-read/conflicted-combination-goes-to-github
+#[test]
+fn a_combination_git_cannot_make_without_a_conflict_is_reported_conflicted_and_moves_nothing() {
+    let fixture = Fixture::new(&[(LIB, Some("pub fn refund() -> u8 { 0 }\n"))]);
+    let head = fixture.on_task("Refund one", &[(LIB, Some("pub fn refund() -> u8 { 1 }\n"))]);
+    let tip = fixture.on_main(&[(LIB, Some("pub fn refund() -> u8 { 2 }\n"))]);
+    let before = references(&fixture);
+    GitBranchRefresher.fetch_base(&fixture.task, "main").expect("main is fetched");
+    assert_eq!(GitBranchRefresher.holds(&fixture.task, &head, &tip), Ok(false));
+    assert_eq!(GitBranchRefresher.combine(&fixture.task, &head, &tip), Ok(Combination::Conflicted));
+    assert_eq!(references(&fixture), before, "no branch moved");
+    assert_eq!(fixture.worktree_head(), head);
+    assert_eq!(fixture.remote_head("task"), head);
+    assert!(run(&fixture.task, &["status", "--porcelain"]).is_empty(), "no file of the worktree changed");
 }

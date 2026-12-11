@@ -56,6 +56,8 @@ struct World {
     branches: BTreeMap<String, String>,
     repository: String,
     delete_head_on_merge: bool,
+    /// A merge moves the base on the remote to a commit of the base's tip and the pull request's head.
+    lands_merges: bool,
     commits: u64,
     keys: u64,
     calls: Vec<String>,
@@ -79,6 +81,11 @@ struct World {
     limited_until: Option<alondra_domain_model::Millis>,
     /// Every call that read pull requests, answered or refused: one per repository for a batch.
     pr_reads: u64,
+    /// How long after a branch moves on the remote GitHub reports its new head, once a test says
+    /// GitHub shows pushes late.
+    late_by: Option<alondra_domain_model::Millis>,
+    /// The tip each branch moved to and when it was first seen there, while GitHub may not report it yet.
+    moved_at: BTreeMap<String, (String, alondra_domain_model::Millis)>,
 }
 
 impl World {
@@ -87,9 +94,22 @@ impl World {
     fn follow_origin(&mut self) {
         let Some(origin) = self.origin.clone() else { return };
         let mut bases = BTreeSet::new();
-        for pr in self.prs.values_mut() {
+        let now = alondra_core::clock::now_millis();
+        let World { prs, late_by, moved_at, .. } = self;
+        for pr in prs.values_mut() {
             if let Some(tip) = branch_tip(&origin, &pr.head_ref) {
-                pr.head = tip;
+                match *late_by {
+                    Some(late_by) if tip != pr.head => {
+                        let seen = moved_at.entry(pr.head_ref.clone()).or_insert_with(|| (tip.clone(), now));
+                        if seen.0 != tip {
+                            *seen = (tip.clone(), now);
+                        }
+                        if now >= seen.1 + late_by {
+                            pr.head = tip;
+                        }
+                    }
+                    _ => pr.head = tip,
+                }
             }
             bases.insert(pr.base.clone());
         }
@@ -183,6 +203,25 @@ fn merge_tree(origin: &std::path::Path, base: &str, head: &str) -> Option<bool> 
     }
 }
 
+/// The base branch of the bare repository at `origin` moves to a merge commit of its tip and
+/// `head`, as GitHub's merge of pull request `number` leaves it; nothing moves when git cannot
+/// merge them.
+fn land(origin: &std::path::Path, base: &str, head: &str, number: u64) {
+    let git = |args: &[&str]| -> Option<String> {
+        let output = std::process::Command::new("git").arg("-C").arg(origin)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_AUTHOR_NAME", "GitHub").env("GIT_AUTHOR_EMAIL", "noreply@example.com")
+            .env("GIT_COMMITTER_NAME", "GitHub").env("GIT_COMMITTER_EMAIL", "noreply@example.com")
+            .args(args).output().ok()?;
+        output.status.success().then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+    };
+    let Some(tip) = branch_tip(origin, base) else { return };
+    let Some(tree) = git(&["merge-tree", "--write-tree", &tip, head]) else { return };
+    let message = format!("Merge pull request #{number}");
+    let Some(commit) = git(&["commit-tree", &tree, "-p", &tip, "-p", head, "-m", &message]) else { return };
+    let _ = git(&["update-ref", &format!("refs/heads/{base}"), &commit, &tip]);
+}
+
 fn offline() -> GhFailure {
     GhFailure::Exit(Some(1), "error connecting to api.github.com".into())
 }
@@ -206,6 +245,7 @@ impl GithubWorld {
             branches: BTreeMap::new(),
             repository: "owner/repo".into(),
             delete_head_on_merge: false,
+            lands_merges: false,
             commits: 0,
             keys: 0,
             calls: Vec::new(),
@@ -220,6 +260,8 @@ impl GithubWorld {
             merges_cleanly: BTreeMap::new(),
             limited_until: None,
             pr_reads: 0,
+            late_by: None,
+            moved_at: BTreeMap::new(),
         }))
     }
 
@@ -395,6 +437,11 @@ impl GithubWorld {
         self.change(number, |pr| pr.no_access = true);
     }
     /// What the repository's "delete head branches" setting does: a merged PR's dependants move to its base.
+    /// From now on a merge lands on the remote: the base moves to the merge of its tip and the head.
+    pub fn land_merges(&self, on: bool) {
+        self.world().lands_merges = on;
+    }
+
     pub fn delete_head_on_merge(&self, on: bool) {
         self.world().delete_head_on_merge = on;
     }
@@ -431,6 +478,12 @@ impl GithubWorld {
             },
             identity: world.identity(repository, number).ok(),
         })
+    }
+
+    /// From now on GitHub reports the new head of a pull request's branch only `by` after the
+    /// remote branch moved there, as GitHub does when it is slow to catch up with a push.
+    pub fn show_pushes_late(&self, by: std::time::Duration) {
+        self.world().late_by = Some(by.as_millis() as alondra_domain_model::Millis);
     }
 
     /// The account spends GitHub's rate limit: GitHub refuses every call for `lasts`, and names
@@ -546,7 +599,10 @@ fn merge(world: &mut World, repository: &str, number: u64) {
     let Some(merged) = world.prs.get_mut(&(repository.to_owned(), number)) else { return };
     merged.state = PrState::Merged;
     merged.merged_into = Some(merged.base.clone());
-    let (head_ref, base) = (merged.head_ref.clone(), merged.base.clone());
+    let (head_ref, base, head) = (merged.head_ref.clone(), merged.base.clone(), merged.head.clone());
+    if world.lands_merges && let Some(origin) = world.origin.clone() {
+        land(&origin, &base, &head, number);
+    }
     if world.delete_head_on_merge {
         for (_, pr) in world.prs.iter_mut().filter(|((r, _), pr)| r == repository && pr.state == PrState::Open && pr.base == head_ref) {
             pr.base.clone_from(&base);

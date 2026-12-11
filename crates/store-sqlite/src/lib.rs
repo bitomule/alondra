@@ -723,6 +723,7 @@ impl DomainStore {
         model_metrics::add_validation_columns(&tx)?;
         model_metrics::add_turn_columns(&tx)?;
         repository::add_snooze_columns(&tx)?;
+        repository::add_branch_refresh_added_column(&tx)?;
         repository::add_merge_override_column(&tx)?;
         repository::add_shortened_column(&tx)?;
         typed_cards::upgrade(&tx)?;

@@ -1,0 +1,276 @@
+# spec: branch-update.combined-read/two-independent-validated-changes
+name = "two tasks without stages delivered pull requests validated on the same main, one changing only billing and the other only shipping: Alondra merges the first, reads the second combined with the main that merge left, finds nothing more to validate, and merges it at the head its node pushed, leaving main validated"
+max_virtual = "4h"
+
+[world]
+lands_merges = true
+
+[[step]]
+do = "request"
+text = "Round refunds to cents"
+task = "t1"
+title = "Round refunds to cents"
+
+[[step]]
+do = "task"
+id = "t2"
+title = "Dispatch paid orders"
+
+[[step]]
+do = "node"
+task = "t1"
+model = "demo-model"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "node"
+task = "t2"
+model = "demo-model"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "worktree"
+task = "t1"
+origin = true
+ledger = true
+
+[[step.base]]
+path = "alondra.toml"
+text = "format = 2\n\n[specs]\nenabled = true\n\n[decisions]\nenabled = true\ndir = \"docs/decisions\"\n"
+
+[[step.base]]
+path = "specs/billing/boundary.toml"
+text = "id = \"billing\"\nowns = [\"crates/billing/**\"]\n\n[[suite]]\nid = \"unit\"\nrun = [\"true\"]\ntests = [\"crates/billing/tests/*.rs\"]\n"
+
+[[step.base]]
+path = "specs/billing/partial.feature"
+text = "@spec:billing.partial\nFeature: Partial refunds\n  Any amount up to what is left of the order comes back.\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n\n  @id:alone @boundary:dependencies\n  Scenario: Billing uses no other component\n    Given the billing crate\n    When its dependencies are listed\n    Then none is another component\n"
+
+[[step.base]]
+path = "crates/billing/tests/refunds.rs"
+text = "// spec: billing.partial/part\n#[test]\nfn part() { assert_eq!(refund(30, 10), 10); }\n\n// spec: billing.partial/alone\n#[test]\nfn alone() { assert!(dependencies().is_empty()); }\n"
+
+[[step.base]]
+path = "crates/billing/src/lib.rs"
+text = "pub fn refund(paid: u32, part: u32) -> u32 { part.min(paid) }\n"
+
+[[step.base]]
+path = "specs/shipping/boundary.toml"
+text = "id = \"shipping\"\nowns = [\"crates/shipping/**\"]\n\n[[suite]]\nid = \"unit\"\nrun = [\"true\"]\ntests = [\"crates/shipping/tests/*.rs\"]\n"
+
+[[step.base]]
+path = "specs/shipping/dispatch.feature"
+text = "@spec:shipping.dispatch\nFeature: Dispatch\n  A paid order leaves the warehouse.\n\n  @id:paid\n  Scenario: A paid order is dispatched\n    Given a paid order\n    When the warehouse opens\n    Then the order is dispatched\n\n  @id:alone @boundary:dependencies\n  Scenario: Shipping uses no other component\n    Given the shipping crate\n    When its dependencies are listed\n    Then none is another component\n"
+
+[[step.base]]
+path = "crates/shipping/tests/dispatch.rs"
+text = "// spec: shipping.dispatch/paid\n#[test]\nfn paid() { assert!(dispatch(true)); }\n\n// spec: shipping.dispatch/alone\n#[test]\nfn alone() { assert!(dependencies().is_empty()); }\n"
+
+[[step.base]]
+path = "crates/shipping/src/lib.rs"
+text = "pub fn dispatch(_paid: bool) -> bool { false }\n"
+
+[[step]]
+do = "worktree"
+task = "t2"
+beside = "t1"
+
+[[step]]
+do = "commit"
+task = "t1"
+message = "Round refunds to cents"
+
+[[step.files]]
+path = "crates/billing/src/lib.rs"
+text = "pub fn refund(paid: u32, part: u32) -> u32 { part.min(paid) * 100 / 100 }\n"
+
+[[step]]
+do = "plan"
+task = "t1"
+request = "own-plan"
+plan = "# Round refunds to cents\n\n- [ ] Round every refund (billing.partial/part)"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "press"
+presentation = "decision-t1-1-6"
+action = "accept"
+screen = "home"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 7
+head = "cents"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t1"
+number = 7
+
+[[step]]
+do = "spec_run"
+task = "t1"
+message = "Run the suites"
+
+[[step]]
+do = "push"
+task = "t1"
+number = 7
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "commit"
+task = "t2"
+message = "Dispatch paid orders"
+
+[[step.files]]
+path = "crates/shipping/src/lib.rs"
+text = "pub fn dispatch(paid: bool) -> bool { paid }\n"
+
+[[step]]
+do = "plan"
+task = "t2"
+request = "own-plan"
+plan = "# Dispatch paid orders\n\n- [ ] Dispatch a paid order (shipping.dispatch/paid)"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "press"
+presentation = "decision-t2-1-6"
+action = "accept"
+screen = "home"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "turn_end"
+task = "t2"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 8
+head = "dispatch"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t2"
+number = 8
+
+[[step]]
+do = "spec_run"
+task = "t2"
+message = "Run the suites"
+
+[[step]]
+do = "push"
+task = "t2"
+number = 8
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "present"
+task = "t1"
+id = "result-1"
+prs = [7]
+body = "Refunds round to cents."
+links = ["https://github.com/demo/app/pull/7"]
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "present"
+task = "t2"
+id = "result-2"
+prs = [8]
+body = "Paid orders are dispatched."
+links = ["https://github.com/demo/app/pull/8"]
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "press"
+presentation = "result-1"
+action = "merge"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "press"
+presentation = "result-2"
+action = "merge"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "both-merged"
+
+[[step.expect]]
+check = "pr_state_in"
+repository = "demo/app"
+pr = 7
+state = "merged"
+
+[[step.expect]]
+check = "pr_state_in"
+repository = "demo/app"
+pr = 8
+state = "merged"
+
+[[step.expect]]
+check = "pr_head"
+pr = 8
+task = "t2"
+moved = false
+
+[[step.expect]]
+check = "main_validated"
+task = "t2"

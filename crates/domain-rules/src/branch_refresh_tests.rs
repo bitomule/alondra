@@ -21,7 +21,7 @@ fn accepted() -> DomainState {
 }
 
 fn plan(s: &mut DomainState, from: &str, to: &str) -> Result<CommandOutcome, DomainError> {
-    exec(s, Actor::System, Command::RecordBranchRefresh { pr_id: PUBLIC.into(), from_head: from.into(), to_head: to.into() })
+    exec(s, Actor::System, Command::RecordBranchRefresh { pr_id: PUBLIC.into(), from_head: from.into(), to_head: to.into(), added: None })
 }
 
 fn state_of(s: &DomainState) -> Option<BranchRefreshState> {
@@ -43,7 +43,7 @@ fn accepted_and_authorized(s: &DomainState) -> (bool, bool) {
 #[test]
 fn an_update_is_recorded_as_planned_one_at_a_time() {
     let mut s = accepted();
-    must(&mut s, Actor::System, Command::RecordBranchRefresh { pr_id: PUBLIC.into(), from_head: FIRST_HEAD.into(), to_head: PUSHED.into() });
+    must(&mut s, Actor::System, Command::RecordBranchRefresh { pr_id: PUBLIC.into(), from_head: FIRST_HEAD.into(), to_head: PUSHED.into(), added: None });
     assert_eq!(state_of(&s), Some(BranchRefreshState::Planned));
     assert_eq!(plan(&mut s, FIRST_HEAD, OTHER).unwrap_err().code, "branch_refresh_live");
     assert_eq!((delivered_head(&s), accepted_and_authorized(&s), s.merge_authorizations[&"go".into()].head.as_str()), (FIRST_HEAD.to_owned(), (true, true), FIRST_HEAD));
@@ -94,13 +94,57 @@ fn without_an_update_a_new_head_takes_them_away_as_before() {
 fn an_update_settles_only_once_pushed_and_drops_only_while_planned() {
     let mut s = accepted();
     plan(&mut s, FIRST_HEAD, PUSHED).unwrap();
-    assert_eq!(exec(&mut s, Actor::System, Command::SettleBranchRefresh { pr_id: PUBLIC.into() }).unwrap_err().code, "branch_refresh_state");
+    assert_eq!(exec(&mut s, Actor::System, Command::SettleBranchRefresh { pr_id: PUBLIC.into(), hand_back: None }).unwrap_err().code, "branch_refresh_state");
     observe(&mut s, PUBLIC, PUSHED, PrState::Open);
     assert_eq!(exec(&mut s, Actor::System, Command::DropBranchRefresh { pr_id: PUBLIC.into() }).unwrap_err().code, "branch_refresh_state");
-    must(&mut s, Actor::System, Command::SettleBranchRefresh { pr_id: PUBLIC.into() });
+    must(&mut s, Actor::System, Command::SettleBranchRefresh { pr_id: PUBLIC.into(), hand_back: None });
     assert_eq!(state_of(&s), Some(BranchRefreshState::Settled));
     plan(&mut s, PUSHED, OTHER).unwrap();
     assert_eq!(state_of(&s), Some(BranchRefreshState::Planned));
+}
+
+fn settle_handing_back(s: &mut DomainState, body: &str) -> Result<CommandOutcome, DomainError> {
+    exec(s, Actor::System, Command::SettleBranchRefresh { pr_id: PUBLIC.into(), hand_back: Some(RefreshHandBack {
+        presentation_id: "final".into(), body: body.into(), reason: "it was brought up to date with main, and billing/unit no longer holds".into(),
+    }) })
+}
+
+/// The delivery's merge is held back at `head`: what was handed back there keeps it from merging.
+fn held_at(s: &DomainState, head: &str) -> bool {
+    s.authorized_merge_held(&s.interactions[&"final".into()], "u", &FeedbackTarget::PullRequest { pr_id: PUBLIC.into(), head: head.into() })
+}
+
+// spec: branch-update.refresh-record/settled-with-its-hand-back
+#[test]
+fn an_update_owing_something_settles_in_the_same_step_that_hands_the_delivery_back() {
+    let mut s = accepted();
+    plan(&mut s, FIRST_HEAD, PUSHED).unwrap();
+    observe(&mut s, PUBLIC, PUSHED, PrState::Open);
+    let before = s.revision;
+    settle_handing_back(&mut s, "Validate billing/unit again").unwrap();
+    assert_eq!(s.revision, before + 1, "one recorded step");
+    assert_eq!(state_of(&s), Some(BranchRefreshState::Settled));
+    let InteractionPayload::Delivery { feedback, .. } = &s.interactions[&"final".into()].payload else { panic!("a delivery") };
+    let [handed] = feedback.as_slice() else { panic!("one hand-back: {feedback:?}") };
+    assert_eq!((handed.body.as_str(), handed.instruction), ("Validate billing/unit again", Instruction::Conflicts));
+    assert_eq!(handed.target, FeedbackTarget::Delivery, "the delivery holds pull request 17 alone, at the pushed head");
+    assert_eq!(delivered_head(&s), PUSHED);
+    assert_eq!(handed.merge_failure.as_ref().map(|failure| failure.number), Some(17));
+    assert!(held_at(&s, PUSHED), "pull request 17 is no longer due to merge");
+}
+
+// spec: branch-update.refresh-record/refused-hand-back-settles-nothing
+#[test]
+fn a_refused_hand_back_leaves_the_update_pushed_and_the_delivery_due() {
+    let mut s = accepted();
+    plan(&mut s, FIRST_HEAD, PUSHED).unwrap();
+    observe(&mut s, PUBLIC, PUSHED, PrState::Open);
+    assert!(settle_handing_back(&mut s, "").is_err());
+    assert_eq!(state_of(&s), Some(BranchRefreshState::Pushed));
+    let InteractionPayload::Delivery { feedback, .. } = &s.interactions[&"final".into()].payload else { panic!("a delivery") };
+    assert!(feedback.is_empty(), "{feedback:?}");
+    assert!(!held_at(&s, PUSHED), "pull request 17 is still due to merge at the pushed head");
+    assert_eq!((s.merge_authorizations[&"go".into()].head.as_str(), s.merge_authorizations[&"go".into()].valid), (PUSHED, true));
 }
 
 // spec: branch-update.refresh-record/dropped-leaves-the-delivery

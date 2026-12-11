@@ -61,6 +61,12 @@ pub(crate) fn presented(tag: &str, auto_merge: bool) -> (Home, Arc<DomainRuntime
 
 /// `presented`, before Alondra has asked GitHub whether the PR can merge.
 pub(crate) fn presented_unread(_tag: &str, auto_merge: bool) -> (Home, Arc<DomainRuntime>, FakeGithub) {
+    presented_prs(auto_merge, &[("pr", 7)])
+}
+
+/// A node's Task with `prs` (id and number) presented together at `HEAD` as its final result, which
+/// GitHub reports open with their checks passed, before Alondra has asked whether they can merge.
+pub(crate) fn presented_prs(auto_merge: bool, prs: &[(&str, u64)]) -> (Home, Arc<DomainRuntime>, FakeGithub) {
     let home = Home(crate::test_support::Directory::new());
     std::fs::create_dir(&home.0).unwrap();
     let domain = Arc::new(crate::unwired(&home.0).unwrap());
@@ -71,21 +77,26 @@ pub(crate) fn presented_unread(_tag: &str, auto_merge: bool) -> (Home, Arc<Domai
         review_prs: true, dependencies: BTreeSet::new(), stack: None,
         launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")),
     });
-    command(&domain, Actor::Agent { agent_id: "a".into() }, "pr", Command::RegisterPr {
-        task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 7, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash, MergeMethod::Merge], branch: None,
-    });
-    command(&domain, Actor::System, "checked", Command::ObservePrAddress { pr_id: "pr".into(),
-        read: alondra_domain_model::PrRead::Address { repository: "owner/repo".into() }, read_started_at: 1_000,
-        verdict: alondra_domain_model::PrAddressVerdict::Confirmed { key: fake_key(7), locator: alondra_domain_model::ProviderLocator("PR_7".into()),
-            current_repository: "owner/repo".into(), branch: None } });
+    for &(pr_id, number) in prs {
+        command(&domain, Actor::Agent { agent_id: "a".into() }, &format!("pr-{number}"), Command::RegisterPr {
+            task_id: "t".into(), pr_id: pr_id.into(), host: "github.com".into(), repository: "owner/repo".into(),
+            number, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash, MergeMethod::Merge], branch: None,
+        });
+        command(&domain, Actor::System, &format!("checked-{number}"), Command::ObservePrAddress { pr_id: pr_id.into(),
+            read: alondra_domain_model::PrRead::Address { repository: "owner/repo".into() }, read_started_at: 1_000,
+            verdict: alondra_domain_model::PrAddressVerdict::Confirmed { key: fake_key(number), locator: alondra_domain_model::ProviderLocator(format!("PR_{number}")),
+                current_repository: "owner/repo".into(), branch: None } });
+    }
+    let targets: Vec<DeliveryTarget> = prs.iter().map(|(pr_id, _)| DeliveryTarget::PullRequest { pr_id: (*pr_id).into(), head: HEAD.into() }).collect();
     command(&domain, Actor::Agent { agent_id: "a".into() }, "present", Command::PresentResult {
         checklist: Vec::new(),
         attachments: vec![], task_id: "t".into(), interaction_id: "d".into(), body: "Ready".into(),
-        targets: targets(), is_final: true, nothing_to_review: false, card: CardSpec::delivery("Review the result", &[], true),
+        targets, is_final: true, nothing_to_review: false, card: CardSpec::delivery("Review the result", &[], true),
     });
     let github = FakeGithub::new();
-    github.open(7, HEAD, Checks::Passed);
+    for &(_, number) in prs {
+        github.open(number, HEAD, Checks::Passed);
+    }
     (home, domain, github)
 }
 

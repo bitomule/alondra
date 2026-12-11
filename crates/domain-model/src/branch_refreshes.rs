@@ -1,7 +1,7 @@
 //! A pull request brought up to date with its base by Alondra itself (machine M-GH-14). The update
 //! is recorded before it is pushed so that the first reading of the provider that reports the new
 //! head recognizes it and carries the delivery and the authorization to merge to it.
-use crate::{DomainState, InteractionPayload, PrId, Scope, TaskId};
+use crate::{Command, DomainState, Instruction, InteractionId, InteractionPayload, MergeFailure, PrId, Scope, TaskId};
 use crate::{DeliveryTarget, PullRequest};
 use serde::{Deserialize, Serialize};
 
@@ -43,6 +43,33 @@ pub struct BranchRefresh {
     pub from_head: String,
     pub to_head: String,
     pub state: BranchRefreshState,
+    /// What the combination with the base added to validate, when the update started from that
+    /// reading: what the node is told if the updated head lists something.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub added: Option<String>,
+}
+
+/// The delivery an update's new head owes something at, handed back to its node in the same step
+/// that settles the update, so that nothing can leave the update settled and the delivery due.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RefreshHandBack {
+    pub presentation_id: InteractionId,
+    /// What the node is told.
+    pub body: String,
+    /// Why the pull request was not merged, as the delivery says it.
+    pub reason: String,
+}
+
+impl RefreshHandBack {
+    /// The feedback that hands the delivery of pull request `number` back at `head`.
+    pub fn feedback(&self, pr_id: &PrId, number: u64, head: &str) -> Command {
+        Command::SubmitFeedback {
+            attachments: vec![], presentation_id: self.presentation_id.clone(),
+            targets: vec![DeliveryTarget::PullRequest { pr_id: pr_id.clone(), head: head.to_owned() }],
+            body: self.body.clone(), instruction: Instruction::Conflicts,
+            merge_failure: Some(MergeFailure { number, reason: self.reason.clone() }),
+        }
+    }
 }
 
 impl DomainState {
@@ -104,4 +131,9 @@ pub fn refreshed_but_expired_reason(base: &str, what: &str) -> String {
 /// What no longer holds, as `what` for the texts above.
 pub fn expired_entries(subjects: &[String]) -> String {
     format!("These entries no longer hold and need validating again: {}.", subjects.join(", "))
+}
+
+/// The specs that do not load, as `what` for the texts above.
+pub fn unloadable_specs(problems: &[String]) -> String {
+    format!("The specs do not load there: {}.", problems.join("; ").trim_end_matches('.'))
 }

@@ -1,7 +1,7 @@
 //! The update of a pull request with its base that Alondra makes itself (machine M-GH-14).
 use super::*;
 
-pub(crate) fn record(domain: &mut DomainState, pr_id: &PrId, from_head: &str, to_head: &str) -> Result<()> {
+pub(crate) fn record(domain: &mut DomainState, pr_id: &PrId, from_head: &str, to_head: &str, added: Option<&str>) -> Result<()> {
     head(from_head)?;
     head(to_head)?;
     let pr = domain.pull_requests.get(pr_id).ok_or_else(|| DomainError::new("not_found", "PR missing"))?;
@@ -13,15 +13,17 @@ pub(crate) fn record(domain: &mut DomainState, pr_id: &PrId, from_head: &str, to
     }
     domain.branch_refreshes.insert(pr_id.clone(), BranchRefresh {
         pr_id: pr_id.clone(), from_head: from_head.to_owned(), to_head: to_head.to_owned(), state: BranchRefreshState::Planned,
+        added: added.map(str::to_owned),
     });
     Ok(())
 }
 
-pub(crate) fn settle(domain: &mut DomainState, pr_id: &PrId) -> Result<()> {
+/// Settles the pushed update of `pr_id` and answers the head it pushed.
+pub(crate) fn settle(domain: &mut DomainState, pr_id: &PrId) -> Result<String> {
     match domain.branch_refreshes.get_mut(pr_id) {
         Some(refresh) if refresh.state == BranchRefreshState::Pushed => {
             refresh.state = BranchRefreshState::Settled;
-            Ok(())
+            Ok(refresh.to_head.clone())
         }
         _ => fail("branch_refresh_state", "Only a pushed update settles"),
     }
