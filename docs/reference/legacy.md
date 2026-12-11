@@ -28,12 +28,14 @@ tools started with `bazelisk run`, and the release names no test of its own.
 ## The fake hosts copy the real ones
 <!-- section: legacy.host-contract-overview explains: legacy.host-contract, decision:fake-hosts-pass-the-real-hosts-contract -->
 
-Most tests talk to a fake Claude or Codex host written in Rust instead of the real one. A contract
+Most tests talk to a fake Claude, Codex or Antigravity host written in Rust instead of the real one. A contract
 pins what the real host sends: the `host_state` event at cursor 1 when a client attaches, and the
 whole sequence of a turn, with a `host_state` at every change of state. The same contract runs
 against the real host, started as it ships with a scripted stand-in for the native CLI, and against
 its fake, both in `bazelisk test //...`. A change to the real host that the fake does not copy fails
-the pull request. The orchestrator's and the daemon's tests start only those fakes, and the
+the pull request. Claude has two fakes, the host of the orchestrator's batches and the host the
+daemon's tests start for a task, and the contract checks both against the same real host. Every
+fake host the orchestrator's and the daemon's tests start is one the contract checks, and the
 orchestrator's batches are tested through the SQLite store, so the host and the store are tested
 together.
 

@@ -70,7 +70,7 @@ Feature: The fake agent hosts send what the real ones send
   Scenario: The orchestrator's and the daemon's tests use the fakes that pass the contract
     Given the fake Claude, Codex and Antigravity hosts the orchestrator's and the daemon's tests start
     When the contract runs
-    Then they are the same fakes the contract checks, with no second fake host of any of those kinds
+    Then every one of them is a fake host the contract checks, the Claude host of the orchestrator's batches and the one of the daemon's tasks included, with none left unchecked
 
   @id:claude-batch-through-the-store
   Scenario: An orchestrator batch on the fake Claude host is recorded by the store
