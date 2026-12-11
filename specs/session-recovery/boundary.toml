@@ -1,27 +1,58 @@
 id = "session-recovery"
 owns = [
+  "crates/engine-sdk/src/sdk_owner/session_refresh.rs",
+  "crates/engine-sdk/src/sdk_owner/session_recovery.rs",
+  "crates/engine-sdk/src/sdk_owner/session_recovery_tests.rs",
   "crates/engine-sdk/src/sdk_owner/lost_session.rs",
+  "crates/engine-sdk/src/sdk_owner/lost_session_tests.rs",
+  "crates/domain-model/src/session_recovery.rs",
+  "crates/domain-rules/src/session_recovery_tests.rs",
+  "crates/views/src/session_recovery_language_tests.rs",
+  "crates/scenarios/cases/session-recovery-*/**",
+  "crates/scenarios/cases/a-lost-conversation-goes-on-in-a-new-session/**",
 ]
 inputs = [
   "crates/engine-sdk/src/sdk_owner.rs",
-  "crates/engine-sdk/src/sdk_owner/session_refresh.rs",
   "crates/engine-sdk/src/provider_transition.rs",
   "crates/engine-ports/src/agent_workers.rs",
   "crates/engine-ports/src/claude_history.rs",
+  "crates/agent-protocol/fixtures/sdk-errors.json",
   "crates/provider-claude/src/agent.rs",
+  "crates/provider-claude/src/normalizer.rs",
+  "crates/provider-claude/model/fake_claude_host.rs",
   "crates/provider-codex/src/recovery.rs",
   "crates/provider-antigravity/src/agent.rs",
-  "crates/domain-model/src/lifecycle.rs",
   "agent-host/antigravity-session.ts",
+  "crates/system/src/launch_worktree.rs",
+  "crates/domain-model/src/lifecycle.rs",
+  "crates/domain-rules/src/rules.rs",
+  "crates/views/src/card.rs",
+  "crates/views/src/tasks.rs",
   "crates/scenarios/src/format.rs",
+  "crates/scenarios/src/runner.rs",
 ]
 depends_on = []
 
 [[suite]]
+id = "rules"
+run = ["bazelisk", "test", "//crates/domain-rules:domain_rules_test"]
+tests = ["crates/domain-rules/src/session_recovery_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
 id = "sdk"
 run = ["bazelisk", "test", "//crates/engine-sdk:engine_sdk_engine_test"]
-tests = ["crates/engine-sdk/src/sdk_owner/lost_session_tests.rs"]
+tests = [
+  "crates/engine-sdk/src/sdk_owner/session_recovery_tests.rs",
+  "crates/engine-sdk/src/sdk_owner/lost_session_tests.rs",
+]
 timeout_minutes = 90
+
+[[suite]]
+id = "views"
+run = ["bazelisk", "test", "//crates/views:views_test"]
+tests = ["crates/views/src/session_recovery_language_tests.rs"]
+timeout_minutes = 60
 
 [[suite]]
 id = "antigravity-host"
@@ -32,5 +63,13 @@ timeout_minutes = 60
 [[suite]]
 id = "scenarios"
 run = ["bazelisk", "test", "//crates/scenarios:scenarios_test"]
-tests = ["crates/scenarios/cases/a-lost-conversation-goes-on-in-a-new-session/scenario.toml"]
+tests = [
+  "crates/scenarios/cases/session-recovery-deleted-worktree-and-transcript/scenario.toml",
+  "crates/scenarios/cases/session-recovery-waiting-task-with-deleted-worktree/scenario.toml",
+  "crates/scenarios/cases/session-recovery-resumed-session-ends-without-cause/scenario.toml",
+  "crates/scenarios/cases/session-recovery-new-session-ends-without-cause/scenario.toml",
+  "crates/scenarios/cases/session-recovery-refused-session/scenario.toml",
+  "crates/scenarios/cases/session-recovery-old-retry-card/scenario.toml",
+  "crates/scenarios/cases/a-lost-conversation-goes-on-in-a-new-session/scenario.toml",
+]
 timeout_minutes = 60

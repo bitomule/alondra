@@ -59,9 +59,12 @@ against Google's public Gemini API when it is saved and in the daily check: a ke
 will sign the account out, and a key Google refuses during a turn will hold the task like a refused
 sign-in.
 
-A Google-signed-in account reads its usage with `agy -p /usage`. Each quota pool becomes one
-window. The account stops taking tasks only when every pool ran out, and comes back at the soonest
-reset. Accounts billed per use read no usage. The decision `antigravity-quota-holds-its-group`, not
+A Google-signed-in account reads its usage with `agy -p /usage` after its check, and again in the
+account round every ten minutes when a node finished a turn on it since its last reading; an
+account no node ran on keeps only the reading of its check. Each quota pool becomes one window. The
+account stops taking tasks only when every pool ran out, and comes back at the soonest reset.
+Accounts billed per use read no usage. A task that asks for a thinking level its model does not
+offer is refused before any host starts, saying which level the model does not offer. The decision `antigravity-quota-holds-its-group`, not
 built yet, makes a turn that ends because its group's quota ran out wait for that group's reset and
 then go on by itself, while the account keeps taking tasks whose models have room.
 
@@ -76,9 +79,10 @@ Anything that keeps the session from opening refuses the input as never offered,
 says why.
 
 The host remembers which ACP session it opened, in a private file, and a later host of the same
-node resumes it, so the conversation goes on where it was. The decision
-`antigravity-handoff-when-resume-fails`, not built yet, starts a new session with the task's
-handoff ahead of the next input when `agy` no longer holds the old one. The host sends one prompt at
+node resumes it, so the conversation goes on where it was. When `agy` no longer holds that session,
+after the node's host died or after a new daemon took the host over, the new session's first prompt
+holds the node's instructions, the task's handoff and the next input, in that order (decision
+`antigravity-handoff-when-resume-fails`). The host sends one prompt at
 a time; an input offered during a turn waits for the turn to end. A prompt `agy` ends without a
 stop reason Alondra can read fails its turn and leaves the node idle; a `tool_call_update` `agy`
 sends after its prompt ended opens no turn of its own. Stopping a node by force ends `agy` and every
@@ -113,7 +117,7 @@ being enough, and with -32603 when no Application Default Credentials are found,
 the conversation across processes, is answered with the session's models, modes and config
 options, as `session/new` is, and is refused with -32603 for a session `agy` does not hold; the
 `_meta` system prompt append reaches the model; `usage_update` reports the context used; a
-thinking level is kept across a change of model when the new model offers it; each model is listed once per thinking level; the session modes
+thinking level is kept across a change of model when the new model offers it; a change of model or thinking level `agy` offers is answered with the session's config options, and `session/close` with an empty result (measured on 1.5.27); each model is listed once per thinking level; the session modes
 are `default`, `accept-edits` and `plan`; `agy` ends when its input closes; and `initialize`
 answers as `agy` 1.5.17 did: protocol 1; loading, resuming, closing and listing sessions, and extra
 folders; images and embedded context in prompts; signing out; Antigravity's tier and system prompt
@@ -132,10 +136,21 @@ with the output and exit code in `rawOutput`; a prompt ended `cancelled` once `a
 says so) and accepted once Application Default Credentials are found, without a browser; a resume
 of an account that is not signed in refused with -32000; a model or thinking level `agy` does not
 offer refused with -32602; the thinking level falling back to `medium` when a new model does not
-offer it; a model offering a thinking level `extra`; a `session/list` answered with the sessions
+offer it; a model offering a thinking level `extra`; a step's reasoning reported as
+`agent_thought_chunk` updates before its answer; a `session/list` answered with the sessions
 `agy` keeps for the `cwd` it is given, each with its `sessionId` and `cwd` under `sessions`, in one
 answer without `nextCursor`; and a process `agy` starts staying in its process group. The host
 never signs in with a browser method or loads a session, so the fake does neither; it lists
 sessions only of an `agy` that advertises listing them. The fake calls `assume` with each claim
 where it makes it, which records the claim; a spec that rests on one says "when agy …", and each
 test names, with `// assumption:` comments, exactly the claims the fake recorded for it.
+
+The assumptions are what the fake says `agy` does. Apart from them, a test may turn on a fault to
+exercise Alondra's own defences, whatever a real `agy` does: `agy` ignoring SIGTERM and staying
+alive after its input closes; `agy` never answering `session/cancel`; `agy` never replying to a
+method; `agy` exiting in the middle of a method; a process `agy` started ignoring SIGTERM; a
+folder of `agy`'s TMPDIR the host cannot empty; and an `initialize` answer that does not advertise
+resuming, closing a session or appending to the system prompt, carries another protocol version, or
+comes from another agent. These are faults, neither measured facts nor assumptions about `agy`: the
+fake makes each only when a test turns it on, and calls `inject` with it where it makes it, which
+records it apart from the assumptions.

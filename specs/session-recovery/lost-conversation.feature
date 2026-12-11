@@ -1,20 +1,20 @@
 @spec:session-recovery.lost-conversation
-@decision:a-session-resumes-only-on-proof-of-its-conversation
+@decision:a-session-is-resumed-only-when-it-can-open
 Feature: A task whose saved conversation is gone goes on in a new session
   A node's session is resumed only when its provider proves that the saved conversation is still
-  there. When the provider answers that it is gone, no host is started to resume it: the task goes
-  on at once in a new session of the same provider, account and model, in the same worktree, on
-  the same branch and with the same pull requests. The new session starts from what Alondra
-  writes: the request and the mission, the approved plan and the task's record in files of the
-  task's folder, the last message of the node, the worktree, branch and pull requests, and the
-  instruction to look at the uncommitted work before anything else. Then it gets the input the
-  task was going on with. Nothing in the worktree is touched. The user sees no card and gets no
-  notification for it.
-  If the provider cannot tell, the session is resumed as before, and a host that fails while
-  the conversation is there is replaced as before, ending on the card that says Alondra could not
-  resume its session. A new session that does not start is tried once more after a wait; only
-  when that one does not start either does the task wait for the user on that card, and trying
-  again from it starts another new session, never the lost one.
+  there: Claude through the launch check (`session-recovery.launch-check`), Codex through its
+  answer about the thread's rollout, agy through its list of sessions. When the provider answers
+  that it is gone, no host is started to resume it: the task goes on at once in a new session of
+  the same provider, account and model, in the same worktree, on the same branch and with the
+  same pull requests. The new session starts from the handover: the request and the mission, the
+  approved plan and the task's record in files of the task's folder, the last message of the
+  node, the worktree, branch and pull requests, and the instruction to look at the uncommitted
+  work before anything else. Then it gets the input the task was going on with, once. Nothing in
+  the worktree is touched. The user sees no card and gets no notification for it.
+  If the provider cannot tell, the session is resumed as before. A host that ends before its
+  session opens, whether it resumed the session or started the new one, goes the way of the cause
+  it ended with (`session-recovery.never-starts`), for Claude, Codex and Antigravity alike: no
+  host count, no timed retry.
   Out of scope: the orchestrator's own session, a task whose session never started, and a change
   of account or model, which keep their own paths.
 
@@ -78,13 +78,18 @@ Feature: A task whose saved conversation is gone goes on in a new session
     And no author or validator starts for "t-a"
 
   @id:present-conversation-retries-as-before
-  Scenario: A host that fails while the conversation is there is replaced as before
-    Given task "t-a" titled "Fix the flaky tests" on Claude whose saved transcript is there
-    And every new host of "t-a" ends before its session opens
-    When Alondra takes the task over
-    Then 4 hosts in a row try to resume the same session
-    And then "t-a" waits for the user on the card titled "“Fix the flaky tests” stopped: Alondra could not resume its session"
-    And no new session is started for "t-a"
+  Scenario Outline: A host that ends without a cause while the conversation is there goes on in a new session
+    Given task "t-a" on <provider> whose saved conversation its provider proves is there
+    When the host that resumes its session ends before the session opens with the exit status 1 and no reason from <provider>
+    Then the next host starts a new session of <provider> from the same first input as a lost conversation's
+    And no host resumes the earlier session again
+    And no card is raised for "t-a"
+
+    Examples:
+      | provider    |
+      | Claude      |
+      | Codex       |
+      | Antigravity |
 
   @id:unknown-resumes-as-before
   Scenario: A provider that cannot tell leaves the session to resume as before
@@ -94,27 +99,25 @@ Feature: A task whose saved conversation is gone goes on in a new session
     And no new session is started for "t-a"
 
   @id:second-start-after-a-wait
-  Scenario: A new session that does not start is tried once more after a wait
+  Scenario: A new session that does not open is never tried again after a wait
     Given task "t-a" on Claude whose saved transcript is gone
-    And the first new session of "t-a" does not start and the second one does
-    When Alondra handles both
-    Then the second new session started no sooner than 10 seconds after the first failed
-    And no card is raised for "t-a"
+    When the first host of its new session ends before the session opens with the exit status 1 and no reason from Claude
+    Then no second host of that new session and no other new session start for "t-a"
+    And "t-a" stops at once on the card of a new session that ended without a cause
 
   @id:card-after-two-failed-starts
-  Scenario: Two new sessions that do not start leave the task on one card
-    Given task "t-a" titled "Fix the flaky tests" on Claude whose saved transcript is gone
-    And neither of two new sessions of "t-a" starts, the last because "its new host could not start"
-    When Alondra handles the second failure
-    Then "t-a" waits for the user on one card titled "“Fix the flaky tests” stopped: Alondra could not resume its session"
-    And its body says "Its saved conversation was gone and two new sessions did not start: its new host could not start"
-    And in Spanish its body says "Su conversación guardada ya no existía y dos sesiones nuevas no arrancaron: its new host could not start"
-    And no third new session starts for "t-a" while the card is open
+  Scenario: The card of a lost conversation's new session that does not open names its cause
+    Given task "t-a" titled "Fix the flaky tests" on the Claude account "Work" whose saved transcript is gone
+    And the first host of its new session ends before the session opens with the exit status 1 and no reason from Claude
+    When Alondra handles that end
+    Then "t-a" waits for the user on one card titled "“Fix the flaky tests” stopped: its new session ended without Claude giving a cause"
+    And its detail in Spanish says "El proceso de Claude terminó con el código de salida 1 en la cuenta «Work»."
+    And no option of that card is "Try again"
 
   @id:try-again-starts-new-session
-  Scenario: Trying again from the card starts a new session, never the lost one
-    Given task "t-a" waiting for the user on the card that says Alondra could not resume its session
-    And its saved conversation is gone
+  Scenario: Trying again after a cause fixed outside Alondra starts a new session, never the lost one
+    Given task "t-a" whose saved conversation is gone and whose new session's host ended with Claude's startup failure reason "cli_version_too_old"
+    And "t-a" waits for the user on the card that names "cli_version_too_old"
     When the user presses "Try again" on that card
     Then a new session of "t-a" starts from the same first input as a lost conversation's
     And no request to resume the lost session is made

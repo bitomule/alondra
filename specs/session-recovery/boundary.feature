@@ -1,11 +1,12 @@
 @spec:session-recovery.boundary
-@decision:a-session-resumes-only-on-proof-of-its-conversation
-Feature: What the decision to resume a session may reach
-  Whether a task's session resumes or goes on in a new session is decided from the domain's
-  state and what each provider answers through its port about the saved conversation. The
-  decision itself starts no program, opens no connection and starts no thread: asking a
-  provider, starting a host and starting a new session are its caller's work, so the same
-  state and the same answers always give the same decision, in a test and in the daemon.
+@decision:a-session-is-resumed-only-when-it-can-open
+Feature: What session recovery may reach
+  Session recovery decides, from facts it reads before a host launches and from the typed cause
+  with which a host ended, whether a task's session can be resumed, must start anew with a
+  handover, or stops on a card. The decision and its causes are domain records. Reading the
+  disk, running git, asking a provider about its saved conversation, starting a host and starting
+  a new session are its caller's work, through the ports it already has, so the same state and
+  the same answers always give the same decision, in a test and in the daemon.
 
   @id:reaches-nothing-outside @boundary:dependencies
   Scenario: The decision never reaches a program, the network or a thread
@@ -14,7 +15,7 @@ Feature: What the decision to resume a session may reach
     Then none of them is used
 
   @id:depends-on-no-component @boundary:dependencies
-  Scenario: The session recovery depends on no other component
+  Scenario: Session recovery depends on no other component
     Given the boundary of "session-recovery"
     When the components it depends on are listed
     Then the list is empty
