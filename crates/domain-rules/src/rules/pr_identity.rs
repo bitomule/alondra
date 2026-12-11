@@ -449,3 +449,50 @@ pub(crate) fn retire_replaced_pr_records(domain: &mut DomainState, effects: &mut
     }
     Ok(())
 }
+
+/// A delivery whose pull requests are all merged never stands for the user's review unseen: the
+/// task goes back to work, where its node owes what it lacks, told `text` of the merged pull
+/// requests and of that lack.
+pub(crate) fn back_to_work_after_merge(domain: &mut DomainState, task: &TaskId, text: impl FnOnce(&[String], &EmptyTurn) -> String,
+    lifecycles: &mut Lifecycles) -> Result<()> {
+    let Some(t) = domain.tasks.get(task) else { return Ok(()) };
+    let Some(delivery) = domain.unseen_merged_review(t).map(|p| p.id.clone()) else { return Ok(()) };
+    let lifecycle = domain.lifecycle(lifecycles, task)?;
+    if !lifecycle.in_review() || lifecycle.delivery() != Some(&delivery) {
+        return Ok(());
+    }
+    let InteractionPayload::Delivery { targets, .. } = &domain.interactions[&delivery].payload else { return Ok(()) };
+    let merged: Vec<String> = targets.iter().filter_map(|target| match target {
+        DeliveryTarget::PullRequest { pr_id, .. } => domain.pull_requests.get(pr_id).filter(|pr| pr.state == PrState::Merged)
+            .map(|pr| format!("{}#{}", pr.repository, pr.number)),
+        _ => None,
+    }).collect();
+    let text = text(&merged, &domain.empty_turn(task));
+    domain.invalidate(task);
+    domain.tasks.get_mut(task).expect("read above").wrap_up = WrapUp::default();
+    domain.hand_back(task, &delivery, text, lifecycles)?;
+    Ok(())
+}
+
+/// What the node is told when the pull request `registered` it registered after `merged` were
+/// merged takes its task back to work.
+pub(crate) fn registered_after_merge(registered: &str, merged: &[String]) -> String {
+    format!("Pull request {registered} was registered after {} was merged, so your task is back at work: \
+present {registered} with present_result once it is ready, or ask the user with ask.", merged.join(", "))
+}
+
+/// What the node is told when its task stood for review on a delivery whose pull requests
+/// `merged` are all merged, with nothing the inbox shows, and goes back to work owing `owed`.
+pub(crate) fn merged_review_unseen(merged: &[String], owed: &EmptyTurn) -> String {
+    format!("Every pull request of your delivery ({}) is merged, so your task is back at work. {}", merged.join(", "), owed.wake_text())
+}
+
+/// Every task left standing for review on a merged delivery the inbox does not show goes back
+/// to work, and its node is told once what it lacks: the daemon's start, for what an older
+/// version left so.
+pub(crate) fn set_right_unseen_merged_reviews(domain: &mut DomainState, lifecycles: &mut Lifecycles) -> Result<()> {
+    for task in domain.unseen_merged_reviews() {
+        back_to_work_after_merge(domain, &task, merged_review_unseen, lifecycles)?;
+    }
+    Ok(())
+}
