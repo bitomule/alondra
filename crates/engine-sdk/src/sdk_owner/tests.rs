@@ -4123,6 +4123,7 @@ fn a_host_that_ends_before_its_claude_says_anything_logs_how_it_ended_and_its_la
     alondra_core::clock::VirtualRuntime::new(1_764_900_000_000).unwrap().block_on(host_that_ends_before_its_claude_says_anything());
 }
 
+#[cfg(not(feature = "real-hosts"))]
 async fn host_that_ends_before_its_claude_says_anything() {
     let log = alondra_foundation::log::record_run();
     let slice = Slice::new();

@@ -331,6 +331,7 @@ async fn a_cause_fixed_outside_alondra_stops_the_task_on_its_card_and_try_again_
 
 /// The task's resumed session ended without a cause, a new session took its place, and the first
 /// host of that one ends the same way, as `end` says: the card it stops on.
+#[cfg(not(feature = "real-hosts"))]
 async fn new_session_ends_too(end: alondra_claude_host_model::ClaudeEnd) -> (Slice, Interaction) {
     let mut slice = Slice::new();
     let directory = task_worktree(&slice);
