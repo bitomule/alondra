@@ -2,7 +2,10 @@
 //! a pass at its current fingerprint, every scenario is declared by a test or is a judgment, no
 //! judgment is recorded unmet and no ledger file is of nothing. Judgments not recorded yet are left
 //! to the validator (`docs/architecture/specs.md`).
+use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, OnceLock};
 
 use alondra_spec_engine::{Coverage, Files, load, matches};
 
@@ -38,24 +41,83 @@ impl Files for Runfiles {
     }
 }
 
+/// The runfiles with each file digested once, however many times the engine loads them: the
+/// repository holds hundreds of megabytes, and a load that reads them all again, on a machine
+/// where every read waits for the disk, is what made this test slow. A file is digested the first
+/// time it is asked for, and `warm` asks for all of them from several threads at once.
+struct Digested {
+    files: Runfiles,
+    digests: Mutex<HashMap<String, Option<String>>>,
+}
+
+impl Digested {
+    fn new() -> Digested {
+        Digested { files: Runfiles::new(), digests: Mutex::new(HashMap::new()) }
+    }
+
+    fn warm(&self) {
+        let paths = self.files.paths();
+        let next = AtomicUsize::new(0);
+        let workers = std::thread::available_parallelism().map_or(4, usize::from).min(8);
+        std::thread::scope(|scope| {
+            for _ in 0..workers {
+                scope.spawn(|| {
+                    while let Some(path) = paths.get(next.fetch_add(1, Ordering::Relaxed)) {
+                        self.digest(path);
+                    }
+                });
+            }
+        });
+    }
+}
+
+impl Files for Digested {
+    fn paths(&self) -> Vec<String> {
+        self.files.paths()
+    }
+
+    fn read(&self, path: &str) -> Option<Vec<u8>> {
+        self.files.read(path)
+    }
+
+    fn digest(&self, path: &str) -> Option<String> {
+        if let Some(known) = self.digests.lock().unwrap().get(path) {
+            return known.clone();
+        }
+        let digest = self.files.digest(path);
+        self.digests.lock().unwrap().insert(path.to_owned(), digest.clone());
+        digest
+    }
+}
+
+/// Both tests read the same files: they are digested once, by whichever test asks first.
+fn runfiles() -> &'static Digested {
+    static RUNFILES: OnceLock<Digested> = OnceLock::new();
+    RUNFILES.get_or_init(|| {
+        let files = Digested::new();
+        files.warm();
+        files
+    })
+}
+
 #[test]
 fn the_specs_of_this_repository_are_validated() {
-    let runfiles = Runfiles::new();
-    let project = match load(&runfiles) {
+    let runfiles = runfiles();
+    let project = match load(runfiles) {
         Ok(project) => project,
         Err(problems) => panic!("the specs of this repository do not load: {problems:#?}"),
     };
     assert!(project.settings().specs.enabled, "alondra.toml does not turn specs on");
     assert!(!project.specs().is_empty(), "no spec was found: the runfiles are missing the specs folder");
 
-    let failures = repository_check::failures(&runfiles, &CHECKED_ON_THE_WHOLE_TREE);
+    let failures = repository_check::failures(runfiles, &CHECKED_ON_THE_WHOLE_TREE);
 
     assert!(failures.is_empty(), "not validated (alondra spec validate):\n{}", failures.join("\n"));
 }
 
 #[test]
 fn the_files_tools_generate_and_git_versions_are_ignored_by_the_specs() {
-    let project = load(&Runfiles::new()).expect("the specs of this repository load");
+    let project = load(runfiles()).expect("the specs of this repository load");
     let generated = [
         "Cargo.lock",
         "MODULE.bazel.lock",

@@ -64,7 +64,7 @@ type State = HostState<Session>;
 /// How agy answers each prompt.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Turns {
-    /// A thought, the answer, and the end of the turn.
+    /// The answer, and the end of the turn.
     #[default]
     Answered,
     /// A message, then the turn runs until it is cancelled.
@@ -78,6 +78,8 @@ pub struct AntigravityModel(Arc<Shared>);
 struct Shared {
     hosts: Mutex<Vec<Arc<Host>>>,
     turns: Mutex<Turns>,
+    forgets_sessions: AtomicBool,
+    lacks_system_prompt: AtomicBool,
     activity: AtomicU64,
     starting: Arc<AtomicU64>,
     trouble: Mutex<Option<String>>,
@@ -91,6 +93,8 @@ impl Default for AntigravityModel {
         Self(Arc::new(Shared {
             hosts: Mutex::default(),
             turns: Mutex::default(),
+            forgets_sessions: AtomicBool::new(false),
+            lacks_system_prompt: AtomicBool::new(false),
             activity: AtomicU64::new(0),
             starting: Arc::new(AtomicU64::new(0)),
             trouble: Mutex::default(),
@@ -119,6 +123,16 @@ impl AntigravityModel {
     /// How agy answers the prompts it gets from now on.
     pub fn set_turns(&self, turns: Turns) {
         *lock(&self.0.turns) = turns;
+    }
+
+    /// agy refuses to resume any session from now on, as it does for one it no longer holds.
+    pub fn forget_sessions(&self) {
+        self.0.forgets_sessions.store(true, Ordering::SeqCst);
+    }
+
+    /// agy appends no system prompt from now on, so a new session gets its instructions in its first prompt.
+    pub fn lack_system_prompt(&self) {
+        self.0.lacks_system_prompt.store(true, Ordering::SeqCst);
     }
 
     /// Every host started for `task`, in the order they started.
@@ -351,6 +365,14 @@ impl<'a> Out<'a> {
 
     fn troubled(&self, why: String) {
         self.model.troubled(format!("the Antigravity host of {}: {why}", self.host.task));
+    }
+
+    fn forgets_sessions(&self) -> bool {
+        self.model.0.forgets_sessions.load(Ordering::SeqCst)
+    }
+
+    fn lacks_system_prompt(&self) -> bool {
+        self.model.0.lacks_system_prompt.load(Ordering::SeqCst)
     }
 
     fn turns(&self) -> Turns {
@@ -630,7 +652,8 @@ impl Session {
         let instructions = settings.get("instructions").and_then(text);
         let account = bootstrap.fence.account_id.clone();
         let stored = Self::read_mapping(bootstrap).map_err(|()| Refusal::Opening("native_initialization_failed".into()))?;
-        let resumed = stored.as_ref().is_some_and(|(_, stored_account, stored_access)| *stored_account == account && *stored_access == access);
+        let tried_resume = stored.as_ref().is_some_and(|(_, stored_account, stored_access)| *stored_account == account && *stored_access == access);
+        let resumed = tried_resume && !out.forgets_sessions();
         self.sequence += 1;
         self.model = "gemini-4-carbon".into();
         self.level = "medium".into();
@@ -638,7 +661,9 @@ impl Session {
         let native = if resumed {
             stored.as_ref().map(|(session, _, _)| session.clone()).unwrap_or_default()
         } else {
-            self.preamble = (stored.is_some() || bootstrap.resumes()).then(|| self.handoff()).flatten();
+            let handoff = (stored.is_some() || bootstrap.resumes()).then(|| self.handoff()).flatten();
+            let owed: Vec<String> = [instructions.clone().filter(|_| out.lacks_system_prompt()), handoff].into_iter().flatten().collect();
+            self.preamble = (!owed.is_empty()).then(|| owed.join("\n\n"));
             ACP_SESSION.to_owned()
         };
         self.native = Some(native.clone());
@@ -661,7 +686,7 @@ impl Session {
         }
         let mcp_servers = json!([{"name": "alondra", "command": mcp["command"], "args": mcp["args"]}]);
         self.opened = Some(json!({
-            "session": native, "resumed": resumed, "account": account, "access": access, "account_folder": folder,
+            "session": native, "resumed": resumed, "tried_resume": tried_resume, "account": account, "access": access, "account_folder": folder,
             "instructions": if resumed { Value::Null } else { json!(instructions) }, "mcp_servers": mcp_servers,
             "model": self.model, "thinking_level": self.level, "mode": self.mode, "process_generation": bootstrap.host_instance_id,
         }));
@@ -812,7 +837,6 @@ impl Session {
         Self::emit(out, "alondra/promptSent", params, "message", Some(&id));
         match out.turns() {
             Turns::Answered => {
-                self.update(out, json!({"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "Thinking about it"}}));
                 self.update(out, json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": ANSWER}}));
                 self.prompt_ended(out, "end_turn");
             }

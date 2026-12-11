@@ -21,6 +21,7 @@ def checkout():
 
 
 class CheckoutTest(unittest.TestCase):
+    # spec: state-machines.review/blocks-match-the-code
     def test_the_inventory_matches_the_code(self):
         found = guard.check(checkout())
         self.assertEqual(found, [], "\n" + "\n".join(found))
@@ -112,9 +113,11 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(len(found), 1, "\n".join(found))
         self.assertIn(needle, found[0])
 
+    # spec: state-machines.review/blocks-match-the-code
     def test_the_clean_fixture_passes(self):
         self.assertEqual(self.problems(), [])
 
+    # spec: state-machines.review/blocks-match-the-code
     def test_a_section_without_its_block_is_named(self):
         self.edit("docs/architecture/state-machines.md", "### Timers", "### M-LIFE-2 · New one\n\nProse.\n\n### Timers")
         self.assertOne("M-LIFE-2 has no state-machine block")
@@ -129,18 +132,22 @@ class GuardTest(unittest.TestCase):
         found = self.problems()
         self.assertTrue(any("unreadable state-machine block" in line for line in found), found)
 
+    # spec: state-machines.review/blocks-match-the-code
     def test_a_symbol_that_no_longer_exists_is_named(self):
         self.edit("crates/domain/src/life.rs", "pub struct Life;", "pub struct Living;")
         self.assertOne("crates/domain/src/life.rs::Life is not defined")
 
+    # spec: state-machines.review/blocks-match-the-code
     def test_a_new_state_without_its_declaration_is_named(self):
         self.edit("crates/domain/src/life.rs", "    Open,", "    Open,\n    Parked(u8),")
         self.assertOne("['Parked'] undeclared")
 
+    # spec: state-machines.review/blocks-match-the-code
     def test_a_declared_state_the_code_lost_is_named(self):
         self.edit("crates/domain/src/life.rs", "    Open,\n", "")
         self.assertOne("['Open'] declared but gone")
 
+    # spec: state-machines.review/blocks-match-the-code
     def test_an_undeclared_state_file_is_named(self):
         self.write("crates/engine-sdk/src/hold.rs", 'const F: &str = "hold.json";\n')
         self.assertOne("state file hold.json is not in the state-files block")
@@ -159,18 +166,21 @@ class GuardTest(unittest.TestCase):
         self.write("crates/engine-sdk/src/hold_tests.rs", 'const F: &str = "hold.json";\n')
         self.assertEqual(self.problems(), [])
 
+    # spec: state-machines.review/blocks-match-the-code
     def test_a_state_with_no_way_out_is_named(self):
         self.edit("crates/domain/src/life.rs", "    Open,", "    Open,\n    Parked,")
         self.edit("docs/architecture/state-machines.md", 'variants = ["Open", "Closed"]', 'variants = ["Open", "Parked", "Closed"]')
         self.edit("docs/architecture/state-machines.md", 'transitions = ["Open -> Closed"]', 'transitions = ["Open -> Closed", "Open -> Parked"]')
         self.assertOne("M-LIFE-1: Parked is not terminal and nothing moves it on")
 
+    # spec: state-machines.review/blocks-match-the-code
     def test_a_state_nothing_reaches_is_named(self):
         self.edit("crates/domain/src/life.rs", "    Open,", "    Open,\n    Parked,")
         self.edit("docs/architecture/state-machines.md", 'variants = ["Open", "Closed"]', 'variants = ["Open", "Parked", "Closed"]')
         self.edit("docs/architecture/state-machines.md", 'transitions = ["Open -> Closed"]', 'transitions = ["Open -> Closed", "Parked -> Closed"]')
         self.assertOne("M-LIFE-1: Parked cannot be reached from Open")
 
+    # spec: state-machines.review/blocks-match-the-code
     def test_a_transition_between_undeclared_states_is_named(self):
         self.edit("docs/architecture/state-machines.md", 'transitions = ["Open -> Closed"]', 'transitions = ["Open -> Closed", "Open -> Gone"]')
         self.assertOne("'Open -> Gone' is not `From -> To` between declared variants")
@@ -179,6 +189,7 @@ class GuardTest(unittest.TestCase):
         self.write("crates/engine-sdk/model/fake.rs", 'enum HostPhase { A }\nconst F: &str = "gate.json";\n')
         self.assertEqual(self.problems(), [])
 
+    # spec: state-machines.review/blocks-match-the-code
     def test_a_table_that_is_the_truth_of_no_machine_is_named(self):
         self.write("crates/store-sqlite/src/schema.sql", SCHEMA + "CREATE TABLE IF NOT EXISTS holds(id TEXT);\n")
         self.assertOne("table holds is the truth of no machine")
@@ -189,6 +200,7 @@ class GuardTest(unittest.TestCase):
         self.write("crates/engine-sdk/src/w.rs", 'fn f() {}\n#[cfg(test)]\nmod tests { fn t(c: C) { c.execute("UPDATE lives SET id=1", []); } }\n')
         self.assertEqual(self.problems(), [])
 
+    # spec: state-machines.review/blocks-match-the-code
     def test_an_undeclared_time_constant_is_named(self):
         self.edit("crates/engine-admission/src/gate.rs", "pub fn save", "const RETRY_AFTER_MS: u64 = 500;\npub fn save")
         self.assertOne("time constant RETRY_AFTER_MS is not in the timers block")
@@ -201,6 +213,7 @@ class GuardTest(unittest.TestCase):
         self.edit("crates/engine-admission/src/gate.rs", "const IN_FLIGHT: Duration = Duration::from_secs(180);\n", "")
         self.assertOne("timer IN_FLIGHT is declared")
 
+    # spec: state-machines.review/blocks-match-the-code
     def test_a_state_enum_of_no_machine_is_named(self):
         self.write("crates/domain-model/src/x.rs", "pub(crate) enum HoldPhase { A, B }\n")
         self.assertOne("enum HoldPhase is part of no machine")
@@ -216,6 +229,32 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(self.problems(), [])
         (self.root / "crates/engine-sdk/src/also.rs").unlink()
         self.assertOne("(F-STORE-99) no longer fails: remove it")
+
+    def cite(self, sentence):
+        self.write("docs/architecture/state-machines.md", MACHINE + f"\n{sentence}\n")
+        return MACHINE.count("\n") + 2
+
+    # spec: state-machines.review/citations-name-file-and-symbol
+    def test_a_citation_of_a_symbol_its_file_defines_passes(self):
+        self.cite("Held in `crates/domain/src/life.rs::Life`.")
+        self.assertEqual(self.problems(), [])
+
+    # spec: state-machines.review/citations-name-file-and-symbol
+    def test_a_citation_of_a_file_or_symbol_that_is_not_there_is_named_at_its_line(self):
+        for citation in ("crates/domain/src/gone.rs::Life", "crates/domain/src/life.rs::Death", "life.rs::Life"):
+            line = self.cite(f"Held in `{citation}`.")
+            self.assertEqual(self.problems(), [f"docs/architecture/state-machines.md:{line}: cites {citation}, which is not defined"])
+
+    # spec: state-machines.review/citations-name-file-and-symbol
+    def test_a_citation_of_a_line_is_named(self):
+        for sentence, cited in (("See life.rs:1099.", "life.rs:1099"), ("And `crates/domain/src/life.rs:3-9`.", "crates/domain/src/life.rs:3-9"), ("Then (`:42`).", ":42")):
+            line = self.cite(sentence)
+            self.assertEqual(self.problems(), [f"docs/architecture/state-machines.md:{line}: cites a line, {cited}: cite the file and the symbol"])
+
+    def test_a_typescript_method_is_a_symbol(self):
+        self.write("agent-host/journal.ts", "export class Journal {\n  private settle(id: string): void {\n  }\n  run() {\n    apply(this);\n  }\n}\n")
+        self.assertTrue(guard.defined(self.root, "agent-host/journal.ts::settle"))
+        self.assertFalse(guard.defined(self.root, "agent-host/journal.ts::apply"))
 
 
 if __name__ == "__main__":

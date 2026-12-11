@@ -2,7 +2,7 @@ use crate::cli::GhCli;
 use alondra_core::clock::{self, VirtualRuntime};
 use alondra_domain_model::{MergeMethod, PrState, PullRequest};
 use alondra_engine_ports::github::{DiffError, GhFailure, Gh, HttpAnswer, PrMerger, PrObserver};
-use alondra_engine_ports::github_limit::{LimitKind, Origin, RateLimit, counted_as};
+use alondra_engine_ports::github_limit::{Budget, LimitKind, Origin, RateLimit, counted_as};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -101,21 +101,27 @@ fn a_graphql_answer_with_no_points_left_holds_every_call_until_githubs_reset() {
 
 // spec: github-reads.rate-limit/rest-budget-spent
 #[test]
-fn a_rest_403_with_no_requests_left_holds_every_call_until_its_reset() {
+fn a_rest_403_with_no_requests_left_holds_every_rest_call_until_its_reset() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
-        let headers = vec![("Date", DATE.into()), ("X-Ratelimit-Remaining", "0".into()), ("X-Ratelimit-Reset", (DATE_EPOCH + 300).to_string())];
+        let headers = vec![("Date", DATE.into()), ("X-Ratelimit-Remaining", "0".into()), ("X-Ratelimit-Resource", "core".into()),
+            ("X-Ratelimit-Reset", (DATE_EPOCH + 300).to_string())];
         let spent = answer(403, &headers, r#"{"message":"API rate limit exceeded for user ID 1."}"#);
         let limit = spent.rate_limit().expect("a spent budget is a limit");
         assert_eq!(limit.kind, LimitKind::Primary);
+        assert_eq!(limit.budget, Some(Budget::Rest));
 
         let gh = ScriptedGh::new(&http("403 Forbidden", &headers, r#"{"message":"API rate limit exceeded for user ID 1."}"#), "");
         let cli = GhCli::at(gh.program()).without_limits();
-        assert!(cli.observe("github.com", "owner/site", 7).await.unwrap_err().rate_limited());
-        assert_eq!(cli.paused().as_ref().map(held_seconds), Some(300));
-        assert!(cli.observe("github.com", "owner/site", 7).await.unwrap_err().rate_limited());
-        assert_eq!(gh.calls(), 1, "no gh runs while the reset has not come");
+        assert!(cli.api(&[RULES], Duration::from_secs(30)).await.unwrap_err().rate_limited());
+        assert_eq!(cli.holding(Budget::Rest).as_ref().map(held_seconds), Some(300));
+        assert!(cli.api(&[RULES], Duration::from_secs(30)).await.unwrap_err().rate_limited());
+        assert!(matches!(Gh::diff(&cli, "https://github.com/owner/site/pull/7").await, Err(DiffError::Start(failure)) if failure.rate_limited()),
+            "the diff reads the REST pulls endpoint");
+        assert_eq!(gh.calls(), 1, "no REST gh runs while the reset has not come");
     });
 }
+
+const RULES: &str = "repos/owner/site/rules/branches/main?per_page=100";
 
 // spec: github-reads.rate-limit/secondary-with-retry-after
 #[test]
@@ -129,8 +135,11 @@ fn a_secondary_limit_waits_the_seconds_of_its_retry_after() {
         let gh = ScriptedGh::new(&http("403 Forbidden", &headers, r#"{"message":"You have exceeded a secondary rate limit"}"#), "");
         let cli = GhCli::at(gh.program()).without_limits();
         assert_eq!(cli.observe("github.com", "owner/site", 7).await.unwrap_err().limit().map(|limit| limit.kind), Some(LimitKind::Secondary));
-        assert_eq!(cli.paused().as_ref().map(held_seconds), Some(30));
+        for budget in [Budget::Rest, Budget::Graphql, Budget::Search] {
+            assert_eq!(cli.holding(budget).as_ref().map(held_seconds), Some(30), "{budget:?}");
+        }
         assert!(cli.observe("github.com", "owner/site", 7).await.unwrap_err().rate_limited());
+        assert!(cli.api(&[RULES], Duration::from_secs(30)).await.unwrap_err().rate_limited());
         assert_eq!(gh.calls(), 1, "no gh runs during the seconds of its Retry-After");
     });
 }
@@ -175,7 +184,8 @@ fn a_close_gh_refuses_only_in_words_holds_every_call_for_githubs_minute_doubled_
             assert!(!failure.not_found(), "a limit says nothing about the pull request");
             let limit = cli.paused().expect("every call held");
             held.push(held_seconds(&limit) / 60);
-            assert!(cli.observe("github.com", "owner/site", 7).await.unwrap_err().rate_limited(), "no other call goes while it holds");
+            assert!(cli.observe("github.com", "owner/site", 7).await.unwrap_err().rate_limited(), "no other GraphQL call goes while it holds");
+            assert!(cli.holding(Budget::Rest).is_none(), "REST calls are not held");
             clock::advance(limit.left().unwrap()).await;
         }
         assert_eq!(held, [1, 2, 4, 8, 16]);
@@ -246,5 +256,46 @@ fn the_daemons_gh_counts_every_call_for_the_part_of_the_daemon_that_made_it() {
         let counted = daemon.take();
         assert_eq!(counted.by_origin.into_iter().collect::<Vec<_>>(), [(Origin::Watcher, 1), (Origin::Merger, 1)]);
         assert_eq!(counted.by_pr.get(&("owner/site".to_owned(), 7)), Some(&2));
+    });
+}
+
+// spec: github-reads.rate-limit/budgets-held-apart
+#[test]
+fn a_spent_rest_budget_does_not_hold_the_graphql_read_of_a_delivery() {
+    VirtualRuntime::new(EPOCH).unwrap().block_on(async {
+        let core = vec![("Date", DATE.into()), ("X-Ratelimit-Remaining", "0".into()), ("X-Ratelimit-Reset", (DATE_EPOCH + 858).to_string()),
+            ("X-Ratelimit-Resource", "core".into())];
+        let gh = ScriptedGh::new(&http("403 Forbidden", &core, r#"{"message":"API rate limit already exceeded for user ID 1."}"#), "");
+        let cli = GhCli::at(gh.program()).without_limits();
+        assert!(cli.api(&[RULES], Duration::from_secs(30)).await.unwrap_err().rate_limited());
+        clock::advance(Duration::from_secs(19)).await;
+        gh.answer_with(&http("200 OK", &[("Date", DATE.into()), ("X-Ratelimit-Remaining", "3426".into()), ("X-Ratelimit-Resource", "graphql".into())], FOUND));
+        let read = cli.observe("github.com", "owner/site", 7).await;
+        assert!(read.is_ok(), "the GraphQL budget has room: {read:?}");
+        assert_eq!(read.unwrap().head, "0123456789abcdef0123456789abcdef01234567");
+        assert_eq!(gh.calls(), 2);
+        assert_eq!(cli.holding(Budget::Rest).as_ref().map(held_seconds), Some(858 - 19), "REST calls stay held until GitHub's reset");
+    });
+}
+
+// spec: github-reads.rate-limit/one-pull-request-read-gives-the-reset
+#[test]
+fn the_read_of_one_pull_request_learns_the_reset_github_gives() {
+    VirtualRuntime::new(EPOCH).unwrap().block_on(async {
+        let mut headers = spent_headers();
+        headers.push(("X-Ratelimit-Resource", "graphql".into()));
+        let gh = ScriptedGh::new(&http("200 OK", &headers, SPENT_GRAPHQL), "");
+        let cli = GhCli::at(gh.program()).without_limits();
+        assert_eq!(Gh::view(&cli, "https://github.com/owner/site/pull/7").await, None);
+        assert_eq!(cli.paused().as_ref().map(held_seconds), Some(126), "held until GitHub's reset, not a guessed minute");
+        assert_eq!(Gh::limited(&cli).as_ref().map(held_seconds), Some(126));
+        gh.answer_with(&http("200 OK", &[("Date", DATE.into()), ("X-Ratelimit-Remaining", "4999".into())], FOUND));
+        clock::advance(Duration::from_secs(125)).await;
+        assert_eq!(Gh::view(&cli, "https://github.com/owner/site/pull/7").await, None);
+        assert_eq!(gh.calls(), 1, "no gh before the reset");
+        clock::advance(Duration::from_secs(1)).await;
+        let view = Gh::view(&cli, "https://github.com/owner/site/pull/7").await.expect("GitHub answers at the reset");
+        assert_eq!(view["headRefOid"], "0123456789abcdef0123456789abcdef01234567");
+        assert_eq!(gh.calls(), 2);
     });
 }

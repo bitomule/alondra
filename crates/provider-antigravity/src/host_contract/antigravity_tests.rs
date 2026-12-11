@@ -209,9 +209,8 @@ fn pinned_turn() -> Vec<String> {
         "2 sdk alondra/promptSent -",
         "3 sdk session/update -",
         "4 sdk session/update -",
-        "5 sdk session/update -",
-        "6 sdk alondra/promptEnded -",
-        "7 process_exited None Some(\"SIGTERM\")",
+        "5 sdk alondra/promptEnded -",
+        "6 process_exited None Some(\"SIGTERM\")",
     ])
 }
 

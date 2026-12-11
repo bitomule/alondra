@@ -308,6 +308,17 @@ fn reference_path(project: &Project, section: &str) -> String {
     format!("{}/{REFERENCE}/{section}{EXTENSION}", ledger_dir(&project.settings.specs.dir))
 }
 
+pub(crate) fn entry_path(project: &Project, subject: &str, kind: Kind) -> Option<String> {
+    match kind {
+        Kind::Suite => subject.split_once('/').map(|(component, suite)| suite_path(project, component, suite)),
+        Kind::Adequate | Kind::Judged => {
+            project.scenario(subject).map(|(loaded, _)| scenario_path(project, &loaded.component, subject))
+        }
+        Kind::Reference => Some(reference_path(project, subject)),
+        Kind::Passes => None,
+    }
+}
+
 /// The records of a subject for one kind, newest first.
 pub(crate) fn lookup<'a>(project: &'a Project, subject: &str, kind: Kind) -> &'a [Recorded] {
     let found = match kind {

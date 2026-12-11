@@ -161,6 +161,8 @@ fn stopped<'a>(provider: &'a ProviderUsage, first: &AccountLine, more: usize, la
     };
     let name = provider_name(provider.provider);
     let detail = match lang {
+        Lang::En if signed_out => format!("{account} is {why} · sign in: the work that falls on it waits"),
+        Lang::Es if signed_out => format!("{account} {why} · inicia sesión: el trabajo que le toca espera"),
         Lang::En => format!("{account} is {why} · new work goes on in {name}'s other accounts"),
         Lang::Es => format!("{account} {why} · el trabajo nuevo sigue en las demás cuentas de {name}"),
     };

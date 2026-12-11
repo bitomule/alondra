@@ -291,7 +291,7 @@ pub(super) fn keeps_recoveries(event: &Event, ending: bool) -> bool {
             | RuntimeFact::AnsweredByPolicy { .. } => false,
             _ => true,
         },
-        _ => matches!(event, Event::RequestControl { .. } | Event::DrainObserved { .. } | Event::AwaitEnded { .. } | Event::Unfinished { .. } | Event::HostReleased | Event::HostRetaken),
+        _ => matches!(event, Event::RequestControl { .. } | Event::DrainObserved { .. } | Event::AwaitEnded { .. } | Event::Unfinished { .. } | Event::HostReleased | Event::HostRetaken | Event::CommandsStopped { .. }),
     }
 }
 

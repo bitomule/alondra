@@ -21,16 +21,50 @@ fn connect(home: &Home) -> Connection {
 /// A HOME whose task "echo" was done at `T0` after `told` messages, with its node admitted on
 /// "node-a" and then "node-b", each host ending on its own, beside an ended and a running task.
 fn home_with_echo(told: usize) -> Home {
+    home_with_echo_paused(told, None)
+}
+
+/// How "echo" was paused, each pause with its card.
+#[derive(Clone, Copy)]
+enum EchoPause {
+    /// The user paused each of its nodes, and each host ended while paused.
+    User,
+    /// Alondra lost the host of its last node after it ended and paused the task for the user.
+    HostLost,
+}
+
+const USER_PAUSE_OF_NODE_A: &str = "node-pause-user-5-echo";
+const USER_PAUSE_OF_NODE_B: &str = "node-pause-user-6-echo";
+const HOST_LOST: &str = "host-lost-echo-40";
+
+impl EchoPause {
+    /// Its cards and what each is.
+    fn cards(self) -> Vec<(&'static str, &'static str)> {
+        match self {
+            Self::User => vec![
+                (USER_PAUSE_OF_NODE_A, r#"{"kind":"node_pause","pause":"user","since":5}"#),
+                (USER_PAUSE_OF_NODE_B, r#"{"kind":"node_pause","pause":"user","since":6}"#),
+            ],
+            Self::HostLost => vec![(HOST_LOST, r#"{"kind":"host_lost","signed_out":false}"#)],
+        }
+    }
+}
+
+fn pause_on(card: &str) -> String {
+    format!(r#"{{"kind":"pause","data":{{"card":"{card}","owner":"user"}}}}"#)
+}
+
+fn home_with_echo_paused(told: usize, pause: Option<EchoPause>) -> Home {
     let home = Home::built(&Shape { tasks: 3, running: 1, ended_events: 6, busiest_events: 3, running_events: 300, cards: 0, validations: 0, outputs: 0, ended_at: ended_at_t0, ..SMALL });
     let database = connect(&home);
-    insert_echo(&database, told);
+    insert_echo(&database, told, pause);
     record_state(&database, ECHO, "running", T0 - DAY);
     record_state(&database, ECHO, "done", T0);
     drop(database);
     home
 }
 
-fn insert_echo(database: &Connection, told: usize) {
+fn insert_echo(database: &Connection, told: usize, pause: Option<EchoPause>) {
     database.execute_batch("BEGIN; PRAGMA defer_foreign_keys=ON;").unwrap();
     let epoch: String = database.query_row("SELECT data_epoch FROM command_audit ORDER BY revision DESC LIMIT 1", [], |row| row.get(0)).unwrap();
     database.execute("INSERT INTO tasks(id,request_id,agent_id,title,state,revision,started,review_prs,archived) VALUES(?1,'request-1',NULL,'Echo','done',0,1,1,1)", [ECHO]).unwrap();
@@ -63,17 +97,43 @@ fn insert_echo(database: &Connection, told: usize) {
         events.push(fact("node-a", 1, cursor, &format!(r#"{{"kind":"input_consumed","data":{{"input":"{told_input}"}}}}"#)));
     }
     events.push(turn_ended("node-a", 1, cursor + 1));
+    if matches!(pause, Some(EchoPause::User)) {
+        events.push(pause_on(USER_PAUSE_OF_NODE_A));
+    }
     events.push(r#"{"kind":"host_released"}"#.into());
     events.push(host_ended("node-a", 1, cursor + 2));
+    if matches!(pause, Some(EchoPause::User)) {
+        events.push(format!(r#"{{"kind":"end_pause","data":{{"card":"{USER_PAUSE_OF_NODE_A}"}}}}"#));
+    }
     inputs.push(input(1));
     events.push(format!(r#"{{"kind":"execution_released","data":{{"input":"{}"}}}}"#, input(1)));
 
     events.push(admit("node-b"));
     events.extend(turn_facts("node-b", 2, &input(1)));
     events.push(format!(r#"{{"kind":"present","data":{{"delivery":"delivery:{ECHO}:1"}}}}"#));
-    events.push(format!(r#"{{"kind":"accept","data":{{"delivery":"delivery:{ECHO}:1","merge":null}}}}"#));
-    events.push(format!(r#"{{"kind":"finish","data":{{"intent":{{"kind":"complete"}},"cleanup":"cleanup:{ECHO}:3","post_merge":null}}}}"#));
-    events.push(host_ended("node-b", 2, 4));
+    let accept_and_finish = [
+        format!(r#"{{"kind":"accept","data":{{"delivery":"delivery:{ECHO}:1","merge":null}}}}"#),
+        format!(r#"{{"kind":"finish","data":{{"intent":{{"kind":"complete"}},"cleanup":"cleanup:{ECHO}:3","post_merge":null}}}}"#),
+    ];
+    let recovered = |card: &str| format!(r#"{{"kind":"recovery_ended","data":{{"card":"{card}"}}}}"#);
+    match pause {
+        None => {
+            events.extend(accept_and_finish);
+            events.push(host_ended("node-b", 2, 4));
+        }
+        Some(EchoPause::User) => {
+            events.push(pause_on(USER_PAUSE_OF_NODE_B));
+            events.push(host_ended("node-b", 2, 4));
+            events.push(recovered(USER_PAUSE_OF_NODE_B));
+            events.extend(accept_and_finish);
+        }
+        Some(EchoPause::HostLost) => {
+            events.push(host_ended("node-b", 2, 4));
+            events.push(pause_on(HOST_LOST));
+            events.push(recovered(HOST_LOST));
+            events.extend(accept_and_finish);
+        }
+    }
     events.push(format!(r#"{{"kind":"drain_observed","data":{{"obligation":{{"kind":"cleanup","data":"cleanup:{ECHO}:3"}}}}}}"#));
     events.push(r#"{"kind":"drain_observed","data":{"obligation":{"kind":"execution","data":"node-b"}}}"#.into());
     database.execute("INSERT INTO lifecycle_tasks(task_id,epoch,initial_input,revision) VALUES(?1,?2,?3,?4)", params![ECHO, epoch, input(0), events.len() as i64]).unwrap();
@@ -85,6 +145,15 @@ fn insert_echo(database: &Connection, told: usize) {
     }
     for input in inputs {
         database.execute("INSERT INTO lifecycle_inputs(task_id,input_id,body) VALUES(?1,?2,NULL)", params![ECHO, input]).unwrap();
+    }
+    for (order, (card, system_card)) in pause.map(EchoPause::cards).unwrap_or_default().into_iter().enumerate() {
+        database
+            .execute(
+                "INSERT INTO interactions(id,scope_kind,task_id,author_kind,recipient_kind,body,blocking,kind,revision,ordering,card,system_card) \
+                 VALUES(?1,'task',?2,'system','user','Paused',0,'information',1,?4,'{\"kind\":\"know\",\"need\":\"Paused\",\"why\":\"\"}',?3)",
+                params![card, ECHO, system_card, order as i64 + 1],
+            )
+            .unwrap();
     }
     for (n, event) in events.iter().enumerate() {
         database.execute("INSERT INTO lifecycle_events(task_id,revision,command_id,event) VALUES(?1,?2,?3,?4)", params![ECHO, n as i64 + 1, format!("lifecycle-{}", n + 1), event]).unwrap();
@@ -233,7 +302,7 @@ fn echo_folders(home: &Home) -> BTreeSet<String> {
 }
 
 fn echo_failure(home: &Home) -> Option<ReportedFailure> {
-    open(home).state().unwrap().task_failure(&task())
+    open(home).state().unwrap().with_details_of([&task()]).unwrap().task_failure(&task())
 }
 
 // spec: daemon-memory.history-summary/later-facts-kept
@@ -249,6 +318,23 @@ fn what_is_read_again_about_an_ended_task_survives_the_summary() {
     assert_eq!(events_of(&home, ECHO), 0);
     assert_eq!(echo_folders(&home), BTreeSet::from(["node-a".to_owned(), "node-b".to_owned()]));
     assert_eq!(echo_failure(&home), failure);
+}
+
+// spec: daemon-memory.history-summary/later-facts-kept
+#[test]
+fn the_summary_of_a_released_task_keeps_the_failure_its_pause_cards_explain() {
+    for (pause, expected) in [(EchoPause::User, None), (EchoPause::HostLost, Some(ReportedFailure::NotResumed))] {
+        let home = home_with_echo_paused(20, Some(pause));
+        let state = open(&home).state().unwrap();
+        assert!(state.ended_details.is_released(&task()), "echo is ended and archived: its cards are on disk only");
+        assert!(pause.cards().iter().all(|(card, _)| !state.interactions.contains_key(&alondra_domain_model::InteractionId::from(*card))));
+        assert_eq!(echo_failure(&home), expected);
+
+        summarize_at(&home, T0 + 31 * DAY);
+
+        assert_eq!(events_of(&home, ECHO), 0);
+        assert_eq!(echo_failure(&home), expected, "the summary keeps the failure the pause card explains");
+    }
 }
 
 fn reopen_and_tell(runtime: &alondra_engine_kernel::domain_runtime::DomainRuntime) {

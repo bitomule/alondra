@@ -114,7 +114,7 @@ mod tests {
             reviewer_rounds: 0, interventions: 1, reopened: false, relaunched: false, work_ms: 1_800_000, waiting_user_ms: 600_000,
             queued_ms: 0, blocked_ms: 0, sessions: 1, steps: 80, subagent_steps: 20, looks: 30, polls: 10, pr_merged: true,
             pr_lines: Some(150), spend: Some(Spend { cost_micros: Some(1_500_000), tokens: Tokens { input: 5_000, output: 40_000, cache_read: 12_000_000, cache_write: 300_000 } }),
-            validation: None,
+            validation: None, validator_steps: None, session_steps: vec![],
         }
     }
 

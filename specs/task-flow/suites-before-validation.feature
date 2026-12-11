@@ -14,7 +14,7 @@ Feature: Work reaches a validator only with its suites passed on its commit
   Scenario: A suite without a pass on the commit holds the round back
     Given a task in stages whose implementer committed "c1", where the suite "billing/unit" has no ledger entry
     When the implementer calls "ready_for_validation"
-    Then it is refused with "suites_not_passed" naming "billing/unit" and the command "alondra spec run billing --suite unit"
+    Then it is refused with "suites_not_passed" naming "billing/unit" and the command "alondra spec run"
     And the task has no round of validation and its count of failed rounds is unchanged
 
   @id:stale-run-is-refused
@@ -27,8 +27,8 @@ Feature: Work reaches a validator only with its suites passed on its commit
   Scenario: Every suite without a pass is named in one refusal
     Given a task in stages whose commit has neither "billing/unit" nor "legacy/all-tests" passed at its current fingerprint
     When the implementer calls "ready_for_validation"
-    Then one refusal "suites_not_passed" names "alondra spec run billing --suite unit" and "alondra spec run legacy --suite all-tests"
-    And its message says to run them on this commit, commit the ledger entries they write, and that a suite that fails writes no entry
+    Then one refusal "suites_not_passed" names "billing/unit" and "legacy/all-tests" and the one command "alondra spec run", with no command per suite
+    And its message says to run it on this commit, that it runs every suite not validated and a command several suites share only once, to commit the ledger entries it writes, and that a suite that fails writes no entry
 
   @id:accepted-with-every-suite-passed
   Scenario: With every suite passed the round opens and the validator still runs them
@@ -48,5 +48,5 @@ Feature: Work reaches a validator only with its suites passed on its commit
   Scenario: The implementer's rules say to pass the suites first
     Given the rules a node reads in "plugin/skills/alondra/SKILL.md"
     When the part for an implementer is read
-    Then it says to run "alondra spec run" for every suite the work touches, and "alondra spec run legacy" last, on the commit it hands over, and to commit the entries before "ready_for_validation"
+    Then it says to run "alondra spec run" without a component, which runs every suite not validated and a command several suites share only once, on the commit it hands over, and to commit the entries before "ready_for_validation"
     And it says that when a scenario clashes with a rule of the repository, or fails in two rounds, the implementer asks for a change of specs with "request_spec_change" or asks the user, instead of trying another way

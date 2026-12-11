@@ -34,6 +34,8 @@ fn task(days_ago: i64, model: &str, cost: Option<i64>) -> TaskRow {
         pr_lines: Some(200),
         spend: Some(Spend { cost_micros: cost, tokens: Tokens { input: 10, output: 1_000, cache_read: 1_000_000, cache_write: 50_000 } }),
         validation: None,
+        validator_steps: None,
+        session_steps: vec![],
     }
 }
 

@@ -69,6 +69,7 @@ filegroup(
         "src/spec_worktree.rs",
         "src/task_close_tests.rs",
         "src/worktree.rs",
+        "src/worktree_lock_tests.rs",
     ],
     visibility = ["//:__pkg__"],
 )
@@ -79,6 +80,15 @@ filegroup(
         "BUILD.bazel",
         "src/spec_hashes_tests.rs",
         "src/spec_worktree.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+# What the component session-recovery owns or reads here, for the test that validates the repository's specs.
+filegroup(
+    name = "session_recovery_files",
+    srcs = [
+        "src/launch_worktree.rs",
     ],
     visibility = ["//:__pkg__"],
 )

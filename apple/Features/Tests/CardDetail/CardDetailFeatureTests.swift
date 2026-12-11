@@ -102,7 +102,7 @@ final class CardDetailFeatureTests: XCTestCase {
     func testAPullRequestCardShowsNoChanges() async throws {
         let store = store(try Fixtures.card(Fixtures.pullRequestID))
 
-        XCTAssertEqual(store.state.subject?.sections.map(\.id), ["checks", "description", "context"])
+        XCTAssertEqual(store.state.subject?.sections.map(\.id), ["checks", "context"])
         XCTAssertEqual(store.state.subject?.title, "Review the beta candidate")
     }
 
@@ -126,7 +126,7 @@ final class CardDetailFeatureTests: XCTestCase {
         await store.send(.screen(.loaded(card)))
         await store.finish()
 
-        XCTAssertEqual(store.state.subject?.sections.map(\.id), ["checks", "description", "context"])
+        XCTAssertEqual(store.state.subject?.sections.map(\.id), ["checks", "context"])
         XCTAssertEqual(fetched.value, [])
     }
 

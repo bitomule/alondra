@@ -1,14 +1,14 @@
 //! One v2-only daemon on a temporary HOME. A fake Claude session speaks to it the
 //! way a real one does: through the real `alondra mcp-node` binary with the
-//! capability the daemon issued it, and through `alondra hook` on the hook socket.
+//! capability the daemon issued it.
 use alondra_engine_live::node_reports::ReportsOf as _;
-use alondra_daemon_engine::live::LiveOf as _;
+use alondra_engine_ports::Runtime as _;
 use alondra_daemon_server::auth;
 use alondra_daemon_server::domain_bootstrap::{DomainDaemon, router};
 use alondra_engine_kernel::domain_runtime::DomainRuntime;
 use alondra_domain_model::*;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -26,7 +26,6 @@ struct Daemon {
     auth: Arc<auth::Auth>,
     port: u16,
     server: tokio::task::JoinHandle<()>,
-    hooks: tokio::task::JoinHandle<anyhow::Result<()>>,
 }
 
 impl Daemon {
@@ -42,18 +41,13 @@ impl Daemon {
         let server = tokio::spawn(async move {
             axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap();
         });
-        let _ = std::fs::remove_file(home.join("hooks.sock"));
-        let socket = tokio::net::UnixListener::bind(home.join("hooks.sock")).unwrap();
-        let hooks = tokio::spawn(alondra_daemon_engine::domain_transport::serve(socket, domain.clone()));
         let auth = state_auth;
-        Self { domain, auth, port, server, hooks }
+        Self { domain, auth, port, server }
     }
 
     async fn stop(self) {
         self.server.abort();
-        self.hooks.abort();
         let _ = self.server.await;
-        let _ = self.hooks.await;
         drop(self.domain);
     }
 
@@ -98,65 +92,11 @@ fn tool_text(reply: &Value) -> (bool, String) {
     (result["isError"] == true, result["content"][0]["text"].as_str().unwrap_or_default().to_owned())
 }
 
-/// The fake session's node mod: what `plugin/hooks/register.ts` runs for each report.
-fn hook(home: &Path, payload: Value) -> Value {
-    let mut child = Process::new(alondra_binary())
-        .arg("hook")
-        .env("ALONDRA_HOME", home)
-        .env("ALONDRA_LAUNCHED", "1")
-        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
-        .spawn().unwrap();
-    child.stdin.as_mut().unwrap().write_all(payload.to_string().as_bytes()).unwrap();
-    let output = child.wait_with_output().unwrap();
-    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-    let text = String::from_utf8_lossy(&output.stdout);
-    if text.trim().is_empty() { json!({}) } else { serde_json::from_str(text.trim()).unwrap() }
-}
-
-fn node_event(home: &Path, report: Value) {
-    let mut child = Process::new(alondra_binary())
-        .args(["node", "event"])
-        .env("ALONDRA_HOME", home)
-        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
-        .spawn().unwrap();
-    child.stdin.as_mut().unwrap().write_all(report.to_string().as_bytes()).unwrap();
-    let output = child.wait_with_output().unwrap();
-    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-}
-
-/// What the node mod runs once its session takes a message: `alondra node ack <id>`.
-fn node_ack(home: &Path, ids: &[&str]) {
-    let mut child = Process::new(alondra_binary())
-        .args(["node", "ack"]).args(ids)
-        .env("ALONDRA_HOME", home)
-        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
-        .spawn().unwrap();
-    child.stdin.as_mut().unwrap().write_all(json!({"session_id": SESSION}).to_string().as_bytes()).unwrap();
-    let output = child.wait_with_output().unwrap();
-    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-}
-
-type Pushed = std::io::BufReader<std::process::ChildStdout>;
-
-/// The next JSON line the helper copied from the daemon, or none within `wait`.
-fn next_line(reader: &mut Option<Pushed>, wait: std::time::Duration) -> Option<Value> {
-    let mut taken = reader.take().unwrap();
-    let (sender, receiver) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let mut line = String::new();
-        std::io::BufRead::read_line(&mut taken, &mut line).unwrap();
-        let _ = sender.send((taken, line));
-    });
-    let (back, line) = receiver.recv_timeout(wait).ok()?;
-    *reader = Some(back);
-    (!line.is_empty()).then(|| serde_json::from_str(&line).unwrap())
-}
-
 const SESSION: &str = "ab1234cd-0000-4000-8000-000000000000";
 
-/// A `claude --bg` node of the previous release working on a task of its own: the node, the task
-/// and the bearer the daemon issued it, which the node's MCP server presents.
-fn bg_node_with_a_task(daemon: &Daemon, home: &Path, title: &str) -> (String, TaskId) {
+/// A node working on a task of its own: the node, the task and the bearer the daemon issued it,
+/// which the node's MCP server presents.
+fn node_and_bearer(daemon: &Daemon, title: &str) -> (String, TaskId) {
     daemon.execute(Actor::Orchestrator { generation: 0 }, "request", Command::CreateRequest {
         request_id: "r-1".into(), body: title.into(), auto_merge: false, maintenance: false, message: false,
     });
@@ -164,7 +104,7 @@ fn bg_node_with_a_task(daemon: &Daemon, home: &Path, title: &str) -> (String, Ta
         plan_items: None, continues: None, task_id: "t-1".into(), request_id: "r-1".into(), title: title.into(), agent_id: None,
         review_prs: false, dependencies: Default::default(), stack: None, launch: Some(LaunchPlan::new("node", "/work")),
     });
-    node_event(home, json!({"session_id": SESSION, "event": "session.start", "version": "2.1.287", "cwd": "/work"}));
+    daemon.domain.reports().loaded_in(SESSION);
     daemon.execute(Actor::System, "register", Command::RegisterAgent { agent_id: SESSION.into(), name: "scheduled/run-1".into(), at: 0 });
     daemon.execute(Actor::User { user_id: "u".into() }, "assign", Command::AssignTask { task_id: "t-1".into(), agent_id: SESSION.into(), model: None });
     let capability = daemon.domain.bind_agent(SESSION).unwrap();
@@ -186,136 +126,6 @@ fn tool_args(epoch: &str, id: &str, expected_revision: u64, command: Value) -> V
     let mut args = json!({"data_epoch":epoch,"command_id":id,"expected_revision":expected_revision}).as_object().unwrap().clone();
     args.extend(command);
     Value::Object(args)
-}
-
-/// The node mod's connection: the real `alondra node connect`, holding the hook socket open.
-fn connect(home: &Path) -> (std::process::Child, std::io::BufReader<std::process::ChildStdout>) {
-    let mut child = Process::new(alondra_binary())
-        .args(["node", "connect"])
-        .env("ALONDRA_HOME", home)
-        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
-        .spawn().unwrap();
-    let hello = json!({"session_id": SESSION, "version": "2.1.287", "cwd": "/work"});
-    child.stdin.take().unwrap().write_all(hello.to_string().as_bytes()).unwrap();
-    let mut stdout = std::io::BufReader::new(child.stdout.take().unwrap());
-    let mut line = String::new();
-    std::io::BufRead::read_line(&mut stdout, &mut line).unwrap();
-    assert_eq!(line, "connected\n");
-    (child, stdout)
-}
-
-async fn eventually(what: &str, condition: impl Fn() -> bool) {
-    for _ in 0..500 {
-        if condition() {
-            return;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
-    panic!("never happened: {what}");
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_node_mod_reports_through_the_cli_and_its_open_connection_is_its_liveness() {
-    let scratch_directory = crate::test_support::Directory::new();
-    let root = scratch_directory.parent().unwrap().join(format!("alondra-mods-{}", alondra_foundation::random_hex(8)));
-    let home = root.join("home");
-    std::fs::create_dir_all(&home).unwrap();
-    let daemon = Daemon::start(&home).await;
-    let mods = &daemon.domain.reports();
-
-    let (mut held, reader) = connect(&home);
-    let mut reader = Some(reader);
-    eventually("the connection is registered", || mods.session(SESSION).is_some_and(|s| s.connection.is_some())).await;
-    let session = mods.session(SESSION).unwrap();
-    assert_eq!(session.version.as_deref(), Some("2.1.287"), "a connection says the mod loaded");
-    assert!(!session.connection_lost());
-
-    let patience = std::time::Duration::from_secs(10);
-    let acked = daemon.domain.live().pushes.message(SESSION, "Alice", "Use the new API", true).unwrap();
-    let line = next_line(&mut reader, patience).expect("a direct message is written down the connection");
-    assert!(line["text"].as_str().unwrap().ends_with("] Use the new API"), "{line}");
-    assert_eq!(line["as_user"].as_bool(), Some(true));
-    node_ack(&home, &[line["id"].as_str().unwrap()]);
-    tokio::time::timeout(patience, acked).await.expect("the ack reached the sender").unwrap();
-    daemon.domain.live().pushes.interrupt(SESSION).unwrap();
-    assert_eq!(next_line(&mut reader, patience), Some(json!({"interrupt": true})));
-
-    let interrupt = format!("http://127.0.0.1:{}/sandbox/interrupt/{SESSION}", daemon.port);
-    let client = reqwest::Client::new();
-    assert_eq!(client.post(&interrupt).send().await.unwrap().status(), 404, "only a sandbox daemon offers it");
-    daemon.domain.live().sandbox.store(true, std::sync::atomic::Ordering::Relaxed);
-    assert_eq!(client.post(&interrupt).send().await.unwrap().status(), 200);
-    assert_eq!(next_line(&mut reader, patience), Some(json!({"interrupt": true})));
-
-    for report in [
-        json!({"event": "turn.start", "turn_id": "t1"}),
-        json!({"event": "tool.start", "tool": "Bash", "tool_use_id": "u1", "input": {"command": "cargo test"}}),
-        json!({"event": "model", "model": "claude-opus-5-5"}),
-    ] {
-        let mut report = report;
-        report["session_id"] = json!(SESSION);
-        node_event(&home, report);
-    }
-    let session = mods.session(SESSION).unwrap();
-    assert_eq!(session.tool.as_ref().and_then(|tool| tool.summary.as_deref()), Some("cargo test"));
-    assert_eq!(session.model.as_deref(), Some("claude-opus-5-5"));
-
-    held.kill().unwrap();
-    held.wait().unwrap();
-    eventually("the closed connection makes the node unreachable", || mods.session(SESSION).unwrap().connection_lost()).await;
-
-    let (mut again, _) = connect(&home);
-    eventually("a new connection makes it reachable again", || !mods.session(SESSION).unwrap().connection_lost()).await;
-    node_event(&home, json!({"session_id": SESSION, "event": "session.end"}));
-    assert!(!mods.session(SESSION).unwrap().connection_lost(), "an ended session is not unreachable");
-    again.kill().unwrap();
-    again.wait().unwrap();
-
-    let mut bad = Process::new(alondra_binary())
-        .args(["node", "event"])
-        .env("ALONDRA_HOME", &home)
-        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
-        .spawn().unwrap();
-    bad.stdin.take().unwrap().write_all(br#"{"session_id": "s", "event": "turn.started"}"#).unwrap();
-    let refused = bad.wait_with_output().unwrap();
-    assert!(!refused.status.success());
-    assert!(String::from_utf8_lossy(&refused.stderr).contains("invalid node report"), "{}", String::from_utf8_lossy(&refused.stderr));
-    daemon.stop().await;
-    std::fs::remove_dir_all(root).unwrap();
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_message_after_a_daemon_restart_reaches_the_reconnected_node_under_an_id_the_mod_has_not_seen() {
-    let scratch_directory = crate::test_support::Directory::new();
-    let root = scratch_directory.parent().unwrap().join(format!("alondra-restart-{}", alondra_foundation::random_hex(8)));
-    let home = root.join("home");
-    std::fs::create_dir_all(&home).unwrap();
-    let patience = std::time::Duration::from_secs(10);
-    let daemon = Daemon::start(&home).await;
-    let (mut helper, reader) = connect(&home);
-    let mut reader = Some(reader);
-    let first = daemon.domain.live().pushes.message(SESSION, "Alice", "first", true).unwrap();
-    let line = next_line(&mut reader, patience).expect("the first message is written");
-    let first_id = line["id"].as_str().unwrap().to_owned();
-    node_ack(&home, &[&first_id]);
-    tokio::time::timeout(patience, first).await.unwrap().unwrap();
-
-    helper.kill().unwrap();
-    helper.wait().unwrap();
-    daemon.stop().await;
-    let daemon = Daemon::start(&home).await;
-    let (mut helper, reader) = connect(&home);
-    let mut reader = Some(reader);
-    let mods = &daemon.domain.reports();
-    eventually("the helper is connected to the new daemon", || mods.session(SESSION).is_some_and(|s| s.connection.is_some())).await;
-    let _again = daemon.domain.live().pushes.message(SESSION, "Alice", "AGAIN", true).unwrap();
-    let line = next_line(&mut reader, patience).expect("the message after the restart is written");
-    assert!(line["text"].as_str().unwrap().ends_with("] AGAIN"), "{line}");
-    assert_ne!(line["id"].as_str().unwrap(), first_id, "the mod would take the reused id for a resend and never submit it");
-    helper.kill().unwrap();
-    helper.wait().unwrap();
-    daemon.stop().await;
-    std::fs::remove_dir_all(root).unwrap();
 }
 
 /// What Claude runs for the user: the real CLI, inside a Claude Code session.
@@ -458,7 +268,7 @@ fn document(home: &Path, name: &str, text: &str) -> (String, String) {
 
 /// A node with a task and its bearer, without a model.
 async fn node_with_a_task(daemon: &Daemon, home: &Path) -> (String, TaskId, String) {
-    let (capability, task) = bg_node_with_a_task(daemon, home, "Write the design");
+    let (capability, task) = node_and_bearer(daemon, "Write the design");
     (capability, task, daemon.domain.state().unwrap().data_epoch.0.clone())
 }
 
@@ -469,10 +279,20 @@ fn node_calls(home: &Path, daemon: &Daemon, capability: &str, calls: Vec<(&str, 
     }
 }
 
-fn pushed_text(home: &Path, pushed: &mut Option<Pushed>) -> String {
-    let line = next_line(pushed, std::time::Duration::from_secs(10)).expect("the node was told");
-    node_ack(home, &[line["id"].as_str().unwrap()]);
-    line["text"].as_str().unwrap().to_owned()
+/// The next message Alondra wrote for the node, as the node reads it.
+async fn told(daemon: &Daemon, home: &Path, seen: &mut BTreeSet<i64>) -> String {
+    for _ in 0..500 {
+        let pending = daemon.domain.store().lock().unwrap().pending_messages().unwrap();
+        let next = pending.into_iter()
+            .filter(|message| message.recipient_kind == "agent" && message.agent_id.as_deref() == Some(SESSION) && !seen.contains(&message.id))
+            .min_by_key(|message| message.id);
+        if let Some(message) = next {
+            seen.insert(message.id);
+            return alondra_daemon_engine::domain_transport::render(home, &daemon.domain.state().unwrap(), &message);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("the node was never told");
 }
 
 fn applied_done(reply: &Value) {
@@ -497,8 +317,7 @@ async fn comments_sent_on_a_document_review_reach_the_node_even_when_it_moves_on
     let (capability, task, epoch) = node_with_a_task(&daemon, &home).await;
     let app = App::pair(&daemon);
     let comments: Value = serde_json::from_str(COMMENTS).unwrap();
-    let (mut helper, pushed) = connect(&home);
-    let mut pushed = Some(pushed);
+    let mut seen = BTreeSet::new();
     let scope = json!({"kind": "task", "task_id": task.0});
     let ask = |id: &str, revision: &str, replaces: Option<&str>| {
         let mut question = json!({"kind": "ask_question", "interaction_id": id, "scope": scope, "recipient": {"kind": "user"},
@@ -521,9 +340,9 @@ async fn comments_sent_on_a_document_review_reach_the_node_even_when_it_moves_on
     node_calls(&home, &daemon, &capability, calls);
     let reply = app.request_changes("review-1", comments.clone()).await;
     applied_done(&reply);
-    let told = pushed_text(&home, &mut pushed);
-    assert!(told.contains("Split this step in two") && told.contains("Migrate the store in one go")
-        && told.contains("Keep the old endpoint a release longer"), "{told}");
+    let said = told(&daemon, &home, &mut seen).await;
+    assert!(said.contains("Split this step in two") && said.contains("Migrate the store in one go")
+        && said.contains("Keep the old endpoint a release longer"), "{said}");
 
     // The node publishes a second revision while the user still comments the first one.
     let (digest, reference) = document(&home, "design-2.md", "# Design\n\nMigrate the store in two steps\n");
@@ -533,8 +352,8 @@ async fn comments_sent_on_a_document_review_reach_the_node_even_when_it_moves_on
     node_calls(&home, &daemon, &capability, calls);
     let reply = app.request_changes("review-2", comments.clone()).await;
     applied_done(&reply);
-    let told = pushed_text(&home, &mut pushed);
-    assert!(told.contains("Split this step in two") && told.contains("Keep the old endpoint a release longer"), "{told}");
+    let said = told(&daemon, &home, &mut seen).await;
+    assert!(said.contains("Split this step in two") && said.contains("Keep the old endpoint a release longer"), "{said}");
 
     // The node asks again about the newer revision, replacing the card the user had open.
     calls = ask("review-3", "design-r1", None);
@@ -548,8 +367,8 @@ async fn comments_sent_on_a_document_review_reach_the_node_even_when_it_moves_on
     let resend = reply["result"]["next"]["id"].as_str().expect("it offers to send them to the new version").to_owned();
     assert!(resend.starts_with("changes:review-4@"), "{resend}");
     applied_done(&app.send_changes((resend, open.1), comments.clone()).await);
-    let told = pushed_text(&home, &mut pushed);
-    assert!(told.contains("Split this step in two") && told.contains("Keep the old endpoint a release longer"), "{told}");
+    let said = told(&daemon, &home, &mut seen).await;
+    assert!(said.contains("Split this step in two") && said.contains("Keep the old endpoint a release longer"), "{said}");
 
     // A result that delivers the document: the node presents revision 2 again while the user comments.
     node_calls(&home, &daemon, &capability, vec![("present_result", tool_args(&epoch, "result-1", 0, json!({"kind": "present_result",
@@ -563,14 +382,12 @@ async fn comments_sent_on_a_document_review_reach_the_node_even_when_it_moves_on
         ("present_result", tool_args(&epoch, "result-2", 0, json!({"kind": "present_result",
         "task_id": task.0, "interaction_id": "result-2", "need": "Review the migration design", "body": "The design",
         "targets": [{"kind": "document_revision", "document_id": "design", "revision_id": "design-r3"}], "is_final": true})))]);
-    let handed_back = pushed_text(&home, &mut pushed);
+    let handed_back = told(&daemon, &home, &mut seen).await;
     assert!(handed_back.contains("The document “Migration design” has a newer revision than the one your final delivery carries"), "{handed_back}");
     applied_done(&app.send_changes(open_result, comments.clone()).await);
-    let told = pushed_text(&home, &mut pushed);
-    assert!(told.contains("These comments are on version 2 of “Migration design”, which the user was reading; you have since presented version 3.")
-        && told.contains("Split this step in two") && told.contains("Keep the old endpoint a release longer"), "{told}");
-    helper.kill().unwrap();
-    helper.wait().unwrap();
+    let said = told(&daemon, &home, &mut seen).await;
+    assert!(said.contains("These comments are on version 2 of “Migration design”, which the user was reading; you have since presented version 3.")
+        && said.contains("Split this step in two") && said.contains("Keep the old endpoint a release longer"), "{said}");
     daemon.stop().await;
     std::fs::remove_dir_all(root).unwrap();
 }
@@ -637,8 +454,8 @@ impl App {
 }
 
 /// Every kind of card the phone answers leaves its queue when the server said it would, and only
-/// then: an option, a text, a reply on a question, a question of a group, a permission and a
-/// delivery. Each card of a group opens on its own screen.
+/// then: an option, a text, a reply on a question, a question of a group and a delivery. Each card
+/// of a group opens on its own screen.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn every_card_kind_leaves_the_queue_when_its_action_says_so_and_never_returns() {
     let scratch_directory = crate::test_support::Directory::new();
@@ -680,21 +497,6 @@ async fn every_card_kind_leaves_the_queue_when_its_action_says_so_and_never_retu
     for (card, option) in [(&group[0], "a"), (&group[1], "b"), (&group[3], "a")] {
         app.settle(card, "ans:", Some(option), None, true).await;
     }
-
-    let waiting = app.queue().await;
-    let hook_home = home.clone();
-    let permission = std::thread::spawn(move || hook(&hook_home, json!({"session_id": SESSION, "hook_event_name": "PermissionRequest",
-        "permission_mode": "default", "tool_name": "Bash", "tool_input": {"command": "git push"}, "cwd": "/work"})));
-    let mut asked = None;
-    for _ in 0..100 {
-        asked = app.queue().await.into_iter().find(|id| !waiting.contains(id));
-        if asked.is_some() { break; }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    }
-    let asked = asked.expect("the permission the node waits on is a card");
-    app.settle(&asked, "ans:", Some(Hold::ALLOW), None, true).await;
-    let decision = permission.join().unwrap();
-    assert_eq!(decision["hookSpecificOutput"]["decision"]["behavior"], "allow", "{decision}");
 
     node_calls(&home, &daemon, &capability, vec![("present_result", tool_args(&epoch, "delivery", 0, json!({
         "task_id": task.0, "interaction_id": "delivery", "need": "Review the migration report", "body": "The store moved in one go.",

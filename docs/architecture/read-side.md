@@ -342,18 +342,19 @@ table policy is one more entry in `POLICIES`.
 ### What an ended task keeps
 
 Once a task is done or cancelled, a card of it shows as settled without its content, its detail
-lists only cards that wait, and its history comes from `task_history`. What is still read of its
-cards stays: the final result's excerpt (`result_excerpt`, the first 4 000 characters a task that
-builds on it starts from), each card's need, why, plan, answer, options, attachments, targets and
-feedback, and the first line of its body (`body_title`, the title the orchestrator's `fleet` and
-`node` read). Kept whole: a plan card whose body another task implements, the cards of a plan
-review, a notice nobody read (it still waits for the user) and Alondra's own cards, some of which it
-recognizes by their text. The rest goes: the body past its first line, the content's body and the
-options' descriptions. The cards are domain state, held in memory, so the `retention` loop
-compacts them with a command (`CompactEndedTasks`, 32 tasks each) rather than in SQL, which the next
-commit touching a card would undo; it changes no task's revision, so buttons already shown stay
-valid. A reopened task keeps its compacted cards: none of them waits again, and its new node reads
-the plan and its dependencies' results, which are kept.
+lists only cards that wait, and its history comes from `task_history`. Its cards that no longer
+wait, its validation, its specs and its stages leave memory (`DomainState::release_ended_details`,
+after each commit and when the domain loads) and stay whole in the store: a card that still waits,
+such as a notice nobody read of a task not archived, stays until it is read or the task archived.
+`EndedDetails` knows which tasks let go of them and reads them back through `StoredDetails`, its
+own read-only connection. A command reads back the details of the tasks it names by id, card, pull
+request or node, and of the tasks those continue, depend on, wait for, stack on or implement the
+plan of (`related_tasks`), and the commit lets them go again. A screen of an ended task, the start
+of a task that builds on one, and the validation a continuing task delivers read them back the same
+way, for as long as they are built. The cards of an ended task are no longer cut: the first
+4 000 characters of the final result are what a task that builds on it reads (`result_excerpt`),
+and the first line of a body is the title the orchestrator reads (`body_title`). Cards cut by
+earlier releases keep their `shortened` mark.
 
 The same pass removes the provider commands of executions that are no longer current (their bytes
 are read only while their dispatch is claimed, and no claim outlives its execution), lets go of the
@@ -361,8 +362,8 @@ text of an ended task's inputs (only the current execution is sent a text; repla
 needs the ids), and empties the text of an ended task's messages once they were handed or given up
 (rows, attempts and outbox stay for `alondra delivery list` and the push records). The journal's
 triggers allow exactly that; journals from before get the new triggers on open, without rewriting
-a table. The cards shrink in place, so the first time no ended task is left to compact the store is
-rebuilt once.
+a table. The first pass marks the store as owed one rebuild, which gives back the pages earlier
+releases freed by cutting cards.
 
 Thirty days after a task last ended (`task_history`, as for its saved tool outputs), the `retention`
 loop replaces its lifecycle events with one row of `lifecycle_summaries`: the ended lifecycle at the

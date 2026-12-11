@@ -1850,8 +1850,8 @@ async fn a_task_moved_while_the_gate_has_no_room_waits_for_room_without_a_card_a
     slice.domain.stop_sdk_owners();
 }
 
-/// An earlier task this one built on ended, and Alondra compacted its long final result to the
-/// excerpt every task that builds on it reads.
+/// An earlier task this one built on ended with a long final result; every task that builds on it
+/// reads an excerpt of it.
 fn built_on_a_compacted_result(slice:&Slice)->String{
     let earlier:TaskId="journal-robustness".into();
     slice.run(&Actor::Orchestrator{generation:0},"earlier-task",Command::CreateTask{priority: Default::default(),
@@ -1868,10 +1868,11 @@ fn built_on_a_compacted_result(slice:&Slice)->String{
     });
     slice.run(&user(),"accept-earlier",Command::AcceptDelivery{presentation_id:"journal-final".into(),targets});
     slice.run(&system(),"end-earlier",Command::RecordNodeEnd{task_id:earlier.clone(),end:NodeEnd::Closed,agent_id:None});
-    slice.run(&Actor::Orchestrator{generation:0},"depend-on-earlier",Command::SetDependencies{task_id:TASK.into(),dependencies:BTreeSet::from([earlier]),stack:None,reason:None});
+    slice.run(&Actor::Orchestrator{generation:0},"depend-on-earlier",Command::SetDependencies{task_id:TASK.into(),dependencies:BTreeSet::from([earlier.clone()]),stack:None,reason:None});
     slice.domain.retain(alondra_core::now_millis()).unwrap();
-    let state=slice.domain.state().unwrap();let result=&state.interactions[&alondra_domain_model::InteractionId::from("journal-final")];
-    assert!(result.shortened,"the earlier result is compacted to its excerpt");
+    let state=slice.domain.state().unwrap();let whole=state.with_details_of([&earlier]).unwrap();
+    let result=&whole.interactions[&alondra_domain_model::InteractionId::from("journal-final")];
+    assert!(!result.shortened,"an ended task's result keeps its whole text");
     result.body.lines().next().unwrap().to_owned()
 }
 

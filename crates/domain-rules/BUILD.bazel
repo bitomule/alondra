@@ -25,6 +25,7 @@ rules_crate(
         "//crates/memory-budget:__pkg__",
         "//crates/cli:__pkg__",
         "//crates/cli-tui:__pkg__",
+        "//crates/command-runs:__pkg__",
         "//crates/daemon-engine:__pkg__",
         "//crates/daemon-server:__pkg__",
         "//crates/domain-model:__pkg__",
@@ -155,6 +156,16 @@ filegroup(
         "src/rules/merged_work.rs",
         "src/task_close_tests.rs",
         "src/worktree_close_tests.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+# What the component session-recovery owns or reads here, for the test that validates the repository's specs.
+filegroup(
+    name = "session_recovery_files",
+    srcs = [
+        "src/session_recovery_tests.rs",
+        "src/rules.rs",
     ],
     visibility = ["//:__pkg__"],
 )

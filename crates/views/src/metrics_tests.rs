@@ -15,6 +15,8 @@ fn task(days_ago: i64, project: &str, model: &str, change_rounds: i64, cost: Opt
         queued_ms: 120_000, blocked_ms: 0, sessions: 2, steps: 140, subagent_steps: 30, looks: 60, polls: 6, pr_merged: true,
         pr_lines: Some(240), spend: Some(Spend { cost_micros: cost, tokens: Tokens { input: 9_000, output: 60_000, cache_read: 25_000_000, cache_write: 700_000 } }),
         validation: None,
+        validator_steps: None,
+        session_steps: vec![],
     }
 }
 

@@ -254,3 +254,29 @@ forced stop the host refuses, which ends that host and gives the node a new one;
 when its turns end with no time passing and the node told to go on; the merge of a resting
 node's delivery; and a validator that brings main into its branch with a clean merge and delivers
 the merged commit.
+
+## When the default branch changes an approved spec file
+<!-- section: task-flow.approved-reference-sections-overview explains: task-flow.approved-reference-sections, decision:an-approved-spec-change-is-compared-by-its-lines -->
+
+A task that approves a change to a spec file approves that change, not the rest of the file as
+it stood that day. So when the default branch changes other lines of the same file and the task
+brings the default branch into its branch, the delivery is accepted with the file as the default
+branch has it now plus the task's approved change, and nobody has to approve the default
+branch's text again, however many times the task brings it in. The rule is the same for feature
+files, boundaries, decisions, settings and reference pages.
+
+Alondra knows what the task changed because it keeps, with every approved file, what the file
+held before the proposal. At delivery it merges three versions of the file the way git merges
+text: that earlier text, the approved one and what the base branch holds now. When the merge is
+clean, the delivered file must be exactly its result; any other difference is a change nobody
+approved, and the delivery is refused naming the file and the lines. When the base branch
+already holds the approved change, or already removed a file the task removes, the merge is
+clean and the delivery is accepted. It happens once the task's first pull request with the file
+merges, or when the task below a stacked task merges.
+
+Only when the merge clashes, because the default branch changed the lines the task approved to
+something other than what was approved, or changed a file the task removes, is the approved text
+written over a version that is gone: the delivery is refused naming the file and the lines, and
+a change of the specs lets the user approve it again with the default branch's change in view.
+Approving it again keeps what the base branch held at that moment as the file's earlier text. A
+reference page the task never proposed is still reviewed with the delivery rather than compared.

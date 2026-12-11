@@ -3,13 +3,19 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { isAbsolute, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import type { OrchestratorProfile, WorkerProfile } from './bootstrap.js';
+import { nodeVeto } from './node-veto.js';
 import { fitValue, framingProblem, hasToolUse, jsonEvidence, MAX_DECISION_BYTES, MAX_DIAGNOSTIC_BYTES, type Decision, type DecisionKind } from './frame.js';
 
 export type { Failure, Observation, DecisionRequest } from './host-session.js';
 import { InputNotOffered, remember, StateReport, type Failure, type Observation, type DecisionRequest, type HostConfiguration, type HostState, type NativeState } from './host-session.js';
 export type Configuration = HostConfiguration & {
   spawn?: (options: SpawnOptions) => SpawnedProcess & Pick<ChildProcess, 'pid'>;
+  veto?: HookCallback;
 };
+
+/** Alondra cannot see a wake a session schedules for itself, so no Claude session is offered these tools. */
+export const SELF_WAKE_TOOLS = ['CronCreate', 'ScheduleWakeup'];
+const withoutSelfWake = (disallowed: string[] = []) => [...new Set([...disallowed, ...SELF_WAKE_TOOLS])];
 
 class Input implements AsyncIterable<SDKUserMessage> {
   private items: SDKUserMessage[] = [];
@@ -215,13 +221,16 @@ export class Session {
     const sessionId = config.sessionId?.toLowerCase();
     const profile = config.orchestrator;
     if (profile?.reasoning_effort && !['low', 'medium', 'high', 'xhigh', 'max'].includes(profile.reasoning_effort)) throw new Error('The selected Claude reasoning effort is unsupported by this SDK');
+    // Without `onFailure: 'block'`, a veto that fails lets the call go on to the permission flow.
+    const veto = { hooks: [config.veto ?? nodeVeto] };
     const permissions: Options = profile
       ? {
           ...(config.resume ? { resume: sessionId } : { sessionId }),
           model: profile.model,
           ...(profile.reasoning_effort ? { effort: profile.reasoning_effort as NonNullable<Options['effort']> } : {}),
           tools: profile.tools,
-          disallowedTools: profile.disallowed_tools,
+          disallowedTools: withoutSelfWake(profile.disallowed_tools),
+          hooks: { PreToolUse: [veto] },
           mcpServers: Object.fromEntries(Object.entries(profile.mcp_servers).map(([name, server]) => [name, { type: 'stdio' as const, command: server.command, args: server.args }])),
           strictMcpConfig: true,
           plugins: profile.plugins.map((path) => ({ type: 'local' as const, path })),
@@ -237,13 +246,13 @@ export class Session {
           permissionPrompts: 'host',
           canUseTool: this.permissions.request,
           onElicitation: this.permissions.elicitation,
-          hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [this.permissions.folder] }] },
+          hooks: { PreToolUse: [veto, { matcher: 'Bash', hooks: [this.permissions.folder] }] },
+          disallowedTools: withoutSelfWake(config.worker?.disallowed_tools),
           ...(config.worker && {
             plugins: config.worker.plugins.map((path) => ({ type: 'local' as const, path })),
             settings: config.worker.settings as Options['settings'],
             ...(config.worker.model && { model: config.worker.model }),
             ...(config.worker.effort && { effort: config.worker.effort }),
-            ...(config.worker.disallowed_tools?.length && { disallowedTools: config.worker.disallowed_tools }),
           }),
         };
     const options: Options = {

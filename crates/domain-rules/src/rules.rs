@@ -35,6 +35,7 @@ mod scheduled_launch;
 mod snooze;
 mod spec_rules;
 mod validation_rules;
+mod command_run_rules;
 #[path = "stage_rules.rs"]
 mod stage_rules;
 mod stall;
@@ -729,11 +730,11 @@ pub(crate) fn resume_waiting_nodes(domain: &mut DomainState, before: &DomainStat
     let revision = domain.revision + 1;
     let mut restamped = vec![];
     let mut notified = vec![];
-    for t in domain.tasks.values() {
-        let waited = before.tasks.get(&t.id).is_some_and(|b| b.state == TaskState::WaitingDependency);
-        let declared_wait = before.tasks.get(&t.id).is_some_and(|b|
-            b.waiting_for_tasks.iter().any(|id| !b.ended_task_waits.contains_key(id)));
-        if !waited || told == Some(&t.id) || (t.dependencies.is_empty() && !declared_wait && untold_waits(t).next().is_none()) {
+    // Only a task that waited before the command can resume.
+    for b in before.tasks.values().filter(|b| b.state == TaskState::WaitingDependency) {
+        let Some(t) = domain.tasks.get(&b.id) else { continue };
+        let declared_wait = b.waiting_for_tasks.iter().any(|id| !b.ended_task_waits.contains_key(id));
+        if told == Some(&t.id) || (t.dependencies.is_empty() && !declared_wait && untold_waits(t).next().is_none()) {
             continue;
         }
         let landed = landed_dependencies(domain, t);
@@ -1280,17 +1281,50 @@ pub(crate) fn hand_back_replaced_deliveries(domain: &mut DomainState, lifecycles
 pub(crate) fn forget_what_ended_tasks_allowed(domain: &mut DomainState) {
     domain.tasks.update_where(|_, task| task.over() && !task.allowed.is_empty(), |_, task| task.allowed.clear());
 }
-pub(crate) fn retire_cards_of_ended_tasks(domain: &mut DomainState, effects: &mut Vec<DomainEffect>) -> Result<()> {
-    let mut left: Vec<(TaskId, InteractionId)> = domain.interactions.values()
+/// The tasks and cards a command has written so far: those of `next` that differ from `before`.
+pub(crate) struct Written {
+    pub tasks: BTreeSet<TaskId>,
+    pub cards: BTreeSet<InteractionId>,
+}
+
+impl Written {
+    pub(crate) fn of(next: &DomainState, before: &DomainState) -> Self {
+        let tasks = next.tasks.changes_from(&before.tasks);
+        let cards = next.interactions.changes_from(&before.interactions);
+        Self {
+            tasks: tasks.changed.into_iter().chain(tasks.removed).cloned().collect(),
+            cards: cards.changed.into_iter().chain(cards.removed).cloned().collect(),
+        }
+    }
+}
+
+/// Whether the rules that read only what a command wrote also read the whole domain, to prove
+/// that nothing else needed them: in the tests that check the invariants after every command.
+pub(crate) fn checked() -> bool {
+    cfg!(test) || alondra_domain_model::invariants::checked()
+}
+
+pub(crate) fn retire_cards_of_ended_tasks(domain: &mut DomainState, before: &DomainState, effects: &mut Vec<DomainEffect>) -> Result<()> {
+    // A state this rule already swept left no card of an ended task open, so only a card the
+    // command wrote, or a card of a task it wrote, can be left open now.
+    let written = Written::of(domain, before);
+    let swept = before.swept.0;
+    let whole = checked() || !swept;
+    let reached = |i: &Interaction, task_id: &TaskId| !swept || written.cards.contains(&i.id) || written.tasks.contains(task_id);
+    let cards = || domain.interactions.values()
         .filter_map(|i| match &i.scope { Scope::Task { task_id } => Some((task_id, i)), Scope::Orchestrator { .. } => None })
+        .filter(|(task_id, i)| whole || reached(i, task_id));
+    let mut left: Vec<(TaskId, InteractionId)> = cards()
         .filter(|(task_id, i)| domain.tasks.get(*task_id).is_some_and(|t| t.state.terminal() && !DomainState::winding_down(t)) && left_open(domain, i, task_id))
+        .inspect(|(task_id, i)| assert!(reached(i, task_id), "card {} of the ended task {task_id} was left open by no write of the command", i.id))
         .map(|(task_id, i)| (task_id.clone(), i.id.clone()))
         .collect();
     left.sort();
-    let stale_notices: Vec<InteractionId> = domain.interactions.values()
-        .filter(|i| i.author == Author::System && !i.withdrawn && matches!(i.system_card, Some(SystemCard::EndedUnanswered { .. })))
-        .filter(|i| matches!(&i.scope, Scope::Task { task_id } if domain.tasks.get(task_id).is_some_and(|t| t.state == TaskState::Cancelled)))
-        .map(|i| i.id.clone())
+    let stale_notices: Vec<InteractionId> = cards()
+        .filter(|(_, i)| i.author == Author::System && !i.withdrawn && matches!(i.system_card, Some(SystemCard::EndedUnanswered { .. })))
+        .filter(|(task_id, _)| domain.tasks.get(*task_id).is_some_and(|t| t.state == TaskState::Cancelled))
+        .inspect(|(task_id, i)| assert!(reached(i, task_id), "notice {} of the cancelled task {task_id} was left by no write of the command", i.id))
+        .map(|(_, i)| i.id.clone())
         .collect();
     for notice in stale_notices {
         domain.retire(&notice);
@@ -1386,31 +1420,21 @@ pub(crate) fn cancel_orphan_reviewers(domain: &mut DomainState, effects: &mut Ve
 /// document versions differ in `next`. Information neither blocks nor dates
 /// a decision (R07), so it never moves a Task's revision.
 pub(crate) fn touched_tasks(domain: &DomainState, next: &DomainState) -> BTreeSet<TaskId> {
-    let mut touched = BTreeSet::new();
-    for (id, task) in &next.tasks {
-        if domain.tasks.get(id) != Some(task) {
-            touched.insert(id.clone());
-        }
-    }
-    for (id, interaction) in &next.interactions {
+    let mut touched: BTreeSet<TaskId> = next.tasks.changes_from(&domain.tasks).changed.into_iter().cloned().collect();
+    for id in next.interactions.changes_from(&domain.interactions).changed {
+        let interaction = &next.interactions[id];
         if matches!(interaction.payload, InteractionPayload::Information { .. }) {
             continue;
         }
-        if let Scope::Task { task_id } = &interaction.scope
-            && domain.interactions.get(id) != Some(interaction)
-        {
+        if let Scope::Task { task_id } = &interaction.scope {
             touched.insert(task_id.clone());
         }
     }
-    for (id, pr) in &next.pull_requests {
-        if domain.pull_requests.get(id) != Some(pr) {
-            touched.insert(pr.task_id.clone());
-        }
+    for id in next.pull_requests.changes_from(&domain.pull_requests).changed {
+        touched.insert(next.pull_requests[id].task_id.clone());
     }
-    for (id, authorization) in &next.merge_authorizations {
-        if domain.merge_authorizations.get(id) != Some(authorization) {
-            touched.insert(authorization.task_id.clone());
-        }
+    for id in next.merge_authorizations.changes_from(&domain.merge_authorizations).changed {
+        touched.insert(next.merge_authorizations[id].task_id.clone());
     }
     for (id, readiness) in &next.stack_readiness {
         if domain.stack_readiness.get(id) != Some(readiness) {
@@ -1517,7 +1541,7 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
         next.derive_states();
     }
     keep_merged_question_current(&mut next, &mut effects, &mut created, &mut lifecycles)?;
-    retire_cards_of_ended_tasks(&mut next, &mut effects)?;
+    retire_cards_of_ended_tasks(&mut next, domain, &mut effects)?;
     reconcile_snoozed_cards(&mut next, domain, &mut effects);
     forget_what_ended_tasks_allowed(&mut next);
     reopen_requests_with_open_tasks(&mut next);
@@ -1578,7 +1602,13 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
         effects.clear();
         outside.map(|line| vec![line.to_owned()]).unwrap_or_default()
     };
-    next.validate()?;
+    let checked = next.validate_change(domain);
+    // Where the invariants are checked, the check of what the command changed must agree with the
+    // check of the whole domain on every command that runs.
+    if (cfg!(test) || alondra_domain_model::invariants::checked()) && domain.validate().is_ok() {
+        assert_eq!(checked.is_ok(), next.validate().is_ok(), "{:?}: the check of what it changed and the check of the whole domain disagree: {checked:?}", envelope.command);
+    }
+    checked?;
     next.validate_lifecycles(touched.iter())?;
     let superseded_acceptances = domain
         .interactions
@@ -1586,6 +1616,7 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
         .filter(|p| domain.accepted(p))
         .filter_map(|p| superseded(&next, &next.interactions[&p.id]))
         .collect();
+    next.swept = Swept(true);
     let outcome = CommandOutcome {
         revision: next.revision,
         changed,
@@ -2265,7 +2296,7 @@ pub(crate) fn apply(
                     documents: BTreeMap::new(),
                     archived: false,
                     model: None,
-                    waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: *priority, paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: continues.clone(), worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, account: None, allowed: Default::default(), project: launch.as_ref().and_then(|launch| launch.project.clone()),
+                    waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: *priority, paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: continues.clone(), worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: launch.as_ref().and_then(|launch| launch.project.clone()),
                 },
             );
             domain.dependency_graph()?;
@@ -4219,12 +4250,34 @@ pub(crate) fn apply(
             system(actor)?;
             domain.not_ending(task_id)?;
             domain.active(task_id)?;
-            domain.tasks.get_mut(task_id).expect("checked above").fresh_session = Some(*cause);
+            let task = domain.tasks.get_mut(task_id).expect("checked above");
+            task.fresh_session = Some(cause.clone());
+            task.cancelled_new_session = None;
+        }
+        Command::RecordCancelledNewSession { task_id, conversation } => {
+            system(actor)?;
+            domain.task(task_id)?;
+            let task = domain.tasks.get_mut(task_id).expect("checked above");
+            task.cancelled_new_session = task.fresh_session.clone().map(|cause| alondra_domain_model::CancelledNewSession { conversation: conversation.clone(), cause });
         }
         Command::RecordHostReleased { task_id, generation } => {
             system(actor)?;
             domain.task(task_id)?;
             domain.record_host_released(task_id, *generation, lifecycles)?;
+        }
+        Command::RecordCommandsStopped { task_id, at, commands } => {
+            system(actor)?;
+            domain.task(task_id)?;
+            domain.record_commands_stopped(task_id, *at, commands, lifecycles)?;
+        }
+        Command::RunCommands { task_id, interaction_id, commands } => {
+            command_run_rules::run_commands(domain, actor, task_id, interaction_id, commands)?;
+        }
+        Command::RecordCommandStarted { task_id, run, index, boot, at_ms } => {
+            command_run_rules::record_started(domain, actor, task_id, run, *index, boot, *at_ms)?;
+        }
+        Command::RecordCommandEnded { task_id, run, index, end } => {
+            command_run_rules::record_ended(domain, actor, task_id, run, *index, end, effects)?;
         }
         Command::RecordHostRetaken { task_id, generation } => {
             system(actor)?;
@@ -4294,6 +4347,9 @@ pub(crate) fn apply(
             let record = Recorded { subject, kind: *check, verdict: *verdict, reasoning: reasoning.as_deref(), nearest_wrong: nearest_wrong.as_deref(), output: output.as_deref(), evidence, inputs, listed: listed.as_deref(), head: head.as_deref() };
             record_validation(domain, actor, task_id, record)?;
         }
+        Command::RecordValidations { task_id, results, listed, head } => {
+            record_validations(domain, actor, task_id, results, listed.as_deref(), head.as_deref())?;
+        }
         Command::EndValidation { task_id, findings } => {
             end_validation(domain, actor, task_id, findings, effects, created, lifecycles)?;
         }
@@ -4325,14 +4381,14 @@ pub(crate) fn apply(
             domain.task(task_id)?;
             domain.reconcile_recovery_cards(task_id, lifecycles)?;
         }
-        Command::RecordHostLost { task_id, reason, quiet, signed_out, node } => {
+        Command::RecordHostLost { task_id, reason, quiet, signed_out, node, cause } => {
             system(actor)?;
             if node.is_some() && domain.task(task_id)?.agent_id != *node {
                 return Err(DomainError::new("conflict", format!("Task {task_id} no longer runs on the node whose host was lost")));
             }
             domain.task(task_id)?;
             nonempty(reason)?;
-            domain.record_host_lost(task_id, reason, *quiet, *signed_out, effects, lifecycles)?;
+            domain.record_host_lost(task_id, reason, *quiet, *signed_out, cause.as_ref(), effects, lifecycles)?;
         }
         Command::ResendUntakenInput { task_id, generation, input, text } => {
             system(actor)?;

@@ -46,10 +46,6 @@ fn applied_after_the_race(runtime: &DomainRuntime, name: &'static str, command: 
 fn a_system_command_that_loses_the_race_to_another_commit_is_still_applied() {
     super::wired();
     with_an_ended_task(|runtime| {
-        let mut compacted = 0;
-        applied_after_the_race(runtime, "compaction", |runtime| compacted = runtime.retain(alondra_core::now_millis()).unwrap().compacted);
-        assert_eq!(compacted, 1, "the cards of the ended task are compacted");
-
         let reading = UsageReading {
             windows: vec![WindowReading { kind: WindowKind::Weekly, used: Share::of(0.3), resets_at: None, exhausted: false }],
             plan: Some("max".into()),

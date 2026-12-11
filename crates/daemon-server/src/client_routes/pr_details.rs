@@ -25,12 +25,16 @@ pub(crate) use alondra_engine_ports::github::Viewed;
 /// GitHub as a test sets it: `None` is GitHub not answering.
 #[cfg(test)]
 #[derive(Default)]
-pub(crate) struct FakePrView(pub Mutex<Option<Value>>);
+pub(crate) struct FakePrView(pub Mutex<Option<Value>>, Mutex<Option<alondra_engine_ports::github_limit::RateLimit>>);
 
 #[cfg(test)]
 impl FakePrView {
     pub(crate) fn answer(&self, view: Option<Value>) {
         *self.0.lock().unwrap() = view;
+    }
+    /// GitHub holds the reads of pull requests for `limit`.
+    pub(crate) fn limit(&self, limit: alondra_engine_ports::github_limit::RateLimit) {
+        *self.1.lock().unwrap() = Some(limit);
     }
 }
 
@@ -49,6 +53,9 @@ impl PrView for FakePrView {
         });
         Box::pin(async move { view })
     }
+    fn limited(&self) -> Option<alondra_engine_ports::github_limit::RateLimit> {
+        self.1.lock().unwrap().clone().filter(|limit| limit.left().is_some())
+    }
 }
 
 struct PrViewObserver(Arc<dyn PrView>);
@@ -57,8 +64,10 @@ impl alondra_engine_ports::github::PrObserver for PrViewObserver {
     fn observe<'a>(&'a self, host: &'a str, repository: &'a str, number: u64) -> alondra_engine_ports::github::Observed<'a> {
         Box::pin(async move {
             let url = alondra_engine_ports::github::pr_url(host, repository, number);
-            let answer = self.0.view(&url).await
-                .ok_or_else(|| alondra_engine_ports::github::GhFailure::Unreadable("GitHub did not report the pull request".to_owned()))?;
+            let answer = self.0.view(&url).await.ok_or_else(|| match self.0.limited() {
+                Some(limit) => alondra_engine_ports::github::GhFailure::RateLimited(limit),
+                None => alondra_engine_ports::github::GhFailure::Unreadable("GitHub did not report the pull request".to_owned()),
+            })?;
             alondra_engine_ports::github::pr_facts(&answer).map_err(alondra_engine_ports::github::GhFailure::Unreadable)
         })
     }
@@ -521,6 +530,12 @@ impl super::Client {
             .ok_or_else(|| DomainError::new("github_unreachable", "Alondra has no GitHub to confirm the task's pull requests"))?;
         if let Err(error) = self.api.pull_requests.catch_up_task(&*self.domain, &github, &source, task_id, *is_final).await {
             log!("could not read the PRs of {task_id} from GitHub: {error:#}");
+            if let Some(limit) = source.0.limited()
+                && let (Some(until), Some(left)) = (limit.resumes_utc(), limit.left())
+            {
+                return Err(DomainError::new("github_unreachable", format!("GitHub's rate limit holds Alondra's reads of pull requests until {until} \
+                    (in {} s), so the task's pull requests could not be confirmed and nothing was presented: present the result again after {until}", left.as_secs())));
+            }
             return Err(DomainError::new("github_unreachable", "GitHub could not confirm the task's pull requests: present the result again when it answers"));
         }
         Ok(())

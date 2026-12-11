@@ -171,6 +171,9 @@ pub struct Task {
     /// Satisfied targets stay closed even if a named task is reopened.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub ended_task_waits: BTreeMap<TaskId, Landed>,
+    /// The commands its node handed Alondra with `run_command`, until the node was told how they ended.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub command_runs: Vec<crate::command_runs::CommandRun>,
     /// Tasks this one starts after, as soon as they make their final delivery.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub delivered_dependencies: BTreeSet<TaskId>,
@@ -235,7 +238,11 @@ pub struct Task {
     pub move_refused: Option<alondra_core::model_selection::MoveRefused>,
     /// Why a new session took the task over: Claude no longer had the history of the one before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub fresh_session: Option<alondra_core::claude_account::MissingHistory>,
+    pub fresh_session: Option<crate::FreshSessionCause>,
+    /// The new session asked for in place of the task's session that was cancelled before any host
+    /// started in it; it holds only while the task is still in that session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cancelled_new_session: Option<crate::CancelledNewSession>,
     /// What the user allowed for the rest of the task from its permission cards, by the card each
     /// was allowed on. It is forgotten when the task ends.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -1551,6 +1558,19 @@ pub struct MergeAuthorization {
     #[serde(default)]
     pub despite_pending_message: bool,
 }
+/// Whether the rules that sweep the whole domain have run on a state since it was read: a state an
+/// older daemon left can hold what they sweep anywhere, one they ran on only where a command
+/// wrote. Neither stored nor compared, since it says how the state was reached, not what it holds.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Swept(pub bool);
+
+impl PartialEq for Swept {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+impl Eq for Swept {}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DomainState {
     pub data_epoch: DataEpoch,
@@ -1613,6 +1633,13 @@ pub struct DomainState {
     pub lifecycle_journal: Journals,
     #[serde(skip)]
     pub(super) lifecycles: LifecycleCache,
+    /// Whether a command already swept this state whole, since it was read from the store: its
+    /// rules then read only what each command writes. Neither stored nor compared.
+    #[serde(skip)]
+    pub swept: Swept,
+    /// The ended tasks whose cards, validation, specs and stages are on disk only.
+    #[serde(skip)]
+    pub ended_details: crate::EndedDetails,
     /// The MCP servers each node's current SDK execution reported, and the sign-ins it opened.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub mcp: BTreeMap<AgentId, NodeMcp>,
@@ -1689,6 +1716,8 @@ impl DomainState {
             plan_reviews: BTreeMap::new(),
             lifecycle_journal: Journals::new(),
             lifecycles: LifecycleCache::default(),
+            swept: Swept::default(),
+            ended_details: crate::EndedDetails::default(),
             mcp: BTreeMap::new(),
             accounts: Vec::new(),
             account_logins: Vec::new(),

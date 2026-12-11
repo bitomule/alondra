@@ -226,3 +226,18 @@ fn the_threads_that_wait_for_a_core_are_read_from_the_kernel() {
     process.wait().unwrap();
     assert_eq!(alondra_scenarios::cores::runnable_threads(gone), 0, "a process that is gone runs nothing");
 }
+
+/// The wait for calm lasts its base patience while the Mac has cores to spare, and more by the
+/// threads waiting for each core when it is loaded, never more than six times: a host's process the
+/// kernel is slow to run is a slow start, not a hang.
+#[test]
+fn the_patience_of_a_wait_for_calm_grows_with_the_load_of_the_mac() {
+    use alondra_scenarios::cores::patience_under;
+    let base = std::time::Duration::from_secs(20);
+    assert_eq!(patience_under(base, 0.0), base, "a Mac whose load cannot be read keeps the base patience");
+    assert_eq!(patience_under(base, 0.4), base, "cores to spare keep the base patience");
+    assert_eq!(patience_under(base, 3.0), base * 3, "three threads per core wait three times as long");
+    assert_eq!(patience_under(base, 15.0), base * 6, "a load of fifteen per core stops at six times");
+    assert_eq!(patience_under(base, f64::NAN), base, "a load that is not a number keeps the base patience");
+    assert!(alondra_scenarios::cores::load_per_core() >= 0.0, "the load of this Mac reads as a number of threads per core");
+}

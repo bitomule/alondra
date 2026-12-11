@@ -15,6 +15,11 @@ fn sheets<'a>(view: &'a View, section: &str) -> Vec<&'a SpecSheet> {
         .filter_map(|item| match item { Item::SpecSheet(sheet) => Some(&**sheet), _ => None }).collect()
 }
 
+/// The view the row of spec `id` in the card i-3 opens.
+fn opened_spec(state: &DomainState, client: Client, lang: Lang, id: &str) -> View {
+    render(state, &LiveSnapshot::default(), client, lang, &format!("delivery_spec:i-3:{id}"), "")
+}
+
 fn scenario<'a>(sheet: &'a SpecSheet, id: &str) -> &'a SheetScenario {
     sheet.all_scenarios().find(|scenario| scenario.id == id).unwrap_or_else(|| panic!("{id} is not in {sheet:?}"))
 }
@@ -307,7 +312,7 @@ fn a_validated_delivery_shows_each_scenario_with_its_test_its_suite_and_the_judg
         (Lang::Es, "1 de 2 escenarios validados", "Juicio · su test lo comprueba · juicio: se cumple", "1 archivo cambiado fuera de los componentes", "Test · src/billing/tests/refunds.rs:1 · refunds_part_of_an_order"),
     ] {
         let view = render(&state, &LiveSnapshot::default(), Client::Tui, lang, "card:i-3", "");
-        let shown = texts(&view, "specs");
+        let shown = format!("{}\n{}", texts(&view, "specs"), texts(&opened_spec(&state, Client::Tui, lang, "billing.partial"), "spec"));
         for wanted in [count, "Part of an order", judgment, outside, test, "README.md", "billing/unit"] {
             assert!(shown.contains(wanted), "{lang:?} lacks «{wanted}»: {shown}");
         }
@@ -316,8 +321,8 @@ fn a_validated_delivery_shows_each_scenario_with_its_test_its_suite_and_the_judg
         let plan = texts(&view, "plan");
         assert!(plan.contains("billing.partial/part"), "{plan}");
     }
-    let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "card:i-3", "");
-    let [sheet] = sheets(&view, "specs")[..] else { panic!("{view:?}") };
+    let view = opened_spec(&state, Client::Ios, Lang::En, "billing.partial");
+    let [sheet] = sheets(&view, "spec")[..] else { panic!("{view:?}") };
     let stale = scenario(sheet, "billing.partial/more").result.as_ref().unwrap();
     assert_eq!((stale.state.text.as_str(), stale.state.icon), ("Not validated", Icon::Warning), "a state is said in words and an icon, never only by colour");
     assert!(stale.checks.iter().any(|check| check.text.contains("out of date")));
@@ -343,8 +348,8 @@ fn judged_on_a_capture(image: Option<alondra_domain_model::StoredImage>) -> Doma
 fn a_delivery_shows_the_kept_captures_and_says_when_the_evidence_is_not_available() {
     let image = alondra_domain_model::StoredImage { file: format!("files/images/{}.png", "b".repeat(64)), fingerprint: format!("sha256:{}", "b".repeat(64)), bytes: 900, width: 390, height: 844 };
     for (state, expected, unavailable) in [(judged_on_a_capture(Some(image)), "By judgment", false), (judged_on_a_capture(None), "Evidence not available", true)] {
-        let view = render(&state, &LiveSnapshot::default(), Client::Tui, Lang::En, "card:i-3", "");
-        let [sheet] = sheets(&view, "specs")[..] else { panic!("{view:?}") };
+        let view = opened_spec(&state, Client::Tui, Lang::En, "billing.partial");
+        let [sheet] = sheets(&view, "spec")[..] else { panic!("{view:?}") };
         let result = scenario(sheet, "billing.partial/part").result.as_ref().unwrap();
         assert_eq!(result.state.text, expected);
         let evidence = &result.verdicts[0].evidence[0];
@@ -363,8 +368,8 @@ fn a_scenario_a_new_round_validates_says_it_is_being_validated() {
         items: vec![RoundItem { subject: "billing.partial/part".into(), kind: ValidationKind::Judged, inputs: "sha256:0".into(), state: ValidationState::Running, reason: None }],
         scope: vec![], state: RoundState::Validating, generation: Some(3), findings: None, retried: false });
     for (lang, wanted) in [(Lang::En, "Validating now"), (Lang::Es, "Validando ahora")] {
-        let view = render(&state, &LiveSnapshot::default(), Client::Tui, lang, "card:i-3", "");
-        let [sheet] = sheets(&view, "specs")[..] else { panic!() };
+        let view = opened_spec(&state, Client::Tui, lang, "billing.partial");
+        let [sheet] = sheets(&view, "spec")[..] else { panic!() };
         assert_eq!(scenario(sheet, "billing.partial/part").result.as_ref().unwrap().state.text, wanted);
     }
 }

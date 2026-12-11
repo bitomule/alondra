@@ -609,6 +609,10 @@ impl StopHandle for Stopper {
     fn end_tree(&self, tree: &[alondra_process_group::Member], grace: Duration) -> io::Result<()> {
         alondra_process_group::end_tree(tree, grace)
     }
+    fn commands(&self) -> io::Result<Vec<String>> {
+        let Some(group) = self.process_group() else { return Ok(vec![]) };
+        alondra_process_group::commands_outside(group, &alondra_process_group::tree(group)?)
+    }
     fn footprint(&self) -> io::Result<Option<u64>> {
         self.process_group().map(alondra_process_group::footprint).transpose()
     }

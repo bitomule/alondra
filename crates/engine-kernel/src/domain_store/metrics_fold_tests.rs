@@ -348,6 +348,75 @@ fn a_folded_task_keeps_how_much_of_its_validation_came_back_and_its_week_adds_it
 }
 
 #[test]
+fn a_folded_task_keeps_its_validators_turns_and_each_session_and_its_week_adds_them_up() {
+    use alondra_core::metrics::report::SessionSteps;
+    let fixture = Fixture::new();
+    let mut store = done_task(&fixture);
+    let run = |generation, agent: &str, role: &str| serde_json::json!({"generation": generation, "agent": agent, "role": role});
+    let stages = serde_json::json!({"staged": true, "runs": [run(1, "agent-1", "implementer"), run(2, "validator-1", "validator"), run(3, "validator-2", "validator")]});
+    store.conn.execute("INSERT INTO task_stages(task_id,stages) VALUES('task-1',?1)", [stages.to_string()]).unwrap();
+    let round = |number, state| ValidationRound {
+        number, head: "head".into(), implemented: "head".into(), items: vec![], scope: vec![], state, generation: None, findings: None, retried: false,
+    };
+    let validation = TaskValidation { rounds: vec![round(1, RoundState::Failed), round(2, RoundState::Delivered)], ..TaskValidation::default() };
+    store.conn.execute("INSERT INTO task_validations(task_id,validation) VALUES('task-1',?1)", [serde_json::to_string(&validation).unwrap()]).unwrap();
+    spend(&mut store, "validator-1", Some("task-1"), Role::Node, &[usage("claude-sonnet-5-5", Some(1), 10)], steps(350, 0), 2);
+    spend(&mut store, "validator-2", Some("task-1"), Role::Node, &[usage("claude-sonnet-5-5", Some(1), 10)], steps(30, 0), 3);
+    assert_eq!(store.fold_ended_tasks(64).unwrap(), 1);
+    let task = &store.metrics_inputs(1).unwrap().tasks[0];
+    assert_eq!(task.validator_steps, Some(380), "only the sessions of its validator runs");
+    assert_eq!(task.session_steps, [SessionSteps { ended_at: 1, steps: 40 }, SessionSteps { ended_at: 2, steps: 350 }, SessionSteps { ended_at: 3, steps: 30 }]);
+
+    let finished = task.finished_at;
+    assert_eq!(pass(&mut store, samples_of_folded_tasks, finished + SAMPLES_MS + 1, 256), 7, "its spend on three sessions and their turns");
+    store.conn.execute("UPDATE task_metrics SET folded_revision=0", []).unwrap();
+    assert_eq!(store.fold_ended_tasks(64).unwrap(), 1);
+    let refolded = &store.metrics_inputs(1).unwrap().tasks[0];
+    assert_eq!((refolded.validator_steps, refolded.session_steps.len()), (Some(380), 3), "the turns folded before stay once their samples are gone");
+
+    let now = 10 * DAY_MS + TASKS_MS;
+    assert_eq!(pass(&mut store, tasks_into_weeks, now, 64), 1);
+    let sums = store.metrics_inputs(now).unwrap().weeks[0].sums;
+    assert_eq!((sums.validator_steps, sums.stepped_rounds, sums.stepped_sessions, sums.long_sessions), (380, 2, 3, 1));
+    assert_eq!((sums.merged_measured, sums.merged_tokens), (0, 0), "its pull request was never merged");
+
+    let unstaged = Fixture::new();
+    let mut store = done_task(&unstaged);
+    store.fold_ended_tasks(64).unwrap();
+    let task = &store.metrics_inputs(1).unwrap().tasks[0];
+    assert_eq!((task.validator_steps, task.session_steps.len()), (None, 1), "a task no validator ran for has no validator turns");
+}
+
+#[test]
+fn a_task_folded_before_turns_were_kept_gets_them_while_its_sessions_are_stored() {
+    let fixture = Fixture::new();
+    let mut store = done_task(&fixture);
+    assert_eq!(store.fold_ended_tasks(64).unwrap(), 1);
+    store.conn.execute("UPDATE task_metrics SET session_steps=NULL", []).unwrap();
+    assert_eq!(store.fold_ended_tasks(64).unwrap(), 1);
+    assert_eq!(store.metrics_inputs(1).unwrap().tasks[0].session_steps.len(), 1);
+    assert_eq!(store.fold_ended_tasks(64).unwrap(), 0, "folded once");
+
+    let finished = store.metrics_inputs(1).unwrap().tasks[0].finished_at;
+    pass(&mut store, samples_of_folded_tasks, finished + SAMPLES_MS + 1, 256);
+    store.conn.execute("UPDATE task_metrics SET session_steps=NULL", []).unwrap();
+    assert_eq!(store.fold_ended_tasks(64).unwrap(), 0, "nothing to fold once its sessions are gone");
+}
+
+#[test]
+fn a_merged_task_adds_every_kind_of_token_it_spent_into_its_week() {
+    let fixture = Fixture::new();
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    insert_task(&store, "merged", 1, "opus", true, None, Some(1));
+    insert_task(&store, "open", 1, "opus", false, None, Some(1));
+    let now = 10 * DAY_MS + TASKS_MS;
+    assert_eq!(pass(&mut store, tasks_into_weeks, now, 64), 2);
+    let sums = store.metrics_inputs(now).unwrap().weeks[0].sums;
+    assert_eq!(sums.merged_measured, 1);
+    assert_eq!(sums.merged_tokens * 2, sums.tokens.input + sums.tokens.output + sums.tokens.cache_read + sums.tokens.cache_write);
+}
+
+#[test]
 fn a_folded_task_takes_at_most_400_bytes() {
     let fixture = Fixture::new();
     let store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();

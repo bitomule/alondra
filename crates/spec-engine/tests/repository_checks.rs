@@ -91,3 +91,16 @@ fn a_ledger_file_of_nothing_fails_the_check() {
 
     assert_eq!(failures(&tree, &[]), [format!("a ledger file of nothing: {gone}")]);
 }
+
+// spec: spec-engine.repository-check/line-reference-fails
+#[test]
+fn a_document_that_cites_a_line_fails_the_check_even_for_a_component_left_out() {
+    let mut tree = billing();
+    tree.edit("specs/billing/boundary.toml", "owns = [\"crates/billing/**\"]", "owns = [\"crates/billing/**\", \"docs/billing.md\"]");
+    tree.put("docs/billing.md", "# Billing\nSee src/refunds.rs:42\n");
+    let tree = with_suite_passed(tree);
+    let cited = ["a line citation: docs/billing.md:2: src/refunds.rs:42".to_owned()];
+
+    assert_eq!(failures(&tree, &[]), cited);
+    assert_eq!(failures(&tree, &["billing"]), cited);
+}

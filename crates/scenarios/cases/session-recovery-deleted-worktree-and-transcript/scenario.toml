@@ -1,0 +1,237 @@
+# spec: session-recovery.launch-check/folder-missing-recreated-from-branch
+# spec: session-recovery.launch-check/folder-missing-transcript-missing
+# spec: session-recovery.launch-check/folder-missing-branch-only-on-remote
+name = "a task resting with its work folder and its Claude history deleted goes on in one new session on its folder made again from its branch, and one whose branch only the remote has gets it from there, with no card"
+max_virtual = "2h"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "worktree"
+task = "t1"
+
+[[step.base]]
+path = "report.csv.md"
+text = "the export\n"
+
+[[step]]
+do = "node"
+task = "t1"
+model = "demo-model"
+in_worktree = true
+
+[[step]]
+do = "commit"
+task = "t1"
+message = "Write the CSV export"
+
+[[step.files]]
+path = "export.csv.md"
+text = "only the branch holds this\n"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 7
+head = "worktree-t1"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t1"
+number = 7
+
+[[step]]
+do = "present"
+task = "t1"
+id = "d1"
+prs = [7]
+body = "The CSV export is ready"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "30m"
+
+[[step]]
+do = "delete_worktree"
+task = "t1"
+
+[[step]]
+do = "history_lost"
+task = "t1"
+
+[[step]]
+do = "tell"
+task = "t1"
+text = "Rename the column to Amount"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "task"
+id = "t2"
+title = "Add the JSON export"
+
+[[step]]
+do = "worktree"
+task = "t2"
+origin = true
+
+[[step.base]]
+path = "report.json.md"
+text = "the json export\n"
+
+[[step]]
+do = "node"
+task = "t2"
+model = "demo-model"
+in_worktree = true
+
+[[step]]
+do = "commit"
+task = "t2"
+message = "Write the JSON export"
+
+[[step.files]]
+path = "export.json.md"
+text = "only the remote holds this\n"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 8
+head = "worktree-t2"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t2"
+number = 8
+
+[[step]]
+do = "push"
+task = "t2"
+number = 8
+
+[[step]]
+do = "present"
+task = "t2"
+id = "d2"
+prs = [8]
+body = "The JSON export is ready"
+
+[[step]]
+do = "turn_end"
+task = "t2"
+
+[[step]]
+do = "rest"
+max = "30m"
+
+[[step]]
+do = "delete_worktree"
+task = "t2"
+branch = true
+
+[[step]]
+do = "tell"
+task = "t2"
+text = "Rename the field to amount"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "new-session-on-the-recreated-folder"
+screens = ["home", "task:t1"]
+pushes = true
+
+[[step.expect]]
+check = "worktree_file"
+task = "t1"
+path = "report.csv.md"
+text = "the export\n"
+
+[[step.expect]]
+check = "worktree_file"
+task = "t1"
+path = "export.csv.md"
+text = "only the branch holds this\n"
+
+[[step.expect]]
+check = "worktree_branch"
+task = "t1"
+branch = "worktree-t1"
+
+[[step.expect]]
+check = "node_told"
+text = "worktree-t1"
+times = 1
+
+[[step.expect]]
+check = "node_told"
+text = "Rename the column to Amount"
+times = 1
+
+[[step.expect]]
+check = "node_told"
+text = "pull/7"
+times = 2
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "host-lost-t1"
+present = false
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t1"
+text = "New session: its work folder was deleted and Alondra recreated it from its branch"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 2
+running = 1
+sessions = 2
+
+[[step.expect]]
+check = "worktree_file"
+task = "t2"
+path = "export.json.md"
+text = "only the remote holds this\n"
+
+[[step.expect]]
+check = "worktree_branch"
+task = "t2"
+branch = "worktree-t2"
+at = "origin/worktree-t2"
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t2"
+text = "New session: its work folder was deleted and Alondra recreated it from its branch"
+
+[[step.expect]]
+check = "no_card_opened"
+prefix = "host-lost"
+
+[[step.expect]]
+check = "hosts"
+task = "t2"
+started = 2
+running = 1
+sessions = 2

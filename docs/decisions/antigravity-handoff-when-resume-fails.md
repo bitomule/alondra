@@ -27,5 +27,6 @@ transition.
 
 ## Confirmation
 
-Not built yet. The change that builds it adds its scenario to `antigravity.sessions`: a session
-`agy` forgot starts with the handoff.
+`antigravity.sessions/a-session-agy-forgot-starts-with-the-handoff`: after its host died or a new
+daemon took over its host, a session `agy` forgot starts with the node's instructions, the task's
+handoff and the next input, in that order.

@@ -749,7 +749,7 @@ fn the_mcp_servers_screen_lists_each_project_s_servers_and_runs_the_selected_one
     let screen = app.mcp_servers.as_mut().unwrap();
     screen.sel = screen.rows().iter().position(|row| row.title == "linear").expect("linear");
     let screen = drawn(&mut app, 140, 60);
-    for shown in ["Settings › MCP servers", "alondra", "quill", "Other projects", "Check reads the state of their servers without starting a task.",
+    for shown in ["Settings › MCP servers", "ALONDRA", "QUILL", "OTHER PROJECTS", "Check reads the state of their servers without starting a task.",
         "linear  Needs sign-in", "notion  Signing in", "sentry  Sign-in failed", "revenuecat  Needs sign-in", "1 Connect"] {
         assert!(screen.contains(shown), "{shown}: {screen}");
     }

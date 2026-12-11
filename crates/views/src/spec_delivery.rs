@@ -7,7 +7,7 @@ use super::{
     common,
     spec_sheet::{lanes, line, picture, spec_sheet, Source, Version},
     text::{t, tf},
-    Icon, Item, Markdown, Notice, RenderContext, Section, SheetAnchor, SheetPart, SheetPartKind, SheetResult, SheetScenario, SheetVerdict, SpecSheet, Tone,
+    BuildError, Fact, Facts, Icon, Item, Link, Markdown, Notice, RenderContext, Section, SheetAnchor, SheetPart, SheetPartKind, SheetResult, SheetScenario, SheetVerdict, SpecSheet, Tone, View,
 };
 use alondra_domain_model::spec_card;
 use alondra_domain_model::specs::{engine, StoredImage};
@@ -244,6 +244,30 @@ pub(super) fn delivered_sheet(spec: &DeliveredSpec, delivered: &DeliveredValidat
     sheet
 }
 
+/// The key of the view that opens one spec of a delivery.
+fn spec_key(card: &alondra_domain_model::InteractionId, spec: &str) -> String {
+    format!("{VIEW}:{}:{spec}", card.0)
+}
+
+pub(super) const VIEW: &str = "delivery_spec";
+
+/// One spec of a delivery as a line of facts: how many of its scenarios are validated; opening it fetches them.
+fn spec_fact(spec: &DeliveredSpec, card: &alondra_domain_model::InteractionId, lang: crate::Lang) -> Fact {
+    let valid = spec.scenarios.iter().filter(|scenario| all_valid(scenario)).count();
+    let counts = tf!(lang, "{valid} validated · {open} not validated", "{valid} validados · {open} sin validar", open = spec.scenarios.len() - valid);
+    Fact { kind: None, label: spec.title.clone(), value: counts, tone: None, link: Some(Link::View { key: spec_key(card, &spec.id) }) }
+}
+
+/// The whole of one spec of a final delivery, as its row opens it: every scenario with its state and tests.
+pub(super) fn spec_view(tail: &str, context: &RenderContext<'_>) -> Result<View, BuildError> {
+    let (card, spec_id) = tail.split_once(':').ok_or(BuildError::InvalidKey)?;
+    let interaction = context.domain.interactions.get(&alondra_domain_model::InteractionId(card.into())).ok_or(BuildError::NotFound)?;
+    let (task, delivered) = delivery_task_of(interaction, context).ok_or(BuildError::NotFound)?;
+    let spec = delivered.specs.iter().find(|spec| spec.id == spec_id).ok_or(BuildError::NotFound)?;
+    let sheet = Item::SpecSheet(Box::new(delivered_sheet(spec, delivered, task, false, context)));
+    Ok(common::view(VIEW, &format!("{VIEW}:{tail}"), Some(spec.title.clone()), context, vec![common::section("spec", None, vec![sheet])]))
+}
+
 /// What the delivery shows of its specs, or why it shows nothing; none for a task without specs.
 pub(super) fn delivery_section(interaction: &Interaction, context: &RenderContext<'_>) -> Option<Section> {
     let lang = context.lang;
@@ -253,7 +277,7 @@ pub(super) fn delivery_section(interaction: &Interaction, context: &RenderContex
         items.push(notice(tf!(lang, "The project's alondra.toml cannot be read: {problem}", "No se puede leer el alondra.toml del proyecto: {problem}", problem = problem.located()), Tone::Warning));
     }
     match task.validation.delivered(&interaction.id) {
-        Some(delivered) => items.extend(delivered_items(delivered, task, context)),
+        Some(delivered) => items.extend(delivered_items(delivered, &interaction.id, context.lang, task, context)),
         None if task.round_awaiting_validator().is_some() => items.push(notice(
             t!(lang, "A validator is checking this work against its specs.", "Un validador está comprobando este trabajo contra sus specs.").into(), Tone::Info)),
         None if !task.validation.rounds.is_empty() => items.push(notice(
@@ -264,8 +288,7 @@ pub(super) fn delivery_section(interaction: &Interaction, context: &RenderContex
     (!items.is_empty()).then(|| common::section("specs", Some("Specs".into()), items))
 }
 
-fn delivered_items(delivered: &DeliveredValidation, task: &Task, context: &RenderContext<'_>) -> Vec<Item> {
-    let lang = context.lang;
+fn delivered_items(delivered: &DeliveredValidation, card: &alondra_domain_model::InteractionId, lang: crate::Lang, task: &Task, context: &RenderContext<'_>) -> Vec<Item> {
     let mut items = vec![];
     items.push(plain(if task.stages.staged {
         t!(lang, "Validated by a separate agent.", "Validado por otro agente.").into()
@@ -282,7 +305,9 @@ fn delivered_items(delivered: &DeliveredValidation, task: &Task, context: &Rende
             "**{valid} de {scenarios} escenarios validados** en el commit `{head}`. Un juicio es el veredicto de un validador, nunca un hecho que mostró un test.",
             head = &delivered.head[..delivered.head.len().min(7)])));
     }
-    items.extend(delivered.specs.iter().map(|spec| Item::SpecSheet(Box::new(delivered_sheet(spec, delivered, task, false, context)))));
+    if !delivered.specs.is_empty() {
+        items.push(Item::Facts(Facts { items: delivered.specs.iter().map(|spec| spec_fact(spec, card, lang)).collect() }));
+    }
     if !delivered.suites.is_empty() {
         let suites = delivered.suites.iter().map(|suite| {
             let result = suite.verdict.map(|v| verdict_word(v, context)).unwrap_or_else(|| state_word(&suite.state, context));

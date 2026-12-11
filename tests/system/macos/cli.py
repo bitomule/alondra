@@ -24,7 +24,7 @@ ROOT = Path('/Users/admin/alondra-gate')
 TEAM = '658YBSK6MG'
 MAX_LOG = 4 * 1024 * 1024
 ASSETS = {'.claude-plugin/marketplace.json', 'plugin/bin/alondra', 'plugin/.mcp.json',
-          'plugin/hooks/hooks.json', 'plugin/.claude-plugin/plugin.json', 'plugin/skills/alondra/SKILL.md',
+          'plugin/.claude-plugin/plugin.json', 'plugin/skills/alondra/SKILL.md',
           'plugin-orchestrator/.mcp.json', 'plugin-orchestrator/.claude-plugin/plugin.json',
           'plugin-orchestrator/skills/alondra-orchestrator/SKILL.md', 'plugin-orchestrator/bin/alondra'}
 

@@ -38,7 +38,8 @@ impl OwnerTransaction<'_> {
                 continue;
             }
             let journal = state.lifecycle_journal.read(task).map_err(StoreError::Domain)?;
-            let records = summarized(&lifecycle, &journal, state.task_failure(task)).map_err(StoreError::Domain)?;
+            let failure = state.with_details_of([task]).map_err(StoreError::Domain)?.task_failure(task);
+            let records = summarized(&lifecycle, &journal, failure).map_err(StoreError::Domain)?;
             let kept = serde_json::to_string(&records).map_err(|error| StoreError::Storage(error.into()))?;
             done.events += self.journal.summarize(task, &kept)?;
             done.tasks += 1;

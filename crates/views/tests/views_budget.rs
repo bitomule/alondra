@@ -55,6 +55,7 @@ fn keys() -> Vec<(String, Client)> {
         ("model_profile:claude-implementation".to_owned(), Client::Ios),
         (format!("task_selection:{}", one("t", Shape::Running)), Client::Tui),
         (format!("task_specs:{}", one("t", Shape::Running)), Client::Tui),
+        (format!("delivery_spec:{}:billing.refunds", one("d", Shape::Review)), Client::Ios),
         ("issue_picker".to_owned(), Client::Ios),
         ("search?q=node".to_owned(), Client::Ios),
         ("machine".to_owned(), Client::Mac),

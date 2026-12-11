@@ -1,27 +1,3 @@
-[[reference]]
-inputs = "sha256:e43e4b446a2ee79b88b598cd4ee7b173ef67c8efe9d853ff005954214b7d5a07"
-verdict = "met"
-
-[[reference]]
-inputs = "sha256:d4f2e2dae282f389af81bd43df094fd775d5242ac64c9be39e79831b7892178c"
-verdict = "met"
-
-[[reference]]
-inputs = "sha256:2c67144421d525125f79cdbf27e1a13fa2e92f804711db5af4f73ec2680044ab"
-verdict = "met"
-
-[[reference]]
-inputs = "sha256:55aa26a727d8fde57cb02f7e8ba3a999cc3d77c71623b73c6fa73668cb071d32"
-verdict = "met"
-
-[[reference]]
-inputs = "sha256:54b0e7b6325e7fa05516f5b504b2bb23c57eda3d24313724d891c5976498976d"
-verdict = "met"
-
-[[reference]]
-inputs = "sha256:acc3d97c66b5189c5d9a05535aafcc1add8b12d529f290d9ef73a770d2899aef"
-verdict = "met"
-
-[[reference]]
-inputs = "sha256:e4f8b6256c8e4fcb9ed73f999e71db167ad39e2d97ecf220dbd72857b904070f"
+[reference]
+inputs = "sha256:ee8700a1f7f9070ee89f25ff46d21a69a526dc465768a2b6e8b7ae67daca8d8f"
 verdict = "met"

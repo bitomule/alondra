@@ -12,8 +12,9 @@ use tokio::sync::watch;
 
 /// What the orchestrator asks of the rest of the engine, which `daemon-engine` provides.
 pub trait OrchestratorEngine: Send + Sync {
-    /// The account and model a batch of the orchestrator runs with now.
-    fn select_account(&self, runtime: &dyn Runtime, home: &Path, intent: &TaskSelection, now: Millis) -> Result<SelectionDecision, DomainError>;
+    /// The account and model a batch of the orchestrator runs with now. `conversation` is the
+    /// account its conversation runs on: while it is signed out the batch waits for its sign-in.
+    fn select_account(&self, runtime: &dyn Runtime, home: &Path, intent: &TaskSelection, conversation: Option<&AccountKey>, now: Millis) -> Result<SelectionDecision, DomainError>;
     /// Every account of `provider` the user registered, on or off.
     fn registered_accounts(&self, home: &Path, provider: Provider) -> Vec<AccountId>;
     /// Logs why `account` was chosen for `what`.

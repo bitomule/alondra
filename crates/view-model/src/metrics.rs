@@ -6,7 +6,7 @@ pub use alondra_core::metrics::report::KEY;
 
 const SUMMARY: &[Metric] = &[Metric::Tasks, Metric::Clean, Metric::ChangeRounds, Metric::ValidationSentBack,
     Metric::SentBackFailingSuite, Metric::ScenariosFailedTwice, Metric::Interventions, Metric::Reopened, Metric::Relaunched,
-    Metric::Cancelled];
+    Metric::Cancelled, Metric::TokensPerMergedTask, Metric::TurnsPerValidationRound, Metric::TurnsPerSession, Metric::LongSessions];
 const COST: &[Metric] = &[Metric::CostTotal, Metric::CostPerTask, Metric::MedianCostPerTask, Metric::CostPerPr,
     Metric::CostPerLine, Metric::CostPerSession];
 const TOKENS_AND_STEPS: &[Metric] = &[Metric::InputTokens, Metric::OutputTokens, Metric::CacheReadTokens,
@@ -36,6 +36,10 @@ pub fn label(metric: Metric, lang: Lang) -> &'static str {
         Metric::Reopened => t!(lang, "Reopened", "Reabiertas"),
         Metric::Relaunched => t!(lang, "Relaunched", "Relanzadas"),
         Metric::Cancelled => t!(lang, "Cancelled", "Canceladas"),
+        Metric::TokensPerMergedTask => t!(lang, "Tokens per merged task (average)", "Tokens por tarea fusionada (media)"),
+        Metric::TurnsPerValidationRound => t!(lang, "Turns per validation round (average)", "Turnos por ronda de validación (media)"),
+        Metric::TurnsPerSession => t!(lang, "Turns per session (median)", "Turnos por sesión (mediana)"),
+        Metric::LongSessions => t!(lang, "Sessions over 300 turns", "Sesiones de más de 300 turnos"),
         Metric::CostTotal => t!(lang, "Total", "Total"),
         Metric::CostPerTask => t!(lang, "Per task (average)", "Por tarea (media)"),
         Metric::MedianCostPerTask => t!(lang, "Per task (median)", "Por tarea (mediana)"),
@@ -99,7 +103,10 @@ pub fn shown(unit: Unit, value: f64, lang: Lang) -> String {
             v if v < 1_000.0 => format!("{v:.0}"),
             v if v < 1_000_000.0 => format!("{:.0}k", v / 1_000.0),
             v if lang == Lang::Es && v >= 999_950_000.0 => format!("{} M", spanish_integer((v / 1_000_000.0).round() as u64)),
-            v if v < 1_000_000_000.0 => format!("{} M", decimals(v / 1_000_000.0, 1, lang)),
+            v if v < 1_000_000_000.0 => match lang {
+                Lang::En => format!("{}M", decimals(v / 1_000_000.0, 1, lang)),
+                Lang::Es => format!("{} M", decimals(v / 1_000_000.0, 1, lang)),
+            },
             v => format!("{} B", decimals(v / 1_000_000_000.0, 2, lang)),
         },
         Unit::Millis => {

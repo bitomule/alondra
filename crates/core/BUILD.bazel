@@ -17,14 +17,14 @@ domain_crate(
     deps = CORE_DEPS,
 )
 
-exports_files(glob(["fixtures/*.jsonl"]) + ["fixtures/antigravity-credentials.json", "fixtures/antigravity-agents.json"])
+exports_files(glob(["fixtures/*.jsonl"]) + ["fixtures/antigravity-credentials.json", "fixtures/antigravity-agents.json", "fixtures/node-veto-cases.json"])
 
 low_opt_rust_test(
     name = "alondra_core_test",
     env = {"TEST_EXECS": "/bin/sh /usr/bin/git /usr/bin/true tmpdir"},
     timeout = "moderate",
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
-    compile_data = glob(["fixtures/*.jsonl", "fixtures/*.json"]) + ["src/model_sheets.toml"],
+    compile_data = glob(["fixtures/*.jsonl", "fixtures/*.json"]) + ["src/model_sheets.toml", "//:specs/node-veto/boundary.toml"],
     crate_name = "alondra_core",
     crate_root = "src/lib.rs",
     deps = CORE_DEPS + all_crate_deps(normal_dev = True),

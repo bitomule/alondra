@@ -123,8 +123,8 @@ fn read<T>(reading: std::io::Result<Option<T>>) -> Option<T> {
 pub struct Engine;
 
 impl OrchestratorEngine for Engine {
-    fn select_account(&self, runtime: &dyn Runtime, home: &Path, intent: &TaskSelection, now: Millis) -> Result<SelectionDecision, DomainError> {
-        crate::accounts::select_for_launch(runtime, home, intent, now)
+    fn select_account(&self, runtime: &dyn Runtime, home: &Path, intent: &TaskSelection, conversation: Option<&AccountKey>, now: Millis) -> Result<SelectionDecision, DomainError> {
+        crate::accounts::select_for_node(runtime, home, intent, conversation, None, now)
     }
 
     fn registered_accounts(&self, home: &Path, provider: Provider) -> Vec<AccountId> {
@@ -331,6 +331,12 @@ impl SdkEngine for Engine {
     fn feed(&self, runtime: &dyn Runtime, provider: Provider, agent: &AgentId, observation: &alondra_provider_contract::OrderedObservation) {
         let Some(message) = read(live_message(runtime.ports(), provider, observation)) else { return };
         crate::reports(runtime).host_said(runtime, provider, agent, &message);
+        if provider == Provider::Antigravity && matches!(message.get("method").and_then(serde_json::Value::as_str), Some("alondra/promptEnded" | "alondra/promptFailed")) {
+            let account = runtime.read().state().tasks.values().find(|task| task.agent_id.as_ref() == Some(agent)).map(|task| task.account_key());
+            if let Some(account) = account.filter(|account| account.provider == Provider::Antigravity) {
+                crate::antigravity_accounts::turn_ended(runtime.home(), &account, alondra_core::now_millis());
+            }
+        }
     }
 
     fn host_ended(&self, runtime: &dyn Runtime, agent: &AgentId) {

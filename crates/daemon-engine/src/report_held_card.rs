@@ -88,8 +88,9 @@ struct Memory {
 }
 
 /// One check: act on new answers, try again a held report whose repository the settings changed,
-/// then leave exactly one open card per held report, saying what `sending.json` says now.
-fn check(domain: &dyn Runtime, reports: &Path, repo: Option<String>, cli: &dyn Fn(&[&str]), memory: &mut Memory) {
+/// then leave exactly one open card per held report, saying what `sending.json` says now. It says
+/// whether a report is held or a card of one waits for an answer, which is what a faster look waits on.
+fn check(domain: &dyn Runtime, reports: &Path, repo: Option<String>, cli: &dyn Fn(&[&str]), memory: &mut Memory) -> bool {
     let held = reports::held(reports);
     for card in &ours(domain) {
         let (Some(answer), Some(asked)) = (&card.answer, &card.card) else { continue };
@@ -133,6 +134,7 @@ fn check(domain: &dyn Runtime, reports: &Path, repo: Option<String>, cli: &dyn F
     for card in wanted.iter().filter(|card| !shown.contains(card)) {
         raise(domain, card);
     }
+    !held.is_empty() || ours(domain).iter().any(|card| card.answer.is_none())
 }
 
 async fn watch(
@@ -148,15 +150,17 @@ async fn watch(
         handled: ours(&*starting).into_iter().filter(|card| card.answer.is_some()).map(|card| card.id).collect(),
         nudged: BTreeSet::new(),
     }).await.expect("held report card worker failed");
-    let mut ticks = clock::interval(tick);
-    ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut wait = tick;
     loop {
-        ticks.tick().await;
+        clock::sleep(wait).await;
         let (domain, reports, repo, cli) = (domain.clone(), reports.clone(), repo.clone(), cli.clone());
-        memory = clock::spawn_blocking(move || {
-            check(&*domain, &reports, repo(), &*cli, &mut memory);
-            memory
+        let (kept, busy) = clock::spawn_blocking(move || {
+            let busy = check(&*domain, &reports, repo(), &*cli, &mut memory);
+            (memory, busy)
         }).await.expect("held report card worker failed");
+        memory = kept;
+        // A sandbox's fast look is for a report it holds: a daemon with none looks as slowly as a live one.
+        wait = if busy { tick } else { tick.max(TICK) };
     }
 }
 

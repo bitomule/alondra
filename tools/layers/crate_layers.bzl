@@ -67,6 +67,7 @@ CRATE_LAYERS = {
     "crates/engine-github": APPLICATION,
     "crates/engine-live": APPLICATION,
     "crates/engine-mcp": APPLICATION,
+    "crates/command-runs": APPLICATION,
     "crates/engine-worktrees": APPLICATION,
     "crates/views": APPLICATION,
     "crates/github-gh": ADAPTER_OUT,

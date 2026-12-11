@@ -1,5 +1,5 @@
 @spec:github-reads.no-card
-@decision:a-github-limit-waits-for-its-reset
+@decision:a-github-limit-holds-its-own-budget
 Feature: A GitHub rate limit opens no card and hands nothing back
   A rate limit says nothing about a pull request: it is GitHub asking to come back later. While
   it lasts no pull request counts a failed read or close, the user gets no card about reading,
@@ -34,3 +34,11 @@ Feature: A GitHub rate limit opens no card and hands nothing back
     Given an open pull request of a live task whose reads fail with "HTTP 502" and no rate limit
     When five rounds of the PR watcher read it
     Then the user gets one card saying Alondra cannot read that pull request
+
+  @id:delivery-refused-names-the-reset
+  Scenario: A delivery GitHub's limit holds back is refused with the time GitHub reads again
+    Given GitHub's GraphQL budget is held until 15:20:17 after a refusal for the primary limit
+    When a node presents its final result with its open pull request owner/site#7 at 15:18:30
+    Then the result is refused with code "github_unreachable" and a message that names GitHub's rate limit and the time 15:20:17
+    And the message does not say that GitHub did not report the pull request
+    And the user gets no card and the task's open cards stay as they were

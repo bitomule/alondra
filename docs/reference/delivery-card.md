@@ -10,7 +10,7 @@ The reviewer first reads what changes for them, in the agent's own words, and on
 work was validated. So the card shows the delivery's content or its pull request before the
 section "Specs", and the plan's points after it.
 
-Inside "Specs" every scenario starts folded: its title and one state. "Validado" means a test
+Inside an opened spec every scenario starts folded: its title and one state. "Validado" means a test
 showed it and every validation is valid; "Por juicio" means a validator judged it, which is an
 opinion, not a fact a test showed; "Sin validar" means something is missing or out of date;
 "Validando ahora" means a validator is on it. Scenarios that are not validated come first. Steps,
@@ -23,3 +23,16 @@ never reading a worktree.
 Files the project ignores never fill the card: one grey line at the end of "Specs" gives their
 total. Files without a spec cannot reach the card, since such a delivery is refused. A delivery
 recorded before ignored files were counted keeps showing the list it recorded.
+
+## A whole card, a light card
+<!-- section: delivery-card.whole-card-overview explains: delivery-card.whole-card -->
+
+The card of a delivery shows the summary its agent wrote for it, in full, and never the
+description of its pull request: the summary says what changes, with the captures and what is not
+done, and the pull request keeps its own text for GitHub. Nothing the reader sees is cut, and the
+card never says it was shortened.
+
+To stay small whatever the work, the section "Specs" holds one row per spec with its counts of
+validated and not validated scenarios. Opening a row asks the daemon for that spec alone
+(`delivery_spec:<card>:<spec>`), in the iPhone, the Mac and the terminal alike, and the whole
+sheet with its scenarios and tests arrives then.

@@ -374,6 +374,7 @@ pub trait OwnerJournal {
     fn retained_context(&self, task: &TaskId, after: Option<&alondra_store::ContextRef>, limit: usize) -> std::result::Result<alondra_store::ContextPage,StoreError>;
     fn selection_source(&mut self, task:&TaskId, host_directory:std::path::PathBuf) ->std::result::Result<Source,StoreError>;
     fn source_fenced(&mut self, plan:&TransitionPlan, proof:&EndedHost) ->std::result::Result<(),StoreError>;
+    fn source_unhosted(&mut self, plan:&TransitionPlan) ->std::result::Result<(),StoreError>;
     fn source_inputs_unoffered(&mut self, task:&TaskId) ->std::result::Result<bool,StoreError>;
     fn stage_command(&mut self, actor: &Actor, envelope: &CommandEnvelope, attached: Attached<'_>) -> std::result::Result<&CommandOutcome, StoreError>;
     fn state(&self) -> &DomainState;

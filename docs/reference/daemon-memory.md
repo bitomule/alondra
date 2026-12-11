@@ -19,7 +19,34 @@ a real one: 2,300 tasks, 60 running, 396,000 journal events with 110,000 in one 
 
 A command used to copy the whole domain before applying, so its cost grew with every task ever
 run. Now a command allocates in proportion to what it changes: the same answer costs the same on
-a HOME of 100 tasks and on one of 2,300, and no copy of the domain stays after the command ends.
+a HOME of 100 tasks and on one of 2,300 with the same inbox, and no copy of the domain stays after
+the command ends. The inbox is still worked out again whole on each command, so its cost grows
+with the cards that wait in it.
+
+Its time grew with the domain as well: each commit compared every task field by field (above all
+the 40 KB validation rounds), checked every invariant over the whole domain, ran rules that walk
+every card, and rebuilt the read index and the inbox. Telling a node took about 1 ms on 100 tasks
+and between 19 and 41 ms on 2,300. Now each copy of the domain remembers what the command wrote,
+so comparing, checking and updating the views reads only that. Some of the work still reads the
+whole domain on every command: the inbox projects every card that waits in it again, about twenty
+rules walk every task, and saving a task re-reads its history from the store.
+
+Telling a node is held in bytes allocated, which a busy Mac does not change: on the realistic HOME
+a TellNode may allocate at most 2.5 KB more per extra task of the domain than on a HOME of 100
+tasks (today about 1.7 KB). A walk that allocates nothing would not show in that count.
+
+Asking and answering a question is still held in time. On the realistic HOME it costs at most eight
+times what it costs on a HOME of 100 tasks. That limit is a ratchet: each change that takes one of
+those walks away lowers it, until it reaches the goal of three times. Making the small HOME cheaper
+raises the ratio even when the realistic HOME gets no slower, so a change that removes a fixed cost
+from every command may need the limit measured again.
+
+The time check measures processor time, not elapsed time, in rounds that alternate between the
+small and the realistic HOME, and compares the median of the rounds: a busy Mac slows both HOMEs of
+a round alike, so the ratio holds under load. Two more checks keep the shortcut honest: after each
+of 300 mixed commands on the realistic HOME, the check of every invariant over the whole domain
+still accepts what the command left, and the inbox and read index equal a rebuild from scratch.
+A change that breaks an invariant is still refused with the same message.
 
 ## What an ended task keeps in memory
 <!-- section: daemon-memory.ended-journals-overview explains: daemon-memory.ended-journals, decision:ended-tasks-live-on-disk -->
@@ -27,6 +54,26 @@ a HOME of 100 tasks and on one of 2,300, and no copy of the domain stays after t
 When a task is done or cancelled, its journal of events leaves memory and stays on disk; the task
 keeps its final state. Reopening it reads the journal again, so it goes on exactly where it was,
 also after a restart. A runaway task that wrote 110,000 events costs memory only while it runs.
+
+## What else an ended task leaves on disk
+<!-- section: daemon-memory.ended-details-overview explains: daemon-memory.ended-details, decision:ended-tasks-live-on-disk, decision:ended-task-cards-keep-their-text -->
+
+An ended task keeps in memory a summary: its title, state, dates, pull requests and whatever the
+read index shows of it. A card of it that still waits in the inbox, such as a notice nobody read
+or one of Alondra's problem cards, stays in memory until it is read or the task is archived. Its
+other cards, its validation, its specs and its stages stay on disk. Opening the task, its specs or
+one of its cards reads them from disk for that screen only. A command that names one of them
+reads them for that command only, and a reopening reads them back for as long as the task is open
+again. A task that continues an ended one, or depends on it, reads its validation and final
+result from disk. The cards of an ended task keep their whole text: nothing cuts them once the
+task ends.
+
+## The ceiling
+<!-- section: daemon-memory.budget-overview explains: daemon-memory.budget -->
+
+On the realistic HOME the domain keeps at most 64 MB allocated once opened, with its read index.
+Seven simulated days in which 300 tasks start, work, deliver and end add at most 4 MB to that:
+memory follows the work in progress, not the history.
 
 ## How long saved tool outputs stay
 <!-- section: daemon-memory.context-retention-overview explains: daemon-memory.context-retention -->

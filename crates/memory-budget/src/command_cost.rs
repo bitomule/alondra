@@ -18,16 +18,15 @@ fn question() -> Command {
     }
 }
 
-fn with_open_question(shape: &Shape) -> Home {
-    let home = Home::built(shape);
+fn with_open_question(home: Home) -> Home {
     let mut store = DomainStore::open(&home.database(), &alondra_domain_rules::Rules).unwrap();
     execute(&mut store, &agent(), "echo-question", question());
     drop(store);
     home
 }
 
-fn bytes_to_answer(shape: &Shape) -> u64 {
-    let home = with_open_question(shape);
+fn bytes_to_answer(home: Home) -> u64 {
+    let home = with_open_question(home);
     let runtime = open(&home);
     let answer = Command::AnswerQuestion { interaction_id: "echo-question".into(), option_id: "continue".into(), inputs: Default::default(), attachments: vec![] };
     allocated_by(|| run(&runtime, &user(), "answer", answer).unwrap()).1
@@ -36,8 +35,9 @@ fn bytes_to_answer(shape: &Shape) -> u64 {
 // spec: daemon-memory.command-cost/command-cost-independent-of-domain-size
 #[test]
 fn the_same_command_allocates_the_same_on_a_small_and_on_a_realistic_home() {
-    let small = bytes_to_answer(&SMALL);
-    let realistic = bytes_to_answer(&REALISTIC);
+    let inbox = REALISTIC.waiting_notices;
+    let small = bytes_to_answer(Home::built(&Shape { cards: SMALL.cards + inbox, waiting_notices: inbox, unarchived: 20, ..SMALL }));
+    let realistic = bytes_to_answer(Home::realistic());
 
     assert!(realistic <= small + 1_000_000, "answering allocated {small} bytes on 100 tasks and {realistic} on 2,300");
 }
@@ -45,7 +45,7 @@ fn the_same_command_allocates_the_same_on_a_small_and_on_a_realistic_home() {
 // spec: daemon-memory.command-cost/no-copy-outlives-commands
 #[test]
 fn a_thousand_commands_on_running_tasks_leave_no_copy_of_the_domain_behind() {
-    let home = Home::built(&REALISTIC);
+    let home = Home::realistic();
     let runtime = open(&home);
     let tell = |n: usize| {
         let task = TaskId::from(format!("running-{}", n % REALISTIC.running).as_str());

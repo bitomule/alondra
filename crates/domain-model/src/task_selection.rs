@@ -120,6 +120,18 @@ impl DomainState {
         Ok((intent, pending))
     }
 
+    /// The accounts of the task's provider, other than the one it runs on, a move could take it
+    /// to: signed in and not paid per use. Each is its key and the name the user gave it.
+    pub fn other_accounts(&self, task_id: &TaskId) -> Vec<(AccountKey, String)> {
+        let Ok(task) = self.task(task_id) else { return vec![] };
+        let current = self.current_account(task);
+        self.accounts.iter()
+            .filter(|status| status.provider == task.provider && status.state == AccountState::SignedIn && !matches!(status.billing, AccountBilling::PayPerUse))
+            .map(|status| (AccountKey::new(status.provider, status.id.clone()), status.name.clone()))
+            .filter(|(key, _)| current.as_ref() != Some(key))
+            .collect()
+    }
+
     pub fn move_task_guard(&self, actor: &Actor, task_id: &TaskId, expected_selection: &str, account: &AccountKey) -> Result<(TaskSelection, Option<PendingTaskSelection>)> {
         if !matches!(actor, Actor::System) { user(actor)?; }
         self.not_ending(task_id)?;

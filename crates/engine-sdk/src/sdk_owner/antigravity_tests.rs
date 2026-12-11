@@ -10,6 +10,8 @@ use alondra_core::antigravity_account::Access;
 use alondra_domain::ActivityView;
 use alondra_domain_model::{Command, LifecycleRecord, TaskId};
 use fixtures::*;
+use alondra_daemon_engine_model::LaunchOptions;
+use alondra_engine_ports::hosts::Launch;
 use std::path::PathBuf;
 
 fn default_account() -> AccountId {
@@ -181,4 +183,72 @@ fn after_a_key_is_removed_no_later_host_of_the_account_runs_a_turn() {
     assert_eq!(slice.model.starts().len(), 1, "no agy started without the key");
     assert_eq!(slice.model.prompts(), [INPUT], "no host ran the turn again");
     assert!(!file.exists());
+}
+
+// spec: antigravity.models/unoffered-level-refuses-the-launch
+#[test]
+fn a_launch_whose_model_does_not_offer_the_asked_level_is_refused_before_any_host() {
+    let slice = Slice::new(&default_account(), Access::Google);
+    let agents = slice.domain.state().unwrap().agents.len();
+    let mut options = LaunchOptions { provider: Provider::Antigravity, model: Some(MODEL.into()), effort: Some("xhigh".into()), selection: Some(selection(&default_account())), ..LaunchOptions::default() };
+    if let Some(effective) = options.selection.as_mut().and_then(|selection| selection.effective.as_mut()) { effective.reasoning_effort = Some("xhigh".into()); }
+    let refused = crate::sdk_owner::start(slice.domain.clone(), &slice.backend, Launch {
+        task: TASK.into(), name: "Antigravity release notes".into(), directory: slice.worktree.display().to_string(),
+        prompt: INPUT.into(), plugin: slice.plugin.clone(), options, model: None, account: default_account(),
+    }).err().expect("the launch is refused");
+    assert!(refused.why.contains("the model does not offer the xhigh thinking level"), "{}", refused.why);
+    assert_eq!(slice.model.hosts_of(TASK).len(), 0, "no host started");
+    assert_eq!(slice.domain.state().unwrap().agents.len(), agents, "no node was registered for the task");
+    assert!(std::fs::read_dir(&slice.backend.state_root).map_or(true, |mut hosts| hosts.next().is_none()), "no host folder was made");
+}
+
+/// How a node whose agy forgot its session goes on.
+#[derive(Clone, Copy)]
+enum Forgotten { HostDied, NewDaemonTookOver }
+
+/// The node's first turn ends without a result and its host ends: the input Alondra sends next, the
+/// reminder of that turn, goes to a new host whose agy no longer holds the stored session. The new
+/// session's first prompt carries the node's instructions, the task's handoff and that input, in
+/// that order.
+fn a_session_agy_forgot_starts_with_the_handoff(event: Forgotten) {
+    let slice = Slice::new(&default_account(), Access::Google);
+    slice.model.lack_system_prompt();
+    slice.model.forget_sessions();
+    let mut driver = slice.launch(&default_account());
+    slice.drive_until(&mut driver, |slice, _| turns_started(slice) >= 1 && lifecycle(&*slice.domain).activity() != ActivityView::Working);
+    let mut next = match event {
+        Forgotten::HostDied => {
+            slice.model.kill_native(host_process(&driver));
+            until_host_ended(&mut driver);
+            driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).unwrap()
+        }
+        Forgotten::NewDaemonTookOver => {
+            slice.model.kill_process(host_process(&driver));
+            drop(driver);
+            crate::sdk_owner::adopt(slice.domain.clone(), &slice.backend, TASK.into(), Some(&slice.plugin)).unwrap()
+        }
+    };
+    slice.drive_until(&mut next, |slice, _| slice.model.prompts().len() >= 2);
+    let sessions = slice.model.sessions();
+    assert_eq!(sessions.len(), 2);
+    assert_eq!(sessions[1]["tried_resume"], true, "the new host tried the stored session first");
+    assert_eq!(sessions[1]["resumed"], false, "and opened a new one when agy refused it");
+    let first = slice.model.prompts()[1].clone();
+    let at = |part: &str| first.find(part).unwrap_or_else(|| panic!("the new session's first prompt lacks {part:?}: {first}"));
+    let (instructions, handoff, input) = (at("You are an Alondra task node"), at("Alondra task context (public records)"), at("Your turn ended without a result"));
+    assert!(instructions < handoff && handoff < input, "instructions, handoff and input go in that order: {first}");
+    assert!(first[handoff..input].contains(ANSWER), "the handoff carries what the node answered before: {first}");
+    next.stop().unwrap();
+}
+
+// spec: antigravity.sessions/a-session-agy-forgot-starts-with-the-handoff
+#[test]
+fn a_session_agy_forgot_after_its_host_died_starts_with_the_handoff() {
+    a_session_agy_forgot_starts_with_the_handoff(Forgotten::HostDied);
+}
+
+// spec: antigravity.sessions/a-session-agy-forgot-starts-with-the-handoff
+#[test]
+fn a_session_agy_forgot_after_a_new_daemon_took_over_starts_with_the_handoff() {
+    a_session_agy_forgot_starts_with_the_handoff(Forgotten::NewDaemonTookOver);
 }
