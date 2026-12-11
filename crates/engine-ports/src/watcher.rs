@@ -1,5 +1,5 @@
 //! What alondrad still needs from the machine around Claude Code: where its files live, whether a
-//! process is alive, and Claude's timestamps. Node state comes from the node mod's events
+//! process is alive, and Claude's timestamps. Node state comes from what each node's host reports
 //! (`node_reports`), not from files Claude writes.
 
 use std::path::PathBuf;

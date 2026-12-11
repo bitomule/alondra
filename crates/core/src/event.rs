@@ -123,7 +123,8 @@ pub enum Event {
     MenuSeen { session_id: String, waiting_for: Option<String> },
     /// A terminal attached to the node's session, or the last one left.
     AttachChanged { session_id: String, attached: bool },
-    /// Who submitted the node's prompt, as the node mod read it from Claude Code's `prompt.submit`.
+    /// Who submitted the node's prompt, from Claude Code's `prompt.submit`; since the mod went only
+    /// tests send it.
     PromptSubmitted { session_id: String, origin: crate::model::PromptOrigin },
     /// A node opened, or mentioned, a pull request, for the task it names.
     PrOpened {

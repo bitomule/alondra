@@ -1559,7 +1559,7 @@ truth = ["sqlite:interactions", "sqlite:interaction_attachments", "sqlite:intera
 - **Rejected**: all with a typed `DomainError` (code + field + fix); no panic reachable by input (the `unwrap`s come after prior checks). A command that changes nothing → `no_effect`.
 - **Terminals**: answered (except `ReopenAnswer` in groups), withdrawn, read, accepted-and-task-terminal. `acceptance.valid` is **not** terminal: `invalidate` (`crates/domain-rules/src/rules/snooze.rs`) turns it off on any feedback, document revision, push or reassignment.
 - **Invariants**: enforced (`validate`): identity/revision, agent card with task, coherent subject, answers within the options, valid acceptance only on the current final delivery (`crates/domain-rules/src/rules.rs`), feedback directed at a target of the delivery. **Enforced since #551**: (a) a non-ended task's `final_presentation` points to a non-withdrawn delivery (`hand_back_replaced_deliveries`, and `presentation()` refuses a withdrawn one) → F-CARDS-5; (b) a question group stays complete or is withdrawn whole (`replaceable` refuses a member) → F-CARDS-2; (c) the targets of the current delivery stay current, documents as PRs (`withdraw_deliveries_behind_their_targets`) → F-CARDS-4. **Assumed, not enforced**: (d) the contract's "Goes away when" (`crates/domain-model/src/card_contract.rs::Retirement`, column of `docs/architecture/cards.md`) is **documentation only**: `Contract.retires` is only read to generate the table (`crates/domain-model/src/card_contract.rs::catalog_table`); no rule applies it.
-- **Persistence and restart**: everything persisted; the Claude hook waiting on a `HoldHook` lives in the host process (out of scope).
+- **Persistence and restart**: everything persisted. Only tests issue `HoldHook` since the `claude --bg` mod went (M-ENGINE-26), and the Claude hook that waited on one went with it.
 
 ### M-CARDS-2 · Final delivery, acceptance and merge (`acceptance_valid` × `MergeAuthorization`)
 
@@ -3831,10 +3831,11 @@ truth = ["memory"]
 ```
 
 - **Kind**: implicit, composite. **Defined in**: `crates/engine-ports/src/node_reports.rs` (state, read by the engine
-  through the port `LiveReports`), `crates/engine-live/src/node_reports.rs` (`record`, `apply_on`, `apply_sdk`, `apply_codex`, `sdk_ended`).
-- **Source of truth**: memory only (`Mutex<HashMap<String, Reported>>`); the domain never records it (`crates/engine-live/src/node_reports.rs`). Two
-  producers: the SDK host (`sdk_live::feed`) and Codex's (`codex_live::feed`), both reached from `daemon-engine/src/wiring.rs` (`SdkEngine::feed`) through
-  `LiveReports::host_said` (`engine-live/src/port.rs`).
+  through the port `LiveReports`), `crates/engine-live/src/node_reports.rs` (`record`, `apply_on`, `apply_sdk`, `apply_codex`, `apply_with`, `sdk_ended`).
+- **Source of truth**: memory only (`Mutex<HashMap<String, Reported>>`); the domain never records it (`crates/engine-live/src/node_reports.rs`). Three
+  producers: the SDK host (`sdk_live::feed`), Codex's (`codex_live::feed`) and Antigravity's (`antigravity_live::feed`, through
+  `Reports::apply_with`), all reached from `daemon-engine/src/wiring.rs` (`SdkEngine::feed`) through `LiveReports::host_said`
+  (`engine-live/src/port.rs`).
 - **Composite states**: `known` (`started_at`) × `ended` (tests only) × `in turn` (`working_since`/`tool`) × `background work`
   (`background`, `background_known`). The mod's connection, its process and the `halt` it derived went with the
   `claude --bg` mod (M-ENGINE-26).
@@ -3846,13 +3847,36 @@ truth = ["memory"]
   ends, `sdk_ended` stops every background run (`Stopped`) and empties the tool and readings, without setting `ended`;
   `TurnStart`/`TurnComplete`; `ToolStart` replaces the single `tool` slot; `ToolEnd` empties it only if the id matches
   (`crates/engine-live/src/node_reports.rs::record`).
-- **SDK/Codex**: `sdk_live::observe` and `codex_live::observe` translate messages into the same `Reported`; `ended`
-  clears tool, background and readings (`crates/engine-live/src/sdk_live.rs::ended`, `crates/engine-live/src/codex_live.rs::ended`).
-- **What it decides**: one thing, the end of a machine pause. `crates/engine-admission/src/pauses.rs::look` reads
-  `working_since` (through `crates/daemon-engine/src/wiring.rs::Engine::report`) and drops the pause of a node whose
-  turn started after it, unless the pause holds (user, memory); `crates/engine-admission/src/admission.rs::hand_pauses`
-  hands that to the domain as `NodeEvent::Resumed`. Everything else is display: the state and label come from the
-  domain (`crates/daemon-server/src/views/live.rs::node_row`); `Reported` supplies tool, summary and background counts.
+- **SDK/Codex/Antigravity**: `sdk_live::observe`, `codex_live::observe` and `antigravity_live::observe` translate messages
+  into the same `Reported`. Only Codex and Antigravity set `working_since`; Claude's (`sdk_live`) never does. When a host ends,
+  `sdk_ended` clears tool, background and readings (`crates/engine-live/src/sdk_live.rs::ended`,
+  `crates/engine-live/src/codex_live.rs::ended`, `AntigravityReadings::end`).
+- **What it decides**, by field (every production reader, through `LiveReports::session` or the admission port's
+  `Engine::report` in `crates/daemon-engine/src/wiring.rs`):
+  - `working_since` (Codex and Antigravity only): `crates/engine-admission/src/pauses.rs::look` ends the pause of a node
+    whose turn started after it, unless the pause holds (user, memory), and keeps that turn as `turn_since` when it holds;
+    `crates/engine-admission/src/admission.rs::hand_pauses` hands the end to the domain as `NodeEvent::Resumed`.
+    `admission.rs::Admission::hold_back` records the turn under way as `turn_since`, so it does not count as a new one.
+    `pauses.rs::stop` reads it too, but only for a node outside the host (`through_sdk` false: a `claude --bg` node),
+    which no producer reports, so there it is always empty.
+  - `tool` (as `NodeReport::running`): `pauses.rs::cut_of` would name the command such a node was in the middle of
+    for `resume_text`; `stop` reads it only for a node outside the host, so it decides nothing today.
+  - `cwd`: `crates/daemon-engine/src/cleanup.rs::worked_in` and `open_task_works_in` keep a worktree a node of another open
+    task works in; `crates/daemon-engine/src/node_exit.rs::user_closed` hands it to `take_out`, which sends it as the
+    `cwd` of `Command::ReleaseTask`; `crates/daemon-engine/src/domain_orchestrator_tools.rs::node_folder` picks it as the
+    relaunch folder when Claude Code made no worktree for the node.
+  - `model`: `domain_orchestrator_tools.rs::send` records its family as the model of the `Send` decision.
+  - `answer`: `wiring.rs::Engine::last_words` gives it to `crates/engine-orchestrator/src/stall_context.rs::context`,
+    which shows the orchestrator a stalled node's last words.
+  - `codex`: `crates/engine-live/src/codex_live.rs::feed` passes the readings to `update_context`, which keeps or forgets
+    what the task's context measured.
+  - `job_dir`: `node_exit.rs::session_ended_in` reads it first, but no producer sets it, so it always falls back to
+    `job_state::locate`.
+  - Everything else is display: the state and label come from the domain
+    (`crates/daemon-server/src/views/live.rs::node_row`, which reads `cwd` and `started_at` only to show a row);
+    `Reported` supplies tool, summary, background counts, activity (`engine-live/src/port.rs::threads`), the reading
+    (`daemon-engine/src/server_api.rs`), workflow transcripts (`daemon-server/src/views/node_rows.rs::has_external_source`)
+    and the orchestrator's overview (`domain_orchestrator_reads.rs::model_of`, `sdk_node_row`).
 - **Persistence and restart**: lost. An adopted SDK node does not know the tool or background work it
   had in progress until the next message that names them.
 - **Concurrency**: every report goes through `record` under the one mutex; each host feeds its own session in the

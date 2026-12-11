@@ -375,8 +375,10 @@ impl Admission {
         true
     }
 
-    /// The user paused a node: it stops at once and only the user brings it back. One the user
-    /// resumed that still waits in the queue to come back leaves it and keeps its pause.
+    /// The user paused a node, and only the user brings it back: a node of the Agent SDK stops at
+    /// once (`hold_sdk_turn`); for a `claude --bg` node the pause is only recorded and stops
+    /// nothing. One the user resumed that still waits in the queue to come back leaves it and keeps
+    /// its pause.
     pub fn pause_by_user(&self, domain: &dyn Runtime, session: &str, now: Millis) -> Result<(), &'static str> {
         let task = open_task_of(&domain.state(), session).ok_or("This node has no open task")?;
         let mut inner = self.lock_with(domain);
@@ -427,8 +429,8 @@ impl Admission {
     }
 
     /// The user wrote to a `claude --bg` node paused by them, or for memory by an older daemon: the
-    /// message already reached it and is what it goes on with, so the pause ends without the resume
-    /// notice.
+    /// message, accepted because the node moves to the Agent SDK and delivered once the move is
+    /// done, is what it goes on with, so the pause ends without the resume notice.
     pub(crate) fn release_by_user_message(&self, domain: &dyn Runtime, session: &str) {
         let mut inner = self.lock_with(domain);
         if inner.saved.pauses.paused.get(session).is_some_and(|paused| paused.reason.holds()) {

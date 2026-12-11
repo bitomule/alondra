@@ -2,9 +2,10 @@
 //! only holds what starts or comes back, since cutting a build that uses a lot of memory only makes
 //! it run again.
 //! A node is paused by the user, by its own wait for the machine, for Claude usage or after an API
-//! error. A pause by the user stops it whole. A node of the Agent SDK ends its host, with its turn
+//! error. A pause by the user stops a node of the Agent SDK whole: it ends its host, with its turn
 //! and every process under it, since a command left running would wake Claude, which takes that
-//! turn by itself, with no input a pause could hold. No other pause cuts what a node runs. Paused nodes wait in the
+//! turn by itself, with no input a pause could hold. For a `claude --bg` node the gate only records
+//! the pause and stops nothing. No other pause cuts what a node runs. Paused nodes wait in the
 //! gate's queue ahead of new starts of their priority and come back as starts do, one a minute,
 //! when there is a slot and room. A pause an older daemon made for memory returns at once and
 //! comes back the same way.

@@ -119,7 +119,7 @@ Phase 7c took three more away: the server reaches `engine-sdk`, `engine-admissio
 `engine-orchestrator` only through the port `DomainApi` of `engine-ports`, whose parts each of
 those pieces gives the registry in its `wire`, and the root, not the server, opens the daemon and
 runs `--preflight`. Phase 7d took the last one, on `daemon-engine`: the server reads the live view
-(the nodes the hooks deduced, what each node's mod reported, the contexts and the waits), the
+(its nodes, what each node's host reported, the contexts and the waits), the
 accounts, the messages to nodes, the orchestrator's tools, the pull requests and the MCP servers
 through the parts of `DomainApi` that `daemon-engine` gives the registry, and the values they speak
 in (`live_view`, `mcp`, `pr_images`, `options`, `issues`, `local_actions`, …) live in
@@ -202,11 +202,11 @@ Measured with `edit_bench --query-only` (crates / test targets reopened) on main
 `domain_runtime.rs` in the kernel went from 18 / 88 to 10 / 71. An edit of the port (its `domain_runtime.rs`
 or `sdk_backend.rs`) still reopens 18 / 88, what any edit of the kernel reopened before the split.
 
-Phase 8 took the last one, `daemon-engine` → `engine-live`. What each node's mod reports and its
-host observes (`Report`, `Envelope`, `Hello`, `Reported` with the SDK's, Codex's and Antigravity's
+Phase 8 took the last one, `daemon-engine` → `engine-live`. What each node's host observes
+(`Report`, `Envelope`, `Reported` with the SDK's, Codex's and Antigravity's
 readings, and `NodeWork`) are values of `engine-ports` (`node_reports`, `node_work`); the node
 reports themselves (`Reports`) are an extension `engine-live` keeps on the runtime, as it keeps the
 contexts. `daemon-engine` asks for both through the port `LiveReports`, which `engine-live` gives
-the registry in its `wire` and `alondrad` calls: a node's reports, its connections, what its host
+the registry in its `wire` and `alondrad` calls: a node's reports, what its host
 said and that it ended, the threads it runs, its wait file and what each task measured of its
 conversation. The list is empty (the ceiling down from 1 to 0): no crate breaks the rule.
