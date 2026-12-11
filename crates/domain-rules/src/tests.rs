@@ -3302,10 +3302,11 @@ fn variant_index(c: &Command) -> usize {
         Command::RecordForceUnapplied { .. } => 167,
         Command::RecordProviderIdle { .. } => 168,
         Command::RecordCommandsStopped { .. } => 169,
-        Command::RecordCancelledNewSession { .. } => 170,
+        Command::RecordValidations { .. } => 170,
+        Command::RecordCancelledNewSession { .. } => 171,
     }
 }
-const COMMAND_KINDS: usize = 171;
+const COMMAND_KINDS: usize = 172;
 /// Every command kind naming the given ids. The flag marks commands that only
 /// create a fresh entity and therefore may succeed with an unknown id.
 fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
@@ -3457,6 +3458,8 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::ReadyForValidation { task_id: ids.task.into(), head: "a".repeat(40), items: vec![], scope: vec![], unpassed: vec![] }, false),
         (Command::RecordValidation { task_id: ids.task.into(), subject: "billing/unit".into(), check: crate::ValidationKind::Suite, verdict: crate::ValidationVerdict::Met,
             reasoning: None, nearest_wrong: None, output: None, evidence: vec![], inputs: "sha256:0".into(), listed: None, head: None }, false),
+        (Command::RecordValidations { task_id: ids.task.into(), results: vec![crate::ValidationResult { subject: "billing/unit".into(), kind: crate::ValidationKind::Suite, verdict: crate::ValidationVerdict::Met,
+            reasoning: None, nearest_wrong: None, output: None, evidence: vec![], inputs: "sha256:0".into() }], listed: None, head: None }, false),
         (Command::EndValidation { task_id: ids.task.into(), findings: "It fails".into() }, false),
         (Command::RecordDeliveredValidation { task_id: ids.task.into(), validation: Default::default() }, false),
         (Command::RecordCommitReading { task_id: ids.task.into(), reading: crate::CommitReading { commit: "a".repeat(40), worktree: false, specs: true, owed: vec![], problems: vec![],

@@ -4337,6 +4337,9 @@ pub(crate) fn apply(
             let record = Recorded { subject, kind: *check, verdict: *verdict, reasoning: reasoning.as_deref(), nearest_wrong: nearest_wrong.as_deref(), output: output.as_deref(), evidence, inputs, listed: listed.as_deref(), head: head.as_deref() };
             record_validation(domain, actor, task_id, record)?;
         }
+        Command::RecordValidations { task_id, results, listed, head } => {
+            record_validations(domain, actor, task_id, results, listed.as_deref(), head.as_deref())?;
+        }
         Command::EndValidation { task_id, findings } => {
             end_validation(domain, actor, task_id, findings, effects, created, lifecycles)?;
         }

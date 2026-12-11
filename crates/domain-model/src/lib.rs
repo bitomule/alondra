@@ -66,7 +66,7 @@ mod session_recovery;
 mod system_card;
 pub use attention::*;
 pub use specs::{KeptImages, NoImages, SpecContent, StoredImage, AmendmentState, ApprovedSpecs, DecisionAnswer, DecisionFields, DecisionVerdict, ProposedDecision, SpecAmendment, SpecCheck, SpecDirs, SpecDraft, SpecFile, SpecFileKind, SpecFiles, SpecLevel, SpecMode, SpecProblem, TaskSpecs};
-pub use validation::{DeclaringTest, DeliveredCapture, DeliveredScenario, DeliveredSection, DeliveredSpec, DeliveredSuite, DeliveredValidation, DeliveredVerdict, RepeatedFailure, RoundItem, RoundState, TaskValidation, ValidationItem, ValidationKind, ValidationRecord, ValidationRound, ValidationState, ValidationVerdict};
+pub use validation::{DeclaringTest, DeliveredCapture, DeliveredScenario, DeliveredSection, DeliveredSpec, DeliveredSuite, DeliveredValidation, DeliveredVerdict, RepeatedFailure, RoundItem, RoundState, TaskValidation, ValidationItem, ValidationKind, ValidationRecord, ValidationResult, ValidationRound, ValidationState, ValidationVerdict};
 pub use session_recovery::*;
 pub use card_contract::*;
 pub use checklist::*;

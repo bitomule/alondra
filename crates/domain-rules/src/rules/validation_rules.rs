@@ -1,8 +1,8 @@
 use super::*;
 use alondra_domain_model::spec_card::{self, SpecCard, VALIDATION_PREFIX};
 use alondra_domain_model::specs::{self, AmendmentState, SpecAmendment, SpecFiles};
-use alondra_domain_model::validation::{self, DeliveredValidation, RoundItem, RoundState, ValidationItem, ValidationKind, ValidationRecord, ValidationRound, ValidationState, ValidationVerdict,
-MAX_ROUND_ITEMS, MAX_SCOPE_FILES, MAX_VALIDATION_OUTPUT, MAX_VALIDATION_ROUNDS, MAX_VALIDATION_TEXT};
+use alondra_domain_model::validation::{self, DeliveredValidation, RoundItem, RoundState, ValidationItem, ValidationKind, ValidationRecord, ValidationResult, ValidationRound, ValidationState, ValidationVerdict,
+MAX_ROUND_ITEMS, MAX_SCOPE_FILES, MAX_VALIDATION_OUTPUT, MAX_VALIDATION_RESULTS, MAX_VALIDATION_ROUNDS, MAX_VALIDATION_TEXT};
 use alondra_domain_model::{stage_input, ExecutionRole, HandoverCause, RoleTool, StageHandover};
 
 /// What the validator says of one validation, as `record_validation` takes it.
@@ -26,12 +26,8 @@ fn handover(to: ExecutionRole, cause: HandoverCause) -> StageHandover {
 StageHandover { to, cause, transition: None, attempts: 0, refused: false }
 }
 
-fn bounded(field: &str, text: Option<&str>) -> Result<Option<String>> {
-let Some(text) = text.map(str::trim).filter(|text| !text.is_empty()) else { return Ok(None) };
-if text.chars().count() > MAX_VALIDATION_TEXT {
-    return refuse("invalid_input", field, &format!("Say it in at most {MAX_VALIDATION_TEXT} characters"));
-}
-Ok(Some(text.to_owned()))
+fn bounded(field: &'static str, text: Option<&str>) -> Result<Option<String>> {
+    bounded_text(field, text).or_else(Problem::refused)
 }
 
 fn open_validation_round<'a>(domain: &'a DomainState, task_id: &TaskId) -> Result<&'a ValidationRound> {
@@ -56,7 +52,7 @@ pub(crate) fn ready_for_validation(domain: &mut DomainState, actor: &Actor, task
     }
     if itself && task.validation.current().is_some_and(|round| round.state == RoundState::Validating) {
         return refuse("validation_open", "task_id",
-            "Your round of validation is open: validate what it lists, record each with record_validation, then deliver, or end it with end_validation. \
+            "Your round of validation is open: validate what it lists, record the results of each spec or suite together in one call of record_validation with `results`, then deliver, or end it with end_validation. \
              If you changed your work after the commit this round validates, for a reason outside your specs (a build the base branch broke, a conflict with it), \
              end the round with end_validation saying what changed and why, then call ready_for_validation on your new commit: it opens a new round there");
     }
@@ -133,60 +129,163 @@ fn repeated_failure_refusal(domain: &DomainState, task_id: &TaskId) -> Result<()
         named.join(", ")))
 }
 
+/// Why one validation result is refused: what `refuse` says of it.
+struct Problem {
+    code: &'static str,
+    field: &'static str,
+    message: String,
+}
+
+impl Problem {
+    fn new(code: &'static str, field: &'static str, message: impl Into<String>) -> Self {
+        Self { code, field, message: message.into() }
+    }
+
+    fn refused<T>(self) -> Result<T> {
+        refuse(self.code, self.field, &self.message)
+    }
+}
+
+/// One validation result that passed every check and waits to be stored.
+struct Checked {
+    subject: String,
+    kind: ValidationKind,
+    verdict: ValidationVerdict,
+    reasoning: Option<String>,
+    nearest_wrong: Option<String>,
+    output: Option<String>,
+    evidence: Vec<String>,
+    inputs: String,
+}
+
+fn bounded_text(field: &'static str, text: Option<&str>) -> std::result::Result<Option<String>, Problem> {
+    let Some(text) = text.map(str::trim).filter(|text| !text.is_empty()) else { return Ok(None) };
+    if text.chars().count() > MAX_VALIDATION_TEXT {
+        return Err(Problem::new("invalid_input", field, format!("Say it in at most {MAX_VALIDATION_TEXT} characters")));
+    }
+    Ok(Some(text.to_owned()))
+}
+
+fn check_result(record: &Recorded<'_>) -> std::result::Result<Checked, Problem> {
+    if record.subject.trim().is_empty() {
+        return Err(Problem::new("invalid_input", "subject", "subject is required"));
+    }
+    if record.inputs.trim().is_empty() {
+        return Err(Problem::new("unknown_subject", "subject", format!(
+            "The spec engine has no {} validation of {} on the commit this round validates: use a subject alondra spec validate lists",
+            record.kind.as_str(), record.subject)));
+    }
+    let reasoning = bounded_text("reasoning", record.reasoning)?;
+    let nearest_wrong = bounded_text("nearest_wrong", record.nearest_wrong)?;
+    if record.verdict == ValidationVerdict::Incomplete && reasoning.is_none() {
+        return Err(Problem::new("invalid_input", "reasoning", "Say in reasoning why it could not run: a missing tool, a time limit, an error before the tests started"));
+    }
+    if record.kind.judgment() && record.verdict != ValidationVerdict::Incomplete && reasoning.is_none() {
+        return Err(Problem::new("invalid_input", "reasoning", "A judgment carries its reasoning: what you looked at and why it holds or does not"));
+    }
+    if record.kind == ValidationKind::Adequate && record.verdict == ValidationVerdict::Met && nearest_wrong.is_none() {
+        return Err(Problem::new("invalid_input", "nearest_wrong",
+            "Name in nearest_wrong the nearest wrong behaviour these tests would still accept: it shows how far the tests reach"));
+    }
+    if record.evidence.len() > 32 || record.evidence.iter().any(|path| specs::path_problem(path).is_some()) {
+        return Err(Problem::new("invalid_input", "evidence", "Evidence is at most 32 paths of committed files, relative to the repository root"));
+    }
+    let output = record.output.map(str::trim).filter(|output| !output.is_empty()).map(|output| validation::tail(output, MAX_VALIDATION_OUTPUT));
+    Ok(Checked {
+        subject: record.subject.trim().to_owned(), kind: record.kind, verdict: record.verdict, reasoning, nearest_wrong, output,
+        evidence: record.evidence.to_vec(), inputs: record.inputs.to_owned(),
+    })
+}
+
+/// Stores what passed its checks in the round that is open, and moves the round's item.
+fn store_result(domain: &mut DomainState, task_id: &TaskId, checked: Checked, number: u32, generation: u64, revision: alondra_domain_model::Revision) {
+    let task = domain.tasks.get_mut(task_id).expect("assigned");
+    task.validation.push_record(ValidationRecord {
+        subject: checked.subject.clone(), kind: checked.kind, inputs: checked.inputs.clone(), verdict: checked.verdict, round: number, generation,
+        reasoning: checked.reasoning.clone(), nearest_wrong: checked.nearest_wrong, output: checked.output, evidence: checked.evidence, revision,
+    });
+    let round = task.validation.current_mut().expect("open above");
+    if let Some(item) = round.item_mut(&checked.subject, checked.kind).filter(|item| item.inputs == checked.inputs) {
+        item.state = match checked.verdict {
+            ValidationVerdict::Met => ValidationState::Met,
+            ValidationVerdict::Unmet => ValidationState::Unmet,
+            ValidationVerdict::Incomplete => ValidationState::Incomplete,
+        };
+        item.reason = (checked.verdict == ValidationVerdict::Incomplete).then(|| checked.reasoning.unwrap_or_default());
+    }
+}
+
+/// What Alondra read of the commit, applied to the round once for everything recorded at it.
+fn follow_reading(round: &mut ValidationRound, head: Option<&str>, followed: &[(&str, ValidationKind, &str)], listed: Option<&[ValidationItem]>) {
+    if let Some(head) = head.filter(|head| is_commit_sha(head)) {
+        round.head = head.to_owned();
+        for (subject, kind, inputs) in followed {
+            if let Some(item) = round.item_mut(subject, *kind) {
+                item.inputs = (*inputs).to_owned();
+            }
+        }
+    }
+    if let Some(listed) = listed.filter(|listed| listed.len() <= MAX_ROUND_ITEMS) {
+        round.items = listed.iter().map(|item| round.items.iter()
+            .find(|known| known.subject == item.subject && known.kind == item.kind && known.inputs == item.inputs).cloned()
+            .unwrap_or_else(|| RoundItem { subject: item.subject.clone(), kind: item.kind, inputs: item.inputs.clone(), state: ValidationState::Running, reason: None }))
+            .collect();
+    }
+}
+
 /// The validator records what one validation found, at the fingerprint Alondra read.
 pub(crate) fn record_validation(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, record: Recorded<'_>) -> Result<()> {
     role_allows(domain, actor, task_id, RoleTool::RecordValidation)?;
     domain.assigned(actor, task_id)?;
     let round = open_validation_round(domain, task_id)?;
     let (number, generation) = (round.number, round.generation.unwrap_or_default());
-    nonempty(record.subject)?;
-    if record.inputs.trim().is_empty() {
-        return refuse("unknown_subject", "subject", &format!(
-            "The spec engine has no {} validation of {} on the commit this round validates: use a subject alondra spec validate lists",
-            record.kind.as_str(), record.subject));
-    }
-    let reasoning = bounded("reasoning", record.reasoning)?;
-    let nearest_wrong = bounded("nearest_wrong", record.nearest_wrong)?;
-    if record.verdict == ValidationVerdict::Incomplete && reasoning.is_none() {
-        return refuse("invalid_input", "reasoning", "Say in reasoning why it could not run: a missing tool, a time limit, an error before the tests started");
-    }
-    if record.kind.judgment() && record.verdict != ValidationVerdict::Incomplete && reasoning.is_none() {
-        return refuse("invalid_input", "reasoning", "A judgment carries its reasoning: what you looked at and why it holds or does not");
-    }
-    if record.kind == ValidationKind::Adequate && record.verdict == ValidationVerdict::Met && nearest_wrong.is_none() {
-        return refuse("invalid_input", "nearest_wrong",
-            "Name in nearest_wrong the nearest wrong behaviour these tests would still accept: it shows how far the tests reach");
-    }
-    if record.evidence.len() > 32 || record.evidence.iter().any(|path| specs::path_problem(path).is_some()) {
-        return refuse("invalid_input", "evidence", "Evidence is at most 32 paths of committed files, relative to the repository root");
-    }
-    let output = record.output.map(str::trim).filter(|output| !output.is_empty()).map(|output| validation::tail(output, MAX_VALIDATION_OUTPUT));
+    let checked = check_result(&record).or_else(Problem::refused)?;
     let revision = domain.revision + 1;
-    let task = domain.tasks.get_mut(task_id).expect("assigned");
-    task.validation.push_record(ValidationRecord {
-        subject: record.subject.trim().to_owned(), kind: record.kind, inputs: record.inputs.to_owned(), verdict: record.verdict, round: number, generation,
-        reasoning, nearest_wrong, output, evidence: record.evidence.to_vec(), revision,
-    });
-    let round = task.validation.current_mut().expect("open above");
-    if let Some(head) = record.head.filter(|head| is_commit_sha(head)) {
-        round.head = head.to_owned();
-        if let Some(item) = round.item_mut(record.subject.trim(), record.kind) {
-            item.inputs = record.inputs.to_owned();
+    let round = domain.tasks.get_mut(task_id).expect("assigned").validation.current_mut().expect("open above");
+    follow_reading(round, record.head, &[(&checked.subject, checked.kind, &checked.inputs)], record.listed);
+    store_result(domain, task_id, checked, number, generation, revision);
+    Ok(())
+}
+
+/// The validator records the results of several validations in one call: Alondra checks every
+/// one before it stores any, so a list with a wrong item records nothing and names each wrong one.
+pub(crate) fn record_validations(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, results: &[ValidationResult],
+    listed: Option<&[ValidationItem]>, head: Option<&str>) -> Result<()> {
+    role_allows(domain, actor, task_id, RoleTool::RecordValidation)?;
+    domain.assigned(actor, task_id)?;
+    let round = open_validation_round(domain, task_id)?;
+    let (number, generation) = (round.number, round.generation.unwrap_or_default());
+    if results.is_empty() || results.len() > MAX_VALIDATION_RESULTS {
+        return refuse("invalid_input", "results", &format!("results holds 1 to {MAX_VALIDATION_RESULTS} items"));
+    }
+    let mut seen: Vec<(&str, ValidationKind)> = Vec::with_capacity(results.len());
+    let mut wrong = Vec::new();
+    let mut checked = Vec::with_capacity(results.len());
+    for (at, result) in results.iter().enumerate() {
+        let (position, subject) = (at + 1, result.subject.trim());
+        if let Some(first) = seen.iter().position(|(known, kind)| *known == subject && *kind == result.kind) {
+            return refuse("invalid_input", "results", &format!("item {position} repeats item {}: {subject} ({})", first + 1, result.kind.as_str()));
+        }
+        seen.push((subject, result.kind));
+        let record = Recorded {
+            subject: &result.subject, kind: result.kind, verdict: result.verdict, reasoning: result.reasoning.as_deref(),
+            nearest_wrong: result.nearest_wrong.as_deref(), output: result.output.as_deref(), evidence: &result.evidence, inputs: &result.inputs,
+            listed: None, head: None,
+        };
+        match check_result(&record) {
+            Ok(result) => checked.push(result),
+            Err(problem) => wrong.push(format!("item {position} {subject} ({}): field {}, code {}: {}", result.kind.as_str(), problem.field, problem.code, problem.message)),
         }
     }
-    if let Some(listed) = record.listed.filter(|listed| listed.len() <= MAX_ROUND_ITEMS) {
-        round.items = listed.iter().map(|item| round.items.iter()
-            .find(|known| known.subject == item.subject && known.kind == item.kind && known.inputs == item.inputs).cloned()
-            .unwrap_or_else(|| RoundItem { subject: item.subject.clone(), kind: item.kind, inputs: item.inputs.clone(), state: ValidationState::Running, reason: None }))
-            .collect();
+    if !wrong.is_empty() {
+        return refuse("invalid_batch", "results", &format!("Nothing was recorded: {}. Fix them and send the whole list again.", wrong.join("; ")));
     }
-    if let Some(item) = round.item_mut(record.subject.trim(), record.kind).filter(|item| item.inputs == record.inputs) {
-        item.state = match record.verdict {
-            ValidationVerdict::Met => ValidationState::Met,
-            ValidationVerdict::Unmet => ValidationState::Unmet,
-            ValidationVerdict::Incomplete => ValidationState::Incomplete,
-        };
-        item.reason = (record.verdict == ValidationVerdict::Incomplete).then(|| record.reasoning.unwrap_or_default().trim().to_owned());
+    let revision = domain.revision + 1;
+    let round = domain.tasks.get_mut(task_id).expect("assigned").validation.current_mut().expect("open above");
+    let followed: Vec<(&str, ValidationKind, &str)> = checked.iter().map(|result| (result.subject.as_str(), result.kind, result.inputs.as_str())).collect();
+    follow_reading(round, head, &followed, listed);
+    for result in checked {
+        store_result(domain, task_id, result, number, generation, revision);
     }
     Ok(())
 }
@@ -316,7 +415,7 @@ pub(crate) fn validated_head_moved(domain: &mut DomainState, task_id: &TaskId, h
     round.state = RoundState::Validating;
     Some(format!(
         "Your validated pull request received commit {head} after your delivery, so the delivery was withdrawn. Bring that commit into your worktree, run alondra spec validate, \
-         validate again only what it lists (record each with record_validation), commit only the ledger, push, and deliver again with present_result. \
+         validate again only what it lists (record the results of each spec or suite together in one call of record_validation with `results`), commit only the ledger, push, and deliver again with present_result. \
          If that commit changed anything but the ledger, end the round with end_validation instead, naming those files: the implementer takes them."))
 }
 

@@ -1028,6 +1028,17 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         head: Option<String>,
     },
+    /// The validator records the results of several validations in one call: all of them or none.
+    /// Alondra fills each result's `inputs` with the fingerprint it reads of its subject on the
+    /// commit the round validates, from one reading of that commit.
+    RecordValidations {
+        task_id: TaskId,
+        results: Vec<crate::ValidationResult>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        listed: Option<Vec<crate::ValidationItem>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        head: Option<String>,
+    },
     /// The validator ends its round without delivering: what failed goes back to the implementer,
     /// what it could not run to a new validator.
     EndValidation {
