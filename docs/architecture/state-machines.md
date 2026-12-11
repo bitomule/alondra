@@ -3113,7 +3113,7 @@ name = "CHECK_LIMIT"
 where = "crates/engine-ports/src/worktrees.rs"
 decides = "state"
 machine = "M-GH-14"
-triggers = "a git read of a worktree check or of the spec worktree killed after it fails, measured on the real clock because it bounds a real process; in M-GH-14 the spec engine's read of a combination fails the combined read (a failed reading toward the merge loop's card) and its read of what expired at the new head hands the delivery back saying so (M-GH-14)"
+triggers = "a git read of a worktree check or of the spec worktree killed after it fails, measured on the real clock because it bounds a real process; in M-GH-14 a commit whose files git stopped answering for is an error, never specs that do not load (`Commit::cut_short` in `system/src/branch_refresh.rs::listing_of`), so the spec engine's read of a combination cut short fails the combined read (a failed reading toward the merge loop's card) and its read of what expired at the new head hands the delivery back saying so (M-GH-14)"
 [[timer]]
 name = "EVERY"
 where = "crates/engine-sdk/src/account_move.rs"

@@ -81,13 +81,26 @@ impl BranchRefresher for GitBranchRefresher {
 
 /// What the spec engine lists at `commit`, read in `worktree`.
 fn listing(worktree: &Path, commit: &str) -> Result<Listing, String> {
-    let files = crate::spec_worktree::GitSpecWorktrees.commit(worktree, commit)?;
-    match specs::mode(&*files) {
+    listing_of(&crate::spec_worktree::Commit::fetched(worktree, commit)?, commit)
+}
+
+/// What the spec engine lists in `files`, or an error when git stopped answering for them: files
+/// it never read are not specs that do not load.
+fn listing_of(files: &crate::spec_worktree::Commit, commit: &str) -> Result<Listing, String> {
+    let listed = read_listing(files);
+    if files.cut_short() {
+        return Err(format!("reading the specs at {commit} did not finish"));
+    }
+    listed
+}
+
+fn read_listing(files: &crate::spec_worktree::Commit) -> Result<Listing, String> {
+    match specs::mode(files) {
         Ok((SpecMode::Off, _)) => return Ok(Listing::Off),
         Ok(_) => {}
         Err(problem) => return Ok(Listing::Unloadable(vec![problem.located()])),
     }
-    let project = match specs::engine::load(&*files) {
+    let project = match specs::engine::load(files) {
         Ok(project) => project,
         Err(problems) => return Ok(Listing::Unloadable(problems.iter().take(10).map(|p| format!("{}:{}: {}", p.path, p.line, p.message)).collect())),
     };

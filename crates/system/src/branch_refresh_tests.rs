@@ -420,6 +420,23 @@ fn the_remote_branch_reads_at_the_head_an_update_pushed_and_a_missing_branch_rea
     assert_eq!(GitBranchRefresher.branch_head(&fixture.task, "gone"), Ok(None));
 }
 
+// spec: branch-update.combined-read/failing-reading-raises-one-card
+#[test]
+fn specs_git_stopped_reading_are_an_error_and_not_specs_that_do_not_load() {
+    // Contents no other test reads, so that no file of this commit is already kept from another read.
+    let boundary = "id = \"cut\"\nowns = [\"crates/cut/**\"]\n\n[[suite]]\nid = \"unit\"\nrun = [\"true\"]\ntests = [\"crates/cut/tests/*.rs\"]\n";
+    let feature = "@spec:cut.short\nFeature: A read cut short\n  Git stops answering halfway.\n\n  @id:read @boundary:dependencies\n  Scenario: Nothing is read\n    Given a commit\n    When git stops answering\n    Then nothing is read\n";
+    let fixture = Fixture::new(&[("specs/cut/boundary.toml", Some(boundary)), ("specs/cut/short.feature", Some(feature))]);
+    let head = fixture.worktree_head();
+    let files = crate::spec_worktree::Commit::of(&fixture.task, &head).expect("the commit is listed");
+    std::fs::rename(&fixture.task, fixture._dir.join("task-gone")).unwrap();
+
+    let listed = crate::branch_refresh::listing_of(&files, &head);
+
+    assert!(files.cut_short(), "git could not answer for the commit's files");
+    assert_eq!(listed, Err(format!("reading the specs at {head} did not finish")));
+}
+
 const BOUNDARY_TOML: &str = "id = \"billing\"\nowns = [\"crates/billing/**\"]\n\n[[suite]]\nid = \"unit\"\nrun = [\"true\"]\ntests = [\"crates/billing/tests/*.rs\"]\n";
 const FEATURE: &str = "@spec:billing.partial\nFeature: Partial refunds\n  Any amount up to what is left of the order comes back.\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n\n  @id:alone @boundary:dependencies\n  Scenario: Billing uses no other component\n    Given the billing crate\n    When its dependencies are listed\n    Then none is another component\n";
 const TESTS: &str = "// spec: billing.partial/part\n#[test]\nfn part() {}\n\n// spec: billing.partial/alone\n#[test]\nfn alone() {}\n";
