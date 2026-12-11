@@ -11,7 +11,9 @@ Feature: A delivered or accepted pull request that conflicts only in derived fil
   validate. A conflict in any other file goes back to the node as before. A pull request stacked
   on another, or that targets a branch other than the repository's default, is left as before
   for now. The project here declares "format = 2", so ledger entries both sides changed are
-  joined.
+  joined. One update of a pull request is made at a time, whichever of Alondra's loops starts
+  it; an update whose delivery changed while it was prepared is not pushed; and a push GitHub
+  does not show yet is waited for, never made again nor taken for one that did not happen.
 
   Background:
     Given task "t1" without stages delivered pull request 7, which targets the default branch "main", from its own clean worktree
@@ -73,6 +75,7 @@ Feature: A delivered or accepted pull request that conflicts only in derived fil
   Scenario: A restart before the push leaves nothing half done
     Given the user accepted the delivery and authorized its merge
     And Alondra recorded the update and the daemon stopped before pushing it
+    And the remote branch is still at the head the node pushed
     When the daemon starts and looks at the pull request
     Then the update is dropped
     And the pull request is brought up to date again or goes back to the node as before
@@ -99,3 +102,28 @@ Feature: A delivered or accepted pull request that conflicts only in derived fil
     And Alondra planned and pushed an update of pull request 7 while merging it, and GitHub does not report the pushed head yet
     When Alondra looks at the delivered pull requests it brings up to date
     Then the planned update is kept, and nothing is planned or pushed again
+
+  @id:pushed-head-github-does-not-show-yet
+  Scenario: A pushed update GitHub does not report yet is waited for, not made again
+    Given the user accepted the delivery and authorized its merge
+    And Alondra pushed an update of pull request 7 and the remote branch is at its new head
+    And GitHub still reports pull request 7 at the head the node pushed
+    When Alondra looks at the pull request to merge it
+    Then the update is kept planned, nothing is planned or pushed again, and the node got no message
+    And once GitHub reports the new head, pull request 7 is merged at it
+
+  @id:one-update-at-a-time
+  Scenario: Only one of Alondra's loops brings a pull request up to date at a time
+    Given the user has not decided on the delivery and Alondra is preparing an update of pull request 7 for it
+    And the user accepts the delivery and authorizes its merge meanwhile
+    When Alondra looks at the pull request to merge it while that update is still being prepared
+    Then the look plans and pushes nothing for pull request 7 and does not merge it
+    And the update being prepared is the only one pushed to the remote branch
+
+  @id:delivery-changed-while-prepared
+  Scenario: An update whose delivery changed while it was prepared is not pushed
+    Given the user accepted the delivery and authorized its merge
+    And the user asks for changes to the delivery while Alondra prepares the update of pull request 7
+    When the update is ready to push
+    Then nothing is recorded or pushed, and the remote branch is at the head the node pushed
+    And the node gets the user's changes and no message about a conflict
