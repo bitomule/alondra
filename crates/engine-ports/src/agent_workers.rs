@@ -291,6 +291,9 @@ pub trait AgentProvider: Send + Sync {
     /// Whether its host keeps the task's handoff and puts it before the next input only when the
     /// native no longer holds the node's session.
     fn hands_off_a_forgotten_session(&self) -> bool { false }
+    /// Whether `recovery_evidence` answers, before a host resumes a session, that the provider no
+    /// longer holds its conversation. Claude's is read from its transcript by the launch check.
+    fn says_whether_it_keeps_a_conversation(&self) -> bool { false }
 }
 
 /// Every provider the root wired, by the provider it is.

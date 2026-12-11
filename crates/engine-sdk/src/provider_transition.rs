@@ -310,8 +310,10 @@ fn worktree_handoff(state:&DomainState,task:&TaskId,worktree:&str,conversation_f
         Ok(file.display().to_string())
     };
     let records_file=write("task-records.md",canonical)?;
-    let approved=alondra_engine_kernel_api::launches::approved_plan(state,task);
-    let plan_file=if approved.is_empty(){None}else{Some(write("approved-plan.md",&approved)?)};
+    // The plan the user approved, whoever wrote it: the lost conversation held even the one this
+    // task's own session wrote.
+    let approved=alondra_engine_kernel_api::stage_packet::stage_plan(state,task);
+    let plan_file=if approved.is_empty(){None}else{Some(write(alondra_engine_kernel_api::stage_packet::PLAN_FILE,&approved)?)};
     let parts=alondra_store::RefreshParts{
         worktree:worktree.to_owned(),
         branch:branch_of(worktree),
@@ -884,7 +886,7 @@ pub(crate) fn abort(domain:&dyn Runtime,task:&TaskId,reason:&str,refused:bool,ow
     let plan=&change.plan;
     let reason:String=reason.chars().take(1900).collect();
     let fresh_not_started=plan.kind==Kind::Refresh && plan.conversation_file.is_none()
-        && matches!(change.phase,Phase::Requested|Phase::Draining|Phase::SourceFenced|Phase::ContextReady);
+        && matches!(change.phase,Phase::Requested|Phase::Draining|Phase::SourceFenced|Phase::ContextReady|Phase::TargetAdmitted);
     let new_session_not_started=fresh_not_started && !own_records;
     domain.own(scope(domain)?,|owner|{
         if let Some(held)=owner.state().tasks.get(task).filter(|held|held.pending_selection.is_some()){

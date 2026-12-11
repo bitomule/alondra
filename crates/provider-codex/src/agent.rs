@@ -85,6 +85,7 @@ impl AgentProvider for Codex {
     fn driver(&self) -> &'static str { "codex-app-server" }
     fn instance_tag(&self) -> Option<&'static str> { Some("codex") }
     fn recovery_evidence(&self, request: &RecoveryRequest<'_>) -> Result<(), Unrecoverable> { crate::recovery::recovery_evidence(request) }
+    fn says_whether_it_keeps_a_conversation(&self) -> bool { true }
     fn native_said(&self, _: &OrderedObservation, _: &mut Option<String>) -> Option<String> { None }
     fn decision_response(&self, kind: alondra_provider_contract::DecisionKind) -> alondra_provider_contract::DecisionResponse { crate::normalizer::decision_response(kind) }
     fn configured(&self, binding: ProviderBinding, configuration: WorkerConfiguration) -> Result<Box<dyn AgentWorker>, AdapterError> {

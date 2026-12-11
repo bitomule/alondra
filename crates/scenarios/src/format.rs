@@ -335,6 +335,9 @@ pub enum Step {
     OwnerPanics { task: String },
     /// A new host can start for `task` again.
     HostCanStart { task: String },
+    /// The host of `task` dies under the running daemon, as a crash of its process does; new hosts
+    /// still start for it.
+    HostDies { task: String },
     /// Claude's profile no longer has the history of the sessions of `task`: a host that resumes
     /// one fails before Claude starts, as Claude Code does.
     HistoryLost { task: String },

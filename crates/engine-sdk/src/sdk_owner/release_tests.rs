@@ -1048,7 +1048,7 @@ async fn a_closed_node_whose_claude_history_is_gone_goes_on_in_a_new_session_wit
     assert_eq!(resumed.starts.len(), 2, "no host resumed the lost session: {:?}", resumed.starts);
     assert!(last["resume"].is_null() && last["session"].as_str() != Some(resumed.session.as_str()), "a new session, not the old one resumed: {:?}", resumed.starts);
     assert!(resumed.prompt.contains("Current input:\n") && resumed.prompt.ends_with("Now the changelog."), "{}", resumed.prompt);
-    assert!(resumed.prompt.contains("Claude no longer has the conversation of the session before this one"), "{}", resumed.prompt);
+    assert!(resumed.prompt.contains("the saved conversation of its previous session is gone"), "{}", resumed.prompt);
     assert!(resumed.prompt.contains(&slice._home.join("files/tasks").join(TASK).join("task-records.md").display().to_string()), "the new session goes on from the task's records: {}", resumed.prompt);
     assert!(open_card(&slice.domain, SESSION_ENDED_PREFIX).is_none(), "no card asks the user");
     let task = &slice.domain.state().unwrap().tasks[&TaskId::from(TASK)];

@@ -4,6 +4,7 @@ use super::*;
 use super::super::lost_session::Proof;
 use alondra_domain_model::{FreshSessionCause, StartupCause};
 use crate::domain_runtime::DomainRuntime;
+use crate::provider_transition::TransitionsOf as _;
 use crate::sdk_owner::step_fixtures::release::{enable, gate_look, tell};
 use alondra_provider_claude::capabilities;
 
@@ -31,7 +32,7 @@ fn working(slice: &Slice) -> (String, Driver) {
 }
 
 /// The task's node launched on Claude's fixture model with `prompt`.
-fn launched(slice: &Slice, prompt: &str) -> Driver {
+pub(super) fn launched(slice: &Slice, prompt: &str) -> Driver {
     enable(slice);
     claude_ready(slice);
     start_bound(slice.domain.clone(), &slice.backend, Launch {
@@ -338,6 +339,7 @@ async fn a_restart_before_the_new_session_took_its_input_leaves_exactly_one() {
     host_ends(&slice, &mut driver);
     assert!(driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).err().unwrap().stepped_aside);
     slice.domain.crash_sdk_owners();
+    slice.domain.selection_changes().die();
     let restarted = slice.restart();
     restarted.enable_sdk(slice.backend.clone());
     crate::sdk_owner::adopt_all(&runtime(&restarted), &slice.backend);

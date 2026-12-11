@@ -1092,6 +1092,7 @@ impl Context<'_> {
                 self.settle().await?;
             }
             Step::HostCanStart { task } => self.edge(index)?.set_startable(task, true),
+            Step::HostDies { task } => self.edge(index)?.kill(task),
             Step::HistoryLost { task } => self.edge(index)?.forget_history(task).map_err(|why| Self::failed(index, why))?,
             Step::SessionUnopenable { task } => self.edge(index)?.forget_sessions(task, false).map_err(|why| Self::failed(index, why))?,
             Step::ClaudeBroken { task, broken } => self.edge(index)?.set_claude_broken(task, *broken),

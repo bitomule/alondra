@@ -15,7 +15,7 @@
             "icon": "warning",
             "kind": "diagnosis",
             "label": "Diagnosis",
-            "summary": "Claude did not start in its session in 4 new hosts in a row"
+            "summary": "Its new session ended before it opened (exit status 1)"
           },
           "context": [
             {
@@ -37,10 +37,10 @@
             "tone": "critical"
           },
           "icon": "warning",
-          "id": "host-lost-t1-44",
+          "id": "host-lost-t1-35",
           "kind": "problem",
           "link": {
-            "key": "card:host-lost-t1-44",
+            "key": "card:host-lost-t1-35",
             "kind": "view"
           },
           "meta": "Alondra",
@@ -49,7 +49,7 @@
             "text": "Blocks Add the CSV export",
             "tone": "warning"
           },
-          "subtitle": "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Default”.",
+          "subtitle": "Claude's process exited with status 1 on the account “Default”.",
           "timestamps": [
             {
               "at": "2026-11-15T09:00:43.000+00:00",
@@ -57,10 +57,10 @@
               "role": "created"
             }
           ],
-          "title": "“Add the CSV export” stopped: Claude does not start even in a new session",
+          "title": "“Add the CSV expo…” stopped: its new session ended without Claude giving a cause",
           "title_is_separate": true,
           "type": "card",
-          "why": "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Default”."
+          "why": "Claude's process exited with status 1 on the account “Default”."
         },
         {
           "content_row": {
@@ -126,7 +126,7 @@
             {
               "attachments": false,
               "enabled": true,
-              "id": "ans:host-lost-t1-44@<revision>",
+              "id": "ans:host-lost-t1-35@<revision>",
               "input": {
                 "kind": "none"
               },
@@ -142,7 +142,7 @@
             {
               "attachments": false,
               "enabled": true,
-              "id": "ans:host-lost-t1-44@<revision>",
+              "id": "ans:host-lost-t1-35@<revision>",
               "input": {
                 "kind": "none"
               },
@@ -160,7 +160,7 @@
             "icon": "warning",
             "kind": "diagnosis",
             "label": "Diagnosis",
-            "summary": "Claude did not start in its session in 4 new hosts in a row"
+            "summary": "Its new session ended before it opened (exit status 1)"
           },
           "context": [
             {
@@ -182,10 +182,10 @@
             "tone": "critical"
           },
           "icon": "warning",
-          "id": "host-lost-t1-44",
+          "id": "host-lost-t1-35",
           "kind": "problem",
           "link": {
-            "key": "card:host-lost-t1-44",
+            "key": "card:host-lost-t1-35",
             "kind": "view"
           },
           "meta": "Alondra",
@@ -193,7 +193,7 @@
           "reply": {
             "attachments": true,
             "enabled": true,
-            "id": "reply:host-lost-t1-44@<revision>",
+            "id": "reply:host-lost-t1-35@<revision>",
             "input": {
               "kind": "text",
               "multiline": true,
@@ -212,7 +212,7 @@
             "text": "Blocks Add the CSV export",
             "tone": "warning"
           },
-          "subtitle": "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Default”.",
+          "subtitle": "Claude's process exited with status 1 on the account “Default”.",
           "timestamps": [
             {
               "at": "2026-11-15T09:00:43.000+00:00",
@@ -220,10 +220,10 @@
               "role": "created"
             }
           ],
-          "title": "“Add the CSV export” stopped: Claude does not start even in a new session",
+          "title": "“Add the CSV expo…” stopped: its new session ended without Claude giving a cause",
           "title_is_separate": true,
           "type": "card",
-          "why": "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Default”."
+          "why": "Claude's process exited with status 1 on the account “Default”."
         }
       ]
     }

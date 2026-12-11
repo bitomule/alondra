@@ -87,5 +87,5 @@ sessions = 2
 
 [[step.expect]]
 check = "node_told"
-text = "Alondra task context (this session continues the previous one of this task)"
+text = "Alondra task context (this session continues the task; the saved conversation of its previous session is gone)"
 times = 1

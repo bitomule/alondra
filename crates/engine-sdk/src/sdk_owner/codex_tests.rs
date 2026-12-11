@@ -850,9 +850,23 @@ async fn codex_node_after_a_restart(meanwhile: impl FnOnce(&Slice)) -> (Slice, A
     restarted.enable_sdk(slice.backend.clone());
     let mut changed = restarted.subscribe();
     let owner = Owner::spawn(slice.take_over(&restarted));
-    let reader = Arc::clone(&restarted);
-    changed.wait_for(|_| turns_started(&reader) == 2 || open_card(&reader, HOST_LOST_PREFIX).is_some()).await.unwrap();
+    while turns_started(&restarted) < 2 && open_card(&restarted, HOST_LOST_PREFIX).is_none() {
+        advance_any_change(&restarted).await;
+        let _ = tokio::time::timeout(std::time::Duration::from_millis(100), changed.changed()).await;
+    }
     (slice, restarted, owner, trace)
+}
+
+/// Advances the task's change of session, if one is open, as the daemon's own pass over the changes does.
+async fn advance_any_change(domain: &Arc<DomainRuntime>) {
+    let task = TaskId::from(TASK);
+    if domain.store.lock_or_exit("the domain store").provider_transition(&task).unwrap().is_none() { return }
+    let runtime: Arc<dyn alondra_engine_ports::Runtime> = domain.clone();
+    match crate::provider_transition::advance(&runtime, &task).await {
+        Ok(_) => {}
+        Err(error) if error.code == "selection_transition" => {}
+        Err(error) => panic!("advancing the change of session: {error:?}"),
+    }
 }
 
 pub fn resumed_threads(trace: &Path) -> Vec<serde_json::Value> {
@@ -1181,19 +1195,19 @@ async fn a_codex_node_cut_by_a_restart_goes_on_in_its_thread_under_the_new_relea
     owner.stop().unwrap();
 }
 
-// A new host whose Codex fails to start once is replaced by another that resumes the same thread,
-// and the node goes on with no card.
+// spec: session-recovery.never-starts/resumed-without-cause-goes-anew
+// The host that resumes a Codex thread ends before the thread opens, with no cause the daemon reads:
+// no host resumes the thread again, and the node goes on in a new thread, with no card.
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
-async fn a_codex_host_that_could_not_start_its_session_is_relaunched_and_the_node_goes_on() {
+async fn a_codex_host_that_could_not_open_its_resumed_thread_goes_on_in_a_new_thread_without_a_card() {
     let (_slice, restarted, mut owner, trace) = codex_node_after_a_restart(|slice| {
         std::fs::write(slice._home.join("codex-native.account.json"), r#"{"failResumes": 1}"#).unwrap();
     }).await;
-    assert!(open_card(&restarted, HOST_LOST_PREFIX).is_none(), "no card: the second host took the input");
-    assert_eq!(turns_started(&restarted), 2, "the cut turn goes on in a new one");
-    let resumed = resumed_threads(&trace);
-    assert_eq!(resumed.len(), 2, "the first new host failed to resume, the next one resumed: {resumed:?}");
-    assert!(resumed.iter().all(|message| message["params"]["threadId"] == "00000000-0000-4000-8000-000000000001"));
+    assert!(open_card(&restarted, HOST_LOST_PREFIX).is_none(), "no card");
+    assert_eq!(turns_started(&restarted), 2, "the cut turn goes on in the new thread");
+    assert_eq!(resumed_threads(&trace).len(), 1, "no host resumes the thread again: {:?}", resumed_threads(&trace));
+    assert_eq!(traced(&trace, "thread/start"), 2, "the original thread and one new thread");
     owner.stop().unwrap();
 }
 
@@ -1206,36 +1220,6 @@ fn unreadable_thread_mappings(slice: &Slice) {
         std::fs::remove_file(&path).unwrap();
         std::fs::create_dir(&path).unwrap();
     }
-}
-
-// 2026-11-09, after the update to 0.3.24: three Codex sessions that would not open ran out of
-// relaunches and each put a host-lost card in front of the user. A session that cannot open is a
-// technical end: its host is relaunched again and again, waiting longer each time, and nobody is
-// asked.
-#[cfg(not(feature = "real-hosts"))]
-#[tokio::test(flavor = "multi_thread")]
-async fn a_codex_session_that_never_starts_is_relaunched_past_the_old_limit_without_a_card() {
-    let slice = Slice::new();
-    let trace = configured(&slice, "hold");
-    let mut driver = launch(&slice);
-    while Slice::lifecycle(&*slice.domain).activity() != ActivityView::Working { driver.observe_written().unwrap(); }
-    slice.kill_host_and_daemon(driver);
-    unreadable_thread_mappings(&slice);
-    let restarted = slice.restart();
-    restarted.enable_sdk(slice.backend.clone());
-    let mut changed = restarted.subscribe();
-    let owner = Owner::spawn(slice.take_over(&restarted));
-    let reader = Arc::clone(&restarted);
-    let relaunched = |trace: &Path| transcript(trace).into_iter().filter(|message| message["method"] == "initialize").count();
-    let past_the_old_limit = 2 + 3 + 3;
-    changed.wait_for(|_| {
-        assert!(open_card(&reader, HOST_LOST_PREFIX).is_none(), "a session that cannot open never asks the user");
-        relaunched(&trace) >= past_the_old_limit
-    }).await.unwrap();
-    assert!(!owner.ended(), "the owner keeps relaunching its host");
-    assert_eq!(turns_started(&restarted), 1, "no turn ran after the restart");
-    drop(owner);
-    drop(slice);
 }
 
 // spec: session-recovery.lost-conversation/lost-starts-new-session
@@ -1312,28 +1296,20 @@ fn a_codex_that_does_not_answer_about_its_thread_leaves_the_session_to_resume_it
     resumed.stop().unwrap();
 }
 
-// A turn whose hosts keep ending is never resumed in a loop: the domain counts its ends since a
-// turn last finished, durably, and past the limit the owner stops and the task shows the turn as
-// one Alondra could not resume.
+// spec: session-recovery.never-starts/new-session-without-cause-card
+// No host can open the Codex thread of a node, nor a new one: the thread is never resumed in a loop.
+// The host that resumed it ends without a cause and a new thread takes the node over; that one's
+// host ends the same way, and the task stops on the card that names how it ended.
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
-async fn a_turn_whose_hosts_keep_ending_stops_on_a_card_once_its_resumes_run_out() {
-    let slice = Slice::new();
-    let trace = configured(&slice, "hold");
-    let mut driver = launch(&slice);
-    while Slice::lifecycle(&*slice.domain).activity() != ActivityView::Working { driver.observe_written().unwrap(); }
-    slice.kill_host_and_daemon(driver);
-    unreadable_thread_mappings(&slice);
-    let restarted = slice.restart();
-    restarted.enable_sdk(slice.backend.clone());
-    let mut changed = restarted.subscribe();
-    let owner = Owner::spawn(slice.take_over(&restarted));
-    let reader = Arc::clone(&restarted);
-    tokio::time::timeout(std::time::Duration::from_secs(120), changed.wait_for(|_| open_card(&reader, HOST_LOST_PREFIX).is_some())).await
-        .expect("the turn ends on a card once its resumes run out").unwrap();
-    let relaunched = transcript(&trace).into_iter().filter(|message| message["method"] == "initialize").count();
-    assert!(relaunched >= alondra_domain_model::RESUMES_WITHOUT_PROGRESS, "every resume it had was tried: {relaunched}");
-    assert!(!restarted.read().state().resumes_left(&TaskId::from(TASK)));
+async fn a_codex_node_no_host_can_open_goes_on_in_one_new_thread_and_then_stops_on_its_card() {
+    let (slice, restarted, owner, trace) = codex_node_after_a_restart(|slice| {
+        unreadable_thread_mappings(slice);
+        std::fs::write(slice._home.join("codex-native.account.json"), r#"{"failStarts": 1}"#).unwrap();
+    }).await;
+    let card = open_card(&restarted, HOST_LOST_PREFIX).expect("the task stops on a card");
+    assert!(matches!(card.system_card, Some(SystemCard::NewSessionEndedWithoutCause { .. })), "{:?}", card.system_card);
+    assert_eq!(traced(&trace, "initialize"), 3, "the first host, the one that resumes the thread and the new thread's, and no other");
     drop(owner);
     drop(slice);
 }

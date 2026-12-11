@@ -35,7 +35,7 @@
           "items": [
             {
               "label": "Sesión",
-              "value": "Sesión nueva: Claude no arrancaba en la anterior"
+              "value": "Sesión nueva: la anterior terminó sin que Claude diera una causa (código de salida 1)"
             }
           ],
           "type": "facts"

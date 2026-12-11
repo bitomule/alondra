@@ -423,6 +423,7 @@ a Mac. The world decides what the provider answers:
   limit in the usage probe, until the hour after it began.
 - `restart` lets the daemon go as a crash does: the hosts run on and the new daemon takes them
   over; the tasks of `lose` lose theirs, and no new host starts for them until `host_can_start`.
+  `host_dies` ends a task's host under the running daemon, and new hosts still start for it.
   `update` installs this release's own host files over a daemon of `[world] release`; a host of a
   release this one does not adopt is ended and replaced by one that resumes its session.
 - `history_lost` deletes the transcripts of a task's Claude sessions from the profile: a host that

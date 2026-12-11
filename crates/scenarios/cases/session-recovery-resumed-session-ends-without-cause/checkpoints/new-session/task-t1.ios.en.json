@@ -35,7 +35,7 @@
           "items": [
             {
               "label": "Session",
-              "value": "New session: Claude did not start in the earlier one"
+              "value": "New session: the earlier one ended without Claude giving a cause (exit status 1)"
             }
           ],
           "type": "facts"

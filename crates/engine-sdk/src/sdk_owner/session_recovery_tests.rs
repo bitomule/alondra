@@ -282,9 +282,13 @@ async fn a_cause_fixed_outside_alondra_stops_the_task_on_its_card_and_try_again_
     assert_eq!(slice.hosts.model().hosts_of(TASK).len(), 2, "the card comes after the one host that did not start");
     assert_eq!(fresh_session(&slice), None, "no new session is started");
     slice.hosts.model().set_claude_broken(TASK, false);
+    let before = slice.starts().len();
     answer(&slice.domain, &card.id, alondra_domain_model::RETAKE);
     slice.domain.join_retakes();
-    assert!(settled(&slice).await.is_none(), "the card closes and the task goes on");
+    let mut changed = slice.domain.subscribe();
+    while open_card(&slice.domain, HOST_LOST_PREFIX).is_some() || slice.starts().len() == before {
+        let _ = tokio::time::timeout(std::time::Duration::from_millis(100), changed.changed()).await;
+    }
     slice.domain.stop_sdk_owners();
     assert_eq!(slice.starts().last().unwrap()["resume"].as_str(), Some(session.as_str()), "trying again resumes the same session: {:?}", slice.starts());
     assert_eq!(fresh_session(&slice), None);
@@ -659,17 +663,15 @@ async fn choosing_the_other_account_on_the_card_of_a_cancelled_new_session_start
 // spec: session-recovery.never-starts/alondra-ends-are-no-failure
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
-async fn a_host_alondra_stopped_itself_before_its_session_opened_is_no_failure() {
-    let slice = Slice::new();
-    let mut driver = slice.launch_with("consume-and-hold");
-    slice.until_working(&mut driver);
-    driver.opened = false;
-    driver.host_closed = true;
-    driver.native_exit = Some(StartupCause::ExitStatus { code: 1 });
-    assert!(driver.unopened_end().is_some(), "a host that ended on its own before its session opened has a cause");
-    mark_stopped_by_alondra(driver.worker.state_directory());
-    assert_eq!(driver.unopened_end(), None, "a host Alondra stopped (a stop, a pause for memory) has none");
-    assert_eq!(fresh_session(&slice), None);
+async fn a_host_alondra_stops_itself_before_its_session_opened_is_no_failure() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    tell(&slice, TASK, TOLD).await;
+    slice.domain.stop_sdk_owners();
+    assert_eq!(fresh_session(&slice), None, "a host Alondra stopped asks for no new session");
+    assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none(), "and raises no card");
+    assert!(slice.starts().iter().all(|start| start["session"].as_str() == Some(session.as_str())), "the session stays the same: {:?}", slice.starts());
 }
 
 // spec: session-recovery.never-starts/alondra-ends-are-no-failure

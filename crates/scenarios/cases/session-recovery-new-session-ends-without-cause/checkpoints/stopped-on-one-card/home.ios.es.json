@@ -7,7 +7,7 @@
       "client": "ios",
       "cursor": "<cursor>",
       "data_epoch": "<data_epoch>",
-      "key": "card:host-lost-t1-44",
+      "key": "card:host-lost-t1-35",
       "protocol": 1,
       "sections": [
         {
@@ -19,7 +19,7 @@
                 {
                   "attachments": false,
                   "enabled": true,
-                  "id": "ans:host-lost-t1-44@<revision>",
+                  "id": "ans:host-lost-t1-35@<revision>",
                   "input": {
                     "kind": "none"
                   },
@@ -34,7 +34,7 @@
                 {
                   "attachments": false,
                   "enabled": true,
-                  "id": "ans:host-lost-t1-44@<revision>",
+                  "id": "ans:host-lost-t1-35@<revision>",
                   "input": {
                     "kind": "none"
                   },
@@ -51,7 +51,7 @@
                 "icon": "warning",
                 "kind": "diagnosis",
                 "label": "Diagnóstico",
-                "summary": "Claude did not start in its session in 4 new hosts in a row"
+                "summary": "Its new session ended before it opened (exit status 1)"
               },
               "context": [
                 {
@@ -73,10 +73,10 @@
                 "tone": "critical"
               },
               "icon": "warning",
-              "id": "host-lost-t1-44",
+              "id": "host-lost-t1-35",
               "kind": "problem",
               "link": {
-                "key": "card:host-lost-t1-44",
+                "key": "card:host-lost-t1-35",
                 "kind": "view"
               },
               "meta": "Alondra",
@@ -84,7 +84,7 @@
               "reply": {
                 "attachments": true,
                 "enabled": true,
-                "id": "reply:host-lost-t1-44@<revision>",
+                "id": "reply:host-lost-t1-35@<revision>",
                 "input": {
                   "kind": "text",
                   "multiline": true,
@@ -102,7 +102,7 @@
                 "text": "Bloquea a Add the CSV export",
                 "tone": "warning"
               },
-              "subtitle": "Alondra empezó una sesión nueva con todo su contexto y Claude tampoco arrancó en 4 intentos seguidos en la cuenta «Default».",
+              "subtitle": "El proceso de Claude terminó con el código de salida 1 en la cuenta «Default».",
               "timestamps": [
                 {
                   "at": "2026-11-15T09:00:43.000+00:00",
@@ -110,10 +110,10 @@
                   "role": "created"
                 }
               ],
-              "title": "«Add the CSV export» se paró: Claude no arranca ni en una sesión nueva",
+              "title": "«Add the CSV e…» se paró: su sesión nueva terminó sin que Claude diera una causa",
               "title_is_separate": true,
               "type": "card",
-              "why": "Alondra empezó una sesión nueva con todo su contexto y Claude tampoco arrancó en 4 intentos seguidos en la cuenta «Default»."
+              "why": "El proceso de Claude terminó con el código de salida 1 en la cuenta «Default»."
             }
           ]
         },
@@ -123,7 +123,7 @@
           "items": [
             {
               "commentable": false,
-              "text": "Claude did not start in its session in 4 new hosts in a row",
+              "text": "Its new session ended before it opened (exit status 1)",
               "truncated": false,
               "type": "markdown"
             },
@@ -278,7 +278,7 @@
         ],
         "version": "<version>"
       },
-      "title": "«Add the CSV export» se paró: Claude no arranca ni en una sesión nueva",
+      "title": "«Add the CSV e…» se paró: su sesión nueva terminó sin que Claude diera una causa",
       "version": "<version>",
       "view": "card"
     },
@@ -592,7 +592,7 @@
   "sections": [
     {
       "card_ids": [
-        "host-lost-t1-44",
+        "host-lost-t1-35",
         "d1"
       ],
       "card_waits": [

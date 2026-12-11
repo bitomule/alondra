@@ -193,13 +193,14 @@ impl Native {
         }
         let params = message.get("params").cloned().unwrap_or_else(|| json!({}));
         let error = |code: i64, text: &str| json!({"id": identity, "error": {"code": code, "message": text}});
-        if method == "thread/resume" && let Some(allowed) = fixture.get("failResumes").and_then(Value::as_u64).filter(|allowed| *allowed > 0) {
-            let failures = PathBuf::from(format!("{}.resume-failures", self.sidecar().display()));
+        let (knob, count) = if method == "thread/start" { ("failStarts", "start-failures") } else { ("failResumes", "resume-failures") };
+        if matches!(method, "thread/resume" | "thread/start") && let Some(allowed) = fixture.get(knob).and_then(Value::as_u64).filter(|allowed| *allowed > 0) {
+            let failures = PathBuf::from(format!("{}.{count}", self.sidecar().display()));
             let failed = std::fs::metadata(&failures).map_or(0, |meta| meta.len());
             if failed < allowed {
                 let written = std::fs::OpenOptions::new().create(true).append(true).open(&failures).and_then(|mut file| file.write_all(b"x"));
                 drop(written);
-                printed.push(error(-32603, "Fixture thread resume unavailable"));
+                printed.push(error(-32603, "Fixture thread unavailable"));
                 return printed;
             }
         }

@@ -3529,6 +3529,7 @@ mod release_tests;
 #[cfg(not(feature = "real-hosts"))]
 #[path = "lost_session_tests.rs"]
 mod lost_session_tests;
+#[cfg(not(feature = "real-hosts"))]
 #[path = "delivery_leftovers_tests.rs"]
 mod delivery_leftovers_tests;
 #[cfg(not(feature = "real-hosts"))]
@@ -4094,7 +4095,7 @@ fn an_uncertain_mission_whose_session_never_opened_reaches_claude_without_a_card
 #[tokio::test(flavor = "multi_thread")]
 async fn a_claude_that_never_starts_in_its_resumed_session_goes_on_in_a_new_session_and_not_in_endless_hosts() {
     let slice = Slice::new();
-    let mut driver = slice.launch_with("consume-and-hold");
+    let mut driver = lost_session_tests::launched(&slice, "consume-and-hold");
     slice.until_working(&mut driver);
     let session = slice.starts()[0]["session"].as_str().unwrap().to_owned();
     slice.kill_host_and_daemon(driver);
@@ -4125,7 +4126,7 @@ fn a_host_that_ends_before_its_claude_says_anything_logs_how_it_ended_and_its_la
 async fn host_that_ends_before_its_claude_says_anything() {
     let log = alondra_foundation::log::record_run();
     let slice = Slice::new();
-    let mut driver = slice.launch_with("consume-and-hold");
+    let mut driver = lost_session_tests::launched(&slice, "consume-and-hold");
     slice.until_working(&mut driver);
     let session = slice.starts()[0]["session"].as_str().unwrap().to_owned();
     slice.kill_host_and_daemon(driver);
