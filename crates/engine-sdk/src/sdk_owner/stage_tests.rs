@@ -1104,6 +1104,22 @@ async fn delivered_work_that_comes_back_to_a_task_without_stages_starts_a_new_se
     assert!(!state.tasks[&task].stages.returned, "the new session's turn took it");
 }
 
+/// The one message `outcome` tells `agent`.
+fn told_to(outcome: &alondra_domain_model::CommandOutcome, agent: &AgentId) -> String {
+    let told: Vec<_> = outcome.effects.iter().filter_map(|effect| match effect {
+        alondra_domain_model::DomainEffect::NotifyAgent { agent_id, message, .. } if agent_id == agent => Some(message.clone()),
+        _ => None,
+    }).collect();
+    let [message] = told.try_into().unwrap_or_else(|told| panic!("{agent} is told one message: {told:?}"));
+    message
+}
+
+/// Delivers to the task's node what the domain told it, as Alondra does with a notification.
+async fn deliver(slice: &Slice, id: &str, message: &str) {
+    crate::domain_messages::tell_sdk_node(&*slice.domain, &TASK.into(), crate::node_push::ALONDRA, message, id, false).unwrap();
+    crate::sdk_owner::step_fixtures::release::gate_look(slice).await;
+}
+
 // spec: stage-handover.fresh-session/same-round-same-session
 #[tokio::test(flavor = "multi_thread")]
 async fn inside_a_round_answers_messages_and_a_resume_after_a_pause_reach_the_same_session() {
@@ -1136,12 +1152,23 @@ async fn inside_a_round_answers_messages_and_a_resume_after_a_pause_reach_the_sa
     within(super::until_last_prompt_ends_with(&slice.domain, &slice.hosts, "The user answered: HISTORY.md")).await;
     same("the user's answer to its card");
 
-    tell(&slice, TASK, "The tasks you wait for ended.").await;
-    within(super::until_last_prompt_ends_with(&slice.domain, &slice.hosts, "The tasks you wait for ended.")).await;
+    slice.task("t-other");
+    slice.run(&Actor::Agent { agent_id: s1.clone() }, "implementer-waits", Command::WaitForTasks { task_id: task.clone(), tasks: BTreeSet::from(["t-other".into()]) });
+    let ended = slice.try_run(&Actor::Orchestrator { generation: 0 }, "other-cancelled", Command::CancelTask { task_id: "t-other".into(), reason: Some("No longer needed".into()) }).unwrap();
+    let wait_ended = told_to(&ended, &s1);
+    deliver(&slice, "wait-ended", &wait_ended).await;
+    within(super::until_last_prompt_ends_with(&slice.domain, &slice.hosts, &wait_ended)).await;
     same("the end of a wait");
 
-    tell(&slice, TASK, "The commands you handed to Alondra ended.").await;
-    within(super::until_last_prompt_ends_with(&slice.domain, &slice.hosts, "The commands you handed to Alondra ended.")).await;
+    slice.run(&Actor::Agent { agent_id: s1.clone() }, "implementer-runs", Command::RunCommands { task_id: task.clone(), interaction_id: "t-run-1".into(),
+        commands: vec![alondra_domain_model::command_runs::CommandToRun { arguments: vec!["make".into(), "lint".into()], time_limit_minutes: None }] });
+    slice.run(&system(), "command-started", Command::RecordCommandStarted { task_id: task.clone(), run: "t-run-1".into(), index: 0, boot: "boot-1".into(), at_ms: 1_000 });
+    let ended = slice.try_run(&system(), "command-ended", Command::RecordCommandEnded { task_id: task.clone(), run: "t-run-1".into(), index: 0,
+        end: alondra_domain_model::command_runs::CommandEnd::Exited { code: 0, millis: 60_000, tail: "clean".into(), output: String::new() } }).unwrap();
+    let commands_ended = told_to(&ended, &s1);
+    assert!(commands_ended.contains("`make lint`: exit 0"), "{commands_ended}");
+    deliver(&slice, "commands-ended", &commands_ended).await;
+    within(super::until_last_prompt_ends_with(&slice.domain, &slice.hosts, &commands_ended)).await;
     same("the end of the commands it handed to Alondra");
 
     close_resting_hosts(&slice.domain, &[TASK]).await;
