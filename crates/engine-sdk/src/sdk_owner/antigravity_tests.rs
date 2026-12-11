@@ -150,6 +150,7 @@ fn a_new_daemon_adopts_the_running_host_without_a_second_agy_or_prompt() {
 // spec: antigravity.nodes/dead-agy-resumes-the-session
 #[test]
 fn a_turn_whose_agy_died_resumes_the_same_session_in_a_new_host() {
+    // assumption: agy answers `session/list` with the sessions it keeps for the `cwd` it is given, each under `sessions` with its `sessionId` and `cwd`, in one answer without `nextCursor`.
     let slice = Slice::new();
     let record = configured(&slice, &default_account(), Access::Google, serde_json::json!([[{"message": "Working on it"}, {"hold": {}}], [{"message": "Back where I was"}, {"end": "end_turn"}]]));
     let mut driver = launch(&slice, &default_account());
@@ -224,7 +225,7 @@ fn a_session_agy_forgot_starts_with_the_handoff(event: Forgotten) {
     assert_eq!(received(&record, "session/new").len(), 2, "and opened a new one when agy refused it");
     let first = received(&record, "session/prompt")[1]["params"]["prompt"][0]["text"].as_str().unwrap().to_owned();
     let at = |part: &str| first.find(part).unwrap_or_else(|| panic!("the new session's first prompt lacks {part:?}: {first}"));
-    let (instructions, handoff, input) = (at("You are an Alondra task node"), at("Alondra task context (public records)"), at("Your turn ended without a result"));
+    let (instructions, handoff, input) = (at("You are an Alondra task node"), at("Alondra task context (this session continues the task; the saved conversation of its previous session is gone)"), at("Your turn ended without a result"));
     assert!(instructions < handoff && handoff < input, "instructions, handoff and input go in that order: {first}");
     assert!(first[handoff..input].contains("First draft of the notes written"), "the handoff carries what the node answered before: {first}");
     next.stop().unwrap();
@@ -367,7 +368,10 @@ fn agy_forgot_the_session(listing: bool) {
     assert!(driver.host_to_replace());
     let mut resumed = driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).unwrap();
     slice.run(&system(), "go-on", Command::TellNode { task_id: TASK.into(), text: "Run the failing test again".into(), from_user: false, answers: None });
-    drive_until(&slice, &mut resumed, &record, |_, _| received(&record, "session/prompt").iter().any(|prompt| prompt["params"]["prompt"].to_string().contains("Run the failing test again")));
+    // Without a listing, the host says agy refused the resume before it opens the new session: the
+    // wait ends once the daemon read that too, not only once agy got the prompt.
+    drive_until(&slice, &mut resumed, &record, |slice, _| received(&record, "session/prompt").iter().any(|prompt| prompt["params"]["prompt"].to_string().contains("Run the failing test again"))
+        && (listing || slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].fresh_session.is_some()));
     let opened = received(&record, "session/new");
     assert_eq!(opened.len(), 2, "a new agy session: {opened:?}");
     assert_eq!(opened[1]["params"]["cwd"], opened[0]["params"]["cwd"], "in the same worktree");
