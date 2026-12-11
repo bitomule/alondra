@@ -10,7 +10,7 @@ use alondra_engine_ports::disk::Disk;
 use alondra_engine_ports::machine::MachineProbe;
 use alondra_core::secret_destination::SecretDestination;
 use alondra_domain_model::{Actor, Command, CommandEnvelope, DomainRules, DomainState, LaunchPlan, PROTOCOL_VERSION, TaskId, WorktreeOrigin};
-use alondra_engine_ports::worktrees::{LaunchError, Protected, TaskWorktree, Workplace, Worktrees, CHECK_LIMIT};
+use alondra_engine_ports::worktrees::{Held, LaunchError, Protected, TaskWorktree, Workplace, Worktrees, CHECK_LIMIT};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::future::Future as _;
@@ -264,6 +264,48 @@ pub fn saved_work(worktrees: &dyn Worktrees, saving: &Saving) {
     assert_eq!(ready(worktrees.unsaved(&pushed)).unwrap(), None, "pushed work is saved");
     assert!(matches!(ready(worktrees.discard_worktree(&pushed, false)).unwrap(), TaskWorktree::Removed { .. }));
     assert!(!(saving.branch_exists)(&repo, "worktree-u"), "a branch whose commits a remote has goes with its worktree");
+}
+
+/// How a contract test makes a task's worktree at the tip of its remote's default branch, commits
+/// in it, pushes its branch, and reads whether a branch is still there.
+pub struct Idling<'a> {
+    pub fresh_worktree: &'a dyn Fn(&Path, &str) -> PathBuf,
+    pub commit: &'a dyn Fn(&Path),
+    pub push: &'a dyn Fn(&Path),
+    pub branch_exists: &'a dyn Fn(&Path, &str) -> bool,
+}
+
+/// A worktree at the tip of its remote's default branch holds no work of its own; an untracked or
+/// changed file, or a commit over that branch, pushed or not, is work of its own. A worktree removed
+/// with its branch kept is no longer listed, and comes back at the same path on that branch.
+pub fn idle_release(worktrees: &dyn Worktrees, idling: &Idling) {
+    let scratch = Directory::new();
+    let dir = (idling.fresh_worktree)(&scratch, "t");
+    let own = |dir: &Path| ready(worktrees.own_work(dir)).unwrap();
+    assert_eq!(own(&dir), Held::default(), "a fresh worktree holds no work of its own");
+    std::fs::write(dir.join("notes.md"), "draft").unwrap();
+    assert_eq!(own(&dir), Held { files: 1, commits: 0 }, "an untracked file is");
+    (idling.commit)(&dir);
+    assert_eq!(own(&dir), Held { files: 0, commits: 1 }, "a commit no remote has is");
+    (idling.push)(&dir);
+    assert_eq!(own(&dir), Held { files: 0, commits: 1 }, "a pushed commit over the default branch still is");
+    std::fs::write(dir.join("notes.md"), "second draft").unwrap();
+    assert_eq!(own(&dir), Held { files: 1, commits: 1 }, "a changed file is");
+
+    let other = Directory::new();
+    let clean = (idling.fresh_worktree)(&other, "u");
+    let repo = clean.ancestors().nth(3).unwrap().to_path_buf();
+    let top = clean.canonicalize().unwrap();
+    assert!(matches!(ready(worktrees.remove_linked(&clean)).unwrap(), TaskWorktree::Removed { .. }));
+    assert!(!clean.exists());
+    assert!((idling.branch_exists)(&repo, "worktree-u"), "its branch stays");
+    let listed = ready(worktrees.list(&repo)).unwrap();
+    assert!(listed.iter().all(|entry| entry.path.canonicalize().unwrap_or(entry.path.clone()) != top), "git no longer lists it");
+    let (workplace, original) = ready(worktrees.reopen(&clean, "u", &clean, None, None)).unwrap();
+    assert!(original, "it comes back at its original path: {workplace:?}");
+    assert!(clean.join(".git").is_file());
+    assert_eq!(ready(worktrees.branch_in(&clean)).as_deref(), Some("worktree-u"));
+    assert_eq!(own(&clean), Held::default(), "and holds no work of its own");
 }
 
 /// How a contract test makes a task's worktree and commits in it, returning the commit's id.

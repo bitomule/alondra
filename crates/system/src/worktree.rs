@@ -764,6 +764,34 @@ pub async fn remove_linked(top: &Path) -> Result<TaskWorktree, String> {
     Ok(TaskWorktree::Removed { freed })
 }
 
+/// The work of its own the worktree at `top` holds: files no commit has, and commits the default
+/// branch of its remote lacks, pushed or not. Reads only what git already has: nothing is fetched.
+pub async fn own_work(top: &Path) -> Result<Held, String> {
+    let files = uncommitted_files(top).await?;
+    let base = own_base(top).await.ok_or_else(|| format!("git could not tell which branch {} starts from", top.display()))?;
+    let commits: usize = git(top, &["rev-list", "--count", "HEAD", "--not", &base]).await.and_then(|count| count.parse().ok())
+        .ok_or_else(|| format!("git could not count the commits of {} over {base}", top.display()))?;
+    Ok(Held { files, commits })
+}
+
+/// The branch the work of a worktree is counted from: its remote's default branch as git last
+/// fetched it, or the local default branch of a repository with no remote.
+async fn own_base(top: &Path) -> Option<String> {
+    if git(top, &["remote"]).await?.is_empty() {
+        return local_default_branch(top).await.map(|name| format!("refs/heads/{name}"));
+    }
+    if let Some(head) = git(top, &["symbolic-ref", "refs/remotes/origin/HEAD"]).await {
+        return Some(head);
+    }
+    for name in ["main", "master"] {
+        let reference = format!("refs/remotes/origin/{name}");
+        if git(top, &["rev-parse", "--verify", "--quiet", &reference]).await.is_some() {
+            return Some(reference);
+        }
+    }
+    None
+}
+
 /// The files of `top` that no commit has: changed, staged or not tracked by git.
 pub async fn uncommitted_files(top: &Path) -> Result<usize, String> {
     let status = git(top, &["status", "--porcelain", "--untracked-files=all"]).await

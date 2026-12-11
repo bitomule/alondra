@@ -1757,7 +1757,46 @@ pub fn halt(domain: &dyn Runtime, task: TaskId, agent: AgentId) {
             Some(Err(failed)) => log!("the SDK host of {task} did not stop cleanly for its pause: {failed}"),
         }
         take_again(runtime, &backend, &task, Retaking::Told);
+        release_while_paused(&**runtime, &task, &agent);
     })));
+}
+
+/// Held while a paused worktree is released and while one is checked before an input, so a resume
+/// that lands during a release finds the folder gone and makes it again, never the reverse.
+static IDLE_WORKTREES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// The worktree of a node its pause stopped goes while it holds no work of its own: no agent runs in
+/// it until the pause ends, and it comes back at the same path before its next input.
+fn release_while_paused(runtime: &dyn Runtime, task: &TaskId, agent: &AgentId) {
+    let _held = IDLE_WORKTREES.lock_or_recover("the idle worktrees");
+    if !runtime.state().paused_nodes().contains_key(agent) {
+        return;
+    }
+    let Ok(handle) = tokio::runtime::Handle::try_current() else {
+        return log!("the worktree of paused {task} stays: no runtime to release it on");
+    };
+    match handle.block_on(runtime.engine().release_idle_worktrees(task)) {
+        Ok((0, _)) => {}
+        Ok((_, bytes)) => log!("released the worktree of paused {task} while it waits: {} freed",
+            alondra_core::machine_incident::bytes_text(bytes, alondra_view_model::Lang::En)),
+        Err(error) => log!("could not release the worktree of paused {task}: {error:#}"),
+    }
+}
+
+/// Makes again the worktree a pause released, before an input reaches the host that opens Claude in it.
+fn restore_released(runtime: &dyn Runtime, task: &TaskId, directory: &str) -> Result<(), Failed> {
+    let _held = IDLE_WORKTREES.lock_or_recover("the idle worktrees");
+    if std::path::Path::new(directory).exists() {
+        return Ok(());
+    }
+    let handle = tokio::runtime::Handle::try_current()
+        .map_err(|_| Failed::new(format!("the worktree {directory} of {task} is gone and no runtime can make it again")))?;
+    match handle.block_on(runtime.engine().restore_idle_worktrees(task)) {
+        Ok(0) => Ok(()),
+        Ok(_) if std::path::Path::new(directory).exists() => Ok(()),
+        Ok(_) => Err(Failed::new(format!("the worktree {directory} of {task} was made again elsewhere"))),
+        Err(error) => Err(Failed::new(format!("{error:#}"))),
+    }
 }
 
 /// A takeover, a halt or a close of a host, on a thread of its own. It reads as finished once its
@@ -2069,6 +2108,11 @@ impl Driver {
             return Ok(());
         };
         let input = permit.input().clone();
+        if let Some(conversation) = &self.conversation
+            && let Err(failed) = restore_released(&*self.domain, &self.task, &conversation.directory) {
+            self.permits.push_front(permit);
+            return Err(failed);
+        }
         if !self.new_session && let Some(conversation) = &self.conversation
             && session_refresh::refresh(&*self.domain, &self.task, self.worker.provider(), self.worker.state_directory(), conversation, self.replacement) {
             log!("input {} of {} waits for the new session that takes its conversation over", input.as_str(), self.task);

@@ -228,6 +228,37 @@ impl<'a> Engine<'a> {
         self.worktrees().release_all(self.runtime, task).await
     }
 
+    pub async fn release_idle_worktrees(&self, task: &TaskId) -> anyhow::Result<(usize, u64)> {
+        self.worktrees().release_idle(self.runtime, task).await
+    }
+
+    pub async fn restore_idle_worktrees(&self, task: &TaskId) -> anyhow::Result<usize> {
+        self.worktrees().restore_idle(self.runtime, task).await
+    }
+
+    /// Releases the worktrees without work of their own of open tasks that never started and are
+    /// not being launched: how many tasks gave one up, and the bytes freed.
+    pub async fn release_never_started_worktrees(&self) -> (usize, u64) {
+        let waiting: Vec<TaskId> = self.runtime.state().tasks.values()
+            .filter(|task| !task.over() && !task.started && task.agent_id.is_none() && task.open_worktrees().next().is_some())
+            .map(|task| task.id.clone()).collect();
+        let (mut tasks, mut bytes) = (0, 0);
+        for task in waiting {
+            let Some(_launching) = self.runtime.engine().begin_launch(&task) else {
+                continue;
+            };
+            match self.worktrees().release_idle(self.runtime, &task).await {
+                Ok((0, _)) => {}
+                Ok((_, freed)) => {
+                    tasks += 1;
+                    bytes += freed;
+                }
+                Err(error) => log!("could not release the worktree of {task}, which never started: {error:#}"),
+            }
+        }
+        (tasks, bytes)
+    }
+
     pub async fn lock_open_worktrees(&self) {
         self.worktrees().lock_open(self.runtime).await
     }
