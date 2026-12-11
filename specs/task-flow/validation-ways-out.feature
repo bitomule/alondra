@@ -13,7 +13,11 @@ Feature: A round of validation always has a way out
   all of the round hands the work to an implementer instead of being refused. A round holds a
   delivery only while a validator works on it or a change of role to one is pending: a round its
   own agent left unfinished in a task without stages, or one no validator will ever take, holds
-  nothing, and the delivered commit is judged by what the spec engine lists on it.
+  nothing, and the delivered commit is judged by what the spec engine lists on it. A delivery
+  always carries an interaction id its agent has not used: the id of a card Alondra already
+  stored, withdrawn or not, is refused at once and says so, because a stored card is answered as
+  already recorded without reading the commit again, so an unread commit would stay unread on
+  every send.
 
   @id:follows-a-merge-of-the-base
   Scenario: The round follows a commit that brings in its base
@@ -78,3 +82,12 @@ Feature: A round of validation always has a way out
     And no validator has started yet
     When the implementer presents its final result
     Then the result is refused with "validation_open"
+
+  @id:used-delivery-id
+  Scenario: A delivery sent with the id of a card already stored is refused at once
+    Given a task whose delivery "result-1" Alondra stored and then withdrew
+    And the agent's new commit has no reading yet
+    When the agent presents a final result with the interaction id "result-1"
+    Then the result is refused with "invalid_input" for "interaction_id"
+    And the refusal says to present the result again with an interaction id the agent has not used
+    And the result is not refused with "validation_unread"
