@@ -242,12 +242,11 @@ impl<'a> Engine<'a> {
         let waiting: Vec<TaskId> = self.runtime.state().tasks.values()
             .filter(|task| !task.over() && !task.started && task.agent_id.is_none() && task.open_worktrees().next().is_some())
             .map(|task| task.id.clone()).collect();
-        let admission = self.admission();
         let (mut tasks, mut bytes) = (0, 0);
         for task in waiting {
-            if admission.is_launching(self.runtime, &task) {
+            let Some(_launching) = self.runtime.engine().begin_launch(&task) else {
                 continue;
-            }
+            };
             match self.worktrees().release_idle(self.runtime, &task).await {
                 Ok((0, _)) => {}
                 Ok((_, freed)) => {

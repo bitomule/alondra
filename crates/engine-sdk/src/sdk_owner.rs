@@ -1732,9 +1732,14 @@ pub fn halt(domain: &dyn Runtime, task: TaskId, agent: AgentId) {
     })));
 }
 
+/// Held while a paused worktree is released and while one is checked before an input, so a resume
+/// that lands during a release finds the folder gone and makes it again, never the reverse.
+static IDLE_WORKTREES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// The worktree of a node its pause stopped goes while it holds no work of its own: no agent runs in
 /// it until the pause ends, and it comes back at the same path before its next input.
 fn release_while_paused(runtime: &dyn Runtime, task: &TaskId, agent: &AgentId) {
+    let _held = IDLE_WORKTREES.lock_or_recover("the idle worktrees");
     if !runtime.state().paused_nodes().contains_key(agent) {
         return;
     }
@@ -1751,6 +1756,7 @@ fn release_while_paused(runtime: &dyn Runtime, task: &TaskId, agent: &AgentId) {
 
 /// Makes again the worktree a pause released, before an input reaches the host that opens Claude in it.
 fn restore_released(runtime: &dyn Runtime, task: &TaskId, directory: &str) -> Result<(), Failed> {
+    let _held = IDLE_WORKTREES.lock_or_recover("the idle worktrees");
     if std::path::Path::new(directory).exists() {
         return Ok(());
     }
