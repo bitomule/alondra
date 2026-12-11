@@ -3,7 +3,9 @@
 Feature: A node that stops is told what it lacks, never closed
   A node whose turn ends with no result, no question and nothing it waits on through an
   Alondra tool is woken with what its task lacks, read from the task's state and never
-  from what the node wrote. A turn that ends while the disk has no room for one more build
+  from what the node wrote. A validator, and the agent of a task without stages that opened
+  its own round of validation, owe the results of that round while none is recorded. A turn
+  that ends while the disk has no room for one more build
   pauses the node until there is room, and is not counted as a stop; a task already delivered
   that owes nothing is not paused, because it rests with nothing cut. A node that keeps
   stopping past the limit is stopped and its task waits for the user on a card that says
@@ -23,6 +25,13 @@ Feature: A node that stops is told what it lacks, never closed
     Given staged task "t-a" whose validator has recorded no validation of round 1
     When the turn of its validator ends with no result, no question and nothing it waits on
     Then Alondra wakes the validator with the line "You validate round 1 of task t-a and have recorded no result: record each one with record_validation, then deliver or send the work back with end_validation."
+
+  @id:wake-names-own-missing-validation
+  Scenario: The agent of a task without stages that opened its own round and stopped before recording it
+    Given task without stages "t-a" whose agent called "ready_for_validation", which opened round 1, and has recorded no result of it
+    When the turn of its agent ends with no result, no question and nothing it waits on
+    Then Alondra wakes the agent with the line "You validate round 1 of task t-a and have recorded no result: record each one with record_validation, then deliver or send the work back with end_validation."
+    And no stall case is opened
 
   @id:wake-ignores-what-the-node-wrote
   Scenario: The wake depends on the task's state alone
