@@ -3856,27 +3856,27 @@ truth = ["memory"]
   - `working_since` (Codex and Antigravity only): `crates/engine-admission/src/pauses.rs::look` ends the pause of a node
     whose turn started after it, unless the pause holds (user, memory), and keeps that turn as `turn_since` when it holds;
     `crates/engine-admission/src/admission.rs::hand_pauses` hands the end to the domain as `NodeEvent::Resumed`.
-    `admission.rs::Admission::hold_back` records the turn under way as `turn_since`, so it does not count as a new one.
-    `pauses.rs::stop` reads it too, but only for a node outside the host (`through_sdk` false: a `claude --bg` node),
+    `crates/engine-admission/src/admission.rs::Admission::hold_back` records the turn under way as `turn_since`, so it does not count as a new one.
+    `crates/engine-admission/src/pauses.rs::stop` reads it too, but only for a node outside the host (`through_sdk` false: a `claude --bg` node),
     which no producer reports, so there it is always empty.
-  - `tool` (as `NodeReport::running`): `pauses.rs::cut_of` would name the command such a node was in the middle of
+  - `tool` (as `NodeReport::running`): `crates/engine-admission/src/pauses.rs::cut_of` would name the command such a node was in the middle of
     for `resume_text`; `stop` reads it only for a node outside the host, so it decides nothing today.
   - `cwd`: `crates/daemon-engine/src/cleanup.rs::worked_in` and `open_task_works_in` keep a worktree a node of another open
     task works in; `crates/daemon-engine/src/node_exit.rs::user_closed` hands it to `take_out`, which sends it as the
     `cwd` of `Command::ReleaseTask`; `crates/daemon-engine/src/domain_orchestrator_tools.rs::node_folder` picks it as the
     relaunch folder when Claude Code made no worktree for the node.
-  - `model`: `domain_orchestrator_tools.rs::send` records its family as the model of the `Send` decision.
-  - `answer`: `wiring.rs::Engine::last_words` gives it to `crates/engine-orchestrator/src/stall_context.rs::context`,
+  - `model`: `crates/daemon-engine/src/domain_orchestrator_tools.rs::send` records its family as the model of the `Send` decision.
+  - `answer`: `crates/daemon-engine/src/wiring.rs::Engine::last_words` gives it to `crates/engine-orchestrator/src/stall_context.rs::context`,
     which shows the orchestrator a stalled node's last words.
   - `codex`: `crates/engine-live/src/codex_live.rs::feed` passes the readings to `update_context`, which keeps or forgets
     what the task's context measured.
-  - `job_dir`: `node_exit.rs::session_ended_in` reads it first, but no producer sets it, so it always falls back to
+  - `job_dir`: `crates/daemon-engine/src/node_exit.rs::session_ended_in` reads it first, but no producer sets it, so it always falls back to
     `job_state::locate`.
   - Everything else is display: the state and label come from the domain
     (`crates/daemon-server/src/views/live.rs::node_row`, which reads `cwd` and `started_at` only to show a row);
-    `Reported` supplies tool, summary, background counts, activity (`engine-live/src/port.rs::threads`), the reading
-    (`daemon-engine/src/server_api.rs`), workflow transcripts (`daemon-server/src/views/node_rows.rs::has_external_source`)
-    and the orchestrator's overview (`domain_orchestrator_reads.rs::model_of`, `sdk_node_row`).
+    `Reported` supplies tool, summary, background counts, activity (`crates/engine-live/src/port.rs::threads`), the reading
+    (`daemon-engine/src/server_api.rs`), workflow transcripts (`crates/daemon-server/src/views/node_rows.rs::has_external_source`)
+    and the orchestrator's overview (`crates/daemon-engine/src/domain_orchestrator_reads.rs::model_of`, `sdk_node_row`).
 - **Persistence and restart**: lost. An adopted SDK node does not know the tool or background work it
   had in progress until the next message that names them.
 - **Concurrency**: every report goes through `record` under the one mutex; each host feeds its own session in the
