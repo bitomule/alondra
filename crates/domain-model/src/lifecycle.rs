@@ -2262,6 +2262,16 @@ impl DomainState {
             self.settle_dropped(&task_id, card, option, written, effects, lifecycles)?;
             return Ok(true);
         }
+        if let Some(wanted) = option.strip_prefix(crate::MOVE_TO_PREFIX)
+            && self.interactions.get(card).is_some_and(|card| matches!(card.system_card, Some(SystemCard::SessionNeverStarts { .. } | SystemCard::NewSessionCancelled))) {
+            let offered = self.other_accounts(&task_id).into_iter().any(|(key, _)| key.wire_id() == wanted);
+            if !offered {
+                return Err(DomainError::new("invalid_input", "The task cannot move to that account"));
+            }
+            let record = self.end_of_pause(&task_id, card, lifecycles)?;
+            self.decide(lifecycles, &task_id, record)?;
+            return Ok(true);
+        }
         if option == super::NODE_PAUSE_RESUME && self.node_pause_card(card) {
             let record = self.end_of_pause(&task_id, card, lifecycles)?;
             self.decide(lifecycles, &task_id, record)?;
@@ -2462,7 +2472,7 @@ impl DomainState {
     /// no other work starts on it, and the card asks to sign in before trying again. A task in the
     /// middle of a change of role or account has its execution held by that change, which takes
     /// the ended host over itself: it is no outage, and no card pauses the task.
-    pub fn record_host_lost(&mut self, task: &TaskId, reason: &str, quiet: bool, signed_out: bool, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
+    pub fn record_host_lost(&mut self, task: &TaskId, reason: &str, quiet: bool, signed_out: bool, cause: Option<&crate::HostLostCause>, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
         if self.tasks.get(task).is_some_and(|task| self.node_closing(task)) {
             return self.reconcile_recovery_cards(task, lifecycles);
         }
@@ -2488,8 +2498,12 @@ impl DomainState {
         if let Some(key) = &provider {
             self.account_signed_out(key);
         }
+        let moves = cause.map(|_| self.other_accounts(task)).unwrap_or_default();
         let lost_card = |id: InteractionId, revision: u64| {
             let mut card = host_lost_card(id, task, &title, reason, revision);
+            if let Some(cause) = cause {
+                stop_for_cause(&mut card, &title, cause, &moves, reason);
+            }
             if let Some(key) = &provider {
                 let (need, _) = crate::provider_access::hold_text(key.provider, ProviderHold::SignedOut);
                 let why = format!("{} refused this task's account before taking its input: it is not signed in, or its key was refused. Sign in with the command Accounts shows for it, or set its key, then press {RETAKE_LABEL}.", key.provider.display_name());
@@ -2504,7 +2518,7 @@ impl DomainState {
             let order = self.interactions[&card].order;
             let mut lost = lost_card(card.clone(), self.revision + 1);
             lost.order = order;
-            if provider.is_none() {
+            if provider.is_none() && cause.is_none() {
                 lost.system_card = self.interactions[&card].system_card.clone();
             }
             self.insert_system_card(lost)?;
@@ -3443,6 +3457,52 @@ fn host_lost_card(id: InteractionId, task: &TaskId, title: &str, reason: &str, r
         card,
         clarification: None, snoozed_until: None, resurfaced_at_revision: None, system_card: Some(SystemCard::HostLost { signed_out: false }), shortened: false,
     }
+}
+
+const MOVE_TO_MEANS: &str = "The task goes on in a new session on that account, with all its context";
+
+fn stop_for_cause(card: &mut Interaction, title: &str, cause: &crate::HostLostCause, moves: &[(alondra_core::accounts::AccountKey, String)], reason: &str) {
+    use crate::HostLostCause;
+    let mut options = Vec::new();
+    let (need, why, system_card) = match cause {
+        HostLostCause::SessionNeverStarts { account } => {
+            let mut why = format!("Alondra started a new session with all its context and Claude did not start in {} tries in a row on the account “{account}”.", crate::SILENT_HOSTS_IN_A_ROW);
+            if moves.is_empty() {
+                why.push_str(" Sign in to another Claude account to be able to move it to it.");
+            }
+            for (key, name) in moves {
+                options.push(QuestionOption { id: format!("{}{}", crate::MOVE_TO_PREFIX, key.wire_id()), label: format!("Move to “{name}”"), description: Some(MOVE_TO_MEANS.into()) });
+            }
+            (fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped: Claude does not start even in a new session")), why, SystemCard::SessionNeverStarts { account: account.clone() })
+        }
+        HostLostCause::NewSessionCancelled => {
+            let mut why = "Alondra asked for a new session with all its context because the earlier one cannot open, and it was cancelled before it started; the details say why.".to_owned();
+            if moves.is_empty() {
+                why.push_str(" Sign in to another Claude account to be able to move it to it.");
+            }
+            for (key, name) in moves {
+                options.push(QuestionOption { id: format!("{}{}", crate::MOVE_TO_PREFIX, key.wire_id()), label: format!("Move to “{name}”"), description: Some(MOVE_TO_MEANS.into()) });
+            }
+            (fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped: a new session could not be started")), why, SystemCard::NewSessionCancelled)
+        }
+        HostLostCause::WorktreeUnrecoverable { .. } => (
+            fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped: its work folder was deleted and could not be recreated")),
+            "Git could not make the task's work folder again; the details say what it said.".to_owned(),
+            SystemCard::WorktreeUnrecoverable,
+        ),
+    };
+    options.push(QuestionOption { id: CANCEL_TASK.into(), label: CANCEL_TASK_LABEL.into(), description: Some(CANCEL_TASK_MEANS.into()) });
+    let body = match cause {
+        HostLostCause::WorktreeUnrecoverable { git } => capitalized(git),
+        HostLostCause::SessionNeverStarts { .. } => card.body.clone(),
+        HostLostCause::NewSessionCancelled => reason.trim().to_owned(),
+    };
+    let recommended = options.first().map(|option| option.id.clone());
+    card.card = CardSpec::new(CardKind::Problem, need).why(&why).content(ContentKind::Diagnosis, &body);
+    card.card.recommended = recommended;
+    card.body = body;
+    card.payload = InteractionPayload::Question { options, answer: None };
+    card.system_card = Some(system_card);
 }
 
 fn capitalized(text: &str) -> String {

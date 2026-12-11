@@ -23,11 +23,12 @@ owns = [
   "crates/engine-ports/src/spec_worktrees.rs",
   "crates/system/src/spec_worktree.rs",
   "crates/system/src/task_close_tests.rs",
+  "crates/system/src/worktree_lock_tests.rs",
   "crates/system/src/lib.rs",
   "docs/architecture/worktrees.md",
   "docs/architecture/task-states.md",
 ]
-depends_on = []
+depends_on = ["session-recovery"]
 
 [[suite]]
 id = "rules"
@@ -56,5 +57,5 @@ timeout_minutes = 90
 [[suite]]
 id = "system"
 run = ["bazelisk", "test", "//crates/system:system_test"]
-tests = ["crates/system/src/task_close_tests.rs"]
+tests = ["crates/system/src/task_close_tests.rs", "crates/system/src/worktree_lock_tests.rs"]
 timeout_minutes = 60

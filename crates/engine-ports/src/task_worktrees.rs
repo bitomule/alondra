@@ -19,6 +19,10 @@ pub trait TaskWorktrees: Send + Sync {
     fn leftovers<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a Task) -> Work<'a, Vec<(String, String)>>;
     /// Releases every worktree of `task`, which is ending.
     fn release_all<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a Task) -> Work<'a, anyhow::Result<()>>;
+    /// Locks the worktree of each open task that is not locked yet.
+    fn lock_open<'a>(&'a self, _runtime: &'a dyn Runtime) -> Work<'a, ()> {
+        Box::pin(async {})
+    }
     /// Releases what ended tasks still have on disk.
     fn sweep_ended<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>>;
     /// Deletes what ended tasks left of their worktrees once git removed the contents; how many went.
