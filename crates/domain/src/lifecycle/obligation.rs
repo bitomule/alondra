@@ -36,6 +36,8 @@ pub enum Owed {
     Close,
     Room(Capacity),
     Tasks,
+    /// The commands Alondra runs for the node end.
+    Commands,
     User,
 }
 
@@ -164,6 +166,7 @@ fn by_activity(execution: &Execution) -> (Party, Owed) {
         Activity::Awaiting(Await::Orchestrator(_)) => (Party::Alondra, Owed::Answer),
         Activity::Awaiting(Await::Machine) => room(Capacity::Machine),
         Activity::Awaiting(Await::Tasks(_)) => (Party::Tasks, Owed::Tasks),
+        Activity::Awaiting(Await::Commands) => (Party::Alondra, Owed::Commands),
         Activity::Awaiting(Await::User(_) | Await::Instruction) | Activity::Resting => (Party::User, Owed::User),
     }
 }

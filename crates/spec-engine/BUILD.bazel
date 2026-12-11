@@ -51,6 +51,7 @@ SPEC_PACKAGES = [
     "//apple/Testing/Snapshots",
     "//crates/alondrad",
     "//crates/cli",
+    "//crates/command-runs",
     "//crates/core",
     "//crates/daemon-engine",
     "//crates/daemon-server",

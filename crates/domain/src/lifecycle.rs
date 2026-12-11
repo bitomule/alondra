@@ -294,6 +294,8 @@ pub enum Await {
     Machine,
     /// The tasks its task depends on are done.
     Tasks(Several<TaskId>),
+    /// The commands it handed Alondra with `run_command` end.
+    Commands,
 }
 
 /// What a live task is doing, and who it waits on when it waits. Every live task is in exactly
@@ -305,6 +307,8 @@ pub enum LiveState {
     WaitingUser(Several<InteractionId>),
     WaitingCapacity(Capacity),
     WaitingTask(Several<TaskId>),
+    /// Alondra runs commands its node handed it, and tells the node once they end.
+    RunningCommands,
 }
 
 /// How far stopping the root turn went. Only a turn that stays open after Claude accepted its
@@ -1085,6 +1089,7 @@ impl Execution {
             Activity::Awaiting(Await::User(card)) => Several::new([card.clone()]).map(LiveState::WaitingUser),
             Activity::Awaiting(Await::Machine) => Some(LiveState::WaitingCapacity(Capacity::Machine)),
             Activity::Awaiting(Await::Tasks(tasks)) => Some(LiveState::WaitingTask(tasks.clone())),
+            Activity::Awaiting(Await::Commands) => Some(LiveState::RunningCommands),
             _ => self.worker().map(LiveState::Working),
         }
     }

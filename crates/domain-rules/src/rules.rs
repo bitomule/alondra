@@ -35,6 +35,7 @@ mod scheduled_launch;
 mod snooze;
 mod spec_rules;
 mod validation_rules;
+mod command_run_rules;
 #[path = "stage_rules.rs"]
 mod stage_rules;
 mod stall;
@@ -2295,7 +2296,7 @@ pub(crate) fn apply(
                     documents: BTreeMap::new(),
                     archived: false,
                     model: None,
-                    waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: *priority, paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: continues.clone(), worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, account: None, allowed: Default::default(), project: launch.as_ref().and_then(|launch| launch.project.clone()),
+                    waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: *priority, paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: continues.clone(), worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, account: None, allowed: Default::default(), project: launch.as_ref().and_then(|launch| launch.project.clone()),
                 },
             );
             domain.dependency_graph()?;
@@ -4260,6 +4261,15 @@ pub(crate) fn apply(
             system(actor)?;
             domain.task(task_id)?;
             domain.record_commands_stopped(task_id, *at, commands, lifecycles)?;
+        }
+        Command::RunCommands { task_id, interaction_id, commands } => {
+            command_run_rules::run_commands(domain, actor, task_id, interaction_id, commands)?;
+        }
+        Command::RecordCommandStarted { task_id, run, index, boot, at_ms } => {
+            command_run_rules::record_started(domain, actor, task_id, run, *index, boot, *at_ms)?;
+        }
+        Command::RecordCommandEnded { task_id, run, index, end } => {
+            command_run_rules::record_ended(domain, actor, task_id, run, *index, end, effects)?;
         }
         Command::RecordHostRetaken { task_id, generation } => {
             system(actor)?;

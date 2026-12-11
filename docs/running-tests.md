@@ -78,7 +78,8 @@ The passes that can be avoided come from the same few habits, each with its rule
 |---|---|
 | The full validation again after every rebase onto a newer `main` | Rebase when a conflict needs it, or once before the final validation; build the changed crates first |
 | An unchanged rerun of a failure, or a script that retries the suite | Read the log, rerun only the failing target with `--test_arg`; a test that fails under load is a bug in it |
-| A second copy of a command after the first was killed while still queued, or started while it waits | Background with the longest limit; one copy at a time |
+| A second copy of a command after the first was killed while still queued, or started while it waits | One copy at a time, handed to Alondra with `run_command` (outside Alondra, in the background with the longest limit) |
+| Turns of `sleep`, `until`, `tail` or status checks while a command waits in the queue | `run_command`, then end the turn: Alondra wakes the node once, when the command ends |
 | `--runs_per_test`, `--nocache_test_results`, `--config=release` to "prove" a fix under load | Reproduce the load inside the test with fake clocks and injected limits |
 | Subagents building next to their session | Only the task's session runs Bazel |
 

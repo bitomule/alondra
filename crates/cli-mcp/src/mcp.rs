@@ -35,7 +35,7 @@ fn instructions(role: Role, user: &str) -> String {
     );
     match role {
         Role::Node => format!(
-            "{common} Your terminal does not reach {user}: these tools do; answers return here. Work only on your assigned Task; never install, restart or replace the Alondra daemon or CLI: test with the e2e sandbox. Use ask only for a real decision whose options change what you do next, then end your turn; request_input, request_action and request_test for what only {user} has, does or tries. Never send the same card twice: replace your open one with replaces. Use request_plan_mode for an Alondra-managed planning turn, then end this turn. Produce the complete checklist plan in native plan mode; Alondra must receive and approve it before implementation. Native update_plan is progress, not approval. When you are done, deliver with present_result and is_final true; Alondra merges your PRs: never merge one yourself or ask {user} to authorize a merge. Stopped by the Mac's memory, disk or CPU: wait_for_machine. A missing MCP server: wait_for_mcp. Tasks: wait_for_tasks, never a card. Never wait out a usage limit yourself: end your turn."
+            "{common} Your terminal does not reach {user}: these tools do; answers return here. Work only on your assigned Task; never install, restart or replace the Alondra daemon or CLI: test with the e2e sandbox. Use ask only for a real decision whose options change what you do next, then end your turn; request_input, request_action and request_test for what only {user} has, does or tries. Never send the same card twice: replace your open one with replaces. Use request_plan_mode for an Alondra-managed planning turn, then end this turn. Produce the complete checklist plan in native plan mode; Alondra must receive and approve it before implementation. Native update_plan is progress, not approval. When you are done, deliver with present_result and is_final true; Alondra merges your PRs: never merge one yourself or ask {user} to authorize a merge. Stopped by the Mac's memory, disk or CPU: wait_for_machine. A missing MCP server: wait_for_mcp. Tasks: wait_for_tasks, never a card. Long commands: run_command. Never wait out a usage limit yourself: end your turn."
         ),
         Role::Orchestrator => format!(
             "{common} Name a Request with title_request before its second Task, then create cohesive Tasks with create_task, each with its launch plan; Alondra starts them itself. A node works on one Task for its whole life and closes with it; a Task owns every PR it opens. Answer a Request without a Task with close_request (headline and answer, outcome answered): Alondra writes the user's card; close one whose Tasks are over with close_request and outcome tasks_ended, its answer saying what came of it. A failure only {user} can resolve goes in raise_problem, never in an ask. Alondra merges PRs: never merge one yourself or ask {user} to authorize a merge."
@@ -395,6 +395,13 @@ fn node_domain_tools(user: &str) -> Vec<Value> {
             "Declare that your task waits for other Alondra tasks by id. End your turn when the response says tasks remain open; if all have ended, continue working. No question or review card is created. Alondra resumes you when every named task finishes or is cancelled, with their results. Already ended tasks do not hold the wait. Use this instead of asking the user or orchestrator to arrange the wait.",
             json!({"task_id":{"type":"string"},"tasks":{"type":"array","minItems":1,"items":{"type":"string"}}}),
             vec!["task_id", "tasks"],
+        ),
+        (
+            "run_command",
+            "run_command",
+            "Hand Alondra the builds, test suites and `alondra spec run` you would otherwise wait for: 1 to 4 commands, each a program and its arguments, run without a shell in your task's worktree (a task runs at most 4 at once). End your turn right after the call: Alondra wakes you once, when the last command ends, with each exit code, how long it ran, the end of its output and the path of its whole output under .scratch/runs/. Never wait for them with sleep, until, tail or repeated checks. A command stops at its time limit (120 minutes unless you give another, at most 240). Sent again with the same interaction_id, nothing runs twice.",
+            json!({"task_id":{"type":"string"},"interaction_id":{"type":"string","description":"A new unique id for this call, e.g. t-12-run-1"},"commands":{"type":"array","minItems":1,"maxItems":4,"items":{"type":"object","properties":{"arguments":{"type":"array","minItems":1,"items":{"type":"string"},"description":"The program first, then each argument, e.g. [\"bazelisk\", \"test\", \"//crates/core:alondra_core_test\"]"},"time_limit_minutes":{"type":"integer","minimum":1,"maximum":240}},"required":["arguments"],"additionalProperties":false}}}),
+            vec!["task_id", "interaction_id", "commands"],
         ),
         (
             "wait_for_mcp",
@@ -767,6 +774,7 @@ fn call_node(client: &Client, name: &str, args: &Value) -> Result<String> {
         | "open_cards"
         | "post_merge_work"
         | "wait_for_tasks"
+        | "run_command"
         | "wait_for_mcp"
         | "wait_for_machine" => {
             let (args, notice) = match (std::env::current_dir(), name) {
@@ -943,7 +951,8 @@ fn execute_tool(client: &Client, name: &str, args: &Value) -> Result<String> {
         | "reopen_task"
         | "cleanup_done"
         | "post_merge_work"
-        | "wait_for_tasks" => submit(client, &domain_bearer()?, name, args)?,
+        | "wait_for_tasks"
+        | "run_command" => submit(client, &domain_bearer()?, name, args)?,
         "propose_specs" => {
             submit(client, &domain_bearer()?, name, args)?;
             "Specs recorded with your plan. Now present the plan through plan mode: its card shows these specs to the user.".to_owned()
@@ -1217,7 +1226,7 @@ fn send_command(client: &Client, bearer: &str, name: &str, args: &Value) -> Resu
 /// The interaction id of a card whose command id is the same on every send.
 fn stable_card<'a>(name: &str, args: &'a Value) -> Option<&'a str> {
     args.get("interaction_id").and_then(Value::as_str)
-        .filter(|id| CARD_COMMANDS.contains(&name) && id.len() <= 200 && !id.chars().any(char::is_control))
+        .filter(|id| (CARD_COMMANDS.contains(&name) || name == "run_command") && id.len() <= 200 && !id.chars().any(char::is_control))
 }
 
 fn send_command_once(client: &Client, bearer: &str, name: &str, args: &Value) -> Result<String> {
@@ -1391,6 +1400,7 @@ fn domain_envelope(name: &str, args: &Value, data_epoch: &str, command_id: &str)
         "cleanup_done" => "confirm_cleanup",
         "post_merge_work" => "declare_post_merge_work",
         "wait_for_tasks" => "wait_for_tasks",
+        "run_command" => "run_commands",
         "wait_for_mcp" => "wait_for_mcp",
         "create_document" => "create_document",
         "revise_document" => "revise_document",
@@ -2299,6 +2309,24 @@ mod tests {
         assert!(matches!(command, alondra_domain_model::Command::WaitForTasks { .. }));
         assert!(instructions(Role::Node, "Ana").contains("wait_for_tasks"));
         assert!(skill_text(Role::Node).contains("never open a question, action request or review card"));
+    }
+
+    #[test]
+    fn the_node_hands_alondra_its_commands_and_the_same_call_keeps_its_command_id() {
+        let node = tools(Role::Node, "Ana");
+        let tool = node.as_array().unwrap().iter().find(|t| t["name"] == "run_command").unwrap();
+        assert_eq!(tool["inputSchema"]["required"], json!(["task_id", "interaction_id", "commands"]));
+        assert_eq!((tool["inputSchema"]["properties"]["commands"]["minItems"].clone(), tool["inputSchema"]["properties"]["commands"]["maxItems"].clone()), (json!(1), json!(4)));
+        assert!(!tools(Role::Orchestrator, "Ana").as_array().unwrap().iter().any(|t| t["name"] == "run_command"));
+        let args = json!({"task_id":"t-1", "interaction_id":"t-1-run-1", "commands":[{"arguments":["make","test"], "time_limit_minutes":30}]});
+        let (method, path, body) = command_request("run_command", &args, "epoch").unwrap();
+        assert_eq!((method, path.as_str()), ("POST", "/tasks/t-1/command-runs"));
+        assert_eq!(body["commands"], args["commands"]);
+        assert_eq!(command_request("run_command", &args, "epoch").unwrap().2["command_id"], body["command_id"]);
+        let envelope = domain_envelope("run_command", &args, "epoch", "one").unwrap();
+        let command: alondra_domain_model::Command = serde_json::from_value(envelope["command"].clone()).unwrap();
+        assert!(matches!(command, alondra_domain_model::Command::RunCommands { .. }));
+        assert!(instructions(Role::Node, "Ana").contains("run_command"));
     }
 
     #[test]

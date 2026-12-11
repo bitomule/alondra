@@ -118,6 +118,7 @@ inputs = [
   "crates/core/src/markdown/images.rs",
   "crates/core/src/update.rs",
   "crates/spec-cli/src/**",
+  "crates/command-runs/src/**",
   "apple/entitlements.bzl",
   "apple/BUILD.bazel",
   "apple/macOS/Info.plist",

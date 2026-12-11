@@ -369,7 +369,7 @@ fn changed<'a, K: 'a, V: PartialEq + 'a, M: Mapping<K, V>>(
 fn task_row(t: &Task) -> Result<Map<String, Value>> {
     let mut row = object(t)?;
     row.remove("pending_user_inputs");
-    strip(&mut row, &["waiting_for_tasks", "ended_task_waits", "dependencies", "stack", "documents", "model", "wrap_up", "delivered_dependencies", "blocks", "verdict", "review_rounds", "later_prs", "opened_prs", "priority", "paused_in_queue", "ending", "stalls", "stall_closing", "open_pr", "released", "stages", "specs", "validation", "worktrees", "account", "provider", "selection", "pending_selection", "move_refused", "fresh_session", "allowed", "project", "continues", "created_revision"]);
+    strip(&mut row, &["waiting_for_tasks", "ended_task_waits", "command_runs", "dependencies", "stack", "documents", "model", "wrap_up", "delivered_dependencies", "blocks", "verdict", "review_rounds", "later_prs", "opened_prs", "priority", "paused_in_queue", "ending", "stalls", "stall_closing", "open_pr", "released", "stages", "specs", "validation", "worktrees", "account", "provider", "selection", "pending_selection", "move_refused", "fresh_session", "allowed", "project", "continues", "created_revision"]);
     // The column's check predates the two states that split `in_review`; the state is derived
     // from the facts when the store is read, so either of them is kept as the old value.
     if matches!(t.state, TaskState::AwaitingBlocker | TaskState::ForYourReview) {
@@ -954,6 +954,10 @@ pub(super) fn save_changes(
             exec(c, "INSERT INTO task_waits(task_id,targets,ended) VALUES(?1,?2,?3) \
                 ON CONFLICT(task_id) DO UPDATE SET targets=excluded.targets,ended=excluded.ended",
                 params![x.id.0, serde_json::to_string(&x.waiting_for_tasks)?, serde_json::to_string(&x.ended_task_waits)?])?;
+        }
+        if prior.map_or(!x.command_runs.is_empty(), |p| p.command_runs != x.command_runs) {
+            exec(c, "INSERT INTO task_command_runs(task_id,runs) VALUES(?1,?2) ON CONFLICT(task_id) DO UPDATE SET runs=excluded.runs",
+                params![x.id.0, serde_json::to_string(&x.command_runs)?])?;
         }
         if prior.map_or(
             !x.delivered_dependencies.is_empty() || !x.blocks.is_empty() || x.verdict.is_some() || x.review_rounds != 0
@@ -1791,6 +1795,14 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
         let task = state.tasks.get_mut(&TaskId::from(id)).context("waiting task missing")?;
         task.waiting_for_tasks = serde_json::from_str(&row.get::<_, String>(1)?)?;
         task.ended_task_waits = serde_json::from_str(&row.get::<_, String>(2)?)?;
+    }
+    drop(stored);
+    let mut runs = c.prepare("SELECT task_id,runs FROM task_command_runs")?;
+    let mut stored = runs.query([])?;
+    while let Some(row) = stored.next()? {
+        let id: String = row.get(0)?;
+        let task = state.tasks.get_mut(&TaskId::from(id)).context("task of its commands missing")?;
+        task.command_runs = serde_json::from_str(&row.get::<_, String>(1)?)?;
     }
     drop(stored);
     let mut relations = c.prepare("SELECT task_id, delivered_dependencies, blocks, verdict, review_rounds, later_prs, opened_prs FROM task_relations")?;
