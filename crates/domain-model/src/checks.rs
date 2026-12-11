@@ -1844,7 +1844,7 @@ impl DomainState {
             Command::ObservePrState { pr_id, .. }
             | Command::ObserveMergeVerdict { pr_id, .. }
             | Command::RecordBranchRefresh { pr_id, .. }
-            | Command::SettleBranchRefresh { pr_id }
+            | Command::SettleBranchRefresh { pr_id, .. }
             | Command::DropBranchRefresh { pr_id }
             | Command::ObservePrMergeMethods { pr_id, .. }
             | Command::ObservePrAddress { pr_id, .. }

@@ -526,9 +526,12 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         added: Option<String>,
     },
-    /// What the pushed update left to decide was decided.
+    /// What the pushed update left to decide was decided. With `hand_back`, its new head owes
+    /// something and the delivery goes back to its node in the same step.
     SettleBranchRefresh {
         pr_id: PrId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hand_back: Option<RefreshHandBack>,
     },
     /// The planned update was never pushed.
     DropBranchRefresh {

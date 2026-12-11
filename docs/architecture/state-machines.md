@@ -2863,7 +2863,7 @@ name = "LIMIT"
 where = "crates/engine-github/src/branch_refresh_flow.rs"
 decides = "state"
 machine = "M-GH-14"
-triggers = "a fetch of the base, a combined read or a planning the combined read started that outlasts it counts as a failed reading toward the merge loop's card; on the conflict path a planning that outlasts it leaves the conflict to go back as before; a push that outlasts it leaves the update planned; a read of what expired at the new head that outlasts it hands the delivery back (M-GH-14)"
+triggers = "a fetch of the base, a combined read or a planning the combined read started that outlasts it counts as a failed reading toward the merge loop's card; on the conflict path a planning that outlasts it leaves the conflict to go back as before; a push that outlasts it leaves the update planned; a read of the remote branch, for a planned update GitHub reports at its old head, that outlasts it leaves the update planned and counts as a failed update; a read of what expired at the new head that outlasts it hands the delivery back (M-GH-14)"
 [[timer]]
 name = "AFTER_START"
 where = "crates/engine-ports/src/local_network.rs"
@@ -5865,10 +5865,18 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
 - **Transitions**: `RecordBranchRefresh` writes `Planned` before anything is pushed. `ObservePrState` reporting `to_head`
   moves the delivery, the authorization to merge and the review decisions to it and makes the record `Pushed`; any other
   head, or a closed or merged pull request, makes it `Dropped`. `SettleBranchRefresh` ends a `Pushed` record once what the
-  new head left expired is known. `DropBranchRefresh` ends a `Planned` one whose push failed.
-- **Flow** (`bring_up_to_date`): only for a pull request that is not stacked and targets the default branch; plan, record,
-  push with a lease, read GitHub, settle. Nothing expired lets the merge go on; something expired goes back to the node with
-  that list; a conflict that is not derived is handed back as before.
+  new head left expired is known; when the new head owes something it carries `hand_back` (`RefreshHandBack`), and the
+  same command hands the delivery back to its node at `to_head` (the `SubmitFeedback` it builds is applied inside it), so
+  no stop can leave the record `Settled` and the delivery due. A hand-back the domain refuses refuses the whole command:
+  the record stays `Pushed`, and `settle` answers `Outcome::Pending` to try again at the next look. `DropBranchRefresh`
+  ends a `Planned` one whose push failed or never happened.
+- **Flow** (`bring_up_to_date`): only for a pull request that is not stacked and targets the default branch; plan, check
+  that the delivery is still the one the update was planned for, record, push with a lease, read GitHub, settle. Nothing
+  expired lets the merge go on; something expired goes back to the node with that list, in the settling step; a conflict
+  that is not derived is handed back as before. The check after planning compares the task's final delivery, the number
+  of feedback entries on it and the pull request's open head with what they were when planning started (`Delivery`): the
+  user asking for changes, the node delivering again or the head moving while the update was planned (up to `LIMIT`)
+  records and pushes nothing (`Outcome::Pending`); an acceptance changes none of them, so it does not stop the push.
 - **Combined read** (`combined_read`, before `gh pr merge` of a pull request GitHub reports without a conflict): for a
   pull request that is not stacked, targets the default branch, has a worktree of its own and whose head Alondra did not
   read as a project without specs, the merge loop fetches the base into the task's worktree, and when the head does not
@@ -5900,12 +5908,19 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   in `Merger.combined`, in the process's memory only, so that pair is not read again. A pair whose combination adds
   something is not kept: the next look reads it again, which is how an update that failed is tried again.
 - **Concurrency**: the details loop of the daemon does not take up a delivered pull request the merge loop is due to
-  merge, an auto-merge delivery among them (`domain_merges::Updates` asks `due` first). The check is not a lock: a pull
-  request that becomes due while the details loop is updating it (the user accepts it then, or a blocker clears) can
-  have its `Planned` record dropped by the merge loop, which plans again; each push carries a lease on the head it read,
-  so the later one fails instead of overwriting the earlier.
+  merge, an auto-merge delivery among them (`domain_merges::Updates` asks `due` first). Which loop takes it up is that
+  check; that only one updates it at a time is a lock: every update holds a `Claim` on its pull request, in the set
+  `Updating` the runtime's registry shares between both loops (`Registry::shared`), from before it reads the record to
+  after it settles. A loop that finds the pull request claimed (the user accepted it while the details loop prepared its
+  update, say) plans and pushes nothing and waits (`Outcome::Pending`). The lock lives in the process: two processes are
+  not, and each push still carries a lease on the head it read.
 - **Persistence and restart**: the record survives, with what the combination added. A `Planned` record is resolved by
-  reading GitHub: the head is `to_head` (pushed before the stop) or it is not (dropped, and a new attempt may follow;
+  reading GitHub: the head is `to_head` (pushed before the stop, or by this look) or it is not. When GitHub still reports
+  `from_head`, the remote branch is read (`BranchRefresher::branch_head`, `git ls-remote`): at `to_head` the push landed
+  and GitHub has not caught up, so the record stays `Planned` and the loop waits (`Outcome::Pending`); a remote branch
+  that cannot be read keeps the record and counts as a failed update (`Outcome::Failed`; the merge loop then waits
+  instead of handing the conflict back, and so does the details loop); anywhere else the push never happened (dropped,
+  and a new attempt may follow;
   for a record that carries what a combination added, the merge loop's own look drops it and waits, so the next look
   reads the combination again instead of remaking the update without it). A
   `Pushed` one is settled. A restart forgets the pairs kept in `Merger.combined` and costs one more combined read. Two times
@@ -5913,7 +5928,8 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   three were counted, and `LIMIT` (300 s), which bounds each git step of a look. A fetch of the base, a combined read,
   or, on the combined path, a planning that outlasts it counts as a failed reading; a planning that outlasts it on the
   conflict path is not an update, and the conflict goes back to the node as before; a push that outlasts it leaves the
-  record `Planned` and the pull request waiting for GitHub; a read of what expired at the new head that outlasts it
+  record `Planned` and the pull request waiting for GitHub; a read of the remote branch that outlasts it keeps the
+  record and counts as a failed update; a read of what expired at the new head that outlasts it
   hands the delivery back saying so, or with what the combination added when that started the update.
 
 ### Findings

@@ -503,15 +503,14 @@ impl super::Client {
             }
             let Ok(status) = github.status(pr).await else { continue };
             match updates.bring_up_to_date(&*self.domain, pr, &status).await {
-                Ok(Outcome::Declined(reason) | Outcome::Failed(reason)) => log!("{} is not brought up to date with {}: {reason}", pr.id, pr.base),
-                Ok(Outcome::Pending | Outcome::Current { .. }) => {
-                    taken.insert(pr.id.clone());
-                }
-                Ok(Outcome::Expired { head, what }) => {
-                    taken.insert(pr.id.clone());
-                    if let Err(error) = updates.hand_back_expired(&*self.domain, &pr.id, &head, &what) {
-                        log!("could not hand {} back to its node: {error:#}", pr.id);
+                Ok(Outcome::Declined(reason) | Outcome::Failed(reason)) => {
+                    log!("{} is not brought up to date with {}: {reason}", pr.id, pr.base);
+                    if self.domain.state().live_refresh(&pr.id).is_some() {
+                        taken.insert(pr.id.clone());
                     }
+                }
+                Ok(Outcome::Pending | Outcome::Current { .. } | Outcome::Expired { .. }) => {
+                    taken.insert(pr.id.clone());
                 }
                 Err(error) => log!("could not bring {} up to date: {error:#}", pr.id),
             }

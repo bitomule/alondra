@@ -87,6 +87,8 @@ pub trait BranchRefresher: Send + Sync {
     /// Combines `head` with `tip` in git's objects alone, moving no reference and no file, and
     /// reads the combination and the tip with the spec engine.
     fn combine(&self, worktree: &Path, head: &str, tip: &str) -> Result<Combination, String>;
+    /// The full sha the remote's `branch` is at, read from `worktree`; `None` when it has no such branch.
+    fn branch_head(&self, worktree: &Path, branch: &str) -> Result<Option<String>, String>;
 }
 
 /// What bringing a pull request that is already delivered up to date came to.
@@ -99,11 +101,14 @@ pub enum Outcome {
     /// it always did.
     Failed(String),
     /// Nothing is settled yet: the update may be pushed and GitHub does not report its head yet,
-    /// or GitHub's spent API limit kept it from starting. The pull request waits for the next look.
+    /// another update of the same pull request is being made, the delivery changed while it was
+    /// planned, or GitHub's spent API limit kept it from starting. The pull request waits for the
+    /// next look.
     Pending,
     /// The branch is at `head` and nothing expired there.
     Current { head: String },
-    /// The branch is at `head` and `what` no longer holds there.
+    /// The branch is at `head`, `what` no longer holds there, and the delivery went back to its
+    /// node with it in the same step that settled the update.
     Expired { head: String, what: String },
 }
 
@@ -115,6 +120,4 @@ pub trait DeliveredUpdates: Send + Sync {
     /// Brings `pr` up to date, or finishes the update it already has, as GitHub reports it in
     /// `status` in this same round.
     fn bring_up_to_date<'a>(&'a self, domain: &'a dyn crate::Runtime, pr: &'a alondra_domain_model::PullRequest, status: &'a crate::github::Status) -> Updating<'a>;
-    /// The delivery of `pr_id` goes back to its node with only `what` to validate again.
-    fn hand_back_expired(&self, domain: &dyn crate::Runtime, pr_id: &alondra_domain_model::PrId, head: &str, what: &str) -> anyhow::Result<()>;
 }

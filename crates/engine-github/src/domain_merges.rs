@@ -10,7 +10,7 @@ use alondra_engine_ports::Runtime as _;
 use alondra_daemon_support::locks::Poisonable as _;
 use alondra_core::clock;
 use alondra_core::clock::Instant;
-use crate::branch_refresh_flow::{Gate, bring_up_to_date, combined_read, hand_back_expired, observe_status, recorded};
+use crate::branch_refresh_flow::{Gate, bring_up_to_date, combined_read, observe_status, recorded};
 use alondra_engine_ports::branch_refresh::Outcome;
 use crate::domain_github::{GhFailure, execute_system, pr_url};
 use crate::pr_identity::{identify, read_start};
@@ -568,16 +568,16 @@ impl Merger {
         match bring_up_to_date(domain, github, &item.pr, status).await? {
             Outcome::Declined(reason) | Outcome::Failed(reason) => {
                 log!("{} is not brought up to date with {}: {reason}", item.pr.id, status.base);
-                Ok(None)
+                // An update still recorded may be on the branch already: it is looked at again, never handed back.
+                Ok(domain.state().live_refresh(&item.pr.id).is_some().then_some(Step::Wait))
             }
             Outcome::Pending => Ok(Some(Step::Wait)),
             Outcome::Current { head } => {
                 log!("{} was brought up to date with {} at {head} and nothing expired there", item.pr.id, status.base);
                 Ok(Some(Step::Retry))
             }
-            Outcome::Expired { head, what } => {
+            Outcome::Expired { .. } => {
                 self.clear_action(domain, &item.pr);
-                hand_back_expired(domain, &item.pr.id, &head, &what)?;
                 Ok(Some(Step::Settled))
             }
         }
@@ -1180,10 +1180,6 @@ impl alondra_engine_ports::branch_refresh::DeliveredUpdates for Updates {
             };
             crate::branch_refresh_flow::bring_up_to_date(domain, &github.merger, pr, status).await
         })
-    }
-
-    fn hand_back_expired(&self, domain: &dyn Runtime, pr_id: &PrId, head: &str, what: &str) -> Result<()> {
-        crate::branch_refresh_flow::hand_back_expired(domain, pr_id, head, what)
     }
 }
 

@@ -172,6 +172,7 @@ async fn a_planned_update_whose_pushed_head_github_reports_is_carried_and_settle
 async fn a_restart_before_the_push_drops_the_update_and_goes_on_as_before() {
     let world = conflicting("before-push");
     world.git.plans(Planned::Unavailable("the worktree is not at the pull request's head".into()));
+    world.git.branch_at(Ok(Some(HEAD.into())));
     command(&world.domain, Actor::System, "plan", Command::RecordBranchRefresh { pr_id: "pr".into(), from_head: HEAD.into(), to_head: PUSHED.into(), added: None });
     let mut merger = now();
     rounds(&world, &mut merger, 2).await;
@@ -810,4 +811,88 @@ async fn an_update_the_combined_read_planned_but_never_pushed_is_read_again_befo
     let handed_back = feedback(&world.domain);
     assert_eq!(handed_back.len(), 1, "{handed_back:?}");
     assert!(handed_back[0].contains("billing/unit") && !handed_back[0].contains("shipping/unit"), "{}", handed_back[0]);
+}
+
+// spec: branch-update.delivered-pr/pushed-head-github-does-not-show-yet
+#[tokio::test]
+async fn a_pushed_update_github_does_not_report_yet_is_waited_for_and_not_made_again() {
+    let world = conflicting("github-lags");
+    world.git.plans(builds_pushed());
+    world.git.after_publishing(|_| {});
+    let mut merger = now();
+    rounds(&world, &mut merger, 1).await;
+    assert_eq!(world.git.publications().len(), 1);
+    rounds(&world, &mut merger, 2).await;
+    assert_eq!(refresh_state(&world), Some(BranchRefreshState::Planned));
+    assert_eq!((world.git.planned_requests().len(), world.git.publications().len()), (1, 1), "nothing is planned or pushed again");
+    assert!(feedback(&world.domain).is_empty() && told(&world.domain).is_empty(), "{:?}", told(&world.domain));
+    report(&world.github, PUSHED, MergeState::Clean);
+    rounds(&world, &mut merger, 3).await;
+    assert_eq!(merged(&world), vec![(7, PUSHED.to_owned(), MergeMethod::Squash)]);
+    assert_eq!(world.git.publications().len(), 1);
+}
+
+// spec: branch-update.delivered-pr/pushed-head-github-does-not-show-yet
+#[tokio::test]
+async fn a_remote_branch_that_cannot_be_read_keeps_the_update_and_hands_nothing_back() {
+    let world = conflicting("branch-unread");
+    command(&world.domain, Actor::System, "plan", Command::RecordBranchRefresh { pr_id: "pr".into(), from_head: HEAD.into(), to_head: PUSHED.into(), added: None });
+    world.git.branch_at(Err("fatal: unable to access the remote".into()));
+    let mut merger = now();
+    rounds(&world, &mut merger, 2).await;
+    assert_eq!(refresh_state(&world), Some(BranchRefreshState::Planned));
+    assert!(world.git.planned_requests().is_empty() && feedback(&world.domain).is_empty() && merged(&world).is_empty());
+}
+
+/// Lets the plan that waits go on when the test ends, also when an assertion fails before it does.
+struct Release(Arc<ScriptedRefresher>);
+impl Drop for Release {
+    fn drop(&mut self) { self.0.release_plans() }
+}
+
+// spec: branch-update.delivered-pr/one-update-at-a-time
+#[tokio::test]
+async fn only_one_loop_brings_a_pull_request_up_to_date_at_a_time() {
+    use alondra_engine_ports::github::PrMerger as _;
+    let world = delivered("one-at-a-time", false);
+    world.git.plans(builds_pushed());
+    let planning = world.git.hold_plans();
+    let _release = Release(world.git.clone());
+    let pr = world.domain.state().unwrap().pull_requests[&PrId::from("pr")].clone();
+    let status = world.github.status(&pr).await.unwrap();
+    let (domain, github) = (world.domain.clone(), world.github.clone());
+    let details = tokio::spawn(async move { crate::branch_refresh_flow::bring_up_to_date(&*domain, &*github, &pr, &status).await.unwrap() });
+    alondra_core::clock::spawn_blocking(move || planning.recv()).await.unwrap().unwrap();
+    accept(&world.domain);
+    let mut merger = now();
+    rounds(&world, &mut merger, 1).await;
+    assert_eq!(world.git.planned_requests().len(), 1, "the look plans nothing while the other update is prepared");
+    assert!(world.git.publications().is_empty() && merged(&world).is_empty());
+    assert!(feedback(&world.domain).is_empty(), "{:?}", feedback(&world.domain));
+    world.git.release_plans();
+    details.await.unwrap();
+    rounds(&world, &mut merger, 3).await;
+    let pushed: Vec<String> = world.git.publications().into_iter().map(|(_, refresh)| refresh.new_head).collect();
+    assert_eq!(pushed, vec![PUSHED.to_owned()], "the update being prepared is the only one pushed");
+    assert_eq!(merged(&world), vec![(7, PUSHED.to_owned(), MergeMethod::Squash)]);
+}
+
+// spec: branch-update.delivered-pr/delivery-changed-while-prepared
+#[tokio::test]
+async fn an_update_whose_delivery_changed_while_it_was_prepared_is_not_pushed() {
+    let world = conflicting("changed-while-prepared");
+    world.git.plans(builds_pushed());
+    let planning = world.git.hold_plans();
+    let _release = Release(world.git.clone());
+    let (domain, github) = (world.domain.clone(), world.github.clone());
+    let look = tokio::spawn(async move { now().merge_due(&*domain, &*github).await.unwrap() });
+    alondra_core::clock::spawn_blocking(move || planning.recv()).await.unwrap().unwrap();
+    command(&world.domain, user(), "changes", Command::SubmitFeedback { merge_failure: None, attachments: vec![], presentation_id: "d".into(),
+        targets: targets(), body: "Rename the refund field".into(), instruction: Instruction::Changes });
+    world.git.release_plans();
+    look.await.unwrap();
+    assert!(world.git.publications().is_empty() && refresh_state(&world).is_none(), "nothing is recorded or pushed");
+    assert!(merged(&world).is_empty());
+    assert_eq!(feedback(&world.domain), vec!["Rename the refund field".to_owned()]);
+    assert!(!told(&world.domain).iter().any(|message| message.contains("conflict")), "{:?}", told(&world.domain));
 }

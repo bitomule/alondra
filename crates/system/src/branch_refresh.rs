@@ -56,6 +56,10 @@ impl BranchRefresher for GitBranchRefresher {
         fetch(worktree, base)
     }
 
+    fn branch_head(&self, worktree: &Path, branch: &str) -> Result<Option<String>, String> {
+        remote_head(worktree, branch)
+    }
+
     fn holds(&self, worktree: &Path, head: &str, tip: &str) -> Result<bool, String> {
         ancestor(worktree, tip, head)
     }

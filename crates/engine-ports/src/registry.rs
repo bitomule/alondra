@@ -41,6 +41,16 @@ impl Registry {
         self.0.read().unwrap_or_else(PoisonError::into_inner).get(&TypeId::of::<P>())?.downcast_ref::<Arc<P>>().cloned()
     }
 
+    /// The one `P` everything holding this registry shares, made the first time it is asked for.
+    pub fn shared<P: Default + Send + Sync + 'static>(&self) -> Arc<P> {
+        if let Some(shared) = self.port::<P>() {
+            return shared;
+        }
+        let mut ports = self.0.write().unwrap_or_else(PoisonError::into_inner);
+        let entry = ports.entry(TypeId::of::<P>()).or_insert_with(|| Box::new(Arc::new(P::default())));
+        entry.downcast_ref::<Arc<P>>().cloned().expect("the entry of a type holds that type")
+    }
+
     /// The Mac's git and task worktrees.
     pub fn worktrees(&self) -> Arc<dyn Worktrees> {
         self.port::<dyn Worktrees>().expect("the root gives the registry the Mac's worktrees")

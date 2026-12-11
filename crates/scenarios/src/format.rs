@@ -460,6 +460,9 @@ pub enum GithubChange {
     Resolve { number: u64 },
     /// The account spends GitHub's rate limit: GitHub refuses every call for `lasts`, a duration.
     RateLimit { lasts: String },
+    /// From now on GitHub reports a pull request's pushed head only `by` (a duration) after its
+    /// branch moved on the remote.
+    ShowsPushesLate { by: String },
 }
 
 #[derive(Debug, Deserialize)]
@@ -583,7 +586,7 @@ impl Scenario {
         for step in &scenario.steps {
             match step {
                 Step::Advance { by } | Step::WeeklyLimit { resets_in: by, .. } => drop(parse_duration(by)?),
-                Step::Github(GithubChange::RateLimit { lasts }) => drop(parse_duration(lasts)?),
+                Step::Github(GithubChange::RateLimit { lasts } | GithubChange::ShowsPushesLate { by: lasts }) => drop(parse_duration(lasts)?),
                 Step::Rest { max } => drop(parse_duration(max)?),
                 _ => {}
             }

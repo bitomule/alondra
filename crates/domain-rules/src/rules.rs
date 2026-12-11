@@ -1517,7 +1517,12 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
     hand_back_replaced_deliveries(&mut next, &mut lifecycles)?;
     withdraw_deliveries_asked_after(&mut next, &mut effects, &mut lifecycles)?;
     withdraw_deliveries_behind_their_targets(&mut next, &mut effects, &mut lifecycles)?;
-    if let Command::SubmitFeedback { presentation_id, body, instruction, .. } = &envelope.command
+    let feedback = match &envelope.command {
+        Command::SubmitFeedback { presentation_id, body, instruction, .. } => Some((presentation_id, body, *instruction)),
+        Command::SettleBranchRefresh { hand_back: Some(hand_back), .. } => Some((&hand_back.presentation_id, &hand_back.body, Instruction::Conflicts)),
+        _ => None,
+    };
+    if let Some((presentation_id, body, instruction)) = feedback
         && approved_plan_build(&next, presentation_id).is_none()
         && let Scope::Task { task_id } = next.interactions[presentation_id].scope.clone()
         && next.task(&task_id)?.agent_id.is_none()
@@ -3883,9 +3888,13 @@ pub(crate) fn apply(
             system(actor)?;
             branch_refresh_rules::record(domain, pr_id, from_head, to_head, added.as_deref())?;
         }
-        Command::SettleBranchRefresh { pr_id } => {
+        Command::SettleBranchRefresh { pr_id, hand_back } => {
             system(actor)?;
-            branch_refresh_rules::settle(domain, pr_id)?;
+            let head = branch_refresh_rules::settle(domain, pr_id)?;
+            if let Some(hand_back) = hand_back {
+                let number = domain.pull_requests.get(pr_id).map(|pr| pr.number).ok_or_else(|| DomainError::new("not_found", "PR missing"))?;
+                apply(domain, actor, &hand_back.feedback(pr_id, number, &head), effects, created, lifecycles)?;
+            }
         }
         Command::DropBranchRefresh { pr_id } => {
             system(actor)?;

@@ -24,6 +24,18 @@ struct State {
     held_tips: Vec<String>,
     fetches: usize,
     combined: Vec<(String, String)>,
+    /// Where the remote branch is, when a test says; otherwise at the last head published.
+    branch: Option<Result<Option<String>, String>>,
+    published_head: Option<String>,
+    hold: Option<(std::sync::Arc<Hold>, std::sync::mpsc::Sender<()>)>,
+    released: Option<std::sync::Arc<Hold>>,
+}
+
+/// Plans wait while `held`.
+#[derive(Default)]
+struct Hold {
+    held: Mutex<bool>,
+    released: std::sync::Condvar,
 }
 
 impl ScriptedRefresher {
@@ -71,6 +83,31 @@ impl ScriptedRefresher {
         self.state().held_tips.push(tip.to_owned());
     }
 
+    /// Where every reading of the remote branch finds it from now on, or why it fails.
+    pub fn branch_at(&self, branch: Result<Option<String>, String>) {
+        self.state().branch = Some(branch);
+    }
+
+    /// The next plan waits, once asked for, until `release_plans`: the receiver gets a message as
+    /// it starts waiting. The plans after it do not wait.
+    pub fn hold_plans(&self) -> std::sync::mpsc::Receiver<()> {
+        let (waiting, planning) = std::sync::mpsc::channel();
+        let hold = std::sync::Arc::new(Hold { held: Mutex::new(true), released: std::sync::Condvar::new() });
+        let mut state = self.state();
+        state.released = Some(hold.clone());
+        state.hold = Some((hold, waiting));
+        planning
+    }
+
+    /// The plan that waits goes on.
+    pub fn release_plans(&self) {
+        let hold = self.state().released.clone();
+        if let Some(hold) = hold {
+            *hold.held.lock().unwrap_or_else(PoisonError::into_inner) = false;
+            hold.released.notify_all();
+        }
+    }
+
     pub fn fetches(&self) -> usize {
         self.state().fetches
     }
@@ -91,15 +128,28 @@ impl ScriptedRefresher {
 
 impl BranchRefresher for ScriptedRefresher {
     fn plan(&self, request: &RefreshRequest) -> Planned {
-        let mut state = self.state();
-        state.plans.push(request.clone());
-        state.planned.pop_front().unwrap_or_else(|| Planned::Unavailable("no outcome was scripted".into()))
+        let hold = {
+            let mut state = self.state();
+            state.plans.push(request.clone());
+            state.hold.take()
+        };
+        if let Some((hold, waiting)) = hold {
+            let _ = waiting.send(());
+            let mut held = hold.held.lock().unwrap_or_else(PoisonError::into_inner);
+            while *held {
+                held = hold.released.wait(held).unwrap_or_else(PoisonError::into_inner);
+            }
+        }
+        self.state().planned.pop_front().unwrap_or_else(|| Planned::Unavailable("no outcome was scripted".into()))
     }
 
     fn publish(&self, request: &RefreshRequest, refresh: &Refresh) -> Result<(), String> {
         let mut state = self.state();
         state.publications.push((request.clone(), refresh.clone()));
         let published = state.published.pop_front().unwrap_or(Ok(()));
+        if published.is_ok() {
+            state.published_head = Some(refresh.new_head.clone());
+        }
         if published.is_ok() && let Some(effect) = state.after_publish.clone() {
             drop(state);
             effect(refresh);
@@ -123,6 +173,11 @@ impl BranchRefresher for ScriptedRefresher {
     /// A base whose tip was never scripted is held by every head.
     fn holds(&self, _: &std::path::Path, head: &str, tip: &str) -> Result<bool, String> {
         Ok(tip.is_empty() || head == tip || self.state().held_tips.iter().any(|held| held == tip))
+    }
+
+    fn branch_head(&self, _: &std::path::Path, _: &str) -> Result<Option<String>, String> {
+        let state = self.state();
+        state.branch.clone().unwrap_or_else(|| Ok(state.published_head.clone()))
     }
 
     fn combine(&self, _: &std::path::Path, head: &str, tip: &str) -> Result<Combination, String> {

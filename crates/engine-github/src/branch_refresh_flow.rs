@@ -2,23 +2,25 @@
 //! derived files conflict (machine M-GH-14). The update is recorded before it is pushed, the reading
 //! of GitHub that reports the pushed head carries the delivery and the authorization to merge to it,
 //! and what the new head left expired is settled: nothing expired lets the merge go on, something
-//! expired goes back to the node as exactly that list. Whatever cannot be done leaves the pull
-//! request as it was, for the caller to hand back as it always did.
+//! expired goes back to the node as exactly that list, in the same step that settles the update.
+//! Whatever cannot be done leaves the pull request as it was, for the caller to hand back as it
+//! always did. One update of a pull request is made at a time, whichever loop starts it.
 use crate::domain_github::execute_system;
 use alondra_engine_ports::github::Status;
 use crate::domain_store::StoreError;
 use alondra_core::clock;
-use alondra_domain_model::{BranchRefreshState, Command, DeliveryTarget, DomainState, Instruction, MergeFailure, PrId, PrState, PullRequest};
+use alondra_domain_model::{BranchRefreshState, Command, DomainState, InteractionId, InteractionPayload, PrId, PrState, PullRequest, RefreshHandBack};
 use crate::domain_github::pr_url;
 use alondra_engine_ports::Runtime as _;
 use alondra_engine_ports::Runtime;
 use alondra_engine_ports::branch_refresh::{BranchRefresher, Combination, Listing, Outcome, Planned, RefreshRequest};
 use alondra_engine_ports::github::PrMerger;
 use anyhow::Result;
-use std::sync::Arc;
+use std::collections::BTreeSet;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-/// How long git may take to fetch a base, read a combination, or plan or push one update.
+/// How long git may take to fetch a base, read a combination, plan or push one update, or read where a branch is.
 pub const LIMIT: Duration = Duration::from_secs(300);
 
 /// Brings `pr` up to date, or finishes the update it already has. `status` is what GitHub reported
@@ -32,6 +34,10 @@ pub async fn bring_up_to_date(domain: &dyn Runtime, github: &impl PrMerger, pr: 
 /// combined reading that starts the update added: the record keeps it, so the node is told only
 /// that whichever look settles the update.
 async fn update(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, status: &Status, default: Option<&str>, added: Option<&str>) -> Result<Outcome> {
+    let Some(_claim) = Claim::take(domain, &pr.id) else {
+        log!("{} is already being brought up to date with {}: this look waits for that update", pr.id, pr.base);
+        return Ok(Outcome::Pending);
+    };
     let state = domain.state();
     if let Some(refresh) = state.live_refresh(&pr.id).cloned() {
         match refresh.state {
@@ -40,6 +46,16 @@ async fn update(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, 
                 return settle(domain, &pr.id).await;
             }
             BranchRefreshState::Planned => {
+                if status.state == PrState::Open && status.head == refresh.from_head {
+                    match branch_head(domain, &state, pr, &status.head_ref).await {
+                        Some(Ok(Some(head))) if head == refresh.to_head => {
+                            log!("{}'s update to {head} is on the remote branch and GitHub does not report it yet: it is waited for", pr.id);
+                            return Ok(Outcome::Pending);
+                        }
+                        Some(Err(reason)) => return Ok(Outcome::Failed(format!("where the branch of the update is could not be read: {reason}"))),
+                        Some(Ok(_)) | None => {}
+                    }
+                }
                 recorded(execute_system(domain, Command::DropBranchRefresh { pr_id: pr.id.clone() }))?;
                 if refresh.added.is_some() && added.is_none() {
                     log!("{}'s update was never pushed: its combination with {} is read again before another one", pr.id, pr.base);
@@ -74,6 +90,10 @@ async fn update(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, 
         return Ok(Outcome::Declined("the task has no worktree of its own".into()));
     };
     let request = RefreshRequest { worktree, base: pr.base.clone(), head_ref: status.head_ref.clone(), head: pr.head.clone(), method: state.branch_update };
+    let delivery = Delivery::of(&state, pr);
+    let pr = pr.clone();
+    let pr = &pr;
+    drop(state);
     let planner = refresher.clone();
     let planning = request.clone();
     let refresh = match clock::timeout(LIMIT, clock::spawn_blocking(move || planner.plan(&planning))).await {
@@ -83,6 +103,10 @@ async fn update(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, 
         Ok(Ok(Planned::Failed(reason))) => return Ok(Outcome::Failed(reason)),
         Ok(Err(_)) | Err(_) => return Ok(Outcome::Failed("planning the update did not finish".into())),
     };
+    if Delivery::of(&domain.state(), pr) != delivery {
+        log!("{}'s delivery changed while its update with {} was planned: nothing is pushed", pr.id, pr.base);
+        return Ok(Outcome::Pending);
+    }
     if !recorded(execute_system(domain, Command::RecordBranchRefresh {
         pr_id: pr.id.clone(), from_head: pr.head.clone(), to_head: refresh.new_head.clone(), added: added.map(str::to_owned),
     }))? {
@@ -208,10 +232,7 @@ pub async fn combined_read(domain: &dyn Runtime, github: &impl PrMerger, pr: &Pu
             log!("{} was brought up to date with {} at {head} and nothing is owed there", pr.id, pr.base);
             Ok(Gate::Again)
         }
-        Outcome::Expired { head, what } => {
-            hand_back_expired(domain, &pr.id, &head, &what)?;
-            Ok(Gate::HandedBack)
-        }
+        Outcome::Expired { .. } => Ok(Gate::HandedBack),
     }
 }
 
@@ -244,7 +265,15 @@ async fn settle(domain: &dyn Runtime, pr_id: &PrId) -> Result<Outcome> {
         (Outcome::Expired { head, .. }, Some(added)) => Outcome::Expired { head, what: added },
         (outcome, _) => outcome,
     };
-    recorded(execute_system(domain, Command::SettleBranchRefresh { pr_id: pr_id.clone() }))?;
+    let hand_back = match &outcome {
+        Outcome::Expired { head, what } => hand_back(&domain.state(), pr_id, head, what),
+        _ => None,
+    };
+    let handing_back = hand_back.is_some();
+    if !recorded(execute_system(domain, Command::SettleBranchRefresh { pr_id: pr_id.clone(), hand_back }))? && handing_back {
+        log!("{pr_id}'s update could not be settled with its delivery handed back: it is settled at the next look");
+        return Ok(Outcome::Pending);
+    }
     if matches!(outcome, Outcome::Current { .. }) {
         read_new_head(domain, pr_id).await;
     }
@@ -282,24 +311,81 @@ async fn expired_at(domain: &dyn Runtime, state: &DomainState, pr_id: &PrId, hea
     }
 }
 
-/// The delivery of `pr_id` goes back to its node, which finds no conflict but `what` to validate
-/// again: Alondra carried the delivery to `head`, and that is the head it is handed back at.
-pub fn hand_back_expired(domain: &dyn Runtime, pr_id: &PrId, head: &str, what: &str) -> Result<()> {
-    let state = domain.state();
-    let Some(pr) = state.pull_requests.get(pr_id) else { return Ok(()) };
+/// How the delivery of `pr_id` goes back to its node, which finds no conflict but `what` to
+/// validate again at the head Alondra carried the delivery to; `None` when its task has no
+/// delivery to hand back.
+fn hand_back(state: &DomainState, pr_id: &PrId, head: &str, what: &str) -> Option<RefreshHandBack> {
+    let pr = state.pull_requests.get(pr_id)?;
     let Some(presentation) = state.tasks.get(&pr.task_id).and_then(|task| task.final_presentation.clone()) else {
         log!("{} was brought up to date, but its task has no delivery to hand back", pr.id);
-        return Ok(());
+        return None;
     };
     let url = pr_url(&pr.host, &pr.repository, pr.number);
     let reason = alondra_domain_model::refreshed_but_expired_reason(&pr.base, what);
     log!("handing {} back to its node: {reason}", pr.id);
-    recorded(execute_system(domain, Command::SubmitFeedback {
-        attachments: vec![], presentation_id: presentation,
-        targets: vec![DeliveryTarget::PullRequest { pr_id: pr.id.clone(), head: head.to_owned() }],
-        body: alondra_domain_model::refreshed_but_expired_text(pr.number, &url, &pr.base, head, what), instruction: Instruction::Conflicts,
-        merge_failure: Some(MergeFailure { number: pr.number, reason: reason.trim().trim_end_matches('.').to_owned() }),
-    })).map(|_| ())
+    Some(RefreshHandBack {
+        presentation_id: presentation,
+        body: alondra_domain_model::refreshed_but_expired_text(pr.number, &url, &pr.base, head, what),
+        reason: reason.trim().trim_end_matches('.').to_owned(),
+    })
+}
+
+/// Where the remote branch `branch` of `pr` is, read from its task's worktree; `None` when
+/// Alondra has no way to read it.
+async fn branch_head(domain: &dyn Runtime, state: &DomainState, pr: &PullRequest, branch: &str) -> Option<Result<Option<String>, String>> {
+    let (refresher, port) = (domain.ports().branch_refresher()?, domain.ports().spec_worktrees()?);
+    let worktree = port.own(state, &pr.task_id)?;
+    let branch = branch.to_owned();
+    Some(match clock::timeout(LIMIT, clock::spawn_blocking(move || refresher.branch_head(&worktree, &branch))).await {
+        Ok(Ok(read)) => read,
+        Ok(Err(_)) | Err(_) => Err("reading the remote branch did not finish".into()),
+    })
+}
+
+/// What an update is made for: the delivery of the pull request at the head it was planned from.
+/// An update planned for one is not pushed once it changed.
+#[derive(PartialEq, Eq)]
+struct Delivery {
+    presentation: Option<InteractionId>,
+    feedback: usize,
+    head: Option<String>,
+}
+
+impl Delivery {
+    fn of(state: &DomainState, pr: &PullRequest) -> Self {
+        let presentation = state.tasks.get(&pr.task_id).and_then(|task| task.final_presentation.clone());
+        let feedback = presentation.as_ref().and_then(|id| state.interactions.get(id)).map_or(0, |presentation| match &presentation.payload {
+            InteractionPayload::Delivery { feedback, .. } => feedback.len(),
+            _ => 0,
+        });
+        let head = state.pull_requests.get(&pr.id).filter(|pr| pr.state == PrState::Open).map(|pr| pr.head.clone());
+        Self { presentation, feedback, head }
+    }
+}
+
+/// The pull requests some loop of this daemon is bringing up to date.
+#[derive(Default)]
+struct Updating(Mutex<BTreeSet<PrId>>);
+
+/// One loop's hold on bringing a pull request up to date, released when it is dropped.
+struct Claim {
+    updating: Arc<Updating>,
+    pr: PrId,
+}
+
+impl Claim {
+    /// `None` while another loop holds it.
+    fn take(domain: &dyn Runtime, pr: &PrId) -> Option<Self> {
+        let updating = domain.ports().shared::<Updating>();
+        let taken = updating.0.lock().unwrap_or_else(PoisonError::into_inner).insert(pr.clone());
+        taken.then(|| Self { updating, pr: pr.clone() })
+    }
+}
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        self.updating.0.lock().unwrap_or_else(PoisonError::into_inner).remove(&self.pr);
+    }
 }
 
 pub(crate) fn observe_status(domain: &dyn Runtime, pr_id: &PrId, status: &Status) -> Result<bool> {

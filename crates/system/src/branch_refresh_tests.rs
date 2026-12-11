@@ -406,6 +406,20 @@ fn a_remote_branch_that_moved_meanwhile_is_never_overwritten() {
     assert_eq!(fixture.worktree_head(), old);
 }
 
+// spec: branch-update.delivered-pr/pushed-head-github-does-not-show-yet
+#[test]
+fn the_remote_branch_reads_at_the_head_an_update_pushed_and_a_missing_branch_reads_as_none() {
+    let fixture = Fixture::new(&[(UNIT, Some("unit base\n"))]);
+    let old = fixture.on_task("Record validations", &[(UNIT, Some("unit task\n"))]);
+    fixture.on_main(&[(UNIT, Some("unit main\n"))]);
+    assert_eq!(GitBranchRefresher.branch_head(&fixture.task, "task"), Ok(Some(old)));
+
+    let (_, planned) = fixture.refresh(BranchUpdate::Merge);
+
+    assert_eq!(GitBranchRefresher.branch_head(&fixture.task, "task"), Ok(Some(ready(&planned).new_head.clone())));
+    assert_eq!(GitBranchRefresher.branch_head(&fixture.task, "gone"), Ok(None));
+}
+
 const BOUNDARY_TOML: &str = "id = \"billing\"\nowns = [\"crates/billing/**\"]\n\n[[suite]]\nid = \"unit\"\nrun = [\"true\"]\ntests = [\"crates/billing/tests/*.rs\"]\n";
 const FEATURE: &str = "@spec:billing.partial\nFeature: Partial refunds\n  Any amount up to what is left of the order comes back.\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n\n  @id:alone @boundary:dependencies\n  Scenario: Billing uses no other component\n    Given the billing crate\n    When its dependencies are listed\n    Then none is another component\n";
 const TESTS: &str = "// spec: billing.partial/part\n#[test]\nfn part() {}\n\n// spec: billing.partial/alone\n#[test]\nfn alone() {}\n";

@@ -81,6 +81,11 @@ struct World {
     limited_until: Option<alondra_domain_model::Millis>,
     /// Every call that read pull requests, answered or refused: one per repository for a batch.
     pr_reads: u64,
+    /// How long after a branch moves on the remote GitHub reports its new head, once a test says
+    /// GitHub shows pushes late.
+    late_by: Option<alondra_domain_model::Millis>,
+    /// The tip each branch moved to and when it was first seen there, while GitHub may not report it yet.
+    moved_at: BTreeMap<String, (String, alondra_domain_model::Millis)>,
 }
 
 impl World {
@@ -89,9 +94,22 @@ impl World {
     fn follow_origin(&mut self) {
         let Some(origin) = self.origin.clone() else { return };
         let mut bases = BTreeSet::new();
-        for pr in self.prs.values_mut() {
+        let now = alondra_core::clock::now_millis();
+        let World { prs, late_by, moved_at, .. } = self;
+        for pr in prs.values_mut() {
             if let Some(tip) = branch_tip(&origin, &pr.head_ref) {
-                pr.head = tip;
+                match *late_by {
+                    Some(late_by) if tip != pr.head => {
+                        let seen = moved_at.entry(pr.head_ref.clone()).or_insert_with(|| (tip.clone(), now));
+                        if seen.0 != tip {
+                            *seen = (tip.clone(), now);
+                        }
+                        if now >= seen.1 + late_by {
+                            pr.head = tip;
+                        }
+                    }
+                    _ => pr.head = tip,
+                }
             }
             bases.insert(pr.base.clone());
         }
@@ -242,6 +260,8 @@ impl GithubWorld {
             merges_cleanly: BTreeMap::new(),
             limited_until: None,
             pr_reads: 0,
+            late_by: None,
+            moved_at: BTreeMap::new(),
         }))
     }
 
@@ -458,6 +478,12 @@ impl GithubWorld {
             },
             identity: world.identity(repository, number).ok(),
         })
+    }
+
+    /// From now on GitHub reports the new head of a pull request's branch only `by` after the
+    /// remote branch moved there, as GitHub does when it is slow to catch up with a push.
+    pub fn show_pushes_late(&self, by: std::time::Duration) {
+        self.world().late_by = Some(by.as_millis() as alondra_domain_model::Millis);
     }
 
     /// The account spends GitHub's rate limit: GitHub refuses every call for `lasts`, and names

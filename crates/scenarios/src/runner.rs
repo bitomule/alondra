@@ -853,6 +853,7 @@ impl Context<'_> {
                 GithubChange::Conflict { number } => self.github.set_merge_state(*number, alondra_engine_ports::github::MergeState::Conflicting),
                 GithubChange::Resolve { number } => self.github.set_merge_state(*number, alondra_engine_ports::github::MergeState::Clean),
                 GithubChange::RateLimit { lasts } => self.github.rate_limit(parse_duration(lasts)?),
+                GithubChange::ShowsPushesLate { by } => self.github.show_pushes_late(parse_duration(by)?),
             },
             Step::Press { presentation, action, text, screen } => self.press(index, presentation, action, text.as_deref(), screen.as_deref().unwrap_or("home")).await?,
             Step::Answer { card, option, text } => self.answer(index, card, option, text.as_deref()).await?,

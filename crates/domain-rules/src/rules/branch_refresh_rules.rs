@@ -18,11 +18,12 @@ pub(crate) fn record(domain: &mut DomainState, pr_id: &PrId, from_head: &str, to
     Ok(())
 }
 
-pub(crate) fn settle(domain: &mut DomainState, pr_id: &PrId) -> Result<()> {
+/// Settles the pushed update of `pr_id` and answers the head it pushed.
+pub(crate) fn settle(domain: &mut DomainState, pr_id: &PrId) -> Result<String> {
     match domain.branch_refreshes.get_mut(pr_id) {
         Some(refresh) if refresh.state == BranchRefreshState::Pushed => {
             refresh.state = BranchRefreshState::Settled;
-            Ok(())
+            Ok(refresh.to_head.clone())
         }
         _ => fail("branch_refresh_state", "Only a pushed update settles"),
     }

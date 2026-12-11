@@ -1,5 +1,6 @@
 # spec: branch-update.delivered-pr/accepted-merges-without-the-node
-name = "a task without stages delivered a pull request the user then accepted, and main moved on changing only the ledger entry of a suite that the branch changed too, at the same fingerprint: Alondra brings the branch up to date and merges it at the new head without waking the node"
+# spec: branch-update.delivered-pr/pushed-head-github-does-not-show-yet
+name = "a task without stages delivered a pull request the user then accepted, and main moved on changing only the ledger entry of a suite that the branch changed too, at the same fingerprint: Alondra brings the branch up to date and, though GitHub shows the pushed head only minutes later, waits for it without making the update again and merges it at the new head without waking the node"
 max_virtual = "3h"
 
 [[step]]
@@ -171,9 +172,22 @@ message = "Record the billing suite"
 ledger = "task"
 
 [[step]]
+do = "github"
+event = "shows_pushes_late"
+by = "3m"
+
+[[step]]
 do = "press"
 presentation = "result-1"
 action = "merge"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "advance"
+by = "4m"
 
 [[step]]
 do = "rest"
