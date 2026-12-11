@@ -407,6 +407,10 @@ impl DomainState {
             }
         }
     }
+    /// Whether the inbox shows delivery `i` to the user, snoozed or not.
+    pub fn delivery_shown(&self, i: &Interaction) -> bool {
+        matches!(i.payload, InteractionPayload::Delivery { .. }) && self.card_waits_for_user(i, |t| self.attention(t))
+    }
     pub(super) fn pr_targets_resolved(&self, i: &Interaction) -> bool {
         let InteractionPayload::Delivery { targets, .. } = &i.payload else { return false };
         let mut prs = targets.iter().filter_map(|target| match target {
