@@ -3,7 +3,7 @@
 //! the accounts' readings do not show yet. When no account has a session at all, the wait has no
 //! time: it ends when the accounts check sees one with a session, never by the clock. Otherwise
 //! one record says until when it lasts; while it stands, the orchestrator starts no
-//! batch, no scheduled launch or node revival calls Claude, and nodes the limit stopped wait for
+//! batch, no scheduled launch calls Claude, and nodes the limit stopped wait for
 //! the machine. When the time comes the daemon resumes: it wakes those nodes, and the batch and
 //! the deferred schedules run again, each once. A limit that is still there when they run
 //! records itself again, later and after a growing backoff.

@@ -3672,9 +3672,9 @@ commit), `cli/src/args.rs` (`hook`), `plugin/hooks/{hooks.json,register.ts}`.
 
 Context that changes the severity of everything in `domain_transport.rs`: **no node runs on `claude --bg` any more**
 (`crates/engine-sdk/src/bg_handover.rs`: "No node runs on `claude --bg` any more, so no new move is planned"), and the
-hooks of an SDK node do not reach the daemon: `alondra hook` with `ALONDRA_SDK_HOST` only applies
-`forbidden_for_nodes` locally and exits (`crates/cli/src/args.rs::SDK_HOST`); the mod does not open a connection or a
-`node hold` under the SDK either (`plugin/hooks/register.ts`, `plugin/hooks/register.ts`). What stayed alive of that transport
+hooks of an SDK node did not reach the daemon: `alondra hook` with `ALONDRA_SDK_HOST` only applied
+`forbidden_for_nodes` locally and exited (`crates/cli/src/args.rs::SDK_HOST`); the mod opened no connection and no
+`node hold` under the SDK either (`plugin/hooks/register.ts`, removed since). What stayed alive of that transport
 was: sessions the user drove with the plugin, `--bg` sessions of an earlier release, and the sandbox
 (`register_probe`). That is why the findings about that file carry low probability. By the user's decision of
 2026-12-08 Alondra supports neither of those sessions any more and the transport is removed (M-ENGINE-26): the node
@@ -3848,8 +3848,11 @@ truth = ["memory"]
   (`crates/engine-live/src/node_reports.rs::record`).
 - **SDK/Codex**: `sdk_live::observe` and `codex_live::observe` translate messages into the same `Reported`; `ended`
   clears tool, background and readings (`crates/engine-live/src/sdk_live.rs::ended`, `crates/engine-live/src/codex_live.rs::ended`).
-- **What it decides**: nothing. It is display text: the state and label come from the domain
-  (`crates/daemon-server/src/views/live.rs::node_row`); `Reported` supplies tool, summary and background counts.
+- **What it decides**: one thing, the end of a machine pause. `crates/engine-admission/src/pauses.rs::look` reads
+  `working_since` (through `crates/daemon-engine/src/wiring.rs::Engine::report`) and drops the pause of a node whose
+  turn started after it, unless the pause holds (user, memory); `crates/engine-admission/src/admission.rs::hand_pauses`
+  hands that to the domain as `NodeEvent::Resumed`. Everything else is display: the state and label come from the
+  domain (`crates/daemon-server/src/views/live.rs::node_row`); `Reported` supplies tool, summary and background counts.
 - **Persistence and restart**: lost. An adopted SDK node does not know the tool or background work it
   had in progress until the next message that names them.
 - **Concurrency**: every report goes through `record` under the one mutex; each host feeds its own session in the
@@ -4671,6 +4674,8 @@ the tests-by-layer work (host model) (points 22 and 35) moves the `bg_handover` 
   `look` runs in `spawn_blocking` and is awaited (`watch`).
 
 #### H-ENGINE-6 · After a daemon restart, a `--bg` node that has not reconnected yet is not a "node", and its plan or question falls to the terminal
+**Status: moot**. The mod, `node hold` and `domain_holds::post` went with the bg path on 2026-12-08 (M-ENGINE-26);
+what follows describes it as it was audited.
 **Severity if confirmed**: S2 (a task stopped on a terminal question nobody reads, or a plan approved by another plan
 hook on the machine). **Probability**: low: only `--bg` sessions of an earlier release remain. **Overlap**: none.
 - **Path**:
