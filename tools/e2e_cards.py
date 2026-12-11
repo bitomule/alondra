@@ -82,6 +82,7 @@ class Sandbox:
             raise
         self.config = json.load(open(os.path.join(self.dir, "sandbox.json")))
         self.home = self.config["macs"][0]["home"]
+        self.mac_id = json.load(open(os.path.join(self.home, "service-keys", "public.json")))["mac_id"]
         self.tool = tool
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("ALONDRA_")}
         for line in open(os.path.join(self.home, "env")):
@@ -165,13 +166,13 @@ class Node:
         return {"kind": "task", "task_id": self.task}
 
     def ask(self, interaction, need, options):
-        return ("ask", {"interaction_id": interaction, "scope": self.scope(), "recipient": {"kind": "user"}, "title": need, "need": need,
+        return ("ask", {"interaction_id": interaction, "scope": self.scope(), "recipient": {"kind": "user"}, "title": need, "need": need, "language": "en",
                         "why": "The release waits for this.", "blocking": False,
                         "options": [{"id": o, "label": o.capitalize(), "description": f"Go with {o}"} for o in options]})
 
     def action(self, interaction, need):
         """A request_action card with its default buttons, Done and I can't do it."""
-        return ("request_action", {"interaction_id": interaction, "scope": self.scope(), "recipient": {"kind": "user"}, "title": need, "need": need,
+        return ("request_action", {"interaction_id": interaction, "scope": self.scope(), "recipient": {"kind": "user"}, "title": need, "need": need, "language": "en",
                                    "why": "The release waits for this.", "verify": "I check it myself", "blocking": False,
                                    "steps": ["Open the developer console", "Do it"]})
 
