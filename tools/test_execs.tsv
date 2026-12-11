@@ -20,7 +20,7 @@ tmpdir	Fake `gh`, `claude`, `codex`, `brew` and daemons the tests write under th
 /usr/bin/make	The test runs Makefile targets to check the paths they print.
 /usr/bin/codesign	The reaper tells test hosts by their code signature.
 /usr/bin/xcrun	The test starts the real SourceKit-LSP through `xcrun`.
-path:claude	The node mod's tests run with the Claude Code on PATH (`claude plugin test`).
+path:claude	The plugin check runs `claude plugin validate` with the Claude Code on PATH.
 //crates/alondra:alondra	CLI tests run the real `alondra` binary.
 //crates/alondra:alondra-spec	git runs `alondra-spec` as the merge driver of the specs ledger.
 //crates/alondra:fake_daemon	A daemon double the doctor talks to.

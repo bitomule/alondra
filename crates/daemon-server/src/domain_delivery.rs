@@ -75,8 +75,8 @@ pub(crate) async fn deliver_from_runtime(
             alondra_engine_ports::hosts::runs_through_sdk(&state, &agent) || client.api.messages.successor(domain, &agent).is_some()
         })
     });
-    // A node of `claude --bg` takes its messages through its mod's connection, and the orchestrator
-    // through its own delivery.
+    // A `claude --bg` node is reached only through the SDK node its move leads to, and the
+    // orchestrator takes its messages through its own delivery.
     if matches!(message.recipient_kind.as_str(), "agent" | "orchestrator") && !to_sdk_node {
         return Ok(());
     }

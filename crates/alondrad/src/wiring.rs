@@ -1,7 +1,7 @@
-//! Where the engine is put together: the domain runtime of `engine-kernel` opens with the decisions
-//! of the cards a node's mod holds, with every subsystem that hears of its commits, in the order
-//! they hear of each one, and with the ports the engine's crates ask each other through. The kernel
-//! itself knows none of them.
+//! Where the engine is put together: the domain runtime of `engine-kernel` opens with how the card
+//! of a decision a node's SDK host asks for is built, with every subsystem that hears of its
+//! commits, in the order they hear of each one, and with the ports the engine's crates ask each
+//! other through. The kernel itself knows none of them.
 use alondra_engine_kernel::domain_runtime::{CommitObserver, DomainRuntime};
 use alondra_engine_ports::journal::JournalFiles;
 use anyhow::Result;

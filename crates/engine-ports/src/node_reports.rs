@@ -79,7 +79,7 @@ pub struct TaskIn {
     pub name: Option<String>,
 }
 
-/// One report as `alondra node event` hands it over.
+/// One report of a session; since the mod went only tests build one.
 #[derive(Deserialize, Debug)]
 pub struct Envelope {
     pub session_id: String,

@@ -58,8 +58,8 @@ one.
   the command that made it. An observer may also carry out a command in place of the store, as
   `daemon-engine` does with Resume on the card of a pause the admission gate holds, which it hands to
   the gate.
-- `engine-sdk/src/wiring.rs` puts the engine together: `wiring::open` opens the runtime with the
-  decisions of the cards a node's mod holds and the observers of the admission gate's pauses, the
+- `engine-sdk/src/engine_assembly.rs` puts the engine together: `open_engine_at` opens the runtime
+  with how the card of a decision a node's SDK host asks for is built (`HeldCards`) and the observers of the admission gate's pauses, the
   SDK nodes' waits, the task closer, «Allow always» and the SDK owners, in that order, and gives it
   the ports the crates of the engine ask each other through. The kernel's own constructor,
   `open_observed`, takes them as arguments; its tests open it with none. `daemon-engine/src/wiring.rs`
@@ -300,8 +300,8 @@ observers; a test that needs another subsystem runs with the engine.
   `//crates/engine-github:engine_github_test`.
 - `engine-mcp`: what a node waits for while an MCP server signs in (`mcp_waits`, `mcp_sign_in`)
   and the checks and deletions of the MCP servers screen (`mcp_probe`, `mcp_remove`).
-- `engine-live`: what each node's mod reports or its Agent SDK or Codex host observes
-  (`node_reports`, `node_work`, `sdk_live`, `codex_live`) and what each SDK task measured of its
+- `engine-live`: what each node's Agent SDK, Codex or Antigravity host observes
+  (`node_reports`, `node_work`, `sdk_live`, `codex_live`, `antigravity_live`) and what each SDK task measured of its
   conversation (`contexts`). The feeds take the node reports they write as an argument instead
   of reaching them through the engine's live state.
 - `engine-worktrees`: each task's worktree (`task_worktrees`), those of cancelled tasks
@@ -2359,7 +2359,7 @@ left with #751. No test of a target this change touches moved or stopped running
 ## The engine without engine-live, and the list empty (phase 8 of emptying the exceptions, 2026-11-30, measured at ba62e64b6 on main a529ef743)
 
 `daemon-engine` no longer depends on `engine-live`, the last entry of `LAYER_EXCEPTIONS`: the list is
-empty and its ceiling 0 ([layers.md](layers.md)). What a node's mod reports and its host observes
+empty and its ceiling 0 ([layers.md](layers.md)). What a node's host observes
 (`Reported` with its readings, `NodeWork`) are values of `engine-ports`; the node reports are an
 extension `engine-live` keeps on the runtime, and the engine reads them, and the contexts, through
 the port `LiveReports`, which `alondrad` wires.

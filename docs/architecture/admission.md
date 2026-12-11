@@ -121,8 +121,8 @@ These go on without asking:
   nothing else enters while the count is over the limit.
 - Turns already running when a daemon adopts their hosts, or when the limit goes down. A working
   node is never cut, so the queue waits for the count to fall.
-- A `claude --bg` node left paused by an older daemon that the user writes to: the message already
-  reached it, which only happens once it moved to the Agent SDK.
+- A `claude --bg` node left paused by an older daemon that the user writes to: the message is
+  accepted only while the node moves to the Agent SDK, and reaches it once the move is done.
 
 Available bytes must cover the 20% memory floor, the next node's estimated cost, and the unobserved
 part of nodes admitted in the last three minutes. A recent node footprint taken before the system
