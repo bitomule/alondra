@@ -317,7 +317,12 @@ max = "5m"
 [[step]]
 do = "checkpoint"
 name = "second-pull-request-presented"
-screens = ["home"]
+screens = ["tasks"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "Review · PR #8"
 
 [[step.expect]]
 check = "task_state"
