@@ -267,6 +267,41 @@ async fn a_session_claude_refuses_to_resume_goes_on_in_a_new_one_without_a_card(
 }
 
 // spec: session-recovery.never-starts/external-causes-keep-try-again
+// spec: session-recovery.never-starts/work-folder-cause-runs-the-check
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_work_folder_claude_cannot_use_runs_the_launch_check_again_and_the_task_goes_on_in_a_new_session_in_it() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    slice.hosts.model().set_claude_broken(TASK, true);
+    slice.hosts.model().set_claude_end(TASK, alondra_claude_host_model::ClaudeEnd::Reason("cwd_unavailable".into()));
+    let before = slice.hosts.model().hosts_of(TASK).len();
+    tell(&slice, TASK, TOLD).await;
+    let mut changed = slice.domain.subscribe();
+    while slice.hosts.model().hosts_of(TASK).len() == before {
+        let _ = tokio::time::timeout(std::time::Duration::from_millis(100), changed.changed()).await;
+    }
+    std::fs::remove_dir_all(&directory).unwrap();
+    let task = TaskId::from(TASK);
+    while slice.domain.store.lock_or_exit("the domain store").provider_transition(&task).unwrap().is_none() {
+        assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none(), "no card");
+        let _ = tokio::time::timeout(std::time::Duration::from_millis(100), changed.changed()).await;
+    }
+    slice.hosts.model().set_claude_broken(TASK, false);
+    while !slice.starts().last().is_some_and(|start| start["resume"].is_null() && start["session"].as_str() != Some(session.as_str())) {
+        assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none(), "no card");
+        if slice.domain.store.lock_or_exit("the domain store").provider_transition(&task).unwrap().is_some() {
+            let _ = crate::provider_transition::advance(&(slice.domain.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &task).await;
+        }
+        let _ = tokio::time::timeout(std::time::Duration::from_millis(100), changed.changed()).await;
+    }
+    assert!(settled(&slice).await.is_none(), "the task goes on with no card");
+    slice.domain.stop_sdk_owners();
+    assert!(directory.join(".git").is_file(), "the folder is made again from the task's branch");
+    started_a_new_session(&slice, &session);
+}
+
 // spec: session-recovery.never-starts/external-cause-try-again-resumes
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]

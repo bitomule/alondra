@@ -386,16 +386,15 @@ fn agy_forgot_the_session(listing: bool) {
     resumed.stop().unwrap();
 }
 
-// spec: session-recovery.lost-conversation/lost-starts-new-session
+// The real-host end of session-recovery.lost-conversation/lost-starts-new-session.
 #[test]
 fn an_agy_that_no_longer_lists_the_session_goes_on_in_a_new_session_from_the_lost_conversations_input() {
     // assumption: agy answers `session/list` with the sessions it keeps for the `cwd` it is given, each under `sessions` with its `sessionId` and `cwd`, in one answer without `nextCursor`.
     agy_forgot_the_session(true);
 }
 
-// spec: session-recovery.lost-conversation/antigravity-without-listing
-// spec: session-recovery.never-starts/agy-refused-session-goes-anew
-// spec: session-recovery.never-starts/startup-cause-recorded
+// The real-host end of session-recovery.lost-conversation/antigravity-without-listing,
+// session-recovery.never-starts/agy-refused-session-goes-anew and its startup-cause-recorded.
 #[test]
 fn an_agy_without_a_listing_that_refuses_the_resume_goes_on_in_a_new_session_from_the_lost_conversations_input() {
     agy_forgot_the_session(false);

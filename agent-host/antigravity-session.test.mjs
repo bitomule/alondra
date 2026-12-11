@@ -382,6 +382,7 @@ test('a session agy still lists is resumed as before', { timeout: 30000 }, async
 });
 
 // spec: session-recovery.lost-conversation/antigravity-without-listing
+// spec: session-recovery.never-starts/agy-refused-session-goes-anew
 test('an agy that cannot list its sessions refuses the resume and a new session starts from the same handoff', { timeout: 30000 }, async (t) => {
   const f = fixture(t, { env: { ALONDRA_FAKE_AGY_SYSTEM_PROMPT: '0', ALONDRA_FAKE_AGY_NO_LIST: '1' }, worker: { handoff_context: LOST_HANDOFF } });
   await f.session.offer(input(3), 'Start');

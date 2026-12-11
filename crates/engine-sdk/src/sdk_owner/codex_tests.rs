@@ -1195,7 +1195,7 @@ async fn a_codex_node_cut_by_a_restart_goes_on_in_its_thread_under_the_new_relea
     owner.stop().unwrap();
 }
 
-// spec: session-recovery.never-starts/resumed-without-cause-goes-anew
+// Codex's case of session-recovery.never-starts/resumed-without-cause-goes-anew.
 // The host that resumes a Codex thread ends before the thread opens, with no cause the daemon reads:
 // no host resumes the thread again, and the node goes on in a new thread, with no card.
 #[cfg(not(feature = "real-hosts"))]
@@ -1222,7 +1222,7 @@ fn unreadable_thread_mappings(slice: &Slice) {
     }
 }
 
-// spec: session-recovery.lost-conversation/lost-starts-new-session
+// Codex's case of session-recovery.lost-conversation/lost-starts-new-session.
 // Codex answers that it keeps no rollout of the session's thread: no host resumes it, and the task
 // goes on in a new thread of the same model and account, from its records, with no card.
 #[cfg(not(feature = "real-hosts"))]
@@ -1268,7 +1268,7 @@ async fn a_codex_session_whose_rollout_codex_no_longer_keeps_goes_on_in_a_new_th
     drop(slice);
 }
 
-// spec: session-recovery.lost-conversation/unknown-resumes-as-before
+// Codex's case of session-recovery.lost-conversation/unknown-resumes-as-before.
 // Codex does not answer whether it keeps the thread: nothing is known of the conversation, so a host
 // resumes the same thread as before and no new session starts.
 #[cfg(not(feature = "real-hosts"))]
@@ -1296,7 +1296,7 @@ fn a_codex_that_does_not_answer_about_its_thread_leaves_the_session_to_resume_it
     resumed.stop().unwrap();
 }
 
-// spec: session-recovery.never-starts/new-session-without-cause-card
+// Codex's case of session-recovery.never-starts/new-session-without-cause-card.
 // No host can open the Codex thread of a node, nor a new one: the thread is never resumed in a loop.
 // The host that resumed it ends without a cause and a new thread takes the node over; that one's
 // host ends the same way, and the task stops on the card that names how it ended.
