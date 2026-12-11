@@ -1356,6 +1356,25 @@ mod validation_calls {
         fixture.finish().await;
     }
 
+    // spec: node-calls.validation-calls/own-round-answer
+    #[tokio::test]
+    async fn the_agent_that_validates_its_own_round_is_told_to_validate_it_and_not_to_end_its_turn() {
+        let mut fixture = Fixture::start().await;
+        let git = Arc::new(SlowGit::default());
+        let _released = Released(git.clone());
+        fixture.approved(git.clone()).await;
+        let ready = fixture.ready();
+
+        let (status, body) = fixture.post(&fixture.agent, &ready).await;
+
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let notice = body["notice"].as_str().unwrap_or_else(|| panic!("the answer carries what to do next: {body}"));
+        assert!(notice.contains("is yours") && notice.contains("validate your own work") && notice.contains("no other agent takes it over"), "{notice}");
+        assert!(notice.contains("record_validation") && notice.contains("present_result"), "{notice}");
+        assert!(!notice.contains("End your turn"), "{notice}");
+        fixture.finish().await;
+    }
+
     // spec: node-calls.validation-calls/reading-holds-back-no-other-call
     #[tokio::test]
     async fn records_waiting_on_git_do_not_hold_back_another_call() {
