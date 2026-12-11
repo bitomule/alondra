@@ -772,6 +772,8 @@ pub enum Rule {
     UndeclaredGlobalInput,
     /// Suites whose commands are exactly the same list of arguments.
     SameCommand,
+    /// A document a validation reads that cites a line of a file.
+    LineReference,
 }
 
 impl Rule {
@@ -784,6 +786,7 @@ impl Rule {
             Rule::WholeComponentDependency => "whole_component_dependency",
             Rule::UndeclaredGlobalInput => "undeclared_global_input",
             Rule::SameCommand => "same_command",
+            Rule::LineReference => "line_reference",
         }
     }
 }

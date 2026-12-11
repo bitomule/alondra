@@ -461,6 +461,11 @@ views-measure:
 	home=$$(mktemp -d) && trap 'rm -rf "$$home"' EXIT && HOME="$$home" ALONDRA_VIEWS_MEASURE_DB="$(abspath $(DB))" \
 		$(call exe,//crates/daemon-server:daemon_server_test) --ignored --exact views::measure_tests::measure_real_domain_views --nocapture
 
+# How long a validation round takes per suite in each compilation mode (tools/measure_round.py):
+# `make measure-round [MODES="opt fastbuild"] [ROUND_OUT=<file>]`. It empties this checkout's Bazel outputs.
+measure-round:
+	python3 tools/measure_round.py $(foreach mode,$(MODES),--mode $(mode)) $(if $(ROUND_OUT),--out "$(ROUND_OUT)")
+
 # How fast a task's worktree is in ROOT (tools/worktree_volume_bench.py): `make worktree-volume-bench
 # ROOT=<folder> [COMMIT=<sha>] [BENCH_JSON=<file>]`. It removes only the worktrees it makes.
 COMMIT ?= HEAD

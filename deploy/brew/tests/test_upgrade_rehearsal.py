@@ -948,7 +948,7 @@ class LauncherMigrationTests(Fixture):
         return path
 
     def test_the_published_release_may_predate_the_launcher(self):
-        archive = self.archive(u.release.PRE_LAUNCHER_FILES | u.release.MOD_FILES)
+        archive = self.archive(u.release.PRE_LAUNCHER_FILES | u.release.MOD_FILES | u.release.HOOK_FILES)
         binary = u.unpack(archive, self.work / 'previous', signed=False, published=True)
         self.assertEqual(binary.read_text(), 'alondrad')
         self.assertEqual(binary.with_name('alondra').read_text(), 'alondra')

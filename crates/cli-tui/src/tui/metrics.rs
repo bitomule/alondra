@@ -12,7 +12,7 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 
 use super::keys::Motion;
-use super::palette::{ACCENT, title_text};
+use super::palette::{ACCENT, DIM, section_label};
 use super::{App, Client, Msg, view_render};
 
 pub const KEY: &str = alondra_view_model::metrics::KEY;
@@ -147,7 +147,7 @@ pub fn lines(view: &View, sel: usize, width: usize) -> Rendered {
                 lines.push(Line::default());
             }
             let title = section.title.clone().unwrap_or_default();
-            let lead = vec![Span::styled(format!("{title:<tab_titles$}  "), title_text())];
+            let lead = vec![Span::styled(format!("{:<tab_titles$}  ", title.to_uppercase()), Style::new().fg(DIM))];
             let blank = vec![Span::raw(" ".repeat(tab_titles + 2))];
             let start = lines.len();
             let picked = (index..index + rows.len()).contains(&sel).then(|| sel - index);
@@ -166,11 +166,7 @@ pub fn lines(view: &View, sel: usize, width: usize) -> Rendered {
             lines.push(Line::default());
         }
         if let Some(title) = &section.title {
-            let rule = width.saturating_sub(super::md::str_width(title) + 1);
-            lines.push(Line::from(vec![
-                Span::styled(title.clone(), title_text()),
-                Span::styled(format!(" {}", "─".repeat(rule)), Style::new().fg(Color::DarkGray)),
-            ]));
+            lines.push(Line::from(section_label(title, None)));
         }
         for item in &section.items {
             match item {

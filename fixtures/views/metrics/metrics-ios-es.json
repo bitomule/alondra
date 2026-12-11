@@ -4,7 +4,7 @@
   "view": "metrics",
   "key": "metrics?period=7d&compare=previous",
   "client": "ios",
-  "version": "v3ec8413725027281",
+  "version": "v6e91fe18eed6ec8c",
   "cursor": "metrics-cursor",
   "title": "Métricas",
   "status": {
@@ -223,6 +223,22 @@
             {
               "label": "Canceladas",
               "value": "0 · antes 0"
+            },
+            {
+              "label": "Tokens por tarea fusionada (media)",
+              "value": "25,8 M · antes 25,8 M"
+            },
+            {
+              "label": "Turnos por ronda de validación (media)",
+              "value": "—"
+            },
+            {
+              "label": "Turnos por sesión (mediana)",
+              "value": "—"
+            },
+            {
+              "label": "Sesiones de más de 300 turnos",
+              "value": "—"
             }
           ]
         }

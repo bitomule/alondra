@@ -282,6 +282,7 @@ impl OwnerJournal for OwnerTransaction<'_> {
     fn retained_context(&self, task: &TaskId, after: Option<&alondra_store::ContextRef>, limit: usize) -> std::result::Result<alondra_store::ContextPage,StoreError> { OwnerTransaction::retained_context(self, task, after, limit) }
     fn selection_source(&mut self, task:&TaskId, host_directory:std::path::PathBuf) ->std::result::Result<Source,StoreError> { OwnerTransaction::selection_source(self, task, host_directory) }
     fn source_fenced(&mut self, plan:&TransitionPlan, proof:&EndedHost) ->std::result::Result<(),StoreError> { OwnerTransaction::source_fenced(self, plan, proof) }
+    fn source_unhosted(&mut self, plan:&TransitionPlan) ->std::result::Result<(),StoreError> { OwnerTransaction::source_unhosted(self, plan) }
     fn source_inputs_unoffered(&mut self, task:&TaskId) ->std::result::Result<bool,StoreError> { OwnerTransaction::source_inputs_unoffered(self, task) }
     fn stage_command(&mut self, actor: &Actor, envelope: &CommandEnvelope, attached: Attached<'_>) -> std::result::Result<&CommandOutcome, StoreError> { OwnerTransaction::stage_command(self, actor, envelope, attached) }
     fn state(&self) -> &DomainState { OwnerTransaction::state(self) }

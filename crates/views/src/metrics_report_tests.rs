@@ -1,6 +1,6 @@
 //! How each figure of the metrics report and its change read.
 use alondra_core::metrics::fold::{Outcome, validation_counts};
-use alondra_core::metrics::report::{DAY_MS, Figures, Group, Metric, MetricsInputs, Query, Sums, TaskRow, Unit, Value, WeekRow, change, report};
+use alondra_core::metrics::report::{DAY_MS, Figures, Group, Metric, MetricsInputs, Query, SessionSteps, Spend, Sums, TaskRow, Tokens, Unit, Value, WeekRow, change, report};
 use alondra_domain_model::{RoundItem, RoundState, TaskValidation, ValidationKind, ValidationRound, ValidationState};
 
 use crate::Lang;
@@ -104,6 +104,8 @@ fn ended(days_ago: i64, rounds: Vec<ValidationRound>) -> TaskRow {
         interventions: 0, reopened: false, relaunched: false, work_ms: 0, waiting_user_ms: 0, queued_ms: 0, blocked_ms: 0, sessions: 0,
         steps: 0, subagent_steps: 0, looks: 0, polls: 0, pr_merged: false, pr_lines: None, spend: None,
         validation: Some(validation_counts(&validation.round_facts())),
+        validator_steps: None,
+        session_steps: vec![],
     }
 }
 
@@ -201,6 +203,78 @@ fn a_week_saved_before_these_figures_reads_unknown_and_this_week_shows_no_change
     ];
     let compared = read(this_week, vec![saved], "period=7d&compare=previous", Lang::En);
     assert_eq!(compared[0], ("Validation rounds sent back per validated task (average)", "1.5".into()));
+}
+
+/// A task that ended this week, `days_ago`, with what its fold kept of its spend and its turns.
+fn spent(days_ago: i64, outcome: Outcome, pr_merged: bool, tokens: Option<Tokens>) -> TaskRow {
+    TaskRow { outcome, pr_merged, spend: tokens.map(|tokens| Spend { cost_micros: None, tokens }), ..ended(days_ago, vec![]) }
+}
+
+fn millions(total: i64) -> Tokens {
+    Tokens { input: total / 30, output: total / 30, cache_read: total * 2 / 3, cache_write: total * 4 / 15 }
+}
+
+/// The label and the reading of `metric` in this week's report, compared with nothing.
+fn figure(tasks: Vec<TaskRow>, metric: Metric, lang: Lang) -> (&'static str, String) {
+    let inputs = MetricsInputs { now: NOW, tasks, ..MetricsInputs::default() };
+    let report = report(&inputs, &Query::parse("period=7d&compare=none").unwrap());
+    (label(metric, lang), compared(report.value(metric).unwrap(), lang))
+}
+
+// spec: metrics-report.token-spend/tokens-per-merged-task
+#[test]
+fn tokens_per_merged_task_average_the_tasks_done_with_a_merged_pull_request() {
+    let tasks = || vec![
+        spent(1, Outcome::Done, true, Some(millions(30_000_000))),
+        spent(2, Outcome::Done, true, Some(millions(60_000_000))),
+        spent(3, Outcome::Done, true, Some(millions(90_000_000))),
+        spent(4, Outcome::Cancelled, false, Some(millions(50_000_000))),
+    ];
+    assert_eq!(figure(tasks(), Metric::TokensPerMergedTask, Lang::En), ("Tokens per merged task (average)", "60.0M".into()));
+    assert_eq!(figure(tasks(), Metric::TokensPerMergedTask, Lang::Es), ("Tokens por tarea fusionada (media)", "60,0 M".into()));
+}
+
+// spec: metrics-report.token-spend/turns-per-validation-round
+#[test]
+fn turns_per_validation_round_average_the_validators_turns_over_their_rounds() {
+    use RoundState::*;
+    let validated = |days_ago, rounds: Vec<ValidationRound>, validator_steps| TaskRow { validator_steps, ..ended(days_ago, rounds) };
+    let tasks = || vec![
+        validated(1, vec![round(1, Failed, vec![]), round(2, Delivered, vec![])], Some(20 + 30)),
+        validated(2, vec![round(1, Failed, vec![]), round(2, Delivered, vec![])], Some(40 + 110)),
+        validated(3, vec![round(1, Delivered, vec![]), round(2, Delivered, vec![]), round(3, Delivered, vec![])], None),
+    ];
+    assert_eq!(figure(tasks(), Metric::TurnsPerValidationRound, Lang::En), ("Turns per validation round (average)", "50".into()));
+    assert_eq!(figure(tasks(), Metric::TurnsPerValidationRound, Lang::Es), ("Turnos por ronda de validación (media)", "50".into()));
+}
+
+// spec: metrics-report.token-spend/turns-per-session
+#[test]
+fn turns_per_session_are_the_median_of_the_sessions_that_ended_this_week_and_long_ones_go_over_300() {
+    let session = |days_ago: i64, steps| SessionSteps { ended_at: NOW - days_ago * DAY_MS, steps };
+    let tasks = || vec![
+        TaskRow { session_steps: vec![session(20, 900), session(5, 40), session(4, 603)], ..ended(3, vec![]) },
+        TaskRow { session_steps: vec![session(2, 80), session(2, 120), session(1, 350)], ..ended(1, vec![]) },
+    ];
+    for (lang, median, long) in [
+        (Lang::En, "Turns per session (median)", "Sessions over 300 turns"),
+        (Lang::Es, "Turnos por sesión (mediana)", "Sesiones de más de 300 turnos"),
+    ] {
+        assert_eq!(figure(tasks(), Metric::TurnsPerSession, lang), (median, "120".into()));
+        assert_eq!(figure(tasks(), Metric::LongSessions, lang), (long, "2".into()));
+    }
+}
+
+// spec: metrics-report.token-spend/nothing-to-count
+#[test]
+fn a_week_with_no_merged_task_and_no_validation_round_reads_a_dash() {
+    let tasks = || vec![
+        spent(1, Outcome::Cancelled, false, Some(millions(50_000_000))),
+        spent(2, Outcome::Done, false, Some(millions(30_000_000))),
+        TaskRow { validator_steps: Some(0), ..ended(3, vec![]) },
+    ];
+    assert_eq!(figure(tasks(), Metric::TokensPerMergedTask, Lang::En), ("Tokens per merged task (average)", "—".into()));
+    assert_eq!(figure(tasks(), Metric::TurnsPerValidationRound, Lang::En), ("Turns per validation round (average)", "—".into()));
 }
 
 const METRICS_REPORT_BOUNDARY: &str = include_str!("../../../specs/metrics-report/boundary.toml");

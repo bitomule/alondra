@@ -88,6 +88,10 @@ impl ProposedFile {
     }
 }
 
+fn yes() -> bool {
+    true
+}
+
 /// The signature and header of a PNG of that size: all a mockup or a capture is read by.
 pub fn synthetic_png([width, height]: [u32; 2]) -> Vec<u8> {
     let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
@@ -167,6 +171,17 @@ pub struct StackOn {
     pub pr: u64,
 }
 
+/// One check a `record_validations` step records.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ValidationResultStep {
+    pub subject: String,
+    pub check: String,
+    pub verdict: String,
+    #[serde(default)]
+    pub evidence: Vec<String>,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(tag = "do", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Step {
@@ -243,6 +258,8 @@ pub enum Step {
     Node {
         task: String, #[serde(default = "Step::default_account")] account: String, #[serde(default)] model: Option<String>,
         #[serde(default)] stages: bool,
+        /// The node starts in the worktree the scenario made for `task`, as a node does in production.
+        #[serde(default)] in_worktree: bool,
     },
     /// The conversation of the node of `task` holds `tokens` from now on, and its hosts' answers say
     /// what each request read from the prompt cache and wrote to it.
@@ -326,6 +343,14 @@ pub enum Step {
     /// Claude's profile no longer has the history of the sessions of `task`: a host that resumes
     /// one fails before Claude starts, as Claude Code does.
     HistoryLost { task: String },
+    /// Claude Code can no longer open any session of `task`, though its transcripts are still on
+    /// disk: a host that resumes one ends before Claude says anything.
+    SessionUnopenable { task: String },
+    /// Claude exits as soon as a host of `task` starts it, in any session, as long as `broken`.
+    ClaudeBroken { task: String, #[serde(default = "yes")] broken: bool },
+    /// The folder of the worktree of `task` is deleted from disk, as `rm -rf` leaves it: git still
+    /// records it. With `branch`, git forgets the record and the task's branch is deleted too.
+    DeleteWorktree { task: String, #[serde(default)] branch: bool },
     /// The user presses the option `option` of the card the daemon shows for `task` whose id starts
     /// with `card`, as the app does it from the view.
     Answer { card: String, option: String, #[serde(default)] text: Option<String> },
@@ -375,6 +400,9 @@ pub enum Step {
     ReadyForValidation { task: String, #[serde(default)] refused: Option<String> },
     /// The validator of `task` records what one check found, as `record_validation` does.
     RecordValidation { task: String, subject: String, check: String, verdict: String, #[serde(default)] evidence: Vec<String>, refused: Option<String> },
+    /// The validator of `task` records the results of several checks in one call, as
+    /// `record_validation` does with `results`.
+    RecordValidations { task: String, results: Vec<ValidationResultStep>, refused: Option<String> },
     /// The validator of `task` ends its round without delivering, as `end_validation` does.
     EndValidation { task: String, findings: String },
     /// The node of `task` writes, for everything the spec engine lists as not validated in its
@@ -507,6 +535,9 @@ pub enum Expect {
     /// Every transcript of the case was played to its end: the daemon sent what each expected and
     /// received everything it said.
     TranscriptsPlayed,
+    /// The `host`-th host the daemon started for the case's provider (from 1) was handed the task's
+    /// context in its bootstrap, holding `holds`.
+    HandedOff { host: usize, holds: String },
     /// The pushes sent since the last checkpoint (the checkpoint sets `pushes`) include none, or
     /// none of that `delivery` (`alert`, `background` or `badge`).
     NoPushes { #[serde(default)] delivery: Option<String> },
@@ -530,6 +561,9 @@ pub enum Expect {
     /// The folder of the worktree of `task` is gone from disk.
     WorktreeRemoved { task: String },
     WorktreeFile { task: String, path: String, #[serde(default)] text: Option<String>, #[serde(default)] png: Option<[u32; 2]> },
+    /// The worktree of `task` has the local branch `branch` checked out. With `at`, that branch is
+    /// at the commit the ref `at` names in the worktree's repository.
+    WorktreeBranch { task: String, branch: String, #[serde(default)] at: Option<String> },
     /// How many SDK hosts the daemon started for `task`, how many of them run now, and how many
     /// Claude sessions they held between them. Without `started`, any number of starts holds.
     /// With `last_account`, the last host started for `task` ran on that account.

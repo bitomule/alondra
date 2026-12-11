@@ -2,6 +2,7 @@ load("//tools/layers:crates.bzl", "foundation_crate")
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("@crates//:defs.bzl", "all_crate_deps")
 load("//bazel/rules:rust_test.bzl", "low_opt_rust_test")
+load("//bazel/rules:opt_test.bzl", "opt_test_of")
 load("//bazel/rules:rust_sources.bzl", "production_sources")
 load("//bazel/rules:rust.bzl", "rust_library")
 
@@ -50,6 +51,7 @@ SPEC_PACKAGES = [
     "//apple/Testing/Snapshots",
     "//crates/alondrad",
     "//crates/cli",
+    "//crates/command-runs",
     "//crates/core",
     "//crates/daemon-engine",
     "//crates/daemon-server",
@@ -85,7 +87,8 @@ genrule(
     cmd = "printf '%s\\n' $(SRCS) > $@",
 )
 
-low_opt_rust_test(
+opt_test_of(
+    low_opt_rust_test,
     name = "repository_test",
     size = "small",
     srcs = [

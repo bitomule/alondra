@@ -91,6 +91,7 @@ crate.from_cargo(
         "//crates/engine-github:Cargo.toml",
         "//crates/engine-live:Cargo.toml",
         "//crates/engine-mcp:Cargo.toml",
+        "//crates/command-runs:Cargo.toml",
         "//crates/engine-worktrees:Cargo.toml",
         "//crates/engine-orchestrator:Cargo.toml",
         "//crates/engine-admission:Cargo.toml",

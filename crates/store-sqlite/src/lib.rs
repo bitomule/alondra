@@ -151,6 +151,10 @@ const TASK_WAITS: &str = "CREATE TABLE IF NOT EXISTS task_waits(\
  task_id TEXT PRIMARY KEY REFERENCES tasks(id),\
  targets TEXT NOT NULL CHECK(json_valid(targets)),\
  ended TEXT NOT NULL CHECK(json_valid(ended)));";
+/// The commands each task's node handed Alondra with `run_command`.
+const TASK_COMMAND_RUNS: &str = "CREATE TABLE IF NOT EXISTS task_command_runs(\
+ task_id TEXT PRIMARY KEY REFERENCES tasks(id),\
+ runs TEXT NOT NULL CHECK(json_valid(runs)));";
 /// The Requests sent as maintenance messages, kept beside them; created on every open like
 /// task_relations.
 const ORCHESTRATOR_SESSION: &str = "CREATE TABLE IF NOT EXISTS orchestrator_session(\
@@ -717,6 +721,7 @@ impl DomainStore {
         tx.execute_batch(sdd_record::SCHEMA)?;
         model_metrics::add_routing_columns(&tx)?;
         model_metrics::add_validation_columns(&tx)?;
+        model_metrics::add_turn_columns(&tx)?;
         repository::add_snooze_columns(&tx)?;
         repository::add_merge_override_column(&tx)?;
         repository::add_shortened_column(&tx)?;
@@ -727,6 +732,7 @@ impl DomainStore {
         tx.execute_batch(TASK_WRAP_UPS)?;
         tx.execute_batch(TASK_RELATIONS)?;
         tx.execute_batch(TASK_WAITS)?;
+        tx.execute_batch(TASK_COMMAND_RUNS)?;
         repository::add_task_pr_columns(&tx)?;
         repository::allow_several_prs_per_task(&tx)?;
         tx.execute_batch(MAINTENANCE_REQUESTS)?;

@@ -250,6 +250,15 @@ impl Worktrees for GitWorktrees {
     fn held<'a>(&'a self, top: &'a Path, saved: &'a [String]) -> Git<'a, Result<Held, String>> {
         Box::pin(worktree::held(top, saved))
     }
+    fn recreate<'a>(&'a self, original: &'a Path, slug: &'a str) -> Git<'a, Result<alondra_engine_ports::worktrees::Recreated, LaunchError>> {
+        Box::pin(launch_worktree::recreate(original, slug))
+    }
+    fn lock<'a>(&'a self, dir: &'a Path, task: &'a str) -> Git<'a, ()> {
+        Box::pin(worktree::lock(dir, task))
+    }
+    fn unlock<'a>(&'a self, dir: &'a Path) -> Git<'a, ()> {
+        Box::pin(worktree::unlock(dir))
+    }
     fn remove_linked<'a>(&'a self, top: &'a Path) -> Git<'a, Result<TaskWorktree, String>> {
         Box::pin(worktree::remove_linked(top))
     }
@@ -388,3 +397,7 @@ mod tests {
 #[cfg(test)]
 #[path = "task_close_tests.rs"]
 mod task_close_tests;
+
+#[cfg(test)]
+#[path = "worktree_lock_tests.rs"]
+mod worktree_lock_tests;

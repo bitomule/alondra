@@ -41,6 +41,15 @@ On a shared Mac, where bazelqueue keeps a `bazel run` in its build slot until th
 build the script and run it outside Bazel:
 `bazelisk run --script_path=.scratch/edit_bench //tools:edit_bench && .scratch/edit_bench --edit <path>`.
 
+`make measure-round` times a validation round (`views_test`, `domain_rules_test`,
+`engine_sdk_engine_test`, `cli_tui_test` and `scenarios_test`, one at a time through the queue) cold
+and after an edit of `domain-model`, in each compilation mode, and prints per suite the total,
+analysis, compiling, test and queue-wait seconds. It empties this checkout's Bazel outputs first. Tests
+compile their Rust at opt-level 0 (`test --@rules_rust//rust/settings:extra_rustc_flags` in
+`.bazelrc`); Swift and C stay at `-c opt`, where the Apple suites pass, and CI and release empty the
+flag. A test that counts the instructions or memory of optimized Rust goes through `opt_test_of`
+(`bazel/rules/opt_test.bzl`), which builds it without the flag.
+
 `bazel run //tools:test_catalog -- list` prints every Rust test of `//crates/...` with its target and
 whether it runs (`run`, `ignored`, or `manual` for a target no wildcard runs), and a line per
 conversation scenario. A change that moves tests between targets shows in its pull request
@@ -69,7 +78,8 @@ The passes that can be avoided come from the same few habits, each with its rule
 |---|---|
 | The full validation again after every rebase onto a newer `main` | Rebase when a conflict needs it, or once before the final validation; build the changed crates first |
 | An unchanged rerun of a failure, or a script that retries the suite | Read the log, rerun only the failing target with `--test_arg`; a test that fails under load is a bug in it |
-| A second copy of a command after the first was killed while still queued, or started while it waits | Background with the longest limit; one copy at a time |
+| A second copy of a command after the first was killed while still queued, or started while it waits | One copy at a time, handed to Alondra with `run_command` (outside Alondra, in the background with the longest limit) |
+| Turns of `sleep`, `until`, `tail` or status checks while a command waits in the queue | `run_command`, then end the turn: Alondra wakes the node once, when the command ends |
 | `--runs_per_test`, `--nocache_test_results`, `--config=release` to "prove" a fix under load | Reproduce the load inside the test with fake clocks and injected limits |
 | Subagents building next to their session | Only the task's session runs Bazel |
 
@@ -419,6 +429,8 @@ a Mac. The world decides what the provider answers:
   resumes one fails with «No conversation found» before Claude starts, as Claude Code does.
 - `check = "hosts"` counts the hosts started for a task, those running, and the Claude sessions
   they held.
+- `check = "handed_off"` reads the bootstrap of the `host`-th host a Codex or Antigravity case
+  started (from 1): the daemon handed it the task's context, holding `holds`.
 - `write_home` writes files of the daemon's home (`[[step.file]]`, a path inside it and its text),
   each whole at once, as another process of the Mac does, such as a crash report's
   `sending.json`. The daemon runs its own CLI (`alondra report send` and `report keep`) through

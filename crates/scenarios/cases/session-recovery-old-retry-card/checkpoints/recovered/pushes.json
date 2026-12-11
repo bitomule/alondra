@@ -1,0 +1,74 @@
+[
+  {
+    "delivery": "alert",
+    "device": "<phone>",
+    "payload": {
+      "alondra": {
+        "actions": [
+          {
+            "id": "ans:host-lost-t1-18@<revision>",
+            "label": "★ Try again",
+            "option": "retake"
+          },
+          {
+            "id": "ans:host-lost-t1-18@<revision>",
+            "label": "Cancel the task",
+            "option": "cancel_task"
+          },
+          {
+            "id": "reply:host-lost-t1-18@<revision>",
+            "label": "Reply",
+            "placeholder": "Reply to Add the CSV export…",
+            "text": true
+          }
+        ],
+        "card": "host-lost-t1-18",
+        "data_epoch": "<data_epoch>",
+        "kind": "question",
+        "protocol": 1
+      },
+      "aps": {
+        "alert": {
+          "body": "Alondra could not resume this task. Try again, or cancel the task.",
+          "title": "“Add the CSV export” stopped: Alondra could not resume its session"
+        },
+        "badge": 1,
+        "category": "ALONDRA_PUSH",
+        "interruption-level": "time-sensitive",
+        "mutable-content": 1,
+        "sound": "default",
+        "thread-id": "t1"
+      }
+    },
+    "with_sound": true
+  },
+  {
+    "delivery": "background",
+    "device": "<phone>",
+    "payload": {
+      "alondra": {
+        "data_epoch": "<data_epoch>",
+        "kind": "retract",
+        "open": [],
+        "protocol": 1
+      },
+      "aps": {
+        "badge": 0
+      }
+    },
+    "with_sound": false
+  },
+  {
+    "delivery": "badge",
+    "device": "<phone>",
+    "payload": {
+      "alondra": {
+        "kind": "badge"
+      },
+      "aps": {
+        "badge": 0
+      }
+    },
+    "with_sound": false
+  }
+]
