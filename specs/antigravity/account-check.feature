@@ -110,6 +110,18 @@ Feature: Checking an Antigravity account
       | connected     | is not installed | fails, saying in Spanish to install Antigravity CLI ("Instala Antigravity CLI") |
       | not connected | is not installed | is not run                                                                      |
 
+  @id:a-refused-key-signs-the-account-out
+  Scenario Outline: A Gemini API key Google refuses signs the account out
+    Given a named "api_key" account
+    When <moment> and Google's public Gemini API refuses the key
+    Then the account is "SignedOut" and says its key was refused
+    And no task starts on it until a key Google accepts is saved
+
+    Examples:
+      | moment                         |
+      | its key is saved               |
+      | its daily check runs           |
+
   @id:the-check-and-the-host-accept-the-same-agy
   Scenario Outline: The account check and the host accept the same agy
     Given an agy that says its version is "<version>" and its name is "<name>"

@@ -697,13 +697,17 @@ pub struct AntigravityStatus {
     /// Why the last check could not tell whether the account is signed in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unavailable: Option<crate::antigravity_account::Unavailable>,
+    /// Google's public Gemini API refused the key the account keeps: it stays signed out until
+    /// Google accepts its key, a new one or the same one at a later check.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub key_refused: bool,
 }
 
 impl AntigravityStatus {
     /// What screens show of an account reaching Google with `settings`, with whether its folder
     /// keeps a key.
     pub fn of(settings: &crate::antigravity_account::Settings, key_set: bool) -> Self {
-        AntigravityStatus { access: settings.access, project: settings.project.clone(), location: settings.location.clone(), key_set: key_set && settings.access.takes_key(), unavailable: None }
+        AntigravityStatus { access: settings.access, project: settings.project.clone(), location: settings.location.clone(), key_set: key_set && settings.access.takes_key(), unavailable: None, key_refused: false }
     }
 }
 
@@ -796,6 +800,14 @@ pub fn provider_folder(home: &Path, key: &AccountKey) -> Option<PathBuf> {
     match key.provider {
         Provider::Claude => folder(home, &key.account),
         Provider::Codex | Provider::Antigravity => (!key.account.is_default()).then(|| home.join(MANAGED_PROVIDER_FOLDER).join(key.provider.as_str()).join(key.account.as_str())),
+    }
+}
+
+/// The file in which an account keeps a key of Alondra's, for the providers whose accounts keep one.
+pub fn key_file(home: &Path, key: &AccountKey) -> Option<PathBuf> {
+    match key.provider {
+        Provider::Antigravity => provider_folder(home, key).map(|folder| folder.join(crate::antigravity_account::KEY_FILE)),
+        Provider::Claude | Provider::Codex => None,
     }
 }
 

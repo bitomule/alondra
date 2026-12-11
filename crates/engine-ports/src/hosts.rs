@@ -51,6 +51,10 @@ pub trait SdkHosts: Send + Sync {
     fn node_footprints(&self, runtime: &dyn Runtime) -> std::io::Result<BTreeMap<AgentId, u64>>;
     /// Stops `agent`'s host and waits for it.
     fn stop(&self, runtime: &dyn Runtime, agent: &AgentId) -> Result<(), Failed>;
+    /// Stops `agent`'s host, which runs `task` on an account that can no longer sign in, and leaves
+    /// the task waiting for the account to be signed in again, saying `why`. `false` when no owner
+    /// of this daemon runs that host.
+    fn stop_signed_out(&self, runtime: &dyn Runtime, task: &TaskId, agent: &AgentId, why: &str) -> Result<bool, Failed>;
     /// The owner of `task` gives its input back to the queue on its next step.
     fn requeue(&self, runtime: &dyn Runtime, task: &TaskId);
     /// Stops what `agent`'s host runs for a pause, keeping its task.

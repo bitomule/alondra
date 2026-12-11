@@ -145,6 +145,12 @@ impl Access {
         matches!(self, Access::ApiKey | Access::CloudProject)
     }
 
+    /// Whether the account cannot run without its key: an API key account. A Cloud project uses a
+    /// key only when one is set, else Google's application default credentials.
+    pub fn runs_only_with_a_key(self) -> bool {
+        matches!(self, Access::ApiKey)
+    }
+
     /// Whether the account names a Google Cloud project and location.
     pub fn takes_project(self) -> bool {
         matches!(self, Access::Enterprise | Access::CloudProject)
@@ -446,6 +452,27 @@ pub enum Check {
 pub struct CheckReport {
     pub version: Option<Version>,
     pub check: Check,
+}
+
+/// What Google's public Gemini API made of a Gemini API key, by the HTTP status of a request that
+/// lists its models: never by the text of its answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyVerdict {
+    Accepted,
+    /// A wrong, revoked or blocked key: the account is signed out until another key is saved.
+    Refused,
+    /// No answer, or one that says nothing of the key (a limit, an outage): the check goes on.
+    Unknown,
+}
+
+impl KeyVerdict {
+    pub fn of_status(status: u16) -> Self {
+        match status {
+            200..=299 => KeyVerdict::Accepted,
+            400 | 401 | 403 => KeyVerdict::Refused,
+            _ => KeyVerdict::Unknown,
+        }
+    }
 }
 
 /// What a usage reading found: the account's windows, or `agy` refusing it (status `ERROR`), which

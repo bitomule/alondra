@@ -115,7 +115,7 @@ fn account_row(account: &AccountStatus, position: usize, measured: Option<&alond
     let margin_weight = spread_by_margin(account, context).then(|| weight_text(account, measured_plan, lang)).flatten();
     let antigravity = account.antigravity.as_ref();
     let access = antigravity.map(|status| access_label(status.access, lang).to_owned());
-    let key = antigravity.filter(|status| status.access.takes_key() && !account.id.is_default()).map(|status| key_label(status.key_set, lang).to_owned());
+    let key = antigravity.filter(|status| status.access.takes_key() && !account.id.is_default()).map(|status| key_state_label(status, lang).to_owned());
     let billed = billing(account, lang).filter(|_| account.provider != Provider::Antigravity || account.billing != AccountBilling::PayPerUse);
     let about = [Some(provider_name(account.provider).into()), access, account.email.clone(), billed, key, margin_weight].into_iter().flatten().collect::<Vec<_>>().join(" · ");
     let subtitle = [Some(about), usage_line(account, measured, context)].into_iter().flatten().filter(|line| !line.is_empty()).collect::<Vec<_>>().join("\n");
@@ -166,8 +166,8 @@ fn key_actions(account: &AccountStatus, context: &RenderContext<'_>) -> Vec<Acti
         let shown = name(account, lang);
         clear.confirm = Some(Confirm { cancel: None,
             title: tf!(lang, "Remove the key of {shown}?", "¿Quitar la clave de {shown}?"),
-            message: t!(lang, "Alondra deletes the key from this Mac, and the account stays signed out until you set one again.",
-                "Alondra borra la clave de este Mac, y la cuenta queda sin sesión hasta que pongas otra.").into(),
+            message: t!(lang, "Alondra deletes the key from this Mac and stops the nodes running on this account right away. The account stays signed out until you set a key again.",
+                "Alondra borra la clave de este Mac y para enseguida los nodos que trabajan en esta cuenta. La cuenta queda sin sesión hasta que pongas otra clave.").into(),
             button: t!(lang, "Remove key", "Quitar clave").into(),
         });
         clear.stamp = Some(t!(lang, "Key removed", "Clave quitada").into());
@@ -187,7 +187,7 @@ fn credential_presentation(account: &AccountStatus, lang: Lang) -> Option<super:
     let status = account.antigravity.as_ref().filter(|status| status.access.takes_key() && !account.id.is_default())?;
     Some(super::AccountCredentialPresentation {
         label: key_name(status.access, lang).into(),
-        state: Label { text: key_label(status.key_set, lang).into(), tone: if status.key_set { Tone::Success } else { Tone::Neutral }, elapsed: None },
+        state: Label { text: key_state_label(status, lang).into(), tone: if status.key_refused { Tone::Critical } else if status.key_set { Tone::Success } else { Tone::Neutral }, elapsed: None },
         set: status.key_set,
     })
 }

@@ -148,6 +148,9 @@ impl Accounts for MacAccounts {
     fn antigravity_usage(&self, probe: &alondra_core::antigravity_account::Probe) -> Result<alondra_core::antigravity_account::UsageOutcome, String> {
         antigravity_account::usage(probe)
     }
+    fn check_gemini_key(&self, secret: &alondra_core::antigravity_account::Secret) -> alondra_core::antigravity_account::KeyVerdict {
+        antigravity_account::check_gemini_key(secret)
+    }
     fn shares_sessions(&self, home: &Path, user_home: &Path, default_profile: Option<&Path>, one: &AccountId, other: &AccountId) -> bool {
         claude_account::shares_sessions(home, user_home, default_profile, one, other)
     }

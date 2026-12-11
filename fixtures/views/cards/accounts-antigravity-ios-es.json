@@ -4,7 +4,7 @@
   "view": "accounts",
   "key": "accounts",
   "client": "ios",
-  "version": "v78bed687d2c22231",
+  "version": "vae1e193d10e3c7d4",
   "cursor": "cursor-1",
   "title": "Cuentas",
   "status": {
@@ -218,7 +218,7 @@
               "attachments": false,
               "confirm": {
                 "title": "¿Quitar la clave de Studio?",
-                "message": "Alondra borra la clave de este Mac, y la cuenta queda sin sesión hasta que pongas otra.",
+                "message": "Alondra borra la clave de este Mac y para enseguida los nodos que trabajan en esta cuenta. La cuenta queda sin sesión hasta que pongas otra clave.",
                 "button": "Quitar clave"
               },
               "enabled": true,

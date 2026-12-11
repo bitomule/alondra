@@ -7,7 +7,7 @@
 use alondra_core::accounts::{self, AccountId, AccountKey, Provider};
 use alondra_core::claude_account::{SHARED, config_folder, profile};
 use alondra_core::codex_account::ProbeReport;
-use alondra_core::antigravity_account::{Check, CheckReport, KEY_FILE, Probe as AntigravityProbe, Secret, UsageOutcome, Version};
+use alondra_core::antigravity_account::{Check, CheckReport, KEY_FILE, KeyVerdict, Probe as AntigravityProbe, Secret, UsageOutcome, Version};
 use alondra_engine_ports::Registry;
 use alondra_engine_ports::accounts::{Accept, Accounts as Port};
 use alondra_core::Millis;
@@ -35,6 +35,10 @@ struct State {
     antigravity_checks: BTreeMap<Option<PathBuf>, CheckReport>,
     antigravity_usage: BTreeMap<Option<PathBuf>, Result<UsageOutcome, String>>,
     antigravity_probes: Vec<AntigravityProbe>,
+    /// What the public Gemini API answers for each key; any other key is accepted.
+    gemini_verdicts: BTreeMap<String, KeyVerdict>,
+    /// How many times a key was checked against the public Gemini API.
+    gemini_checks: usize,
     trust: Settings,
     refuse_trust: bool,
 }
@@ -101,6 +105,16 @@ impl Accounts {
     }
 
     /// Every `agy` the engine asked to start for a check or a usage reading, in order.
+    /// What the public Gemini API answers for `key` from now on.
+    pub fn answer_gemini_key(&self, key: &str, verdict: KeyVerdict) {
+        self.state().gemini_verdicts.insert(key.to_owned(), verdict);
+    }
+
+    /// How many times a key was checked against the public Gemini API.
+    pub fn gemini_checks(&self) -> usize {
+        self.state().gemini_checks
+    }
+
     pub fn antigravity_probes(&self) -> Vec<AntigravityProbe> {
         self.state().antigravity_probes.clone()
     }
@@ -308,6 +322,12 @@ impl Port for Accounts {
         let mut state = self.state();
         state.antigravity_probes.push(probe.clone());
         state.antigravity_usage.get(&gemini_home(probe)).cloned().unwrap_or_else(|| Ok(UsageOutcome::Read(alondra_core::usage::UsageReading { windows: vec![], plan: None, complete: true })))
+    }
+
+    fn check_gemini_key(&self, secret: &Secret) -> KeyVerdict {
+        let mut state = self.state();
+        state.gemini_checks += 1;
+        state.gemini_verdicts.get(secret.expose()).copied().unwrap_or(KeyVerdict::Accepted)
     }
 
     fn shares_sessions(&self, home: &Path, user_home: &Path, default_profile: Option<&Path>, one: &AccountId, other: &AccountId) -> bool {

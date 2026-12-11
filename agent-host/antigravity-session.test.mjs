@@ -23,6 +23,7 @@ function lines(path) {
 }
 
 const SOURCE = readFileSync(resolve('agent-host/antigravity-session.test.mjs'), 'utf8').split('\n');
+// What the fake agy assumes when it answers the `session/close` every host that ends sends.
 const namedAssumptions = (text) => [...text.matchAll(/^\s*\/\/ assumption: (.+)$/gm)].map((match) => match[1].trim());
 /** The text of the test whose code is at `line`: from its `test(` to the next one. */
 function testAt(line) {

@@ -92,3 +92,18 @@ Feature: Setting, replacing and removing an account's key
       | is a terminal | is not allowed | stops: it never waits on a terminal with --no-input |
       | is a pipe     | is not allowed | reads it from the pipe                              |
       | is a pipe     | is allowed     | reads it from the pipe                              |
+
+  @id:removing-a-key-stops-running-nodes
+  Scenario: Removing a key stops the nodes running with it
+    Given a named "api_key" account with a node in the middle of a turn
+    When the account's key is removed
+    Then that node's agy is stopped at once and its turn ends without a result
+    And the task waits for the account to be signed in again
+    And no agy of the account runs with the removed key
+
+  @id:replacing-a-key-applies-at-the-next-turn
+  Scenario: A replaced key is used from the next turn
+    Given a named "api_key" account with a node in the middle of a turn
+    When the account's key is replaced
+    Then the turn goes on to its end
+    And the node's next turn runs in an agy started with the new key

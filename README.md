@@ -134,8 +134,8 @@ sign-in flow can publish credentials to the selected profile and Keychain. The
 
 An Antigravity account signs in with your Google account or Gemini Enterprise through `agy`, or
 uses a Gemini API key or a Google Cloud project. A key you enter in the app or with
-`alondra accounts set-key` stays in a `0600` file of the account's folder, and only that account's
-`agy` receives it. Alondra shows each account's models and usage.
+`alondra accounts set-key` stays in a `0600` file of the account's folder. Only that account's
+`agy` receives it, and Alondra sends it to Google's public Gemini API to check that Google takes it. Alondra shows each account's models and usage.
 
 ## Alondra Cloud
 

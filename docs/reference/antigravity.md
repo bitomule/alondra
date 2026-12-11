@@ -15,9 +15,9 @@ and the host protocol every Alondra host speaks. The orchestrator never runs on 
 
 Alondra learns everything about an Antigravity account from `agy` itself: its version, its ACP
 server and its `/usage` report. It never calls Google's internal endpoints, because a client that
-does can get the account flagged. Today Alondra makes no network call of its own. The decision
-`antigravity-reaches-google-through-agy` allows one, not built yet: to Google's public Gemini API,
-to check a Gemini API key when it is saved and once a day.
+does can get the account flagged. Alondra makes one network call of its own, which the decision
+`antigravity-reaches-google-through-agy` allows: to Google's public Gemini API, to check a Gemini
+API key (see "Checking an account, its models and its usage" below).
 
 ## Accounts, access and the key
 <!-- section: antigravity.accounts-and-keys explains: antigravity.accounts, antigravity.key-file, antigravity.key, decision:antigravity-key-in-a-private-file, decision:antigravity-key-change-reaches-running-nodes -->
@@ -33,14 +33,18 @@ accounts screen shows the command that does.
 
 A key account keeps its key in the file `gemini-api-key` of its folder. Alondra writes it whole,
 private to the user, never through a link. The daemon and the host read it by one rule that both
-test against, so a file is the same key, or no key, wherever it is read. The key reaches only that
-account's `agy`, through its environment, and appears nowhere else: not in `options.toml`, the
-domain, a view, a reply, a receipt or a log. Changing an account's access away from one that takes
+test against, so a file is the same key, or no key, wherever it is read. The key reaches that
+account's `agy`, through its environment, and the daemon sends it to Google's public Gemini API in
+a request header to check it; it appears nowhere else: not in `options.toml`, the domain, a view, a
+reply, a receipt or a log. Changing an account's access away from one that takes
 a key removes the key, and removing the account removes its folder.
 
-A removed key starts no later `agy`. The decision `antigravity-key-change-reaches-running-nodes`
-goes further, and is not built yet: removing a key will stop the nodes running on the account at
-once, and replacing it will let each running turn end and give the next turn the new key.
+A removed key starts no later `agy`, and, by the decision `antigravity-key-change-reaches-running-nodes`,
+removing it with Remove key (or `alondra accounts set-key --clear`) stops at once the nodes running
+on the account: their tasks wait for the account to be signed in again. Replacing a key lets each
+running turn end on the old one; the node's next turn runs in an `agy` started with the new key, in
+the same session. The host's folder keeps which key its `agy` started with, never the key itself,
+so a daemon that restarts in the middle of that turn still gives the next turn the new key.
 
 ## Checking an account, its models and its usage
 <!-- section: antigravity.checks explains: antigravity.account-check, antigravity.models, antigravity.usage, decision:antigravity-quota-holds-its-group, decision:antigravity-refused-key-signs-the-account-out, decision:antigravity-one-version-rule -->
@@ -49,15 +53,20 @@ The account check runs `agy --version` and then `agy acp` without a prompt: it i
 in with the account's key when the access takes one, opens a session to read the models and
 thinking levels it offers, and closes it. It never starts a Google sign-in. An account checks
 signed in, signed out, or unavailable with a reason (agy is missing, too old, or another agent). A
-signed-in result stands for a day and any other result for an hour; changing the account, its key
+signed-in result, or a key Google refused, stands for a day and any other result for an hour;
+changing the account, its key
 or the `agy` on the Mac checks it again at once. The lowest version Alondra runs is `1.5.12`. The
 check and the host read a version by one rule, its numbers, so that `1.5.14-beta` counts as
 `1.5.14` for both, and accept the same names (decision `antigravity-one-version-rule`).
 
-The decision `antigravity-refused-key-signs-the-account-out`, not built yet, checks a Gemini API key
-against Google's public Gemini API when it is saved and in the daily check: a key Google refuses
-will sign the account out, and a key Google refuses during a turn will hold the task like a refused
-sign-in.
+By the decision `antigravity-refused-key-signs-the-account-out`, a Gemini API key is checked against
+Google's public Gemini API, by the HTTP status of its answer alone, when it is saved, at the first
+check after the daemon starts or one the user asks for, when the account is turned back on or `agy`
+changes, and otherwise once a day; an hourly retry keeps Google's last answer, and a replaced key is
+never judged by the old one's. A key Google refuses signs the account out without starting `agy`, the
+accounts screen says the key was refused, and no task starts on the account until a key Google
+accepts is saved. The same decision holds a task whose turn Google refused the key in, like a
+refused sign-in; that part is not built yet.
 
 A Google-signed-in account reads its usage with `agy -p /usage` after its check, and again in the
 account round every ten minutes when a node finished a turn on it since its last reading; an

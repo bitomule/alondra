@@ -154,7 +154,7 @@ async fn admit(domain: &Arc<dyn Runtime>, handover: &Handover) -> Result<(), Str
         .await
         .map_err(|error| format!("the admission stopped: {error}"))?
         .map_err(|crate::sdk_owner::Failed { why, .. }| format!("the SDK execution was not admitted: {why}"))?;
-    domain.add_sdk_owner(crate::sdk_owner::Owner::spawn(driver));
+    crate::sdk_owner::take_owner(driver);
     Ok(())
 }
 
@@ -167,17 +167,17 @@ async fn finish(domain: &Arc<dyn Runtime>, handover: &Handover) -> Result<(), St
         let backend = backend.clone();
         let plugin = domain.ports().plugins().node(domain.home()).ok_or("Alondra's node plugin, which the SDK node loads, was not found")?;
         let task = handover.task.clone();
-        let driver = alondra_core::clock::spawn_blocking(move || {
-            if crate::sdk_owner::host_started(&backend, &*runtime, &task) {
-                crate::sdk_owner::adopt(runtime, &backend, task, Some(&plugin))
+        alondra_core::clock::spawn_blocking(move || {
+            let driver = if crate::sdk_owner::host_started(&backend, &*runtime, &task) {
+                crate::sdk_owner::adopt(Arc::clone(&runtime), &backend, task, Some(&plugin))
             } else {
-                crate::sdk_owner::launch_admitted(runtime, &backend, task, &plugin)
-            }
+                crate::sdk_owner::launch_admitted(Arc::clone(&runtime), &backend, task, &plugin)
+            };
+            driver.map(crate::sdk_owner::take_owner)
         })
         .await
         .map_err(|error| format!("starting the SDK node stopped: {error}"))?
         .map_err(|crate::sdk_owner::Failed { why, .. }| format!("the SDK node did not start: {why}"))?;
-        domain.add_sdk_owner(crate::sdk_owner::Owner::spawn(driver));
     }
     let node = &handover.node;
     let mut store = domain.store().lock_or_exit("the domain store");

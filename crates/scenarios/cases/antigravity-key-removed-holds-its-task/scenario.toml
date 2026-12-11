@@ -1,0 +1,41 @@
+# spec: antigravity.key/removing-a-key-stops-running-nodes
+name = "removing the key of an antigravity account while its node works stops the node and holds its task until the account is signed in again"
+max_virtual = "30m"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "antigravity_node"
+task = "t1"
+account = "studio"
+transcripts = ["key-removed-mid-turn.ndjson"]
+
+[[step]]
+do = "rest"
+max = "1m"
+
+[[step]]
+do = "antigravity_key"
+account = "studio"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "key-removed"
+screens = ["home", "tasks", "task:t1"]
+pushes = true
+
+[[step.expect]]
+check = "transcripts_played"
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "Sign in to Antigravity outside Alondra"

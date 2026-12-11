@@ -21,6 +21,9 @@ impl SdkHosts for NoHosts {
     fn stop(&self, _: &dyn Runtime, _: &AgentId) -> Result<(), Failed> {
         Ok(())
     }
+    fn stop_signed_out(&self, _: &dyn Runtime, _: &TaskId, _: &AgentId, _: &str) -> Result<bool, Failed> {
+        Ok(false)
+    }
     fn requeue(&self, _: &dyn Runtime, _: &TaskId) {}
     fn halt(&self, _: &dyn Runtime, _: TaskId, _: AgentId) {}
     fn take_if_unowned(&self, _: &dyn Runtime, _: &TaskId) {}

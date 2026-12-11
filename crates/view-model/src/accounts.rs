@@ -104,7 +104,7 @@ pub fn state_label(state: AccountState, lang: Lang) -> &'static str {
 pub fn subtitle(account: &AccountStatus, lang: Lang) -> String {
     let antigravity = account.antigravity.as_ref();
     let access = antigravity.map(|status| access_label(status.access, lang).to_owned());
-    let key = antigravity.filter(|status| status.access.takes_key() && !account.id.is_default()).map(|status| key_label(status.key_set, lang).to_owned());
+    let key = antigravity.filter(|status| status.access.takes_key() && !account.id.is_default()).map(|status| key_state_label(status, lang).to_owned());
     let reason = antigravity.and_then(|status| status.unavailable).filter(|_| account.state == AccountState::Unavailable).map(|why| unavailable_label(why, lang).to_owned());
     [access, account.email.clone(), billing(account, lang), key, Some(state_label(account.state, lang).to_owned()), reason].into_iter().flatten().collect::<Vec<_>>().join(" · ")
 }
@@ -123,6 +123,11 @@ pub fn access_label(access: alondra_core::antigravity_account::Access, lang: Lan
 /// Whether an Antigravity account keeps a key: never the key itself.
 pub fn key_label(set: bool, lang: Lang) -> &'static str {
     if set { t!(lang, "Key set", "Clave puesta") } else { t!(lang, "No key", "Sin clave") }
+}
+
+/// Whether an Antigravity account keeps a key, and whether Google refused the one it keeps.
+pub fn key_state_label(status: &alondra_core::accounts::AntigravityStatus, lang: Lang) -> &'static str {
+    if status.key_refused { t!(lang, "Key refused", "Clave rechazada") } else { key_label(status.key_set, lang) }
 }
 
 /// What the user does when an Antigravity account could not be checked.
@@ -181,6 +186,10 @@ pub fn account_sign_in_hint(account: &AccountStatus, lang: Lang) -> String {
 /// or with `alondra accounts set-key`.
 pub fn key_hint(account: &AccountStatus, lang: Lang) -> String {
     let command = format!("alondra accounts set-key antigravity/{}", account.id);
+    if account.antigravity.as_ref().is_some_and(|status| status.key_refused) {
+        return tf!(lang, "Google refused its key: set another in the account's settings, or run {command} on the Mac",
+            "Google ha rechazado su clave: pon otra en los ajustes de la cuenta, o ejecuta {command} en el Mac");
+    }
     tf!(lang, "Set its key in the account's settings, or run {command} on the Mac", "Pon su clave en los ajustes de la cuenta, o ejecuta {command} en el Mac")
 }
 
