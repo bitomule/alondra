@@ -1370,8 +1370,9 @@ mod validation_calls {
         assert_eq!(status, StatusCode::OK, "{body}");
         let notice = body["notice"].as_str().unwrap_or_else(|| panic!("the answer carries what to do next: {body}"));
         assert!(notice.contains("is yours") && notice.contains("validate your own work") && notice.contains("no other agent takes it over"), "{notice}");
-        assert!(notice.contains("record_validation") && notice.contains("present_result"), "{notice}");
-        assert!(!notice.contains("End your turn"), "{notice}");
+        assert!(notice.contains("Run and judge each check") && notice.contains("record each with record_validation") && notice.contains("deliver with present_result"), "{notice}");
+        assert!(notice.contains("do not end your turn"), "{notice}");
+        assert!(!notice.to_lowercase().replace("do not end your turn", "").contains("end your turn"), "{notice}");
         fixture.finish().await;
     }
 
