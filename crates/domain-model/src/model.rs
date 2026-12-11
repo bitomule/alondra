@@ -171,6 +171,9 @@ pub struct Task {
     /// Satisfied targets stay closed even if a named task is reopened.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub ended_task_waits: BTreeMap<TaskId, Landed>,
+    /// The commands its node handed Alondra with `run_command`, until the node was told how they ended.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub command_runs: Vec<crate::command_runs::CommandRun>,
     /// Tasks this one starts after, as soon as they make their final delivery.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub delivered_dependencies: BTreeSet<TaskId>,

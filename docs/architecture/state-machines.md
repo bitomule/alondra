@@ -859,11 +859,12 @@ id = "M-LIFE-8"
 code = ["crates/domain/src/lifecycle.rs::LiveState", "crates/domain-model/src/node_machine.rs::TaskActivity", "crates/domain-model/src/lifecycle.rs::live_state", "crates/core/src/model.rs::NodeState", "crates/core/src/model.rs::NodeStatus"]
 truth = ["derived"]
 states = "crates/domain/src/lifecycle.rs::LiveState"
-variants = ["Paused", "Working", "WaitingUser", "WaitingCapacity", "WaitingTask"]
+variants = ["Paused", "Working", "WaitingUser", "WaitingCapacity", "WaitingTask", "RunningCommands"]
 ```
 
 - **Kind**: derived. **Defined in**: the aggregate's `LiveState` (`crates/domain/src/lifecycle.rs::LiveState`), adjusted by `DomainState::live_state` (`crates/domain-model/src/lifecycle.rs::live_state`) and wrapped in `TaskActivity` (`crates/domain-model/src/node_machine.rs::TaskActivity`).
 - **A delivery the user sent back**: the aggregate keeps that delivery under review until the node presents again (`HandedBack` is written only when the delivery is withdrawn or replaced), so `live_state` and `obligation_of` read what the user sent back from the delivery's feedback (`task_handed_back`) and report the node's work on it as `Working`: a turn, an input on its way, or work of its own that outlived its turn (`working_on_reply`, `OwnWork`; `crates/domain-model/src/lifecycle.rs::live_state`, `crates/domain-model/src/ownership.rs::obligation_with`). A task whose node works on changes the user asked for is never `WaitingUser(delivery)` nor owed by the user, whatever its turn does; when the node presents again the new delivery waits for the user as before.
+- **Commands Alondra runs for the node**: a turn that ends while commands the node handed over with `run_command` still run awaits them (`Await::Commands`, `crates/domain-model/src/lifecycle.rs::turn_await`), so the task is `RunningCommands`, owed by Alondra (`Owed::Commands`) and shown as waiting, never as an empty turn; the end of the last one tells the node once (M-CARDS-11).
 - **Copies and derivatives**: `ReadIndex` keeps `situation`, `activity` and `live` per task side by side (`crates/domain-model/src/read_index.rs::build`). `crates/engine-ports/src/live_view.rs::from_lifecycle` translates `sdk_live` into the inherited model's `NodeState`/`NodeStatus` for the node list: every `Working(Alondra(_))` (starting, delivering, waking, waiting for the orchestrator, merging, finishing) comes out as `Working`/`Busy`, while `Situation` treats it as waiting (see H-LIFE-3).
 
 ### M-LIFE-9 · Node phase (`NodePhase`) and node pause
@@ -1741,8 +1742,10 @@ truth = ["sqlite:requests", "sqlite:cleared_requests", "sqlite:maintenance_reque
 ```toml state-machine
 id = "M-CARDS-11"
 code = ["crates/domain-model/src/checks.rs::dependency_graph", "crates/domain-model/src/checks.rs::blocks_graph"]
-truth = ["sqlite:task_dependencies", "sqlite:task_waits", "sqlite:lifecycle_dependencies", "sqlite:task_continuations", "sqlite:task_creations", "sqlite:task_launch_plans", "sqlite:task_relations"]
+truth = ["sqlite:task_dependencies", "sqlite:task_waits", "sqlite:lifecycle_dependencies", "sqlite:task_continuations", "sqlite:task_creations", "sqlite:task_launch_plans", "sqlite:task_relations", "sqlite:task_command_runs"]
 ```
+
+- **Commands a node handed over**: `Task.command_runs` (`crates/domain-model/src/command_runs.rs::CommandRun`, table `task_command_runs`) holds each `run_command` call, its commands, their start (with the run of Alondra that started them) and their end. The `command-runs` worker (`crates/command-runs/src/runs.rs::reconcile`) starts what has no start, stops what belongs to a task that ended, and records as cut short what an earlier run of Alondra started; `record_ended` (`crates/domain-rules/src/rules/command_run_rules.rs::record_ended`) tells the node once, when no command of the task still runs, and marks every call told.
 
 - **Kind**: implicit. **Defined in**: `Task.dependencies` (objective, "landed"), `delivered_dependencies` (reviewer waits for the delivery), `waiting_for_tasks` + `ended_task_waits` (wait declared by a node, ends with any final state; each ended wait is a `Landed` with the persisted `reason` a cancellation gave and `told`, whether the node was told, `crates/domain-model/src/checks.rs::Landed`, both serde defaults so older rows decode), `stack` (`StackDependency`), `blocks` (reviewer). Acyclic graph (`dependency_graph`, `crates/domain-model/src/checks.rs::dependency_graph`; `blocks_graph` `blocks_graph`). Derived state `WaitingDependency` (`crates/domain-model/src/lifecycle.rs::state_within_phase` `state_within_phase`).
 - **Commands**: `CreateTask` (`crates/domain-rules/src/rules.rs::apply`, orchestrator only, with `launch` and `priority`, F-ORCH-8 fixed; refuses a cancelled dependency, F-CARDS-6 fixed), `SetDependencies` (`apply`, refuses a cancelled dependency), `SetRelations` (`apply`, rejects cancelled tasks), `WaitForTasks` (`apply`), `DeclarePostMergeWork{waits_for}` (`wait_targets`, `wait_targets`, rejects cancelled), `SetPriority` (`apply`).
@@ -2581,6 +2584,18 @@ where = "crates/engine-ports/src/github_limit.rs"
 decides = "state"
 machine = "M-GH-15"
 triggers = "the longest hold after repeated GitHub rate limits that name no time (M-GH-15)"
+[[timer]]
+name = "DEFAULT_MINUTES"
+where = "crates/domain-model/src/command_runs.rs"
+decides = "state"
+machine = "M-CARDS-11"
+triggers = "the time limit of a command a node hands over without one: Alondra stops it then and reports it stopped at its limit (M-CARDS-11)"
+[[timer]]
+name = "MOST_MINUTES"
+where = "crates/domain-model/src/command_runs.rs"
+decides = "state"
+machine = "M-CARDS-11"
+triggers = "the longest time limit a node may give a command it hands over; a longer one is refused (M-CARDS-11)"
 [[timer]]
 name = "HOUR"
 where = "crates/engine-github/src/github_calls.rs"

@@ -278,6 +278,7 @@ fn waiting(task: &Task, waits: WaitsFor, context: &RenderContext<'_>) -> Present
             }
         },
         WaitsFor::Tasks => tasks_fact(task, context),
+        WaitsFor::Commands => commands_fact(task, context),
         WaitsFor::PlanReview => plan_review_fact(task, context),
         WaitsFor::Step(Step::Starting) => from(t!(lang, "Starting", "Arrancando").into()),
         WaitsFor::Step(Step::Delivering) => {
@@ -514,6 +515,28 @@ fn naming_tasks(text: &str, context: &RenderContext<'_>) -> String {
 }
 
 /// What a task waits for from other tasks: their PR to merge, or the tasks themselves.
+/// «Running 2 commands · `bazelisk test //crates/core:core_test` · since 14:05»: how many commands
+/// Alondra runs for the node, the first of them and when it started.
+pub(super) fn commands_fact(task: &Task, context: &RenderContext<'_>) -> String {
+    let lang = context.lang;
+    let running: Vec<_> = task.command_runs.iter().flat_map(|run| run.commands.iter()).filter(|command| command.running()).collect();
+    let count = running.len();
+    let mut fact = if count == 1 {
+        t!(lang, "Running 1 command", "Ejecuta 1 comando").to_owned()
+    } else {
+        tf!(lang, "Running {count} commands", "Ejecuta {count} comandos")
+    };
+    if let Some(first) = running.first() {
+        fact = format!("{fact} · `{}`", first.text());
+    }
+    if let Some(start) = running.iter().filter_map(|command| command.started.as_ref()).map(|started| started.at_ms).min() {
+        let at = alondra_foundation::log::local_iso(start.div_euclid(1000), 0);
+        let at = clock(&at);
+        fact = tf!(lang, "{fact} · since {at}", "{fact} · desde las {at}");
+    }
+    fact
+}
+
 fn tasks_fact(task: &Task, context: &RenderContext<'_>) -> String {
     let lang = context.lang;
     match context.attention(task) {

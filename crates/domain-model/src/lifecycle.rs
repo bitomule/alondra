@@ -237,6 +237,7 @@ pub enum TurnAwait {
     Orchestrator { card: InteractionId },
     Machine,
     Tasks { tasks: Vec<TaskId> },
+    Commands,
 }
 impl TurnAwait {
     pub fn of(awaits: &Await) -> Self {
@@ -246,6 +247,7 @@ impl TurnAwait {
             Await::Orchestrator(card) => Self::Orchestrator { card: card.clone() },
             Await::Machine => Self::Machine,
             Await::Tasks(tasks) => Self::Tasks { tasks: tasks.iter().cloned().collect() },
+            Await::Commands => Self::Commands,
         }
     }
     fn awaits(&self, task: &TaskId) -> Result<Await> {
@@ -255,6 +257,7 @@ impl TurnAwait {
             Self::Orchestrator { card } => Await::Orchestrator(card.clone()),
             Self::Machine => Await::Machine,
             Self::Tasks { tasks } => Await::Tasks(Several::new(tasks.iter().cloned()).ok_or_else(|| corrupt(task, "a turn that awaits no task"))?),
+            Self::Commands => Await::Commands,
         })
     }
 }
@@ -1895,7 +1898,10 @@ impl DomainState {
             return Some(TurnAwait::Orchestrator { card: card.clone() });
         }
         let unmet: Vec<TaskId> = self.unmet_dependency_ids(self.tasks.get(task)?).into_iter().cloned().collect::<BTreeSet<_>>().into_iter().collect();
-        (!unmet.is_empty()).then_some(TurnAwait::Tasks { tasks: unmet })
+        if !unmet.is_empty() {
+            return Some(TurnAwait::Tasks { tasks: unmet });
+        }
+        self.tasks.get(task)?.command_runs.iter().any(|run| run.running() > 0).then_some(TurnAwait::Commands)
     }
 
     /// A wait a turn ended on that ended with nothing told to the node (its question or message
@@ -2104,7 +2110,7 @@ impl DomainState {
                 InteractionPayload::Question { answer, .. } | InteractionPayload::ActionRequest { answer, .. } => answer.is_none(),
                 _ => true,
             }),
-            Await::Machine | Await::Instruction => false,
+            Await::Machine | Await::Instruction | Await::Commands => false,
             Await::Tasks(tasks) => self.tasks.get(task).is_none_or(|t| self.unmet_dependency_ids(t).is_empty()
                 && !tasks.iter().any(|waited| Self::wait_end_told(t, waited))),
         }
