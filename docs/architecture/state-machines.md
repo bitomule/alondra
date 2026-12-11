@@ -5729,8 +5729,14 @@ truth = ["sqlite:task_worktree_records", "sqlite:task_worktrees", "sqlite:worktr
 ```
 
 - **Kind**: explicit per worktree. **Defined in**: `crates/domain-model/src/model.rs::TaskWorktree` (`TaskWorktree {origin: Task|Inherited|Subagent|Entered,
-  branch, discard, end: None|Removed|KeptByUser|UsersOwn|HandedOver}`), CHECK in `crates/store-sqlite/src/lib.rs::TASK_WORKTREE_RECORDS`.
+  branch, discard, end: None|Removed|KeptByUser|UsersOwn|HandedOver|ReleasedWhileIdle}`), CHECK in `crates/store-sqlite/src/lib.rs::TASK_WORKTREE_RECORDS`.
   Commands `RecordTaskWorktree`, `ReleaseTaskWorktree`, `ConfirmCleanup{discard}`.
+- **Released while idle**: an open task that waits with no agent (paused, a failed start, never started at the daemon's
+  start) and whose worktree has no work of its own gets `ReleasedWhileIdle` (`crates/engine-worktrees/src/idle_worktrees.rs::release`);
+  the rules refuse it for a task that is over or ending. The folder goes, the branch stays, and the record opens again
+  (`end` back to None) when the next turn or launch records it with `RecordTaskWorktree` (`idle_worktrees::restore`). The
+  close moves it to `Removed`. A resume and a release never interleave: `release_while_paused` and `restore_released`
+  (`crates/engine-sdk/src/sdk_owner.rs`) hold one lock, and the start's release holds the task's launch guard.
 - **Source of truth**: the disk and `git worktree list`. **Copies and derivatives**: the domain record, and
   **`task_worktrees` (task -> launch folder), which is never deleted** (there is no `DELETE FROM task_worktrees` in the
   repo) and is used to relaunch in the same folder and in the sweeps of cancelled tasks. The two can diverge: the record
