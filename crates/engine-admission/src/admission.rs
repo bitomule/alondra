@@ -6,9 +6,12 @@
 //! included, passes the same checks as a start. Memory only ever holds starts and
 //! resumes, never pauses a working node, and the CPU holds nothing: builds spend it, agents spend memory. The
 //! limit is the user's number, or in automatic what this Mac's memory takes at the measured cost of a node. What does not
-//! fit waits in a queue ordered by priority, then resumed work before new starts, then age.
+//! fit waits in a queue ordered by priority, then resumed work before new starts, then age; a turn that
+//! carries the user's answer goes ahead of them all.
 //!
-//! A turn that starts in a resting node passes here too (`may_take_turn`), and only needs a slot.
+//! A turn that starts in a resting node passes here too (`may_take_turn`), and only needs a slot. One that
+//! carries the user's answer while its task's prompt cache lives may also go one node over the limit,
+//! if memory and disk have room for it.
 //!
 //! Launches the orchestrator or the user asked for wait in the durable `launch_queue` and this
 //! gate starts them; the automatic launches, the scheduled runs and the revival of lost nodes keep
@@ -124,6 +127,10 @@ struct Saved {
     /// the slot, never the turn's place in the queue.
     #[serde(default)]
     granted: BTreeMap<TaskId, Millis>,
+    /// When the user's answer each waiting turn carries arrived: it says whether the task's prompt
+    /// cache still lived then, whatever the daemon restarts before the turn.
+    #[serde(default)]
+    answers: BTreeMap<TaskId, Millis>,
 }
 
 /// The pacing the gate keeps to: a minute between starts and the automatic limit, unless a test
@@ -255,6 +262,12 @@ pub struct Snapshot {
     /// of the queue.
     volume_holds: BTreeMap<Key, Hold>,
     disk_detail: Option<String>,
+    /// The waiting turns that carry the user's answer.
+    answered: BTreeSet<TaskId>,
+    /// The answered turns that may go one over the limit now, in the queue's order.
+    over_limit: Vec<TaskId>,
+    /// Those that may not, for what memory or a disk holds them.
+    over_holds: BTreeMap<Key, Hold>,
 }
 
 impl Snapshot {
@@ -268,7 +281,8 @@ impl Snapshot {
     pub fn next_held(&self) -> Option<(&Waiting, Hold)> {
         let head = self.queue.first()?;
         match head.key {
-            Key::Turn(_) => (self.working >= self.limit as usize).then(|| (head, Hold::Slots { working: self.working, limit: self.limit })),
+            Key::Turn(_) => self.over_holds.get(&head.key).map(|hold| (head, hold.clone()))
+                .or_else(|| (self.working >= self.limit as usize).then(|| (head, Hold::Slots { working: self.working, limit: self.limit }))),
             _ => Some((head, self.hold.clone()?)),
         }
     }
@@ -640,7 +654,7 @@ impl Admission {
             let task = task_of(&state, &waiting.key)?;
             let own = snapshot.volume_holds.get(&waiting.key).filter(|_| snapshot.disk.is_none()).map(|hold| live_hold(&state, hold));
             let hold = match waiting.key {
-                Key::Turn(_) => LiveHold::Slots { working: snapshot.working, limit: snapshot.limit },
+                Key::Turn(_) => snapshot.over_holds.get(&waiting.key).map_or(LiveHold::Slots { working: snapshot.working, limit: snapshot.limit }, |hold| live_hold(&state, hold)),
                 _ => own.or_else(|| hold.clone()).unwrap_or(LiveHold::Next),
             };
             let pausable = match &waiting.key {
@@ -715,6 +729,13 @@ impl Admission {
     }
 }
 
+/// A task the user answered goes back before anything else, whatever the priority of what waits.
+fn answered_go_first(queue: Vec<Waiting>, answered: &BTreeSet<TaskId>) -> Vec<Waiting> {
+    let (first, rest): (Vec<Waiting>, Vec<Waiting>) = queue.into_iter()
+        .partition(|waiting| matches!(&waiting.key, Key::Turn(task) if answered.contains(task)));
+    first.into_iter().chain(rest).collect()
+}
+
 /// A node the disk paused has work under way: it goes back before anything new, whatever the priority.
 fn disk_returns_first(queue: Vec<Waiting>, pauses: &Pauses) -> Vec<Waiting> {
     let (returning, rest): (Vec<Waiting>, Vec<Waiting>) = queue.into_iter().partition(|waiting| {
@@ -731,6 +752,11 @@ fn hold_of(inner: &Inner, head: &Waiting, snapshot: &Snapshot, now: Millis) -> R
     }
     if let Some(hold) = snapshot.volume_holds.get(&head.key) {
         return Err(hold.clone());
+    }
+    let turns_ahead = snapshot.queue.iter().take_while(|waiting| waiting.key != head.key)
+        .filter(|waiting| matches!(&waiting.key, Key::Turn(task) if snapshot.answered.contains(task))).count();
+    if turns_ahead > 0 && snapshot.working + turns_ahead >= snapshot.limit as usize {
+        return Err(Hold::Slots { working: snapshot.working, limit: snapshot.limit });
     }
     if inner.ignores_mac {
         return decide_pacing(snapshot.working, snapshot.limit, false, inner.saved.last_admission, inner.tuning.spacing, now);
@@ -964,7 +990,12 @@ fn grant_turns(domain: &dyn Runtime, state: &DomainState, inner: &mut Inner, que
     let snapshot = snapshot_locked(domain, state, inner, queued, now);
     let free = usize::try_from(snapshot.limit).unwrap_or(usize::MAX).saturating_sub(snapshot.working);
     let start_reserves = snapshot.next_start().is_some() && matches!(snapshot.hold, None | Some(Hold::Spacing { .. }));
-    let granted = turns_to_grant(&snapshot.queue, free, start_reserves);
+    let mut granted = turns_to_grant(&snapshot.queue, free, start_reserves);
+    if snapshot.working + granted.len() <= snapshot.limit as usize
+        && let Some(task) = snapshot.over_limit.iter().find(|task| !granted.contains(task))
+    {
+        granted.push(task.clone());
+    }
     for task in &granted {
         log!("the admission gate gives {task} a slot for its turn: {} of {} working", snapshot.working, snapshot.limit);
         grant(inner, task, now);
@@ -1003,7 +1034,16 @@ fn settle_turns(state: &DomainState, inner: &mut Inner, now: Millis) {
     let waiting = waiting_turns(state);
     inner.turns.retain(|task| waiting.contains(task));
     inner.taken.retain(|task, held| waiting.contains(task) && slot_waiters(state, task).is_subset(held));
+    inner.saved.answers.retain(|task, _| waiting.contains(task));
+    for task in waiting.iter().filter(|task| state.user_answer_waits(task)) {
+        inner.saved.answers.entry(task.clone()).or_insert(now);
+    }
     settle_waits(inner, &waiting, now);
+}
+
+/// Whether the prompt cache of `task` still lived when the user's answer arrived.
+fn cache_lived(domain: &dyn Runtime, task: &TaskId, answered_at: Millis) -> bool {
+    domain.engine().last_request(task).is_some_and(|last| answered_at < last.requested_at.saturating_add(last.cache_ms))
 }
 
 /// Every turn in `waiting` with no slot keeps the time it began to wait, a turn given a slot before
@@ -1315,11 +1355,22 @@ fn snapshot_locked(domain: &dyn Runtime, state: &DomainState, inner: &Inner, que
             all.insert(key.clone(), Waiting { key, priority: priority_of(state, Some(&paused.task)), resuming: true, since: paused.since });
         }
     }
+    let mut cached = BTreeSet::new();
+    let mut answered_turns = BTreeSet::new();
     for (task, since) in turn_waits {
+        let answered = inner.saved.answers.get(task).copied().or_else(|| state.user_answer_waits(task).then_some(now));
+        if answered.is_some_and(|at| cache_lived(domain, task, at)) {
+            cached.insert(task.clone());
+        }
+        if answered.is_some() {
+            answered_turns.insert(task.clone());
+        }
+        let since = answered.unwrap_or(since);
         let key = Key::Turn(task.clone());
         all.insert(key.clone(), Waiting { key, priority: priority_of(state, Some(task)), resuming: true, since });
     }
-    let queue = disk_returns_first(ordered(all.into_values().collect()), &inner.saved.pauses);
+    let queue = answered_go_first(ordered(all.into_values().collect()), &answered_turns);
+    let queue = disk_returns_first(queue, &inner.saved.pauses);
     let (queue, volume_holds) = volume_held_last(domain, state, queue);
     let mut mac = domain.machine_watch().mac();
     let mut observed = BTreeSet::new();
@@ -1341,9 +1392,44 @@ fn snapshot_locked(domain: &dyn Runtime, state: &DomainState, inner: &Inner, que
     let reservation_head = queue.first().map(|head| task_of(state, &head.key).map(Key::Task).unwrap_or_else(|| head.key.clone()));
     let disk = domain.machine_watch().disk_decision(&reserving, project, reservation_head.as_ref(), &|task| releases_disk(state, task), now);
     let mut snapshot = Snapshot { queue, working, working_tasks, limit, setting, limits, mac, in_flight: admitted, hold: None,
-        disk: disk.room, disk_needed: disk.needed, disk_holders: disk.holders, volume_holds, disk_detail: disk.detail };
+        disk: disk.room, disk_needed: disk.needed, disk_holders: disk.holders, volume_holds, disk_detail: disk.detail,
+        answered: answered_turns, over_limit: vec![], over_holds: BTreeMap::new() };
+    if snapshot.working <= snapshot.limit as usize {
+        for waiting in &snapshot.queue {
+            let Key::Turn(task) = &waiting.key else { continue };
+            if !cached.contains(task) {
+                continue;
+            }
+            match room_for_one_more(domain, state, inner, &snapshot, task, now) {
+                Ok(()) => snapshot.over_limit.push(task.clone()),
+                Err(hold) => {
+                    snapshot.over_holds.insert(waiting.key.clone(), hold);
+                }
+            }
+        }
+    }
     snapshot.hold = snapshot.next_start().and_then(|head| hold_of(inner, head, &snapshot, now).err());
     snapshot
+}
+
+/// Whether the disks `task` writes to and memory take one node more, as they would for a start.
+fn room_for_one_more(domain: &dyn Runtime, state: &DomainState, inner: &Inner, snapshot: &Snapshot, task: &TaskId, now: Millis) -> Result<(), Hold> {
+    let reserving = reserving_tasks(state, snapshot.working_tasks.iter().filter(|working| *working != task));
+    let project = state.tasks.get(task).and_then(|task| task.project.as_deref());
+    let disk = domain.machine_watch().disk_decision(&reserving, project, Some(&Key::Task(task.clone())), &|task| releases_disk(state, task), now);
+    if let Some(room) = disk.room {
+        return Err(Hold::Disk { free: room.free, needed: room.needed, holders: disk.holders });
+    }
+    let writers = domain.machine_watch().writers(state);
+    let low = domain.machine_watch().low_volumes(&writers, std::iter::once(task), worktrees_root(domain).as_deref())
+        .into_iter().flat_map(|(_, low)| low).next();
+    if let Some(low) = low {
+        return Err(Hold::BuildDisk { free: low.space.shown_free(), needed: low.needed(), via: low.via_text(), name: low.name });
+    }
+    if inner.ignores_mac {
+        return Ok(());
+    }
+    snapshot.mac.room(snapshot.in_flight, now).map_err(|why| Hold::Memory { why, free: snapshot.mac.free_percent })
 }
 
 /// The queue with the starts that write to a low volume behind the rest, each with what holds it:
@@ -1649,3 +1735,6 @@ mod build_volumes_tests;
 #[cfg(test)]
 #[path = "disk_gate_tests.rs"]
 mod disk_gate_tests;
+#[cfg(test)]
+#[path = "answered_turn_tests.rs"]
+mod answered_turn_tests;

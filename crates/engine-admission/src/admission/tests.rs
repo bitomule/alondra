@@ -256,7 +256,7 @@ fn memory_swinging_for_an_hour_puts_no_card_in_front_of_the_user_and_admits_only
 /// The last sample at 9 % is 10 s before the swing up, so the minute after it ends 50 s in.
 const ROOM_SINCE_SWING: Millis = 50_000;
 
-pub(super) struct Home(crate::test_support::Directory);
+pub(super) struct Home(pub(super) crate::test_support::Directory);
 impl Drop for Home {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
@@ -320,7 +320,7 @@ pub(super) fn world() -> (Home, Arc<DomainRuntime>) {
     world
 }
 
-fn healthy(domain: &DomainRuntime) {
+pub(super) fn healthy(domain: &DomainRuntime) {
     crate::machine_watch::pace(domain, &Machine { at: 1, memory_total: 16 << 30, memory_available: 12 << 30,
         memory_free_percent: Some(75), cpus: 11, ..Machine::default() });
     domain.machine_watch().measure_disk(alondra_engine_ports::disk::Space { total: 500 << 30, free: 100 << 30, purgeable: 0 });
@@ -353,9 +353,13 @@ fn create(domain: &DomainRuntime, id: &str) {
 
 /// The admitted task's node starts through the Agent SDK and takes its first turn.
 pub(super) fn start(domain: &DomainRuntime, id: &str, now: Millis) {
+    start_admitted(domain, id, now, crate::domain_store::admit_through_sdk);
+}
+
+pub(super) fn start_admitted(domain: &DomainRuntime, id: &str, now: Millis, admit: fn(&DomainRuntime, &TaskId, &str)) {
     let agent = format!("agent-{id}");
     run(domain, Actor::System, Command::RegisterAgent { agent_id: AgentId(agent.clone()), name: agent.clone(), at: 0 });
-    crate::domain_store::admit_through_sdk(domain, &id.into(), &agent);
+    admit(domain, &id.into(), &agent);
     run(domain, Actor::System, Command::RecordRuntimeFacts { task_id: id.into(), generation: 1, facts: vec![
         RuntimeObservation::ResourceAvailable,
         RuntimeObservation::TurnStarted { turn: format!("turn-{id}-{now}"), input: next_input(domain, id) },

@@ -21,6 +21,31 @@ pub fn admit_through_sdk(runtime: &crate::domain_runtime::DomainRuntime, task: &
 }
 
 pub fn admit_through_sdk_with_host(runtime: &crate::domain_runtime::DomainRuntime, task: &TaskId, agent: &str, host: &str) {
+    admit_with(runtime, task, agent, host, ("composite-binding", "fixture-instance"), &[Capability::OfferInput]);
+}
+
+/// As `admit_through_sdk`, with a provider that also holds decisions open inside a turn.
+pub fn admit_deciding_through_sdk(runtime: &crate::domain_runtime::DomainRuntime, task: &TaskId, agent: &str) {
+    admit_with(runtime, task, agent, "fixture-service", ("deciding-binding", "deciding-instance"),
+        &[Capability::OfferInput, Capability::Decisions]);
+}
+
+/// Keeps what a permission asked inside a turn needs for its answer to reach the provider.
+pub fn keep_permission_request(runtime: &crate::domain_runtime::DomainRuntime, task: &TaskId, epoch: u64) {
+    let state = runtime.state().unwrap();
+    let request = alondra_store::DecisionRequest::new(format!("request-{task}-{epoch}"), Some(format!("tool-{task}-{epoch}")),
+        alondra_provider_contract::DecisionKind::Permission, b"{}".to_vec()).unwrap();
+    runtime.own(AuthorityScope::new(state.data_epoch.clone()).unwrap(), |owner| {
+        owner.with_lifecycle(&mut |journal| {
+            let execution = journal.load(task)?.execution().unwrap().clone();
+            journal.put_decision_request(&execution, epoch, &request)?;
+            Ok(())
+        })
+    }).unwrap();
+}
+
+fn admit_with(runtime: &crate::domain_runtime::DomainRuntime, task: &TaskId, agent: &str, host: &str, (binding, instance): (&str, &str),
+    capabilities: &[Capability]) {
     let state = runtime.state().unwrap();
     let admit = CommandEnvelope {
         protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: format!("admit-{task}").into(),
@@ -30,8 +55,8 @@ pub fn admit_through_sdk_with_host(runtime: &crate::domain_runtime::DomainRuntim
             host: host.into(), model: None, account: None, leaves_limit: None,
         },
     };
-    let binding = ProviderBinding::new("composite-binding".into(), host.into(), "fixture-instance".into(), "fixture-config".into(),
-        1, 1, std::collections::BTreeSet::from([Capability::OfferInput]), "fixture-credential-reference".into(), 1).unwrap();
+    let binding = ProviderBinding::new(binding.into(), host.into(), instance.into(), "fixture-config".into(),
+        1, 1, capabilities.iter().copied().collect(), "fixture-credential-reference".into(), 1).unwrap();
     runtime.own(AuthorityScope::new(state.data_epoch.clone()).unwrap(), |owner| {
         owner.stage_command(&Actor::System, &admit, Attached::None)?;
         owner.with_lifecycle(&mut |journal| {

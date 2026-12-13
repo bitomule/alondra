@@ -21,6 +21,8 @@ pub struct Script {
     pub turns: BTreeMap<String, u64>,
     pub closed: BTreeSet<String>,
     pub launching: BTreeSet<TaskId>,
+    /// The last request of each task's session: none unless the test says so.
+    pub last_requests: BTreeMap<TaskId, alondra_engine_ports::sdk::LastRequest>,
     pub usage_paused: bool,
     /// From when the account of each task may take work again after a usage limit; a task not
     /// named here may at once.
@@ -118,6 +120,10 @@ impl AdmissionEngine for Engine {
 
     fn is_launching(&self, _: &dyn Runtime, task: &TaskId) -> bool {
         self.script().launching.contains(task)
+    }
+
+    fn last_request(&self, _: &dyn Runtime, task: &TaskId) -> Option<alondra_engine_ports::sdk::LastRequest> {
+        self.script().last_requests.get(task).copied()
     }
 
     fn usage_paused(&self, _: &dyn Runtime) -> bool {

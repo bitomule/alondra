@@ -1,0 +1,117 @@
+# spec: disk-gate.answered-turn/permission-answer-goes-over-the-cap
+name = "a task the user answers while three nodes work at the limit of three goes back to work at once, one over the limit, while its prompt cache lives"
+max_virtual = "1h"
+
+[[step]]
+do = "node_limit"
+count = 3
+
+[[step]]
+do = "conversation"
+task = "t1"
+tokens = 150000
+
+[[step]]
+do = "request"
+text = "Remove the old secrets from the shared folder"
+task = "t1"
+title = "Remove the old secrets"
+
+[[step]]
+do = "node"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "worktree"
+task = "t1"
+files = ["src/a.rs"]
+outside_link = "shared"
+
+[[step]]
+do = "permission"
+task = "t1"
+request = "through-link"
+command = "rm shared/secret"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "request"
+text = "Write the release notes"
+task = "t2"
+title = "Write the release notes"
+
+[[step]]
+do = "node"
+task = "t2"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "request"
+text = "Write the migration guide"
+task = "t3"
+title = "Write the migration guide"
+
+[[step]]
+do = "node"
+task = "t3"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "request"
+text = "Sort the photos by date"
+task = "t4"
+title = "Sort the photos"
+
+[[step]]
+do = "node"
+task = "t4"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "every-slot-busy"
+
+[[step.expect]]
+check = "answered"
+task = "t1"
+request = "through-link"
+answer = "none"
+
+[[step]]
+do = "advance"
+by = "10m"
+
+[[step]]
+do = "answer"
+card = "decision-t1"
+option = "allow"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "answered-task-works-again"
+
+[[step.expect]]
+check = "answered"
+task = "t1"
+request = "through-link"
+answer = "allow"

@@ -50,7 +50,11 @@ depends_on = []
 [[suite]]
 id = "admission"
 run = ["bazelisk", "test", "//crates/engine-admission:engine_admission_test"]
-tests = ["crates/engine-admission/src/disk_gate_tests.rs", "crates/engine-admission/src/build_volumes_tests.rs"]
+tests = [
+  "crates/engine-admission/src/disk_gate_tests.rs",
+  "crates/engine-admission/src/build_volumes_tests.rs",
+  "crates/engine-admission/src/answered_turn_tests.rs",
+]
 timeout_minutes = 60
 
 [[suite]]

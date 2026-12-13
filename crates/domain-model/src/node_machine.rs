@@ -423,6 +423,27 @@ impl DomainState {
             .collect()
     }
 
+    /// The user's answer to a card of `task` has not reached its node yet: a permission, question or
+    /// plan held inside its turn, or the input that carries the answer.
+    pub fn user_answer_waits(&self, task: &TaskId) -> bool {
+        let Ok(lifecycle) = self.lifecycle_of(task) else { return false };
+        if lifecycle.answer_goes_on() {
+            return true;
+        }
+        let pending = lifecycle.pending_inputs();
+        !pending.is_empty() && self.lifecycle_journal.get(task).is_some_and(|journal| journal.iter().rev().any(|record| match record {
+            LifecycleRecord::Answered { card, input, .. } | LifecycleRecord::Told { input, answers: Some(card), .. } =>
+                self.answered_by_user(card) && pending.iter().any(|waiting| waiting.as_str() == input),
+            _ => false,
+        }))
+    }
+
+    fn answered_by_user(&self, card: &InteractionId) -> bool {
+        self.interactions.get(card).is_some_and(|card| card.recipient == Recipient::User && matches!(&card.payload,
+            InteractionPayload::Question { answer: Some(answer), .. } | InteractionPayload::ActionRequest { answer: Some(answer), .. }
+                if answer.responder != "alondra"))
+    }
+
     /// `task`'s node has an input or an answer that waits for a slot of the gate.
     pub fn waits_for_turn(&self, task: &TaskId) -> bool {
         self.turn_passes_gate(task) && self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.waits_for_slot())

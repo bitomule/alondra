@@ -1,6 +1,6 @@
 //! How each figure of the metrics report and its change read.
 use alondra_core::metrics::fold::{Outcome, validation_counts};
-use alondra_core::metrics::report::{DAY_MS, Figures, Group, Metric, MetricsInputs, Query, SessionSteps, Spend, Sums, TaskRow, Tokens, Unit, Value, WeekRow, change, report};
+use alondra_core::metrics::report::{AnswerRow, DAY_MS, Figures, Group, Metric, MetricsInputs, Query, SessionSteps, Spend, Sums, TaskRow, Tokens, Unit, Value, WeekRow, change, report};
 use alondra_domain_model::{RoundItem, RoundState, TaskValidation, ValidationKind, ValidationRound, ValidationState};
 
 use crate::Lang;
@@ -275,6 +275,54 @@ fn a_week_with_no_merged_task_and_no_validation_round_reads_a_dash() {
     ];
     assert_eq!(figure(tasks(), Metric::TokensPerMergedTask, Lang::En), ("Tokens per merged task (average)", "—".into()));
     assert_eq!(figure(tasks(), Metric::TurnsPerValidationRound, Lang::En), ("Turns per validation round (average)", "—".into()));
+}
+
+/// An answer of this week whose task started its next turn `minutes` later, if it did, and whose
+/// first request wrote and read `cache` tokens.
+fn answer(minutes: Option<i64>, cache: Option<(i64, i64)>) -> AnswerRow {
+    let answered_at = NOW - DAY_MS;
+    AnswerRow { project: None, answered_at, started_at: minutes.map(|minutes| answered_at + minutes * 60_000),
+        written: cache.map(|(written, _)| written), read: cache.map(|(_, read)| read) }
+}
+
+fn answered(answers: &[AnswerRow], metric: Metric, lang: Lang) -> (&'static str, String) {
+    let inputs = MetricsInputs { now: NOW, answers: answers.to_vec(), ..MetricsInputs::default() };
+    let report = report(&inputs, &Query::parse("period=7d&compare=none").unwrap());
+    (label(metric, lang), compared(report.value(metric).unwrap(), lang))
+}
+
+// spec: metrics-report.answered-turns/wait-after-an-answer
+#[test]
+fn answers_and_the_median_wait_after_them_read_in_each_language() {
+    let answers = [answer(Some(1), None), answer(Some(4), None), answer(Some(30), None)];
+    for (lang, count, wait) in [(Lang::En, "Answers", "Wait after an answer (median)"), (Lang::Es, "Respuestas", "Espera tras una respuesta (mediana)")] {
+        assert_eq!(answered(&answers, Metric::Answers, lang), (count, "3".into()));
+        assert_eq!(answered(&answers, Metric::AnswerWait, lang), (wait, "4 min".into()));
+    }
+}
+
+// spec: metrics-report.answered-turns/cold-resumes-after-an-answer
+#[test]
+fn cold_resumes_after_an_answer_read_in_each_language() {
+    let answers = [answer(None, Some((2_000, 150_000))), answer(None, Some((3_000, 140_000))), answer(None, Some((90_000, 0)))];
+    for (lang, name) in [(Lang::En, "Cold resumes after an answer"), (Lang::Es, "Reanudaciones en frío tras una respuesta")] {
+        assert_eq!(answered(&answers, Metric::ColdAnswerResumes, lang), (name, "1".into()));
+    }
+}
+
+// spec: metrics-report.answered-turns/answer-without-a-turn-yet
+#[test]
+fn an_answer_without_a_turn_yet_counts_but_gives_no_wait() {
+    let answers = [answer(Some(2), None), answer(None, None)];
+    assert_eq!(answered(&answers, Metric::Answers, Lang::En).1, "2");
+    assert_eq!(answered(&answers, Metric::AnswerWait, Lang::En).1, "2 min");
+}
+
+// spec: metrics-report.answered-turns/nothing-to-count
+#[test]
+fn a_week_with_no_answer_reads_a_dash() {
+    assert_eq!(answered(&[], Metric::AnswerWait, Lang::En), ("Wait after an answer (median)", "—".into()));
+    assert_eq!(answered(&[], Metric::ColdAnswerResumes, Lang::En), ("Cold resumes after an answer", "—".into()));
 }
 
 const METRICS_REPORT_BOUNDARY: &str = include_str!("../../../specs/metrics-report/boundary.toml");

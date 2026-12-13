@@ -267,7 +267,8 @@ user follows tasks, not nodes.
   short of memory, and no new one while its CPU is overloaded. `launch` always works: when there
   is no room, its result says `queued: true` with the task's place and why it waits, and Alondra
   starts it by itself when its turn comes. Do not launch it again, and never hold launches back or
-  wake nodes yourself because of the machine. The queue goes by priority, then oldest first:
+  wake nodes yourself because of the machine. The queue puts work already started (a paused node, an answered task) first, then goes by
+  priority, then oldest first:
   give a task its `priority` (high, normal, low) on `create_task` when the user's instructions
   or the work call for it, since a free slot launches it at once; `set_priority` changes it later; a review follows the task it reviews.
 - `machine` shows the machine's room and the subscription's usage. Tell the user an account's

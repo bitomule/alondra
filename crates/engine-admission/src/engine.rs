@@ -82,6 +82,10 @@ impl<'a> Engine<'a> {
         self.port.is_launching(self.runtime, task)
     }
 
+    pub fn last_request(&self, task: &TaskId) -> Option<alondra_engine_ports::sdk::LastRequest> {
+        self.port.last_request(self.runtime, task)
+    }
+
     pub fn usage_paused(&self) -> bool {
         self.port.usage_paused(self.runtime)
     }

@@ -200,6 +200,10 @@ impl AdmissionEngine for Engine {
         &runtime.live().api_watch
     }
 
+    fn last_request(&self, runtime: &dyn Runtime, task: &TaskId) -> Option<alondra_engine_ports::sdk::LastRequest> {
+        crate::reports(runtime).last_request(runtime, task)
+    }
+
     fn usage_ready(&self, state: &DomainState, task: &TaskId, since: Millis, now: Millis) -> bool {
         crate::usage_pause::task_usage_ready(state, task, since, now)
     }
@@ -364,6 +368,11 @@ impl SdkEngine for Engine {
 
     fn context_observed(&self, runtime: &dyn Runtime, task: &TaskId, provider: Provider, observation: &alondra_provider_contract::OrderedObservation, at: Millis) -> Option<SessionStart> {
         let event = read(context_event(runtime.ports(), provider, observation))?;
+        if let alondra_provider_contract::ContextEvent::Answered { tokens: 1.., cached, .. } = &event
+            && let Err(error) = runtime.store().lock_or_exit("the domain store")
+                .record_answer_request(&task.0, cached.written_1h.saturating_add(cached.written_5m), cached.read) {
+            log!("could not record what the first request of {task} after an answer cost: {error:#}");
+        }
         crate::reports(runtime).context_observed(runtime, task, event, at)
     }
 

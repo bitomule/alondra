@@ -243,6 +243,8 @@ pub trait AdmissionEngine: Send + Sync {
     fn interrupt(&self, runtime: &dyn Runtime, session: &str) -> bool;
     fn is_closed(&self, runtime: &dyn Runtime, session: &str) -> bool;
     fn is_launching(&self, runtime: &dyn Runtime, task: &TaskId) -> bool;
+    /// The last request of `task`'s session to its model, which says how long its prompt cache lives.
+    fn last_request(&self, runtime: &dyn Runtime, task: &TaskId) -> Option<crate::sdk::LastRequest>;
     /// Whether new work waits for the usage pause.
     fn usage_paused(&self, runtime: &dyn Runtime) -> bool;
     fn api_watch<'a>(&self, runtime: &'a dyn Runtime) -> &'a crate::api::ApiWatch;
