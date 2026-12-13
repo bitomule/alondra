@@ -859,12 +859,18 @@ pub async fn uncommitted_files(top: &Path) -> Result<usize, String> {
     Ok(status.lines().filter(|line| !line.trim().is_empty()).count())
 }
 
+/// Whether `branch` was made with the worktree at `dir`: `worktree-<folder>`, or `worktree-<name>`
+/// for a subagent's `<task>--<name>` in a worktrees folder.
+fn made_with(dir: &Path, branch: &str) -> bool {
+    let (Some(folder), Some(name)) = (dir.file_name().and_then(|name| name.to_str()), branch.strip_prefix("worktree-")) else { return false };
+    name == folder || (folder.ends_with(&format!("--{name}")) && crate::worktrees_root::stored(dir).is_some())
+}
+
 /// Deletes a worktree Alondra made as it is, whatever it holds: the caller has the user's word or
 /// knows it holds no unsaved files. With `keep_branch` false the branch Claude Code made for it goes too, unless it
 /// holds commits that neither a remote nor the default branch has.
 pub async fn discard_worktree(dir: &Path, keep_branch: bool) -> Result<TaskWorktree, String> {
-    let made_for_it = dir.file_name().and_then(|name| name.to_str()).map(|name| format!("worktree-{name}"));
-    let branch = branch_in(dir).await.filter(|branch| Some(branch) == made_for_it.as_ref());
+    let branch = branch_in(dir).await.filter(|branch| made_with(dir, branch));
     let repository = git(dir, &["rev-parse", "--path-format=absolute", "--git-common-dir"]).await
         .and_then(|common| PathBuf::from(common).parent().map(Path::to_path_buf));
     let released = release(dir, |_| true, true, true).await?;
@@ -878,8 +884,7 @@ pub async fn discard_worktree(dir: &Path, keep_branch: bool) -> Result<TaskWorkt
 /// no slug, like `release_recorded_worktree`, and with it the branch `worktree-<name>` Claude Code made
 /// for it when that branch has nothing left to keep: its pull request merged, or no commit of its own.
 pub async fn release_finished_worktree(dir: &Path, slug: Option<&str>, give_up: bool, pr_merged: bool) -> Result<TaskWorktree, String> {
-    let made_for_it = dir.file_name().and_then(|name| name.to_str()).map(|name| format!("worktree-{name}"));
-    let branch = branch_in(dir).await.filter(|branch| Some(branch) == made_for_it.as_ref());
+    let branch = branch_in(dir).await.filter(|branch| made_with(dir, branch));
     let repository = git(dir, &["rev-parse", "--path-format=absolute", "--git-common-dir"]).await
         .and_then(|common| PathBuf::from(common).parent().map(Path::to_path_buf));
     let released = match slug {

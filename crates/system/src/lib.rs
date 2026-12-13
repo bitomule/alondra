@@ -292,6 +292,9 @@ impl Worktrees for GitWorktrees {
     fn isolate<'a>(&'a self, cwd: &'a Path, slug: &'a str, known: Option<&'a Path>, pr_head: Option<&'a str>, root: Option<&'a WorktreesRoot>) -> Git<'a, Result<Workplace, LaunchError>> {
         Box::pin(launch_worktree::isolate_in(cwd, slug, known, pr_head, root))
     }
+    fn isolate_subagent<'a>(&'a self, cwd: &'a Path, task: &'a str, name: &'a str, from_head: bool, root: Option<&'a WorktreesRoot>) -> Git<'a, Result<PathBuf, LaunchError>> {
+        Box::pin(launch_worktree::isolate_subagent(cwd, task, name, from_head, root))
+    }
     fn reopen<'a>(&'a self, cwd: &'a Path, slug: &'a str, original: &'a Path, pr_head: Option<&'a str>, root: Option<&'a WorktreesRoot>) -> Git<'a, Result<(Workplace, bool), LaunchError>> {
         Box::pin(launch_worktree::reopen_in(cwd, slug, original, pr_head, root))
     }

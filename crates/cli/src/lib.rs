@@ -27,6 +27,7 @@ mod setup;
 mod setup_projects;
 mod state;
 mod update;
+mod worktree_hook;
 mod version;
 
 #[cfg(test)]
