@@ -959,13 +959,14 @@ impl Auth {
     /// Product-account cleanup; caller holds device_gate exclusively.
     /// This removes cloud authorization, never local Mac trust or private keys.
     /// Deliberately metadata-only: no public keys or push tokens leave this API.
-    pub fn account_device_metadata(&self,owner:&str)->Result<Vec<(String,Vec<String>)>> {
+    pub fn account_device_metadata(&self, owner: &str) -> Result<Vec<(String, Vec<String>)>> {
         self.ensure_registry_ready()?;
-        let registry=off_worker::lock(&self.devices);
-        let mut macs=registry.macs.values().filter(|m|m.owner_sub==owner).map(|m| {
-            let mut clients=registry.devices.values().filter(|d|d.owner_sub==owner && registry.phone_macs.get(&d.device_id)==Some(&m.mac_id)).map(|d|d.device_id.clone()).collect::<Vec<_>>();clients.sort();
-            (m.mac_id.clone(),clients)
-        }).collect::<Vec<_>>();macs.sort_by(|a,b|a.0.cmp(&b.0));Ok(macs)
+        let registry = off_worker::lock(&self.devices);
+        Ok(clients_by_mac(
+            registry.macs.values().filter(|mac| mac.owner_sub == owner).map(|mac| mac.mac_id.as_str()),
+            registry.devices.values().filter(|device| device.owner_sub == owner).map(|device| device.device_id.as_str()),
+            &registry.phone_macs,
+        ))
     }
     /// The account source's removals numbered after the last one held, in order. Numbers already
     /// held are skipped, so a batch sent again changes nothing; a batch that skips a number is
@@ -2153,6 +2154,54 @@ impl std::fmt::Display for RegistryUnavailable {
 }
 impl std::error::Error for RegistryUnavailable {}
 
+fn clients_by_mac<'a>(
+    macs: impl Iterator<Item = &'a str>,
+    clients: impl Iterator<Item = &'a str>,
+    mac_of: &HashMap<String, String>,
+) -> Vec<(String, Vec<String>)> {
+    let mut grouped: BTreeMap<&str, Vec<String>> = macs.map(|mac| (mac, Vec::new())).collect();
+    for client in clients {
+        if let Some(list) = mac_of.get(client).and_then(|mac| grouped.get_mut(mac.as_str())) {
+            list.push(client.to_owned());
+        }
+    }
+    grouped
+        .into_iter()
+        .map(|(mac, mut clients)| {
+            clients.sort();
+            (mac.to_owned(), clients)
+        })
+        .collect()
+}
+
 #[cfg(test)]
 #[path = "auth_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod clients_by_mac_tests {
+    use super::clients_by_mac;
+    use std::{cell::Cell, collections::HashMap};
+
+    #[test]
+    fn each_client_is_read_once_however_many_macs_the_owner_has() {
+        let macs: Vec<String> = (0..20).map(|n| format!("mac-{n:02}")).collect();
+        let clients: Vec<String> = (0..80).rev().map(|n| format!("phone-{n:02}")).collect();
+        let mac_of: HashMap<String, String> = clients
+            .iter()
+            .enumerate()
+            .map(|(n, client)| (client.clone(), macs[n % macs.len()].clone()))
+            .collect();
+        let read = Cell::new(0);
+
+        let grouped = clients_by_mac(
+            macs.iter().map(String::as_str),
+            clients.iter().map(String::as_str).inspect(|_| read.set(read.get() + 1)),
+            &mac_of,
+        );
+
+        assert_eq!(read.get(), clients.len());
+        assert_eq!(grouped.len(), macs.len());
+        assert_eq!(grouped[0], ("mac-00".to_owned(), ["phone-19", "phone-39", "phone-59", "phone-79"].map(String::from).to_vec()));
+    }
+}
