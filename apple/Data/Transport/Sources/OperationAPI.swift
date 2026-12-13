@@ -169,11 +169,12 @@ public struct APIRequest: Sendable, Equatable {
             "accounts", "metrics"].contains(key) {
             return true
         }
-        let named = ["card", "document", "pull_request", "task", "request", "node", "schedule", "model_profile", "task_selection", "task_specs"]
+        let named = ["card", "document", "pull_request", "task", "request", "node", "schedule", "model_profile", "task_selection", "task_specs", "delivery_spec"]
         guard let colon = key.firstIndex(of: ":"), named.contains(String(key[..<colon])) else { return false }
         let id = String(key[key.index(after: colon)...])
-        // A spec editor's key goes on past the task: `task_specs:<task>:scenario:<scenario>`.
-        let ids = key[..<colon] == "task_specs" ? id.split(separator: ":", omittingEmptySubsequences: false).map(String.init) : [id]
+        // A spec editor's key goes on past the task: `task_specs:<task>:scenario:<scenario>`, and a
+        // delivery's spec past its card: `delivery_spec:<card>:<spec>`.
+        let ids = ["task_specs", "delivery_spec"].contains(key[..<colon]) ? id.split(separator: ":", omittingEmptySubsequences: false).map(String.init) : [id]
         return ids.allSatisfy(validViewID)
     }
 

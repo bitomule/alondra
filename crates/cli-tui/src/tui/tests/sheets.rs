@@ -230,3 +230,17 @@ fn each_state_of_a_folded_scenario_is_drawn_in_the_colour_of_its_tone() {
         assert_eq!(span.style.fg, Some(color), "{text}");
     }
 }
+
+// spec: delivery-card.whole-card/spec-row-counts-only
+#[test]
+fn the_specs_of_a_delivery_are_listed_to_pick_and_open_one_each() {
+    let delivery: views::View = serde_json::from_str(include_str!("../../../../../fixtures/views/cards/card-delivery-specs-tui.json")).unwrap();
+
+    let menu = view_render::documents_menu(&delivery).expect("the specs of the delivery to pick from");
+
+    assert!(!menu.entries.is_empty());
+    for (action, _) in &menu.entries {
+        assert!(matches!(&action.link, Some(views::Link::View { key }) if key.starts_with("delivery_spec:i-3:")), "{action:?}");
+        assert!(action.id.is_empty(), "picking one opens it, never acts on the card");
+    }
+}

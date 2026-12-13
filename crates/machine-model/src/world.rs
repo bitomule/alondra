@@ -80,6 +80,8 @@ pub(super) enum Action {
 pub(super) enum Fact {
     Runtime(RuntimeObservation),
     TurnEnded(String),
+    /// The provider says it is idle.
+    Idle,
 }
 
 #[derive(Clone, Debug)]

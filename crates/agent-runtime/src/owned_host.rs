@@ -609,6 +609,10 @@ impl StopHandle for Stopper {
     fn end_tree(&self, tree: &[alondra_process_group::Member], grace: Duration) -> io::Result<()> {
         alondra_process_group::end_tree(tree, grace)
     }
+    fn commands(&self) -> io::Result<Vec<String>> {
+        let Some(group) = self.process_group() else { return Ok(vec![]) };
+        alondra_process_group::commands_outside(group, &alondra_process_group::tree(group)?)
+    }
     fn footprint(&self) -> io::Result<Option<u64>> {
         self.process_group().map(alondra_process_group::footprint).transpose()
     }
@@ -788,10 +792,12 @@ impl<O> AdoptedHost<O> {
         &self.identity
     }
     /// Does not acquire the launch lock, rotate material, spawn or authenticate the peer.
-    /// Also records the process at the endpoint, which a later stop is addressed to.
+    /// Also records the process at the endpoint, which a later stop is addressed to: never this
+    /// process itself, which a stop would end.
     pub fn connect(&self, deadline: Instant) -> io::Result<UnixStream> {
         let stream = connect_identity(&self.identity, self.lock_identity, deadline)?;
-        *self.peer.lock().expect("adopted host peer poisoned") = alondra_process_group::peer(&stream)?;
+        let me = i32::try_from(std::process::id()).map_err(|_| refused("this process has no PID"))?;
+        *self.peer.lock().expect("adopted host peer poisoned") = alondra_process_group::peer(&stream)?.filter(|peer| peer.pid != me);
         Ok(stream)
     }
     /// Asks the process at the endpoint to stop from another thread, while it is still that process.

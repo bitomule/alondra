@@ -1952,8 +1952,8 @@ async fn a_task_moved_while_the_gate_has_no_room_waits_for_room_without_a_card_a
     slice.domain.stop_sdk_owners();
 }
 
-/// An earlier task this one built on ended, and Alondra compacted its long final result to the
-/// excerpt every task that builds on it reads.
+/// An earlier task this one built on ended with a long final result; every task that builds on it
+/// reads an excerpt of it.
 #[cfg(not(feature = "real-hosts"))]
 fn built_on_a_compacted_result(slice:&Slice)->String{
     let earlier:TaskId="journal-robustness".into();
@@ -1971,10 +1971,11 @@ fn built_on_a_compacted_result(slice:&Slice)->String{
     });
     slice.run(&user(),"accept-earlier",Command::AcceptDelivery{presentation_id:"journal-final".into(),targets});
     slice.run(&system(),"end-earlier",Command::RecordNodeEnd{task_id:earlier.clone(),end:NodeEnd::Closed,agent_id:None});
-    slice.run(&Actor::Orchestrator{generation:0},"depend-on-earlier",Command::SetDependencies{task_id:TASK.into(),dependencies:BTreeSet::from([earlier]),stack:None,reason:None});
+    slice.run(&Actor::Orchestrator{generation:0},"depend-on-earlier",Command::SetDependencies{task_id:TASK.into(),dependencies:BTreeSet::from([earlier.clone()]),stack:None,reason:None});
     slice.domain.retain(alondra_core::now_millis()).unwrap();
-    let state=slice.domain.state().unwrap();let result=&state.interactions[&alondra_domain_model::InteractionId::from("journal-final")];
-    assert!(result.shortened,"the earlier result is compacted to its excerpt");
+    let state=slice.domain.state().unwrap();let whole=state.with_details_of([&earlier]).unwrap();
+    let result=&whole.interactions[&alondra_domain_model::InteractionId::from("journal-final")];
+    assert!(!result.shortened,"an ended task's result keeps its whole text");
     result.body.lines().next().unwrap().to_owned()
 }
 
@@ -2548,5 +2549,28 @@ async fn a_model_change_during_a_retake_waits_for_it_and_never_reads_the_host_as
     assert_eq!(crate::provider_transition::advance(&runtime, &TASK.into()).await.unwrap(), Phase::Done);
     assert_eq!(slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].selection.as_ref().unwrap().effective, Some(target));
     assert_eq!(transcript(&trace).iter().filter(|message| message["method"] == "initialize").count(), 1, "one native process ran the node throughout");
+    slice.domain.stop_sdk_owners();
+}
+
+/// A move that ended before its target started owns the task's start: the start-problem pass reads
+/// it as waiting for the move, never as a node the user closed.
+// spec: problem-cards.moved-task-start/moved-task-waits-for-a-slot-without-a-card
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test]
+async fn a_moved_task_waiting_for_its_start_gets_no_relaunch_card(){
+    let slice=Slice::new();let task:TaskId=TASK.into();
+    let source=working_on_codex(&slice);
+    slice.domain.store().lock().unwrap().set_auto_launch(&task,crate::domain_store::AutoLaunchState::Launched,None,None,alondra_core::now_millis()).unwrap();
+    slice.domain.admission().ignore_mac();
+    let held=slice.domain.sdk_owners().retakes_held_after_waking.hold();
+    slice.domain.gate().pause_by_user(&source.0,alondra_core::now_millis()).unwrap();
+    slice.domain.subscribe().wait_for(|_|paused_by_the_user(&slice)).await.unwrap();
+    request_move(&slice);
+    assert_eq!(settled_move(&slice).await,"done");
+    drop(held);
+    let state=slice.domain.state().unwrap();
+    let mut facts=crate::engine::EngineOf::engine(&*slice.domain).start_facts(&state).unwrap();
+    facts.get_mut(&task).unwrap().held=false;
+    assert!(!state.react(&facts).contains(&alondra_domain_model::Reaction::Ask(task.clone(),alondra_domain_model::StartProblem::NodeClosed)),"{:?}",facts[&task]);
     slice.domain.stop_sdk_owners();
 }

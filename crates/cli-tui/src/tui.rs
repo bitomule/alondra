@@ -16,6 +16,7 @@ mod mcp_sign_in;
 pub(crate) mod md;
 mod pictures;
 mod optimistic;
+mod palette;
 mod restore;
 mod rules;
 mod sheet;
@@ -173,6 +174,7 @@ const ACTIVITY_EVERY: Duration = Duration::from_secs(30);
 const THREADS_EVERY_MS: i64 = 10_000;
 const PREVIEW_PIXELS: u32 = 480;
 const PAIRING_POLL: Duration = Duration::from_secs(2);
+const PAIRING_ARMING: Duration = Duration::from_millis(1500);
 
 /// An inbox item by the id the daemon gave it.
 #[derive(Clone, PartialEq, Eq, Hash, Debug, serde::Serialize, serde::Deserialize)]
@@ -750,6 +752,8 @@ pub struct App {
     pub sel: Option<Key>,
     sel_idx: usize,
     pub list_scroll: usize,
+    list_was_empty: Option<bool>,
+    list_emptiness_changed: bool,
     pub detail_scroll: usize,
     settle_until: i64,
     /// What the user did that no view shows yet: one rule for every action this terminal sends.
@@ -795,6 +799,8 @@ pub struct App {
     /// Devices waiting for this Mac to let them in; only the instance for this Mac asks.
     pub pairing: Vec<PendingDevice>,
     pairing_answered: HashSet<String>,
+    pairing_shown: Option<(String, Instant)>,
+    pairing_drawn_armed: bool,
     pub search: Option<Search>,
     pub composer: Option<Composer>,
     pub reader: Option<Reader>,
@@ -922,10 +928,31 @@ fn background_sync_error(error: &anyhow::Error, prefix: &str) -> Msg {
 
 fn draw(terminal: &mut DefaultTerminal, app: &mut App) -> Result<()> {
     execute!(stdout(), BeginSynchronizedUpdate)?;
-    let res = terminal.draw(|f| draw::draw(f, app));
+    let res = paint(terminal, app);
     execute!(stdout(), EndSynchronizedUpdate)?;
-    res?;
+    res
+}
+
+/// Ratatui only writes the cells that differ from its last frame, so a cell the terminal changed
+/// behind its back stays wrong while nothing redraws it, and an empty list redraws almost nothing.
+/// Whenever the list turns into its empty state or back, the screen is cleared and drawn whole.
+fn paint<B: ratatui::backend::Backend>(terminal: &mut ratatui::Terminal<B>, app: &mut App) -> Result<()>
+where
+    B::Error: Send + Sync + 'static,
+{
+    terminal.draw(|f| draw::draw(f, app))?;
+    if std::mem::take(&mut app.list_emptiness_changed) {
+        terminal.clear()?;
+        terminal.draw(|f| draw::draw(f, app))?;
+    }
     Ok(())
+}
+
+impl App {
+    pub(super) fn note_list_empty(&mut self, empty: bool) {
+        self.list_emptiness_changed |= self.list_was_empty.is_some_and(|was| was != empty);
+        self.list_was_empty = Some(empty);
+    }
 }
 
 /// Back from an agent's session: its last frame is still on screen and ratatui does not know,
@@ -1266,6 +1293,8 @@ impl App {
             sel: None,
             sel_idx: 0,
             list_scroll: 0,
+            list_was_empty: None,
+            list_emptiness_changed: false,
             detail_scroll: 0,
             settle_until: 0,
             optimistic: Default::default(),
@@ -1295,6 +1324,8 @@ impl App {
             macs: Vec::new(),
             pairing: Vec::new(),
             pairing_answered: HashSet::new(),
+            pairing_shown: None,
+            pairing_drawn_armed: false,
             search: None,
             composer: None,
             reader: None,
@@ -1474,6 +1505,28 @@ impl App {
     /// being typed, which keep the keyboard.
     pub fn pairing_answers_keys(&self) -> bool {
         self.modal.is_none() && !self.typing()
+    }
+
+    /// Allow counts from the moment the prompt is on screen: one that is hidden, or a new device
+    /// that takes its place, starts the wait again.
+    pub fn note_pairing_shown(&mut self, now: Instant) {
+        let shown = self.pairing_prompt().filter(|_| self.pairing_answers_keys()).map(|d| d.id.clone());
+        match shown {
+            Some(id) if self.pairing_shown.as_ref().is_some_and(|(seen, _)| *seen == id) => {}
+            Some(id) => self.pairing_shown = Some((id, now)),
+            None => self.pairing_shown = None,
+        }
+    }
+
+    /// Whether the prompt is drawn as armed; the timers redraw it once it turns so.
+    pub fn pairing_drawn_armed(&mut self, now: Instant) -> bool {
+        self.pairing_drawn_armed = self.pairing_armed_at(now);
+        self.pairing_drawn_armed
+    }
+
+    pub fn pairing_armed_at(&self, now: Instant) -> bool {
+        let Some((id, since)) = &self.pairing_shown else { return false };
+        self.pairing_prompt().is_some_and(|d| d.id == *id) && now.saturating_duration_since(*since) >= PAIRING_ARMING
     }
 
 
@@ -2683,6 +2736,7 @@ impl App {
             self.flash = Some(Flash { text: notice, kind: FlashKind::Success, at: now, ttl: NOTICE_MS });
             dirty = true;
         }
+        dirty |= self.pairing_shown.is_some() && self.pairing_armed_at(Instant::now()) != self.pairing_drawn_armed;
         let waiting = self.pairing.len();
         self.pairing.retain(|d| d.expires_at_ms > now);
         dirty |= self.pairing.len() != waiting;

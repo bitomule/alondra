@@ -7,7 +7,8 @@ use ratatui::style::{Color, Modifier, Style, Stylize};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Clear, Paragraph, Wrap};
 
-use super::draw::{BAR_CELLS, DIM, SOFT, more_hint, panel};
+use super::draw::{BAR_CELLS, more_hint, panel};
+use super::palette::{DIM, TEXT};
 use super::{App, View};
 use alondra_view_model::{Gauge, GaugePart, Level};
 
@@ -30,8 +31,8 @@ pub(super) fn usage_badge(gauge: &Gauge) -> Vec<Span<'static>> {
     let hot = gauge.level == Level::Hot;
     vec![
         Span::styled("● ", Style::new().fg(usage_color(gauge.level, gauge.neutral))),
-        Span::styled(format!("{}: ", gauge.label), Style::new().fg(SOFT)),
-        Span::styled(gauge.text.clone(), if hot { Style::new().fg(Color::LightRed).add_modifier(Modifier::BOLD) } else { Style::new().fg(SOFT) }),
+        Span::styled(format!("{}: ", gauge.label), Style::new().fg(TEXT)),
+        Span::styled(gauge.text.clone(), if hot { Style::new().fg(Color::LightRed).add_modifier(Modifier::BOLD) } else { Style::new().fg(TEXT) }),
     ]
 }
 
@@ -61,7 +62,7 @@ fn legend() -> [Line<'static>; 2] {
 pub(super) fn usage_sheet_lines(gauge: &Gauge) -> Vec<Line<'static>> {
     let mut lines = vec![Line::from(usage_badge(gauge))];
     if let Some(detail) = &gauge.detail {
-        lines.push(Line::from(detail.clone()).fg(SOFT));
+        lines.push(Line::from(detail.clone()).fg(TEXT));
     }
     let mut group: Option<&str> = None;
     for part in &gauge.parts {
@@ -76,7 +77,7 @@ pub(super) fn usage_sheet_lines(gauge: &Gauge) -> Vec<Line<'static>> {
             Span::styled(format!("{}  ", part.label), Style::new().bold()),
             filled,
             empty,
-            Span::styled(format!(" {}", part.text), Style::new().fg(SOFT)),
+            Span::styled(format!(" {}", part.text), Style::new().fg(TEXT)),
         ]));
         let said = if part.lines.is_empty() { part.detail.iter().cloned().collect() } else { part.lines.clone() };
         lines.extend(said.into_iter().map(|line| Line::from(format!("    {line}")).fg(DIM)));

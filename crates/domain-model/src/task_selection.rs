@@ -107,6 +107,7 @@ impl DomainState {
         }
         if account.provider != task.account_key().provider || intent.requested.is_none() { intent.allow_model_substitution = true; }
         intent.account = Some(account.clone());
+        intent.account_pinned |= matches!(actor, Actor::User { .. });
         if intent.effective.as_ref().is_some_and(|effective| effective.model.provider != account.provider) { intent.effective = None; }
         let status = self.accounts.iter().find(|status| AccountKey::new(status.provider, status.id.clone()) == *account);
         intent.paid_account_grant = (matches!(actor, Actor::User { .. }) && status.is_some_and(|status| matches!(status.billing, AccountBilling::PayPerUse))).then(|| account.clone());
@@ -117,6 +118,18 @@ impl DomainState {
         let ran = self.lifecycle_of(task_id).is_ok_and(|lifecycle| lifecycle.execution().is_some());
         let pending = ran.then(|| PendingTaskSelection { account: account.clone(), model: decision.selection, reason: MOVE_REASON.into() });
         Ok((intent, pending))
+    }
+
+    /// The accounts of the task's provider, other than the one it runs on, a move could take it
+    /// to: signed in and not paid per use. Each is its key and the name the user gave it.
+    pub fn other_accounts(&self, task_id: &TaskId) -> Vec<(AccountKey, String)> {
+        let Ok(task) = self.task(task_id) else { return vec![] };
+        let current = self.current_account(task);
+        self.accounts.iter()
+            .filter(|status| status.provider == task.provider && status.state == AccountState::SignedIn && !matches!(status.billing, AccountBilling::PayPerUse))
+            .map(|status| (AccountKey::new(status.provider, status.id.clone()), status.name.clone()))
+            .filter(|(key, _)| current.as_ref() != Some(key))
+            .collect()
     }
 
     pub fn move_task_guard(&self, actor: &Actor, task_id: &TaskId, expected_selection: &str, account: &AccountKey) -> Result<(TaskSelection, Option<PendingTaskSelection>)> {

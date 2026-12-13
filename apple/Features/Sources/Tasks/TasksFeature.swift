@@ -135,7 +135,7 @@ public struct TasksFeature: Sendable {
                 state.optimistic.begin(request.actionId, request, dataEpoch: state.screen.document?.dataEpoch)
                 guard state.optimistic.isSending(request.actionId) else { return .none }
                 state.sentLabels[request.actionId] = state.actions.action?.label
-                return Optimistic.confirmation(of: request.actionId, clock: clock,
+                return Optimistic.confirmation(of: request.actionId, viewsClient: viewsClient,
                                                cancelID: CancelID.confirmation(request.actionId), overdue: Action.actionOverdue)
             case .actions(.settled(let request, let applied)):
                 let target = state.optimistic.target(of: request)

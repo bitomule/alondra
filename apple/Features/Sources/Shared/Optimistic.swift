@@ -6,7 +6,7 @@ import Foundation
 /// What the person did that no server view shows yet. A screen draws the daemon's document through
 /// it, so a tap takes effect at once, a view rendered before the daemon answered cannot bring the
 /// item back, and an action the daemon did not apply puts the item back where it was. An answer the
-/// daemon has not confirmed within `confirmationTimeout` is overdue: its item shows again, while the
+/// daemon has not confirmed while the connection says the Mac is out of reach is overdue: its item shows again, while the
 /// answer goes on being delivered.
 public struct Optimistic: Equatable, Sendable {
     private struct Sending: Equatable, Sendable { let target: String; let epoch: String }
@@ -14,9 +14,6 @@ public struct Optimistic: Equatable, Sendable {
     private var sending: [String: Sending] = [:]
     private var applied: [String: Applied] = [:]
     private var overdue: Set<String> = []
-
-    /// How long an answer stays out of sight without the daemon confirming it.
-    public static let confirmationTimeout = Duration.seconds(30)
 
     public init() {}
 
@@ -103,14 +100,14 @@ public extension Optimistic {
         return String(localized: "Your Mac hasn’t confirmed your answer to “\(card)”.")
     }
 
-    /// Waits for the daemon to confirm what was sent for `id`; when it has not in time, `overdue`
-    /// goes to the screen, which shows the item again while the delivery goes on.
+    /// Waits for the daemon to confirm what was sent for `id`; once the connection says the Mac is
+    /// out of reach, `overdue` goes to the screen, which shows the item again while the delivery goes on.
     static func confirmation<Action>(
-        of id: String, clock: any Clock<Duration>, cancelID: some Hashable & Sendable,
+        of id: String, viewsClient: ViewsClient, cancelID: some Hashable & Sendable,
         overdue: @escaping @Sendable (String) -> Action
     ) -> Effect<Action> {
         .run { send in
-            try await clock.sleep(for: confirmationTimeout)
+            guard await viewsClient.waitUntilUnreachable(), !Task.isCancelled else { return }
             await send(overdue(id))
         }
         .cancellable(id: cancelID, cancelInFlight: true)

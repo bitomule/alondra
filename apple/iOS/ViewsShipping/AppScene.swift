@@ -268,7 +268,7 @@ struct RootView<AccountContent: View>: View {
                 }
             }
         }
-        .overlay(alignment: .bottom) { NoticeToast(store: store) }
+        .safeAreaInset(edge: .bottom, spacing: 0) { NoticeToast(store: store) }
         .tabBarMinimizeBehavior(.onScrollDown)
         .environment(\.mcpLinks, McpLinks(signIn: { store.send(.mcpSignInRequested(card: $0, server: $1)) },
                                           reconnect: { store.send(.mcpReconnectRequested(card: $0)) }))

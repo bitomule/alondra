@@ -18,35 +18,35 @@ fn items() -> Vec<ValidationItem> {
     vec![item("billing/unit", ValidationKind::Suite), item("billing.partial/part", ValidationKind::Adequate)]
 }
 fn ready(items: Vec<ValidationItem>) -> Command {
-    Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items, scope: vec!["README.md".into()] }
+    Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items, scope: vec!["README.md".into()], unpassed: vec![] }
 }
-fn record(subject: &str, kind: ValidationKind, verdict: ValidationVerdict) -> Command {
+pub(super) fn record(subject: &str, kind: ValidationKind, verdict: ValidationVerdict) -> Command {
     let judged = kind.judgment() || verdict == ValidationVerdict::Incomplete;
     Command::RecordValidation {
         task_id: "t".into(), subject: subject.into(), check: kind, verdict,
         reasoning: judged.then(|| "The test asserts the refunded amount".into()),
         nearest_wrong: (kind == ValidationKind::Adequate).then(|| "Refunding 10 EUR twice".into()),
         output: (kind == ValidationKind::Suite).then(|| "test result: ok. 12 passed".into()),
-        evidence: vec![], inputs: format!("sha256:{subject}-{}", kind.as_str()), listed: None,
+        evidence: vec![], inputs: format!("sha256:{subject}-{}", kind.as_str()), listed: None, head: None,
     }
 }
-fn validation(s: &DomainState) -> &TaskValidation {
+pub(super) fn validation(s: &DomainState) -> &TaskValidation {
     &s.tasks[&TaskId::from("t")].validation
 }
 fn role(s: &DomainState) -> Option<ExecutionRole> {
     s.tasks[&TaskId::from("t")].stages.role()
 }
-fn handover(s: &DomainState) -> Option<StageHandover> {
+pub(super) fn handover(s: &DomainState) -> Option<StageHandover> {
     s.tasks[&TaskId::from("t")].stages.handover.clone()
 }
 /// The change of role the task owes runs: the current execution ends and `agent` takes over.
-fn hand_over(s: &mut DomainState, agent: &str, generation: u64) {
+pub(super) fn hand_over(s: &mut DomainState, agent: &str, generation: u64) {
     begin(s, &format!("stage-{generation}")).unwrap();
     must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: generation - 1, resumes: false, ended_work: vec![], by_alondra: true });
     admit(s, agent, generation);
 }
 /// `implementing`, with the implementer's work ready and a validator at work on round 1.
-fn validating() -> DomainState {
+pub(super) fn validating() -> DomainState {
     let mut s = implementing();
     must(&mut s, node("b"), ready(items()));
     hand_over(&mut s, "c", 3);
@@ -73,7 +73,7 @@ fn the_implementer_hands_its_ready_work_to_a_new_validator_that_owes_every_liste
     let mut s = implementing();
     assert_eq!(role(&s), Some(ExecutionRole::Implementer));
     assert_eq!(exec(&mut s, node("b"), ready(vec![])).unwrap_err().code, "nothing_to_validate", "nothing listed: it delivers as today");
-    let unread = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: items(), scope: vec![] };
+    let unread = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: items(), scope: vec![], unpassed: vec![] };
     assert_eq!(exec(&mut s, node("b"), unread).unwrap_err().code, "worktree_unreadable");
     must(&mut s, node("b"), ready(items()));
     let owed = handover(&s).expect("a validator takes over");
@@ -206,7 +206,7 @@ fn what_could_not_run_goes_to_one_new_validator_then_to_the_user() {
 fn a_lost_validator_keeps_what_it_recorded_and_owes_the_rest_once_taken_over() {
     let mut s = validating();
     must(&mut s, node("c"), record("billing/unit", ValidationKind::Suite, ValidationVerdict::Met));
-    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "The host stopped".into(), quiet: false, signed_out: false, node: None });
+    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "The host stopped".into(), quiet: false, signed_out: false, node: None, cause: None });
     let round = validation(&s).current().unwrap();
     assert_eq!(round.state, RoundState::Interrupted);
     assert_eq!(round.items.iter().map(|item| item.state).collect::<Vec<_>>(), [ValidationState::Met, ValidationState::Incomplete]);
@@ -312,4 +312,53 @@ fn code_a_commit_brought_after_the_delivery_goes_to_the_implementer_even_with_ev
     assert_eq!(handover(&s).map(|h| h.to), Some(ExecutionRole::Implementer));
     assert_eq!(validation(&s).failed, 0, "a commit someone else made is not a failed round");
     assert_aggregate_rules(&s);
+}
+
+fn result(subject: &str, kind: ValidationKind, verdict: ValidationVerdict) -> alondra_domain_model::ValidationResult {
+    let Command::RecordValidation { reasoning, nearest_wrong, output, evidence, inputs, .. } = record(subject, kind, verdict) else { unreachable!() };
+    alondra_domain_model::ValidationResult { subject: subject.into(), kind, verdict, reasoning, nearest_wrong, output, evidence, inputs }
+}
+fn batch(results: Vec<alondra_domain_model::ValidationResult>) -> Command {
+    Command::RecordValidations { task_id: "t".into(), results, listed: None, head: None }
+}
+
+#[test]
+fn a_list_of_results_is_recorded_whole_and_a_list_with_a_wrong_item_records_nothing() {
+    let mut s = validating();
+    let unit = result("billing/unit", ValidationKind::Suite, ValidationVerdict::Met);
+    let part = result("billing.partial/part", ValidationKind::Adequate, ValidationVerdict::Unmet);
+    let unstamped = alondra_domain_model::ValidationResult { inputs: String::new(), ..result("billing/other", ValidationKind::Suite, ValidationVerdict::Met) };
+    let bare = alondra_domain_model::ValidationResult { nearest_wrong: None, ..result("billing.partial/part", ValidationKind::Adequate, ValidationVerdict::Met) };
+    let before = s.clone();
+
+    let refused = exec(&mut s, node("c"), batch(vec![unit.clone(), unstamped, bare])).unwrap_err();
+
+    assert_eq!(refused.code, "invalid_batch");
+    assert!(refused.message.contains("item 2 billing/other") && refused.message.contains("unknown_subject"), "{}", refused.message);
+    assert!(refused.message.contains("item 3 billing.partial/part") && refused.message.contains("nearest_wrong") && !refused.message.contains("item 1"), "{}", refused.message);
+    assert_eq!(s, before, "a list with a wrong item changes nothing");
+    must(&mut s, node("c"), batch(vec![unit, part]));
+    assert_eq!(validation(&s).records.len(), 2);
+    let states: Vec<ValidationState> = validation(&s).current().unwrap().items.iter().map(|item| item.state).collect();
+    assert_eq!(states, [ValidationState::Met, ValidationState::Unmet]);
+    assert_aggregate_rules(&s);
+}
+
+#[test]
+fn a_list_holds_one_to_a_hundred_results_with_no_validation_twice() {
+    let mut s = validating();
+    let unit = result("billing/unit", ValidationKind::Suite, ValidationVerdict::Met);
+    let before = s.clone();
+    for (results, said) in [
+        (vec![], "results holds 1 to 100 items"),
+        (vec![unit.clone(); 101], "results holds 1 to 100 items"),
+        (vec![unit.clone(), unit.clone()], "item 2 repeats item 1: billing/unit (suite)"),
+    ] {
+        let refused = exec(&mut s, node("c"), batch(results)).unwrap_err();
+        assert_eq!((refused.code.as_str(), refused.subject.as_deref()), ("invalid_input", Some("results")));
+        assert!(refused.message.contains(said), "{}", refused.message);
+    }
+    assert_eq!(s, before);
+    let by_implementer = exec(&mut implementing(), node("b"), batch(vec![unit])).unwrap_err();
+    assert_eq!(by_implementer.code, "role_forbids_tool", "only the validator records a list too");
 }

@@ -644,7 +644,7 @@ async fn gather_inner(
             let task = state.tasks.get(&TaskId(id.clone()))?;
             let live = task.agent_id.as_ref().and_then(|agent| nodes.get(agent.0.as_str()))
                 .and_then(|node| Some((node.agent_id.as_str(), node.cost_cents?)));
-            let costs = run_cost_cents(task, sessions, live);
+            let costs = if state.ended_details.is_released(&task.id) { session_cost_cents(sessions) } else { run_cost_cents(task, sessions, live) };
             (!costs.is_empty()).then(|| (id.clone(), costs))
         }).collect()
     };
@@ -852,6 +852,12 @@ fn run_cost_cents(task: &alondra_domain_model::Task, sessions: &BTreeMap<String,
         let cents = match (stored, running) { (Some(a), Some(b)) => Some(a.max(b)), (a, b) => a.or(b) }?;
         Some((run.agent.0.clone(), cents))
     }).collect()
+}
+
+/// What each session of an ended task spent, in cents: its stages are on disk, and whichever
+/// of them ran in a session finds its cost under that session's agent.
+fn session_cost_cents(sessions: &BTreeMap<String, i64>) -> BTreeMap<String, u64> {
+    sessions.iter().map(|(session, micros)| (session.clone(), ((*micros).max(0) as u64 + 5_000) / 10_000)).collect()
 }
 
 /// What a task's sessions spent in all, in cents: each session's last report, the running one's

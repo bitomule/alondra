@@ -690,14 +690,14 @@ async fn a_task_whose_plan_and_specs_outgrew_the_old_packet_hands_over_to_its_im
     let items: Vec<ValidationItem> = (0..4).flat_map(|file| (0..43).map(move |at| ValidationItem {
         subject: format!("billing.part-{file}/s{file}-{at}"), kind: ValidationKind::Adequate, inputs: format!("sha256:{file}-{at}") })).collect();
     assert_eq!(items.len(), 172);
-    slice.run(&assigned(&slice), "ready", Command::ReadyForValidation { task_id: task.clone(), head: HEAD.into(), items: items.clone(), scope: vec![] });
+    slice.run(&assigned(&slice), "ready", Command::ReadyForValidation { task_id: task.clone(), head: HEAD.into(), items: items.clone(), scope: vec![], unpassed: vec![] });
     assert!(request_stage(&slice.domain), "a validator takes over");
     handed_over_nth(&slice, 2).await;
     let validator = assigned(&slice);
     let reasoning = |at: usize| format!("The test of refund {at} never checks the refunded amount");
     for (at, item) in items.iter().take(11).enumerate() {
         slice.run(&validator, &format!("unmet-{at}"), Command::RecordValidation { task_id: task.clone(), subject: item.subject.clone(), check: item.kind,
-            verdict: ValidationVerdict::Unmet, reasoning: Some(reasoning(at)), nearest_wrong: None, output: None, evidence: vec![], inputs: item.inputs.clone(), listed: None });
+            verdict: ValidationVerdict::Unmet, reasoning: Some(reasoning(at)), nearest_wrong: None, output: None, evidence: vec![], inputs: item.inputs.clone(), listed: None, head: None });
     }
     slice.run(&validator, "send-back", Command::EndValidation { task_id: task.clone(), findings: "11 of the 172 validations are not met".into() });
     claude_window(&slice, None, 2);
@@ -756,6 +756,48 @@ fn orchestrator() -> Actor {
 
 fn cancel(slice: &Slice, id: &str) -> alondra_domain_model::CommandOutcome {
     slice.try_run(&orchestrator(), id, Command::CancelTask { task_id: TASK.into(), reason: None }).unwrap()
+}
+
+/// Nothing of the continued original moved: its validator is still owed, unstarted, and no card asks
+/// the user about it.
+fn untouched_while_continued(slice: &Slice, steps: &[String]) {
+    let state = slice.domain.state().unwrap();
+    let held = &state.tasks[&TaskId::from(TASK)];
+    let handover = held.stages.handover.as_ref().expect("the original still owes its validator");
+    assert_eq!((handover.to, handover.transition.as_ref(), handover.refused, handover.attempts), (ExecutionRole::Validator, None, false, 0));
+    assert_eq!(held.pending_selection, None);
+    assert!(state.open_start_problem(&TASK.into()).is_none(), "no card about the original's change of role");
+    assert_eq!(stage_steps(slice), steps, "no step of a change of role ran");
+}
+
+// spec: task-flow.continuation/no-change-of-role-while-continued
+#[tokio::test]
+async fn the_look_for_owed_changes_of_role_skips_a_continued_original() {
+    let slice = Slice::new();
+    let task: TaskId = TASK.into();
+    let (driver, _) = approved_author(&slice);
+    assert!(request_stage(&slice.domain), "the approval owes the implementer");
+    let mut changes = Changes::of(&slice.domain);
+    slice.domain.add_sdk_owner(Owner::spawn(driver));
+    changes.until("the author's rest", || rests(&slice.domain)).await;
+    handed_over_nth(&slice, 1).await;
+    let items = vec![ValidationItem { subject: "billing.partial/part".into(), kind: ValidationKind::Adequate, inputs: "sha256:part".into() }];
+    slice.run(&assigned(&slice), "ready", Command::ReadyForValidation { task_id: task.clone(), head: HEAD.into(), items, scope: vec![], unpassed: vec![] });
+    slice.run(&orchestrator(), "continue", Command::CreateTask { priority: Default::default(), plan_items: None, continues: Some(task.clone()),
+        task_id: "t-b".into(), request_id: "sdk-slice-request".into(), title: "Carry on the release notes".into(), agent_id: None, review_prs: false,
+        dependencies: BTreeSet::new(), stack: None, launch: Some(LaunchPlan::new("node", slice.worktree.to_str().unwrap())) });
+    let steps = stage_steps(&slice);
+
+    crate::provider_transition::pass(&runtime(&slice.domain)).await;
+    assert!(!request_stage(&slice.domain), "the original's validator is not started while t-b continues it");
+    untouched_while_continued(&slice, &steps);
+
+    slice.domain.stop_sdk_owners();
+    slice.run(&system(), "release", Command::ReleaseTask { task_id: task.clone(), reason: "Its node is gone".into(), relaunch: Relaunch::ByItself, cwd: None });
+    assert!(Slice::lifecycle(&*slice.domain).execution().is_none());
+    crate::provider_transition::pass(&runtime(&slice.domain)).await;
+    assert!(!request_stage(&slice.domain), "an original without an execution is not refused either: it is skipped");
+    untouched_while_continued(&slice, &steps);
 }
 
 /// Looks at the change of role until the daemon dies right after it reached `died`.

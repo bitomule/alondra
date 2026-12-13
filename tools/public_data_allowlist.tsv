@@ -15,8 +15,6 @@ crates/daemon-server/src/direct/tests.rs	public-ip	100.63.255.255	Boundary addre
 crates/daemon-server/src/direct/tests.rs	public-ip	172.32.0.1	Boundary address of a private-range test, not a real host
 crates/daemon-server/src/reachability_tests.rs	public-ip	88.1.2.3	Boundary address of a private-range test, not a real host
 crates/core/src/service_config.rs	private-literal	*	Hosts and identifiers of an earlier release that the migration still has to recognise; replacing them breaks upgrades
-crates/relay/src/management/waitlist.rs	personal-email	ana@-example.com	Deliberately invalid address of a validation test
-crates/relay/src/management/waitlist.rs	personal-email	ana@example-.com	Deliberately invalid address of a validation test
 crates/relay/src/push.rs	secret	-----BEGIN PRIVATE KEY-----	Header of a synthetic key used to prove the redactor hides it; no key follows
 tools/prose_decisions_allowlist.tsv	secret	-----BEGIN PRIVATE KEY-----	Header of a synthetic key used to prove the redactor hides it; no key follows
 crates/scenarios-transcript/src/anonymize.rs	home-path	/Users/canaryman	canary value a test plants to prove the anonymizer or the guard removes or refuses it; not real

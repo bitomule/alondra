@@ -9,6 +9,8 @@ Feature: The ledger records what was validated, and nothing else
   validated an older state and a branch that validated a newer one both stay certified after
   their entries are joined.
   The engine never writes files; it hands the caller the path and the bytes.
+  This is format 2 of the ledger, the one a project whose "alondra.toml" has "format = 2" writes;
+  a project of "format = 1" writes format 1, as "spec-engine.ledger-format" says.
 
   @id:suite-entry
   Scenario: The entry of a suite that passed
@@ -138,7 +140,7 @@ Feature: The ledger records what was validated, and nothing else
 
   @id:format-1-entry-recorded-again @boundary:data
   Scenario: Recording onto an entry written by an earlier build writes the current format
-    Given the format 1 fixture of a suite entry holding inputs = "sha256:<A>"
+    Given a project whose "alondra.toml" has "format = 2" and the format 1 fixture of a suite entry holding inputs = "sha256:<A>"
     When the suite is recorded as passed at "sha256:<B>"
     Then its bytes are inputs = ["sha256:<B>", "sha256:<A>"] and a line break
 

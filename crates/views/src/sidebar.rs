@@ -33,21 +33,7 @@ fn task_groups(context: &RenderContext<'_>) -> super::Section {
             rows.push(group_row(label, children, context.lang));
         }
     }
-    let defining: Vec<_> = context.domain.requests.values()
-        .filter(|request| context.is_defining(request))
-        .map(|request| {
-            let title = request.title.clone().unwrap_or_else(|| request.body.lines().next().unwrap_or("").chars().take(80).collect());
-            let mut row = common::row(&request.id.0, &format!("request:{}", request.id), Icon::Mission, title, None);
-            row.depth = 1;
-            row.badges.push(Label { text: t!(context.lang, "Defining", "Definiendo").into(), tone: common::state_tone("defining"), elapsed: None });
-            row
-        }).collect();
-    let defining_count = defining.len();
-    if !defining.is_empty() {
-        rows.insert(rows.len().min(6), defining_group(defining, context.lang));
-    }
-    let open_count = context.domain.tasks.values().filter(|task| !task.archived && !task.state.terminal()).count()
-        + defining_count;
+    let open_count = context.domain.tasks.values().filter(|task| !task.archived && !task.state.terminal()).count();
     let mut section = common::section("tasks", Some(t!(context.lang, "Tasks", "Tareas").into()),
         std::iter::once(Item::Row(common::row("schedules", "schedules", Icon::Schedule,
             t!(context.lang, "Scheduled Tasks", "Tareas programadas").into(), None)))
@@ -70,16 +56,6 @@ fn group_row(label: StateLabel, children: Vec<super::Row>, lang: super::Lang) ->
     let mut row = common::row(label.key(), "tasks", icon, title.into(), None);
     row.link = None;
     row.badges.push(Label { text: title.into(), tone: common::state_tone(label.key()), elapsed: None });
-    row.trailing = Some(Trailing::Count { value: children.len() as u32 });
-    row.children = children;
-    row
-}
-
-fn defining_group(children: Vec<super::Row>, lang: super::Lang) -> super::Row {
-    let title = t!(lang, "Defining", "Definiendo");
-    let mut row = common::row("defining", "tasks", super::Icon::Task, title.into(), None);
-    row.link = None;
-    row.badges.push(Label { text: title.into(), tone: common::state_tone("defining"), elapsed: None });
     row.trailing = Some(Trailing::Count { value: children.len() as u32 });
     row.children = children;
     row

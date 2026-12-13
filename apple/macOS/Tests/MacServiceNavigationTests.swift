@@ -7,6 +7,29 @@ import Foundation
 import ComposableArchitecture
 import Testing
 
+/// What the connection says to the window under test, changed by the test instead of a clock.
+private final class Connection: @unchecked Sendable {
+    private let lock = NSLock()
+    private var current = ConnectionState.connected(.irohRelay)
+    private var continuations: [UUID: AsyncStream<ConnectionState>.Continuation] = [:]
+
+    func stream() -> AsyncStream<ConnectionState> {
+        let (stream, continuation) = AsyncStream<ConnectionState>.makeStream()
+        lock.withLock {
+            continuation.yield(current)
+            continuations[UUID()] = continuation
+        }
+        return stream
+    }
+
+    func set(_ state: ConnectionState) {
+        lock.withLock {
+            current = state
+            for continuation in continuations.values { continuation.yield(state) }
+        }
+    }
+}
+
 private let status = #"{"version":"s1","summary":"Ready","badge":0,"counts":[],"gauges":[],"orchestrator":{"text":"Ready","tone":"success"}}"#
 
 private func makeDocument(key: String, version: String, sections: String = "[]") throws -> ViewDocument {
@@ -314,6 +337,8 @@ struct MacAnsweringTests {
         let clock = TestClock<Duration>()
         let hold = Hold()
         let store = try makeStore(waiting: ["a", "b"], selected: "card:a", clock: clock, load: unchangedSidebar)
+        let connection = Connection()
+        store.dependencies.viewsClient.connection = { connection.stream() }
         store.dependencies.viewsClient.perform = { _ in
             await hold.wait()
             return try response("applied")
@@ -326,10 +351,10 @@ struct MacAnsweringTests {
         #expect(!store.state.actionPresented)
         #expect(store.state.selection == .viewKey("card:b"))
 
-        await clock.advance(by: Optimistic.confirmationTimeout - .milliseconds(1))
+        connection.set(.connecting)
         #expect(store.state.hides("a"), "nothing shows while it retries")
 
-        await clock.advance(by: .milliseconds(1))
+        connection.set(.unreachable(.macNotAnswering))
         await store.receive(\.answerOverdue, "a")
         await store.receive(\.answerNotConfirmed, "Your Mac hasn’t confirmed your answer to “Card a”.")
         #expect(!store.state.hides("a"), "the unconfirmed card waits again")
@@ -344,6 +369,8 @@ struct MacAnsweringTests {
     func anAnswerThatCannotBePreparedIsNoLongerSendingAndNeverSaysTheMacDidNotConfirmIt() async throws {
         let clock = TestClock<Duration>()
         let store = try makeStore(waiting: ["a", "b"], selected: "card:a", clock: clock, load: unchangedSidebar)
+        let connection = Connection()
+        store.dependencies.viewsClient.connection = { connection.stream() }
         store.dependencies.viewsClient.prepare = { _ in throw FeedError.commandIdentityConflict }
         await store.send(.beginViewAction(try answer()))
         await store.send(.action(.textChanged("Ship it")))
@@ -355,7 +382,7 @@ struct MacAnsweringTests {
         #expect(!store.state.optimistic.isSending("a"), "an answer that never left is no longer on its way")
         #expect(store.state.returnReasons["a"] == "Alondra couldn’t prepare this request.")
 
-        await clock.advance(by: Optimistic.confirmationTimeout)
+        connection.set(.unreachable(.macNotAnswering))
         await store.skipReceivedActions(strict: false)
         #expect(!store.state.optimistic.isOverdue("a"), "no notice says the Mac has not confirmed what never left")
     }
@@ -635,18 +662,20 @@ struct MacAnsweringTests {
             return try response("applied")
         }
         let store = try answering(daemon, clock: clock)
+        let connection = Connection()
+        store.dependencies.viewsClient.connection = { connection.stream() }
         await store.send(.beginViewAction(try optionButton()))
         await store.skipReceivedActions()
         #expect(store.state.optimistic.hides("a"))
         #expect(store.state.selection == .viewKey("card:b"))
 
-        await clock.advance(by: Optimistic.confirmationTimeout - .milliseconds(1))
+        connection.set(.connecting)
         await store.skipReceivedActions(strict: false)
         #expect(store.state.optimistic.hides("a"))
         #expect(store.state.selection == .viewKey("card:b"))
         #expect(store.state.actionFeature.error == nil, "no error while it is still going")
 
-        await clock.advance(by: .seconds(600))
+        connection.set(.unreachable(.macNotAnswering))
         await store.skipReceivedActions(strict: false)
         #expect(!store.state.hides("a"), "unconfirmed after the timeout, it waits again")
         #expect(daemon.requests.count == 1)

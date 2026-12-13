@@ -78,7 +78,7 @@ impl Fake {
     fn healthy() -> Self {
         let claude = [
             ("--version", (true, "2.1.321 (Claude Code)".to_string())),
-            ("plugin validate --strict /m/plugin", (true, String::new())),
+            ("plugin validate /m/plugin", (true, String::new())),
         ];
         Fake {
             config_text: RefCell::new(Some("name = \"Ana\"\nwake = true\n".into())),
@@ -546,8 +546,10 @@ fn the_node_plugin_must_validate() {
     let ok = || Some((true, String::new()));
     assert_eq!(validate_check(Some(plugin), ok()).status, Status::Pass);
     let invalid = validate_check(Some(plugin), Some((false, "❯ author: No author\n✘ Validation failed".into())));
-    assert_eq!((invalid.status, invalid.fix), (Status::Fail, Some(Fix::Manual("claude plugin validate --strict /r/plugin".into()))));
+    assert_eq!((invalid.status, invalid.fix), (Status::Fail, Some(Fix::Manual("claude plugin validate /r/plugin".into()))));
     assert!(invalid.detail.contains("Validation failed"), "{}", invalid.detail);
+    let warned = validate_check(Some(plugin), Some((true, "any output at all, warnings included".into())));
+    assert_eq!(warned.status, Status::Pass, "only the exit status decides, never the text");
     assert_eq!(validate_check(Some(plugin), None).status, Status::Fail);
     assert_eq!(validate_check(None, ok()).fix, Some(Fix::Manual("brew reinstall alondra".into())));
 }
@@ -563,7 +565,7 @@ fn the_slow_plugin_check_runs_only_with_deep_or_a_changed_plugin() {
 
     let deep = Env { sys: &sys, deep: true, first_run: false, yes: false, select: Selection::All };
     assert_eq!(find(&diagnose(&deep), "validate").detail, "the node plugin validates");
-    assert!(sys.claude_calls.borrow().contains(&"plugin validate --strict /m/plugin".to_string()));
+    assert!(sys.claude_calls.borrow().contains(&"plugin validate /m/plugin".to_string()));
     assert!(!sys.claude_calls.borrow().iter().any(|c| c.starts_with("plugin test")), "the node plugin's own tests no longer run");
 
     let mut changed = Fake::healthy();
@@ -573,7 +575,7 @@ fn the_slow_plugin_check_runs_only_with_deep_or_a_changed_plugin() {
 
     let mut failing = Fake::healthy();
     failing.fingerprint = Some("fp-3".into());
-    failing.claude.borrow_mut().insert("plugin validate --strict /m/plugin".into(), (false, "boom".into()));
+    failing.claude.borrow_mut().insert("plugin validate /m/plugin".into(), (false, "boom".into()));
     assert_eq!(find(&diagnose(&env(&failing)), "validate").status, Status::Fail);
     assert!(failing.remembered.borrow().is_empty(), "a failure is never remembered as a pass");
 }

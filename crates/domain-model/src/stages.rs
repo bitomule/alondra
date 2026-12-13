@@ -46,7 +46,7 @@ pub fn stage_input(role: ExecutionRole) -> String {
 /// may change specs, and the user approves them on its plan before it validates its work itself.
 pub const SPECS_WITHOUT_STAGES: &str = "## Specs in this project
 
-This project keeps specs (its alondra.toml turns them on), and this task goes without stages: you plan, build and check it yourself. A spec, boundary or decision changes only with the user's approval: write the files, send them with propose_specs and present a plan through plan mode; approving the plan approves those exact files, and you go on in this same task. Without that approval a delivery that changes them is refused with specs_differ. Once specs are approved, validate your work against them yourself before delivering: commit, call ready_for_validation, run and judge what it lists and record each result with record_validation, commit only the ledger and deliver. A change the approved specs need goes through request_spec_change.";
+This project keeps specs (its alondra.toml turns them on), and this task goes without stages: you plan, build and check it yourself. A spec, boundary or decision changes only with the user's approval: write the files, send them with propose_specs and present a plan through plan mode; approving the plan approves those exact files, and you go on in this same task. Without that approval a delivery that changes them is refused with specs_differ. Once specs are approved, validate your work against them yourself before delivering: commit, call ready_for_validation, run and judge what it lists and record the results of each spec or suite together in one call of record_validation with `results`, commit only the ledger and deliver. A change the approved specs need goes through request_spec_change.";
 
 /// The input an agent of a task starts from, for a task that has no stages: its mission, and when
 /// it is the task's first agent in a project whose alondra.toml (`settings`, its bytes) turns
@@ -117,7 +117,7 @@ impl ExecutionRole {
         let instead = match self {
             Self::Author => "You are the author of this task: you plan it and write its specs, and once the user approves the plan a new agent implements it. Present the plan through plan mode, or ask the user; never register or deliver a pull request.",
             Self::Implementer => "You are the implementer of this task: build the approved plan and deliver it, or say it is ready with ready_for_validation when its specs need validating. Never write a spec or a decision: ask for the change with request_spec_change. Only the validator records validations.",
-            Self::Validator => "You are the validator of this task: run its checks, record each with record_validation, and deliver their result, or send the work back with end_validation. Never plan, write a spec, change its code or tests, or open a pull request.",
+            Self::Validator => "You are the validator of this task: run its checks, record the results of each spec or suite together in one call of record_validation with `results`, and deliver their result, or send the work back with end_validation. Never plan, write a spec, change its code or tests, or open a pull request.",
         };
         format!("{} is not available to the {} of a task. {instead}", tool.name(), self.as_str())
     }

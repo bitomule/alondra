@@ -99,3 +99,10 @@ filegroup(
     srcs = ["src/orchestrator_inbox.rs"],
     visibility = ["//:__pkg__"],
 )
+
+# What the component usage-hold tests here, for the test that validates the repository's specs.
+filegroup(
+    name = "usage_hold_files",
+    srcs = ["src/domain_orchestrator/tests/account_wait.rs"],
+    visibility = ["//:__pkg__"],
+)

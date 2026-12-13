@@ -60,6 +60,12 @@ tests = ["crates/engine-github/src/github_reads_tests.rs"]
 timeout_minutes = 60
 
 [[suite]]
+id = "delivery"
+run = ["bazelisk", "test", "//crates/daemon-server:daemon_server_test"]
+tests = ["crates/daemon-server/src/domain_bootstrap/vertical_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
 id = "views"
 run = ["bazelisk", "test", "//crates/views:views_test"]
 tests = ["crates/views/src/github_limit_tests.rs"]

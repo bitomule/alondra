@@ -294,23 +294,22 @@ fn a_first_observation_and_an_exact_command_replay_still_commit() {
 
 // Case 3: a commit that fails at COMMIT leaves no seal, no publication and an intact cache.
 
-// Case 4: a released resource is not a fact the domain records yet, so nothing retires the
-// execution behind its back: the observation is refused, and its raw evidence, checkpoint and
-// journal stay as they were, with nothing acknowledged.
+// Case 4: a released resource is a lost transport the lifecycle cannot apply: the observation
+// commits, the lifecycle records it as such, and nothing retires the execution behind its back.
 #[test]
-fn a_released_resource_is_refused_and_nothing_of_its_observation_commits() {
+fn a_released_resource_is_recorded_as_a_lost_transport_and_the_execution_stays() {
     let (fixture, store, execution) = running();
     let runtime = runtime(&fixture, store);
-    let observer = observer(&fixture);
-    let before = counts(&observer);
     let state = Arc::clone(runtime.read().state());
-    let refused = runtime.own(scope_of(&state), |owner| {
-        owner.stage_observation(&binding(), 1, &batch(&execution, 1), &Normalizer::Released, no_home(), false)
-    });
-    assert!(refused.is_err(), "a released resource is refused");
-    assert_eq!(counts(&observer), before);
-    assert!(runtime.take_acknowledgements().is_empty());
-    assert_eq!(runtime.read().state().revision, state.revision);
+    let running = state.lifecycle_of(&task()).unwrap().execution().cloned();
+    runtime
+        .own(scope_of(&state), |owner| owner.stage_observation(&binding(), 1, &batch(&execution, 1), &Normalizer::Released, no_home(), false).map(|_| ()))
+        .unwrap();
+    let after = runtime.read().state().clone();
+    assert!(after.lifecycle_journal[&task()].iter().any(|record| matches!(record,
+        LifecycleRecord::EvidenceUnapplied { evidence: UnappliedEvidence::Transport })));
+    assert_eq!(after.lifecycle_of(&task()).unwrap().execution().cloned(), running, "the execution is not retired");
+    assert_eq!(runtime.take_acknowledgements().iter().map(|committed| committed.observations.len()).sum::<usize>(), 1);
 }
 
 // Case 5: the commit precedes publication; the acknowledgement waits for publication while the

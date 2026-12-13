@@ -21,6 +21,10 @@ pub(crate) fn why_unchanged(domain: &DomainState, command: &Command) -> String {
         Command::Withdraw { interaction_id } => format!("card {interaction_id} is already withdrawn or settled."),
         Command::CloseRequest { request_id, .. } => format!("request {request_id} is already closed this way."),
         Command::WaitForTasks { task_id, .. } => format!("task {task_id} already waits for exactly those tasks."),
+        Command::RunCommands { task_id, interaction_id, .. } =>
+            format!("call {interaction_id} of task {task_id} already started its commands; Alondra tells you once, when they all end."),
+        Command::RecordCommandStarted { run, index, .. } | Command::RecordCommandEnded { run, index, .. } =>
+            format!("command {index} of call {run} already has that recorded."),
         Command::SetDependencies { task_id, .. } | Command::SetRelations { task_id, .. } => format!("task {task_id} already has those dependencies."),
         Command::RetitleTask { task_id, .. } => format!("task {task_id} already has this title."),
         Command::TitleRequest { request_id, .. } => format!("request {request_id} already has this title."),
@@ -30,11 +34,14 @@ pub(crate) fn why_unchanged(domain: &DomainState, command: &Command) -> String {
 /// What a command changed, in the words a caller reads instead of a bare "Recorded".
 pub(crate) fn describe_effect(domain: &DomainState, next: &DomainState, touched: &BTreeSet<TaskId>) -> Vec<String> {
     let mut lines = vec![];
-    for id in next.requests.keys().filter(|id| !domain.requests.contains_key(*id)) {
+    // Only what the command wrote can read differently: the requests and cards it changed, and the
+    // final deliveries of the tasks it touched, whose being open follows their task.
+    let requests = next.requests.changes_from(&domain.requests).changed;
+    for id in requests.iter().copied().filter(|id| !domain.requests.contains_key(*id)) {
         lines.push(format!("Request {id} created."));
     }
-    for (id, request) in &next.requests {
-        if request.closed && domain.requests.get(id).is_some_and(|before| !before.closed) {
+    for id in requests {
+        if next.requests[id].closed && domain.requests.get(id).is_some_and(|before| !before.closed) {
             lines.push(format!("Request {id} closed."));
         }
     }
@@ -47,7 +54,12 @@ pub(crate) fn describe_effect(domain: &DomainState, next: &DomainState, touched:
             Some(_) => {}
         }
     }
-    for (id, card) in &next.interactions {
+    let mut cards: BTreeSet<&InteractionId> = next.interactions.changes_from(&domain.interactions).changed.into_iter().collect();
+    for id in touched {
+        let finals = [domain.tasks.get(id), next.tasks.get(id)].into_iter().flatten().filter_map(|t| t.final_presentation.as_ref());
+        cards.extend(finals.filter(|card| next.interactions.contains_key(*card)));
+    }
+    for (id, card) in cards.into_iter().map(|id| (id, &next.interactions[id])) {
         match domain.interactions.get(id) {
             None => lines.push(format!("Card {id} created{}.", if next.open(card) { "" } else { " and already settled" })),
             Some(before) if domain.open(before) && !next.open(card) => lines.push(format!("Card {id} settled.")),

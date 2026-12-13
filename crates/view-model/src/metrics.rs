@@ -4,8 +4,9 @@ use alondra_core::metrics::report::{Compare, Group, Metric, MetricsReport, Perio
 
 pub use alondra_core::metrics::report::KEY;
 
-const SUMMARY: &[Metric] = &[Metric::Tasks, Metric::Clean, Metric::ChangeRounds, Metric::Interventions, Metric::Reopened,
-    Metric::Relaunched, Metric::Cancelled];
+const SUMMARY: &[Metric] = &[Metric::Tasks, Metric::Clean, Metric::ChangeRounds, Metric::ValidationSentBack,
+    Metric::SentBackFailingSuite, Metric::ScenariosFailedTwice, Metric::Interventions, Metric::Reopened, Metric::Relaunched,
+    Metric::Cancelled, Metric::TokensPerMergedTask, Metric::TurnsPerValidationRound, Metric::TurnsPerSession, Metric::LongSessions];
 const COST: &[Metric] = &[Metric::CostTotal, Metric::CostPerTask, Metric::MedianCostPerTask, Metric::CostPerPr,
     Metric::CostPerLine, Metric::CostPerSession];
 const TOKENS_AND_STEPS: &[Metric] = &[Metric::InputTokens, Metric::OutputTokens, Metric::CacheReadTokens,
@@ -27,10 +28,18 @@ pub fn label(metric: Metric, lang: Lang) -> &'static str {
         Metric::Tasks => t!(lang, "Tasks ended", "Tareas terminadas"),
         Metric::Clean => t!(lang, "Done with no rework", "Sin retrabajo"),
         Metric::ChangeRounds => t!(lang, "Change rounds per task (average)", "Rondas de cambios por tarea (media)"),
+        Metric::ValidationSentBack => t!(lang, "Validation rounds sent back per validated task (average)",
+            "Rondas de validación devueltas por tarea validada (media)"),
+        Metric::SentBackFailingSuite => t!(lang, "Sent back with a failing suite", "Devueltas con una suite fallando"),
+        Metric::ScenariosFailedTwice => t!(lang, "Scenarios that failed twice", "Escenarios que fallaron dos veces"),
         Metric::Interventions => t!(lang, "Your interventions per task (average)", "Intervenciones tuyas por tarea (media)"),
         Metric::Reopened => t!(lang, "Reopened", "Reabiertas"),
         Metric::Relaunched => t!(lang, "Relaunched", "Relanzadas"),
         Metric::Cancelled => t!(lang, "Cancelled", "Canceladas"),
+        Metric::TokensPerMergedTask => t!(lang, "Tokens per merged task (average)", "Tokens por tarea fusionada (media)"),
+        Metric::TurnsPerValidationRound => t!(lang, "Turns per validation round (average)", "Turnos por ronda de validación (media)"),
+        Metric::TurnsPerSession => t!(lang, "Turns per session (median)", "Turnos por sesión (mediana)"),
+        Metric::LongSessions => t!(lang, "Sessions over 300 turns", "Sesiones de más de 300 turnos"),
         Metric::CostTotal => t!(lang, "Total", "Total"),
         Metric::CostPerTask => t!(lang, "Per task (average)", "Por tarea (media)"),
         Metric::MedianCostPerTask => t!(lang, "Per task (median)", "Por tarea (mediana)"),
@@ -76,6 +85,8 @@ pub fn shown(unit: Unit, value: f64, lang: Lang) -> String {
     match unit {
         Unit::Count => format!("{value:.0}"),
         Unit::Rate => decimals(value, 1, lang),
+        Unit::SparseRate if value == 0.0 => "0".into(),
+        Unit::SparseRate => decimals(value, 1, lang),
         Unit::Percent => match lang {
             Lang::En => format!("{value:.0}%"),
             Lang::Es => format!("{value:.0} %"),
@@ -92,7 +103,10 @@ pub fn shown(unit: Unit, value: f64, lang: Lang) -> String {
             v if v < 1_000.0 => format!("{v:.0}"),
             v if v < 1_000_000.0 => format!("{:.0}k", v / 1_000.0),
             v if lang == Lang::Es && v >= 999_950_000.0 => format!("{} M", spanish_integer((v / 1_000_000.0).round() as u64)),
-            v if v < 1_000_000_000.0 => format!("{} M", decimals(v / 1_000_000.0, 1, lang)),
+            v if v < 1_000_000_000.0 => match lang {
+                Lang::En => format!("{}M", decimals(v / 1_000_000.0, 1, lang)),
+                Lang::Es => format!("{} M", decimals(v / 1_000_000.0, 1, lang)),
+            },
             v => format!("{} B", decimals(v / 1_000_000_000.0, 2, lang)),
         },
         Unit::Millis => {

@@ -12,7 +12,7 @@ use alondra_domain::{Owed, Party};
 
 
 pub fn enforcing_every_deadline() -> Watch {
-    Watch::enforcing(|owed| matches!(owed, Owed::HandInput | Owed::Wake))
+    Watch::enforcing(|owed| matches!(owed, Owed::HandInput))
 }
 
 pub fn told(slice: &Slice, text: &str) -> usize {

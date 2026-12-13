@@ -552,6 +552,11 @@ pub trait Gh: Send + Sync {
     /// `gh pr view --json` of the PR at `url`, or nothing when GitHub does not answer.
     fn view<'a>(&'a self, url: &'a str) -> Read<'a, Option<Value>>;
 
+    /// The rate limit GitHub holds the reads of pull requests for, while it lasts.
+    fn limited(&self) -> Option<crate::github_limit::RateLimit> {
+        None
+    }
+
     /// [`Gh::view`] of the pull requests `numbers` of one repository. An adapter reads them in one
     /// call; this one reads them one by one.
     fn view_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> Read<'a, Vec<(u64, Option<Value>)>> {
@@ -597,6 +602,7 @@ impl<T: Gh> Gh for Arc<T> {
     fn diff<'a>(&'a self, url: &'a str) -> Read<'a, Result<PrDiff, DiffError>> { (**self).diff(url) }
     fn pr_graphql<'a>(&'a self, host: &'a str, owner: &'a str, name: &'a str, number: u64, query: &'a str) -> Read<'a, Result<Vec<u8>, GhFailure>> { (**self).pr_graphql(host, owner, name, number, query) }
     fn view<'a>(&'a self, url: &'a str) -> Read<'a, Option<Value>> { (**self).view(url) }
+    fn limited(&self) -> Option<crate::github_limit::RateLimit> { (**self).limited() }
     fn search_issues<'a>(&'a self, owners: &'a [String]) -> Read<'a, Result<Value, String>> { (**self).search_issues(owners) }
     fn issue_view<'a>(&'a self, repo: &'a str, number: u64) -> Read<'a, Result<Value, String>> { (**self).issue_view(repo, number) }
     fn authored_open_prs(&self) -> Read<'_, Result<Vec<AuthoredPr>, GhFailure>> { (**self).authored_open_prs() }
@@ -610,6 +616,10 @@ pub type ViewedMany<'a> = Read<'a, Vec<(u64, Option<Value>)>>;
 /// `gh pr view --json`, behind a pointer so a test can answer for GitHub.
 pub trait PrView: Send + Sync + 'static {
     fn view<'a>(&'a self, url: &'a str) -> Viewed<'a>;
+    /// The rate limit GitHub holds the reads of pull requests for, while it lasts.
+    fn limited(&self) -> Option<crate::github_limit::RateLimit> {
+        None
+    }
     /// Whether [`PrView::view_many`] reads a repository's pull requests in one call: otherwise each
     /// is read on its own, and one slow read never holds the others back.
     fn batches(&self) -> bool {
@@ -633,6 +643,9 @@ pub struct ViaGh<G: ?Sized>(pub Arc<G>);
 impl<G: Gh + Send + Sync + ?Sized + 'static> PrView for ViaGh<G> {
     fn view<'a>(&'a self, url: &'a str) -> Viewed<'a> {
         self.0.view(url)
+    }
+    fn limited(&self) -> Option<crate::github_limit::RateLimit> {
+        self.0.limited()
     }
     fn batches(&self) -> bool {
         true

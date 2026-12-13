@@ -1,5 +1,5 @@
 @spec:usage-hold.resume-on-margin
-@decision:a-usage-hold-waits-for-a-reading
+@decision:a-usage-hold-moves-when-waiting-loses-the-cache
 Feature: A task held by its account's usage limit goes on when that account's meter shows room
   A task that runs through the Agent SDK on any provider with a usage meter (Claude, Codex,
   Antigravity) and that its provider refuses because its account reached a usage limit waits on
@@ -7,8 +7,9 @@ Feature: A task held by its account's usage limit goes on when that account's me
   reading of that same account measured after the refusal shows room, or the user presses Try
   now on its card. No clock sends it back while the limit stands, so no host starts just to be
   refused again. Of the tasks one account holds, the oldest goes on first; the rest follow once
-  the provider answers it. Room on another account, of the same provider or of another one, does
-  not move a held task: new work starts there, the held task waits for its own account.
+  the provider answers it. Room on an account of another provider does not move a held task. Room
+  on another account of the same provider moves it only as `usage-hold.move-to-another-account`
+  says: in the same conversation, and only when waiting would lose its prompt cache anyway.
 
   @id:no-host-while-limit-stands
   Scenario: While the limit stands no host starts for the held task
@@ -64,14 +65,6 @@ Feature: A task held by its account's usage limit goes on when that account's me
     When the clock reaches 12:00
     Then exactly one host starts for that task, at 12:00
     And when Claude refuses it again at 12:01 with no reset time, no other host starts for it until a reading of "Personal" measured after 12:01 shows room
-
-  @id:other-account-room-keeps-hold
-  Scenario: Room on another account of the same provider leaves the held task waiting
-    Given a task on the Claude account "Personal" that Claude refused at 10:00 for its usage limit with no reset time
-    And a second Claude account "Work"
-    When a usage reading of "Work" measured at 10:30 shows 10 % used
-    Then no host starts for that task
-    And the task still waits on the usage limit of "Personal"
 
   @id:other-provider-room-keeps-hold
   Scenario: Room on an account of another provider leaves the held task waiting

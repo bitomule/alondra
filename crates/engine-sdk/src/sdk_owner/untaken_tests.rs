@@ -159,23 +159,20 @@ fn a_session_that_is_running_is_not_reoffered() {
 }
 
 // Claude's background command ended and Claude opened no turn to take up its notice: nothing woke
-// the node. Once the deadline passes with no such turn, Alondra tells the node, as it tells Codex
-// at once, and the turn that takes it up ends the wait. This deadline is enforced by default.
+// the node. Claude saying it is idle with the notice untaken is the fact: Alondra tells the node at
+// once, as it tells Codex, with no clock, and the turn that takes it up ends the wait.
+// spec: task-flow.lost-signal/claude-wakes-on-idle
 #[test]
-fn finished_work_wakes_a_claude_node_after_two_minutes() {
+fn finished_work_wakes_a_claude_node_once_claude_says_it_is_idle() {
     let slice = Slice::new();
     let mut driver = slice.launch_with("background-command-silent");
     until_own_work(&slice, &mut driver);
     slice.hosts.release_background_command();
-    while lifecycle(&*slice.domain).activity() != ActivityView::Continuation {
+    while work_ended_told(&slice) == 0 {
         driver.observe_written().unwrap();
     }
-    let mut watch = Watch::default();
-    pass(&*slice.domain, &mut watch, 0);
-    pass(&*slice.domain, &mut watch, 119 * S);
-    assert_eq!(work_ended_told(&slice), 0, "Claude may still open its own turn");
-    pass(&*slice.domain, &mut watch, 121 * S);
-    assert_eq!(work_ended_told(&slice), 1, "Alondra tells the node");
+    assert_eq!(work_ended_told(&slice), 1, "Alondra tells the node once");
+    assert!(journal(&slice).iter().any(|record| matches!(record, LifecycleRecord::Contradicted { contradiction: alondra_domain_model::ContradictionRecord::WakeUntaken, .. })));
     assert!(!lifecycle(&*slice.domain).pending_inputs().is_empty());
     slice.settle(&mut driver);
     assert_ne!(lifecycle(&*slice.domain).activity(), ActivityView::Continuation, "a turn took up the notice");

@@ -2,10 +2,9 @@ use serde::Deserialize;
 
 use crate::pattern::{folder, is_inside};
 use crate::problem::{TOML_MAX_BYTES, finish, key_line, problem, table_key_line, toml_line, too_large};
-use crate::{Code, FolderSettings, Problem, Settings, SpecsSettings};
+use crate::{Code, FolderSettings, Format, Problem, Settings, SpecsSettings};
 
 pub(crate) const PATH: &str = "alondra.toml";
-const FORMAT: i64 = 1;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -38,6 +37,7 @@ struct RawFolder {
 
 fn defaults() -> Settings {
     Settings {
+        format: Format::One,
         specs: SpecsSettings { enabled: false, committed: true, dir: "specs".to_string(), ignore: Vec::new() },
         decisions: FolderSettings { enabled: false, dir: "docs/decisions".to_string() },
         reference: FolderSettings { enabled: false, dir: "docs/reference".to_string() },
@@ -60,14 +60,18 @@ pub(crate) fn read(bytes: Option<&[u8]>) -> Result<Settings, Vec<Problem>> {
             return Err(vec![problem(Code::InvalidSettings, PATH, toml_line(source, &failure), failure.message().to_string())]);
         }
     };
-    if raw.format != FORMAT {
-        return Err(vec![problem(
-            Code::UnsupportedFormat,
-            PATH,
-            key_line(source, "format"),
-            format!("format {} is not supported; this engine reads format {FORMAT}", raw.format),
-        )]);
-    }
+    let format = match raw.format {
+        1 => Format::One,
+        2 => Format::Two,
+        other => {
+            return Err(vec![problem(
+                Code::UnsupportedFormat,
+                PATH,
+                key_line(source, "format"),
+                format!("format {other} is not supported; this engine reads formats 1 and 2"),
+            )]);
+        }
+    };
     let base = defaults();
     let mut problems = Vec::new();
     let specs_dir = checked_folder(raw.specs.dir, base.specs.dir, table_key_line(source, "specs", "dir"), &mut problems);
@@ -77,6 +81,7 @@ pub(crate) fn read(bytes: Option<&[u8]>) -> Result<Settings, Vec<Problem>> {
         checked_folder(raw.reference.dir, base.reference.dir, table_key_line(source, "reference", "dir"), &mut problems);
     let ignore = checked_patterns(&raw.specs.ignore, table_key_line(source, "specs", "ignore"), &mut problems);
     let settings = Settings {
+        format,
         specs: SpecsSettings {
             enabled: raw.specs.enabled.unwrap_or(false),
             committed: raw.specs.committed.unwrap_or(true),
