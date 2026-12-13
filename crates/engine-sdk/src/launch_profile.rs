@@ -33,7 +33,7 @@ pub(crate) fn configuration(domain: &dyn Runtime, backend: &SdkBackend, binding:
         native_environment.insert("ALONDRA_PROVIDER".into(), provider.as_str().into());
         if backend.installed_native && let (Some(alondra_home), Some(user_home)) = (backend.state_root.parent(), backend.native_environment.get("HOME")) {
             let daemon = |name: &str| std::env::var(name).ok();
-            native_environment.extend(node_environment::granted(alondra_home, std::path::Path::new(user_home), std::path::Path::new(directory), provider, &daemon));
+            node_environment::add_granted(&mut native_environment, alondra_home, std::path::Path::new(user_home), std::path::Path::new(directory), provider, &daemon);
         }
     }
     if binding.driver() == "codex-app-server"
