@@ -71,10 +71,6 @@ public struct RegistrationFailure: Error, Equatable, Sendable {
         return "\(subject): \(action)"
     }
 
-    public static func retryDelay(attempt: Int) -> Duration {
-        .seconds(min(5 * (1 << min(max(0, attempt), 6)), 300))
-    }
-
     public static func response(status: Int, body: Data, operation: Operation) -> Self {
         struct Body: Decodable {
             let kind: String?

@@ -43,6 +43,8 @@ import os
         }
     }
 
+    func retry() { registrar?.retry() }
+
     func enteredForeground() {
         controller.enteredForeground()
         registrar?.retry()

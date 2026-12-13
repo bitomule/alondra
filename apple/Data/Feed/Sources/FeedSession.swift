@@ -90,6 +90,7 @@ public actor FeedSession {
     private(set) var generation: UInt64 = 0
     private var feedTask: Task<Void, Never>?
     private var opening = 0
+    private var probeTask: Task<Void, Never>?
     private var subscribers: [UUID: AsyncStream<FeedSnapshot>.Continuation] = [:]
     private var eventSubscribers: [UUID: AsyncStream<FeedEvent>.Continuation] = [:]
     private var reconnectionSubscribers: [UUID: AsyncStream<Void>.Continuation] = [:]
@@ -104,7 +105,7 @@ public actor FeedSession {
     private var recoveredEpoch: String?
 
     public init(transport: any ViewTransport, client: ViewClient, lang: String,
-                retryDelay: @escaping @Sendable (Int) async throws -> Void = FeedSession.backoff,
+                retryDelay: @escaping @Sendable (Int) async throws -> Void = FeedSession.probePause,
                 restartCoalescing: Duration = .milliseconds(150),
                 reconcileActions: (@Sendable (String, @escaping @Sendable () async -> Bool) async -> Void)? = nil) {
         self.transport = transport; self.client = client; self.lang = lang; self.retryDelay = retryDelay
@@ -112,10 +113,10 @@ public actor FeedSession {
         self.reconcileActions = reconcileActions
     }
 
-    /// Capped exponential backoff with full jitter: up to 1, 2, 4, 8, 16, then 30 seconds.
-    public static func backoff(_ attempt: Int) async throws {
-        let ceiling = min(30, pow(2, Double(min(max(attempt, 1), 6) - 1)))
-        try await Task.sleep(for: .seconds(Double.random(in: 0...ceiling)))
+    /// The poll is what notices that a Mac answers again, so after a failure it asks again at the
+    /// same pace however long the Mac has been away; everything else waits for what it notices.
+    public static func probePause(_: Int) async throws {
+        try await Task.sleep(for: .seconds(5))
     }
 
     public func snapshots() -> AsyncStream<FeedSnapshot> {
@@ -519,6 +520,7 @@ public actor FeedSession {
         } catch {
             settle()
             close(lease)
+            if !(error is CancellationError), Self.isTransient(error) { probeUntilAnswered() }
             throw error
         }
     }
@@ -560,6 +562,7 @@ public actor FeedSession {
         loadOwners.removeAll(); loadLifetimes.removeAll()
         cursor = nil; dataEpoch = nil; status = nil
         generation &+= 1; feedTask?.cancel(); feedTask = nil
+        probeTask?.cancel(); probeTask = nil
         for continuation in subscribers.values { continuation.finish() }
         subscribers.removeAll()
         for continuation in eventSubscribers.values { continuation.finish() }
@@ -584,8 +587,8 @@ public actor FeedSession {
         for continuation in eventSubscribers.values { continuation.yield(.snapshot(value)) }
     }
 
-    /// Yields each time the connection is retried on purpose (back in the foreground, a new
-    /// network, a push), so a screen that failed tries again then instead of waiting out its backoff.
+    /// Yields each time the Mac answers the poll, and each time the connection is retried on
+    /// purpose (back in the foreground, a new network, a push): what failed tries again then.
     public func reconnections() -> AsyncStream<Void> {
         let id = UUID()
         let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
@@ -623,6 +626,7 @@ public actor FeedSession {
         generation &+= 1; feedTask?.cancel(); feedTask = nil
         scheduleRecovery()
         guard active, !openKeys.isEmpty, (!subscribers.isEmpty || !eventSubscribers.isEmpty) else { return }
+        probeTask?.cancel(); probeTask = nil
         let currentGeneration = generation
         let coalescing = restartCoalescing
         feedTask = Task { [weak self] in
@@ -633,6 +637,37 @@ public actor FeedSession {
             }
             await self?.runFeed(generation: currentGeneration)
         }
+    }
+
+    /// With no view open there is no poll to notice that the Mac answers again, so what failed to
+    /// open would wait for good: asks until it answers.
+    private func probeUntilAnswered() {
+        guard active, feedTask == nil, probeTask == nil else { return }
+        probeTask = Task { [weak self] in
+            var failures = 1
+            while !Task.isCancelled {
+                guard let delay = self?.retryDelay else { return }
+                do { try await delay(failures) } catch { return }
+                guard await self?.probe() == false else { return }
+                failures += 1
+            }
+        }
+    }
+
+    /// True once there is nothing left to ask.
+    private func probe() async -> Bool {
+        guard !Task.isCancelled else { return true }
+        do {
+            _ = try await transport.fetchChanges(client: client, lang: lang, wait: 0, cursor: cursor,
+                                                 views: [], capabilities: capabilities)
+        } catch {
+            guard !Task.isCancelled, Self.isTransient(error) else { return true }
+            return false
+        }
+        guard !Task.isCancelled else { return true }
+        probeTask = nil
+        announceReconnection()
+        return true
     }
 
     private func runFeed(generation current: UInt64) async {
@@ -658,6 +693,7 @@ public actor FeedSession {
                     do { try await retryDelay(failures) } catch { return }
                     continue
                 }
+                announceReconnection()
                 let priorStatus = status
                 let priorEpoch = dataEpoch
                 feedOwnsCursor = true
@@ -829,6 +865,10 @@ public actor FeedSession {
     public func reconnect() {
         if !setCapabilities([]) { restartRecovery(); resetLoads(); restartFeed() }
         guard active else { return }
+        announceReconnection()
+    }
+
+    private func announceReconnection() {
         for continuation in reconnectionSubscribers.values { continuation.yield() }
     }
 

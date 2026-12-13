@@ -13,8 +13,6 @@ final class ScreenFeatureTests: XCTestCase {
     ) -> TestStoreOf<ScreenFeature> {
         TestStore(initialState: ScreenFeature.State(key: .tasks)) { ScreenFeature() } withDependencies: {
             $0.viewsClient.observe = { _ in stream }
-            $0.continuousClock = TestClock()
-            $0.withRandomNumberGenerator = WithRandomNumberGenerator(Ceiling())
         }
     }
 
@@ -124,19 +122,18 @@ final class ScreenFeatureTests: XCTestCase {
                 continuation.finish()
             },
         ])
-        let clock = TestClock()
+        let events = AppEvents()
         let store = TestStore(initialState: ScreenFeature.State(key: .tasks)) {
             ScreenFeature()
         } withDependencies: {
             $0.viewsClient.observe = { _ in streams.withValue { $0.removeFirst() } }
-            $0.continuousClock = clock
-            $0.withRandomNumberGenerator = WithRandomNumberGenerator(Ceiling())
+            $0.viewsClient.reconnections = { events.stream() }
         }
 
         await store.send(.task)
         await store.receive(\.loaded) { $0.document = first; $0.phase = .loaded }
         await store.receive(\.loadFailed) { $0.phase = .failed(message); $0.attempt = 1 }
-        await clock.advance(by: .seconds(1))
+        await events.fire()
         await store.receive(\.retry)
         await store.receive(\.loaded) { $0.document = again; $0.phase = .loaded; $0.attempt = 0 }
         await store.receive(\.ended)
@@ -146,10 +143,10 @@ final class ScreenFeatureTests: XCTestCase {
     /// The iPhone stayed on «saved data · connection lost» until the app was killed: a failed
     /// observation was never tried again, whatever happened to the network.
     @MainActor
-    func testAFailedScreenTriesAgainOnItsOwnSlowerEachTime() async throws {
+    func testAFailedScreenTriesAgainEachTimeTheMacAnswersAndNeverByItself() async throws {
         let document = try Fixtures.document("tasks-ios")
         let attempts = LockIsolated(0)
-        let clock = TestClock()
+        let events = AppEvents()
         let store = TestStore(initialState: ScreenFeature.State(key: .tasks)) {
             ScreenFeature()
         } withDependencies: {
@@ -159,20 +156,17 @@ final class ScreenFeatureTests: XCTestCase {
                     if attempt < 3 { continuation.finish(throwing: Boom()) } else { continuation.yield(.document(document)) }
                 }
             }
-            $0.continuousClock = clock
-            $0.withRandomNumberGenerator = WithRandomNumberGenerator(Ceiling())
+            $0.viewsClient.reconnections = { events.stream() }
         }
         let message = "Couldn’t load this from your Mac. Try again."
 
         await store.send(.task)
         await store.receive(\.loadFailed) { $0.phase = .failed(message); $0.attempt = 1 }
-        await clock.advance(by: .milliseconds(999))
-        await clock.advance(by: .milliseconds(1))
+        await events.fire()
         await store.receive(\.retry) { $0.phase = .loading }
         await store.receive(\.loadFailed) { $0.phase = .failed(message); $0.attempt = 2 }
-        await clock.advance(by: .milliseconds(1999))
-        XCTAssertEqual(attempts.value, 2, "the second wait is longer than the first")
-        await clock.advance(by: .milliseconds(1))
+        XCTAssertEqual(attempts.value, 2, "nothing but an event makes it try again")
+        await events.fire()
         await store.receive(\.retry) { $0.phase = .loading }
         await store.receive(\.loaded) { $0.document = document; $0.phase = .loaded; $0.attempt = 0 }
         await store.send(.stop)
@@ -194,8 +188,6 @@ final class ScreenFeatureTests: XCTestCase {
                 }
             }
             $0.viewsClient.reconnections = { reconnections }
-            $0.continuousClock = TestClock()
-            $0.withRandomNumberGenerator = WithRandomNumberGenerator(Ceiling())
         }
 
         await store.send(.task)
@@ -225,7 +217,7 @@ final class ScreenFeatureTests: XCTestCase {
     func testAPassingFailureKeepsLoadingAndLeavesTheCauseToTheConnectionState() async throws {
         let document = try Fixtures.document("tasks-ios")
         let attempts = LockIsolated(0)
-        let clock = TestClock()
+        let events = AppEvents()
         let store = TestStore(initialState: ScreenFeature.State(key: .tasks)) {
             ScreenFeature()
         } withDependencies: {
@@ -237,19 +229,18 @@ final class ScreenFeatureTests: XCTestCase {
                 }
             }
             $0.viewsClient.problem = { _ in .serverUnreachable }
-            $0.continuousClock = clock
-            $0.withRandomNumberGenerator = WithRandomNumberGenerator(Ceiling())
+            $0.viewsClient.reconnections = { events.stream() }
         }
 
         await store.send(.task)
         await store.receive(\.loadFailed) { $0.attempt = 1 }
-        await clock.advance(by: .seconds(1))
+        await events.fire()
         await store.receive(\.retry)
         await store.receive(\.loadFailed) { $0.attempt = 2 }
-        await clock.advance(by: .seconds(2))
+        await events.fire()
         await store.receive(\.retry)
         await store.receive(\.loadFailed) { $0.attempt = 3 }
-        await clock.advance(by: .seconds(4))
+        await events.fire()
         await store.receive(\.retry)
         await store.receive(\.loaded) { $0.document = document; $0.phase = .loaded; $0.attempt = 0 }
         await store.send(.stop)
@@ -267,20 +258,19 @@ final class ScreenFeatureTests: XCTestCase {
             },
             AsyncThrowingStream<ViewFetch, any Error> { continuation in continuation.yield(.document(again)) },
         ])
-        let clock = TestClock()
+        let events = AppEvents()
         let store = TestStore(initialState: ScreenFeature.State(key: .tasks)) {
             ScreenFeature()
         } withDependencies: {
             $0.viewsClient.observe = { _ in streams.withValue { $0.removeFirst() } }
             $0.viewsClient.problem = { _ in .macNotAnswering }
-            $0.continuousClock = clock
-            $0.withRandomNumberGenerator = WithRandomNumberGenerator(Ceiling())
+            $0.viewsClient.reconnections = { events.stream() }
         }
 
         await store.send(.task)
         await store.receive(\.loaded) { $0.document = first; $0.phase = .loaded }
         await store.receive(\.loadFailed) { $0.attempt = 1 }
-        await clock.advance(by: .seconds(1))
+        await events.fire()
         await store.receive(\.retry)
         await store.receive(\.loaded) { $0.document = again; $0.attempt = 0 }
         await store.send(.stop)
@@ -288,9 +278,23 @@ final class ScreenFeatureTests: XCTestCase {
     }
 }
 
-/// Always the top of the jitter range, so each backoff wait is its full ceiling.
-private struct Ceiling: RandomNumberGenerator {
-    mutating func next() -> UInt64 { .max }
+/// The app's events, as a screen that failed hears them: each wait gets its own stream, and
+/// `fire` reaches the next one even when the screen has not started waiting yet.
+final class AppEvents: Sendable {
+    private let waits = AsyncStream<AsyncStream<Void>.Continuation>.makeStream()
+
+    func stream() -> AsyncStream<Void> {
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        waits.continuation.yield(continuation)
+        return stream
+    }
+
+    func fire() async {
+        for await wait in waits.stream {
+            wait.yield()
+            return
+        }
+    }
 }
 
 /// A screen with others opened below it, as the queue has its cards and a card its detail.

@@ -383,7 +383,6 @@ public actor ViewActionSender {
     private struct Pending: Equatable, Sendable { let request: ActionRequest; let body: Data }
     private let transport: any ViewTransport
     private let intents: ViewActionIntentStore?
-    private let retryPolicy: ActionRetryPolicy
     private let signal = RetrySignal()
     public nonisolated let undelivered = UndeliveredCards()
     public nonisolated let setAside: SetAsideNotice
@@ -398,9 +397,8 @@ public actor ViewActionSender {
     private var journalEpoch: String?
     private var journalDescriptor: ActionJournalState?
 
-    public init(transport: any ViewTransport, intents: ViewActionIntentStore? = nil, setAside: SetAsideNotice = SetAsideNotice(),
-                retryPolicy: ActionRetryPolicy = .live) {
-        self.transport = transport; self.intents = intents; self.setAside = setAside; self.retryPolicy = retryPolicy
+    public init(transport: any ViewTransport, intents: ViewActionIntentStore? = nil, setAside: SetAsideNotice = SetAsideNotice()) {
+        self.transport = transport; self.intents = intents; self.setAside = setAside
         pending = Dictionary(uniqueKeysWithValues: (intents?.restored ?? []).map {
             ($0.request.commandId, Pending(request: $0.restoredRequest, body: $0.body))
         })
@@ -418,15 +416,12 @@ public actor ViewActionSender {
     /// The Mac's journal numbers every answer, so an answer cannot be numbered before it is known
     /// once; until then it waits for the network like any undelivered answer.
     private func reachableJournalState(dataEpoch: String) async throws -> ActionJournalState? {
-        var attempt = 0
         while true {
             let wakes = signal.generation
             do { return try await journalState(dataEpoch: dataEpoch) }
             catch where ActionDeliveryDisposition(error) == .retry && !(error is CancellationError) {}
             try checkDelivering()
-            if wakes != signal.generation { attempt = 0; continue }
-            attempt += 1
-            await pause(attempt, since: wakes)
+            await signal.wait(since: wakes)
         }
     }
 
@@ -535,8 +530,8 @@ public actor ViewActionSender {
         }
     }
 
-    /// Delivers an answer whatever the network does: it goes again on its own, waiting longer each
-    /// time and at once on `retryNow`, until the Mac answers it. Throws only when it can never be
+    /// Delivers an answer whatever the network does: it goes again on each `retryNow`, until the
+    /// Mac answers it. Throws only when it can never be
     /// delivered. The delivery goes on when the caller stops waiting for it.
     public func deliver(_ request: ActionRequest) async throws -> ActionResponse {
         try Task.checkCancellation()
@@ -546,7 +541,8 @@ public actor ViewActionSender {
         return try await task.value
     }
 
-    /// The network came back, the app came to the front or a push arrived: every waiting answer goes now.
+    /// The Mac answered, the network changed, the app came to the front or a push arrived: every
+    /// waiting answer goes now.
     public func retryNow() {
         signal.fire()
     }
@@ -572,8 +568,8 @@ public actor ViewActionSender {
         while let task = deliveries.values.first { _ = try? await task.value }
     }
 
-    /// `failedSince` is the wake count before a try that already failed: the delivery waits its
-    /// turn before going again, or goes at once if something woke it since.
+    /// `failedSince` is the wake count before a try that already failed: the delivery waits for the
+    /// next wake before going again, or goes at once if something woke it since.
     @discardableResult
     private func startDelivery(_ value: Pending, failedSince: Int? = nil) throws -> Task<ActionResponse, any Error> {
         guard !stopped else { throw CancellationError() }
@@ -587,10 +583,10 @@ public actor ViewActionSender {
     private func keepDelivering(_ start: Pending, key: String, failedSince: Int?) async throws -> ActionResponse {
         defer { deliveries[key] = nil }
         var current = start
-        var attempt = 0
+        var attempt = 1
         if let failedSince {
-            attempt = 1
-            await pause(attempt, since: failedSince)
+            attempt = 2
+            await signal.wait(since: failedSince)
         }
         while true {
             try checkDelivering()
@@ -601,19 +597,15 @@ public actor ViewActionSender {
                 await discard(current)
                 throw error
             } catch {
-                Self.log.notice("Answer \(key, privacy: .public) attempt \(attempt + 1) not delivered: \(Self.cause(of: error), privacy: .public)")
+                Self.log.notice("Answer \(key, privacy: .public) attempt \(attempt) not delivered: \(Self.cause(of: error), privacy: .public)")
             }
             try checkDelivering()
             if let activeEpoch, activeEpoch != current.request.dataEpoch {
                 await discard(current)
                 throw ActionDeliveryError.dataReset
             }
-            if wakes != signal.generation {
-                attempt = 0
-                continue
-            }
             attempt += 1
-            await pause(attempt, since: wakes)
+            await signal.wait(since: wakes)
         }
     }
 
@@ -627,16 +619,6 @@ public actor ViewActionSender {
 
     private func checkDelivering() throws {
         if stopped || Task.isCancelled { throw CancellationError() }
-    }
-
-    private func pause(_ attempt: Int, since wakes: Int) async {
-        let delay = retryPolicy.delay(attempt), sleep = retryPolicy.sleep, signal = signal
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { try? await sleep(delay) }
-            group.addTask { await signal.wait(since: wakes) }
-            await group.next()
-            group.cancelAll()
-        }
     }
 
     /// One try: the first dispatch, or for an answer already sent, what the Mac holds and else the

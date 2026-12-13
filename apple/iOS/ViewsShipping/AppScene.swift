@@ -185,6 +185,9 @@ private struct ApprovedServiceScene: View {
             liveActivity.controller.report(macID: macID, name: owner.macs.first { $0.macID == macID }?.name,
                                            counts: reported.counts, live: reported.live)
         }
+        .onChange(of: context.store?.connection.isConnected) { was, connected in
+            if was == false && connected == true { retryRegistrations() }
+        }
         .onChange(of: notifications.push.route) { _, _ in
             context.consumeNotification(notifications, services: services, active: phase == .active)
         }
@@ -220,7 +223,15 @@ private struct ApprovedServiceScene: View {
         Task { await notifications.reconcile(waiting: waiting, for: services) }
     }
 
-    private func retry() { Task { await services.retryViewsConnection() } }
+    private func retry() {
+        retryRegistrations()
+        Task { await services.retryViewsConnection() }
+    }
+
+    private func retryRegistrations() {
+        notifications.push.retryRegistrations()
+        liveActivity.retry()
+    }
 
     private func showIconBadge(_ badge: Int?) {
         guard let badge else { return }

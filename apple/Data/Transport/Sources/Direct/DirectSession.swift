@@ -16,6 +16,15 @@ final class DirectSessionLifetime: Sendable {
     }
 }
 
+private final class Outbound: Sendable {
+    private let held: Mutex<Data>
+    init(_ bytes: Data) { held = Mutex(bytes) }
+    var bytes: Data {
+        get { held.withLock { $0 } }
+        set { held.withLock { $0 = newValue } }
+    }
+}
+
 /// Sealed requests to one paired Mac, answered in the same exchange: over its direct port, or
 /// over its iroh endpoint.
 /// A mutation is sealed once per operation ID and only ever resent as the same bytes: the Mac's
@@ -44,7 +53,7 @@ public actor DirectSession: OperationAPI {
                 pause: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.init(macID: macID, deviceID: deviceID, signing: signing, agreement: agreement,
             macSigning: macSigning, macAgreement: macAgreement, router: router, http: http,
-            journal: journal, now: now, pause: pause, requestClock: .continuous)
+            journal: journal, now: now, pause: pause, requestClock: .running)
     }
 
     init(macID: String, deviceID: String, signing: P256.Signing.PrivateKey,
@@ -67,7 +76,7 @@ public actor DirectSession: OperationAPI {
                 now: @escaping @Sendable () -> UInt64 = { UInt64(max(0, Date().timeIntervalSince1970 * 1000)) }) {
         self.init(macID: macID, deviceID: deviceID, signing: signing, agreement: agreement,
             macSigning: macSigning, macAgreement: macAgreement, carrier: iroh,
-            journal: journal, now: now, requestClock: .continuous)
+            journal: journal, now: now, requestClock: .running)
     }
 
     init(macID: String, deviceID: String, signing: P256.Signing.PrivateKey,
@@ -171,14 +180,14 @@ public actor DirectSession: OperationAPI {
             let requestID = "control-" + UUID().uuidString
             let body = try seal(requestID: requestID, method: request.method, path: request.path, body: request.body)
             return try await deliver(body, requestID: requestID, mutation: false, timeout: timeout) {
-                try self.seal(requestID: requestID, method: request.method, path: request.path, body: request.body)
+                try await self.seal(requestID: requestID, method: request.method, path: request.path, body: request.body)
             }
         }
         if request.method == "GET" {
             let requestID = "read-" + UUID().uuidString
             let body = try seal(requestID: requestID, method: "GET", path: request.path, body: nil)
             return try await deliver(body, requestID: requestID, mutation: false, timeout: timeout, attempts: pace == .patient ? 4 : 1) {
-                try self.seal(requestID: requestID, method: "GET", path: request.path, body: nil)
+                try await self.seal(requestID: requestID, method: "GET", path: request.path, body: nil)
             }
         }
         guard !request.operationID.hasPrefix("read-") else { throw SealedRequestError.invalidRequest }
@@ -194,7 +203,9 @@ public actor DirectSession: OperationAPI {
                 }
             } else { return try await recover(request) }
         }
+        var sentBefore = false
         if let existing = sealed[request.operationID] {
+            sentBefore = true
             guard existing.tag == tag else { throw SealedRequestError.operationIdentityConflict }
             body = existing.body
         } else {
@@ -215,7 +226,7 @@ public actor DirectSession: OperationAPI {
         }
         mutationEvidence.retain(request.operationID)
         return try await deliver(body, requestID: request.operationID, mutation: true, timeout: timeout,
-                                 persistResult: durableAction && journal != nil) {
+                                 persistResult: durableAction && journal != nil, sentBefore: sentBefore) {
             try await self.resealMutation(request, durable: durableAction)
         }
     }
@@ -281,14 +292,26 @@ public actor DirectSession: OperationAPI {
     }
 
     private func deliver(_ body: Data, requestID: String, mutation: Bool, timeout: Duration, attempts: Int = 4,
-                         persistResult: Bool = false, reseal: () async throws -> Data) async throws -> APIResponse {
+                         persistResult: Bool = false, sentBefore: Bool = false,
+                         reseal: @escaping @Sendable () async throws -> Data) async throws -> APIResponse {
         let codec = codec
         let open: @Sendable (Envelope) throws -> APIResponse = { try codec.opened($0, requestID: requestID) }
-        var answer = try await carrier.deliver(body, open: open, mutation: mutation, timeout: timeout,
+        let outbound = Outbound(body)
+        let bytes: SealedBytes = { mayHaveArrived in
+            let held = outbound.bytes
+            if codec.resendable(try JSONDecoder().decode(Envelope.self, from: held)) { return held }
+            if mutation, sentBefore || mayHaveArrived { return nil }
+            let fresh = try await reseal()
+            outbound.bytes = fresh
+            return fresh
+        }
+        var answer = try await carrier.deliver(bytes, open: open, mutation: mutation, timeout: timeout,
                                                attempts: attempts, lifetime: lifetime)
         if case let .late(macNow) = answer {
             if let macNow { macClock.learn(macNowMilliseconds: macNow) }
-            answer = try await carrier.deliver(try await reseal(), open: open, mutation: mutation, timeout: timeout,
+            if mutation, sentBefore { return .unknown }
+            outbound.bytes = try await reseal()
+            answer = try await carrier.deliver(bytes, open: open, mutation: mutation, timeout: timeout,
                                                attempts: attempts, lifetime: lifetime)
             if case .late = answer { throw DirectSessionError.arrivedExpired(skewMilliseconds: macClock.notableSkew) }
         }

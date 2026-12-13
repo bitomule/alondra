@@ -1,7 +1,7 @@
 import Synchronization
 
-/// Wakes every answer waiting to go again: the network came back, the app came to the front, or
-/// a push arrived. A wait that starts after a wake it has not seen returns at once, so no wake is
+/// Wakes every answer waiting to go again: the Mac answered, the network changed, the app came to
+/// the front, or a push arrived. A wait that starts after a wake it has not seen returns at once, so no wake is
 /// lost between a failed try and the wait that follows it.
 final class RetrySignal: Sendable {
     private struct State {

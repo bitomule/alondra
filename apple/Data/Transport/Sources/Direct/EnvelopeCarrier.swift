@@ -13,9 +13,14 @@ enum CarrierAnswer: Sendable {
     case late(macNowMilliseconds: UInt64?)
 }
 
+/// The bytes of one sealed request, asked for before every send, so none the Mac would refuse as
+/// expired leaves this device. Nil when they are too old and cannot be sealed again, because an
+/// earlier send may already have run the operation they carry.
+typealias SealedBytes = @Sendable (_ mayHaveArrived: Bool) async throws -> Data?
+
 /// How a sealed request reaches one Mac and its sealed answer comes back. `open` accepts only an
 /// answer sealed with the pinned keys for this request.
 protocol EnvelopeCarrier: Sendable {
-    func deliver(_ body: Data, open: @escaping @Sendable (Envelope) throws -> APIResponse, mutation: Bool,
+    func deliver(_ bytes: @escaping SealedBytes, open: @escaping @Sendable (Envelope) throws -> APIResponse, mutation: Bool,
                  timeout: Duration, attempts: Int, lifetime: DirectSessionLifetime) async throws -> CarrierAnswer
 }

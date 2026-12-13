@@ -31,7 +31,7 @@ public actor RoutedSession: OperationAPI, PushRegistrationAPI {
     public init(iroh: Iroh? = nil, direct: DirectSession?, router: DirectRouter?, account: RelayAccount? = nil,
                 directAllowed: @escaping @Sendable () -> Bool = { true }) {
         self.init(iroh: iroh, direct: direct, router: router, account: account, directAllowed: directAllowed,
-                  requestClock: .continuous)
+                  requestClock: .running)
     }
 
     init(iroh: Iroh? = nil, direct: DirectSession?, router: DirectRouter?, account: RelayAccount? = nil,

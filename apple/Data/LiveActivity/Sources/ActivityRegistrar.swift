@@ -60,12 +60,10 @@ public final class ActivityRegistrar {
     public private(set) var keyState: RegistrationState = .idle { didSet { onChange?() } }
     private var generation = 0
     private var cleanupTask: Task<Void, Never>?
-    private let pause: @Sendable (Duration) async throws -> Void
 
     /// `forgetPhoneID` runs when the account ends: the next account needs another id.
-    public init(phoneID: @escaping () throws -> String, forgetPhoneID: @escaping () -> Void = {}, environment: String,
-                pause: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
-        self.phoneID = phoneID; self.forgetPhoneID = forgetPhoneID; self.environment = environment; self.pause = pause
+    public init(phoneID: @escaping () throws -> String, forgetPhoneID: @escaping () -> Void = {}, environment: String) {
+        self.phoneID = phoneID; self.forgetPhoneID = forgetPhoneID; self.environment = environment
     }
 
     private var update: Update? { updates.values.max { $0.startedAtMs < $1.startedAtMs } }
@@ -188,28 +186,20 @@ public final class ActivityRegistrar {
         guard !active.isEmpty else { state(.idle); return }
         state(.sending)
         var failures: [String: RegistrationFailure] = [:]
-        var attempt = 0
-        while isCurrent(current) {
-            for pairing in active {
-                guard isCurrent(current) else { return }
-                if let failure = failures[pairing.id], !failure.retries { continue }
-                do {
-                    try await send(pairing)
-                    guard isCurrent(current) else { return }
-                    failures[pairing.id] = nil
-                    if isComplete() { state(.registered); return }
-                } catch {
-                    guard isCurrent(current) else { return }
-                    failures[pairing.id] = RegistrationFailure.classify(error, operation: operation)
-                }
-            }
+        for pairing in active {
             guard isCurrent(current) else { return }
-            let remaining = active.compactMap { failures[$0.id] }
-            if remaining.isEmpty { state(.registered); return }
-            state(.failed(remaining))
-            guard remaining.contains(where: \.retries) else { return }
-            do { try await pause(RegistrationFailure.retryDelay(attempt: attempt)) } catch { return }
-            attempt = min(attempt + 1, 6)
+            do {
+                try await send(pairing)
+                guard isCurrent(current) else { return }
+                failures[pairing.id] = nil
+                if isComplete() { state(.registered); return }
+            } catch {
+                guard isCurrent(current) else { return }
+                failures[pairing.id] = RegistrationFailure.classify(error, operation: operation)
+            }
         }
+        guard isCurrent(current) else { return }
+        let remaining = active.compactMap { failures[$0.id] }
+        state(remaining.isEmpty ? .registered : .failed(remaining))
     }
 }
