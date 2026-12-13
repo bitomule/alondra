@@ -625,3 +625,37 @@ fn session_recovery_depends_on_no_other_component() {
     let listed: Vec<&str> = boundary.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
     assert_eq!(listed, ["[]"]);
 }
+
+// 2026-12-10: a task whose session never opened held a node slot for six days while 2393 hosts,
+// each ending with exit code 0 before its Claude said anything, replaced each other. Its hosts now
+// run out: a new session first, then one card that never offers to try the same thing again.
+// spec: session-recovery.endless-relaunch/never-opened-silent-hosts-go-anew
+// spec: session-recovery.endless-relaunch/never-opened-new-session-card
+// spec: session-recovery.endless-relaunch/contradiction-cycle-bounded
+// spec: session-recovery.endless-relaunch/stopped-task-not-retaken
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_task_whose_session_never_opened_goes_on_in_a_new_session_and_then_stops_on_one_card() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    slice.hosts.model().set_claude_broken(TASK, true);
+    let driver = first_host_in(&mut slice, &directory);
+    slice.domain.add_sdk_owner(Owner::spawn(driver));
+    let card = settled(&slice).await.expect("the task stops on a card");
+    slice.domain.stop_sdk_owners();
+    let sessions: Vec<String> = slice.hosts.model().hosts_of(TASK).iter().map(|host| host.session.clone()).collect();
+    assert_ne!(sessions.first(), sessions.last(), "the first session ran out and a new one took the task over: {sessions:?}");
+    assert_eq!(fresh_session(&slice), None, "giving the new session up forgets it");
+    assert!(matches!(card.system_card, Some(SystemCard::SessionNeverStarts { .. })), "{:?}", card.system_card);
+    assert!(options_of(&card).iter().any(|option| option == alondra_domain_model::CANCEL_TASK), "{:?}", options_of(&card));
+    assert!(!options_of(&card).iter().any(|option| option == alondra_domain_model::RETAKE), "{:?}", options_of(&card));
+    assert_eq!(slice.hosts.model().hosts_of(TASK).len(), 2 * alondra_domain_model::SILENT_HOSTS_IN_A_ROW, "4 hosts of the first session and 4 of the new one");
+    let handoffs: Vec<(String, Option<String>)> = slice.hosts.model().hosts_of(TASK).iter().map(|host| (host.session.clone(), host.bootstrap.worker.as_ref().and_then(|worker| worker.handoff_context.clone()))).collect();
+    let first_of_new = handoffs.iter().find(|(session, _)| Some(session) == sessions.last()).and_then(|(_, handoff)| handoff.as_deref());
+    assert!(first_of_new.is_some_and(|context| context.contains("Alondra task context")), "the new session opens with the task's mission: {handoffs:?}");
+    assert_eq!(slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].state, alondra_domain_model::TaskState::NeedsYou);
+    let state = slice.domain.state().unwrap();
+    assert!(state.held_on_lost_host(&TaskId::from(TASK)), "nothing automatic takes it over again");
+    assert!(!reads_as_working(&state).contains(&TaskId::from(TASK)), "an owner that ends does not retake it");
+    assert!(!takeable(&state, &TaskId::from(TASK)), "a restart, a message or the gate do not take it over");
+}

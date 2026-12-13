@@ -46,7 +46,7 @@ fn a_state_the_domain_built_breaks_none() {
 fn a_live_task_nobody_moves_is_named() {
     let mut s = with_a_task();
     s.lifecycle_journal.remove(&"t".into());
-    assert_eq!(violations(&s), vec!["task t is NotStarted and nobody owes its next step".to_owned()]);
+    assert_eq!(violations(&s), vec!["task t is Running and nobody owes its next step".to_owned()]);
 }
 
 #[test]

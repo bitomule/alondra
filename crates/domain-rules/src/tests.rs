@@ -1859,9 +1859,12 @@ fn an_assignment_records_the_model_and_who_chose_it_and_old_records_still_load()
 fn state_saved_with_several_open_tasks_on_one_agent_still_loads() {
     let mut s = fixture();
     exec(&mut s, orchestrator(), second(None)).unwrap();
-    s.tasks.get_mut(&"t2".into()).unwrap().agent_id = Some("a".into());
+    let second = s.tasks.get_mut(&"t2".into()).unwrap();
+    second.agent_id = Some("a".into());
+    second.state = TaskState::Running;
     s.validate().unwrap();
-    assert_eq!(exec(&mut s, agent(), Command::StartTask { task_id: "t2".into() }).unwrap_err().code, "no_effect");
+    let refused = exec(&mut s, agent(), Command::StartTask { task_id: "t2".into() }).unwrap_err();
+    assert_eq!(refused.code, "no_effect", "{refused:?}");
     exec(&mut s, orchestrator(), Command::CreateTask { priority: Default::default(), plan_items: None, continues: None, task_id: "t3".into(), request_id: "r".into(), title: "Third".into(),
         agent_id: None, review_prs: false, dependencies: BTreeSet::new(), stack: None,
         launch: Some(crate::LaunchPlan::new("node", "/tmp")), }).unwrap();

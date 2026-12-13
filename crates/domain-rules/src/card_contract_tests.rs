@@ -63,6 +63,7 @@ fn sample(kind: SystemCardKind) -> SystemCard {
         K::ClaudeUsage => SystemCard::ClaudeUsage { resets_at: None },
         K::HostLost => SystemCard::HostLost { signed_out: false },
         K::SessionNeverStarts => SystemCard::SessionNeverStarts { account: "Work".into() },
+        K::SessionKeepsEnding => SystemCard::SessionKeepsEnding { account: "Work".into() },
         K::WorktreeUnrecoverable => SystemCard::WorktreeUnrecoverable,
         K::NewSessionCancelled => SystemCard::NewSessionCancelled,
         K::TurnEnded => SystemCard::TurnEnded,

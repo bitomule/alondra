@@ -142,10 +142,10 @@ fn record_cause(domain: &Arc<dyn Runtime>, scope: &AuthorityScope, task: &TaskId
     domain.own(scope.clone(), |owner| owner.stage_command(&Actor::System, &envelope, Attached::None).map(drop)).map(drop).map_err(failed("recording why its session is new"))
 }
 
-/// Asks, from the owner of a task whose host never started in the session it resumed, for the new
+/// Asks, from the owner of a task whose hosts ran out in its session for `cause`, for the new
 /// session that carries the task's records over, so the next hosts start where Claude can. False
 /// when it cannot be prepared: the owner then gives up as before.
-pub(super) fn never_started(domain: &dyn Runtime, task: &TaskId, host_state: &std::path::Path) -> bool {
+pub(super) fn anew(domain: &dyn Runtime, task: &TaskId, host_state: &std::path::Path, cause: FreshSessionCause) -> bool {
     let scope = match AuthorityScope::new(domain.read().state().data_epoch.clone()) {
         Ok(scope) => scope,
         Err(error) => {
@@ -153,10 +153,9 @@ pub(super) fn never_started(domain: &dyn Runtime, task: &TaskId, host_state: &st
             return false;
         }
     };
-    let cause = FreshSessionCause::ResumedSessionNeverStarted;
     match domain.own(scope, |owner| request_refresh(owner, domain.home(), task, host_state.to_path_buf(), Anew::Fresh(cause.clone()))) {
         Ok((id, _)) => {
-            log!("{task} starts a new session ({id}): Claude did not start in the session its hosts resumed");
+            log!("{task} starts a new session ({id}): {}", cause.key());
             true
         }
         Err(error) => {

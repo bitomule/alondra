@@ -140,7 +140,7 @@ fn cancelling_a_task_without_a_node_ends_only_with_the_cleanup_receipt() {
 fn cancelling_a_task_with_a_node_is_cancelled_only_with_the_node_end_receipt() {
     let mut s = world();
     task(&mut s, "t", Some("a"));
-    assert_eq!(lifecycle(&s, "t"), (TaskState::NotStarted, false, Some("a".into()), None));
+    assert_eq!(lifecycle(&s, "t"), (TaskState::Running, false, Some("a".into()), None), "a task Alondra is starting reads as running");
     assert_eq!(kinds(&s, "t"), ["planned", "admitted"]);
     must(&mut s, node("a"), Command::StartTask { task_id: "t".into() });
     assert_eq!(lifecycle(&s, "t"), (TaskState::Running, true, Some("a".into()), None));
@@ -257,7 +257,7 @@ fn a_node_that_closes_on_an_open_task_releases_its_execution_and_a_new_node_is_a
     assert!(!s.tasks[&"t".into()].started_without_node());
     assert_aggregate_rules(&s);
     must(&mut s, Actor::System, Command::AssignTask { task_id: "t".into(), agent_id: "b".into(), model: None });
-    assert_eq!(lifecycle(&s, "t"), (TaskState::NotStarted, false, Some("b".into()), None));
+    assert_eq!(lifecycle(&s, "t"), (TaskState::Running, false, Some("b".into()), None), "a task Alondra is starting reads as running");
     must(&mut s, node("b"), Command::StartTask { task_id: "t".into() });
     assert_eq!(lifecycle(&s, "t"), (TaskState::Running, true, Some("b".into()), None));
     must(&mut s, Actor::System, Command::ReleaseTask { task_id: "t".into(), reason: "the user closed it".into(), relaunch: Relaunch::AskUser, cwd: None });
@@ -342,7 +342,7 @@ fn an_sdk_execution_is_admitted_by_its_own_command_and_records_only_its_own_fact
     assert_eq!(exec(&mut s, Actor::System, admit(alondra_domain::CLAUDE_BG_HOST)).unwrap_err().code, "invalid_input", "the claude --bg node is assigned instead");
     assert_eq!(exec(&mut s, user(), admit("sdk-host")).unwrap_err().code, "forbidden");
     must(&mut s, Actor::System, admit("sdk-host"));
-    assert_eq!(lifecycle(&s, "t"), (TaskState::NotStarted, false, Some("a".into()), None));
+    assert_eq!(lifecycle(&s, "t"), (TaskState::Running, false, Some("a".into()), None), "a task Alondra is starting reads as running");
     let LifecycleRecord::Planned { input } = s.lifecycle_journal[&TaskId::from("t")][0].clone() else { panic!("planned first") };
     let facts = |generation: u64| Command::RecordRuntimeFacts {
         task_id: "t".into(), generation,

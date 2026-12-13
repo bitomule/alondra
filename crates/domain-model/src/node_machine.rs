@@ -395,12 +395,15 @@ impl DomainState {
         self.tasks.get(task).is_some_and(|t| self.passes_gate_in(&self.fact_index(), t))
     }
 
-    /// `task` waits for the user on the card that says Alondra could not resume its session.
+    /// `task` waits for the user on the card that says Alondra could not resume its session, or
+    /// its hosts ran out without progress: only the user's answer gives it a host again, never a
+    /// takeover Alondra starts by itself.
     pub fn held_on_lost_host(&self, task: &TaskId) -> bool {
-        self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.cards().into_iter().any(|(card, reason)|
-            reason == alondra_domain::WaitReason::Pause
-                && lifecycle.card_owner(card) == Some(alondra_domain::Owner::User)
-                && self.interactions.get(card).is_some_and(retakes)))
+        !self.resumes_left(task) || self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.cards().into_iter().any(|(card, reason)| {
+            let Some(interaction) = self.interactions.get(card) else { return false };
+            let user_pause = reason == alondra_domain::WaitReason::Pause && lifecycle.card_owner(card) == Some(alondra_domain::Owner::User);
+            user_pause && retakes(interaction) || self.open(interaction) && interaction.system_card.as_ref().is_some_and(super::SystemCard::stops_on_lost_host)
+        }))
     }
 
     fn passes_gate_in(&self, index: &FactIndex<'_>, t: &Task) -> bool {

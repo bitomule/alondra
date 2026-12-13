@@ -95,6 +95,9 @@ pub struct Worker {
     pub effort: Option<String>,
     #[serde(default)]
     pub disallowed_tools: Vec<String>,
+    /// The task's context a host that starts a new session puts before its first input.
+    #[serde(default)]
+    pub handoff_context: Option<String>,
 }
 
 impl Bootstrap {

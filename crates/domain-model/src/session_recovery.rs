@@ -23,6 +23,10 @@ pub enum FreshSessionCause {
     WorktreeRecreatedFromBase { base: String },
     /// Claude did not start in the hosts that resumed the session.
     ResumedSessionNeverStarted,
+    /// Claude never opened the session of the task's first launch in any of its hosts.
+    SessionNeverOpened,
+    /// The hosts of the session kept ending with no turn finished in between.
+    ResumesRanOut,
 }
 
 impl From<MissingHistory> for FreshSessionCause {
@@ -46,6 +50,8 @@ impl FreshSessionCause {
             Self::WorktreeRecreatedFromBranch => "worktree_recreated_from_branch",
             Self::WorktreeRecreatedFromBase { .. } => "worktree_recreated_from_base",
             Self::ResumedSessionNeverStarted => "resumed_session_never_started",
+            Self::SessionNeverOpened => "session_never_opened",
+            Self::ResumesRanOut => "resumes_ran_out",
         }
     }
 
@@ -108,6 +114,8 @@ impl LaunchFacts {
 pub enum HostLostCause {
     /// Claude did not start in the hosts of a new session either, on the account named `account`.
     SessionNeverStarts { account: String },
+    /// The hosts of a new session also kept ending before a turn could finish, on the account named `account`.
+    SessionKeepsEnding { account: String },
     /// Git could not make the task's work folder again; `git` is what it said.
     WorktreeUnrecoverable { git: String },
     /// The new session asked for because the task's session cannot open was cancelled before any host started.

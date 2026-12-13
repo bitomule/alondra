@@ -290,3 +290,90 @@ fn the_try_again_of_a_card_the_previous_version_wrote_still_lets_the_task_go_on(
     assert!(!s.open(&s.interactions[&card]));
     assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::Running);
 }
+
+fn host_ends(s: &mut DomainState, times: usize) {
+    for _ in 0..times {
+        must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: false });
+    }
+}
+
+fn taken_over(s: &mut DomainState) {
+    must(s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![RuntimeObservation::TakenOver] });
+}
+
+// spec: session-recovery.endless-relaunch/automatic-takeover-keeps-count
+#[test]
+fn a_takeover_alondra_starts_by_itself_gives_no_host_back() {
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    host_ends(&mut s, alondra_domain_model::RESUMES_WITHOUT_PROGRESS - 1);
+    assert!(s.resumes_left(&"t".into()), "one more host may still end");
+    taken_over(&mut s);
+    host_ends(&mut s, 1);
+    assert!(!s.resumes_left(&"t".into()), "the takeover did not put the count back to zero");
+    assert!(s.held_on_lost_host(&"t".into()), "a task whose hosts ran out is held for the user");
+}
+
+// spec: session-recovery.endless-relaunch/progress-or-user-resets
+#[test]
+fn a_finished_turn_or_the_users_answer_give_the_task_its_hosts_back() {
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    host_ends(&mut s, alondra_domain_model::RESUMES_WITHOUT_PROGRESS);
+    assert!(!s.resumes_left(&"t".into()));
+    with_accounts(&mut s, vec![account("default", "Work"), account("personal", "Personal")]);
+    let card = lost_for(&mut s, HostLostCause::SessionKeepsEnding { account: "Work".into() });
+    must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card, option_id: "move_to:claude/personal".into(), inputs: Default::default() });
+    assert!(s.resumes_left(&"t".into()), "the user's answer gives the hosts back");
+    assert!(!s.held_on_lost_host(&"t".into()), "nothing holds the task once the user answered");
+}
+
+// spec: session-recovery.endless-relaunch/resumes-out-in-new-session-card
+#[test]
+fn a_new_session_whose_hosts_keep_ending_stops_the_task_on_one_card_without_try_again() {
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    with_accounts(&mut s, vec![account("default", "Work"), account("personal", "Personal")]);
+    must(&mut s, Actor::System, Command::RecordFreshSession { task_id: "t".into(), cause: FreshSessionCause::ResumesRanOut });
+    assert!(s.new_session_without_progress(&"t".into()), "no turn of the new session finished");
+    host_ends(&mut s, alondra_domain_model::RESUMES_WITHOUT_PROGRESS);
+    let card = lost_for(&mut s, HostLostCause::SessionKeepsEnding { account: "Work".into() });
+    assert_eq!(option_ids(&s, &card), ["move_to:claude/personal", CANCEL_TASK]);
+    assert_eq!(s.interactions[&card].system_card, Some(SystemCard::SessionKeepsEnding { account: "Work".into() }));
+    assert_eq!(s.interactions.keys().filter(|id| id.0.starts_with(HOST_LOST_PREFIX)).count(), 1);
+    assert!(s.held_on_lost_host(&"t".into()), "nothing automatic takes the task over");
+    assert!(!s.turn_passes_gate(&"t".into()), "the gate does not start it either");
+}
+
+// spec: session-recovery.endless-relaunch/stopped-task-not-retaken
+#[test]
+fn a_card_that_moves_the_task_instead_of_retrying_holds_it_for_the_user() {
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    with_accounts(&mut s, vec![account("default", "Work"), account("personal", "Personal")]);
+    lost_for(&mut s, never_starts());
+    assert!(s.held_on_lost_host(&"t".into()), "a card without «Try again» still holds the task");
+    assert!(!s.turn_passes_gate(&"t".into()));
+    assert!(!alondra_domain_model::ReadIndex::build(&s).slots().contains(&AgentId::from("a")), "a held task holds no slot");
+}
+
+// spec: session-recovery.endless-relaunch/starting-holds-slot-and-reads-starting
+// spec: session-recovery.endless-relaunch/not-started-holds-no-slot
+#[test]
+fn a_task_holds_a_slot_exactly_when_it_reads_as_running_and_not_waiting_for_the_user() {
+    let mut s = world();
+    super::lifecycle_tests::task(&mut s, "t", None);
+    must(&mut s, Actor::System, Command::AdmitExecution { provider: Provider::Claude,
+        task_id: "t".into(), agent_id: "a".into(), conversation: "conversation-t".into(), instance: "instance-t".into(), host: "sdk-host".into(), model: None,
+        account: None, leaves_limit: None,
+    });
+    super::lifecycle_tests::task(&mut s, "u", None);
+    assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::Running, "a task Alondra is starting reads as running");
+    assert_eq!(s.tasks[&TaskId::from("u")].state, TaskState::NotStarted);
+    let slots = alondra_domain_model::ReadIndex::build(&s).slots().clone();
+    for task in s.tasks.values() {
+        let holds = task.agent_id.as_ref().is_some_and(|agent| slots.contains(agent));
+        let runs = task.state == TaskState::Running;
+        assert_eq!(holds, runs, "{}: slot {holds}, state {:?}", task.id, task.state);
+    }
+}

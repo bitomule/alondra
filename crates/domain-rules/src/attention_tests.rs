@@ -177,7 +177,7 @@ fn delivered_starts_a_task_at_the_final_delivery_and_done_only_when_it_closes() 
     assert_eq!(state_of(&s, "b"), TaskState::WaitingDependency);
     assert_eq!(refused(&mut s, agent("wb"), Command::StartTask { task_id: "b".into() }), "dependency_not_delivered");
     present(&mut s, "wa", "a", "da");
-    assert_eq!(state_of(&s, "b"), TaskState::NotStarted, "ready as soon as `a` delivers");
+    assert_eq!(state_of(&s, "b"), TaskState::Running, "ready as soon as `a` delivers, starting on its node");
     ok(&mut s, agent("wb"), Command::StartTask { task_id: "b".into() });
     assert_eq!(state_of(&s, "a"), TaskState::ForYourReview, "a plain delivered dependency blocks nothing");
 
@@ -518,7 +518,7 @@ fn a_review_of_a_task_that_is_already_over_is_refused_instead_of_cancelling_the_
     assert_eq!(refused(&mut s, user(), Command::SetRelations {
         task_id: "b".into(), delivered_dependencies: BTreeSet::new(), blocks: BTreeSet::from(["a".into()]),
     }), "invalid_input");
-    assert_eq!(state_of(&s, "b"), TaskState::NotStarted, "the would-be reviewer is left alone");
+    assert_eq!(state_of(&s, "b"), TaskState::Running, "the would-be reviewer is left alone, starting on its node");
 }
 
 #[test]

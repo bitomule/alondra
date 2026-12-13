@@ -1282,6 +1282,14 @@ impl DomainState {
         self.lifecycle_journal.get(task).is_none_or(|journal| ends_without_progress(journal.iter()) < RESUMES_WITHOUT_PROGRESS)
     }
 
+    /// Whether the task runs in a new session Alondra started for it and no turn of that session
+    /// finished: running out there stops the task on its card instead of another new session.
+    pub fn new_session_without_progress(&self, task: &TaskId) -> bool {
+        self.tasks.get(task).is_some_and(|task| task.fresh_session.is_some()) && self.lifecycle_journal.get(task).is_some_and(|journal| journal.iter().rev()
+            .take_while(|record| !matches!(record, LifecycleRecord::Admitted { .. }))
+            .all(|record| !matches!(record, LifecycleRecord::TurnEnded { .. })))
+    }
+
     pub fn pending_reopening(&self, task: &TaskId) -> Option<&str> {
         let task_state = self.tasks.get(task)?;
         if task_state.started || task_state.agent_id.is_some()
@@ -1464,7 +1472,7 @@ impl DomainState {
         }
         if t.ending.is_some() || matches!(lifecycle.phase(),TaskPhase::Completed|TaskPhase::Cancelled) { t.pending_selection=None; }
         t.state = match phase {
-            TaskPhase::Unstarted | TaskPhase::InProgress => if t.started { TaskState::Running } else { TaskState::NotStarted },
+            TaskPhase::Unstarted | TaskPhase::InProgress => if t.started || t.agent_id.is_some() { TaskState::Running } else { TaskState::NotStarted },
             TaskPhase::Delivered => TaskState::ForYourReview,
             TaskPhase::Finishing => TaskState::Closing,
             TaskPhase::Completed => TaskState::Done,
@@ -1589,7 +1597,7 @@ impl DomainState {
                 if t.final_presentation.is_some() {
                     return Err("a final delivery stands while the lifecycle is in progress".into());
                 }
-                if matches!(t.state, S::Closing | S::Done | S::Cancelled | S::ForYourReview | S::AwaitingBlocker) || (!started && t.state == S::Running) {
+                if matches!(t.state, S::Closing | S::Done | S::Cancelled | S::ForYourReview | S::AwaitingBlocker) || (!started && node.is_none() && t.state == S::Running) {
                     return Err("the state is not one of a task in progress".into());
                 }
             }
@@ -2263,7 +2271,7 @@ impl DomainState {
             return Ok(true);
         }
         if let Some(wanted) = option.strip_prefix(crate::MOVE_TO_PREFIX)
-            && self.interactions.get(card).is_some_and(|card| matches!(card.system_card, Some(SystemCard::SessionNeverStarts { .. } | SystemCard::NewSessionCancelled))) {
+            && self.interactions.get(card).is_some_and(|card| card.system_card.as_ref().is_some_and(SystemCard::moves_instead_of_retrying)) {
             let offered = self.other_accounts(&task_id).into_iter().any(|(key, _)| key.wire_id() == wanted);
             if !offered {
                 return Err(DomainError::new("invalid_input", "The task cannot move to that account"));
@@ -3052,7 +3060,7 @@ impl DomainState {
             } else {
                 TaskState::ForYourReview
             }
-        } else if t.started {
+        } else if t.started || t.agent_id.is_some() {
             TaskState::Running
         } else {
             TaskState::NotStarted
@@ -3404,10 +3412,20 @@ fn keeps_closing<'a>(journal: impl DoubleEndedIterator<Item = &'a LifecycleRecor
 pub const RESUMES_WITHOUT_PROGRESS: usize = 10;
 
 /// The hosts of the execution that ended since a turn of it last finished, Alondra stopped its host,
-/// a takeover started it again or it was admitted.
+/// a new execution was admitted or the user answered the card that held the task. A takeover
+/// Alondra starts by itself gives none back: it would otherwise resume a session that only ends.
 fn ends_without_progress<'a>(journal: impl DoubleEndedIterator<Item = &'a LifecycleRecord>) -> usize {
-    journal.rev()
-        .take_while(|record| !matches!(record, LifecycleRecord::TurnEnded { .. } | LifecycleRecord::HostStopped { .. } | LifecycleRecord::TakenOver | LifecycleRecord::Admitted { .. }))
+    let journal: Vec<&LifecycleRecord> = journal.collect();
+    let user_pause = |card: &InteractionId| journal.iter().rev().find_map(|record| match record {
+        LifecycleRecord::Paused { card: paused, owner } if paused == card => Some(owner.is_none_or(|owner| owner == PauseOwner::User)),
+        _ => None,
+    }).unwrap_or(false);
+    journal.iter().rev()
+        .take_while(|record| match record {
+            LifecycleRecord::TurnEnded { .. } | LifecycleRecord::HostStopped { .. } | LifecycleRecord::Admitted { .. } | LifecycleRecord::Answered { .. } => false,
+            LifecycleRecord::Resumed { card, .. } | LifecycleRecord::PauseEnded { card } => !user_pause(card),
+            _ => true,
+        })
         .filter(|record| matches!(record, LifecycleRecord::HostEnded { .. }))
         .count()
 }
@@ -3475,6 +3493,16 @@ fn stop_for_cause(card: &mut Interaction, title: &str, cause: &crate::HostLostCa
             }
             (fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped: Claude does not start even in a new session")), why, SystemCard::SessionNeverStarts { account: account.clone() })
         }
+        HostLostCause::SessionKeepsEnding { account } => {
+            let mut why = format!("Alondra started a new session with all its context and it also ended {} times in a row before a turn could finish, on the account “{account}”.", crate::RESUMES_WITHOUT_PROGRESS);
+            if moves.is_empty() {
+                why.push_str(" Sign in to another Claude account to be able to move it to it.");
+            }
+            for (key, name) in moves {
+                options.push(QuestionOption { id: format!("{}{}", crate::MOVE_TO_PREFIX, key.wire_id()), label: format!("Move to “{name}”"), description: Some(MOVE_TO_MEANS.into()) });
+            }
+            (fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped: its session keeps ending even in a new one")), why, SystemCard::SessionKeepsEnding { account: account.clone() })
+        }
         HostLostCause::NewSessionCancelled => {
             let mut why = "Alondra asked for a new session with all its context because the earlier one cannot open, and it was cancelled before it started; the details say why.".to_owned();
             if moves.is_empty() {
@@ -3494,7 +3522,7 @@ fn stop_for_cause(card: &mut Interaction, title: &str, cause: &crate::HostLostCa
     options.push(QuestionOption { id: CANCEL_TASK.into(), label: CANCEL_TASK_LABEL.into(), description: Some(CANCEL_TASK_MEANS.into()) });
     let body = match cause {
         HostLostCause::WorktreeUnrecoverable { git } => capitalized(git),
-        HostLostCause::SessionNeverStarts { .. } => card.body.clone(),
+        HostLostCause::SessionNeverStarts { .. } | HostLostCause::SessionKeepsEnding { .. } => card.body.clone(),
         HostLostCause::NewSessionCancelled => reason.trim().to_owned(),
     };
     let recommended = options.first().map(|option| option.id.clone());
@@ -3742,7 +3770,10 @@ mod resume_count_tests {
         assert_eq!(ends_without_progress(journal.iter()), 0, "a finished turn is progress");
         journal.extend((0..RESUMES_WITHOUT_PROGRESS).map(|_| ended()));
         journal.push(LifecycleRecord::TakenOver);
-        assert_eq!(ends_without_progress(journal.iter()), 0, "a takeover the user asked for starts the count again");
+        assert_eq!(ends_without_progress(journal.iter()), RESUMES_WITHOUT_PROGRESS, "a takeover Alondra started by itself gives no host back");
+        journal.push(LifecycleRecord::Paused { card: InteractionId("lost".into()), owner: Some(PauseOwner::User) });
+        journal.push(LifecycleRecord::Resumed { card: InteractionId("lost".into()), input: "retake".into(), text: None });
+        assert_eq!(ends_without_progress(journal.iter()), 0, "the user's answer to the card that held the task starts the count again");
         journal.push(ended());
         journal.push(LifecycleRecord::HostStopped { unheard_card: InteractionId("stopped".into()) });
         assert_eq!(ends_without_progress(journal.iter()), 0, "a host Alondra stopped is no end of the session's own");

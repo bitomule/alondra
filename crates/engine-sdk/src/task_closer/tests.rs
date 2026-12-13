@@ -1338,7 +1338,7 @@ async fn a_cancelled_task_without_a_node_is_cancelled_by_alondras_cleanup_receip
     assert_eq!((task.state, task.ending, task.agent_id), (TaskState::Cancelled, None, None));
     assert!(rig.sessions.calls.lock().unwrap().is_empty(), "no node to close");
     assert!(rig.domain.store.lock().unwrap().launch_queue().unwrap().iter().all(|row| row.task_id.0 != "u"));
-    assert_eq!(rig.task().state, TaskState::NotStarted, "the other task is untouched");
+    assert_eq!(rig.task().state, TaskState::Running, "the other task is untouched");
     let journal: i64 = rig.domain.store.lock().unwrap().sqlite().conn_for_test()
         .query_row("SELECT count(*) FROM lifecycle_events WHERE task_id='u'", [], |row| row.get(0)).unwrap();
     assert_eq!(journal, 2, "finished and drained after the plan: the receipt came with the commit that cancelled it");

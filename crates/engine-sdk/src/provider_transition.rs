@@ -477,13 +477,14 @@ pub(crate) enum Anew{CacheExpired{conversation_file:std::path::PathBuf},Fresh(al
 /// selection equal to its own until the new session took its input, so every hold of a selection
 /// change holds it meanwhile, and keeps why Claude lost its session's history. Nothing is
 /// requested when the handoff could not be prepared now, nor in place of a session whose history
-/// is missing that never started a turn: a new one would not start either.
+/// is missing that never started a turn: a new one would not start either. A session Claude never
+/// opened is the exception: its hosts ran out, and the new one opens with the task's mission.
 pub(crate) fn request_refresh(owner:&mut dyn OwnerJournal,home:&std::path::Path,task:&TaskId,host_directory:std::path::PathBuf,anew:Anew)->Result<String,StoreError>{
     let (reason,conversation_file,missing)=match anew{
         Anew::CacheExpired{conversation_file}=>("The prompt cache of the conversation expired",Some(conversation_file),None),
         Anew::Fresh(cause)=>(fresh_reason(&cause),None,Some(cause)),
     };
-    if missing.is_some() && !ran_a_turn(owner.state(),task){return Err(failure("The task's session never started a turn; a new one would not start either").into())}
+    if missing.as_ref().is_some_and(|cause|*cause!=alondra_domain_model::FreshSessionCause::SessionNeverOpened) && !ran_a_turn(owner.state(),task){return Err(failure("The task's session never started a turn; a new one would not start either").into())}
     let source=owner.selection_source(task,host_directory)?;
     let intent=source.selection.clone().ok_or_else(||failure("The task has no model selection"))?;
     let target_model=intent.effective.clone().ok_or_else(||failure("The execution's model is unknown"))?;
@@ -509,6 +510,8 @@ fn fresh_reason(cause:&alondra_domain_model::FreshSessionCause)->&'static str{
     match cause{
         Cause::WorktreeRecreatedFromBranch|Cause::WorktreeRecreatedFromBase{..}=>"The task's work folder was deleted and Alondra made it again, so the earlier session cannot go on there",
         Cause::ResumedSessionNeverStarted=>"Claude did not start in the earlier session",
+        Cause::SessionNeverOpened=>"Claude never opened the task's first session",
+        Cause::ResumesRanOut=>"The earlier session kept ending before a turn could finish",
         _=>"Claude could not resume the earlier session, whose history is gone",
     }
 }

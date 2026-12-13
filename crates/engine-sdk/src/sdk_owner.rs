@@ -1447,7 +1447,7 @@ fn give_up(domain: &dyn Runtime, task: &TaskId, why: &str, signed_out: bool, of:
         log!("{task} is paused: a host that resumes its session takes it over when the pause ends");
         return;
     }
-    if matches!(cause, Some(HostLostCause::SessionNeverStarts { .. })) && let Err(error) = crate::provider_transition::abort(domain, task, why, false, false) {
+    if matches!(cause, Some(HostLostCause::SessionNeverStarts { .. } | HostLostCause::SessionKeepsEnding { .. })) && let Err(error) = crate::provider_transition::abort(domain, task, why, false, false) {
         log!("the new session of {task}, in which Claude never started, could not be given up: {}", error.message);
     }
     let quiet = !domain.sdk_owners().host_losses_told.lock_or_recover("the tasks told of a lost host").insert(task.clone());
@@ -1582,7 +1582,7 @@ pub(crate) fn ended_node_tasks(state: &DomainState) -> Vec<TaskId> {
 /// The open tasks that read as working, starting or woken, but for one a pause holds on the user,
 /// or after a takeover: those a host of their own must run.
 pub(crate) fn reads_as_working(state: &DomainState) -> Vec<TaskId> {
-    state.tasks.values().filter(|task| !task.over() && !state.node_closing(task))
+    state.tasks.values().filter(|task| !task.over() && !state.node_closing(task) && !state.held_on_lost_host(&task.id))
         .filter(|task| state.lifecycle_of(&task.id).is_ok_and(|lifecycle| matches!(lifecycle.activity(),
             ActivityView::Working | ActivityView::OwnWork | ActivityView::Starting | ActivityView::Continuation)
             && !lifecycle.cards().into_iter().any(|(card, reason)| reason == alondra_domain::WaitReason::Pause
@@ -1827,7 +1827,7 @@ fn unowned(domain: &dyn Runtime, state: &DomainState, task: &TaskId) -> bool {
 /// Whether a host may take `task`'s execution over: it runs through the Agent SDK, is still open,
 /// and its node does not only close now.
 pub(crate) fn takeable(state: &DomainState, task: &TaskId) -> bool {
-    runs_on_sdk_host(state, task) && state.tasks.get(task).is_some_and(|task| !state.node_closing(task))
+    runs_on_sdk_host(state, task) && state.tasks.get(task).is_some_and(|task| !state.node_closing(task)) && !state.held_on_lost_host(task)
 }
 
 /// Whether `task`'s current execution is one of the Agent SDK host and still open.
@@ -2787,12 +2787,12 @@ impl Driver {
         if self.native_session.is_some() { 0 } else { self.silent_hosts + 1 }
     }
 
-    /// Whether `SILENT_HOSTS` hosts in a row ended without their native session showing it ran, in
-    /// a session that had opened before: another one would end the same way. A host whose native
-    /// runs apart is replaced as often as its native is lost, within the turn's resumes.
+    /// Whether `SILENT_HOSTS` hosts in a row ended without their native session showing it ran,
+    /// whether that session had opened before or never did: another one would end the same way. A
+    /// host whose native runs apart is replaced as often as its native is lost, within the turn's
+    /// resumes.
     fn gave_up_starting(&self) -> bool {
         !self.worker.watches_native() && self.native_session.is_none() && self.silent_hosts >= SILENT_HOSTS
-            && (!self.unopened().unwrap_or(false) || self.in_recovered_session())
     }
 
     /// Whether the session is one a recovery started in place of a session that could not open,
@@ -2801,10 +2801,21 @@ impl Driver {
         self.domain.state().tasks.get(&self.task).is_some_and(|task| task.fresh_session.is_some()) && self.unopened().unwrap_or(false)
     }
 
-    /// Why the task has no host to try again when Claude never started in its new session either:
-    /// its card says so and offers another account.
+    /// Whether the task's hosts ran out: silent ones, or ends with no turn finished in between.
+    fn ran_out(&self) -> bool {
+        self.gave_up_starting() || !self.domain.state().resumes_left(&self.task)
+    }
+
+    /// Whether the session that ran out is a new one Alondra started for the task and no turn of it
+    /// finished: a further new session would end the same way, so the task stops on its card.
+    fn in_new_session_without_progress(&self) -> bool {
+        self.in_recovered_session() || self.domain.state().new_session_without_progress(&self.task)
+    }
+
+    /// Why the task has no host to try again when its new session ran out too: its card says so
+    /// and offers another account.
     fn never_starts_cause(&self) -> Option<HostLostCause> {
-        if !self.gave_up_starting() || !self.in_recovered_session() {
+        if !self.ran_out() || !self.in_new_session_without_progress() {
             return None;
         }
         let state = self.domain.state();
@@ -2812,14 +2823,23 @@ impl Driver {
         let account = state.current_account(task)
             .and_then(|key| state.accounts.iter().find(|status| status.provider == key.provider && status.id == key.account).map(|status| status.name.clone()))
             .unwrap_or_else(|| task.account_key().account.to_string());
-        Some(HostLostCause::SessionNeverStarts { account })
+        Some(if self.gave_up_starting() { HostLostCause::SessionNeverStarts { account } } else { HostLostCause::SessionKeepsEnding { account } })
     }
 
-    /// Whether the owner asked, in place of giving up, for the new session that takes over a
-    /// session of the task that ran turns and in which Claude never starts any more.
-    fn starts_anew_after_silent_hosts(&self) -> bool {
-        self.gave_up_starting() && !self.in_recovered_session() && crate::provider_transition::ran_a_turn(&self.domain.state(), &self.task)
-            && session_recovery::never_started(&*self.domain, &self.task, self.worker.state_directory())
+    /// Whether the owner asked, in place of giving up, for the new session that takes the task
+    /// over once its hosts ran out in the session it had.
+    fn starts_anew_after_running_out(&self) -> bool {
+        if !self.ran_out() || self.in_new_session_without_progress() || self.native_account_refusal.is_some() {
+            return false;
+        }
+        let cause = if !self.gave_up_starting() {
+            alondra_domain_model::FreshSessionCause::ResumesRanOut
+        } else if crate::provider_transition::ran_a_turn(&self.domain.state(), &self.task) {
+            alondra_domain_model::FreshSessionCause::ResumedSessionNeverStarted
+        } else {
+            alondra_domain_model::FreshSessionCause::SessionNeverOpened
+        };
+        session_recovery::anew(&*self.domain, &self.task, self.worker.state_directory(), cause)
     }
 
     /// Whether the task runs on another node by now, or on none: this owner's host belongs to an
@@ -3044,7 +3064,7 @@ impl Owner {
                     log!("the host of {} closed while a change of its selection or role holds its execution: its owner steps aside and the change goes on", driver.task);
                     break;
                 }
-                if driver.starts_anew_after_silent_hosts() {
+                if driver.starts_anew_after_running_out() {
                     log!("{} stops trying to resume its session: a new one takes the task over", driver.task);
                     break;
                 }
@@ -3678,7 +3698,7 @@ impl crate::domain_runtime::CommitObserver for Retakes {
 fn move_after_card(domain: &dyn Runtime, command: &Command, state: &DomainState) {
     let Command::AnswerQuestion { interaction_id, option_id, .. } = command else { return };
     let Some(wanted) = option_id.strip_prefix(alondra_domain_model::MOVE_TO_PREFIX) else { return };
-    let Some(card) = state.interactions.get(interaction_id).filter(|card| matches!(card.system_card, Some(SystemCard::SessionNeverStarts { .. } | SystemCard::NewSessionCancelled))) else { return };
+    let Some(card) = state.interactions.get(interaction_id).filter(|card| card.system_card.as_ref().is_some_and(SystemCard::moves_instead_of_retrying)) else { return };
     let Scope::Task { task_id } = &card.scope else { return };
     let (Ok(account), Some(stamp), Some((_, runtime))) = (alondra_core::accounts::AccountKey::parse_wire(wanted), state.task_selection_stamp(task_id), domain.sdk()) else {
         return log!("the answer to the card of {task_id} names an account it cannot move to: {wanted}");

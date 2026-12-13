@@ -42,6 +42,9 @@ pub enum SystemCard {
     },
     /// Claude does not start even in a new session of the task, on the account named `account`.
     SessionNeverStarts { account: String },
+    /// The hosts of a new session of the task kept ending before a turn could finish, on the
+    /// account named `account`.
+    SessionKeepsEnding { account: String },
     /// Git could not make the task's work folder again.
     WorktreeUnrecoverable,
     /// The new session asked for because the task's session cannot open was cancelled before any host started.
@@ -160,6 +163,16 @@ pub fn reserved_card_id(id: &str) -> bool {
 }
 
 impl SystemCard {
+    /// Whether the card says the task lost its host and holds it until the user answers.
+    pub fn stops_on_lost_host(&self) -> bool {
+        matches!(self, Self::HostLost { .. } | Self::SessionNeverStarts { .. } | Self::SessionKeepsEnding { .. } | Self::WorktreeUnrecoverable | Self::NewSessionCancelled)
+    }
+
+    /// Whether the card offers to move the task to another account instead of trying again.
+    pub fn moves_instead_of_retrying(&self) -> bool {
+        matches!(self, Self::SessionNeverStarts { .. } | Self::SessionKeepsEnding { .. } | Self::NewSessionCancelled)
+    }
+
     /// What a card stored before Alondra recorded its kind is, from its id and the cause it was
     /// raised with: a refused-cards card names the node it is about in its cause. Only the
     /// database's one-time upgrade reads it.
