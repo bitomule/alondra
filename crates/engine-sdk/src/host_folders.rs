@@ -42,8 +42,15 @@ pub trait Claims {
 
 /// The node folders `task` claimed: the node it runs on and every execution it admitted.
 pub fn folders_of(state: &DomainState, task: &Task) -> BTreeSet<String> {
+    match state.lifecycle_journal.read(&task.id) {
+        Ok(journal) => folders_in(task, Some(&journal)),
+        Err(_) => folders_in(task, None),
+    }
+}
+
+fn folders_in(task: &Task, journal: Option<&alondra_domain_model::Journal>) -> BTreeSet<String> {
     let mut folders: BTreeSet<String> = task.agent_id.iter().map(|agent| agent.0.clone()).collect();
-    for record in state.lifecycle_journal.get(&task.id).into_iter().flatten() {
+    for record in journal.into_iter().flatten() {
         if let LifecycleRecord::Admitted { node, execution } = record {
             folders.insert(node.0.clone());
             folders.extend(execution.iter().map(|execution| execution.instance.clone()));
@@ -68,7 +75,7 @@ impl<'a> DomainClaims<'a> {
         let mut open = BTreeSet::new();
         let mut claimants: BTreeMap<String, Vec<TaskId>> = BTreeMap::new();
         for task in state.tasks.values() {
-            let folders = folders_of(state, task);
+            let folders = folders_in(task, state.lifecycle_journal.get(&task.id));
             if !task.state.terminal() && Some(&task.id) != closed {
                 open.extend(folders.iter().cloned());
             }
@@ -327,6 +334,32 @@ mod tests {
         assert_eq!(root.left(), names(&["native-identity", "sdk-resting"]));
         let kept = NativeAccountIdentity::load_observed(&unclaimed, Provider::Claude).unwrap();
         assert!(kept.is_some(), "a reopening still finds the account its session ran on");
+    }
+
+    #[test]
+    fn the_folders_of_a_closed_task_are_found_after_its_journal_was_released() {
+        struct Stored(Vec<LifecycleRecord>);
+        impl alondra_domain_model::JournalSource for Stored {
+            fn read(&self, _: &TaskId) -> Result<Vec<LifecycleRecord>, alondra_domain_model::DomainError> {
+                Ok(self.0.clone())
+            }
+        }
+        let mut state: DomainState = serde_json::from_value(serde_json::to_value(DomainState::new("epoch")).unwrap()).unwrap();
+        let task: Task = serde_json::from_value(serde_json::json!({
+            "id": "t-closed", "request_id": "r", "agent_id": null, "title": "T", "state": "done", "revision": 1, "started": true,
+            "review_prs": false, "final_presentation": null, "pr_id": null, "dependencies": [], "documents": {}, "archived": false,
+        })).unwrap();
+        state.tasks.insert("t-closed".into(), task);
+        let records = vec![LifecycleRecord::Admitted {
+            node: AgentId("sdk-first".into()),
+            execution: Some(alondra_domain_model::ExecutionIdentity { conversation: "c".into(), instance: "sdk-first".into(), host: "alondra-sdk".into() }),
+        }];
+        let closed = TaskId::from("t-closed");
+        state.lifecycle_journal.insert(closed.clone(), records.clone());
+        state.lifecycle_journal.read_from(std::sync::Arc::new(Stored(records)));
+        assert!(state.lifecycle_journal.release(&closed));
+
+        assert_eq!(folders_of(&state, &state.tasks[&closed]), names(&["sdk-first"]));
     }
 
     #[test]

@@ -51,10 +51,6 @@ impl Hosts<'_> {
         self.port.take_if_unowned(self.domain, task);
     }
 
-    pub fn take_working_unowned(&self, state: &DomainState, now: alondra_core::Millis) {
-        self.port.take_working_unowned(self.domain, state, now);
-    }
-
     pub fn close_hosts_of_ended_nodes(&self, state: &DomainState) {
         self.port.close_hosts_of_ended_nodes(self.domain, state);
     }

@@ -485,7 +485,7 @@ impl Slice {
 
     pub fn lifecycle(domain: &dyn alondra_engine_ports::Runtime) -> alondra_domain::TaskLifecycle {
         let read = domain.read();
-        replay(&TASK.into(), &read.state().lifecycle_journal[&TaskId::from(TASK)]).unwrap()
+        replay(&TASK.into(), &read.state().lifecycle_journal.read(&TaskId::from(TASK)).unwrap()).unwrap()
     }
 
     /// Every card an ended turn of the task rested on, in the read the clients get, with whether
@@ -870,7 +870,7 @@ impl<H: Hosts> Slice<H> {
 
 pub fn lifecycle(domain: &dyn alondra_engine_ports::Runtime) -> alondra_domain::TaskLifecycle {
     let read = domain.read();
-    replay(&TASK.into(), &read.state().lifecycle_journal[&TaskId::from(TASK)]).unwrap()
+    replay(&TASK.into(), &read.state().lifecycle_journal.read(&TaskId::from(TASK)).unwrap()).unwrap()
 }
 
 /// The open card of the task whose id starts with `prefix`.

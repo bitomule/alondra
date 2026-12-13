@@ -104,6 +104,7 @@ pub fn replay<A: Native>(adapter: &A, transcript: &Transcript) -> Result<Vec<Str
             }
             Line::RuntimeExit { .. } => host = Host { first_cursor: Some(cursor + 1), ended: false },
             Line::TranscriptStart(_) => return Err("a second header".into()),
+            Line::WaitForStep { .. } => {}
         }
     }
     canonical::settle_availability(&mut facts);

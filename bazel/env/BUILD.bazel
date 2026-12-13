@@ -1,5 +1,6 @@
-load("@bazel_env.bzl", "bazel_env")
 load("//bazel/rules:tree.bzl", "repo_tree")
+
+exports_files(["pins.json"])
 
 filegroup(
     name = "scripts",
@@ -7,18 +8,23 @@ filegroup(
         "BUILD.bazel",
         "ensure.sh",
         "foreign_tools.py",
-        "launcher.sh",
+        "launcher.py",
+        "pins.json",
     ],
     visibility = ["//tools:__pkg__"],
 )
 
-# The tools tools.bzl pins, run through the ~/.local/bin launchers (README.md).
-bazel_env(
-    name = "bazel_env",
+# Copies each pinned tool into the Mac's cache of pinned tools; `make tools` runs it (README.md).
+sh_binary(
+    name = "store_pinned_tools",
+    srcs = ["launcher.py"],
+    args = [
+        "--store",
+        "simpool",
+        "$(rootpath @simpool_bin//file)",
+    ],
+    data = ["@simpool_bin//file"],
     tags = ["manual"],
-    tools = {
-        "simpool": "@simpool_bin//file",
-    },
 )
 
 repo_tree()

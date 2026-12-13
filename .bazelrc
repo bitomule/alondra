@@ -9,6 +9,11 @@ common --symlink_prefix=.bazel-links/bazel-
 build --macos_minimum_os=26.0
 build -c opt
 
+# Tests compile their Rust at opt-level 0: a round's compiling and linking take about half as long,
+# and rustc turns debug assertions on with it. Swift and C keep -c opt, where the Apple suites pass.
+# `build:ci` and `build:release` below empty the flag again, so what ships and what CI runs do not change.
+test --@rules_rust//rust/settings:extra_rustc_flags=-Copt-level=0
+
 # The libraries and binaries of this repository compile incrementally (bazel/rules/rust.bzl): an edit
 # recompiles only what it changed in each crate it reaches, instead of every crate above it from
 # scratch; test crates compile from scratch. Their state

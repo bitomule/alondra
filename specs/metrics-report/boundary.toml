@@ -10,3 +10,12 @@ id = "views"
 run = ["bazelisk", "test", "//crates/views:views_test"]
 tests = ["crates/views/src/metrics_report_tests.rs"]
 timeout_minutes = 60
+
+[[suite]]
+id = "figures"
+run = ["bazelisk", "test", "//crates/core:alondra_core_test"]
+tests = [
+  "crates/core/src/metrics/report_tests.rs",
+  "crates/core/src/metrics/fold_tests.rs",
+]
+timeout_minutes = 60

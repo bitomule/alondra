@@ -36,6 +36,10 @@ pub struct Header {
     pub captured_at: String,
     pub scenario: String,
     pub origin: Origin,
+    /// The recorded host says its own state: it announces `host_state` in its hello and answers
+    /// the daemon's `report` with one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reports_state: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,6 +51,10 @@ pub enum Line {
     /// A frame the provider sends the daemon.
     EmitInbound { frame: Value },
     RuntimeExit { code: Option<i32> },
+    /// The host has said all it can until the scenario's next `step` (its `do`) makes the daemon
+    /// send it its next command: the scenario goes on meanwhile, and waits for the host again once
+    /// that step ran.
+    WaitForStep { step: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

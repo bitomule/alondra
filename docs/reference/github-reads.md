@@ -5,7 +5,7 @@ GitHub's rate limits refuse it. The specs under `specs/github-reads/` are the so
 where this page disagrees with one, the spec wins.
 
 ## How a rate limit is recognised and waited out
-<!-- section: github-reads.rate-limit-overview explains: github-reads.rate-limit, decision:a-github-limit-waits-for-its-reset -->
+<!-- section: github-reads.rate-limit-overview explains: github-reads.rate-limit, decision:a-github-limit-holds-its-own-budget -->
 
 GitHub has two kinds of rate limit: the account's hourly budget, shared by the daemon and every
 node's `gh`, and the secondary limits on bursts. Both pass by themselves. The daemon recognises a
@@ -14,8 +14,16 @@ data, a 429, a 403 with `Retry-After` or the secondary-limit message, or a Graph
 `RATE_LIMITED`. A `gh` command that prints no headers is recognised by the words of GitHub's
 refusal, with no time.
 
-One refusal holds every call of the daemon until the time GitHub gave, counted from GitHub's own
-`Date` so a Mac clock that is off does not move it. A secondary limit with no time waits one
+GitHub counts the REST API, the GraphQL API and search against separate hourly budgets, and says
+in `X-Ratelimit-Resource` which one an answer counted against. A primary limit holds the calls of
+its own budget until the time GitHub gave, counted from GitHub's own `Date` so a Mac clock that is
+off does not move it; the calls of the other budgets go on. A `gh` command that prints no headers
+holds the budget of that command: GraphQL for `gh api graphql` and the `gh pr`, `gh repo` and
+`gh issue` commands, REST for `gh api` on a REST path, search for `gh search`. A secondary limit
+holds every call, because GitHub shares those limits between REST and GraphQL. The read of one
+pull request a delivery makes carries GitHub's headers like the PR watcher's, so a delivery held
+by the limit is refused with the time GitHub reads again, never as a pull request GitHub did not
+report. A secondary limit with no time waits one
 minute, two if it repeats, then four, eight and at most sixteen, as GitHub's documentation asks.
 The daemon never asks GitHub's rate limit endpoint: it can report another counter than the one
 that refused.

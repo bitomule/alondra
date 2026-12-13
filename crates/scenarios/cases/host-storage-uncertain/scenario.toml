@@ -1,0 +1,46 @@
+# spec: task-flow.host-state/host-storage-uncertain
+name = "a host adopted after a restart whose storage is uncertain is replaced by one that resumes the session, with no card"
+max_virtual = "1h"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "node"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "restart"
+uncertain = ["t1"]
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "replaced"
+screens = ["home", "task:t1"]
+pushes = true
+
+[[step.expect]]
+check = "no_user_card"
+
+[[step.expect]]
+check = "task_state"
+task = "t1"
+state = "running"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 2
+running = 1
+sessions = 1

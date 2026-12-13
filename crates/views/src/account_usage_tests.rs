@@ -42,7 +42,7 @@ struct Stored {
 fn reading(stored: &Stored, accounts: Vec<AccountStatus>, readings: Vec<AccountUsage>, lang: Lang, running_on: Provider) -> Option<String> {
     let (mut state, mut live) = advertised_model_controls_fixture();
     live.observed_at = Some(NOW);
-    let task = state.tasks.values_mut().find(|task| !task.state.terminal()).unwrap();
+    let task = state.tasks.find_mut(|_, task| !task.state.terminal()).unwrap();
     let id = task.id.clone();
     task.provider = running_on;
     task.account = Some(AccountId::parse(if running_on == Provider::Claude { "claude-2" } else { "codex-1" }).unwrap());

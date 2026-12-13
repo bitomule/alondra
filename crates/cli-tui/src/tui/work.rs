@@ -24,6 +24,8 @@ pub struct OptionsForm {
     pub error: Option<String>,
     pub loaded: bool,
     pub popup: Option<Popup>,
+    /// The requests still being prepared, one `title · state` line each, listed under the fields.
+    pub requests: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -178,6 +180,19 @@ impl OptionsForm {
             });
             if let Some(label) = label { self.retained_labels.insert(id.into(), label); }
         }
+        self.requests = view
+            .sections
+            .iter()
+            .filter(|section| section.id == "sent")
+            .flat_map(|section| &section.items)
+            .filter_map(|item| match item {
+                Item::Row(row) => Some(match row.badges.first() {
+                    Some(state) => format!("{} · {}", row.title, state.text),
+                    None => row.title.clone(),
+                }),
+                _ => None,
+            })
+            .collect();
         let previous = std::mem::take(&mut self.values);
         self.values = form
             .fields
@@ -830,5 +845,16 @@ mod tests {
         form.set(effort, json!("gone"));
         form.loaded(&fixture("new-request-ios.json"));
         assert_eq!(form.values["effort"], json!("auto"));
+    }
+
+    #[test]
+    fn the_requests_being_prepared_are_listed_under_the_fields() {
+        let mut view = fixture("new-request-mac.json");
+        let mut form = new_request();
+        form.loaded(&view);
+        assert_eq!(form.requests, ["Import lists from Notes · Queued"]);
+        view.sections.retain(|section| section.id != "sent");
+        form.loaded(&view);
+        assert!(form.requests.is_empty());
     }
 }

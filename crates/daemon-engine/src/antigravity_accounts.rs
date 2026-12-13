@@ -1,8 +1,8 @@
 //! Antigravity accounts as the daemon checks them. Each check starts the account's `agy` (never a
 //! prompt): when the account is added, when its key or access changes, when the user asks for it,
 //! and once a day; in between, what the last check saw stands, so no `agy` starts every round.
-//! A Google or Enterprise account's quota is read with `agy -p /usage` right after its check. A
-//! key goes from the client's action to the account's `0600` file and, from there, only to that
+//! A Google or Enterprise account's quota is read with `agy -p /usage` right after its check, and
+//! again in the next round after a node ends a turn on it. A key goes from the client's action to the account's `0600` file and, from there, only to that
 //! account's `agy`: the domain records that the credential changed, never the key.
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -112,6 +112,38 @@ pub(crate) fn forget(home: &Path, key: &AccountKey) {
     CHECKED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&(home.to_path_buf(), key.clone()));
 }
 
+/// When a node last ended a turn on each account, and when a round last read its usage for it, by
+/// the daemon home it belongs to. Memory only: a daemon that starts reads usage with its checks.
+static ACTIVITY: Mutex<BTreeMap<(PathBuf, AccountKey), Activity>> = Mutex::new(BTreeMap::new());
+
+#[derive(Clone, Copy, Default)]
+struct Activity { turn: alondra_core::Millis, read: alondra_core::Millis }
+
+/// A node ended a turn on `key` at `at`: the next round reads its usage again.
+pub fn turn_ended(home: &Path, key: &AccountKey, at: alondra_core::Millis) {
+    let mut activity = ACTIVITY.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let entry = activity.entry((home.to_path_buf(), key.clone())).or_default();
+    entry.turn = entry.turn.max(at);
+}
+
+/// When a node last ended a turn on `key`, as far as this daemon saw.
+pub fn last_turn(home: &Path, key: &AccountKey) -> Option<alondra_core::Millis> {
+    ACTIVITY.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&(home.to_path_buf(), key.clone())).map(|activity| activity.turn).filter(|turn| *turn > 0)
+}
+
+/// Whether a node ended a turn on `key` after `read`, its latest usage reading, and after the
+/// last time a round read it.
+fn ran_since(home: &Path, key: &AccountKey, read: alondra_core::Millis) -> bool {
+    ACTIVITY.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&(home.to_path_buf(), key.clone()))
+        .is_some_and(|activity| activity.turn > read.max(activity.read))
+}
+
+fn usage_read(home: &Path, key: &AccountKey, at: alondra_core::Millis) {
+    let mut activity = ACTIVITY.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let entry = activity.entry((home.to_path_buf(), key.clone())).or_default();
+    entry.read = entry.read.max(at);
+}
+
 /// The accounts a round checked, each with what it saw, so the next round skips them only once the
 /// round that checked them is recorded.
 pub(crate) type Checked = Vec<(AccountKey, String, alondra_core::Millis)>;
@@ -144,6 +176,7 @@ pub(crate) fn observe(domain: &dyn Runtime, home: &Path, config: &AccountsConfig
         let installed = agy.as_ref().map(Antigravity::installed).unwrap_or_default();
         let fingerprint = format!("{}|{key_set}|{installed}", serde_json::to_string(&settings).unwrap_or_default());
         let checked = CHECKED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&(home.to_path_buf(), key.clone())).cloned();
+        let checked_at = checked.as_ref().map_or(0, |(_, at)| *at);
         let stands = |state: AccountState| if state == AccountState::SignedIn { DAY } else { HOUR };
         let fresh = checked.is_some_and(|(seen, at)| seen == fingerprint && prior.is_some_and(|prior| now - at < stands(prior.state)))
             && prior.is_some_and(|prior| !matches!(prior.state, AccountState::Unchecked | AccountState::Disabled));
@@ -154,6 +187,12 @@ pub(crate) fn observe(domain: &dyn Runtime, home: &Path, config: &AccountsConfig
                     if let (Some(now), Some(before)) = (status.antigravity.as_mut(), prior.antigravity.as_ref()) { now.unavailable = before.unavailable; }
                 }
                 None => status.state = AccountState::Unchecked,
+            }
+            let read = domain.read().state().account_usage.iter().find(|usage| usage.provider == key.provider && usage.account == key.account)
+                .and_then(alondra_core::usage::AccountUsage::measured_at).unwrap_or_default().max(checked_at);
+            if probe && status.state == AccountState::SignedIn && settings.access.reads_usage() && ran_since(home, &key, read) && let Some(agy) = &agy {
+                usage_read(home, &key, now);
+                found.extend(read_usage(agy, home, &key, &settings, now));
             }
             statuses.push(status);
             continue;
@@ -171,13 +210,8 @@ pub(crate) fn observe(domain: &dyn Runtime, home: &Path, config: &AccountsConfig
                 status.state = AccountState::SignedIn;
                 if let Some(catalog) = catalog(&key, models, native_default, now) { found.push(Command::RecordModelCatalog { catalog }); }
                 if settings.access.reads_usage() && let Some(agy) = &agy {
-                    match agy.usage(home, &key, &settings) {
-                        Ok(UsageOutcome::Read(reading)) if !reading.windows.is_empty() => found.push(Command::RecordAccountUsage {
-                            provider: key.provider, account: key.account.clone(), reading, at: now, day: alondra_daemon_engine_model::local_day(now) }),
-                        Ok(UsageOutcome::Read(_)) => {}
-                        Ok(UsageOutcome::Refused) => log!("Antigravity account {} refused its usage reading; it is read again with its next check", key.account),
-                        Err(why) => log!("Antigravity account {} usage could not be read: {why}", key.account),
-                    }
+                    usage_read(home, &key, now);
+                    found.extend(read_usage(agy, home, &key, &settings, now));
                 }
             }
             Check::SignedOut => status.state = AccountState::SignedOut,
@@ -190,6 +224,17 @@ pub(crate) fn observe(domain: &dyn Runtime, home: &Path, config: &AccountsConfig
         statuses.push(status);
     }
     (statuses, found, checked_now)
+}
+
+/// The account's quota read now, as the command that records it.
+fn read_usage(agy: &Antigravity, home: &Path, key: &AccountKey, settings: &Settings, now: alondra_core::Millis) -> Option<Command> {
+    match agy.usage(home, key, settings) {
+        Ok(UsageOutcome::Read(reading)) if !reading.windows.is_empty() => Some(Command::RecordAccountUsage {
+            provider: key.provider, account: key.account.clone(), reading, at: now, day: alondra_daemon_engine_model::local_day(now) }),
+        Ok(UsageOutcome::Read(_)) => None,
+        Ok(UsageOutcome::Refused) => { log!("Antigravity account {} refused its usage reading; it is read again with its next check", key.account); None }
+        Err(why) => { log!("Antigravity account {} usage could not be read: {why}", key.account); None }
+    }
 }
 
 fn catalog(key: &AccountKey, models: Vec<alondra_core::model_selection::CatalogModel>, native_default: Option<String>, now: alondra_core::Millis) -> Option<AccountModelCatalog> {

@@ -274,11 +274,17 @@ def decide(message, scenario, argument):
     global decisions
     model_input = None
     folder = os.getcwd()
+    agent = None
+    if scenario.startswith('subagent-'):
+        # Like a call a subagent makes: its hooks name the agent that runs it.
+        scenario, agent = scenario[len('subagent-'):], dict(agent_id='fixture-agent-1', agent_type='general-purpose')
     if scenario.startswith('bash@'):
         # Like a native Claude whose shell moved: `decide:bash@<folder> <command>` runs from <folder>.
         scenario, folder = 'bash', scenario[len('bash@'):]
     if scenario == 'bash':
         tool, tool_input, extra = 'Bash', dict(command=argument or 'echo fixture'), {}
+    elif scenario == 'read':
+        tool, tool_input, extra = 'Read', dict(file_path=argument), {}
     elif scenario == 'huge-bash':
         tool, tool_input, extra = 'Bash', dict(command='echo ' + 'x' * (2 * 1024 * 1024)), {}
     elif scenario in ('question', 'questions'):
@@ -309,22 +315,51 @@ def decide(message, scenario, argument):
     else:
         request = dict(subtype='can_use_tool', tool_name=tool, input=tool_input, tool_use_id=tool_use_id, **extra)
     asked[request_id] = dict(message=message, tool_name=tool, tool_use_id=tool_use_id, cancelled=False)
-    # Like the native Claude: a call's PreToolUse hooks run, and are answered, before it asks.
+    # Like the native Claude: every PreToolUse hook of a call runs, and is answered, before it asks.
     callbacks = [callback for matcher in hooks.get('PreToolUse', []) if matcher.get('matcher') in (None, tool) for callback in matcher.get('hookCallbackIds', [])]
     if tool is not None and callbacks:
-        hook_id = 'hook-' + str(decisions)
-        hooked[hook_id] = dict(type='control_request', request_id=request_id, request=request)
-        send(dict(type='control_request', request_id=hook_id, request=dict(subtype='hook_callback', callback_id=callbacks[0], tool_use_id=tool_use_id,
-                  input=dict(session_id=session_id, transcript_path='', cwd=folder, hook_event_name='PreToolUse', tool_name=tool, tool_input=tool_input, tool_use_id=tool_use_id))))
+        hook_input = dict(session_id=session_id, transcript_path='', cwd=folder, hook_event_name='PreToolUse', tool_name=tool, tool_input=tool_input, tool_use_id=tool_use_id, **(agent or {}))
+        next_hook(dict(request=dict(type='control_request', request_id=request_id, request=request), callbacks=callbacks, input=hook_input))
         return
     send(dict(type='control_request', request_id=request_id, request=request))
+
+def next_hook(waiting):
+    hook_id = 'hook-' + str(decisions) + '-' + str(len(waiting['callbacks']))
+    hooked[hook_id] = waiting
+    send(dict(type='control_request', request_id=hook_id, request=dict(subtype='hook_callback', callback_id=waiting['callbacks'].pop(0),
+              tool_use_id=waiting['input']['tool_use_id'], input=waiting['input'])))
+
+def hook_answered(waiting, response):
+    """A hook that denies ends the call: Claude reads the reason and never asks. A hook that fails or
+    says nothing lets the next one run, and the last lets the call ask."""
+    global serial
+    output = (response.get('response') or {}) if response['subtype'] == 'success' else {}
+    specific = output.get('hookSpecificOutput') or {}
+    if specific.get('permissionDecision') == 'deny':
+        request_id = waiting['request']['request_id']
+        entry = asked.pop(request_id)
+        reason = specific.get('permissionDecisionReason', '')
+        record = dict(tool_name=entry['tool_name'], tool_use_id=entry['tool_use_id'], reason=reason)
+        record.update({key: waiting['input'][key] for key in ('agent_id', 'agent_type') if key in waiting['input']})
+        with open(capture + '.denials', 'a') as stream:
+            stream.write(json.dumps(record, ensure_ascii=False) + '\n')
+            stream.flush()
+            os.fsync(stream.fileno())
+        serial += 1
+        send(dict(type='user', session_id=session_id, uuid='00000000-0000-4000-8000-' + str(serial).zfill(12), parent_tool_use_id=None,
+                  message=dict(role='user', content=[dict(type='tool_result', tool_use_id=entry['tool_use_id'], is_error=True, content=reason)])))
+        result(entry['message'])
+    elif waiting['callbacks']:
+        next_hook(waiting)
+    else:
+        send(waiting['request'])
 
 def decided(message):
     global serial
     response = message['response']
     waiting = hooked.pop(response['request_id'], None)
     if waiting is not None:
-        send(waiting)
+        hook_answered(waiting, response)
         return
     entry = asked.pop(response['request_id'], None)
     if entry is None:
@@ -369,7 +404,7 @@ for raw in sys.stdin:
                 except OSError:
                     descriptors[str(fd)] = None
             with open(capture, 'w') as stream:
-                json.dump(dict(args=sys.argv[1:], descriptors=descriptors, env_keys=sorted(os.environ), env_value_sha256={key: hashlib.sha256(value.encode()).hexdigest() for key, value in os.environ.items()}), stream)
+                json.dump(dict(args=sys.argv[1:], disallowed_tools=(flag('--disallowedTools') or '').split(',') if flag('--disallowedTools') else [], descriptors=descriptors, env_keys=sorted(os.environ), env_value_sha256={key: hashlib.sha256(value.encode()).hexdigest() for key, value in os.environ.items()}), stream)
             send(dict(type='control_response', response=dict(subtype='success', request_id=message['request_id'], response=dict(commands=[], models=[dict(value='fixture-model', displayName='Fixture model', description='The model this fixture offers')], account={}, output_style='default'))))
         elif subtype == 'interrupt':
             control(message, dict(still_queued=[]))

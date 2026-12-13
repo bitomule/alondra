@@ -1,5 +1,5 @@
 @spec:usage-hold.role-change
-@decision:a-usage-hold-waits-for-a-reading
+@decision:a-usage-hold-moves-when-waiting-loses-the-cache
 Feature: A change of role waits for its account's usage limit instead of asking the user
   A task in stages that is owed a change of role (the approved plan goes to the implementer) needs
   an account with room to start the next agent. When every account that can serve it has reached a

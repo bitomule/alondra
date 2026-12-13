@@ -117,8 +117,8 @@ pub struct Engine<'a> {
 }
 
 impl<'a> Engine<'a> {
-    pub fn select_account(&self, home: &Path, intent: &TaskSelection, now: Millis) -> Result<SelectionDecision, DomainError> {
-        self.port.select_account(self.domain, home, intent, now)
+    pub fn select_account(&self, home: &Path, intent: &TaskSelection, conversation: Option<&AccountKey>, now: Millis) -> Result<SelectionDecision, DomainError> {
+        self.port.select_account(self.domain, home, intent, conversation, now)
     }
 
     pub fn registered_accounts(&self, home: &Path, provider: Provider) -> Vec<AccountId> {

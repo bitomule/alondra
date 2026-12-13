@@ -77,6 +77,17 @@ use invented sandbox tasks, with ANSI colors, the sandbox banner and live machin
 
 ![Waiting for the worktree folder in Spanish](images/worktree-wait-es.png)
 
+## Locking while the task is open
+
+The worktree of an open task is locked in git with the reason «Alondra task <id> is open»
+(`worktree add --lock`, and `worktree lock` for worktrees an older release made, which each start of
+the daemon locks). `git worktree remove --force` then refuses it and `git worktree prune` keeps its
+record, so a cleanup tool cannot take the folder from under a running or paused task. Alondra
+removes a worktree by renaming it and deleting its record, which the lock does not stop. Ending the
+task unlocks the worktree before it is removed, and one the user keeps is unlocked because it is
+theirs. A folder deleted by other means is made again by the launch check
+(`docs/reference/session-recovery.md`).
+
 ## Closing and cleanup
 
 Every end of a task (delivered, ended by its merge, cancelled, without an agent, or archived with a

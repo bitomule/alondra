@@ -269,7 +269,11 @@ fn once_delivered_each_scenario_says_its_state() {
         assert_eq!(billing.note.as_deref(), Some(counted));
         assert!(billing.state.as_ref().is_some_and(|state| state.icon == Icon::Warning), "{billing:?}");
         let delivery_card = render(&delivery(), &LiveSnapshot::default(), Client::Tui, lang, "card:i-3", "");
-        let shown: Vec<(&str, &SheetResult)> = delivery_card.sections.iter().filter(|section| section.id == "specs").flat_map(|section| &section.items)
+        assert!(delivery_card.sections.iter().flat_map(|section| &section.items).all(|item| !matches!(item, Item::SpecSheet(_))), "the card holds no scenario");
+        let opened: Vec<View> = ["billing.partial", "billing.refunds"].into_iter()
+            .filter_map(|id| crate::build(&format!("delivery_spec:i-3:{id}"), RenderContext { domain: &delivery(), index: &alondra_domain_model::ReadIndex::build(&delivery()), live: &LiveSnapshot::default(), client: Client::Tui, lang, transport: Transport::Loopback, cursor: "", rendered_at: "" }).ok())
+            .collect();
+        let shown: Vec<(&str, &SheetResult)> = opened.iter().flat_map(|view| &view.sections).flat_map(|section| &section.items)
             .filter_map(|item| match item { Item::SpecSheet(sheet) => Some(sheet), _ => None })
             .flat_map(|sheet| sheet.all_scenarios()).map(|scenario| (scenario.id.as_str(), scenario.result.as_ref().unwrap())).collect();
         assert_eq!(shown.len(), 6);

@@ -142,6 +142,16 @@ async fn verdicts(domain: Arc<dyn Runtime>, github: Arc<impl PrMerger>, every: D
         if let Err(error) = refresh(&*domain, &*github, all, &mut rounds).await {
             log!("reading what GitHub says of merging failed: {error:#}");
         }
+        if watched(&domain.state()).is_empty() {
+            // No timer exists while nothing is watched: a PR joining a delivery commits a new
+            // domain revision, which wakes this receiver, and the full rounds start again from then.
+            if changed.changed().await.is_err() {
+                return;
+            }
+            full_round = clock::instant() + every;
+            all = false;
+            continue;
+        }
         all = tokio::select! {
             change = changed.changed() => { if change.is_err() { return } false }
             () = clock::sleep_until(full_round) => true,

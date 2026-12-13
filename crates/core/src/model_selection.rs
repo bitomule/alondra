@@ -178,6 +178,10 @@ pub struct TaskSelection {
     pub substitution_was_edited: bool,
     #[serde(default)]
     pub account: Option<AccountKey>,
+    /// The user chose `account`, for the request or by moving the task: no account of Alondra's
+    /// choosing takes the task from it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub account_pinned: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub native_tool_denials: Option<Vec<String>>,
     /// The provider the task asked for first when none of its accounts could take it and the task runs elsewhere.
@@ -187,7 +191,7 @@ pub struct TaskSelection {
 
 impl TaskSelection {
     pub fn automatic(profile: ModelProfile) -> Self {
-        Self { reason: None, paid_account_grant: None, requested: None, requested_reasoning_effort: None, effective: None, profile, allow_model_substitution: true, substitution_was_edited: false, account: None, native_tool_denials: None, unavailable_provider: None }
+        Self { reason: None, paid_account_grant: None, requested: None, requested_reasoning_effort: None, effective: None, profile, allow_model_substitution: true, substitution_was_edited: false, account: None, account_pinned: false, native_tool_denials: None, unavailable_provider: None }
     }
 
     pub fn authorize_paid_account(&mut self, accounts: &[crate::accounts::AccountStatus]) {

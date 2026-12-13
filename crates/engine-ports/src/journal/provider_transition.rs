@@ -51,6 +51,10 @@ pub struct Plan {
     /// The role a stage's new execution takes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<alondra_domain_model::ExecutionRole>,
+    /// The native session a move resumes on its target account, in place of a new conversation
+    /// that carries on from the task's records.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume_session: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -65,6 +65,7 @@ fn live_fields(row: &mut Value, state: &DomainState, agent: &AgentId) {
         Some(LiveState::WaitingCapacity(Capacity::Usage)) => "it waits for the usage limit to renew",
         Some(LiveState::WaitingCapacity(Capacity::ClaudeApi)) => "it waits for Claude's API to answer again",
         Some(LiveState::WaitingTask(_)) => "its task waits for another task to be done",
+        Some(LiveState::RunningCommands) => "Alondra runs the commands it handed over, and wakes it once they end",
         Some(LiveState::Paused) => "the user interrupted its turn; it waits for a new message",
         None => "it has no open task",
     });
@@ -246,13 +247,15 @@ pub fn node(domain: &dyn Runtime, key: &str) -> Result<Value, DomainError> {
     if node["name"].is_null() {
         node["name"] = json!(state.agents[&agent].name);
     }
-    let mine = || state.interactions.values().filter(|i| author_session(i) == Some(agent.0.as_str()));
+    let its_tasks: Vec<&alondra_domain_model::TaskId> = state.tasks.values().filter(|task| task.agent_id.as_ref() == Some(&agent)).map(|task| &task.id).collect();
+    let whole = state.with_details_of(its_tasks)?;
+    let mine = || whole.interactions.values().filter(|i| author_session(i) == Some(agent.0.as_str()));
     let pending = domain.store().lock_or_exit("the domain store").pending_messages()
         .map_err(|_| DomainError::new("storage_unavailable", "outbox unavailable"))?;
     let messages: Vec<Value> = pending.iter().filter(|m| m.agent_id.as_deref() == Some(agent.0.as_str()))
         .map(|m| json!({"id": m.id, "from": "alondra", "text": m.message, "handed_at": null})).collect();
-    Ok(json!({"node": node, "questions": mine().filter_map(|i| question(i, &state)).collect::<Vec<_>>(),
-        "reports": mine().filter_map(|i| report(i, &state)).collect::<Vec<_>>(), "messages": messages,
+    Ok(json!({"node": node, "questions": mine().filter_map(|i| question(i, &whole)).collect::<Vec<_>>(),
+        "reports": mine().filter_map(|i| report(i, &whole)).collect::<Vec<_>>(), "messages": messages,
         "timeline": []}))
 }
 

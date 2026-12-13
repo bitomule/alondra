@@ -14,7 +14,7 @@ final class DetailRouteTests: XCTestCase {
         let expected: [(String, DetailRoute.Kind)] = [
             ("card:i-1", .card), ("card:github.com/o/r#1", .card), ("document:rev-1", .document),
             ("pull_request:github.com/o/r#1", .pullRequest), ("task:t-1", .task), ("task_specs:t-1", .taskSpecs),
-            ("task_specs:t-1:scenario:c1", .taskSpecs), ("task_specs:t-1:decision:d1", .taskSpecs),
+            ("task_specs:t-1:scenario:c1", .taskSpecs), ("delivery_spec:i-3:task-flow.stalls", .deliverySpec), ("task_specs:t-1:decision:d1", .taskSpecs),
             ("schedules", .schedules),
             ("model_profile:codex-orchestrator", .modelProfile), ("task_selection:t-1", .taskSelection),
             ("schedule:new", .schedule), ("schedule:s-1", .schedule), ("tasks?section=finished&after=20", .tasksPage),

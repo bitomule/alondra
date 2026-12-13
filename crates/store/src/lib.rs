@@ -29,19 +29,21 @@ pub use controls::{
 pub use alondra_domain::{Control, Decision, HANDED_OVER_PLAN, PermissionMode};
 pub use alondra_provider_contract::DecisionKind;
 mod journal_format;
+mod history_summary;
+pub use history_summary::StoredSummary;
 mod receipt_proofs;
 pub use receipt_proofs::ReceiptCandidate;
 pub mod measure;
 mod persistence;
 mod provider_binding;
 mod read;
-pub use read::{JournalTask, read_journal};
+pub use read::{JournalTask, read_journal, read_task_journal};
 mod retention;
 pub use retention::{EvidenceRetention, ReleasedTexts};
 mod task_context;
 mod context_handoff;
 pub use context_handoff::{HANDOFF_RESERVED_TOKENS, HANDOFF_TOKEN_CAP, HandoffBudget, HandoffError, PreparedHandoff, RefreshParts, estimated_tokens, handoff_capacity, prepare_context_handoff, prepare_refresh_handoff};
-pub use task_context::{native_context_id, ContextEntry, ContextPage, ContextRef, ContextSource, HistoryCoverage, TaskContextItem, CONTEXT_ITEM_BYTES, TASK_CONTEXT_BYTES, TASK_CONTEXT_ITEMS, TOOL_EXCERPT_BYTES};
+pub use task_context::{delete_context_items, native_context_id, ContextEntry, ContextPage, ContextRef, ContextSource, HistoryCoverage, TaskContextItem, CONTEXT_ITEM_BYTES, TASK_CONTEXT_BYTES, TASK_CONTEXT_ITEMS, TOOL_EXCERPT_BYTES};
 
 use alondra_domain::{
     CLAUDE_BG_HOST, Event, ExecutionStamp, InputId, Refusal, ResourceEvidence, TaskLifecycle, TaskPhase,

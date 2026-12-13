@@ -170,7 +170,7 @@ impl DomainStore {
         if let Some((previous, previous_report)) = previous { ensure!(previous == digest && previous_report == encoded, "a batch report cursor was reused with different evidence"); }
         else {
             let last: i64 = tx.query_row("SELECT coalesce(max(cursor),0) FROM orchestrator_batch_reports WHERE run=?1", [run], |row| row.get(0))?;
-            ensure!(u64::try_from(last)?.checked_add(1) == Some(cursor), "a batch report has an observation gap");
+            ensure!(cursor > u64::try_from(last)?, "a batch report goes back before the run's last report");
             let bytes: i64 = tx.query_row("SELECT coalesce(sum(length(CAST(report AS BLOB))),0) FROM orchestrator_batch_reports WHERE run=?1", [run], |row| row.get(0))?;
             ensure!(cursor <= 65536 && bytes.saturating_add(i64::try_from(encoded.len())?) <= 32 * 1024 * 1024, "The batch report journal is full; retain its unacknowledged host evidence");
             tx.execute("INSERT INTO orchestrator_batch_reports(run,cursor,digest,report) VALUES(?1,?2,?3,?4)", params![run,i64::try_from(cursor)?,digest,encoded])?;
@@ -375,18 +375,19 @@ mod tests {
     }
 
     #[test]
-    fn batch_reports_reject_gaps_and_conflicting_replays() {
+    fn batch_reports_reject_going_back_and_conflicting_replays() {
         let fixture = Fixture::new();
         let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
         let epoch = store.load().unwrap().data_epoch.clone();
         store.bind_batch_effects("batch", &epoch).unwrap();
         let report = BatchReport { kind: "turn/started".into(), native_turn: Some("turn".into()), ..Default::default() };
-        assert!(store.record_batch_report("batch", 2, b"event", &report).is_err());
-        store.record_batch_report("batch", 1, b"event", &report).unwrap();
-        store.record_batch_report("batch", 1, b"event", &report).unwrap();
-        assert!(store.record_batch_report("batch", 1, b"different event", &report).is_err());
-        let changed = BatchReport { turn_completed: true, ..report };
-        assert!(store.record_batch_report("batch", 1, b"event", &changed).is_err());
+        store.record_batch_report("batch", 2, b"event", &report).unwrap();
+        store.record_batch_report("batch", 2, b"event", &report).unwrap();
+        assert!(store.record_batch_report("batch", 1, b"earlier event", &report).is_err());
+        assert!(store.record_batch_report("batch", 2, b"different event", &report).is_err());
+        let changed = BatchReport { turn_completed: true, ..report.clone() };
+        assert!(store.record_batch_report("batch", 2, b"event", &changed).is_err());
+        store.record_batch_report("batch", 4, b"later event", &report).unwrap();
     }
 
     #[test]

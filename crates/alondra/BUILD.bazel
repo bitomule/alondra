@@ -102,7 +102,7 @@ root_binary(
     "cli_api": "$(rootpath :alondra) /bin/sh /usr/bin/defaults /usr/bin/id /usr/bin/plutil /usr/bin/sw_vers /usr/sbin/lsof tmpdir",
     "doctor_json": "$(rootpath :alondra)",
     "domain_mcp": "$(rootpath :alondra)",
-    "hook_transport": "$(rootpath :alondra)",
+    "node_hook": "$(rootpath :alondra)",
     "version": "$(rootpath :alondra)",
 }.items()]
 
@@ -119,6 +119,8 @@ low_opt_rust_test(
     deps = all_crate_deps(normal = True, normal_dev = True) + [
         "//crates/cli:cli",
         "//crates/spec-cli:spec_cli",
+        "//crates/spec-engine:format_1_reader",
+        "//crates/spec-engine:spec_engine",
     ],
 )
 
