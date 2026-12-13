@@ -52,6 +52,12 @@ pub struct HostRoot {
     directory: Directory,
 }
 
+impl Default for HostRoot {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl HostRoot {
     pub fn new() -> Self {
         use std::os::unix::process::CommandExt;

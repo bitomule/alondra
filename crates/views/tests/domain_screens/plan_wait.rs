@@ -1,7 +1,6 @@
 //! A Task that waits for another takes no plan: its node's plan is denied without a card, a plan
 //! already open is not approved, and only the orchestrator ends the wait.
 use alondra_domain_model::*;
-use alondra_views as views;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use alondra_domain_rules::Apply as _;
@@ -20,7 +19,7 @@ fn a_plan_open_when_the_task_starts_to_wait_is_not_approved_until_the_orchestrat
     let before = s.clone();
     let error = exec(&mut s, user(), answer(&card, Hold::APPROVE)).unwrap_err();
     assert_eq!(error.code, "task_waiting");
-    assert_eq!(error.refusal, Some(Refusal::WaitsForTask { title: "Task d".into() }));
+    assert_eq!(error.refusal.as_deref(), Some(&Refusal::WaitsForTask { title: "Task d".into() }));
     assert_eq!(s, before, "a refused approval changes nothing");
     assert_eq!(alondra_views::refusal_text(error.refusal.as_ref().unwrap(), alondra_core::text::Lang::Es),
         "Esta tarea espera a «Task d»: su plan se podrá aprobar cuando termine esa espera.");

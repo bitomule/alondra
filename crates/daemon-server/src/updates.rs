@@ -158,7 +158,7 @@ fn brew_upgrade(brew: &Path) -> (bool, String) {
         return (false, "brew upgrade did not finish".into());
     };
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-    let last = text.lines().map(str::trim).filter(|l| !l.is_empty()).last().unwrap_or("no output").to_string();
+    let last = text.lines().map(str::trim).filter(|l| !l.is_empty()).next_back().unwrap_or("no output").to_string();
     (out.status.success(), last)
 }
 

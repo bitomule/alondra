@@ -159,7 +159,7 @@ pub(super) fn build(domain: &DomainState, live: &LiveSnapshot, key: &str) -> vie
         key,
         RenderContext {
             domain,
-            index: &alondra_domain_model::ReadIndex::build(&domain),
+            index: &alondra_domain_model::ReadIndex::build(domain),
             live,
             client: Client::Tui,
             lang: Lang::Es,

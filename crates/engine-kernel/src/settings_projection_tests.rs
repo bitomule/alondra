@@ -1,12 +1,10 @@
 use alondra_store_sqlite::AsSqlite as _;
 use alondra_engine_kernel_api::settings_projection::*;
 use crate::domain_runtime::DomainRuntime;
-use crate::domain_store::provider_settings::{PendingProjection, ProjectionIdentity, read_optional};
+use crate::domain_store::provider_settings::{PendingProjection, ProjectionIdentity};
 use crate::domain_store::{Attached, StoreError};
-use crate::locks::Poisonable as _;
-use alondra_domain_model::{Actor, Command, CommandEnvelope, DomainError, PROTOCOL_VERSION};
+use alondra_domain_model::{Actor, Command, CommandEnvelope, PROTOCOL_VERSION};
 use anyhow::Result;
-use std::path::Path;
 use std::{fs, path::PathBuf};
 use alondra_daemon_engine_model::options::{PENDING, pending, read_options, replace};
 use alondra_core::accounts::{AccountBilling, AccountKey, AccountState, AccountStatus, AccountsConfig, Provider};

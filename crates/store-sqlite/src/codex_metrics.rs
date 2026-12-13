@@ -51,9 +51,8 @@ pub(super) fn stage(conn: &Connection, account: &str, task: &str, message: &Valu
         return Ok(());
     }
     let mut measured = None;
-    if let Some((known_turn, Some(model), Some(input), Some(output), Some(read), Some(write))) = prior {
-        if known_turn == turn { measured = current.delta(Counters { input,output,read,write }).map(|delta| (model,delta)); }
-    }
+    if let Some((known_turn, Some(model), Some(input), Some(output), Some(read), Some(write))) = prior
+        && known_turn == turn { measured = current.delta(Counters { input,output,read,write }).map(|delta| (model,delta)); }
     conn.execute("INSERT INTO codex_usage_baselines(account,thread_id,turn_id,input,output,cache_read,cache_write,task_id,last_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?9,?8)
         ON CONFLICT(account,thread_id) DO UPDATE SET input=excluded.input,output=excluded.output,cache_read=excluded.cache_read,cache_write=excluded.cache_write,last_at=excluded.last_at", params![account,thread,turn,current.input,current.output,current.read,current.write,at,task])?;
     let Some((model,delta)) = measured.filter(|(_,delta)| !delta.empty()) else { return Ok(()) };

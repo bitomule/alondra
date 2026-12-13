@@ -54,7 +54,7 @@ fn validate_with_directory(domain: &dyn Runtime, home: &Path, request_id: &Reque
     if let Some(model) = bare_model.filter(|_| offering.len() > 1 && !pinned) {
         return Err(crate::domain_orchestrator_tools::ambiguous_model(model, &offering));
     }
-    if requested.selection.is_some() || plan.model.as_deref().is_some_and(|model| alondra_core::model_selection::ModelKey::names_provider(model)) {
+    if requested.selection.is_some() || plan.model.as_deref().is_some_and(alondra_core::model_selection::ModelKey::names_provider) {
         use alondra_core::model_selection::{ModelKey, ModelProfile, TaskSelection};
         let mut native = requested.clone();
         let mut intent = native.selection.take().unwrap_or_else(|| TaskSelection::automatic(ModelProfile::Implementation));

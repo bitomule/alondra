@@ -2,16 +2,15 @@
 //! becomes a held card the user answers from any device. The SDK host persists each as a decision
 //! (`sdk_decision`), and the card it becomes is the one `hold_card` makes.
 use alondra_engine_ports::Runtime;
-use crate::hook_text::{card_subject, elicitation_card, elicitation_content, permission_detail, permission_title, str_field, tool_summary};
+use crate::hook_text::{card_subject, elicitation_card, permission_detail, permission_title, str_field, tool_summary};
 use alondra_domain_model::{
-    clip, without_recommended_suffix, Actor, AgentId, Answer, CardKind, CardSpec, Command, CommandEnvelope,
-    ContentKind, DecisionPrompt, DomainState, GroupQuestion, Hold, InputValue, InteractionId, InteractionPayload,
-    McpServerOrigin, QuestionGroup, QuestionOption, PROTOCOL_VERSION, plan_checklist_problem, include_linked_files,
+    clip, without_recommended_suffix, AgentId, CardKind, CardSpec, Command, CommandEnvelope,
+    ContentKind, DecisionPrompt, DomainState, GroupQuestion, Hold, InteractionId, InteractionPayload,
+    McpServerOrigin, QuestionOption, PROTOCOL_VERSION, include_linked_files,
 };
 use alondra_provider_contract::DecisionKind;
 use alondra_core::allow_always::AllowAlways;
 use anyhow::Result;
-use serde::Deserialize;
 use serde_json::{Value, json};
 use alondra_domain_model::cited_file::read_cited_file;
 use std::path::{Path, PathBuf};
@@ -333,7 +332,7 @@ mod own_worktree_tests {
         assert!(!carded("rm ../main/src/a.rs", &wt, json!({}), &own, &home), "a path outside the worktree");
         assert!(!carded("sed -i '' 's/a/b/' .scratch/start", &wt, json!({"matchedAskRule": {"ruleContent": "sed:*"}}), &own, &home),
             "one of the user's rules says to ask");
-        assert!(!carded("sed -i '' 's/a/b/' .scratch/start", &main, json!({}), &[main.clone()], &home), "the user's own checkout");
+        assert!(!carded("sed -i '' 's/a/b/' .scratch/start", &main, json!({}), std::slice::from_ref(&main), &home), "the user's own checkout");
         assert!(!carded("sed -i '' 's/a/b/' .scratch/start", &wt, json!({}), &[], &home), "a task without open worktrees");
     }
 }

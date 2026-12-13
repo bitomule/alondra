@@ -1,17 +1,11 @@
 //! Automatic launches as the tests here and in the crates above set them up.
-use alondra_daemon_engine::gate::GateOf as _;
 use alondra_engine_sdk::sdk_owner::SdkOwners as _;
-use alondra_daemon_engine::live::LiveOf as _;
-use alondra_engine_sdk::auto_launch::*;
-use alondra_engine_admission::AdmissionOf as _;
 use alondra_daemon_engine_model::LaunchPlan;
 use crate::engine_tests::SdkLaunches;
 use alondra_domain_model::{
-    Actor, StartProblem,
-    Command, CommandEnvelope, DeliveryTarget, InteractionId, MergeMethod, NodeEnd, PROTOCOL_VERSION, PrState, TaskId,
+    Actor,
+    Command, CommandEnvelope, PROTOCOL_VERSION, TaskId,
 };
-use serde_json::{Value, json};
-use std::collections::BTreeMap;
 use alondra_engine_kernel::domain_runtime::DomainRuntime;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

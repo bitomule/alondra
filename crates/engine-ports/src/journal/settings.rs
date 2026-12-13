@@ -21,7 +21,7 @@ impl ProjectionIdentity {
         Ok(Self { actor: String::from_utf8(super::canonical::bytes(&actor)?)?, command_id: command.command_id.0.clone(),
             data_epoch: command.data_epoch.0.clone(), command_digest: super::canonical::digest(command)?, previous_digest: previous.map(|text| Sha256::digest(text.as_bytes()).into()), target_digest: Sha256::digest(target.as_bytes()).into() })
     }
-    pub fn key(&self) -> Result<Vec<u8>> { Ok(super::canonical::bytes(self)?) }
+    pub fn key(&self) -> Result<Vec<u8>> { super::canonical::bytes(self) }
 }
 
 #[derive(Serialize, Deserialize)]

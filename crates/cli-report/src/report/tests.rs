@@ -1272,7 +1272,7 @@ fn a_model_that_is_not_private_is_never_masked() {
 fn a_received_report_prints_no_terminal_control_sequences() {
     let clipboard = "\u{1b}]52;c;ZWNobyBoaQ==\u{7}";
     let files: bundle::Files = vec![
-        (bundle::MANIFEST.into(), json!({"created_at": format!("2026-10-25{clipboard}"), "omitted": {format!("lines\u{1b}[2J"): 1}}).to_string()),
+        (bundle::MANIFEST.into(), json!({"created_at": format!("2026-10-25{clipboard}"), "omitted": {"lines\u{1b}[2J".to_string(): 1}}).to_string()),
         (bundle::DESCRIPTION.into(), format!("It stopped{clipboard}\u{9b}31m\r\u{202e}after the Mac slept\nand again")),
         ("versions.json".into(), json!({"cli": format!("0.3.5{clipboard}"), "daemon": "0.3.5\u{1b}[1A"}).to_string()),
     ];

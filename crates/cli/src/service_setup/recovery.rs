@@ -103,11 +103,10 @@ fn prepare(home: &Path, start_new_completed: bool) -> Result<Operation> {
     prepare_at(home, start_new_completed, RELAY)
 }
 fn prepare_at(home: &Path, start_new_completed: bool, relay: &str) -> Result<Operation> {
-    if let Some(op) = read_operation(home)? {
-        if op.phase != "committed" || !start_new_completed {
+    if let Some(op) = read_operation(home)?
+        && (op.phase != "committed" || !start_new_completed) {
             return Ok(op);
         }
-    }
     let old_config =
         read_optional(&home.join(SERVICE_FILE))?.context("no existing service to recover")?;
     let old: ServiceConfig = toml::from_str(&old_config)?;
@@ -373,14 +372,13 @@ fn interactive_with(
     let (owner, token) = account()?;
     let before_text =
         read_optional(&home.join(SERVICE_FILE))?.context("service configuration disappeared")?;
-    if let Some(op) = &existing {
-        if op.phase != "committed" {
+    if let Some(op) = &existing
+        && op.phase != "committed" {
             anyhow::ensure!(
                 before_text == op.old_config || before_text == op.new_config,
                 "service configuration is outside the recorded recovery; retry after inspecting it"
             );
         }
-    }
     let before: ServiceConfig = toml::from_str(&before_text)?;
     anyhow::ensure!(
         before.owner_sub == owner,

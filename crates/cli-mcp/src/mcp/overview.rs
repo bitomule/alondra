@@ -144,11 +144,10 @@ fn page(o: &Value, args: &Value, section: &str, budget: usize) -> Result<Value> 
                     return false;
                 }
             }
-            if let Some(state) = args["state"].as_str() {
-                if row["state"] != state {
+            if let Some(state) = args["state"].as_str()
+                && row["state"] != state {
                     return false;
                 }
-            }
             if let Some(wanted) = args["repo"].as_str() {
                 let matches = if section == "requests" {
                     rows(o, "tasks")
@@ -223,15 +222,14 @@ pub(super) fn overview(o: &Value, args: &Value) -> Result<Value> {
                 .cloned()
                 .ok_or_else(|| anyhow::anyhow!("not_found: item not found"));
         }
-        if section == "tasks" {
-            if let Some(task) = args["task_id"].as_str() {
+        if section == "tasks"
+            && let Some(task) = args["task_id"].as_str() {
                 return rows(o, "tasks")
                     .into_iter()
                     .find(|r| id(r) == task)
                     .cloned()
                     .ok_or_else(|| anyhow::anyhow!("task not found"));
             }
-        }
         return page(o, args, section, 10_000);
     }
     ensure!(args["after"].is_null(), "after requires section");

@@ -9,9 +9,9 @@ use alondra_core::usage::{Share, UsageReading, WindowKind, WindowReading};
 use alondra_foundation::ExecutionStamp;
 use alondra_provider_contract::{AdapterError, Capability, McpServerReport, McpSignInReport, OrderedObservation, Placement, PreparedCommand, ProviderBinding, TurnOutcome};
 use alondra_store::{
-    AdapterState, AuthorityScope, CommandEvidence, Committed, CommittedCommand, CommittedControl, ControlAttempt,
+    AdapterState, AuthorityScope, CommandEvidence, CommittedCommand, CommittedControl, ControlAttempt,
     ControlPermit, DispatchAttempt, DispatchPermit, DispatchReceipt, InputPayload, LifecycleTransaction,
-    ObservationAcceptance, OwnerGrant, UnresolvedCommand, UnresolvedControl,
+    ObservationAcceptance, OwnerGrant,
 };
 
 
@@ -681,12 +681,11 @@ impl<'connection> OwnerTransaction<'connection> {
                 self.unrecorded.push(what);
             }
         }
-        if account_fresh {
-            if let Some(message) = normalizer.codex_message(batch) {
+        if account_fresh
+            && let Some(message) = normalizer.codex_message(batch) {
                 let account = alondra_core::accounts::AccountKey::new(alondra_core::accounts::Provider::Codex, alondra_daemon_engine_model::account_of(binding.credential())).wire_id();
                 self.journal.inspect(|| super::codex_metrics::stage(self.conn, &account, &task_id.0, &message, alondra_core::now_millis()).map_err(|error| StoreError::Storage(error.into())))?;
             }
-        }
         // The domain decides how far its commands move the task: the end of a turn also consumes
         // the notifications it read, and evidence it already holds moves nothing.
         let moved = match (before, cursor(&self.journal)?) { (Some(before), Some(after)) => after.saturating_sub(before), _ => 0 };

@@ -468,10 +468,8 @@ enum QueryError {
 }
 
 fn query_language(query: &str) -> Lang {
-    url::form_urlencoded::parse(query.as_bytes())
-        .any(|(key, value)| key == "lang" && value == "es")
-        .then_some(Lang::Es)
-        .unwrap_or(Lang::En)
+    if url::form_urlencoded::parse(query.as_bytes())
+        .any(|(key, value)| key == "lang" && value == "es") { Lang::Es } else { Lang::En }
 }
 
 fn parse(query: &str) -> Result<(Client, Lang, u64, Option<String>, Vec<(String, String)>, ClientCapabilities), QueryError> {
@@ -522,8 +520,8 @@ fn parse(query: &str) -> Result<(Client, Lang, u64, Option<String>, Vec<(String,
     let capabilities = ClientCapabilities::parse(capabilities.as_deref().unwrap_or(""))
         .map_err(|_| QueryError::Invalid)?;
     let mut parsed = Vec::new();
-    if let Some(value) = views {
-        if !value.is_empty() {
+    if let Some(value) = views
+        && !value.is_empty() {
             for item in value.split(',') {
                 let (key, version) = item.rsplit_once('@').ok_or(QueryError::Invalid)?;
                 if !valid_key(key)
@@ -539,7 +537,6 @@ fn parse(query: &str) -> Result<(Client, Lang, u64, Option<String>, Vec<(String,
                 }
             }
         }
-    }
     if incompatible_protocol {
         Err(QueryError::IncompatibleProtocol)
     } else {

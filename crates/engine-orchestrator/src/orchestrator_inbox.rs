@@ -28,7 +28,7 @@ use crate::domain_runtime::DomainRuntime;
 use alondra_engine_ports::Runtime;
 use alondra_domain_model::obligation_policy::Millis;
 use alondra_domain_model::{
-    Author, CardKind, CardSpec, Command, DomainState, InboxCard, Interaction, InteractionId, InteractionPayload, PlanReview, PlanReviewOutcome, QuestionOption,
+    Author, CardKind, CardSpec, Command, DomainState, InboxCard, Interaction, InteractionId, InteractionPayload, PlanReviewOutcome, QuestionOption,
     Request, RequestId, STALL_ATTEMPTS, Scope, StallOutcome, StartProblem, StartProblems, SuggestionDecision, SystemCard, Task, TaskId, UNSETTLED_INSTRUCT,
 };
 use alondra_domain_model::orchestrator_cards::{
@@ -534,7 +534,7 @@ fn dependency_cancelled(state: &DomainState, problems: &StartProblems<'_>, task:
 /// Carries the steps out; one that fails is tried again on the next pass.
 pub fn settle(domain: &dyn Runtime) {
     let state = domain.state();
-    let read = |interaction: &str| domain.store().lock().map_or(false, |store| store.orchestrator_notice_read(interaction).unwrap_or(false));
+    let read = |interaction: &str| domain.store().lock().is_ok_and(|store| store.orchestrator_notice_read(interaction).unwrap_or(false));
     for step in steps(&state, &read) {
         carry_out(domain, &state, &step);
     }

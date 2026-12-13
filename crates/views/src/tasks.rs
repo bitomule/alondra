@@ -1110,9 +1110,7 @@ pub(super) fn detail(id: &str, context: &RenderContext<'_>) -> Result<View, Buil
         vec![Item::Facts(Facts { items: task_options })],
     ));
     let documents: Vec<_> = task
-        .documents
-        .iter()
-        .filter_map(|(id, _)| context.domain.documents.get(id))
+        .documents.keys().filter_map(|id| context.domain.documents.get(id))
         .map(|doc| {
             Item::Row(common::row(
                 &doc.id.0,
@@ -1316,8 +1314,8 @@ pub(super) fn request(id: &str, context: &RenderContext<'_>) -> Result<View, Bui
             vec![Item::Markdown(Markdown { text: answer.clone(), truncated: false, more: None, commentable: false })],
         ));
     }
-    if !request.closed && !request.withdrawn {
-        if let Some(mut action) = common::action(
+    if !request.closed && !request.withdrawn
+        && let Some(mut action) = common::action(
             Verb::Withdraw,
             id,
             context.domain.revision,
@@ -1343,7 +1341,6 @@ pub(super) fn request(id: &str, context: &RenderContext<'_>) -> Result<View, Bui
                 })],
             ));
         }
-    }
     Ok(view)
 }
 
@@ -1376,7 +1373,7 @@ enum SystemSelection { AsRequested, Substituted, Unavailable(alondra_core::accou
 const AS_REQUESTED: [&str; 3] = ["Requested model on the first compatible account", "Task profile on the first compatible account", "Automatic account selection."];
 const SUBSTITUTED: &str = "Requested model unavailable; authorized model substitution";
 
-fn strip_provider_prefix<'a>(reason: &'a str, prefix: impl Fn(&str) -> String) -> Option<(alondra_core::accounts::Provider, &'a str)> {
+fn strip_provider_prefix(reason: &str, prefix: impl Fn(&str) -> String) -> Option<(alondra_core::accounts::Provider, &str)> {
     alondra_core::accounts::Provider::ALL.iter()
         .find_map(|provider| reason.strip_prefix(prefix(super::accounts::provider_name(*provider)).as_str()).map(|rest| (*provider, rest)))
 }

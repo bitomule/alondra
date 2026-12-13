@@ -262,7 +262,7 @@ pub(crate) fn preflight(daemon: &Path) -> Result<(), String> {
         return Ok(());
     }
     let text = String::from_utf8_lossy(&out.stderr);
-    Err(text.lines().map(str::trim).filter(|l| !l.is_empty()).last().unwrap_or("preflight failed").to_string())
+    Err(text.lines().map(str::trim).filter(|l| !l.is_empty()).next_back().unwrap_or("preflight failed").to_string())
 }
 
 /// A daemon older than self-relaunch never restarts on its own, and one that rejected the new

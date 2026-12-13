@@ -126,7 +126,7 @@ fn week(r: &Row<'_>) -> rusqlite::Result<Option<WeekRow>> {
 }
 
 fn day(r: &Row<'_>) -> rusqlite::Result<Option<DayRow>> {
-    Ok(day_millis(&r.get::<_, String>(0)?).map(|day| -> rusqlite::Result<DayRow> {
+    day_millis(&r.get::<_, String>(0)?).map(|day| -> rusqlite::Result<DayRow> {
         Ok(DayRow {
             day,
             model: r.get(1)?,
@@ -135,7 +135,7 @@ fn day(r: &Row<'_>) -> rusqlite::Result<Option<DayRow>> {
             sessions: r.get(4)?,
             tokens: Tokens { input: r.get(5)?, output: r.get(6)?, cache_read: r.get(7)?, cache_write: r.get(8)? },
         })
-    }).transpose()?)
+    }).transpose()
 }
 
 impl DomainStore {

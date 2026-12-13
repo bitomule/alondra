@@ -25,7 +25,7 @@ pub(super) fn keep_copy(conn: &Connection, database: &Path) -> Result<PathBuf> {
 }
 
 /// `keep_copy` at `copy`.
-pub(super) fn keep_copy_as(conn: &Connection, database: &Path, copy: &Path) -> Result<PathBuf> {
+pub(super) fn keep_copy_as(conn: &Connection, _database: &Path, copy: &Path) -> Result<PathBuf> {
     let copy = copy.to_path_buf();
     let mut partial = copy.clone().into_os_string();
     partial.push(".partial");

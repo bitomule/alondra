@@ -1634,7 +1634,7 @@ fn a_dead_host_is_replaced_by_one_that_resumes_the_same_claude_session() {
     let mut resumed = slice.take_over(&restarted);
     assert_eq!(owner_generation(&slice.database), 2, "the replacement owns the execution with the next generation");
     assert_eq!(slice.starts().len(), 1, "no Claude starts before the orchestrator settles the case");
-    let node = restarted.state().unwrap().tasks[&TaskId::from(TASK)].agent_id.clone().unwrap();
+    let _node = restarted.state().unwrap().tasks[&TaskId::from(TASK)].agent_id.clone().unwrap();
     instruct(&*restarted, "Add the tests first");
     resumed.step(&|| false).unwrap();
     slice.settle(&mut resumed);

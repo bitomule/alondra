@@ -447,13 +447,12 @@ impl OptionsFile {
 
     fn check(&self) -> Result<(), String> {
         self.accounts.check()?;
-        if let Some(root) = &self.worktrees_root {
-            if !root.path.is_absolute() || root.path.parent().is_none()
+        if let Some(root) = &self.worktrees_root
+            && (!root.path.is_absolute() || root.path.parent().is_none()
                 || root.path.components().any(|part| !matches!(part, std::path::Component::RootDir | std::path::Component::Normal(_)))
-                || root.volume_id.is_empty() || root.volume_id.starts_with('-') || root.volume_id.chars().any(char::is_whitespace) {
+                || root.volume_id.is_empty() || root.volume_id.starts_with('-') || root.volume_id.chars().any(char::is_whitespace)) {
                 return Err("worktrees_root needs an absolute folder and its volume_id".into());
             }
-        }
         crate::model_selection::validate_profiles(&self.model_profiles)?;
         if let Some(trial) = &self.implementer_trial { trial.validate()?; }
         for (level, flags) in &self.effort {
@@ -920,15 +919,15 @@ on = "Run /review-loop before the merge."
     #[test]
     fn worktrees_root_is_optional_and_round_trips_without_changing_other_options() {
         let old = "projects_root = '/projects'\nmax_working_nodes = 3\n";
-        assert_eq!(OptionsFile::parse(&old).unwrap().worktrees_root, None);
+        assert_eq!(OptionsFile::parse(old).unwrap().worktrees_root, None);
         let root = WorktreesRoot { path: "/Volumes/Worktrees/tasks".into(), volume_id: "00000000-0000-0000-0000-000000000001".into() };
-        let saved = with_worktrees_root(&old, Some(&root)).unwrap();
+        let saved = with_worktrees_root(old, Some(&root)).unwrap();
         let file = OptionsFile::parse(&saved).unwrap();
         assert_eq!(file.worktrees_root, Some(root));
         assert_eq!(file.projects_root.as_deref(), Some("/projects"));
         assert_eq!(file.max_working_nodes, NodeLimit::Fixed(3));
         let unset = with_worktrees_root(&saved, None).unwrap();
-        assert_eq!(OptionsFile::parse(&unset).unwrap(), OptionsFile::parse(&old).unwrap());
+        assert_eq!(OptionsFile::parse(&unset).unwrap(), OptionsFile::parse(old).unwrap());
         for text in ["worktrees_root = { path = 'relative', volume_id = 'disk' }", "worktrees_root = { path = '/volume', volume_id = '' }"] {
             assert!(OptionsFile::parse(text).is_err());
         }

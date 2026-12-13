@@ -31,7 +31,7 @@ pub struct Failed {
     /// A write it needed found the disk full: once there is space it can go on as it was.
     pub no_space: bool,
     /// The domain's refusal, when the domain refused it.
-    pub refusal: Option<alondra_domain_model::DomainError>,
+    pub refusal: Option<Box<alondra_domain_model::DomainError>>,
     /// Why trying the same again would fail the same way, when Alondra knows: the task's card says
     /// so and offers something else.
     pub cause: Option<alondra_domain_model::HostLostCause>,

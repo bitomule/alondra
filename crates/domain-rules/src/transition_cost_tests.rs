@@ -2,7 +2,7 @@
 //! that ask every task whether a card holds it find its cards in one pass over the interactions,
 //! and those cards answer what scanning every interaction answers.
 use super::lifecycle_cache_tests::{run, step, three_tasks};
-use super::lifecycle_tests::{must, node, task, user, world};
+use super::lifecycle_tests::{must, node, task, world};
 use super::*;
 use proptest::prelude::*;
 

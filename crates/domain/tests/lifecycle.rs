@@ -3451,7 +3451,7 @@ impl Provider {
             3 => RuntimeFact::ContinuationConsumed { continuation: continuation(&self.fresh("notified")) },
             4 => {
                 let ended = self.turn.take()?;
-                RuntimeFact::TurnEnded { turn: ended, unheard_card: InteractionId::from(self.fresh("unheard").as_str()), wake: None, awaits: None, stalled: pick % 2 == 0 }
+                RuntimeFact::TurnEnded { turn: ended, unheard_card: InteractionId::from(self.fresh("unheard").as_str()), wake: None, awaits: None, stalled: pick.is_multiple_of(2) }
             }
             _ => return None,
         })
@@ -3671,11 +3671,11 @@ fn provider_fact(task: &TaskLifecycle, kind: u8, pick: u8, fresh: u32) -> Runtim
     let turns = ["root", "woken", "told", "own"];
     let pool = |values: &[&str]| values[usize::from(pick) % values.len()].to_owned();
     let some_input = || match task.pending_inputs().first() {
-        Some(pending) if pick % 3 == 0 => (*pending).clone(),
+        Some(pending) if pick.is_multiple_of(3) => (*pending).clone(),
         _ => input(&pool(&inputs)),
     };
     let some_turn = || match task.turn() {
-        Some(running) if pick % 3 == 0 => running.clone(),
+        Some(running) if pick.is_multiple_of(3) => running.clone(),
         _ => turn(&pool(&turns)),
     };
     let callback = CallbackId::new(pool(&["first", "second", "asked", "policy"])).unwrap();
@@ -3688,7 +3688,7 @@ fn provider_fact(task: &TaskLifecycle, kind: u8, pick: u8, fresh: u32) -> Runtim
         _ => None,
     };
     match kind % 18 {
-        0 => RuntimeFact::Ask { card: fresh_card, callback, reason: if pick % 2 == 0 { WaitReason::Question } else { WaitReason::Permission } },
+        0 => RuntimeFact::Ask { card: fresh_card, callback, reason: if pick.is_multiple_of(2) { WaitReason::Question } else { WaitReason::Permission } },
         1 => RuntimeFact::ResourceAvailable,
         2 => RuntimeFact::TurnStarted {
             turn: some_turn(),
@@ -3706,7 +3706,7 @@ fn provider_fact(task: &TaskLifecycle, kind: u8, pick: u8, fresh: u32) -> Runtim
         8 => RuntimeFact::TurnEnded {
             turn: some_turn(),
             unheard_card: fresh_card,
-            wake: (pick % 2 == 0).then(|| input(&format!("fact-wake-{fresh}"))).or_else(|| (pick % 7 == 1).then(some_input)),
+            wake: pick.is_multiple_of(2).then(|| input(&format!("fact-wake-{fresh}"))).or_else(|| (pick % 7 == 1).then(some_input)),
             awaits,
             stalled: pick % 4 == 1,
         },
@@ -3718,7 +3718,7 @@ fn provider_fact(task: &TaskLifecycle, kind: u8, pick: u8, fresh: u32) -> Runtim
         14 => RuntimeFact::EffectObserved { operation: operation(&pool(&["effect", "other-effect"])) },
         15 => RuntimeFact::Notification,
         16 => RuntimeFact::HostStopped { unheard_card: fresh_card },
-        _ => RuntimeFact::HostEnded { unheard_card: fresh_card, resume: (pick % 2 == 0).then(some_input) },
+        _ => RuntimeFact::HostEnded { unheard_card: fresh_card, resume: pick.is_multiple_of(2).then(some_input) },
     }
 }
 

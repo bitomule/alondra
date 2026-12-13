@@ -745,14 +745,12 @@ impl View {
         }
         if h.event == "PostToolUse"
             && let Some(token) = &h.claim_token
-        {
-            if let Some(r) = self.spawn_reservations.get_mut(token) {
+            && let Some(r) = self.spawn_reservations.get_mut(token) {
                 r.claimed = true;
                 if r.agent_completed {
                     self.spawn_reservations.remove(token);
                 }
             }
-        }
         if h.event == "PostToolUse"
             && h.tool_name.as_deref() == Some("Agent")
             && let Some(id) = &h.tool_use_id

@@ -625,7 +625,7 @@ pub fn documents_menu(view: &View) -> Option<Menu> {
         input: alondra_view_model::Input::None, attachments: false, comments: None, confirm: None, enabled: true,
         disabled_reason: None, stamp: None, key: None, link: fact.link.clone(), resolves_card: false,
     }, None)).collect();
-    (!entries.is_empty()).then(|| Menu { title, entries, sel: 0 })
+    (!entries.is_empty()).then_some(Menu { title, entries, sel: 0 })
 }
 
 pub fn more_menu(card: &Card) -> Menu {
@@ -1164,7 +1164,7 @@ fn local_utc_offset(millis: i64) -> Option<i64> {
         libc::localtime_r(&timestamp, tm.as_mut_ptr()).as_ref()?;
         tm.assume_init()
     };
-    Some(i64::from(tm.tm_gmtoff))
+    Some(tm.tm_gmtoff)
 }
 
 pub(super) fn date_time_at_offset(millis: i64, utc_offset_seconds: i64) -> Option<(String, String)> {

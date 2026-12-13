@@ -323,23 +323,6 @@ impl fmt::Display for ActionId {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn real_subjects_round_trip_and_unsafe_delimiters_fail() {
-        for subject in ["hf-weekly-2026-09-30", "a98d034b-249e-4487-a89b-57de38c26372",
-            "github.com/bitomule/alondra#154"] {
-            let id = ActionId::new(Verb::Msg, subject, 117, None).unwrap();
-            assert_eq!(ActionId::parse(&id.to_string()).unwrap(), id);
-        }
-        for subject in ["../secret", "github.com/../repo#154", "a@12", "a~b", "a:b"] {
-            assert!(ActionId::new(Verb::Msg, subject, 117, None).is_err());
-        }
-    }
-}
-
 /// The option id that carries why the user asks a card's author to say it again.
 pub fn clarification_name(reason: alondra_domain_model::ClarificationReason) -> &'static str {
     use alondra_domain_model::ClarificationReason::*;
@@ -374,5 +357,22 @@ pub fn plan_choice(extra: &str) -> Option<alondra_domain_model::PlanChoice> {
         APPROVE_PLAN => Some(alondra_domain_model::PlanChoice::Implement),
         ARCHIVE_PLAN => Some(alondra_domain_model::PlanChoice::Archive),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn real_subjects_round_trip_and_unsafe_delimiters_fail() {
+        for subject in ["hf-weekly-2026-09-30", "a98d034b-249e-4487-a89b-57de38c26372",
+            "github.com/bitomule/alondra#154"] {
+            let id = ActionId::new(Verb::Msg, subject, 117, None).unwrap();
+            assert_eq!(ActionId::parse(&id.to_string()).unwrap(), id);
+        }
+        for subject in ["../secret", "github.com/../repo#154", "a@12", "a~b", "a:b"] {
+            assert!(ActionId::new(Verb::Msg, subject, 117, None).is_err());
+        }
     }
 }

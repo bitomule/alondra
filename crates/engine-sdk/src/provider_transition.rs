@@ -563,7 +563,7 @@ fn start_target(domain:&Arc<dyn Runtime>,plan:&Plan,prepared:PreparedHandoff)->R
     let plugin=domain.ports().plugins().node(domain.home()).filter(|plugin|plugin.is_dir()).or_else(||Some(domain.home().join(crate::plugins::NODE)).filter(|plugin|plugin.is_dir())).ok_or_else(||failure("Alondra's task plugin is unavailable; run alondra doctor --fix"))?;
     let launch=crate::sdk_owner::Launch{task:task.clone(),name:domain.read().state().tasks[task].title.clone(),directory:plan.source.directory.clone(),prompt:prepared.new_input,plugin,options:alondra_daemon_engine_model::LaunchOptions{provider:plan.target_account.provider,selection:Some(applied(plan)),model:Some(plan.target_model.model.model.clone()),effort:plan.target_model.reasoning_effort.clone(),disallowed_tools:plan.source.disallowed_tools.clone()},model:None,account:plan.target_account.account.clone()};
     let driver=crate::sdk_owner::continue_session(Arc::clone(domain),backend,launch,crate::sdk_owner::Continuation::Transition{id:plan.id.clone()})
-        .map_err(|failed|failed.refusal.unwrap_or_else(||failure(failed.why)))?;
+        .map_err(|failed|failed.refusal.map(|refusal|*refusal).unwrap_or_else(||failure(failed.why)))?;
     domain.add_sdk_owner(crate::sdk_owner::Owner::spawn(driver));
     Ok(())
 }

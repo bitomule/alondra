@@ -54,11 +54,10 @@ pub fn prepare_context_handoff(canonical: &str, new_input: &str, entries: &[Cont
     if entries.windows(2).any(|pair| pair[0].reference.task != pair[1].reference.task || pair[0].reference.sequence >= pair[1].reference.sequence) {
         return Err(HandoffError::IncompleteHistory("Context items are not one ordered task history".into()));
     }
-    if let Some(after) = after {
-        if !entries.iter().any(|entry| &entry.reference == after) {
+    if let Some(after) = after
+        && !entries.iter().any(|entry| &entry.reference == after) {
             return Err(HandoffError::IncompleteHistory("The continuation cursor is not an exact retained context reference".into()));
         }
-    }
     let input_tokens = estimated_tokens(new_input);
     let window = match budget.destination_context_tokens {
         Some(_) => handoff_capacity(budget).and_then(|tokens| tokens.checked_sub(input_tokens)).ok_or(HandoffError::NewInputTooLarge)?,

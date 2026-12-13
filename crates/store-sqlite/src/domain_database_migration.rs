@@ -510,10 +510,8 @@ fn read_stage_owner(path: &Path) -> Result<StageOwner> {
     let mut bytes = Vec::new();
     file.take(2049).read_to_end(&mut bytes)?;
     ensure!(bytes.len() <= 2048, "staging ownership record is too large");
-    Ok(
-        serde_json::from_slice(&bytes)
-            .context("invalid staging ownership record; preserving it")?,
-    )
+    serde_json::from_slice(&bytes)
+            .context("invalid staging ownership record; preserving it")
 }
 
 fn interrupted_path(home: &Path, stage_id: &str) -> PathBuf {

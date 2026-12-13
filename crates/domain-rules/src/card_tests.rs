@@ -495,7 +495,7 @@ fn merge_waits_for_the_provider_to_confirm_which_pull_request_it_is() {
     let refusal = s.execute(&user(), &CommandEnvelope {
         protocol_version: 2, data_epoch: s.data_epoch.clone(), command_id: "unconfirmed".into(), expected_revision: s.revision, command: authorize(),
     }).unwrap_err();
-    assert_eq!((refusal.code.as_str(), refusal.refusal), ("pr_not_checked_yet", Some(Refusal::PrNotCheckedYet)));
+    assert_eq!((refusal.code.as_str(), refusal.refusal.as_deref()), ("pr_not_checked_yet", Some(&Refusal::PrNotCheckedYet)));
     assert_eq!(s, before, "nothing changed");
     ok(&mut s, user(), authorize());
 }

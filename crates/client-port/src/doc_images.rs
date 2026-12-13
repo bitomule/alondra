@@ -126,7 +126,7 @@ pub fn carry_document(reference: &str, digest: &str, cwd: &Path, home: &Path) ->
     let text = String::from_utf8(bytes).ok()?;
     let (carried, skipped) = carry(&text, cwd, home);
     if carried == text {
-        return (!skipped.is_empty()).then(|| (path, actual, skipped));
+        return (!skipped.is_empty()).then_some((path, actual, skipped));
     }
     let digest: String = Sha256::digest(carried.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
     let target = home.join("files/documents").join(format!("{digest}.md"));

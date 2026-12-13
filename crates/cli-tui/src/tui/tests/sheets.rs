@@ -44,7 +44,7 @@ fn screen_of(app: &mut App) -> String {
 fn reader_on_sheet() -> App {
     let view: views::View = serde_json::from_value({
         let mut view = super::parity::view_fixture("card-question.json");
-        view["sections"] = json!([{"id": "specs", "title": "Specs", "collapsed": false, "items": [Value::from(serde_json::to_value(views::Item::SpecSheet(Box::new(sheet()))).unwrap())]}]);
+        view["sections"] = json!([{"id": "specs", "title": "Specs", "collapsed": false, "items": [serde_json::to_value(views::Item::SpecSheet(Box::new(sheet()))).unwrap()]}]);
         view
     }).unwrap();
     let mut app = card_screen(view, crate::i18n::Lang::Es);
@@ -154,9 +154,9 @@ fn specs_menu(key: &str, label: &str) -> views::Action {
     action.presentation = views::Presentation::Menu;
     action.option_id = None;
     action.enabled = true;
-    let (style, input) = (action.style.clone(), action.input.clone());
+    let (style, input) = (action.style, action.input.clone());
     action.options = ["a", "b"]
-        .map(|id| views::ActionOption { id: id.into(), label: id.into(), description: None, style: style.clone(), input: input.clone(), key: None, link: None })
+        .map(|id| views::ActionOption { id: id.into(), label: id.into(), description: None, style: style, input: input.clone(), key: None, link: None })
         .to_vec();
     action
 }

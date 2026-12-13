@@ -161,8 +161,7 @@ pub async fn connect(domain: &dyn alondra_engine_ports::Runtime, target: &Target
             });
         }
         let read = |task: &TaskId| Command::ReadMcpStatus { task_id: task.clone() };
-        let unread: Vec<TaskId> = waiting.iter().cloned()
-            .filter(|task| state.mcp_server_of(task, &key).is_none() && allowed(state, read(task))).collect();
+        let unread: Vec<TaskId> = waiting.iter().filter(|&task| state.mcp_server_of(task, &key).is_none() && allowed(state, read(task))).cloned().collect();
         drop(snapshot);
         if asked || unread.is_empty() {
             break;

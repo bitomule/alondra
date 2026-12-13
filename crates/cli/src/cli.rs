@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use alondra_domain_model::{Command, InteractionId, InteractionPayload, QuestionOption, TaskId};
+use alondra_domain_model::TaskId;
 use alondra_view_model::{Action, Item, View};
 use anyhow::{Context, Result, anyhow, bail};
 use serde_json::Value;
@@ -284,9 +284,8 @@ pub fn status_text(home: &View, tasks: &View) -> String {
     for (view, heading) in [(home, tr!("Waiting for You", "Te espera")), (tasks, tr!("Tasks", "Tareas"))] {
         let _ = write!(out, "\n{heading}:\n");
         for section in view.sections.iter().filter(|section| section.id != "detail") {
-            if view.key != "home" {
-                if let Some(title) = &section.title { let _ = writeln!(out, "  {title}:"); }
-            }
+            if view.key != "home"
+                && let Some(title) = &section.title { let _ = writeln!(out, "  {title}:"); }
             for item in &section.items {
                 match item {
                     Item::Card(card) => {

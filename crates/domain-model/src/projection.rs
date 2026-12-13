@@ -536,9 +536,9 @@ impl DomainState {
                     ),
                 ]);
                 for target in targets {
-                    if let DeliveryTarget::PullRequest { pr_id, head } = target {
-                        if let Some(pr) = self.pull_requests.get(pr_id) {
-                            if let Some(method) = MergeMethod::for_pr(self.merge_method, &pr.allowed_methods) {
+                    if let DeliveryTarget::PullRequest { pr_id, head } = target
+                        && let Some(pr) = self.pull_requests.get(pr_id)
+                            && let Some(method) = MergeMethod::for_pr(self.merge_method, &pr.allowed_methods) {
                                 let mut token = "projection-authorization".to_owned();
                                 while self
                                     .merge_authorizations
@@ -563,8 +563,6 @@ impl DomainState {
                                     holds,
                                 ));
                             }
-                        }
-                    }
                 }
                 ("delivery", actions)
             }
@@ -771,6 +769,18 @@ impl DomainState {
 
 }
 
+/// A check of a projected button against the command it stands for: the state, the actor, the
+/// command and the guard's refusal, if any.
+pub type ButtonCheck = fn(&DomainState, &Actor, &CommandEnvelope, Option<&DomainError>);
+
+static BUTTON_CHECK: std::sync::OnceLock<ButtonCheck> = std::sync::OnceLock::new();
+
+/// From now on, every button this process projects is also judged by `check`. For the tests of
+/// the rules, which run each button's command; the installed daemon never sets one.
+pub fn check_every_button_with(check: ButtonCheck) {
+    let _ = BUTTON_CHECK.set(check);
+}
+
 #[cfg(test)]
 mod inbox_order_tests {
     use super::*;
@@ -891,16 +901,4 @@ mod inbox_order_tests {
         }
     }
 
-}
-
-/// A check of a projected button against the command it stands for: the state, the actor, the
-/// command and the guard's refusal, if any.
-pub type ButtonCheck = fn(&DomainState, &Actor, &CommandEnvelope, Option<&DomainError>);
-
-static BUTTON_CHECK: std::sync::OnceLock<ButtonCheck> = std::sync::OnceLock::new();
-
-/// From now on, every button this process projects is also judged by `check`. For the tests of
-/// the rules, which run each button's command; the installed daemon never sets one.
-pub fn check_every_button_with(check: ButtonCheck) {
-    let _ = BUTTON_CHECK.set(check);
 }

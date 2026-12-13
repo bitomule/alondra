@@ -598,6 +598,12 @@ pub struct Lifecycles {
     replayed: BTreeMap<TaskId, Arc<TaskLifecycle>>,
 }
 
+impl Default for Lifecycles {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Lifecycles {
     pub fn new() -> Self {
         Self { replayed: BTreeMap::new() }
@@ -1527,7 +1533,7 @@ impl DomainState {
     }
 
     fn every_task_journaled(&self) -> Result<()> {
-        match self.tasks.keys().find(|task| !self.lifecycle_journal.contains_key(*task)) {
+        match self.tasks.keys().find(|task| !self.lifecycle_journal.contains_key(task)) {
             Some(task) => Err(DomainError::new("lifecycle_journal", format!("Task {task} has no lifecycle journal"))),
             None => Ok(()),
         }
@@ -2347,11 +2353,10 @@ impl DomainState {
         let resume = self.next_input(task);
         let resumed = resumes && !forced && !looped && available && !under_review && self.sends(lifecycles, task, &ended(Some(resume.clone())), &resume);
         self.decide(lifecycles, task, ended(resumed.then_some(resume)))?;
-        if !resumed {
-            if let Some(agent) = self.tasks[task].agent_id.clone().filter(|_| for_the_user) {
+        if !resumed
+            && let Some(agent) = self.tasks[task].agent_id.clone().filter(|_| for_the_user) {
                 self.return_replied_delivery(&agent);
             }
-        }
         let now: Vec<InteractionId> = self.lifecycle(lifecycles, task)?.cards().into_iter().map(|(card, _)| card.clone()).collect();
         for gone in held.iter().filter(|card| !now.contains(card)) {
             self.retire(gone);
@@ -2507,7 +2512,7 @@ impl DomainState {
             if let Some(key) = &provider {
                 let (need, _) = crate::provider_access::hold_text(key.provider, ProviderHold::SignedOut);
                 let why = format!("{} refused this task's account before taking its input: it is not signed in, or its key was refused. Sign in with the command Accounts shows for it, or set its key, then press {RETAKE_LABEL}.", key.provider.display_name());
-                card.card = CardSpec::new(CardKind::Problem, need).why(&why).content(ContentKind::Diagnosis, &capitalized(reason));
+                card.card = CardSpec::new(CardKind::Problem, need).why(&why).content(ContentKind::Diagnosis, capitalized(reason));
                 card.card.recommended = Some(RETAKE.into());
                 card.system_card = Some(SystemCard::HostLost { signed_out: true });
             }
@@ -3122,7 +3127,7 @@ impl DomainState {
     /// its columns lead to. False when a task has a shape no journal leads to.
     #[doc(hidden)]
     pub fn journal_every_task(&mut self) -> bool {
-        let unjournaled: Vec<TaskId> = self.tasks.keys().filter(|id| !self.lifecycle_journal.contains_key(*id)).cloned().collect();
+        let unjournaled: Vec<TaskId> = self.tasks.keys().filter(|id| !self.lifecycle_journal.contains_key(id)).cloned().collect();
         for id in unjournaled {
             let Ok(records) = journal_for(&self.tasks[&id]) else { return false };
             self.lifecycle_journal.insert(id, records);
@@ -3433,7 +3438,7 @@ pub fn retakes(card: &Interaction) -> bool {
 
 fn host_lost_card(id: InteractionId, task: &TaskId, title: &str, reason: &str, revision: u64) -> Interaction {
     let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped: Alondra could not resume its session"));
-    let mut card = CardSpec::new(CardKind::Problem, need).why(HOST_LOST_WHY).content(ContentKind::Diagnosis, &capitalized(reason));
+    let mut card = CardSpec::new(CardKind::Problem, need).why(HOST_LOST_WHY).content(ContentKind::Diagnosis, capitalized(reason));
     card.recommended = Some(RETAKE.into());
     Interaction {
         attachments: vec![],

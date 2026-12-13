@@ -197,11 +197,10 @@ fn reuse_tree_at(tree: &Link, previous: &Link, all_previous: &Link, observation:
         .map_or_else(|| node.leaf.clone(), |old| old.leaf.clone());
     let left = reuse_tree_at(&node.left, matching.map_or(&None, |old| &old.left), all_previous, observation);
     let right = reuse_tree_at(&node.right, matching.map_or(&None, |old| &old.right), all_previous, observation);
-    if let Some(old) = matching {
-        if Arc::ptr_eq(&leaf, &old.leaf) && shared(&left, &old.left) && shared(&right, &old.right) {
+    if let Some(old) = matching
+        && Arc::ptr_eq(&leaf, &old.leaf) && shared(&left, &old.left) && shared(&right, &old.right) {
             return Some(old.clone());
         }
-    }
     if Arc::ptr_eq(&leaf, &node.leaf) && shared(&left, &node.left) && shared(&right, &node.right) {
         return tree.clone();
     }

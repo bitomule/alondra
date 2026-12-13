@@ -327,6 +327,32 @@ fn without(text: &str, start: usize, end: usize) -> String {
     }
 }
 
+/// Writes the rules of «Allow always», chosen on the card of a decision Claude asked for through
+/// the SDK, once the answer is committed as its decision.
+pub struct ChosenAlways;
+
+impl crate::domain_runtime::CommitObserver for ChosenAlways {
+    fn committed(&self, domain: &dyn alondra_engine_ports::Runtime, command: &alondra_domain_model::Command, state: &alondra_domain_model::DomainState) {
+        use alondra_domain_model::{Command as Domain, Hold, LifecycleRecord, Scope};
+        let Domain::AnswerQuestion { interaction_id, option_id, .. } = command else { return };
+        if option_id != Hold::ALWAYS {
+            return;
+        }
+        let Some(card) = state.interactions.get(interaction_id) else { return };
+        let Scope::Task { task_id } = &card.scope else { return };
+        let decided = state.lifecycle_journal.get(task_id).is_some_and(|journal| {
+            journal.iter().any(|record| matches!(record, LifecycleRecord::Decided { card, .. } if card == interaction_id))
+        });
+        let Some(rules) = card.card.allow_always.as_ref().and_then(AllowAlways::rules).filter(|_| decided) else { return };
+        let written = domain.task_worktree(task_id).and_then(|worktree| {
+            chosen_through_sdk(domain, worktree.as_deref(), rules, Some(&task_id.0), &interaction_id.0)
+        });
+        if let Err(error) = written {
+            log!("allow always: the rules of {interaction_id} were not written: {error:#}");
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -466,42 +492,16 @@ mod tests {
         let home = scratch();
         let input = serde_json::json!({"command": "make build 2>&1 | tail -1"});
         let cwd = root.to_str().unwrap();
-        let offered = assess(Some("Bash"), &input, Some(cwd), Some("default"), &Value::Null, &*home);
+        let offered = assess(Some("Bash"), &input, Some(cwd), Some("default"), &Value::Null, &home);
         assert_eq!(offered, Some(AllowAlways::Offered { repo: "app".into(), rules: vec!["make build *".into()], quiet: vec!["tail".into()] }));
         std::fs::create_dir_all(root.join(".claude")).unwrap();
         std::fs::write(root.join(SETTINGS), r#"{"permissions":{"allow":["Bash(make build *)"]}}"#).unwrap();
-        let offered = assess(Some("Bash"), &input, Some(cwd), Some("default"), &Value::Null, &*home);
+        let offered = assess(Some("Bash"), &input, Some(cwd), Some("default"), &Value::Null, &home);
         assert_eq!(offered, Some(Refusal::new("", Why::AlreadyAllowed).into()), "it would not stop asking");
-        assert_eq!(assess(Some("Edit"), &input, Some(cwd), None, &Value::Null, &*home), None);
-        assert_eq!(assess(Some("Bash"), &input, None, None, &Value::Null, &*home), None, "an old hook says nothing about it");
+        assert_eq!(assess(Some("Edit"), &input, Some(cwd), None, &Value::Null, &home), None);
+        assert_eq!(assess(Some("Bash"), &input, None, None, &Value::Null, &home), None, "an old hook says nothing about it");
         let destructive = serde_json::json!({"command": "make build && rm -rf out"});
-        assert_eq!(assess(Some("Bash"), &destructive, Some(cwd), Some("default"), &Value::Null, &*home),
+        assert_eq!(assess(Some("Bash"), &destructive, Some(cwd), Some("default"), &Value::Null, &home),
             Some(Refusal::new("rm -rf out", Why::Deletes).into()));
-    }
-}
-
-/// Writes the rules of «Allow always», chosen on the card of a decision Claude asked for through
-/// the SDK, once the answer is committed as its decision.
-pub struct ChosenAlways;
-
-impl crate::domain_runtime::CommitObserver for ChosenAlways {
-    fn committed(&self, domain: &dyn alondra_engine_ports::Runtime, command: &alondra_domain_model::Command, state: &alondra_domain_model::DomainState) {
-        use alondra_domain_model::{Command as Domain, Hold, LifecycleRecord, Scope};
-        let Domain::AnswerQuestion { interaction_id, option_id, .. } = command else { return };
-        if option_id != Hold::ALWAYS {
-            return;
-        }
-        let Some(card) = state.interactions.get(interaction_id) else { return };
-        let Scope::Task { task_id } = &card.scope else { return };
-        let decided = state.lifecycle_journal.get(task_id).is_some_and(|journal| {
-            journal.iter().any(|record| matches!(record, LifecycleRecord::Decided { card, .. } if card == interaction_id))
-        });
-        let Some(rules) = card.card.allow_always.as_ref().and_then(AllowAlways::rules).filter(|_| decided) else { return };
-        let written = domain.task_worktree(task_id).and_then(|worktree| {
-            chosen_through_sdk(domain, worktree.as_deref(), rules, Some(&task_id.0), &interaction_id.0)
-        });
-        if let Err(error) = written {
-            log!("allow always: the rules of {interaction_id} were not written: {error:#}");
-        }
     }
 }

@@ -4,7 +4,7 @@
 //! Every step commits through `Runtime::own`; nothing here writes the store itself.
 use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
-use alondra_daemon_engine_model::{LaunchOptionsFile as _, WrittenFailure as _};
+use alondra_daemon_engine_model::LaunchOptionsFile as _;
 use alondra_engine_ports::gate::GateOf as _;
 use alondra_engine_ports::Runtime;
 use crate::engine::EngineOf as _;
@@ -23,9 +23,6 @@ use alondra_engine_ports::agent_workers::{AgentProvider, AgentWorker, Found, Nat
 use alondra_core::accounts::{AccountKey, Provider};
 pub use backend::SdkBackend;
 use crate::launch_profile::{configuration, node_environment, worker_profile};
-#[cfg(test)]
-use crate::launch_profile::own_worktree_edits;
-pub(crate) use crate::domain_runtime::seals::{self, Seals};
 
 use crate::domain_store::{Attached, Preparer, StoreError};
 use alondra_agent_application::InputMetadata;
@@ -92,7 +89,7 @@ fn failed(what: &str) -> impl Fn(StoreError) -> Failed + '_ {
     move |error| Failed {
         why: format!("{what}: {}", store_text(&error)),
         no_space: matches!(&error, StoreError::Storage(error) if alondra_engine_ports::journal::no_space(error)),
-        refusal: match &error { StoreError::Domain(error) => Some(error.clone()), StoreError::Storage(_) => None },
+        refusal: match &error { StoreError::Domain(error) => Some(Box::new(Box::new(erro)r.clone())), StoreError::Storage(_) => None },
         cause: None,
         stepped_aside: false,
     }
@@ -891,8 +888,8 @@ pub(crate) async fn launch_prepared(domain: &dyn Runtime, launch: Launch, reopen
         .await
         .map_err(|error| DomainError::new("launch_failed", format!("the SDK launch stopped: {error}")))?
         .map_err(|Failed { why, refusal, .. }| match refusal {
-            Some(refusal) if refusal.code == alondra_domain_model::capability_capacity_card::CAPABILITY_CAPACITY_CODE => refusal,
-            _ => DomainError::new("launch_failed", format!("the task did not start through the Agent SDK: {why}")),
+            Some(refusal) if refusal.code == alondra_domain_model::capability_capacity_card::CAPABILITY_CAPACITY_CODE => *refusal,
+      Box::new(      _ => DomainError::new("launch_failed", format!("the task did not start through the Agent SD)K: {why}")),
         })?;
     let agent = driver.agent().clone();
     domain.add_sdk_owner(Owner::spawn(driver));

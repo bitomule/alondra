@@ -1,7 +1,7 @@
 //! Settings always says what there is of its General and Accounts parts, and reads a failed one
 //! again only when something happens.
 
-use super::keyhints::{on, view};
+use super::keyhints::on;
 use super::mcp_servers::{Entry, Part};
 use super::*;
 

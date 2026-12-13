@@ -973,6 +973,37 @@ pub async fn run() -> anyhow::Result<()> {
     Ok(())
 }
 
+fn enrollment_error(cause:anyhow::Error, conflict_code:&str)->(StatusCode,Json<Value>) {
+    match cause.downcast_ref::<auth::EnrollmentError>() {
+        Some(auth::EnrollmentError::Conflict)=>error(StatusCode::CONFLICT,conflict_code),
+        Some(auth::EnrollmentError::InvalidRegistration)=>error(StatusCode::BAD_REQUEST,"invalid_registration"),
+        None=>error(StatusCode::SERVICE_UNAVAILABLE,"registry_unavailable"),
+    }
+}
+
+fn authentication_error(error_value:anyhow::Error)->(StatusCode,Json<Value>) {
+    if error_value.is::<auth::RegistryUnavailable>() {
+        return error(StatusCode::SERVICE_UNAVAILABLE,"registry_unavailable");
+    }
+    match error_value.downcast_ref::<auth::AccountGateError>() {
+        Some(auth::AccountGateError::Unavailable)=>error(StatusCode::SERVICE_UNAVAILABLE,"account_access_unavailable"),
+        Some(auth::AccountGateError::Denied)=>error(StatusCode::FORBIDDEN,"account_access_denied"),
+        None=>{
+            if let Some(rejection)=error_value.downcast_ref::<auth::DeviceRejection>() {
+                eprintln!("alondra-relay: {rejection}");
+                // Still a 401, which clients already answer by bootstrapping again; the body
+                // tells them it is the epoch and not their credentials.
+                if let Some(epoch)=&rejection.current_epoch {
+                    return (StatusCode::UNAUTHORIZED,Json(json!({"error":"relay_epoch_changed","epoch":epoch})));
+                }
+            } else {
+                eprintln!("alondra-relay: request refused: {error_value:#}");
+            }
+            unauthorized()
+        }
+    }
+}
+
 #[cfg(test)]
 mod http_tests {
     include!("activity_http_tests.rs");
@@ -3519,36 +3550,5 @@ mod http_tests {
             path, start + 25_000).await;
         assert!(unknown.contains("reason=unknown_device"), "{unknown}");
         serving.abort();
-    }
-}
-
-fn enrollment_error(cause:anyhow::Error, conflict_code:&str)->(StatusCode,Json<Value>) {
-    match cause.downcast_ref::<auth::EnrollmentError>() {
-        Some(auth::EnrollmentError::Conflict)=>error(StatusCode::CONFLICT,conflict_code),
-        Some(auth::EnrollmentError::InvalidRegistration)=>error(StatusCode::BAD_REQUEST,"invalid_registration"),
-        None=>error(StatusCode::SERVICE_UNAVAILABLE,"registry_unavailable"),
-    }
-}
-
-fn authentication_error(error_value:anyhow::Error)->(StatusCode,Json<Value>) {
-    if error_value.is::<auth::RegistryUnavailable>() {
-        return error(StatusCode::SERVICE_UNAVAILABLE,"registry_unavailable");
-    }
-    match error_value.downcast_ref::<auth::AccountGateError>() {
-        Some(auth::AccountGateError::Unavailable)=>error(StatusCode::SERVICE_UNAVAILABLE,"account_access_unavailable"),
-        Some(auth::AccountGateError::Denied)=>error(StatusCode::FORBIDDEN,"account_access_denied"),
-        None=>{
-            if let Some(rejection)=error_value.downcast_ref::<auth::DeviceRejection>() {
-                eprintln!("alondra-relay: {rejection}");
-                // Still a 401, which clients already answer by bootstrapping again; the body
-                // tells them it is the epoch and not their credentials.
-                if let Some(epoch)=&rejection.current_epoch {
-                    return (StatusCode::UNAUTHORIZED,Json(json!({"error":"relay_epoch_changed","epoch":epoch})));
-                }
-            } else {
-                eprintln!("alondra-relay: request refused: {error_value:#}");
-            }
-            unauthorized()
-        }
     }
 }

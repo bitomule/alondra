@@ -440,11 +440,10 @@ impl super::Client {
             if !missing.is_empty() {
                 return Err(DomainError::new("pr_images_missing", missing_images_text(pr, &missing)));
             }
-            if let Some(github) = self.domain.ports().port::<alondra_engine_ports::github::GitHub>() {
-                if let Ok(verdict) = github.merger.verdict(pr).await {
+            if let Some(github) = self.domain.ports().port::<alondra_engine_ports::github::GitHub>()
+                && let Ok(verdict) = github.merger.verdict(pr).await {
                     let _ = self.api.pull_requests.record_verdict(&*self.domain, pr, verdict);
                 }
-            }
         }
         Ok(())
     }

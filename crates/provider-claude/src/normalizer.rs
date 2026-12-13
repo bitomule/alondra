@@ -682,7 +682,7 @@ fn fold(
                 if state.turn.is_some() {
                     facts.push(Observation::ContinuationConsumed { continuation });
                 } else {
-                    state.woken.push(Woken { run, continuation: continuation.as_str().into(), task: Some(task.into()), description: work.description });
+                    state.woken.push(Woken { run, continuation: continuation.as_str().into(), task: Some(task), description: work.description });
                 }
             }
             Some("background_tasks_changed") => {
@@ -843,8 +843,8 @@ fn fold(
             }
         }
     }
-    if kind == "assistant" {
-        if let Some(turn) = state.turn.as_mut() {
+    if kind == "assistant"
+        && let Some(turn) = state.turn.as_mut() {
             match payload.get("error") {
                 // The synthetic message Claude Code ends a turn with once a Claude API error
                 // outlasted its own retries.
@@ -869,7 +869,6 @@ fn fold(
                 }
             }
         }
-    }
     if kind == "result" {
         // A singular failed-delivery echo alone cannot prove input consumption or a turn.
         let turn = state.turn.as_ref().ok_or(AdapterError::Unsupported)?;
@@ -997,11 +996,10 @@ fn note_mcp_calls(payload: &Value, state: &mut Checkpoint) {
     for block in content {
         let is_mcp = block.get("type").and_then(Value::as_str) == Some("tool_use")
             && block.get("name").and_then(Value::as_str).is_some_and(|name| name.starts_with("mcp__"));
-        if let Some(id) = block.get("id").and_then(Value::as_str).filter(|_| is_mcp) {
-            if state.mcp_calls.len() < MAX_MCP_CALLS && id.len() <= 256 {
+        if let Some(id) = block.get("id").and_then(Value::as_str).filter(|_| is_mcp)
+            && state.mcp_calls.len() < MAX_MCP_CALLS && id.len() <= 256 {
                 state.mcp_calls.insert(id.to_owned());
             }
-        }
     }
 }
 /// Whether a result this message carries is the failure of a remembered MCP call.
@@ -1047,11 +1045,10 @@ fn note_pr_commands(payload: &Value, state: &mut Checkpoint) {
     for block in payload.pointer("/message/content").and_then(Value::as_array).into_iter().flatten() {
         let is_shell = block.get("type").and_then(Value::as_str) == Some("tool_use") && block.get("name").and_then(Value::as_str) == Some("Bash");
         let closes = block.pointer("/input/command").and_then(Value::as_str).is_some_and(runs_gh_pr_close);
-        if let Some(id) = block.get("id").and_then(Value::as_str).filter(|id| is_shell && closes && id.len() <= 256) {
-            if state.pr_close_commands.len() < MAX_PR_COMMANDS {
+        if let Some(id) = block.get("id").and_then(Value::as_str).filter(|id| is_shell && closes && id.len() <= 256)
+            && state.pr_close_commands.len() < MAX_PR_COMMANDS {
                 state.pr_close_commands.insert(id.to_owned());
             }
-        }
     }
 }
 /// A remembered `gh pr close` that finished well: the task's registered pull requests need a
@@ -1413,7 +1410,7 @@ mod tests {
 
     #[test]
     fn a_checkpoint_that_still_waits_on_a_pr_create_reads_and_forgets_it() {
-        let mut saved = serde_json::to_value(&state()).unwrap();
+        let mut saved = serde_json::to_value(state()).unwrap();
         saved["pr_commands"] = json!(["toolu_pr"]);
         let mut state: Checkpoint = serde_json::from_value(saved).unwrap();
         assert_eq!(fold(&shell_result("toolu_pr", "https://github.com/acme/app/pull/12", false), &session(), &mut state, input).unwrap(), vec![]);
@@ -2477,7 +2474,7 @@ mod tests {
                         json!({"type":"assistant","uuid":self.uuid(),"parent_tool_use_id":null,"user_message_uuid":first,"user_message_uuids":[first]})];
                     if background {
                         let task = format!("bash-{}", self.serial);
-                        let run = self.serial % 2 == 0;
+                        let run = self.serial.is_multiple_of(2);
                         let mut started = json!({"type":"system","subtype":"task_started","uuid":self.uuid(),"task_id":task,"tool_use_id":format!("toolu-{task}"),"task_type":"local_bash","is_backgrounded":true});
                         if run {
                             started["run_id"] = json!(format!("run-{task}"));

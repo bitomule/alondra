@@ -107,9 +107,8 @@ pub fn read(dir: &Path, finished: bool) -> Option<LiveWorkflow> {
     let stamp: Stamp = vec![stamp_of(dir), stamp_of(&dir.join("journal.jsonl")), summary_path(dir).and_then(|path| stamp_of(&path))];
     stamp[0]?;
     let key = dir.join(if finished { "finished" } else { "running" });
-    if let Some((known, workflow)) = CACHE.lock_or_recover("the workflow cache").as_ref().and_then(|cache| cache.get(&key)) {
-        if *known == stamp { return workflow.clone(); }
-    }
+    if let Some((known, workflow)) = CACHE.lock_or_recover("the workflow cache").as_ref().and_then(|cache| cache.get(&key))
+        && *known == stamp { return workflow.clone(); }
     let workflow = read_uncached(dir, finished);
     let mut cache = CACHE.lock_or_recover("the workflow cache");
     let cache = cache.get_or_insert_with(HashMap::new);

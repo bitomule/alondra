@@ -660,7 +660,7 @@ impl Connection {
                 .post(format!("http://{route}/direct/request"))
                 .header("content-type", "application/json");
             if observer.is_some() { request = request.config().max_redirects(0).build(); }
-            let attempt = request.send(&bytes[..]);
+            let attempt = request.send(bytes);
             let mut response = match attempt {
                 Ok(response) => response,
                 Err(_) => {

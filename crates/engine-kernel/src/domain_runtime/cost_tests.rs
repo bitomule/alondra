@@ -1,5 +1,4 @@
 use super::*;
-use alondra_domain_model::*;
 use std::os::unix::fs::DirBuilderExt;
 
 struct Fixture {

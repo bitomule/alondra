@@ -206,9 +206,8 @@ impl OptionsForm {
             .collect();
         if modern_intent(&previous) {
             for (id, value) in previous.iter().filter(|(id, _)| model_field(id)) { self.values.entry(id.clone()).or_insert_with(|| value.clone()); }
-        } else if !form.fields.iter().any(|field| field.id == "model") {
-            if let Some(field) = form.fields.iter().find(|field| field.id == "account") && self.values.get("account").and_then(Value::as_str) == Some("auto") { self.values.insert("account".into(), field.value.clone()); }
-        }
+        } else if !form.fields.iter().any(|field| field.id == "model")
+            && let Some(field) = form.fields.iter().find(|field| field.id == "account") && self.values.get("account").and_then(Value::as_str) == Some("auto") { self.values.insert("account".into(), field.value.clone()); }
         if let Some(value) = previous.get("effort").filter(|value| value.as_str().is_some_and(|value| !value.is_empty() && value != "auto")) { self.values.entry("effort".into()).or_insert_with(|| value.clone()); }
         if let Some(edited) = form.substitution_was_edited { self.values.entry("substitution_was_edited".into()).or_insert(json!(edited)); }
         if let Some(value) = previous.get("substitution_was_edited") { self.values.insert("substitution_was_edited".into(), value.clone()); }
@@ -453,7 +452,7 @@ impl OptionsForm {
             return FormKey::Handled;
         }
         match popup {
-            Popup::Values { field, sel } => {
+            Popup::Values { field, sel: _ } => {
                 let field = *field;
                 let n = self.choices(field).len();
                 let Some(Popup::Values { sel, .. }) = self.popup.as_mut() else {
@@ -644,9 +643,8 @@ impl OptionsForm {
             };
             out.insert(field.id.clone(), value);
         }
-        if self.fields.iter().any(|field| field.id == "allow_model_substitution") {
-            if let Some(edited) = self.values.get("substitution_was_edited") { out.insert("substitution_was_edited".into(), edited.clone()); }
-        }
+        if self.fields.iter().any(|field| field.id == "allow_model_substitution")
+            && let Some(edited) = self.values.get("substitution_was_edited") { out.insert("substitution_was_edited".into(), edited.clone()); }
         Value::Object(out)
     }
 }

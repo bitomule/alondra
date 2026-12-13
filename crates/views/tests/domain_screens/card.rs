@@ -1,6 +1,5 @@
 //! The card rules R1–R22 of the card redesign, one test each, named as on the design board.
 use alondra_domain_model::*;
-use alondra_views as views;
 use crate::inbox_items;
 use std::collections::BTreeSet;
 use alondra_domain_rules::Apply as _;

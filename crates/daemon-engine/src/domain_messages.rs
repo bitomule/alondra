@@ -377,11 +377,10 @@ fn keep_for_task(domain: &dyn Runtime, home: &Path, user: &Actor, name: &str, ta
 }
 
 fn read_after(domain: &dyn Runtime, user: &Actor, body: &MessageBody, mut answer: Value) -> Value {
-    if let (true, Some(interaction)) = (body.mark_read, body.interaction_id.clone()) {
-        if let Err(error) = mark_read(domain, user, interaction) {
+    if let (true, Some(interaction)) = (body.mark_read, body.interaction_id.clone())
+        && let Err(error) = mark_read(domain, user, interaction) {
             answer["mark_read_error"] = json!(error);
         }
-    }
     answer
 }
 

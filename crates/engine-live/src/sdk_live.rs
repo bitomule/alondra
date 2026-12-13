@@ -38,11 +38,10 @@ pub fn clear_ended_waits(domain: &dyn alondra_engine_ports::Runtime, before: &al
         let same_turn = after.lifecycle_of(&task.id).is_ok_and(|new| new.execution() == old.execution() && new.turn() == old.turn());
         if same_turn { continue; }
         let Some(stamp) = old.execution() else { continue };
-        if let Some(path) = wait_file(domain, task.account_key().provider, stamp.instance().as_str()) {
-            if let Err(error) = std::fs::remove_file(path) && error.kind() != std::io::ErrorKind::NotFound {
+        if let Some(path) = wait_file(domain, task.account_key().provider, stamp.instance().as_str())
+            && let Err(error) = std::fs::remove_file(path) && error.kind() != std::io::ErrorKind::NotFound {
                 log!("could not clear the ended turn's wait report for {}: {error}", task.id);
             }
-        }
     }
 }
 
@@ -390,6 +389,15 @@ pub fn feed(domain: &dyn alondra_engine_ports::Runtime, reports: &crate::node_re
     }
 }
 
+/// Ends the waits of SDK nodes whose lifecycle a commit moved on.
+pub struct EndedWaits;
+
+impl crate::domain_runtime::CommitObserver for EndedWaits {
+    fn published(&self, domain: &dyn alondra_engine_ports::Runtime, before: &alondra_domain_model::DomainState, after: &alondra_domain_model::DomainState) {
+        clear_ended_waits(domain, before, after);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -687,14 +695,5 @@ mod tests {
         let session = reports.session("sdk-a").unwrap();
         assert!(session.tool.is_none() && session.background.is_empty());
         assert!(!reports.connected("sdk-a"));
-    }
-}
-
-/// Ends the waits of SDK nodes whose lifecycle a commit moved on.
-pub struct EndedWaits;
-
-impl crate::domain_runtime::CommitObserver for EndedWaits {
-    fn published(&self, domain: &dyn alondra_engine_ports::Runtime, before: &alondra_domain_model::DomainState, after: &alondra_domain_model::DomainState) {
-        clear_ended_waits(domain, before, after);
     }
 }

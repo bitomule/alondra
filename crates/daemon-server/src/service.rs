@@ -29,7 +29,7 @@ use std::{
     collections::HashMap,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, RwLock},
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, UNIX_EPOCH},
 };
 
 mod relay;
@@ -1183,10 +1183,7 @@ impl Service {
         let digest: [u8; 32] = if approval_bound_read {
             // Completed encrypted receipts must not bypass a newer approval generation.
             // Legacy routes retain their original digest contract.
-            let binding = match self.read_receipt_binding(&e.sender, &device, transport) {
-                Ok(binding) => binding,
-                Err(error) => return Err(error),
-            };
+            let binding = self.read_receipt_binding(&e.sender, &device, transport)?;
             approval_bound_read_digest(&body, &binding)
         } else {
             Sha256::digest(&body).into()
@@ -1330,8 +1327,8 @@ impl Service {
                 let bytes = self.encode_response(e, &device, &json!({"status":409,"error":"uncertain","detail":"execution was interrupted; inspect the Mac before retrying this action"}), &request)?;
                 #[cfg(test)]
                 self.journal.before_write(ReceiptWrite::Complete, &e.request_id).await;
-                let bytes = self.journal.complete_admitted(&e.sender, &e.request_id, bytes, receipt.clone()).await?;
-                bytes
+                
+                self.journal.complete_admitted(&e.sender, &e.request_id, bytes, receipt.clone()).await?
             }
             Disposition::Accepted | Disposition::Executing => {
                 // Acknowledging can wait on the relay; re-read durable local
@@ -1370,8 +1367,8 @@ impl Service {
                     let bytes = self.encode_response(e, &device, &result, &request)?;
                     #[cfg(test)]
                     self.journal.before_write(ReceiptWrite::Complete, &e.request_id).await;
-                    let bytes = self.journal.complete_admitted(&e.sender, &e.request_id, bytes, receipt.clone()).await?;
-                    bytes
+                    
+                    self.journal.complete_admitted(&e.sender, &e.request_id, bytes, receipt.clone()).await?
                 }
             }
         };

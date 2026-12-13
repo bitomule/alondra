@@ -2,7 +2,7 @@
 use alondra_engine_ports::Runtime;
 use crate::domain_store::{StoreError, TransportIdentity};
 use alondra_domain_model as d;
-use alondra_core::options::{self, Choice, OptionsFile};
+use alondra_core::options::{self, Choice};
 use alondra_core::now_millis;
 use serde::Deserialize;
 use serde_json::{Value, json};

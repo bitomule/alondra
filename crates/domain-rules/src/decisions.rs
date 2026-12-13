@@ -65,11 +65,10 @@ pub(crate) fn record_decision_request(domain: &mut DomainState, actor: &Actor, t
     if let Some(decision) = decision_policy(hold, tool, input, mcp_server, plan).or(waiting).or(role) {
         return domain.decide(lifecycles, task, LifecycleRecord::DecidedByPolicy { epoch, decision });
     }
-    if hold == Hold::Permission {
-        if let Some(decision) = task_git_decision(domain, task, tool, input, prompt) {
+    if hold == Hold::Permission
+        && let Some(decision) = task_git_decision(domain, task, tool, input, prompt) {
             return domain.decide(lifecycles, task, LifecycleRecord::DecidedByPolicy { epoch, decision });
         }
-    }
     if hold == Hold::Permission && matches!(prompt, DecisionPrompt::Card { card, .. } if card.own_worktree) {
         return domain.decide(lifecycles, task, LifecycleRecord::DecidedByPolicy { epoch, decision: DecisionRecord::Allow });
     }

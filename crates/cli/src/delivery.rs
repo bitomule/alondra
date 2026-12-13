@@ -306,11 +306,11 @@ mod tests {
     #[test]
     fn detail_commands_preserve_explicit_destination_and_only_uncertain_resolves() {
         let a: Attempt = serde_json::from_value(attempt("uncertain", 2)).unwrap();
-        let remote = details(&[a.clone()], Some("mac-approved-B")).join("\n");
+        let remote = details(std::slice::from_ref(&a), Some("mac-approved-B")).join("\n");
         assert!(remote.contains("alondra delivery --mac mac-approved-B retry 7 --expected-version 2"));
         assert!(remote.contains("alondra delivery --mac mac-approved-B discard 7"));
         assert!(remote.contains("answer-1"));
-        assert!(!details(&[a.clone()], None).join("\n").contains("--mac"));
+        assert!(!details(std::slice::from_ref(&a), None).join("\n").contains("--mac"));
         let mut pending = a;
         pending.state = State::Dispatching;
         assert!(pending.blocks());

@@ -460,7 +460,7 @@ pub(crate) fn close_request(domain: &mut DomainState, request_id: &RequestId, an
 /// holds, its Done card summing up each task's final result. Without a plan, or with a point
 /// of one no finished task delivered, it stays for the orchestrator.
 pub(crate) fn close_delivered_plans(domain: &mut DomainState, before: &DomainState, created: &mut Vec<String>, effects: &mut Vec<DomainEffect>) -> Result<()> {
-    let ended_before = open_requests_with_every_task_over(&before);
+    let ended_before = open_requests_with_every_task_over(before);
     for request_id in open_requests_with_every_task_over(domain) {
         if ended_before.contains(&request_id) {
             continue;
@@ -4016,12 +4016,11 @@ pub(crate) fn apply(
                 return fail("not_found", "The PR is not registered by that task");
             }
             let t = domain.tasks.get_mut(task_id).unwrap();
-            if t.pr_id.as_ref() != Some(pr_id) {
-                if let Some(previous) = t.pr_id.replace(pr_id.clone()) {
+            if t.pr_id.as_ref() != Some(pr_id)
+                && let Some(previous) = t.pr_id.replace(pr_id.clone()) {
                     t.later_prs.retain(|id| id != pr_id);
                     t.later_prs.push(previous);
                 }
-            }
             let request = domain.task(task_id)?.request_id.clone();
             let request = domain.requests.get_mut(&request).expect("the task's request exists");
             request.closed = false;

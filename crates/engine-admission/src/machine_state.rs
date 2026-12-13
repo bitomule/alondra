@@ -86,14 +86,13 @@ impl MacState {
                 return false;
             };
         if self.available_samples.back().is_some_and(|(at, _)| now == *at) { return false; }
-        if let Some(last) = self.samples.back() {
-            if now < last.at {
+        if let Some(last) = self.samples.back()
+            && now < last.at {
                 let shift = last.at.saturating_sub(now);
                 for sample in &mut self.samples { sample.at = sample.at.saturating_sub(shift); }
                 for (at, _) in &mut self.available_samples { *at = at.saturating_sub(shift); }
                 self.swap_samples.clear();
             }
-        }
         let before = self.available_samples.back().map(|(at, _)| *at).zip(self.compressor);
         if std::mem::take(&mut self.unbudgeted) { self.swap_samples.clear(); }
         let free = machine.memory_free_percent.filter(|free| *free <= 100);

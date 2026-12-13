@@ -23,7 +23,7 @@ use crate::pauses::{Pauses, Paused, Reason};
 pub use alondra_engine_ports::admission::{FILE, Hold, Key, PREVIOUS_FILE, Waiting, open_task_of, priority_of, run_priority};
 use crate::machine_state::{MacState, NoRoom, WARNING_SPACING};
 use alondra_engine_ports::journal::{AutoLaunchReason, AutoLaunchState};
-use alondra_domain_model::{AgentId, Command, CommandEnvelope, DomainState, NodeEvent, PROTOCOL_VERSION, Pause, PauseCleanup, PauseReason, TaskId, TaskPriority, TaskState};
+use alondra_domain_model::{AgentId, DomainState, NodeEvent, Pause, PauseCleanup, PauseReason, TaskId, TaskPriority, TaskState};
 use alondra_core::machine_incident::bytes_text;
 use alondra_view_model::{Lang, LiveHold, LivePacing, LivePaused, LivePauseReason, LiveQueued};
 use alondra_core::Millis;
@@ -78,7 +78,7 @@ pub(crate) fn ordered(mut queue: Vec<Waiting>) -> Vec<Waiting> {
 /// Whether `head` may start now, with `in_flight` nodes admitted in the last `IN_FLIGHT`. Memory
 /// holds every start and resume, and the CPU holds none; macOS's warning only spaces them.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn decide(head: &Waiting, working: usize, limit: u32, mac: &MacState, in_flight: usize, last_admission: Option<Millis>, spacing: Millis, now: Millis) -> Result<(), Hold> {
+pub(crate) fn decide(_head: &Waiting, working: usize, limit: u32, mac: &MacState, in_flight: usize, last_admission: Option<Millis>, spacing: Millis, now: Millis) -> Result<(), Hold> {
     mac.room(in_flight, now).map_err(|why| Hold::Memory { why, free: mac.free_percent })?;
     decide_pacing(working, limit, mac.warned(), last_admission, spacing, now)
 }
@@ -268,7 +268,7 @@ impl Snapshot {
     pub fn next_held(&self) -> Option<(&Waiting, Hold)> {
         let head = self.queue.first()?;
         match head.key {
-            Key::Turn(_) => (self.working >= self.limit as usize).then(|| (head, Hold::Slots { working: self.working, limit: self.limit })),
+            Key::Turn(_) => (self.working >= self.limit as usize).then_some((head, Hold::Slots { working: self.working, limit: self.limit })),
             _ => Some((head, self.hold.clone()?)),
         }
     }
@@ -1476,12 +1476,11 @@ fn hand_queue_pauses(domain: &dyn Runtime, held: BTreeMap<TaskId, crate::pauses:
         }
         let mut store = domain.store().lock_or_exit("the domain store");
         let queued = store.launch_queue().ok().is_some_and(|rows| rows.iter().any(|row| row.task_id == task));
-        if held.origin != AUTO_ORIGIN && !queued {
-            if let Err(error) = store.enqueue_launch(&task, &held.body, &held.origin, held.since) {
+        if held.origin != AUTO_ORIGIN && !queued
+            && let Err(error) = store.enqueue_launch(&task, &held.body, &held.origin, held.since) {
                 log!("{task} stays paused in the gate's file: its launch could not go back to the queue ({error:#})");
                 continue;
             }
-        }
         drop(store);
         if let Err(error) = system_command(domain, alondra_domain_model::Command::PauseQueuedTask { task_id: task.clone(), at: held.since }) {
             log!("{task}'s pause in the queue was not handed to the domain: {error:?}");

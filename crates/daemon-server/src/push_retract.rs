@@ -131,7 +131,7 @@ fn payload(index: &ReadIndex, left: &BTreeSet<String>) -> Value {
         "aps": {"badge": crate::screens::get().inbox_badge(index)},
         "alondra": {"protocol": views::VIEWS_PROTOCOL, "kind": "retract", "data_epoch": index.data_epoch(), key: cards},
     });
-    let fits = |value: &Value| serde_json::to_vec(value).map_or(false, |bytes| bytes.len() <= PAYLOAD_BUDGET);
+    let fits = |value: &Value| serde_json::to_vec(value).is_ok_and(|bytes| bytes.len() <= PAYLOAD_BUDGET);
     let whole = base("open", &open.iter().collect::<Vec<_>>());
     if fits(&whole) {
         return whole;

@@ -26,13 +26,12 @@ pub(super) fn list(context: &RenderContext<'_>) -> View {
     let mut view = common::view(KEY, KEY, Some(t!(lang, "Accounts", "Cuentas").into()), context, vec![]);
     view.account_configuration = (!context.index.account_config_version().is_empty()).then(|| super::AccountConfigurationPresentation { version: context.index.account_config_version().into() });
     let mut section = list_style(common::section("accounts", None, std::mem::take(&mut rows)));
-    if accounts.len() > 1 && !context.index.account_config_version().is_empty() {
-        if let Some(mut reorder) = common::action(Verb::AccountOrder, "accounts", context.domain.revision, t!(lang, "Reorder accounts", "Reordenar cuentas"), Style::Secondary) {
+    if accounts.len() > 1 && !context.index.account_config_version().is_empty()
+        && let Some(mut reorder) = common::action(Verb::AccountOrder, "accounts", context.domain.revision, t!(lang, "Reorder accounts", "Reordenar cuentas"), Style::Secondary) {
             reorder.id = super::action_id::ActionId::new(Verb::AccountOrder, "accounts", context.domain.revision,
                 Some(context.index.account_config_version().into())).expect("account config version is an action identifier").to_string();
             section.actions.push(reorder);
         }
-    }
     if let Some(check) = common::action(Verb::AccountCheck, "accounts", context.domain.revision, t!(lang, "Check accounts", "Comprobar cuentas"), Style::Secondary) { section.actions.push(check); }
     view.sections.push(section);
     let provider_rows = Provider::ALL.into_iter().map(|provider| {

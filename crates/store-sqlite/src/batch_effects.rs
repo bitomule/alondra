@@ -419,7 +419,7 @@ mod tests {
             let size = usize::try_from(target - written - 4).unwrap().min(OUTCOME_BYTES);
             assert!(size >= overhead);
             let message_bytes = size - overhead;
-            let mut message = "é".repeat(message_bytes / 2); if message_bytes % 2 != 0 { message.push('x'); }
+            let mut message = "é".repeat(message_bytes / 2); if !message_bytes.is_multiple_of(2) { message.push('x'); }
             let error = DomainError::new("padding", message);
             assert_eq!(serde_json::to_string(&error).unwrap().len(), size);
             let call = format!("padding-{index}"); index += 1;

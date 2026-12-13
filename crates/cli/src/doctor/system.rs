@@ -248,6 +248,12 @@ pub struct Real {
     context: RefCell<Option<Result<crate::claude_auth::ContextEnv, String>>>,
 }
 
+impl Default for Real {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Real {
     pub fn new() -> Self {
         let env = |k: &str| std::env::var(k).ok();

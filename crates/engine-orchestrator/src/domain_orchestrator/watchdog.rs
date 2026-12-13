@@ -1,7 +1,6 @@
 use alondra_core::clock;
 use alondra_core::clock::Instant;
 use super::*;
-use std::sync::atomic::Ordering;
 
 const STALLED_AFTER: Duration = Duration::from_secs(5 * 60);
 

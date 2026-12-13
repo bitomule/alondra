@@ -9,7 +9,7 @@ use crate::locks::Poisonable as _;
 use alondra_core::machine_incident::{ MACHINE_FIXED_OPTION, MACHINE_PREFIX, MachineCard, MachineCause, MachineResource};
 use alondra_view_model::Lang;
 use alondra_domain_model::TaskId;
-use alondra_core::{Machine, MemoryPressure, Millis, now_millis};
+use alondra_core::{Machine, Millis, now_millis};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

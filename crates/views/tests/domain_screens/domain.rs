@@ -4,7 +4,7 @@ use alondra_domain_rules::Apply as _;
 use alondra_views as views;
 #[allow(unused_imports)]
 use crate::inbox_items;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 #[test]
 fn the_daemon_records_the_accounts_and_the_index_and_its_view_read_them() {

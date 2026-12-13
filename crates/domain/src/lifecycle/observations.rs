@@ -522,11 +522,9 @@ impl TaskLifecycle {
         if execution.activity.rests()
             && execution.resource == ResourceEvidence::Available
             && !held
-        {
-            if let Some(input) = execution.inbox.pop_front() {
+            && let Some(input) = execution.inbox.pop_front() {
                 execution.activity = Activity::InputPending(input);
             }
-        }
         if forced_card.is_none()
             && requested_card.is_none()
             && matches!(execution.activity, Activity::Resting)
@@ -579,11 +577,10 @@ impl TaskLifecycle {
                     updated.retain(|_, card| card.callback.as_ref() != Some(callback));
                 }
                 updated.retain(|_, card| card.callback.as_ref().is_none_or(|callback| !ended_callbacks.contains(callback)));
-                if let Some(card) = requested_card {
-                    if updated.insert(card.id.clone(), card).is_some() {
+                if let Some(card) = requested_card
+                    && updated.insert(card.id.clone(), card).is_some() {
                         return Err(Refusal::DuplicateObligation);
                     }
-                }
                 if let Some(card) = forced_card {
                     if updated
                         .get(&card.id)
@@ -634,11 +631,10 @@ impl TaskLifecycle {
                     decisions.retain(|_, card| card.callback.as_ref() != Some(&callback));
                 }
                 decisions.retain(|_, card| card.callback.as_ref().is_none_or(|callback| !ended_callbacks.contains(callback)));
-                if let Some(card) = requested_card {
-                    if decisions.insert(card.id.clone(), card).is_some() {
+                if let Some(card) = requested_card
+                    && decisions.insert(card.id.clone(), card).is_some() {
                         return Err(Refusal::DuplicateObligation);
                     }
-                }
                 if let Some(card) = forced_card {
                     if decisions
                         .get(&card.id)
@@ -662,11 +658,10 @@ impl TaskLifecycle {
                 delivered
                     .decisions
                     .retain(|_, card| card.callback.as_ref().is_none_or(|callback| !ended_callbacks.contains(callback)));
-                if let Some(card) = requested_card {
-                    if delivered.decisions.insert(card.id.clone(), card).is_some() {
+                if let Some(card) = requested_card
+                    && delivered.decisions.insert(card.id.clone(), card).is_some() {
                         return Err(Refusal::DuplicateObligation);
                     }
-                }
                 if let Some(card) = forced_card {
                     if delivered
                         .decisions

@@ -123,11 +123,10 @@ fn literal_texts(text: &str) -> Vec<(usize, String)> {
                 let before = line[..at].trim_end();
                 let after = line[at + key.len()..].trim_start();
                 let attribute = before.ends_with('(') || before.ends_with(',');
-                if let Some(value) = after.strip_prefix('=').filter(|v| !v.starts_with('=')) {
-                    if let Some(literal) = literal_after(value).filter(|_| attribute) {
+                if let Some(value) = after.strip_prefix('=').filter(|v| !v.starts_with('='))
+                    && let Some(literal) = literal_after(value).filter(|_| attribute) {
                         found.push((number + 1, format!("{key} = \"{literal}\"")));
                     }
-                }
             }
         }
     }

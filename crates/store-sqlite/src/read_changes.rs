@@ -1,5 +1,4 @@
 //! Conservative boundaries for live reads on one stable, read-only SQLite connection.
-use super::{ReadTransaction, Revision};
 pub use alondra_engine_ports::journal::ReadCursor;
 use crate::locks::Poisonable as _;
 use anyhow::{Result, ensure};

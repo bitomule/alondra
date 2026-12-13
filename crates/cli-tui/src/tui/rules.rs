@@ -7,12 +7,12 @@ use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use alondra_view_model::{Action, Item, Row, View};
-use ratatui::style::{Color, Modifier, Style, Stylize};
+use ratatui::style::{Modifier, Style, Stylize};
 use ratatui::text::{Line, Span};
 use serde_json::json;
 
 use super::keys::Motion;
-use super::palette::{ACCENT, TEXT, selection_bar};
+use super::palette::{TEXT, selection_bar};
 use super::{Acting, App, Client, Key, Msg};
 
 const ALWAYS_VIEW: &str = "machine";

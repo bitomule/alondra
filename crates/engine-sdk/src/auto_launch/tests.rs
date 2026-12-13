@@ -14,7 +14,6 @@ use alondra_domain_model::{
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::path::Path;
 use super::fixtures::*;
 
 fn text() -> Vec<DeliveryTarget> {

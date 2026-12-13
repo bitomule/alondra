@@ -6,7 +6,7 @@ use alondra_engine_ports::Runtime;
 use alondra_domain_model::specs::{self, KeptImages as _, Overlay, SpecCheck, SpecFile, SpecFiles, SpecLevel, SpecMode, MAX_MOCKUP_BYTES};
 use alondra_engine_ports::kept_images::HomeImages;
 use alondra_engine_ports::spec_worktrees::SpecWorktrees;
-use alondra_domain_model::{Command, Deliverer, DeliveryCheck, DomainError, DomainState, Task, TaskId};
+use alondra_domain_model::{Command, Deliverer, DeliveryCheck, DomainError, DomainState, TaskId};
 
 fn unreadable(error: impl std::fmt::Display) -> DomainError {
     DomainError::new("worktree_unreadable", format!(

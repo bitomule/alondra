@@ -474,14 +474,14 @@ impl Client {
             Some((machine, usage, _)) => (json!(machine), json!(usage)),
             None => (Value::Null, Value::Null),
         };
-        let nodes = alondra_engine_ports::live_view::runtime_nodes(self.api.live.nodes(&*self.domain), &state, |task| state_times.get(task).copied());
+        let nodes = alondra_engine_ports::live_view::runtime_nodes(self.api.live.nodes(&*self.domain), state, |task| state_times.get(task).copied());
         let tasks: serde_json::Map<String, Value> = state.tasks.iter().map(|(id, task)| {
             let (_, effort) = launches.get(&task.request_id).cloned().unwrap_or_default();
             (id.0.clone(), json!({"project": task.project, "state_since": state_times.get(id),
                 "effort": effort, "cancel_reason": cancel_reasons.get(id)}))
         }).collect();
         let requests: serde_json::Map<String, Value> = state.requests.iter().map(|(id, request)| {
-            let answer = request.answer.clone().or_else(|| request_answer(&state, &id.0));
+            let answer = request.answer.clone().or_else(|| request_answer(state, &id.0));
             (id.0.clone(), json!({"created_at": request_times.get(id),
                 "withdrawn": request.withdrawn, "answer": answer, "title": request.title}))
         }).collect();

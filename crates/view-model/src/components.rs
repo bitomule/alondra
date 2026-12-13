@@ -689,7 +689,7 @@ pub struct CardAction(Action);
 impl CardAction {
     /// The action as a card carries it; `None` when it cannot be used, so the card omits it.
     pub fn usable(action: Action) -> Option<Self> {
-        action.enabled.then(|| Self(Action { disabled_reason: None, ..action }))
+        action.enabled.then_some(Self(Action { disabled_reason: None, ..action }))
     }
     /// The action as a card carries it, disabled and saying why. An action that cannot be used and
     /// has no reason to give is omitted.
@@ -697,7 +697,7 @@ impl CardAction {
         if action.enabled {
             return Self::usable(action);
         }
-        action.disabled_reason.as_deref().is_some_and(|reason| !reason.is_empty()).then(|| Self(action))
+        action.disabled_reason.as_deref().is_some_and(|reason| !reason.is_empty()).then_some(Self(action))
     }
     /// The action itself, for a client that keeps on the card, disabled, one from a newer daemon
     /// it cannot carry out.

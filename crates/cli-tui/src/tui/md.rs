@@ -664,11 +664,10 @@ impl Builder {
             );
         }
         self.links.pop();
-        if let Some(t) = target.and_then(|t| self.cur.as_mut()?.targets.get_mut(t as usize)) {
-            if t.label.is_empty() {
+        if let Some(t) = target.and_then(|t| self.cur.as_mut()?.targets.get_mut(t as usize))
+            && t.label.is_empty() {
                 t.label = if text.is_empty() { url.clone() } else { text.clone() };
             }
-        }
         let local = !url.is_empty() && !url.contains(':') && crate::doc_images::stored_image(&url).is_none();
         if image && self.links.iter().any(|o| !o.image && o.target.is_some()) {
             return;

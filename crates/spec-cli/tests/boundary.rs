@@ -8,11 +8,10 @@ fn manifest_dependencies(manifest: &str) -> Vec<String> {
     for line in manifest.lines().map(str::trim) {
         if line.starts_with('[') {
             section = line;
-        } else if section.ends_with("dependencies]") {
-            if let Some((name, _)) = line.split_once(['=', '.']).filter(|(name, _)| name.starts_with("alondra-")) {
+        } else if section.ends_with("dependencies]")
+            && let Some((name, _)) = line.split_once(['=', '.']).filter(|(name, _)| name.starts_with("alondra-")) {
                 found.push(name.trim().to_owned());
             }
-        }
     }
     found.sort();
     found.dedup();

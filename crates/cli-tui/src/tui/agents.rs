@@ -2,20 +2,10 @@
 //! it and, when alondrad reports its runtime, what the session is doing. Finishing one task
 //! never finishes the agent or its other tasks.
 
-use std::collections::BTreeMap;
-use std::time::Duration;
 
-use alondra_domain_model::{Agent, AgentId, Task};
-use alondra_core::now_millis;
-use crossterm::event::{KeyCode, KeyEvent};
-use serde_json::Value;
+use alondra_domain_model::AgentId;
 
-use super::keys::{self, Cmd, Motion};
-use super::{
-    App, Flow, Msg, Pane, Remote, Search, THREADS_EVERY_MS, Target, input::TextInput,
-};
-use crate::client::Client;
-use crate::ops::{self, MessageKind, Recovery};
+use super::App;
 use crate::runtime::{Activity, RuntimeNode};
 
 /// A row of the agents list: a project's header, or an agent.

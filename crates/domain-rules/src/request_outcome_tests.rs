@@ -25,7 +25,7 @@ fn ok(s: &mut DomainState, a: Actor, c: Command) -> CommandOutcome {
     exec(s, a, c).unwrap()
 }
 fn state() -> DomainState {
-    let mut s = DomainState::new("epoch");
+    let s = DomainState::new("epoch");
     s
 }
 fn asked(s: &mut DomainState, actor: Actor, id: &str, maintenance: bool) {

@@ -830,7 +830,7 @@ mod api_tests {
         for args in [&["answer", "q", "--option", "1"][..], &["device", "approve", "r"], &["relay", "on"], &["config", "set", "port", "1"]] {
             assert!(!takes_json(parsed(args).command.as_ref()), "{args:?}");
         }
-        assert!(takes_json(None) == false);
+        assert!(!takes_json(None));
         assert!(parsed(&["--version", "--json"]).version);
     }
 

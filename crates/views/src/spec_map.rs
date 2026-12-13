@@ -383,11 +383,10 @@ impl Builder<'_, '_> {
         if !edges.is_empty() {
             node.blocks.push(MapBlock::Diagram { title: t!(lang, "Dependencies", "Dependencias").into(), code: flowchart(&edges, &boxes), mark: None });
         }
-        if let Some(edit) = self.editor() {
-            if self.origin.level.is_some() {
+        if let Some(edit) = self.editor()
+            && self.origin.level.is_some() {
                 node.actions = self.level_action(edit);
             }
-        }
         self.push(node);
     }
 

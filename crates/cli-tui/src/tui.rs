@@ -137,7 +137,7 @@ use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::time::{Duration, Instant};
 
 use alondra_domain_model::{
-    AgentId, AttachmentRef, AvailableAction, Command, DeliveryTarget, Interaction, InteractionId,
+    AgentId, AttachmentRef, AvailableAction, Interaction, InteractionId,
     Revision, TaskId,
 };
 use alondra_core::now_millis;
@@ -154,7 +154,6 @@ use ratatui::DefaultTerminal;
 use serde_json::{Value, json};
 
 use crate::client::{Client, Target as MacTarget};
-use crate::i18n;
 use crate::routes::urlencode;
 use crate::ops;
 use crate::runtime::{Activity, Runtime, TaskHistory};
@@ -2246,8 +2245,8 @@ impl App {
                         self.close_settled_card(&key, view);
                     }
                 } else if self.selected_view_key().as_deref() == Some(&key) {
-                    if key.starts_with("search") {
-                        if let Some(search) = self.search.as_mut() {
+                    if key.starts_with("search")
+                        && let Some(search) = self.search.as_mut() {
                             let query = search.query();
                             let sessions = view_render::rows(&view)
                                 .into_iter()
@@ -2259,7 +2258,6 @@ impl App {
                                 sessions,
                             };
                         }
-                    }
                     self.card_view_asked = None;
                     self.view_data_epoch = Some(view.data_epoch.clone());
                     self.card_view = Some(view);
@@ -2280,11 +2278,10 @@ impl App {
                 }
                 self.settings_read_failed(&key, &error);
                 if self.card_view_asked.as_deref() == Some(&key) {
-                    if key.starts_with("search") {
-                        if let Some(search) = self.search.as_mut() {
+                    if key.starts_with("search")
+                        && let Some(search) = self.search.as_mut() {
                             search.remote = Remote::Failed(error.clone());
                         }
-                    }
                     self.card_view_asked = None;
                     self.fail(error);
                 }
@@ -2644,12 +2641,12 @@ impl App {
             self.reader = None;
         }
         self.review_sent = Some(key);
-        let sent = if agent.is_empty() {
+        
+        if agent.is_empty() {
             tr!("Comments sent", "Comentarios enviados").to_owned()
         } else {
             trf!("Comments sent to {agent}", "Comentarios enviados a {agent}")
-        };
-        sent
+        }
     }
 
     fn show_again(&mut self, origin: Option<Key>) {
@@ -3067,7 +3064,7 @@ impl App {
     }
 
     fn submit(&mut self) {
-        let Some(mut c) = self.composer.take() else {
+        let Some(c) = self.composer.take() else {
             return;
         };
         let text = c.input.text().trim().to_string();
@@ -3383,7 +3380,6 @@ impl App {
                 folds: BTreeSet::new(),
             });
             self.rebuild_reader();
-            return;
         }
     }
 

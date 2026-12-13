@@ -101,7 +101,7 @@ impl Push {
         let mut accepted = 0;
         for reg in self.registrations() {
             attempted += 1;
-            let mut body = payload_for_registration(payload, &reg);
+            let body = payload_for_registration(payload, &reg);
             let quiet = in_quiet_hours(reg.quiet_start.as_deref(), reg.quiet_end.as_deref(), local_minutes());
             let (body, priority) = for_device(body, quiet, with_sound);
             match apns.send(&reg.token, &reg.environment, &body, priority).await {

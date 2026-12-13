@@ -5,9 +5,7 @@
 //! result. Each step waits on the host's next event, never on a clock.
 use alondra_daemon_engine_model::LaunchOptionsFile as _;
 use alondra_provider_claude::capabilities;
-use alondra_daemon_engine::gate::GateOf as _;
 use alondra_engine_sdk::sdk_owner::SdkOwners as _;
-use alondra_engine_live::contexts::ContextsOf as _;
 use alondra_engine_sdk::sdk_owner::*;
 use alondra_engine_kernel::domain_runtime::DomainRuntime;
 use alondra_engine_kernel::domain_store::StoreError;
@@ -15,13 +13,11 @@ use alondra_daemon_engine_model::LaunchPlan;
 use alondra_domain::ActivityView;
 use alondra_domain_model::*;
 use alondra_provider_contract::Capability;
-use alondra_engine_admission::AdmissionOf as _;
 use crate::test_support::Directory;
 use alondra_core::accounts::{AccountId, AccountKey, AccountState, AccountStatus, Provider};
 use rusqlite::Connection;
 use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 

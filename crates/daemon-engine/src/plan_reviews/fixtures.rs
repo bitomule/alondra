@@ -6,9 +6,9 @@ use alondra_engine_ports::Runtime;
 use alondra_daemon_engine_model::LaunchPlan;
 use alondra_engine_kernel::domain_runtime::DomainRuntime;
 use alondra_domain_model::{
-    Actor, CardKind, CardSpec, Command, CommandEnvelope, PROTOCOL_VERSION, PlanReviewOutcome, QuestionOption, Recipient, Scope, SuggestionDecision,
+    Actor, CardKind, CardSpec, Command, CommandEnvelope, PROTOCOL_VERSION, PlanReviewOutcome, QuestionOption, Recipient, Scope,
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 
 pub fn run(domain: &dyn Runtime, actor: Actor, id: &str, command: Command) -> Result<(), alondra_domain_model::DomainError> {

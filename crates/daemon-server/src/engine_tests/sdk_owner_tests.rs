@@ -286,7 +286,7 @@ fn a_turn_claude_keeps_running_after_its_interrupt_is_force_stopped_and_resumed(
     let session = slice.starts()[0]["session"].as_str().unwrap().to_owned();
     let refused = slice.try_run(&user(), "force-too-soon", Command::ForceStopTurn { agent_id: driver.agent().clone() }).unwrap_err();
     let StoreError::Domain(refused) = refused else { panic!("{refused:?}") };
-    assert_eq!(refused.refusal, Some(alondra_domain_model::Refusal::InterruptNotAccepted), "a turn is interrupted before it is forced");
+    assert_eq!(refused.refusal.as_deref(), Some(&alondra_domain_model::Refusal::InterruptNotAccepted), "a turn is interrupted before it is forced");
     assert_eq!(press_interrupt(&slice, driver.agent())["outcome"], "applied");
     driver.step(&|| false).unwrap();
     assert_eq!(subtypes(&slice.controls()), ["interrupt"], "Claude got the interrupt");

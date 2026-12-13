@@ -47,26 +47,24 @@ pub fn observe(session: &mut Reported, message: &Value, now: Millis) {
                 }
             }
             "item/agentMessage/delta" => {
-                if let (Some(id), Some(delta)) = (text(params, "itemId"), text(params, "delta")) {
-                    if readings.deltas.contains_key(id) || readings.deltas.len() < 8 {
+                if let (Some(id), Some(delta)) = (text(params, "itemId"), text(params, "delta"))
+                    && (readings.deltas.contains_key(id) || readings.deltas.len() < 8) {
                         let current = readings.deltas.entry(id.to_owned()).or_default();
                         *current = clipped(&(current.clone() + delta));
                         session.answer = Some(Answer { text: current.clone(), at: now, aborted: false });
                     }
-                }
             }
             "item/started" | "item/completed" => {
                 let item = params.get("item").unwrap_or(&Value::Null);
                 let kind = text(item, "type").unwrap_or("");
                 let id = text(item, "id").unwrap_or("");
                 let completed = method == "item/completed";
-                if completed && kind == "agentMessage" {
-                    if let Some(text) = text(item, "text") {
+                if completed && kind == "agentMessage"
+                    && let Some(text) = text(item, "text") {
                         readings.answer = clipped(text);
                         readings.deltas.remove(id);
                         session.answer = Some(Answer { text: readings.answer.clone(), at: now, aborted: false });
                     }
-                }
                 let tool = match kind {
                     "commandExecution" => Some(("exec_command".to_owned(), text(item, "command").map(short_label))),
                     "fileChange" => Some(("apply_patch".to_owned(), None)),

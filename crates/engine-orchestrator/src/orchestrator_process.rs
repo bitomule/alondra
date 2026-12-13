@@ -110,9 +110,8 @@ impl Stream {
     pub fn accept(&mut self, line: &[u8], session: &str) -> Result<bool> {
         let v: Value = serde_json::from_slice(line).context("invalid Claude JSONL")?;
         if v.get("parent_tool_use_id").is_some_and(|p| !p.is_null()) { return Ok(false); }
-        if let Some(id) = v.get("session_id").and_then(Value::as_str) {
-            if id != session { bail!("Claude emitted a different session ID"); }
-        }
+        if let Some(id) = v.get("session_id").and_then(Value::as_str)
+            && id != session { bail!("Claude emitted a different session ID"); }
         match (v["type"].as_str(), v["subtype"].as_str()) {
             (Some("system"), Some("init")) => {
                 if v["session_id"] != session { bail!("Claude initialization omitted its session ID"); }

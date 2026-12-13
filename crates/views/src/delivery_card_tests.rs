@@ -116,7 +116,7 @@ fn the_summary_of_a_delivery_comes_before_its_specs_and_its_specs_before_its_pla
     let content = view.sections.iter().find(|section| section.id == "content").unwrap();
     assert!(matches!(&content.items[..], [Item::Markdown(markdown)] if markdown.text.contains("Qué cambia para ti")), "{content:?}");
 
-    let mut open = delivered(body, (0..26).map(|n| validated(&format!("s{n}"))).collect(), 0, vec![]);
+    let open = delivered(body, (0..26).map(|n| validated(&format!("s{n}"))).collect(), 0, vec![]);
     let mut with_pr = pr_fixture();
     for review in ["i-5", "i-6"] {
         with_pr.interactions.remove(&review.into());

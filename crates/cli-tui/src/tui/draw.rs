@@ -11,10 +11,10 @@ use ratatui::widgets::{
     Wrap,
 };
 
-use super::md::{self, str_width, truncate, wrap};
+use super::md::{self, truncate, wrap};
 use super::usage_sheet::{USAGE, draw_usage_sheet, usage_badge};
 use super::palette::{ACCENT, DIM, TEXT, section_label, selection_bar, title_text};
-use super::{App, FlashKind, Key, Pane, Screen, Target, View, unavailable};
+use super::{App, FlashKind, Pane, Screen, Target, View};
 use crate::i18n::{self, Occupancy};
 use crate::runtime::RuntimeNode;
 use alondra_core::NodeState;
@@ -608,7 +608,7 @@ fn draw_views_inbox_list(
         }
         let folded = super::view_render::folded(home, section, &app.open_sections);
         if let Some(title) = &section.title {
-            let count = section.count.unwrap_or_else(|| section.items.len() as u32);
+            let count = section.count.unwrap_or(section.items.len() as u32);
             let header = super::view_render::header_key(home, section);
             let selected = header
                 .as_ref()
@@ -1145,11 +1145,10 @@ fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
     f.render_widget(Paragraph::new(visible), doc);
     md::hyperlinks(f.buffer_mut(), doc, &r.blocks, app.hyperlinks);
     app.pictures.draw(f, &places, r.scroll, Rect { x: doc.x + 3, width: width as u16, ..doc }.intersection(doc));
-    if r.picking {
-        if let Some(b) = r.blocks.get(r.cursor).filter(|b| b.targets.len() > 1) {
+    if r.picking
+        && let Some(b) = r.blocks.get(r.cursor).filter(|b| b.targets.len() > 1) {
             draw_targets(f, doc, &b.targets);
         }
-    }
     scrollbar(f, doc, total, r.scroll);
     if let Some(side) = side {
         let cursor = r.cursor;
@@ -1489,7 +1488,7 @@ fn chip_line(chips: &[super::dropped::Chip]) -> Line<'static> {
 
 fn draw_composer(f: &mut Frame, app: &App, area: Rect, preview_h: u16) -> Option<Rect> {
     let c = app.composer.as_ref()?;
-    let mut title = match &c.target {
+    let title = match &c.target {
         Target::ViewAction { label, secret: true, .. } => {
             let l = md::one_line(label);
             trf!("{l} · the value stays hidden", "{l} · el valor no se muestra")
@@ -1652,7 +1651,7 @@ fn header_actions(section: &alondra_view_model::Section, header: &[Span], width:
         if !spans.is_empty() {
             spans.push(Span::raw("  "));
         }
-        spans.push(keycap(&hint));
+        spans.push(keycap(hint));
         spans.push(Span::styled(format!(" {}", md::inline_text(&action.label)), Style::new().fg(DIM)));
     }
     let used: usize = header.iter().chain(&spans).map(Span::width).sum();

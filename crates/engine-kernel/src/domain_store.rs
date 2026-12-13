@@ -70,15 +70,12 @@ pub mod retention;
 mod metrics;
 #[cfg(test)]
 mod repository {
-pub use alondra_store_sqlite::testing::{load, save_journal};
 }
 #[cfg(test)]
 mod lifecycle_cache_tests;
 #[cfg(test)]
 use {
     alondra_domain_model::*,
-    anyhow::Result,
-    rusqlite::{Connection, OptionalExtension, Transaction, params},
-    serde_json::{Value, json},
-    std::{path::Path, sync::Arc},
+    rusqlite::Connection,
+    std::sync::Arc,
 };

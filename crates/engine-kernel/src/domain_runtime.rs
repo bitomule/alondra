@@ -526,7 +526,7 @@ impl DomainRuntime {
             }
             retained.tables.push((policy, changed));
         }
-        self.store.lock_or_exit("the domain store").ended_tasks_compacted().map_err(anyhow::Error::from)?;
+        self.store.lock_or_exit("the domain store").ended_tasks_compacted()?;
         while self.store.lock_or_exit("the domain store").reclaim_space(4096)? {}
         Ok(retained)
     }
@@ -1322,7 +1322,7 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::ClaimScheduleLaunch { .. }
         | Command::RecordScheduleLaunchHanded { .. }
         | Command::RecordScheduleRunFailed { .. }
-        | Command::InterruptScheduleRunsOnRestart { .. }
+        | Command::InterruptScheduleRunsOnRestart
         | Command::ReviewWaits
         | Command::AnnounceRequestTasks
         | Command::AcknowledgeRequestTasks

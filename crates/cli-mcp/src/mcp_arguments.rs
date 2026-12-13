@@ -33,7 +33,7 @@ fn shape(schema: &Value, value: &Value, path: &str, problems: &mut Vec<String>) 
         }
     }
     if let Some(branches) = schema.get("oneOf").and_then(Value::as_array) {
-        if !value.is_object() && types(schema).iter().any(|t| *t == "object") {
+        if !value.is_object() && types(schema).contains(&"object") {
             problems.push(wrong_type(path, &["object"], value));
             return;
         }

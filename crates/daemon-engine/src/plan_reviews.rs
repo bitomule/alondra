@@ -1,6 +1,5 @@
 //! What the orchestrator reads when a decision of the user holds the tasks that wait for the one
 //! decided on, and why a launch of one of them is refused until it reviews their plans.
-use alondra_engine_ports::Runtime;
 use alondra_domain_model::{DomainState, TaskId};
 
 /// Why a held task does not start now, or nothing if no decision holds it.
@@ -18,12 +17,12 @@ pub mod fixtures;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use alondra_daemon_engine_model::LaunchPlan;
+    
     use crate::domain_runtime::DomainRuntime;
     use alondra_domain_model::{
-        Actor, CardKind, CardSpec, Command, CommandEnvelope, PROTOCOL_VERSION, PlanReviewOutcome, QuestionOption, Recipient, Scope, SuggestionDecision,
+        Actor, CardKind, CardSpec, Command, PlanReviewOutcome, Recipient, Scope, SuggestionDecision,
     };
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::BTreeSet;
     use super::fixtures::*;
 
     fn orchestrator_messages(domain: &DomainRuntime) -> Vec<String> {

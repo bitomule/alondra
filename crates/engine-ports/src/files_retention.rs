@@ -253,13 +253,12 @@ fn mentioned(text: &str) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
     for (at, _) in text.match_indices("files/") {
         let rest = &text[at..];
-        let end = rest.find(|c: char| matches!(c, '"' | '\\' | ')' | ' ' | '?' | '\'' | '<' | '>' | '\n')).unwrap_or(rest.len());
+        let end = rest.find(['"', '\\', ')', ' ', '?', '\'', '<', '>', '\n']).unwrap_or(rest.len());
         let mut parts = rest[..end].split('/');
-        if let (Some("files"), Some(folder), Some(name)) = (parts.next(), parts.next(), parts.next()) {
-            if !name.is_empty() {
+        if let (Some("files"), Some(folder), Some(name)) = (parts.next(), parts.next(), parts.next())
+            && !name.is_empty() {
                 found.insert(format!("files/{folder}/{name}"));
             }
-        }
     }
     found
 }

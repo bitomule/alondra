@@ -294,11 +294,10 @@ fn reachable<'a>(start: &str, graph: &BTreeMap<&'a str, Vec<&'a str>>) -> BTreeS
     let mut seen = BTreeSet::new();
     let mut stack: Vec<&'a str> = graph.get(start).cloned().unwrap_or_default();
     while let Some(next) = stack.pop() {
-        if seen.insert(next) {
-            if let Some(more) = graph.get(next) {
+        if seen.insert(next)
+            && let Some(more) = graph.get(next) {
                 stack.extend(more.iter().copied());
             }
-        }
     }
     seen
 }
@@ -479,7 +478,7 @@ fn read_decisions(
         let named = match old.superseded_by.as_deref() {
             None => false,
             Some(by) => match decisions.iter().find(|candidate| candidate.id == by) {
-                Some(replacing) => replacing.supersedes.iter().any(|replaced| *replaced == old.id),
+                Some(replacing) => replacing.supersedes.contains(&old.id),
                 None => stems.contains(by) && by != old.id,
             },
         };
@@ -731,11 +730,10 @@ pub(crate) fn classify(project: &Project, path: &str) -> Coverage {
     if path == settings::PATH {
         return Coverage::Covered { component: None };
     }
-    if let Some(owner) = project.components.iter().find(|component| component.owns_rest) {
-        if is_rest(configured, &project.components, path) {
+    if let Some(owner) = project.components.iter().find(|component| component.owns_rest)
+        && is_rest(configured, &project.components, path) {
             return Coverage::Covered { component: Some(owner.id.clone()) };
         }
-    }
     let names = |component: &Component| {
         let patterns = component.owns.iter().chain(&component.inputs).chain(&component.data).chain(&component.fixtures);
         let suites = component.suites.iter().flat_map(|suite| &suite.tests);

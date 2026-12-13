@@ -87,7 +87,8 @@ pub fn routes<H: DomainHost>() -> Router<Arc<H>> {
         ("/interactions/{id}/feedback", "POST"), ("/interactions/{id}/acceptance", "POST"),
         ("/interactions/{id}/merge-authorizations", "POST"), ("/interactions/{id}/read-state", "PUT"),
     ];
-    let router = mutations.into_iter().fold(router, |router, (path, method)| {
+    
+    mutations.into_iter().fold(router, |router, (path, method)| {
         let endpoint = match method {
             "POST" => post(resource_command::<H>),
             "PUT" => put(resource_command::<H>),
@@ -96,8 +97,7 @@ pub fn routes<H: DomainHost>() -> Router<Arc<H>> {
         };
         router.route(path, endpoint
             .layer(axum::extract::DefaultBodyLimit::max(LOCAL_COMMAND_BYTES)))
-    });
-    router
+    })
 }
 
 async fn blocking_read<H: DomainHost>(host: Arc<H>, read: impl FnOnce(&H) -> Response + Send + 'static) -> Response {

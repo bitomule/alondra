@@ -677,13 +677,12 @@ mod tests {
     impl Drop for HttpFixture {
         fn drop(&mut self) {
             self.stop.store(true, std::sync::atomic::Ordering::SeqCst);
-            if let Some(thread) = self.thread.take() {
-                if let Err(panic) = thread.join() {
+            if let Some(thread) = self.thread.take()
+                && let Err(panic) = thread.join() {
                     // Preserve a fixture failure on normal teardown, but never
                     // abort the entire suite with a second panic during unwind.
                     if !std::thread::panicking() { std::panic::resume_unwind(panic); }
                 }
-            }
         }
     }
     #[test]

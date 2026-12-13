@@ -1418,7 +1418,7 @@ fn under_the_floor_every_node_but_the_lightest_is_held() {
 }
 
 fn build() -> impl proptest::strategy::Strategy<Value = (usize, u64, u64)> {
-    use proptest::prelude::*;
+    
     (0usize..3, 4u64..=8, 1u64..=5)
 }
 

@@ -1379,7 +1379,7 @@ impl EventRecord {
                 fact,
             } => Event::Runtime {
                 stamp: stamp.resolve(current)?,
-                cursor: cursor,
+                cursor,
                 fact: fact.decode()?,
             },
             EventRecord::Ask { card } => Event::Ask {

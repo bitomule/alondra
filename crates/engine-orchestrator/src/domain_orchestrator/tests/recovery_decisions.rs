@@ -819,7 +819,7 @@ async fn settled_launch_and_limit_failures_stay_automatic_after_restart() {
         };
         restarted.repair_incomplete().await.unwrap();
         assert!(load(&f.executor.home).unwrap().active_run.is_none());
-        assert!(restarted.pending().unwrap().len() > 0);
+        assert!(!restarted.pending().unwrap().is_empty());
         assert!(f.cards(PROBLEM_PREFIX).is_empty());
         assert!(
             !restarted

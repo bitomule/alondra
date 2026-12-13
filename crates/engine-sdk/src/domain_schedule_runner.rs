@@ -11,7 +11,7 @@ use alondra_engine_ports::schedule_clock::{ClockChange, ScheduleClock};
 use crate::domain_store::StoreError;
 use alondra_engine_ports::worktrees::Workplace;
 use alondra_domain_model::{
-    Actor, Command, CommandEnvelope, CommandOutcome, DomainState, PROTOCOL_VERSION,
+    Command, CommandEnvelope, CommandOutcome, DomainState, PROTOCOL_VERSION,
     Request, RequestId, ScheduleLaunchState, ScheduleRunOrigin, ScheduleRunState, Task,
     TaskId, TaskState,
 };
@@ -21,7 +21,6 @@ use alondra_domain_model::{
 use alondra_core::options::Resolved;
 use alondra_core::options::{self, OptionsFile};
 use anyhow::{Context, Result};
-use axum::http::StatusCode;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -559,7 +558,7 @@ fn started_node<'a>(state: &'a DomainState, task: &TaskId) -> Option<&'a alondra
 fn answer_failed_launches(domain: &dyn Runtime, home: &Path) -> Result<()> {
     use alondra_domain_model::{InteractionPayload, LAUNCH_RETRY_OPTION, SystemCard};
     let state = domain.state();
-    for (id, interaction) in &state.interactions {
+    for (_id, interaction) in &state.interactions {
         let Some(SystemCard::LaunchProblem { run: failed }) = &interaction.system_card else { continue };
         let failed = failed.as_str();
         let InteractionPayload::Question { answer: Some(answer), .. } = &interaction.payload else { continue };
@@ -881,7 +880,7 @@ mod tests {
     use crate::model_fixture::SdkLaunches;
     use alondra_domain_model::{InteractionId, InteractionPayload, Schedule, ScheduleFrequency};
     use std::collections::BTreeMap;
-    use crate::domain_runtime::DomainRuntime;
+    
 
     #[test]
     fn an_auto_merge_request_keeps_the_merge_with_alondra() {

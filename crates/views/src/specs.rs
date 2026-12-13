@@ -556,7 +556,7 @@ fn unreadable_map(task: &Task, context: &RenderContext<'_>) -> crate::SpecMap {
     spec_map::build(Origin { stage: waiting_stage(task, context), level: None, warning: blocked_warning(task, context), changes, kept: &kept, delivered: None, edit: None }, context)
 }
 
-fn approved_map(task: &Task, approved: &ApprovedSpecs, context: &RenderContext<'_>) -> crate::SpecMap {
+fn approved_map(_task: &Task, approved: &ApprovedSpecs, context: &RenderContext<'_>) -> crate::SpecMap {
     let mut changes = Changes::new(&approved.files, &approved.before, &approved.parts, &approved.dirs, &BTreeMap::new());
     changes.step_marks = true;
     let stage = t!(context.lang, "Plan approved", "Plan aprobado").into();

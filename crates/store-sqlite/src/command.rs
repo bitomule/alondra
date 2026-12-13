@@ -73,13 +73,12 @@ pub(super) fn stage(
     if envelope.data_epoch != state.data_epoch {
         return Err(DomainError::new("stale_epoch", "domain epoch changed").into());
     }
-    if let Actor::Orchestrator { generation } = actor {
-        if *generation != state.orchestrator_generation {
+    if let Actor::Orchestrator { generation } = actor
+        && *generation != state.orchestrator_generation {
             return Err(
                 DomainError::new("stale_generation", "orchestrator generation changed").into(),
             );
         }
-    }
     if let Some((sender, id, ciphertext_digest)) = transport {
         let stored: Option<(Vec<u8>, String)> = conn
             .query_row(

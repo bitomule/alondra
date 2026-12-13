@@ -629,7 +629,7 @@ fn observe(paths: &Paths, label: &str, apns: Option<&Apns>, args: &Args, context
     let read = |p: PathBuf| std::fs::read_to_string(p).ok();
     let connected = read(paths.alondra_home.join(alondra_core::options::FILE_NAME)).and_then(|text| alondra_core::options::OptionsFile::parse(&text).ok()).map(|options| options.accounts.connected_providers().to_vec()).unwrap_or_default();
     let claude_enabled = connected.contains(&alondra_core::accounts::Provider::Claude) && !args.skip_plugin;
-    let plugins = if claude_enabled { plugin_list(&context) } else { None };
+    let plugins = if claude_enabled { plugin_list(context) } else { None };
     Observed {
         connected,
         config: read(paths.config()),
@@ -639,9 +639,9 @@ fn observe(paths: &Paths, label: &str, apns: Option<&Apns>, args: &Args, context
         other_services: other_services(paths, label),
         binaries: paths.bin.join("alondrad").is_file() && paths.bin.join("alondra").is_file(),
         apns_key_exists: apns.is_some_and(|a| a.key_path.is_file()),
-        claude: claude_enabled && claude_output(&context, &["--version"]).is_some(),
-        marketplace: claude_enabled && has_marketplace(&context),
-        marketplace_path: if claude_enabled { marketplace_path(&context) } else { None },
+        claude: claude_enabled && claude_output(context, &["--version"]).is_some(),
+        marketplace: claude_enabled && has_marketplace(context),
+        marketplace_path: if claude_enabled { marketplace_path(context) } else { None },
         enabled_globally: plugins.as_ref().map(enabled_globally).unwrap_or_default(),
         launcher_outdated: launcher_outdated(paths),
     }

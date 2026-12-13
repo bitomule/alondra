@@ -1110,7 +1110,7 @@ struct Leftovers { removed: Vec<AccountKey>, keyless: Vec<AccountKey> }
 
 fn prepare_account_changes(accounts: &dyn Accounts, home: &Path, user_home: &Path, claude: Option<&Claude>, codex: Option<&Codex>, current: &AccountsConfig, next: &AccountsConfig, working: &[AccountKey]) -> Result<Leftovers, Refused> {
     let ids = |config: &AccountsConfig| -> Vec<AccountKey> { Provider::ALL.into_iter().flat_map(|provider| config.listed(provider).into_owned().into_iter().filter(|account| !account.id.is_default()).map(move |account| AccountKey::new(provider, account.id))).collect() };
-    let (before, after) = (ids(&current), ids(&next));
+    let (before, after) = (ids(current), ids(next));
     let shared = claude_account::config_folder(claude.and_then(Claude::default_profile).as_deref(), user_home);
     for id in after.iter().filter(|id| !before.contains(id)) {
         match id.provider {

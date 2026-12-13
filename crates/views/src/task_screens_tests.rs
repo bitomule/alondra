@@ -149,9 +149,9 @@ fn ended(done: usize, cancelled: usize) -> DomainState {
     let mut state = quiet();
     state.requests.get_mut(&"r-1".into()).unwrap().title = Some("Ship it".into());
     let endings: Vec<_> = std::iter::repeat_n(TaskState::Done, done).chain(std::iter::repeat_n(TaskState::Cancelled, cancelled)).collect();
-    set_state(&mut state, "t-1", endings[0].clone());
+    set_state(&mut state, "t-1", endings[0]);
     for (n, ending) in endings.iter().enumerate().skip(1) {
-        add_task(&mut state, &format!("t-{}", n + 1), "Another", ending.clone());
+        add_task(&mut state, &format!("t-{}", n + 1), "Another", *ending);
     }
     state
 }

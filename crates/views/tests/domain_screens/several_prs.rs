@@ -4,7 +4,6 @@
 //! delivery is its own card, and the task closes once none is open and one merged: a delivery of
 //! nine PRs on one card is `a_delivery_of_several_prs_is_one_card_per_pr_each_with_only_its_merge`.
 use alondra_domain_model::*;
-use alondra_views as views;
 use crate::inbox_items;
 use alondra_views::{Client, Lang, LiveSnapshot, RenderContext, Transport};
 use std::collections::BTreeSet;

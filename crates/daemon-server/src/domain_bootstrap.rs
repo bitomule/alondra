@@ -722,7 +722,7 @@ async fn metrics_specs(
     if let Some(refused) = local_only(&peer, &headers) {
         return refused;
     }
-    let period = query.as_deref().unwrap_or_default().split('&').find_map(|pair| pair.strip_prefix("period=")).map(|period| alondra_core::metrics::report::Period::parse(period));
+    let period = query.as_deref().unwrap_or_default().split('&').find_map(|pair| pair.strip_prefix("period=")).map(alondra_core::metrics::report::Period::parse);
     let period = match period {
         None => Some(alondra_core::metrics::report::Period::Month),
         Some(period) => period,

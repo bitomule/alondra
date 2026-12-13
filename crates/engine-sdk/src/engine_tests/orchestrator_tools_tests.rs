@@ -2,34 +2,25 @@
 use alondra_engine_live::node_reports::ReportsOf as _;
 use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use alondra_store_sqlite::AsSqlite as _;
-use alondra_core::clock;
 use crate::domain_runtime::DomainRuntime;
 use crate::domain_runtime::RuntimeRecords as _;
 use crate::domain_store::model_metrics::{Decision, DecisionKind};
-use alondra_engine_ports::worktrees::Workplace;
-use alondra_domain_model::{Actor, AgentId, DomainError, DomainState, RequestId, TaskId};
-use serde::{Deserialize, Serialize};
+use alondra_domain_model::{Actor, AgentId, DomainError, RequestId, TaskId};
 use serde_json::{Value, json};
 use std::path::Path;
 use crate::sdk_owner::SdkOwners as _;
-use crate::gate::GateOf as _;
 use crate::live::LiveOf as _;
-use crate::sdk_handover::HandoversOf as _;
 use alondra_daemon_engine::domain_orchestrator_tools::*;
 use alondra_engine_admission::AdmissionOf as _;
 
-use crate::domain_store::HandoverProcess;
-use crate::node_close::Answer;
 use crate::node_push::testing::Node;
-use crate::sdk_handover::BgSessions;
 use alondra_daemon_engine_model::LaunchOptions;
 use crate::model_fixture::SdkLaunches;
-use crate::test_support::Directory;
 use alondra_domain_model::{AttachmentRef, Command, CommandEnvelope, ModelChooser, PROTOCOL_VERSION, TaskModel, TaskState};
 use alondra_core::options::OptionsFile;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
 use crate::engine_fixtures::orchestrator_tools::*;
 
 #[test]
@@ -617,7 +608,7 @@ async fn an_agent_of_the_agent_sdk_with_no_turn_running_has_nothing_to_interrupt
         panic!("the turn of {agent} never ended");
     }
     let refused = interrupt(&*f.domain, interrupt_of(&agent)).unwrap_err();
-    assert_eq!((refused.code.as_str(), refused.refusal), ("conflict", Some(alondra_domain_model::Refusal::NothingToInterrupt)), "{}", refused.message);
+    assert_eq!((refused.code.as_str(), refused.refusal.as_deref()), ("conflict", Some(&alondra_domain_model::Refusal::NothingToInterrupt)), "{}", refused.message);
 }
 
 // spec: task-flow.interrupt/ended-stage-agent

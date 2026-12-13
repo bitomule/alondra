@@ -490,7 +490,7 @@ proptest! {
 fn without_recorded_accounts_the_default_sign_in_is_chosen() {
     assert_eq!(choose_account(Policy::Margin, Provider::Claude, &[], &[], default_reserve(), NOW, TODAY), Some(AccountId::default_account()));
     let out = record(None, Provider::Claude, &AccountId::default_account(), &reading(1.0, 0.5), NOW, TODAY);
-    assert_eq!(choose_account(Policy::Chain, Provider::Claude, &[], &[out.clone()], default_reserve(), NOW, TODAY), None);
+    assert_eq!(choose_account(Policy::Chain, Provider::Claude, &[], std::slice::from_ref(&out), default_reserve(), NOW, TODAY), None);
     assert_eq!(margin_returns_at(Provider::Claude, &[], &[out], NOW), Some(SESSION_RESET));
 }
 

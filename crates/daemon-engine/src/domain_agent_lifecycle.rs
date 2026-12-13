@@ -246,7 +246,7 @@ mod tests {
         register_instance(&elsewhere, &other, "Other", &prepare_event(&elsewhere, "launch-other").unwrap()).unwrap();
         assert!(gate.state().unwrap().revision < elsewhere.state().unwrap().revision, "the gate's state is older");
 
-        assert_eq!(node_event(&gate, &paused.agent_id, NodeEvent::SessionClosed).unwrap(), true);
+        assert!(node_event(&gate, &paused.agent_id, NodeEvent::SessionClosed).unwrap());
         assert_eq!(gate.state().unwrap().agents[&paused.agent_id].phase, NodePhase::Closed);
     }
 

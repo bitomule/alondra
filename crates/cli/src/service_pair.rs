@@ -233,11 +233,10 @@ fn call(
     Ok((status, bytes))
 }
 fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
-    if let Ok(meta) = fs::symlink_metadata(path) {
-        if !meta.is_file() || meta.file_type().is_symlink() {
+    if let Ok(meta) = fs::symlink_metadata(path)
+        && (!meta.is_file() || meta.file_type().is_symlink()) {
             bail!(tr!("unsafe pairing state path", "ruta insegura del estado de emparejamiento"));
         }
-    }
     let temp = path.with_extension(format!(
         "pairing-{}",
         URL_SAFE_NO_PAD.encode(random::<8>()?)
@@ -560,7 +559,7 @@ fn confirm_candidate<const CODE_BYTES: usize>(
         .envelope
         .open(
             &phone_signing,
-            &agreement,
+            agreement,
             &candidate.device_id,
             &public.mac_id,
             &public.mac_id,
@@ -954,11 +953,10 @@ mod tests {
                     if header == "\r\n" || header.is_empty() {
                         break;
                     }
-                    if let Some((name, value)) = header.split_once(':') {
-                        if name.eq_ignore_ascii_case("content-length") {
+                    if let Some((name, value)) = header.split_once(':')
+                        && name.eq_ignore_ascii_case("content-length") {
                             content_length = value.trim().parse().unwrap();
                         }
-                    }
                 }
                 std::io::copy(&mut reader.by_ref().take(content_length as u64), &mut std::io::sink()).unwrap();
                 let (status, body) = answer(&request);

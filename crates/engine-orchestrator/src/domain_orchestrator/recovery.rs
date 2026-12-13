@@ -282,8 +282,8 @@ impl Executor {
                 let continuation = !handed && (!effects.is_empty() || !operations.is_empty());
                 let legacy_resolution = continuation && selection.is_none();
                 if continuation {
-                    if let Some(selection) = selection {
-                        if !runtime
+                    if let Some(selection) = selection
+                        && !runtime
                             .batch_handoffs
                             .iter()
                             .any(|handoff| handoff.run_id == run.id)
@@ -293,7 +293,6 @@ impl Executor {
                         reason: "Storage interrupted batch completion; inspect confirmed results and continue pending goals without repeating calls".into(),
                     });
                         }
-                    }
                     if !runtime
                         .pending_resolutions
                         .iter()

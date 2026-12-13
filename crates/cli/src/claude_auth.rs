@@ -114,11 +114,9 @@ impl ContextEnv {
     pub fn from_environment(home: &Path, vars: &BTreeMap<String, String>) -> Result<Self> {
         if let (Some(config), Some(watcher)) =
             (vars.get("CLAUDE_CONFIG_DIR"), vars.get("CLAUDE_HOME"))
-        {
-            if config != watcher {
+            && config != watcher {
                 bail!(tr!("Claude profile variables disagree; run alondra doctor --fix with one profile", "las variables del perfil de Claude no coinciden; ejecuta alondra doctor --fix con un único perfil"));
             }
-        }
         Ok(Self {
             home: vars
                 .get("HOME")

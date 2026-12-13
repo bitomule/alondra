@@ -651,17 +651,14 @@ fn golden_fixture() -> DomainState {
         if let Some((_, replacement)) = interaction_ids.iter().find(|(old, _)| *old == interaction.id.0) {
             interaction.id = (*replacement).into();
         }
-        if let Author::Agent { agent_id: id } = &mut interaction.author {
-            if id.0 == "a-1" { *id = agent_id.into(); }
-        }
-        if let Some(InteractionSubject::PullRequest { pr_id: id }) = &mut interaction.subject {
-            if id.0 == "pr-1" { *id = pr_id.into(); }
-        }
+        if let Author::Agent { agent_id: id } = &mut interaction.author
+            && id.0 == "a-1" { *id = agent_id.into(); }
+        if let Some(InteractionSubject::PullRequest { pr_id: id }) = &mut interaction.subject
+            && id.0 == "pr-1" { *id = pr_id.into(); }
         if let InteractionPayload::Delivery { targets, .. } = &mut interaction.payload {
             for target in targets {
-                if let alondra_domain_model::DeliveryTarget::PullRequest { pr_id: id, .. } = target {
-                    if id.0 == "pr-1" { *id = pr_id.into(); }
-                }
+                if let alondra_domain_model::DeliveryTarget::PullRequest { pr_id: id, .. } = target
+                    && id.0 == "pr-1" { *id = pr_id.into(); }
             }
         }
         (interaction.id.clone(), interaction)
@@ -684,9 +681,8 @@ fn golden_fixture() -> DomainState {
     task.request_id = request_id.into();
     state.tasks.insert(task.id.clone(), task);
     state.interactions.update_all(|_, interaction| {
-        if let Scope::Task { task_id: id } = &mut interaction.scope {
-            if id.0 == "t-1" { *id = task_id.into(); }
-        }
+        if let Scope::Task { task_id: id } = &mut interaction.scope
+            && id.0 == "t-1" { *id = task_id.into(); }
     });
     state.pull_requests.update_all(|_, pr| {
         if pr.task_id.0 == "t-1" { pr.task_id = task_id.into(); }
@@ -706,7 +702,7 @@ fn golden_fixture() -> DomainState {
         pr.allowed_methods = vec![alondra_domain_model::MergeMethod::Squash, alondra_domain_model::MergeMethod::Merge];
     }
     {
-        use alondra_domain_model::{CardKind, CardTarget, ContentKind as Content};
+        use alondra_domain_model::{CardKind, ContentKind as Content};
         let mut card = |id: &str, card: alondra_domain_model::CardSpec| {
             state.interactions.get_mut(&id.into()).unwrap().card = card;
         };
@@ -721,11 +717,12 @@ fn golden_fixture() -> DomainState {
         card("hf-weekly-2026-09-30", spec(CardKind::Review, "Review the beta candidate",
             "Two checks passed; one is still running, and the branch is up to date with main.")
             .content(Content::Diff, "## Beta candidate ready\n\n- Restored the native review layouts\n- Verified the ARM simulator build"));
-        let mut schedule = spec(CardKind::Decide, "Ship the compact schedule editor with this beta?",
+        let schedule = spec(CardKind::Decide, "Ship the compact schedule editor with this beta?",
             "The review of the pull request waits for your answer.");
         card("8fa4034b-249e-4487-a89b-57de38c26372", schedule);
         card("cc2d034b-249e-4487-a89b-57de38c26372", spec(CardKind::Know, "The pull request checks passed", ""));
-        for id in ["8fa4034b-249e-4487-a89b-57de38c26372"] {
+        {
+            let id = "8fa4034b-249e-4487-a89b-57de38c26372";
             let interaction = state.interactions.get_mut(&id.into()).unwrap();
             interaction.payload = InteractionPayload::Question {
                 options: vec![
@@ -6216,7 +6213,7 @@ fn every_tui_action_a_screen_offers_has_its_own_key() {
 /// the state is one the daemon could hold.
 fn failed_launch_fixture(error: &str) -> DomainState {
     use alondra_domain_model::{
-        Actor, Command, CommandEnvelope, Schedule, ScheduleFrequency, ScheduleLaunchIntent, ScheduleRunOrigin,
+        Actor, Command, Schedule, ScheduleFrequency, ScheduleLaunchIntent, ScheduleRunOrigin,
     };
     let mut state = fixture();
     state.interactions.clear();
@@ -6341,7 +6338,7 @@ fn the_tui_cancels_a_task_with_x() {
     assert_eq!(cancel.key.as_deref(), Some("x"));
 }
 fn answered_and_closed_request() -> DomainState {
-    use alondra_domain_model::{Actor, Command, CommandEnvelope, DomainEffect, PROTOCOL_VERSION};
+    use alondra_domain_model::{Actor, Command, DomainEffect, PROTOCOL_VERSION};
     let run = |state: &mut DomainState, actor: Actor, command: Command| {
         state.execute(&actor, &alondra_domain_model::CommandEnvelope {
             protocol_version: PROTOCOL_VERSION,
@@ -7152,7 +7149,7 @@ fn a_queued_task_says_its_place_and_why_in_its_task() {
     let task = serde_json::to_string(&render(&state, &live, Client::Tui, Lang::En, "task:t-1", "")).unwrap();
     assert!(task.contains("2nd of 3 · 6 of 6 slots taken"), "{task}");
     let memory = LiveQueued { node: None, pausable: true, task_id: "t-1".into(), position: 1, of: 1, hold: LiveHold::Memory { free: Some(12) } };
-    let load = LiveQueued { hold: LiveHold::Cpu { load: 52, cpus: 11 }, ..memory };
+    let _load = LiveQueued { hold: LiveHold::Cpu { load: 52, cpus: 11 }, ..memory };
 }
 
 /// 25 October: the disk filled with builds. A task the gate holds for room on the disk reads
@@ -7226,9 +7223,9 @@ fn a_paused_task_says_since_when_why_and_when_it_comes_back_in_both_languages() 
     };
     let task = serde_json::to_string(&render(&state, &live, Client::Tui, Lang::En, "task:t-1", "")).unwrap();
     assert!(task.contains("Waiting · Mac memory since 14:05 · resumes by itself"), "{task}");
-    let user = LivePaused { reason: LivePauseReason::User, at: "11:20".into(), ..memory.clone() };
-    let declared = LivePaused { reason: LivePauseReason::Machine, waits_for: Some("cola de compilación".into()), fine_minutes: Some(30), ..memory.clone() };
-    let unexplained = LivePaused { reason: LivePauseReason::Machine, ..memory };
+    let _user = LivePaused { reason: LivePauseReason::User, at: "11:20".into(), ..memory.clone() };
+    let _declared = LivePaused { reason: LivePauseReason::Machine, waits_for: Some("cola de compilación".into()), fine_minutes: Some(30), ..memory.clone() };
+    let _unexplained = LivePaused { reason: LivePauseReason::Machine, ..memory };
 }
 
 fn action_ids(view: &View) -> Vec<String> {
@@ -7667,7 +7664,7 @@ fn what_a_working_task_said_last_is_only_on_its_own_screen_with_its_time() {
 /// says what it does, and it offers no reply because no node is behind it.
 #[test]
 fn an_untrusted_folder_card_speaks_the_users_language_and_offers_no_reply() {
-    use alondra_domain_model::{Actor, Command, CommandEnvelope, StartProblem};
+    use alondra_domain_model::{Command, StartProblem};
     let mut state = failed_launch_fixture("Workspace not trusted.\n");
     let raise = |state: &mut DomainState, problem: StartProblem| {
         state.execute(&alondra_domain_model::Actor::System, &alondra_domain_model::CommandEnvelope {
@@ -7986,7 +7983,7 @@ fn every_card_button_leaves_the_server_ready_to_paint() {
 fn proposed_plan_fixture() -> DomainState {
     use alondra_domain_model::{Actor, CardKind, CardSpec, Command, CommandEnvelope, ContentKind as Content, DeliveryTarget, LaunchPlan};
     let mut state = DomainState::new("epoch");
-    let mut run = |state: &mut DomainState, actor: Actor, command: Command| {
+    let run = |state: &mut DomainState, actor: Actor, command: Command| {
         let envelope = CommandEnvelope { protocol_version: 2, data_epoch: state.data_epoch.clone(),
             command_id: format!("c-{}", state.revision).into(), expected_revision: state.revision, command };
         state.execute(&actor, &envelope).unwrap();
@@ -8073,7 +8070,7 @@ fn a_report_alone_closes_its_task_with_mark_as_done() {
 fn documents_fixture() -> DomainState {
     use alondra_domain_model::{Actor, CardKind, CardSpec, Command, CommandEnvelope, ContentKind as Content, DeliveryTarget, LaunchPlan};
     let mut state = DomainState::new("epoch");
-    let mut run = |state: &mut DomainState, actor: Actor, command: Command| {
+    let run = |state: &mut DomainState, actor: Actor, command: Command| {
         let envelope = CommandEnvelope { protocol_version: 2, data_epoch: state.data_epoch.clone(),
             command_id: format!("c-{}", state.revision).into(), expected_revision: state.revision, command };
         state.execute(&actor, &envelope).unwrap();
@@ -8744,7 +8741,7 @@ fn only_a_server_in_the_user_s_own_settings_offers_delete_and_says_what_it_delet
     assert_eq!(offered, ["github", "linear", "notion", "revenuecat", "db"],
         "the user's and their project's own: never a repo's .mcp.json (files, sentry), a connector (Gmail) or a plugin");
 
-    let github = deletes(&rows.iter().find(|row| row.title == "github").unwrap()).unwrap();
+    let github = deletes(rows.iter().find(|row| row.title == "github").unwrap()).unwrap();
     let github_target = McpServerKey { name: "github".into(), url: Some("https://api.githubcopilot.com/mcp".into()) }.target();
     assert_eq!(github.id, format!("mcp_remove:{github_target}@{}", state.revision));
     assert_eq!((github.style, github.resolves_card, github.stamp.as_deref()), (Style::Destructive, true, Some("Borrado")),
@@ -8753,7 +8750,7 @@ fn only_a_server_in_the_user_s_own_settings_offers_delete_and_says_what_it_delet
     assert_eq!(confirm.title, "¿Borrar github?");
     assert_eq!(confirm.message, "Alondra lo borra de tu configuración de Claude Code, en todos tus proyectos. Las tareas que ya lo usan lo mantienen hasta que vuelvan a arrancar.");
 
-    let db = deletes(&rows.iter().find(|row| row.title == "db").unwrap()).unwrap();
+    let db = deletes(rows.iter().find(|row| row.title == "db").unwrap()).unwrap();
     let db_target = McpServerKey { name: "db".into(), url: None }.target();
     assert_eq!(db.id, format!("mcp_remove:{db_target}.{}@{}", mcp_servers::project_target("quill"), state.revision),
         "a project's own server names its project");
@@ -9869,7 +9866,7 @@ fn a_committed_pending_model_change_localizes_its_app_owned_reason() {
     use alondra_core::model_selection::{ModelKey, ModelProfile, ModelSelection, PendingTaskSelection, TaskSelection};
     let (mut state, live) = advertised_model_controls_fixture();
     let task = state.tasks.find_mut(|_, task| !task.state.terminal()).unwrap();
-    let id = task.id.clone();
+    let _id = task.id.clone();
     let model = ModelSelection { model: ModelKey { provider: task.provider, model: "native-large".into() }, reasoning_effort: Some("high".into()), catalog_revision: "catalog-one".into() };
     let mut selection = TaskSelection::automatic(ModelProfile::Implementation); selection.effective = Some(model.clone());
     task.selection = Some(selection);
@@ -10143,7 +10140,7 @@ fn a_tasks_card_lists_the_tasks_in_order_each_opening_its_screen() {
 fn a_secret_card_says_where_the_value_goes_and_types_it_hidden() {
     use alondra_domain_model::{Actor, CardKind, CardSpec, Command, CommandEnvelope, LaunchPlan, QuestionOption, Recipient, Scope};
     let mut state = DomainState::new("epoch");
-    let mut run = |state: &mut DomainState, actor: Actor, command: Command| {
+    let run = |state: &mut DomainState, actor: Actor, command: Command| {
         let envelope = CommandEnvelope { protocol_version: 2, data_epoch: state.data_epoch.clone(),
             command_id: format!("c-{}", state.revision).into(), expected_revision: state.revision, command };
         state.execute(&actor, &envelope).unwrap();
@@ -10210,7 +10207,8 @@ fn a_pull_request_card_and_its_detail_show_the_images_the_daemon_brought_and_say
     let mut live = golden_live();
     with_brought_images(&mut live, IMAGES_BODY);
     let stored = format!("![storage](/files?path=files/images/{}.png)", "a".repeat(64));
-    for path in ["pull_request:github.com/example/repo#12"] {
+    {
+        let path = "pull_request:github.com/example/repo#12";
         let view = render(&state, &live, Client::Ios, Lang::Es, path, "");
         let description = section_of(&view, "description").unwrap();
         let [Item::Markdown(body)] = &description.items[..] else { panic!("one text: {:?}", description.items) };
@@ -11001,7 +10999,7 @@ fn a_running_task_waiting_for_the_user_under_a_closed_request_is_listed_as_worki
 // spec: antigravity.apps/accounts-show-access-key-and-sign-in
 #[test]
 fn antigravity_accounts_show_their_access_key_and_sign_in_and_never_the_key() {
-    use alondra_core::accounts::{AccountBilling, AccountId, AccountState, AccountStatus, AntigravityStatus, Provider};
+    use alondra_core::accounts::{AccountId, AccountState, AccountStatus, AntigravityStatus, Provider};
     use alondra_core::antigravity_account::{Access, Unavailable};
     use alondra_core::usage::{AccountUsage, Share, UsageWindow, WindowKind, WindowReading};
     let (mut state, live) = accounts_fixture();

@@ -171,11 +171,10 @@ impl<K: Ord, V: PartialEq> PersistentMap<K, V> {
                     std::cmp::Ordering::Less => changes.changed.extend(now.next().map(|(key, _)| key)),
                     std::cmp::Ordering::Greater => changes.removed.extend(before.next().map(|(key, _)| key)),
                     std::cmp::Ordering::Equal => {
-                        if let (Some((key, new)), Some((_, old))) = (now.next(), before.next()) {
-                            if !same_entry(new, old) {
+                        if let (Some((key, new)), Some((_, old))) = (now.next(), before.next())
+                            && !same_entry(new, old) {
                                 changes.changed.push(key);
                             }
-                        }
                     }
                 },
             }

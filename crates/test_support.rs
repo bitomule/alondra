@@ -11,6 +11,12 @@ pub struct Directory {
     owner: Option<tempfile::TempDir>,
 }
 
+impl Default for Directory {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Directory {
     /// Makes the folder `name` inside it, with the folders above it.
     pub fn create_subdirectory(&self, name: &str) {

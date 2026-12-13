@@ -189,7 +189,7 @@ impl Merger {
     /// Merges what is due. `true` while something waits, so the caller looks again.
     pub async fn merge_due(&mut self, domain: &dyn Runtime, github: &impl PrMerger) -> Result<bool> {
         let mut waiting = false;
-        let due = due(&*domain.state());
+        let due = due(&domain.state());
         let open: BTreeSet<_> = due.iter().map(|item| item.pr.id.clone()).collect();
         self.forget_all_but(domain, &open);
         for item in due {
@@ -252,7 +252,7 @@ impl Merger {
         };
         if remote.base != default { return Ok(None); }
         record_merged(domain, upstream, &remote)?;
-        let mut current = match github.status(&item.pr).await {
+        let current = match github.status(&item.pr).await {
             Ok(current) => current,
             Err(error) => { self.troubled(domain, &item.pr, &error); return Ok(None); }
         };
@@ -387,7 +387,7 @@ impl Merger {
         }
         let mut bypass = false;
         match &status.checks {
-            Checks::Failed(names) => match failing_checks(&*domain.state(), item) {
+            Checks::Failed(names) => match failing_checks(&domain.state(), item) {
                 FailingChecks::NotRequired => self.clear_action(domain, pr),
                 FailingChecks::BlockedByOthers => return Ok(Step::Wait),
                 FailingChecks::Required => {
@@ -456,7 +456,7 @@ impl Merger {
                 return Ok(Step::Wait);
             }
         }
-        if !still_due(&*domain.state(), item, &authorization) {
+        if !still_due(&domain.state(), item, &authorization) {
             return Ok(Step::Settled);
         }
         let marked = match github.is_draft(pr).await {
@@ -466,7 +466,7 @@ impl Merger {
         if let Err(failure) = marked {
             return self.not_ready(domain, item, &failure);
         }
-        if !still_due(&*domain.state(), item, &authorization) {
+        if !still_due(&domain.state(), item, &authorization) {
             return Ok(Step::Settled);
         }
         if domain.state().tasks.get(&pr.task_id).is_some_and(|task| task.stack.is_some()) {
@@ -480,7 +480,7 @@ impl Merger {
                 Err(error) => { self.troubled(domain, pr, &error); return Ok(Step::Wait); }
             }
         }
-        if !still_due(&*domain.state(), item, &authorization) { return Ok(Step::Settled); }
+        if !still_due(&domain.state(), item, &authorization) { return Ok(Step::Settled); }
         let merged = if bypass {
             github.merge_bypassing(pr, key, &item.head, item.method).await
         } else {
@@ -898,6 +898,12 @@ pub struct FakeGithub {
     pub after_retarget: std::sync::Mutex<BTreeMap<u64, Status>>,
     pub on_draft: std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>,
     pub on_default: std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>,
+}
+
+impl Default for FakeGithub {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl FakeGithub {

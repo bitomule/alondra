@@ -91,7 +91,7 @@ pub fn valid_phone_id(id: &str) -> bool {
 /// 64 to 512 hexadecimal digits.
 pub fn valid_token(token: &str) -> bool {
     (MIN_TOKEN_HEX..=MAX_TOKEN_HEX).contains(&token.len())
-        && token.len() % 2 == 0
+        && token.len().is_multiple_of(2)
         && token.bytes().all(|b| b.is_ascii_hexdigit())
 }
 

@@ -29,7 +29,7 @@ fn read_after_check(domain: &dyn Runtime, bearer: &str, query: Query, after_chec
 #[cfg(test)]
 mod tests {
     use super::*;
-    use alondra_domain_model::TaskId;
+    
     use alondra_store::ContextRef;
     use alondra_domain_model::*;
     use crate::test_support::Directory;

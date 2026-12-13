@@ -1305,7 +1305,7 @@ fn execute_value(
         Err(alondra_engine_ports::journal::StoreError::Domain(error)) => {
             return Ok(domain_refusal_value(&error, lang));
         }
-        Err(alondra_engine_ports::journal::StoreError::Storage(error)) => return Err(error.into()),
+        Err(alondra_engine_ports::journal::StoreError::Storage(error)) => return Err(error),
     };
     let response = json!({"protocol":VIEWS_PROTOCOL,"outcome":"applied","stamp":stamp,"revision":outcome.revision});
     Ok(response)
@@ -2223,7 +2223,7 @@ fn rejection_message(lang: Lang, code: &str, english: &str) -> String {
     }.to_owned()
 }
 
-fn localize<'a>(lang: Lang, message: &'a str) -> &'a str {
+fn localize(lang: Lang, message: &str) -> &str {
     if lang != Lang::Es { return message; }
     match message {
         "invalid action_id" => "Acción no válida",
