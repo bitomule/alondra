@@ -7,7 +7,6 @@ import Testing
 private actor ActivityAttempts {
     var relayCalls = 0
     var keyCalls = 0
-    var waits: [Duration] = []
     func register() throws {
         relayCalls += 1
         if relayCalls == 1 { throw RelayWireError.server(503) }
@@ -17,7 +16,6 @@ private actor ActivityAttempts {
         keyCalls += 1
         if keyCalls == 1 { throw APIError.conflict(kind: "device_not_enrolled", detail: nil, reasons: []) }
     }
-    func pause(_ duration: Duration) { waits.append(duration) }
 }
 
 private actor ActivityGate {
@@ -38,7 +36,7 @@ private actor ActivityGate {
 @MainActor @Suite struct ActivityRegistrationRecoveryTests {
     @Test func oneSuccessfulUnregistrationClearsFailuresFromOtherPairings() async {
         let removed = Mutex<[String]>([])
-        let registrar = ActivityRegistrar(phoneID: { "phone-install-0123456789" }, environment: "sandbox", pause: { _ in Issue.record("Already unregistered"); throw CancellationError() })
+        let registrar = ActivityRegistrar(phoneID: { "phone-install-0123456789" }, environment: "sandbox")
         registrar.handle(.ready)
         registrar.set([
             ActivityRelayPairing(id: "a", register: { _ in }, unregister: { _ in
@@ -56,24 +54,28 @@ private actor ActivityGate {
         #expect(removed.withLock { $0 } == ["a", "b"])
     }
 
-    @Test func theRelayAndKeyRecoverIndependentlyWithIncreasingWaits() async {
+    @Test func theRelayAndKeyRecoverIndependentlyOnEachRetry() async {
         let attempts = ActivityAttempts()
-        let registrar = ActivityRegistrar(phoneID: { "phone-install-0123456789" }, environment: "sandbox", pause: { await attempts.pause($0) })
+        let registrar = ActivityRegistrar(phoneID: { "phone-install-0123456789" }, environment: "sandbox")
         registrar.handle(.ready)
         registrar.set([ActivityRelayPairing(id: "mac", register: { _ in try await attempts.register() }, unregister: { _ in },
             publicKey: "test-key", giveKey: { _ in try await attempts.giveKey() })])
         await registrar.settled()
+        #expect(await attempts.relayCalls == 1, "nothing but an event makes it go again")
+        for _ in 0..<2 {
+            registrar.retry()
+            await registrar.settled()
+        }
         #expect(registrar.relayState == .registered)
         #expect(registrar.keyState == .registered)
         #expect(await attempts.relayCalls == 3)
         #expect(await attempts.keyCalls == 2)
-        #expect(await attempts.waits.sorted() == [.seconds(5), .seconds(5), .seconds(10)])
     }
 
     @Test(arguments: [RegistrationFailure.Reason.approvalRequired, .incompatible, .invalidRequest(.invalidActivityKey)])
     func aKeyRejectionStaysVisibleWhileTheRelaySucceeds(reason: RegistrationFailure.Reason) async {
         let calls = Mutex(0)
-        let registrar = ActivityRegistrar(phoneID: { "phone-install-0123456789" }, environment: "sandbox", pause: { _ in Issue.record("Permanent rejection retried"); throw CancellationError() })
+        let registrar = ActivityRegistrar(phoneID: { "phone-install-0123456789" }, environment: "sandbox")
         registrar.handle(.ready)
         let failure = RegistrationFailure(operation: .activityKey, reason: reason)
         registrar.set([ActivityRelayPairing(id: "mac", register: { _ in }, unregister: { _ in }, publicKey: "test-key", giveKey: { _ in
@@ -91,17 +93,16 @@ private actor ActivityGate {
 
     @Test(arguments: [true, false])
     func logoutCancelsPendingRelayAndKeyRetries(key: Bool) async {
-        let gate = ActivityGate()
         let calls = Mutex(0)
         let failure = RegistrationFailure(operation: key ? .activityKey : .relay, reason: .unavailable)
         let fail: @Sendable () throws -> Void = { calls.withLock { $0 += 1 }; throw failure }
-        let registrar = ActivityRegistrar(phoneID: { "phone-install-0123456789" }, environment: "sandbox", pause: { _ in await gate.suspend() })
+        let registrar = ActivityRegistrar(phoneID: { "phone-install-0123456789" }, environment: "sandbox")
         registrar.handle(.ready)
         registrar.set([ActivityRelayPairing(id: "mac", register: { _ in if !key { try fail() } }, unregister: { _ in },
             publicKey: "test-key", giveKey: { _ in if key { try fail() } })])
-        await gate.waitUntilEntered()
+        await registrar.settled()
         registrar.stop()
-        await gate.resume()
+        registrar.retry()
         await registrar.settled()
         #expect(calls.withLock { $0 } == 1)
         #expect(registrar.relayState == .idle)

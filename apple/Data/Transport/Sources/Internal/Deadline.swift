@@ -17,7 +17,7 @@ enum Deadline {
                     catch { outcome.finish(.failure(error)) }
                 }
                 let timer = Task {
-                    try? await Task.sleep(for: timeout)
+                    try? await RunningClock.shared.sleep(for: timeout)
                     outcome.finish(.failure(DeadlineExceeded()))
                 }
                 outcome.onFinish { work.cancel(); timer.cancel() }

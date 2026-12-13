@@ -130,6 +130,8 @@ final class PushCenter: PushAuthorizing {
 
     func registerWithAPNs() { UIApplication.shared.registerForRemoteNotifications() }
 
+    func retryRegistrations() { registrations.retry() }
+
     /// Apple asks apps to fetch the token again rather than trust an earlier one, and the
     /// relay forgets a token APNs rejected; coming back to the app re-sends it either way.
     func reregisterOnReturn() {

@@ -4,5 +4,11 @@ struct RequestClock: Sendable {
     let now: @Sendable () -> ContinuousClock.Instant
     let waitUntil: @Sendable (ContinuousClock.Instant) async throws -> Void
 
-    static let continuous = Self(now: { ContinuousClock().now }, waitUntil: { try await ContinuousClock().sleep(until: $0) })
+    static let running = Self(RunningClock.shared)
+}
+
+extension RequestClock {
+    init(_ clock: RunningClock) {
+        self.init(now: { clock.now() }, waitUntil: { try await clock.sleep(until: $0) })
+    }
 }

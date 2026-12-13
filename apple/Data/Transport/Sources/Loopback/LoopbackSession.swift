@@ -38,7 +38,7 @@ public actor LoopbackSession: OperationAPI {
     public init(base: URL = LoopbackSession.defaultBase, identity: LoopbackIdentityStore, deviceName: String,
                 urlSession: URLSession = LoopbackSession.makeURLSession(), now: @escaping @Sendable () -> Date = { .now }) {
         self.init(base: base, identity: identity, deviceName: deviceName, urlSession: urlSession,
-            now: now, requestClock: .continuous)
+            now: now, requestClock: .running)
     }
 
     init(base: URL = LoopbackSession.defaultBase, identity: LoopbackIdentityStore, deviceName: String,

@@ -37,15 +37,13 @@ final class ObservationRecoveryTests: XCTestCase {
     }
 
     private func settingsStore(
-        _ source: Source, reconnections: AsyncStream<Void> = AsyncStream { _ in }, clock: TestClock<Duration> = TestClock()
+        _ source: Source, reconnections: @escaping @Sendable () -> AsyncStream<Void> = { AsyncStream { _ in } }
     ) -> TestStoreOf<ServerSettingsFeature> {
         let store = TestStore(initialState: ServerSettingsFeature.State(key: .mcpServers, client: .ios, lang: "es")) {
             ServerSettingsFeature()
         } withDependencies: {
             $0.viewsClient.observe = source.observe
-            $0.viewsClient.reconnections = { reconnections }
-            $0.continuousClock = clock
-            $0.withRandomNumberGenerator = WithRandomNumberGenerator(Ceiling())
+            $0.viewsClient.reconnections = reconnections
         }
         store.exhaustivity = .off
         return store
@@ -55,7 +53,7 @@ final class ObservationRecoveryTests: XCTestCase {
         let document = try Fixtures.document("mcp-servers-ios-es")
         let source = Source(document: document)
         let (reconnections, reconnect) = AsyncStream<Void>.makeStream()
-        let store = settingsStore(source, reconnections: reconnections)
+        let store = settingsStore(source, reconnections: { reconnections })
 
         await store.send(.task)
         XCTAssertNil(store.state.document, "the first observation failed: nothing to show yet")
@@ -67,18 +65,18 @@ final class ObservationRecoveryTests: XCTestCase {
         await store.finish()
     }
 
-    func testSettingsAskForTheViewAgainOnTheirOwnWhenNothingTellsThemTheConnectionIsReady() async throws {
+    func testSettingsAskForTheViewAgainEachTimeTheMacAnswers() async throws {
         let document = try Fixtures.document("mcp-servers-ios-es")
         let source = Source(document: document, failing: 2)
-        let clock = TestClock()
-        let store = settingsStore(source, clock: clock)
+        let events = AppEvents()
+        let store = settingsStore(source, reconnections: { events.stream() })
 
         await store.send(.task)
-        await clock.advance(by: .seconds(1))
-        await clock.advance(by: .seconds(2))
+        await events.fire()
+        await events.fire()
         await store.receive(\.loaded)
         XCTAssertEqual(store.state.document, document)
-        XCTAssertEqual(source.attempts.value, 3, "each wait is longer than the last: 1 s, then 2 s")
+        XCTAssertEqual(source.attempts.value, 3, "once per event")
         await store.send(.stop)
         await store.finish()
     }
@@ -92,8 +90,6 @@ final class ObservationRecoveryTests: XCTestCase {
         } withDependencies: {
             $0.viewsClient.observe = source.observe
             $0.viewsClient.connection = { connection }
-            $0.continuousClock = TestClock()
-            $0.withRandomNumberGenerator = WithRandomNumberGenerator(Ceiling())
         }
         store.exhaustivity = .off
 
@@ -120,8 +116,6 @@ final class ObservationRecoveryTests: XCTestCase {
                 }
             }
             $0.viewsClient.reconnections = { reconnections }
-            $0.continuousClock = TestClock()
-            $0.withRandomNumberGenerator = WithRandomNumberGenerator(Ceiling())
         }
         store.exhaustivity = .off
 
@@ -157,32 +151,31 @@ final class ObservationRecoveryTests: XCTestCase {
 
     func testLeavingSettingsStopsTheWaitForTheConnection() async throws {
         let source = Source(document: try Fixtures.document("mcp-servers-ios-es"))
-        let clock = TestClock()
-        let store = settingsStore(source, clock: clock)
+        let (reconnections, reconnect) = AsyncStream<Void>.makeStream()
+        let store = settingsStore(source, reconnections: { reconnections })
 
         await store.send(.task)
         await store.send(.stop)
         await store.finish()
-        await clock.advance(by: .seconds(60))
+        reconnect.yield()
         XCTAssertEqual(source.attempts.value, 1, "a screen that left never observes again")
     }
 
     func testTheMachineSettingsRecoverAfterTheFirstObservationFailed() async throws {
         let document = try Fixtures.document("machine-settings-ios-es")
         let source = Source(document: document)
-        let clock = TestClock()
+        let events = AppEvents()
         let store = TestStore(initialState: MachineSettingsFeature.State(client: .ios, lang: "es")) {
             MachineSettingsFeature()
         } withDependencies: {
             $0.viewsClient.observe = source.observe
-            $0.continuousClock = clock
-            $0.withRandomNumberGenerator = WithRandomNumberGenerator(Ceiling())
+            $0.viewsClient.reconnections = { events.stream() }
         }
         store.exhaustivity = .off
 
         await store.send(.task)
         XCTAssertTrue(store.state.settings.isEmpty)
-        await clock.advance(by: .seconds(1))
+        await events.fire()
         await store.receive(\.loaded)
         XCTAssertEqual(store.state.settings.map(\.kind), [.mergeMethod, .branchUpdate, .nodeLimit])
         await store.send(.stop)
@@ -192,19 +185,18 @@ final class ObservationRecoveryTests: XCTestCase {
     func testTheAllowedRulesRecoverAfterTheFirstObservationFailed() async throws {
         let document = try Fixtures.document("machine-settings-ios-es")
         let source = Source(document: document)
-        let clock = TestClock()
+        let events = AppEvents()
         let store = TestStore(initialState: AllowedRulesFeature.State(client: .ios, lang: "es")) {
             AllowedRulesFeature()
         } withDependencies: {
             $0.viewsClient.observe = source.observe
-            $0.continuousClock = clock
-            $0.withRandomNumberGenerator = WithRandomNumberGenerator(Ceiling())
+            $0.viewsClient.reconnections = { events.stream() }
         }
         store.exhaustivity = .off
 
         await store.send(.task)
         XCTAssertTrue(store.state.rules.isEmpty)
-        await clock.advance(by: .seconds(1))
+        await events.fire()
         await store.receive(\.loaded)
         XCTAssertEqual(store.state.rules.map(\.id), ["rule-3", "rule-4"])
         await store.send(.stop)
@@ -214,17 +206,16 @@ final class ObservationRecoveryTests: XCTestCase {
     func testTheMetricsScreenRecoversAfterTheFirstObservationFailed() async throws {
         let document = try metrics()
         let source = Source(document: document)
-        let clock = TestClock()
+        let events = AppEvents()
         let store = TestStore(initialState: MetricsFeature.State(key: ViewKey(rawValue: document.key))) { MetricsFeature() } withDependencies: {
             $0.viewsClient.observe = source.observe
-            $0.continuousClock = clock
-            $0.withRandomNumberGenerator = WithRandomNumberGenerator(Ceiling())
+            $0.viewsClient.reconnections = { events.stream() }
         }
         store.exhaustivity = .off
 
         await store.send(.task)
         XCTAssertNil(store.state.document)
-        await clock.advance(by: .seconds(1))
+        await events.fire()
         await store.receive(\.loaded)
         XCTAssertEqual(store.state.document, document)
         await store.send(.stop)
@@ -265,9 +256,4 @@ private struct SettingsPair {
         Scope(state: \.accounts, action: \.accounts) { ServerSettingsFeature() }
         Scope(state: \.mcpServers, action: \.mcpServers) { ServerSettingsFeature() }
     }
-}
-
-/// Always the top of the jitter range, so each backoff wait is its full ceiling.
-private struct Ceiling: RandomNumberGenerator {
-    mutating func next() -> UInt64 { .max }
 }

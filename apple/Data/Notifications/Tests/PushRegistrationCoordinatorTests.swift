@@ -128,22 +128,15 @@ private func registrationClient(_ n: UInt8, recorder: RegistrationRecorder) -> N
     #expect(coordinator.state == .failed([RegistrationFailure(operation: .mac, reason: .local)]))
 }
 
-@Test func retryWaitGrowsAndStopsAtFiveMinutes() {
-    let waits = (0..<9).map { RegistrationFailure.retryDelay(attempt: $0) }
-    #expect(waits == [5, 10, 20, 40, 80, 160, 300, 300, 300].map { Duration.seconds($0) })
-}
-
-private actor Pauses {
-    var waits: [Duration] = []
-    func record(_ wait: Duration) { waits.append(wait) }
+@MainActor private func retried(_ coordinator: PushRegistrationCoordinator) async {
+    coordinator.retry()
+    await coordinator.waitForPendingRegistration()
 }
 
 @Test @MainActor func admissionAndEnrollmentRecoverWithoutReopeningTheApp() async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
-    let pauses = Pauses()
-    let coordinator = PushRegistrationCoordinator(preferences: PushPreferencesLedger(file: directory.appendingPathComponent("ledger.json")),
-        pause: { await pauses.record($0) })
+    let coordinator = PushRegistrationCoordinator(preferences: PushPreferencesLedger(file: directory.appendingPathComponent("ledger.json")))
     let recorder = RegistrationRecorder()
     await recorder.fail("mac-1", with: [
         APIError.server(status: 429, kind: "operation_capacity", detail: nil, reasons: []),
@@ -151,17 +144,17 @@ private actor Pauses {
     ])
     try coordinator.update(clients: [registrationClient(1, recorder: recorder)], token: "token", environment: "sandbox", quietStart: nil, quietEnd: nil)
     await coordinator.waitForPendingRegistration()
+    #expect(await recorder.calls.count == 1, "nothing but an event makes it go again")
+    await retried(coordinator)
+    await retried(coordinator)
     #expect(coordinator.state == .registered)
-    #expect(await pauses.waits == [.seconds(5), .seconds(10)])
     #expect(await recorder.calls.count == 3)
 }
 
 @Test @MainActor func networkAndRelayFailuresRetryInTheBackgroundUntilTheRegistrationWorks() async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
-    let pauses = Pauses()
-    let coordinator = PushRegistrationCoordinator(preferences: PushPreferencesLedger(file: directory.appendingPathComponent("ledger.json")),
-        pause: { await pauses.record($0) })
+    let coordinator = PushRegistrationCoordinator(preferences: PushPreferencesLedger(file: directory.appendingPathComponent("ledger.json")))
     var states: [PushRegistrationCoordinator.State] = []
     coordinator.onChange = { states.append($0) }
     let recorder = RegistrationRecorder()
@@ -169,8 +162,10 @@ private actor Pauses {
     try coordinator.update(clients: [registrationClient(1, recorder: recorder), registrationClient(2, recorder: recorder)],
         token: "token", environment: "sandbox", quietStart: nil, quietEnd: nil)
     await coordinator.waitForPendingRegistration()
+    await retried(coordinator)
+    await retried(coordinator)
+    await retried(coordinator)
     #expect(coordinator.state == .registered)
-    #expect(await pauses.waits == [.seconds(5), .seconds(10), .seconds(20)])
     #expect(await recorder.calls.map(\.mac) == ["mac-1", "mac-2", "mac-1", "mac-1", "mac-1"])
     #expect(states == [
         .sending,
@@ -184,58 +179,54 @@ private actor Pauses {
 @Test @MainActor func aRefusalFromTheMacIsNotRetried() async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
-    let pauses = Pauses()
-    let coordinator = PushRegistrationCoordinator(preferences: PushPreferencesLedger(file: directory.appendingPathComponent("ledger.json")),
-        pause: { await pauses.record($0) })
+    let coordinator = PushRegistrationCoordinator(preferences: PushPreferencesLedger(file: directory.appendingPathComponent("ledger.json")))
     let recorder = RegistrationRecorder()
     await recorder.fail("mac-1", with: [APIError.forbidden(kind: nil, detail: nil, reasons: [])])
     try coordinator.update(clients: [registrationClient(1, recorder: recorder)],
         token: "token", environment: "sandbox", quietStart: nil, quietEnd: nil)
     await coordinator.waitForPendingRegistration()
     #expect(coordinator.state == .failed([RegistrationFailure(operation: .mac, reason: .approvalRequired)]))
-    #expect(await pauses.waits.isEmpty)
+    await retried(coordinator)
     #expect(await recorder.calls.count == 1)
 }
 
-private actor RegistrationPauseGate {
-    private var entered = false
-    private var observer: CheckedContinuation<Void, Never>?
-    private var release: CheckedContinuation<Void, Never>?
-    func pause() async {
-        entered = true
-        observer?.resume(); observer = nil
-        await withCheckedContinuation { release = $0 }
-    }
-    func waitUntilEntered() async {
-        if !entered { await withCheckedContinuation { observer = $0 } }
-    }
-    func resume() { release?.resume(); release = nil }
-}
-
-@Test @MainActor func signingOutStopsAPendingRetry() async throws {
+@Test @MainActor func signingOutForgetsWhatWasWaitingForARetry() async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
-    let gate = RegistrationPauseGate()
-    let coordinator = PushRegistrationCoordinator(preferences: PushPreferencesLedger(file: directory.appendingPathComponent("ledger.json")),
-        pause: { _ in await gate.pause() })
+    let coordinator = PushRegistrationCoordinator(preferences: PushPreferencesLedger(file: directory.appendingPathComponent("ledger.json")))
     let recorder = RegistrationRecorder()
     await recorder.fail("mac-1", with: [URLError(.timedOut)])
     try coordinator.update(clients: [registrationClient(1, recorder: recorder)],
         token: "token", environment: "sandbox", quietStart: nil, quietEnd: nil)
-    await gate.waitUntilEntered()
-    coordinator.clear()
-    await gate.resume()
     await coordinator.waitForPendingRegistration()
+    coordinator.clear()
+    await retried(coordinator)
     #expect(coordinator.state == .idle)
     #expect(await recorder.calls.count == 1)
+}
+
+@Test @MainActor func anEventThatArrivesWhileARegistrationIsGoingIsNotLost() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let coordinator = PushRegistrationCoordinator(preferences: PushPreferencesLedger(file: directory.appendingPathComponent("ledger.json")))
+    let recorder = RegistrationRecorder()
+    await recorder.fail("mac-1", with: [URLError(.timedOut)])
+    await recorder.pauseNext()
+    try coordinator.update(clients: [registrationClient(1, recorder: recorder)],
+        token: "token", environment: "sandbox", quietStart: nil, quietEnd: nil)
+    await recorder.waitUntilPaused()
+    coordinator.retry()
+    await recorder.resume()
+    await coordinator.waitForPendingRegistration()
+    #expect(coordinator.state == .registered)
+    #expect(await recorder.calls.count == 2)
 }
 
 @Test @MainActor func repeatedStalePreferencesAdvanceTheLedgerAndPreserveQuietHours() async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
-    let pauses = Pauses()
     let ledger = PushPreferencesLedger(file: directory.appendingPathComponent("ledger.json"))
-    let coordinator = PushRegistrationCoordinator(preferences: ledger, pause: { await pauses.record($0) })
+    let coordinator = PushRegistrationCoordinator(preferences: ledger)
     let recorder = RegistrationRecorder()
     await recorder.fail("mac-1", with: [
         RegistrationFailure(operation: .mac, reason: .stalePreferences(77)),
@@ -247,7 +238,6 @@ private actor RegistrationPauseGate {
     #expect(coordinator.state == .registered)
     #expect(await recorder.calls.map(\.revision) == [1, 78, 91])
     #expect(await recorder.calls.allSatisfy { $0.quiet == "23:00" })
-    #expect(await pauses.waits == [.seconds(5), .seconds(10)])
     let restored = PushPreferencesLedger(file: directory.appendingPathComponent("ledger.json"))
     #expect(try await restored.reserve(identity: client.identity, binding: client.binding.value, quietStart: "23:00", quietEnd: "08:00") == 91)
 }
@@ -255,7 +245,7 @@ private actor RegistrationPauseGate {
 @Test @MainActor func aRejectedMacIsNotRetriedWhenAnotherMacRecovers() async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
-    let coordinator = PushRegistrationCoordinator(preferences: PushPreferencesLedger(file: directory.appendingPathComponent("ledger.json")), pause: { _ in })
+    let coordinator = PushRegistrationCoordinator(preferences: PushPreferencesLedger(file: directory.appendingPathComponent("ledger.json")))
     let recorder = RegistrationRecorder()
     let failure = RegistrationFailure(operation: .mac, reason: .approvalRequired)
     await recorder.fail("mac-1", with: [failure])
@@ -263,6 +253,7 @@ private actor RegistrationPauseGate {
     let clients = [registrationClient(1, recorder: recorder), registrationClient(2, recorder: recorder)]
     try coordinator.update(clients: clients, token: "token", environment: "sandbox", quietStart: nil, quietEnd: nil)
     await coordinator.waitForPendingRegistration()
+    await retried(coordinator)
     #expect(await recorder.calls.map(\.mac) == ["mac-1", "mac-2", "mac-2"])
     #expect(coordinator.state == .failed([failure]))
     try coordinator.update(clients: clients, token: "token", environment: "sandbox", quietStart: nil, quietEnd: nil)

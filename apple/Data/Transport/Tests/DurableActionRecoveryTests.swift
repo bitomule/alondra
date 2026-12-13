@@ -261,7 +261,7 @@ extension DurableActionRecoveryTests {
             : kind == "legacy_unknown" ? Data(#"{"kind":"outcome_unknown"}"#.utf8)
             : Data("{\"kind\":\"\(kind)\",\"reason\":\"interrupted\"}".utf8)
         let peer = RecoveringLoopbackPeer(key: key.publicKey, mismatchedEpoch: false, lookupReply: HTTPReply(status: status, body: body))
-        let session = LoopbackSession(identity: identity, deviceName: "Fixture", requestClock: .continuous, transport: peer)
+        let session = LoopbackSession(identity: identity, deviceName: "Fixture", requestClock: .running, transport: peer)
         let request = try APIRequest(endpoint: Endpoint<Data>.data(.post, path: ["actions"],
             body: Data(#"{"data_epoch":"epoch"}"#.utf8)), operationID: "5f0c2d9e-8d0b-4c71-9b0e-2b6f5d8f1a10")
         #expect(try await session.lookup(request) == .completed(status: status, body: body))
@@ -280,11 +280,11 @@ extension DurableActionRecoveryTests {
         let original = try APIRequest(endpoint: Endpoint<Data>.data(.post, path: ["actions"],
             body: Data(#"{"command_id":"5f0c2d9e-8d0b-4c71-9b0e-2b6f5d8f1a10","data_epoch":"epoch"}"#.utf8)),
             operationID: "5f0c2d9e-8d0b-4c71-9b0e-2b6f5d8f1a10")
-        let first = LoopbackSession(identity: identity, deviceName: "Fixture", requestClock: .continuous, transport: peer)
+        let first = LoopbackSession(identity: identity, deviceName: "Fixture", requestClock: .running, transport: peer)
         #expect(try await first.perform(original) == .unknown)
         await first.deactivate()
         let restoredIdentity = LoopbackIdentityStore(directory: directory, makeKey: { .software(key) })
-        let relaunched = LoopbackSession(identity: restoredIdentity, deviceName: "Fixture", requestClock: .continuous, transport: peer)
+        let relaunched = LoopbackSession(identity: restoredIdentity, deviceName: "Fixture", requestClock: .running, transport: peer)
         if mismatchedEpoch {
             await #expect(throws: LoopbackSessionError.invalidResponse) { try await relaunched.recover(original) }
         } else {
