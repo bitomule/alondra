@@ -39,6 +39,7 @@ incremental_rust_test(
     crate_root = "src/lib.rs",
     compile_data = ["//:specs/new-request-composer/boundary.toml", "//:specs/tui-commands/boundary.toml", "//:specs/tui-help-gauges/boundary.toml", "//:specs/tui-images/boundary.toml", "//:specs/tui-quit/boundary.toml"],
     data = [
+        "//fixtures/cli",
         "//fixtures/client-v2",
         "//fixtures/markdown",
         "//fixtures/views:all",

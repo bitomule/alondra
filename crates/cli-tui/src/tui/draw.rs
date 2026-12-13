@@ -14,6 +14,7 @@ use ratatui::widgets::{
 use super::md::{self, str_width, truncate, wrap};
 use super::usage_sheet::{USAGE, draw_usage_sheet, usage_badge};
 use super::palette::{ACCENT, DIM, TEXT, section_label, selection_bar, title_text};
+use super::selection::{Region, Zone};
 use super::{App, FlashKind, Key, Pane, Screen, Target, View, unavailable};
 use crate::i18n::{self, Occupancy};
 use crate::runtime::RuntimeNode;
@@ -30,17 +31,19 @@ pub fn draw(f: &mut Frame, app: &mut App) {
 }
 
 fn draw_screen(f: &mut Frame, app: &mut App) {
+    app.mouse.regions.clear();
     let banner_text = app.view_status.as_ref().and_then(|status| {
         status.usage_exhausted.as_ref().map(|usage| super::usage_banner::banner_text(usage, now_millis()))
             .or_else(|| status.session_wait.as_ref().map(|notice| notice.text.clone()))
             .or_else(|| status.github_limit.as_ref().map(|notice| notice.text.clone()))
     });
     let daemon_mark = app.here.as_ref().and_then(|here| super::identity::mark(here, app.daemon_identity.as_ref()));
-    let [identity, banner, head, body, foot] = Layout::vertical([
+    let [identity, banner, head, body, notice, foot] = Layout::vertical([
         Constraint::Length(u16::from(daemon_mark.is_some())),
         Constraint::Length(u16::from(banner_text.is_some())),
         Constraint::Length(1),
         Constraint::Min(3),
+        Constraint::Length(flash_height(app, f.area().width)),
         Constraint::Length(foot_height(app, f.area().width)),
     ])
     .areas(f.area());
@@ -111,7 +114,7 @@ fn draw_screen(f: &mut Frame, app: &mut App) {
         draw_form_popup(f, form, body);
     }
     draw_foot(f, app, foot);
-    draw_flash(f, app, body);
+    draw_flash(f, app, notice);
     if let Some(modal) = &app.modal {
         draw_modal(f, modal, body);
     }
@@ -127,6 +130,12 @@ fn draw_screen(f: &mut Frame, app: &mut App) {
     if let Some(device) = app.pairing_prompt().filter(|_| app.pairing_answers_keys()) {
         draw_pairing(f, device, armed, body);
     }
+    if app.modal.is_some() || app.usage_sheet {
+        app.mouse.regions.clear();
+    } else if app.help {
+        app.mouse.regions.retain(|region| region.zone == Zone::Help);
+    }
+    app.mouse.paint(f.buffer_mut());
 }
 
 pub(super) fn panel(title: Line<'static>, focused: bool) -> Panel<'static> {
@@ -319,8 +328,7 @@ fn draw_head(f: &mut Frame, app: &App, area: Rect) {
     };
     left.push(Span::raw(" "));
     let count = |id: &str, fallback: usize| {
-        app.view_status
-            .as_ref()
+        app.home_view.as_ref().map(|home| &home.status).or(app.view_status.as_ref())
             .and_then(|s| s.counts.iter().find(|c| c.id == id))
             .map_or(fallback, |c| c.value as usize)
     };
@@ -442,7 +450,6 @@ fn update_notice(update: &alondra_core::update::Status) -> Option<Span<'static>>
     ))
 }
 
-/// The header bars, named when there is room (`Claude week ▰▰▱▱ 53%`) and bare when not.
 fn bars(
     gauges: &[alondra_view_model::Gauge],
     tallies: &[(u32, String)],
@@ -692,6 +699,13 @@ fn draw_views_inbox_list(
         );
     }
     let total = lines.len();
+    app.mouse.regions.push(Region {
+        zone: Zone::List,
+        rect: inner,
+        lines: lines.clone(),
+        top: app.list_scroll,
+        blocks: vec![],
+    });
     f.render_widget(
         Paragraph::new(lines).scroll((app.list_scroll as u16, 0)),
         inner,
@@ -772,6 +786,13 @@ fn draw_views_card(f: &mut Frame, app: &mut App, area: Rect) {
     }
     app.detail_view.total = rows + lines[counted..].len();
     app.detail_view.h = body.height as usize;
+    app.mouse.regions.push(Region {
+        zone: Zone::Detail,
+        rect: body,
+        lines: lines.clone(),
+        top: app.detail_scroll,
+        blocks: vec![],
+    });
     f.render_widget(
         Paragraph::new(lines)
             .wrap(Wrap { trim: false })
@@ -984,10 +1005,10 @@ fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
     let Some(r) = app.reader.as_mut() else { return };
     let review = app.reviews.get(&r.key);
     let (glyph, color) = (r.glyph, r.color);
-    let who = if r.agent.is_empty() {
-        " · ".to_owned()
+    let who = if r.agent.is_empty() || md::inline_text(&r.agent) == md::inline_text(&r.title) {
+        " ".to_owned()
     } else {
-        format!(" · {} · ", r.agent)
+        format!(" · {} ", r.agent)
     };
     let mut title = vec![
         Span::raw(" "),
@@ -1014,14 +1035,6 @@ fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
         };
         title.push(Span::styled(gone, Style::new().fg(Color::Black).bg(Color::LightRed)));
     }
-    let heading = md::one_line(&md::inline_text(&r.title));
-    let around: usize = title.iter().map(Span::width).sum();
-    if around + md::str_width(&heading) + 2 <= area.width as usize {
-        title.insert(3, Span::styled(heading, Style::new().bold()));
-    } else {
-        let who = title[2].content.trim_end_matches(" · ").to_owned();
-        title[2].content = who.into();
-    }
     let status = if n_comments == 0 {
         tr!(" no comments ", " sin comentarios ").to_string()
     } else {
@@ -1036,10 +1049,7 @@ fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
         .right_aligned(),
     );
     let inner = block.clone().inner(area);
-    let (doc, side) = if inner.width >= 110 {
-        let [d, s] = Layout::horizontal([Constraint::Min(60), Constraint::Length(42)]).areas(inner);
-        (d, Some(s))
-    } else if n_comments > 0 && inner.height >= 16 {
+    let (doc, side) = if n_comments > 0 && inner.height >= 16 {
         let [d, s] = Layout::vertical([Constraint::Min(8), Constraint::Length(8)]).areas(inner);
         (d, Some(s))
     } else {
@@ -1121,7 +1131,7 @@ fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
     }
     let visible: Vec<Line> = rendered
         .lines
-        .into_iter()
+        .iter()
         .enumerate()
         .skip(r.scroll)
         .take(h)
@@ -1138,16 +1148,23 @@ fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
                 _ => Span::raw("  "),
             };
             let mut spans = vec![Span::raw(" "), gutter];
-            spans.extend(line.spans);
+            spans.extend(line.spans.iter().cloned());
             Line::from(spans)
         })
         .collect();
     f.render_widget(Paragraph::new(visible), doc);
+    app.mouse.regions.push(Region {
+        zone: Zone::Reader,
+        rect: Rect { x: doc.x + 3, width: doc.width.saturating_sub(4), ..doc },
+        lines: rendered.lines,
+        top: r.scroll,
+        blocks: r.ranges.clone(),
+    });
     md::hyperlinks(f.buffer_mut(), doc, &r.blocks, app.hyperlinks);
     app.pictures.draw(f, &places, r.scroll, Rect { x: doc.x + 3, width: width as u16, ..doc }.intersection(doc));
     if r.picking {
         if let Some(b) = r.blocks.get(r.cursor).filter(|b| b.targets.len() > 1) {
-            draw_targets(f, doc, &b.targets);
+            draw_targets(f, doc, &b.targets, r.copying);
         }
     }
     scrollbar(f, doc, total, r.scroll);
@@ -1158,7 +1175,7 @@ fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
 }
 
 /// What the selected block opens, numbered, over the bottom of the document.
-fn draw_targets(f: &mut Frame, doc: Rect, targets: &[md::Target]) {
+fn draw_targets(f: &mut Frame, doc: Rect, targets: &[md::Target], copying: bool) {
     let width = doc.width.saturating_sub(4) as usize;
     let lines: Vec<Line> = targets
         .iter()
@@ -1169,6 +1186,7 @@ fn draw_targets(f: &mut Frame, doc: Rect, targets: &[md::Target]) {
                 md::TargetKind::Link => "↗",
                 md::TargetKind::Image => "📷",
                 md::TargetKind::Stored => "📎",
+                md::TargetKind::Path => "📁",
             };
             let label = md::truncate(&format!("{glyph} {}", md::one_line(&t.label)), width / 2);
             let place = if t.stored().is_some() || t.label == t.url {
@@ -1191,17 +1209,17 @@ fn draw_targets(f: &mut Frame, doc: Rect, targets: &[md::Target]) {
     };
     f.render_widget(Clear, area);
     f.render_widget(
-        Paragraph::new(lines).block(panel(Line::from(tr!(" Open ", " Abrir ")), true)),
+        Paragraph::new(lines).block(panel(Line::from(if copying { tr!(" Copy ", " Copiar ") } else { tr!(" Open ", " Abrir ") }), true)),
         area,
     );
 }
 
-fn draw_comments(f: &mut Frame, app: &App, area: Rect, cursor: usize) {
+fn draw_comments(f: &mut Frame, app: &mut App, area: Rect, cursor: usize) {
     let Some(r) = app.reader.as_ref() else { return };
     let review = app.reviews.get(&r.key);
     let n = review.map(|rv| rv.count()).unwrap_or(0);
     let block = Panel::new()
-        .borders(ratatui::widgets::Borders::LEFT)
+        .borders(ratatui::widgets::Borders::TOP)
         .border_style(Style::new().fg(DIM))
         .title(Line::from(vec![
             Span::styled(tr!(" Comments ", " Comentarios "), Style::new().bold()),
@@ -1216,22 +1234,8 @@ fn draw_comments(f: &mut Frame, app: &App, area: Rect, cursor: usize) {
     };
     let width = text.width as usize;
     let mut lines: Vec<Line> = vec![];
-    let hints = bar_keys(&app.bindings());
-    let key_width = hints.iter().map(|(hint, _)| hint.chars().count()).max().unwrap_or(0);
-    let key = |k: &str, d: &str| {
-        Line::from(vec![
-            Span::styled(format!("{k:<key_width$} "), Style::new().fg(ACCENT).bold()),
-            Span::styled(d.to_string(), Style::new().fg(DIM)),
-        ])
-    };
     match review.filter(|review| !review.is_empty()) {
-        None => {
-            lines.push(Line::from(tr!("None yet.", "Todavía ninguno.").fg(DIM)));
-            lines.push(Line::default());
-            for (hint, label) in &hints {
-                lines.push(key(hint, label));
-            }
-        }
+        None => lines.push(Line::from(tr!("None yet.", "Todavía ninguno.").fg(DIM))),
         Some(rv) => {
             for (i, c) in rv.comments.iter().enumerate() {
                 let num_style = if c.block == cursor {
@@ -1271,6 +1275,7 @@ fn draw_comments(f: &mut Frame, app: &App, area: Rect, cursor: usize) {
             }
         }
     }
+    app.mouse.regions.push(Region { zone: Zone::Comments, rect: text, lines: lines.clone(), top: 0, blocks: vec![] });
     f.render_widget(Paragraph::new(lines), text);
 }
 
@@ -1813,6 +1818,14 @@ fn draw_pairing(f: &mut Frame, device: &super::PendingDevice, armed: bool, body:
     );
 }
 
+fn flash_height(app: &App, width: u16) -> u16 {
+    app.flash.as_ref().map_or(0, |flash| {
+        format!("   {}", flash.text).lines().map(|line| {
+            md::wrap(vec![Span::raw(line.to_owned())], width.max(1) as usize, vec![], vec![]).len()
+        }).sum::<usize>().clamp(1, 10) as u16
+    })
+}
+
 fn draw_flash(f: &mut Frame, app: &App, body: Rect) {
     let Some(fl) = &app.flash else { return };
     let (mark, color) = match fl.kind {
@@ -1820,30 +1833,11 @@ fn draw_flash(f: &mut Frame, app: &App, body: Rect) {
         FlashKind::Success => ("✓ ", Color::Green),
         FlashKind::Pending => ("… ", ACCENT),
     };
-    let width = body.width.saturating_sub(4).clamp(10, 100);
-    let inner_width = width.saturating_sub(4).max(1);
-    let text = format!("{mark}{}", fl.text);
-    let lines = text
-        .lines()
-        .map(|l| (l.chars().count() as u16).div_ceil(inner_width).max(1))
-        .sum::<u16>()
-        .clamp(1, 10);
-    let height = lines + 2;
-    let area = Rect {
-        x: body.x + (body.width.saturating_sub(width)) / 2,
-        y: body.bottom().saturating_sub(height),
-        width,
-        height,
-    };
-    f.render_widget(Clear, area);
-    let panel = Panel::bordered()
-        .border_type(BorderType::Rounded)
-        .border_style(Style::new().fg(color));
+    let text = format!(" {mark}{}", fl.text);
     f.render_widget(
         Paragraph::new(Text::styled(text, Style::new().fg(color).bold()))
-            .wrap(Wrap { trim: true })
-            .block(panel),
-        area,
+            .wrap(Wrap { trim: true }),
+        body,
     );
 }
 
@@ -1925,7 +1919,7 @@ fn foot_height(app: &App, width: u16) -> u16 {
 
 /// The key bar, on up to three lines so no label is cut. When even three are not enough, the
 /// screen's own keys go from the end; the last three (tasks, new, quit) and help always stay.
-fn foot_lines(app: &App, width: usize) -> Vec<Line<'static>> {
+pub(super) fn foot_lines(app: &App, width: usize) -> Vec<Line<'static>> {
     let mut pieces: Vec<Vec<Span<'static>>> = footer_keys(app)
         .into_iter()
         .map(|(key, desc)| {
@@ -2018,6 +2012,38 @@ pub(super) fn help_lines(app: &App, width: usize) -> Vec<Line<'static>> {
             ),
         ),
         Line::default(),
+        section(tr!("Selecting and copying", "Seleccionar y copiar")),
+        row(
+            tr!("drag", "arrastrar"),
+            tr!(
+                "selects text inside the panel where it starts and copies it when you let go",
+                "selecciona texto dentro del panel donde empieza y lo copia al soltar"
+            ),
+        ),
+        row(
+            tr!("double click", "doble clic"),
+            tr!("selects a word, path or link", "selecciona una palabra, ruta o enlace"),
+        ),
+        row(
+            tr!("triple click", "triple clic"),
+            tr!("selects the whole block", "selecciona el bloque entero"),
+        ),
+        row(
+            "Shift+drag",
+            tr!(
+                "the terminal's own selection, which also takes the panel next to it (Option in iTerm2, Fn in Terminal)",
+                "la selección del propio terminal, que también coge el panel de al lado (Option en iTerm2, Fn en Terminal)"
+            ),
+        ),
+        row(
+            "y",
+            tr!(
+                "copies the selection; with none, the block or card you are on",
+                "copia la selección; sin ella, el bloque o la tarjeta donde estás"
+            ),
+        ),
+        Line::default(),
+        section(tr!("Always", "Siempre")),
     ]);
     if let Some(status) = &app.view_status {
         lines.extend(super::help_gauges::lines(&status.gauges, width));
@@ -2064,6 +2090,13 @@ fn draw_help(f: &mut Frame, app: &mut App) {
         block = block.title_bottom(hint);
     }
     f.render_widget(Clear, r);
+    app.mouse.regions.push(Region {
+        zone: Zone::Help,
+        rect: block.inner(r),
+        lines: lines.clone(),
+        top: app.help_scroll,
+        blocks: vec![],
+    });
     f.render_widget(
         Paragraph::new(lines)
             .scroll((app.help_scroll as u16, 0))

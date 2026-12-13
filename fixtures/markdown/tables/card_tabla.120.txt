@@ -15,8 +15,8 @@ estimaciones de descargas        │                            │ de la tienda
                                  │                            │ toca
 ─────────────────────────────────┼────────────────────────────┼─────────────────────────────────────────────────────────
 Fórmula de oportunidad           │ Parecido (ordenamos por    │ No. Dos de los tres términos son estimaciones de Appeeky
-Volumen×0,4 +                    │ relevancia/tráfico/compete │ y el tercero (relevancia) se lo inventa el modelo. Un
-(100−Dificultad)×0,3 +           │ ncia sin número)           │ número inventado ordena peor que un juicio explícito
+Volumen×0,4 +                    │ relevancia/tráfico/        │ y el tercero (relevancia) se lo inventa el modelo. Un
+(100−Dificultad)×0,3 +           │ competencia sin número)    │ número inventado ordena peor que un juicio explícito
 Relevancia×0,3                   │                            │
 ─────────────────────────────────┼────────────────────────────┼─────────────────────────────────────────────────────────
 in-app-events — ficha de evento  │ No tenemos nada            │ Sí. Es superficie gratis que ni tocamos: 6 tipos,

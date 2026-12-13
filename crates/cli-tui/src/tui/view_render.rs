@@ -380,8 +380,8 @@ pub fn card_row_lines(card: &Card, width: usize, selected: bool) -> Vec<Line<'st
             source.push(Span::styled(" · ", Style::new().fg(DIM)));
         }
     }
-    if let Some(meta) = card.meta.as_ref().filter(|meta| !meta.is_empty()) {
-        source.push(Span::styled(meta.clone(), Style::new().fg(DIM)));
+    if let Some(meta) = card_meta(card) {
+        source.push(Span::styled(meta, Style::new().fg(DIM)));
     }
     let source = fit(source, width.saturating_sub(under_width + age_room));
     let mut second = under;
@@ -418,6 +418,30 @@ pub fn card_task_id(card: &Card) -> Option<alondra_domain_model::TaskId> {
         alondra_view_model::Link::View { key } => key.strip_prefix("task:").map(|id| alondra_domain_model::TaskId(id.to_owned())),
         _ => None,
     }
+}
+
+fn card_meta(card: &Card) -> Option<String> {
+    let mut seen: std::collections::HashSet<_> = card.title.split(" · ").collect();
+    card.meta.as_ref().map(|meta| meta.split(" · ").filter(|part| seen.insert(*part)).collect::<Vec<_>>().join(" · "))
+        .filter(|meta| !meta.is_empty())
+}
+
+/// Old cards sometimes repeat their subject at the start of the report.
+pub(super) fn report_body<'a>(text: &'a str, title: &str) -> &'a str {
+    let mut body = text.trim_start();
+    let subject = super::md::inline_text(title);
+    while !body.is_empty() {
+        let (first, rest) = body.split_once('\n').unwrap_or((body, ""));
+        let blocks = super::md::parse(first);
+        if !matches!(blocks.as_slice(), [block] if block.depth == 0
+            && matches!(&block.kind, super::md::Kind::Heading(_) | super::md::Kind::Para)
+            && block.plain() == subject)
+        {
+            break;
+        }
+        body = rest.trim_start();
+    }
+    body
 }
 
 /// The detail starts with its title; the pane frame carries the card's kind.
@@ -474,7 +498,7 @@ fn push_card(out: &mut Vec<Line<'static>>, card: &Card, width: usize, mut art: O
     if let Some(state) = pr_state(card) {
         metadata.push(Span::styled(state.text.clone(), label_style(state)));
     }
-    for part in [card.meta.clone(), card_age(card)].into_iter().flatten() {
+    for part in [card_meta(card), card_age(card)].into_iter().flatten() {
         if !metadata.is_empty() { metadata.push(Span::styled(" · ", Style::new().fg(DIM))); }
         metadata.push(Span::styled(part, Style::new().fg(DIM)));
     }
@@ -491,7 +515,7 @@ fn push_card(out: &mut Vec<Line<'static>>, card: &Card, width: usize, mut art: O
         out.push(Line::from(Span::styled(label_text_at(badge, alondra_core::now_millis()), label_style(badge))));
     }
     if let Some(body) = &card.body {
-        markdown(out, &body.text, width, art, None);
+        markdown(out, report_body(&body.text, &card.title), width, art, None);
     }
     if !card.attachments.is_empty() {
         out.push(Line::default());
@@ -501,6 +525,37 @@ fn push_card(out: &mut Vec<Line<'static>>, card: &Card, width: usize, mut art: O
             Style::new().fg(DIM),
         )));
     }
+}
+
+/// The card's pull request, or else its first web link.
+pub fn card_link(card: &Card) -> Option<String> {
+    let url = |link: &Option<alondra_view_model::Link>| match link {
+        Some(alondra_view_model::Link::Url { url }) => Some(url.clone()),
+        _ => None,
+    };
+    card.context
+        .iter()
+        .filter(|line| line.icon == Icon::PullRequest)
+        .find_map(|line| url(&line.link))
+        .or_else(|| url(&card.link))
+        .or_else(|| card.context.iter().find_map(|line| url(&line.link)))
+}
+
+/// The card as text to copy: its title, why, facts, body and attachments, unwrapped.
+pub fn card_source(card: &Card) -> String {
+    let mut parts = vec![super::md::inline_text(&card.title)];
+    if let Some(need) = card.need.as_ref().filter(|_| card.title_is_separate) {
+        parts.push(super::md::inline_text(need));
+    }
+    if let Some(why) = card.why.as_ref().or(card.subtitle.as_ref()) {
+        parts.push(why.clone());
+    }
+    parts.extend(card.meta.clone());
+    parts.extend(card.context.iter().map(|line| line.text.clone()));
+    parts.extend(card.body.as_ref().map(|body| body.text.clone()));
+    parts.extend(card.attachments.iter().map(|attachment| super::files::attachment_line(attachment)));
+    parts.retain(|part| !part.trim().is_empty());
+    parts.join("\n\n")
 }
 
 pub const BUTTONS: usize = 9;
@@ -1380,7 +1435,7 @@ fn check_style(state: alondra_view_model::CheckState) -> Style {
     })
 }
 
-fn check_state(state: alondra_view_model::CheckState) -> &'static str {
+pub(super) fn check_state(state: alondra_view_model::CheckState) -> &'static str {
     match state {
         alondra_view_model::CheckState::Pass => "✓",
         alondra_view_model::CheckState::Fail => "✗",
