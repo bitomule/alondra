@@ -249,7 +249,7 @@ pub fn record_everything(tree: &mut Tree) {
         let loaded = project(tree);
         let report = loaded.report(None);
         let next = report.items.iter().find(|item| {
-            matches!(item.kind, Kind::Adequate | Kind::Judged | Kind::Reference) && item.state != State::Valid
+            matches!(item.kind, Kind::Adequate | Kind::Judged | Kind::Reference) && !matches!(item.state, State::Valid | State::SeenBelow)
         });
         let Some(item) = next else { break };
         let evidence = evidence_for(&loaded, &item.subject, item.kind);

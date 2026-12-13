@@ -265,6 +265,7 @@ fn delivered_specs_fixture(state: &mut DomainState) {
     let scenarios = (0..100).map(|n| DeliveredScenario {
         id: format!("billing.refunds/s{n}"), title: format!("Scenario {n}"), steps: vec!["Given a paid order".into(), "When it is refunded".into()],
         states: vec![("passes".into(), "valid".into())],
+        seen_in: None,
         tests: (0..3).map(|t| DeclaringTest { path: "crates/billing/tests/refunds.rs".into(), line: t, name: Some(format!("test_{n}_{t}")), suites: vec!["billing/unit".into()] }).collect(),
         judged: None, verdicts: vec![],
     }).collect();

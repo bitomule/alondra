@@ -1,4 +1,4 @@
-use alondra_spec_engine::{Code, Component, Files, Kind, Problem, ReportStatus, State, Suite};
+use alondra_spec_engine::{Code, Component, Files, Kind, Place, Problem, ReportStatus, State, Suite};
 
 use crate::support::{
     BOUNDARY, BOUNDARY_PATH, REFUNDS_PATH, Tree, add_component, billing, boundary_keys, line_of, padded, problem, problem_with, problems,
@@ -42,6 +42,7 @@ fn reads_every_value_of_a_complete_boundary() {
             data: strings(&["crates/billing/data/**"]),
             fixtures: strings(&["crates/billing/fixtures/**"]),
             surface: Some("specs/billing/surface.txt".to_string()),
+            screens: Vec::new(),
             suites: vec![
                 Suite {
                     id: "unit".to_string(),
@@ -49,6 +50,7 @@ fn reads_every_value_of_a_complete_boundary() {
                     tests: strings(&["crates/billing/tests/**/*.rs"]),
                     results: Some("bazel-testlogs/**/test.xml".to_string()),
                     timeout_minutes: 20,
+                    seen_in: Place::Test,
                 },
                 Suite {
                     id: "contract".to_string(),
@@ -56,6 +58,7 @@ fn reads_every_value_of_a_complete_boundary() {
                     tests: strings(&["crates/billing/contract_test.py"]),
                     results: None,
                     timeout_minutes: 10,
+                    seen_in: Place::Test,
                 },
             ],
         }

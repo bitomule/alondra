@@ -31,7 +31,18 @@ pub(super) fn state_word(state: &str, context: &RenderContext<'_>) -> &'static s
         "unmet" => t!(lang, "not met", "no se cumple"),
         "failed" => t!(lang, "failed", "falló"),
         "uncovered" => t!(lang, "no test declares it", "ningún test lo declara"),
+        "seen_below" => t!(lang, "proved only below where it is seen", "probado solo por debajo de donde se ve"),
         _ => t!(lang, "unknown", "desconocido"),
+    }
+}
+
+/// The state of one check of a scenario in plain words, with the place it needs when its proofs
+/// look below it.
+fn check_state(state: &str, scenario: &DeliveredScenario, context: &RenderContext<'_>) -> String {
+    let word = state_word(state, context);
+    match scenario.seen_in.as_deref().filter(|_| state == "seen_below") {
+        Some(place) => tf!(context.lang, "{word} (needs: {place})", "{word} (necesita: {place})"),
+        None => word.to_owned(),
     }
 }
 
@@ -114,7 +125,7 @@ fn result(scenario: &DeliveredScenario, delivered: &DeliveredValidation, validat
     let state = line_of(state_of(scenario, validating), lang);
     let checks = scenario.states.iter().map(|(kind, state)| {
         let (icon, tone) = if state == "valid" { (Icon::Check, Tone::Success) } else { (Icon::Warning, Tone::Warning) };
-        line(icon, tone, format!("{}: {}", check_word(kind, context), state_word(state, context)), None)
+        line(icon, tone, format!("{}: {}", check_word(kind, context), check_state(state, scenario, context)), None)
     }).collect();
     let tests = scenario.tests.iter().map(|test| {
         let name = test.name.as_deref().map(|name| format!(" · {name}")).unwrap_or_default();
@@ -350,7 +361,7 @@ pub(super) fn evidence_state(interaction: &Interaction, scenario: &str, context:
     let task = delivery_task(interaction, context)?;
     let delivered = task.validation.delivered(&interaction.id)?;
     let found = delivered.specs.iter().flat_map(|spec| &spec.scenarios).find(|s| s.id == scenario)?;
-    let states = found.states.iter().map(|(kind, state)| format!("{}: {}", check_word(kind, context), state_word(state, context))).collect::<Vec<_>>().join(" · ");
+    let states = found.states.iter().map(|(kind, state)| format!("{}: {}", check_word(kind, context), check_state(state, found, context))).collect::<Vec<_>>().join(" · ");
     let test = found.tests.first().map(|test| format!(" · {}:{}", test.path, test.line)).unwrap_or_default();
     Some(format!("{}{states}{test}", if all_valid(found) { "✓ " } else { "" }))
 }

@@ -582,6 +582,7 @@ fn snapshot(project: &engine::Project, report: &engine::Report, state: &DomainSt
                 title: scenario.title.clone(),
                 steps: scenario.steps.iter().map(|step| format!("{} {}", step.keyword.as_str(), step.text)).collect(),
                 states,
+                seen_in: Some(scenario.place(&loaded.spec).as_str().to_owned()),
                 tests,
                 judged: scenario.judgment.as_ref().map(|judgment| match judgment.evidence {
                     engine::EvidenceKind::None => "judged".to_owned(),
@@ -775,7 +776,7 @@ mod tests {
         let head = base().with("specs/billing/shown.feature", feature).with("specs/billing/flow.mmd", "flowchart LR\n  A --> B\n")
             .with_bytes("captures/sheet.png", png).with("captures/notes.png", "not an image");
         let verdict = |evidence: Vec<String>| DeliveredVerdict { kind: ValidationKind::Judged, verdict: ValidationVerdict::Met, reasoning: None, nearest_wrong: None, evidence, captures: vec![] };
-        let scenario = |evidence: Vec<String>| DeliveredScenario { id: "billing.partial/shown".into(), title: "The sheet shows what is left".into(), steps: vec![], states: vec![], tests: vec![], judged: Some("capture".into()), verdicts: vec![verdict(evidence)] };
+        let scenario = |evidence: Vec<String>| DeliveredScenario { id: "billing.partial/shown".into(), title: "The sheet shows what is left".into(), steps: vec![], states: vec![], seen_in: None, tests: vec![], judged: Some("capture".into()), verdicts: vec![verdict(evidence)] };
         let shown = |evidence: Vec<String>| {
             let mut shown = DeliveredValidation { specs: vec![DeliveredSpec { id: "billing.partial".into(), path: "specs/billing/shown.feature".into(), title: "Partial refunds".into(),
                 scenarios: vec![scenario(evidence)], source: None, base: None, parts: Default::default(), base_parts: Default::default(), decisions: Default::default() }], ..DeliveredValidation::default() };

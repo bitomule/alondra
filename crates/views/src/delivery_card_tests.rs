@@ -14,6 +14,7 @@ fn scenario(id: &str, states: &[(&str, &str)], judged: Option<&str>) -> Delivere
         title: format!("Scenario {id}"),
         steps: vec!["Given a paid order of 30 EUR".into(), "When the order is refunded".into()],
         states: states.iter().map(|(kind, state)| ((*kind).into(), (*state).into())).collect(),
+        seen_in: None,
         tests: vec![],
         judged: judged.map(Into::into),
         verdicts: vec![],
@@ -149,6 +150,24 @@ fn every_scenario_of_a_delivery_is_drawn_folded_with_its_title_and_its_state() {
         assert!(scenario.collapsed, "{} is drawn open", scenario.id);
         assert!(!scenario.title.is_empty());
         assert!(scenario.result.as_ref().is_some_and(|result| !result.state.text.is_empty()), "{} shows no state", scenario.id);
+    }
+}
+
+#[test]
+fn a_check_proved_only_below_where_the_scenario_is_seen_names_the_place_it_needs() {
+    let below = DeliveredScenario { seen_in: Some("app".into()), ..scenario("below", &[("passes", "seen_below"), ("adequate", "valid")], None) };
+    let state = delivered("Summary", vec![below], 0, vec![]);
+    for (lang, header, check) in [
+        (Lang::En, "Not validated", "passes: proved only below where it is seen (needs: app)"),
+        (Lang::Es, "Sin validar", "pasa: probado solo por debajo de donde se ve (necesita: app)"),
+    ] {
+        for client in [Client::Tui, Client::Ios, Client::Mac] {
+            let view = opened(&state, client, lang);
+            let found = sheet(&view).all_scenarios().find(|scenario| scenario.id == "billing.refunds/below").expect("the scenario is drawn");
+            let result = found.result.as_ref().expect("a delivered scenario has a result");
+            assert_eq!(result.state.text, header, "{lang:?} {client:?}");
+            assert_eq!(result.checks.first().map(|line| line.text.as_str()), Some(check), "{lang:?} {client:?}");
+        }
     }
 }
 

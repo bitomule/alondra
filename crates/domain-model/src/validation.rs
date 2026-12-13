@@ -293,6 +293,9 @@ pub struct DeliveredScenario {
     /// The engine's state of each of its validations on the delivered commit: `passes`,
     /// `adequate`, `judged`, each as the engine words it (`valid`, `stale`, `uncovered`…).
     pub states: Vec<(String, String)>,
+    /// Where it can be seen (`test`, `snapshot` or `app`), which a `seen_below` state needs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen_in: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tests: Vec<DeclaringTest>,
     /// How it is judged when it is a judgment: `judged`, `capture` or `video`.

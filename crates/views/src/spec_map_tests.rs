@@ -212,6 +212,7 @@ pub(super) fn delivery() -> DomainState {
     let scenario = |spec: &str, id: &str, state: &str, judged: Option<&str>| DeliveredScenario {
         id: format!("{spec}/{id}"), title: id.into(), steps: vec![],
         states: vec![(if judged.is_some() { "judged" } else { "passes" }.into(), state.into())],
+        seen_in: None,
         tests: if judged.is_some() { vec![] } else { vec![DeclaringTest { path: format!("src/billing/{id}.rs"), line: 12, name: None, suites: vec!["billing/unit".into()] }] },
         judged: judged.map(Into::into),
         verdicts: if judged.is_none() { vec![] } else { vec![DeliveredVerdict { kind: ValidationKind::Judged, verdict: ValidationVerdict::Met, reasoning: Some("It is refused.".into()), nearest_wrong: None, evidence: vec![], captures: vec![] }] },

@@ -154,6 +154,7 @@ pub(crate) fn load(files: &dyn Files) -> Result<Project, Vec<Problem>> {
     if !specs_kept_elsewhere {
         check_promises(&components, &specs, &failed_folders, &mut problems);
     }
+    check_places(&components, &specs, &mut problems);
 
     let (decisions, decision_stems) = read_decisions(&mut source, &settings, &listed, &mut problems);
     check_citations(&decisions, &decision_stems, &decision_tags, &mut problems);
@@ -415,6 +416,25 @@ fn check_promises(
                     &component.path,
                     0,
                     format!("no scenario of the component is tagged @boundary:{}", promise.as_str()),
+                ));
+            }
+        }
+    }
+}
+
+/// A component that declares screens needs the place of every scenario of its specs.
+fn check_places(components: &[Component], specs: &[LoadedSpec], problems: &mut Vec<Problem>) {
+    for component in components.iter().filter(|component| !component.screens.is_empty()) {
+        for loaded in specs.iter().filter(|loaded| loaded.component == component.id && loaded.spec.seen_in.is_none()) {
+            for scenario in loaded.spec.scenarios.iter().filter(|scenario| scenario.seen_in.is_none()) {
+                problems.push(problem(
+                    Code::SeenInRequired,
+                    &loaded.path,
+                    scenario.line,
+                    format!(
+                        "the component {} declares screens, and the scenario {} names no place: tag it, or its feature, @seen-in:test, @seen-in:snapshot or @seen-in:app",
+                        component.id, scenario.id
+                    ),
                 ));
             }
         }

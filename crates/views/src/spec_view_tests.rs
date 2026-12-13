@@ -282,6 +282,7 @@ fn validated() -> DomainState {
     let scenario = |id: &str, title: &str, adequate: &str| DeliveredScenario {
         id: format!("billing.partial/{id}"), title: title.into(), steps: vec!["Given a paid order of 30 EUR".into(), "When 10 EUR are refunded".into()],
         states: vec![("passes".into(), "valid".into()), ("adequate".into(), adequate.into())],
+        seen_in: None,
         tests: vec![DeclaringTest { path: "src/billing/tests/refunds.rs".into(), line: 1, name: Some("refunds_part_of_an_order".into()), suites: vec!["billing/unit".into()] }],
         judged: None,
         verdicts: vec![DeliveredVerdict { kind: ValidationKind::Adequate, verdict: ValidationVerdict::Met, reasoning: Some("The test checks what comes back and what is left".into()),

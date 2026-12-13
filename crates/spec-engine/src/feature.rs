@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use crate::ident::{is_identifier, is_scenario_id};
 use crate::part::{self, Citation};
 use crate::problem::{TEXT_MAX_BYTES, finish, problem, too_large};
-use crate::{Code, EvidenceKind, Judgment, Keyword, PartKind, Problem, Promise, Scenario, Spec, Step};
+use crate::{Code, EvidenceKind, Judgment, Keyword, PartKind, Place, Problem, Promise, Scenario, Spec, Step};
 
 const MAX_SCENARIOS: usize = 200;
 const DOC_DELIMITER: &str = "\"\"\"";
@@ -117,6 +117,7 @@ struct Reader<'p> {
     spec_id: Option<String>,
     has_spec_tag: bool,
     decisions: Vec<(String, usize)>,
+    seen_in: Option<Place>,
     description: Vec<String>,
     diagrams: Vec<String>,
     mockups: Vec<String>,
@@ -140,6 +141,7 @@ impl<'p> Reader<'p> {
             spec_id: None,
             has_spec_tag: false,
             decisions: Vec::new(),
+            seen_in: None,
             description: Vec::new(),
             diagrams: Vec::new(),
             mockups: Vec::new(),
@@ -324,9 +326,18 @@ impl<'p> Reader<'p> {
                         self.report(Code::InvalidIdentifier, line, format!("{value:?} is not a valid decision identifier"));
                     }
                 }
+                Some(("@seen-in", value)) if self.seen_in.is_none() => self.seen_in = self.place_tag(value, line),
                 _ => self.report(Code::UnknownTag, line, format!("{token} is not a tag a feature can carry")),
             }
         }
+    }
+
+    fn place_tag(&mut self, value: &str, line: usize) -> Option<Place> {
+        let place = Place::parse(value);
+        if place.is_none() {
+            self.report(Code::UnknownTag, line, format!("{value:?} is not a place: a scenario is seen in test, snapshot or app"));
+        }
+        place
     }
 
     /// The file of a `@diagram:` or `@mockup:` tag, when the tag can cite it. `already` holds
@@ -373,6 +384,7 @@ impl<'p> Reader<'p> {
                 outline,
                 judgment: None,
                 promise: None,
+                seen_in: None,
                 reserved: false,
                 diagrams: Vec::new(),
                 mockups: Vec::new(),
@@ -390,6 +402,7 @@ impl<'p> Reader<'p> {
 
     fn scenario_tags(&mut self, draft: &mut Draft, tags: Vec<(String, usize)>) {
         let mut judged = false;
+        let mut placed = false;
         let mut evidence: Option<(String, usize)> = None;
         for (token, line) in tags {
             let (name, value) = match token.split_once(':') {
@@ -422,6 +435,10 @@ impl<'p> Reader<'p> {
                 }
                 ("@boundary", Some(value)) if draft.scenario.promise.is_none() && promise(value).is_some() => {
                     draft.scenario.promise = promise(value);
+                }
+                ("@seen-in", Some(value)) if !placed => {
+                    placed = true;
+                    draft.scenario.seen_in = self.place_tag(value, line);
                 }
                 ("@reserved", None) if !draft.scenario.reserved => draft.scenario.reserved = true,
                 ("@diagram", Some(file)) => {
@@ -522,6 +539,7 @@ impl<'p> Reader<'p> {
             background: self.background,
             diagrams: self.diagrams,
             mockups: self.mockups,
+            seen_in: self.seen_in,
             scenarios,
         };
         finish(ReadSpec { spec, decision_lines, citations: self.citations }, self.problems)
@@ -613,11 +631,26 @@ fn is_delimiter_like(text: &str) -> bool {
     }
 }
 
+/// Whether a written spec keeps its `@seen-in` tags: a fingerprint leaves them out, so naming or
+/// changing a place re-opens no validation.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Places {
+    Written,
+    Omitted,
+}
+
 pub(crate) fn write(spec: &Spec) -> String {
+    write_with(spec, Places::Written)
+}
+
+pub(crate) fn write_with(spec: &Spec, places: Places) -> String {
     let mut out = String::new();
     out.push_str(&format!("@spec:{}\n", spec.id));
     for decision in &spec.decisions {
         out.push_str(&format!("@decision:{decision}\n"));
+    }
+    if let Some(place) = spec.seen_in.filter(|_| places == Places::Written) {
+        out.push_str(&format!("@seen-in:{}\n", place.as_str()));
     }
     for tag in part_tags(part::of_spec(spec)) {
         out.push_str(&tag);
@@ -636,16 +669,16 @@ pub(crate) fn write(spec: &Spec) -> String {
     }
     for scenario in &spec.scenarios {
         out.push('\n');
-        out.push_str(&write_scenario(scenario));
+        out.push_str(&write_scenario(scenario, places));
     }
     out
 }
 
 /// The canonical block of one scenario: its tags, its keyword line, its steps and its examples.
-pub(crate) fn write_scenario(scenario: &Scenario) -> String {
+pub(crate) fn write_scenario(scenario: &Scenario, places: Places) -> String {
     let mut out = String::new();
     out.push_str("  ");
-    out.push_str(&tag_line(scenario));
+    out.push_str(&tag_line(scenario, places));
     out.push('\n');
     out.push_str("  ");
     let keyword = if scenario.outline { "Scenario Outline" } else { "Scenario" };
@@ -659,7 +692,7 @@ pub(crate) fn write_scenario(scenario: &Scenario) -> String {
     out
 }
 
-fn tag_line(scenario: &Scenario) -> String {
+fn tag_line(scenario: &Scenario, places: Places) -> String {
     let mut tags = vec![format!("@id:{}", scenario.id)];
     if let Some(judgment) = &scenario.judgment {
         tags.push(match judgment.evidence {
@@ -669,6 +702,9 @@ fn tag_line(scenario: &Scenario) -> String {
         if let Some(pattern) = &judgment.pattern {
             tags.push(format!("@evidence:{pattern}"));
         }
+    }
+    if let Some(place) = scenario.seen_in.filter(|_| places == Places::Written) {
+        tags.push(format!("@seen-in:{}", place.as_str()));
     }
     if let Some(promise) = scenario.promise {
         tags.push(format!("@boundary:{}", promise.as_str()));

@@ -48,6 +48,7 @@ struct ComponentView<'a> {
     data: &'a [String],
     fixtures: &'a [String],
     surface: Option<&'a str>,
+    screens: &'a [String],
     suites: Vec<SuiteView<'a>>,
 }
 
@@ -58,6 +59,7 @@ struct SuiteView<'a> {
     tests: &'a [String],
     results: Option<&'a str>,
     timeout_minutes: u32,
+    seen_in: &'static str,
 }
 
 #[derive(Serialize)]
@@ -67,6 +69,7 @@ struct SpecView<'a> {
     component: &'a str,
     title: &'a str,
     decisions: &'a [String],
+    seen_in: Option<&'static str>,
     parts: Vec<PartView<'a>>,
     scenarios: Vec<ScenarioView<'a>>,
 }
@@ -80,6 +83,8 @@ struct ScenarioView<'a> {
     judged: Option<&'static str>,
     evidence: Option<&'a str>,
     boundary: Option<&'static str>,
+    /// Where it can be seen, its own place or its spec's, `test` when neither names one.
+    seen_in: &'static str,
     reserved: bool,
     parts: Vec<PartView<'a>>,
 }
@@ -142,6 +147,7 @@ fn component_view(component: &Component) -> ComponentView<'_> {
         data: &component.data,
         fixtures: &component.fixtures,
         surface: component.surface.as_deref(),
+        screens: &component.screens,
         suites: component
             .suites
             .iter()
@@ -151,6 +157,7 @@ fn component_view(component: &Component) -> ComponentView<'_> {
                 tests: &suite.tests,
                 results: suite.results.as_deref(),
                 timeout_minutes: suite.timeout_minutes,
+                seen_in: suite.seen_in.as_str(),
             })
             .collect(),
     }
@@ -178,6 +185,7 @@ fn scenario_view<'a>(project: &'a Project, loaded: &LoadedSpec, scenario: &'a Sc
         judged: scenario.judgment.as_ref().map(|judgment| judgment.evidence.as_str()),
         evidence: scenario.judgment.as_ref().and_then(|judgment| judgment.pattern.as_deref()),
         boundary: scenario.promise.map(|promise| promise.as_str()),
+        seen_in: scenario.place(&loaded.spec).as_str(),
         reserved: scenario.reserved,
         parts: part_views(project, loaded, of_scenario(scenario)),
     }
@@ -190,6 +198,7 @@ fn spec_view<'a>(project: &'a Project, loaded: &'a LoadedSpec) -> SpecView<'a> {
         component: &loaded.component,
         title: &loaded.spec.title,
         decisions: &loaded.spec.decisions,
+        seen_in: loaded.spec.seen_in.map(|place| place.as_str()),
         parts: part_views(project, loaded, of_spec(&loaded.spec)),
         scenarios: loaded.spec.scenarios.iter().map(|scenario| scenario_view(project, loaded, scenario)).collect(),
     }

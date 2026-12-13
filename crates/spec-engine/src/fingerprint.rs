@@ -3,7 +3,7 @@ use std::fmt::Write as _;
 
 use sha2::{Digest, Sha256};
 
-use crate::feature::{write, write_scenario, write_steps};
+use crate::feature::{Places, write_scenario, write_steps, write_with};
 use crate::part;
 use crate::pattern::matches;
 use crate::project::dependencies;
@@ -198,7 +198,7 @@ pub(crate) enum TestInputs {
 fn adequate_lines(project: &Project, loaded: &LoadedSpec, scenario: &Scenario, inputs: TestInputs, keep: bool) -> Lines {
     let subject = format!("{}/{}", loaded.spec.id, scenario.id);
     let mut lines = Lines::new("adequate", keep);
-    lines.push(&["scenario", write_scenario(scenario).as_str()], input(Role::Scenario), &subject, None);
+    lines.push(&["scenario", write_scenario(scenario, Places::Omitted).as_str()], input(Role::Scenario), &subject, None);
     lines.push(&["title", loaded.spec.title.as_str()], input(Role::SpecHeader), "title", None);
     for line in &loaded.spec.description {
         lines.push(&["description", line.as_str()], input(Role::SpecHeader), "description", None);
@@ -235,7 +235,7 @@ fn judged_lines(project: &Project, loaded: &LoadedSpec, scenario: &Scenario, kee
     let judgment = scenario.judgment.as_ref()?;
     let subject = format!("{}/{}", loaded.spec.id, scenario.id);
     let mut lines = Lines::new("judged", keep);
-    lines.push(&["scenario", write_scenario(scenario).as_str()], input(Role::Scenario), &subject, None);
+    lines.push(&["scenario", write_scenario(scenario, Places::Omitted).as_str()], input(Role::Scenario), &subject, None);
     match &judgment.pattern {
         Some(pattern) => {
             for path in project.listed.iter().filter(|path| matches(pattern, path)) {
@@ -275,7 +275,7 @@ fn reference_lines(project: &Project, section: &Section, keep: bool) -> Lines {
             let digest = hash(project, path);
             lines.push(&["decision", id, digest], input(Role::Explained), target, Some(digest));
         } else {
-            let canonical = project.specs.iter().find(|loaded| loaded.spec.id == **target).map(|loaded| write(&loaded.spec));
+            let canonical = project.specs.iter().find(|loaded| loaded.spec.id == **target).map(|loaded| write_with(&loaded.spec, Places::Omitted));
             lines.push(&["spec", target.as_str(), canonical.as_deref().unwrap_or("")], input(Role::Explained), target, None);
         }
     }

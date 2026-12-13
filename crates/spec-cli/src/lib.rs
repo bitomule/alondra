@@ -323,6 +323,14 @@ fn rendered(report: &Report, explained: &[replay::Why]) -> String {
     let pending: Vec<_> = report.items.iter().filter(|item| item.state != State::Valid).collect();
     for item in &pending {
         lines.push(format!("{:<9}  {:<9}  {}", item.state.as_str(), item.kind.as_str(), item.subject));
+        if let Some(below) = &item.seen_below {
+            let place = below.seen_in.as_str();
+            let suites = below.suites.iter().map(|(id, seen)| format!("{id} ({})", seen.as_str())).collect::<Vec<_>>().join(", ");
+            lines.push(match suites.is_empty() {
+                true => trf!("  seen in {place}; its judgment has no capture or video", "  se ve en {place}; su juicio no tiene captura ni vídeo"),
+                false => trf!("  seen in {place}; its suites look below: {suites}", "  se ve en {place}; sus suites miran por debajo: {suites}"),
+            });
+        }
         if let Some(why) = explained.iter().find(|why| why.subject == item.subject && why.kind == item.kind) {
             let mut written = Vec::new();
             let _ = replay::write_why(why, &mut written);

@@ -21,5 +21,6 @@ mod reserved;
 mod rest_owner;
 mod run_plan;
 mod scenario_ids;
+mod seen_in;
 mod settings;
 mod validation;

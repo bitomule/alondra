@@ -1,4 +1,4 @@
-use alondra_spec_engine::{Code, EvidenceKind, Judgment, Keyword, Promise, Scenario, Spec, Step, read_spec, write_spec};
+use alondra_spec_engine::{Code, EvidenceKind, Judgment, Keyword, Place, Promise, Scenario, Spec, Step, read_spec, write_spec};
 use proptest::prelude::*;
 
 use crate::support::{codes, line_of, without_lines};
@@ -469,6 +469,7 @@ fn writes_a_spec_in_the_canonical_form() {
         background: vec![step(Keyword::Given, "a paid order of 30 EUR")],
         diagrams: Vec::new(),
         mockups: Vec::new(),
+        seen_in: None,
         scenarios: vec![
             Scenario {
                 id: "full".to_string(),
@@ -477,6 +478,7 @@ fn writes_a_spec_in_the_canonical_form() {
                 outline: false,
                 judgment: Some(Judgment { evidence: EvidenceKind::Capture, pattern: Some("shots/**/*.png".to_string()) }),
                 promise: None,
+                seen_in: None,
                 reserved: false,
                 diagrams: Vec::new(),
                 mockups: Vec::new(),
@@ -498,6 +500,7 @@ fn writes_a_spec_in_the_canonical_form() {
                 outline: true,
                 judgment: None,
                 promise: None,
+                seen_in: None,
                 reserved: false,
                 diagrams: Vec::new(),
                 mockups: Vec::new(),
@@ -579,6 +582,10 @@ fn promise() -> impl Strategy<Value = Option<Promise>> {
     prop::option::of(prop_oneof![Just(Promise::Surface), Just(Promise::Data), Just(Promise::Dependencies)])
 }
 
+fn place() -> impl Strategy<Value = Option<Place>> {
+    prop::option::of(prop_oneof![Just(Place::Test), Just(Place::Snapshot), Just(Place::App)])
+}
+
 fn part_files(extension: &str) -> impl Strategy<Value = Vec<String>> {
     let file = prop::string::string_regex(&format!("([a-z]{{1,4}}/)?[a-z0-9_-][a-z0-9._-]{{0,5}}\\.{extension}")).unwrap();
     prop::collection::btree_set(file, 0..2).prop_map(|files| files.into_iter().collect())
@@ -599,8 +606,9 @@ fn any_scenario() -> impl Strategy<Value = Scenario> {
         prop::collection::vec(any_step(), 1..4),
         table(),
         any_parts(),
+        place(),
     )
-        .prop_map(|(id, title, outline, judgment, promise, reserved, steps, examples, (diagrams, mockups))| Scenario {
+        .prop_map(|(id, title, outline, judgment, promise, reserved, steps, examples, (diagrams, mockups), seen_in)| Scenario {
             diagrams,
             mockups,
             id,
@@ -609,6 +617,7 @@ fn any_scenario() -> impl Strategy<Value = Scenario> {
             outline,
             judgment,
             promise,
+            seen_in,
             reserved,
             steps,
             examples: if outline { examples } else { Vec::new() },
@@ -624,12 +633,13 @@ fn any_spec() -> impl Strategy<Value = Spec> {
         prop::collection::vec(any_step(), 0..3),
         prop::collection::vec(any_scenario(), 1..4),
         any_parts(),
+        place(),
     )
-        .prop_map(|(id, decisions, title, description, background, mut scenarios, (diagrams, mockups))| {
+        .prop_map(|(id, decisions, title, description, background, mut scenarios, (diagrams, mockups), seen_in)| {
             for (index, scenario) in scenarios.iter_mut().enumerate() {
                 scenario.id = format!("{}{index}", scenario.id);
             }
-            Spec { id, decisions, title, description, background, diagrams, mockups, scenarios }
+            Spec { id, decisions, title, description, background, diagrams, mockups, seen_in, scenarios }
         })
 }
 

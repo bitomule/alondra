@@ -80,6 +80,7 @@ pub enum Code {
     PathOutsideRepository,
     RegeneratesOutsideOwns,
     SectionExplainsNothing,
+    SeenInRequired,
     SpecWithoutComponent,
     SupersessionMismatch,
     TooLarge,
@@ -134,6 +135,7 @@ impl Code {
             Code::PathOutsideRepository => "path_outside_repository",
             Code::RegeneratesOutsideOwns => "regenerates_outside_owns",
             Code::SectionExplainsNothing => "section_explains_nothing",
+            Code::SeenInRequired => "seen_in_required",
             Code::SpecWithoutComponent => "spec_without_component",
             Code::SupersessionMismatch => "supersession_mismatch",
             Code::TooLarge => "too_large",
@@ -200,6 +202,8 @@ pub struct Spec {
     pub diagrams: Vec<String>,
     /// The files its `@mockup:` tags name, relative to the folder of the feature file.
     pub mockups: Vec<String>,
+    /// The place of every scenario that names none.
+    pub seen_in: Option<Place>,
     pub scenarios: Vec<Scenario>,
 }
 
@@ -212,12 +216,48 @@ pub struct Scenario {
     pub outline: bool,
     pub judgment: Option<Judgment>,
     pub promise: Option<Promise>,
+    pub seen_in: Option<Place>,
     pub reserved: bool,
     pub diagrams: Vec<String>,
     pub mockups: Vec<String>,
     pub steps: Vec<Step>,
     /// The rows of its `Examples:` table, header first; empty when it has none.
     pub examples: Vec<Vec<String>>,
+}
+
+impl Scenario {
+    /// Where it can be seen: its own place, else the place of its spec, else `test`.
+    pub fn place(&self, spec: &Spec) -> Place {
+        self.seen_in.or(spec.seen_in).unwrap_or(Place::Test)
+    }
+}
+
+/// Where a behaviour can be seen, lowest first: a proof from one place counts for that place and
+/// every place below it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Place {
+    Test,
+    Snapshot,
+    App,
+}
+
+impl Place {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Place::Test => "test",
+            Place::Snapshot => "snapshot",
+            Place::App => "app",
+        }
+    }
+
+    pub fn parse(word: &str) -> Option<Place> {
+        match word {
+            "test" => Some(Place::Test),
+            "snapshot" => Some(Place::Snapshot),
+            "app" => Some(Place::App),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -394,6 +434,8 @@ pub struct Component {
     pub data: Vec<String>,
     pub fixtures: Vec<String>,
     pub surface: Option<String>,
+    /// The ids of the screens its scenarios show; with any, every scenario names its place.
+    pub screens: Vec<String>,
     pub suites: Vec<Suite>,
 }
 
@@ -404,6 +446,8 @@ pub struct Suite {
     pub tests: Vec<String>,
     pub results: Option<String>,
     pub timeout_minutes: u32,
+    /// Where its tests look.
+    pub seen_in: Place,
 }
 
 /// What the specs say of a path a branch changed.
@@ -512,6 +556,8 @@ pub enum State {
     Unmet,
     Failed,
     Uncovered,
+    /// Proved only by suites or a judgment that look below the place of the scenario.
+    SeenBelow,
 }
 
 impl State {
@@ -523,6 +569,7 @@ impl State {
             State::Unmet => "unmet",
             State::Failed => "failed",
             State::Uncovered => "uncovered",
+            State::SeenBelow => "seen_below",
         }
     }
 }
@@ -609,6 +656,16 @@ pub struct Item {
     pub component: String,
     pub kind: Kind,
     pub state: State,
+    /// For `SeenBelow`: the place the scenario needs and the suites that prove it, each with
+    /// where it looks.
+    pub seen_below: Option<SeenBelow>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SeenBelow {
+    pub seen_in: Place,
+    /// `(suite id, where it looks)`, empty for a judgment.
+    pub suites: Vec<(String, Place)>,
 }
 
 impl Report {

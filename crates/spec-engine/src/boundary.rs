@@ -5,7 +5,7 @@ use serde::Deserialize;
 use crate::ident::is_identifier;
 use crate::pattern::{is_inside, reaches_below};
 use crate::problem::{TOML_MAX_BYTES, array_key_line, key_line, problem, toml_line, too_large, value_line};
-use crate::{Code, Component, Problem, Suite};
+use crate::{Code, Component, Place, Problem, Suite};
 
 const DEFAULT_TIMEOUT_MINUTES: u32 = 30;
 const SUITE_TABLE: &str = "suite";
@@ -29,6 +29,8 @@ struct RawBoundary {
     fixtures: Vec<String>,
     surface: Option<String>,
     #[serde(default)]
+    screens: Vec<String>,
+    #[serde(default)]
     suite: Vec<RawSuite>,
 }
 
@@ -42,6 +44,7 @@ struct RawSuite {
     results: Option<String>,
     #[serde(default = "default_timeout")]
     timeout_minutes: u32,
+    seen_in: Option<String>,
 }
 
 fn default_timeout() -> u32 {
@@ -79,14 +82,39 @@ pub(crate) fn read(path: &str, folder: &str, bytes: &[u8], ledger_dir: &str) -> 
     let suites: Vec<Suite> = raw
         .suite
         .into_iter()
-        .map(|suite| Suite {
-            id: suite.id,
-            run: suite.run,
-            tests: suite.tests,
-            results: suite.results,
-            timeout_minutes: suite.timeout_minutes,
+        .enumerate()
+        .map(|(index, suite)| {
+            let seen_in = match suite.seen_in.as_deref().map(|word| (word, Place::parse(word))) {
+                None => Place::Test,
+                Some((_, Some(place))) => place,
+                Some((word, None)) => {
+                    problems.push(problem(
+                        Code::InvalidBoundary,
+                        path,
+                        array_key_line(source, SUITE_TABLE, index, "seen_in"),
+                        format!("the suite {:?} looks at {word:?}, which is not test, snapshot or app", suite.id),
+                    ));
+                    Place::Test
+                }
+            };
+            Suite {
+                id: suite.id,
+                run: suite.run,
+                tests: suite.tests,
+                results: suite.results,
+                timeout_minutes: suite.timeout_minutes,
+                seen_in,
+            }
         })
         .collect();
+    for screen in raw.screens.iter().filter(|screen| !is_identifier(screen)) {
+        problems.push(problem(
+            Code::InvalidIdentifier,
+            path,
+            key_line(source, "screens"),
+            format!("{screen:?} is not a valid screen identifier"),
+        ));
+    }
     let component = Component {
         id: folder.to_string(),
         path: path.to_string(),
@@ -98,6 +126,7 @@ pub(crate) fn read(path: &str, folder: &str, bytes: &[u8], ledger_dir: &str) -> 
         data: raw.data,
         fixtures: raw.fixtures,
         surface: raw.surface,
+        screens: raw.screens,
         suites,
     };
     check_suites(&component, source, &mut problems);
