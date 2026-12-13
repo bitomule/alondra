@@ -817,6 +817,10 @@ impl Executor {
             conversation.turn_handled();
         }
         self.rested(&mut runtime, run);
+        if let Some(worktrees) = self.domain.ports().port::<dyn alondra_engine_ports::task_worktrees::TaskWorktrees>() {
+            worktrees.orchestrator_turn_ended();
+            self.domain.wake_subscribers();
+        }
         let prior_handoffs = std::mem::take(&mut runtime.batch_handoffs);
         if let Some(problem) = runtime.stuck_problem.take() {
             let _ = self.domain.withdraw_problem(&InteractionId(problem));
@@ -1696,6 +1700,34 @@ mod tests {
         assert_eq!(evidence.iter().filter(|attempt| attempt.recipient_kind == "orchestrator").count(), 2, "a finished batch must not be replayed");
         assert!(load(&f.executor.home).unwrap().active_run.is_none());
         assert!(f.cards(PROBLEM_PREFIX).is_empty());
+    }
+
+    #[derive(Default)]
+    struct TurnEnds(std::sync::atomic::AtomicUsize);
+
+    impl alondra_engine_ports::task_worktrees::TaskWorktrees for TurnEnds {
+        fn ready<'a>(&'a self, _: &'a dyn alondra_engine_ports::Runtime, _: &'a str) -> alondra_engine_ports::sdk::Work<'a, anyhow::Result<()>> { unimplemented!() }
+        fn record_from_hook(&self, _: &dyn alondra_engine_ports::Runtime, _: &alondra_domain_model::AgentId, _: &serde_json::Value) -> anyhow::Result<()> { unimplemented!() }
+        fn heir(&self, _: &dyn alondra_engine_ports::Runtime, _: &alondra_domain_model::Task, _: &str) -> anyhow::Result<Option<TaskId>> { unimplemented!() }
+        fn may_handle(&self, _: &dyn alondra_engine_ports::Runtime, _: &str) -> Result<(), String> { unimplemented!() }
+        fn leftovers<'a>(&'a self, _: &'a dyn alondra_engine_ports::Runtime, _: &'a alondra_domain_model::Task) -> alondra_engine_ports::sdk::Work<'a, Vec<(String, String)>> { unimplemented!() }
+        fn release_all<'a>(&'a self, _: &'a dyn alondra_engine_ports::Runtime, _: &'a alondra_domain_model::Task) -> alondra_engine_ports::sdk::Work<'a, anyhow::Result<()>> { unimplemented!() }
+        fn sweep_ended<'a>(&'a self, _: &'a dyn alondra_engine_ports::Runtime) -> alondra_engine_ports::sdk::Work<'a, anyhow::Result<()>> { unimplemented!() }
+        fn sweep_shells<'a>(&'a self, _: &'a dyn alondra_engine_ports::Runtime) -> alondra_engine_ports::sdk::Work<'a, anyhow::Result<usize>> { unimplemented!() }
+        fn settle<'a>(&'a self, _: &'a dyn alondra_engine_ports::Runtime) -> alondra_engine_ports::sdk::Work<'a, anyhow::Result<()>> { unimplemented!() }
+        fn orchestrator_turn_ended(&self) {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    #[tokio::test]
+    async fn the_end_of_a_turn_is_told_to_the_task_worktrees() {
+        let f = fixture();
+        let turns = std::sync::Arc::new(TurnEnds::default());
+        f.executor.domain.ports().provide::<dyn alondra_engine_ports::task_worktrees::TaskWorktrees>(turns.clone());
+        f.tell("r", "Work");
+        f.tick().await;
+        assert_eq!(turns.0.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 
     #[tokio::test]

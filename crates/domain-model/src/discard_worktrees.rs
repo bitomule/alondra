@@ -22,6 +22,9 @@ pub const TICKED_FIELD: &str = "delete";
 pub const DISCARD_WORK_LABEL: &str = "Discard the work";
 pub const KEEP_WORKTREES_LABEL: &str = "Keep the worktrees";
 const TITLE_SHOWN: usize = 40;
+/// Starts the id of an entry that is no task's: a subagent folder nobody owns. What follows tells
+/// that folder from a later one at the same path.
+pub const ORPHAN_PREFIX: &str = "orphan:";
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct CancelledWorktree {
@@ -80,6 +83,23 @@ impl DiscardWorktrees {
         serde_json::from_str(body).ok()
     }
 
+    fn orphans(&self) -> bool {
+        self.tasks.iter().all(|entry| entry.task_id.starts_with(ORPHAN_PREFIX))
+    }
+
+    fn orphan_text(&self, lang: Lang) -> (String, String) {
+        let need = match self.tasks.as_slice() {
+            [only] => tf!(lang, "No task, and unsaved work: delete “{title}”?", "Sin tarea y con trabajo sin guardar: ¿borro «{title}»?",
+                title = clip(&only.title, TITLE_SHOWN)),
+            folders => tf!(lang, "{count} subagent folders without a task have unsaved work: delete them?",
+                "{count} carpetas de subagente sin tarea tienen trabajo sin guardar: ¿las borro?", count = folders.len()),
+        };
+        let why = t!(lang,
+            "A subagent left work that is nowhere else and no task holds it. Alondra keeps no copy of what you delete.",
+            "Un subagente dejó trabajo que no está en ningún otro sitio y ninguna tarea lo tiene. Alondra no guarda copia de lo que borres.");
+        (clip(&need, CardSpec::NEED_MAX), why.into())
+    }
+
     fn several(&self) -> bool {
         self.tasks.len() > 1
     }
@@ -87,7 +107,7 @@ impl DiscardWorktrees {
     /// The one task of a card that says what each of its worktrees holds.
     fn ended(&self) -> Option<&CancelledWorktree> {
         match self.tasks.as_slice() {
-            [only] if !only.holds.is_empty() => Some(only),
+            [only] if !only.holds.is_empty() && !self.orphans() => Some(only),
             _ => None,
         }
     }
@@ -116,7 +136,10 @@ impl DiscardWorktrees {
             kind: RequestedFieldKind::Choices {
                 options: self.tasks.iter().map(|task| RequestedChoice {
                     value: task.task_id.clone(),
-                    title: Some(format!("{} · {}", task.title, files_text(lang, task.files))),
+                    title: Some(format!("{} · {}", task.title, match task.holds.as_slice() {
+                        [holding] if self.orphans() => holding.text(lang),
+                        _ => files_text(lang, task.files),
+                    })),
                 }).collect(),
                 min_items: Some(1),
                 max_items: None,
@@ -140,6 +163,9 @@ impl DiscardWorktrees {
 
     /// What the card says it needs and why, in `lang`.
     pub fn text(&self, lang: Lang) -> (String, String) {
+        if self.orphans() {
+            return self.orphan_text(lang);
+        }
         if let Some(task) = self.ended() {
             let need = tf!(lang, "Discard or keep the unsaved work of “{title}”", "Descarta o conserva el trabajo sin guardar de «{title}»",
                 title = clip(&task.title, TITLE_SHOWN));
@@ -174,9 +200,11 @@ impl DiscardWorktrees {
 **Conservar los worktrees:** se quedan en el disco y Alondra no vuelve a preguntar.",
                 list = list);
         }
-        let list: String = self.tasks.iter()
-            .map(|task| format!("- **{}**: {}\n", task.title, files_text(lang, task.files)))
-            .collect();
+        let list: String = match self.orphans() {
+            true => self.tasks.iter().flat_map(|entry| &entry.holds)
+                .map(|holding| format!("- `{}`: {}\n", holding.path, holding.text(lang))).collect(),
+            false => self.tasks.iter().map(|task| format!("- **{}**: {}\n", task.title, files_text(lang, task.files))).collect(),
+        };
         let (discard, keep) = if self.several() {
             (t!(lang, "Delete all", "Borrar todas"), t!(lang, "Keep all", "Conservar todas"))
         } else {

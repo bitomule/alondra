@@ -6,7 +6,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use alondra_domain_model::discard_worktrees::{CancelledWorktree, DISCARD_WORKTREES_PREFIX, DiscardWorktrees, Holding};
+use alondra_domain_model::discard_worktrees::{CancelledWorktree, DISCARD_WORKTREES_PREFIX, DiscardWorktrees, Holding, ORPHAN_PREFIX};
 use alondra_domain_model::{
     Author, Command, DomainState, InteractionId, InteractionPayload, NodeEnd, Scope, SystemCard, Task, TaskId, WorktreeEnd,
 };
@@ -16,7 +16,7 @@ use anyhow::{Result, anyhow};
 use crate::locks::Poisonable as _;
 use alondra_engine_ports::Runtime;
 use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
-use alondra_engine_ports::worktrees::{Listed, TaskWorktree, Unregistrable, slug};
+use alondra_engine_ports::worktrees::{Conversations, Listed, TaskWorktree, Unregistrable, slug, subagent_id};
 
 /// The worktrees git lists for each repository Alondra knows as a project.
 type Listing = Vec<Listed>;
@@ -359,6 +359,91 @@ pub async fn sweep(domain: &dyn Runtime) -> Result<()> {
     Ok(())
 }
 
+/// Whether `path` is a folder an isolated subagent works in: `.claude/worktrees/agent-<id>`.
+fn subagent_folder(path: &Path) -> bool {
+    let named = |path: Option<&Path>, name: &str| path.and_then(Path::file_name).is_some_and(|file| file == name);
+    path.file_name().and_then(|name| name.to_str()).and_then(|name| name.strip_prefix("agent-")).is_some_and(subagent_id)
+        && named(path.parent(), "worktrees") && named(path.parent().and_then(Path::parent), ".claude")
+}
+
+/// The id of the card entry of the folder at `path`, which a folder made later at the same path
+/// does not share.
+fn orphan_entry(path: &Path) -> Option<String> {
+    use std::os::unix::fs::MetadataExt as _;
+    let meta = std::fs::metadata(path).ok()?;
+    Some(format!("{ORPHAN_PREFIX}{}-{}", meta.dev(), meta.ino()))
+}
+
+/// The folders some task holds: the ones its records have not released, the ones a session of a
+/// live task's conversations made, and the ones a live task works in.
+fn owned(domain: &dyn Runtime, state: &DomainState) -> Vec<PathBuf> {
+    let mut owned: Vec<PathBuf> = state.tasks.values()
+        .flat_map(|task| task.worktrees.iter().filter(|(_, worktree)| worktree.end != Some(WorktreeEnd::Removed)))
+        .map(|(path, _)| PathBuf::from(path))
+        .collect();
+    for task in state.tasks.values().filter(|task| !task.over()) {
+        owned.extend(domain.launch_plan(&task.id).map(|plan| PathBuf::from(plan.cwd)));
+        owned.extend(domain.task_worktree(&task.id).ok().flatten().map(PathBuf::from));
+        let records = domain.store().lock_or_exit("the domain store").conversations_metadata(&task.id).unwrap_or_else(|why| {
+            log!("could not read the conversations of {}: {why}", task.id);
+            vec![]
+        });
+        let conversations = Conversations { agent: task.agent_id.as_ref().map(|agent| agent.0.as_str()), records: &records };
+        owned.extend(domain.ports().session_worktrees().made_by(&conversations).into_iter().map(|noted| noted.path));
+    }
+    owned.iter().map(|path| canonical(path)).collect()
+}
+
+/// Cleans the subagent folders no task holds: the clean ones go, one card asks about the ones with
+/// unsaved work that no card asked about yet.
+pub async fn sweep_orphans(domain: &dyn Runtime) -> Result<()> {
+    let listing = listing(domain).await;
+    let folders: Vec<&Listed> = listing.iter().filter(|listed| !listed.main && !listed.locked && subagent_folder(&listed.path)).collect();
+    if folders.is_empty() {
+        return Ok(());
+    }
+    let worktrees = domain.ports().worktrees();
+    let state = domain.state();
+    let owned = owned(domain, &state);
+    let asked: HashSet<String> = covering_cards(&state).flat_map(|(_, card)| card.tasks.into_iter().map(|entry| entry.task_id)).collect();
+    drop(state);
+    let mut unsaved = vec![];
+    for listed in folders {
+        let dir = listed.path.as_path();
+        let real = canonical(dir);
+        let Some(id) = orphan_entry(dir) else { continue };
+        if asked.contains(&id) || owned.iter().any(|held| held.starts_with(&real)) || !worktrees.exists(dir) {
+            continue;
+        }
+        let path = dir.display().to_string();
+        if let Err(why) = crate::task_worktrees::may_handle(domain, &path) {
+            log!("leaving the subagent folder {path} as it is: {why}");
+            continue;
+        }
+        match worktrees.held(dir, &[]).await {
+            Ok(held) if held.nothing() => match worktrees.remove_linked(dir).await {
+                Ok(TaskWorktree::Removed { freed }) => log!("deleting the subagent folder {path}, which no task held, freed {}",
+                    alondra_core::machine_incident::bytes_text(freed, Lang::En)),
+                Ok(_) => {}
+                Err(why) => log!("could not delete the subagent folder {path}: {why}"),
+            },
+            Ok(held) => unsaved.push(CancelledWorktree {
+                task_id: id,
+                title: dir.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default(),
+                files: held.files,
+                paths: vec![path.clone()],
+                holds: vec![Holding { path, files: held.files, commits: held.commits }],
+            }),
+            Err(why) => log!("{why}"),
+        }
+    }
+    if unsaved.is_empty() {
+        return Ok(());
+    }
+    let id = format!("{DISCARD_WORKTREES_PREFIX}orphans-{}", domain.state().revision);
+    raise_card(domain, &id, Scope::Orchestrator { request_id: None }, unsaved)
+}
+
 fn raise_card(domain: &dyn Runtime, id: &str, scope: Scope, tasks: Vec<CancelledWorktree>) -> Result<()> {
     if domain.state().interactions.contains_key(&InteractionId(id.to_owned())) {
         return Ok(());
@@ -434,6 +519,10 @@ pub async fn settle(domain: &dyn Runtime) -> Result<()> {
     let mut chosen: Vec<(TaskId, String)> = decisions(&state).into_iter().filter(|(_, deletes)| *deletes == Some(true)).map(|(key, _)| key).collect();
     chosen.sort();
     for (task_id, path) in chosen {
+        if task_id.0.starts_with(ORPHAN_PREFIX) {
+            delete_orphan(domain, &task_id.0, &path).await;
+            continue;
+        }
         let Some(task) = state.tasks.get(&task_id).filter(|task| task.over()) else { continue };
         let recorded = task.worktrees.get(&path).map(|worktree| worktree.end);
         if !matches!(recorded, None | Some(Some(WorktreeEnd::KeptByUser))) || crate::task_worktrees::in_use(domain, &state, &task_id, &path) {
@@ -459,6 +548,25 @@ pub async fn settle(domain: &dyn Runtime) -> Result<()> {
     }
     release_archived(domain).await;
     Ok(())
+}
+
+/// Deletes an orphan folder the user chose to delete, only while it is the one they were asked
+/// about and still nobody's.
+async fn delete_orphan(domain: &dyn Runtime, entry: &str, path: &str) {
+    let dir = Path::new(path);
+    if orphan_entry(dir).as_deref() != Some(entry) || crate::task_worktrees::may_handle(domain, path).is_err() {
+        return;
+    }
+    let real = canonical(dir);
+    if owned(domain, &domain.state()).iter().any(|held| held.starts_with(&real)) {
+        return;
+    }
+    match domain.ports().worktrees().remove_linked(dir).await {
+        Ok(TaskWorktree::Removed { freed }) => log!("deleting the subagent folder {path}, as the user asked, freed {}",
+            alondra_core::machine_incident::bytes_text(freed, Lang::En)),
+        Ok(_) => {}
+        Err(why) => log!("could not delete the subagent folder {path}, as the user asked: {why}"),
+    }
 }
 
 async fn release_archived(domain: &dyn Runtime) {
