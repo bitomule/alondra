@@ -46,10 +46,9 @@ Building from source additionally runs Bazel and its downloaded Rust, Swift and 
 and the program `bazel/env/pins.json` pins, `simpool`, downloaded over HTTPS from
 its GitHub release, checked against a SHA-256 and kept in Bazel's output base. `make tools`, which
 the first Bazel command of a checkout also runs, copies each pinned version once for the whole Mac
-into `~/Library/Caches/alondra/tools/<tool>/<sha256>/`. The snapshot tests
-run that `simpool` to lease iOS simulators from the pool in `~/Library/Developer/SimPool`. The
-TriageTouch UI test instead creates one simulator of its own per run with `simctl` (a name unique to
-the run, under `~/Library/Developer/CoreSimulator`) and deletes it when the run ends. The first
+into `~/Library/Caches/alondra/tools/<tool>/<sha256>/`. The snapshot tests and the
+TriageTouch UI test run that `simpool` to lease iOS simulators from the pool in
+`~/Library/Developer/SimPool`. The first
 Bazel command also writes a launcher script, `simpool`, into `~/.local/bin` (never over
 a file it did not write) so it works in any shell; it runs the copy in that cache and never Bazel;
 see [bazel/env/README.md](../bazel/env/README.md). The `alondra spec` commands remember the SHA-256
