@@ -20,5 +20,5 @@ pub mod task_worktrees;
 
 /// Gives the registry the task worktrees.
 pub fn wire(registry: &alondra_engine_ports::Registry) {
-    registry.provide::<dyn alondra_engine_ports::task_worktrees::TaskWorktrees>(std::sync::Arc::new(port::Port));
+    registry.provide::<dyn alondra_engine_ports::task_worktrees::TaskWorktrees>(std::sync::Arc::new(port::Port::default()));
 }

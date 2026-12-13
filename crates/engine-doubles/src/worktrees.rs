@@ -703,6 +703,8 @@ impl Port for Worktrees {
     fn held<'a>(&'a self, top: &'a Path, saved: &'a [String]) -> Git<'a, Result<Held, String>> {
         answer(async move {
             let Some(top) = linked_top(top).or_else(|| main_top(top)) else { return Err(format!("{} is in no checkout", top.display())) };
+            let delay = self.state().slow.get(&top).copied().unwrap_or_default();
+            tokio::time::sleep(delay).await;
             let meanwhile = self.state().during_check.remove(&top);
             if let Some(meanwhile) = meanwhile {
                 meanwhile();
