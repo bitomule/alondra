@@ -21,7 +21,7 @@ Feature: Subagent worktrees nobody owns are cleaned
     Given project "repo" with worktree "repo/.claude/worktrees/agent-a1" that no task holds and that has 8 uncommitted files
     When the daemon starts, stops and starts again
     Then the folder is still on disk
-    And the user has exactly one card, whose need in Spanish is "La carpeta de subagente «agent-a1» no es de ninguna tarea y tiene trabajo sin guardar: ¿la borro?"
+    And the user has exactly one card, whose need in Spanish is "Sin tarea y con trabajo sin guardar: ¿borro «agent-a1»?"
     And the card names "repo/.claude/worktrees/agent-a1" with "8 ficheros sin guardar en un commit"
     And its options are "Borrar" and "Conservar", with "Conservar" recommended
 
