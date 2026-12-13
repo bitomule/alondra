@@ -340,40 +340,6 @@ fn an_accepted_interrupt_alondra_cannot_record_leaves_the_owner_going() {
     driver.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
-#[test]
-fn cancelling_from_the_turn_end_card_after_a_failure_ends_the_task() {
-    super::wired();
-    let slice = Slice::new();
-    let mut driver = slice.launch_with("max-turns");
-    slice.settle(&mut driver);
-    let reply = cancel_from_turn_end_card(&slice);
-    assert_cancelled_from_its_card(&slice, &reply);
-    driver.stop().unwrap();
-}
-
-/// The user cancels the task from its open turn-end card, through the action path the clients use.
-#[cfg(not(feature = "real-hosts"))]
-fn cancel_from_turn_end_card(slice: &Slice) -> serde_json::Value {
-    let (card, _) = Slice::read_cards(&*slice.domain).into_iter().find(|(card, answered)| !answered && card.starts_with(TURN_ENDED_PREFIX)).expect("an open turn-end card");
-    let state = slice.domain.state().unwrap();
-    let action = alondra_view_model::action_id::ActionId::new(alondra_view_model::action_id::Verb::Ans, &card, state.revision, None).unwrap();
-    let request = crate::views::actions::ActionRequest {
-        protocol: alondra_view_model::VIEWS_PROTOCOL,
-        command_id: "5d2c8e41-7a93-4f06-b1e8-3c9a0d4f6e27".into(),
-        data_epoch: state.data_epoch.0.clone(),
-        client: "tui".into(),
-        lang: "en".into(),
-        action_id: action.to_string(),
-        option_id: Some(alondra_domain_model::CANCEL_TASK.into()),
-        input: Default::default(),
-    };
-    tokio::runtime::Runtime::new().unwrap().block_on(async {
-        let client = crate::client_routes::Client::open(slice.domain.clone(), &slice._home, Default::default());
-        crate::views::actions::execute_action(&*slice.domain, &client, &slice._home, "test-device", request, None, || Ok(())).await
-    }).unwrap_or_else(|error| panic!("the cancellation failed in the store: {error:#}"))
-}
-
 // The user interrupts from the task while such a command runs: Claude Code stops it, and the turn
 // that waited for it pauses without a card.
 #[cfg(feature = "real-hosts")]

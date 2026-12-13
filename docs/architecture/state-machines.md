@@ -719,7 +719,7 @@ truth = ["derived", "sqlite:lifecycle_current_execution", "sqlite:lifecycle_exec
 | Turn / OwnWork | WorkEnded [it runs it] | removes work, adds a continuation; empty OwnWork → Continuation |
 | Turn | TurnEnded | OwnWork / Continuation / Awaiting(await) / Resting; Resting in Executing → wake (≤3 in a row), resume, or Unheard card |
 | ≠ Turn | TurnEnded | opens an "unseen" turn and closes it (never refused) |
-| Reserved/Available | HostEnded / HostStopped | cuts Turn/OwnWork/Continuation → Resting (or Awaiting(Instruction) if the user stopped it without a pause); callbacks drained |
+| Reserved/Available | HostEnded / HostStopped | cuts Turn/OwnWork/Continuation → Resting (or Awaiting(Instruction) if the user stopped it without a pause); callbacks drained. A `HostEnded` with `stalled` (no resume, not forced, the task below `STALL_ATTEMPTS`: `domain-model/src/lifecycle.rs::record_host_ended`) makes its Unheard card the orchestrator's, a stall case, not the user's (`observations.rs:511-512`, `:702`) |
 | Turn{stop:Running} | InterruptAccepted | stop = InterruptAccepted |
 | takeover None/Unanswered | TakenOver | Pending; **Pending → `RepeatedTakeover` (refusal)** |
 | takeover Pending | TakeoverUnanswered | Unanswered; otherwise `InvalidState` (refusal) |
@@ -758,7 +758,12 @@ truth = ["derived", "sqlite:task_stalls", "sqlite:disk_room"]
   (`UnrecordedValidation`), a node with a registered PR it never presented is told to present it (`UnpresentedPr`),
   and a node whose turn ended waiting for tasks nothing holds any more (cancelled, over, or no longer something its
   task waits for, `wait_end_told`, `crates/domain-model/src/lifecycle.rs::stranded`) is told that wait is over and why
-  (`WaitEnded`). Like `UnpresentedPr` and `UnrecordedValidation`, a `WaitEnded` stop counts toward `STALL_ATTEMPTS`
+  (`WaitEnded`). A turn Claude Code or Codex ends as failed is a stop like an empty turn (`failed_as_stop`): the node
+  is woken with its code (`Failed`) and, past the wakes, the orchestrator gets a case. A session whose host ended
+  with nothing to resume it, or whose resumed session closed again before it finished a turn, is not woken: its
+  end opens the orchestrator's case at once (`SessionEnded`, `again` for the second, `after_merge` quoting the work
+  it ran after the merge). Like `UnpresentedPr` and `UnrecordedValidation`, a `WaitEnded`, `Failed` or
+  `SessionEnded` without `after_merge` stop counts toward `STALL_ATTEMPTS`
   (`crates/domain-model/src/checks/stall.rs::open_stall_on`).
 - **Cases and the limit** (`Task.stalls`, table `task_stalls`): each stop after the wakes opens a case the
   orchestrator settles only with an instruction; `close` is refused with `stall_never_closes` (decision
@@ -1704,8 +1709,10 @@ truth = ["sqlite:requests", "sqlite:cleared_requests", "sqlite:maintenance_reque
     `3fc0370ea` the reset of `cleared` was **not** written (the side table only got inserts), so a later full reload
     read the request as cleared and open and refused the whole database → F-STORE-7, fixed since by G3 (#520): the
     save now deletes the `cleared_requests` row.
-  - **Done card**: the reset leaves the request's «Done» card where it was; when the request closes again a second
-    one is written next to it (H-CARDS-5).
+  - **Done card**: the reset leaves the request's «Done» card where it was; when the request closes again
+    `tell_it_is_done` retires every earlier `RequestDone` card of the request before writing the new one, and writes
+    nothing when the outcome is the same (`crates/domain-rules/src/rules.rs::tell_it_is_done`), so the request keeps a
+    single Done card (H-CARDS-5, fixed).
   - Refreshed refs at `3fc0370ea`: `CloseRequest` `crates/domain-rules/src/rules.rs::apply`; `close_request` `close_request`;
     `close_delivered_plans` `close_delivered_plans`; `close_finished_messages` `close_finished_messages`; `RequestTasksOver` `prepare_transition`;
     `withdraw_cancelled_requests` `withdraw_cancelled_requests`; `AdoptOpenPr` `apply`; `ClearCompleted` `apply`; `validate`
@@ -1930,6 +1937,7 @@ R8 only deduplicates notices (`repeated_notice`, `crates/domain-model/src/checks
 #### H-CARDS-5 · Second Done card after reopening a request
 `AdoptOpenPr` reopens the request and deletes its answer (`crates/domain-rules/src/rules.rs::apply`) but leaves its Done card; when it closes again, `write_system_card` appends `-` to the id and writes another (`crates/domain-rules/src/rules.rs::write_system_card`). Cosmetic; missing: how the apps display it.
 **Re-checked after #536** (at `3fc0370ea`): still a hypothesis, with a second writer of the same reset. `reopen_requests_with_open_tasks` (`crates/domain-rules/src/rules.rs::reopen_requests_with_open_tasks`, run after every command at `prepare_transition`) clears `closed` and `answer` of any closed request that holds an open task, and also leaves the Done card (nothing withdraws a `RequestDone` card when its request reopens; `tell_it_is_done` only skips when the orchestrator itself wrote an information card, `orchestrator_told` `orchestrator_told`). The paths that reach it in a database this release wrote are still only `AdoptOpenPr` (`apply`); `ReopenTask` needs an open request (M-CARDS-10). Refreshed refs: `write_system_card` `write_system_card`. Missing, as before: how the inbox and the apps show two Done cards of one request.
+**Fixed by #849**: the reopening still leaves the Done card, but when the request closes again `tell_it_is_done` retires every earlier unwithdrawn `RequestDone` card of the request before writing the replacement, and writes nothing when the outcome is identical (`crates/domain-rules/src/rules.rs::tell_it_is_done`); a request never shows two Done cards.
 
 ## Engine: admission, host ownership, machine watch and transports (`ENGINE`)
 

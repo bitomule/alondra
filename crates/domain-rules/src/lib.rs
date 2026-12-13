@@ -51,6 +51,8 @@ mod lifecycle_cache_tests;
 #[cfg(test)]
 mod lifecycle_tests;
 #[cfg(test)]
+mod carry_on_tests;
+#[cfg(test)]
 pub(crate) mod mcp_wait_tests;
 #[cfg(test)]
 mod move_tests;

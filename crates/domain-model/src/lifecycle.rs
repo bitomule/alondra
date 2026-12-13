@@ -431,13 +431,16 @@ pub enum LifecycleRecord {
     HostStopped { unheard_card: InteractionId },
     /// The SDK execution's host ended, and its native Claude with it. When that leaves nothing to
     /// explain the task's next step, the session a new host resumes goes on with `resume`, told
-    /// `text`, or, without one, the aggregate requires `unheard_card`.
+    /// `text`, or, without one, the aggregate requires `unheard_card`: the orchestrator's when
+    /// the end `stalled`, with nothing for the user to decide.
     HostEnded {
         unheard_card: InteractionId,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         resume: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         text: Option<String>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        stalled: bool,
     },
     /// The resting execution's host and native process closed, keeping its session.
     HostReleased,
@@ -711,9 +714,10 @@ fn event(task: &TaskId, record: &LifecycleRecord, lifecycle: &TaskLifecycle) -> 
         })?,
         LifecycleRecord::Answered { card, input, .. } => Event::Answer { card: card.clone(), input: input_id(task, input)? },
         LifecycleRecord::HostStopped { unheard_card } => runtime(RuntimeFact::HostStopped { unheard_card: unheard_card.clone() })?,
-        LifecycleRecord::HostEnded { unheard_card, resume, .. } => runtime(RuntimeFact::HostEnded {
+        LifecycleRecord::HostEnded { unheard_card, resume, stalled, .. } => runtime(RuntimeFact::HostEnded {
             unheard_card: unheard_card.clone(),
             resume: resume.as_deref().map(|input| input_id(task, input)).transpose()?,
+            stalled: *stalled,
         })?,
         LifecycleRecord::HostReleased => Event::HostReleased,
         LifecycleRecord::HostRetaken => Event::HostRetaken,
@@ -1029,10 +1033,11 @@ fn record_of(task: &TaskId, event: &Event, texts: &BTreeMap<InputId, String>, li
         },
         Event::Pause { card, owner } => LifecycleRecord::Paused { card: card.clone(), owner: Some((*owner).into()) },
         Event::Runtime { fact: RuntimeFact::HostStopped { unheard_card }, .. } => LifecycleRecord::HostStopped { unheard_card: unheard_card.clone() },
-        Event::Runtime { fact: RuntimeFact::HostEnded { unheard_card, resume }, .. } => LifecycleRecord::HostEnded {
+        Event::Runtime { fact: RuntimeFact::HostEnded { unheard_card, resume, stalled }, .. } => LifecycleRecord::HostEnded {
             unheard_card: unheard_card.clone(),
             resume: resume.as_ref().map(|input| input.as_str().into()),
             text: resume.as_ref().and_then(|input| texts.get(input).cloned()),
+            stalled: *stalled,
         },
         Event::HostReleased => LifecycleRecord::HostReleased,
         Event::HostRetaken => LifecycleRecord::HostRetaken,
@@ -1698,9 +1703,9 @@ impl DomainState {
         if let Some(failure) = failure {
             self.hold_after_failure(task, failure, effects, lifecycles)?;
         }
-        let end = self.observed_turn_end(task, turn, failure, failed);
+        let (end, failed) = failed_as_stop(self.observed_turn_end(task, turn, failure, failed));
         let unexplained = end.is_none() && failure.is_none();
-        self.finish_observed_turn(task, generation, turn, end, unexplained, None, true, effects, lifecycles)
+        self.finish_observed_turn(task, generation, turn, end, failed, unexplained, None, true, effects, lifecycles)
     }
 
     /// The wait `failure` asks for, when it asks for one.
@@ -1753,16 +1758,16 @@ impl DomainState {
         if self.turn_end_recorded(task, turn) {
             return Ok(());
         }
-        let end = self.observed_turn_end(task, turn, failure, failed).or_else(|| failure.map(TurnEnd::Refused));
+        let (end, failed) = failed_as_stop(self.observed_turn_end(task, turn, failure, failed).or_else(|| failure.map(TurnEnd::Refused)));
         let unexplained = end.is_none() && failure.is_none();
-        self.finish_observed_turn(task, generation, turn, end, unexplained, None, true, effects, lifecycles)
+        self.finish_observed_turn(task, generation, turn, end, failed, unexplained, None, true, effects, lifecycles)
     }
 
     /// The end of `turn`. An empty one is explained by `cause`, else by what the task owes, and
     /// hands the node back its turn only when `may_wake`: otherwise it opens the case at once.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn finish_observed_turn(&mut self, task: &TaskId, generation: u64, turn: &str,
-        end: Option<TurnEnd<'_>>, unexplained: bool, cause: Option<EmptyTurn>, may_wake: bool, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
+        end: Option<TurnEnd<'_>>, failed: Option<EmptyTurn>, unexplained: bool, cause: Option<EmptyTurn>, may_wake: bool, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
         let stalled = end.is_none();
         let card = if stalled { stalled_card_id(task, generation, turn) } else { turn_ended_card_id(task, generation, turn) };
         let paused = self.tasks.get(task).and_then(|task| task.agent_id.as_ref())
@@ -1783,7 +1788,7 @@ impl DomainState {
             self.consume_notifications_read(task, generation, lifecycles)?;
         }
         let wakes = self.lifecycle(lifecycles, task)?.empty_turns() + 1;
-        let text = wake.as_ref().map(|_| cause.clone().unwrap_or_else(|| self.empty_turn(task)).wake_text_at(wakes));
+        let text = wake.as_ref().map(|_| cause.clone().or_else(|| failed.clone()).unwrap_or_else(|| self.empty_turn(task)).wake_text_at(wakes));
         let stalled = stalled && !self.stops_for_the_user(task);
         self.decide(lifecycles, task, LifecycleRecord::TurnEnded { turn: turn.into(), unheard_card: card.clone(), text, wake, awaits, stalled })?;
         if empty && cause.is_none() && self.idle_after_merge(task, lifecycles)? {
@@ -1804,7 +1809,7 @@ impl DomainState {
         if self.lifecycle(lifecycles, task)?.cards().iter().any(|(required, _)| **required == card) {
             match end {
                 None => {
-                    let why = owed.or(cause).unwrap_or_else(|| self.empty_turn(task));
+                    let why = owed.or(cause).or(failed).unwrap_or_else(|| self.empty_turn(task));
                     self.open_stall_on(task, card, why, effects)?;
                 }
                 Some(end) => {
@@ -2319,7 +2324,8 @@ impl DomainState {
             .any(|record| matches!(record, LifecycleRecord::ControlRequested { operation: ControlRecord::ForceStop { .. }, .. }));
         let moving = self.moving_to(task).cloned();
         let lifecycle = self.lifecycle(lifecycles, task)?;
-        let card = session_ended_card_id(task, generation, lifecycle.cursor().unwrap_or(0) + 1);
+        let cursor = lifecycle.cursor().unwrap_or(0) + 1;
+        let card = if forced { session_ended_card_id(task, generation, cursor) } else { stalled_card_id(task, generation, &format!("session-{cursor}")) };
         let held: Vec<InteractionId> = lifecycle.cards().into_iter().map(|(card, _)| card.clone()).collect();
         let kept: Vec<InteractionId> = if moving.is_some() { self.questions_to_keep(lifecycle) } else { vec![] };
         let resumes = (resumes || moving.is_some()) && kept.is_empty();
@@ -2334,10 +2340,12 @@ impl DomainState {
             self.decide(lifecycles, task, LifecycleRecord::QuestionKept { card: question.clone() })?;
             self.holds.remove(question);
         }
+        let stalled = !forced && !self.stops_for_the_user(task);
         let lifecycle = self.lifecycle(lifecycles, task)?;
         let ended = |resume: Option<String>| if forced { LifecycleRecord::HostStopped { unheard_card: card.clone() } } else { LifecycleRecord::HostEnded {
             unheard_card: card.clone(),
             text: resume.as_ref().map(|_| resumed_text.clone()),
+            stalled: stalled && resume.is_none(),
             resume,
         } };
         let delivered = lifecycle.phase() == TaskPhase::Delivered && after_merge.is_none();
@@ -2357,16 +2365,17 @@ impl DomainState {
             self.retire(gone);
         }
         if now.contains(&card) {
-            let title = self.tasks[task].title.clone();
-            let ended = if let Some(reason) = &after_merge {
-                post_merge_ended_card(card.clone(), task, &title, reason, forced, self.revision + 1)
-            } else if forced {
-                turn_ended_card(card.clone(), task, &title, TurnEnd::Interrupted, SystemCard::SessionEnded, self.revision + 1)
+            if forced {
+                let title = self.tasks[task].title.clone();
+                let ended = match &after_merge {
+                    Some(reason) => post_merge_stopped_card(card.clone(), task, &title, reason, self.revision + 1),
+                    None => turn_ended_card(card.clone(), task, &title, TurnEnd::Interrupted, SystemCard::SessionEnded, self.revision + 1),
+                };
+                self.insert_system_card(ended)?;
+                effects.push(DomainEffect::NotifyUser { task_id: Some(task.clone()), interaction_id: card });
             } else {
-                session_ended_card(card.clone(), task, &title, if looped { SESSION_ENDED_AGAIN_WHY } else { SESSION_ENDED_WHY }, self.revision + 1)
-            };
-            self.insert_system_card(ended)?;
-            effects.push(DomainEffect::NotifyUser { task_id: Some(task.clone()), interaction_id: card });
+                self.open_stall_on(task, card, EmptyTurn::SessionEnded { again: looped, after_merge }, effects)?;
+            }
         }
         if !resumed {
             self.go_on_if_stranded(task, effects, lifecycles)?;
@@ -3152,6 +3161,9 @@ pub const DECISION_CANCELLED_PREFIX: &str = "decision-cancelled-";
 pub fn decision_cancelled_card_id(task: &TaskId, generation: u64, epoch: u64) -> InteractionId {
     InteractionId(format!("{DECISION_CANCELLED_PREFIX}{task}-{generation}-{epoch}"))
 }
+/// What the node is told when Claude Code stopped waiting for the decision it asked the user for
+/// and nothing else explains its next step.
+pub const DECISION_CANCELLED_GO_ON: &str = "Claude Code stopped waiting for the decision you asked the user for. Go on with your task; if you still need the user's decision, ask it again.";
 const DECISION_CANCELLED_WHY: &str = "Claude Code stopped waiting for the decision it asked you for. Tell it to go on, write to it what to do, or cancel the task.";
 
 pub fn decision_cancelled_card(id: InteractionId, task: &TaskId, title: &str, revision: u64) -> Interaction {
@@ -3207,6 +3219,12 @@ pub enum EmptyTurn {
     /// The turn ended waiting for the tasks `waited` names, and nothing holds that wait any more,
     /// for what `why` says of each.
     WaitEnded { waited: String, why: String },
+    /// The session's host ended in the middle of its work and Alondra did not resume it: `again`
+    /// when the session it had resumed closed again before it finished a turn, and `after_merge`
+    /// the work after the merge it was doing.
+    SessionEnded { again: bool, after_merge: Option<String> },
+    /// Claude Code ended the turn as failed with `code`.
+    Failed { code: String },
 }
 impl EmptyTurn {
     /// What the node is told the first time Alondra hands it back its turn after one that ended empty.
@@ -3222,6 +3240,9 @@ impl EmptyTurn {
             Self::Contradicted(_) => format!("Your session was taken over by a new host. Check where you were and go on with your task; whatever you ran in the background ended and will not report back. {WAKE_LIMIT}"),
             Self::WaitEnded { waited, why } => format!("Your turn ended waiting for {waited}, and nothing holds that wait any more: {why}. \
 Go on with your task, or wait again with wait_for_tasks naming what you need.\n{WAKE_LIMIT}"),
+            Self::SessionEnded { after_merge: Some(reason), .. } => format!("Your session was cut off when its host stopped. {} {WAKE_LIMIT}", post_merge_carry_on_instruction(reason)),
+            Self::SessionEnded { after_merge: None, .. } => format!("{HOST_RESUMED_INSTRUCTION} {WAKE_LIMIT}"),
+            Self::Failed { code } => format!("Your turn ended with an error (`{}`) and your task is still open. Check where you were and go on with it: deliver your result with `present_result`, or ask the user with `ask`. {WAKE_LIMIT}", clip(code, FAILED_CODE_MAX)),
         }
     }
     /// What the node is told on the `wake`th wake in a row, counted from 1.
@@ -3252,6 +3273,18 @@ Go on with your task, or wait again with wait_for_tasks naming what you need.\n{
             Self::Contradicted(alondra_domain::Contradiction::WakeUntaken) => "Its own work keeps ending with no turn taking it up: Alondra told the node and then gave it a new host that resumed its session, and it happened again.".to_owned(),
             Self::Contradicted(alondra_domain::Contradiction::DecisionGone) => "Its host keeps dropping the decisions the user answered: Alondra ended the decision, then gave it a new host that resumed its session, and it happened again.".to_owned(),
             Self::WaitEnded { waited, why } => format!("Its turn ended waiting for {waited}, and nothing holds that wait any more: {why}."),
+            Self::SessionEnded { again, after_merge } => {
+                let ended = if *again {
+                    "Its session closed again before it finished a turn, so Alondra stopped resuming it."
+                } else {
+                    "Its session closed in the middle of its work and no host could resume it."
+                };
+                match after_merge {
+                    Some(reason) => format!("{ended} It was doing the work it said runs after the merge (“{reason}”)."),
+                    None => ended.to_owned(),
+                }
+            }
+            Self::Failed { code } => format!("Its turn ended with an error (`{}`).", clip(code, FAILED_CODE_MAX)),
         }
     }
 }
@@ -3290,6 +3323,15 @@ fn interrupted(journal: &Journal, turn: &str) -> bool {
     journal.iter().rev()
         .take_while(|record| !matches!(record, LifecycleRecord::TurnStarted { turn: started, .. } | LifecycleRecord::TurnResumed { turn: started, .. } | LifecycleRecord::TurnUnprompted { turn: started } if started == turn))
         .any(|record| matches!(record, LifecycleRecord::ControlRequested { operation: ControlRecord::Interrupt { turn: Some(stopped) }, .. } if stopped == turn))
+}
+
+/// A turn Claude Code or Codex ended as failed is a stop like an empty turn, told its code: the
+/// node is woken with it and, past the wakes, the orchestrator settles it.
+fn failed_as_stop(end: Option<TurnEnd<'_>>) -> (Option<TurnEnd<'_>>, Option<EmptyTurn>) {
+    match end {
+        Some(TurnEnd::Failed(code) | TurnEnd::NativeFailed(code)) => (None, Some(EmptyTurn::Failed { code: code.to_owned() })),
+        end => (end, None),
+    }
 }
 
 fn turn_ended_card(id: InteractionId, task: &TaskId, title: &str, end: TurnEnd, system: SystemCard, revision: u64) -> Interaction {
@@ -3526,6 +3568,8 @@ impl DomainState {
 pub const CLOSE_TASK: &str = "close_task";
 pub const CLOSE_TASK_LABEL: &str = "Close the task";
 const CLOSE_TASK_MEANS: &str = "Its work after the merge counts as done: the task is completed and Alondra closes its session";
+/// Why a card stored before a closed session went to the orchestrator asked how work after the
+/// merge goes on: clients still word the cards recorded then.
 pub const POST_MERGE_ENDED_WHY: &str = "Its PR is merged. Its session closed while it ran what it said comes after the merge, and whatever ran in the background stopped. Tell it to go on, with all its context, or close the task if that work is done.";
 pub const POST_MERGE_STOPPED_WHY: &str = "Its PR is merged and you stopped what it ran after the merge. Tell it to go on, with all its context, or close the task if that work is done.";
 
@@ -3547,12 +3591,9 @@ fn post_merge_carry_on_instruction(reason: &str) -> String {
     format!("Go on with the work you said runs after the merge (“{reason}”). When it is done, call post_merge_work without a reason, clean up and call cleanup_done.")
 }
 
-fn post_merge_ended_card(id: InteractionId, task: &TaskId, title: &str, reason: &str, forced: bool, revision: u64) -> Interaction {
-    let (need, why) = if forced {
-        (fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("You stopped “{title}” during its work after the merge: tell it how to go on")), POST_MERGE_STOPPED_WHY)
-    } else {
-        (fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped its work after the merge when its session closed: tell it how to go on")), POST_MERGE_ENDED_WHY)
-    };
+fn post_merge_stopped_card(id: InteractionId, task: &TaskId, title: &str, reason: &str, revision: u64) -> Interaction {
+    let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("You stopped “{title}” during its work after the merge: tell it how to go on"));
+    let why = POST_MERGE_STOPPED_WHY;
     let need = clip(&need, CardSpec::NEED_MAX);
     Interaction {
         attachments: vec![],
@@ -3605,6 +3646,8 @@ fn session_ended_card(id: InteractionId, task: &TaskId, title: &str, why: &str, 
 }
 const SESSION_ENDED_WHY: &str = "Its session closed mid-way, as when the Mac shuts down. It resumes with all its context; whatever ran in the background stopped.";
 const HOST_LOST_WHY: &str = "Its session could not be started again; the details say why. Try again once that is fixed, or cancel the task.";
+/// Why a card stored before a session that keeps closing went to the orchestrator asked how its
+/// task goes on: clients still word the cards recorded then.
 pub const SESSION_ENDED_AGAIN_WHY: &str = "Alondra resumed its session after it closed, and it closed again before it could finish a turn. It resumes with all its context if you tell it to go on.";
 
 #[doc(hidden)]
@@ -3724,7 +3767,7 @@ mod resume_count_tests {
     use super::*;
 
     fn ended() -> LifecycleRecord {
-        LifecycleRecord::HostEnded { unheard_card: InteractionId("ended".into()), resume: Some("go on".into()), text: None }
+        LifecycleRecord::HostEnded { unheard_card: InteractionId("ended".into()), resume: Some("go on".into()), text: None, stalled: false }
     }
 
     fn finished() -> LifecycleRecord {

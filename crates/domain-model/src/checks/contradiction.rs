@@ -280,7 +280,7 @@ impl DomainState {
                 self.decide(lifecycles, task, record)
             }
             (Recovery::CloseTurn | Recovery::OpenCase, Some(turn), _) => {
-                self.finish_observed_turn(task, generation, &turn, None, true, Some(cause), recovery == Recovery::CloseTurn, effects, lifecycles)
+                self.finish_observed_turn(task, generation, &turn, None, None, true, Some(cause), recovery == Recovery::CloseTurn, effects, lifecycles)
             }
             _ => {
                 let owner = if self.stops_for_the_user(task) { PauseOwner::User } else { PauseOwner::Orchestrator };

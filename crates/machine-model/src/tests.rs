@@ -139,6 +139,7 @@ struct Verdicts {
     unhanded: Option<String>,
     invariants: Option<String>,
     stale_answers: Option<String>,
+    carry_on_only: Option<String>,
     transitions: BTreeSet<(String, String, String)>,
 }
 
@@ -200,6 +201,20 @@ fn each_step(machine: &Machine, verdicts: &mut Verdicts, when: &str) {
     keep(&mut verdicts.unlisted, unlisted_wait(&state, &index));
     keep(&mut verdicts.owed_answers, unowed_answer(machine, &state));
     keep(&mut verdicts.invariants, Some(alondra_domain_model::invariants::violations(&state).join("; ")).filter(|broken| !broken.is_empty()));
+    keep(&mut verdicts.carry_on_only, carry_on_only_card(&state));
+}
+
+/// The options of a card that end or close its task rather than move it forward.
+const ENDING_OPTIONS: [&str; 2] = [alondra_domain_model::CANCEL_TASK, alondra_domain_model::CLOSE_TASK];
+
+/// An open card for the user whose only option that moves its task forward is to carry on.
+fn carry_on_only_card(state: &DomainState) -> Option<String> {
+    state.interactions.values()
+        .filter(|card| card.recipient == Recipient::User && !card.withdrawn && !DomainState::answered_question(card))
+        .find(|card| matches!(&card.payload, InteractionPayload::Question { options, .. }
+            if options.iter().any(|option| option.id == alondra_domain_model::CARRY_ON)
+                && options.iter().all(|option| option.id == alondra_domain_model::CARRY_ON || ENDING_OPTIONS.contains(&option.id.as_str()))))
+        .map(|card| format!("card {} asks the user only to carry on: {}", card.id, card.card.effective_title()))
 }
 
 /// Runs `history` once, through its rest, and judges it by every property.
@@ -502,6 +517,13 @@ proptest! {
     fn a_closing_node_is_never_taken_over_asks_nothing_and_keeps_no_host(history in world::history_with_cleanups()) {
         Histories::WithCleanups.judged_beforehand();
         holds(&history, |verdicts| &verdicts.closing)?;
+    }
+
+    // spec: task-flow.no-carry-on-cards/no-history-asks-only-to-go-on
+    #[test]
+    fn no_card_asks_the_user_only_to_carry_on(history in history()) {
+        Histories::Plain.judged_beforehand();
+        holds(&history, |verdicts| &verdicts.carry_on_only)?;
     }
 
     #[test]

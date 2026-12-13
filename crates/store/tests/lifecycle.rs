@@ -3748,7 +3748,7 @@ fn adoption_rejects_claimed_controls_without_bytes_and_retains_recorded_ones() {
             abandoned.push(attempt);
         }
     }
-    fixture.runtime("task", RuntimeFact::HostEnded { unheard_card: "host-ended".into(), resume: None });
+    fixture.runtime("task", RuntimeFact::HostEnded { unheard_card: "host-ended".into(), resume: None, stalled: false });
     assert!(fixture.transaction().unresolved(&"task".into()).unwrap().is_empty(), "the uncertain input was already settled, as in the real journal");
     let mut tx = fixture.transaction();
     tx.reserve_owner(&stamp, grant.generation()).unwrap();

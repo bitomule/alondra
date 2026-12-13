@@ -7,27 +7,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use alondra_domain_rules::Apply as _;
 
 #[test]
-fn a_request_aborted_after_its_turn_ended_asks_how_the_task_goes_on() {
-    use alondra_views::{Client, RenderContext, Transport, build, live::LiveSnapshot, text::Lang};
+fn a_request_aborted_after_its_turn_ended_tells_the_node_to_go_on_without_a_card() {
     let mut s = world();
     sdk_turn(&mut s, "t", "a");
     must(&mut s, Actor::System, bash(6, "make deploy"));
     must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: None });
     assert_eq!(held(&s), vec![card_of(6)], "the request explains the next step");
     let outcome = must(&mut s, Actor::System, Command::RecordDecisionAborted { task_id: "t".into(), generation: 1, epoch: 6 });
-    let cancelled = decision_cancelled_card_id(&"t".into(), 1, 6);
-    assert_eq!(held(&s), vec![cancelled.0.clone()]);
-    assert!(alondra_core::id::valid(&cancelled.0));
-    assert!(outcome.effects.iter().any(|effect| matches!(effect, DomainEffect::NotifyUser { interaction_id, .. } if *interaction_id == cancelled)));
-    assert_aggregate_rules(&s);
-    let index = ReadIndex::build(&s);
-    let live = LiveSnapshot::default();
-    let view = build("task:t", RenderContext { domain: &s, index: &index, live: &live, client: Client::Tui, lang: Lang::Es,
-        transport: Transport::Loopback, cursor: "test", rendered_at: "" }).unwrap();
-    let view = serde_json::to_string(&view).unwrap();
-    assert!(view.contains("dejó de esperar tu decisión"), "{view}");
-    must(&mut s, user(), answer(&cancelled.0, CARRY_ON, None));
-    assert!(matches!(last(&s, "t"), LifecycleRecord::Answered { .. }));
+    assert!(held(&s).is_empty());
+    assert!(!s.interactions.contains_key(&decision_cancelled_card_id(&"t".into(), 1, 6)));
+    assert!(!outcome.effects.iter().any(|effect| matches!(effect, DomainEffect::NotifyUser { .. })));
+    assert!(matches!(last(&s, "t"), LifecycleRecord::Answered { text: Some(text), .. } if text == DECISION_CANCELLED_GO_ON));
     assert_aggregate_rules(&s);
 }
 
