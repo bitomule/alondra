@@ -19,6 +19,25 @@ Tests stay where they are, in the framework each project already uses. A test sa
 it verifies with a comment above it. The spec never lists its tests, so the link is written once,
 next to the code that would break it.
 
+## Where a scenario can be seen
+<!-- section: spec-engine.seen-in-overview explains: spec-engine.seen-in, decision:a-scenario-names-where-it-is-seen -->
+
+A passing test proves only what the test can see. A unit test of the code behind a screen passes
+while the screen still shows the wrong thing, so it cannot prove a scenario about the screen.
+
+Each scenario names the lowest place that shows it: `test` (a test of the code), `snapshot` (the
+screen drawn inside a test, as an image or as text) or `app` (the running app). Each suite names
+where its tests look. A proof counts at its own place and below: a snapshot suite proves a
+`snapshot` or a `test` scenario, never an `app` one. A judgment of a capture or a video counts at
+any place, because whoever judges it checks that the capture comes from where the scenario says.
+A scenario proved only lower than its place is reported as seen below its place, with the place it
+needs and the places its suites look at, and it is not validated until a test or a capture from
+the right place proves it.
+
+A component that declares screens in its boundary must name the place of every scenario, usually
+once for the whole spec. Naming or changing a place re-opens no validation: the place enters no
+fingerprint, and the check is made again every time the specs are read.
+
 ## Components and what they promise
 <!-- section: spec-engine.components explains: spec-engine.boundary, spec-engine.contract, spec-engine.patterns, boundary:spec-engine, decision:component-boundaries -->
 
