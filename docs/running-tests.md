@@ -72,7 +72,7 @@ crate such as `core` or `engine-ports`) or when an option skips the cache. Waiti
 not running, is where most of a checkout's time goes, and every extra pass adds to everyone's wait.
 
 The passes that can be avoided come from the same few habits, each with its rule in `AGENTS.md`
-("Build and test"):
+("Build and test") or `docs/agents/`:
 
 | Habit | Instead |
 |---|---|
