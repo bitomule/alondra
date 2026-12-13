@@ -100,7 +100,7 @@ class PublicPayloadTests(unittest.TestCase):
             r.validate_archive(path, r.PUBLISHED_FILES)
 
     def test_the_last_release_with_the_plugins_hook_passes_only_as_a_published_set(self):
-        self.assertNotIn('plugin/hooks/hooks.json', r.PUBLIC_FILES)
+        self.assertIn(r.PRE_WORKTREE_HOOK_FILES, r.PUBLISHED_FILES)
         with tempfile.TemporaryDirectory() as temp:
             path = pathlib.Path(temp) / 'test.tar.gz'
             with tarfile.open(path, 'w:gz') as output:
@@ -108,12 +108,17 @@ class PublicPayloadTests(unittest.TestCase):
                     item = tarfile.TarInfo(name)
                     item.size = len(name)
                     output.addfile(item, io.BytesIO(name.encode()))
-            with self.assertRaisesRegex(ValueError, 'plugin/hooks/hooks.json'):
+            with self.assertRaisesRegex(ValueError, 'plugin/'):
                 r.validate_archive(path)
             r.validate_archive(path, r.PUBLISHED_FILES)
 
+    def test_the_package_carries_the_plugins_worktree_hooks(self):
+        hooks = json.loads((r.ROOT / 'plugin/hooks/hooks.json').read_text())['hooks']
+        self.assertEqual(set(hooks), {'WorktreeCreate', 'WorktreeRemove'})
+        self.assertIn('plugin/hooks/hooks.json', r.PUBLIC_FILES)
+
     def test_the_package_carries_the_readme_and_icon_claude_code_asks_of_each_plugin(self):
-        self.assertEqual(r.PUBLIC_FILES - r.PRE_PRESENTATION_FILES, {
+        self.assertEqual(r.PRE_WORKTREE_HOOK_FILES - r.PRE_PRESENTATION_FILES, {
             'plugin/README.md', 'plugin/.claude-plugin/icon.png',
             'plugin-orchestrator/README.md', 'plugin-orchestrator/.claude-plugin/icon.png'})
         self.assertIn(r.PRE_PRESENTATION_FILES, r.PUBLISHED_FILES)

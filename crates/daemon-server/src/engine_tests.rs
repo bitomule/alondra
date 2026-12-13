@@ -28,6 +28,8 @@ mod pauses_tests;
 mod retention_tests;
 mod sdk_owner_tests;
 #[cfg(not(feature = "real-hosts"))]
+mod subagent_worktrees_tests;
+#[cfg(not(feature = "real-hosts"))]
 mod task_list_tests;
 #[cfg(not(feature = "real-hosts"))]
 mod usage_pause_tests;

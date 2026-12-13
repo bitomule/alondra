@@ -1,0 +1,11 @@
+{
+  "description": "Claude Code's worktrees for subagents and EnterWorktree are made by Alondra, in the task's worktrees folder.",
+  "hooks": {
+    "WorktreeCreate": [
+      {"hooks": [{"type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/alondra\" hook"}]}
+    ],
+    "WorktreeRemove": [
+      {"hooks": [{"type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/alondra\" hook"}]}
+    ]
+  }
+}

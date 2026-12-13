@@ -154,8 +154,8 @@ pub(crate) fn own_worktree_edits(worktree: &std::path::Path) -> Vec<String> {
 }
 
 /// How the task's Claude reaches Alondra through the node plugin's MCP server: as its node, with
-/// the capability issued to it, by the daemon's own address. The plugin's hooks stay inert: the
-/// host reports what Claude does. Outside a terminal Claude Code offers no task list unless
+/// the capability issued to it, by the daemon's own address. The plugin's only hooks make and remove
+/// the worktrees Claude Code asks for, with that same capability. Outside a terminal Claude Code offers no task list unless
 /// `CLAUDE_CODE_ENABLE_TODO_TOOLS` asks for it; with it the node plans in steps, as it did as a
 /// `claude --bg` session, and the task's detail shows them.
 ///

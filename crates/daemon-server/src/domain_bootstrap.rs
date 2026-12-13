@@ -174,6 +174,7 @@ pub fn router(state: Arc<DomainDaemon>) -> Router {
         .route("/agents/context", post(read_task_context))
         .route("/agents/plan-mode",post(request_plan_mode))
         .route("/agents/waiting-machine", post(agent_waiting_machine))
+        .route("/agents/worktree", post(crate::subagent_worktrees::route))
         .route("/cards/open", get(open_cards))
         .route(crate::settings::PATH, get(settings_read).put(settings_write))
         .route(crate::settings::FOLDERS, get(settings_folders))

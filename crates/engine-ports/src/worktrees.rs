@@ -154,6 +154,14 @@ pub fn slug(name: &str) -> String {
     if slug.is_empty() { "node".into() } else { slug }
 }
 
+/// The name of a worktree Claude Code asks for, as it names its folder and branch: the `/` of a
+/// name in parts becomes `+`. `None` for a name that could leave the folder it goes in.
+pub fn subagent_name(name: &str) -> Option<String> {
+    let part = |part: &str| !part.is_empty() && part != "." && part != ".."
+        && part.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
+    (name.len() <= 100 && name.split('/').all(part)).then(|| name.replace('/', "+"))
+}
+
 /// One worktree git lists for a repository.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Listed {
@@ -241,6 +249,11 @@ pub trait Worktrees: Send + Sync {
     fn remove_linked<'a>(&'a self, top: &'a Path) -> Git<'a, Result<TaskWorktree, String>>;
     /// Where a node launched in `cwd` works.
     fn isolate<'a>(&'a self, cwd: &'a Path, slug: &'a str, known: Option<&'a Path>, pr_head: Option<&'a str>, root: Option<&'a WorktreesRoot>) -> Git<'a, Result<Workplace, LaunchError>>;
+    /// Makes, or finds again, the worktree a subagent or `EnterWorktree` of `task` asked for as
+    /// `name` (a `subagent_name`) from `cwd`: `<root>/<repository>/<task>--<name>`, or without a
+    /// worktrees folder where Claude Code puts its own, `.claude/worktrees/<name>`; on branch
+    /// `worktree-<name>`, from the remote's default branch or, with `from_head`, from `cwd`'s commit.
+    fn isolate_subagent<'a>(&'a self, cwd: &'a Path, task: &'a str, name: &'a str, from_head: bool, root: Option<&'a WorktreesRoot>) -> Git<'a, Result<PathBuf, LaunchError>>;
     /// The task's worktree reopened, and whether its original folder came back.
     fn reopen<'a>(&'a self, cwd: &'a Path, slug: &'a str, original: &'a Path, pr_head: Option<&'a str>, root: Option<&'a WorktreesRoot>) -> Git<'a, Result<(Workplace, bool), LaunchError>>;
     /// The volume a launch will write.
@@ -319,3 +332,14 @@ Then call cleanup_done with task_id {task}, listing in discard the paths you giv
 are and closes the task once no worktree of it holds work no remote has.")
 }
 
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_worktree_name_stays_one_folder() {
+        assert_eq!(super::subagent_name("fix/list-2.0").as_deref(), Some("fix+list-2.0"));
+        for name in ["", "..", "a/../b", "/abs", "a/", "with space", &"a".repeat(101)] {
+            assert_eq!(super::subagent_name(name), None, "{name:?}");
+        }
+    }
+}

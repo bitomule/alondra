@@ -245,8 +245,8 @@ pub enum Cmd {
     /// Orchestrator MCP server, started by its separate plugin.
     #[command(hide = true)]
     McpOrchestrator,
-    /// A PreToolUse hook that refuses the tools a node may never use. No release calls it: the hosts
-    /// refuse those calls themselves. Only the sandbox's fake `--bg` node still runs it.
+    /// The node plugin's `WorktreeCreate` and `WorktreeRemove` hooks. Also the PreToolUse veto that
+    /// only the sandbox's fake `--bg` node still runs: the hosts refuse those calls themselves.
     #[command(hide = true)]
     Hook,
     /// Prints the raw bytes and the parsed key of every key pressed, to debug terminal input
@@ -658,20 +658,21 @@ pub fn parse(args: impl IntoIterator<Item = std::ffi::OsString>) -> Cli {
 /// Set for a task's Claude that runs through the Agent SDK host, the only way Alondra runs one.
 const SDK_HOST: &str = "ALONDRA_SDK_HOST";
 
-/// Refuses what nodes may never do, before the tool runs, without the daemon. The plugin no longer
-/// registers it: the Claude host refuses those calls itself (`agent-host/node-veto.ts`). Only the
-/// sandbox's fake `--bg` node calls it, and it goes with that node. A session the host did not
-/// start is left alone.
+/// Makes and removes the worktrees Claude Code asks for, and refuses what nodes may never do before
+/// the tool runs, without the daemon. The plugin no longer registers that veto: the Claude host
+/// refuses those calls itself (`agent-host/node-veto.ts`). Only the sandbox's fake `--bg` node calls
+/// it, and it goes with that node. It leaves alone a session the host did not start.
 fn hook() -> Result<()> {
     use std::io::Read;
 
     let mut input = Vec::new();
     std::io::stdin().read_to_end(&mut input)?;
-    if std::env::var_os(SDK_HOST).is_none() {
-        return Ok(());
-    }
     let Ok(payload) = serde_json::from_slice::<serde_json::Value>(&input) else { return Ok(()) };
-    if payload.get("hook_event_name").and_then(serde_json::Value::as_str) != Some("PreToolUse") {
+    let event = payload.get("hook_event_name").and_then(serde_json::Value::as_str);
+    if matches!(event, Some("WorktreeCreate" | "WorktreeRemove")) {
+        return crate::worktree_hook::run(&payload);
+    }
+    if std::env::var_os(SDK_HOST).is_none() || event != Some("PreToolUse") {
         return Ok(());
     }
     let tool = payload.get("tool_name").and_then(serde_json::Value::as_str);
