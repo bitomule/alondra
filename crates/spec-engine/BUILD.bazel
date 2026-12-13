@@ -28,7 +28,9 @@ SPEC_PACKAGES = [
     "//agent-host",
     "//apple/Contract",
     "//apple/Data/Feed",
+    "//apple/Design",
     "//apple/Features",
+    "//apple/iOS/UI",
     "//apple/Testing/MacSnapshots",
     "//apple/Testing/Snapshots",
     "//crates/cli",
@@ -49,6 +51,7 @@ SPEC_PACKAGES = [
 
 REPOSITORY_FILES = [
     ":files",
+    "//apple:files",
     "//:alondra.toml",
     "//:spec_files",
     "//tools:public_surface.py",
