@@ -70,6 +70,17 @@ After the last round, turn the prose into files:
   ("Then validating 1,000 scenarios reads each file once").
 - **A behaviour only a person or an agent can judge** (a screen, a wording) is `@judged`, or
   `@judged:capture` with `@evidence:<pattern>` for committed captures.
+- **Every scenario is seen somewhere**: `@seen-in:test` (a test of the code), `@seen-in:snapshot`
+  (the screen drawn inside a test, as an image or as text) or `@seen-in:app` (the running app),
+  the lowest place that shows it. Tag the feature once when all its scenarios share a place, and a
+  scenario only when it differs. A component whose scenarios describe a screen declares
+  `screens = ["<screen-id>", …]` in its `boundary.toml`, and then every scenario needs a place.
+  Each `[[suite]]` says where its tests look with `seen_in` (`test` when it says nothing): a
+  scenario proved only by suites below its place is `seen_below`, never valid. A test that only
+  calls the code behind a screen proves `test`, never the screen.
+- **A suite that mixes places is split by test file**: one suite per place, each with the same
+  `run` and its own `tests`, the snapshot files in one and the unit files in the other. The same
+  command runs once, so the split costs nothing.
 - **A document is never judged against the code.** What it says is compared by a test (every
   symbol it cites exists, its list of states matches the enum) or the document is generated.
 - **Cite code by file and symbol** (`src/refunds.rs::refund`), never by a line number, in specs

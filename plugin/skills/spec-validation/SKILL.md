@@ -80,6 +80,12 @@ the user the PNG and JPEG captures the delivered commit holds at those paths, so
 is not committed reads as not available), then
 `alondra spec record <spec>/<scenario> --kind judged --verdict met|unmet [--evidence <file>]...`.
 
+A scenario has a place where it is seen (`@seen-in:test`, `snapshot` or `app`, on it or on its
+feature). A capture you judge for an `app` scenario has to come from the running app: a snapshot
+drawn inside a test, a mockup or a capture of another screen does not show it, and the verdict is
+`unmet`. A scenario the engine lists as `seen_below` is proved only by tests that look below its
+place: it is not validated whatever you judge, so send the work back saying which place it needs.
+
 For each section listed as `reference`: read it and what it explains; its item says whether it is
 still true (`check` `reference`), then `alondra spec record <section> --kind reference --verdict met|unmet`.
 

@@ -91,6 +91,7 @@ scenario, one or several per line.
 |---|---|---|
 | Feature | `@spec:<id>` | The identifier of the spec. Exactly one |
 | Feature | `@decision:<id>` | A decision the spec rests on |
+| Feature or scenario | `@seen-in:test`, `@seen-in:snapshot`, `@seen-in:app` | The lowest place that shows it; on the feature, the place of every scenario that names none |
 | Feature or scenario | `@diagram:<file>` | A diagram that illustrates it |
 | Feature or scenario | `@mockup:<file>` | A mockup that illustrates it |
 | Scenario | `@id:<id>` | The identifier of the scenario. Exactly one |
@@ -123,8 +124,8 @@ Escapes, so that every spec is written and read back unchanged:
   such a line and keeps every other line as written.
 
 Canonical form: feature tags one per line, `Feature:` at column 0, description indented 2, a blank
-line between blocks, feature tags in the order spec, decision, diagram, mockup, scenario tags on
-one line indented 2 in the order id, judged, evidence, boundary, reserved, diagram, mockup; steps indented 4; tables and doc strings indented 6 with cells padded to the
+line between blocks, feature tags in the order spec, decision, seen-in, diagram, mockup, scenario tags on
+one line indented 2 in the order id, judged, evidence, seen-in, boundary, reserved, diagram, mockup; steps indented 4; tables and doc strings indented 6 with cells padded to the
 width of their column; `Examples:` indented 4 after a blank line, its table indented 6.
 
 ### Diagrams and mockups
@@ -182,6 +183,7 @@ depends_on = ["ledger"]
 data = ["specs/ledger/**"]
 fixtures = ["crates/billing/fixtures/**"]
 surface = "specs/billing/surface.txt"
+screens = ["refund-sheet"]             # identifiers; with any, every scenario names its place
 
 [[suite]]
 id = "unit"
@@ -189,7 +191,22 @@ run = ["bazelisk", "test", "//crates/billing:test"]   # at least one argument
 tests = ["crates/billing/tests/**/*.rs"]
 results = "bazel-testlogs/**/test.xml"
 timeout_minutes = 30                                  # default 30
+seen_in = "test"                                      # test, snapshot or app; default test
 ```
+
+### Where a scenario is seen
+
+Places are ordered `test` (a test of the code), `snapshot` (the screen drawn inside a test, as an
+image or as text) and `app` (the running app). A scenario is seen in its own `@seen-in` place, else
+in its feature's, else in `test`. A component that declares `screens` needs a place for every
+scenario (`seen_in_required`, at the line of the scenario). A place the engine does not know is
+`unknown_tag` on a feature, `invalid_boundary` on a suite; a screen that is not an identifier is
+`invalid_identifier`.
+
+A proof counts for its own place and every place below it: a suite at its `seen_in`, a judgment
+of a capture or a video at any place, a judgment without either only at `test`. A suite that mixes
+tests of several places is split into suites by test file; suites with the same command run it
+once.
 
 A boundary delimits; it promises nothing. A boundary needs a scenario tagged
 `@boundary:dependencies`; one tagged `@boundary:surface` when it names a surface; one tagged
@@ -306,7 +323,7 @@ that nothing but the inputs below can change it:
 | Component | The path and the content hash of every listed file that matches `owns` or `inputs`, in path order, then the fingerprint of every component in `depends_on`, in id order |
 | Suite | The component, the suite id, its arguments, each of its `tests` patterns, and the path and content hash of every listed file that matches one of them, in path order |
 | Adequate | The canonical text of the scenario, the title, description and background of its spec, the path and content hash of every diagram and mockup of the feature and of the scenario, and, for each test that declares it, its path and the hash of the test's own text (the lines under its marker, its declaration and its body), or the content hash of its whole file when the engine names no test under the marker. An entry recorded at the fingerprint that takes the whole file of every declaring test also counts, until one of those files changes |
-| Judged | The canonical text of the scenario, the path and content hash of every diagram and mockup of the scenario and, with `@evidence`, the path and content hash of every listed file that matches it; without it, the component |
+| Judged | The canonical text of the scenario (here and in every fingerprint, without its `@seen-in` tag, so naming a place re-opens nothing), the path and content hash of every diagram and mockup of the scenario and, with `@evidence`, the path and content hash of every listed file that matches it; without it, the component |
 | Reference | The text of the section and, for everything it explains, the canonical text of the spec or the content hash of the boundary or decision file |
 
 ## States
@@ -319,6 +336,7 @@ that nothing but the inputs below can change it:
 | `unmet` | The entry holds the current fingerprint, recorded with verdict `unmet` |
 | `failed` | Test results were given and a test that declares the scenario did not pass: no case is that test, a case that is that test failed, had an error or was skipped, or the marker has no test name |
 | `uncovered` | No test declares the scenario and it is not a judgment |
+| `seen_below` | `passes` or `judged` would be `valid`, but no suite that holds a declaring test looks at the scenario's place or above, and no judgment of a capture or a video (or, at `test`, any judgment) proves it. The JSON item adds `seen_in`, the place it needs, and `suites`, each holding suite with its `seen_in` |
 
 Items: `suite` for `<component>/<suite>`; `passes`, `adequate` and `judged` for a scenario;
 `reference` for a section. A scenario that tests declare has `passes` and `adequate`; one that no
