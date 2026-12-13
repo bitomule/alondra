@@ -57,8 +57,8 @@ Feature: The daemon's start releases what earlier ends left behind
     And the user has exactly one card about "t-b"
 
   @id:no-sweep-between-starts
-  Scenario: Nothing is swept while the daemon runs and no task ends
+  Scenario: Nothing is swept while the daemon runs, no task ends and the orchestrator ends no turn
     Given the daemon has started and done task "t-a" gets a leftover worktree afterwards
-    When the test clock advances 24 hours with no task ending
+    When the test clock advances 24 hours with no task ending and no orchestrator turn
     Then the folder is still on disk
     And git was not asked for any worktree list in that time
