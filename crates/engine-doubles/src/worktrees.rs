@@ -674,6 +674,10 @@ impl Port for Worktrees {
             if !dir.exists() {
                 make_worktree(&repository, &dir)?;
             }
+            if let (Some(root), Some(folder)) = (root, dir.parent()) {
+                let record = Repository { repository, root: root.clone() };
+                std::fs::write(folder.join(RECORD), serde_json::to_vec(&record).map_err(|why| why.to_string())?).map_err(|why| why.to_string())?;
+            }
             Ok(dir)
         })
     }
