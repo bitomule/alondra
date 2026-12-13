@@ -567,6 +567,9 @@ stopped, refused or held by the usage limit counts for nothing.
 5. A node inside one call far longer than usual: `interrupt` stops a hung call, then `send`
    moves the node on; a legitimately long call is left alone.
 6. Failures across nodes. When several fail at once, the shared state is the first suspect.
+7. A failure that comes back. When the same kind of validation failure shows in two tasks, more
+   instructions will not stop it: create a task that turns it into a check that fails on its own
+   (a type, a lint, a CI step or a test), at the highest of those levels that can hold it.
 
 Merges are Alondra's: when the user accepts a delivery with a PR (or, with auto-merge, once its
 checks pass), Alondra merges it and tells the node; a merge that fails goes back to the node with
