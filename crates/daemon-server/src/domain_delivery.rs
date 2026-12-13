@@ -21,6 +21,21 @@ use std::sync::Arc;
 use std::time::Duration;
 
 const RETRY_BACKOFF: Duration = Duration::from_secs(120);
+const PUSH_LIFETIME: Duration = Duration::from_secs(600);
+const APNS_RETRY_LATER: &str = "apns_retry_later";
+const APNS_RETRY_EXHAUSTED: &str = "apns_retry_exhausted";
+
+/// How long to wait before sending again a push the relay could not hand to Apple, given how
+/// long it has been trying: 30 s, then 2 min, then 5 min, and never past the 10 minutes a push
+/// is worth.
+fn apns_retry_in(waited: Duration) -> Option<Duration> {
+    let wait = match waited.as_secs() {
+        0..30 => Duration::from_secs(30),
+        30..150 => Duration::from_secs(120),
+        _ => Duration::from_secs(300),
+    };
+    (waited + wait <= PUSH_LIFETIME).then_some(wait)
+}
 
 /// Domain dispatcher: all receipts live in the active domain database. User hints are sent
 /// here; the orchestrator executor and producer transport own producer messages.
@@ -35,7 +50,7 @@ pub async fn run(
     let mut retry_after: HashMap<i64, Instant> = HashMap::new();
     let mut first_seen: HashMap<i64, Instant> = HashMap::new();
     loop {
-        retry_after.retain(|_, at| alondra_core::clock::since(*at) < RETRY_BACKOFF);
+        retry_after.retain(|_, at| *at > clock::instant());
         let pending = {
             let mut store = domain.store().lock_or_exit("the domain store");
             store.discard_expired_orchestrator_messages(
@@ -51,8 +66,8 @@ pub async fn run(
         for message in ready_by_recipient(pending, &retry_after) {
             let id = message.id;
             let waited = clock::since(*first_seen.entry(id).or_insert_with(clock::instant));
-            deliver_from_runtime(&*domain, &home, &push, service.as_deref(), &client, message, waited).await?;
-            retry_after.insert(id, clock::instant());
+            let retry_in = deliver_from_runtime(&*domain, &home, &push, service.as_deref(), &client, message, waited).await?;
+            retry_after.insert(id, clock::instant() + retry_in.unwrap_or(RETRY_BACKOFF));
         }
         tokio::select! {
             _ = changed.changed() => {},
@@ -69,7 +84,7 @@ pub(crate) async fn deliver_from_runtime(
     client: &crate::client_routes::Client,
     message: OutboxMessage,
     waited: Duration,
-) -> Result<()> {
+) -> Result<Option<Duration>> {
     let to_sdk_node = message.recipient_kind == "agent" && Some(domain.state()).is_some_and(|state| {
         message.agent_id.as_ref().is_some_and(|agent| {
             let agent = AgentId(agent.clone());
@@ -79,13 +94,13 @@ pub(crate) async fn deliver_from_runtime(
     // A node of `claude --bg` takes its messages through its mod's connection, and the orchestrator
     // through its own delivery.
     if matches!(message.recipient_kind.as_str(), "agent" | "orchestrator") && !to_sdk_node {
-        return Ok(());
+        return Ok(None);
     }
     let claim = {
         let mut store = domain.store().lock_or_exit("the domain store");
         store.claim_message(message.id)?
     };
-    let Some(claim) = claim else { return Ok(()) };
+    let Some(claim) = claim else { return Ok(None) };
     let outcome = match claim.message.recipient_kind.as_str() {
         "user" => deliver_user_runtime(domain, home, push, service, Some(client), &claim.message, waited).await,
         "agent" => tell_sdk_node(domain, &claim.message),
@@ -100,7 +115,7 @@ pub(crate) async fn deliver_from_runtime(
         store.finish_message(claim.attempt_id, claim.version, state, reason)?
     };
     anyhow::ensure!(finished, "domain delivery claim changed while finishing");
-    Ok(())
+    Ok(if state == State::Retryable && reason == Some(APNS_RETRY_LATER) { apns_retry_in(waited) } else { None })
 }
 
 /// Tells the nodes of the Agent SDK what the outbox owes them, as its worker does: how many it told.
@@ -235,14 +250,19 @@ async fn deliver_user_runtime(
     }).clone();
     let with_sound = payload(Lang::En)["aps"].get("sound").is_some();
     if let Some(service) = service {
-        let (attempted, accepted) = service
-            .broadcast_push_report_for_device(with_sound, |device| {
+        let report = service
+            .broadcast_push_outcome_for_device(with_sound, |device| {
                 payload(client.map_or(Lang::En, |client| client.language_for_device(device)))
             })
             .await
             .map_err(|_| (State::Uncertain, "encrypted_push_unknown"))?;
-        if attempted != accepted {
-            return Err((State::Uncertain, "encrypted_push_partial_or_unknown"));
+        if report.attempted != report.accepted {
+            let nothing_left_the_mac = report.accepted == 0 && report.retry_later == report.attempted;
+            return Err(match (nothing_left_the_mac, apns_retry_in(waited)) {
+                (true, Some(_)) => (State::Retryable, APNS_RETRY_LATER),
+                (true, None) => (State::Discarded, APNS_RETRY_EXHAUSTED),
+                (false, _) => (State::Uncertain, "encrypted_push_partial_or_unknown"),
+            });
         }
     } else if home.join("service.toml").exists() {
         return Err((State::Retryable, "encrypted_service_unavailable"));
@@ -1122,6 +1142,69 @@ mod tests {
         deliver_from_runtime(&*domain, &home, &push, None, &client, user[0].clone(), Duration::ZERO).await.unwrap();
         assert!(domain.store().lock().unwrap().delivery_evidence_page(0).unwrap()
             .iter().any(|item| item.message_id == user[0].id && item.state == "handed"));
+    }
+
+    #[test]
+    fn a_push_the_relay_could_not_hand_to_apple_is_retried_after_30_seconds_2_minutes_and_5_minutes_within_10() {
+        let seconds = |waited| apns_retry_in(Duration::from_secs(waited)).map(|wait| wait.as_secs());
+        assert_eq!(seconds(0), Some(30));
+        assert_eq!(seconds(35), Some(120));
+        assert_eq!(seconds(160), Some(300));
+        assert_eq!(seconds(300), Some(300));
+        assert_eq!(seconds(301), None, "the last wait would end after the 10 minutes a push is worth");
+    }
+
+    #[tokio::test]
+    async fn a_busy_relay_answer_is_retried_and_the_card_reaches_the_phone_once() {
+        use axum::response::IntoResponse as _;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let (_service_directory, mut service, _) = crate::service::tests::push_fixture();
+        crate::service::tests::activate_push(&service);
+        let (_directory, home, domain) = quiet_fixture("busy-relay");
+        let client = crate::client_routes::Client::open(domain.clone(), &home, Default::default());
+        apply_command(&*domain, Actor::Agent { agent_id: "agent-a".into() }, "question", Command::AskQuestion {
+            attachments: vec![], interaction_id: "question-a".into(), scope: Scope::Task { task_id: "task-a".into() },
+            recipient: Recipient::User, body: "Choose".into(), blocking: true,
+            options: vec![QuestionOption { id: "yes".into(), label: "Yes".into(), description: None }],
+            card: CardSpec::derived(CardKind::Provide, "Answer the question"),
+        });
+        let user = user_message(&*domain, "question-a");
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counted = calls.clone();
+        let router = axum::Router::new()
+            .route("/v1/bootstrap", axum::routing::get(|| async {
+                axum::Json(json!({"epoch": base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, [1u8; 16])}))
+            }))
+            .route("/v1/mac/push", axum::routing::post(move || {
+                let first = counted.fetch_add(1, Ordering::SeqCst) == 0;
+                async move {
+                    if first {
+                        (axum::http::StatusCode::SERVICE_UNAVAILABLE, axum::Json(json!({"error": "apns_retry_later"}))).into_response()
+                    } else {
+                        axum::http::StatusCode::ACCEPTED.into_response()
+                    }
+                }
+            }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        service.set_relay_url(reqwest::Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let push = Push::open(&home).unwrap();
+        let state_of = |domain: &dyn Runtime| domain.store().lock().unwrap().delivery_evidence_page(0).unwrap()
+            .into_iter().filter(|item| item.message_id == user.id).map(|item| item.current_state).last();
+
+        let retry_in = deliver_from_runtime(&*domain, &home, &push, Some(&service), &client, user.clone(), Duration::ZERO).await.unwrap();
+        assert_eq!(retry_in, Some(Duration::from_secs(30)));
+        assert_eq!(state_of(&*domain).as_deref(), Some("retryable"));
+        let pending = domain.store().lock().unwrap().pending_messages().unwrap();
+        assert!(pending.iter().any(|message| message.id == user.id), "it goes back to the queue");
+
+        let retry_in = deliver_from_runtime(&*domain, &home, &push, Some(&service), &client, user.clone(), Duration::from_secs(30)).await.unwrap();
+        assert_eq!(retry_in, None);
+        assert_eq!(state_of(&*domain).as_deref(), Some("handed"));
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+        let pending = domain.store().lock().unwrap().pending_messages().unwrap();
+        assert!(!pending.iter().any(|message| message.id == user.id), "delivered once, never again");
+        server.abort();
     }
 
     #[test]

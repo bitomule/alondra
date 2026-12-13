@@ -148,7 +148,7 @@ impl Service {
     }
 
     #[cfg(test)]
-    pub(super) fn set_relay_url(&mut self, url: Url) {
+    pub(crate) fn set_relay_url(&mut self, url: Url) {
         match &mut self.relay {
             Some(relay) => relay.set_url(url),
             None => self.relay = Some(RelayConnector::new(url, "owner".into())),
@@ -556,6 +556,9 @@ impl Service {
                     Some(_) => bail!("the relay predates badge pushes: deploy the current relay so the icon badge drops while the app is closed"),
                     None => {}
                 }
+            }
+            if status == reqwest::StatusCode::SERVICE_UNAVAILABLE && code == "apns_retry_later" {
+                return Err(super::RelayRetryLater.into());
             }
             bail!("relay did not accept encrypted push (HTTP {status}, error {code})");
         }
