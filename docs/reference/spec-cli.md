@@ -32,3 +32,14 @@ number. It ends the command with 1 and fails the repository's own check. A line 
 soon as the code above it changes, so documents cite the file and the symbol (a function, a type or a
 constant), which stays true when the code moves. For the same reason a document is not judged against
 the code: what it says is compared by a test, or generated.
+
+## Probata projects
+<!-- section: spec-cli.probata-overview explains: spec-cli.probata-projects, decision:probata-is-the-spec-engine -->
+
+A project can keep its specs in the Probata language instead of Gherkin: its `alondra.toml` says
+`engine = 'probata'` in `[specs]`. The spec commands then read, run and record through the Probata
+library Alondra is built with, and still end with 0, 1 or 2. `validate --json` adds the engine and
+its version to the report. The ledger lives where Probata keeps it, under `.probata/ledger/`, one
+JSON file per check, and the same merge driver joins both sides of it. `lint`, `replay` and
+`packet` belong to Alondra's own engine and say so on a Probata project. Without the key nothing
+changes.
