@@ -746,11 +746,19 @@ fn native_of(provider: alondra_core::accounts::Provider) -> (&'static str, &'sta
     }
 }
 
+const CODEX_CREDENTIALS: [&str; 6] = ["OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "OPENAI_FEDERATION_RULE_ID", "OPENAI_IDENTITY_TOKEN_FILE", "OPENAI_WORKLOAD_IDENTITY_CONTEXT"];
+
+/// The variables that pick a node's account or sign it in: only the account Alondra selected sets
+/// them, so nothing else a node is given may set, replace or bring them back.
+pub fn selects_account(name: &str) -> bool {
+    DEFAULT_PROFILE.contains(&name) || name == "CODEX_HOME" || CODEX_CREDENTIALS.contains(&name) || alondra_core::antigravity_account::CREDENTIAL_VARIABLES.contains(&name)
+}
+
 /// A node runs only on its own account's credentials, never on ones the daemon was started with.
 fn remove_auth_environment(provider: alondra_core::accounts::Provider, environment: &mut BTreeMap<String, String>) {
     match provider {
         alondra_core::accounts::Provider::Claude => {}
-        alondra_core::accounts::Provider::Codex => for key in ["OPENAI_API_KEY","CODEX_API_KEY","CODEX_ACCESS_TOKEN","OPENAI_FEDERATION_RULE_ID","OPENAI_IDENTITY_TOKEN_FILE","OPENAI_WORKLOAD_IDENTITY_CONTEXT"] { environment.remove(key); },
+        alondra_core::accounts::Provider::Codex => for key in CODEX_CREDENTIALS { environment.remove(key); },
         alondra_core::accounts::Provider::Antigravity => alondra_core::antigravity_account::remove_credentials(environment),
     }
 }

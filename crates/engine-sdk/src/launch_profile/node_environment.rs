@@ -7,15 +7,23 @@ use alondra_core::accounts::Provider;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-/// Claude and Codex sign in as the user: a key in the environment would replace that sign-in.
+/// Claude and Codex sign in as the user, on the account Alondra selected: a key or a profile in
+/// the environment would replace that sign-in.
 const WITHHELD: [&str; 3] = ["ANTHROPIC_API_KEY", "GH_TOKEN", "GITHUB_TOKEN"];
 const WITHHELD_PREFIX: &str = "CLAUDE_CODE_";
 
 fn withheld(name: &str) -> bool {
-    WITHHELD.contains(&name) || name.starts_with(WITHHELD_PREFIX)
+    WITHHELD.contains(&name) || name.starts_with(WITHHELD_PREFIX) || alondra_engine_kernel_api::sdk_backend::selects_account(name)
 }
 
-pub(super) fn granted(alondra_home: &Path, user_home: &Path, directory: &Path, provider: Provider, daemon: &dyn Fn(&str) -> Option<String>) -> BTreeMap<String, String> {
+/// Adds what `granted` gives to a node's environment without replacing a variable it already has.
+pub(super) fn add_granted(environment: &mut BTreeMap<String, String>, alondra_home: &Path, user_home: &Path, directory: &Path, provider: Provider, daemon: &dyn Fn(&str) -> Option<String>) {
+    for (name, value) in granted(alondra_home, user_home, directory, provider, daemon) {
+        environment.entry(name).or_insert(value);
+    }
+}
+
+fn granted(alondra_home: &Path, user_home: &Path, directory: &Path, provider: Provider, daemon: &dyn Fn(&str) -> Option<String>) -> BTreeMap<String, String> {
     let mut names = added_by_the_user(alondra_home);
     names.extend(match provider {
         Provider::Claude => claude_references(user_home, directory),
@@ -184,6 +192,31 @@ mod tests {
         fixture.write(fixture.alondra().join("config.toml"), "node_environment = [\"GOPATH\", \"GH_TOKEN\"]\n");
         fixture.write(fixture.repo().join(".mcp.json"), r#"{"mcpServers": {"a": {"env": {"A": "${ANTHROPIC_API_KEY}", "B": "${GITHUB_TOKEN}", "C": "${CLAUDE_CODE_MESSAGING_TOKEN}", "D": "${GH_TOKEN}"}}}}"#);
         assert_eq!(fixture.granted(Provider::Claude).keys().map(String::as_str).collect::<Vec<_>>(), ["GOPATH"]);
+    }
+
+    #[test]
+    fn a_variable_the_repo_references_keeps_the_value_the_node_already_has() {
+        let fixture = Fixture::new();
+        fixture.write(fixture.repo().join(".mcp.json"), r#"{"mcpServers": {"a": {"env": {"A": "${PATH}", "B": "${FIRECRAWL_API_KEY}"}}}}"#);
+        let mut environment = BTreeMap::from([("PATH".to_owned(), "/usr/bin".to_owned())]);
+        let daemon = |name: &str| Some(format!("value-of-{name}"));
+        add_granted(&mut environment, &fixture.alondra(), &fixture.user(), &fixture.repo(), Provider::Claude, &daemon);
+        assert_eq!(environment, BTreeMap::from([("FIRECRAWL_API_KEY".to_owned(), "value-of-FIRECRAWL_API_KEY".to_owned()), ("PATH".to_owned(), "/usr/bin".to_owned())]));
+    }
+
+    #[test]
+    fn the_variables_that_pick_the_account_stay_as_the_selected_account_set_them() {
+        let fixture = Fixture::new();
+        fixture.write(fixture.alondra().join("config.toml"), "node_environment = [\"CODEX_HOME\", \"GEMINI_API_KEY\"]\n");
+        fixture.write(fixture.repo().join(".mcp.json"), r#"{"mcpServers": {"a": {"env": {"A": "${CLAUDE_CONFIG_DIR}", "B": "${CLAUDE_HOME}", "C": "${OPENAI_API_KEY}"}}}}"#);
+        fixture.write(fixture.repo().join(".codex/config.toml"), "[mcp_servers.a]\nenv_vars = [\"CODEX_HOME\", \"CODEX_API_KEY\", \"OPENAI_API_KEY\"]\n");
+        let daemon = |name: &str| Some(format!("value-of-{name}"));
+        for provider in [Provider::Claude, Provider::Codex] {
+            let selected = BTreeMap::from([("CLAUDE_CONFIG_DIR".to_owned(), "/Users/ana/.alondra/accounts/work".to_owned())]);
+            let mut environment = selected.clone();
+            add_granted(&mut environment, &fixture.alondra(), &fixture.user(), &fixture.repo(), provider, &daemon);
+            assert_eq!(environment, selected, "{provider:?}");
+        }
     }
 
     #[test]
