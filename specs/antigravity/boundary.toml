@@ -5,6 +5,8 @@ owns = [
   "agent-host/antigravity-session.ts",
   "agent-host/antigravity-session.test.mjs",
   "agent-host/fake-agy-acp.mjs",
+  "agent-host/antigravity-veto.ts",
+  "agent-host/antigravity-veto.test.mjs",
   "crates/core/src/antigravity_account.rs",
   "crates/core/src/antigravity_account_tests.rs",
   "crates/core/fixtures/antigravity-credentials.json",
@@ -19,6 +21,7 @@ owns = [
   "crates/scenarios/cases/antigravity-*/**",
   "crates/scenarios/src/antigravity_peer.rs",
 ]
+inputs = ["agent-host/node-veto.ts", "crates/core/fixtures/node-veto-cases.json"]
 fixtures = [
   "agent-host/fake-agy-acp.mjs",
   "crates/core/fixtures/antigravity-credentials.json",
@@ -30,6 +33,12 @@ fixtures = [
 id = "host"
 run = ["bazelisk", "test", "//agent-host:antigravity_session_test"]
 tests = ["agent-host/antigravity-session.test.mjs"]
+timeout_minutes = 30
+
+[[suite]]
+id = "veto"
+run = ["bazelisk", "test", "//agent-host:antigravity_veto_test"]
+tests = ["agent-host/antigravity-veto.test.mjs"]
 timeout_minutes = 30
 
 [[suite]]
