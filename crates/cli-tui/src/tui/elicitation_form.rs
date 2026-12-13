@@ -278,8 +278,8 @@ impl ElicitationForm {
     }
 
     pub fn lines(&self) -> Vec<Line<'static>> {
-        let dim = Style::new().fg(super::draw::DIM);
-        let focused = Style::new().fg(Color::Black).bg(super::draw::ACCENT);
+        let dim = Style::new().fg(super::palette::DIM);
+        let focused = Style::new().add_modifier(Modifier::BOLD);
         let width = self.form.fields.iter().map(|field| label(field).chars().count() + if field.required { 4 } else { 2 }).max().unwrap_or(0);
         let mut lines = vec![Line::from(Span::styled(
             tr!("The server asks you to fill in:", "El servidor te pide rellenar:"),
@@ -288,7 +288,7 @@ impl ElicitationForm {
         let at = self.row();
         for row in self.rows() {
             let here = row == at;
-            let marker = Span::styled(if here { "▸ " } else { "  " }, Style::new().fg(super::draw::ACCENT));
+            let marker = Span::styled(if here { "▌ " } else { "  " }, Style::new().fg(super::palette::ACCENT));
             match row {
                 Row::Field(index) => {
                     let field = &self.form.fields[index];
@@ -335,7 +335,7 @@ impl ElicitationForm {
             }
         }
         if let Some(problem) = &self.problem {
-            lines.push(Line::from(Span::styled(format!("⚠ {problem}"), Style::new().fg(Color::Red))));
+            lines.push(Line::from(Span::styled(format!("⚠ {problem}"), Style::new().fg(Color::LightRed))));
         }
         lines
     }

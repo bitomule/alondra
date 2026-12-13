@@ -85,11 +85,11 @@ fn started_tasks_do_not_scan_start_problem_cards_on_each_observation() {
 #[test]
 fn waiting_tasks_share_one_start_problem_history_scan() {
     let mut state = delivered(20);
-    for task in state.tasks.values_mut() {
+    state.tasks.update_all(|_, task| {
         task.state = TaskState::NotStarted;
         task.agent_id = None;
         task.started = false;
-    }
+    });
     let before = measure::cards_read();
     assert!(state.react(&Default::default()).is_empty());
     let reads = measure::cards_read() - before;

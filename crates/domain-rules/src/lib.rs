@@ -57,6 +57,8 @@ mod move_tests;
 #[cfg(test)]
 mod fresh_session_tests;
 #[cfg(test)]
+mod session_recovery_tests;
+#[cfg(test)]
 mod node_machine_tests;
 #[cfg(test)]
 mod open_pr_close_tests;
@@ -115,6 +117,12 @@ mod stage_tests;
 #[cfg(test)]
 mod stall_tests;
 #[cfg(test)]
+mod contradiction_tests;
+#[cfg(test)]
+mod host_state_tests;
+#[cfg(test)]
+mod lost_signal_tests;
+#[cfg(test)]
 mod suggestion_tests;
 #[cfg(test)]
 mod system_card_tests;
@@ -124,6 +132,8 @@ mod tests;
 mod transition_cost_tests;
 #[cfg(test)]
 mod task_wait_tests;
+#[cfg(test)]
+mod command_run_tests;
 #[cfg(test)]
 mod turn_end_wait_tests;
 #[cfg(test)]

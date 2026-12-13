@@ -368,6 +368,7 @@ async fn release(dir: &Path, named: impl Fn(&Path) -> bool, give_up: bool, remov
         return Ok(TaskWorktree::Removed { freed: 0 });
     }
     let trash = trash_of(&top).ok_or_else(|| format!("{} has no folder name", top.display()))?;
+    unlock(&top).await;
     std::fs::rename(&top, &trash).map_err(|e| format!("could not set {} aside to delete it: {e}", top.display()))?;
     let freed = empty_trash(top, trash).await?;
     Ok(TaskWorktree::Removed { freed })
@@ -439,6 +440,7 @@ async fn release_linked(linked: Linked, named: &impl Fn(&Path) -> bool, give_up:
         return Ok(TaskWorktree::Removed { freed: 0 });
     }
     let trash = beside(&target).ok_or_else(|| format!("{} has no folder name", target.display()))?;
+    unlock(&target).await;
     std::fs::rename(&target, &trash).map_err(|e| format!("could not set {} aside to delete it: {e}", target.display()))?;
     let freed = empty_trash(target, trash).await?;
     remove_link(&linked.link)?;
@@ -504,9 +506,48 @@ async fn worktree_of_repository(dir: &Path, repository: Option<&Path>) -> bool {
     dir.join(".git").is_file() && same(Path::new(&top), dir) && same(Path::new(&common), &repository.join(".git"))
 }
 
+/// Why git keeps the worktree of the open task `task` locked.
+pub fn lock_reason(task: &str) -> String {
+    format!("Alondra task {task} is open")
+}
+
+/// Whether `reason`, the one git keeps for a locked worktree, is the lock Alondra puts on the
+/// worktree of an open task.
+pub fn locked_by_alondra(reason: &str) -> bool {
+    let reason = reason.trim();
+    reason.starts_with("Alondra task ") && reason.ends_with(" is open")
+}
+
+/// Locks the worktree at `dir` for the open task `task`, so a cleanup tool cannot remove it from
+/// under the task. A worktree that is locked already stays as it is.
+pub async fn lock(dir: &Path, task: &str) {
+    if !dir.join(".git").is_file() {
+        return;
+    }
+    let reason = lock_reason(task);
+    if git(dir, &["worktree", "lock", "--reason", &reason, "."]).await.is_none() && lock_reason_of(dir).is_none() {
+        log!("could not lock the worktree {} of {task}", dir.display());
+    }
+}
+
+/// Unlocks the worktree at `dir` when Alondra locked it: it goes on, or is removed, and is not the
+/// task's any more. A lock someone else put stays.
+pub async fn unlock(dir: &Path) {
+    let Some(reason) = lock_reason_of(dir) else { return };
+    if locked_by_alondra(&reason) && git(dir, &["worktree", "unlock", "."]).await.is_none() {
+        log!("could not unlock the worktree {}", dir.display());
+    }
+}
+
+/// The reason git keeps for the worktree at `dir`, when it is locked.
+fn lock_reason_of(dir: &Path) -> Option<String> {
+    std::fs::read_to_string(git_admin_dir(dir)?.join("locked")).ok()
+}
+
 /// Forgets git's record of the worktree whose `.git` was in one of `places` and is gone. `git
 /// worktree prune` would forget every such record of the repository, also those of worktrees on a
-/// volume that is not mounted now; this one forgets only that worktree's, and never a locked one.
+/// volume that is not mounted now; this one forgets only that worktree's, and never a locked one
+/// unless Alondra locked it for a task.
 pub(crate) fn forget_missing(common: &Path, places: &[&Path]) -> std::io::Result<()> {
     let records = match std::fs::read_dir(common.join("worktrees")) {
         Ok(records) => records,
@@ -516,7 +557,7 @@ pub(crate) fn forget_missing(common: &Path, places: &[&Path]) -> std::io::Result
     let wanted: Vec<PathBuf> = places.iter().map(|place| settled(&place.join(".git"))).collect();
     for record in records {
         let admin = record?.path();
-        if admin.join("locked").exists() {
+        if std::fs::read_to_string(admin.join("locked")).is_ok_and(|reason| !locked_by_alondra(&reason)) {
             continue;
         }
         let Ok(gitdir) = std::fs::read_to_string(admin.join("gitdir")) else { continue };
@@ -675,11 +716,11 @@ pub async fn list(repository: &Path) -> Result<Vec<Listed>, String> {
         .ok_or_else(|| format!("git could not list the worktrees of {}", repository.display()))?;
     Ok(listed.split("\n\n").enumerate().filter_map(|(at, record)| {
         let field = |name: &str| record.lines().find_map(|line| line.strip_prefix(name));
-        let locked = field("locked").is_some();
+        let locked_by_someone_else = field("locked").is_some_and(|reason| !locked_by_alondra(reason));
         Some(Listed {
             path: PathBuf::from(field("worktree ")?),
             branch: field("branch refs/heads/").map(str::to_owned),
-            main: at == 0 || locked || record.lines().any(|line| line == "bare"),
+            main: at == 0 || locked_by_someone_else || record.lines().any(|line| line == "bare"),
         })
     }).collect())
 }
@@ -717,6 +758,7 @@ pub async fn remove_linked(top: &Path) -> Result<TaskWorktree, String> {
         return Ok(TaskWorktree::NotAlondras);
     }
     let trash = beside(top).ok_or_else(|| format!("{} has no folder name", top.display()))?;
+    unlock(top).await;
     std::fs::rename(top, &trash).map_err(|e| format!("could not set {} aside to delete it: {e}", top.display()))?;
     let freed = empty_trash(top.to_path_buf(), trash).await?;
     Ok(TaskWorktree::Removed { freed })

@@ -39,7 +39,7 @@
       {
         "id": "working",
         "label": "trabajando",
-        "value": 1
+        "value": 0
       },
       {
         "id": "needs_you",
@@ -49,7 +49,7 @@
       {
         "id": "paused",
         "label": "en pausa",
-        "value": 0
+        "value": 1
       },
       {
         "id": "other_waiting",
@@ -107,10 +107,10 @@
       "text": "No hay ninguna cuenta de proveedor disponible · revisa Cuentas",
       "tone": "warning"
     },
-    "summary": "1 tarea trabajando",
+    "summary": "0 tareas trabajando",
     "summary_parts": [
       {
-        "count": 1,
+        "count": 0,
         "id": "working",
         "one": "{count} tarea trabajando",
         "other": "{count} tareas trabajando"

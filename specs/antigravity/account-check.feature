@@ -109,3 +109,18 @@ Feature: Checking an Antigravity account
       | connected     | prints "1.1.22"  | fails naming "1.5.12", with the fix "agy update" for the user to run            |
       | connected     | is not installed | fails, saying in Spanish to install Antigravity CLI ("Instala Antigravity CLI") |
       | not connected | is not installed | is not run                                                                      |
+
+  @id:the-check-and-the-host-accept-the-same-agy
+  Scenario Outline: The account check and the host accept the same agy
+    Given an agy that says its version is "<version>" and its name is "<name>"
+    When the account is checked and a node starts on it
+    Then the check and the host both <result>
+
+    Examples:
+      | version     | name                   | result                     |
+      | 1.5.14      | Antigravity ACP Server | accept it                  |
+      | 1.5.14-beta | Antigravity ACP Server | accept it, as 1.5.14       |
+      | 1.5.12      | Antigravity ACP Server | accept it                  |
+      | 1.5.11      | Antigravity ACP Server | refuse it as too old       |
+      | 1.5.11-beta | Antigravity ACP Server | refuse it as too old       |
+      | 1.5.14      | Other Agent            | refuse it as another agent |

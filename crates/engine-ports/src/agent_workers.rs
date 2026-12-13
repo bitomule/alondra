@@ -95,6 +95,24 @@ pub enum NativeLiveness {
     Lost,
 }
 
+/// How a host ended and the last thing it wrote on its error output.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HostExit {
+    pub how: String,
+    pub errors: String,
+}
+impl HostExit {
+    pub fn of(status: std::process::ExitStatus, errors: &[u8]) -> Self {
+        use std::os::unix::process::ExitStatusExt as _;
+        let how = match (status.code(), status.signal()) {
+            (Some(code), _) => format!("exited with code {code}"),
+            (None, Some(signal)) => format!("was ended by signal {signal}"),
+            (None, None) => "ended".to_owned(),
+        };
+        Self { how, errors: String::from_utf8_lossy(errors).trim().to_owned() }
+    }
+}
+
 /// The worker of one execution: it owns the connection to its host.
 pub trait AgentWorker: Send {
     fn state_directory(&self) -> &Path;
@@ -120,8 +138,18 @@ pub trait AgentWorker: Send {
     fn retired_host(&mut self) -> Option<PathBuf>;
     fn host_group(&self) -> Option<i32>;
     fn supports_plan_supersession(&self) -> bool;
+    /// Asks the host to report its session's state, under the command id `request`. Whether it
+    /// was asked: a host that does not report its state never is.
+    fn request_state(&mut self, _request: &str) -> Result<bool, AdapterError> {
+        Ok(false)
+    }
     fn runs_another_release(&self) -> bool;
     fn host_exited(&mut self) -> bool;
+    /// How the host this worker launched ended, once it was stopped; `None` while it has not, or
+    /// for a worker that cannot tell.
+    fn host_exit(&self) -> Option<HostExit> {
+        None
+    }
     /// Whether the native process runs, for a provider whose native runs as a process of its own;
     /// `None` for one whose native lives inside its host.
     fn native_liveness(&mut self) -> Result<Option<NativeLiveness>, AdapterError>;
@@ -209,6 +237,12 @@ pub trait AgentProvider: Send + Sync {
     fn account_refusal(&self, observation: &OrderedObservation) -> Option<&'static str>;
     /// The policy a checkpoint says blocked the session.
     fn blocked_policy(&self, checkpoint: &[u8]) -> Option<String>;
+    /// Why a node cannot start with `effort` on a model whose catalog offers the efforts
+    /// `offered`; none when it can, or when the provider leaves the effort to its native.
+    fn refused_effort(&self, _effort: &str, _offered: &[String]) -> Option<String> { None }
+    /// Whether its host keeps the task's handoff and puts it before the next input only when the
+    /// native no longer holds the node's session.
+    fn hands_off_a_forgotten_session(&self) -> bool { false }
 }
 
 /// Every provider the root wired, by the provider it is.

@@ -32,11 +32,6 @@ public struct ViewsClient: Sendable {
     public var perform: @Sendable (ActionRequest) async throws -> ActionOutcome
     /// Every answer waiting on the Mac goes again now instead of at its next retry.
     public var retryNow: @Sendable () async -> Void = {}
-    /// How long a send waits on the Mac before its card says it could not send yet; nil never says it.
-    public var stallAfter: @Sendable () -> Duration? = { nil }
-    /// How long a send the Mac never confirms keeps retrying before what was written comes back to
-    /// the text box; nil keeps it retrying.
-    public var giveUpAfter: @Sendable () -> Duration? = { nil }
     /// The cards answered on this device whose answer the Mac has not confirmed yet.
     public var undeliveredCards: @Sendable () -> AsyncStream<Set<String>> = { AsyncStream { $0.finish() } }
     /// Answers set aside with a store this device could not read, until the person dismisses them.
@@ -65,8 +60,6 @@ public struct ViewsClient: Sendable {
             prepare: { request in try await sender.prepare(request) },
             perform: { request in try await sender.deliver(request) },
             retryNow: { await sender.retryNow() },
-            stallAfter: { .seconds(10) },
-            giveUpAfter: { .seconds(30) },
             undeliveredCards: { sender.undelivered.stream() },
             setAsideAnswers: { sender.setAside.current },
             dismissSetAsideAnswers: { sender.setAside.dismiss() },
@@ -137,8 +130,6 @@ private enum ViewsClientKey: DependencyKey {
         prepare: { $0 },
         perform: { _ in throw ViewsClientError.notInstalled },
         retryNow: {},
-        stallAfter: { nil },
-        giveUpAfter: { nil },
         undeliveredCards: { AsyncStream { $0.finish() } },
         setAsideAnswers: { nil },
         dismissSetAsideAnswers: {},

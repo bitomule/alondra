@@ -26,14 +26,14 @@ fn question_prompt(question: &str, labels: &[&str]) -> DecisionPrompt {
 fn request(epoch: u64, hold: Hold, tool: Option<&str>, input: serde_json::Value, mcp_server: Option<McpServerOrigin>, prompt: DecisionPrompt) -> Command {
     Command::RecordDecisionRequest { task_id: "t".into(), generation: 1, epoch, hold, tool: tool.map(Into::into), input, mcp_server, prompt }
 }
-fn bash(epoch: u64, command: &str) -> Command {
+pub(super) fn bash(epoch: u64, command: &str) -> Command {
     request(epoch, Hold::Permission, Some("Bash"), json!({"command": command}), None, card_prompt(Hold::Permission, &format!("Run {command}")))
 }
-fn answer(card: &str, option: &str, note: Option<&str>) -> Command {
+pub(super) fn answer(card: &str, option: &str, note: Option<&str>) -> Command {
     let inputs = note.map(|note| BTreeMap::from([(ANSWER_TEXT.to_owned(), InputValue::Text(note.into()))])).unwrap_or_default();
     Command::AnswerQuestion { attachments: vec![], interaction_id: card.into(), option_id: option.into(), inputs }
 }
-fn card_of(epoch: u64) -> String {
+pub(super) fn card_of(epoch: u64) -> String {
     decision_card_id(&"t".into(), 1, epoch).0
 }
 fn held(s: &DomainState) -> Vec<String> {

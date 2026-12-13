@@ -53,7 +53,26 @@ impl Gh for GhCli {
     }
 
     fn view<'a>(&'a self, url: &'a str) -> Read<'a, Option<Value>> {
-        Box::pin(async move { self.json(&["pr", "view", url, "--json", FIELDS]).await.ok() })
+        Box::pin(async move {
+            let Some((host, repository, number)) = alondra_engine_ports::github::address(url) else {
+                return self.json(&["pr", "view", url, "--json", FIELDS]).await.ok();
+            };
+            let batch = self.read_prs(&host, &repository, &[number]).await.ok()?;
+            batch.prs.into_iter().next().and_then(|(_, view)| view.ok())
+        })
+    }
+
+    fn limited(&self) -> Option<alondra_engine_ports::github_limit::RateLimit> {
+        self.paused()
+    }
+
+    fn view_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> Read<'a, Vec<(u64, Option<Value>)>> {
+        Box::pin(async move {
+            match self.read_prs(host, repository, numbers).await {
+                Ok(batch) => batch.prs.into_iter().map(|(number, view)| (number, view.ok())).collect(),
+                Err(_) => numbers.iter().map(|number| (*number, None)).collect(),
+            }
+        })
     }
 
     /// One search across every owner: a call per repo would cost one request each.

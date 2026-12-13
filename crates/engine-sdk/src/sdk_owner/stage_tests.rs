@@ -412,6 +412,41 @@ async fn an_author_whose_host_dies_before_its_change_of_role_starts_still_hands_
     slice.domain.stop_sdk_owners();
 }
 
+// 27 November to 4 December: six tasks owed a change of role their account could not start yet when
+// the author's host closed. Its owner could not put a host in its place, as the change of role holds
+// the execution, so it gave the task up as lost: once the change of role waited on a card of its own,
+// the user got a host-lost card on top of it for a host nobody was to replace.
+#[tokio::test]
+async fn an_author_whose_host_dies_while_it_owes_its_change_of_role_raises_no_lost_host_card() {
+    let slice = Slice::new();
+    let task: TaskId = TASK.into();
+    let (driver, author) = approved_author(&slice);
+    let group = driver.worker.host_group().unwrap();
+    let mut changes = Changes::of(&slice.domain);
+    let mut owner = Owner::spawn(driver);
+    changes.until("the author's rest", || rests(&slice.domain)).await;
+    for attempt in 1..=3 {
+        slice.run(&system(), &format!("refused-{attempt}"), Command::StageHandoverFailed { task_id: task.clone(), transition: None, refused: attempt == 3 });
+    }
+    slice.run(&system(), "refused", Command::RaiseStartProblem { task_id: task.clone(), problem: StartProblem::StageStartRefused { role: ExecutionRole::Implementer, error: "No account can start it".into() } });
+    waits_for_the_user(&slice.domain, 3);
+    slice.hosts.kill(group);
+    let thread = owner.thread.take().unwrap();
+    let left = tokio::time::timeout(std::time::Duration::from_secs(60), alondra_core::clock::spawn_blocking(move || thread.join())).await;
+    assert!(matches!(left, Ok(Ok(Ok(Ok(()))))), "the author's owner ends with its host: {left:?}");
+    drop(owner);
+    assert!(!slice.domain.owns_sdk_host(&author));
+    assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none(), "the change of role, not a lost host, is what the task waits for");
+    waits_for_the_user(&slice.domain, 3);
+    let card = slice.domain.state().unwrap().open_start_problem(&task).unwrap().id.clone();
+    slice.answer(&card.0, START_RETRY, None).unwrap();
+    assert!(request_stage(&slice.domain));
+    handed_over(&slice, &slice.domain).await;
+    assert_eq!(admissions(&slice.domain), 2);
+    assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none());
+    slice.domain.stop_sdk_owners();
+}
+
 /// The change of role waits for the user: no look starts it, and its card offers to try again.
 fn waits_for_the_user(domain: &Arc<DomainRuntime>, attempts: u8) {
     let state = domain.state().unwrap();
@@ -448,13 +483,17 @@ async fn a_change_of_role_of_a_task_left_without_an_execution_asks_the_user() {
     slice.domain.stop_sdk_owners();
 }
 
+// 27 November to 4 December: changes of role whose account had no session or quota left when the
+// implementer was to start were refused for good, and the user got a card for a wait that ends by
+// itself. They wait for an account as an automatic launch does, and start once one is back.
 #[tokio::test]
-async fn an_implementer_whose_start_is_refused_for_good_asks_the_user_at_once() {
+async fn an_implementer_without_an_account_to_start_on_waits_for_one_without_a_card() {
     let slice = Slice::new();
     handing_over(&slice).await;
     gate(&slice.domain, 0);
     stopped_at(&slice, &slice.domain, Phase::ContextReady).await;
     let state = slice.domain.state().unwrap();
+    let waiting_catalog = state.model_catalogs.iter().find(|catalog| catalog.account == AccountKey::native(Provider::Claude)).cloned().unwrap();
     let mut accounts = state.accounts.clone();
     for account in accounts.iter_mut().filter(|account| account.provider == Provider::Claude && account.id.is_default()) {
         account.state = AccountState::SignedOut;
@@ -462,11 +501,32 @@ async fn an_implementer_whose_start_is_refused_for_good_asks_the_user_at_once() 
     slice.run(&system(), "sign-out", Command::RecordAccounts { accounts, reserve: state.account_reserve });
     gate(&slice.domain, 6);
     let home = slice.domain.home().to_path_buf();
-    crate::admission::pass(&*slice.domain, &home).await.unwrap();
-    crate::provider_transition::pass(&runtime(&slice.domain)).await;
-    assert_eq!(stage_steps(&slice).last().map(String::as_str), Some("aborted"), "{:?}", stage_steps(&slice));
-    waits_for_the_user(&slice.domain, 1);
+    for _ in 0..2 {
+        crate::admission::pass(&*slice.domain, &home).await.unwrap();
+        crate::provider_transition::pass(&runtime(&slice.domain)).await;
+    }
+    assert_eq!(stage_steps(&slice).last().map(String::as_str), Some("context_ready"), "{:?}", stage_steps(&slice));
+    let waiting = slice.domain.state().unwrap();
+    let handover = waiting.tasks[&TaskId::from(TASK)].stages.handover.clone().expect("the task still owes its implementer");
+    assert_eq!((handover.refused, handover.attempts), (false, 0), "a wait for an account is not an attempt");
+    assert!(waiting.open_start_problem(&TASK.into()).is_none(), "nothing asks the user");
     assert_eq!(admissions(&slice.domain), 1);
+    let mut accounts = waiting.accounts.clone();
+    for account in accounts.iter_mut().filter(|account| account.provider == Provider::Claude && account.id.is_default()) {
+        account.state = AccountState::SignedIn;
+    }
+    slice.run(&system(), "sign-in", Command::RecordAccounts { accounts, reserve: waiting.account_reserve });
+    for _ in 0..2 {
+        crate::admission::pass(&*slice.domain, &home).await.unwrap();
+        crate::provider_transition::pass(&runtime(&slice.domain)).await;
+    }
+    assert_eq!(stage_steps(&slice).last().map(String::as_str), Some("context_ready"), "the account's models are not read yet: {:?}", stage_steps(&slice));
+    slice.run(&system(), "models-read-again", Command::RecordModelCatalog { catalog: waiting_catalog });
+    crate::provider_transition::pass(&runtime(&slice.domain)).await;
+    crate::admission::pass(&*slice.domain, &home).await.unwrap();
+    handed_over(&slice, &slice.domain).await;
+    assert_eq!(admissions(&slice.domain), 2);
+    assert!(slice.domain.state().unwrap().open_start_problem(&TASK.into()).is_none());
     slice.domain.stop_sdk_owners();
 }
 
@@ -630,14 +690,14 @@ async fn a_task_whose_plan_and_specs_outgrew_the_old_packet_hands_over_to_its_im
     let items: Vec<ValidationItem> = (0..4).flat_map(|file| (0..43).map(move |at| ValidationItem {
         subject: format!("billing.part-{file}/s{file}-{at}"), kind: ValidationKind::Adequate, inputs: format!("sha256:{file}-{at}") })).collect();
     assert_eq!(items.len(), 172);
-    slice.run(&assigned(&slice), "ready", Command::ReadyForValidation { task_id: task.clone(), head: HEAD.into(), items: items.clone(), scope: vec![] });
+    slice.run(&assigned(&slice), "ready", Command::ReadyForValidation { task_id: task.clone(), head: HEAD.into(), items: items.clone(), scope: vec![], unpassed: vec![] });
     assert!(request_stage(&slice.domain), "a validator takes over");
     handed_over_nth(&slice, 2).await;
     let validator = assigned(&slice);
     let reasoning = |at: usize| format!("The test of refund {at} never checks the refunded amount");
     for (at, item) in items.iter().take(11).enumerate() {
         slice.run(&validator, &format!("unmet-{at}"), Command::RecordValidation { task_id: task.clone(), subject: item.subject.clone(), check: item.kind,
-            verdict: ValidationVerdict::Unmet, reasoning: Some(reasoning(at)), nearest_wrong: None, output: None, evidence: vec![], inputs: item.inputs.clone(), listed: None });
+            verdict: ValidationVerdict::Unmet, reasoning: Some(reasoning(at)), nearest_wrong: None, output: None, evidence: vec![], inputs: item.inputs.clone(), listed: None, head: None });
     }
     slice.run(&validator, "send-back", Command::EndValidation { task_id: task.clone(), findings: "11 of the 172 validations are not met".into() });
     claude_window(&slice, None, 2);
@@ -696,6 +756,48 @@ fn orchestrator() -> Actor {
 
 fn cancel(slice: &Slice, id: &str) -> alondra_domain_model::CommandOutcome {
     slice.try_run(&orchestrator(), id, Command::CancelTask { task_id: TASK.into(), reason: None }).unwrap()
+}
+
+/// Nothing of the continued original moved: its validator is still owed, unstarted, and no card asks
+/// the user about it.
+fn untouched_while_continued(slice: &Slice, steps: &[String]) {
+    let state = slice.domain.state().unwrap();
+    let held = &state.tasks[&TaskId::from(TASK)];
+    let handover = held.stages.handover.as_ref().expect("the original still owes its validator");
+    assert_eq!((handover.to, handover.transition.as_ref(), handover.refused, handover.attempts), (ExecutionRole::Validator, None, false, 0));
+    assert_eq!(held.pending_selection, None);
+    assert!(state.open_start_problem(&TASK.into()).is_none(), "no card about the original's change of role");
+    assert_eq!(stage_steps(slice), steps, "no step of a change of role ran");
+}
+
+// spec: task-flow.continuation/no-change-of-role-while-continued
+#[tokio::test]
+async fn the_look_for_owed_changes_of_role_skips_a_continued_original() {
+    let slice = Slice::new();
+    let task: TaskId = TASK.into();
+    let (driver, _) = approved_author(&slice);
+    assert!(request_stage(&slice.domain), "the approval owes the implementer");
+    let mut changes = Changes::of(&slice.domain);
+    slice.domain.add_sdk_owner(Owner::spawn(driver));
+    changes.until("the author's rest", || rests(&slice.domain)).await;
+    handed_over_nth(&slice, 1).await;
+    let items = vec![ValidationItem { subject: "billing.partial/part".into(), kind: ValidationKind::Adequate, inputs: "sha256:part".into() }];
+    slice.run(&assigned(&slice), "ready", Command::ReadyForValidation { task_id: task.clone(), head: HEAD.into(), items, scope: vec![], unpassed: vec![] });
+    slice.run(&orchestrator(), "continue", Command::CreateTask { priority: Default::default(), plan_items: None, continues: Some(task.clone()),
+        task_id: "t-b".into(), request_id: "sdk-slice-request".into(), title: "Carry on the release notes".into(), agent_id: None, review_prs: false,
+        dependencies: BTreeSet::new(), stack: None, launch: Some(LaunchPlan::new("node", slice.worktree.to_str().unwrap())) });
+    let steps = stage_steps(&slice);
+
+    crate::provider_transition::pass(&runtime(&slice.domain)).await;
+    assert!(!request_stage(&slice.domain), "the original's validator is not started while t-b continues it");
+    untouched_while_continued(&slice, &steps);
+
+    slice.domain.stop_sdk_owners();
+    slice.run(&system(), "release", Command::ReleaseTask { task_id: task.clone(), reason: "Its node is gone".into(), relaunch: Relaunch::ByItself, cwd: None });
+    assert!(Slice::lifecycle(&*slice.domain).execution().is_none());
+    crate::provider_transition::pass(&runtime(&slice.domain)).await;
+    assert!(!request_stage(&slice.domain), "an original without an execution is not refused either: it is skipped");
+    untouched_while_continued(&slice, &steps);
 }
 
 /// Looks at the change of role until the daemon dies right after it reached `died`.

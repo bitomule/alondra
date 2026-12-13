@@ -33,6 +33,8 @@ pub enum WaitsFor {
     Usage,
     ProviderApi,
     Tasks,
+    /// The commands its node handed Alondra with `run_command`.
+    Commands,
     PlanReview,
     Step(AlondraStep),
 }
@@ -75,7 +77,7 @@ impl Situation {
             Self::Working(_) => Tally::Working,
             Self::Waiting(WaitsFor::Slot | WaitsFor::Machine | WaitsFor::Disk | WaitsFor::Usage | WaitsFor::ProviderApi) => Tally::Queued,
             Self::Paused => Tally::Paused,
-            Self::Waiting(WaitsFor::Tasks | WaitsFor::PlanReview | WaitsFor::Step(_)) | Self::Delivered(_) => Tally::Waiting,
+            Self::Waiting(WaitsFor::Tasks | WaitsFor::Commands | WaitsFor::PlanReview | WaitsFor::Step(_)) | Self::Delivered(_) => Tally::Waiting,
             Self::Finished | Self::Cancelled => return None,
         })
     }
@@ -209,6 +211,7 @@ impl DomainState {
             Owed::Room(Capacity::Usage) => WaitsFor::Usage,
             Owed::Room(Capacity::ClaudeApi) => WaitsFor::ProviderApi,
             Owed::Tasks => WaitsFor::Tasks,
+            Owed::Commands => WaitsFor::Commands,
             Owed::Answer if !lifecycle.plan_reviews().is_empty() => WaitsFor::PlanReview,
             Owed::Start => WaitsFor::Step(AlondraStep::Starting),
             Owed::HandInput | Owed::ReadInput | Owed::HandDecision => WaitsFor::Step(AlondraStep::Delivering),
@@ -256,6 +259,7 @@ impl Situation {
             LiveState::WaitingCapacity(Capacity::Usage) => Self::Waiting(WaitsFor::Usage),
             LiveState::WaitingCapacity(Capacity::ClaudeApi) => Self::Waiting(WaitsFor::ProviderApi),
             LiveState::WaitingTask(_) => Self::Waiting(WaitsFor::Tasks),
+            LiveState::RunningCommands => Self::Waiting(WaitsFor::Commands),
             LiveState::Paused => Self::Paused,
         }
     }

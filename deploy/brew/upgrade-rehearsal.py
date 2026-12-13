@@ -48,10 +48,16 @@ STAY_UP = 10
 LAUNCHER_ANSWER_WITHIN = 10
 PREFLIGHT_TIMEOUT = 300
 READER_CASE = 'previous-doctor'
-CASES = ('live', 'empty-legacy-stores', 'tableless-legacy-store', 'outdated-launcher', 'fresh-previous', READER_CASE)
+FRESH_CASE = 'fresh-previous'
+CASES = ('live', 'empty-legacy-stores', 'tableless-legacy-store', 'outdated-launcher', FRESH_CASE, READER_CASE)
+LIVE_HOME_CASES = tuple(case for case in CASES if case not in (FRESH_CASE, READER_CASE))
 
 
 class Failed(RuntimeError):
+    pass
+
+
+class Exited(Failed):
     pass
 
 
@@ -358,7 +364,7 @@ class Daemon:
         deadline = time.monotonic() + within
         while time.monotonic() < deadline:
             if self.process.poll() is not None:
-                raise Failed(f'the daemon exited {self.process.returncode}: {last_line(self.log.read_text())}')
+                raise Exited(f'the daemon exited {self.process.returncode}: {last_line(self.log.read_text())}')
             if (self.status() or {}).get('version') == ver:
                 return
             time.sleep(0.02)
@@ -370,11 +376,29 @@ class Daemon:
         deadline = time.monotonic() + within
         while time.monotonic() < deadline:
             if self.process.poll() is not None:
-                raise Failed(f'the daemon exited {self.process.returncode}: {last_line(self.log.read_text())}')
+                raise Exited(f'the daemon exited {self.process.returncode}: {last_line(self.log.read_text())}')
             if not (home / START_RECORD).exists():
                 return
             time.sleep(0.02)
         raise Failed(f'the daemon did not finish starting within {within} s: {last_line(self.log.read_text())}')
+
+    def stays_up(self, ver, within):
+        """Running and answering as `ver` for `within` s. A Mac that swaps can hold one answer past
+        the status timeout, so only an exit, another version or silence for SERVE_WITHIN fails."""
+        deadline = time.monotonic() + within
+        answered = time.monotonic()
+        while time.monotonic() < deadline or answered < deadline:
+            if self.process.poll() is not None:
+                raise Failed(f'{ver} exited {self.process.returncode} after the restart: {last_line(self.log.read_text())}')
+            status = self.status()
+            if status is not None:
+                if status.get('version') != ver:
+                    raise Failed(f'{ver} answered as {status.get("version")} after the restart')
+                answered = time.monotonic()
+            elif time.monotonic() - answered > SERVE_WITHIN:
+                raise Failed(f'{ver} stopped answering for {SERVE_WITHIN} s after the restart while still running: '
+                             f'{last_line(self.log.read_text())}')
+            time.sleep(0.5)
 
     def stop(self):
         if self.process.poll() is None:
@@ -436,9 +460,12 @@ def link(path, target):
     os.replace(staged, path)
 
 
-def upgrade(rehearsal, case, home, old, new, while_running=None):
+def upgrade(rehearsal, case, home, old, new, while_running=None, previous_may_refuse=False):
     """Homebrew's layout: launchd runs opt/alondra/bin/alondrad and brew upgrade repoints opt.
-    `while_running` changes the HOME under the running daemon, as a stray tool did before 0.2.54."""
+    `while_running` changes the HOME under the running daemon, as a stray tool did before 0.2.54.
+    With `previous_may_refuse`, a previous release that exits while starting on this HOME (a store
+    it cannot read and the new release repairs) leaves the new release to start on it directly,
+    after `while_running` changed it as it would have under the running daemon."""
     root = rehearsal.work / case
     kegs = {}
     for ver, binary in ((old['version'], old['binary']), (new['version'], new['binary'])):
@@ -454,43 +481,56 @@ def upgrade(rehearsal, case, home, old, new, while_running=None):
     launch_path = opt / 'bin/alondrad'
     log = root / 'alondrad.log'
     daemon = Daemon(rehearsal, launch_path, home, log)
+    refused = None
     try:
-        daemon.wait_for_version(old['version'], SERVE_WITHIN)
-        if not watches_from_first_answer(old['version']):
-            daemon.wait_until_started(home, SERVE_WITHIN)
+        try:
+            daemon.wait_for_version(old['version'], SERVE_WITHIN)
+            if not watches_from_first_answer(old['version']):
+                daemon.wait_until_started(home, SERVE_WITHIN)
+        except Exited as error:
+            if not previous_may_refuse:
+                raise
+            refused = str(error)
+        if refused is None:
+            if while_running:
+                while_running(home)
+            link(opt, kegs[new['version']])
+            swapped = time.monotonic()
+            try:
+                code = daemon.process.wait(EXIT_WITHIN)
+            except subprocess.TimeoutExpired:
+                rejected = (daemon.status() or {}).get('preflight_rejected') or {}
+                reason = rejected.get('reason') or last_line(log.read_text())
+                raise Failed(f'{old["version"]} did not restart into {new["version"]} within {EXIT_WITHIN} s: {reason}') from None
+            if code != RELAUNCH:
+                raise Failed(f'{old["version"]} exited {code} instead of {RELAUNCH}: {last_line(log.read_text())}')
+            exited_ms = round((time.monotonic() - swapped) * 1000)
+    finally:
+        daemon.stop()
+    if refused:
         if while_running:
             while_running(home)
         link(opt, kegs[new['version']])
-        swapped = time.monotonic()
-        try:
-            code = daemon.process.wait(EXIT_WITHIN)
-        except subprocess.TimeoutExpired:
-            rejected = (daemon.status() or {}).get('preflight_rejected') or {}
-            reason = rejected.get('reason') or last_line(log.read_text())
-            raise Failed(f'{old["version"]} did not restart into {new["version"]} within {EXIT_WITHIN} s: {reason}') from None
-        if code != RELAUNCH:
-            raise Failed(f'{old["version"]} exited {code} instead of {RELAUNCH}: {last_line(log.read_text())}')
-        exited_ms = round((time.monotonic() - swapped) * 1000)
-    finally:
-        daemon.stop()
-    bundled = kegs[new['version']] / 'bin' / LAUNCHER
+        return {'previous_refused': refused, **start_new(rehearsal, launch_path, home, log, kegs[new['version']], new)}
+    return {'exited_after_swap_ms': exited_ms,
+            **start_new(rehearsal, launch_path, home, log, kegs[new['version']], new, daemon.port)}
+
+
+def start_new(rehearsal, launch_path, home, log, keg, new, port=None):
+    bundled = keg / 'bin' / LAUNCHER
     installed = home / 'bin' / LAUNCHER
     before = launcher_state(rehearsal, home, installed)
-    relaunched = Daemon(rehearsal, launch_path, home, log, port=daemon.port)
+    relaunched = Daemon(rehearsal, launch_path, home, log, port=port)
     try:
         started = time.monotonic()
         relaunched.wait_for_version(new['version'], SERVE_WITHIN)
         answered_ms = round((time.monotonic() - started) * 1000)
-        deadline = time.monotonic() + STAY_UP
-        while time.monotonic() < deadline:
-            if relaunched.process.poll() is not None or (relaunched.status() or {}).get('version') != new['version']:
-                raise Failed(f'{new["version"]} stopped answering after the restart: {last_line(log.read_text())}')
-            time.sleep(0.5)
+        relaunched.stays_up(new['version'], STAY_UP)
     finally:
         relaunched.stop()
     if bundled.exists():
         check_launcher(rehearsal, home, new['version'], bundled, installed, before)
-    return {'exited_after_swap_ms': exited_ms, 'answered_ms': answered_ms}
+    return {'answered_ms': answered_ms}
 
 
 def previous_doctor(rehearsal, old, new):
@@ -1761,10 +1801,10 @@ def rehearse(new_binary, previous_archive, live_home, work, old_version, new_keg
         (work / case).mkdir()
         mutate = MUTATIONS.get(case)
         try:
-            if case == 'fresh-previous':
-                fresh_previous(rehearsal, home, old)
-            else:
+            if case in LIVE_HOME_CASES:
                 rehearsal.copy(live_home, home)
+            else:
+                fresh_previous(rehearsal, home, old)
             checked = work / case / 'preflight-home'
             checked.mkdir()
             clone(home.iterdir(), checked)
@@ -1777,12 +1817,17 @@ def rehearse(new_binary, previous_archive, live_home, work, old_version, new_keg
                 changed = sorted(name for name in before.keys() | after.keys() if before.get(name) != after.get(name))
                 raise Failed(f'preflight changed the HOME it checked: {", ".join(changed[:5])}')
             remove(checked)
-            timings = {'preflight_ms': preflight_ms, **upgrade(rehearsal, case, home, old, new, mutate)}
+            timings = {'preflight_ms': preflight_ms,
+                       **upgrade(rehearsal, case, home, old, new, mutate, previous_may_refuse=case in LIVE_HOME_CASES)}
         except Failed as error:
             raise Failed(f'case {case}: {error}') from None
         result['cases'][case] = timings
-        print(f'{case}: {old_version} → {new["version"]} restarted {timings["exited_after_swap_ms"]} ms after '
-              f'the swap and answered in {timings["answered_ms"]} ms')
+        if 'previous_refused' in timings:
+            print(f'{case}: {old_version} cannot start on this HOME ({timings["previous_refused"]}); '
+                  f'{new["version"]} started on it and answered in {timings["answered_ms"]} ms')
+        else:
+            print(f'{case}: {old_version} → {new["version"]} restarted {timings["exited_after_swap_ms"]} ms after '
+                  f'the swap and answered in {timings["answered_ms"]} ms')
     if READER_CASE in chosen:
         try:
             result['cases'][READER_CASE] = previous_doctor(rehearsal, old, new)

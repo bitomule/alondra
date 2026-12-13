@@ -92,9 +92,9 @@ Feature: The Antigravity host opens agy for one node
       | work    | enterprise    | its folder, a project and a location                       | those three, with "GOOGLE_CLOUD_QUOTA_PROJECT" and "GOOGLE_CLOUD_LOCATION" set to the project and the location                 |
       | default | enterprise    | nothing else                                               | none                                                                                                                         |
       | work    | api_key       | its folder and its key file                                | "GEMINI_HOME" set to its folder and "GEMINI_API_KEY" set to the key                                                          |
-      | work    | cloud_project | its folder, its key file, a project and a location         | "GEMINI_HOME", "GOOGLE_API_KEY" set to the key, "GOOGLE_CLOUD_QUOTA_PROJECT" and "GOOGLE_CLOUD_LOCATION"                      |
-      | work    | cloud_project | its folder, a credentials file, a project and a location   | "GEMINI_HOME", "AGY_ADC_AUTH" "true", "GOOGLE_APPLICATION_CREDENTIALS" set to the file, "GOOGLE_CLOUD_QUOTA_PROJECT" and "GOOGLE_CLOUD_LOCATION" |
-      | default | cloud_project | a project                                                  | "AGY_ADC_AUTH" "true" and "GOOGLE_CLOUD_QUOTA_PROJECT" set to the project                                                     |
+      | work    | cloud_project | its folder, its key file, a project and a location         | "GEMINI_HOME", "GOOGLE_API_KEY" set to the key, "GOOGLE_CLOUD_PROJECT" and "GOOGLE_CLOUD_QUOTA_PROJECT" set to the project, and "GOOGLE_CLOUD_LOCATION" |
+      | work    | cloud_project | its folder, a credentials file, a project and a location   | "GEMINI_HOME", "AGY_ADC_AUTH" "true", "GOOGLE_APPLICATION_CREDENTIALS" set to the file, "GOOGLE_CLOUD_PROJECT" and "GOOGLE_CLOUD_QUOTA_PROJECT" set to the project, and "GOOGLE_CLOUD_LOCATION" |
+      | default | cloud_project | a project                                                  | "AGY_ADC_AUTH" "true", and "GOOGLE_CLOUD_PROJECT" and "GOOGLE_CLOUD_QUOTA_PROJECT" set to the project                          |
 
   @id:environment-always-set
   Scenario: agy never updates itself and works in the host's private folders
@@ -145,6 +145,19 @@ Feature: The Antigravity host opens agy for one node
     Then the input is refused as never offered with "authentication_required"
     And no agy was started
     And the host reports "alondra/accountBlocked", then "alondra/transportFailed" with "authentication_required", and ends with an exit that has no exit code and no signal
+
+  @id:cloud-project-signs-in-with-project-location-and-credentials
+  Scenario Outline: A Cloud project account signs in only with its project, its location and default credentials
+    Given a "cloud_project" account without a key, with <settings>
+    When a node offers its first input
+    Then agy received "authenticate" with method "agent-platform"
+    And <outcome>
+
+    Examples:
+      | settings                                                     | outcome                                                                                   |
+      | a project, a location and a credentials file                 | the turn runs                                                                             |
+      | a project and a credentials file, but no location            | agy refuses it, the input is refused as never offered with "native_initialization_failed" |
+      | a project and a location, but no default credentials found   | agy refuses it, the input is refused as never offered with "native_initialization_failed" |
 
   @id:signed-out-account-blocks
   Scenario: An account agy says is not signed in refuses the input and blocks the account

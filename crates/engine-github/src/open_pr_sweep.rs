@@ -106,7 +106,12 @@ pub async fn sweep(domain: &dyn Runtime, github: &GitHub, options: &OptionsFile,
     Ok(())
 }
 
+/// The hourly sweep of open pull requests, its calls to GitHub counted as its own.
 pub async fn run(domain: Arc<dyn Runtime>, home: std::path::PathBuf, user_home: std::path::PathBuf) {
+    alondra_engine_ports::github_limit::counted_as(alondra_engine_ports::github_limit::Origin::Sweep, every_hour(domain, home, user_home)).await
+}
+
+async fn every_hour(domain: Arc<dyn Runtime>, home: std::path::PathBuf, user_home: std::path::PathBuf) {
     let mut interval = clock::interval_at(clock::instant() + FIRST_SWEEP, SWEEP_INTERVAL);
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {

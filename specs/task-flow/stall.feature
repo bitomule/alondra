@@ -4,7 +4,8 @@ Feature: A node that stops is told what it lacks, never closed
   A node whose turn ends with no result, no question and nothing it waits on through an
   Alondra tool is woken with what its task lacks, read from the task's state and never
   from what the node wrote. A turn that ends while the disk has no room for one more build
-  pauses the node until there is room, and is not counted as a stop. A node that keeps
+  pauses the node until there is room, and is not counted as a stop; a task already delivered
+  that owes nothing is not paused, because it rests with nothing cut. A node that keeps
   stopping past the limit is stopped and its task waits for the user on a card that says
   what it lacks: nothing is cancelled, closed or delivered for it, and no new agent takes
   the task until the user chooses. How the close of a stall case is refused, and what
@@ -44,6 +45,22 @@ Feature: A node that stops is told what it lacks, never closed
     When the disk has room for one more build again
     Then the same validator resumes with a message that says the disk had no room and it can now run again what was cut
     And "t-a" has as many executions as before the pause
+
+  @id:delivered-node-owing-nothing-is-not-paused
+  Scenario: A node that already delivered and owes nothing is not paused for the disk
+    Given task "t-a" whose delivery waits for the user and whose node has nothing left to do
+    And the disk has less room than one more build needs
+    When the turn of that node ends with no result, no question and nothing it waits on
+    Then the node is not paused for the disk
+    And when the disk has room for one more build again the node is not told so
+
+  @id:delivery-owing-work-is-paused
+  Scenario: A delivery the user sent back is paused for the disk like a task in progress
+    Given task "t-a" whose delivery the user sent back with changes to make
+    And the disk has less room than one more build needs
+    When the turn of its node ends with no result, no question and nothing it waits on
+    Then the node is paused for the disk
+    And the turn is not counted as a stop and no stall case is opened
 
   @id:orchestrator-instructs
   Scenario: The orchestrator tells the stopped node what to do

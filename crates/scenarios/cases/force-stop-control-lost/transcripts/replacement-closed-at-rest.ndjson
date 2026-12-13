@@ -1,0 +1,2 @@
+{"type": "transcript_start", "provider": "claude", "protocol_version": 1, "sdk_version": "0.3.300", "model": "demo-model", "captured_at": "2026-12-06", "scenario": "force-stop-control-lost", "origin": "written"}
+{"type": "wait_for_step", "step": "tell"}

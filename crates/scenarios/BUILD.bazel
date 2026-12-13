@@ -97,6 +97,10 @@ filegroup(
         "cases/new-session-that-hit-the-limit-goes-on-itself/scenario.toml",
         "cases/usage-limit-hours-later-starts-a-new-session/scenario.toml",
         "cases/role-change-waits-for-the-account-limit-reset/scenario.toml",
+        "cases/held-task-goes-on-in-the-same-conversation-on-another-account/scenario.toml",
+        "cases/held-task-keeps-its-account-while-its-cache-outlives-the-limit/scenario.toml",
+        "cases/resumed-task-goes-on-on-another-account/scenario.toml",
+        "cases/held-task-waits-on-its-account-while-moving-is-off/scenario.toml",
     ],
     visibility = ["//:__pkg__"],
 )
@@ -228,6 +232,13 @@ filegroup(
     visibility = ["//:__pkg__"],
 )
 
+# What the component session-recovery owns or reads here, for the test that validates the repository's specs.
+filegroup(
+    name = "session_recovery_files",
+    srcs = glob(["cases/session-recovery-*/**"]) + ["src/format.rs", "src/runner.rs"],
+    visibility = ["//:__pkg__"],
+)
+
 repo_tree()
 
 # What the component disk-gate reads here, for the test that validates the repository's specs.
@@ -264,6 +275,16 @@ filegroup(
         "cases/an-accepted-pull-request-whose-ledger-expired-goes-back-naming-it/scenario.toml",
         "cases/an-accepted-pull-request-with-a-real-conflict-goes-back-as-before/scenario.toml",
         "cases/a-delivered-pull-request-awaiting-review-is-brought-up-to-date/scenario.toml",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+filegroup(
+    name = "github_reads_files",
+    srcs = glob(["cases/github-rate-limit-waits-for-the-reset-without-a-card/**"]) + [
+        "cases/seconds.tsv",
+        "src/format.rs",
+        "src/runner.rs",
     ],
     visibility = ["//:__pkg__"],
 )

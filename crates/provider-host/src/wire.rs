@@ -349,6 +349,9 @@ impl Connection {
             }
         }
     }
+    pub(super) fn reports_state(&self) -> bool {
+        self.capabilities.iter().any(|capability| capability == alondra_agent_protocol::HOST_STATE)
+    }
     pub(super) fn supports_plan_supersession(&self) -> bool {
         self.capabilities.iter().any(|capability| capability == "plan_supersession")
     }

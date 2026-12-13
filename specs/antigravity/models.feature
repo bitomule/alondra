@@ -35,6 +35,13 @@ Feature: The models and thinking levels of an Antigravity account
       | "extra" and not "xhigh"     | "extra" |
       | neither "xhigh" nor "extra" | none    |
 
+  @id:unoffered-level-refuses-the-launch
+  Scenario: A launch whose model does not offer the asked level is refused before any host
+    Given a task asking for the effort "xhigh" on a model that offers only "low", "medium" and "high"
+    When its node is launched
+    Then the launch is refused with "the model does not offer the xhigh thinking level"
+    And no host starts
+
   @id:levels-read-as-efforts
   Scenario Outline: A level read from agy is shown as its effort
     Given agy offers the level "<level>"

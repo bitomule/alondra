@@ -94,6 +94,30 @@ fn tasks_in_progress_lists_live_agents_what_waits_on_someone_and_the_requests() 
     assert_eq!(answer["machine"]["cpus"], 10);
 }
 
+/// A screenshot attached to a Request reaches the orchestrator in what it reads: its name and the
+/// path it opens it at, not only the text.
+#[test]
+fn an_open_request_lists_its_attached_files_with_the_path_to_read_them_at() {
+    let f = world();
+    let state = f.1.state().unwrap();
+    let file = alondra_domain_model::AttachmentRef { id: "att-1".into(), name: "shot.png".into(), content_digest: "d".repeat(64),
+        content_reference: "files/uploads/att-1/shot.png".into(), bytes: 3 };
+    let launch = crate::domain_store::RequestLaunch {
+        project: None,
+        options: alondra_core::options::OptionsFile::default().resolve(None, &Default::default()).unwrap(),
+        issue: None, issue_text: None, attachments: vec![file],
+    };
+    f.1.execute_with(&user(), &CommandEnvelope { protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(),
+        command_id: "request-with-file".into(), expected_revision: state.revision,
+        command: Command::CreateRequest { request_id: "with-file".into(), body: "What is this error?".into(), auto_merge: false, maintenance: false, message: false } },
+        None, Some(&launch), || Ok(())).unwrap();
+    let answer = tasks_in_progress(&f.1, json!({}), json!(null)).unwrap();
+    let requests = answer["requests"].as_array().unwrap();
+    let with_file = requests.iter().find(|r| r["id"] == "with-file").unwrap();
+    assert_eq!(with_file["attachments"], json!([{"name": "shot.png", "path": f.0.join("files/uploads/att-1/shot.png").display().to_string()}]));
+    assert!(requests.iter().find(|r| r["id"] == "r").unwrap().get("attachments").is_none(), "a request without files lists none");
+}
+
 /// A plan whose body opens with a heading of its own is still listed under the title of its card.
 #[test]
 fn a_held_plan_and_a_notice_are_listed_under_the_title_of_their_card_not_the_first_line_of_their_body() {

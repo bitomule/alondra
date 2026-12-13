@@ -169,6 +169,17 @@ pub fn table() -> io::Result<Vec<Entry>> {
     Ok(entries)
 }
 
+/// The command lines of the live `members` that lead a process group other than `group`: what a
+/// provider's host runs as commands of their own, each in a group it made for it.
+pub fn commands_outside(group: i32, members: &[Member]) -> io::Result<Vec<String>> {
+    let live: BTreeSet<i32> = members.iter().filter(|member| !member.zombie).map(|member| member.pid).collect();
+    Ok(table()?
+        .into_iter()
+        .filter(|entry| live.contains(&entry.pid) && entry.group == entry.pid && entry.group != group)
+        .map(|entry| if entry.argv.is_empty() { format!("process {}", entry.pid) } else { entry.argv.join(" ") })
+        .collect())
+}
+
 /// The processes under `root` right now, by parentage and whatever their group: a command its
 /// parent moved to a group of its own is one of them. `root` is not.
 pub fn tree(root: i32) -> io::Result<Vec<Member>> {

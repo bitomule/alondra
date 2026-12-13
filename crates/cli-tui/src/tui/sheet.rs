@@ -9,8 +9,7 @@ use alondra_view_model::{
 use ratatui::style::Color;
 use std::collections::BTreeSet;
 
-const DIM: Color = Color::DarkGray;
-const ACCENT: Color = Color::LightYellow;
+use super::palette::{ACCENT, DIM};
 
 fn color(tone: Tone) -> Color {
     match tone {

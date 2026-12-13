@@ -144,23 +144,26 @@ pub(crate) fn record_accounts(domain: &mut DomainState, seen: &[alondra_core::ac
             status
         })
         .collect();
-    for card in domain.interactions.values_mut() {
-        if card.author != Author::System || ProviderHold::of(card).is_none() { continue; }
-        let Scope::Task { task_id } = &card.scope else { continue };
-        let Some(task) = domain.tasks.get(task_id) else { continue };
-        let key = task.account_key();
-        let prior_generation = before.iter().find(|account| account.provider == key.provider && account.id == key.account).map_or(1, |account| account.sign_ins + 1);
-        if replaced.contains(&key) && card.card.cause.is_none() {
-            card.card.cause = Some(credential_cause(&key, prior_generation));
-            card.revision = domain.revision + 1;
-        } else if credentials_changed.contains(&key) && !replaced.contains(&key)
-            && card.card.cause.as_ref() == Some(&credential_cause(&key, prior_generation))
-        {
-            let generation = domain.accounts.iter().find(|account| account.provider == key.provider && account.id == key.account).map_or(1, |account| account.sign_ins + 1);
-            card.card.cause = Some(credential_cause(&key, generation));
-            card.revision = domain.revision + 1;
-        }
-    }
+    let (tasks, revision, accounts) = (&domain.tasks, domain.revision, &domain.accounts);
+    domain.interactions.update_where(
+        |_, card| card.author == Author::System && ProviderHold::of(card).is_some() && matches!(card.scope, Scope::Task { .. }),
+        |_, card| {
+            let Scope::Task { task_id } = &card.scope else { return };
+            let Some(task) = tasks.get(task_id) else { return };
+            let key = task.account_key();
+            let prior_generation = before.iter().find(|account| account.provider == key.provider && account.id == key.account).map_or(1, |account| account.sign_ins + 1);
+            if replaced.contains(&key) && card.card.cause.is_none() {
+                card.card.cause = Some(credential_cause(&key, prior_generation));
+                card.revision = revision + 1;
+            } else if credentials_changed.contains(&key) && !replaced.contains(&key)
+                && card.card.cause.as_ref() == Some(&credential_cause(&key, prior_generation))
+            {
+                let generation = accounts.iter().find(|account| account.provider == key.provider && account.id == key.account).map_or(1, |account| account.sign_ins + 1);
+                card.card.cause = Some(credential_cause(&key, generation));
+                card.revision = revision + 1;
+            }
+        },
+    );
     domain.model_catalogs.retain(|catalog| !credentials_changed.contains(&catalog.account));
     domain.account_usage.retain(|usage| !replaced.contains(&AccountKey::new(usage.provider, usage.account.clone())));
 }

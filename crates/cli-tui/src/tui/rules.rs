@@ -12,12 +12,12 @@ use ratatui::text::{Line, Span};
 use serde_json::json;
 
 use super::keys::Motion;
+use super::palette::{ACCENT, TEXT, selection_bar};
 use super::{Acting, App, Client, Key, Msg};
 
 const ALWAYS_VIEW: &str = "machine";
 const ALWAYS_SECTION: &str = "allowed_rules";
 const TASK_SECTION: &str = "allowed_in_task";
-const ACCENT: Color = Color::LightYellow;
 
 /// Which list: what this Mac allows always, or what one task allowed.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -107,7 +107,7 @@ pub fn remove_action(row: &Row) -> Option<&Action> {
 
 /// A rule in words, wrapped with its code in colour, and under it its repo, day and task.
 pub fn row_lines(row: &Row, width: usize, selected: bool) -> Vec<Line<'static>> {
-    let bar = Span::styled(if selected { "▌" } else { " " }, Style::new().fg(ACCENT));
+    let bar = selection_bar(selected);
     let text_width = width.saturating_sub(2);
     let mut lines: Vec<Line<'static>> = super::md::render(&super::md::parse(&row.title), text_width)
         .lines
@@ -123,7 +123,7 @@ pub fn row_lines(row: &Row, width: usize, selected: bool) -> Vec<Line<'static>> 
     if let Some(subtitle) = row.subtitle.as_ref().filter(|subtitle| !subtitle.is_empty()) {
         let lead = vec![bar.clone(), Span::raw(" ")];
         lines.extend(super::md::wrap(
-            vec![Span::styled(subtitle.clone(), Style::new().fg(Color::Gray))],
+            vec![Span::styled(subtitle.clone(), Style::new().fg(TEXT))],
             text_width,
             lead.clone(),
             lead,

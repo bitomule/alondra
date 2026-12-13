@@ -2,18 +2,19 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use crate::fingerprint;
+use crate::fingerprint::{self, TestInputs};
 use crate::ledger::lookup;
 use crate::pattern::matches;
 use crate::{Item, Kind, Marker, Project, Recorded, Report, ReportStatus, State, TestResults, Verdict};
 
 const FORMAT: u32 = 1;
 
-fn recorded_state(recorded: Option<&Recorded>, current: &str) -> State {
-    match recorded {
-        None => State::Missing,
-        Some(entry) if entry.inputs != current => State::Stale,
-        Some(entry) if entry.verdict == Some(Verdict::Unmet) => State::Unmet,
+/// Valid when the entry holds the current fingerprint, by the verdict recorded at it.
+fn recorded_state(records: &[Recorded], current: &str) -> State {
+    match records.iter().find(|record| record.inputs == current) {
+        _ if records.is_empty() => State::Missing,
+        None => State::Stale,
+        Some(record) if record.verdict == Some(Verdict::Unmet) => State::Unmet,
         Some(_) => State::Valid,
     }
 }
@@ -58,8 +59,12 @@ pub(crate) fn build(project: &Project, results: Option<&TestResults>) -> Report 
                 }
             } else {
                 items.push(item(Kind::Passes, passes(project, &declaring, &suite_states, results)));
-                let current = fingerprint::adequate(project, loaded, scenario);
-                items.push(item(Kind::Adequate, recorded_state(lookup(project, &subject, Kind::Adequate), &current)));
+                let records = lookup(project, &subject, Kind::Adequate);
+                let state = match recorded_state(records, &fingerprint::adequate(project, loaded, scenario)) {
+                    State::Stale => recorded_state(records, &fingerprint::adequate_by(project, loaded, scenario, TestInputs::WholeFiles)),
+                    state => state,
+                };
+                items.push(item(Kind::Adequate, state));
             }
             if let Some(current) = fingerprint::judged(project, loaded, scenario) {
                 items.push(item(Kind::Judged, recorded_state(lookup(project, &subject, Kind::Judged), &current)));

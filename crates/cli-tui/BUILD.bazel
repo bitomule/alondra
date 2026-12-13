@@ -159,3 +159,12 @@ compiles_incrementally_test(
     size = "small",
     target_under_test = ":cli_tui_test",
 )
+
+filegroup(
+    name = "github_reads_files",
+    srcs = [
+        "src/tui/draw.rs",
+        "src/tui/tests/shots.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)

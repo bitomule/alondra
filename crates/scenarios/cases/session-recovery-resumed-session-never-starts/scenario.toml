@@ -1,0 +1,89 @@
+# spec: session-recovery.never-starts/resumed-never-starts-goes-anew
+# spec: session-recovery.never-starts/delivered-resting-task
+name = "a delivered task resting with its host closed, whose session Claude never starts in, goes on in a new session when the user writes to it, with no card"
+max_virtual = "2h"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "node"
+task = "t1"
+model = "demo-model"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 7
+head = "csv-export"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t1"
+number = 7
+
+[[step]]
+do = "present"
+task = "t1"
+id = "d1"
+prs = [7]
+body = "The CSV export is ready"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "30m"
+
+[[step]]
+do = "session_unopenable"
+task = "t1"
+
+[[step]]
+do = "tell"
+task = "t1"
+text = "Rename the column to Amount"
+
+[[step]]
+do = "rest"
+max = "30m"
+
+[[step]]
+do = "checkpoint"
+name = "new-session"
+screens = ["home", "task:t1"]
+pushes = true
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "host-lost-t1"
+present = false
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t1"
+text = "New session: Claude did not start in the earlier one"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 6
+running = 1
+sessions = 2
+
+[[step.expect]]
+check = "node_told"
+text = "Rename the column to Amount"
+times = 1
+
+[[step.expect]]
+check = "node_told"
+text = "pull/7"
+times = 1

@@ -1,7 +1,7 @@
 //! What the Metrics screen and `alondra metrics` show: the ended tasks of a period, the weeks
 //! older tasks were added into and what sessions without a task spent, summed and split by model,
 //! approach and project, beside another period.
-use super::fold::Outcome;
+use super::fold::{Outcome, ValidationCounts};
 use crate::Millis;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -17,6 +17,22 @@ pub struct Tokens {
     pub cache_read: i64,
     pub cache_write: i64,
 }
+
+impl Tokens {
+    pub fn total(&self) -> i64 {
+        self.input + self.output + self.cache_read + self.cache_write
+    }
+}
+
+/// The turns one session of a task took, and when its last turn ended.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionSteps {
+    pub ended_at: Millis,
+    pub steps: i64,
+}
+
+/// A session over this many turns is a long one.
+pub const LONG_SESSION_STEPS: i64 = 300;
 
 /// What a task's sessions spent, once any of them was measured.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,6 +76,16 @@ pub struct TaskRow {
     pub pr_merged: bool,
     pub pr_lines: Option<i64>,
     pub spend: Option<Spend>,
+    /// Unknown for tasks folded before it was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub validation: Option<ValidationCounts>,
+    /// The turns of its validators' sessions; unknown when no validator ran for it or its sessions
+    /// were not counted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub validator_steps: Option<i64>,
+    /// Each of its sessions whose turns were counted.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub session_steps: Vec<SessionSteps>,
 }
 
 /// The tasks of one week, project, model, effort and approach that ended over 90 days ago. Empty
@@ -140,6 +166,34 @@ pub struct Sums {
     pub merged_cost_micros: i64,
     pub lined_cost_micros: i64,
     pub tokens: Tokens,
+    /// Tasks whose validation is known: none of a week saved before it was kept.
+    #[serde(default)]
+    pub validation_known: i64,
+    /// Tasks that went through at least one round of validation.
+    #[serde(default)]
+    pub validated: i64,
+    /// Rounds of validation sent back.
+    #[serde(default)]
+    pub sent_back: i64,
+    #[serde(default)]
+    pub sent_back_failing_suite: i64,
+    #[serde(default)]
+    pub scenarios_failed_twice: i64,
+    /// Tasks done with a merged pull request whose spend was measured, and the tokens they spent.
+    #[serde(default)]
+    pub merged_measured: i64,
+    #[serde(default)]
+    pub merged_tokens: i64,
+    /// Turns of validators' sessions, and the rounds of validation of the tasks they are known for.
+    #[serde(default)]
+    pub validator_steps: i64,
+    #[serde(default)]
+    pub stepped_rounds: i64,
+    /// Sessions whose turns were counted, and those over `LONG_SESSION_STEPS`.
+    #[serde(default)]
+    pub stepped_sessions: i64,
+    #[serde(default)]
+    pub long_sessions: i64,
 }
 
 impl Sums {
@@ -147,6 +201,8 @@ impl Sums {
         let flag = i64::from;
         let cost = task.spend.and_then(|spend| spend.cost_micros);
         let known = cost.unwrap_or(0);
+        let validation = task.validation.unwrap_or_default();
+        let merged_measured = task.outcome == Outcome::Done && task.pr_merged && task.spend.is_some();
         Sums {
             tasks: 1,
             done: flag(task.outcome == Outcome::Done),
@@ -174,6 +230,17 @@ impl Sums {
             merged_cost_micros: if task.pr_merged { known } else { 0 },
             lined_cost_micros: if task.pr_lines.is_some() { known } else { 0 },
             tokens: task.spend.map(|spend| spend.tokens).unwrap_or_default(),
+            validation_known: flag(task.validation.is_some()),
+            validated: flag(validation.rounds > 0),
+            sent_back: validation.sent_back,
+            sent_back_failing_suite: validation.sent_back_failing_suite,
+            scenarios_failed_twice: validation.scenarios_failed_twice,
+            merged_measured: flag(merged_measured),
+            merged_tokens: if merged_measured { task.spend.map(|spend| spend.tokens.total()).unwrap_or(0) } else { 0 },
+            validator_steps: task.validator_steps.unwrap_or(0),
+            stepped_rounds: if task.validator_steps.is_some() { validation.rounds } else { 0 },
+            stepped_sessions: 0,
+            long_sessions: 0,
         }
     }
 
@@ -181,7 +248,8 @@ impl Sums {
         macro_rules! add { ($($field:ident),*) => { $(self.$field += other.$field;)* } }
         add!(tasks, done, clean, change_rounds, reviewer_rounds, interventions, reopened, relaunched, work_ms, waiting_user_ms,
             queued_ms, blocked_ms, measured, sessions, steps, subagent_steps, looks, polls, merged_prs, pr_lines, lined_prs,
-            cost_micros, costed, merged_cost_micros, lined_cost_micros);
+            cost_micros, costed, merged_cost_micros, lined_cost_micros, validation_known, validated, sent_back, sent_back_failing_suite,
+            scenarios_failed_twice, merged_measured, merged_tokens, validator_steps, stepped_rounds, stepped_sessions, long_sessions);
         self.tokens.input += other.tokens.input;
         self.tokens.output += other.tokens.output;
         self.tokens.cache_read += other.tokens.cache_read;
@@ -205,6 +273,9 @@ pub struct Medians {
     pub span_ms: Option<i64>,
     pub cost_micros: Option<i64>,
     pub steps: Option<i64>,
+    /// Of the sessions that ended in the window.
+    #[serde(default)]
+    pub session_steps: Option<i64>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -220,6 +291,8 @@ pub enum Unit {
     Count,
     /// Per task, with one decimal.
     Rate,
+    /// Per task, with one decimal, and a plain 0 when none happened.
+    SparseRate,
     Percent,
     Micros,
     Tokens,
@@ -252,10 +325,17 @@ metrics! {
     Tasks: Count, Neither;
     Clean: Percent, Higher;
     ChangeRounds: Rate, Lower;
+    ValidationSentBack: SparseRate, Lower;
+    SentBackFailingSuite: Percent, Lower;
+    ScenariosFailedTwice: Count, Lower;
     Interventions: Rate, Lower;
     Reopened: Count, Lower;
     Relaunched: Count, Lower;
     Cancelled: Count, Lower;
+    TokensPerMergedTask: Tokens, Lower;
+    TurnsPerValidationRound: Count, Lower;
+    TurnsPerSession: Count, Lower;
+    LongSessions: Count, Lower;
     CostTotal: Micros, Neither;
     CostPerTask: Micros, Lower;
     MedianCostPerTask: Micros, Lower;
@@ -290,10 +370,17 @@ impl Figures {
             Metric::Tasks => Some(s.tasks as f64),
             Metric::Clean => ratio(s.clean, s.done).map(|share| share * 100.0),
             Metric::ChangeRounds => per_task(s.change_rounds),
+            Metric::ValidationSentBack => ratio(s.sent_back, s.validated),
+            Metric::SentBackFailingSuite => ratio(s.sent_back_failing_suite, s.sent_back).map(|share| share * 100.0),
+            Metric::ScenariosFailedTwice => (s.validation_known > 0).then_some(s.scenarios_failed_twice as f64),
             Metric::Interventions => per_task(s.interventions),
             Metric::Reopened => Some(s.reopened as f64),
             Metric::Relaunched => Some(s.relaunched as f64),
             Metric::Cancelled => Some((s.tasks - s.done) as f64),
+            Metric::TokensPerMergedTask => ratio(s.merged_tokens, s.merged_measured),
+            Metric::TurnsPerValidationRound => ratio(s.validator_steps, s.stepped_rounds),
+            Metric::TurnsPerSession => m.session_steps.map(|steps| steps as f64),
+            Metric::LongSessions => (s.stepped_sessions > 0).then_some(s.long_sessions as f64),
             Metric::CostTotal => (s.costed + u.costed > 0).then(|| (s.cost_micros + u.cost_micros) as f64),
             Metric::CostPerTask => ratio(s.cost_micros, s.costed),
             Metric::MedianCostPerTask => m.cost_micros.map(|cost| cost as f64),
@@ -668,10 +755,16 @@ fn median(mut values: Vec<i64>) -> Option<i64> {
 /// The figures of a window: of the rows the query lets through and, for a group, of its rows.
 fn figures(inputs: &MetricsInputs, query: &Query, window: Window, split: Option<(Split, &str, Option<&str>)>) -> Figures {
     let mut figures = Figures::default();
-    let (mut spans, mut costs, mut steps) = (vec![], vec![], vec![]);
+    let (mut spans, mut costs, mut steps, mut session_steps) = (vec![], vec![], vec![], vec![]);
     for task in &inputs.tasks {
         let keys = Keys::of_task(task);
-        if !window.holds(task.finished_at) || !keys.matches(query) || !keys.in_split(split) { continue; }
+        if !keys.matches(query) || !keys.in_split(split) { continue; }
+        for session in task.session_steps.iter().filter(|session| window.holds(session.ended_at)) {
+            figures.sums.stepped_sessions += 1;
+            figures.sums.long_sessions += i64::from(session.steps > LONG_SESSION_STEPS);
+            session_steps.push(session.steps);
+        }
+        if !window.holds(task.finished_at) { continue; }
         figures.sums.add(&Sums::of(task));
         spans.extend(task.started_at.map(|started| (task.finished_at - started).max(0)));
         costs.extend(task.spend.and_then(|spend| spend.cost_micros));
@@ -694,7 +787,7 @@ fn figures(inputs: &MetricsInputs, query: &Query, window: Window, split: Option<
             u.tokens.cache_write += day.tokens.cache_write;
         }
     }
-    figures.medians = Medians { span_ms: median(spans), cost_micros: median(costs), steps: median(steps) };
+    figures.medians = Medians { span_ms: median(spans), cost_micros: median(costs), steps: median(steps), session_steps: median(session_steps) };
     figures
 }
 

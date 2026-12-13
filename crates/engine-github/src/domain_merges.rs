@@ -15,6 +15,7 @@ use alondra_engine_ports::branch_refresh::Outcome;
 use crate::domain_github::{GhFailure, execute_system, pr_url};
 use crate::pr_identity::{identify, read_start};
 use alondra_engine_ports::Runtime;
+use alondra_engine_ports::github_limit::{Origin, counted_as};
 use alondra_domain_model::{
     AuthorizationId, CardSpec, Command, DeliveryTarget, DomainError, DomainState, Feedback, FeedbackTarget, Instruction, InteractionId, InteractionPayload,
     MergeAttemptState, MergeBlocker, MergeMethod, MergeVerdict, PrId, PrState, ProviderPrKey, PullRequest, Scope, clip,
@@ -710,6 +711,12 @@ impl Merger {
         }
     }
 
+    /// The tries of merging `pr` that failed, and the failed reads counted toward its card.
+    #[cfg(test)]
+    pub(crate) fn spent(&self, pr: &PrId) -> (u32, u32) {
+        (self.transient.get(pr).map_or(0, |retry| retry.failures), self.trouble.get(pr).map_or(0, |trouble| trouble.count))
+    }
+
     pub fn tracked(&self) -> usize {
         self.waited.len() + self.pressed.len() + self.transient.len() + self.queued.len() + self.bypass_refused.len() + self.trouble.len()
             + self.merge_trouble.len() + self.action.len() + self.review.len()
@@ -825,7 +832,12 @@ fn next_backoff(backoff: Duration) -> Duration {
     (backoff * 2).min(LAST_BACKOFF)
 }
 
-pub async fn run(domain: Arc<dyn Runtime>, github: Arc<impl PrMerger>, mut merger: Merger) {
+/// The merger, its calls to GitHub counted as its own.
+pub async fn run(domain: Arc<dyn Runtime>, github: Arc<impl PrMerger>, merger: Merger) {
+    counted_as(Origin::Merger, merge(domain, github, merger)).await
+}
+
+async fn merge(domain: Arc<dyn Runtime>, github: Arc<impl PrMerger>, mut merger: Merger) {
     let mut changed = domain.subscribe();
     let mut backoff = FIRST_BACKOFF;
     loop {

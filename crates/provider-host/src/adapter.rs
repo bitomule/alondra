@@ -388,6 +388,18 @@ impl<P: NativeProvider> HostWorker<P> {
     pub fn runs_another_release(&self) -> bool {
         matches!(&self.adapter.host, Some(Host::Adopted(_, launched)) if *launched != LaunchedAs::this_release(&self.adapter.configuration.artifact, &P::HOST.sdk))
     }
+    /// Asks the host to report its session's state, which it records as an event before its
+    /// receipt; `request` names the command, once. Whether the host was asked: one that does not
+    /// report its state never is.
+    pub fn request_state(&mut self, request: &str) -> Result<bool, AdapterError> {
+        if !self.adapter.connection.as_ref().is_some_and(Connection::reports_state) {
+            return Ok(false);
+        }
+        let stamp = self.adapter.host()?.owner().execution().clone();
+        let command = self.adapter.command(request.into(), Action::Report)?;
+        self.adapter.send(&stamp, &command)?;
+        Ok(true)
+    }
     /// A live host can cancel an obsolete local plan without starting another native turn.
     pub fn supports_plan_supersession(&self) -> bool {
         !P::HOST.plan_supersession_announced || self.adapter.connection.as_ref().is_some_and(Connection::supports_plan_supersession)
@@ -398,6 +410,10 @@ impl<P: NativeProvider> HostWorker<P> {
             Some(Host::Launched(host)) => host.observed_exit().ok().flatten().is_some(),
             _ => false,
         }
+    }
+    /// How the host this worker stopped ended, with the last it wrote on its error output.
+    pub fn host_exit(&self) -> Option<alondra_engine_ports::agent_workers::HostExit> {
+        self.adapter.exit.clone()
     }
     /// The host owns exactly one direct child, its native process. Other native work is descended
     /// from that process. Keep its birth identity so another child cannot replace it as evidence of
@@ -477,7 +493,9 @@ impl<P: NativeProvider> HostWorker<P> {
         let Some(host) = self.adapter.host.as_mut() else {
             return Ok(());
         };
-        host.stop(native, lost).map_err(|_| AdapterError::Disconnected)
+        let exit = host.stop(native, lost).map_err(|_| AdapterError::Disconnected)?;
+        if exit.is_some() { self.adapter.exit = exit; }
+        Ok(())
     }
     pub fn poll(&mut self) -> Result<Option<OrderedObservation>, AdapterError> {
         if let Some(pending) = &self.pending {
@@ -579,14 +597,15 @@ impl Host {
             Host::Adopted(host, _) => host.stopper(),
         }
     }
-    fn stop(&mut self, native: Option<alondra_process_group::Member>, lost: bool) -> std::io::Result<()> {
+    fn stop(&mut self, native: Option<alondra_process_group::Member>, lost: bool) -> std::io::Result<Option<alondra_engine_ports::agent_workers::HostExit>> {
         match self {
             Host::Launched(host) => {
                 if lost && !host.stopper().request_graceful_stop(Duration::from_secs(5))? { host.stopper().kill()?; }
                 host.request_stop()?;
-                host.wait().map(|_| ())
+                let status = host.wait()?;
+                Ok(Some(alondra_engine_ports::agent_workers::HostExit::of(status, &host.error_tail())))
             }
-            Host::Adopted(host, _) => host.stop_with_anchor(native, lost),
+            Host::Adopted(host, _) => host.stop_with_anchor(native, lost).map(|()| None),
         }
     }
 }
@@ -607,6 +626,7 @@ pub struct HostAdapter<P: NativeProvider> {
     native_expected: bool,
     native_process: Option<alondra_process_group::Member>,
     native_lost: bool,
+    exit: Option<alondra_engine_ports::agent_workers::HostExit>,
 }
 /// Checks the configuration and makes the private control material of one host.
 pub(super) fn control_of(configuration: &WorkerConfiguration) -> Result<ControlIdentity, AdapterError> {
@@ -650,6 +670,7 @@ impl<P: NativeProvider> HostAdapter<P> {
             native_expected: false,
             native_process: None,
             native_lost: false,
+            exit: None,
         })
     }
     pub fn configuration(&self) -> &WorkerConfiguration {

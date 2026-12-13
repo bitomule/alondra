@@ -20,6 +20,7 @@ use serde_json::{Value, json};
 use super::{
     Fakes, append, flag_value, mcp,
     native::{flag, uuid},
+    script::TaskScript,
 };
 use crate::sandbox::{hex, now_ms, random};
 
@@ -105,13 +106,9 @@ fn handle(fakes: &Fakes, args: &[String], prompt: &str) -> Result<Vec<(&'static 
             calls.push(("title_request", json!({"request_id": script.request_id, "title": title})));
         }
         for task in &script.tasks {
-            let mut launch = json!({"name": format!("sandbox/{}", task.task_id), "cwd": fakes.repo(), "model": task.model.as_deref().unwrap_or("sonnet"), "reason": "A scripted sandbox node"});
-            if task.staged {
-                launch["stages"] = json!({"staged": true, "reason": "A scripted change of behaviour in a project with specs"});
-            }
             calls.push(("create_task", json!({
                 "task_id": task.task_id, "request_id": script.request_id, "title": task.title, "agent_id": null,
-                "review_prs": false, "dependencies": task.dependencies, "launch": launch,
+                "review_prs": false, "dependencies": task.dependencies, "launch": launch(task, &fakes.repo()),
             })));
         }
         for task in &script.tasks {
@@ -123,6 +120,20 @@ fn handle(fakes: &Fakes, args: &[String], prompt: &str) -> Result<Vec<(&'static 
         std::fs::write(&handled, "")?;
     }
     Ok(made)
+}
+
+/// The launch the orchestrator gives a scripted task; since 0.3.82 the daemon refuses one without a
+/// mission of at least two lines.
+fn launch(task: &TaskScript, repo: &std::path::Path) -> Value {
+    let mut launch = json!({
+        "name": format!("sandbox/{}", task.task_id), "cwd": repo, "model": task.model.as_deref().unwrap_or("sonnet"),
+        "reason": "A scripted sandbox node",
+        "mission": format!("{}, as the sandbox script says.\nThe scripted node checks it with the steps of its script.", task.title),
+    });
+    if task.staged {
+        launch["stages"] = json!({"staged": true, "reason": "A scripted change of behaviour in a project with specs"});
+    }
+    launch
 }
 
 /// The case and task of the first stopped node the batch asks to settle.
@@ -226,4 +237,20 @@ pub fn batch(fakes: &Fakes, args: &[String]) -> Result<i32> {
         send(lifecycle("completed")?)?;
     }
     Ok(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_scripted_task_is_launched_with_a_mission_the_daemon_accepts() {
+        for staged in [false, true] {
+            let task: TaskScript = serde_json::from_value(json!({"task_id": "t-fresh", "title": "Write the changelog", "staged": staged})).unwrap();
+            let launch = launch(&task, std::path::Path::new("/repo"));
+            let mission = launch["mission"].as_str().unwrap_or_default();
+            assert!(mission.lines().filter(|line| !line.trim().is_empty()).count() >= 2, "{launch}");
+            assert!(mission.contains("Write the changelog"), "{mission}");
+        }
+    }
 }

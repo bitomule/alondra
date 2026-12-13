@@ -176,6 +176,8 @@ pub(crate) struct FakeIroh {
     runtime: tokio::runtime::Runtime,
     endpoint: Endpoint,
     received: Arc<Mutex<Vec<Vec<u8>>>>,
+    hellos: Arc<Mutex<Vec<Value>>>,
+    routes: Arc<Mutex<Value>>,
 }
 
 impl FakeIroh {
@@ -195,10 +197,12 @@ impl FakeIroh {
                 .unwrap()
         });
         let received = Arc::new(Mutex::new(Vec::new()));
-        let (server, seen) = (endpoint.clone(), received.clone());
+        let hellos = Arc::new(Mutex::new(Vec::new()));
+        let routes = Arc::new(Mutex::new(Value::Null));
+        let (server, seen, hellos_seen, routes_given) = (endpoint.clone(), received.clone(), hellos.clone(), routes.clone());
         runtime.spawn(async move {
             while let Some(incoming) = server.accept().await {
-                let seen = seen.clone();
+                let (seen, hellos_seen, routes_given) = (seen.clone(), hellos_seen.clone(), routes_given.clone());
                 let mac_endpoint = server.id();
                 tokio::spawn(async move {
                     let Ok(connection) = incoming.await else { return };
@@ -213,13 +217,22 @@ impl FakeIroh {
                         mac_endpoint.as_bytes(),
                     )
                     .expect("the terminal signs its hello with its pairing key, over both endpoints");
+                    if let Some(proof) = hello["node_proof"].as_str() {
+                        ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, connection.remote_id().as_bytes())
+                            .verify(&[b"alondra-iroh-node-v1\0", DEVICE.as_bytes()].concat(), &B64.decode(proof).unwrap())
+                            .expect("the proof is this connection's endpoint key over the device ID");
+                    }
+                    hellos_seen.lock().unwrap().push(hello);
                     send.write_all(br#"{"ok":true}"#).await.unwrap();
                     send.finish().unwrap();
                     while let Ok((mut send, mut recv)) = connection.accept_bi().await {
                         let request = recv.read_to_end(256 * 1024).await.unwrap();
                         seen.lock().unwrap().push(request.clone());
                         let reply = match behaviour {
-                            Behaviour::Answer => [&b"{\"response\":"[..], &answer(&request, &Value::Null), b"}"].concat(),
+                            Behaviour::Answer => {
+                                let routes = routes_given.lock().unwrap().clone();
+                                [&b"{\"response\":"[..], &answer(&request, &routes), b"}"].concat()
+                            }
                             Behaviour::DropAfterRequest => return connection.close(7u32.into(), b"gone"),
                             Behaviour::Refuse(error) => json!({"error": error}).to_string().into_bytes(),
                             Behaviour::Late(ahead) => json!({"error": "expired", "mac_now_ms": now_ms() + ahead, "late_ms": 1}).to_string().into_bytes(),
@@ -230,7 +243,7 @@ impl FakeIroh {
                 });
             }
         });
-        Self { runtime, endpoint, received }
+        Self { runtime, endpoint, received, hellos, routes }
     }
 
     pub(crate) fn dial(&self) -> crate::iroh_client::Dial {
@@ -238,11 +251,28 @@ impl FakeIroh {
             endpoint: self.endpoint.id().to_string(),
             addrs: self.endpoint.bound_sockets().iter().map(ToString::to_string).collect(),
             relay: None,
+            iroh_node_proof: true,
         }
+    }
+
+    /// The dial of a Mac that makes no announcement, or stored before it made one.
+    fn silent_dial(&self) -> crate::iroh_client::Dial {
+        crate::iroh_client::Dial { iroh_node_proof: false, ..self.dial() }
+    }
+
+    fn routes(&self, announcement: Value) -> Value {
+        let dial = self.dial();
+        let mut routes = json!({"lan": [], "iroh_endpoint": dial.endpoint, "iroh_addrs": dial.addrs});
+        routes.as_object_mut().unwrap().extend(announcement.as_object().unwrap().clone());
+        routes
     }
 
     pub(crate) fn received(&self) -> Vec<Vec<u8>> {
         self.received.lock().unwrap().clone()
+    }
+
+    fn hellos(&self) -> Vec<Value> {
+        self.hellos.lock().unwrap().clone()
     }
 }
 
@@ -314,7 +344,7 @@ fn after_the_mac_slept_the_next_request_dials_a_new_connection_from_a_new_endpoi
 fn a_connection_that_keeps_failing_waits_before_it_is_dialed_again() {
     let (http, iroh) = (Http::start(), FakeIroh::start(Behaviour::DropAfterRequest));
     let terminal = terminal(&http, Some(iroh.dial()));
-    *http.routes.lock().unwrap() = json!({"lan": [], "iroh_endpoint": iroh.dial().endpoint, "iroh_addrs": iroh.dial().addrs});
+    *http.routes.lock().unwrap() = iroh.routes(json!({"iroh_node_proof": true}));
     for _ in 0..3 {
         assert_eq!(read(&terminal).unwrap(), (200, json!({"path": "/capabilities"})));
     }
@@ -336,7 +366,7 @@ fn an_unreachable_endpoint_falls_back_to_http_and_learns_the_dial_again() {
     let (http, iroh) = (Http::start(), FakeIroh::start(Behaviour::Answer));
     let stale = crate::iroh_client::Dial { addrs: vec!["127.0.0.1:9".into()], ..iroh.dial() };
     let terminal = terminal(&http, Some(stale));
-    *http.routes.lock().unwrap() = json!({"lan": [], "iroh_endpoint": iroh.dial().endpoint, "iroh_addrs": iroh.dial().addrs});
+    *http.routes.lock().unwrap() = iroh.routes(json!({"iroh_node_proof": true}));
     // The request's own timeout is shorter than the time iroh spends failing to connect: the
     // envelope that goes over HTTP afterwards is only still valid if its window counted that time.
     let timeout = Duration::from_secs(1);
@@ -361,6 +391,42 @@ fn a_sealed_request_is_valid_when_the_last_path_starts_after_the_others_spent_th
         opened(sealed_after + spent_before_the_last_path.as_millis() as u64).unwrap_or_else(|error| panic!("{timeout:?}: {error:?}"));
         assert!(opened(envelope.expires_at_ms + 1).is_err(), "{timeout:?}: it does not stay valid forever");
     }
+}
+
+#[test]
+fn a_mac_that_announces_it_gets_the_endpoints_proof_in_the_hello() {
+    let (http, iroh) = (Http::start(), FakeIroh::start(Behaviour::Answer));
+    let terminal = terminal(&http, Some(iroh.dial()));
+    assert_eq!(read(&terminal).unwrap().0, 200);
+    assert!(iroh.hellos()[0]["node_proof"].is_string(), "FakeIroh checks the proof it gets");
+}
+
+#[test]
+fn a_mac_that_never_announces_it_keeps_getting_todays_hello_and_is_asked_once_per_connection() {
+    let (http, iroh) = (Http::start(), FakeIroh::start(Behaviour::Answer));
+    *iroh.routes.lock().unwrap() = iroh.routes(json!({}));
+    let terminal = terminal(&http, Some(iroh.silent_dial()));
+    assert_eq!(read(&terminal).unwrap().0, 200);
+    assert_eq!(read(&terminal).unwrap().0, 200);
+    assert_eq!(iroh.received().len(), 3, "the read, the routes, the next read");
+    for hello in iroh.hellos() {
+        assert_eq!(hello.as_object().unwrap().keys().collect::<Vec<_>>(), ["device_id", "signature"]);
+    }
+}
+
+#[test]
+fn a_working_dial_stored_before_the_announcement_learns_it_and_the_next_hello_brings_the_proof() {
+    let (http, iroh) = (Http::start(), FakeIroh::start(Behaviour::Answer));
+    *iroh.routes.lock().unwrap() = iroh.routes(json!({"iroh_node_proof": true}));
+    let terminal = terminal(&http, Some(iroh.silent_dial()));
+    assert_eq!(read(&terminal).unwrap().0, 200);
+    assert_eq!(crate::iroh_client::load_dial(&terminal.home, MAC), Some(iroh.dial()));
+    assert_eq!(read(&terminal).unwrap().0, 200);
+    let hellos = iroh.hellos();
+    assert_eq!(hellos.len(), 2);
+    assert!(hellos[0].get("node_proof").is_none());
+    assert!(hellos[1]["node_proof"].is_string(), "FakeIroh checks the proof it gets");
+    assert!(http.received().is_empty(), "all of it went over iroh");
 }
 
 #[test]

@@ -58,3 +58,18 @@ filegroup(
 )
 
 repo_tree()
+
+filegroup(
+    name = "github_reads_files",
+    srcs = [
+        "src/cli.rs",
+        "src/cli_tests.rs",
+        "src/batch.rs",
+        "src/batch_tests.rs",
+        "src/limit_tests.rs",
+        "src/lib.rs",
+        "src/prs.rs",
+        "src/merges.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)

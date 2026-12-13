@@ -27,5 +27,5 @@ names.
 
 ## Confirmation
 
-Not built yet. The change that builds it adds its scenario to `antigravity.account-check`: the
-check and the host accept the same `agy`.
+`antigravity.account-check/the-check-and-the-host-accept-the-same-agy`: the check and the host
+test against one list of versions and names.

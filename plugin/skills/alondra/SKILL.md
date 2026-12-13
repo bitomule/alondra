@@ -528,7 +528,13 @@ card) is a delivery guarantee Alondra handles; this section is about their conte
   same result again in a moment.
 - If the merge fails (conflicts, failing checks, a review GitHub requires), Alondra hands the task
   back to you with the reason: fix it, push, and present the result again with the new head.
-- Updating your branch with its base (conflicts, or you need what landed there): use the method
+- When resuming after a pause, review and commit all of the task's existing work first; a WIP
+  commit is fine. For a task based on main, run `git fetch origin main` and
+  `git rebase origin/main`, resolving conflicts by hand. A stacked task keeps its assigned base
+  and stack: fetch and rebase on that base instead of retargeting it to main. Preserve the work
+  through every conflict. Never use `git reset --hard`, `git checkout --`, `git restore` or
+  `git clean` to discard work in order to catch up with main.
+- For other updates of your branch with its base (conflicts, or you need what landed there): use the method
   Alondra's message names, which the user picks in Settings («Update a PR's branch with main»).
   - Rebase, the default: `git fetch origin <base>`, `git rebase origin/<base>`, resolve, validate the
     rebased tree as above, then `git push --force-with-lease` to your own task's branch only. That push is part
@@ -624,9 +630,17 @@ same worktree and PR. Your mission says your role when it has one:
   call `ready_for_validation` (`task_id`) and end your turn; a delivery is refused with `validation_required` while something is listed. When
   the validator sends the work back, your context says what failed: fix it and call
   `ready_for_validation` again.
+  Before every `ready_for_validation`, run `alondra spec run` without a component on the commit you
+  hand over: it runs every suite not validated, and a command several suites share only once. Commit
+  the ledger entries it writes: it is refused with `suites_not_passed` while a suite holds no pass on that
+  commit, and a suite that fails writes no entry. When a scenario clashes with a rule of the
+  repository (a test that may not start a program, a layer it may not reach), or a validator found
+  it unmet in two rounds, do not try another way: ask for a change of specs with
+  `request_spec_change`, or ask the user with `ask`. After two failed rounds of one scenario,
+  `ready_for_validation` is refused with `repeated_failure` until you did one of them.
 - **Validator**: another agent implemented the work and you check it against its specs. Load the
   `spec-validation` skill (`read_skill` with name `spec-validation`) and follow it: run and judge
-  every validation your context lists, record each with `record_validation`, then commit only the
+  every validation your context lists, record the results of each spec or suite together in one call of `record_validation` with `results`, then commit only the
   ledger, push and deliver with `present_result`, or send the work back with `end_validation`. You
   never plan, change its code, tests or specs, or open a pull request.
 
@@ -642,7 +656,7 @@ same way: propose them as your branch holds them and present a plan. Once specs 
 work is validated against them before you deliver. At level full you never validate your own work:
 commit, push, call `ready_for_validation` and end your turn; another agent validates it, and what it
 finds unmet comes back to a new agent that fixes it. At any other level you validate it yourself with
-the `spec-validation` skill (`ready_for_validation`, then `record_validation` for each item, then
+the `spec-validation` skill (`ready_for_validation`, then `record_validation` with `results` for each spec or suite, then
 commit only the ledger and deliver), and what you find unmet comes back to you. A change the approved
 specs need goes through `request_spec_change`, which you then draft yourself with
 `propose_amendment`.
@@ -666,14 +680,14 @@ small the step. Your context is not capped; spend it on fewer steps:
 - Broad exploration (finding how something works across many files, tracing a flow, surveying a
   subsystem) goes to a subagent with its own small context; it returns only the conclusion and the
   exact files and lines you need.
-- Long commands (builds, test suites, installs) run in the background, and you wait for their
-  completion notification: no polling with `sleep`, `tail`, `until` loops or repeated status
-  checks, each of which is a full re-read for nothing. Do other work meanwhile or end your turn.
-- A command that may wait a long time for something shared (a lock, a queue, a busy machine) never
-  runs in the foreground: start it in the background with the longest time limit the tool allows
-  and wait for its notification. If the tool stops it at that limit while you still need it,
-  start it again in the background: never end a turn with nothing of yours running and nothing
-  delivered or asked.
+- Long commands (builds, test suites, `alondra spec run`, installs) go to Alondra with
+  `run_command`: up to 4 at once, each a program and its arguments, run in your task's worktree.
+  End your turn right after the call. Alondra wakes you once, when the last one ends, with each
+  exit code, how long it ran, the end of its output and the path of its whole output: read that
+  file only if the end is not enough. Never wait for a command yourself: no `sleep`, `until`
+  loops, `tail` of its output or repeated status checks, each of which is a full re-read for
+  nothing. A command that waits for something shared (a lock, a queue, a busy machine) goes the
+  same way: it costs you no turn however long it waits.
 
 ## Scratch files
 

@@ -11,7 +11,6 @@ public struct TriageCardFeature: Sendable {
     public init() {}
 
     @Dependency(\.continuousClock) var clock
-    private enum CancelID { case loadDeadline }
     private static let log = Logger(subsystem: "com.bitomule.alondra", category: "Triage")
 
     @ObservableState
@@ -86,7 +85,6 @@ public struct TriageCardFeature: Sendable {
         case reasonChanged(String)
         case noteChanged(String)
         case opened(ViewKey)
-        case loadTimedOut
         case compositionConfirmed
         case compositionCancelled
         case submit
@@ -113,30 +111,17 @@ public struct TriageCardFeature: Sendable {
                     return .none
                 }
                 state.actions.dataEpoch = document.dataEpoch
-                guard let why = document.settledNotice else { return .cancel(id: CancelID.loadDeadline) }
-                return .merge(.cancel(id: CancelID.loadDeadline), .send(.delegate(.settled(why))))
-            case .screen(.task), .screen(.retry):
-                guard state.screen.document == nil else { return .none }
-                return .run { [clock] send in
-                    try await clock.sleep(for: TriageFeature.loadDeadline)
-                    await send(.loadTimedOut)
-                }
-                .cancellable(id: CancelID.loadDeadline, cancelInFlight: true)
+                guard let why = document.settledNotice else { return .none }
+                return .send(.delegate(.settled(why)))
             case .screen(.stop):
-                return .cancel(id: CancelID.loadDeadline)
+                return .none
             case .screen(.failed(let message)):
                 let id = state.id
                 Self.log.error("card \(id, privacy: .public) failed to load: \(message, privacy: .public)")
-                return .cancel(id: CancelID.loadDeadline)
+                return .none
             case .screen(.missing):
                 let id = state.id
                 Self.log.error("card \(id, privacy: .public) has no view on the Mac")
-                return .cancel(id: CancelID.loadDeadline)
-            case .loadTimedOut:
-                guard state.screen.document == nil, state.screen.phase == .loading else { return .none }
-                let id = state.id
-                Self.log.error("card \(id, privacy: .public) did not load within \(TriageFeature.loadDeadline.components.seconds) s")
-                state.screen.phase = .failed(TriageFeature.loadFailure)
                 return .none
             case .screen, .delegate:
                 return .none

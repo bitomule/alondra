@@ -65,6 +65,7 @@ try {
     return { observations, decision, init, session, interruptReceipt: interruption ? await interruption : undefined };
     } finally { session.close(); await session.finished; }
   }
+  // spec: task-flow.lost-signal/hosts-name-decisions-by-epoch
   const callbackEvents = [];
   const callbacks = new PermissionCallbacks((event) => { callbackEvents.push(event); return callbackEvents.length; });
   const identity = (event, epoch) => ({ request_id: event.request_id, epoch, kind: event.kind, tool_use_id: event.tool_use_id ?? null, asked: event.payload });
@@ -73,6 +74,7 @@ try {
   const first = callbacks.request('Bash', {}, request);
   const duplicate = callbacks.request('Bash', {}, request);
   assert.equal(callbackEvents.length, 1, 'duplicate must not replace or re-publish the first callback');
+  assert.deepEqual(callbacks.waiting(), ['1'], 'the host names an open decision by the epoch Alondra gave it');
   assert.equal((await duplicate).behavior, 'deny');
   assert.equal(callbacks.respond(identity(callbackEvents[0], 2), { behavior: 'allow', updated_input: {} }), false, 'another epoch reaches nothing');
   assert.equal(callbacks.respond({ ...identity(callbackEvents[0], 1), kind: 'question' }, { behavior: 'allow', updated_input: {} }), false, 'another kind reaches nothing');
@@ -83,6 +85,7 @@ try {
   assert.equal(callbacks.respond(identity(callbackEvents[0], 1), { behavior: 'allow', updated_input: { command: 'ls' } }), true);
   assert.deepEqual(await first, { behavior: 'allow', updatedInput: { command: 'ls' } });
   assert.deepEqual(callbackEvents[1], { type: 'decision_settled', request_id: 'duplicate', epoch: 1, outcome: 'answered' });
+  assert.deepEqual(callbacks.waiting(), [], 'an answered decision is no longer open');
   const replacement = callbacks.request('Bash', {}, { ...request, signal: new AbortController().signal });
   oldAbort.abort();
   assert.equal(callbacks.respond(identity(callbackEvents[2], 1), { behavior: 'deny', message: 'replacement' }), false, 'the answered epoch never answers its replacement');
@@ -160,6 +163,13 @@ try {
   const alias = await run('uuid_alias', undefined, 'ABCDEFAB-1234-4ABC-8DEF-ABCDEFABCDEF');
   assert(alias.observations.some((o) => o.type === 'sdk' && o.kind === 'result' && o.payload.user_message_uuid === 'abcdefab-1234-4abc-8def-abcdefabcdef'));
   const success = await run('success');
+  // spec: task-flow.host-state/claude-host-reports-its-state
+  const states = (run) => run.observations.filter((observation) => observation.type === 'host_state');
+  const input = start.action.input_id.toLowerCase();
+  assert(states(success).some((state) => state.turn_open && state.native === 'running' && state.offered_inputs.includes(input)), 'an offered input opens a turn the host reports');
+  const afterResult = success.observations.slice(success.observations.findIndex((o) => o.type === 'sdk' && o.kind === 'result'));
+  assert(afterResult.some((o) => o.type === 'host_state' && !o.turn_open && o.outstanding_inputs.length === 0), 'a result closes the reported turn');
+  assert.notDeepEqual(states(success).at(-1), states(success).at(-2), 'an unchanged state is reported once');
   const reported = (run) => run.observations.filter((observation) => observation.type === 'sdk' && observation.payload?.type === 'account');
   assert.deepEqual(reported(success), [], 'an account without a plan reports none');
   const account = await run('account');
@@ -227,6 +237,10 @@ try {
   assert(logout.observations.some((o) => o.type === 'sdk' && o.failures.some((f) => f.code === 'authentication_failed')));
   assert(logout.observations.some((o) => o.type === 'sdk' && o.kind === 'result' && o.failures.length > 0));
   const eof = await run('eof');
+  // spec: task-flow.host-state/claude-host-reports-a-stream-that-ended
+  assert(states(eof).filter((state) => state.offered_inputs.includes(input)).every((state) => state.turn_open && state.outstanding_inputs.includes(input)), 'a stream that ends without a result never reports its turn closed');
+  const { idle, ...ended } = eof.session.state();
+  assert.deepEqual(ended, { turn_open: true, native: 'exited', outstanding_inputs: [input], offered_inputs: [input], open_decisions: [] }, 'once the process exited, the state asked for says so with the turn still open');
   assert(eof.observations.some((o) => o.type === 'sdk' && o.failures.some((f) => ['eof_without_result', 'iterator_error'].includes(f.code))));
   const multiEof = await run('multi_eof');
   assert(multiEof.observations.some((o) => o.type === 'sdk' && o.failures.some((f) => ['eof_without_result', 'iterator_error'].includes(f.code))));

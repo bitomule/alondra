@@ -21,7 +21,7 @@ domain_crate(
     srcs = production_sources(),
     crate_name = "alondra_domain_model",
     version = "0.1.0",
-    test_visibility = ["//crates/engine-doubles:__pkg__", "//crates/machine-model:__pkg__"],
+    test_visibility = ["//crates/memory-budget:__pkg__", "//crates/engine-doubles:__pkg__", "//crates/machine-model:__pkg__"],
     deps = DOMAIN_MODEL_DEPS,
 )
 
@@ -94,6 +94,7 @@ filegroup(
         "src/checks/open_pr.rs",
         "src/checks/plan_review.rs",
         "src/checks/pr_identity.rs",
+        "src/checks/contradiction.rs",
         "src/checks/spec_rules.rs",
         "src/checks/stall.rs",
         "src/pr_identity.rs",
@@ -110,11 +111,14 @@ filegroup(
 filegroup(
     name = "task_flow_files",
     srcs = [
+        "BUILD.bazel",
         "src/checks.rs",
         "src/checks/open_pr.rs",
+        "src/checks/contradiction.rs",
         "src/checks/spec_rules.rs",
         "src/checks/stall.rs",
         "src/delivery_validation.rs",
+        "src/lib.rs",
         "src/specs.rs",
         "src/lifecycle.rs",
         "src/model.rs",
@@ -159,6 +163,16 @@ filegroup(
         "src/checks.rs",
         "src/close_problem.rs",
         "src/discard_worktrees.rs",
+        "src/lifecycle.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+# What the component session-recovery owns or reads here, for the test that validates the repository's specs.
+filegroup(
+    name = "session_recovery_files",
+    srcs = [
+        "src/session_recovery.rs",
         "src/lifecycle.rs",
     ],
     visibility = ["//:__pkg__"],

@@ -1,0 +1,126 @@
+# spec: github-reads.no-card/merge-after-the-reset
+# spec: github-reads.status-line/line-during-the-limit
+# spec: github-reads.status-line/line-goes-at-the-reset
+name = "GitHub's rate limit opens no card about an unreadable or unmergeable PR, and the PR merges once GitHub's reset comes"
+max_virtual = "2h"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "node"
+task = "t1"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 7
+head = "csv-export"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t1"
+number = 7
+
+[[step]]
+do = "present"
+task = "t1"
+id = "d1"
+prs = [7]
+body = "The CSV export is ready"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "before-the-limit"
+pushes = true
+
+[[step.expect]]
+check = "github_reads"
+min = 17
+max = 17
+
+[[step]]
+do = "github"
+event = "rate_limit"
+lasts = "40m"
+
+[[step]]
+do = "press"
+presentation = "d1"
+action = "merge"
+
+[[step]]
+do = "advance"
+by = "30m"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "during-the-limit"
+screens = ["home", "task:t1"]
+pushes = true
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "GitHub limits reads until"
+
+[[step.expect]]
+check = "no_pushes"
+delivery = "alert"
+
+[[step.expect]]
+check = "github_reads"
+min = 17
+max = 17
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "cannot read PR"
+present = false
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "can't merge PR"
+present = false
+
+[[step]]
+do = "advance"
+by = "15m"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "after-the-reset"
+screens = ["home"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "GitHub limits reads"
+present = false
+
+[[step.expect]]
+check = "pr_merged_into"
+pr = 7
+branch = "main"

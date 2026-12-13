@@ -1,6 +1,6 @@
 //! The captures a delivery may change without approval: images an approved `@evidence:` pattern
 //! matches, the evidence of a judgment rather than a spec.
-use crate::specs::{engine, fingerprint, fingerprint_of, Files, SpecDirs, SpecFileKind, SpecFiles};
+use crate::specs::{engine, fingerprint, fingerprint_of, line_drift, Files, SpecDirs, SpecFileKind, SpecFiles};
 use std::collections::BTreeSet;
 
 const IMAGE_EXTENSIONS: [&str; 3] = [".png", ".jpg", ".jpeg"];
@@ -22,7 +22,7 @@ pub(crate) struct ApprovedEvidence {
 impl ApprovedEvidence {
     /// A pattern counts when `head` holds its feature file as `allowed` or as `base` does; an image
     /// any spec of either side cites as a mockup or a diagram stays a spec.
-    pub(crate) fn of(head: &dyn Files, base: &dyn Files, allowed: &SpecFiles, dirs: &SpecDirs) -> Self {
+    pub(crate) fn of(head: &dyn Files, base: &dyn Files, allowed: &SpecFiles, before: &SpecFiles, dirs: &SpecDirs) -> Self {
         let mut evidence = Self::default();
         for (files, declares) in [(head, true), (base, false)] {
             for path in files.paths().into_iter().filter(|path| dirs.kind(path) == Some(SpecFileKind::Spec)) {
@@ -35,7 +35,12 @@ impl ApprovedEvidence {
                 if !declares {
                     continue;
                 }
-                let held_as_approved = allowed.get(&path).is_some_and(|approved| fingerprint_of(Some(&bytes)) == fingerprint(approved.as_ref()));
+                let held_as_approved = allowed.get(&path).is_some_and(|approved| {
+                    match before.get(&path).and_then(|earlier| line_drift(&path, head, base, approved.as_ref(), earlier.as_ref())) {
+                        Some(drift) => drift.is_none(),
+                        None => fingerprint_of(Some(&bytes)) == fingerprint(approved.as_ref()),
+                    }
+                });
                 if held_as_approved || base.read(&path).is_some_and(|held| held == bytes) {
                     evidence.patterns.extend(spec.scenarios.iter()
                         .filter_map(|scenario| scenario.judgment.as_ref()?.pattern.clone())
