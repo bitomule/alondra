@@ -17,7 +17,15 @@ try {
     const host = startHost('full');
     const owner = await own(host);
     assert.deepEqual(owner.hello.capabilities, [...HOST_CAPABILITIES]);
-    assert.deepEqual(owner.hello.capabilities, ['streaming_input', 'exact_decisions', 'owner_attach', 'commit_ack', 'interrupt', 'force_stop', 'set_model', 'set_permission_mode', 'mcp_status', 'mcp_reconnect', 'mcp_sign_in', 'mcp_clear_auth']);
+    assert.deepEqual(owner.hello.capabilities, ['streaming_input', 'exact_decisions', 'owner_attach', 'commit_ack', 'interrupt', 'force_stop', 'set_model', 'set_permission_mode', 'mcp_status', 'mcp_reconnect', 'mcp_sign_in', 'mcp_clear_auth', 'host_state']);
+
+    // spec: task-flow.host-state/reports-on-attach-and-when-asked
+    const attached = await owner.event('host_state');
+    assert.deepEqual(attached.body.observation, { type: 'host_state', turn_open: false, native: 'unstarted', outstanding_inputs: [], offered_inputs: [], open_decisions: [], idle: false }, 'the host says its state as soon as its owner attaches');
+    const asked = await owner.command({ type: 'report' });
+    assert.deepEqual(asked.outcome, applied, 'a host reports its state when its owner asks');
+    const answer = owner.frames.findLast((frame, at) => at < asked.at && frame.body.type === 'event' && frame.body.observation.type === 'host_state');
+    assert(answer && answer !== attached, 'the asked-for state is evidence before the receipt');
 
     assert.deepEqual((await owner.command({ type: 'mcp_status' })).outcome, { status: 'rejected', code: 'session_absent', message: 'No Claude session is running on this host' }, 'a control before the launch is refused');
     assert.deepEqual(controls(host), [], 'and never reaches Claude');

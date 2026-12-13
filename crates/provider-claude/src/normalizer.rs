@@ -195,14 +195,28 @@ fn prior_checkpoint(batch: &OrderedObservation, metadata: &ObservationMetadata<'
     Ok(decoded)
 }
 
-impl ObservationNormalizer for Normalizer<'_> {
-    fn skip(&self, batch: &OrderedObservation, metadata: &ObservationMetadata<'_, '_>) -> Result<Normalization, AdapterError> {
+impl Normalizer<'_> {
+    /// Past a host's report that its session runs no turn and holds no input: the turn the
+    /// checkpoint still holds ended without a result Alondra read.
+    pub(super) fn no_turn(&self, batch: &OrderedObservation, metadata: &ObservationMetadata<'_, '_>) -> Result<Normalization, AdapterError> {
+        self.past(batch, metadata, true)
+    }
+    fn past(&self, batch: &OrderedObservation, metadata: &ObservationMetadata<'_, '_>, no_turn: bool) -> Result<Normalization, AdapterError> {
         if &batch.execution != metadata.execution() || batch.cursor != metadata.cursor() {
             return Err(AdapterError::InvalidObservation);
         }
         let mut checkpoint = prior_checkpoint(batch, metadata)?;
         checkpoint.cursor = batch.cursor;
+        if no_turn {
+            checkpoint.turn = None;
+        }
         Normalization::new(Vec::new(), serde_json::to_vec(&checkpoint).map_err(|_| AdapterError::InvalidObservation)?)
+    }
+}
+
+impl ObservationNormalizer for Normalizer<'_> {
+    fn skip(&self, batch: &OrderedObservation, metadata: &ObservationMetadata<'_, '_>) -> Result<Normalization, AdapterError> {
+        self.past(batch, metadata, false)
     }
     fn normalize(
         &self,

@@ -47,6 +47,30 @@ pub enum Capability {
     /// The provider's host cancels an obsolete plan without starting another native turn.
     PlanSupersession,
 }
+/// How far a host's native process got, by the host's own account.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum NativeProcess {
+    #[default]
+    Unstarted,
+    Running,
+    StreamEnded,
+    Exited,
+    SpawnFailed,
+}
+
+/// A host's own account of its session: whether a turn runs, how far its native process got, the
+/// inputs it holds, the last inputs it was handed, the decisions it waits on, and whether the
+/// provider said it is idle.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HostReport {
+    pub turn_open: bool,
+    pub native: NativeProcess,
+    pub outstanding_inputs: BTreeSet<String>,
+    pub offered_inputs: BTreeSet<String>,
+    pub open_decisions: BTreeSet<String>,
+    pub idle: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProviderBinding {
     id: String,
@@ -255,6 +279,8 @@ pub enum Observation {
     /// The provider ended a turn in a way the normalizer could not read: the lifecycle decides
     /// whether its own record still holds that turn open.
     UnreadTurnEnd,
+    /// The host's own account of its session.
+    HostState(HostReport),
     /// Claude asks for a decision. `epoch` is the host's journal cursor of the request, unique in
     /// its execution; `tool_use` names the tool call it is about, absent for an MCP server's
     /// request for input; `payload` is the request exactly as the host persisted it.

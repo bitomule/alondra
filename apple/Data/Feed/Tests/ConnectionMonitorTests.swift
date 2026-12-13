@@ -29,10 +29,38 @@ final class ConnectionMonitorTests: XCTestCase {
     }
 
     func testAReadTheRelayCouldNotGetAnsweredCountsAsTheMacNotAnswering() async throws {
-        let (monitor, operations) = make(answers: Array(repeating: .success(.unknown), count: 3))
-        for _ in 0 ..< ConnectionMachine.passingFailuresShown { _ = try await operations.perform(request) }
+        let (monitor, operations) = make(answers: [.success(.unknown)])
+        _ = try await operations.perform(request)
+        await monitor.handle(.noticeDue)
         let state = await monitor.state
         XCTAssertEqual(state, .unreachable(.macNotAnswering))
+    }
+
+    func testTheCauseIsNotToldUntilThirtySecondsWithoutTheMac() async throws {
+        let clock = ManualClock()
+        let monitor = ConnectionMonitor(clock: clock) { _ in .macNotAnswering }
+        let operations = MonitoredOperations(ScriptedOperations([.success(.unknown)]), monitor: monitor) { .tailscale }
+        _ = try await operations.perform(request)
+        let before = await monitor.state
+        XCTAssertEqual(before, .connecting)
+        let asked = await clock.waitForSleep()
+        XCTAssertEqual(asked, ConnectionMachine.noticeAfter)
+
+        await clock.fire()
+        try await Task.sleep(for: .milliseconds(50))
+        let after = await monitor.state
+        XCTAssertEqual(after, .unreachable(.macNotAnswering))
+    }
+
+    func testAnAnswerCancelsTheNotice() async throws {
+        let clock = ManualClock()
+        let monitor = ConnectionMonitor(clock: clock) { _ in .macNotAnswering }
+        await monitor.handle(.transportLost)
+        await monitor.handle(.answered(.tailscale))
+        await clock.fire()
+        try await Task.sleep(for: .milliseconds(50))
+        let state = await monitor.state
+        XCTAssertEqual(state, .connected(.tailscale))
     }
 
     func testAnErrorIsClassifiedOnce() async throws {
@@ -100,5 +128,38 @@ private actor PushRecordingOperations: OperationAPI, PushRegistrationAPI {
 
     func registerServicePush(token: String, environment: String, binding: String) async throws {
         registered.append(token)
+    }
+}
+
+/// A clock that only moves when a test says so: the one sleeper wakes on `fire()`.
+private final class ManualClock: Clock, @unchecked Sendable {
+    struct Instant: InstantProtocol {
+        var offset: Duration
+        func advanced(by duration: Duration) -> Instant { Instant(offset: offset + duration) }
+        func duration(to other: Instant) -> Duration { other.offset - offset }
+        static func < (lhs: Instant, rhs: Instant) -> Bool { lhs.offset < rhs.offset }
+    }
+
+    private let lock = NSLock()
+    private var sleepers: [(Duration, CheckedContinuation<Void, any Error>)] = []
+    var now: Instant { Instant(offset: .zero) }
+    var minimumResolution: Duration { .zero }
+
+    func sleep(until deadline: Instant, tolerance: Duration?) async throws {
+        try await withCheckedThrowingContinuation { continuation in
+            lock.withLock { sleepers.append((deadline.offset, continuation)) }
+        }
+    }
+
+    func waitForSleep() async -> Duration {
+        while true {
+            if let asked = lock.withLock({ sleepers.first?.0 }) { return asked }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+    }
+
+    func fire() async {
+        let woken = lock.withLock { let all = sleepers; sleepers = []; return all }
+        for (_, continuation) in woken { continuation.resume() }
     }
 }

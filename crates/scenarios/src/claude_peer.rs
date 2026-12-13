@@ -47,6 +47,16 @@ struct Bootstrap {
     /// The native session a Claude host runs; a Codex host's bootstrap names none.
     #[serde(default)]
     native: Native,
+    #[serde(default)]
+    worker: Option<Worker>,
+}
+
+/// The part of a task host's profile a case checks.
+#[derive(Deserialize)]
+struct Worker {
+    /// The task's context the daemon handed the host, which it opens a new session with.
+    #[serde(default)]
+    handoff_context: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -62,7 +72,7 @@ struct Native {
 impl Native {
     /// Keeps the session's history where the native Claude does: under the profile its environment
     /// names, in the folder named after its working directory, so a host that replaces this one
-    /// finds the session to resume.
+    /// finds the session to resume: a record of what the user said, which is what makes Claude keep a session.
     fn keep_history(&self) -> std::io::Result<()> {
         let Some(session) = &self.session_id else { return Ok(()) };
         let profile = ["CLAUDE_CONFIG_DIR", "CLAUDE_HOME"].iter().find_map(|key| self.env.get(*key).filter(|value| !value.trim().is_empty()).map(PathBuf::from))
@@ -74,7 +84,7 @@ impl Native {
         std::fs::create_dir_all(&folder)?;
         use std::io::Write as _;
         let mut file = std::fs::OpenOptions::new().create(true).append(true).open(folder.join(format!("{session}.jsonl")))?;
-        writeln!(file, "{}", serde_json::json!({"type": "system", "sessionId": session, "cwd": cwd}))
+        writeln!(file, "{}", serde_json::json!({"type": "user", "sessionId": session, "cwd": cwd, "message": {"role": "user", "content": "the scripted session"}}))
     }
 }
 
@@ -128,9 +138,14 @@ pub struct Seen {
     pub waiting: Vec<Option<String>>,
     /// The hosts whose awaited step already ran: they wait for the daemon again.
     pub released: Vec<bool>,
+    /// How many waits for a step each host has gone past: a host that went past one while a step
+    /// ran and waits again waits for a later step.
+    pub passed: Vec<u64>,
     /// The native session each host was started on, and the process group the daemon supervises
     /// as that host.
     pub hosts: Vec<(Option<String>, i32)>,
+    /// The task's context the daemon handed each host in its bootstrap, by the order it started in.
+    pub handoffs: Vec<Option<String>>,
 }
 
 impl Seen {
@@ -157,18 +172,27 @@ impl Seen {
         self.remaining.len() == hosts && self.unplayed() == 0 && self.unacknowledged.iter().all(|left| *left == 0)
     }
 
-    /// Every host started so far waits for something only a later step of the scenario makes the
-    /// daemon do, and had what it said committed.
+    /// Some host started so far waits for something only a later step of the scenario makes the
+    /// daemon do, every other one played its transcript to its end, and the daemon committed what
+    /// each said.
     pub fn waiting_for_a_step(&self) -> bool {
-        !self.waiting.is_empty() && self.waiting.iter().all(Option::is_some) && self.unacknowledged.iter().all(|left| *left == 0)
+        self.waiting.iter().any(Option::is_some)
+            && self.waiting.iter().zip(&self.remaining).all(|(waiting, left)| waiting.is_some() || *left == 0)
+            && self.unacknowledged.iter().all(|left| *left == 0)
     }
 
-    /// The step `name` ran: the hosts that waited for it wait for the daemon again.
-    pub fn step_ran(&mut self, name: &str) {
-        for (waiting, released) in self.waiting.iter_mut().zip(self.released.iter_mut()) {
-            if waiting.as_deref() == Some(name) {
-                *waiting = None;
-                *released = true;
+    /// The hosts that wait for the step `name` now, each with how many waits it has gone past.
+    pub fn waiting_for(&self, name: &str) -> Vec<(usize, u64)> {
+        self.waiting.iter().enumerate().filter(|(_, waiting)| waiting.as_deref() == Some(name)).map(|(host, _)| (host, self.passed[host])).collect()
+    }
+
+    /// The step `name` ran: the hosts that waited for it before it ran, and still wait at the same
+    /// point, wait for the daemon again.
+    pub fn step_ran(&mut self, name: &str, waited: &[(usize, u64)]) {
+        for &(host, passed) in waited {
+            if self.passed[host] == passed && self.waiting[host].as_deref() == Some(name) {
+                self.waiting[host] = None;
+                self.released[host] = true;
             }
         }
     }
@@ -253,7 +277,7 @@ struct Session {
     acknowledged: u64,
     ends_after: Option<u64>,
     app_server: bool,
-    capabilities: &'static [&'static str],
+    capabilities: Vec<String>,
     host: usize,
     activity: Activity,
     /// The process group of the process the daemon supervises as the host.
@@ -261,6 +285,8 @@ struct Session {
     bootstrap: Bootstrap,
     secret: [u8; 32],
     cursor: u64,
+    /// How many times an owner attached to the host.
+    attaches: u32,
     last: Option<Command>,
     /// The ids the daemon assigned to the recorded ones, shared by every host of the scenario.
     ids: Arc<Mutex<FrameComparator>>,
@@ -335,7 +361,7 @@ fn handshake(
     writer
         .write(&Frame::new(Body::Hello(Hello {
             protocol_versions: vec![PROTOCOL_VERSION],
-            capabilities: session.capabilities.iter().map(|c| (*c).to_owned()).collect(),
+            capabilities: session.capabilities.clone(),
             fence: b.fence.clone(),
             host_release: b.manifest.host_release.clone(),
             host_sha256: b.manifest.host_sha256.clone(),
@@ -417,6 +443,19 @@ fn serve(stream: UnixStream, queue: &mut VecDeque<Step>, session: &mut Session, 
     let mut reader = FramedReader::new(stream);
     handshake(&mut reader, &mut writer, session)?;
     session.clock.frame_handled(&session.bootstrap.host_instance_id);
+    session.attaches += 1;
+    if session.attaches > 1 {
+        // A daemon that restarted attached to the host again: an adopted host says what it has to
+        // say on attach, whatever step it waited for.
+        let mut passed = 0;
+        while matches!(queue.front(), Some(Step::WaitForStep(_))) {
+            queue.pop_front();
+            passed += 1;
+        }
+        let mut held = seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        held.released[session.host] = false;
+        held.passed[session.host] += passed;
+    }
     let mut reading = Reading { clock: session.clock, host: session.bootstrap.host_instance_id.clone(), to_the_end: false };
     let alive = emit(queue, session, &mut writer)?;
     note(seen, session, queue);
@@ -443,7 +482,9 @@ fn serve(stream: UnixStream, queue: &mut VecDeque<Step>, session: &mut Session, 
                 seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner).commands.push(received.clone());
                 while matches!(queue.front(), Some(Step::WaitForStep(_))) {
                     queue.pop_front();
-                    seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner).released[session.host] = false;
+                    let mut held = seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                    held.released[session.host] = false;
+                    held.passed[session.host] += 1;
                 }
                 let expected = match queue.front() {
                     Some(Step::Expect(expected)) => Some(expected.clone()),
@@ -533,6 +574,21 @@ impl PeerLauncher {
     }
 }
 
+/// A host a restarted daemon adopted is no child of the daemon that stops it: whatever the
+/// scenario left running ends with the scenario.
+impl Drop for PeerLauncher {
+    fn drop(&mut self) {
+        let seen = self.seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        for (_, group) in &seen.hosts {
+            // Only a leader still running as this process's child is the host it started.
+            if unsafe { libc::waitpid(*group, std::ptr::null_mut(), libc::WNOHANG) } == 0 {
+                unsafe { libc::killpg(*group, libc::SIGKILL) };
+                unsafe { libc::waitpid(*group, std::ptr::null_mut(), 0) };
+            }
+        }
+    }
+}
+
 impl HostLauncher for PeerLauncher {
     fn spawn(&self, mut spawn: HostSpawn<'_>) -> std::io::Result<Child> {
         let invalid = |why: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, why.to_owned());
@@ -549,7 +605,8 @@ impl HostLauncher for PeerLauncher {
             .ok_or_else(|| invalid("the daemon started a host the scenario has no transcript for"))?;
         let listener = UnixListener::bind(&bootstrap.socket_path)?;
         std::fs::set_permissions(&bootstrap.socket_path, std::fs::Permissions::from_mode(0o600))?;
-        // The process the daemon supervises: it does nothing but exist until it is stopped.
+        // The process the daemon supervises: it does nothing but exist until it is stopped, holding
+        // the host's lock as the real host does, so a daemon that restarts finds it live.
         let mut process = if self.app_server {
             let mut shell = Process::new("/bin/sh");
             shell.args(["-c", "/bin/sleep 86400 & echo started; wait"]);
@@ -559,7 +616,7 @@ impl HostLauncher for PeerLauncher {
             sleep.arg("86400");
             sleep
         };
-        let mut child = process.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).process_group(0).spawn()?;
+        let mut child = process.stdin(Stdio::from(spawn.stdin)).stdout(Stdio::piped()).stderr(Stdio::piped()).process_group(0).spawn()?;
         if self.app_server {
             // The host is not up until its app-server is: the daemon looks for that child at once.
             let mut stdout = std::io::BufReader::new(child.stdout.take().ok_or_else(|| invalid("the host has no output"))?);
@@ -568,6 +625,7 @@ impl HostLauncher for PeerLauncher {
         }
         let seen = self.seen.clone();
         let mut queue = steps(&transcript);
+        let capabilities = self.capabilities.iter().map(|c| (*c).to_owned()).chain(transcript.header.reports_state.then(|| "host_state".to_owned())).collect();
         let host = {
             let mut seen = seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             seen.remaining.push(queue.iter().filter(|step| !matches!(step, Step::WaitForStep(_))).count());
@@ -577,10 +635,12 @@ impl HostLauncher for PeerLauncher {
                 _ => None,
             });
             seen.released.push(false);
+            seen.passed.push(0);
             seen.hosts.push((bootstrap.native.session_id.clone(), child.id() as i32));
+            seen.handoffs.push(bootstrap.worker.as_ref().and_then(|worker| worker.handoff_context.clone()));
             seen.remaining.len() - 1
         };
-        let mut session = Session { acknowledged: bootstrap.journal_base, ends_after: None, app_server: self.app_server, capabilities: self.capabilities, host, activity: self.activity.clone(), group: child.id() as i32, cursor: bootstrap.journal_base, bootstrap, secret, last: None, ids: self.ids.clone(), clock: alondra_core::clock::Clock::current() };
+        let mut session = Session { acknowledged: bootstrap.journal_base, ends_after: None, app_server: self.app_server, capabilities, host, activity: self.activity.clone(), group: child.id() as i32, cursor: bootstrap.journal_base, attaches: 0, bootstrap, secret, last: None, ids: self.ids.clone(), clock: alondra_core::clock::Clock::current() };
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
                 let served = serve(stream, &mut queue, &mut session, &seen);
@@ -605,7 +665,8 @@ impl HostLauncher for PeerLauncher {
 }
 
 /// What Claude's host announces in its hello (`HOST_CAPABILITIES` of `agent-host/frame.ts`): what a
-/// task's owner requires of it, and every action it carries.
+/// task's owner requires of it, and every action it carries. `host_state` only when the transcript
+/// says its host reports its state: one recorded before hosts did never answers a `report`.
 const CLAUDE_HOST: &[&str] = &[
     "streaming_input", "exact_decisions", "owner_attach", "commit_ack", "interrupt", "force_stop", "set_model",
     "set_permission_mode", "mcp_status", "mcp_reconnect", "mcp_sign_in", "mcp_clear_auth",

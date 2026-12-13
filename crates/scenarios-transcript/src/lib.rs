@@ -36,6 +36,10 @@ pub struct Header {
     pub captured_at: String,
     pub scenario: String,
     pub origin: Origin,
+    /// The recorded host says its own state: it announces `host_state` in its hello and answers
+    /// the daemon's `report` with one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reports_state: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

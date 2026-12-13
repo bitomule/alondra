@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:github.com/example/repo#12",
   "client": "ios",
-  "version": "v62d5f187cc12b262",
+  "version": "va564bb03e19ac919",
   "cursor": "cursor-1",
   "title": "Review the beta candidate",
   "status": {
@@ -174,19 +174,6 @@
               "state": "pass"
             }
           ]
-        }
-      ]
-    },
-    {
-      "id": "description",
-      "title": "Descripción",
-      "collapsed": false,
-      "items": [
-        {
-          "type": "markdown",
-          "text": "Replaces the long schedule form with a compact editor.\n\n- Repeat and time on one row\n- Launch options in a sheet",
-          "truncated": false,
-          "commentable": false
         }
       ]
     },

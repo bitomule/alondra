@@ -1,3 +1,7 @@
-[adequate]
+[[adequate]]
+inputs = "sha256:dba809c2ac87280a5b4dfe0ed12a7fc4763f4f6a61a6c5299b449597b36c20a6"
+verdict = "met"
+
+[[adequate]]
 inputs = "sha256:e78ee1ab45cf9f67274acfb89164ad9e0140d329d748e6f18b8c4caaedefc067"
 verdict = "met"

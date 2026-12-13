@@ -15,6 +15,9 @@ const FILE: &str = "iroh-terminals.json";
 pub struct Hello {
     pub node: String,
     pub signature: String,
+    /// The endpoint key's own proof for the relay, from a device that sends one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node_proof: Option<String>,
 }
 
 pub struct IrohTerminals {
@@ -45,10 +48,14 @@ impl IrohTerminals {
         Self { path: None, hellos: Mutex::default(), dial: Mutex::default() }
     }
 
-    /// Notes the endpoint `device_id` proved itself from. True when its endpoint changed.
+    /// Notes the endpoint `device_id` proved itself from. True when its endpoint changed or it
+    /// brings its first `node_proof`; a later hello without one keeps the proof already held.
     pub fn record(&self, device_id: &str, hello: Hello) -> Result<bool> {
         let mut hellos = self.hellos.lock_or_recover("the iroh terminals");
-        if hellos.get(device_id).is_some_and(|known| known.node == hello.node) {
+        let known = hellos
+            .get(device_id)
+            .is_some_and(|known| known.node == hello.node && (known.node_proof.is_some() || hello.node_proof.is_none()));
+        if known {
             return Ok(false);
         }
         hellos.retain(|_, known| known.node != hello.node);
@@ -93,7 +100,7 @@ mod tests {
     use super::*;
 
     fn hello(node: &str) -> Hello {
-        Hello { node: node.into(), signature: format!("signed-{node}") }
+        Hello { node: node.into(), signature: format!("signed-{node}"), node_proof: None }
     }
 
     #[test]
@@ -118,5 +125,31 @@ mod tests {
         terminals.record("client-b", hello("node-2")).unwrap();
         assert_eq!(terminals.hellos(|id| id == "client-b").len(), 1);
         assert_eq!(IrohTerminals::open(&home).hellos(|_| true), BTreeMap::from([("client-b".into(), hello("node-2"))]));
+    }
+
+    #[test]
+    fn a_first_proof_counts_as_a_change_and_a_hello_without_one_keeps_it() {
+        let home = crate::test_support::Directory::new();
+        std::fs::create_dir_all(&*home).unwrap();
+        let terminals = IrohTerminals::open(&home);
+        let proven = Hello { node_proof: Some("proof".into()), ..hello("node-1") };
+        assert!(terminals.record("client-a", hello("node-1")).unwrap());
+        assert!(terminals.record("client-a", proven.clone()).unwrap());
+        assert!(!terminals.record("client-a", proven.clone()).unwrap());
+        assert!(!terminals.record("client-a", hello("node-1")).unwrap());
+        assert_eq!(IrohTerminals::open(&home).hellos(|_| true), BTreeMap::from([("client-a".into(), proven)]));
+    }
+
+    #[test]
+    fn a_file_written_before_proofs_is_read_and_a_hello_without_one_is_written_the_same() {
+        let home = crate::test_support::Directory::new();
+        std::fs::create_dir_all(&*home).unwrap();
+        let stored = r#"{"client-a":{"node":"node-1","signature":"signed-node-1"}}"#;
+        std::fs::write(home.join(FILE), stored).unwrap();
+        let terminals = IrohTerminals::open(&home);
+        assert_eq!(terminals.hellos(|_| true), BTreeMap::from([("client-a".into(), hello("node-1"))]));
+        terminals.record("client-a", hello("node-2")).unwrap();
+        terminals.record("client-a", hello("node-1")).unwrap();
+        assert_eq!(std::fs::read_to_string(home.join(FILE)).unwrap(), stored);
     }
 }

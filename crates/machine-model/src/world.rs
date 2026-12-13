@@ -83,6 +83,8 @@ pub(super) enum Fact {
     Runtime(RuntimeObservation),
     TurnEnded(String),
     TurnFailed(String),
+    /// The provider says it is idle.
+    Idle,
 }
 
 #[derive(Clone, Debug)]

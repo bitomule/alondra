@@ -229,15 +229,22 @@ impl LifecycleTransaction<'_> {
         staging!(self, {
             self.load(task)?;
             if limit > 1024 { return Err(Error::InvalidInput); }
-            let removed = self.transaction.execute(
-                "DELETE FROM task_context_items WHERE id IN(SELECT i.id FROM task_context_items i WHERE i.task_id=?1 AND i.id<?2 AND NOT EXISTS(SELECT 1 FROM task_context_pins p WHERE p.task_id=i.task_id AND p.through_id>=i.id) ORDER BY i.id LIMIT ?3)",
-                params![task.0, sql_number(before)?, i64::try_from(limit).map_err(|_| Error::InvalidInput)?],
-            )?;
-            if removed > 0 {
-                self.transaction.execute("UPDATE task_context_usage SET items=(SELECT count(*) FROM task_context_items i WHERE i.task_id=?1),bytes=(SELECT coalesce(sum(length(CAST(i.content AS BLOB))+2*length(CAST(i.native_id AS BLOB))+2*coalesce(length(CAST(i.artifact AS BLOB)),0)+3*length(CAST(i.task_id AS BLOB))+1024),0) FROM task_context_items i WHERE i.task_id=?1) WHERE task_id=?1", [&task.0])?;
-                self.context_gap(task, "Earlier provider conversation content was explicitly released")?;
-            }
-            Ok(removed)
+            Ok(delete_context_items(&self.transaction, task, sql_number(before)?, i64::try_from(limit).map_err(|_| Error::InvalidInput)?)?)
         })
     }
+}
+
+/// Deletes up to `limit` of the saved items of `task` older than `before` that no pending
+/// handoff holds, and says how many it deleted. The task's usage follows its items, and a gap
+/// tells whoever reads its history that earlier content was released.
+pub fn delete_context_items(connection: &rusqlite::Connection, task: &TaskId, before: i64, limit: i64) -> rusqlite::Result<usize> {
+    let removed = connection.execute(
+        "DELETE FROM task_context_items WHERE id IN(SELECT i.id FROM task_context_items i WHERE i.task_id=?1 AND i.id<?2 AND NOT EXISTS(SELECT 1 FROM task_context_pins p WHERE p.task_id=i.task_id AND p.through_id>=i.id) ORDER BY i.id LIMIT ?3)",
+        params![task.0, before, limit],
+    )?;
+    if removed > 0 {
+        connection.execute("UPDATE task_context_usage SET items=(SELECT count(*) FROM task_context_items i WHERE i.task_id=?1),bytes=(SELECT coalesce(sum(length(CAST(i.content AS BLOB))+2*length(CAST(i.native_id AS BLOB))+2*coalesce(length(CAST(i.artifact AS BLOB)),0)+3*length(CAST(i.task_id AS BLOB))+1024),0) FROM task_context_items i WHERE i.task_id=?1) WHERE task_id=?1", [&task.0])?;
+        connection.execute("INSERT INTO task_context_gaps(task_id,missing,reason) VALUES(?1,1,?2) ON CONFLICT(task_id) DO UPDATE SET missing=missing+1,reason=excluded.reason", params![task.0, "Earlier provider conversation content was explicitly released"])?;
+    }
+    Ok(removed)
 }

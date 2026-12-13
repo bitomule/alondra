@@ -53,4 +53,6 @@ unless a task ends.
 <!-- section: task-close.boundary-overview explains: task-close.boundary, boundary:task-close -->
 
 The domain rules of the component decide from the domain's state alone; only the closer and
-the worktree code run git and touch the disk. The component depends on no other component.
+the worktree code run git and touch the disk. The lifecycle reads from session recovery the causes of a lost
+host, how many silent hosts in a row count, and the option that moves a task to another
+account; that is the only component it depends on.

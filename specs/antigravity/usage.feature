@@ -78,3 +78,11 @@ Feature: The usage of an Antigravity account
     Given Claude, Codex and Antigravity accounts
     When the usage gauge is built
     Then it shows Claude, Codex and Antigravity, in that order
+
+  @id:usage-read-while-nodes-run
+  Scenario: Usage is read again while nodes run on the account
+    Given a Google-signed-in Antigravity account whose usage was read at 10:00
+    And a node that ran a turn on that account after 10:00
+    When the next usage poll of the Mac's accounts comes, at the cadence Codex accounts are polled
+    Then "agy -p /usage" runs for that account and its windows are recorded again
+    And an account on which no node ran since its last reading is read only with its daily check

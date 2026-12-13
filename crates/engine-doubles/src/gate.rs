@@ -31,7 +31,9 @@ impl AdmissionGate for OpenGate {
     fn waits_for_slot(&self, _: &dyn Runtime, _: &DomainState, _: &TaskId) -> bool {
         false
     }
-    fn owner_ended(&self, _: &dyn Runtime, _: &TaskId) {}
+    fn owner_ended(&self, _: &dyn Runtime, _: &TaskId, ends: &dyn Fn()) {
+        ends();
+    }
     fn hold_back(&self, _: &dyn Runtime, _: &str, _: Reason, _: Millis) -> bool {
         false
     }

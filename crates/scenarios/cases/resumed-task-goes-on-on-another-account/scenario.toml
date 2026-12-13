@@ -1,6 +1,6 @@
 # spec: usage-hold.move-to-another-account/resumed-task-moves
 name = "a paused task the user resumes while the week of its account is used up goes on in the same conversation on the other account with room"
-max_virtual = "60h"
+max_virtual = "6h"
 
 [world]
 accounts = ["default", "work"]
@@ -35,9 +35,11 @@ action = "pause"
 do = "rest"
 max = "10m"
 
+# More than the hour a prompt cache lasts, so the conversation's cache is gone when the user resumes;
+# the week the reading below reports is a value, not time the scenario has to walk through.
 [[step]]
 do = "advance"
-by = "48h"
+by = "3h"
 
 [[step]]
 do = "weekly_usage"

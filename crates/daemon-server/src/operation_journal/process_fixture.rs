@@ -540,7 +540,8 @@ async fn iroh_hello(service: &crate::service::Service, connection: &iroh::endpoi
         &device_id,
         hello["signature"].as_str()?,
         connection.remote_id().as_bytes(),
-    );
+    )
+    .is_some();
     let reply = if proven { json!({"ok": true}) } else { json!({"error": "unauthorized"}) };
     if send.write_all(reply.to_string().as_bytes()).await.is_ok() {
         let _ = send.finish();

@@ -1,0 +1,60 @@
+# spec: task-flow.lost-signal/force-stop-control-lost
+name = "a forced stop the host refuses ends that host; its replacement closes while the node rests, and the user's next message resumes the session, with no card"
+max_virtual = "30m"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "claude_node"
+task = "t1"
+transcripts = ["force-stop-refused.ndjson", "replacement-closed-at-rest.ndjson", "new-host-resumes.ndjson"]
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "press_task"
+task = "t1"
+action = "interrupt"
+
+[[step]]
+do = "press_task"
+task = "t1"
+action = "force_stop"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "tell"
+task = "t1"
+text = "Carry on with the export"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "resumed-after-force-stop"
+screens = ["home", "task:t1"]
+pushes = true
+
+[[step.expect]]
+check = "transcripts_played"
+
+[[step.expect]]
+check = "no_user_card"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 3
+running = 1
+sessions = 1

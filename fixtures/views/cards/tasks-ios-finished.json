@@ -4,7 +4,7 @@
   "view": "tasks",
   "key": "tasks?section=finished&after=0",
   "client": "ios",
-  "version": "vbfe7f9386b5f0e95",
+  "version": "v9a24e0dfc023f681",
   "cursor": "cursor-1",
   "title": "Tasks",
   "status": {
@@ -177,19 +177,6 @@
           "depth": 0,
           "struck": false,
           "children": [
-            {
-              "id": "r-new",
-              "icon": "mission",
-              "title": "Import lists from Notes",
-              "subtitle": "Preparing its tasks",
-              "trailing": {
-                "kind": "time",
-                "at": "2026-09-30T09:59:00.000Z",
-                "format": "relative"
-              },
-              "depth": 1,
-              "struck": false
-            },
             {
               "id": "t-badge-count",
               "link": {

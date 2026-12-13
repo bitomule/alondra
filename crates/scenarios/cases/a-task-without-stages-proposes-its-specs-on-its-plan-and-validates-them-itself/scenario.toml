@@ -116,6 +116,11 @@ running = 1
 sessions = 1
 
 [[step]]
+do = "spec_run"
+task = "t1"
+message = "Run the suites"
+
+[[step]]
 do = "ready_for_validation"
 task = "t1"
 
@@ -125,25 +130,13 @@ task = "t1"
 message = "Record the validation"
 
 [[step]]
-do = "record_validation"
+do = "record_validations"
 task = "t1"
-subject = "billing/unit"
-check = "suite"
-verdict = "met"
-
-[[step]]
-do = "record_validation"
-task = "t1"
-subject = "billing.partial/part"
-check = "adequate"
-verdict = "met"
-
-[[step]]
-do = "record_validation"
-task = "t1"
-subject = "billing.partial/alone"
-check = "adequate"
-verdict = "met"
+results = [
+  { subject = "billing/unit", check = "suite", verdict = "met" },
+  { subject = "billing.partial/part", check = "adequate", verdict = "met" },
+  { subject = "billing.partial/alone", check = "adequate", verdict = "met" },
+]
 
 [[step]]
 do = "commit"
@@ -177,6 +170,11 @@ refused = "validation_open"
 do = "end_validation"
 task = "t1"
 findings = "Every check of the round is met, but its commit did not build: the base branch removed what the build named, and the fix changed crates/billing/src/lib.rs"
+
+[[step]]
+do = "spec_run"
+task = "t1"
+message = "Run the suites"
 
 [[step]]
 do = "ready_for_validation"

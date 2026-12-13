@@ -62,7 +62,7 @@ pub fn stage_packet(state: &DomainState, task: &Task, role: ExecutionRole, workt
     let instructions = match role {
         ExecutionRole::Author => "You are the author of this task: plan it through plan mode, ask the user every decision first, and end your turn once the user approves the plan. Do not build it.",
         ExecutionRole::Implementer => "You are the implementer of this task. The user approved the plan named below, which another agent wrote: implement exactly that plan and its tests, validate them as the repository says, and deliver the result with present_result, marking every point of the plan done with its evidence. Do not plan again. When the plan does not cover something, ask the user with `ask` instead of deciding it.",
-        ExecutionRole::Validator => "You are the validator of this task: another agent implemented it, and you check it against its specs. Load the spec-validation skill first (read_skill spec-validation where the provider has no Skill tool) and follow it: run and judge every validation listed below, record each with record_validation, then either commit only the ledger, push and deliver with present_result, or send the work back with end_validation. Never change its code, tests, specs or plan.",
+        ExecutionRole::Validator => "You are the validator of this task: another agent implemented it, and you check it against its specs. Load the spec-validation skill first (read_skill spec-validation where the provider has no Skill tool) and follow it: run and judge every validation listed below, record the results of each spec or suite together in one call of record_validation with `results`, then either commit only the ledger, push and deliver with present_result, or send the work back with end_validation. Never change its code, tests, specs or plan.",
     };
     let mut lines = vec![
         format!("# Alondra task {}: {}", task.id, task.title),
@@ -168,6 +168,18 @@ fn amendment_state(amendment: &alondra_domain_model::SpecAmendment, unwritten: &
     Some(format!("- {} («{}»): {state}", amendment.id, amendment.reason))
 }
 
+/// What an implementer whose work came back does when a scenario asks for what a rule forbids,
+/// or fails in two rounds.
+const RULE_CLASH: &str = "When a scenario asks for something a rule of the repository forbids (a test that may not start a program, a layer a test may not reach), \
+    do not try another way: ask for a change of specs with request_spec_change, or ask the user with ask. \
+    A scenario a validator finds unmet in two rounds is the same case: ready_for_validation is then refused with repeated_failure \
+    until, after the later of those rounds, you ask for a change of specs the user decides or ask the user a question the user answers.";
+
+/// What an implementer does before it asks for validation again.
+const SUITES_FIRST: &str = "Before ready_for_validation, run `alondra spec run <component>` for every component the work changed, and `alondra spec run legacy` last, \
+    on the final commit you hand over, and commit the ledger entries they write: ready_for_validation is refused while a suite holds no pass on that commit, \
+    and a suite that fails writes no entry.";
+
 /// What a new execution of a staged task is told of its validation: the validator, what its round
 /// owes and what an earlier validator recorded; the implementer, why its work came back, or what
 /// keeps work its validator validated from being delivered.
@@ -189,14 +201,21 @@ pub fn validation_packet(state: &DomainState, task: &Task, role: ExecutionRole) 
         }
         ExecutionRole::Implementer if round.state == RoundState::Failed => {
             let failing = alondra_domain_model::spec_card::failing(&task.validation, round.number, Lang::En);
-            format!("## The validator sent your work back (round {})\n\nFix what it found, commit, and call ready_for_validation again; a new validator checks it. Never change a spec to make a check pass.\n\n{failing}", round.number)
+            let mut out = format!("## The validator sent your work back (round {})\n\nFix what it found, commit, and call ready_for_validation again; a new validator checks it. Never change a spec to make a check pass.\n\n{failing}", round.number);
+            for failure in state.repeated_failures(&task.id) {
+                out.push_str(&format!("\n\n## {subject} failed in rounds {rounds}\n\n\
+                    A validator found {subject} unmet in rounds {rounds}. ready_for_validation is refused until you ask for a change of specs with request_spec_change, \
+                    or ask the user with ask and get the answer: a third way of trying it would waste another round.", subject = failure.subject, rounds = failure.rounds_text()));
+            }
+            out.push_str(&format!("\n\n{RULE_CLASH}\n\n{SUITES_FIRST}"));
+            out
         }
         ExecutionRole::Implementer if round.state == RoundState::Blocked => {
             let findings = round.findings.as_deref().unwrap_or_default();
             format!("## The validator could not deliver validated work (round {n})\n\n\
                 Every validation of round {n} is met and stays recorded at its fingerprint. Its validator said this keeps the work from being delivered:\n\n{findings}\n\n\
                 Resolve what blocks the delivery, commit and push, then run alondra spec validate. When it lists something, call ready_for_validation: a new validator checks only that. \
-                When it lists nothing, deliver with present_result yourself.", n = round.number)
+                When it lists nothing, deliver with present_result yourself.\n\n{SUITES_FIRST}", n = round.number)
         }
         ExecutionRole::Implementer => {
             let feedback = task.final_presentation.as_ref().or(state.interactions.values().filter(|i| i.scope == alondra_domain_model::Scope::Task { task_id: task.id.clone() }).filter(|i| matches!(i.payload, InteractionPayload::Delivery { is_final: true, .. })).map(|i| &i.id).last());

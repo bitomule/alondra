@@ -69,8 +69,11 @@ CREATE TABLE IF NOT EXISTS session_steps (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS session_steps_task ON session_steps(task_id);
 
--- What each ended task came to, folded from its history, its feedback, its launches and what its
--- sessions spent. Kept 90 days, then added into metric_weeks.
+-- What each ended task came to, folded from its history, its feedback, its launches, its rounds of
+-- validation and what its sessions spent. Kept 90 days, then added into metric_weeks. A task folded
+-- before its validation was counted has those columns NULL (`model_metrics::add_validation_columns`),
+-- and one folded before its sessions' turns were kept has validator_steps and session_steps NULL
+-- (`model_metrics::add_turn_columns`). session_steps holds each session as [ended_at,steps].
 CREATE TABLE IF NOT EXISTS task_metrics (
  task_id TEXT PRIMARY KEY,
  project TEXT,
@@ -101,7 +104,13 @@ CREATE TABLE IF NOT EXISTS task_metrics (
  pr_lines INTEGER,
  folded_revision INTEGER NOT NULL,
  provider TEXT,
- kind TEXT
+ kind TEXT,
+ validation_rounds INTEGER,
+ sent_back INTEGER,
+ sent_back_failing_suite INTEGER,
+ scenarios_failed_twice INTEGER,
+ validator_steps INTEGER,
+ session_steps TEXT CHECK(session_steps IS NULL OR json_valid(session_steps))
 ) WITHOUT ROWID;
 
 -- What each ended task's sessions spent, by the model that spent it.
@@ -118,7 +127,8 @@ CREATE TABLE IF NOT EXISTS task_model_usage (
 ) WITHOUT ROWID;
 
 -- The tasks that ended more than 90 days ago, added up by week (its Monday), project and the model,
--- effort and approach of the attempt that ended each. Empty text stands for unknown.
+-- effort and approach of the attempt that ended each. Empty text stands for unknown. A week saved
+-- before validation was counted knows the validation of none of its tasks (validation_known 0).
 CREATE TABLE IF NOT EXISTS metric_weeks (
  week TEXT NOT NULL,
  project TEXT NOT NULL,
@@ -154,6 +164,17 @@ CREATE TABLE IF NOT EXISTS metric_weeks (
  output INTEGER NOT NULL,
  cache_read INTEGER NOT NULL,
  cache_write INTEGER NOT NULL,
+ validation_known INTEGER NOT NULL DEFAULT 0,
+ validated INTEGER NOT NULL DEFAULT 0,
+ sent_back INTEGER NOT NULL DEFAULT 0,
+ sent_back_failing_suite INTEGER NOT NULL DEFAULT 0,
+ scenarios_failed_twice INTEGER NOT NULL DEFAULT 0,
+ merged_measured INTEGER NOT NULL DEFAULT 0,
+ merged_tokens INTEGER NOT NULL DEFAULT 0,
+ validator_steps INTEGER NOT NULL DEFAULT 0,
+ stepped_rounds INTEGER NOT NULL DEFAULT 0,
+ stepped_sessions INTEGER NOT NULL DEFAULT 0,
+ long_sessions INTEGER NOT NULL DEFAULT 0,
  PRIMARY KEY(week,project,model,effort,approach)
 ) WITHOUT ROWID;
 

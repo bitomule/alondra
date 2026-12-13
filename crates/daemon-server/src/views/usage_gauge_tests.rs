@@ -211,7 +211,14 @@ fn the_line_under_the_header_says_why_the_account_stopped_and_that_work_goes_on(
     let weekly = || at_its_limit("Default", Some(PlanLimit::Week));
     assert_eq!(detail(weekly(), Lang::Es), "Default en su límite semanal · el trabajo nuevo sigue en las demás cuentas de Claude");
     assert_eq!(detail(weekly(), Lang::En), "Default is at its weekly limit · new work goes on in Claude's other accounts");
-    assert_eq!(detail(signed_out("Default"), Lang::Es), "Default sin sesión · el trabajo nuevo sigue en las demás cuentas de Claude");
+}
+
+// spec: account-usage.header/signed-out-detail-asks-to-sign-in
+#[test]
+fn the_line_under_the_header_asks_to_sign_in_to_a_signed_out_account_whose_work_waits() {
+    let detail = |lang| usage_of(&[claude(vec![signed_out("Default"), working("Claude 2")])], lang).detail.unwrap();
+    assert_eq!(detail(Lang::Es), "Default sin sesión · inicia sesión: el trabajo que le toca espera");
+    assert_eq!(detail(Lang::En), "Default is signed out · sign in: the work that falls on it waits");
 }
 
 // spec: account-usage.header/waiting-provider-is-red

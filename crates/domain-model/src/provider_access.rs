@@ -137,7 +137,7 @@ impl ProviderHold {
 }
 
 /// A task's last pause (true) or resume (false) on a Claude hold, and whether a turn ended after it.
-fn last_hold<'a>(journal: &'a Journal, cards: &BTreeMap<InteractionId, Interaction>) -> Option<(&'a InteractionId, bool, bool)> {
+fn last_hold<'a>(journal: &'a Journal, cards: &crate::PersistentMap<InteractionId, Interaction>) -> Option<(&'a InteractionId, bool, bool)> {
     let held = |card: &InteractionId| cards.get(card).and_then(ProviderHold::of).is_some();
     let mut ended_since = false;
     for record in journal.iter().rev() {

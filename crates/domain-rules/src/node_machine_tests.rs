@@ -57,7 +57,7 @@ fn snapshot_pause_preserves_task_id_selection_and_archived_history() {
     assert!(assert_same(&state, "z-other").node_pause(&"a".into()).is_none());
     state.tasks.get_mut(&"z-other".into()).unwrap().state = TaskState::Done;
     assert_same(&state, "m-paused");
-    for task in state.tasks.values_mut() { task.archived = true; }
+    state.tasks.update_all(|_, task| task.archived = true);
     assert!(assert_same(&state, "z-other").node_pause(&"a".into()).is_none());
     state.agents.get_mut(&"a".into()).unwrap().phase = NodePhase::Closed;
     assert!(assert_same(&state, "z-other").node_pause(&"a".into()).is_none());

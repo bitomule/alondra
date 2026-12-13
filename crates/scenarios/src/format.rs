@@ -88,6 +88,10 @@ impl ProposedFile {
     }
 }
 
+fn yes() -> bool {
+    true
+}
+
 /// The signature and header of a PNG of that size: all a mockup or a capture is read by.
 pub fn synthetic_png([width, height]: [u32; 2]) -> Vec<u8> {
     let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
@@ -107,6 +111,10 @@ impl Step {
             name.push(c.to_ascii_lowercase());
             name
         })
+    }
+
+    fn one() -> u32 {
+        1
     }
 
     fn server_error() -> String {
@@ -161,6 +169,17 @@ pub struct StackOn {
     pub upstream: String,
     pub presentation: String,
     pub pr: u64,
+}
+
+/// One check a `record_validations` step records.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ValidationResultStep {
+    pub subject: String,
+    pub check: String,
+    pub verdict: String,
+    #[serde(default)]
+    pub evidence: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -218,6 +237,9 @@ pub enum Step {
     /// The domain refuses the next turn end a host reports, whole: neither the end of the turn nor
     /// the runtime fact that would record it alone is applied.
     RefuseTurnEnd,
+    /// `turns` turns of the orchestrator end handled, one after the other: each read every message
+    /// waiting for it, and what it still owes the nodes is settled, as the daemon does after each.
+    OrchestratorTurnEnds { #[serde(default = "Step::one")] turns: u32 },
     /// Something happens on GitHub.
     Github(GithubChange),
     /// The user presses `action` (a verb of the action ids: `merge`, `accept`, `changes`...) on the
@@ -231,6 +253,8 @@ pub enum Step {
     Node {
         task: String, #[serde(default = "Step::default_account")] account: String, #[serde(default)] model: Option<String>,
         #[serde(default)] stages: bool,
+        /// The node starts in the worktree the scenario made for `task`, as a node does in production.
+        #[serde(default)] in_worktree: bool,
     },
     /// The conversation of the node of `task` holds `tokens` from now on, and its hosts' answers say
     /// what each request read from the prompt cache and wrote to it.
@@ -301,15 +325,27 @@ pub enum Step {
     /// run on, and the new daemon takes them over. The hosts of the tasks of `lose` die with it,
     /// and no new host can start for those tasks until `host_can_start`. Those of them also in
     /// `full_disk` die as a full disk left one: their journal ends with their last event twice.
-    Restart { #[serde(default)] lose: Vec<String>, #[serde(default)] full_disk: Vec<String> },
+    /// The hosts of the tasks of `uncertain` live on with their storage marked uncertain.
+    Restart { #[serde(default)] lose: Vec<String>, #[serde(default)] full_disk: Vec<String>, #[serde(default)] uncertain: Vec<String> },
     /// The daemon is replaced by this release, which installs its own host: the hosts the older
     /// release started run on, and the new daemon takes them over or refuses them.
     Update,
+    /// The thread that owns the host of `task` panics, as a fault in its own code does: its host runs
+    /// on, and the step ends once the daemon settled what follows.
+    OwnerPanics { task: String },
     /// A new host can start for `task` again.
     HostCanStart { task: String },
     /// Claude's profile no longer has the history of the sessions of `task`: a host that resumes
     /// one fails before Claude starts, as Claude Code does.
     HistoryLost { task: String },
+    /// Claude Code can no longer open any session of `task`, though its transcripts are still on
+    /// disk: a host that resumes one ends before Claude says anything.
+    SessionUnopenable { task: String },
+    /// Claude exits as soon as a host of `task` starts it, in any session, as long as `broken`.
+    ClaudeBroken { task: String, #[serde(default = "yes")] broken: bool },
+    /// The folder of the worktree of `task` is deleted from disk, as `rm -rf` leaves it: git still
+    /// records it. With `branch`, git forgets the record and the task's branch is deleted too.
+    DeleteWorktree { task: String, #[serde(default)] branch: bool },
     /// The user presses the option `option` of the card the daemon shows for `task` whose id starts
     /// with `card`, as the app does it from the view.
     Answer { card: String, option: String, #[serde(default)] text: Option<String> },
@@ -359,12 +395,19 @@ pub enum Step {
     ReadyForValidation { task: String, #[serde(default)] refused: Option<String> },
     /// The validator of `task` records what one check found, as `record_validation` does.
     RecordValidation { task: String, subject: String, check: String, verdict: String, #[serde(default)] evidence: Vec<String>, refused: Option<String> },
+    /// The validator of `task` records the results of several checks in one call, as
+    /// `record_validation` does with `results`.
+    RecordValidations { task: String, results: Vec<ValidationResultStep>, refused: Option<String> },
     /// The validator of `task` ends its round without delivering, as `end_validation` does.
     EndValidation { task: String, findings: String },
     /// The node of `task` writes, for everything the spec engine lists as not validated in its
     /// worktree, the ledger entry `alondra spec run` and `alondra spec record` would write with
     /// verdict met, and commits it with `message`.
     SpecLedger { task: String, message: String },
+    /// The node of `task` runs `alondra spec run` for every suite the spec engine lists as not
+    /// passed in its worktree, each passing: it writes the entry each run writes and commits them
+    /// with `message`. With every suite passed it writes and commits nothing.
+    SpecRun { task: String, message: String },
     /// The node of `task` writes `files` in its worktree and commits them, with `message`; a file
     /// without text is removed.
     Commit { task: String, files: Vec<ProposedFile>, message: String },
@@ -374,10 +417,15 @@ pub enum Step {
     /// Someone else commits `files` on `main` of the remote of the repository of `task`, with
     /// `message`, and with the ledger entries `ledger` says: `owed`, those the spec engine owes on
     /// `main` after `files`; `task`, those the worktree of `task` holds that `main` does not, each
-    /// written as `main` writes it, with a line of its own on top.
+    /// written as `main` writes it, with a line of its own on top; `own`, the same entries with
+    /// every fingerprint replaced by one that only `main` recorded.
     OriginCommit { task: String, #[serde(default)] files: Vec<ProposedFile>, message: String, #[serde(default)] ledger: Option<MainLedger> },
     /// The worktree of `task` moves to the revision `to` without moving any PR.
     Checkout { task: String, to: String },
+    /// The node of `task` fetches `main` from the remote of its repository and merges it into its
+    /// worktree with a merge commit, with `message`. A conflict in the specs ledger takes `main`'s
+    /// entry, as the repository's rule says; any other conflict fails the step.
+    MergeMain { task: String, message: String },
     /// The node of `task` asks permission to run `command` in Bash from `cwd`, a folder of the
     /// task's worktree (its top when absent), as Claude Code asks; `request` names the request.
     Permission { task: String, request: String, command: String, #[serde(default)] cwd: Option<String> },
@@ -397,6 +445,7 @@ pub enum Step {
 pub enum MainLedger {
     Owed,
     Task,
+    Own,
 }
 
 #[derive(Debug, Deserialize)]
@@ -481,6 +530,9 @@ pub enum Expect {
     /// Every transcript of the case was played to its end: the daemon sent what each expected and
     /// received everything it said.
     TranscriptsPlayed,
+    /// The `host`-th host the daemon started for the case's provider (from 1) was handed the task's
+    /// context in its bootstrap, holding `holds`.
+    HandedOff { host: usize, holds: String },
     /// The pushes sent since the last checkpoint (the checkpoint sets `pushes`) include none, or
     /// none of that `delivery` (`alert`, `background` or `badge`).
     NoPushes { #[serde(default)] delivery: Option<String> },
@@ -491,9 +543,9 @@ pub enum Expect {
     /// No card whose id starts with `prefix` was ever opened, not even one withdrawn since:
     /// `host-lost` is the card that tells the user a session could not be resumed.
     NoCardOpened { prefix: String },
-    /// The orchestrator has a case open to settle how the stopped node of `task` goes on: a card
-    /// only it reads.
-    StallCase { task: String },
+    /// The orchestrator has a case open (or, with `open = false`, none) to settle how the stopped
+    /// node of `task` goes on: a card only it reads.
+    StallCase { task: String, #[serde(default = "Expect::shown")] open: bool },
     /// The view `screen` as the iOS app reads it in English shows (or, with `present = false`, does
     /// not show) this text.
     ViewShows { screen: String, text: String, #[serde(default = "Expect::shown")] present: bool },
@@ -504,6 +556,9 @@ pub enum Expect {
     /// The folder of the worktree of `task` is gone from disk.
     WorktreeRemoved { task: String },
     WorktreeFile { task: String, path: String, #[serde(default)] text: Option<String>, #[serde(default)] png: Option<[u32; 2]> },
+    /// The worktree of `task` has the local branch `branch` checked out. With `at`, that branch is
+    /// at the commit the ref `at` names in the worktree's repository.
+    WorktreeBranch { task: String, branch: String, #[serde(default)] at: Option<String> },
     /// How many SDK hosts the daemon started for `task`, how many of them run now, and how many
     /// Claude sessions they held between them. Without `started`, any number of starts holds.
     /// With `last_account`, the last host started for `task` ran on that account.

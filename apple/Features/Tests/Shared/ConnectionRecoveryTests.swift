@@ -79,11 +79,11 @@ final class ConnectionRecoveryTests: XCTestCase {
         let store = world.screen()
 
         await store.send(.task)
-        await store.receive(\.loadFailed, timeout: .seconds(5)) { $0.failures = 1 }
+        await store.receive(\.loadFailed, timeout: .seconds(5)) { $0.attempt = 1 }
         await world.mac.set(iroh: .answers)
         await world.clock.advance(by: .seconds(1))
         await store.receive(\.retry)
-        await store.receive(\.loaded, timeout: .seconds(5)) { $0.document = world.tasks; $0.phase = .loaded; $0.failures = 0 }
+        await store.receive(\.loaded, timeout: .seconds(5)) { $0.document = world.tasks; $0.phase = .loaded; $0.attempt = 0 }
         await store.send(.stop)
         await world.end()
     }
@@ -95,12 +95,12 @@ final class ConnectionRecoveryTests: XCTestCase {
         let store = world.screen()
 
         await store.send(.task)
-        await store.receive(\.loadFailed, timeout: .seconds(5)) { $0.failures = 1 }
+        await store.receive(\.loadFailed, timeout: .seconds(5)) { $0.attempt = 1 }
         await world.mac.set(direct: .answers)
         await world.routed.networkChanged()
         await world.feed.reconnect()
         await store.receive(\.retry)
-        await store.receive(\.loaded, timeout: .seconds(5)) { $0.document = world.tasks; $0.phase = .loaded; $0.failures = 0 }
+        await store.receive(\.loaded, timeout: .seconds(5)) { $0.document = world.tasks; $0.phase = .loaded; $0.attempt = 0 }
         await store.send(.stop)
         await world.end()
     }
@@ -135,13 +135,13 @@ final class ConnectionRecoveryTests: XCTestCase {
         let store = world.screen()
 
         await store.send(.task)
-        await store.receive(\.loadFailed, timeout: .seconds(5)) { $0.failures = 1 }
+        await store.receive(\.loadFailed, timeout: .seconds(5)) { $0.attempt = 1 }
         await world.connection(becomes: .unreachable(.macNotAnswering))
         await world.mac.set(iroh: .answers)
         let anotherRead = try APIRequest(endpoint: Endpoint<Data>.data(.get, path: ["capabilities"]), operationID: "other")
         _ = try await world.monitored.perform(anotherRead)
         await store.receive(\.retry, timeout: .seconds(5))
-        await store.receive(\.loaded, timeout: .seconds(5)) { $0.document = world.tasks; $0.phase = .loaded; $0.failures = 0 }
+        await store.receive(\.loaded, timeout: .seconds(5)) { $0.document = world.tasks; $0.phase = .loaded; $0.attempt = 0 }
         await store.send(.stop)
         await world.end()
     }
@@ -157,7 +157,7 @@ private struct World {
     let sender: ViewActionSender
     let monitor: ConnectionMonitor
     let monitored: MonitoredOperations
-    let clock = TestClock()
+    let clock: TestClock<Duration>
     let tasks: ViewDocument
 
     /// A Mac paired with an account, with Local Network access allowed: iroh first, then the LAN.
@@ -180,7 +180,8 @@ private struct World {
             iroh: carrier), carrier: carrier)
         let routed = RoutedSession(iroh: iroh, direct: direct, router: router)
         await routed.goLive()
-        let monitor = ConnectionMonitor { _ in .macNotAnswering }
+        let clock = TestClock<Duration>()
+        let monitor = ConnectionMonitor(clock: clock) { _ in .macNotAnswering }
         let monitored = MonitoredOperations(PollCounter(inner: routed, mac: mac), monitor: monitor) {
             await routed.route ?? .localNetwork
         }
@@ -188,7 +189,7 @@ private struct World {
         let feed = FeedSession(transport: api, client: .ios, lang: "en",
                                retryDelay: { _ in try await Task.sleep(for: .milliseconds(20)) })
         return World(mac: mac, routed: routed, feed: feed, sender: ViewActionSender(transport: api), monitor: monitor,
-                     monitored: monitored, tasks: tasks)
+                     monitored: monitored, clock: clock, tasks: tasks)
     }
 
     func screen() -> TestStoreOf<ScreenFeature> {
@@ -199,9 +200,13 @@ private struct World {
         }
     }
 
-    /// Waits until the connection state is `expected`, failing after five seconds.
+    /// Waits until the connection state is `expected`, failing after five seconds. A Mac that stays
+    /// out of reach is only reported once the notice delay has gone by, which the test clock lets pass.
     func connection(becomes expected: ConnectionState) async {
-        for _ in 0..<500 where await monitor.state != expected { try? await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<500 where await monitor.state != expected {
+            if expected.isUnreachable { await clock.advance(by: ConnectionMachine.noticeAfter) }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
         let state = await monitor.state
         XCTAssertEqual(state, expected)
     }

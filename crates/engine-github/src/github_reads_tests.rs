@@ -718,6 +718,27 @@ fn a_verdict_github_cannot_give_is_not_asked_again_on_every_change_of_the_domain
     });
 }
 
+#[test]
+fn the_verdicts_loop_sets_no_timer_while_no_pull_request_is_presented() {
+    VirtualRuntime::new(EPOCH).unwrap().block_on(async {
+        let (_fixture, domain) = open("verdicts-idle");
+        let domain = Arc::new(domain);
+        let github = Arc::new(Counting::new());
+        github.merger.verdicts.lock().unwrap().insert(7, Ok(MergeVerdict::mergeable()));
+        let verdicts_loop = tokio::spawn(crate::domain_verdicts::run(domain.clone(), github.clone(), Duration::from_secs(60)));
+        settle().await;
+        let two_days = Duration::from_secs(48 * 3600);
+        assert_eq!(clock::next_deadline_within(two_days), None, "nothing is presented, so nothing waits on a timer");
+        pass(Duration::from_secs(300)).await;
+        assert!(github.verdict_reads.lock().unwrap().is_empty(), "and nothing is asked of GitHub");
+        presenting(&domain, &[("owner/site", 7)]);
+        settle().await;
+        assert_eq!(verdicts(&domain).len(), 1, "a presented pull request wakes the loop, which reads its verdict");
+        assert_eq!(clock::next_deadline_within(two_days), Some(Duration::from_secs(60)), "and the minute's rounds start from then");
+        verdicts_loop.abort();
+    });
+}
+
 // spec: github-reads.rate-limit/verdicts-wait-for-the-reset
 #[test]
 fn a_merge_verdict_refused_for_the_limit_asks_github_nothing_more_until_the_reset() {

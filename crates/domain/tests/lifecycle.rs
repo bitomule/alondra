@@ -1261,6 +1261,7 @@ proptest! {
             let cards: Vec<(InteractionId, WaitReason)> = task.cards().into_iter().map(|(card, reason)| (card.clone(), reason)).collect();
             match live {
                 LiveState::Paused => prop_assert!(task.awaits() == Some(&Await::Instruction)),
+                LiveState::RunningCommands => prop_assert!(task.awaits() == Some(&Await::Commands), "its node handed Alondra commands to run: {:?}", task),
                 LiveState::WaitingUser(waiting) => for card in waiting.iter() {
                     prop_assert!(task.delivery() == Some(card) || cards.iter().any(|(held, _)| held == card) || task.awaits() == Some(&Await::User(card.clone())),
                         "the user is asked by a card the task holds or the question its node asked: {:?} in {:?}", card, task);

@@ -111,7 +111,7 @@ fn the_hourly_summary_counts_every_finished_step() {
 }
 
 fn every_deadline() -> Watch {
-    Watch::enforcing(|owed| matches!(owed, Owed::HandInput | Owed::Wake))
+    Watch::enforcing(|owed| matches!(owed, Owed::HandInput))
 }
 
 fn acted(watch: &mut Watch, obligations: Vec<(TaskId, Obligation)>, now: Millis) -> Vec<(TaskId, Action)> {
@@ -130,12 +130,27 @@ fn a_hung_process_is_given_up_for_a_host_that_resumes_the_session_after_a_deadli
 
 #[test]
 fn only_an_enforced_deadline_is_acted_on() {
-    let mut watch = Watch::enforcing(|owed| matches!(owed, Owed::Wake));
+    let mut watch = Watch::enforcing(|_| false);
     acted(&mut watch, hand_input(1), 0);
     assert_eq!(acted(&mut watch, hand_input(1), 301 * S), vec![], "a deadline the policy does not enforce is only reported");
+}
+
+/// A node whose own work ended and that no turn took up waits on its provider's word, never on
+/// the clock: however long it waits, the watch does nothing for it.
+// spec: task-flow.lost-signal/no-wake-deadline
+#[test]
+fn a_notice_no_turn_took_up_is_never_on_the_clock() {
+    let every_owed = [
+        Owed::Start, Owed::HandInput, Owed::ReadInput, Owed::HandDecision, Owed::Wake, Owed::Turn, Owed::OwnWork,
+        Owed::Answer, Owed::Replan, Owed::Merge, Owed::Close, Owed::Room(Capacity::Gate), Owed::Room(Capacity::Machine),
+        Owed::Room(Capacity::Disk), Owed::Room(Capacity::Usage), Owed::Room(Capacity::ClaudeApi), Owed::Tasks, Owed::User,
+    ];
+    let with_deadline: Vec<Owed> = every_owed.into_iter().filter(|owed| obligation_policy::deadline(owed).is_some()).collect();
+    assert_eq!(with_deadline, [Owed::HandInput], "only a handed input has a deadline");
+    assert!(!obligation_policy::enforced(&Owed::Wake));
     let mut watch = Watch::default();
     acted(&mut watch, owes(Party::Alondra, Owed::Wake, 1), 0);
-    assert_eq!(acted(&mut watch, owes(Party::Alondra, Owed::Wake, 1), 121 * S), vec![("t-1".into(), Action::Wake)]);
+    assert_eq!(acted(&mut watch, owes(Party::Alondra, Owed::Wake, 1), 24 * HOUR), vec![]);
 }
 
 /// What the orchestrator owes has no deadline: no clock reminds it or settles it, however long it

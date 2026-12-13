@@ -80,6 +80,11 @@ path = "crates/billing/src/lib.rs"
 text = "pub fn refund(paid: u32, part: u32) -> u32 { part.min(paid) }\n"
 
 [[step]]
+do = "spec_run"
+task = "t1"
+message = "Run the suites"
+
+[[step]]
 do = "ready_for_validation"
 task = "t1"
 

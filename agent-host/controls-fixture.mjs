@@ -21,9 +21,11 @@ if (slept) {
   const monotonic = process.hrtime.bigint;
   process.hrtime.bigint = () => monotonic() + BigInt(asleep()) * 1_000_000n;
 }
-const host = refusal ? new OwnedHost(config, (configuration) => {
-  const session = new Session(configuration);
-  session.setModel = async () => { throw refusal === 'typed' ? new ControlNotApplied('native_code_cells_active') : new Error('native_code_cells_active'); };
+const vetoFails = config.native.env.FIXTURE_VETO_FAILS === '1';
+const veto = vetoFails ? { veto: async () => { throw new Error('The fixture veto failed'); } } : {};
+const host = refusal || vetoFails ? new OwnedHost(config, (configuration) => {
+  const session = new Session({ ...configuration, ...veto });
+  if (refusal) session.setModel = async () => { throw refusal === 'typed' ? new ControlNotApplied('native_code_cells_active') : new Error('native_code_cells_active'); };
   return session;
 }, hooks) : new PersistentHost(config, hooks);
 process.on('SIGTERM', () => { void host.stop().catch(() => { process.exitCode = 1; }); });

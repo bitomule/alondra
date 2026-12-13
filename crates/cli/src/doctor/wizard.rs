@@ -45,6 +45,7 @@ pub fn steps() -> Vec<Step> {
         },
         Step { name: tr!("Devices", "Dispositivos"), checks: &["devices", "notifications"], show: Show::Fix },
         Step { name: tr!("Direct connection", "Conexión directa"), checks: &["direct"], show: Show::Problems },
+        Step { name: tr!("Specs ledger merge driver", "Merge driver del ledger de specs"), checks: &["ledger-driver"], show: Show::Problems },
     ]
 }
 

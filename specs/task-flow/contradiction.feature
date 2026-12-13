@@ -110,3 +110,10 @@ Feature: A node stuck on what Alondra could not apply recovers by facts, never b
     Given a Claude node that delivered its pull request and rests with its host closed
     When the user merges the pull request
     Then one host resumes the session for the cleanup message, the task closes, and no card "host-lost" was ever opened
+
+  @id:orchestrator-skips-the-case
+  Scenario: A case the orchestrator leaves unsettled is settled when its turns end, with no time passing
+    Given a Claude node whose three unreadable turn ends in a row opened a stall case for the orchestrator
+    When a turn of the orchestrator ends with the case unsettled, and the next turn, which read the reminder, ends with it still unsettled
+    Then the case is closed and the node is told "Nobody settled why you stopped. Go on with your task; if you cannot, ask the user or deliver what you have."
+    And the scenario advanced no virtual time and the user's inbox has no card

@@ -440,6 +440,7 @@ pub(super) enum AwaitRecord {
     Orchestrator(String),
     Machine,
     Tasks(Vec<String>),
+    Commands,
 }
 impl From<&Await> for AwaitRecord {
     fn from(event: &Await) -> Self {
@@ -449,6 +450,7 @@ impl From<&Await> for AwaitRecord {
             Await::Orchestrator(card) => Self::Orchestrator(card.0.clone()),
             Await::Machine => Self::Machine,
             Await::Tasks(tasks) => Self::Tasks(tasks.iter().map(|task| task.0.clone()).collect()),
+            Await::Commands => Self::Commands,
         }
     }
 }
@@ -462,6 +464,7 @@ impl AwaitRecord {
             AwaitRecord::Tasks(tasks) => {
                 Await::Tasks(Several::new(tasks.into_iter().map(TaskId)).ok_or(Error::CorruptJournal)?)
             }
+            AwaitRecord::Commands => Await::Commands,
         })
     }
 }
@@ -840,6 +843,10 @@ pub(super) enum EventRecord {
     PlanApproved,
     HostReleased,
     HostRetaken,
+    CommandsStopped {
+        at: StoppedAtRecord,
+        commands: Vec<String>,
+    },
     BlockDelivery {
         delivery: String,
         dependencies: Vec<String>,
@@ -977,10 +984,34 @@ pub(super) enum EventRecord {
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+pub(super) enum StoppedAtRecord {
+    FinalResult,
+    Close,
+}
+impl From<StoppedAt> for StoppedAtRecord {
+    fn from(at: StoppedAt) -> Self {
+        match at {
+            StoppedAt::FinalResult => Self::FinalResult,
+            StoppedAt::Close => Self::Close,
+        }
+    }
+}
+impl From<StoppedAtRecord> for StoppedAt {
+    fn from(at: StoppedAtRecord) -> Self {
+        match at {
+            StoppedAtRecord::FinalResult => Self::FinalResult,
+            StoppedAtRecord::Close => Self::Close,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub(super) enum EvidenceRecord {
     TurnEnd,
     Transport,
     Unreadable,
+    StorageUncertain,
 }
 impl From<Evidence> for EvidenceRecord {
     fn from(evidence: Evidence) -> Self {
@@ -988,6 +1019,7 @@ impl From<Evidence> for EvidenceRecord {
             Evidence::TurnEnd => Self::TurnEnd,
             Evidence::Transport => Self::Transport,
             Evidence::Unreadable => Self::Unreadable,
+            Evidence::StorageUncertain => Self::StorageUncertain,
         }
     }
 }
@@ -997,6 +1029,7 @@ impl From<EvidenceRecord> for Evidence {
             EvidenceRecord::TurnEnd => Self::TurnEnd,
             EvidenceRecord::Transport => Self::Transport,
             EvidenceRecord::Unreadable => Self::Unreadable,
+            EvidenceRecord::StorageUncertain => Self::StorageUncertain,
         }
     }
 }
@@ -1006,12 +1039,32 @@ impl From<EvidenceRecord> for Evidence {
 pub(super) enum ContradictionRecord {
     TurnEndUnapplied,
     HostLost,
+    NeverOpened,
+    InputVanished,
+    StreamEndedMidTurn,
+    NativeGone,
+    HostUnreliable,
+    TurnClosedByHost,
+    OwnerEnded,
+    ForceUnapplied,
+    WakeUntaken,
+    DecisionGone,
 }
 impl From<Contradiction> for ContradictionRecord {
     fn from(contradiction: Contradiction) -> Self {
         match contradiction {
             Contradiction::TurnEndUnapplied => Self::TurnEndUnapplied,
             Contradiction::HostLost => Self::HostLost,
+            Contradiction::NeverOpened => Self::NeverOpened,
+            Contradiction::InputVanished => Self::InputVanished,
+            Contradiction::StreamEndedMidTurn => Self::StreamEndedMidTurn,
+            Contradiction::NativeGone => Self::NativeGone,
+            Contradiction::HostUnreliable => Self::HostUnreliable,
+            Contradiction::TurnClosedByHost => Self::TurnClosedByHost,
+            Contradiction::OwnerEnded => Self::OwnerEnded,
+            Contradiction::ForceUnapplied => Self::ForceUnapplied,
+            Contradiction::WakeUntaken => Self::WakeUntaken,
+            Contradiction::DecisionGone => Self::DecisionGone,
         }
     }
 }
@@ -1020,6 +1073,16 @@ impl From<ContradictionRecord> for Contradiction {
         match contradiction {
             ContradictionRecord::TurnEndUnapplied => Self::TurnEndUnapplied,
             ContradictionRecord::HostLost => Self::HostLost,
+            ContradictionRecord::NeverOpened => Self::NeverOpened,
+            ContradictionRecord::InputVanished => Self::InputVanished,
+            ContradictionRecord::StreamEndedMidTurn => Self::StreamEndedMidTurn,
+            ContradictionRecord::NativeGone => Self::NativeGone,
+            ContradictionRecord::HostUnreliable => Self::HostUnreliable,
+            ContradictionRecord::TurnClosedByHost => Self::TurnClosedByHost,
+            ContradictionRecord::OwnerEnded => Self::OwnerEnded,
+            ContradictionRecord::ForceUnapplied => Self::ForceUnapplied,
+            ContradictionRecord::WakeUntaken => Self::WakeUntaken,
+            ContradictionRecord::DecisionGone => Self::DecisionGone,
         }
     }
 }
@@ -1030,6 +1093,10 @@ pub(super) enum RecoveryRecord {
     CloseTurn,
     ReplaceHost,
     OpenCase,
+    HandAgain,
+    TakeOver,
+    Wake,
+    AbortDecision,
 }
 impl From<Recovery> for RecoveryRecord {
     fn from(recovery: Recovery) -> Self {
@@ -1037,6 +1104,10 @@ impl From<Recovery> for RecoveryRecord {
             Recovery::CloseTurn => Self::CloseTurn,
             Recovery::ReplaceHost => Self::ReplaceHost,
             Recovery::OpenCase => Self::OpenCase,
+            Recovery::HandAgain => Self::HandAgain,
+            Recovery::TakeOver => Self::TakeOver,
+            Recovery::Wake => Self::Wake,
+            Recovery::AbortDecision => Self::AbortDecision,
         }
     }
 }
@@ -1046,6 +1117,10 @@ impl From<RecoveryRecord> for Recovery {
             RecoveryRecord::CloseTurn => Self::CloseTurn,
             RecoveryRecord::ReplaceHost => Self::ReplaceHost,
             RecoveryRecord::OpenCase => Self::OpenCase,
+            RecoveryRecord::HandAgain => Self::HandAgain,
+            RecoveryRecord::TakeOver => Self::TakeOver,
+            RecoveryRecord::Wake => Self::Wake,
+            RecoveryRecord::AbortDecision => Self::AbortDecision,
         }
     }
 }
@@ -1091,6 +1166,7 @@ impl From<&Event> for EventRecord {
             Event::PlanApproved => Self::PlanApproved,
             Event::HostReleased => Self::HostReleased,
             Event::HostRetaken => Self::HostRetaken,
+            Event::CommandsStopped { at, commands } => Self::CommandsStopped { at: (*at).into(), commands: commands.clone() },
             Event::BlockDelivery {
                 delivery,
                 dependencies,
@@ -1248,6 +1324,7 @@ impl EventRecord {
             Self::PlanApproved => "PlanApproved",
             Self::HostReleased => "HostReleased",
             Self::HostRetaken => "HostRetaken",
+            Self::CommandsStopped { .. } => "CommandsStopped",
             Self::BlockDelivery { .. } => "BlockDelivery",
             Self::DeliveryUnblocked { .. } => "DeliveryUnblocked",
             Self::Present { .. } => "Present",
@@ -1328,6 +1405,7 @@ impl EventRecord {
             EventRecord::PlanApproved => Event::PlanApproved,
             EventRecord::HostReleased => Event::HostReleased,
             EventRecord::HostRetaken => Event::HostRetaken,
+            EventRecord::CommandsStopped { at, commands } => Event::CommandsStopped { at: at.into(), commands },
             EventRecord::BlockDelivery {
                 delivery,
                 dependencies,
@@ -1583,14 +1661,21 @@ mod tests {
         assert_eq!(decoded.decode(current).unwrap(), event);
     }
     // spec: task-flow.contradiction/records-read-back
+    // spec: task-flow.host-state/records-read-back
+    // spec: task-flow.lost-signal/records-read-back
     #[test]
     fn contradiction_events_read_back_from_the_journal_as_written() {
         let current = aggregate();
-        for evidence in [Evidence::TurnEnd, Evidence::Transport, Evidence::Unreadable] {
+        for evidence in [Evidence::TurnEnd, Evidence::Transport, Evidence::Unreadable, Evidence::StorageUncertain] {
             roundtrip(&current, Event::EvidenceUnapplied { evidence });
         }
-        for contradiction in [Contradiction::TurnEndUnapplied, Contradiction::HostLost] {
-            for recovery in [Recovery::CloseTurn, Recovery::ReplaceHost, Recovery::OpenCase] {
+        let contradictions = [
+            Contradiction::TurnEndUnapplied, Contradiction::HostLost, Contradiction::NeverOpened, Contradiction::InputVanished,
+            Contradiction::StreamEndedMidTurn, Contradiction::NativeGone, Contradiction::HostUnreliable, Contradiction::TurnClosedByHost,
+            Contradiction::OwnerEnded, Contradiction::ForceUnapplied, Contradiction::WakeUntaken, Contradiction::DecisionGone,
+        ];
+        for contradiction in contradictions {
+            for recovery in [Recovery::CloseTurn, Recovery::ReplaceHost, Recovery::OpenCase, Recovery::HandAgain, Recovery::TakeOver, Recovery::Wake, Recovery::AbortDecision] {
                 roundtrip(&current, Event::Contradicted { contradiction, recovery });
             }
         }
@@ -1631,6 +1716,7 @@ mod tests {
         roundtrip(&current, Event::PlanApproved);
         roundtrip(&current, Event::HostReleased);
         roundtrip(&current, Event::HostRetaken);
+        roundtrip(&current, Event::CommandsStopped { at: StoppedAt::Close, commands: vec!["sleep 600".into()] });
         roundtrip(
             &current,
             Event::BlockDelivery {
