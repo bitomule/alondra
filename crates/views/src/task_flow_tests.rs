@@ -122,7 +122,7 @@ fn a_round_its_own_agent_already_validates_is_delivered_as_validated_by_that_age
     use alondra_domain_model::{Actor, ApprovedSpecs, CardSpec, Command, CommitReading, DeliveryTarget, ExecutionRole, RoundState, ValidationItem, ValidationKind, ValidationVerdict};
     const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
     let agent = || Actor::Agent { agent_id: "a".into() };
-    let ready = || Command::ReadyForValidation { task_id: "t".into(), head: COMMIT.into(), scope: vec![],
+    let ready = || Command::ReadyForValidation { task_id: "t".into(), head: COMMIT.into(), scope: vec![], unpassed: vec![],
         items: vec![ValidationItem { subject: "billing.refunds/full".into(), kind: ValidationKind::Adequate, inputs: "sha256:full".into() }] };
     let mut state = crate::domain_fixtures::at_work();
     state.tasks.get_mut(&"t".into()).unwrap().specs.approved = Some(ApprovedSpecs {
@@ -136,7 +136,7 @@ fn a_round_its_own_agent_already_validates_is_delivered_as_validated_by_that_age
     run(&mut state, agent(), Command::RecordValidation {
         task_id: "t".into(), subject: "billing.refunds/full".into(), check: ValidationKind::Adequate, verdict: ValidationVerdict::Met,
         reasoning: Some("The test asserts the refunded amount".into()), nearest_wrong: Some("Refunding 30 EUR".into()),
-        output: None, evidence: vec![], inputs: "sha256:full".into(), listed: None,
+        output: None, evidence: vec![], inputs: "sha256:full".into(), listed: None, head: None,
     });
     run(&mut state, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
         commit: COMMIT.into(), worktree: true, specs: true, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: Some(COMMIT.into()), changed: vec![],
