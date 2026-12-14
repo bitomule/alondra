@@ -9,8 +9,8 @@ use alondra_core::text::{t, tf};
 pub const STUCK_PROBLEM_PREFIX: &str = "problem-stuck-orchestrator-";
 pub const STUCK_RETRY: &str = "retry_now";
 pub const STUCK_RETRY_LABEL: &str = "Try again now";
-/// Launches that failed in a row before the user hears of it.
-pub const STUCK_AFTER: u32 = 3;
+/// Batches that failed in a row before Alondra stops launching them and tells the user.
+pub const STUCK_AFTER: u32 = 5;
 
 pub const UNSPLIT_PROBLEM_PREFIX: &str = "problem-unsplit-request-";
 pub const UNSPLIT_RETRY: &str = "hand_over_again";
@@ -50,7 +50,7 @@ const QUESTION_SHOWN: usize = 160;
 /// Held tasks a plan-review problem names before it counts the rest.
 const PLAN_REVIEW_NAMED: usize = 3;
 
-/// Repeated unsuccessful attempts leave new requests waiting.
+/// Repeated unsuccessful attempts stopped Alondra, and requests wait.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct StuckProblem {
     pub failures: u32,
@@ -69,17 +69,19 @@ impl StuckProblem {
 
     pub fn text(&self, lang: Lang) -> (String, String) {
         (
-            t!(lang, "Alondra cannot finish processing your requests", "Alondra no consigue terminar de atender tus peticiones").into(),
+            t!(lang, "Alondra stopped working on your requests", "Alondra ha dejado de atender tus peticiones").into(),
             tf!(lang,
-                "The assistant failed to complete {failures} attempts in a row, so requests wait. Alondra keeps trying by itself.",
-                "El asistente no completó {failures} intentos seguidos, así que las peticiones esperan. Alondra lo sigue intentando sola.",
+                "{failures} attempts in a row failed, so Alondra stopped trying. Your requests are kept.",
+                "Fallaron {failures} intentos seguidos, así que Alondra dejó de probar. Tus peticiones siguen guardadas.",
                 failures = self.failures),
         )
     }
 
     pub fn detail(&self, lang: Lang) -> String {
-        t!(lang, "Alondra will try again automatically. Your requests are kept.",
-            "Alondra volverá a intentarlo automáticamente. Tus peticiones siguen guardadas.").into()
+        tf!(lang,
+            "Check the account or its sign-in, change the orchestrator's model or update Alondra, then try again. Last error: {error}",
+            "Revisa la cuenta o su inicio de sesión, cambia el modelo del orquestador o actualiza Alondra, y reintenta. Último error: {error}",
+            error = self.error)
     }
 }
 
@@ -172,7 +174,7 @@ pub fn option_text(id: &str, label: &str, lang: Lang) -> Option<(&'static str, &
     match (id, label) {
         (STUCK_RETRY, STUCK_RETRY_LABEL) => Some((
             t!(lang, "Try again now", "Reintentar ahora"),
-            t!(lang, "Alondra starts it again at once instead of waiting for its next try", "Alondra lo arranca otra vez ya, sin esperar al siguiente intento"),
+            t!(lang, "Alondra works on the waiting requests again now", "Alondra vuelve a atender ahora las peticiones que esperan"),
         )),
         (UNSPLIT_RETRY, UNSPLIT_RETRY_LABEL) => Some((
             t!(lang, "Try again", "Volver a intentarlo"),

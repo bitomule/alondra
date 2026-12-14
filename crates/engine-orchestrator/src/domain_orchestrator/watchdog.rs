@@ -160,7 +160,7 @@ impl Executor {
                         runtime.failure,
                         Some(Failure::Launch | Failure::SessionMissing)
                     )
-                    || runtime.active_run.is_none() && runtime.retry_at.is_some_and(|at| at > now_millis())
+                    || runtime.active_run.is_none() && (runtime.stopped || runtime.retry_at.is_some_and(|at| at > now_millis()))
             });
         if !watchdog.observe(
             now,
@@ -223,11 +223,7 @@ impl Executor {
         };
         let restarted = *restart.borrow();
         if restarted {
-            let mut runtime = self.startup_recovery().await?;
-            if runtime.active_run.is_none() {
-                runtime.retry_at = None;
-                self.save(&runtime)?;
-            }
+            self.startup_recovery().await?;
             *watchdog = Watchdog::default();
         }
         result

@@ -1369,9 +1369,10 @@ fn recovery_content(interaction: &Interaction, lang: Lang) -> Option<String> {
             "Alondra could not continue this task. Try again to resume it, or cancel the task.",
             "Alondra no ha podido continuar esta tarea. Puedes reintentarlo para retomarla o cancelar la tarea.").into());
     }
-    matches!(interaction.system_card, Some(SystemCard::StuckProblem)).then(||
-        t!(lang, "Alondra will try again automatically. Your requests are kept.",
-            "Alondra volverá a intentarlo automáticamente. Tus peticiones siguen guardadas.").into())
+    matches!(interaction.system_card, Some(SystemCard::StuckProblem))
+        .then(|| alondra_domain_model::orchestrator_cards::StuckProblem::from_body(&interaction.body))
+        .flatten()
+        .map(|card| card.detail(lang))
 }
 
 /// The cards of a task Alondra cannot give a host by trying again: the cause, in the viewer's
@@ -2287,16 +2288,6 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
     }
     if let Some(content) = start_problem_card(interaction, domain, lang).and_then(|card| card.content) {
         out.push(markdown(content.body));
-        return out;
-    }
-    if interaction.author == Author::System
-        && matches!(interaction.system_card, Some(SystemCard::StuckProblem))
-        && let Some(card) = alondra_domain_model::orchestrator_cards::StuckProblem::from_body(&interaction.body)
-    {
-        let detail = card.detail(lang);
-        if !detail.is_empty() {
-            out.push(markdown(detail));
-        }
         return out;
     }
     if interaction.author == Author::System

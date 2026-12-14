@@ -12,6 +12,13 @@ use crate::locks::Poisonable as _;
 use std::sync::{Arc, Mutex};
 use tokio::sync::watch;
 
+#[derive(Clone, Copy)]
+pub struct Unwritten {
+    pub failures: u32,
+    pub retry_at: Option<i64>,
+    pub stopped: bool,
+}
+
 #[derive(Default)]
 pub struct Orchestrator {
     /// Recovered after panic: each holder only reads or replaces one complete host lease.
@@ -25,6 +32,9 @@ pub struct Orchestrator {
     /// of the writers that change one field (the host's start, the user's cancel): one writer at
     /// a time. Recovered after panic: it guards no value, only the file.
     pub record: Mutex<()>,
+    /// The failed batches `orchestrator.json` could not be told of. Recovered after panic: one
+    /// complete value is assigned, copied or cleared.
+    pub unwritten: Mutex<Option<Unwritten>>,
     pub injected: Injected,
 }
 
