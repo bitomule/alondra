@@ -821,18 +821,23 @@ extern "C" fn probata_runner() {
 
 /// The git checkout of every Probata scenario: billing's rule, its test and the runner, committed.
 fn probata_repository(refund: &str) -> test_support::Directory {
+    probata_repository_with(refund, BILLING_PROBATA, &["refund-what-is-left"])
+}
+
+/// A Probata checkout whose billing specs are `spec`, with a unit test marked for each of `tested`.
+fn probata_repository_with(refund: &str, spec: &str, tested: &[&str]) -> test_support::Directory {
     let root = test_support::Directory::new();
     std::fs::create_dir_all(&*root).unwrap();
     git(&root, &["init", "--quiet", "--initial-branch=main"]);
     std::os::unix::fs::symlink(std::env::current_exe().unwrap(), root.join(RUNNER_NAME)).unwrap();
-    let mark = format!("// spe{}: billing/refund-what-is-left [unit]\n#[test]\nfn refunds_what_is_left() {{}}\n", "c");
+    let marks: String = tested.iter().enumerate().map(|(at, rule)| format!("// spe{}: billing/{rule} [unit]\n#[test]\nfn refunds_{at}() {{}}\n", "c")).collect();
     committed(
         &root,
         &[
             ("alondra.toml", PROBATA_SETTINGS.to_owned()),
-            ("specs/billing.probata", BILLING_PROBATA.to_owned()),
+            ("specs/billing.probata", spec.to_owned()),
             ("src/billing/refund.txt", format!("{refund}\n")),
-            ("tests/refund_test.rs", mark),
+            ("tests/refund_test.rs", marks),
             ("notes.txt", "notes\n".to_owned()),
         ],
         "billing",
@@ -921,6 +926,119 @@ fn recording_the_adequacy_of_a_probata_rule_cleans_the_report() {
     let (code, report) = probata_report(&root);
     assert_eq!((code, report["status"].as_str()), (0, Some("clean")), "{report}");
     assert!(probata_items(&report).is_empty(), "{report}");
+}
+
+const REFUNDS_PARENT: &str = r#"
+rule "Refunds" {
+  rule "Refund what is left" {
+    when: "a buyer asks for a refund after a partial refund"
+    then: "only the amount not refunded yet is paid"
+    verify: [unit]
+  }
+
+  rule "Refund in full" {
+    when: "a buyer asks for a refund of an order not refunded yet"
+    then: "the whole amount is paid"
+    verify: [unit]
+  }
+}
+"#;
+
+fn record_adequacy(root: &Path, rule: &str) {
+    let subject = format!("billing/{rule}");
+    let (code, out) = inside(root, &["record", &subject, "--kind", "adequate", "--verdict", "met", "--reasoning", "The test refunds 12 of 12 EUR left", "--nearest-wrong", "Refunding 13 EUR"]);
+    assert_eq!(code, 0, "{subject}: {out}");
+}
+
+/// Billing's rule asking for the judgment method `review`, judged by `by`.
+fn reviewed_billing(by: &str) -> String {
+    BILLING_PROBATA.replace("method unit;\n", &format!("method unit;\nmethod review judged {by};\n")).replace("verify: [unit]", "verify: [unit, review]")
+}
+
+const PROBATA_REVIEW_ENTRY: &str = ".probata/ledger/billing/methods/refund-what-is-left/review.json";
+
+fn record_review(root: &Path, by: &str) -> (i32, String) {
+    inside(root, &["record", "billing/refund-what-is-left", "--kind", "judged", "--method", "review", "--by", by, "--verdict", "met", "--reasoning", "The refund screen shows what is left"])
+}
+
+// spec: spec-cli.probata-projects/record-composition-cleans-the-parent
+#[test]
+fn recording_the_composition_of_a_probata_parent_rule_cleans_it() {
+    let root = probata_repository_with("ok", &format!("{BILLING_PROBATA}{REFUNDS_PARENT}"), &["refund-what-is-left", "refunds/refund-what-is-left", "refunds/refund-in-full"]);
+    let (code, out) = inside(&root, &["run", "billing"]);
+    assert_eq!(code, 0, "{out}");
+    for rule in ["refund-what-is-left", "refunds/refund-what-is-left", "refunds/refund-in-full"] {
+        record_adequacy(&root, rule);
+    }
+    let (_, report) = probata_report(&root);
+    assert_eq!(probata_items(&report), [("composition".to_owned(), "billing/refunds".to_owned(), "missing".to_owned())], "{report}");
+
+    let (code, out) = inside(&root, &["record", "billing/refunds", "--kind", "composition", "--verdict", "met", "--reasoning", "Both refunds together cover what was paid", "--nearest-wrong", "Refunding twice"]);
+
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(verdict(&root, ".probata/ledger/billing/composition/refunds.json"), "met");
+    let (code, report) = probata_report(&root);
+    assert_eq!((code, report["status"].as_str()), (0, Some("clean")), "{report}");
+    assert!(!probata_items(&report).iter().any(|(_, subject, _)| subject == "billing/refunds"), "{report}");
+}
+
+// spec: spec-cli.probata-projects/record-a-judged-method
+#[test]
+fn recording_the_judgment_of_a_method_an_agent_or_a_person_judges() {
+    for by in ["agent", "person"] {
+        let root = probata_repository_with("ok", &reviewed_billing(by), &["refund-what-is-left"]);
+        let (code, out) = inside(&root, &["run", "billing"]);
+        assert_eq!(code, 0, "{by}: {out}");
+        record_adequacy(&root, "refund-what-is-left");
+        let (_, report) = probata_report(&root);
+        assert_eq!(probata_items(&report), [("judgment".to_owned(), "billing/refund-what-is-left".to_owned(), "missing".to_owned())], "{by}: {report}");
+
+        let (code, out) = record_review(&root, by);
+
+        assert_eq!(code, 0, "{by}: {out}");
+        assert_eq!(verdict(&root, PROBATA_REVIEW_ENTRY), "met", "{by}");
+        let (code, report) = probata_report(&root);
+        assert_eq!((code, report["status"].as_str()), (0, Some("clean")), "{by}: {report}");
+    }
+}
+
+// spec: spec-cli.probata-projects/record-refuses-the-wrong-judge
+#[test]
+fn recording_a_judged_method_with_another_judge_is_refused() {
+    let root = probata_repository_with("ok", &reviewed_billing("agent"), &["refund-what-is-left"]);
+
+    let (code, out) = record_review(&root, "person");
+
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("judged by agent") && out.contains("--by agent"), "{out}");
+    assert!(!root.join(PROBATA_REVIEW_ENTRY).exists(), "{out}");
+}
+
+// spec: spec-cli.probata-projects/record-refuses-hand-written-evidence
+#[test]
+fn recording_with_evidence_given_by_hand_is_refused_on_a_probata_project() {
+    let root = probata_repository("ok");
+
+    let (code, out) = inside(&root, &["record", "billing/refund-what-is-left", "--kind", "adequate", "--verdict", "met", "--reasoning", "The test refunds 12 of 12 EUR left", "--nearest-wrong", "Refunding 13 EUR", "--evidence", "tests/refund_test.rs"]);
+
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("Probata takes the evidence") && out.contains("`evidence:`"), "{out}");
+    assert!(!root.join(".probata/ledger").exists(), "{out}");
+}
+
+// spec: spec-cli.probata-projects/register-merge-driver-for-probata-ledger
+#[test]
+fn registering_the_merge_driver_in_a_probata_project_declares_its_ledger() {
+    // The test's own executable is the one program a test may run; its `--help` ends with 0 like `spec merge-ledger --help` does.
+    let root = probata_repository("ok");
+    let alondra = std::env::current_exe().unwrap();
+
+    let (code, out) = inside(&root, &["register-merge-driver", &alondra.display().to_string()]);
+
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(configured(&root), format!("{} spec merge-ledger %O %A %B %P", alondra.display()));
+    let attributes = std::fs::read_to_string(root.join(".gitattributes")).unwrap();
+    assert_eq!(attributes.lines().filter(|line| *line == ".probata/ledger/** merge=alondra-ledger").count(), 1, "{attributes}");
 }
 
 // spec: spec-cli.probata-projects/run-commit-commits-only-the-ledger

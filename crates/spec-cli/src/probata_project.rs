@@ -9,7 +9,7 @@ use anyhow::Result;
 use probata::verify::JudgeArgs;
 use serde_json::{Value, json};
 
-use crate::{CLEAN, PENDING, RecordKind, RecordVerdict, SETTINGS_PATH, SpecCmd, UNREADABLE, commit_ledger};
+use crate::{CLEAN, PENDING, RecordJudge, RecordKind, RecordVerdict, SETTINGS_PATH, SpecCmd, UNREADABLE, commit_ledger};
 
 /// The release of Probata this build links, as `Cargo.lock` pins it.
 pub const PROBATA_VERSION: &str = "0.3.2";
@@ -21,18 +21,31 @@ pub(crate) fn run(root: &Path, settings: &Settings, command: SpecCmd, json: bool
     let (name, json) = match command {
         SpecCmd::Validate { junit: None, .. } => return validate(root, settings, json, out),
         SpecCmd::Run { component, suite: None, commit } => return run_pending(root, settings, component.as_deref(), commit, out),
-        SpecCmd::Record { subject, kind: RecordKind::Adequate, verdict, evidence, reasoning, nearest_wrong } if evidence.is_empty() => {
-            return record(root, settings, subject, verdict, reasoning, nearest_wrong, out);
+        SpecCmd::Record { evidence, .. } if !evidence.is_empty() => {
+            writeln!(out, "evidence_from_the_rule: Probata takes the evidence of a judgment from the rule's `evidence:` patterns; record it without --evidence")?;
+            return Ok(UNREADABLE);
+        }
+        SpecCmd::Record { subject, kind, verdict, reasoning, nearest_wrong, method, by, .. } => {
+            let kind = match kind {
+                RecordKind::Adequate => "adequate",
+                RecordKind::Composition => "composition",
+                RecordKind::Judged => "judgment",
+                RecordKind::Reference => return not_available("record --kind reference", json, out),
+            };
+            return record(root, settings, Judgment { subject, kind, verdict, reasoning, nearest_wrong, method, by }, out);
         }
         SpecCmd::Validate { .. } => refused("validate --junit"),
         SpecCmd::Run { .. } => refused("run --suite"),
-        SpecCmd::Record { .. } => refused("record"),
         SpecCmd::Lint { .. } => refused("lint"),
         SpecCmd::Replay { .. } => refused("replay"),
         SpecCmd::Packet { .. } => refused("packet"),
         SpecCmd::List => refused("list"),
         SpecCmd::MergeLedger { .. } | SpecCmd::RegisterMergeDriver { .. } => return Ok(CLEAN),
     };
+    not_available(&name, json, out)
+}
+
+fn not_available(name: &str, json: bool, out: &mut dyn Write) -> Result<i32> {
     let message = format!("`{name}` belongs to Alondra's own spec engine; the specs of this project are read by probata");
     unreadable(json, vec![problem(NOT_AVAILABLE, SETTINGS_PATH, 0, &message)], out)
 }
@@ -118,20 +131,37 @@ fn run_pending(root: &Path, settings: &Settings, component: Option<&str>, commit
     }
 }
 
-fn record(root: &Path, settings: &Settings, subject: String, verdict: RecordVerdict, reasoning: Option<String>, nearest_wrong: Option<String>, out: &mut dyn Write) -> Result<i32> {
+/// A judgment `alondra spec record` hands to Probata.
+struct Judgment {
+    subject: String,
+    /// Probata's name of the kind: adequate, composition or judgment.
+    kind: &'static str,
+    verdict: RecordVerdict,
+    reasoning: Option<String>,
+    nearest_wrong: Option<String>,
+    method: Option<String>,
+    by: Option<RecordJudge>,
+}
+
+fn record(root: &Path, settings: &Settings, judgment: Judgment, out: &mut dyn Write) -> Result<i32> {
     let workspace = match workspace(root, settings) {
         Ok(workspace) => workspace,
         Err(problems) => return unreadable(false, problems, out),
     };
+    let Judgment { subject, kind, verdict, reasoning, nearest_wrong, method, by } = judgment;
     let Some(reasoning) = reasoning else {
-        writeln!(out, "An adequate review on a probata project needs --reasoning")?;
+        writeln!(out, "A judgment on a probata project needs --reasoning")?;
         return Ok(UNREADABLE);
     };
     let verdict = match verdict {
         RecordVerdict::Met => "met",
         RecordVerdict::Unmet => "unmet",
     };
-    let args = JudgeArgs { reference: subject, kind: "adequate".to_owned(), verdict: verdict.to_owned(), reasoning, nearest_wrong, method: None, by: None };
+    let by = by.map(|by| match by {
+        RecordJudge::Agent => "agent".to_owned(),
+        RecordJudge::Person => "person".to_owned(),
+    });
+    let args = JudgeArgs { reference: subject, kind: kind.to_owned(), verdict: verdict.to_owned(), reasoning, nearest_wrong, method, by };
     match workspace.judge(root, &args) {
         Ok(written) => {
             writeln!(out, "Recorded {}", relative(root, &written.display().to_string()))?;
@@ -142,6 +172,23 @@ fn record(root: &Path, settings: &Settings, subject: String, verdict: RecordVerd
             Ok(UNREADABLE)
         }
     }
+}
+
+/// Marks the Probata ledger for the merge driver in the repository's `.gitattributes`, once.
+pub(crate) fn declare_merge_driver(root: &Path) -> Result<()> {
+    let line = format!("{LEDGER}/** merge=alondra-ledger");
+    let path = root.join(".gitattributes");
+    let held = match std::fs::read_to_string(&path) {
+        Ok(held) => held,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(error.into()),
+    };
+    if held.lines().any(|held| held.trim() == line) {
+        return Ok(());
+    }
+    let separator = if held.is_empty() || held.ends_with('\n') { "" } else { "\n" };
+    std::fs::write(&path, format!("{held}{separator}{line}\n"))?;
+    Ok(())
 }
 
 /// Every file of the ledger with its bytes, by its path from the root.

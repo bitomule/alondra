@@ -92,6 +92,10 @@ pub enum SpecCmd {
         reasoning: Option<String>,
         #[arg(long, value_name = "TEXT", help = tr!("On a Probata project, the nearest wrong behaviour the tests would catch", "En un proyecto Probata, el comportamiento erróneo más cercano que los tests detectarían"))]
         nearest_wrong: Option<String>,
+        #[arg(long, value_name = "METHOD", help = tr!("On a Probata project, the judgment method judged with --kind judged", "En un proyecto Probata, el método de juicio que se juzga con --kind judged"))]
+        method: Option<String>,
+        #[arg(long, value_enum, help = tr!("On a Probata project, who judged the method", "En un proyecto Probata, quién juzgó el método"))]
+        by: Option<RecordJudge>,
     },
     #[command(about = tr!("Print the specs, boundaries, decisions and reference sections as JSON", "Imprime las specs, fronteras, decisiones y secciones de referencia en JSON"))]
     List,
@@ -123,8 +127,15 @@ pub enum SpecCmd {
 #[derive(Clone, Copy, ValueEnum)]
 pub enum RecordKind {
     Adequate,
+    Composition,
     Judged,
     Reference,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum RecordJudge {
+    Agent,
+    Person,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -673,6 +684,10 @@ fn record(root: &Path, project: &Project, subject: &str, kind: RecordKind, verdi
         RecordKind::Adequate => Kind::Adequate,
         RecordKind::Judged => Kind::Judged,
         RecordKind::Reference => Kind::Reference,
+        RecordKind::Composition => {
+            writeln!(out, "{}", tr!("not_available_for_engine: `--kind composition` judges a parent rule of a Probata project; Alondra's own spec engine has none", "not_available_for_engine: `--kind composition` juzga una regla madre de un proyecto Probata; el motor de specs propio de Alondra no las tiene"))?;
+            return Ok(UNREADABLE);
+        }
     };
     let verdict = match verdict {
         RecordVerdict::Met => Verdict::Met,
@@ -743,6 +758,12 @@ fn register_merge_driver(folder: &Path, program: &Path, out: &mut dyn Write) -> 
         if !status.success() {
             bail!(tr!("git could not write its configuration here", "git no pudo escribir su configuración aquí"));
         }
+    }
+    let root = repository_root(folder)?;
+    if let Ok(Ok(settings)) = settings_at(&root)
+        && settings.specs.engine == Engine::Probata
+    {
+        probata_project::declare_merge_driver(&root)?;
     }
     Ok(CLEAN)
 }
