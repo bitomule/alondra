@@ -235,7 +235,7 @@ impl GhCli {
 
     async fn output(&self, args: &[&str], dir: Option<&std::path::Path>, limit: Duration) -> Result<std::process::Output, GhFailure> {
         self.starting(args)?;
-        let mut command = tokio::process::Command::new(&self.program);
+        let mut command = alondra_foundation::outside::AsyncCommand::new(&self.program);
         command.args(args).kill_on_drop(true);
         if let Some(dir) = dir {
             command.current_dir(dir);

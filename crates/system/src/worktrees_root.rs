@@ -36,7 +36,7 @@ impl Volumes for System {
     }
     fn mount(&self, identity: &str) -> bool {
         #[cfg(target_os = "macos")]
-        { std::process::Command::new("/usr/sbin/diskutil").args(["mount", identity]).status().is_ok_and(|status| status.success()) }
+        { alondra_foundation::outside::Command::new("/usr/sbin/diskutil").args(["mount", identity]).status().is_ok_and(|status| status.success()) }
         #[cfg(not(target_os = "macos"))]
         { let _ = identity; false }
     }

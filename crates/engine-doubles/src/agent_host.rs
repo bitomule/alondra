@@ -966,7 +966,7 @@ mod tests {
     fn a_providers_command_line_is_answered_by_the_test_and_never_run() {
         let hosts = InProcessHosts::default();
         let run = || {
-            let mut command = std::process::Command::new("/usr/bin/false");
+            let mut command = alondra_foundation::outside::Command::new("/usr/bin/false");
             command.arg("--version");
             ProbeRun { command, input: b"in".to_vec(), timeout: None }
         };

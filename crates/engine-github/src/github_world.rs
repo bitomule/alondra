@@ -172,7 +172,7 @@ fn branch_tip(origin: &std::path::Path, name: &str) -> Option<String> {
 /// Whether `head` merges into `base` without conflicts, as git's merge in the bare repository at
 /// `origin` says: none when git could not tell.
 fn merge_tree(origin: &std::path::Path, base: &str, head: &str) -> Option<bool> {
-    let status = std::process::Command::new("git").arg("-C").arg(origin)
+    let status = alondra_foundation::outside::Command::new("git").arg("-C").arg(origin)
         .env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1")
         .args(["merge-tree", "--write-tree", "--quiet", base, head])
         .stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().ok()?;

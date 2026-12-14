@@ -388,7 +388,7 @@ impl System for Real {
         let username = alondra_host::user::effective_username()?;
         let mut command = alondra_core::codex_account::command(&executable, &context.environment, &context.home, &context.path, &username, None);
         command.arg("--version");
-        command_output(command, Duration::from_secs(10)).filter(|(ok, _)| *ok).map(|(_, version)| version)
+        command_output(command.into_std(), Duration::from_secs(10)).filter(|(ok, _)| *ok).map(|(_, version)| version)
     }
     fn agy_version(&self) -> Option<String> {
         let context = crate::claude_auth::installed_codex_context(&self.env_home).ok()?;

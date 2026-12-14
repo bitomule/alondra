@@ -127,7 +127,7 @@ pub fn poison_rw<T: Send + Sync + ?Sized>(lock: &RwLock<T>) {
 /// child exits without dropping anything, so the files it writes go in `home`, which the parent
 /// owns and removes.
 pub fn in_child(name: &str, home: &std::path::Path) -> std::process::Output {
-    std::process::Command::new(std::env::current_exe().unwrap())
+    crate::outside::Command::new(std::env::current_exe().unwrap())
         .args(["--ignored", "--exact", name, "--nocapture"])
         .env("ALONDRA_POISON_CHILD", home)
         .output()

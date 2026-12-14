@@ -56,6 +56,7 @@ pub mod task_worktrees;
 pub mod uploads;
 pub mod usage;
 pub mod watcher;
+pub mod web;
 pub mod worktrees;
 mod registry;
 pub mod runtime;
