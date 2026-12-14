@@ -71,10 +71,7 @@
               },
               "struck": false,
               "subtitle": "La pausaste a las 09:00",
-              "title": "Add the CSV export",
-              "worktrees": [
-                "<scenario>/repos/t1/.claude/worktrees/t1"
-              ]
+              "title": "Add the CSV export"
             }
           ],
           "depth": 0,

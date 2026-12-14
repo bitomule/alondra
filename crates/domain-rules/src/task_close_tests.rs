@@ -400,3 +400,33 @@ fn what_a_node_runs_for_changes_asked_after_its_result_is_not_a_leftover() {
     assert!(!s.lifecycle_of(&"t".into()).unwrap().leaves_work_running(), "the command runs for the changes");
     assert!(!s.host_releasable(&"t".into()), "the node keeps its host while it works");
 }
+
+// spec: task-close.idle-worktree-release/end-after-idle-release
+#[test]
+fn a_worktree_released_while_its_task_waits_ends_removed_with_the_task_and_comes_back_when_recorded_again() {
+    let path = "/repo/.claude/worktrees/t";
+    let release = |end| Command::ReleaseTaskWorktree { task_id: "t".into(), path: path.into(), end };
+    let record = Command::RecordTaskWorktree { task_id: "t".into(), path: path.into(), origin: WorktreeOrigin::Task, branch: Some("worktree-t".into()) };
+    let mut s = paused();
+    must(&mut s, Actor::System, record.clone());
+    must(&mut s, Actor::System, release(WorktreeEnd::ReleasedWhileIdle));
+    assert_eq!(the(&s).worktrees[path].end, Some(WorktreeEnd::ReleasedWhileIdle));
+    assert_eq!(the(&s).open_worktrees().count(), 0, "a released worktree is not open");
+    must(&mut s, Actor::System, record);
+    assert_eq!(the(&s).worktrees[path].end, None, "made again, it is the task's again");
+    must(&mut s, Actor::System, release(WorktreeEnd::ReleasedWhileIdle));
+    must(&mut s, user(), Command::CancelTask { task_id: "t".into(), reason: None });
+    must(&mut s, Actor::System, release(WorktreeEnd::Removed));
+    assert_eq!(the(&s).worktrees[path].end, Some(WorktreeEnd::Removed));
+}
+
+#[test]
+fn a_worktree_of_a_task_that_ends_is_never_released_while_idle() {
+    let path = "/repo/.claude/worktrees/t";
+    let mut s = paused();
+    must(&mut s, Actor::System, Command::RecordTaskWorktree { task_id: "t".into(), path: path.into(), origin: WorktreeOrigin::Task, branch: None });
+    must(&mut s, user(), Command::CancelTask { task_id: "t".into(), reason: None });
+    let refused = exec(&mut s, Actor::System, Command::ReleaseTaskWorktree { task_id: "t".into(), path: path.into(), end: WorktreeEnd::ReleasedWhileIdle });
+    assert_eq!(refused.unwrap_err().code, "conflict");
+    assert_eq!(the(&s).worktrees[path].end, None);
+}

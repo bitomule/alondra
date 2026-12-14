@@ -247,6 +247,9 @@ impl Worktrees for GitWorktrees {
     fn held<'a>(&'a self, top: &'a Path, saved: &'a [String]) -> Git<'a, Result<Held, String>> {
         Box::pin(worktree::held(top, saved))
     }
+    fn own_work<'a>(&'a self, top: &'a Path) -> Git<'a, Result<Held, String>> {
+        Box::pin(worktree::own_work(top))
+    }
     fn recreate<'a>(&'a self, original: &'a Path, slug: &'a str) -> Git<'a, Result<alondra_engine_ports::worktrees::Recreated, LaunchError>> {
         Box::pin(launch_worktree::recreate(original, slug))
     }

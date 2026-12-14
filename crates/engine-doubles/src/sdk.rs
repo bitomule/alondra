@@ -248,6 +248,12 @@ impl TaskWorktrees for Engine {
     fn release_all<'a>(&'a self, _: &'a dyn Runtime, _: &'a Task) -> Work<'a, anyhow::Result<()>> {
         whole_engine("release_all")
     }
+    fn release_idle<'a>(&'a self, _: &'a dyn Runtime, _: &'a TaskId) -> Work<'a, anyhow::Result<(usize, u64)>> {
+        whole_engine("release_idle")
+    }
+    fn restore_idle<'a>(&'a self, _: &'a dyn Runtime, _: &'a TaskId) -> Work<'a, anyhow::Result<usize>> {
+        whole_engine("restore_idle")
+    }
     fn sweep_ended<'a>(&'a self, _: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>> {
         whole_engine("sweep_ended")
     }
