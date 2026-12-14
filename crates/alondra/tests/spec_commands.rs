@@ -947,10 +947,10 @@ fn a_probata_spec_that_does_not_read_is_unreadable() {
 
     assert_eq!(code, 2, "{report}");
     assert_eq!(report["status"], "unreadable");
-    let problem = &report["problems"][0];
+    let problem = report["problems"].as_array().unwrap().iter().find(|problem| problem["code"] == "P004").expect("the unclosed block");
     assert_eq!(problem["path"], "specs/billing.probata", "{report}");
-    let line = problem["line"].as_u64().unwrap() as usize;
-    assert!((1..=broken.lines().count() + 1).contains(&line), "{report}");
+    let unclosed_rule_line = BILLING_PROBATA.lines().count() + 1;
+    assert_eq!(problem["line"], unclosed_rule_line, "{report}");
 }
 
 // spec: spec-cli.probata-projects/merge-driver-joins-probata-entries
