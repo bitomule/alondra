@@ -22,13 +22,14 @@ command line told the user to resume a task that Alondra resumes by itself.
 ## Decision
 
 Running always carries one reason from a closed list: working, commands, disk, memory, turn, usage,
-provider API, tasks, an Alondra step, or paused by the user. The reason is a type of the task's
-lifecycle, stored with the task, and a running task with no host and no reason cannot be built. A
-task the gate holds for the disk, memory or a slot gets no host until the gate gives it its turn,
-and a host is never closed while it holds an input it has not handed. A reading of the disk that
-finds room above its floor and margin is the event that ends a wait for the disk. The command line
-names the wait of the task a message is kept for, and asks the user to resume only a task the user
-paused.
+provider API, tasks, an Alondra step, or paused by the user. A task whose own commands run is
+working, not waiting: every screen shows it as working with the commands it runs, whether or not
+its host rests. The reason is a type of the task's lifecycle, stored with the task, and a running
+task with no host and no reason cannot be built. A task the gate holds for the disk, memory or a
+slot gets no host until the gate gives it its turn, and a host is never closed while it holds an
+input it has not handed. A reading of the disk that finds room above its floor and margin is the
+event that ends a wait for the disk. The command line names the wait of the task a message is kept
+for, and asks the user to resume only a task the user paused.
 
 ## Consequences
 

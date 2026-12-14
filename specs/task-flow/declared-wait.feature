@@ -2,19 +2,32 @@
 @decision:a-running-task-always-says-what-it-waits-for
 Feature: A running task always says what it is doing or what it waits for
   A task in progress reads as running only together with one reason from a closed list: its node
-  works, or the task waits for its own commands, for room on the disk, for free memory, for its
+  works, its own commands run, or the task waits for room on the disk, for free memory, for its
   turn, for its account's usage limit, for the provider's API, for other tasks, for a step of
   Alondra, or it is paused by the user. A task whose host rested reads the same reason it rested
   for, so a running task with no host and no reason cannot be built. The reason is stored with the
   task and every screen and the command line show it. State stored by an earlier version, with no
-  reason, reads with the reason its lifecycle gives.
+  reason, reads with the reason its lifecycle gives. A task whose commands run is working: every
+  screen shows it as working, with the commands it runs, and never as waiting. Waiting is only for
+  what does not move: its turn, the disk or memory Alondra holds it for, other tasks, the usage
+  limit, the provider's API, a step of Alondra, or the user.
 
   @id:rests-on-its-commands
-  Scenario: A task whose host rested while its commands run
-    Given task "t-a" whose node handed Alondra one command with run_command and ended its turn
+  Scenario: A task whose host rested while its commands run is working
+    Given task "t-a" whose node handed Alondra the command "bazelisk test //crates/core:core_test" with run_command at 10:42 and ended its turn
     When the host of "t-a" rests with nothing in it
     Then "t-a" reads as running with the reason "commands"
-    And the task list line of "t-a" says "Running · waits for its commands"
+    And the TUI, the iOS app and the Mac app show "t-a" as working, in the working section of the task list
+    And the task list line of "t-a" says "Running · running `bazelisk test //crates/core:core_test` · since 10:42"
+    And in Spanish it says "En marcha · ejecutando `bazelisk test //crates/core:core_test` · desde las 10:42"
+
+  @id:runs-several-commands
+  Scenario: A task whose host rested while several of its commands run is working
+    Given task "t-a" whose node handed Alondra the commands "bazelisk build //crates/core" and "bazelisk test //crates/core:core_test" with run_command at 10:42 and ended its turn
+    When the host of "t-a" rests with nothing in it
+    Then "t-a" reads as running with the reason "commands"
+    And the TUI, the iOS app and the Mac app show "t-a" as working, in the working section of the task list
+    And the task list line of "t-a" says "Running · running 2 commands · `bazelisk build //crates/core` · since 10:42"
 
   @id:rests-on-usage-limit
   Scenario: A task whose host rested on its account's usage limit
