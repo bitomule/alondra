@@ -2424,10 +2424,13 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   Its abort records `StageHandoverFailed` and, after the third or at once when the
   start is refused for good (`REFUSED_STARTS`), raises `StageStartRefused` for the user.
   A change whose task is ending or ended (`task_ending`: its lifecycle `Finishing`, `Completed` or `Cancelled`, or
-  the task with an `ending` or terminal) goes to `Aborted` at `Requested` or `Draining`, and a `Kind::Stage` one also
-  at `SourceFenced`, `ContextReady` and right before it starts its target: `abort_for_ended_task` releases the context
-  it prepared and its fence, records no `StageHandoverFailed` and starts no agent (the cancel already dropped the
-  task's `handover`). `pass` and `request_stage` request no change of role for a task another task continues
+  the task with an `ending` or terminal) goes to `Aborted` at `Requested`, `Draining`, `TargetAdmitted` or
+  `TargetReady`, whatever its kind, and a `Kind::Stage` one also at `SourceFenced`, `ContextReady` and right before it
+  starts its target: `abort_for_ended_task` releases the context it prepared and its fence, records no
+  `StageHandoverFailed` and starts no agent (the cancel already dropped the task's `handover`). A change admitted
+  before its task was cancelled therefore never asks for a takeover of that task (`retake`) again: before, a move at
+  `TargetAdmitted` of a cancelled task with no execution asked for one on every pass, each failure recorded a lost
+  host, and that commit woke the next pass (`usage-hold.cancelled-move`). `pass` and `request_stage` request no change of role for a task another task continues
   (`live_continuation`).
 - **Concurrency**: the `advancing` mutex serializes its own steps. It does **not** exclude retakes that were
   already running (F-ENGINE-12).
@@ -4299,6 +4302,8 @@ new): `prepare` → `TakeoverTurn`; `stale()` `stale` → `stale`, its uses `rec
 - **Why nothing excludes the two takes**:
   - `take_again` takes `TakeoverTurn` (`crates/engine-sdk/src/sdk_owner.rs::TakeoverTurn`) and looks at `holds_execution` only when the retake is
     launched (`retake_with_policy`, `retake_with_policy`; `halt`, `take_again`). It does not look again inside the turn.
+    `retake_with_policy` refuses a task that is cancelled (`Task::cancelled`) or terminal before it reserves anything
+    or starts a thread: an ended task has no host to take over, so no takeover of it fails and records a lost host.
   - `advance` in `Phase::Draining` with `Kind::Model` does not look at `being_retaken`. It only does for
     `Move|Refresh` (`crates/engine-sdk/src/provider_transition.rs::advance`). If `!owns_sdk_host(agent)`, it calls `adopt_for_transition`
     (`advance`), which goes to `take_host` without `TakeoverTurn` or `unowned()` (`crates/engine-sdk/src/sdk_owner.rs::unowned`).
