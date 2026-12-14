@@ -2154,6 +2154,16 @@ fn sdk_message_stamp(reaches: Option<&str>, es: bool) -> &'static str {
         (Some("turn"), true) => "Mensaje enviado: el nodo lo lee durante su turno actual",
         (Some("pause"), false) => "Message kept: the node gets it when you resume it",
         (Some("pause"), true) => "Mensaje guardado: el nodo lo recibe cuando lo reanudes",
+        (Some("disk"), false) => "Message kept: the task waits for room on the disk and gets it as soon as there is room; you need not do anything",
+        (Some("disk"), true) => "Mensaje guardado: la tarea espera sitio en disco y lo recibe en cuanto lo haya; no tienes que hacer nada",
+        (Some("memory"), false) => "Message kept: the task waits for free memory and gets it as soon as there is some; you need not do anything",
+        (Some("memory"), true) => "Mensaje guardado: la tarea espera memoria libre y lo recibe en cuanto la haya; no tienes que hacer nada",
+        (Some("usage"), false) => "Message kept: the task waits for its account's usage limit and gets it when the limit renews; you need not do anything",
+        (Some("usage"), true) => "Mensaje guardado: la tarea espera el límite de uso de su cuenta y lo recibe cuando se renueve; no tienes que hacer nada",
+        (Some("provider_api"), false) => "Message kept: the task waits for its provider's API and gets it when it answers again; you need not do anything",
+        (Some("provider_api"), true) => "Mensaje guardado: la tarea espera a la API de su proveedor y lo recibe cuando vuelva a responder; no tienes que hacer nada",
+        (Some("slot"), false) => "Message kept: the task waits for its turn and gets it as soon as a slot frees up; you need not do anything",
+        (Some("slot"), true) => "Mensaje guardado: la tarea espera su turno y lo recibe en cuanto quede un hueco libre; no tienes que hacer nada",
         (Some("doubt"), false) => "Message kept: the node gets it once you settle the message in doubt",
         (Some("doubt"), true) => "Mensaje guardado: el nodo lo recibe cuando resuelvas el mensaje en duda",
         (Some("start"), false) => "Message kept: the task's node reads it when it starts",
@@ -2824,6 +2834,23 @@ for line in sys.stdin:
         assert!(es["message"].as_str().unwrap().starts_with("El nodo no está conectado a Alondra"), "{es}");
         assert_eq!(reply(Lang::En, 409, json!({"code": "conflict", "message": "stale"}))["outcome"], "no_longer_available");
         assert_eq!(applied(Verb::Reply, Lang::En, "Reply sent", 7, 200, json!({"delivery_state": "handed"}))["stamp"], "Reply sent");
+    }
+
+    // spec: task-flow.held-input/send-names-the-disk
+    // spec: task-flow.held-input/send-names-memory
+    // spec: task-flow.held-input/send-names-usage
+    // spec: task-flow.held-input/send-asks-only-when-paused-by-user
+    #[test]
+    fn a_kept_message_names_the_wait_of_its_task() {
+        for (reaches, lang, stamp) in [
+            ("disk", Lang::En, "Message kept: the task waits for room on the disk and gets it as soon as there is room; you need not do anything"),
+            ("memory", Lang::Es, "Mensaje guardado: la tarea espera memoria libre y lo recibe en cuanto la haya; no tienes que hacer nada"),
+            ("usage", Lang::En, "Message kept: the task waits for its account's usage limit and gets it when the limit renews; you need not do anything"),
+            ("pause", Lang::En, "Message kept: the node gets it when you resume it"),
+        ] {
+            let told = json!({"delivery_state": "dispatching", "reaches": reaches});
+            assert_eq!(applied(Verb::Msg, lang, "Message sent", 7, 200, told)["stamp"], stamp, "{reaches}");
+        }
     }
 
     #[test]

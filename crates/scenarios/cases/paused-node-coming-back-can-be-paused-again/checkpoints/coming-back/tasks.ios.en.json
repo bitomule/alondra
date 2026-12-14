@@ -71,7 +71,7 @@
                   "icon": "notice",
                   "id": "activity",
                   "struck": false,
-                  "title": "Write the release notes"
+                  "title": "Running · working · Write the release notes"
                 }
               ],
               "depth": 1,
@@ -139,7 +139,7 @@
                   "icon": "notice",
                   "id": "activity",
                   "struck": false,
-                  "title": "Starts when there is room · Write the release notes"
+                  "title": "Running · paused by you · Write the release notes"
                 }
               ],
               "depth": 1,

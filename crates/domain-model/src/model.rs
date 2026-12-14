@@ -204,6 +204,12 @@ pub struct Task {
     /// Since when the user holds it in the queue before it starts: nothing starts it meanwhile.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paused_in_queue: Option<alondra_core::model::Millis>,
+    /// Why it reads as running; present exactly while `state` is `Running`.
+    #[serde(default)]
+    pub running_reason: Option<crate::running_reason::RunningReason>,
+    /// What the gate holds its waiting turn for.
+    #[serde(default)]
+    pub turn_held: Option<crate::running_reason::TurnHold>,
     /// How the task is ending while its state is Closing: read from its lifecycle, which holds
     /// Done or Cancelled back until every receipt of the ending is in.
     #[serde(default, skip_serializing_if = "Option::is_none")]

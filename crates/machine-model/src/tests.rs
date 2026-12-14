@@ -2,7 +2,7 @@
 //! the daemon's restarts, the Mac and the clock did before the machine rested.
 use super::world::{self, History, Host, MINUTE, history, history_with_a_dependency};
 use super::*;
-use alondra_domain_model::{AlondraStep, Delivery, Situation, WaitsFor};
+use alondra_domain_model::{AlondraStep, Delivery, Doing, Situation, WaitsFor};
 use alondra_domain::Party;
 use proptest::prelude::*;
 
@@ -100,6 +100,7 @@ fn waits_for_a_task_still_open(state: &DomainState, task: &TaskId) -> bool {
 fn ends_well(machine: &Machine, state: &DomainState, index: &ReadIndex, task: &TaskId) -> bool {
     let world = &machine.world;
     match situation(index, task) {
+        Situation::Working(Doing::Commands) => false,
         Situation::Working(_) => runs(machine, task),
         Situation::NeedsYou | Situation::Paused | Situation::Delivered(Delivery::ForReview) => true,
         Situation::Waiting(WaitsFor::Tasks) if waits_for_a_task_still_open(state, task) => true,
@@ -138,6 +139,7 @@ struct Verdicts {
     closing: Option<String>,
     unhanded: Option<String>,
     invariants: Option<String>,
+    reasons: Option<String>,
     stale_answers: Option<String>,
     transitions: BTreeSet<(String, String, String)>,
 }
@@ -149,7 +151,7 @@ fn with_trace(machine: &Machine, why: String) -> String {
 
 fn working_without_a_run(machine: &Machine, state: &DomainState, index: &ReadIndex) -> Option<String> {
     open_tasks(state).into_iter().filter(|task| delivered(machine, task)).find_map(|task| match situation(index, &task) {
-        Situation::Working(doing) if !runs(machine, &task) => Some(format!("{task} reads working ({doing:?}) with nothing running for it")),
+        Situation::Working(doing) if doing != Doing::Commands && !runs(machine, &task) => Some(format!("{task} reads working ({doing:?}) with nothing running for it")),
         _ => None,
     })
 }
@@ -186,6 +188,20 @@ fn unowed_answer(machine: &Machine, state: &DomainState) -> Option<String> {
     })
 }
 
+/// A task in progress reads as running with the reason its state gives, and never as working with
+/// its host closed.
+fn running_without_a_reason(state: &DomainState) -> Option<String> {
+    state.tasks.values().filter(|task| task.state == alondra_domain_model::TaskState::Running).find_map(|task| {
+        let Some(reason) = task.running_reason else { return Some(format!("{} reads as running with no reason", task.id)) };
+        let due = state.running_reason(task);
+        if reason != due {
+            return Some(format!("{} reads as running for {reason:?} where its state gives {due:?}", task.id));
+        }
+        let closed = state.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.host_released());
+        (closed && reason == alondra_domain_model::RunningReason::Working).then(|| format!("{} works with its host closed", task.id))
+    })
+}
+
 /// Judges every property that holds at each step: the first failure of each is kept.
 fn each_step(machine: &Machine, verdicts: &mut Verdicts, when: &str) {
     let state = machine.state();
@@ -199,6 +215,7 @@ fn each_step(machine: &Machine, verdicts: &mut Verdicts, when: &str) {
     keep(&mut verdicts.counts, counts_differ(&state, &index));
     keep(&mut verdicts.unlisted, unlisted_wait(&state, &index));
     keep(&mut verdicts.owed_answers, unowed_answer(machine, &state));
+    keep(&mut verdicts.reasons, running_without_a_reason(&state));
     keep(&mut verdicts.invariants, Some(alondra_domain_model::invariants::violations(&state).join("; ")).filter(|broken| !broken.is_empty()));
 }
 
@@ -432,6 +449,13 @@ proptest! {
         holds(&history, |verdicts| &verdicts.unchanged)?;
     }
 
+    // spec: task-flow.declared-wait/never-running-without-a-reason
+    #[test]
+    fn no_history_leaves_a_running_task_without_a_reason(history in history()) {
+        Histories::Plain.judged_beforehand();
+        holds(&history, |verdicts| &verdicts.reasons)?;
+    }
+
     #[test]
     fn every_step_keeps_the_domain_invariants(history in history()) {
         Histories::Plain.judged_beforehand();
@@ -658,4 +682,18 @@ fn closing_a_stalled_task_with_its_pull_request_open_delivers_it() {
     use super::world::{Action, Turn};
     let history = History { script: vec![Turn::OpenPr], slots: 3, depends: None, actions: vec![Action::TurnEnds(0)] };
     holds(&history, |verdicts| &verdicts.close).unwrap();
+}
+
+/// A delivery the user sent back whose node keeps ending its turns without presenting it again is
+/// not waiting for their review: past the limit of cases the task waits for them on a card.
+#[test]
+fn a_delivery_sent_back_whose_node_keeps_stopping_waits_for_the_user() {
+    use super::world::{Action, Turn, UserAct};
+    let history = History {
+        script: vec![Turn::Deliver, Turn::OpenPr, Turn::Deliver],
+        slots: 2,
+        depends: Some((0, 1)),
+        actions: vec![Action::TurnEnds(2), Action::User(UserAct::Return, 2)],
+    };
+    assert_eq!(judge(&history).ends, None);
 }

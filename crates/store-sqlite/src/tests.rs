@@ -2440,7 +2440,7 @@ fn the_lifecycle_journal_is_persisted_append_only_and_read_back_on_restart() {
     assert_eq!(state.tasks[&TaskId::from("task-1")].state, TaskState::Cancelled);
     let kept = count(&restarted, "lifecycle_events");
     assert_eq!(kept + 1, state.lifecycle_journal.records(&TaskId::from("task-1")) as i64);
-    restarted.conn.execute("UPDATE tasks SET state='running' WHERE id='task-1'", []).unwrap();
+    restarted.conn.execute("UPDATE tasks SET state='running', running_reason='working' WHERE id='task-1'", []).unwrap();
     drop(restarted);
 
     let error = match DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules) {

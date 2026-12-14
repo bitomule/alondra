@@ -1,10 +1,10 @@
 //! What the disk gate reserves for each task, when a task stops reserving, and how the gate says
 //! who holds the disk.
-use super::tests::{GB, Home, ask, enqueue, run, start, world};
+use super::tests::{GB, Home, ask, enqueue, finish, run, start, world};
 use super::*;
 use crate::domain_runtime::DomainRuntime;
 use alondra_core::Machine;
-use alondra_domain_model::{Actor, Command};
+use alondra_domain_model::{Actor, Command, RunningReason};
 use alondra_engine_ports::disk::Space;
 
 const SAMPLE: Millis = 10_000;
@@ -288,4 +288,38 @@ const BOUNDARY: &str = include_str!("../../../specs/disk-gate/boundary.toml");
 fn the_disk_gate_depends_on_no_other_component() {
     let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
     assert_eq!(listed, ["[]"]);
+}
+
+// spec: disk-gate.room-wakes/room-for-one-of-two
+#[tokio::test]
+async fn room_for_one_build_gives_the_turn_to_the_task_that_waited_longest() {
+    let (home, domain): (Home, _) = world();
+    let gate = &domain.admission();
+    gate.tune(Tuning { spacing: 0, limit: Some(Limit::Fixed(6)) });
+    gate.ignore_mac();
+    domain.machine_watch().seed_peaks("app", &[3 * GB, 3 * GB, 3 * GB]);
+    let base = alondra_core::now_millis();
+    disk_sample(&domain, 100 * GB, 100 * GB, base);
+    for id in ["t-a", "t-b"] {
+        create(&domain, id, id, "app");
+        assert_eq!(ask(&domain, id, base), Ok(()), "{id} starts");
+        start(&domain, id, base);
+        finish(&domain, id, base);
+        run(&domain, Actor::System, Command::RecordHostReleased { task_id: id.into(), generation: 1 });
+    }
+    let short = GB;
+    disk_sample(&domain, short, short, base + SAMPLE);
+    for id in ["t-a", "t-b"] {
+        run(&domain, Actor::System, Command::TellNode { task_id: id.into(), text: "Run the suites again".into(), from_user: true, answers: None });
+        pass_at(&*domain, &home.0, base + SAMPLE).await.unwrap();
+    }
+    let held = |id: &str| domain.state().unwrap().tasks[&TaskId::from(id)].running_reason;
+    assert_eq!((held("t-a"), held("t-b")), (Some(RunningReason::Disk), Some(RunningReason::Disk)));
+
+    let one_more = alondra_engine_ports::disk::recovered_lines().usable + GB;
+    disk_sample(&domain, one_more, one_more, base + 2 * SAMPLE);
+    pass_at(&*domain, &home.0, base + 2 * SAMPLE).await.unwrap();
+    let working = gate.snapshot(&*domain, base + 2 * SAMPLE).unwrap().working_tasks;
+    assert_eq!(working.iter().collect::<Vec<_>>(), [&TaskId::from("t-a")]);
+    assert_eq!((domain.state().unwrap().tasks[&TaskId::from("t-a")].turn_held, held("t-b")), (None, Some(RunningReason::Disk)));
 }

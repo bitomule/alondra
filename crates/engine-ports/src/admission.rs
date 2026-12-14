@@ -198,6 +198,8 @@ pub trait AdmissionGate: Send + Sync {
     fn may_take_turn(&self, runtime: &dyn Runtime, task: &TaskId, now: Millis) -> bool;
     /// Whether what `task` goes on with still waits for a slot.
     fn waits_for_slot(&self, runtime: &dyn Runtime, state: &DomainState, task: &TaskId) -> bool;
+    /// Records what holds each waiting turn now, ahead of the next pass.
+    fn record_turn_holds(&self, runtime: &dyn Runtime, now: Millis);
     /// The owner of `task` ends: nothing of it holds a slot. `ends` marks it ended holding the gate,
     /// so a slot given to the task after it is the next owner's.
     fn owner_ended(&self, runtime: &dyn Runtime, task: &TaskId, ends: &dyn Fn());

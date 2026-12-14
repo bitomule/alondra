@@ -1653,6 +1653,7 @@ impl DomainState {
                 task.state = TaskState::WaitingDependency;
             }
         }
+        self.record_running_reasons();
     }
     /// Waiting and activity states are always recomputed from the facts; an
     /// import runs this once so the first live command never rewrites every Task.
@@ -1663,6 +1664,7 @@ impl DomainState {
                 break;
             }
         }
+        self.record_running_reasons();
     }
     /// The open tasks whose pull requests are all merged or closed, at least one merged: what the
     /// daemon's start asks `Command::ReviewWaits` about.

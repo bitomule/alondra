@@ -145,7 +145,7 @@ async fn a_disk_hold_the_node_rested_through_ends_once_there_is_room_by_telling_
     node.gate_look().await;
     assert!(domain.admission().paused(&*domain, &node.agent()).is_none(), "the pause ended");
     assert_eq!(node.pending_inputs(), 1, "recovery queues the carry-on instruction before the owner runs");
-    node.until_told("held your next turn while the disk was nearly full");
+    node.until_told("there is room again: run again what was cut");
     assert!(domain.read().index().waiting().is_empty(), "nobody is asked anything");
 }
 
@@ -177,7 +177,7 @@ async fn a_host_that_dies_under_a_disk_hold_of_a_delivery_sent_back_goes_on_once
     let mut changed = domain.subscribe();
     node.gate_look().await;
     assert!(domain.admission().paused(&*domain, &node.agent()).is_none(), "the pause ended");
-    let told = || node.prompts().iter().any(|prompt| prompt.contains("held your next turn"));
+    let told = || node.prompts().iter().any(|prompt| prompt.contains("there is room again: run again what was cut"));
     tokio::time::timeout(std::time::Duration::from_secs(60), changed.wait_for(|_| told())).await.expect("nothing told the session to go on").unwrap();
     domain.stop_sdk_owners();
     assert_eq!(node.starts().last().unwrap()["resume"].as_str(), Some(session.as_str()), "the same session goes on");

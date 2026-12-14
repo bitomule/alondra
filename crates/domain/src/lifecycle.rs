@@ -731,10 +731,11 @@ pub enum Event {
     /// A delivery whose node rests still owes a step the node never took after it (the answer to
     /// its own card, its work after the merge): it wakes the node with `wake` or, once
     /// `EMPTY_TURN_WAKES` wakes in a row happened with nothing new since, waits on `unheard_card`,
-    /// the orchestrator's.
+    /// the orchestrator's when `stalled`.
     Unfinished {
         unheard_card: InteractionId,
         wake: Option<InputId>,
+        stalled: bool,
     },
     /// The intent to run `kind` on the current execution, recorded before anything reaches it.
     RequestControl {

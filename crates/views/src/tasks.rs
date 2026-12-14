@@ -72,20 +72,22 @@ pub(super) fn presented_row(task: &Task, presentation: &task_state::Presentation
     row.worktrees = live_worktrees(task);
     row.actions.extend(relaunch_action(task, context));
     row.actions.extend(super::pacing::task_actions(task, context));
+    let line = task_state::running_line(task, presentation, context);
+    let line = line.as_deref().or(presentation.reason());
     match context.client {
         super::Client::Tui => {
-            row.subtitle = presentation.reason().map(str::to_owned);
+            row.subtitle = line.map(str::to_owned);
             return row;
         }
         super::Client::Ios => {
-            if let Some(reason) = presentation.reason() {
+            if let Some(reason) = line {
                 let mut line = common::row("activity", "node", Icon::Notice, reason.to_owned(), None);
                 line.link = None;
                 row.children.push(line);
             }
         }
         _ => {
-            row.subtitle = presentation.reason().map(str::to_owned);
+            row.subtitle = line.map(str::to_owned);
             let count = waiting_count(task, context);
             row.trailing = (count > 0).then(|| Trailing::Text {
                 text: match count {
@@ -873,7 +875,7 @@ fn now_line(task: &Task, context: &RenderContext<'_>) -> Option<super::Row> {
             NodeEnd::KeptByUser => Some(t!(lang, "node left open: you chose to keep it", "nodo abierto: elegiste dejarlo")),
             NodeEnd::UsersOwn => Some(t!(lang, "node left open: it is your own session", "nodo abierto: es tu propia sesión")),
         }).and_then(|text| line(text.into(), None)),
-        Situation::Working(Doing::Turn | Doing::OwnWork | Doing::AfterMerge) | Situation::Paused | Situation::Waiting(_) => None,
+        Situation::Working(Doing::Turn | Doing::OwnWork | Doing::AfterMerge | Doing::Commands) | Situation::Paused | Situation::Waiting(_) => None,
     }
 }
 

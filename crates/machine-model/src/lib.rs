@@ -30,6 +30,7 @@ use alondra_engine_sdk::machine_hooks::sdk_owner;
 use alondra_engine_orchestrator::orchestrator_inbox;
 use alondra_domain_model::obligation_policy;
 use alondra_domain_model::{
+    TurnHold,
     Actor, AgentId, CardKind, CardSpec, ContentKind, Command, CommandEnvelope, CommandOutcome, DecisionPrompt, DomainEffect, DeliveryTarget, DomainState, Hold,
     Instruction, InteractionId, InteractionPayload, LaunchPlan, LifecycleRecord, NODE_PAUSE_RESUME, NodeEnd, NodeEvent,
     PROTOCOL_VERSION, Pause, PauseCleanup, PauseReason, PlanReviewOutcome, QuestionOption, ReadIndex, Recipient, RuntimeObservation, STALL_ATTEMPTS, Scope,
@@ -332,6 +333,7 @@ impl Machine {
                 }
             }
             Action::Restart => self.restart(),
+            Action::Rests(index) => self.release_host(&task(index)),
             Action::Slots(slots) => self.world.slots = *slots,
             Action::MemoryTight(tight) => self.world.memory_tight = *tight,
             Action::DiskFull(full) => self.world.disk_full = *full,
@@ -424,6 +426,7 @@ impl Machine {
             moved |= self.hold_for_disk();
             moved |= self.start_moved();
             moved |= self.admit();
+            self.record_turn_holds();
             moved |= self.hand_inputs();
             moved |= self.hand_decisions();
             moved |= self.consume_inputs_in_turn();
@@ -663,6 +666,36 @@ impl Machine {
             }
         }
         moved
+    }
+
+    /// A host with nothing in it is closed, and its release recorded.
+    fn release_host(&mut self, task: &TaskId) {
+        let idle = self.world.hosts.get(task).is_some_and(|host| host.alive && host.turn.is_none() && host.outbox.is_empty());
+        let state = self.state();
+        let Ok(lifecycle) = state.lifecycle_of(task) else { return };
+        let Some(generation) = self.generation(task).filter(|_| idle && lifecycle.can_release_host()) else { return };
+        if self.run(Actor::System, Command::RecordHostReleased { task_id: task.clone(), generation }).is_ok() {
+            self.world.hosts.remove(task);
+        }
+    }
+
+    /// What the gate holds each turn it has given no slot, as it records it.
+    fn record_turn_holds(&mut self) {
+        let state = self.state();
+        let hold = if self.world.disk_full {
+            TurnHold::Disk
+        } else if self.world.memory_tight {
+            TurnHold::Memory
+        } else {
+            TurnHold::Slot
+        };
+        let holds: BTreeMap<TaskId, TurnHold> = admission::waiting_turns(&state).into_iter()
+            .filter(|task| !self.granted.contains(task) && state.turn_may_be_held(task)).map(|task| (task, hold)).collect();
+        let recorded: BTreeMap<TaskId, TurnHold> = state.tasks.values()
+            .filter_map(|task| task.turn_held.map(|hold| (task.id.clone(), hold))).collect();
+        if holds != recorded {
+            let _ = self.run(Actor::System, Command::RecordTurnHolds { holds });
+        }
     }
 
     /// The disk's floor pauses the nodes at work, and lets them go on once it has room, as the gate does.

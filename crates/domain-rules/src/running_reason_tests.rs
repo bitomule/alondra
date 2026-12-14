@@ -1,0 +1,157 @@
+//! A task in progress reads with exactly one reason from a closed list, stored with it: what its
+//! node does, or what it waits for, also once its host rested with nothing in it.
+use super::lifecycle_tests::{must, node, sdk_turn, user, world};
+use super::*;
+use crate::command_runs::CommandToRun;
+
+fn t(s: &DomainState) -> &Task {
+    &s.tasks[&TaskId::from("t")]
+}
+fn end_turn(s: &mut DomainState) {
+    must(s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: None });
+}
+fn rest(s: &mut DomainState) {
+    must(s, Actor::System, Command::RecordHostReleased { task_id: "t".into(), generation: 1 });
+}
+fn tell(s: &mut DomainState) {
+    must(s, Actor::System, Command::TellNode { task_id: "t".into(), text: "Run the suites again".into(), from_user: true, answers: None });
+}
+fn hold(s: &mut DomainState, hold: TurnHold) {
+    must(s, Actor::System, Command::RecordTurnHolds { holds: [("t".into(), hold)].into() });
+}
+fn pause(s: &mut DomainState, reason: PauseReason) {
+    must(s, Actor::System, Command::MoveNode { agent_id: "a".into(), event: NodeEvent::Paused {
+        pause: Pause { reason, since: 1, cut: None, turn_since: None, cleanup: PauseCleanup::Done, released: false } } });
+}
+fn working() -> DomainState {
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    s
+}
+/// The task "t", whose turn ended waiting for the task "b", titled "Fix refunds".
+fn waiting_for_another() -> DomainState {
+    let mut s = world();
+    must(&mut s, Actor::Orchestrator { generation: 0 }, Command::CreateTask { priority: Default::default(),
+        task_id: "b".into(), request_id: "r".into(), title: "Fix refunds".into(), agent_id: None, review_prs: false,
+        dependencies: Default::default(), stack: None, launch: Some(LaunchPlan::new("node", "/tmp")), plan_items: None, continues: None });
+    sdk_turn(&mut s, "t", "a");
+    must(&mut s, node("a"), Command::WaitForTasks { task_id: "t".into(), tasks: [TaskId::from("b")].into() });
+    end_turn(&mut s);
+    s
+}
+fn resting() -> DomainState {
+    let mut s = waiting_for_another();
+    rest(&mut s);
+    s
+}
+fn resting_with_a_message(held: TurnHold) -> DomainState {
+    let mut s = resting();
+    tell(&mut s);
+    hold(&mut s, held);
+    s
+}
+fn commands_running() -> DomainState {
+    let mut s = working();
+    must(&mut s, node("a"), Command::RunCommands { task_id: "t".into(), interaction_id: "t-run-1".into(),
+        commands: vec![CommandToRun { arguments: vec!["make".into(), "test".into()], time_limit_minutes: None }] });
+    end_turn(&mut s);
+    rest(&mut s);
+    s
+}
+
+// spec: task-flow.declared-wait/working
+#[test]
+fn a_task_whose_node_is_in_a_turn_reads_working() {
+    assert_eq!(t(&working()).running_reason, Some(RunningReason::Working));
+}
+
+// spec: task-flow.declared-wait/rests-on-its-commands
+#[test]
+fn a_task_whose_host_rested_while_its_commands_run_keeps_that_reason() {
+    let s = commands_running();
+    assert!(s.lifecycle_of(&"t".into()).unwrap().host_released());
+    assert_eq!(t(&s).running_reason, Some(RunningReason::Commands));
+}
+
+// spec: task-flow.declared-wait/rests-on-usage-limit
+#[test]
+fn a_task_whose_host_rested_on_the_usage_limit_keeps_that_reason() {
+    let mut s = working();
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(),
+        failure: Some(SdkApiFailure { error: "rate_limit".into(), status: Some(429), resets_at: Some(4_102_444_800), ..Default::default() }), failed: None });
+    rest(&mut s);
+    assert_eq!(t(&s).running_reason, Some(RunningReason::Usage));
+}
+
+// spec: task-flow.declared-wait/rests-on-other-tasks
+#[test]
+fn a_task_whose_host_rested_while_it_waits_for_another_task_keeps_that_reason() {
+    let s = resting();
+    assert!(s.lifecycle_of(&"t".into()).unwrap().host_released());
+    assert_eq!(t(&s).running_reason, Some(RunningReason::Tasks));
+}
+
+// spec: task-flow.declared-wait/held-for-the-disk
+#[test]
+fn a_task_whose_next_turn_the_disk_holds_reads_the_disk() {
+    let mut s = working();
+    must(&mut s, Actor::System, Command::RecordDiskRoom { short: true });
+    end_turn(&mut s);
+    rest(&mut s);
+    assert_eq!(t(&s).running_reason, Some(RunningReason::Disk));
+    assert_eq!(t(&resting_with_a_message(TurnHold::Disk)).running_reason, Some(RunningReason::Disk));
+}
+
+// spec: task-flow.declared-wait/held-for-memory
+#[test]
+fn a_task_whose_next_turn_memory_holds_reads_memory() {
+    assert_eq!(t(&resting_with_a_message(TurnHold::Memory)).running_reason, Some(RunningReason::Memory));
+}
+
+// spec: task-flow.declared-wait/waits-for-its-turn
+#[test]
+fn a_task_in_the_gates_queue_for_a_slot_reads_its_turn() {
+    let s = resting_with_a_message(TurnHold::Slot);
+    assert_eq!(t(&s).running_reason, Some(RunningReason::Turn));
+    assert!(s.lifecycle_of(&"t".into()).unwrap().waits_for_slot());
+}
+
+// spec: task-flow.declared-wait/paused-by-the-user
+#[test]
+fn a_task_the_user_paused_reads_paused() {
+    let mut s = working();
+    pause(&mut s, PauseReason::ByUser);
+    assert_eq!(t(&s).running_reason, Some(RunningReason::Paused));
+}
+
+#[test]
+fn a_reason_goes_with_the_turn_it_held_and_only_the_tasks_in_progress_have_one() {
+    let mut s = resting_with_a_message(TurnHold::Memory);
+    must(&mut s, Actor::System, Command::RecordTurnHolds { holds: Default::default() });
+    assert_eq!((t(&s).turn_held, t(&s).running_reason), (None, Some(RunningReason::Turn)));
+    must(&mut s, user(), Command::CancelTask { task_id: "t".into(), reason: None });
+    assert_eq!((t(&s).turn_held, t(&s).running_reason), (None, None));
+}
+
+#[test]
+fn a_message_told_while_the_host_closes_keeps_the_task_waiting_for_its_turn() {
+    let mut s = waiting_for_another();
+    tell(&mut s);
+    assert!(!s.lifecycle_of(&"t".into()).unwrap().can_release_host(), "nobody closes a host with a message to hand");
+    hold(&mut s, TurnHold::Slot);
+    assert_eq!(s.lifecycle_of(&"t".into()).unwrap().pending_inputs().len(), 1);
+    assert_eq!(t(&s).running_reason, Some(RunningReason::Turn));
+}
+
+// spec: task-flow.declared-wait/stored-before-reasons
+#[test]
+fn a_task_stored_before_the_reasons_reads_the_one_its_lifecycle_gives() {
+    let s = commands_running();
+    let mut value = serde_json::to_value(&s).unwrap();
+    let task = value["tasks"]["t"].as_object_mut().unwrap();
+    assert!(task.remove("running_reason").is_some());
+    assert!(task.remove("turn_held").is_some());
+    let mut loaded: DomainState = serde_json::from_value(value).unwrap();
+    loaded.derive_loaded_states();
+    assert_eq!(t(&loaded).running_reason, Some(RunningReason::Commands));
+}
