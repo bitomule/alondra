@@ -309,6 +309,15 @@ fn cancel(world: &World) {
     assert!(world.domain.state().unwrap().tasks[&TaskId::from(TASK)].cancelled());
 }
 
+/// The cancelled task's node closed, as Alondra's close leaves it: cancelled, with no execution.
+fn closed(world: &World) {
+    let node = world.node();
+    run(&world.domain, &Actor::System, "node-closed", Command::RecordNodeEnd { task_id: TASK.into(), end: NodeEnd::Closed, agent_id: Some(node) }).unwrap();
+    let state = world.domain.state().unwrap();
+    assert_eq!(state.tasks[&TaskId::from(TASK)].state, TaskState::Cancelled);
+    assert!(state.lifecycle_of(&TASK.into()).unwrap().execution().is_none(), "the cancelled task has no execution");
+}
+
 fn move_steps(world: &World) -> Vec<String> {
     let observer = rusqlite::Connection::open(&world.database).unwrap();
     let mut statement = observer.prepare("SELECT phase FROM provider_transition_steps WHERE task_id=?1 ORDER BY sequence").unwrap();
@@ -350,9 +359,10 @@ async fn a_move_left_admitted_for_a_cancelled_task_ends_once_alondra_starts_agai
     let mut world = within("the held task", World::new()).await;
     admitted_move(&world).await;
     cancel(&world);
+    closed(&world);
+    let starts = world.starts().len();
     world.domain.selection_changes().die();
     within("the restart", world.restart()).await;
-    let starts = world.starts().len();
     ended_with_its_task(&world, starts).await;
 }
 
@@ -363,6 +373,7 @@ async fn a_takeover_asked_for_a_cancelled_task_does_nothing() {
     let world = within("the held task", World::new()).await;
     world.domain.stop_sdk_host(&world.node()).unwrap();
     cancel(&world);
+    closed(&world);
     let (revision, starts) = (world.domain.state().unwrap().revision, world.starts().len());
     crate::sdk_owner::retake(&*world.domain, TASK.into());
     assert!(!taking_over(&world), "no owner is reserved for the cancelled task");
