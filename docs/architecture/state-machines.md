@@ -5828,12 +5828,20 @@ truth = ["sqlite:task_worktree_records", "sqlite:task_worktrees", "sqlite:task_u
 - **Kind**: explicit per worktree. **Defined in**: `crates/domain-model/src/model.rs::TaskWorktree` (`TaskWorktree {origin: Task|Inherited|Subagent|Entered,
   branch, discard, end: None|Removed|KeptByUser|UsersOwn|HandedOver|ReleasedWhileIdle}`), CHECK in `crates/store-sqlite/src/lib.rs::TASK_WORKTREE_RECORDS`.
   Commands `RecordTaskWorktree`, `ReleaseTaskWorktree`, `ConfirmCleanup{discard}`.
-- **Released while idle**: an open task that waits with no agent (paused, a failed start, never started at the daemon's
-  start) and whose worktree has no work of its own gets `ReleasedWhileIdle` (`crates/engine-worktrees/src/idle_worktrees.rs::release`);
-  the rules refuse it for a task that is over or ending. The folder goes, the branch stays, and the record opens again
-  (`end` back to None) when the next turn or launch records it with `RecordTaskWorktree` (`idle_worktrees::restore`). The
-  close moves it to `Removed`. A resume and a release never interleave: `release_while_paused` and `restore_released`
-  (`crates/engine-sdk/src/sdk_owner.rs`) hold one lock, and the start's release holds the task's launch guard.
+- **Released while idle**: an open task that comes to wait with no agent process, and each waiting task at the daemon's
+  start (`crates/engine-sdk/src/engine.rs::release_waiting_worktrees`, `waits_without_agent`, run by
+  `crates/engine-sdk/src/task_closer.rs::release_waiting` on each closer pass, and by `release_while_paused` in
+  `crates/engine-sdk/src/sdk_owner.rs` after a pause), gets `ReleasedWhileIdle` for each worktree with no work of its own
+  (M-GH-9) (`crates/engine-worktrees/src/idle_worktrees.rs::release`); the rules refuse it for a task that is over or
+  ending. The release stops if the task's execution changes while git is read. The branch it was on is recorded first,
+  the folder goes, the branch stays. `idle_worktrees::restore` makes the folder again at the same path on that branch,
+  or from the default branch when the branch is gone (the new session is told), before a launch or an input
+  (`crates/engine-sdk/src/sdk_owner/session_recovery.rs::before_launch`, `sdk_owner.rs::restore_released`,
+  `crates/daemon-engine/src/domain_orchestrator_tools.rs::launch_guarded`), and records it again with
+  `RecordTaskWorktree` (`end` back to None). The close moves it to `Removed`. A release and a restore never
+  interleave: both hold `idle_worktrees.rs::IDLE_WORKTREES`. The tasks already looked at are kept in memory only
+  while they wait; a restart looks at all of them again, so a release cut before its record is finished then or the
+  folder is made again before the next turn.
 - **Reported while git cannot run**: a worktree a hook reports while `git` cannot run is kept in
   `task_unchecked_worktrees` (task -> path) instead of being dropped, and the close checks it with git like any other
   path of the task (`crates/store-sqlite/src/owner.rs::keep_unchecked_worktree`,
@@ -5861,6 +5869,9 @@ truth = ["derived"]
 - **Kind**: implicit in the file system. Folder -> `.<task>.removing` next to it (same volume) -> deleted. A cut-short
   delete resumes from the trash (`release`, `crates/system/src/worktree.rs::release`). For links from `.claude/worktrees` to another volume,
   the target is deleted only if it is a worktree of the same repo (`release_linked`).
+- **Own work of a waiting or unheld worktree** (`crates/system/src/worktree.rs::own_work`): uncommitted or untracked
+  files, or commits that neither a remote nor the default branch has, in it or in a worktree nested inside it; a detached
+  HEAD counts as one. A folder with any is not released or removed.
 - **Guards for "unsaved work"**: `unsaved` = uncommitted files (`status --porcelain --untracked-files=all`) + HEAD commits
   that no remote has, **except** if the repo has no remote (`LocalHome::NoRemote`, counts 0) or HEAD is already in the
   local default branch (`crates/system/src/worktree.rs::LocalHome`, `unsaved`). Files ignored by git do not count.
@@ -5880,7 +5891,7 @@ truth = ["derived"]
 
 ```toml state-machine
 id = "M-GH-10"
-code = ["crates/engine-worktrees/src/ended_worktrees.rs::sweep", "crates/engine-worktrees/src/ended_worktrees.rs::release_all"]
+code = ["crates/engine-worktrees/src/ended_worktrees.rs::sweep", "crates/engine-worktrees/src/ended_worktrees.rs::release_all", "crates/engine-worktrees/src/ended_worktrees.rs::remove_orphans"]
 truth = ["derived", "sqlite:pr_branches"]
 ```
 
@@ -5894,7 +5905,11 @@ truth = ["derived", "sqlite:pr_branches"]
   head) -> unlocked, then removed. Otherwise the worktree is unlocked (it is the user's now), `KeptByUser` and one card per task.
 - `settle` (every closer pass) applies each «discard» once, only while the task is over and the record is `KeptByUser`
   or missing, and releases what an archived task still holds. A recorded end stops every later pass.
-- `sweep` (daemon start only, one listing per project, none when no task ended) releases what done and cancelled tasks
+- `remove_orphans` (from `release_all` and `sweep`) removes a worktree under `.claude/worktrees/` or the worktrees
+  storage that no task holds (`held_folders`: no open task's record, launch folder or name, no card about it, not kept
+  by the user, no ended task yet to release it), when it is not the main checkout, not locked by anyone and has no own
+  work (M-GH-9). Its branch stays; no record or card is written, so a removal cut short is finished by the next start.
+- `sweep` (daemon start only, one listing per project, none when there is no task) releases what done and cancelled tasks
   still have, including records an older release marked `KeptByUser` when their session was left open (`wrap_up.node ==
   KeptByUser` and no card asked about the path). A folder a card asked about, or kept by the user, is left. A task
   reopened meanwhile keeps its folder: `in_use` is read again right before each removal.

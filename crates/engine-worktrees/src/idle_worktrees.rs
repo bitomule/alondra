@@ -1,5 +1,5 @@
 //! The worktree of a task that waits with no node. Its folder goes while nothing of the task's own
-//! is in it (no uncommitted or untracked file, no commit the default branch of its remote lacks),
+//! is in it (no uncommitted or untracked file, no commit that neither a remote nor the default branch has),
 //! its branch stays, and the folder comes back at the same path before the task's agent starts
 //! again. A worktree with work of its own is never touched.
 use std::path::Path;
