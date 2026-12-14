@@ -44,6 +44,47 @@ Feature: The spec commands work on a Probata project
     Then it ends with 0 and ".probata/ledger/billing/adequate/refund-what-is-left.json" holds the current adequacy fingerprint with verdict "met"
     And "alondra spec validate --json" then ends with 0 with "status" "clean" and no items
 
+  @id:record-composition-cleans-the-parent
+  Scenario: Recording the composition judgment of a parent rule
+    Given "specs/billing.probata" also declares the rule "refunds" whose children are "refund-what-is-left" and "refund-in-full"
+    And both children are validated and only the composition of "billing/refunds" is left
+    When "alondra spec record billing/refunds --kind composition --verdict met --reasoning 'Both refunds together cover what was paid' --nearest-wrong 'Refunding twice'" runs there
+    Then it ends with 0 and ".probata/ledger/billing/composition/refunds.json" holds the current composition fingerprint with verdict "met"
+    And "alondra spec validate --json" then no longer lists "billing/refunds"
+
+  @id:record-a-judged-method
+  Scenario Outline: Recording the judgment a method asks of an agent or a person
+    Given "specs/billing.probata" declares "method review judged <by>;" and the rule "refund-what-is-left" asks for "review"
+    And everything else of "billing/refund-what-is-left" is validated
+    When "alondra spec record billing/refund-what-is-left --kind judged --method review --by <by> --verdict met --reasoning 'The refund screen shows what is left'" runs there
+    Then it ends with 0 and ".probata/ledger/billing/methods/refund-what-is-left/review.json" holds the current fingerprint of that check with verdict "met"
+    And "alondra spec validate --json" then no longer lists the check "review" of "billing/refund-what-is-left"
+
+    Examples:
+      | by     |
+      | agent  |
+      | person |
+
+  @id:record-refuses-the-wrong-judge
+  Scenario: Recording a judged method with a judge it does not ask for
+    Given "specs/billing.probata" declares "method review judged agent;" and the rule "refund-what-is-left" asks for "review"
+    When "alondra spec record billing/refund-what-is-left --kind judged --method review --by person --verdict met --reasoning 'Looks right'" runs there
+    Then it ends with 2 and names "agent", the judge the method asks for
+    And no file exists under ".probata/ledger/billing/methods/refund-what-is-left" for "review"
+
+  @id:record-refuses-hand-written-evidence
+  Scenario: Recording with evidence given by hand
+    When "alondra spec record billing/refund-what-is-left --kind adequate --verdict met --reasoning 'The test refunds 12 of 12 EUR left' --nearest-wrong 'Refunding 13 EUR' --evidence tests/refund_test.rs" runs there
+    Then it ends with 2 and says that Probata takes the evidence from the rule's "evidence:" patterns
+    And nothing is written under ".probata/ledger"
+
+  @id:register-merge-driver-for-probata-ledger
+  Scenario: Registering the merge driver in a Probata project
+    Given a program that answers "spec merge-ledger"
+    When "alondra spec register-merge-driver <program>" runs there
+    Then it ends with 0 and "merge.alondra-ledger.driver" in the repository's git configuration holds "<program> spec merge-ledger %O %A %B %P"
+    And ".gitattributes" holds ".probata/ledger/** merge=alondra-ledger"
+
   @id:run-commit-commits-only-the-ledger
   Scenario: Running with --commit commits only what it recorded
     Given "src/billing/refund.txt" holds "ok", nothing is recorded, and "notes.txt" is changed and not committed
