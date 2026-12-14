@@ -692,6 +692,11 @@ pub fn settings_problem(bytes: Option<&[u8]>) -> Option<SpecProblem> {
     engine::read_settings(bytes).err().and_then(|problems| problems.first().map(SpecProblem::from_engine))
 }
 
+/// Whether the settings of `files` hand its specs to the Probata library.
+pub fn read_by_probata(files: &dyn Files) -> bool {
+    settings_of(files).is_ok_and(|settings| settings.specs.engine == engine::Engine::Probata)
+}
+
 /// What the settings of `files` say of its specs, and why they cannot be read when they cannot.
 pub fn mode(files: &dyn Files) -> Result<(SpecMode, SpecDirs), SpecProblem> {
     match settings_of(files) {

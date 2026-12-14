@@ -1003,6 +1003,19 @@ mod tests {
         assert_eq!(delivered_with(&repo, &NoImages, &state_with(task(ExecutionRole::Implementer)), &"t".into(), &delivery()), Ok(None));
     }
 
+    #[test]
+    fn the_delivery_of_a_probata_project_is_refused_while_alondra_cannot_check_it() {
+        let probata = "format = 1\n\n[specs]\nenabled = true\nengine = 'probata'\n";
+        let repo = Repo::new(Tree(BTreeMap::new()).with("alondra.toml", probata).with("specs/billing.probata", "component billing;\n").with("src/lib.rs", "x\n"));
+
+        let refused = crate::spec_checks::delivery_refusal_with(&repo, &state_with(task(ExecutionRole::Implementer)), &"t".into()).expect("refused");
+
+        assert_eq!(refused.code, "specs_engine_unchecked");
+        assert!(refused.message.contains("Probata") && refused.message.contains("alondra spec validate"), "{}", refused.message);
+        let built_in = Repo::new(Tree(BTreeMap::new()).with("alondra.toml", SETTINGS).with("src/lib.rs", "x\n"));
+        assert!(crate::spec_checks::delivery_refusal_with(&built_in, &state_with(task(ExecutionRole::Implementer)), &"t".into()).is_none());
+    }
+
     fn base() -> Tree {
         Tree(BTreeMap::new()).with("alondra.toml", SETTINGS).with("specs/billing/boundary.toml", BOUNDARY)
             .with("specs/billing/partial.feature", FEATURE).with("crates/billing/tests/refunds.rs", TESTS)
