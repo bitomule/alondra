@@ -29,6 +29,15 @@ base = "main"
 [[step]]
 do = "commit"
 task = "t1"
+message = "Draft the CSV export"
+
+[[step.files]]
+path = "src/export.rs"
+text = "csv draft\n"
+
+[[step]]
+do = "commit"
+task = "t1"
 message = "Export as CSV"
 
 [[step.files]]
