@@ -2668,12 +2668,26 @@ impl Driver {
         }
         // Claude goes on by itself while the task rests, as when a subagent hands its report back
         // after the turn ended: what its host says is read as it comes.
-        if (!self.replacement || self.untaken) && self.worker.readable(Duration::ZERO).unwrap_or(true) {
+        let reads = !self.replacement || self.untaken;
+        if reads && self.worker.readable(Duration::ZERO).unwrap_or(true) {
             return self.observe().map(drop);
         }
-        let sealed = self.domain.wait_for_seals(&self.task, &self.agent, WAKE, &|| {
-            stopped() || self.pause.lock_or_recover("the SDK pause subscription").snapshots.has_changed().unwrap_or(false)
-        });
+        let ends = std::cell::Cell::new(false);
+        let woken = || {
+            ends.set(stopped() || self.pause.lock_or_recover("the SDK pause subscription").snapshots.has_changed().unwrap_or(false));
+            ends.get()
+        };
+        // What the host says next can arrive at any time, so the wait is on its connection, with the
+        // bell for what the store issues.
+        let bell = self.bell.as_ref().filter(|_| reads);
+        let sealed = self.domain.wait_for_seals(&self.task, &self.agent, if bell.is_some() { Duration::ZERO } else { WAKE }, &woken);
+        if let Some(bell) = bell
+            && seals::empty(&sealed)
+            && !ends.get()
+        {
+            // A connection that broke is read by the next step, which says why.
+            let _ = self.worker.readable_unless_rung(WAKE, bell);
+        }
         self.receive_permits(sealed.permits);
         self.controls.extend(sealed.control_permits);
         Ok(())
