@@ -472,6 +472,16 @@ fn v_on_a_stored_file_fetches_it_to_open() {
 }
 
 #[test]
+fn the_reader_draws_no_control_character_an_agent_wrote() {
+    let written = "Fine\u{1b}[2J\u{1b}]0;spoof\u{7} and \u{9b}31mred";
+    let mut app = reader_on(vec![Part::Text(format!("# {written}\n\n{written}\n\n- {written}\n"))], 0);
+    app.reader.as_mut().unwrap().title = written.into();
+    let screen = draw_text(&mut app);
+    assert!(screen.contains("Fine"), "{screen}");
+    assert!(!screen.chars().any(char::is_control), "{screen:?}");
+}
+
+#[test]
 fn v_on_an_image_alondra_copied_fetches_it_to_open() {
     let route = format!("/files?path=files/images/{}.png", "b".repeat(64));
     let mut app = reader_on(vec![Part::Text(format!("![main screen]({route})"))], 1);

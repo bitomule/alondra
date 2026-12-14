@@ -29,6 +29,22 @@ impl FileBody {
     }
 }
 
+/// Types the Mac only shows: a viewer, a player or a text editor, never an app that runs what
+/// the file says.
+const VIEWED: &[&str] = &[
+    "png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "tiff", "bmp", "pdf", "txt", "md", "log", "csv", "json", "mp4", "mov",
+    "m4v", "mp3", "m4a", "wav",
+];
+
+/// Whether an attachment of this name opens with the Mac's app for it; any other is only shown
+/// in the Finder.
+pub fn opens_in_its_app(name: &str) -> bool {
+    std::path::Path::new(name)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| VIEWED.contains(&extension.to_ascii_lowercase().as_str()))
+}
+
 /// A terminal graphics protocol that draws the image itself. Half-blocks only approximate it in
 /// coloured cells, so a terminal that has nothing better shows the attachment's line instead.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -135,6 +151,16 @@ pub(crate) fn png(w: u32, h: u32) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_type_the_mac_only_shows_opens_with_its_app() {
+        for shown in ["Notes.terminal", "Link.webloc", "Link.inetloc", "Doc.fileloc", "x.command", "page.html", "pic.svg", "a.png.", "a.png ", "no-extension", "Tool.app", "build.zip"] {
+            assert!(!opens_in_its_app(shown), "{shown} opens");
+        }
+        for opened in ["shot.png", "Shot.PNG", "doc.pdf", "notes.txt", "clip.mov", &format!("{}.png", "b".repeat(64))] {
+            assert!(opens_in_its_app(opened), "{opened} does not open");
+        }
+    }
 
     #[test]
     fn kitty_iterm2_and_sixel_draw_images_and_half_blocks_fall_back_to_the_line() {
