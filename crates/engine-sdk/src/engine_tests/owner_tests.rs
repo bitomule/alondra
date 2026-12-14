@@ -361,3 +361,24 @@ fn commit(runtime: &DomainRuntime, batch: &OrderedObservation, normalizer: &Norm
     let state = Arc::clone(runtime.read().state());
     crate::sdk_owner::commit_observation(runtime, &scope_of(&state), &binding(), 1, batch, normalizer, no_home(), None).map(|(acceptance, _)| acceptance)
 }
+
+#[test]
+fn a_worktree_reported_while_git_cannot_be_launched_is_recorded_once_git_runs() {
+    super::wired();
+    let (fixture, store, execution) = running();
+    let runtime = runtime(&fixture, store);
+    let root = crate::test_support::Directory::new();
+    let dir = alondra_engine_doubles::worktrees::testing::task_worktree(&root, "t");
+    let path = dir.to_str().unwrap().to_owned();
+    let outage = root.join(alondra_engine_doubles::worktrees::GIT_CANNOT_RUN);
+    std::fs::write(&outage, "").unwrap();
+    let reported = Normalizer::Facts(vec![Observation::WorktreeMade { path: path.clone(), branch: None, subagent: false }]);
+    commit(&runtime, &batch(&execution, 1), &reported).unwrap();
+    let task_of = || runtime.read().state().tasks[&task()].clone();
+    assert!(!task_of().worktrees.contains_key(&path));
+
+    assert!(crate::task_worktrees::recover_noted(&runtime, &task_of()).is_err(), "git still does not run");
+    std::fs::remove_file(&outage).unwrap();
+    let recovered = crate::task_worktrees::recover_noted(&runtime, &task_of()).unwrap();
+    assert_eq!(recovered.worktrees[&path].origin, WorktreeOrigin::Entered);
+}

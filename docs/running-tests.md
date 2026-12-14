@@ -123,6 +123,12 @@ file a live process ran from: it starts the process through a link and moves onl
 (`crates/alondrad/tests/relaunch.rs`), and removes the file once the processes that ran it are gone.
 A hard link does not help: it is the removed name, not the file, that the scan looks for.
 
+## The log of a failed test
+
+`.bazelrc` sets `--test_output=errors`: the log of every test that fails is printed in the run's
+own output, which `alondra spec run` and `run_command` keep. The `test.log` under `bazel-testlogs`
+is overwritten by the next run.
+
 ## Invalid cached executables
 
 `make test` selects the repository's test wrapper explicitly, including when a user bazelrc

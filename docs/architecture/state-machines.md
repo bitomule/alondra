@@ -5817,12 +5817,12 @@ truth = ["derived"]
   and `ClosePrOfCancelledTask` refuses it, so it is never closed a second time. `ClosePrOfCancelledTask` is left for
   a record still `Open` with nothing closing it, which only an older build leaves.
 
-### M-GH-8 · Worktree record of a task (`task_worktree_records`, `task_worktrees`, `worktree_storage`)
+### M-GH-8 · Worktree record of a task (`task_worktree_records`, `task_worktrees`, `task_unchecked_worktrees`, `worktree_storage`)
 
 ```toml state-machine
 id = "M-GH-8"
 code = ["crates/domain-model/src/model.rs::TaskWorktree", "crates/engine-worktrees/src/task_worktrees.rs"]
-truth = ["sqlite:task_worktree_records", "sqlite:task_worktrees", "sqlite:worktree_storage"]
+truth = ["sqlite:task_worktree_records", "sqlite:task_worktrees", "sqlite:task_unchecked_worktrees", "sqlite:worktree_storage"]
 ```
 
 - **Kind**: explicit per worktree. **Defined in**: `crates/domain-model/src/model.rs::TaskWorktree` (`TaskWorktree {origin: Task|Inherited|Subagent|Entered,
@@ -5834,6 +5834,10 @@ truth = ["sqlite:task_worktree_records", "sqlite:task_worktrees", "sqlite:worktr
   (`end` back to None) when the next turn or launch records it with `RecordTaskWorktree` (`idle_worktrees::restore`). The
   close moves it to `Removed`. A resume and a release never interleave: `release_while_paused` and `restore_released`
   (`crates/engine-sdk/src/sdk_owner.rs`) hold one lock, and the start's release holds the task's launch guard.
+- **Reported while git cannot run**: a worktree a hook reports while `git` cannot run is kept in
+  `task_unchecked_worktrees` (task -> path) instead of being dropped, and the close checks it with git like any other
+  path of the task (`crates/store-sqlite/src/owner.rs::keep_unchecked_worktree`,
+  `crates/engine-worktrees/src/task_worktrees.rs::record_unchecked`).
 - **Source of truth**: the disk and `git worktree list`. **Copies and derivatives**: the domain record, and
   **`task_worktrees` (task -> launch folder), which is never deleted** (there is no `DELETE FROM task_worktrees` in the
   repo) and is used to relaunch in the same folder and in the sweeps of cancelled tasks. The two can diverge: the record
