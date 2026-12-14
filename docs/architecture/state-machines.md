@@ -5682,7 +5682,8 @@ truth = ["memory", "sqlite:branch_update"]
   `merge_bypassing`; `confirm` (Merged: record; otherwise `queued`).
 - **Rejected**: a command the domain rejects is logged and the step stays in `Wait` (`recorded`, `ask_action`).
 - **Since G7**: Closed or Open at another head is recorded before `Settled` (F-GH-9); a required review
-  (`Status.review_required`) waits with one card (`review`, F-GH-7); GitHub's rate limit (`GhFailure::RateLimited`)
+  (`Status.review_required`) waits with one card (`review`, F-GH-7), unless GitHub lets the administrator merge past
+  it: then the card goes and the merger merges with `merge_bypassing`; GitHub's rate limit (`GhFailure::RateLimited`)
   waits and never counts toward a card or a hand-back (F-GH-8).
 - **Concurrency**: one loop only (the `Merger` in `crates/daemon-server/src/views/actions.rs::a_second_merge_while_the_checks_wait_makes_the_merger_look_at_the_pr_at_once` is test-only). `still_due` is evaluated with no
   `await` between it and `gh pr merge`; a cancellation that arrives during the `gh` call cannot be avoided.
