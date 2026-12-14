@@ -915,8 +915,8 @@ async fn pause_for(node: &crate::engine_fixtures::sdk_node_fixture::SdkNode, rea
             node.gate_look().await;
         }
         reason => {
-            command(&node.domain, Actor::System, &format!("pause-{}", alondra_foundation::random_hex(8)), Command::MoveNode { agent_id: node.agent().into(),
-                event: NodeEvent::Paused { pause: Pause { reason, since: alondra_core::now_millis(), cut: None, turn_since: None, cleanup: PauseCleanup::Done, released: false } } });
+            node.domain.execute_system_command(Command::MoveNode { agent_id: node.agent().into(),
+                event: NodeEvent::Paused { pause: Pause { reason, since: alondra_core::now_millis(), cut: None, turn_since: None, cleanup: PauseCleanup::Done, released: false } } }).unwrap();
             crate::sdk_owner::halt(&*node.domain, crate::engine_fixtures::sdk_node_fixture::SDK_TASK.into(), alondra_domain_model::AgentId(node.agent()));
         }
     }

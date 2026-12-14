@@ -29,15 +29,15 @@ pub async fn release(domain: &dyn Runtime, task: &TaskId) -> Result<Freed> {
     let state = domain.state();
     let Some(own) = state.tasks.get(task).filter(|own| !own.over() && !own.ending()) else { return Ok(Freed::default()) };
     let name = slug(&task.0);
-    let paths: Vec<String> = own.open_worktrees()
+    let paths: Vec<(String, Option<String>)> = own.open_worktrees()
         .filter(|(path, worktree)| matches!(worktree.origin, WorktreeOrigin::Task | WorktreeOrigin::Inherited)
             && Path::new(path.as_str()).file_name().is_some_and(|folder| folder == name.as_str())
             && state.worktree_held_by_other(path, task).is_none())
-        .map(|(path, _)| path.clone()).collect();
+        .map(|(path, worktree)| (path.clone(), worktree.branch.clone())).collect();
     drop(state);
     let worktrees = domain.ports().worktrees();
     let mut freed = Freed::default();
-    for path in paths {
+    for (path, recorded) in paths {
         let dir = Path::new(&path);
         if !worktrees.exists(dir) || worktrees.unreachable_link(dir).is_some() || crate::task_worktrees::may_handle(domain, &path).is_err() {
             continue;
@@ -48,8 +48,10 @@ pub async fn release(domain: &dyn Runtime, task: &TaskId) -> Result<Freed> {
             continue;
         }
         let branch = worktrees.branch_in(dir).await;
-        domain.execute_system_command(Command::RecordTaskWorktree { task_id: task.clone(), path: path.clone(), origin: WorktreeOrigin::Task, branch })
-            .map_err(|error| anyhow!("{error}"))?;
+        if branch.is_some() && branch != recorded {
+            domain.execute_system_command(Command::RecordTaskWorktree { task_id: task.clone(), path: path.clone(), origin: WorktreeOrigin::Task, branch })
+                .map_err(|error| anyhow!("{error}"))?;
+        }
         match worktrees.remove_linked(dir).await.map_err(|why| anyhow!("the worktree {path} of {task} could not be released: {why}"))? {
             TaskWorktree::Removed { freed: bytes } => {
                 freed.worktrees += 1;
