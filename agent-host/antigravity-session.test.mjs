@@ -381,6 +381,30 @@ test('a session agy still lists is resumed as before', { timeout: 30000 }, async
   assert.deepEqual(prompts(messages).at(-1).params.prompt, [{ type: 'text', text: 'Go on' }]);
 });
 
+// spec: session-recovery.lost-conversation/agy-present-conversation-retries-as-before
+test('an agy that exits with the status 1 while it resumes a session it lists is reported as ended with that status and no reason', { timeout: 30000 }, async (t) => {
+  // assumption: agy answers `session/list` with the sessions it keeps for the `cwd` it is given, each under `sessions` with its `sessionId` and `cwd`, in one answer without `nextCursor`.
+  const f = fixture(t, { env: { ALONDRA_FAKE_AGY_SYSTEM_PROMPT: '0' }, worker: { handoff_context: LOST_HANDOFF } });
+  await f.session.offer(input(3), 'Start');
+  await f.next(method('alondra/promptEnded'));
+  f.session.close(); await f.session.finished;
+  const from = f.events.length;
+  const sent = f.messages().length;
+  const later = f.start({ resume: true, processGeneration: 'second-host', env: { ...f.base.env, ALONDRA_FAKE_AGY_EXIT_ON: 'session/resume', ALONDRA_FAKE_AGY_EXIT_STATUS: '1' } });
+  await later.offer(input(4), 'Run the failing test again').catch(() => {});
+  await later.finished;
+  const messages = f.messages().slice(sent);
+  const listed = messages.find((message) => message.method === 'session/list');
+  assert(listed, 'agy is asked what it keeps for the folder');
+  assert.deepEqual(messages.filter((message) => message.method === 'session/resume').map((message) => message.params.sessionId), ['fixture-acp-session-1'], 'agy listed the session, so it is resumed');
+  const events = f.events.slice(from);
+  assert.deepEqual(events.filter((event) => event.type === 'process_exited'), [{ type: 'process_exited', exit_code: 1, signal: null }]);
+  assert.deepEqual(events.filter(method('alondra/transportFailed')).map((event) => event.payload.params), [{ code: 'native_process_exited' }]);
+  assert.equal(events.some(method('alondra/resumeRefused')), false, 'agy gave no reason');
+  assert.equal(events.some(method('alondra/sessionReady')), false, 'the session never opened');
+  assert.equal(later.failure, 'native_process_exited');
+});
+
 // spec: session-recovery.lost-conversation/antigravity-without-listing
 // spec: session-recovery.never-starts/agy-refused-session-goes-anew
 test('an agy that cannot list its sessions refuses the resume and a new session starts from the same handoff', { timeout: 30000 }, async (t) => {

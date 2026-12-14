@@ -173,7 +173,7 @@ async function runPrompt(id) {
 function request(message) {
   const { id, method, params = {} } = message;
   if (env.ALONDRA_FAKE_AGY_SILENT_ON === method) { inject(`agy never replies to \`${method}\``); return; }
-  if (env.ALONDRA_FAKE_AGY_EXIT_ON === method) { inject(`agy exits in the middle of \`${method}\``); process.exit(3); }
+  if (env.ALONDRA_FAKE_AGY_EXIT_ON === method) { inject(`agy exits in the middle of \`${method}\``); process.exit(Number(env.ALONDRA_FAKE_AGY_EXIT_STATUS ?? 3)); }
   const signedOut = env.ALONDRA_FAKE_AGY_AUTH === 'signed_out';
   switch (method) {
     case 'initialize': {

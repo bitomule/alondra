@@ -31,6 +31,9 @@ use crate::sdk_owner::fixtures::codex::launch;
 #[cfg(not(feature = "real-hosts"))]
 #[path = "codex_release_tests.rs"]
 mod release;
+#[cfg(not(feature = "real-hosts"))]
+#[path = "lost_session_codex_tests.rs"]
+mod lost_session_codex_tests;
 
 #[test]
 fn a_transcript_line_still_being_written_is_read_once_its_newline_lands() {

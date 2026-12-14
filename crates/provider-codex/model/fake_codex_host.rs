@@ -20,7 +20,8 @@
 //! completed.
 //!
 //! Gaps it leaves: no polling of a managed child that is still running, no
-//! code-cell control refusal, the app-server never dies by itself, and a host whose app-server
+//! code-cell control refusal, the app-server dies by itself only where a sidecar's `exitOnResume`
+//! makes it exit on `thread/resume`, and a host whose app-server
 //! exited ends only once the daemon read it, never on the deadline the real host keeps when its
 //! owner does not read.
 
@@ -36,6 +37,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io;
 use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _};
 use std::os::unix::net::UnixStream;
+use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -265,6 +267,12 @@ impl CodexModel {
             }
             play.close(&mut out);
             play.drive(&mut out, Phase::All);
+            // The host exits with the status 1 once its session failed, as `persistent-core` sets it.
+            if play.failure.is_some() && !play.legacy {
+                drop(state);
+                served.end(ExitStatus::from_raw(1 << 8));
+                return;
+            }
         }
         served.end(Stop::Kill.status());
     }
@@ -1041,6 +1049,10 @@ impl Session {
         self.sequence += 1;
         let id = json!(format!("alondra:{}", self.sequence));
         let printed = native.read(&json!({"id": id, "method": method, "params": params}));
+        if let Some(status) = native.exit_status() {
+            self.exited(out, Some(status), None);
+            return Err(Rpc::Closed);
+        }
         self.watch_commands(out);
         match self.printed(out, printed, Some(&id)) {
             Some(response) => match response.get("error") {
@@ -1121,7 +1133,7 @@ impl Session {
                         self.printed(out, printed, None);
                     }
                 }
-                Work::Exit => self.exited(out, "SIGTERM"),
+                Work::Exit => self.exited(out, None, Some("SIGTERM")),
             }
         }
     }
@@ -1151,7 +1163,7 @@ impl Session {
     /// The app-server was killed: the session reads its exit as the real one does.
     fn native_killed(&mut self, out: &mut Out) {
         if self.native.is_some() && !self.closed {
-            self.exited(out, "SIGKILL");
+            self.exited(out, None, Some("SIGKILL"));
         }
     }
 
@@ -1172,10 +1184,10 @@ impl Session {
         self.drive(out, Phase::All);
     }
 
-    /// The app-server exited on `signal`: every decision it waited on is cancelled and the host
-    /// says how it ended. A host of this release ends once the daemon read that; the legacy one
-    /// lives on.
-    fn exited(&mut self, out: &mut Out, signal: &str) {
+    /// The app-server exited with `status` or on `signal`: every decision it waited on is cancelled
+    /// and the host says how it ended. A host of this release ends once the daemon read that; the
+    /// legacy one lives on.
+    fn exited(&mut self, out: &mut Out, status: Option<i32>, signal: Option<&str>) {
         if self.closed {
             return;
         }
@@ -1195,7 +1207,7 @@ impl Session {
         if let Some(failure) = self.failure.clone() {
             self.emit(out, "alondra/transportFailed", json!({"code": failure}), "diagnostic");
         }
-        out.observe(json!({"type": "process_exited", "exit_code": null, "signal": signal}));
+        out.observe(json!({"type": "process_exited", "exit_code": status, "signal": signal}));
         if !self.legacy {
             self.unavailable = true;
             out.wire.closing = true;

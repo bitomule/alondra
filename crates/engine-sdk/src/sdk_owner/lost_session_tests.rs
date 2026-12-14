@@ -162,6 +162,8 @@ fn the_decision_reaches_no_program_network_or_thread() {
         ("session_recovery_tests.rs", include_str!("session_recovery_tests.rs")),
         ("lost_session.rs", include_str!("lost_session.rs")),
         ("lost_session_tests.rs", include_str!("lost_session_tests.rs")),
+        ("lost_session_codex_tests.rs", include_str!("lost_session_codex_tests.rs")),
+        ("provider-antigravity/src/session_recovery_tests.rs", include_str!("../../../provider-antigravity/src/session_recovery_tests.rs")),
         ("domain-model/src/session_recovery.rs", include_str!("../../../domain-model/src/session_recovery.rs")),
         ("domain-rules/src/session_recovery_tests.rs", include_str!("../../../domain-rules/src/session_recovery_tests.rs")),
         ("views/src/session_recovery_language_tests.rs", include_str!("../../../views/src/session_recovery_language_tests.rs")),

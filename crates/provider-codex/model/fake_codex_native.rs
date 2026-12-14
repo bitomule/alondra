@@ -37,6 +37,8 @@ pub struct Native {
     started: Vec<Member>,
     /// Each command still running, with what the app-server prints once it exits.
     commands: Vec<(Member, Value)>,
+    /// The status the app-server exited with, once it did.
+    exit: Option<i32>,
 }
 
 /// What the app-server printed for a message: notifications, responses and requests, in order.
@@ -64,7 +66,13 @@ impl Native {
             process,
             started: Vec::new(),
             commands: Vec::new(),
+            exit: None,
         }
+    }
+
+    /// The status the app-server exited with, once a message made it exit.
+    pub fn exit_status(&self) -> Option<i32> {
+        self.exit
     }
 
     /// The commands the app-server left running since the last time this was asked.
@@ -193,6 +201,10 @@ impl Native {
         }
         let params = message.get("params").cloned().unwrap_or_else(|| json!({}));
         let error = |code: i64, text: &str| json!({"id": identity, "error": {"code": code, "message": text}});
+        if method == "thread/resume" && let Some(status) = fixture.get("exitOnResume").and_then(Value::as_i64).filter(|status| *status != 0) {
+            self.exit = i32::try_from(status).ok();
+            return printed;
+        }
         let (knob, count) = if method == "thread/start" { ("failStarts", "start-failures") } else { ("failResumes", "resume-failures") };
         if matches!(method, "thread/resume" | "thread/start") && let Some(allowed) = fixture.get(knob).and_then(Value::as_u64).filter(|allowed| *allowed > 0) {
             let failures = PathBuf::from(format!("{}.{count}", self.sidecar().display()));

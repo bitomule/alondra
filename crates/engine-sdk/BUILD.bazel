@@ -158,6 +158,7 @@ incremental_rust_test(
         "//crates/domain-model:src/session_recovery.rs",
         "//crates/domain-rules:src/session_recovery_tests.rs",
         "//crates/views:src/session_recovery_language_tests.rs",
+        "//crates/provider-antigravity:src/session_recovery_tests.rs",
     ],
     crate_features = ["whole-engine"],
     crate_name = "alondra_engine_sdk",
