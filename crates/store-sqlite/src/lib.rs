@@ -192,6 +192,11 @@ const TASK_POST_MERGE_WORK: &str = "CREATE TABLE IF NOT EXISTS task_post_merge_w
 /// created on every open like task_relations.
 const TASK_POST_MERGE_TURNS: &str = "CREATE TABLE IF NOT EXISTS task_post_merge_turns(\
  task_id TEXT PRIMARY KEY REFERENCES task_post_merge_work(task_id));";
+/// Worktrees a provider reported while git could not run, to be checked again; created on every
+/// open like task_relations.
+const TASK_UNCHECKED_WORKTREES: &str = "CREATE TABLE IF NOT EXISTS task_unchecked_worktrees(\
+ task_id TEXT NOT NULL, path TEXT NOT NULL, origin TEXT NOT NULL CHECK(json_valid(origin)), branch TEXT,\
+ PRIMARY KEY(task_id,path));";
 /// The pull requests whose merge ended a task, kept beside its wrap-up.
 const TASK_MERGED_ENDS: &str = "CREATE TABLE IF NOT EXISTS task_merged_ends(task_id TEXT PRIMARY KEY REFERENCES tasks(id), pull_requests TEXT NOT NULL);";
 /// How the node's turns went since Alondra asked it to clean up, kept beside the task's wrap-up;
@@ -752,6 +757,7 @@ impl DomainStore {
         tx.execute_batch(ORCHESTRATOR_DELIVERIES)?;
         tx.execute_batch(TASK_POST_MERGE_WORK)?;
         tx.execute_batch(TASK_POST_MERGE_TURNS)?;
+        tx.execute_batch(TASK_UNCHECKED_WORKTREES)?;
         tx.execute_batch(TASK_CLEANUP_TURNS)?;
         tx.execute_batch(TASK_MERGED_ENDS)?;
         tx.execute_batch(TASK_PRIORITIES)?;
@@ -1350,6 +1356,19 @@ impl DomainStore {
     }
     pub fn task_worktree(&self, task_id: &TaskId) -> Result<Option<String>> {
         Ok(self.conn.query_row("SELECT dir FROM task_worktrees WHERE task_id=?1", [&task_id.0], |row| row.get(0)).optional()?)
+    }
+    pub fn unchecked_worktrees(&self, task_id: &TaskId) -> Result<Vec<alondra_engine_ports::worktrees::Unchecked>> {
+        let mut query = self.conn.prepare("SELECT path,origin,branch FROM task_unchecked_worktrees WHERE task_id=?1 ORDER BY path")?;
+        let rows = query.query_map([&task_id.0], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get(2)?)))?;
+        rows.map(|row| {
+            let (path, origin, branch) = row?;
+            Ok(alondra_engine_ports::worktrees::Unchecked { path, origin: serde_json::from_str(&origin)?, branch })
+        }).collect()
+    }
+    pub fn forget_unchecked_worktree(&mut self, task_id: &TaskId, path: &str) -> Result<()> {
+        self.conn.execute("DELETE FROM task_unchecked_worktrees WHERE task_id=?1 AND path=?2", params![task_id.0, path])?;
+        self.note_side_write();
+        Ok(())
     }
     pub fn pr_branches(&self) -> Result<std::collections::BTreeMap<alondra_domain_model::PrId, String>> {
         let mut query = self.conn.prepare("SELECT pr_id,branch FROM pr_branches")?;

@@ -239,6 +239,8 @@ pub trait Journal: Send {
     fn task_state_times(&self) -> Result<std::collections::BTreeMap<TaskId, i64>>;
     fn task_was_launched(&self, task_id: &TaskId) -> Result<bool>;
     fn task_worktree(&self, task_id: &TaskId) -> Result<Option<String>>;
+    fn unchecked_worktrees(&self, task_id: &TaskId) -> Result<Vec<crate::worktrees::Unchecked>>;
+    fn forget_unchecked_worktree(&mut self, task_id: &TaskId, path: &str) -> Result<()>;
     fn task_worktrees(&self) -> Result<Vec<(TaskId, String)>>;
     fn pr_branches(&self) -> Result<std::collections::BTreeMap<alondra_domain_model::PrId, String>>;
     fn record_pr_branch(&mut self, pr: &alondra_domain_model::PrId, branch: &str) -> Result<()>;

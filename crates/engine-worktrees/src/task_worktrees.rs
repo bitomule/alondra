@@ -88,6 +88,7 @@ fn record(domain: &dyn Runtime, task: &TaskId, made: Made) -> Result<()> {
 /// made that is still there and no task has: one whose making Alondra did not see, as when the
 /// daemon was down. Closing then settles it as any other. The task as the domain has it after.
 pub fn recover_noted(domain: &dyn Runtime, task: &Task) -> Result<Task> {
+    record_unchecked(domain, task)?;
     let state = domain.state();
     let worktrees = domain.ports().worktrees();
     let records = domain.store().lock_or_exit("the domain store").conversations_metadata(&task.id).unwrap_or_else(|why| {
@@ -112,6 +113,27 @@ pub fn recover_noted(domain: &dyn Runtime, task: &Task) -> Result<Task> {
         log!("{path}, which its provider noted for a session of {}, is recorded as its worktree", task.id);
     }
     Ok(domain.state().tasks.get(&task.id).cloned().unwrap_or_else(|| task.clone()))
+}
+
+/// Records as the task's each worktree reported while git could not run, now that it can say
+/// whose folder it is.
+fn record_unchecked(domain: &dyn Runtime, task: &Task) -> Result<()> {
+    let unchecked = domain.store().lock_or_exit("the domain store").unchecked_worktrees(&task.id)?;
+    for noted in unchecked {
+        let path = Path::new(&noted.path);
+        if !domain.state().tasks.values().any(|other| other.worktrees.contains_key(&noted.path)) && domain.ports().worktrees().exists(path) {
+            match domain.registrable_worktree(path) {
+                Ok(()) => {
+                    let command = Command::RecordTaskWorktree { task_id: task.id.clone(), path: noted.path.clone(), origin: noted.origin, branch: noted.branch };
+                    domain.execute_system_command(command).map_err(|error| anyhow::anyhow!("{error}"))?;
+                }
+                Err(Unregistrable::GitUnavailable(why)) => anyhow::bail!("could not look at {}: {why}", noted.path),
+                Err(why) => log!("{} does not take {}: {why}", task.id, noted.path),
+            }
+        }
+        domain.store().lock_or_exit("the domain store").forget_unchecked_worktree(&task.id, &noted.path)?;
+    }
+    Ok(())
 }
 
 /// The open task that goes on working in the worktree at `path` once `task` lets it go: one that
@@ -162,7 +184,10 @@ pub async fn leftovers(domain: &dyn Runtime, task: &Task) -> Vec<(String, String
         task.clone()
     });
     let task = &recovered;
-    let mut left = vec![];
+    let unchecked = domain.store().lock_or_exit("the domain store").unchecked_worktrees(&task.id).unwrap_or_default();
+    let mut left: Vec<(String, String)> = unchecked.into_iter()
+        .map(|noted| (noted.path, "git could not run, so what it holds is not known yet".to_owned()))
+        .collect();
     for (path, _) in task.open_worktrees().filter(|(path, worktree)| !worktree.discard && domain.ports().worktrees().exists(Path::new(path))) {
         match domain.registrable_worktree(Path::new(path)) {
             Ok(()) => {}

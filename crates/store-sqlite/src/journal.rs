@@ -212,6 +212,8 @@ impl Journal for DomainStore {
     fn task_state_times(&self) -> Result<std::collections::BTreeMap<TaskId, i64>> { DomainStore::task_state_times(self) }
     fn task_was_launched(&self, task_id: &TaskId) -> Result<bool> { DomainStore::task_was_launched(self, task_id) }
     fn task_worktree(&self, task_id: &TaskId) -> Result<Option<String>> { DomainStore::task_worktree(self, task_id) }
+    fn unchecked_worktrees(&self, task_id: &TaskId) -> Result<Vec<alondra_engine_ports::worktrees::Unchecked>> { DomainStore::unchecked_worktrees(self, task_id) }
+    fn forget_unchecked_worktree(&mut self, task_id: &TaskId, path: &str) -> Result<()> { DomainStore::forget_unchecked_worktree(self, task_id, path) }
     fn task_worktrees(&self) -> Result<Vec<(TaskId, String)>> { DomainStore::task_worktrees(self) }
     fn pr_branches(&self) -> Result<std::collections::BTreeMap<alondra_domain_model::PrId, String>> { DomainStore::pr_branches(self) }
     fn record_pr_branch(&mut self, pr: &alondra_domain_model::PrId, branch: &str) -> Result<()> { DomainStore::record_pr_branch(self, pr, branch) }
