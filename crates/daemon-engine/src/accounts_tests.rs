@@ -765,11 +765,11 @@ fn an_antigravity_key_goes_only_with_the_change_that_drops_it_and_a_re_added_acc
     let mut next = current.changed(Provider::Antigravity, &AccountChange::Remove { account: lab.account.clone() }).unwrap();
     next.antigravity.iter_mut().find(|account| account.id == studio.account).unwrap().access = Access::Google;
 
-    let refused = prepare_account_changes(&accounts, &f.home, &f.user_home, None, None, &current, &next, std::slice::from_ref(&lab));
+    let refused = prepare_account_changes(&accounts, &f.home, &f.user_home, Clis::default(), &current, &next, std::slice::from_ref(&lab));
     assert!(matches!(refused, Err(Refused::InUse(_))), "an account open tasks run on stays");
     assert!(accounts.antigravity_key_set(&f.home, &studio), "a refused change keeps the key of the account it would have changed");
 
-    let leftovers = prepare_account_changes(&accounts, &f.home, &f.user_home, None, None, &current, &next, &[]).unwrap();
+    let leftovers = prepare_account_changes(&accounts, &f.home, &f.user_home, Clis::default(), &current, &next, &[]).unwrap();
     assert!(accounts.antigravity_key_set(&f.home, &studio), "the key stays until the file holds the change");
     cleanup_account_folders(&accounts, &f.home, &leftovers);
     assert!(!accounts.antigravity_key_set(&f.home, &studio), "an access that keeps no key leaves none behind");
@@ -778,7 +778,7 @@ fn an_antigravity_key_goes_only_with_the_change_that_drops_it_and_a_re_added_acc
     accounts.set_antigravity_key(&f.home, &studio, Some(&Secret::new("AIza-fixture".into()))).unwrap();
     let again = without.changed(Provider::Antigravity, &AccountChange::Add { name: "Studio".into(), antigravity: Some(Settings::of(Access::ApiKey)) }).unwrap();
     assert!(again.antigravity.iter().any(|account| account.id == studio.account), "the same name takes the same id back");
-    prepare_account_changes(&accounts, &f.home, &f.user_home, None, None, &without, &again, &[]).unwrap();
+    prepare_account_changes(&accounts, &f.home, &f.user_home, Clis::default(), &without, &again, &[]).unwrap();
     assert!(!accounts.antigravity_key_set(&f.home, &studio), "an account added again starts from an empty folder, never with the key a failed removal left");
 }
 
@@ -803,7 +803,7 @@ fn an_antigravity_key_goes_when_the_account_moves_between_api_key_and_cloud_proj
     accounts.prepare_antigravity(&f.home, &studio, &f.user_home.join(".gemini")).unwrap();
     for (from, to, kept) in [(Access::ApiKey, Access::CloudProject, false), (Access::CloudProject, Access::ApiKey, false), (Access::ApiKey, Access::ApiKey, true), (Access::CloudProject, Access::CloudProject, true)] {
         accounts.set_antigravity_key(&f.home, &studio, Some(&Secret::new("AIza-fixture".into()))).unwrap();
-        let leftovers = prepare_account_changes(&accounts, &f.home, &f.user_home, None, None, &with(&api_key, from), &with(&api_key, to), &[]).unwrap();
+        let leftovers = prepare_account_changes(&accounts, &f.home, &f.user_home, Clis::default(), &with(&api_key, from), &with(&api_key, to), &[]).unwrap();
         cleanup_account_folders(&accounts, &f.home, &leftovers);
         assert_eq!(accounts.antigravity_key_set(&f.home, &studio), kept, "{from:?} to {to:?}");
     }

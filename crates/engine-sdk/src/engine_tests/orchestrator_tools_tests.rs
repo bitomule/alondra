@@ -32,7 +32,7 @@ fn native_launch_resolves_existing_model_aliases_with_both_providers_connected()
     let requested = file.orchestrator_defaults(None, None);
     let task = f.domain.state().unwrap().tasks[&TaskId::from("t")].clone();
     let body = launch_body(&f, json!({"model":"large"}));
-    let (resolved, account, _) = native_launch(&*f.domain, &f.home, &task, &requested, &file, &body, false, false).unwrap().unwrap();
+    let (resolved, account, _) = native_launch(&*f.domain, &f.home, &task, &requested, &file, &body, Default::default()).unwrap().unwrap();
     assert_eq!(account.provider, alondra_core::accounts::Provider::Claude);
     assert_eq!(resolved.selection.unwrap().effective.unwrap().model.model, "opus");
 }
@@ -49,15 +49,15 @@ fn automatic_codex_routing_keeps_legacy_fixed_effort_binding() {
     requested.flags.effort = Some("xhigh".into());
     let task = f.domain.state().unwrap().tasks[&TaskId::from("t")].clone();
     let offered = launch_body(&f, json!({"model":"sonnet"}));
-    assert_eq!(native_launch(&*f.domain, &f.home, &task, &requested, &file, &offered, false, false).unwrap_err().code, "invalid_input");
+    assert_eq!(native_launch(&*f.domain, &f.home, &task, &requested, &file, &offered, Default::default()).unwrap_err().code, "invalid_input");
     let default = launch_body(&f, json!({}));
-    assert!(native_launch(&*f.domain, &f.home, &task, &requested, &file, &default, false, false).unwrap().is_none(),
+    assert!(native_launch(&*f.domain, &f.home, &task, &requested, &file, &default, Default::default()).unwrap().is_none(),
         "the fixed legacy flags keep using their existing launch path");
     let mut moved = task;
     let mut selection = alondra_core::model_selection::TaskSelection::automatic(alondra_core::model_selection::ModelProfile::Implementation);
     selection.request_model(Some(alondra_core::model_selection::ModelKey::parse_wire("codex/gpt-6").unwrap()));
     moved.selection = Some(selection);
-    let (_, account, _) = native_launch(&*f.domain, &f.home, &moved, &requested, &file, &default, false, false).unwrap().unwrap();
+    let (_, account, _) = native_launch(&*f.domain, &f.home, &moved, &requested, &file, &default, Default::default()).unwrap().unwrap();
     assert_eq!(account.provider, alondra_core::accounts::Provider::Codex, "a later task selection supersedes the legacy request flags");
 }
 
@@ -75,7 +75,7 @@ fn initial_launch_obeys_codex_plans_and_routes_automatic_sonnet_to_codex() {
     let task = f.domain.state().unwrap().tasks[&TaskId::from("t")].clone();
     for body in [json!({"model":"codex/gpt-6","provider":"codex"}), json!({"model":"sonnet"}), json!({"model":"claude/sonnet"})] {
         let body = launch_body(&f, body);
-        let (_, account, _) = native_launch(&*f.domain, &f.home, &task, &requested, &file, &body, false, false).unwrap().expect("automatic first launches resolve through native accounts");
+        let (_, account, _) = native_launch(&*f.domain, &f.home, &task, &requested, &file, &body, Default::default()).unwrap().expect("automatic first launches resolve through native accounts");
         assert_eq!(account, AccountKey::native(Provider::Codex));
     }
 }
@@ -100,7 +100,7 @@ fn an_initial_codex_provider_preference_falls_back_with_a_quota_reason() {
     let requested = file.orchestrator_defaults(None, None);
     let task = f.domain.state().unwrap().tasks[&TaskId::from("t")].clone();
     let body = launch_body(&f, json!({"model":"codex/gpt-6","provider":"codex"}));
-    let (_, account, reason) = native_launch(&*f.domain,&f.home,&task,&requested,&file,&body,false,false).unwrap().unwrap();
+    let (_, account, reason) = native_launch(&*f.domain,&f.home,&task,&requested,&file,&body,Default::default()).unwrap().unwrap();
     assert_eq!(account.provider,Provider::Claude);
     assert!(reason.contains("Codex") && reason.contains("5 h 100 %"),"{reason}");
     assert!(!reason.contains("account/rateLimits/read") && !reason.contains("300 min"), "{reason}");
@@ -125,7 +125,7 @@ fn automatic_sonnet_routing_preserves_user_models_and_accounts() {
         else { intent.account=Some(AccountKey::native(Provider::Claude)); }
         task.selection=Some(intent);
         let body=launch_body(&f,json!({"model":"claude/sonnet"}));
-        let (_,account,_)=native_launch(&*f.domain,&f.home,&task,&requested,&file,&body,false,false).unwrap().unwrap();
+        let (_,account,_)=native_launch(&*f.domain,&f.home,&task,&requested,&file,&body,Default::default()).unwrap().unwrap();
         assert_eq!(account.provider,Provider::Claude);
     }
 }
@@ -148,7 +148,7 @@ fn automatic_opus_fable_and_risky_sonnet_stay_on_claude_while_claude_has_margin(
     for body in [json!({"model":"claude/opus"}), json!({"model":"claude/fable"}),
         json!({"model":"claude/sonnet","tags":{"kind":"fix","risks":["concurrency"]}})] {
         let body = launch_body(&f, body);
-        let (_, account, _) = native_launch(&*f.domain,&f.home,&task,&requested,&file,&body,false,false).unwrap().unwrap();
+        let (_, account, _) = native_launch(&*f.domain,&f.home,&task,&requested,&file,&body,Default::default()).unwrap().unwrap();
         assert_eq!(account.provider, Provider::Claude);
     }
 }
@@ -187,7 +187,7 @@ fn automatic_opus_and_fable_move_to_codex_when_no_claude_account_has_margin() {
     let task = f.domain.state().unwrap().tasks[&TaskId::from("t")].clone();
     for model in ["claude/opus", "claude/fable"] {
         let body = launch_body(&f, json!({"model": model}));
-        let (resolved, account, reason) = native_launch(&*f.domain, &f.home, &task, &requested, &file, &body, false, false).unwrap().unwrap();
+        let (resolved, account, reason) = native_launch(&*f.domain, &f.home, &task, &requested, &file, &body, Default::default()).unwrap().unwrap();
         assert_eq!(account.provider, Provider::Codex, "{model}: {reason}");
         assert_eq!(resolved.selection.unwrap().effective.unwrap().model.provider, Provider::Codex, "{model}");
         assert!(reason.contains("No Claude account has margin"), "{reason}");
@@ -209,7 +209,7 @@ fn a_user_pinned_opus_stays_on_claude_when_claude_has_no_margin() {
         intent.request_model(Some(ModelKey::parse_wire(model).unwrap()));
         task.selection = Some(intent);
         let body = launch_body(&f, json!({"model": model}));
-        let outcome = native_launch(&*f.domain, &f.home, &task, &requested, &file, &body, false, false);
+        let outcome = native_launch(&*f.domain, &f.home, &task, &requested, &file, &body, Default::default());
         assert!(outcome.as_ref().is_err() || outcome.as_ref().unwrap().as_ref().is_some_and(|(_, account, _)| account.provider == Provider::Claude),
             "{model}: the user's model never moves to Codex: {:?}", outcome.map(|launch| launch.map(|(_, account, _)| account)));
     }
@@ -741,7 +741,7 @@ async fn worktrees_root_subdirectory_launch_records_the_root_for_reopen_and_canc
     launch(&*f.domain, &f.home, launch_body(&f, json!({"model": "sonnet", "cwd": source})), |_| None).await.unwrap();
     let owned = volume.join("App/t");
     let native = owned.join("src");
-    assert_eq!(f.launched(1).await.0, [native.clone()]);
+    assert_eq!(f.launched(1).await.0, std::slice::from_ref(&native));
     assert_eq!(f.domain.task_worktree(&"t".into()).unwrap(), Some(native.to_string_lossy().into_owned()), "native recovery retains the exact SDK working directory");
     assert!(f.domain.state().unwrap().tasks[&TaskId::from("t")].worktrees.contains_key(owned.to_str().unwrap()));
     assert_eq!(f.domain.store.lock().unwrap().worktree_storage(native.to_str().unwrap()).unwrap().unwrap().root, root);
@@ -1100,7 +1100,7 @@ fn canonical_task_context_carries_every_input_whole_in_the_order_they_came() {
     let task = state.tasks[&TaskId::from("t")].clone();
     let filler = "A notice the node was sent while it worked. ".repeat(20);
     for n in 0..60 {
-        state.lifecycle_journal.get_mut(&task.id).unwrap().push(LifecycleRecord::Told { input: format!("input-{n}").into(), text: Some(format!("Input number {n:02}. {filler}")), answers: None });
+        state.lifecycle_journal.get_mut(&task.id).unwrap().push(LifecycleRecord::Told { input: format!("input-{n}"), text: Some(format!("Input number {n:02}. {filler}")), answers: None });
     }
     let context = canonical_task_context(&state, &task);
     assert!(context.missing_sources.is_empty(), "{:?}", context.missing_sources);
@@ -2150,7 +2150,7 @@ fn an_unstarted_selection_replaces_a_disabled_provider() {
     std::fs::write(alondra_core::options::path_in(&f.home), "[accounts]\nconnected = [\"claude\"]\n").unwrap();
     let file = crate::options::options_at(&f.home).unwrap();
     let body = launch_body(&f, json!({"model": "codex/gpt-6", "provider": "codex"}));
-    let (_, account, _) = native_launch(&*f.domain, &f.home, &task, &requested, &file, &body, false, false)
+    let (_, account, _) = native_launch(&*f.domain, &f.home, &task, &requested, &file, &body, Default::default())
         .expect("a task that never started must reselect an active provider").unwrap();
     assert_eq!(account, AccountKey::native(Provider::Claude));
 }
@@ -2178,16 +2178,16 @@ fn an_unstarted_selection_replaces_a_disabled_legacy_provider() {
     let file = crate::options::options_at(&f.home).unwrap();
     let mut task = f.domain.state().unwrap().tasks[&TaskId::from("t")].clone();
     let body = launch_body(&f, json!({"model": "sonnet"}));
-    let (resolved, account, _) = native_launch(&*f.domain, &f.home, &task, &requested, &file, &body, false, false).unwrap()
+    let (resolved, account, _) = native_launch(&*f.domain, &f.home, &task, &requested, &file, &body, Default::default()).unwrap()
         .expect("an unstarted legacy request must resolve against active providers");
     assert_eq!(account, AccountKey::native(Provider::Codex));
-    assert!(native_launch(&*f.domain, &f.home, &task, &requested, &file, &body, true, false).unwrap().is_none(), "a started legacy session stays on its original launch path");
+    assert!(native_launch(&*f.domain, &f.home, &task, &requested, &file, &body, alondra_daemon_engine::domain_orchestrator_tools::PriorLaunch { native: true, reopening: false }).unwrap().is_none(), "a started legacy session stays on its original launch path");
     task.provider = Provider::Codex;
     task.account = Some(account.account.clone());
     task.selection = resolved.selection;
     task.started = true;
     let recovery = launch_body(&f, json!({}));
-    let (recovered, account, _) = native_launch(&*f.domain, &f.home, &task, &requested, &file, &recovery, true, false).unwrap().unwrap();
+    let (recovered, account, _) = native_launch(&*f.domain, &f.home, &task, &requested, &file, &recovery, alondra_daemon_engine::domain_orchestrator_tools::PriorLaunch { native: true, reopening: false }).unwrap().unwrap();
     assert_eq!(account, AccountKey::native(Provider::Codex));
     assert_eq!(recovered.selection.unwrap().effective.as_ref().unwrap().model.model, "gpt-6");
 }
@@ -2213,7 +2213,7 @@ fn an_unstarted_selection_does_not_transfer_payment_authorization_to_another_acc
     intent.paid_account_grant = intent.account.clone();
     task.selection = Some(intent);
     let body = launch_body(&f, json!({"model": "claude/opus"}));
-    let error = native_launch(&*f.domain, &f.home, &task, &requested, &file, &body, false, false).unwrap_err();
+    let error = native_launch(&*f.domain, &f.home, &task, &requested, &file, &body, Default::default()).unwrap_err();
     assert_eq!(error.code, "account_unavailable", "a grant for the disabled account cannot authorize Codex");
 }
 
@@ -2656,12 +2656,12 @@ async fn an_unstarted_selection_replaces_a_disabled_account_but_a_started_one_ca
     task.selection = Some(intent.clone());
     command(&f.domain, Actor::System, Command::RecordTaskSelection { task_id: "t".into(), selection: intent, pending: None });
     let body = launch_body(&f, json!({"model": "claude/sonnet"}));
-    let (resolved, account, _) = native_launch(&*f.domain, &f.home, &task, &requested, &file, &body, false, false)
+    let (resolved, account, _) = native_launch(&*f.domain, &f.home, &task, &requested, &file, &body, Default::default())
         .expect("a task that never started must reselect an active account").unwrap();
     assert_eq!(account, work);
     assert_eq!(resolved.selection.unwrap().requested, task.selection.as_ref().unwrap().requested, "a compatible model stays binding");
     task.started = true;
-    assert!(native_launch(&*f.domain, &f.home, &task, &requested, &file, &body, true, false).is_err(), "an existing session never migrates");
+    assert!(native_launch(&*f.domain, &f.home, &task, &requested, &file, &body, alondra_daemon_engine::domain_orchestrator_tools::PriorLaunch { native: true, reopening: false }).is_err(), "an existing session never migrates");
     f.domain.machine_watch().set_disk_low(true);
     let queued = launch(&*f.domain, &f.home, body, |_| None).await.unwrap();
     assert_eq!(queued["queued"], true);

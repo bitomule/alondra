@@ -132,7 +132,7 @@ impl World {
         };
         let options = alondra_core::options::OptionsFile::default().resolve(Some("BlurCamera"), &BTreeMap::new()).unwrap();
         w.must(Actor::System, Command::RecordScheduleRunSent {
-            run_id: "run".into(), request, task, finished_at: 101,
+            run_id: "run".into(), request: request.into(), task: task.into(), finished_at: 101,
             launch: ScheduleLaunchIntent { name: "scheduled/weekly-run".into(), cwd: "/synthetic/Projects/BlurCamera".into(),
                 prompt: "Improve BlurCamera".into(), options_json: serde_json::to_string(&options).unwrap() },
         });

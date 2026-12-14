@@ -4,7 +4,6 @@
 use crate::domain_runtime::DomainRuntime;
 use crate::domain_store::provider_transition::Phase;
 use crate::provider_transition::TransitionsOf as _;
-use alondra_engine_admission::AdmissionOf as _;
 use alondra_core::model_selection::{ModelKey, ModelProfile, TaskSelection};
 use alondra_domain_model::{SpecLevel, SpecMode, ValidationItem, ValidationKind, ValidationVerdict};
 use super::*;
@@ -123,7 +122,7 @@ fn implementer_prompt(slice: &Slice) -> String {
 
 /// The last packet an implementer of the task started from, with its first input.
 fn last_implementer_prompt(slice: &Slice) -> String {
-    slice.prompts().into_iter().filter(|prompt| prompt.contains("You are the implementer of this task")).last()
+    slice.prompts().into_iter().filter(|prompt| prompt.contains("You are the implementer of this task")).next_back()
         .unwrap_or_else(|| panic!("an implementer is told its stage: {:?}", slice.prompts().iter().map(|prompt| prompt.chars().take(200).collect::<String>()).collect::<Vec<_>>()))
 }
 
@@ -709,8 +708,8 @@ async fn a_task_whose_plan_and_specs_outgrew_the_old_packet_hands_over_to_its_im
     assert_eq!(state.tasks[&task].selection.as_ref().and_then(|selection| selection.effective.as_ref()).map(|model| model.model.model.as_str()), Some("claude-fixture"),
         "the implementer starts on the model with no window in its catalog");
     let prompt = last_implementer_prompt(&slice);
-    for at in 0..11 {
-        assert!(prompt.contains(&items[at].subject) && prompt.contains(&reasoning(at)), "unmet validation {at} reaches the implementer whole: {}", prompt.chars().take(4000).collect::<String>());
+    for (at, item) in items.iter().enumerate().take(11) {
+        assert!(prompt.contains(&item.subject) && prompt.contains(&reasoning(at)), "unmet validation {at} reaches the implementer whole: {}", prompt.chars().take(4000).collect::<String>());
     }
     assert!(prompt.len() < 60_000, "the packet no longer holds the plan or the specs: {} bytes", prompt.len());
     for spec in &specs {

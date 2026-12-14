@@ -16,16 +16,6 @@ fn turn_end_shown(s: &DomainState, id: &str, lang: alondra_core::text::Lang) -> 
     serde_json::to_string(&view).unwrap()
 }
 
-/// The card view of `card` in `lang`.
-fn card_shown(s: &DomainState, card: &InteractionId, lang: alondra_core::text::Lang) -> String {
-    use alondra_views::{Client, RenderContext, Transport, build, live::LiveSnapshot};
-    let index = ReadIndex::build(s);
-    let live = LiveSnapshot::default();
-    let view = build(&format!("card:{card}"), RenderContext { domain: s, index: &index, live: &live, client: Client::Tui, lang,
-        transport: Transport::Loopback, cursor: "test", rendered_at: "" }).unwrap();
-    serde_json::to_string(&view).unwrap()
-}
-
 #[test]
 fn non_actionable_interrupted_turn_is_paused_and_a_message_resumes_it() {
     use alondra_core::text::Lang;
@@ -352,11 +342,6 @@ pub(super) fn world() -> DomainState {
     });
     must(&mut s, orchestrator(), Command::TitleRequest { request_id: "r".into(), title: "Work".into() });
     s
-}
-
-fn lifecycle(s: &DomainState, task: &str) -> (TaskState, bool, Option<AgentId>, Option<TaskEnding>) {
-    let t = &s.tasks[&TaskId::from(task)];
-    (t.state, t.started, t.agent_id.clone(), t.ending)
 }
 
 /// The texts the store keeps for a journal's inputs.

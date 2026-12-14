@@ -5,8 +5,7 @@ use alondra_provider_contract::Capability;
 use alondra_store::{AuthorityScope, CommandEvidence, InputPayload, LifecycleTransaction};
 use rusqlite::{Connection as SqlConnection, TransactionBehavior};
 use std::collections::BTreeSet;
-#[path = "../../test_support.rs"]
-mod test_support;
+use crate::test_support;
 struct Fixture {
     connection: SqlConnection,
     directory: test_support::Directory,

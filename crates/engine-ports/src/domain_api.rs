@@ -88,7 +88,7 @@ pub trait RuntimeApi: Send + Sync {
         runtime: &dyn Runtime,
         bearer: &str,
         envelope: &CommandEnvelope,
-        check: Box<dyn FnOnce(&DomainState) -> Result<(), DomainError> + '_>,
+        check: crate::runtime::StateCheck<'_>,
     ) -> Result<(CommandOutcome, bool), StoreError>;
     /// Carries out `command` as the system, against the state it reads now.
     fn execute_system(&self, runtime: &dyn Runtime, command: Command) -> Result<(), StoreError>;
@@ -200,7 +200,7 @@ pub trait MessagesApi: Send + Sync {
     /// The text a node reads for an outbox message.
     fn render(&self, home: &Path, state: &DomainState, message: &OutboxMessage) -> String;
     /// Whether the user wrote the outbox message.
-    fn from_user(&self, state: &DomainState, message: &OutboxMessage) -> bool;
+    fn written_by_user(&self, state: &DomainState, message: &OutboxMessage) -> bool;
 }
 
 /// The orchestrator's tools and reads, and the launch plans and choices a request carries.

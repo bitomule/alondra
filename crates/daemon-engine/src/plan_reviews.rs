@@ -51,7 +51,7 @@ mod tests {
         let domain = crate::wiring::open(&home).unwrap();
         assert!(held(&domain.state().unwrap(), &"c".into()).is_some(), "the hold is persisted");
         let at_before: i64 = domain.store.lock().unwrap().planned_tasks().unwrap()[&TaskId::from("c")];
-        settle(&domain, "replan-c", "c", PlanReviewOutcome::PlanChanged { launch: plan("c", "Phase C: group with 512 px prints"), reason: "The user chose 512 px".into() }).unwrap();
+        settle(&domain, "replan-c", "c", PlanReviewOutcome::PlanChanged { launch: Box::new(plan("c", "Phase C: group with 512 px prints")), reason: "The user chose 512 px".into() }).unwrap();
         assert_eq!(domain.launch_plan(&"c".into()).unwrap().unwrap().mission.as_deref(), Some("Phase C: group with 512 px prints"));
         assert_eq!(domain.store.lock().unwrap().planned_tasks().unwrap()[&TaskId::from("c")], at_before, "a new plan keeps the task's place");
         let queue = domain.store.lock().unwrap().launch_queue().unwrap();
@@ -88,7 +88,7 @@ mod tests {
         });
         must(&domain, orchestrator(), "settle", Command::SettleSuggestion { interaction_id: "p".into(), decision: SuggestionDecision::NewTask {
             task_id: "readme".into(), request_id: "r-readme".into(), title: "Update the README flag".into(),
-            launch: plan("readme", "Replace the old flag in the README"), dependencies: BTreeSet::new(), note: None,
+            launch: Box::new(plan("readme", "Replace the old flag in the README")), dependencies: BTreeSet::new(), note: None,
         } });
         assert_eq!(domain.launch_plan(&"readme".into()).unwrap().unwrap().mission.as_deref(), Some("Replace the old flag in the README"));
     }

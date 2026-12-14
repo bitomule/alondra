@@ -906,7 +906,8 @@ fn any_new_fact_between_two_empty_turns_counts_from_zero_again() {
         fact(task, RuntimeFact::CallbackSettled { callback: CallbackId::new("permission").unwrap(), continuation: continuation("allowed") });
         fact(task, RuntimeFact::ContinuationConsumed { continuation: continuation("allowed") });
     };
-    let cases: [(&str, &dyn Fn(&mut TaskLifecycle), &str); 3] = [("told", &user_told, "woken"), ("own work", &own_work, "woken"), ("a card", &asked, "woken")];
+    type Meanwhile<'a> = &'a dyn Fn(&mut TaskLifecycle);
+    let cases: [(&str, Meanwhile, &str); 3] = [("told", &user_told, "woken"), ("own work", &own_work, "woken"), ("a card", &asked, "woken")];
     for (between, step, root) in cases {
         let mut task = running();
         ended(&mut task, "root", Some("wake"), None);
@@ -1236,7 +1237,7 @@ proptest! {
     #![proptest_config(ProptestConfig {
         cases: 256,
         failure_persistence: None,
-        rng_seed: proptest::test_runner::RngSeed::Fixed(0xa10d_a),
+        rng_seed: proptest::test_runner::RngSeed::Fixed(0xa10da),
         ..ProptestConfig::default()
     })]
     #[test]
@@ -2399,7 +2400,7 @@ proptest! {
     #![proptest_config(ProptestConfig {
         cases: 256,
         failure_persistence: None,
-        rng_seed: proptest::test_runner::RngSeed::Fixed(0x91a_4),
+        rng_seed: proptest::test_runner::RngSeed::Fixed(0x91a4),
         ..ProptestConfig::default()
     })]
     #[test]
@@ -2766,7 +2767,8 @@ fn replies_to_cards_follow_one_table() {
         Permission,
         Question,
     }
-    let replies: Vec<(&str, Box<dyn Fn(&str) -> Event>)> = vec![
+    type ReplyEvent = Box<dyn Fn(&str) -> Event>;
+    let replies: Vec<(&str, ReplyEvent)> = vec![
         ("answer", Box::new(|card: &str| Event::Answer { card: card.into(), input: input("reply") })),
         ("allow", Box::new(|card: &str| Event::Decide { card: card.into(), decision: Decision::Allow })),
         ("answers", Box::new(|card: &str| Event::Decide { card: card.into(), decision: Decision::Answers { answers: vec!["Yes".into()] } })),
@@ -3082,7 +3084,7 @@ proptest! {
     #![proptest_config(ProptestConfig {
         cases: 256,
         failure_persistence: None,
-        rng_seed: proptest::test_runner::RngSeed::Fixed(0x1a9b_7),
+        rng_seed: proptest::test_runner::RngSeed::Fixed(0x1a9b7),
         ..ProptestConfig::default()
     })]
     /// What lets a replay look up only the inputs each event names: an input becomes pending only
@@ -3726,7 +3728,7 @@ proptest! {
     #![proptest_config(ProptestConfig {
         cases: 512,
         failure_persistence: None,
-        rng_seed: proptest::test_runner::RngSeed::Fixed(0xfac7_5),
+        rng_seed: proptest::test_runner::RngSeed::Fixed(0xfac75),
         ..ProptestConfig::default()
     })]
     #[test]

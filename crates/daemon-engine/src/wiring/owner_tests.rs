@@ -36,9 +36,6 @@ fn schedule() -> Command {
         schedule: serde_json::from_value(catalog["schedule_base"].clone()).unwrap(),
     }
 }
-fn launch(journal: &mut LifecycleTransaction<'_>) -> alondra_store::Result<ExecutionStamp> {
-    launch_with(journal, &binding())
-}
 
 #[test]
 fn the_token_counters_a_normalizer_reads_from_codex_are_measured_whatever_drives_the_binding() {

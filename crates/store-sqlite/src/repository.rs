@@ -143,6 +143,7 @@ fn schedule_row(schedule: &Schedule) -> Result<Map<String, Value>> {
 /// Save schedule definitions before their runs so the run FK and claim-revision
 /// guard see the current definition. Callers own the transaction containing any
 /// Request/Task rows linked by a newly sent run.
+#[cfg(test)]
 pub(super) fn save_schedule_state(c: &Connection, schedule: &ScheduleState) -> Result<()> {
     schedule.validate()?;
     for definition in schedule.schedules.values() {

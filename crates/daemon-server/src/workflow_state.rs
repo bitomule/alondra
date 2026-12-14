@@ -78,10 +78,11 @@ struct Started {
 }
 
 type Stamp = Vec<Option<(SystemTime, u64)>>;
+type Summaries = HashMap<PathBuf, (Stamp, Option<LiveWorkflow>)>;
 
 /// A holder that panics leaves it whole, so it is recovered: a cache, cleared and filled with
 /// workflows read outside it.
-static CACHE: Mutex<Option<HashMap<PathBuf, (Stamp, Option<LiveWorkflow>)>>> = Mutex::new(None);
+static CACHE: Mutex<Option<Summaries>> = Mutex::new(None);
 
 /// The run's `<session>` folder and id, when the transcript folder has the shape Claude Code gives it.
 fn session_and_run(dir: &Path) -> Option<(&Path, &str)> {

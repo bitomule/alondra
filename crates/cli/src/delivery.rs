@@ -73,6 +73,7 @@ pub struct Listing {
     pub has_more: bool,
 }
 impl Attempt {
+    #[cfg(test)]
     pub fn blocks(&self) -> bool {
         matches!(self.state, State::Dispatching | State::Uncertain)
     }

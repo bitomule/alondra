@@ -759,7 +759,7 @@ pub(super) fn from_item(item: &InboxItem, context: &RenderContext<'_>, included:
         action.resolves_card = ActionId::parse(&action.id).is_ok_and(|id| super::resolves_card(context.domain, &id));
         painted(action, item.card.kind == CardKind::Authorize)
     };
-    card.reply = reply.map(settles).and_then(CardAction::usable);
+    card.reply = reply.map(settles).and_then(CardAction::usable).map(Box::new);
     card.actions = visible.into_iter().map(settles).filter_map(CardAction::offered).collect();
     card.more = more.into_iter().map(settles).filter_map(CardAction::usable).collect();
     Ok(card)
@@ -2732,7 +2732,7 @@ mod delivery_action_tests {
         let mut item = index.cards()[0].clone();
         item.available_actions.clear();
         let card = from_item(&item, &context, true).unwrap();
-        for action in card.actions.into_iter().chain(card.more).chain(card.reply).map(Action::from) {
+        for action in card.actions.into_iter().chain(card.more).chain(card.reply.map(|reply| *reply)).map(Action::from) {
             assert!(!["merge:", "changes:", "accept:"].iter().any(|prefix| action.id.starts_with(prefix)),
                 "an absent guard result must not enable a button: {action:?}");
         }

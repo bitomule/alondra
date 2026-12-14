@@ -1167,7 +1167,7 @@ mod tests {
             ("alondra.toml", format!("{SETTINGS}# changed\n"))];
         let marked = ("crates/billing/tests/refunds.rs", tests);
 
-        let told = told_outside(&repo, validating(&["billing/unit"]), &[&specs_changed[..], &[marked.clone()]].concat());
+        let told = told_outside(&repo, validating(&["billing/unit"]), &[&specs_changed[..], std::slice::from_ref(&marked)].concat());
         assert_eq!(told, Vec::<String>::new());
 
         let told = told_outside(&repo, validating(&["billing/unit"]), &[&specs_changed[..], &[marked], &edited(&["tools/report.py"])].concat());
@@ -2187,7 +2187,7 @@ mod approval_packet {
         let plan = "# Refund part of an order\n\n- [ ] Refund any amount up to what is left";
         let card = CardSpec::new(CardKind::Review, "Review the plan").content(ContentKind::Plan, plan);
         must(&mut s, Actor::System, Command::RecordDecisionRequest { task_id: TASK.into(), generation: 1, epoch: 7, hold: Hold::Plan, tool: Some("plan".into()), input: serde_json::json!({}),
-            mcp_server: None, prompt: DecisionPrompt::Card { body: plan.into(), options: Hold::Plan.options_offering(false), card } });
+            mcp_server: None, prompt: DecisionPrompt::Card { body: plan.into(), options: Hold::Plan.options_offering(false), card: Box::new(card) } });
         must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: decision_card_id(&TaskId::from(TASK), 1, 7), option_id: Hold::APPROVE.into(), inputs: BTreeMap::new() });
         must(&mut s, Actor::System, Command::RecordDecisionSettled { task_id: TASK.into(), generation: 1, epoch: 7 });
         written(&mut s);

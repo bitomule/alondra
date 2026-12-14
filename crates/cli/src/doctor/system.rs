@@ -444,7 +444,8 @@ impl System for Real {
 
     fn set_projects(&self, folder: &Path) -> Result<()> {
         let file = self.home.join(alondra_core::options::FILE_NAME);
-        crate::setup_projects::select(file, &self.env_home, &self.cwd(), Some(folder), true, false, &mut std::io::empty(), &mut std::io::sink())?
+        let mode = crate::setup_projects::Mode { no_input: true, dry_run: false };
+        crate::setup_projects::select(file, &self.env_home, &self.cwd(), Some(folder), mode, &mut std::io::empty(), &mut std::io::sink())?
             .store()
             .map(|_| ())
     }

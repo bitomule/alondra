@@ -1,6 +1,7 @@
 //! Views terminal contract tests against synthetic server documents.
 
 use super::*;
+use alondra_domain_model::TaskId;
 use alondra_domain_rules::Apply as _;
 
 fn fixtures_dir() -> std::path::PathBuf {
@@ -174,11 +175,6 @@ fn merge_card(app: &mut App, merge: impl FnOnce(&str) -> serde_json::Value) -> (
 
 fn served_merge_card(app: &mut App) -> (String, String) {
     merge_card(app, server_merge_action)
-}
-
-/// What "More" offers on `card-pr.json`, in order: the other ways to merge come first.
-fn served_more() -> Vec<serde_json::Value> {
-    view_fixture("card-pr.json")["sections"][0]["items"][0]["more"].as_array().cloned().unwrap_or_default()
 }
 
 fn applied(kind: &str, title: &str) -> Result<ViewActionReply, Delivery> {

@@ -3,6 +3,8 @@ use crate::domain_store::BatchOwner;
 use serde::{Deserialize, Serialize};
 
 pub(crate) use alondra_daemon_engine_model::BatchSelection;
+#[cfg(test)]
+use alondra_core::{accounts::AccountKey, model_selection::ModelSelection};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BatchHandoff {

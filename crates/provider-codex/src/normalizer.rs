@@ -61,12 +61,12 @@ struct Checkpoint {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     idled: bool,
     /// Written while Alondra followed Code Mode scripts as work: read from older checkpoints, never written.
-    #[serde(default, skip_serializing)]
-    code_cells: Option<IgnoredAny>,
-    #[serde(default, skip_serializing)]
-    ended_cells: Option<IgnoredAny>,
-    #[serde(default, skip_serializing)]
-    completed_root_turn: Option<IgnoredAny>,
+    #[serde(default, skip_serializing, rename = "code_cells")]
+    _code_cells: Option<IgnoredAny>,
+    #[serde(default, skip_serializing, rename = "ended_cells")]
+    _ended_cells: Option<IgnoredAny>,
+    #[serde(default, skip_serializing, rename = "completed_root_turn")]
+    _completed_root_turn: Option<IgnoredAny>,
 }
 /// Work keys of the scripts older releases opened; they end on the first observation after an upgrade.
 const LEGACY_CELL_WORK: &str = "code-cell:";

@@ -7,7 +7,13 @@ pub struct Selection {
     file: PathBuf,
     original: Option<String>,
     root: PathBuf,
+    #[cfg(test)]
     write: bool,
+}
+
+pub struct Mode {
+    pub no_input: bool,
+    pub dry_run: bool,
 }
 
 pub(crate) fn resolve(value: &Path, home: &Path, cwd: &Path) -> Result<PathBuf> {
@@ -38,9 +44,10 @@ fn with_root(original: &str, root: &Path) -> Result<String> {
 }
 
 pub fn select(
-    file: PathBuf, home: &Path, cwd: &Path, explicit: Option<&Path>, no_input: bool,
-    dry_run: bool, input: &mut impl BufRead, output: &mut impl Write,
+    file: PathBuf, home: &Path, cwd: &Path, explicit: Option<&Path>, mode: Mode,
+    input: &mut impl BufRead, output: &mut impl Write,
 ) -> Result<Selection> {
+    let Mode { no_input, dry_run } = mode;
     match fs::symlink_metadata(&file) {
         Ok(meta) if !meta.is_file() || meta.file_type().is_symlink() => {
             let shown = file.display();
@@ -61,8 +68,13 @@ pub fn select(
     if explicit.is_none() && let Some(value) = existing {
         match resolve(Path::new(value), home, cwd) {
             Ok(root) if root.is_dir() => {
-                let write = root.to_str() != Some(value);
-                return Ok(Selection { file, original, root, write });
+                return Ok(Selection {
+                    #[cfg(test)]
+                    write: root.to_str() != Some(value),
+                    file,
+                    original,
+                    root,
+                });
             }
             result => {
                 let why = result.err().map(|e| e.to_string()).unwrap_or_else(|| format!("{value} does not exist"));
@@ -90,10 +102,17 @@ pub fn select(
     };
     // Validate serialization before creating the chosen directory.
     with_root(original.as_deref().unwrap_or(""), &root)?;
-    Ok(Selection { file, original, root, write: true })
+    Ok(Selection {
+        #[cfg(test)]
+        write: true,
+        file,
+        original,
+        root,
+    })
 }
 
 impl Selection {
+    #[cfg(test)]
     pub fn apply(self, dry_run: bool) -> Result<()> {
         if dry_run {
             println!("would use projects root: {}{}", self.root.display(), if self.root.exists() { "" } else { " (create directory)" });
@@ -141,7 +160,7 @@ mod tests {
         }
         fn file(&self) -> PathBuf { self.0.join("config/options.toml") }
         fn choose(&self, explicit: Option<&Path>, no_input: bool, dry: bool, input: &str) -> Result<Selection> {
-            select(self.file(), &self.0, &self.0, explicit, no_input, dry, &mut input.as_bytes(), &mut Vec::new())
+            select(self.file(), &self.0, &self.0, explicit, Mode { no_input, dry_run: dry }, &mut input.as_bytes(), &mut Vec::new())
         }
         fn write(&self, text: &str) { fs::create_dir_all(self.file().parent().unwrap()).unwrap(); fs::write(self.file(), text).unwrap(); }
     }

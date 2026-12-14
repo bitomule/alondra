@@ -27,6 +27,7 @@ pub use turn_result::TurnResult;
 pub use plan_review::{PLAN_REVIEW_KEEP_PLANS, PLAN_REVIEW_PROBLEM_PREFIX, PLAN_REVIEW_REMIND, PlanReviewProblem};
 #[path = "guards.rs"]
 pub mod guards;
+pub use guards::{MergeRequest, SentFeedback};
 #[path = "compaction.rs"]
 pub mod compaction;
 pub use compaction::{body_title, result_excerpt, Clipped, RESULT_LIMIT};

@@ -66,7 +66,8 @@ pub(crate) fn not_held_for_plan_review(domain: &DomainState, task: &TaskId) -> R
         "Task {task} waits for the orchestrator to review its plan after the user's decision on «{source}»: it starts once settle_plan_review settles it"))
 }
 pub(crate) fn settle_plan_review(domain: &mut DomainState, actor: &Actor, review_id: &InteractionId, task_id: &TaskId, outcome: &PlanReviewOutcome,
-    effects: &mut Vec<DomainEffect>, created: &mut Vec<String>, lifecycles: &mut Lifecycles) -> Result<()> {
+    outputs: Outputs<'_>) -> Result<()> {
+    let Outputs { effects, created, lifecycles } = outputs;
     domain.fence(actor)?;
     if !matches!((actor, outcome), (Actor::Orchestrator { .. }, _) | (Actor::System, PlanReviewOutcome::Unchanged { .. })) {
         return fail("forbidden", "Only the orchestrator settles a plan review");

@@ -6,7 +6,7 @@ use alondra_engine_admission::AdmissionOf as _;
 use alondra_engine_sdk::sdk_owner::SdkOwners as _;
 use alondra_daemon_engine::live::LiveOf as _;
 use alondra_daemon_engine::{
-    accounts, provider_access, domain_store, local_network_card, machine, obligation_watch, options,
+    accounts, provider_access, local_network_card, machine, obligation_watch, options,
     usage_pause, usage_probe,
 };
 use alondra_engine_github::{domain_github, domain_merges};
@@ -16,6 +16,7 @@ use alondra_engine_worktrees::home_renames;
 #[cfg(test)]
 #[path = "../../test_support.rs"]
 pub mod test_support;
+#[cfg_attr(test, allow(dead_code))]
 #[path = "../../daemon-engine/src/opening.rs"]
 pub mod engine_opening;
 #[cfg(test)]

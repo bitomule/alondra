@@ -14,8 +14,19 @@ pub struct SdkDecision {
     pub prompt: DecisionPrompt,
 }
 
+/// A decision Claude asks for, as its card is built from it.
+pub struct DecisionAsked<'a> {
+    pub task_title: &'a str,
+    pub kind: DecisionKind,
+    pub payload: &'a Value,
+    pub worktree: Option<&'a str>,
+    pub worktrees: &'a [String],
+    pub exclusive: &'a [String],
+    pub home: &'a Path,
+}
+
 /// How the card of a decision Claude asks for is built, which the store does not know. `worktrees`
 /// are the task's open worktrees; `exclusive` those of them no other task has open or keeps.
 pub trait SdkDecisions: Send + Sync {
-    fn decide(&self, task_title: &str, kind: DecisionKind, payload: &Value, worktree: Option<&str>, worktrees: &[String], exclusive: &[String], home: &Path) -> SdkDecision;
+    fn decide(&self, asked: DecisionAsked<'_>) -> SdkDecision;
 }

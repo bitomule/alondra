@@ -83,7 +83,8 @@ fn a_task_that_ends_stops_reserving_at_the_gates_next_decision() {
         create(&domain, id, id, "app");
     }
     let open = domain.state().unwrap();
-    let ends: [(&str, fn(&mut alondra_domain_model::Task)); 3] = [
+    type End = fn(&mut alondra_domain_model::Task);
+    let ends: [(&str, End); 3] = [
         ("cancelled", |task| task.state = TaskState::Cancelled),
         ("done", |task| task.state = TaskState::Done),
         ("closing after its delivery was accepted", |task| task.state = TaskState::Closing),
@@ -186,7 +187,7 @@ fn the_gates_log_line_names_every_task_that_holds_the_disk() {
     let (_home, domain, now) = four_reserve_and_echo_waits();
     let snapshot = domain.admission().snapshot(&*domain, now).unwrap();
     let hold = snapshot.hold.expect("the disk holds echo");
-    let line = hold_line(&domain.state().unwrap(), snapshot.queue.len(), "echo", TaskPriority::Normal, &hold, &[], &[], 0).unwrap();
+    let line = hold_line(&domain.state().unwrap(), HeldQueue { queued: snapshot.queue.len(), head: "echo", priority: TaskPriority::Normal, paused: 0 }, &hold, &[], &[]).unwrap();
     assert_eq!(line, "the admission gate holds 1 waiting (next echo, Normal): the disk has no room for one more build: 12.0 GB free of 18.0 GB needed, reserved by alpha 4.00 GB, beta 3.00 GB, gamma 2.00 GB, delta 1.00 GB");
 }
 

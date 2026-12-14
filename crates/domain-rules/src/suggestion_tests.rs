@@ -62,7 +62,7 @@ impl Decision {
                     1 => String::new(),
                     _ => "x".repeat(61),
                 },
-                launch: LaunchPlan::new("node", "/tmp"),
+                launch: LaunchPlan::new("node", "/tmp").into(),
                 dependencies: match dependency {
                     0 => BTreeSet::new(),
                     1 => BTreeSet::from(["t".into()]),

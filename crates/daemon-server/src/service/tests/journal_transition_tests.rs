@@ -522,7 +522,7 @@ fn queued_transition_cancellation_runs_no_sql_and_releases_only_its_ticket() {
         )
         .unwrap();
     assert!(entered.is_ok());
-    assert_eq!(pending.unwrap(), true);
+    assert!(pending.unwrap());
     assert!(cancelled.is_err_and(|error| error.is_cancelled()));
     assert_eq!(retained, 1);
     assert_eq!(available, MAX_JOURNAL_RECEIPTS - 1);

@@ -1,17 +1,22 @@
 #![forbid(unsafe_code)]
 //! Transactional TaskLifecycle journal port. No production daemon binding is installed here.
+/// Runs a staged step on its own, so its early returns still reach the settling after it.
+fn run_staged<T, E>(body: impl FnOnce() -> std::result::Result<T, E>) -> std::result::Result<T, E> {
+    body()
+}
+
 macro_rules! staging {
     ($transaction:ident, $body:block) => {{
         let operation = $transaction.failure.begin()?;
         $transaction.aggregates.revalidate(&$transaction.transaction)?;
-        let result: Result<_> = (|| $body)();
+        let result = $crate::run_staged(|| -> Result<_> { $body });
         $transaction.aggregates.settle(&$transaction.transaction, result.is_ok())?;
         operation.finish(result)
     }};
     (unsettled $transaction:ident, $body:block) => {{
         let operation = $transaction.failure.begin()?;
         $transaction.aggregates.revalidate(&$transaction.transaction)?;
-        operation.finish((|| $body)())
+        operation.finish($crate::run_staged(|| $body))
     }};
 }
 
@@ -1429,7 +1434,8 @@ impl<'connection> LifecycleTransaction<'connection> {
             if next_offer(&self.transaction, &aggregate)?.map(|(id, _)| id) != Some(permit.id) {
                 return Err(Error::OfferOrder);
             }
-            let record: Option<(String, Option<String>, Option<String>, Option<String>, String)> = self.transaction.query_row(
+            type Recorded = (String, Option<String>, Option<String>, Option<String>, String);
+            let record: Option<Recorded> = self.transaction.query_row(
                 "SELECT d.kind,d.placement_kind,d.placement,i.body,d.status FROM lifecycle_dispatch_certainty d JOIN lifecycle_inputs i USING(task_id,input_id) WHERE d.id=?1 AND d.task_id=?2 AND d.generation=?3 AND d.input_id=?4",
                 params![permit.id, permit.stamp.task().0, crate::sql_number(permit.stamp.generation())?, permit.input.as_str()], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?))).optional()?;
             let (kind, placement_kind, placement_value, text, status) =

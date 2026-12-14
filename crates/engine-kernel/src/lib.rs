@@ -27,6 +27,8 @@ pub use alondra_engine_ports::{Runtime, extension};
 pub use alondra_engine_kernel_api::{
     accounts_file, bg_sessions, domain_sessions, launches, metrics_capture, sdk_backend, settings_projection, stage_packet, start_failures, untaken,
 };
+#[cfg(test)]
+use alondra_daemon_support::save;
 
 pub mod domain_runtime;
 pub mod domain_store;

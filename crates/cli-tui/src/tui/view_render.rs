@@ -298,6 +298,7 @@ fn row_lines_at(row: &Row, width: usize, selected: bool, nested: bool, now: i64)
 }
 
 /// The cards a list view shows, in the order the daemon sorted them.
+#[cfg(test)]
 pub fn list_cards(view: &View) -> Vec<&Card> {
     sections(view)
         .flat_map(|section| &section.items)
@@ -456,6 +457,7 @@ fn markdown(out: &mut Vec<Line<'static>>, text: &str, width: usize, art: Option<
     }));
 }
 
+#[cfg(test)]
 pub fn card_lines(card: &Card, width: usize) -> Vec<Line<'static>> {
     let mut out = vec![];
     push_card(&mut out, card, width, None);
@@ -504,11 +506,6 @@ fn push_card(out: &mut Vec<Line<'static>>, card: &Card, width: usize, mut art: O
 }
 
 pub const BUTTONS: usize = 9;
-
-/// The card's own field: the one place on it where the user writes.
-pub fn card_reply(view: &View) -> Option<Action> {
-    typed_card(view).and_then(|card| card.reply.clone()).map(Action::from)
-}
 
 /// What the keys of a card do: its buttons numbered from 1, the menu of the rest and the reply.
 pub fn button_lines(card: &Card, width: usize) -> Vec<Line<'static>> {
@@ -977,7 +974,7 @@ fn supported_card(card: &mut Card) {
     if let Some(body) = &mut card.body {
         drop_unsupported(&mut body.more);
     }
-    card.actions.iter_mut().chain(&mut card.more).chain(&mut card.reply).for_each(|action| supported_action(action.on_client()));
+    card.actions.iter_mut().chain(&mut card.more).chain(card.reply.as_deref_mut()).for_each(|action| supported_action(action.on_client()));
 }
 
 fn supported_row(row: &mut Row) {
@@ -1002,6 +999,7 @@ fn supported_notice(notice: &mut Notice) {
     notice.action.iter_mut().for_each(supported_action);
 }
 
+#[cfg(test)]
 pub(super) fn action_line(action: &Action) -> String {
     let hint = action_hint(action);
     if hint.is_empty() {
@@ -1197,7 +1195,7 @@ pub fn actions(view: &View) -> Vec<Action> {
     for section in sections(view) {
         for item in &section.items {
             match item {
-                Item::Card(card) => out.extend(card.actions.iter().chain(&card.reply).chain(&card.more).cloned().map(Action::from)),
+                Item::Card(card) => out.extend(card.actions.iter().chain(card.reply.as_deref()).chain(&card.more).cloned().map(Action::from)),
                 Item::Row(row) => row_actions(row, &mut out),
                 Item::Actions(bar) => out.extend(bar.actions.iter().cloned()),
                 Item::Form(_) => {}

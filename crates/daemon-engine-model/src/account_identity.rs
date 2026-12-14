@@ -36,8 +36,8 @@ impl NativeAccountIdentity {
             && self.change(current).is_none())
     }
     pub fn change(&self,current:&AccountStatus)->Option<&'static str>{
-        if self.email.as_deref().zip(current.email.as_deref()).is_some_and(|(before,after)|!before.eq_ignore_ascii_case(after.trim())){Some("identity")}
-        else if self.native_identity.as_deref().zip(current.native_identity.as_deref()).is_some_and(|(before,after)|before!=after){Some("identity")}
+        if self.email.as_deref().zip(current.email.as_deref()).is_some_and(|(before,after)|!before.eq_ignore_ascii_case(after.trim()))
+            || self.native_identity.as_deref().zip(current.native_identity.as_deref()).is_some_and(|(before,after)|before!=after){Some("identity")}
         else if self.pay_per_use!=matches!(current.billing,AccountBilling::PayPerUse){Some("billing policy")}else{None}
     }
     fn same_account(&self,other:&Self)->bool{self.email==other.email && self.pay_per_use==other.pay_per_use && self.native_identity==other.native_identity}

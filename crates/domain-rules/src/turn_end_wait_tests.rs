@@ -49,7 +49,7 @@ fn approve_plan(s: &mut DomainState) {
         task_id: "t".into(), generation: 1, epoch: 3, hold: Hold::Plan, tool: Some("ExitPlanMode".into()), input: json!({}), mcp_server: None,
         prompt: DecisionPrompt::Card {
             body: PLAN.into(), options: Hold::Plan.options(),
-            card: CardSpec::new(CardKind::Review, "Rename the queue").content(ContentKind::Plan, PLAN),
+            card: CardSpec::new(CardKind::Review, "Rename the queue").content(ContentKind::Plan, PLAN).into(),
         },
     });
     let card = decision_card_id(&"t".into(), 1, 3);
@@ -308,7 +308,7 @@ fn a_turn_of_the_work_after_the_merge_ends_without_a_card() {
 fn decision(s: &mut DomainState, hold: Hold, tool: &str, body: &str, card: CardSpec) -> InteractionId {
     must(s, Actor::System, Command::RecordDecisionRequest {
         task_id: "t".into(), generation: 1, epoch: 3, hold, tool: Some(tool.into()), input: json!({"command": "make"}), mcp_server: None,
-        prompt: DecisionPrompt::Card { body: body.into(), options: hold.options(), card },
+        prompt: DecisionPrompt::Card { body: body.into(), options: hold.options(), card: card.into() },
     });
     decision_card_id(&"t".into(), 1, 3)
 }
@@ -382,7 +382,7 @@ fn a_turn_end_recorded_before_wakes_existed_reads_back_as_the_card() {
     journal.push(old);
     let lifecycle = lifecycle(&s);
     assert_eq!(lifecycle.live(), alondra_domain::Several::new([InteractionId::from(card.as_str())]).map(alondra_domain::LiveState::WaitingUser));
-    assert!(lifecycle.pending_inputs().len() == 0, "nothing wakes the node");
+    assert!(lifecycle.pending_inputs().is_empty(), "nothing wakes the node");
 }
 
 fn declare_task_wait(s: &mut DomainState, tasks: &[&str]) -> CommandOutcome {

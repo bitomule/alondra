@@ -228,7 +228,7 @@ impl App {
 
     /// What the new process needs to open where this one is. Takes the composer: on a failed
     /// `exec` it comes back with `restored`.
-    pub(super) fn to_restore(&mut self) -> Restore {
+    pub(super) fn take_restore(&mut self) -> Restore {
         Restore {
             restarted_for: self.updated.service.as_ref().map(|s| s.version.clone()).unwrap_or_default(),
             screen: match self.screen {
@@ -577,7 +577,7 @@ mod tests {
     fn a_terminal_restored_on_the_old_fleet_screen_opens_the_inbox() {
         let mut app = app();
         app.show(Screen::Tasks);
-        let mut state = app.to_restore();
+        let mut state = app.take_restore();
         state.screen = "fleet".into();
         app.restore(state);
         assert!(app.screen == Screen::Inbox);

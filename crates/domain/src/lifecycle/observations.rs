@@ -555,7 +555,7 @@ impl TaskLifecycle {
                     State::InProgress(Progress::Waiting {
                         stage: *stage,
                         cards: Decisions::one(card),
-                        session: Session::Present(execution),
+                        session: Session::Present(Box::new(execution)),
                     })
                 } else {
                     State::InProgress(Progress::Executing {
@@ -609,7 +609,7 @@ impl TaskLifecycle {
                             },
                         );
                         *cards = Decisions::new(updated)?;
-                        *session = Session::Present(execution);
+                        *session = Session::Present(Box::new(execution));
                     } else {
                         self.state = State::InProgress(Progress::Executing {
                             stage: *stage,
@@ -618,7 +618,7 @@ impl TaskLifecycle {
                     }
                 } else {
                     *cards = Decisions::new(updated)?;
-                    *session = Session::Present(execution);
+                    *session = Session::Present(Box::new(execution));
                 }
             }
             State::InProgress(Progress::Dependency {
@@ -644,7 +644,7 @@ impl TaskLifecycle {
                     }
                     decisions.entry(card.id.clone()).or_insert(card);
                 }
-                *session = Session::Present(execution);
+                *session = Session::Present(Box::new(execution));
             }
             State::Delivered(delivered) => {
                 if unprompted {
@@ -697,12 +697,12 @@ impl TaskLifecycle {
                         }
                     }
                 }
-                delivered.session = Session::Present(execution);
+                delivered.session = Session::Present(Box::new(execution));
             }
             // A task that is closing has nobody to ask how it goes on: the end of its host, or its
             // takeover, is kept for the drain, which still owes everything the task owed when it began to close.
             State::Finishing(finishing) if host_end.is_some() || takeover_fact => {
-                finishing.session = Session::Present(execution);
+                finishing.session = Session::Present(Box::new(execution));
             }
             State::Finishing(_)
             | State::Unstarted { .. }

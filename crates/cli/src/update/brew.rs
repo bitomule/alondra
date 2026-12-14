@@ -12,6 +12,7 @@ pub enum Stage {
 pub struct Progress {
     stage: Option<Stage>,
     target: Option<String>,
+    #[cfg(test)]
     current: Option<String>,
 }
 
@@ -22,6 +23,7 @@ impl Progress {
         if let Some(version) = upgrade_target(line) {
             self.target = Some(version);
         }
+        #[cfg(test)]
         if let Some(version) = already_installed(line) {
             self.current = Some(version);
         }
@@ -46,6 +48,7 @@ impl Progress {
     }
 
     /// The version Homebrew said it upgrades to, or that it already has.
+    #[cfg(test)]
     pub fn version(&self) -> Option<&str> {
         self.target.as_deref().or(self.current.as_deref())
     }
@@ -96,6 +99,7 @@ fn upgrade_target(line: &str) -> Option<String> {
 }
 
 /// `Warning: bitomule/tap/alondra 0.3.6 already installed`
+#[cfg(test)]
 fn already_installed(line: &str) -> Option<String> {
     let rest = line.strip_prefix("Warning: ")?.strip_suffix(" already installed")?;
     let (name, version) = rest.split_once(' ')?;

@@ -67,7 +67,7 @@ pub use alondra_store_sqlite::retention_fixtures;
 pub mod retention;
 #[cfg(test)]
 #[path = "domain_store/runtime_metrics.rs"]
-mod metrics;
+mod runtime_metrics;
 #[cfg(test)]
 mod repository {
 }

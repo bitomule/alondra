@@ -100,4 +100,8 @@ impl RevokedDevices {
     pub fn len(&self) -> usize {
         self.kept.lock_or_recover("the revoked devices").len()
     }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
 }

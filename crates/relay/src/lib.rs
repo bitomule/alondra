@@ -210,7 +210,8 @@ async fn pairing_candidate(
     let (mac_id, owner) = server.pairing.route(&id, now_ms())
         .map_err(|_| error(StatusCode::NOT_FOUND, "pairing_not_found"))?;
     let who = server.auth.authenticate_pairing_candidate(
-        &headers, &method, &uri, &body, now_ms(), &request.device_id, &request.signing_key, &mac_id,
+        &headers, &method, &uri, &body, now_ms(),
+        auth::PairingCandidate { device_id: &request.device_id, signing_key: &request.signing_key, mac_id: &mac_id },
     ).await.map_err(authentication_error)?;
     if who.owner_sub != owner { return Err(unauthorized()); }
     server.pairing.candidate(&id, request, &who.owner_sub, now_ms())
@@ -250,7 +251,8 @@ async fn pairing_approval(
     let (mac_id, key) = server.pairing.candidate_key(&id, device_id, now_ms())
         .map_err(|_| error(StatusCode::NOT_FOUND, "pairing_not_found"))?;
     let who = server.auth.authenticate_pairing_candidate(
-        &headers, &method, &uri, &[], now_ms(), device_id, &key, &mac_id,
+        &headers, &method, &uri, &[], now_ms(),
+        auth::PairingCandidate { device_id, signing_key: &key, mac_id: &mac_id },
     ).await.map_err(authentication_error)?;
     match server.pairing.approval(&id, device_id, &who.owner_sub, now_ms()) {
         Ok(Some(proof)) => Ok(Json(proof).into_response()),
@@ -961,12 +963,12 @@ pub async fn run() -> anyhow::Result<()> {
     println!("alondra-relay listening on {listen}");
     let public = axum::serve(
         deadlines::BoundedListener::new(listener, deadlines::PUBLIC_CONNECTIONS),
-        router(server.clone()).into_make_service_with_connect_info::<deadlines::Peer>(),
+        router(server.clone()).into_make_service(),
     );
     match operator_listener {
         Some(operator_listener) => {
             println!("alondra-relay operator API listening on {}", operator_listen.unwrap_or_default());
-            tokio::try_join!(public, axum::serve(deadlines::BoundedListener::new(operator_listener, deadlines::PUBLIC_CONNECTIONS), operator::router(server).into_make_service_with_connect_info::<deadlines::Peer>()))?;
+            tokio::try_join!(public, axum::serve(deadlines::BoundedListener::new(operator_listener, deadlines::PUBLIC_CONNECTIONS), operator::router(server).into_make_service()))?;
         }
         None => public.await?,
     }
@@ -1152,7 +1154,7 @@ mod http_tests {
         let join = tokio::spawn(async move {
             axum::serve(
                 deadlines::BoundedListener::new(listener, TEST_CONNECTIONS),
-                router_with_body_deadline(serving, TEST_BODY_DEADLINE).into_make_service_with_connect_info::<deadlines::Peer>(),
+                router_with_body_deadline(serving, TEST_BODY_DEADLINE).into_make_service(),
             )
             .await
             .unwrap();

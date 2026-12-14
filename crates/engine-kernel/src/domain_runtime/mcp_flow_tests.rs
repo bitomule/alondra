@@ -1,6 +1,5 @@
 //! Synthetic producer flows through the same DomainRuntime used by the v2 MCP HTTP route.
 use super::*;
-use crate::locks::Poisonable as _;
 use crate::domain_authority::Principal;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};

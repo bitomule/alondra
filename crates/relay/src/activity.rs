@@ -323,7 +323,7 @@ impl Phone {
     /// The newest Macs first, as many as fit in one push, and how many were left out.
     pub fn content_state(&self, fits: impl Fn(&Value) -> bool) -> Value {
         let mut reports: Vec<&Report> = self.reports.values().collect();
-        reports.sort_by(|a, b| b.received_at_ms.cmp(&a.received_at_ms));
+        reports.sort_by_key(|report| std::cmp::Reverse(report.received_at_ms));
         reports.truncate(MAX_MACS);
         loop {
             let state = json!({

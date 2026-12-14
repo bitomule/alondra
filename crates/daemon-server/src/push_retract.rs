@@ -251,14 +251,14 @@ mod tests {
     fn retract_push_fixture_is_what_the_daemon_sends() {
         use base64::Engine as _;
         use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-        use p256::{SecretKey, ecdsa::SigningKey, elliptic_curve::sec1::ToSec1Point};
+        use p256::{SecretKey, ecdsa::SigningKey};
         let mac_signing = SigningKey::from_slice(&[0x51; 32]).unwrap();
         let phone_agreement = SecretKey::from_slice(&[0x52; 32]).unwrap();
         let (mac_id, device_id) = ("mac-fixture", "phone-fixture");
         let binding = URL_SAFE_NO_PAD.encode([7u8; 32]);
         let push = payload(&index_waiting(&["t-1-info-1".into()]), &cards(&["t-1-question-1"]));
-        let body: Value = serde_json::from_slice(&crate::service::seal_push(mac_id, &mac_signing, device_id,
-            &phone_agreement.public_key(), &binding, &push, false, crate::service::PushDelivery::Background).unwrap()).unwrap();
+        let body: Value = serde_json::from_slice(&crate::service::seal_push(mac_id, &mac_signing,
+            crate::service::PushRecipient { device_id, agreement: &phone_agreement.public_key(), binding: &binding }, &push, false, crate::service::PushDelivery::Background).unwrap()).unwrap();
         assert_eq!(body["push_type"], "background");
         let point = mac_signing.verifying_key().to_sec1_point(false);
         let generated = json!({

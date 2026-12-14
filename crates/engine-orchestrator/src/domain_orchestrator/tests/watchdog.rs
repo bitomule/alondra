@@ -1,5 +1,4 @@
 use super::*;
-use crate::domain_runtime::RuntimeRecords as _;
 use alondra_core::clock::Instant;
 
 #[test]

@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use ratatui::style::{Color, Modifier, Style, Stylize};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use serde_json::{Value, json};
 

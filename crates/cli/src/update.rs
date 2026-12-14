@@ -262,7 +262,7 @@ pub(crate) fn preflight(daemon: &Path) -> Result<(), String> {
         return Ok(());
     }
     let text = String::from_utf8_lossy(&out.stderr);
-    Err(text.lines().map(str::trim).filter(|l| !l.is_empty()).next_back().unwrap_or("preflight failed").to_string())
+    Err(text.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or("preflight failed").to_string())
 }
 
 /// A daemon older than self-relaunch never restarts on its own, and one that rejected the new
@@ -509,19 +509,15 @@ mod tests {
         let client = crate::test_client(format!("http://{}", listener.local_addr().unwrap()));
         let server = std::thread::spawn(move || {
             let mut requested = vec![];
-            for stream in listener.incoming() {
-                let mut stream = stream.unwrap();
-                let mut bytes = [0; 4096];
-                let n = stream.read(&mut bytes).unwrap();
-                if n == 0 {
-                    break;
-                }
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut bytes = [0; 4096];
+            let n = stream.read(&mut bytes).unwrap();
+            if n != 0 {
                 let request = String::from_utf8_lossy(&bytes[..n]).into_owned();
                 requested.push(request.split_whitespace().nth(1).unwrap().to_owned());
                 let body = br#"{"version": "0.2.0"}"#;
                 write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).unwrap();
                 stream.write_all(body).unwrap();
-                break;
             }
             requested
         });

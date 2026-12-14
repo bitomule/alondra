@@ -53,7 +53,7 @@ pub enum Backend {
     /// The host the installed release brought, or the home's own configuration.
     Resolve,
     /// This backend, or none.
-    Given(Option<sdk_owner::backend::SdkBackend>),
+    Given(Option<Box<sdk_owner::backend::SdkBackend>>),
 }
 
 /// Whether the daemon touches what is outside its home: the user's Claude installation, the
@@ -255,7 +255,7 @@ pub async fn assemble(config: &Config, state: Arc<domain_bootstrap::DomainDaemon
         }
     }
     let backend = match std::mem::replace(&mut seams.backend, Backend::Given(None)) {
-        Backend::Given(backend) => backend,
+        Backend::Given(backend) => backend.map(|backend| *backend),
         Backend::Resolve => {
             let environment: std::collections::BTreeMap<String, String> = std::env::vars().collect();
             let daemon = std::env::current_exe().unwrap_or_else(|_| std::path::PathBuf::from("alondrad"));

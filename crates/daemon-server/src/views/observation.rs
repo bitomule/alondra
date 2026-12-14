@@ -18,9 +18,14 @@ pub(crate) enum Metric {
     FeedRequests, FeedChanged, FeedTimeout, FeedError,
     FeedSupersededTui, FeedSupersededIos, FeedSupersededMac,
     DigestNodesBytes, DigestPullRequestsBytes, DigestActivityBytes, DigestTaskHistoryBytes,
-    DigestTaskMapsBytes, DigestOtherBytes, DigestStructuralBytes,
+    DigestTaskMapsBytes, DigestOtherBytes,
+    // Only the test-only snapshot serialization counts structural bytes; the variant keeps its slot in `NAMES`.
+    #[cfg_attr(not(test), allow(dead_code))]
+    DigestStructuralBytes,
     SamplerNodesBytes, SamplerPullRequestsBytes, SamplerActivityBytes, SamplerTaskHistoryBytes,
-    SamplerTaskMapsBytes, SamplerOtherBytes, SamplerStructuralBytes,
+    SamplerTaskMapsBytes, SamplerOtherBytes,
+    #[cfg_attr(not(test), allow(dead_code))]
+    SamplerStructuralBytes,
     NodeOutputRows,
     ComponentComparisons, ComponentRowsCompared, Materializations, MaterializedNodeRows,
     HashBytes, HashOperations, ComponentSerializations,

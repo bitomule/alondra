@@ -18,12 +18,6 @@ pub(crate) fn moved(domain: &dyn Runtime, agent: &AgentId) -> bool {
     handover_of(domain, agent).is_some()
 }
 
-/// Whether the outbox messages for `agent` wait for its move instead of reaching it through its
-/// node mod.
-pub(crate) fn holds_messages(domain: &dyn Runtime, agent: &AgentId) -> bool {
-    domain.sdk().is_some() && moved(domain, agent)
-}
-
 /// How `tell` reached the node.
 pub enum Told {
     /// Down its node mod's connection: resolved once the session takes it.

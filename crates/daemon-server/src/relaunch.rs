@@ -187,7 +187,7 @@ fn run_preflight_within(path: &Path, version_timeout: Duration) -> Outcome {
     let passed = match &preflight {
         None => Err(format!("{} --preflight did not finish", path.display())),
         Some((true, _)) => Ok(()),
-        Some((false, text)) => Err(text.lines().map(str::trim).filter(|l| !l.is_empty()).next_back()
+        Some((false, text)) => Err(text.lines().map(str::trim).rfind(|l| !l.is_empty())
             .unwrap_or("preflight failed without a reason").to_string()),
     };
     let version = preflight.and_then(|_| output(path, "--version", version_timeout))

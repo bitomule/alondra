@@ -62,7 +62,7 @@ fn main() {
             }
             "descendant" => {
                 let (mut parent, child) = UnixStream::pair().unwrap();
-                let descendant = Command::new(std::env::current_exe().unwrap())
+                let mut descendant = Command::new(std::env::current_exe().unwrap())
                     .arg("descendant")
                     .env_clear()
                     .env("ALONDRA_FIXTURE_STATE", &path)
@@ -76,6 +76,7 @@ fn main() {
                 assert_eq!(ready, [b'R']);
                 // The parent fixture owns the descendant control socket until explicit stop.
                 writeln!(stream, "{}", descendant.id()).unwrap();
+                std::thread::spawn(move || descendant.wait());
             }
             "exit" => return,
             _ => {

@@ -177,10 +177,9 @@ async fn launch_through_sdk(
     .await
     .map_err(|error| error.message)?;
     let agent = launched["agent_id"].as_str().map(str::to_owned).ok_or_else(|| "the SDK launch named no node".to_owned())?;
-    if let Some(dir) = domain.ports().worktrees().chosen(&workplace).map(|dir| dir.to_string_lossy().into_owned()) {
-        if let Err(error) = domain.set_inherited_worktree(&agent, &dir, "alondra") {
-            log!("could not record that {agent} works in {dir}: {error:#}");
-        }
+    if let Some(dir) = domain.ports().worktrees().chosen(&workplace).map(|dir| dir.to_string_lossy().into_owned())
+        && let Err(error) = domain.set_inherited_worktree(&agent, &dir, "alondra") {
+        log!("could not record that {agent} works in {dir}: {error:#}");
     }
     Ok(agent)
 }
@@ -347,8 +346,8 @@ pub fn finish_claim(domain: &dyn Runtime, home: &Path, run_id: &ScheduleRunId) -
         domain,
         Command::RecordScheduleRunSent {
             run_id: run_id.clone(),
-            request,
-            task,
+            request: request.into(),
+            task: task.into(),
             launch,
             finished_at: alondra_core::now_millis(),
         },
@@ -442,12 +441,11 @@ async fn dispatch_pending(
     let root = retained.as_ref().map(|record| record.root.clone()).or(root);
     let configured = root.is_some() || retained.is_some();
     if configured {
-        if let Some(path) = &known {
-            if domain.engine().worktree_ready(path).await.is_err() {
-                domain.gate().not_started(&key);
-                domain.store().lock_or_exit("the domain store").set_launch_refusal(&task, Some(("worktrees_unavailable", None)), now)?;
-                return Ok(());
-            }
+        if let Some(path) = &known
+            && domain.engine().worktree_ready(path).await.is_err() {
+            domain.gate().not_started(&key);
+            domain.store().lock_or_exit("the domain store").set_launch_refusal(&task, Some(("worktrees_unavailable", None)), now)?;
+            return Ok(());
         }
         match domain.ports().worktrees().storage_for(Path::new(&launch.intent.cwd), &alondra_engine_ports::worktrees::slug(&task.0), known.as_deref().map(Path::new), None, root.as_ref()).await {
             Ok(storage) if domain.gate().refuse_launch(&storage).is_none() => {},
@@ -843,7 +841,7 @@ pub async fn run(
     let mut system_clock = clock.changes();
     loop {
         run_cycle(&*domain, &home, due_enabled).await?;
-        let deadline = if domain.engine().usage_paused() { None } else { nearest_run(&*domain.state(), due_enabled) };
+        let deadline = if domain.engine().usage_paused() { None } else { nearest_run(&domain.state(), due_enabled) };
         match wait_for_next_run(
             &*clock,
             deadline,
@@ -878,7 +876,7 @@ mod tests {
     use crate::sdk_owner::SdkOwners as _;
     use super::*;
     use crate::model_fixture::SdkLaunches;
-    use alondra_domain_model::{InteractionId, InteractionPayload, Schedule, ScheduleFrequency};
+    use alondra_domain_model::{Actor, InteractionId, InteractionPayload, Schedule, ScheduleFrequency};
     use std::collections::BTreeMap;
     
 
@@ -1120,7 +1118,7 @@ mod tests {
         let file = options_at(&fixture.home).unwrap();
         let launch = prepare_intent(&run.schedule_id, &run.id, snapshot, &file, &fixture.root.join("projects")).unwrap();
         execute_system(&*fixture.domain, Command::RecordScheduleRunSent {
-            run_id: run.id.clone(), request, task, launch, finished_at: alondra_core::now_millis(),
+            run_id: run.id.clone(), request: request.into(), task: task.into(), launch, finished_at: alondra_core::now_millis(),
         }).unwrap();
         let saved = fixture.domain.state().unwrap().schedule.runs[&run.id].clone();
         let mut schedule = fixture.domain.state().unwrap().schedule.schedules[&run.schedule_id].clone();

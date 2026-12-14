@@ -205,6 +205,7 @@ impl Live {
 
     /// A hook a session sent. What a node of the Agent SDK does is its task's lifecycle, so its
     /// hooks never feed the deduction kept for `claude --bg` nodes.
+    #[cfg(test)]
     pub(crate) fn observe_hook(&self, state: &alondra_domain_model::DomainState, payload: &Value) {
         let session = payload.get("session_id").and_then(Value::as_str).unwrap_or_default();
         if !through_sdk(state, &alondra_domain_model::AgentId(session.into())) {

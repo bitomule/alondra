@@ -102,7 +102,7 @@ fn ask_for_a_new_session(slice: &Slice, cause: FreshSessionCause) -> String {
     let task = TaskId::from(TASK);
     let scope = alondra_store::AuthorityScope::new(slice.domain.state().unwrap().data_epoch.clone()).unwrap();
     let runtime: std::sync::Arc<dyn alondra_engine_ports::Runtime> = slice.domain.clone();
-    let host_state = host_directory(&slice);
+    let host_state = host_directory(slice);
     let (id, _) = runtime.own(scope, |owner| crate::provider_transition::request_refresh(owner, runtime.home(), &task, host_state.clone(), crate::provider_transition::Anew::Fresh(cause.clone()))).unwrap();
     id
 }
@@ -290,10 +290,8 @@ async fn a_try_again_and_the_owners_replacement_at_once_recreate_the_folder_and_
         let try_again = threads.spawn(|| take_host(runtime.clone(), &slice.backend, task.clone(), Some(&slice.plugin), true, true, true).and_then(|driver| driver.ok_or_else(|| Failed::new("the ended host was not replaced".into()))));
         vec![replacement.join().unwrap(), try_again.join().unwrap()]
     });
-    for launch in launches {
-        if let Ok(driver) = launch {
-            slice.domain.add_sdk_owner(Owner::spawn(driver));
-        }
+    for driver in launches.into_iter().flatten() {
+        slice.domain.add_sdk_owner(Owner::spawn(driver));
     }
     assert!(directory.join(".git").is_file(), "the folder is made again");
     finish_the_change(&slice.domain).await;

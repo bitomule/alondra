@@ -3,12 +3,8 @@
 //! Action IDs deliberately carry the subject revision. The renderer keeps no action table;
 //! every submission is checked against the current domain snapshot and then committed through
 //! the same command path as the resource API.
-#[cfg(test)]
-use alondra_daemon_engine::sdk_backend::SdkOf as _;
 use alondra_engine_ports::gate::GateOf as _;
 
-#[cfg(test)]
-use alondra_daemon_engine::live::LiveOf as _;
 use alondra_engine_ports::local_actions::LocalActionsOf as _;
 use alondra_core::clock;
 use alondra_engine_ports::local_actions::{LocalActionReceipt, LocalActionResource, LocalResourceGuard};
@@ -429,10 +425,19 @@ async fn execute_inner(
         return Ok(rejected_field(lang, "option_id", "Choose an option"));
     }
     if is_external(action.verb) && !alondra_view_model::resolves::handed_back(&state, &action) {
-        execute_external(domain, client, home, device, &request, &attachments, &action, identity, authorize, lang).await
+        execute_external(domain, client, home, device, External { request: &request, attachments: &attachments, action: &action, identity, lang }, authorize).await
     } else {
         execute_value(domain, device, request, &attachments, identity, authorize)
     }
+}
+
+/// An action that acts outside the domain's own commands, already parsed and checked.
+struct External<'a> {
+    request: &'a ActionRequest,
+    attachments: &'a [alondra_domain_model::AttachmentRef],
+    action: &'a ActionId,
+    identity: Option<(&'a str, &'a str, &'a [u8; 32])>,
+    lang: Lang,
 }
 
 async fn execute_external(
@@ -440,13 +445,10 @@ async fn execute_external(
     client: &crate::client_routes::Client,
     home: &std::path::Path,
     device: &str,
-    request: &ActionRequest,
-    attachments: &[alondra_domain_model::AttachmentRef],
-    action: &ActionId,
-    identity: Option<(&str, &str, &[u8; 32])>,
+    external: External<'_>,
     authorize: impl Fn() -> anyhow::Result<()> + Sync,
-    lang: Lang,
 ) -> anyhow::Result<Value> {
+    let External { request, attachments, action, identity, lang } = external;
     use crate::client_routes::Write;
     use alondra_domain_model::{AgentId, PrId, Scope};
 
@@ -461,7 +463,7 @@ async fn execute_external(
         return Ok(refused_value(&refusal, lang));
     }
     let user_id = format!("device:{device}");
-    let transport = identity.map(|(sender, request_id, digest)| (sender, request_id, digest));
+    let transport = identity;
     let stamp = match action.verb {
         Verb::Reply => "Reply sent",
         Verb::AskPr => "Question sent",
@@ -1298,7 +1300,7 @@ fn execute_value(
         expected_revision,
         command,
     };
-    let transport = identity.map(|(sender, request_id, digest)| (sender, request_id, digest));
+    let transport = identity;
     let outcome = match domain.execute(&actor, &envelope, transport,
         || authorize().map_err(|_| DomainError::new("forbidden", "device approval was revoked").into())) {
         Ok(outcome) => outcome,
@@ -2282,6 +2284,7 @@ fn error(code: &str, message: &str) -> Response {
     crate::domain_api::domain_error(DomainError::new(code, message))
 }
 
+#[cfg(all(test, not(feature = "real-hosts")))]
 pub(super) fn is_uuid_v4(value: &str) -> bool {
     value.len() == 36
         && [8, 13, 18, 23]
@@ -2304,6 +2307,7 @@ fn head_prefix(head: &str) -> &str {
 #[cfg(test)]
 #[cfg(not(feature = "real-hosts"))]
 mod tests {
+    use alondra_daemon_engine::live::LiveOf as _;
     use alondra_domain_rules::Apply as _;
     use crate::engine_tests::Kernel as _;
     use alondra_engine_admission::AdmissionOf as _;
@@ -4248,7 +4252,7 @@ for line in sys.stdin:
         let two = state_after(task_with_prs(&[(&pr, "me/app", 7), (&other, "me/app", 8)]));
         for (lang, said) in [(Lang::En, "Alondra is still checking on GitHub which pull request this is. Nothing was changed; this unlocks when GitHub confirms it."),
             (Lang::Es, "Alondra aún está comprobando en GitHub qué PR es. No se cambió nada; se activará cuando GitHub lo confirme.")] {
-            let refused = close_on_github(&two, &github, pr.0.as_str(), lang, &|_| {}).await.err().expect("another PR stays open: nothing would close this one");
+            let refused = close_on_github(&two, &github, pr.0.as_str(), lang, &|_| {}).await.expect_err("another PR stays open: nothing would close this one");
             assert_eq!((refused["outcome"].as_str(), refused["message"].as_str()), (Some("rejected"), Some(said)), "{refused}");
         }
         assert!(github.0.lock().unwrap().is_empty(), "nothing reached GitHub");
@@ -4259,7 +4263,7 @@ for line in sys.stdin:
         let read = state_after(commands);
         let elsewhere = AnotherPrThere(Default::default());
         let looked_for = std::sync::Mutex::new(Vec::new());
-        let refused = close_on_github(&read, &elsewhere, pr.0.as_str(), Lang::En, &|pr| looked_for.lock().unwrap().push(pr.id.clone())).await.err().expect("refused");
+        let refused = close_on_github(&read, &elsewhere, pr.0.as_str(), Lang::En, &|pr| looked_for.lock().unwrap().push(pr.id.clone())).await.expect_err("refused");
         assert_eq!(refused["message"], "Alondra is still checking on GitHub which pull request this is. Nothing was changed; this unlocks when GitHub confirms it.");
         assert_eq!(*elsewhere.0.lock().unwrap(), [7], "asked once, and GitHub closed nothing");
         assert_eq!(*looked_for.lock().unwrap(), [pr], "the pull request is looked for by its locator");

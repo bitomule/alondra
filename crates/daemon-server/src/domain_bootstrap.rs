@@ -302,17 +302,17 @@ pub(crate) fn signed_device(home: &Path, signed: &Option<Extension<Signed>>) -> 
 
 /// Who may read and change this Mac's settings: this Mac unsigned, or an approved device. A
 /// browser page open on the Mac sends an `Origin` and is refused.
-fn settings_caller(state: &DomainDaemon, peer: &SocketAddr, headers: &HeaderMap, signed: &Option<Extension<Signed>>) -> Result<alondra_view_model::Lang, Response> {
+fn settings_caller(state: &DomainDaemon, peer: &SocketAddr, headers: &HeaderMap, signed: &Option<Extension<Signed>>) -> Result<alondra_view_model::Lang, Box<Response>> {
     if headers.contains_key(axum::http::header::ORIGIN) {
-        return Err(forbidden("settings change only from Alondra's own clients"));
+        return Err(Box::new(forbidden("settings change only from Alondra's own clients")));
     }
     if signed.is_some() {
         return signed_device(&state.home, signed)
             .map(|device| state.client.language_for_device(&device.device_id))
-            .ok_or_else(|| forbidden("signed user device required"));
+            .ok_or_else(|| Box::new(forbidden("signed user device required")));
     }
     match local_only(peer, headers) {
-        Some(refused) => Err(refused),
+        Some(refused) => Err(Box::new(refused)),
         None => Ok(alondra_view_model::Lang::En),
     }
 }
@@ -328,7 +328,7 @@ async fn settings_read(
     signed: Option<Extension<Signed>>,
 ) -> Response {
     if let Err(refused) = settings_caller(&state, &peer, &headers, &signed) {
-        return refused;
+        return *refused;
     }
     let relay = relay_on(&state);
     match alondra_core::clock::spawn_blocking(move || crate::settings::read(&state.home, &alondra_engine_ports::options::user_home(), relay)).await {
@@ -345,7 +345,7 @@ async fn settings_folders(
     uri: axum::http::Uri,
 ) -> Response {
     if let Err(refused) = settings_caller(&state, &peer, &headers, &signed) {
-        return refused;
+        return *refused;
     }
     let path_and_query = uri.path_and_query().map_or(uri.path(), |p| p.as_str()).to_owned();
     let Some(path) = crate::settings::folders_query(&path_and_query) else {
@@ -366,7 +366,7 @@ async fn settings_write(
 ) -> Response {
     let lang = match settings_caller(&state, &peer, &headers, &signed) {
         Ok(lang) => lang,
-        Err(refused) => return refused,
+        Err(refused) => return *refused,
     };
     let Ok(Json(body)) = body else {
         return crate::domain_api::domain_error(DomainError::new("invalid_input", "invalid settings"));
@@ -398,7 +398,7 @@ async fn accounts_read(
 ) -> Response {
     let lang = match settings_caller(&state, &peer, &headers, &signed) {
         Ok(lang) => lang,
-        Err(refused) => return refused,
+        Err(refused) => return *refused,
     };
     let (domain, api, home) = (state.domain(), state.api.clone(), state.home.clone());
     match alondra_core::clock::spawn_blocking(move || api.accounts.read(&*domain, &home, lang, query.provider_accounts())).await {
@@ -417,7 +417,7 @@ async fn accounts_write(
 ) -> Response {
     let lang = match settings_caller(&state, &peer, &headers, &signed) {
         Ok(lang) => lang,
-        Err(refused) => return refused,
+        Err(refused) => return *refused,
     };
     let Ok(Json(body)) = body else {
         return crate::domain_api::domain_error(DomainError::new("invalid_input", "invalid accounts"));
@@ -438,7 +438,7 @@ async fn accounts_check(
 ) -> Response {
     let lang = match settings_caller(&state, &peer, &headers, &signed) {
         Ok(lang) => lang,
-        Err(refused) => return refused,
+        Err(refused) => return *refused,
     };
     let (domain, api, home) = (state.domain(), state.api.clone(), state.home.clone());
     match alondra_core::clock::spawn_blocking(move || {
@@ -941,16 +941,16 @@ fn tool_caller(
     peer: &SocketAddr,
     headers: &HeaderMap,
     what: Option<&str>,
-) -> Result<alondra_domain_model::Actor, Response> {
+) -> Result<alondra_domain_model::Actor, Box<Response>> {
     if let Some(refused) = local_only(peer, headers) {
-        return Err(refused);
+        return Err(Box::new(refused));
     }
     let bearer = headers
         .get("authorization")
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.strip_prefix("Bearer "));
     state.api.tools.orchestrator(&*state.domain, bearer, what)
-        .map_err(crate::domain_api::domain_error)
+        .map_err(|error| Box::new(crate::domain_api::domain_error(error)))
 }
 
 fn tool_answer(answer: Result<Value, DomainError>) -> Response {
@@ -972,7 +972,7 @@ async fn orchestrator_outcomes(
     State(state):State<Arc<DomainDaemon>>,ConnectInfo(peer):ConnectInfo<SocketAddr>,headers:HeaderMap,
     body:Result<Json<BatchOutcomeQuery>,JsonRejection>,
 ) -> Response {
-    if let Err(refused)=tool_caller(&state,&peer,&headers,None) {return refused;}
+    if let Err(refused)=tool_caller(&state,&peer,&headers,None) {return *refused;}
     let Ok(Json(query))=body else {return crate::domain_api::domain_error(DomainError::new("invalid_input","Invalid outcome query"));};
     let bearer=headers.get("authorization").and_then(|header|header.to_str().ok()).and_then(|header|header.strip_prefix("Bearer ")).unwrap_or_default();
     tool_answer(state.api.runtime.read_batch_outcomes(&*state.domain,bearer,query.run_id.as_deref(),query.list_runs,&query.after,query.limit.unwrap_or(32)))
@@ -984,7 +984,7 @@ async fn orchestrator_read(
     headers: HeaderMap,
     body: Result<Json<crate::scoped_reads::Query>, JsonRejection>,
 ) -> Response {
-    if let Err(refused) = tool_caller(&state, &peer, &headers, None) { return refused; }
+    if let Err(refused) = tool_caller(&state, &peer, &headers, None) { return *refused; }
     let Ok(Json(query)) = body else { return crate::domain_api::domain_error(DomainError::new("invalid_input", "Invalid bounded read request")); };
     let home = state.home.clone();
     let result = state.api.runtime.work(&*state.domain, Lane::Read).run(move || {
@@ -1084,7 +1084,7 @@ async fn orchestrator_launch(
     State(state): State<Arc<DomainDaemon>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap,
     body: Result<Json<Value>,JsonRejection>,
 ) -> Response {
-    if let Err(refused) = tool_caller(&state,&peer,&headers,None) { return refused; }
+    if let Err(refused) = tool_caller(&state,&peer,&headers,None) { return *refused; }
     let Ok(Json(request)) = body else { return crate::domain_api::domain_error(DomainError::new("invalid_input","Invalid launch")); };
     let Ok(work) = state.api.tools.launch(state.domain(), state.home.clone(), &request) else { return crate::domain_api::domain_error(DomainError::new("invalid_input","Invalid launch")) };
     tool_answer(tracked_tool(&state,&headers,"launch",request,work).await)
@@ -1094,7 +1094,7 @@ async fn orchestrator_launch_plan(
     State(state): State<Arc<DomainDaemon>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap,
     body: Result<Json<Value>,JsonRejection>,
 ) -> Response {
-    if let Err(refused) = tool_caller(&state,&peer,&headers,None) { return refused; }
+    if let Err(refused) = tool_caller(&state,&peer,&headers,None) { return *refused; }
     let Ok(Json(request)) = body else { return crate::domain_api::domain_error(DomainError::new("invalid_input","Invalid launch plan")); };
     let Ok(work) = state.api.tools.set_launch_plan(state.domain(), state.home.clone(), &request) else { return crate::domain_api::domain_error(DomainError::new("invalid_input","Invalid launch plan")) };
     tool_answer(tracked_tool(&state,&headers,"set_launch_plan",request,work).await)
@@ -1110,7 +1110,7 @@ async fn orchestrator_get_launch_plan(
     State(state): State<Arc<DomainDaemon>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap,
     Query(query): Query<LaunchPlanQuery>,
 ) -> Response {
-    if let Err(refused) = tool_caller(&state, &peer, &headers, None) { return refused; }
+    if let Err(refused) = tool_caller(&state, &peer, &headers, None) { return *refused; }
     tool_answer(state.api.tools.get_launch_plan(&*state.domain, &query.task_id))
 }
 
@@ -1118,7 +1118,7 @@ async fn orchestrator_update_launch_plan(
     State(state): State<Arc<DomainDaemon>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap,
     body: Result<Json<Value>, JsonRejection>,
 ) -> Response {
-    if let Err(refused) = tool_caller(&state, &peer, &headers, None) { return refused; }
+    if let Err(refused) = tool_caller(&state, &peer, &headers, None) { return *refused; }
     let Ok(Json(request)) = body else { return crate::domain_api::domain_error(DomainError::new("invalid_input", "Invalid launch-plan changes")); };
     let work = match state.api.tools.update_launch_plan(state.domain(), state.home.clone(), &request) {
         Ok(work) => work,
@@ -1131,7 +1131,7 @@ async fn orchestrator_send(
     State(state): State<Arc<DomainDaemon>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap,
     body: Result<Json<Value>,JsonRejection>,
 ) -> Response {
-    let actor = match tool_caller(&state,&peer,&headers,None) { Ok(actor) => actor, Err(refused) => return refused };
+    let actor = match tool_caller(&state,&peer,&headers,None) { Ok(actor) => actor, Err(refused) => return *refused };
     let Ok(Json(request)) = body else { return crate::domain_api::domain_error(DomainError::new("invalid_input","Invalid message")); };
     let Ok(work) = state.api.tools.send(state.domain(), state.home.clone(), actor, &request) else { return crate::domain_api::domain_error(DomainError::new("invalid_input","Invalid message")) };
     tool_answer(tracked_tool(&state,&headers,"send",request,work).await)
@@ -1161,7 +1161,7 @@ async fn orchestrator_interrupt(
     State(state): State<Arc<DomainDaemon>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap,
     body: Result<Json<Value>,JsonRejection>,
 ) -> Response {
-    if let Err(refused) = tool_caller(&state,&peer,&headers,None) { return refused; }
+    if let Err(refused) = tool_caller(&state,&peer,&headers,None) { return *refused; }
     let Ok(Json(request)) = body else { return crate::domain_api::domain_error(DomainError::new("invalid_input","Invalid interrupt")); };
     let Ok(work) = state.api.tools.interrupt(state.domain(), &request) else { return crate::domain_api::domain_error(DomainError::new("invalid_input","Invalid interrupt")) };
     tool_answer(tracked_tool(&state,&headers,"interrupt",request,work).await)
@@ -1172,7 +1172,7 @@ async fn orchestrator_schedule(
     State(state): State<Arc<DomainDaemon>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap,
     body: Result<Json<Value>,JsonRejection>,
 ) -> Response {
-    if let Err(refused) = tool_caller(&state,&peer,&headers,None) { return refused; }
+    if let Err(refused) = tool_caller(&state,&peer,&headers,None) { return *refused; }
     let Ok(Json(request)) = body else { return crate::domain_api::domain_error(DomainError::new("invalid_input","Invalid schedule draft")); };
     let body = request.clone(); let home = state.home.clone(); let (domain, api) = (state.domain(), state.api.clone());
     let work = async move {
@@ -1202,7 +1202,7 @@ async fn orchestrator_tasks_in_progress(
     headers: HeaderMap,
 ) -> Response {
     if let Err(refused) = tool_caller(&state, &peer, &headers, None) {
-        return refused;
+        return *refused;
     }
     let (machine, usage) = gauges_json(&state);
     tool_answer(state.api.tools.tasks_in_progress(
@@ -1224,7 +1224,7 @@ async fn orchestrator_node(
     Query(query): Query<NodeQuery>,
 ) -> Response {
     if let Err(refused) = tool_caller(&state, &peer, &headers, None) {
-        return refused;
+        return *refused;
     }
     tool_answer(state.api.tools.node(
         &*state.domain,
@@ -1329,7 +1329,7 @@ async fn orchestrator_machine(
     headers: HeaderMap,
 ) -> Response {
     if let Err(refused) = tool_caller(&state, &peer, &headers, None) {
-        return refused;
+        return *refused;
     }
     let (machine, usage) = match &*state.gauges.lock_or_recover("the machine gauges") {
         Some((machine, usage, _)) => (json!(machine), json!(usage)),
@@ -1396,7 +1396,7 @@ async fn orchestrator_log(
     Query(query): Query<LogQuery>,
 ) -> Response {
     if let Err(refused) = tool_caller(&state, &peer, &headers, None) {
-        return refused;
+        return *refused;
     }
     let lines = query.lines.unwrap_or(LOG_LINES).clamp(1, MAX_LOG_LINES);
     match alondra_core::daemon_log::tail(&state.home, lines, MAX_LOG_BYTES) {
@@ -1957,6 +1957,8 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    // The writer lock is held across the requests on purpose: that is what the test is about.
+    #[allow(clippy::await_holding_lock)]
     async fn views_and_changes_answer_while_a_writer_holds_the_domain_store() {
         let home = crate::test_support::Directory::new();
         std::fs::create_dir_all(&home).unwrap();

@@ -15,9 +15,7 @@ use super::md::{self, truncate, wrap};
 use super::usage_sheet::{USAGE, draw_usage_sheet, usage_badge};
 use super::palette::{ACCENT, DIM, TEXT, section_label, selection_bar, title_text};
 use super::{App, FlashKind, Pane, Screen, Target, View};
-use crate::i18n::{self, Occupancy};
-use crate::runtime::RuntimeNode;
-use alondra_core::NodeState;
+use crate::i18n;
 
 const COMMENT: Color = Color::LightMagenta;
 
@@ -146,25 +144,6 @@ fn keycap(k: &str) -> Span<'static> {
     )
 }
 
-fn fit(spans: Vec<Span<'static>>, width: usize) -> Line<'static> {
-    let mut out = vec![];
-    let mut w = 0;
-    for s in spans {
-        let sw = s.width();
-        if w + sw <= width {
-            w += sw;
-            out.push(s);
-        } else {
-            let rest = width.saturating_sub(w);
-            if rest > 1 {
-                out.push(Span::styled(truncate(&s.content, rest), s.style));
-            }
-            break;
-        }
-    }
-    Line::from(out)
-}
-
 fn scrollbar(f: &mut Frame, area: Rect, total: usize, pos: usize) {
     if total <= area.height as usize {
         return;
@@ -236,44 +215,6 @@ fn centered_lines(f: &mut Frame, area: Rect, lines: Vec<Line<'static>>) {
     );
 }
 
-
-pub(super) fn state_color(s: NodeState) -> Color {
-    match s {
-        NodeState::WaitingAnswer => Color::Yellow,
-        NodeState::YourTurn => ACCENT,
-        NodeState::WaitingMerge => Color::Green,
-        NodeState::Idle => Color::DarkGray,
-        NodeState::Delivered => Color::Cyan,
-        NodeState::WaitingMachine => Color::LightRed,
-        NodeState::Working => Color::Green,
-        NodeState::Done => DIM,
-    }
-}
-
-/// The orchestrator keeps its node state's colour; every other session is busy, free or waiting.
-pub(super) fn node_color(n: &RuntimeNode) -> Color {
-    if n.is_orchestrator {
-        return state_color(n.state);
-    }
-    match Occupancy::of(n) {
-        Occupancy::Busy => Color::Green,
-        Occupancy::Free => TEXT,
-        Occupancy::WaitingMachine => Color::LightRed,
-    }
-}
-
-/// The glyph, name and colour of an inbox item's kind, as the daemon names it.
-pub fn kind_glyph(kind: &str) -> (&'static str, &'static str, Color) {
-    match kind {
-        "information" => ("•", tr!("information", "información"), Color::LightBlue),
-        "question" => ("?", tr!("question", "pregunta"), ACCENT),
-        "action_request" => ("▶", tr!("your turn", "te toca"), ACCENT),
-        "delivery" => ("✓", tr!("delivery", "entrega"), Color::Green),
-        "pull_request" => ("⇄", "PR", Color::Green),
-        "document_review" => ("▤", tr!("document", "documento"), Color::Cyan),
-        _ => ("·", tr!("item", "elemento"), TEXT),
-    }
-}
 
 fn draw_head(f: &mut Frame, app: &App, area: Rect) {
     let tab = |label: String, active: bool| {

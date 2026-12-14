@@ -40,6 +40,8 @@ pub(crate) use pr_details::Viewed;
 #[cfg(test)]
 pub(crate) use pr_details::FakePrView;
 
+pub(crate) type PublishedGauges = Option<(alondra_core::clock::Instant, Vec<alondra_view_model::Gauge>, Vec<alondra_view_model::Gauge>)>;
+
 pub struct Client {
     shared: std::sync::Weak<Self>,
     pub(crate) read_work: crate::blocking_work::BlockingWork,
@@ -48,7 +50,7 @@ pub struct Client {
     home: PathBuf,
     pub(crate) gauges: alondra_engine_ports::machine::Gauges,
     /// A holder that panics leaves it whole, so it is recovered: `views::live` empties it instead.
-    pub(crate) views_gauges: std::sync::Mutex<Option<(alondra_core::clock::Instant, Vec<alondra_view_model::Gauge>, Vec<alondra_view_model::Gauge>)>>,
+    pub(crate) views_gauges: std::sync::Mutex<PublishedGauges>,
     pub(crate) details: pr_details::PrDetails,
     /// The parts of GitHub given in place of the registered one, each `None` until given. A
     /// holder that panics leaves it whole, so it is recovered: one `Arc` swapped or cloned.

@@ -801,18 +801,10 @@ fn hand_pauses(domain: &dyn Runtime, wanted: &BTreeMap<String, Paused>) -> BTree
     for (session, paused) in wanted {
         match held.get(session) {
             Some(known) if state.through_sdk(&AgentId(session.clone())) && !(paused.reason == Reason::ByUser && known.reason != Reason::ByUser) => {}
-            Some(_) | None => events.push((session, NodeEvent::Paused { pause: Pause {
+            _ => events.push((session, NodeEvent::Paused { pause: Pause {
                 reason: pause_reason(&paused.reason), since: paused.since, cut: paused.cut.clone(), turn_since: paused.turn_since,
                 cleanup: pause_cleanup(paused.cleanup), released: paused.released,
             } })),
-            Some(known) => {
-                if known.cleanup != paused.cleanup {
-                    events.push((session, NodeEvent::PauseCleanup { cleanup: pause_cleanup(paused.cleanup) }));
-                }
-                if paused.released && !known.released {
-                    events.push((session, NodeEvent::PauseReleased));
-                }
-            }
         }
     }
     for session in held.keys().filter(|session| !wanted.contains_key(*session)) {
@@ -1059,8 +1051,17 @@ fn key_text(state: &DomainState, key: &Key) -> String {
     }
 }
 
+/// The queue a hold stops: how long it is, what is first in it and how many nodes are paused.
+pub(crate) struct HeldQueue<'a> {
+    pub(crate) queued: usize,
+    pub(crate) head: &'a str,
+    pub(crate) priority: TaskPriority,
+    pub(crate) paused: usize,
+}
+
 /// Why the queue does not move, worded for the log; none for the minute between two starts.
-pub(crate) fn hold_line(state: &DomainState, queued: usize, head: &str, priority: TaskPriority, hold: &Hold, working: &[TaskId], on_user: &[TaskId], paused: usize) -> Option<String> {
+pub(crate) fn hold_line(state: &DomainState, queue: HeldQueue<'_>, hold: &Hold, working: &[TaskId], on_user: &[TaskId]) -> Option<String> {
+    let HeldQueue { queued, head, priority, paused } = queue;
     let list = |tasks: &[TaskId]| tasks.iter().map(|task| task.0.as_str()).collect::<Vec<_>>().join(", ");
     let why = match hold {
         Hold::Spacing { .. } => return None,
@@ -1565,7 +1566,7 @@ pub async fn pass_at(domain: &dyn Runtime, home: &Path, now: Millis) -> anyhow::
             let working: Vec<TaskId> = snapshot.working_tasks.iter().cloned().collect();
             let on_user: Vec<TaskId> = state.agents.values().filter(|agent| state.node_waits_on_user(&agent.id))
                 .filter_map(|agent| state.node_task(&agent.id).map(|task| task.id.clone())).collect();
-            if let Some(line) = hold_line(&state, snapshot.queue.len(), &key_text(&state, &head.key), head.priority, hold, &working, &on_user, inner.saved.pauses.paused.len()) {
+            if let Some(line) = hold_line(&state, HeldQueue { queued: snapshot.queue.len(), head: &key_text(&state, &head.key), priority: head.priority, paused: inner.saved.pauses.paused.len() }, hold, &working, &on_user) {
                 let detail = snapshot.disk_detail.as_deref()
                     .map(|detail| format!("; {detail}")).unwrap_or_default();
                 log!("{line}{detail}; {}", snapshot.mac.memory_detail(snapshot.in_flight));

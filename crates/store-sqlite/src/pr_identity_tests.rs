@@ -114,11 +114,11 @@ fn assert_joined(store: &mut DomainStore, kept: &PrId, copy: &PrId) {
     };
     assert_eq!(rows("SELECT pr_id FROM delivery_targets WHERE interaction_id='delivery-1' ORDER BY ordinal"), [kept.0.clone(), id(SITE, 5).0]);
     assert_eq!(rows("SELECT pr_id FROM pr_decisions ORDER BY pr_id,ordinal"), [kept.0.clone(), kept.0.clone(), kept.0.clone()]);
-    assert_eq!(rows("SELECT DISTINCT pr_id FROM merge_authorizations"), [kept.0.clone()]);
-    assert_eq!(rows("SELECT pr_id FROM interaction_subjects WHERE interaction_id='delivery-1'"), [kept.0.clone()]);
-    assert_eq!(rows("SELECT pr_id FROM stack_readiness"), [kept.0.clone()]);
-    assert_eq!(rows("SELECT json_extract(target,'$.pr_id') FROM delivery_feedback"), [kept.0.clone()]);
-    assert_eq!(rows("SELECT json_extract(marks,'$[0].evidence[0].value') FROM delivery_checklists"), [kept.0.clone()]);
+    assert_eq!(rows("SELECT DISTINCT pr_id FROM merge_authorizations"), std::slice::from_ref(&kept.0));
+    assert_eq!(rows("SELECT pr_id FROM interaction_subjects WHERE interaction_id='delivery-1'"), std::slice::from_ref(&kept.0));
+    assert_eq!(rows("SELECT pr_id FROM stack_readiness"), std::slice::from_ref(&kept.0));
+    assert_eq!(rows("SELECT json_extract(target,'$.pr_id') FROM delivery_feedback"), std::slice::from_ref(&kept.0));
+    assert_eq!(rows("SELECT json_extract(marks,'$[0].evidence[0].value') FROM delivery_checklists"), std::slice::from_ref(&kept.0));
     assert_eq!(rows("SELECT repository FROM pull_request_aliases"), [OLD.to_owned()]);
     assert_eq!(count(store, "SELECT count(*) FROM pragma_foreign_key_check"), 0);
 }

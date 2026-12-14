@@ -233,7 +233,7 @@ fn the_host_of_a_batch_takes_one_prompt_and_refuses_another() {
     f.release();
     let mut stream = Stream::for_input(host.input());
     loop {
-        match host.next().unwrap() {
+        match host.next_event().unwrap() {
             HostEvent::Sdk(message) => assert!(!stream.accept(&serde_json::to_vec(&message).unwrap(), session).is_err()),
             HostEvent::Diagnostic { text, .. } => panic!("{text}"),
             HostEvent::UnexpectedDecision => panic!("unexpected native decision"),

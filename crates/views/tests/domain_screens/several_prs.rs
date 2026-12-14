@@ -605,7 +605,7 @@ fn replying_to_a_second_pr_keeps_both_replies_with_the_working_node() {
         let active = view.sections.iter().find(|section| section.id == "active").unwrap();
         let places: Vec<_> = active.items.iter().filter_map(|item| match item {
             alondra_views::Item::Row(row) => Some(row), _ => None,
-        }).flat_map(|block| std::iter::repeat(block.id.as_str()).take(count(block))).collect();
+        }).flat_map(|block| std::iter::repeat_n(block.id.as_str(), count(block))).collect();
         assert_eq!(places, ["block:working"], "{client:?}: the task belongs to exactly one working block");
         assert_eq!(active.count, Some(1));
     }

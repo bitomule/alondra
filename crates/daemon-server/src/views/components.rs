@@ -47,7 +47,7 @@ impl<T: Serialize> Part<T> {
 
 fn scalar<T: PartialEq>(left: &T, right: &T, _: &Observation) -> bool { left == right }
 
-fn rows<T: PartialEq>(left: &Vec<T>, right: &Vec<T>, observation: &Observation) -> bool {
+fn rows<T: PartialEq>(left: &[T], right: &[T], observation: &Observation) -> bool {
     if left.len() != right.len() { return false; }
     let mut compared = 0;
     let equal = left.iter().zip(right).all(|(left, right)| {
@@ -69,7 +69,7 @@ fn entries<K: PartialEq, V: PartialEq>(left: &BTreeMap<K, V>, right: &BTreeMap<K
     equal
 }
 
-fn gauges(left: &Vec<Gauge>, right: &Vec<Gauge>, observation: &Observation) -> bool {
+fn gauges(left: &[Gauge], right: &[Gauge], observation: &Observation) -> bool {
     if left.len() != right.len() { return false; }
     let mut compared = 0;
     let equal = left.iter().zip(right).all(|(left, right)| {
@@ -88,7 +88,7 @@ fn gauges(left: &Vec<Gauge>, right: &Vec<Gauge>, observation: &Observation) -> b
 fn present<T>(_: &T) -> bool { true }
 fn some<T>(value: &Option<T>) -> bool { value.is_some() }
 fn nonempty_map<K, V>(value: &BTreeMap<K, V>) -> bool { !value.is_empty() }
-fn nonempty_rows<T>(value: &Vec<T>) -> bool { !value.is_empty() }
+fn nonempty_rows<T>(value: &[T]) -> bool { !value.is_empty() }
 
 macro_rules! storage {
     (nodes, $type:ty) => { Nodes };
@@ -104,12 +104,12 @@ macro_rules! materialized {
 }
 macro_rules! same {
     (nodes, $left:expr, $right:expr, $observation:expr, $equal:ident) => { $left.same($right, $observation) };
-    ($field:ident, $left:expr, $right:expr, $observation:expr, $equal:ident) => { $left.same($right, $observation, $equal) };
+    ($field:ident, $left:expr, $right:expr, $observation:expr, $equal:ident) => { $left.same($right, $observation, |left, right, observation| $equal(left, right, observation)) };
 }
 macro_rules! reused {
     (nodes, $left:expr, $right:expr, $observation:expr, $equal:ident) => { $left.reuse($right, $observation) };
     ($field:ident, $left:expr, $right:expr, $observation:expr, $equal:ident) => {
-        if $left.same($right, $observation, $equal) { $left = ($right).clone(); }
+        if $left.same($right, $observation, |left, right, observation| $equal(left, right, observation)) { $left = ($right).clone(); }
     };
 }
 macro_rules! hashed {

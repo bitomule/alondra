@@ -314,12 +314,6 @@ pub fn answered(domain: &dyn Runtime) {
 
 pub use alondra_engine_ports::orchestrator::AccountWait;
 
-/// The generation of the credential new executions on `account` run with: one more each time it
-/// was signed in again after its sign-in expired.
-pub(crate) fn generation(state: &alondra_domain_model::DomainState, account: &AccountId) -> u64 {
-    generation_provider(state, &AccountKey::new(Provider::Claude, account.clone()))
-}
-
 pub use crate::domain_store::generation_provider;
 
 /// What the domain keeps of the accounts but a check never sees: the generations of their credentials.
@@ -341,6 +335,7 @@ pub(crate) fn probe_fence(domain: &dyn Runtime, home: &Path) -> Result<(ProbeFen
     Ok((ProbeFence { state: Arc::clone(domain.read().state()), options }, file))
 }
 
+#[cfg(test)]
 pub(crate) fn publish_probe(domain: &dyn Runtime, home: &Path, fence: ProbeFence, commands: Vec<Command>) -> Result<(), String> {
     publish_probe_with(domain, home, fence, commands, |_| Ok(()))
 }
@@ -850,7 +845,7 @@ pub(crate) fn replace_configuration_authorized(domain: &dyn Runtime, home: &Path
     let refused = std::cell::RefCell::new(None);
     let removed = std::cell::RefCell::new(Leftovers::default());
     let result = crate::settings_projection::apply_authorized(domain, home, actor, envelope, previous, target, recorded, authorize, |state| {
-        match prepare_account_changes(&*domain.ports().accounts(), home, &user_home, claude.as_ref(), codex.as_ref(), &current, &next, &working_keys(state)) {
+        match prepare_account_changes(&*domain.ports().accounts(), home, &user_home, Clis { claude: claude.as_ref(), codex: codex.as_ref() }, &current, &next, &working_keys(state)) {
             Ok(keys) => { *removed.borrow_mut() = keys; Ok(()) }
             Err(why) => { let message = format!("{why:?}"); *refused.borrow_mut() = Some(why); Err(crate::domain_store::StoreError::Storage(anyhow::anyhow!(message))) }
         }
@@ -861,10 +856,6 @@ pub(crate) fn replace_configuration_authorized(domain: &dyn Runtime, home: &Path
         Err(crate::domain_store::StoreError::Domain(why)) => Err(ChangeRefused::Domain(why)),
         Err(crate::domain_store::StoreError::Storage(why)) => Err(ChangeRefused::Store(Refused::Folder(format!("{why:#}")))),
     }
-}
-
-pub(crate) fn set_order(domain: &dyn Runtime, home: &Path, actor: &Actor, order: &[AccountKey], expected_config_version: &str) -> Result<(), ChangeRefused> {
-    set_order_authorized(domain, home, actor, order, expected_config_version, || Ok(()))
 }
 
 pub fn set_order_authorized(domain: &dyn Runtime, home: &Path, actor: &Actor, order: &[AccountKey], expected_config_version: &str, authorize: impl Fn() -> anyhow::Result<()>) -> Result<(), ChangeRefused> {
@@ -879,12 +870,6 @@ pub fn set_order_authorized(domain: &dyn Runtime, home: &Path, actor: &Actor, or
     let target = alondra_core::accounts::with_accounts(previous.as_deref().unwrap_or_default(), &next).map_err(|why| ChangeRefused::Store(Refused::Invalid(why)))?;
     let command = Command::SetAccountOrder { order: order.to_vec(), expected_config_version: expected_config_version.into() };
     apply_settings_authorized(domain, home, actor, command, previous, target, vec![Command::RecordAccountConfiguration { order: order.to_vec(), version: version(&next) }], authorize)
-}
-
-pub(crate) fn set_model_profile(domain: &dyn Runtime, home: &Path, actor: &Actor, provider: Provider, profile: alondra_core::model_selection::ModelProfile,
-    policy: &alondra_core::model_selection::RoleModelPolicy, expected_config_version: &str) -> Result<(), ChangeRefused>
-{
-    set_model_profile_authorized(domain, home, actor, provider, profile, policy, expected_config_version, || Ok(()))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1099,7 +1084,7 @@ impl Refused {
 /// account open tasks still run on (`working`) is not taken away.
 pub fn store(accounts: &dyn Accounts, home: &Path, user_home: &Path, claude: Option<&Claude>, seen: &str, next: &AccountsConfig, working: &[AccountId]) -> Result<(), Refused> {
     let working: Vec<_> = working.iter().cloned().map(|account| AccountKey::new(Provider::Claude, account)).collect();
-    store_provider(accounts, home, user_home, claude, None, seen, next, &working)
+    store_provider(accounts, home, user_home, Clis { claude, codex: None }, seen, next, &working)
 }
 
 /// What a change leaves to do once `options.toml` holds it: the folders of the accounts it took
@@ -1108,7 +1093,12 @@ pub fn store(accounts: &dyn Accounts, home: &Path, user_home: &Path, claude: Opt
 #[derive(Default)]
 struct Leftovers { removed: Vec<AccountKey>, keyless: Vec<AccountKey> }
 
-fn prepare_account_changes(accounts: &dyn Accounts, home: &Path, user_home: &Path, claude: Option<&Claude>, codex: Option<&Codex>, current: &AccountsConfig, next: &AccountsConfig, working: &[AccountKey]) -> Result<Leftovers, Refused> {
+/// The command lines of the providers a change signs out with, where this Mac has them.
+#[derive(Clone, Copy, Default)]
+struct Clis<'a> { claude: Option<&'a Claude>, codex: Option<&'a Codex> }
+
+fn prepare_account_changes(accounts: &dyn Accounts, home: &Path, user_home: &Path, clis: Clis<'_>, current: &AccountsConfig, next: &AccountsConfig, working: &[AccountKey]) -> Result<Leftovers, Refused> {
+    let Clis { claude, codex } = clis;
     let ids = |config: &AccountsConfig| -> Vec<AccountKey> { Provider::ALL.into_iter().flat_map(|provider| config.listed(provider).into_owned().into_iter().filter(|account| !account.id.is_default()).map(move |account| AccountKey::new(provider, account.id))).collect() };
     let (before, after) = (ids(current), ids(next));
     let shared = claude_account::config_folder(claude.and_then(Claude::default_profile).as_deref(), user_home);
@@ -1155,7 +1145,7 @@ fn cleanup_account_folders(accounts: &dyn Accounts, home: &Path, leftovers: &Lef
     }
 }
 
-fn store_provider(accounts: &dyn Accounts, home: &Path, user_home: &Path, claude: Option<&Claude>, codex: Option<&Codex>, seen: &str, next: &AccountsConfig, working: &[AccountKey]) -> Result<(), Refused> {
+fn store_provider(accounts: &dyn Accounts, home: &Path, user_home: &Path, clis: Clis<'_>, seen: &str, next: &AccountsConfig, working: &[AccountKey]) -> Result<(), Refused> {
     let current = config(home).map_err(Refused::Invalid)?;
     if version(&current) != seen {
         return Err(Refused::Stale);
@@ -1166,7 +1156,7 @@ fn store_provider(accounts: &dyn Accounts, home: &Path, user_home: &Path, claude
     if !next.any_enabled_globally() {
         return Err(Refused::Invalid("At least one account stays on".into()));
     }
-    let leftovers = prepare_account_changes(accounts, home, user_home, claude, codex, &current, &next, working)?;
+    let leftovers = prepare_account_changes(accounts, home, user_home, clis, &current, &next, working)?;
     let file = alondra_core::options::path_in(home);
     let original = match std::fs::read_to_string(&file) {
         Ok(text) => text,

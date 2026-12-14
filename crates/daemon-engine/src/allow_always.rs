@@ -318,7 +318,7 @@ fn cut(text: &str, entry: &str, expected: &Value) -> Result<String> {
 /// `text` without `[start, end)` and the comma on one side of it, with the spacing before it.
 fn without(text: &str, start: usize, end: usize) -> String {
     let after = text[end..].char_indices().find(|(_, c)| !c.is_whitespace()).map(|(at, c)| (end + at, c));
-    let before = text[..start].char_indices().rev().find(|(_, c)| !c.is_whitespace()).map(|(at, c)| (at, c));
+    let before = text[..start].char_indices().rev().find(|(_, c)| !c.is_whitespace());
     match (before, after) {
         (Some((b, _)), Some((a, ','))) => format!("{}{}", &text[..b + 1], &text[a + 1..]),
         (Some((b, ',')), _) => format!("{}{}", &text[..b], &text[end..]),

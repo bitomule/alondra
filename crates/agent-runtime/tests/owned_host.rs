@@ -387,6 +387,10 @@ fn owned_stop_is_live_then_exited_idempotent_and_never_signals_after_reaping() {
         Some(status)
     );
 }
+// Apple deprecated it without a replacement that reports the reap itself.
+#[allow(deprecated)]
+const NOTE_REAP: u32 = libc::NOTE_REAP;
+
 struct Reaped {
     queue: std::os::fd::OwnedFd,
     pid: rustix::process::Pid,
@@ -402,7 +406,7 @@ impl Reaped {
         change.ident = pid as libc::uintptr_t;
         change.filter = libc::EVFILT_PROC;
         change.flags = libc::EV_ADD | libc::EV_ONESHOT;
-        change.fflags = libc::NOTE_REAP;
+        change.fflags = NOTE_REAP;
         // The fixture subscribes while its own child is alive, before any stop or handle drop.
         assert_eq!(unsafe { libc::kevent(queue.as_raw_fd(), &change, 1, std::ptr::null_mut(), 0, std::ptr::null()) }, 0);
         Self { queue, pid: rustix::process::Pid::from_raw(pid.try_into().unwrap()).unwrap() }
@@ -413,7 +417,7 @@ impl Reaped {
         // NOTE_REAP synchronizes with the runtime's wait, rather than racing its exit monitor.
         assert_eq!(unsafe { libc::kevent(self.queue.as_raw_fd(), std::ptr::null(), 0, &mut event, 1, std::ptr::null()) }, 1, "the runtime did not reap its child");
         assert_eq!(event.flags & libc::EV_ERROR, 0);
-        assert_ne!(event.fflags & libc::NOTE_REAP, 0);
+        assert_ne!(event.fflags & NOTE_REAP, 0);
         assert_eq!(rustix::process::waitid(rustix::process::WaitId::Pid(self.pid), rustix::process::WaitIdOptions::EXITED | rustix::process::WaitIdOptions::NOWAIT | rustix::process::WaitIdOptions::NOHANG).unwrap_err(), rustix::io::Errno::CHILD);
     }
 }

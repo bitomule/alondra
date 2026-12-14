@@ -28,6 +28,7 @@ pub(crate) struct Transitions {
     fences:Mutex<BTreeMap<String,EndedHost>>,
     pub(crate) crash_at:Mutex<Option<Phase>>,
 }
+#[cfg(all(test, feature = "whole-engine"))]
 impl Transitions {
     /// What a daemon that dies lets go of: the ended hosts it held as proof.
     pub(crate) fn die(&self){*self.crash_at.lock_or_recover("the transition's crash point")=None;self.fences.lock_or_recover("the transition fences").clear();}
@@ -38,16 +39,17 @@ fn scope(domain:&dyn Runtime)->Result<AuthorityScope,DomainError>{AuthorityScope
 fn envelope(domain:&dyn Runtime,id:&str,command:Command)->CommandEnvelope{CommandEnvelope{protocol_version:PROTOCOL_VERSION,data_epoch:domain.read().state().data_epoch.clone(),command_id:id.into(),expected_revision:0,command}}
 fn current(domain:&dyn Runtime,task:&TaskId)->Result<Option<Transition>,DomainError>{domain.store().lock_or_exit("the domain store").provider_transition(task).map_err(failure)}
 
-pub(crate) fn denied_tools(domain:&dyn Runtime,task:&TaskId)->Result<Vec<String>,DomainError>{
-    let state=domain.state();
-    let task_data=state.tasks.get(task).ok_or_else(||DomainError::new("not_found","Task missing"))?;
-    let execution=state.lifecycle_of(task)?.execution().cloned().ok_or_else(||failure("The task has no managed execution"))?;
-    let (backend,_)=domain.sdk().ok_or_else(||failure("The provider runtime is unavailable"))?;
-    let selected=backend.for_provider(task_data.provider,domain.home()).map_err(failure)?;
-    alondra_daemon_engine_model::LaunchOptions::load(&selected.state_root.join(execution.instance().as_str())).map(|options|options.disallowed_tools).map_err(failure)
+/// The account and model a task is asked to change to, and why.
+pub struct SelectionChange<'a>{
+    pub account:AccountKey,
+    pub model:ModelSelection,
+    pub intent:TaskSelection,
+    pub reason:&'a str,
+    pub expected_selection:&'a str,
 }
 
-pub fn request(domain:&dyn Runtime,actor:&Actor,task:&TaskId,target_account:AccountKey,target_model:ModelSelection,intent:TaskSelection,reason:&str,expected_selection:&str,authorize:impl FnOnce()->Result<(),DomainError>)->Result<Value,DomainError>{
+pub fn request(domain:&dyn Runtime,actor:&Actor,task:&TaskId,change:SelectionChange<'_>,authorize:impl FnOnce()->Result<(),DomainError>)->Result<Value,DomainError>{
+    let SelectionChange{account:target_account,model:target_model,intent,reason,expected_selection}=change;
     let initial=domain.state();
     let held=initial.tasks.get(task).ok_or_else(||DomainError::new("not_found","Task missing"))?;
     let execution=initial.lifecycle_of(task)?.execution().cloned().ok_or_else(||failure("The task has no managed execution to change"))?;
@@ -881,10 +883,9 @@ pub(crate) fn abort(domain:&dyn Runtime,task:&TaskId,reason:&str,refused:bool,ow
         if let Some(held)=owner.state().tasks.get(task).filter(|held|held.pending_selection.is_some()){
             let selection=if held.account_key()==plan.source.account{plan.source.selection.clone()}else{held.selection.clone()};
             let refused=(plan.kind==Kind::Move).then(||MoveRefused{account:plan.target_account.clone(),reason:reason.clone()});
-            if fresh_not_started{
-                if let Some(conversation)=owner.state().lifecycle_of(task).ok().and_then(|lifecycle|lifecycle.execution().map(|execution|execution.conversation().as_str().to_owned())){
-                    owner.stage_command(&Actor::System,&envelope(domain,&format!("{}-cancelled",plan.id),Command::RecordCancelledNewSession{task_id:task.clone(),conversation}),Attached::None)?;
-                }
+            if fresh_not_started
+                && let Some(conversation)=owner.state().lifecycle_of(task).ok().and_then(|lifecycle|lifecycle.execution().map(|execution|execution.conversation().as_str().to_owned())){
+                owner.stage_command(&Actor::System,&envelope(domain,&format!("{}-cancelled",plan.id),Command::RecordCancelledNewSession{task_id:task.clone(),conversation}),Attached::None)?;
             }
             owner.stage_command(&Actor::System,&envelope(domain,&format!("{}-aborted",plan.id),Command::AbortTaskSelection{task_id:task.clone(),selection,refused}),Attached::None)?;
         }
@@ -904,7 +905,7 @@ pub(crate) fn abort(domain:&dyn Runtime,task:&TaskId,reason:&str,refused:bool,ow
 
 alondra_engine_kernel_api::extension!(Transitions);
 
-pub trait TransitionsOf {
+pub(crate) trait TransitionsOf {
     fn selection_changes(&self) -> &Transitions;
 }
 

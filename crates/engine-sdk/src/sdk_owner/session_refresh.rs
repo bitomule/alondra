@@ -13,6 +13,7 @@ use alondra_engine_ports::{claude_history, conversation_file};
 use alondra_engine_ports::sdk::LastRequest;
 use alondra_core::Millis;
 use crate::provider_transition::Anew;
+#[cfg(test)]
 
 
 /// What a host needs to find the conversation its session holds.

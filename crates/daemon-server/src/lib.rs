@@ -1,9 +1,14 @@
 //! The daemon's input adapter: the HTTP routes, the iroh and direct transports, the pushes and the
 //! screens' cache the clients read. `alondrad` assembles it with the engine and the screens.
+// The test crate of the feature `real-hosts` compiles only its few cases over the whole crate and
+// its fixtures; the default test crate and the library keep both lints.
+#![cfg_attr(all(test, feature = "real-hosts"), allow(dead_code, unused_imports))]
+
 #[cfg(test)]
 #[path = "../../test_support.rs"]
 pub mod test_support;
 #[cfg(test)]
+#[allow(dead_code)]
 #[path = "../../daemon-engine/src/opening.rs"]
 pub mod engine_opening;
 #[cfg(test)]
@@ -134,6 +139,7 @@ mod engine_tests;
 /// `crate::model_fixture` as in the SDK's crate.
 #[cfg(test)]
 #[cfg(not(feature = "real-hosts"))]
+#[allow(dead_code)]
 #[path = "../../engine-sdk/src/model_fixture/launch_fixture.rs"]
 mod model_fixture;
 

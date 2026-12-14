@@ -82,6 +82,11 @@ fn approach_text(approach: Approach) -> &'static str {
     }
 }
 
+/// (task, kind, model, effort, approach, reason).
+pub type DecisionRow = (String, String, Option<String>, Option<String>, Option<String>, Option<String>);
+/// (provider, task kind, areas, risks).
+pub type RoutingRow = (Option<String>, Option<String>, Option<String>, Option<String>);
+
 impl DomainStore {
     pub fn record_model_decision(&mut self, d: &Decision) -> Result<()> {
         let chosen_by = match d.chosen_by {
@@ -99,13 +104,13 @@ impl DomainStore {
         Ok(())
     }
 
-    pub fn model_decision_rows(&self) -> Result<Vec<(String, String, Option<String>, Option<String>, Option<String>, Option<String>)>> {
+    pub fn model_decision_rows(&self) -> Result<Vec<DecisionRow>> {
         let mut statement = self.conn.prepare("SELECT task_id,kind,model,effort,approach,reason FROM model_decisions ORDER BY id")?;
         let rows = statement.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
-    pub fn model_decision_routing(&self) -> Result<Vec<(Option<String>, Option<String>, Option<String>, Option<String>)>> {
+    pub fn model_decision_routing(&self) -> Result<Vec<RoutingRow>> {
         let mut statement = self.conn.prepare("SELECT provider,task_kind,areas,risks FROM model_decisions ORDER BY id")?;
         let rows = statement.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)

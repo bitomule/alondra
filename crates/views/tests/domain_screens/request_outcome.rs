@@ -56,8 +56,7 @@ fn ok(s: &mut DomainState, a: Actor, c: Command) -> CommandOutcome {
 }
 
 fn state() -> DomainState {
-    let s = DomainState::new("epoch");
-    s
+    DomainState::new("epoch")
 }
 
 fn asked(s: &mut DomainState, actor: Actor, id: &str, maintenance: bool) {

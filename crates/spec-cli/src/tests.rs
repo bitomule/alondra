@@ -180,9 +180,10 @@ fn is_running(process: i32) -> bool {
 #[test]
 #[ignore = "only run by `the_time_limit_stops_what_the_command_started`, which stops it"]
 fn starts_a_child_and_waits() {
-    let child = std::process::Command::new(std::env::current_exe().unwrap()).args(&this_test("waits_until_it_is_stopped")[1..]).spawn().unwrap();
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap()).args(&this_test("waits_until_it_is_stopped")[1..]).spawn().unwrap();
     std::fs::write("started", child.id().to_string()).unwrap();
     std::thread::sleep(Duration::from_secs(600));
+    child.wait().unwrap();
 }
 
 #[test]

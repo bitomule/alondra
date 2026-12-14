@@ -4,11 +4,11 @@
 use alondra_engine_live::node_reports::ReportsOf as _;
 use alondra_engine_ports::Runtime as _;
 use alondra_daemon_server::auth;
-use alondra_daemon_server::domain_bootstrap::{DomainDaemon, router};
+use alondra_daemon_server::domain_bootstrap::router;
 use alondra_engine_kernel::domain_runtime::DomainRuntime;
 use alondra_domain_model::*;
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::io::Write;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -16,8 +16,7 @@ use std::process::{Command as Process, Stdio};
 use std::sync::Arc;
 
 fn alondra_binary() -> PathBuf {
-    let path = option_env!("CARGO_BIN_EXE_alondra")
-        .expect("the alondra binary is a Bazel data dependency of this test");
+    let path = env!("CARGO_BIN_EXE_alondra");
     std::fs::canonicalize(path).unwrap_or_else(|_| PathBuf::from(path))
 }
 
@@ -267,7 +266,7 @@ fn document(home: &Path, name: &str, text: &str) -> (String, String) {
 }
 
 /// A node with a task and its bearer, without a model.
-async fn node_with_a_task(daemon: &Daemon, home: &Path) -> (String, TaskId, String) {
+async fn node_with_a_task(daemon: &Daemon, _home: &Path) -> (String, TaskId, String) {
     let (capability, task) = node_and_bearer(daemon, "Write the design");
     (capability, task, daemon.domain.state().unwrap().data_epoch.0.clone())
 }

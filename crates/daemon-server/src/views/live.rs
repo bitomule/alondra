@@ -17,8 +17,6 @@ use alondra_view_model::{
     LiveRun, LiveSnapshot, LiveStep, Notice, StepState, Tone,
 };
 use alondra_engine_ports::live_view::StepStatus;
-#[cfg(test)]
-use crate::node_reports::Activity;
 use serde_json::Value;
 use sha2::Digest;
 use std::{collections::{BTreeMap, BTreeSet, HashMap}, sync::Mutex};
@@ -42,6 +40,7 @@ impl Snapshot {
     #[cfg(test)]
     pub(crate) fn new(live: LiveSnapshot) -> Self { Self::observed(live, &Observation::default()) }
 
+    #[cfg(test)]
     fn observed(live: LiveSnapshot, observation: &Observation) -> Self {
         Self::from_components(super::components::Components::new(live, observation), observation)
     }
@@ -435,6 +434,8 @@ async fn issue_data(client: &crate::client_routes::Client, keys: &[String], refr
     }
 }
 
+type TaskSpend = Vec<(String, (BTreeMap<String, i64>, Option<i64>))>;
+
 /// What a snapshot reads from the store, all in one read transaction: one commit's state.
 struct Stored {
     boundary: Option<alondra_engine_ports::journal::ReadCursor>,
@@ -449,7 +450,7 @@ struct Stored {
     task_state_times: BTreeMap<TaskId, i64>,
     task_started_times: BTreeMap<TaskId, i64>,
     cancel_reasons: BTreeMap<TaskId, String>,
-    task_spend: Vec<(String, (BTreeMap<String, i64>, Option<i64>))>,
+    task_spend: TaskSpend,
 }
 
 impl Stored {
@@ -526,8 +527,9 @@ async fn gather_inner(
             (task.0, alondra_view_model::LiveLaunchRefusal { reason, detail })
         })
         .collect();
-    let nodes = client.live_snapshots.nodes.gather(client, snapshot, lang, &launches,
-        read.boundary.clone(), read.launches_ok, &exhausted, now);
+    let nodes = client.live_snapshots.nodes.gather(client, snapshot, super::node_rows::Inputs {
+        lang, launches: &launches, boundary: read.boundary.clone(), launches_ok: read.launches_ok, usage: &exhausted, now,
+    });
     let pull_requests = state
         .pull_requests
         .values()
@@ -594,17 +596,17 @@ async fn gather_inner(
             })
             .unwrap_or_default()
     };
-    let mut published = cache(&client.views_gauges);
-    let sample = client.gauges.lock_or_recover("the machine gauges").clone();
-    let gauges = if let Some((machine, _, providers)) = sample {
-        let sampled = alondra_core::now_millis().saturating_sub(machine.at) <= GAUGE_SAMPLE_LATE_MS;
-        published_gauges(&mut published, alondra_core::clock::instant(), lang, sampled, || (
-            gauges(&machine, &providers, Lang::En, machine.at),
-            gauges(&machine, &providers, Lang::Es, machine.at),
-        ))
-    } else { vec![] };
-    drop(published);
-    let mut gauges = gauges;
+    let mut gauges = {
+        let mut published = cache(&client.views_gauges);
+        let sample = client.gauges.lock_or_recover("the machine gauges").clone();
+        if let Some((machine, _, providers)) = sample {
+            let sampled = alondra_core::now_millis().saturating_sub(machine.at) <= GAUGE_SAMPLE_LATE_MS;
+            published_gauges(&mut published, alondra_core::clock::instant(), lang, sampled, || (
+                gauges(&machine, &providers, Lang::En, machine.at),
+                gauges(&machine, &providers, Lang::Es, machine.at),
+            ))
+        } else { vec![] }
+    };
     if let Some(bar) = client.api.admission.low_disk_bar(&*client.domain, lang) {
         match gauges.iter_mut().find(|gauge| gauge.id == bar.id) {
             Some(own) => *own = bar,
@@ -739,7 +741,7 @@ pub(super) fn node_row(client: &crate::client_routes::Client, read: &alondra_dom
     let sdk = (agent.phase == NodePhase::ThroughSdk).then(|| reading.sdk.clone());
     let state_key = match agent.phase {
         NodePhase::ThroughSdk => match sdk.as_ref().and_then(Option::as_ref) {
-            Some(live) if matches!(live, alondra_domain::LiveState::Working(alondra_domain::Worker::Turn | alondra_domain::Worker::OwnWork | alondra_domain::Worker::AfterMerge
+            Some(alondra_domain::LiveState::Working(alondra_domain::Worker::Turn | alondra_domain::Worker::OwnWork | alondra_domain::Worker::AfterMerge
                 | alondra_domain::Worker::Alondra(alondra_domain::Step::Starting | alondra_domain::Step::Delivering | alondra_domain::Step::Waking))) => "busy",
             Some(alondra_domain::LiveState::WaitingUser(_)) if reading.waiting_on_pause => "paused",
             Some(alondra_domain::LiveState::WaitingCapacity(_)) => "waiting_machine",
@@ -1136,7 +1138,7 @@ const GAUGE_SAMPLE_LATE_MS: i64 = 2 * 10_000;
 /// late. A view that reads the gauges while their sample is late shows what that sample says but
 /// does not keep it for the minute, so the gauges of the sample that follows reach the next view.
 fn published_gauges(
-    published: &mut Option<(alondra_core::clock::Instant, Vec<Gauge>, Vec<Gauge>)>,
+    published: &mut crate::client_routes::PublishedGauges,
     now: alondra_core::clock::Instant,
     lang: Lang,
     sampled: bool,
@@ -1429,6 +1431,8 @@ mod cache_tests {
         }
     }
 
+    type Change<'a> = (&'a str, Box<dyn Fn() + 'a>);
+
     #[tokio::test]
     async fn a_live_snapshot_is_gathered_once_until_a_fact_it_reads_changes() {
         let (_home, domain, client) = wait_fixture();
@@ -1460,7 +1464,7 @@ mod cache_tests {
         assert_eq!(gather(&client, &read, Lang::En, &task, true, false).await, history);
         assert_eq!(keyed(&client), 3, "and reuses it while nothing changes");
 
-        let changes: [(&str, Box<dyn Fn() + '_>); 5] = [
+        let changes: [Change<'_>; 5] = [
             ("a store write outside commands", Box::new(|| domain.store().lock().unwrap().set_start_retry(&"retry".into(), Some((1, 2_000_000_000_000))).unwrap())),
             ("a hook", Box::new(|| domain.live().observe(&serde_json::json!({"session_id": "node", "hook_event_name": "Stop", "last_assistant_message": "Done"})))),
             ("a node report", Box::new(|| report(&*domain, serde_json::json!({"session_id": "node", "event": "turn.complete", "answer": "Done"}), 1_000))),
@@ -1601,7 +1605,7 @@ mod cache_tests {
     async fn unchanged_view_requests_serialize_the_live_snapshot_once() {
         let (_home, domain, client) = wait_fixture();
         let read = domain.read();
-        let state = read.state();
+        let _state = read.state();
         let keys = ["home".to_owned()];
         let first = gather(&client, &read, Lang::En, &keys, false, false).await;
         for _ in 0..4 {
@@ -1849,7 +1853,7 @@ mod cache_tests {
         });
         report(&*domain, serde_json::json!({"session_id": "reported", "event": "session.start", "version": "test"}), 1_000);
         let read = domain.read();
-        let state = read.state();
+        let _state = read.state();
         let first = gather_at(&client, &read, Lang::En, &[], false, false, 2_000).await;
         let later = gather_at(&client, &read, Lang::En, &[], false, false, 2_000 + 30 * 60_000).await;
         let first_view = client.views.render("tasks", &read, &first, Client::Mac, Lang::En, Transport::Loopback).unwrap();
@@ -1874,7 +1878,7 @@ mod cache_tests {
         domain.live().observe(&serde_json::json!({"session_id": "known", "hook_event_name": "Stop", "last_assistant_message": "Ready"}));
         let since = domain.live().node("known").unwrap().state_since;
         let read = domain.read();
-        let state = read.state();
+        let _state = read.state();
         let before = gather_at(&client, &read, Lang::En, &[], false, false, since + 1).await;
         let later = gather_at(&client, &read, Lang::En, &[], false, false, since + 30 * 60_000).await;
         assert_eq!(before.nodes[0].state_since, Some(timestamp(since)));
@@ -1899,7 +1903,7 @@ mod cache_tests {
         report(&*domain, serde_json::json!({"session_id": "reported", "event": "session.start", "version": "test"}), 1_000);
         report(&*domain, serde_json::json!({"session_id": "reported", "event": "tool.start", "tool": "Bash", "input": {"command": "build"}}), 2_000);
         let read = domain.read();
-        let state = read.state();
+        let _state = read.state();
         let limit = 2_000 + 48 * 60 * 60_000;
         let working = gather_at(&client, &read, Lang::En, &[], false, false, limit).await;
         assert_eq!(working.nodes[0].tool_since, Some(alondra_engine_ports::usage::clock_text(2_000, limit, false)));
@@ -2047,7 +2051,7 @@ mod cache_tests {
         }, now));
 
         let read = domain.read();
-        let state = Arc::clone(read.state());
+        let _state = Arc::clone(read.state());
         let gate = domain.admission().snapshot(&*domain, now).unwrap();
         let live = gather_at(&client, &read, Lang::En, &[], false, false, now).await;
         let tasks = client.views.render("tasks", &read, &live, Client::Mac, Lang::En, Transport::Loopback).unwrap();
@@ -2123,7 +2127,7 @@ mod cache_tests {
         }
         let read = domain.read();
         let state = read.state();
-        let before = serde_json::to_vec(&*state).unwrap();
+        let before = serde_json::to_vec(state).unwrap();
         let times = domain.store.lock().unwrap().revision_times(&orders).unwrap();
         assert_eq!(times.len(), 2, "both source commits must exist");
         for lang in [Lang::En, Lang::Es] {
@@ -2215,7 +2219,7 @@ mod cache_tests {
         let read = domain.read();
         let state = read.state();
         let activity = activity_source_revision(&client, "a");
-        let search = search_source_revision(&client, &state);
+        let search = search_source_revision(&client, state);
         let cache = &client.live_reads;
         let activity_path = "/agents/a/activity";
         let search_path = "/agents/search?q=parser";
@@ -2227,8 +2231,8 @@ mod cache_tests {
         domain.live().observe(&message_hook("b", "Other work changed"));
         assert_eq!(activity_source_revision(&client, "a"), activity);
         assert!(cache.get(activity_path, state.revision, &activity_source_revision(&client, "a")).is_some());
-        assert_ne!(search_source_revision(&client, &state), search);
-        assert!(cache.get(search_path, state.revision, &search_source_revision(&client, &state)).is_none());
+        assert_ne!(search_source_revision(&client, state), search);
+        assert!(cache.get(search_path, state.revision, &search_source_revision(&client, state)).is_none());
 
         domain.live().observe(&activity_hook("a", "Parser changed"));
         assert_ne!(activity_source_revision(&client, "a"), activity);
@@ -2311,9 +2315,7 @@ fn gauges(
         value: cpu / 100.0,
         text: format!("{}%", cpu.round()),
         detail: None,
-        level: if machine.unreliable {
-            Level::Hot
-        } else if cpu >= 90.0 {
+        level: if machine.unreliable || cpu >= 90.0 {
             Level::Hot
         } else if cpu >= 75.0 {
             Level::Warm

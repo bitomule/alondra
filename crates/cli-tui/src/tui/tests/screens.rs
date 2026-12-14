@@ -1009,7 +1009,7 @@ fn a_secret_card_names_its_file_and_its_value_is_typed_hidden() {
     let screen = rendered(&mut app, 120, 34);
     dump("secret composer", &screen);
     assert!(!screen.contains("sk_test_4eC39HqLyjWDarjtT1zdp7dc") && screen.contains("••••••••"), "{screen}");
-    assert!(app.to_restore().composer.is_none(), "a secret is never kept for the next process");
+    assert!(app.take_restore().composer.is_none(), "a secret is never kept for the next process");
     press(&mut app, KeyCode::Char('r'));
     typed(&mut app, "sk_test_4eC39HqLyjWDarjtT1zdp7dc");
     press(&mut app, KeyCode::Enter);

@@ -473,7 +473,7 @@ async fn probe_router() -> Option<Offered> {
     let client = portmapper::Client::new(portmapper::Config::default());
     match alondra_core::clock::timeout(PROBE_TIMEOUT, client.probe()).await {
         Ok(Ok(Ok(found))) => Some(Offered { upnp: found.upnp, nat_pmp: found.nat_pmp, pcp: found.pcp }),
-        Ok(Ok(Err(error))) if matches!(error, portmapper::ProbeError::NoGateway { .. }) => None,
+        Ok(Ok(Err(portmapper::ProbeError::NoGateway { .. }))) => None,
         _ => Some(Offered::default()),
     }
 }

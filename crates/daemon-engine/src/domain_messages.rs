@@ -128,7 +128,7 @@ pub async fn deliver(domain: &dyn Runtime, home: &Path, user: &Actor, name: &str
     let scheduled = as_user && message_task(&state, agent, body.task_id.as_ref())
         .is_some_and(|task| state.is_scheduled_task(&task.id));
     if scheduled || alondra_engine_ports::hosts::runs_through_sdk(&state, agent) {
-        return tell_through_sdk(domain, &state, home, user, name, agent, body, as_user);
+        return tell_through_sdk(domain, &state, Sender { home, user, name }, agent, body, as_user);
     }
     let active_task = state.tasks.values().any(|task| task.agent_id.as_ref() == Some(agent) && !task.state.terminal() && !task.cancelled());
     if as_user && state.tasks.values().any(|task| task.agent_id.as_ref() == Some(agent)
@@ -137,7 +137,7 @@ pub async fn deliver(domain: &dyn Runtime, home: &Path, user: &Actor, name: &str
         return Err(refused("task_not_active", "the task has ended: nothing was sent. Send the work as a new request"));
     }
     if let Some((_, successor)) = crate::sdk_handover::successor(domain, agent) {
-        return tell_through_sdk(domain, &state, home, user, name, &successor, body, as_user);
+        return tell_through_sdk(domain, &state, Sender { home, user, name }, &successor, body, as_user);
     }
     if domain.live().is_closed(&agent.0) {
         return Err(refused("session_unreachable", "the node is not connected to Alondra: its session is stopped or its Claude Code mod is not running. Nothing was sent"));
@@ -184,8 +184,15 @@ pub async fn deliver(domain: &dyn Runtime, home: &Path, user: &Actor, name: &str
 /// leaves: it reaches the node's Claude inside the turn that runs, or as a turn of its own, and
 /// waits for the host that resumes the session when the host is gone. Its delivery is the
 /// lifecycle's to follow, so it answers `dispatching`, and `reaches` says where it stands.
-fn tell_through_sdk(domain: &dyn Runtime, state: &alondra_domain_model::DomainState, home: &Path, user: &Actor, name: &str,
+struct Sender<'a> {
+    home: &'a Path,
+    user: &'a Actor,
+    name: &'a str,
+}
+
+fn tell_through_sdk(domain: &dyn Runtime, state: &alondra_domain_model::DomainState, sender: Sender<'_>,
     agent: &AgentId, body: MessageBody, as_user: bool) -> Result<Value, DomainError> {
+    let Sender { home, user, name } = sender;
     let task = message_task(state, agent, body.task_id.as_ref()).ok_or_else(|| match &body.task_id {
         Some(id) => refused("not_assigned", format!("{id} is not this node's task")),
         None => refused("not_assigned", "the node has no open task to tell"),
@@ -200,7 +207,7 @@ fn tell_through_sdk(domain: &dyn Runtime, state: &alondra_domain_model::DomainSt
         return tell_scheduled(domain, user, &body, task, &author, &text, &command_id);
     }
     let launch = None;
-    tell_node(domain, &task.id, &author, &text, &command_id, as_user, None, launch)?;
+    tell_node(domain, &task.id, NodeMessage { author: &author, text: &text, command_id: &command_id, from_user: as_user, answers: None, launch })?;
     let lifecycle = domain.read().state().lifecycle_of(&task.id)?;
     let reaches = reaches(&lifecycle);
     Ok(read_after(domain, user, &body, json!({"delivery_state": State::Dispatching, "reaches": reaches})))
@@ -239,7 +246,7 @@ fn tell_scheduled(domain: &dyn Runtime, user: &Actor, body: &MessageBody, task: 
     } else if !body.attachments.is_empty() {
         return Err(refused("storage_unavailable", "the launch options for the run are unavailable: no message or attachments were sent"));
     }
-    let outcome = tell_node(domain, &task.id, author, text, command_id, true, None, launch.as_ref())?;
+    let outcome = tell_node(domain, &task.id, NodeMessage { author, text, command_id, from_user: true, answers: None, launch: launch.as_ref() })?;
     let state = domain.state();
     let followup = outcome.created_ids.iter().find_map(|id| state.tasks.get(&TaskId(id.clone())))
         .ok_or_else(|| refused("storage_unavailable", "the saved message task could not be read"))?;
@@ -281,11 +288,20 @@ pub fn tell_sdk_node(domain: &dyn Runtime, task: &alondra_domain_model::TaskId, 
 /// node's own answered card whose answer `text` carries.
 pub fn tell_sdk_node_answering(domain: &dyn Runtime, task: &alondra_domain_model::TaskId, author: &str, text: &str, command_id: &str,
     from_user: bool, answers: Option<alondra_domain_model::InteractionId>) -> Result<(), DomainError> {
-    tell_node(domain, task, author, text, command_id, from_user, answers, None).map(|_| ())
+    tell_node(domain, task, NodeMessage { author, text, command_id, from_user, answers, launch: None }).map(|_| ())
 }
 
-fn tell_node(domain: &dyn Runtime, task: &TaskId, author: &str, text: &str, command_id: &str,
-    from_user: bool, answers: Option<InteractionId>, launch: Option<&crate::domain_store::RequestLaunch>) -> Result<alondra_domain_model::CommandOutcome, DomainError> {
+struct NodeMessage<'a> {
+    author: &'a str,
+    text: &'a str,
+    command_id: &'a str,
+    from_user: bool,
+    answers: Option<InteractionId>,
+    launch: Option<&'a crate::domain_store::RequestLaunch>,
+}
+
+fn tell_node(domain: &dyn Runtime, task: &TaskId, message: NodeMessage<'_>) -> Result<alondra_domain_model::CommandOutcome, DomainError> {
+    let NodeMessage { author, text, command_id, from_user, answers, launch } = message;
     let state = domain.state();
     let envelope = alondra_domain_model::CommandEnvelope {
         protocol_version: alondra_domain_model::PROTOCOL_VERSION,
@@ -460,7 +476,7 @@ mod tests {
         source.title = "Weekly report".into();
         source.created_revision = 0;
         run("sent", Command::RecordScheduleRunSent {
-            run_id: "weekly-run".into(), request: Request::new("weekly-request".into(), "Measure progress".into()), task: source,
+            run_id: "weekly-run".into(), request: Box::new(Request::new("weekly-request".into(), "Measure progress".into())), task: Box::new(source),
             launch: ScheduleLaunchIntent { name: "scheduled/weekly".into(), cwd: "/synthetic/project".into(), prompt: "Measure progress".into(),
                 options_json: serde_json::to_string(&alondra_core::options::OptionsFile::default().resolve(None, &Default::default()).unwrap()).unwrap() },
             finished_at: 101,
@@ -516,7 +532,7 @@ mod tests {
             source.review_prs = true;
             source.created_revision = 0;
             run(Actor::System, "sent", Command::RecordScheduleRunSent {
-                run_id: "weekly-run".into(), request: Request::new("weekly-request".into(), "Measure progress".into()), task: source,
+                run_id: "weekly-run".into(), request: Box::new(Request::new("weekly-request".into(), "Measure progress".into())), task: Box::new(source),
                 launch: ScheduleLaunchIntent { name: "scheduled/weekly".into(), cwd: "/synthetic/project".into(), prompt: "Measure progress".into(),
                     options_json: serde_json::to_string(&alondra_core::options::OptionsFile::default().resolve(None, &Default::default()).unwrap()).unwrap() },
                 finished_at: 101,
@@ -557,7 +573,7 @@ mod tests {
             let task_count = state.tasks.len();
             let message = body(json!({"kind":"pr_question", "pr_id":"pr-a", "task_id":"weekly-task", "text":"Explain this change"}));
             if connected {
-                tell_through_sdk(&*domain, &state, &fixture.0, &user(), "User", &"scheduled-agent".into(), message, true).unwrap();
+                tell_through_sdk(&*domain, &state, Sender { home: &fixture.0, user: &user(), name: "User" }, &"scheduled-agent".into(), message, true).unwrap();
             } else {
                 keep_for_task(&*domain, &fixture.0, &user(), "User", &"weekly-task".into(), message).unwrap();
             }

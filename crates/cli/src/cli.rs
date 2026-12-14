@@ -33,7 +33,7 @@ fn answer_choice(view: &View, option: Option<&str>, text: &str) -> Option<Result
         .filter(|action| action.enabled && action.id.starts_with("ans:"))
         .filter_map(|action| action.option_id.clone().map(|id| (action, id)))
         .collect();
-    let reply = cards().find_map(|card| card.reply.clone()).map(Action::from).filter(|action| action.enabled);
+    let reply = cards().find_map(|card| card.reply.as_deref().cloned()).map(Action::from).filter(|action| action.enabled);
     if buttons.is_empty() && reply.is_none() {
         return None;
     }

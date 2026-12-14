@@ -10,13 +10,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::sync::{mpsc, oneshot};
 
-pub(crate) const OUTBOX_PREFIX: &str = "o-";
 const DIRECT_PREFIX: &str = "d-";
-
-pub(crate) fn outbox_id(message: i64) -> String {
-    format!("{OUTBOX_PREFIX}{message}")
-}
-
 
 pub use alondra_engine_ports::outbox::{ALONDRA, author_of, stamped};
 
@@ -28,6 +22,7 @@ pub(crate) fn message_line(id: &str, text: &str, as_user: bool) -> String {
 pub struct Unreachable;
 
 struct Link {
+    #[cfg(test)]
     number: u64,
     lines: mpsc::UnboundedSender<String>,
 }
@@ -61,15 +56,16 @@ impl Default for Pushes {
 impl Pushes {
     /// Opens the session's channel as connection `number`, replacing an older one, and queues
     /// every direct message it has not acknowledged.
-    pub fn attach(&self, session: &str, number: u64) -> mpsc::UnboundedReceiver<String> {
+    pub fn attach(&self, session: &str, _number: u64) -> mpsc::UnboundedReceiver<String> {
         let (lines, receiver) = mpsc::unbounded_channel();
         for waiting in self.direct.lock_or_recover("the direct pushes").get(session).into_iter().flat_map(BTreeMap::values) {
             let _ = lines.send(waiting.line.clone());
         }
-        self.links.lock_or_recover("the push links").insert(session.to_owned(), Link { number, lines });
+        self.links.lock_or_recover("the push links").insert(session.to_owned(), Link { #[cfg(test)] number: _number, lines });
         receiver
     }
 
+    #[cfg(test)]
     pub(crate) fn detach(&self, session: &str, number: u64) {
         let mut links = self.links.lock_or_recover("the push links");
         if links.get(session).is_some_and(|link| link.number == number) {
@@ -157,6 +153,7 @@ pub mod testing {
         }
 
         /// Who each message says it comes from.
+        #[cfg(test)]
         pub(crate) fn authors(&self) -> Vec<String> {
             self.stamped().into_iter().map(|(author, _)| author).collect()
         }

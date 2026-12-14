@@ -88,7 +88,7 @@ pub(super) fn fixture(shape: &str, count: usize, body_size: usize) -> Fixture {
     state.requests = template.requests.clone();
     state.revision = template.revision + count as u64;
     let mut blockers: BTreeMap<_, Vec<_>> = BTreeMap::new();
-    for index in 0..deliveries {
+    for (index, stack) in stacks.iter().enumerate().take(deliveries) {
         let agent_id: AgentId = format!("agent-delivery-{index:05}").into();
         let mut agent = template.agents[&"delivery-agent".into()].clone();
         agent.id = agent_id.clone(); agent.name = agent_id.0.clone();
@@ -96,7 +96,7 @@ pub(super) fn fixture(shape: &str, count: usize, body_size: usize) -> Fixture {
         let mut task = template.tasks[&"delivery-task".into()].clone();
         task.id = delivery_task(index); task.agent_id = Some(agent_id.clone()); task.title = format!("Delivery {index}");
         task.revision = state.revision; task.final_presentation = Some(delivery(index)); task.pr_id = Some(pr(index));
-        task.stack = stacks[index].map(|upstream| StackDependency { upstream_task: delivery_task(upstream),
+        task.stack = stack.map(|upstream| StackDependency { upstream_task: delivery_task(upstream),
             presentation_id: delivery(upstream), pr_id: pr(upstream), head: "fixture-head".into() });
         state.tasks.insert(task.id.clone(), task);
         let mut pull_request = template.pull_requests[&"template-pr".into()].clone();

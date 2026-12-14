@@ -5,7 +5,6 @@ use alondra_daemon_engine::domain_runtime::RuntimeRecords as _;
 use alondra_store_sqlite::AsSqlite as _;
 use alondra_engine_admission::AdmissionOf as _;
 use alondra_engine_sdk::sdk_owner::SdkOwners as _;
-use alondra_daemon_engine::live::LiveOf as _;
 use super::*;
 use crate::domain_runtime::DomainRuntime;
 use crate::auth::Auth;
@@ -874,8 +873,7 @@ async fn a_tasks_history_lists_the_states_it_entered_with_the_words_that_moved_i
     assert_eq!(steps, [("not_started", ""), ("running", ""), ("needs_you", "Which colour?"), ("running", ""), ("closing", ""), ("cancelled", "")]);
     let times: Vec<i64> = history["history"].as_array().unwrap().iter().map(|step| step["at"].as_i64().unwrap()).collect();
     assert!(times.iter().all(|at| *at > 0) && times.windows(2).all(|pair| pair[0] <= pair[1]), "{times:?}");
-    let (status, error) = (fixture.local_get("/tasks/nothing/history").await, ());
-    let _ = error;
+    let status = fixture.local_get("/tasks/nothing/history").await;
     assert_eq!(status.0, StatusCode::NOT_FOUND);
     assert_eq!(fixture.get("/tasks/task-1/history").await.0, StatusCode::NOT_FOUND);
     assert!(approved_read_path("/tasks/task-1/history") && !approved_read_path("/tasks/task-1/history?x=1") && !approved_read_path("/tasks//history"));

@@ -1750,7 +1750,8 @@ mod tests {
             Event::PrUpdated(pr)
         };
         let merged = || -> Box<dyn Fn(&View) -> Event> { Box::new(|_| Event::PrMerged { id: 1, method: MergeMethod::Merge }) };
-        let cases: Vec<(&str, Option<u64>, &str, bool, Box<dyn Fn(&View) -> Event>, QuestionStatus)> = vec![
+        type AboutPr<'a> = (&'a str, Option<u64>, &'a str, bool, Box<dyn Fn(&View) -> Event>, QuestionStatus);
+        let cases: Vec<AboutPr> = vec![
             ("merged from a card", Some(24), "", false, merged(), QuestionStatus::Withdrawn),
             ("an action to do once it is merged", Some(24), "", true, merged(), QuestionStatus::Open),
             ("merged on GitHub", Some(24), "", false, Box::new(closed(PrState::Merged)), QuestionStatus::Withdrawn),
@@ -1798,7 +1799,8 @@ mod tests {
                 Event::PrUpdated(pr)
             }
         };
-        let cases: Vec<(&str, ReportKind, Box<dyn Fn(&View) -> Event>, bool, NodeState)> = vec![
+        type AfterPr<'a> = (&'a str, ReportKind, Box<dyn Fn(&View) -> Event>, bool, NodeState);
+        let cases: Vec<AfterPr> = vec![
             ("notice, merged from the card: work after the merge", ReportKind::Notice, Box::new(|_| Event::PrMerged { id: 1, method: MergeMethod::Merge }), true, NodeState::Delivered),
             ("final, merged from the card", ReportKind::Final, Box::new(|_| Event::PrMerged { id: 1, method: MergeMethod::Squash }), true, NodeState::Done),
             ("notice, merged on GitHub: work after the merge", ReportKind::Notice, Box::new(github(PrState::Merged)), true, NodeState::Delivered),

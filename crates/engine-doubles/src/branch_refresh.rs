@@ -9,12 +9,14 @@ pub struct ScriptedRefresher {
     state: Mutex<State>,
 }
 
+type AfterPublish = std::sync::Arc<dyn Fn(&Refresh) + Send + Sync>;
+
 #[derive(Default)]
 struct State {
     planned: VecDeque<Planned>,
     published: VecDeque<Result<(), String>>,
     expired: Option<Result<Vec<String>, String>>,
-    after_publish: Option<std::sync::Arc<dyn Fn(&Refresh) + Send + Sync>>,
+    after_publish: Option<AfterPublish>,
     plans: Vec<RefreshRequest>,
     publications: Vec<(RefreshRequest, Refresh)>,
 }

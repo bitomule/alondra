@@ -218,7 +218,7 @@ impl MessagesApi for Api {
         crate::domain_transport::render(home, state, message)
     }
 
-    fn from_user(&self, state: &DomainState, message: &OutboxMessage) -> bool {
+    fn written_by_user(&self, state: &DomainState, message: &OutboxMessage) -> bool {
         crate::domain_transport::from_user(state, message)
     }
 }

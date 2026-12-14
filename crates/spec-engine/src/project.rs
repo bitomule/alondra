@@ -304,12 +304,14 @@ fn reachable<'a>(start: &str, graph: &BTreeMap<&'a str, Vec<&'a str>>) -> BTreeS
 
 type DecisionTag = (String, String, usize);
 
+type ReadSpecs = (Vec<LoadedSpec>, Vec<DecisionTag>, Vec<(String, Citation)>, BTreeSet<String>);
+
 fn read_specs(
     source: &mut Source<'_>,
     layout: &Layout,
     boundary_folders: &BTreeSet<String>,
     problems: &mut Vec<Problem>,
-) -> (Vec<LoadedSpec>, Vec<DecisionTag>, Vec<(String, Citation)>, BTreeSet<String>) {
+) -> ReadSpecs {
     let mut specs: Vec<LoadedSpec> = Vec::new();
     let mut tags = Vec::new();
     let mut citations = Vec::new();

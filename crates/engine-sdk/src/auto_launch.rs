@@ -73,7 +73,7 @@ pub(crate) fn recover(domain: &dyn Runtime) -> Result<()> {
         }
     }
     domain.store().lock_or_exit("the domain store").forget_planless_blocks()?;
-    cancel_planless(domain, &*domain.state())
+    cancel_planless(domain, &domain.state())
 }
 
 const PLANLESS: &str = "It had no launch plan, so nothing would ever start it";

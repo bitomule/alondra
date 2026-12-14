@@ -2,7 +2,6 @@
 //! button pressed in a client, the context a view shows.
 use alondra_engine_admission::AdmissionOf as _;
 use alondra_engine_sdk::sdk_owner::SdkOwners as _;
-use alondra_daemon_engine::live::LiveOf as _;
 use alondra_domain::ActivityView;
 use alondra_engine_ports::journal::StoreError;
 #[cfg(feature = "real-hosts")]
@@ -13,6 +12,7 @@ use crate::domain_runtime::DomainRuntime;
 #[cfg(feature = "real-hosts")]
 use alondra_core::accounts::{AccountId, Provider};
 use alondra_domain_model::*;
+#[cfg(feature = "real-hosts")]
 use std::sync::Arc;
 
 #[cfg(not(feature = "real-hosts"))]
@@ -503,8 +503,8 @@ async fn an_actual_codex_cli_asks_enters_native_plan_and_presents_the_result_thr
         let driver=alondra_core::clock::spawn_blocking_unwatched(move||start(owner_domain,&backend,native).unwrap()).await.unwrap();slice.domain.add_sdk_owner(Owner::spawn(driver));
         native_business_until(&slice,&mut changed,"language question",&model_trace,|state|state.interactions.contains_key(&InteractionId::from("native-language-decision"))).await;
         assert!(!slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].over());slice.answer("native-language-decision","english",None).unwrap();
-        native_business_until(&slice,&mut changed,"native plan after answered question",&model_trace,|state|state.lifecycle_of(&TASK.into()).unwrap().cards().iter().any(|(id,_)|state.interactions.get(id).and_then(|interaction|interaction.card.content.as_ref()).is_some_and(|content|serde_json::to_value(&content.kind).unwrap()==serde_json::json!("plan")))).await;
-        let state=slice.domain.state().unwrap();let card=state.lifecycle_of(&TASK.into()).unwrap().cards().iter().find(|(id,_)|state.interactions.get(id).and_then(|interaction|interaction.card.content.as_ref()).is_some_and(|content|serde_json::to_value(&content.kind).unwrap()==serde_json::json!("plan"))).unwrap().0.clone();
+        native_business_until(&slice,&mut changed,"native plan after answered question",&model_trace,|state|state.lifecycle_of(&TASK.into()).unwrap().cards().iter().any(|(id,_)|state.interactions.get(id).and_then(|interaction|interaction.card.content.as_ref()).is_some_and(|content|serde_json::to_value(content.kind).unwrap()==serde_json::json!("plan")))).await;
+        let state=slice.domain.state().unwrap();let card=state.lifecycle_of(&TASK.into()).unwrap().cards().iter().find(|(id,_)|state.interactions.get(id).and_then(|interaction|interaction.card.content.as_ref()).is_some_and(|content|serde_json::to_value(content.kind).unwrap()==serde_json::json!("plan"))).unwrap().0.clone();
         assert!(slice.kept.lock().unwrap().values().any(|bytes|String::from_utf8_lossy(bytes).contains("\"type\":\"plan\"")),"the real Codex CLI emitted a native plan item");
         slice.answer(&card.0,Hold::APPROVE,None).unwrap();
         native_business_until(&slice,&mut changed,"final presentation after approved native plan",&model_trace,|state|state.tasks[&TaskId::from(TASK)].final_presentation.is_some() && state.lifecycle_of(&TASK.into()).unwrap().activity()==ActivityView::Resting && slice.kept.lock().unwrap().values().any(|bytes|{let raw=String::from_utf8_lossy(bytes);raw.contains("\"tool\":\"present_result\"") && raw.contains("\"status\":\"completed\"")})).await;

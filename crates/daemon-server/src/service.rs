@@ -5,10 +5,6 @@
 //! A device must also remain approved in the local pairing registry. Relay enrollment is a
 //! one-time durable attempt per device ID so a relay-side revocation survives reconnects and
 //! restarts; the direct transport needs only the local approval.
-#[cfg(test)]
-use alondra_daemon_engine::domain_runtime::RuntimeRecords as _;
-#[cfg(test)]
-use alondra_daemon_engine::live::LiveOf as _;
 use crate::locks::{Poisonable as _, PoisonableRw as _};
 use crate::auth::Auth;
 use crate::push::{in_quiet_hours, valid_push_binding};
@@ -370,7 +366,7 @@ impl ApprovedDevice<'_> {
 }
 
 #[derive(Deserialize)]
-struct Work {
+pub(crate) struct Work {
     request_id: String,
     envelope: Envelope,
 }
@@ -468,6 +464,7 @@ fn now_ms() -> u64 {
 /// Once approval is checked, revocation cannot complete until the encrypted
 /// response has been accepted by the relay. The lease is independent of the
 /// SQLite receipt transaction, which has already committed at this point.
+#[cfg(all(test, not(feature = "real-hosts")))]
 async fn approval_bound_delivery<T, F, C, D>(home: &Path, check: C, deliver: D) -> Result<T>
 where
     F: std::future::Future<Output = Result<T>>,
@@ -696,7 +693,7 @@ impl Service {
                     &home,
                     || Self::require_approval(&auth, &home, journal, &envelope.sender, &device, transport),
                     || journal.complete_push_preferences(
-                        &envelope.sender, &envelope.request_id, &digest, &binding, quiet, revision,
+                        &envelope.sender, &envelope.request_id, &digest, PreferencesChange { binding: &binding, quiet, revision },
                         |outcome| {
                             if let registration::PreferencesOutcome::Rejected(rejection) = outcome {
                                 rejection.log(RegistrationOperation::PushBinding, transport);
@@ -775,9 +772,7 @@ impl Service {
                 &*domain,
                 routes.as_deref(),
                 &sender,
-                &request.method,
-                &request.path,
-                request.body.as_ref(),
+                crate::domain_api::ResourceRequest { method: &request.method, path: &request.path, body: request.body.as_ref() },
                 (&sender, &request_id, &digest),
                 &authorize,
             )
@@ -1079,10 +1074,6 @@ impl Service {
         &self.agreement
     }
 
-    pub(crate) fn home(&self) -> &Path {
-        &self.home
-    }
-
     #[cfg(test)]
     pub(crate) async fn answer_directly(&self, work: Work, responses: &std::sync::Mutex<Vec<Vec<u8>>>) -> Result<()> {
         let (response, _lease) = self.handle_direct(work.envelope).await.map_err(|refusal| anyhow!("{refusal:?}"))?;
@@ -1269,7 +1260,7 @@ impl Service {
         let legacy_scope = self.domain.as_ref().map(|domain| {
             self.operation_journal_scope(&e.sender, &device, transport, &domain.state().data_epoch.0)
         }).transpose()?;
-        let disposition = match self.journal.accept_admitted(&e.sender, &e.request_id, &digest, recovery_scope,request.method=="GET" && request.body.is_none(), legacy_scope, receipt.clone()).await {
+        let disposition = match self.journal.accept_admitted(&e.sender, &e.request_id, &digest, Classification { recovery: recovery_scope, read_only: request.method=="GET" && request.body.is_none(), legacy_scope }, receipt.clone()).await {
             Ok(disposition)=>disposition,
             Err(error) if error.is::<crate::operation_journal::Capacity>()=>{
                 accepted().await?;
@@ -1649,9 +1640,7 @@ impl Service {
                     &**domain,
                     self.routes.as_deref(),
                     sender,
-                    &request.method,
-                    &request.path,
-                    Some(body),
+                    crate::domain_api::ResourceRequest { method: &request.method, path: &request.path, body: Some(body) },
                     None,
                     || approved.recheck(),
                 )
@@ -1943,7 +1932,7 @@ impl Service {
             attempted += 1;
             let payload = payload_for_device(id);
             if let Err(error) = self
-                .send_device_push(id, device, &binding, &payload, with_sound, delivery, &mut epoch)
+                .send_device_push(device, crate::push_transport::DevicePush { device: id, binding: &binding, delivery, with_sound, payload: &payload }, &mut epoch)
                 .await
             {
                 log!("service push for {id} failed: {error:#}");
@@ -1969,7 +1958,7 @@ impl Service {
             "title":"Prueba cifrada de Alondra",
             "body":"Diagnóstico enviado desde tu Mac. Si lees este texto, tu dispositivo ha descifrado la notificación."
         }}, "alondra": {}});
-        self.send_device_push(id, &device, &binding, &payload, true, PushDelivery::Alert, &mut None)
+        self.send_device_push(&device, crate::push_transport::DevicePush { device: id, binding: &binding, delivery: PushDelivery::Alert, with_sound: true, payload: &payload }, &mut None)
             .await
     }
 
@@ -2050,7 +2039,7 @@ impl Service {
         with_sound: bool,
         delivery: PushDelivery,
     ) -> Result<Vec<u8>> {
-        seal_push(&self.mac_id, &self.signing, id, &device.agreement, binding, payload, with_sound, delivery)
+        seal_push(&self.mac_id, &self.signing, PushRecipient { device_id: id, agreement: &device.agreement, binding }, payload, with_sound, delivery)
     }
 }
 
@@ -2088,18 +2077,24 @@ fn without_relay_extensions(body: &[u8]) -> Result<Option<Vec<u8>>> {
     Ok(if dropped { Some(serde_json::to_vec(&value)?) } else { None })
 }
 
+/// The device a push is sealed for, and the binding it is addressed to.
+pub(crate) struct PushRecipient<'a> {
+    pub(crate) device_id: &'a str,
+    pub(crate) agreement: &'a PublicKey,
+    pub(crate) binding: &'a str,
+}
+
 /// The `/v1/mac/push` body: the relay forwards `envelope` to APNs and the phone's
 /// notification service extension opens it with the pairing's agreement key.
 pub(crate) fn seal_push(
     mac_id: &str,
     signing: &SigningKey,
-    device_id: &str,
-    agreement: &PublicKey,
-    binding: &str,
+    recipient: PushRecipient<'_>,
     payload: &Value,
     with_sound: bool,
     delivery: PushDelivery,
 ) -> Result<Vec<u8>> {
+    let PushRecipient { device_id, agreement, binding } = recipient;
     let plaintext = serde_json::to_vec(&json!({
         "push_binding": binding,
         "payload": payload,
@@ -2516,6 +2511,21 @@ fn single_query_value(query: &str, key: &str, values: &[&str]) -> bool {
         && pairs.next().is_none()
 }
 
+type ReceiptRow = (Vec<u8>, String, Option<Vec<u8>>, String);
+
+/// How a request is told apart from the ones already received, before it is admitted.
+struct Classification {
+    recovery: Option<operation_results::RecoveryScope>,
+    read_only: bool,
+    legacy_scope: Option<crate::operation_journal::Scope>,
+}
+
+struct PreferencesChange<'a> {
+    binding: &'a str,
+    quiet: Option<QuietHours>,
+    revision: Option<i64>,
+}
+
 enum Disposition {
     Retired,
     Accepted,
@@ -2619,8 +2629,9 @@ impl Journal {
     }
 
     async fn accept_admitted(
-        &self, sender: &str, id: &str, digest: &[u8; 32], recovery: Option<operation_results::RecoveryScope>, read_only:bool, legacy_scope:Option<crate::operation_journal::Scope>, receipt: Arc<ReceiptAdmission>,
+        &self, sender: &str, id: &str, digest: &[u8; 32], classification: Classification, receipt: Arc<ReceiptAdmission>,
     ) -> Result<Disposition> {
+        let Classification { recovery, read_only, legacy_scope } = classification;
         let (sender, id, digest) = (sender.to_owned(), id.to_owned(), *digest);
         self.off_runtime_admitted(receipt.reservation.clone(), move |journal| {
             let _receipt = receipt;
@@ -2944,11 +2955,10 @@ impl Journal {
         sender: &str,
         id: &str,
         digest: &[u8; 32],
-        binding: &str,
-        quiet: Option<QuietHours>,
-        revision: Option<i64>,
+        change: PreferencesChange<'_>,
         encode: impl FnOnce(registration::PreferencesOutcome) -> Result<Vec<u8>>,
     ) -> Result<Vec<u8>> {
+        let PreferencesChange { binding, quiet, revision } = change;
         let mut c = self.db()?;
         #[cfg(test)]
         if let Some(enter) = &self.push_sql_entry { enter(); }
@@ -3065,7 +3075,7 @@ impl Journal {
             Some(scope)=>crate::operation_journal::admit(&tx,scope,id,crate::operation_journal::Backend::Encrypted)?,
             None=>None,
         };
-        let previous: Option<(Vec<u8>, String, Option<Vec<u8>>, String)> = tx.query_row(
+        let previous: Option<ReceiptRow> = tx.query_row(
             "SELECT digest,state,response,execution_mode FROM service_receipts WHERE sender=?1 AND request_id=?2",
             params![sender,id], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).optional()?;
         if previous.as_ref().is_some_and(|(prior, state, _, _)| prior == digest && state == "interrupted") {
@@ -3158,6 +3168,88 @@ impl Journal {
 }
 
 #[cfg(test)]
+impl Service {
+    pub(crate) async fn process_fixture_service(
+        directory: Arc<crate::test_support::Directory>,
+        domain: Arc<dyn alondra_engine_ports::Runtime>,
+        relay_url: &str,
+    ) -> Arc<Self> {
+        let home: &Path = &directory;
+        let signing = SigningKey::from_slice(&[33u8; 32]).unwrap();
+        let agreement = SecretKey::from_slice(&[34u8; 32]).unwrap();
+        let noise_signing = SigningKey::from_slice(&[35u8; 32]).unwrap();
+        let noise_agreement = SecretKey::from_slice(&[36u8; 32]).unwrap();
+        if !home.join("service.toml").exists() {
+            for (name, bytes) in [("signing.key", [1u8; 32]), ("agreement.key", [2u8; 32])] {
+                let path = home.join(name);
+                std::fs::write(&path, URL_SAFE_NO_PAD.encode(bytes)).unwrap();
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).unwrap();
+                }
+            }
+            std::fs::write(
+            home.join("devices.json"),
+            serde_json::to_vec(&json!([{
+                "id":"phone-1","name":"Fixture iPhone","created_at":0,"last_seen":null,
+                "public_key":base64::engine::general_purpose::STANDARD.encode(signing.verifying_key().to_sec1_bytes())
+            }, {
+                "id":"noise-phone","name":"Fixture noisy iPhone","created_at":0,"last_seen":null,
+                "public_key":base64::engine::general_purpose::STANDARD.encode(noise_signing.verifying_key().to_sec1_bytes())
+            }]))
+            .unwrap(),
+        )
+        .unwrap();
+            let config = format!(
+                r#"relay_url = "{relay_url}"
+mac_id = "mac-1"
+owner_sub = "owner"
+signing_key_path = "signing.key"
+agreement_key_path = "agreement.key"
+[[devices]]
+device_id = "phone-1"
+signing_key = "{}"
+agreement_key = "{}"
+[[devices]]
+device_id = "noise-phone"
+signing_key = "{}"
+agreement_key = "{}"
+"#,
+                URL_SAFE_NO_PAD.encode(signing.verifying_key().to_sec1_bytes()),
+                URL_SAFE_NO_PAD.encode(agreement.public_key().to_sec1_bytes()),
+                URL_SAFE_NO_PAD.encode(noise_signing.verifying_key().to_sec1_bytes()),
+                URL_SAFE_NO_PAD.encode(noise_agreement.public_key().to_sec1_bytes())
+            );
+            std::fs::write(home.join("service.toml"), config).unwrap();
+        }
+        let client = crate::client_routes::Client::open(domain.clone(), home, Default::default());
+        let mut service = Service::open(home, 0, Arc::new(Auth::open(home).unwrap()))
+            .unwrap()
+            .unwrap()
+            .with_domain(domain)
+            .with_client(client);
+        assert_eq!(
+            service.relay_url(),
+            reqwest::Url::parse(relay_url).unwrap(),
+            "fixture relay identity changed"
+        );
+        assert_eq!(&service.signing.to_bytes()[..], &[1u8; 32]);
+        assert_eq!(&service.agreement.to_bytes()[..], &[2u8; 32]);
+        service.client = reqwest::Client::builder()
+            .pool_max_idle_per_host(0)
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .unwrap();
+        service.journal._fixture_directory = Some(directory.clone());
+        let service = Arc::new(service);
+        let epoch = service.bootstrap().await.unwrap();
+        service.enroll(&epoch).await.unwrap();
+        service
+    }
+}
+
+#[cfg(test)]
 #[cfg(not(feature = "real-hosts"))]
 #[path = "service/domain_parity_tests.rs"]
 mod domain_parity_tests;
@@ -3165,6 +3257,8 @@ mod domain_parity_tests;
 #[cfg(test)]
 #[cfg(not(feature = "real-hosts"))]
 mod tests {
+    use alondra_daemon_engine::live::LiveOf as _;
+    use alondra_engine_kernel::domain_runtime::RuntimeRecords as _;
     mod relay_heartbeat_tests;
     mod journal_admission_tests;
     mod journal_transition_tests;
@@ -3358,9 +3452,7 @@ mod tests {
                         "phone-push",
                         "binding-work",
                         &digest,
-                        &binding,
-                        None,
-                        None,
+                        PreferencesChange { binding: &binding, quiet: None, revision: None },
                         |result| Ok(serde_json::to_vec(&result.response())?),
                     )
                 },
@@ -3511,9 +3603,7 @@ mod tests {
                 "client-a",
                 "operation-1",
                 &[1u8; 32],
-                &binding,
-                Some(QuietHours::default()),
-                Some(1),
+                PreferencesChange { binding: &binding, quiet: Some(QuietHours::default()), revision: Some(1) },
                 |v| Ok(serde_json::to_vec(&v.response())?),
             )
         };
@@ -3546,9 +3636,7 @@ mod tests {
                 "client-a",
                 "operation-1",
                 &[1u8; 32],
-                &binding,
-                None,
-                None,
+                PreferencesChange { binding: &binding, quiet: None, revision: None },
                 |_| panic!("completed preferences must not execute again"),
             )
             .unwrap();
@@ -3559,9 +3647,7 @@ mod tests {
                     "client-a",
                     "operation-1",
                     &[2u8; 32],
-                    &binding,
-                    None,
-                    None,
+                    PreferencesChange { binding: &binding, quiet: None, revision: None },
                     |_| panic!()
                 )
                 .is_err()
@@ -6067,7 +6153,7 @@ agreement_key = "{}"
         direct(&service, work(), &responses).await.unwrap();
         direct(&service, work(), &responses).await.unwrap();
         assert_eq!(calls.load(Ordering::SeqCst), 1);
-        let sent = responses.lock().unwrap();
+        let sent = responses.lock().unwrap().clone();
         assert_eq!(sent.len(), 2);
         assert_eq!(sent[0], sent[1]);
         let response: Envelope = serde_json::from_slice(&sent[0]).unwrap();
@@ -6127,7 +6213,7 @@ agreement_key = "{}"
             1,
             "interrupted action must not run twice"
         );
-        let saved = responses.lock().unwrap();
+        let saved = responses.lock().unwrap().clone();
         let uncertain: Envelope = serde_json::from_slice(saved.last().unwrap()).unwrap();
         let opened = uncertain
             .open(
@@ -6798,7 +6884,8 @@ agreement_key = "{}"
             "the phone's choices are kept with its request"
         );
 
-        for path in ["/tasks/task-1/history"] {
+        {
+            let path = "/tasks/task-1/history";
             assert!(
                 approved_method(&LocalRequest {
                     method: "GET".into(),
@@ -6945,84 +7032,3 @@ agreement_key = "{}"
     }
 }
 
-#[cfg(test)]
-impl Service {
-    pub(crate) async fn process_fixture_service(
-        directory: Arc<crate::test_support::Directory>,
-        domain: Arc<dyn alondra_engine_ports::Runtime>,
-        relay_url: &str,
-    ) -> Arc<Self> {
-        let home: &Path = &directory;
-        let signing = SigningKey::from_slice(&[33u8; 32]).unwrap();
-        let agreement = SecretKey::from_slice(&[34u8; 32]).unwrap();
-        let noise_signing = SigningKey::from_slice(&[35u8; 32]).unwrap();
-        let noise_agreement = SecretKey::from_slice(&[36u8; 32]).unwrap();
-        if !home.join("service.toml").exists() {
-            for (name, bytes) in [("signing.key", [1u8; 32]), ("agreement.key", [2u8; 32])] {
-                let path = home.join(name);
-                std::fs::write(&path, URL_SAFE_NO_PAD.encode(bytes)).unwrap();
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::PermissionsExt;
-                    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).unwrap();
-                }
-            }
-            std::fs::write(
-            home.join("devices.json"),
-            serde_json::to_vec(&json!([{
-                "id":"phone-1","name":"Fixture iPhone","created_at":0,"last_seen":null,
-                "public_key":base64::engine::general_purpose::STANDARD.encode(signing.verifying_key().to_sec1_bytes())
-            }, {
-                "id":"noise-phone","name":"Fixture noisy iPhone","created_at":0,"last_seen":null,
-                "public_key":base64::engine::general_purpose::STANDARD.encode(noise_signing.verifying_key().to_sec1_bytes())
-            }]))
-            .unwrap(),
-        )
-        .unwrap();
-            let config = format!(
-                r#"relay_url = "{relay_url}"
-mac_id = "mac-1"
-owner_sub = "owner"
-signing_key_path = "signing.key"
-agreement_key_path = "agreement.key"
-[[devices]]
-device_id = "phone-1"
-signing_key = "{}"
-agreement_key = "{}"
-[[devices]]
-device_id = "noise-phone"
-signing_key = "{}"
-agreement_key = "{}"
-"#,
-                URL_SAFE_NO_PAD.encode(signing.verifying_key().to_sec1_bytes()),
-                URL_SAFE_NO_PAD.encode(agreement.public_key().to_sec1_bytes()),
-                URL_SAFE_NO_PAD.encode(noise_signing.verifying_key().to_sec1_bytes()),
-                URL_SAFE_NO_PAD.encode(noise_agreement.public_key().to_sec1_bytes())
-            );
-            std::fs::write(home.join("service.toml"), config).unwrap();
-        }
-        let client = crate::client_routes::Client::open(domain.clone(), home, Default::default());
-        let mut service = Service::open(home, 0, Arc::new(Auth::open(home).unwrap()))
-            .unwrap()
-            .unwrap()
-            .with_domain(domain)
-            .with_client(client);
-        assert_eq!(
-            service.relay_url(),
-            reqwest::Url::parse(relay_url).unwrap(),
-            "fixture relay identity changed"
-        );
-        assert_eq!(&service.signing.to_bytes()[..], &[1u8; 32]);
-        assert_eq!(&service.agreement.to_bytes()[..], &[2u8; 32]);
-        service.client = reqwest::Client::builder()
-            .pool_max_idle_per_host(0)
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .unwrap();
-        service.journal._fixture_directory = Some(directory.clone());
-        let service = Arc::new(service);
-        let epoch = service.bootstrap().await.unwrap();
-        service.enroll(&epoch).await.unwrap();
-        service
-    }
-}

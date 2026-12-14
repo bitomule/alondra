@@ -26,3 +26,6 @@ pub use wire::HostOwner;
 use alondra_agent_protocol as archive_protocol;
 #[cfg(test)]
 mod archive_tests;
+#[cfg(test)]
+#[path = "../../test_support.rs"]
+mod test_support;

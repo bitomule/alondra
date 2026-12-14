@@ -5,9 +5,7 @@
 //! domain publishes, never on a clock.
 use crate::domain_runtime::DomainRuntime;
 use alondra_store_sqlite::AsSqlite as _;
-use crate::sdk_owner::SdkOwners as _;
 use crate::live::LiveOf as _;
-use crate::sdk_handover::HandoversOf as _;
 use super::*;
 use crate::domain_store::HandoverProcess;
 use crate::node_close::Answer;
@@ -214,6 +212,7 @@ impl World {
         handover_of(&*self.domain, &AgentId(SESSION.into())).map(|handover| handover.step)
     }
 
+    #[cfg(feature = "real-hosts")]
     /// Ticks the moves, as the daemon's loop does, until the move records `step`: a step that
     /// failed leaves the move where it was for the next tick. The bound only ends a move that
     /// never gets there.

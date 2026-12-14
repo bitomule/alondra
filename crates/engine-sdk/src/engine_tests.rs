@@ -30,6 +30,7 @@ mod unavailable_provider_tests;
 #[cfg(not(feature = "real-hosts"))]
 mod system_command_tests;
 
+#[allow(dead_code)]
 /// The SQLite-backed fixtures of an SDK node's owner, which the engine's tests share.
 #[cfg(test)]
 #[cfg(feature = "whole-engine")]

@@ -298,10 +298,8 @@ pub(super) fn interactive(
 ) -> Result<RecoveryOutcome> {
     interactive_with(
         home,
-        mac_name,
+        Console { mac_name, input, output },
         stop,
-        input,
-        output,
         RELAY,
         || {
             let account = crate::account::ensure_token_for_enrollment()?;
@@ -312,19 +310,24 @@ pub(super) fn interactive(
     )
 }
 
+struct Console<'a, R, W> {
+    mac_name: &'a str,
+    input: &'a mut R,
+    output: &'a mut W,
+}
+
 // Production passes its fixed account provider and registrar above. Tests inject
 // these two boundaries to exercise confirmation/stop/resume without Keychain.
-fn interactive_with(
+fn interactive_with<R: BufRead, W: Write>(
     home: &Path,
-    mac_name: &str,
+    console: Console<'_, R, W>,
     stop: impl FnOnce() -> Result<()>,
-    input: &mut impl BufRead,
-    output: &mut impl Write,
     expected_relay: &str,
     account: impl FnOnce() -> Result<(String, String)>,
     registrar: &mut impl FnMut(&PublicMac, &SigningKey, &str) -> Result<()>,
     revoker: &mut impl FnMut(&PublicMac, &SigningKey, &str) -> Result<()>,
 ) -> Result<RecoveryOutcome> {
+    let Console { mac_name, input, output } = console;
     let existing = read_operation(home)?;
     if let Some(op) = &existing {
         if op.phase == "committed" {
@@ -629,13 +632,11 @@ mod tests {
         let mut stopped = false;
         let outcome = interactive_with(
             home,
-            MAC_NAME,
+            Console { mac_name: MAC_NAME, input: &mut &b"Mac Studio\n"[..], output: &mut output },
             || {
                 stopped = true;
                 Ok(())
             },
-            &mut &b"Mac Studio\n"[..],
-            &mut output,
             RELAY,
             || Ok(("owner".into(), "synthetic-token".into())),
             &mut |_, _, _| panic!("enrolled recovery must not register again"),
@@ -651,10 +652,8 @@ mod tests {
         // Anything but the Mac's name, the old RECOVER word included, declines without side effects.
         let outcome = interactive_with(
             home,
-            MAC_NAME,
+            Console { mac_name: MAC_NAME, input: &mut &b"RECOVER\n"[..], output: &mut output },
             || panic!("cancel must not stop daemon"),
-            &mut &b"RECOVER\n"[..],
-            &mut output,
             RELAY,
             || panic!("cancel must not read credentials"),
             &mut |_, _, _| panic!("cancel must not register"),

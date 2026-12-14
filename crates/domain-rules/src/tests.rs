@@ -51,7 +51,7 @@ fn end_node(s: &mut DomainState, task: &str) {
 /// Every card in Waiting for You has something the user can do now and nothing holding it back,
 /// whatever state a test reached (the property of the cards design, checked after every command).
 fn assert_cards_usable(s: &DomainState) {
-    for item in inbox_items(&s).iter().filter(|item| item.pending) {
+    for item in inbox_items(s).iter().filter(|item| item.pending) {
         assert!(item.blocked_by.is_empty(), "{} is listed while held back", item.id);
         assert!(item.available_actions.iter().any(|action| action.enabled), "{} is listed with nothing the user can do", item.id);
     }
@@ -245,8 +245,8 @@ fn schedule_commands_preserve_claim_and_result_history() {
         Actor::System,
         Command::RecordScheduleRunSent {
             run_id: "run-1".into(),
-            request,
-            task,
+            request: request.into(),
+            task: task.into(),
             launch: scheduled_launch(),
             finished_at: 101,
         },
@@ -258,8 +258,8 @@ fn schedule_commands_preserve_claim_and_result_history() {
         Actor::System,
         Command::RecordScheduleRunSent {
             run_id: "run-1".into(),
-            request,
-            task,
+            request: request.into(),
+            task: task.into(),
             launch: scheduled_launch(),
             finished_at: 101,
         },
@@ -324,7 +324,7 @@ fn the_user_cancels_a_task_whose_scheduled_launch_failed() {
     }).unwrap();
     let (request, task) = scheduled_request_task("scheduled-request", "scheduled-task");
     exec(&mut state, Actor::System, Command::RecordScheduleRunSent {
-        run_id: "run-1".into(), request, task, launch: scheduled_launch(), finished_at: 101,
+        run_id: "run-1".into(), request: request.into(), task: task.into(), launch: scheduled_launch(), finished_at: 101,
     }).unwrap();
     exec(&mut state, Actor::System, Command::RecordScheduleRunFailed {
         run_id: "run-1".into(), reason: "Workspace not trusted.\n".into(), finished_at: 102,
@@ -349,7 +349,7 @@ fn sent_scheduled_task(state: &mut DomainState) {
     }).unwrap();
     let (request, task) = scheduled_request_task("scheduled-request", "scheduled-task");
     exec(state, Actor::System, Command::RecordScheduleRunSent {
-        run_id: "run-1".into(), request, task, launch: scheduled_launch(), finished_at: 101,
+        run_id: "run-1".into(), request: request.into(), task: task.into(), launch: scheduled_launch(), finished_at: 101,
     }).unwrap();
 }
 
@@ -400,7 +400,7 @@ fn a_scheduled_request_tells_the_user_its_answer() {
     }).unwrap();
     let (request, task) = scheduled_request_task("scheduled-request", "scheduled-task");
     exec(&mut state, Actor::System, Command::RecordScheduleRunSent {
-        run_id: "run-1".into(), request, task, launch: scheduled_launch(), finished_at: 101,
+        run_id: "run-1".into(), request: request.into(), task: task.into(), launch: scheduled_launch(), finished_at: 101,
     }).unwrap();
     assert_eq!(state.requests[&RequestId::from("scheduled-request")].origin, RequestOrigin::Schedule);
     exec(&mut state, user(), Command::CancelTask { task_id: "scheduled-task".into(), reason: None }).unwrap();
@@ -521,7 +521,7 @@ fn schedule_state_deserializes_old_snapshots_and_rejects_broken_links() {
     let (request, mut task) = scheduled_request_task("scheduled-request", "scheduled-task");
     task.title = "Daily review".into();
     exec(&mut state, Actor::System, Command::RecordScheduleRunSent {
-        run_id: "run-1".into(), request, task, launch: scheduled_launch(), finished_at: 101,
+        run_id: "run-1".into(), request: request.into(), task: task.into(), launch: scheduled_launch(), finished_at: 101,
     }).unwrap();
     let encoded = serde_json::to_value(&state).unwrap();
     let decoded: DomainState = serde_json::from_value(encoded).unwrap();
@@ -3337,7 +3337,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::ClaimScheduleRun { schedule_id: ids.schedule.into(), run_id: ids.run.into(),
             origin: ScheduleRunOrigin::Manual, now: 1, next_after_now: None,
             expected_schedule_revision: None }, false),
-        (Command::RecordScheduleRunSent { run_id: ids.run.into(), request, task,
+        (Command::RecordScheduleRunSent { run_id: ids.run.into(), request: request.into(), task: task.into(),
             launch: scheduled_launch(), finished_at: 1 }, false),
         (Command::ClaimScheduleLaunch { run_id: ids.run.into(), now: 1 }, false),
         (Command::RecordScheduleLaunchHanded { run_id: ids.run.into(), session_id: None, agent_id: None, finished_at: 1 }, false),
@@ -3523,7 +3523,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::SetBranchUpdate { update: BranchUpdate::Merge }, true),
         (Command::RecordDecisionRequest { task_id: ids.task.into(), generation: 1, epoch: 1, hold: Hold::Permission, tool: Some("Bash".into()),
             input: serde_json::json!({"command": "make"}), mcp_server: None,
-            prompt: DecisionPrompt::Card { body: "Run make".into(), options: Hold::Permission.options(), card: CardSpec::new(CardKind::Authorize, "Run make") } }, false),
+            prompt: DecisionPrompt::Card { body: "Run make".into(), options: Hold::Permission.options(), card: CardSpec::new(CardKind::Authorize, "Run make").into() } }, false),
         (Command::RefuseDecisionRequest { task_id: ids.task.into(), generation: 1, epoch: 1, reason: "It cannot be a card".into() }, false),
         (Command::RecordDecisionSettled { task_id: ids.task.into(), generation: 1, epoch: 1 }, false),
         (Command::RecordDecisionAborted { task_id: ids.task.into(), generation: 1, epoch: 1 }, false),
@@ -3567,7 +3567,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::SettleOpenPr { task_id: ids.task.into(), status: crate::OpenPrStatus { state: PrState::Open, head: "a".repeat(40),
             base: "main".into(), mergeable: crate::PrMergeable::Clean, checks: crate::PrChecks::Passed } }, false),
     ];
-    let mut covered = vec![false; COMMAND_KINDS];
+    let mut covered = [false; COMMAND_KINDS];
     for (command, _) in &list {
         covered[variant_index(command)] = true;
     }
@@ -3699,7 +3699,7 @@ fn a_handed_schedule_launch_assigns_its_task_to_the_registered_session_once() {
     }).unwrap();
     let (request, task) = scheduled_request_task("scheduled-request", "scheduled-task");
     exec(&mut state, Actor::System, Command::RecordScheduleRunSent {
-        run_id: "run-1".into(), request, task, launch: scheduled_launch(), finished_at: 101,
+        run_id: "run-1".into(), request: request.into(), task: task.into(), launch: scheduled_launch(), finished_at: 101,
     }).unwrap();
     exec(&mut state, Actor::System, Command::ClaimScheduleLaunch { run_id: "run-1".into(), now: 102 }).unwrap();
     reject_unchanged(&mut state, Actor::System, Command::RecordScheduleLaunchHanded {
@@ -3741,7 +3741,7 @@ fn a_held_hook_question_reaches_the_user_and_its_answer_never_enters_the_outbox(
     assert_eq!((&interaction.author, &interaction.recipient, interaction.blocking),
         (&Author::Agent { agent_id: "a".into() }, &Recipient::User, true));
     assert_eq!(s.holds[&"h".into()], Hold::Permission);
-    let kinds = |s: &DomainState| inbox_items(&s).iter().map(|item| item.kind.clone()).collect::<Vec<_>>();
+    let kinds = |s: &DomainState| inbox_items(s).iter().map(|item| item.kind.clone()).collect::<Vec<_>>();
     assert_eq!(kinds(&s), ["permission"]);
     exec(&mut s, Actor::System, held("p", Hold::Plan)).unwrap();
     assert_eq!(kinds(&s), ["permission", "plan"]);
@@ -3798,7 +3798,7 @@ fn node(s: &mut DomainState, event: NodeEvent) {
 }
 
 fn pending_ids(s: &DomainState) -> Vec<String> {
-    inbox_items(&s).into_iter().filter(|item| item.pending)
+    inbox_items(s).into_iter().filter(|item| item.pending)
         .map(|item| item.id.trim_start_matches("interaction:").to_owned()).collect()
 }
 
@@ -4380,7 +4380,7 @@ fn answer_aside(s: &mut DomainState, id: &str) {
         option_id: "keep".into(), inputs: BTreeMap::new() }).unwrap();
 }
 fn pending(s: &DomainState, id: &str) -> bool {
-    inbox_items(&s).iter().any(|item| item.id == format!("interaction:{id}") && item.pending)
+    inbox_items(s).iter().any(|item| item.id == format!("interaction:{id}") && item.pending)
 }
 #[test]
 fn a_final_delivery_is_refused_while_a_question_of_its_task_waits() {
@@ -4919,7 +4919,7 @@ fn guards_refuse_what_the_commands_refuse() {
     let mut asking = sdk.clone();
     exec(&mut asking, Actor::System, Command::RecordDecisionRequest { task_id: "sdk".into(), generation: 1, epoch: 1, hold: Hold::Permission,
         tool: Some("Bash".into()), input: serde_json::json!({"command": "make"}), mcp_server: None,
-        prompt: DecisionPrompt::Card { body: "Run make".into(), options: Hold::Permission.options(), card: CardSpec::new(CardKind::Authorize, "Run make") } }).unwrap();
+        prompt: DecisionPrompt::Card { body: "Run make".into(), options: Hold::Permission.options(), card: CardSpec::new(CardKind::Authorize, "Run make").into() } }).unwrap();
     let mut asked_resting = asking.clone();
     exec(&mut asked_resting, Actor::System, Command::RecordTurnBoundary { task_id: "sdk".into(), generation: 1, turn: "turn".into(), failure: None, failed: None }).unwrap();
     let mut decided = asking.clone();
@@ -4930,7 +4930,7 @@ fn guards_refuse_what_the_commands_refuse() {
     offering.allow_for_task = Some(alondra_core::allow_for_task::AllowForTask::Exact { command: "make".into(), cwd: "/tmp".into() });
     exec(&mut granted, Actor::System, Command::RecordDecisionRequest { task_id: "sdk".into(), generation: 1, epoch: 1, hold: Hold::Permission,
         tool: Some("Bash".into()), input: serde_json::json!({"command": "make"}), mcp_server: None,
-        prompt: DecisionPrompt::Card { body: "Run make".into(), options: Hold::Permission.permission_offering(false, true), card: offering } }).unwrap();
+        prompt: DecisionPrompt::Card { body: "Run make".into(), options: Hold::Permission.permission_offering(false, true), card: offering.into() } }).unwrap();
     exec(&mut granted, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: decision_card_id(&"sdk".into(), 1, 1),
         option_id: Hold::FOR_TASK.into(), inputs: BTreeMap::new() }).unwrap();
     assert_eq!(granted.tasks[&TaskId::from("sdk")].allowed.len(), 1);

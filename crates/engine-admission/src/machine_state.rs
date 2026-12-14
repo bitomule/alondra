@@ -20,6 +20,7 @@ pub use alondra_engine_ports::machine::NoRoom;
 pub const ROOM_WINDOW: Millis = 60_000;
 /// Under macOS's warning, one start every this long, so the memory of each shows before the next.
 pub const WARNING_SPACING: Millis = 3 * 60_000;
+#[cfg(test)]
 const GIB: i64 = 1 << 30;
 const MIB: u64 = 1 << 20;
 /// Free memory no start may take the Mac under.

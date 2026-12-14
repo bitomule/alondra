@@ -48,6 +48,12 @@ pub fn native_exited(observation: &alondra_provider_contract::OrderedObservation
 }
 
 #[cfg(test)]
+#[path = "../../test_support.rs"]
+mod test_support;
+#[cfg(test)]
+#[path = "../../agent-application/tests/support/controller.rs"]
+mod fixture_controller;
+#[cfg(test)]
 mod controller_tests;
 #[cfg(test)]
 mod conformance_tests;

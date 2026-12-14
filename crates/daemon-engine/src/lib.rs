@@ -6,6 +6,7 @@
 #[path = "../../test_support.rs"]
 pub mod test_support;
 #[cfg(test)]
+#[allow(dead_code)]
 #[path = "opening.rs"]
 mod thread_opening;
 #[cfg(test)]

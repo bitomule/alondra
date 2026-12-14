@@ -72,7 +72,7 @@ fn propose(s: &mut DomainState, task: &str, mode: SpecMode, files: &[(&str, &str
 fn approve(s: &mut DomainState, task: &str, plan: &str) {
     let card = CardSpec::new(CardKind::Review, "Review the plan").content(ContentKind::Plan, plan);
     must(s, Actor::System, Command::RecordDecisionRequest { task_id: task.into(), generation: 1, epoch: 7, hold: Hold::Plan, tool: Some("plan".into()), input: json!({}),
-        mcp_server: None, prompt: DecisionPrompt::Card { body: plan.into(), options: Hold::Plan.options_offering(false), card } });
+        mcp_server: None, prompt: DecisionPrompt::Card { body: plan.into(), options: Hold::Plan.options_offering(false), card: card.into() } });
     must(s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: decision_card_id(&task_id(task), 1, 7), option_id: Hold::APPROVE.into(), inputs: BTreeMap::new() });
     must(s, Actor::System, Command::RecordDecisionSettled { task_id: task.into(), generation: 1, epoch: 7 });
 }

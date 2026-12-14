@@ -212,7 +212,7 @@ proptest! {
     fn a_task_that_holds_a_slot_works_or_is_a_step_from_it(history in histories()) {
         each_state(&history, |s, index| {
             let through_sdk = |task: &Task| task.agent_id.as_ref().is_some_and(|agent| s.through_sdk(agent));
-            for task in s.tasks.values().filter(|task| !task.state.terminal() && through_sdk(task) && task_holds_slot(&s, &task.id)) {
+            for task in s.tasks.values().filter(|task| !task.state.terminal() && through_sdk(task) && task_holds_slot(s, &task.id)) {
                 let shown = situation(index, &task.id);
                 if !matches!(shown, Situation::Working(_) | Situation::Waiting(WaitsFor::Step(AlondraStep::Starting | AlondraStep::Delivering | AlondraStep::Waking))) {
                     return Err(format!("{} holds a slot and reads {shown:?}", task.id));

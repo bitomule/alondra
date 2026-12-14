@@ -1,7 +1,6 @@
 //! The harness tests itself: it sees a failure and names it, it runs a scenario twice to the same
 //! bytes, and nothing it runs reaches a real service.
 
-use crate::test_support;
 use alondra_scenarios::{Outcome, Scenario, ScenarioError, checkpoint, run, run_with};
 
 const SMALL: &str = r#"

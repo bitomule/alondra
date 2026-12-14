@@ -78,10 +78,12 @@ pub const CHECK_IDS: &[&str] = &[
     "relay", "direct", "devices", "notifications", "ledger-driver",
 ];
 
-static DIAGNOSIS: OnceLock<fn() -> Vec<(String, String)>> = OnceLock::new();
+type Diagnose = fn() -> Vec<(String, String)>;
+
+static DIAGNOSIS: OnceLock<Diagnose> = OnceLock::new();
 
 /// Installs what runs the doctor's checks for the report; the first one stays.
-pub fn install_diagnosis(diagnose: fn() -> Vec<(String, String)>) {
+pub fn install_diagnosis(diagnose: Diagnose) {
     let _ = DIAGNOSIS.set(diagnose);
 }
 

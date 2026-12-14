@@ -1,6 +1,5 @@
 //! Actual SDK child-process fixture. The wrapper observes/delegates; it creates no facts.
-#[path = "../../agent-application/tests/support/controller.rs"]
-mod fixture_controller;
+use crate::fixture_controller;
 use fixture_controller::WorkerController;
 use super::*;
 use alondra_agent_application::{DurableAdapter, InputMetadata};
@@ -27,8 +26,7 @@ use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 use std::sync::{Arc, Mutex};
-#[path = "../../test_support.rs"]
-mod test_support;
+use crate::test_support;
 
 #[derive(Default)]
 struct Probe {

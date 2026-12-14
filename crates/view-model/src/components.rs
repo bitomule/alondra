@@ -412,7 +412,7 @@ pub struct Card {
     pub blocked_by: Vec<BlockChip>,
     /// Send text to the node (or the orchestrator) the card came from; on every card.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reply: Option<CardAction>,
+    pub reply: Option<Box<CardAction>>,
     /// What does not fit the three visible `actions` and the card's extra ways out ("Open on
     /// GitHub", "Close without merging"); never a single one, which goes with `actions`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

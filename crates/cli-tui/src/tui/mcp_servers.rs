@@ -17,7 +17,7 @@ use std::time::Duration;
 use alondra_view_model::{Action, Icon, Item, Row, View};
 use alondra_core::accounts::AccountKey;
 use serde_json::json;
-use ratatui::style::{Color, Modifier, Style, Stylize};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 
 use super::keys::Motion;

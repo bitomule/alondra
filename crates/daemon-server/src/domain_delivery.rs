@@ -1,7 +1,5 @@
 //! Technical delivery of committed v2 effects. An outbox handoff is not a
 //! business decision, user acceptance, or proof that Claude acted on a turn.
-#[cfg(test)]
-use alondra_daemon_engine::live::LiveOf as _;
 use alondra_core::clock;
 use alondra_core::clock::Instant;
 use crate::locks::Poisonable as _;
@@ -130,7 +128,7 @@ fn tell_sdk_node(domain: &dyn Runtime, message: &OutboxMessage) -> std::result::
         .or_else(|| messages.successor(domain, &AgentId(agent.clone())).map(|(task, _)| task))
         .ok_or((State::Discarded, "no_task"))?;
     let text = messages.render(domain.home(), &state, message);
-    let from_user = messages.from_user(&state, message);
+    let from_user = messages.written_by_user(&state, message);
     let answers = answered_card(&state, &task, message);
     let author = if from_user || answers.is_some() {
         let origin = domain.store().lock_or_exit("the domain store").message_origin(message.id).map_err(|_| (State::Retryable, "domain_unavailable"))?;
@@ -362,6 +360,7 @@ pub(crate) fn user_push_payload(read: &ReadSnapshot, interaction_id: Option<&str
 #[cfg(test)]
 #[cfg(not(feature = "real-hosts"))]
 mod tests {
+    use alondra_daemon_engine::live::LiveOf as _;
     use super::*;
     use alondra_domain_model::*;
     use std::collections::BTreeSet;
@@ -845,7 +844,7 @@ mod tests {
     /// `ALONDRA_WRITE_PUSH_FIXTURE=1 bazelisk run //crates/daemon-server:daemon_server_test -- encrypted_push_fixture`.
     #[test]
     fn encrypted_push_fixture_is_what_the_daemon_sends() {
-        use p256::{SecretKey, ecdsa::SigningKey, elliptic_curve::sec1::ToSec1Point};
+        use p256::{SecretKey, ecdsa::SigningKey};
         let mac_signing = SigningKey::from_slice(&[0x51; 32]).unwrap();
         let phone_agreement = SecretKey::from_slice(&[0x52; 32]).unwrap();
         let (mac_id, device_id) = ("mac-fixture", "phone-fixture");
@@ -853,8 +852,8 @@ mod tests {
         let state = push_fixture_state("fixture-epoch");
         let payload = user_push_payload(&state, Some(push_fixture_id("question")), Lang::Es);
         let body: Value = serde_json::from_slice(
-            &crate::service::seal_push(mac_id, &mac_signing, device_id, &phone_agreement.public_key(),
-                &binding, &payload, false, crate::service::PushDelivery::Alert).unwrap(),
+            &crate::service::seal_push(mac_id, &mac_signing,
+                crate::service::PushRecipient { device_id, agreement: &phone_agreement.public_key(), binding: &binding }, &payload, false, crate::service::PushDelivery::Alert).unwrap(),
         ).unwrap();
         let encode = |bytes: &[u8]| base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, bytes);
         let point = mac_signing.verifying_key().to_sec1_point(false);

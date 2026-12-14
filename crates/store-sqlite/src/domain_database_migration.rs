@@ -616,6 +616,7 @@ fn canonical_sqlite_path(path: &Path) -> Result<PathBuf> {
     Ok(parent.join(path.file_name().context("SQLite filename is missing")?))
 }
 
+#[cfg(test)]
 fn backup_database(source: &Path, target: &Path) -> Result<()> {
     backup_database_with_progress(source, target, || Ok(()))
 }

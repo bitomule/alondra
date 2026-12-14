@@ -40,8 +40,8 @@ pub fn pieces(src: &str) -> (Vec<Piece<'_>>, &str) {
             i += end;
             continue;
         }
-        let read = if rest.starts_with("<!--") {
-            match rest[4..].find("-->") {
+        let read = if let Some(comment) = rest.strip_prefix("<!--") {
+            match comment.find("-->") {
                 Some(end) => Read::Piece(Piece::Comment, 4 + end + 3),
                 None => Read::Incomplete,
             }

@@ -164,7 +164,8 @@ async fn the_github_double_answers_identity_as_github_does() {
         Err(GhFailure::NotFound(alondra_github_gh::cli::missing(&answer).unwrap()))
     };
     let github = ProviderPrKey(KEY.into());
-    let situations: [(&str, Result<ReadIdentity, GhFailure>, fn(&GithubWorld)); 5] = [
+    type Situation = (&'static str, Result<ReadIdentity, GhFailure>, fn(&GithubWorld));
+    let situations: [Situation; 5] = [
         ("moved", view(KEY, "https://github.com/lumo-org/lumo/pull/42"), |world| world.move_repository("ana/lumo", "lumo-org/lumo")),
         ("old name taken", view("15890777", "https://github.com/ana/lumo/pull/42"), |world| {
             world.move_repository("ana/lumo", "lumo-org/lumo");

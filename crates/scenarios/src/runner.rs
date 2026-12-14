@@ -336,7 +336,7 @@ async fn execute(
         let (seen, activity) = (peer.seen.clone(), peer.activity.clone());
         let launcher = Launcher::new(peer);
         let backend = native_backend(&config.home, *provider).map_err(|e| invalid(&e))?;
-        (launcher.clone(), Backend::Given(Some(backend)), Some(Peer { seen, activity, hosts: transcripts.len(), launcher, provider: *provider }))
+        (launcher.clone(), Backend::Given(Some(Box::new(backend))), Some(Peer { seen, activity, hosts: transcripts.len(), launcher, provider: *provider }))
     } else {
         let edge = ClaudeEdge::new(&config.home, leaks.clone());
         edge.set_context_window(scenario.world.context_window);
@@ -357,7 +357,7 @@ async fn execute(
         let launcher = Launcher::new(edge.clone());
         let backend = claude_backend(&config.home, &scenario.world.release, edge.io_timeout_seconds()).map_err(|e| invalid(&e))?;
         claude = Some(edge);
-        (launcher, Backend::Given(Some(backend)), None)
+        (launcher, Backend::Given(Some(Box::new(backend))), None)
     };
     probe(&launcher);
     let mac = CalmMac::default();
@@ -458,6 +458,8 @@ fn make_checkout(user_home: &Path, repository: &str) -> Result<(), String> {
     std::fs::write(git.join("config"), format!("[remote \"origin\"]\n\turl = https://github.com/{repository}.git\n")).map_err(|e| e.to_string())
 }
 
+// One argument per seam of the daemon under test; the only caller names each.
+#[allow(clippy::too_many_arguments)]
 fn seams_of(github: &Arc<GithubWorld>, pushes: &RecordedPushes, mac: &CalmMac, launcher: Launcher, backend: Backend, leaks: &Arc<Mutex<Vec<String>>>, user_home: std::path::PathBuf, listener: std::net::TcpListener) -> Seams {
     Seams {
         github: GithubSeams::of(github.clone()),
@@ -1121,7 +1123,6 @@ impl Context<'_> {
     }
 
     /// The first thing that went wrong between the daemon and the provider's host, if anything did.
-
     fn peer_failure(&self) -> Result<(), ScenarioError> {
         let Some(peer) = &self.peer else { return Ok(()) };
         match peer.seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner).failure.clone() {
@@ -1669,7 +1670,7 @@ impl Context<'_> {
             (None, None) => None,
         };
         let (launcher, backend) = match backend {
-            Some((launcher, backend)) => (launcher, Backend::Given(Some(backend))),
+            Some((launcher, backend)) => (launcher, Backend::Given(Some(Box::new(backend)))),
             None => (Launcher::new(RefusingLauncher(self.leaks.clone())), Backend::Given(None)),
         };
         let seams = seams_of(&self.github, &self.pushes, &self.mac, launcher, backend, &self.leaks, user_home_of(&self.config.home), self.reserved.try_clone().map_err(|e| Self::failed(index, e))?);
@@ -1957,6 +1958,8 @@ impl Context<'_> {
     }
 
     /// Sends the action as the app does and answers the id of the command that carried it.
+    // One argument per part of a scripted action.
+    #[allow(clippy::too_many_arguments)]
     async fn send_action(&mut self, index: usize, view: &Value, action: &Value, verb: &str, input: Value, client: &str, lang: &str) -> Result<String, ScenarioError> {
         self.commands += 1;
         let command_id = format!("00000000-0000-4000-8000-{:012x}", self.commands);

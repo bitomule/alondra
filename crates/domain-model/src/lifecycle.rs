@@ -17,6 +17,15 @@ use std::sync::Arc;
 
 type Result<T> = std::result::Result<T, DomainError>;
 
+/// Why a task's SDK execution has no host any more.
+#[derive(Clone, Copy)]
+pub struct HostLoss<'a> {
+    pub reason: &'a str,
+    pub quiet: bool,
+    pub signed_out: bool,
+    pub cause: Option<&'a crate::HostLostCause>,
+}
+
 /// The instance of a `claude --bg` execution: one per task and generation, even when a node that
 /// stays alive takes the task again, so no two executions share one.
 fn claude_bg_instance(task: &TaskId, generation: u64) -> String {
@@ -2462,7 +2471,7 @@ impl DomainState {
 
     /// An uncertain handoff is retried with its original text and a transcript warning. The
     /// owner bounds host recovery; a failed recovery still asks for intervention on its own card.
-    pub fn record_doubtful_handoff(&mut self, task: &TaskId, generation: u64, input: &str, text: &str, _resumes: bool, _effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
+    pub fn record_doubtful_handoff(&mut self, task: &TaskId, generation: u64, input: &str, text: &str, lifecycles: &mut Lifecycles) -> Result<()> {
         self.sdk_execution(task, generation, lifecycles)?;
         let moving = self.moving_to(task).is_some();
         let noted = self.journal_of(task)?.iter().any(|record| matches!(record, LifecycleRecord::DoubtResent { resent, .. } if resent == input));
@@ -2477,7 +2486,8 @@ impl DomainState {
     /// no other work starts on it, and the card asks to sign in before trying again. A task in the
     /// middle of a change of role or account has its execution held by that change, which takes
     /// the ended host over itself: it is no outage, and no card pauses the task.
-    pub fn record_host_lost(&mut self, task: &TaskId, reason: &str, quiet: bool, signed_out: bool, cause: Option<&crate::HostLostCause>, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
+    pub fn record_host_lost(&mut self, task: &TaskId, loss: HostLoss<'_>, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
+        let HostLoss { reason, quiet, signed_out, cause } = loss;
         if self.tasks.get(task).is_some_and(|task| self.node_closing(task)) {
             return self.reconcile_recovery_cards(task, lifecycles);
         }

@@ -42,10 +42,6 @@ pub(super) fn user() -> Actor {
     Actor::User { user_id: "u".into() }
 }
 
-pub(super) fn node(id: &str) -> Actor {
-    Actor::Agent { agent_id: id.into() }
-}
-
 pub(super) fn exec(s: &mut DomainState, actor: Actor, command: Command) -> Result<CommandOutcome, DomainError> {
     s.seed_mergeable_for_presented(&command);
     s.execute(&actor, &CommandEnvelope {
@@ -107,8 +103,4 @@ fn sdk_turn_on_provider(s: &mut DomainState, provider: alondra_core::accounts::P
         RuntimeObservation::TurnStarted { turn: turn.into(), input },
     ] });
     format!("{TURN_ENDED_PREFIX}{id}-1-{turn}")
-}
-
-pub(super) fn last(s: &DomainState, task: &str) -> LifecycleRecord {
-    s.lifecycle_journal[&TaskId::from(task)].last().unwrap().clone()
 }

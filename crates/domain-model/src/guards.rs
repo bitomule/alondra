@@ -3,6 +3,27 @@
 //! asks the same ones before it changes anything, so the two never disagree.
 use super::*;
 
+/// What a message about a delivery carries.
+#[derive(Clone, Copy)]
+pub struct SentFeedback<'a> {
+    pub targets: &'a [DeliveryTarget],
+    pub body: &'a str,
+    pub attachments: &'a [AttachmentRef],
+    pub instruction: Instruction,
+    pub merge_failure: Option<&'a MergeFailure>,
+}
+
+/// The merge of one presented PR head someone asks Alondra for.
+#[derive(Clone, Copy)]
+pub struct MergeRequest<'a> {
+    pub authorization_id: &'a AuthorizationId,
+    pub presentation_id: &'a InteractionId,
+    pub pr_id: &'a PrId,
+    pub expected_head: &'a str,
+    pub method: MergeMethod,
+    pub despite_pending_message: bool,
+}
+
 impl DomainState {
     /// Whether the command would be refused, and why, without copying or changing the state:
     /// the envelope's checks, then the command's own rules. Only the commands a screen offers as
@@ -20,7 +41,8 @@ impl DomainState {
             Command::UnsnoozeCard { interaction_id } => self.unsnooze_guard(actor, interaction_id),
             Command::ResurfaceDueCards { .. } => system(actor),
             Command::SubmitFeedback { attachments, presentation_id, targets, body, instruction, merge_failure } => {
-                self.feedback_guard(actor, presentation_id, targets, body, attachments, *instruction, merge_failure.as_ref()).map(drop)
+                let sent = SentFeedback { targets, body, attachments, instruction: *instruction, merge_failure: merge_failure.as_ref() };
+                self.feedback_guard(actor, presentation_id, sent).map(drop)
             }
             Command::AcceptDelivery { presentation_id, targets } => {
                 self.accept_delivery_guard(actor, presentation_id, targets, holds).map(drop)
@@ -29,7 +51,9 @@ impl DomainState {
                 self.decide_plan_guard(actor, presentation_id, targets, *choice, holds).map(drop)
             }
             Command::AuthorizeMerge { authorization_id, presentation_id, pr_id, expected_head, method, despite_pending_message } => {
-                self.merge_guard(actor, authorization_id, presentation_id, pr_id, expected_head, *method, *despite_pending_message, holds).map(drop)
+                let request = MergeRequest { authorization_id, presentation_id, pr_id, expected_head, method: *method,
+                    despite_pending_message: *despite_pending_message };
+                self.merge_guard(actor, request, holds).map(drop)
             }
             Command::CancelTask { task_id, .. } => self.cancel_guard(actor, task_id),
             Command::SettleStall { case_id, task_id, outcome } => self.settle_stall_guard(actor, case_id, task_id, outcome),
@@ -105,12 +129,9 @@ impl DomainState {
         &self,
         actor: &Actor,
         presentation_id: &InteractionId,
-        targets: &[DeliveryTarget],
-        body: &str,
-        attachments: &[AttachmentRef],
-        instruction: Instruction,
-        merge_failure: Option<&MergeFailure>,
+        sent: SentFeedback<'_>,
     ) -> Result<(String, TaskId)> {
+        let SentFeedback { targets, body, attachments, instruction, merge_failure } = sent;
         let u = match (actor, instruction) {
             (Actor::System, Instruction::Conflicts) => Feedback::ALONDRA.to_owned(),
             _ if merge_failure.is_some() => return refuse("forbidden", "merge_failure", "Only Alondra says it could not merge a pull request"),
@@ -158,7 +179,9 @@ impl DomainState {
         self.unblocked(presentation_id, holds)?;
         for (pr_id, head, method) in self.accepted_merges(presentation_id, targets)? {
             let authorization = self.acceptance_authorization(pr_id);
-            self.authorize_merge_guard(&authorization, presentation_id, pr_id, head, method, false, holds)?;
+            let request = MergeRequest { authorization_id: &authorization, presentation_id, pr_id, expected_head: head, method,
+                despite_pending_message: false };
+            self.authorize_merge_guard(request, holds)?;
         }
         self.acceptance_guard(presentation_id)?;
         Ok(u)
@@ -250,14 +273,10 @@ impl DomainState {
     pub fn merge_guard(
         &self,
         actor: &Actor,
-        authorization_id: &AuthorizationId,
-        presentation_id: &InteractionId,
-        pr_id: &PrId,
-        expected_head: &str,
-        method: MergeMethod,
-        despite_pending_message: bool,
+        request: MergeRequest<'_>,
         holds: &dyn Holds,
     ) -> Result<Option<String>> {
+        let MergeRequest { authorization_id, presentation_id, pr_id, expected_head, .. } = request;
         id(&authorization_id.0)?;
         let u = if matches!(actor, Actor::System) {
             let (p, t, _) = self.presentation(presentation_id)?;
@@ -272,7 +291,7 @@ impl DomainState {
         } else {
             Some(user(actor)?)
         };
-        self.authorize_merge_guard(authorization_id, presentation_id, pr_id, expected_head, method, despite_pending_message, holds)?;
+        self.authorize_merge_guard(request, holds)?;
         Ok(u)
     }
 
@@ -281,14 +300,10 @@ impl DomainState {
     /// a new authorization back.
     pub fn authorize_merge_guard(
         &self,
-        authorization_id: &AuthorizationId,
-        presentation_id: &InteractionId,
-        pr_id: &PrId,
-        expected_head: &str,
-        method: MergeMethod,
-        despite_pending_message: bool,
+        request: MergeRequest<'_>,
         holds: &dyn Holds,
     ) -> Result<TaskId> {
+        let MergeRequest { authorization_id, presentation_id, pr_id, expected_head, method, despite_pending_message } = request;
         let (presentation, t, targets) = self.presentation(presentation_id)?;
         let target = FeedbackTarget::PullRequest { pr_id: pr_id.clone(), head: expected_head.to_owned() };
         if self.merge_held(presentation, &target) {

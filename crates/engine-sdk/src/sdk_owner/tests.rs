@@ -27,6 +27,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use super::fixtures::*;
+use super::fixtures::Hosts;
 use super::step_fixtures::instruct;
 #[cfg(not(feature = "real-hosts"))]
 use super::step_fixtures::tell;
@@ -3651,7 +3652,7 @@ async fn an_owner_whose_thread_panicked_owns_nothing_and_a_message_takes_its_exe
     let (release_takeover, takeover_held) = std::sync::mpsc::channel::<()>();
     slice.domain.after_permits_reserved(move || {
         reserving.store(true, std::sync::atomic::Ordering::SeqCst);
-        drop(takeover_held.recv());
+        let _ = takeover_held.recv();
     });
     let (ended, owner_ended) = std::sync::mpsc::channel();
     let watched = slice.domain.clone();
@@ -3659,7 +3660,7 @@ async fn an_owner_whose_thread_panicked_owns_nothing_and_a_message_takes_its_exe
         while !reserved.load(std::sync::atomic::Ordering::SeqCst) && watched.retaking() {
             std::thread::yield_now();
         }
-        drop(ended.send(reserved.load(std::sync::atomic::Ordering::SeqCst)));
+        let _ = ended.send(reserved.load(std::sync::atomic::Ordering::SeqCst));
     });
     driver.panic_next_step = true;
     slice.domain.add_sdk_owner(Owner::spawn(driver));

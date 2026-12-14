@@ -575,7 +575,7 @@ fn a_huge_log_is_read_back_only_up_to_the_cap() {
 #[test]
 fn the_report_reads_both_whole_log_files() {
     const ROTATE_AT: u64 = 48 * 1024 * 1024;
-    assert!(daemon_log::READ_CAP >= 2 * ROTATE_AT);
+    const { assert!(daemon_log::READ_CAP >= 2 * ROTATE_AT) };
 }
 
 #[test]

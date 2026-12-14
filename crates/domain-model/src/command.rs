@@ -61,8 +61,8 @@ pub enum Command {
     },
     RecordScheduleRunSent {
         run_id: ScheduleRunId,
-        request: Request,
-        task: Task,
+        request: Box<Request>,
+        task: Box<Task>,
         launch: ScheduleLaunchIntent,
         finished_at: i64,
     },
@@ -1298,7 +1298,7 @@ pub enum DecisionPrompt {
     /// The same native plan request already decided in this execution, observed at a new epoch.
     RecordedPlan { epoch: u64 },
     /// One card, as a held hook asks it.
-    Card { body: String, options: Vec<QuestionOption>, card: CardSpec },
+    Card { body: String, options: Vec<QuestionOption>, card: Box<CardSpec> },
     /// Claude's questions asked together: a card each, decided together once the last is answered.
     Questions { questions: Vec<GroupQuestion> },
 }

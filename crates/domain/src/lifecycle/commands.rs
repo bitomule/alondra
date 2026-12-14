@@ -89,7 +89,7 @@ impl TaskLifecycle {
                     },
                 };
                 if let State::Delivered(delivered) = &mut self.state {
-                    delivered.session = Session::Present(execution);
+                    delivered.session = Session::Present(Box::new(execution));
                 } else {
                     self.state = State::InProgress(Progress::Executing {
                         stage,
@@ -160,7 +160,7 @@ impl TaskLifecycle {
                     // Cards that only ask how a running session goes on are answered by what the node is told;
                     // with no session they still decide how it starts again, and the input waits for it.
                     State::InProgress(Progress::Waiting { stage, cards, session: Session::Present(execution) }) if cards.iter().all(|card| card.reason == WaitReason::Unheard) => {
-                        let (stage, mut execution) = (*stage, execution.clone());
+                        let (stage, mut execution) = (*stage, Execution::clone(execution));
                         queue_input(&mut execution, input)?;
                         self.state = State::InProgress(Progress::Executing { stage, execution: ActiveExecution::new(execution)? });
                     }
@@ -841,7 +841,7 @@ impl TaskLifecycle {
                 }
                 Session::Present(execution) => State::InProgress(Progress::Executing {
                     stage,
-                    execution: ActiveExecution::new(execution)?,
+                    execution: ActiveExecution::new(*execution)?,
                 }),
             };
         }
@@ -857,7 +857,7 @@ impl TaskLifecycle {
             return Err(Refusal::DuplicateObligation);
         }
         let execution = match &mut self.state {
-            State::InProgress(Progress::Executing { execution, .. }) => &mut execution.0,
+            State::InProgress(Progress::Executing { execution, .. }) => execution.0.as_mut(),
             State::InProgress(Progress::Waiting { session, .. } | Progress::Dependency { session, .. }) => {
                 session.execution_mut().ok_or(Refusal::InvalidState)?
             }
@@ -921,7 +921,7 @@ impl TaskLifecycle {
         let State::InProgress(Progress::Executing { stage, execution }) = &self.state else {
             return Ok(());
         };
-        let (stage, mut execution) = (*stage, execution.0.clone());
+        let (stage, mut execution) = (*stage, Execution::clone(&execution.0));
         self.state = match &wake {
             Some(input) => {
                 queue_input(&mut execution, input.clone())?;
@@ -930,7 +930,7 @@ impl TaskLifecycle {
             None => State::InProgress(Progress::Waiting {
                 stage,
                 cards: Decisions::one(Card { id: unheard, reason: WaitReason::Unheard, owner, callback: None }),
-                session: Session::Present(execution),
+                session: Session::Present(Box::new(execution)),
             }),
         };
         if let Some(input) = wake {
@@ -988,7 +988,7 @@ impl TaskLifecycle {
                     cards: Decisions::one(Card { id: unheard, reason: WaitReason::Unheard, owner, callback: None }),
                     session: Session::Present(execution),
                 }),
-                Session::Present(execution) => State::InProgress(Progress::Executing { stage, execution: ActiveExecution::new(execution)? }),
+                Session::Present(execution) => State::InProgress(Progress::Executing { stage, execution: ActiveExecution::new(*execution)? }),
             };
         }
         Ok(())
@@ -1124,7 +1124,7 @@ impl TaskLifecycle {
         let session = self
             .session()
             .cloned()
-            .map_or(Session::Absent(Inputs::new()), Session::Present);
+            .map_or(Session::Absent(Inputs::new()), |execution| Session::Present(Box::new(execution)));
         if intent == FinishIntent::Cancel {
             let doubted = std::mem::take(&mut self.doubts);
             self.settled.extend(doubted.into_values());

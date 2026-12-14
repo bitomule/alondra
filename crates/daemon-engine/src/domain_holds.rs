@@ -4,7 +4,7 @@
 use alondra_engine_ports::Runtime;
 use crate::hook_text::{card_subject, elicitation_card, permission_detail, permission_title, str_field, tool_summary};
 use alondra_domain_model::{
-    clip, without_recommended_suffix, AgentId, CardKind, CardSpec, Command, CommandEnvelope,
+    clip, without_recommended_suffix, CardKind, CardSpec, Command, CommandEnvelope,
     ContentKind, DecisionPrompt, DomainState, GroupQuestion, Hold, InteractionId, InteractionPayload,
     McpServerOrigin, QuestionOption, PROTOCOL_VERSION, include_linked_files,
 };
@@ -82,7 +82,8 @@ pub(crate) use crate::domain_store::wording::SdkDecision;
 pub struct HeldCards;
 
 impl crate::domain_store::wording::SdkDecisions for HeldCards {
-    fn decide(&self, task_title: &str, kind: DecisionKind, payload: &Value, worktree: Option<&str>, worktrees: &[String], exclusive: &[String], home: &Path) -> SdkDecision {
+    fn decide(&self, asked: alondra_engine_ports::journal::decisions::DecisionAsked<'_>) -> SdkDecision {
+        let alondra_engine_ports::journal::decisions::DecisionAsked { task_title, kind, payload, worktree, worktrees, exclusive, home } = asked;
         sdk_decision(task_title, kind, payload, worktree, worktrees, exclusive, home)
     }
 }
@@ -113,7 +114,7 @@ pub(crate) fn sdk_decision(task_title: &str, kind: DecisionKind, payload: &Value
     let card = |body: String, options: Vec<QuestionOption>, recommended: Option<String>, title: Option<&str>, allow: Option<AllowAlways>| {
         let mut card = hold_card(hold, &body, &options, recommended, title);
         card.allow_always = allow;
-        DecisionPrompt::Card { body, options, card }
+        DecisionPrompt::Card { body, options, card: Box::new(card) }
     };
     let prompt = match hold {
         Hold::Permission => {
@@ -195,23 +196,6 @@ fn task_folders<'a>(worktrees: impl Iterator<Item = &'a str>, home: &Path) -> Ve
     folders.sort();
     folders.dedup();
     folders
-}
-
-/// A card Alondra itself puts to the user about the session's open task, with the options it
-/// gives; `None` when the session has no open task.
-pub(crate) fn ask(domain: &dyn Runtime, session_id: &str, body: String, options: Vec<QuestionOption>) -> Result<Option<InteractionId>> {
-    let agent_id = AgentId(session_id.to_owned());
-    let state = domain.state();
-    let Some(task) = state.tasks.values().find(|task| task.agent_id.as_ref() == Some(&agent_id) && !task.over()) else {
-        return Ok(None);
-    };
-    let id = InteractionId(format!("hold-{}", alondra_foundation::random_hex(16)));
-    let (options, recommended) = recommending(options);
-    let card = hold_card(Hold::Question, &body, &options, recommended, None);
-    execute(domain, &state, Command::HoldHook {
-        interaction_id: id.clone(), task_id: task.id.clone(), agent_id, hold: Hold::Question, body, options, card,
-    })?;
-    Ok(Some(id))
 }
 
 /// The card stops waiting for an answer; so do the questions asked together with it, answered

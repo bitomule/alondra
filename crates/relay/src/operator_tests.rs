@@ -6,6 +6,12 @@ mod operator_api {
 
     const TOKEN: &str = "test-operator-token-0123456789abcdef-0123";
 
+    struct Signer<'a> {
+        key: &'a SigningKey,
+        id: &'a str,
+        owner: Option<&'a str>,
+    }
+
     struct Relay {
         url: String,
         operator_url: String,
@@ -92,14 +98,14 @@ mod operator_api {
             Relay { url, operator_url, server, tasks: vec![public, private] }
         }
 
-        async fn signed(&self, relay: &Relay, key: &SigningKey, id: &str, owner: Option<&str>,
+        async fn signed(&self, relay: &Relay, signer: Signer<'_>,
             method: &str, path: &str, body: Vec<u8>) -> StatusCode {
-            self.signed_response(relay, key, id, owner, method, path, body).await.status()
+            self.signed_response(relay, signer, method, path, body).await.status()
         }
 
-        #[allow(clippy::too_many_arguments)]
-        async fn signed_response(&self, relay: &Relay, key: &SigningKey, id: &str, owner: Option<&str>,
+        async fn signed_response(&self, relay: &Relay, signer: Signer<'_>,
             method: &str, path: &str, body: Vec<u8>) -> reqwest::Response {
+            let Signer { key, id, owner } = signer;
             let nonce = self.nonce.fetch_add(1, Ordering::Relaxed) + 1;
             let mut builder = self.http.request(reqwest::Method::from_bytes(method.as_bytes()).unwrap(),
                 format!("{}{path}", relay.url));
@@ -112,7 +118,7 @@ mod operator_api {
 
         /// The Mac's signed bootstrap, which brings what its account removed from it.
         async fn mac_bootstrap(&self, relay: &Relay, key: &SigningKey) -> (StatusCode, Value) {
-            let response = self.signed_response(relay, key, "mac-1", None, "GET", "/v1/bootstrap", Vec::new()).await;
+            let response = self.signed_response(relay, Signer { key, id: "mac-1", owner: None }, "GET", "/v1/bootstrap", Vec::new()).await;
             let status = response.status();
             (status, response.json().await.unwrap_or(Value::Null))
         }
@@ -135,11 +141,11 @@ mod operator_api {
         }
 
         async fn as_mac(&self, relay: &Relay, method: &str, path: &str, body: Vec<u8>) -> StatusCode {
-            self.signed(relay, &self.mac_key, "mac-1", None, method, path, body).await
+            self.signed(relay, Signer { key: &self.mac_key, id: "mac-1", owner: None }, method, path, body).await
         }
 
         async fn as_phone(&self, relay: &Relay, method: &str, path: &str, body: Vec<u8>) -> StatusCode {
-            self.signed(relay, &self.phone_key, "phone-1", Some("owner"), method, path, body).await
+            self.signed(relay, Signer { key: &self.phone_key, id: "phone-1", owner: Some("owner") }, method, path, body).await
         }
 
         /// The phone's signed request to bind its iroh endpoint.

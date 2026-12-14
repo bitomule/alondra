@@ -169,15 +169,22 @@ impl ScheduleDraft {
     }
 }
 
+/// The write a Schedule operation asks for.
+pub struct ScheduleWrite<'a> {
+    pub method: &'a str,
+    pub path: &'a str,
+    pub body: Option<&'a Value>,
+}
+
 pub fn encrypted_mutation(
     domain: &dyn Runtime, home: &Path, sender: &str,
-    method: &str, path: &str, body: Option<&Value>,
+    write: ScheduleWrite<'_>,
     identity: TransportIdentity<'_>, authorize: impl Fn() -> anyhow::Result<()>,
 ) -> Value {
     if sender != identity.0 {
         return error("invalid_input", "invalid Schedule operation");
     }
-    mutation(domain, home, method, path, body, Some(identity), authorize)
+    mutation(domain, home, write.method, write.path, write.body, Some(identity), authorize)
 }
 
 /// One Schedule write for a verified user device. The relay supplies a
@@ -401,8 +408,7 @@ mod tests {
         let _sdk = crate::model_fixture::SdkLaunches::enable(&fixture.domain, &fixture.home);
         let draft = Fixture::draft();
         let digest = [7u8; 32];
-        let create = || encrypted_mutation(&*fixture.domain, &fixture.home, "phone",
-            "POST", "/schedules", Some(&draft), ("phone", "create", &digest), || Ok(()));
+        let create = || encrypted_mutation(&*fixture.domain, &fixture.home, "phone", ScheduleWrite { method: "POST", path: "/schedules", body: Some(&draft) }, ("phone", "create", &digest), || Ok(()));
         let first = create();
         assert_eq!(first["status"], 201);
         let schedule_id = first["body"]["id"].as_str().unwrap();
@@ -414,17 +420,14 @@ mod tests {
         assert_eq!(create(), first);
         fs::write(&options_path, original_options).unwrap();
         assert_eq!(fixture.domain.state().unwrap().revision, initial_revision);
-        let conflict = encrypted_mutation(&*fixture.domain, &fixture.home, "phone",
-            "POST", "/schedules", Some(&draft), ("phone", "create", &[6u8;32]), || Ok(()));
+        let conflict = encrypted_mutation(&*fixture.domain, &fixture.home, "phone", ScheduleWrite { method: "POST", path: "/schedules", body: Some(&draft) }, ("phone", "create", &[6u8;32]), || Ok(()));
         assert_eq!(conflict["body"]["code"], "idempotency_conflict");
         let path = format!("/schedules/{schedule_id}");
         let run_path = format!("{path}/runs");
-        let run = encrypted_mutation(&*fixture.domain, &fixture.home, "phone",
-            "POST", &run_path, None, ("phone", "run", &[8u8;32]), || Ok(()));
+        let run = encrypted_mutation(&*fixture.domain, &fixture.home, "phone", ScheduleWrite { method: "POST", path: &run_path, body: None }, ("phone", "run", &[8u8;32]), || Ok(()));
         assert_eq!(run["status"], 202);
         let run_id = run["body"]["run_id"].as_str().unwrap();
-        assert_eq!(encrypted_mutation(&*fixture.domain, &fixture.home, "phone",
-            "POST", &run_path, None, ("phone", "run", &[8u8;32]), || Ok(())), run);
+        assert_eq!(encrypted_mutation(&*fixture.domain, &fixture.home, "phone", ScheduleWrite { method: "POST", path: &run_path, body: None }, ("phone", "run", &[8u8;32]), || Ok(())), run);
         assert_eq!(fixture.domain.state().unwrap().schedule.runs.len(), 1);
         let detail = read(&*fixture.domain, &path);
         assert_eq!(detail["body"]["schedule"]["status"], "launching");
@@ -436,13 +439,11 @@ mod tests {
         let mut update = draft.clone();
         update["revision"] = json!(3);
         update["title"] = json!("Updated review");
-        let changed = encrypted_mutation(&*fixture.domain, &fixture.home, "phone", "PUT",
-            &path, Some(&update), ("phone", "update", &[9u8;32]), || Ok(()));
+        let changed = encrypted_mutation(&*fixture.domain, &fixture.home, "phone", ScheduleWrite { method: "PUT", path: &path, body: Some(&update) }, ("phone", "update", &[9u8;32]), || Ok(()));
         assert_eq!(changed["status"], 200);
         assert_eq!(changed["body"]["revision"], 4);
         assert_eq!(read(&*fixture.domain, &path)["body"]["schedule"]["title"], "Updated review");
-        let deleted = encrypted_mutation(&*fixture.domain, &fixture.home, "phone", "DELETE",
-            &path, None, ("phone", "delete", &[10u8;32]), || Ok(()));
+        let deleted = encrypted_mutation(&*fixture.domain, &fixture.home, "phone", ScheduleWrite { method: "DELETE", path: &path, body: None }, ("phone", "delete", &[10u8;32]), || Ok(()));
         assert_eq!(deleted["body"]["ok"], true);
         assert_eq!(read(&*fixture.domain, "/schedules")["body"]["schedules"].as_array().unwrap().len(), 0);
         assert_eq!(read(&*fixture.domain, &path)["status"], 404);
@@ -453,12 +454,9 @@ mod tests {
         let fixture = Fixture::new();
         let mut draft = Fixture::draft();
         draft["enabled"] = json!(false);
-        let created = encrypted_mutation(&*fixture.domain, &fixture.home, "phone",
-            "POST", "/schedules", Some(&draft),
-            ("phone", "create-disabled", &[11u8; 32]), || Ok(()));
+        let created = encrypted_mutation(&*fixture.domain, &fixture.home, "phone", ScheduleWrite { method: "POST", path: "/schedules", body: Some(&draft) }, ("phone", "create-disabled", &[11u8; 32]), || Ok(()));
         let path = format!("/schedules/{}/runs", created["body"]["id"].as_str().unwrap());
-        let run = encrypted_mutation(&*fixture.domain, &fixture.home, "phone",
-            "POST", &path, None, ("phone", "manual-disabled", &[12u8; 32]), || Ok(()));
+        let run = encrypted_mutation(&*fixture.domain, &fixture.home, "phone", ScheduleWrite { method: "POST", path: &path, body: None }, ("phone", "manual-disabled", &[12u8; 32]), || Ok(()));
         assert_eq!(run["status"], 202);
         let run_id = d::ScheduleRunId(run["body"]["run_id"].as_str().unwrap().into());
         let before = fixture.domain.state().unwrap();
@@ -467,8 +465,7 @@ mod tests {
         let restarted = crate::model_fixture::open(&fixture.home).unwrap();
         assert_eq!(restarted.state().unwrap().schedule.runs[&run_id].state,
             d::ScheduleRunState::Interrupted);
-        assert_eq!(encrypted_mutation(&restarted, &fixture.home, "phone",
-            "POST", &path, None, ("phone", "manual-disabled", &[12u8; 32]), || Ok(())), run);
+        assert_eq!(encrypted_mutation(&restarted, &fixture.home, "phone", ScheduleWrite { method: "POST", path: &path, body: None }, ("phone", "manual-disabled", &[12u8; 32]), || Ok(())), run);
         assert_eq!(restarted.state().unwrap().schedule.runs.len(), 1);
         crate::domain_schedule_runner::run_cycle(&restarted, &fixture.home, false).await.unwrap();
         assert!(restarted.state().unwrap().requests.is_empty());
@@ -486,16 +483,14 @@ mod tests {
         let fixture = Fixture::new();
         let mut draft = Fixture::draft();
         draft["next_run"] = json!(1);
-        let rejected = encrypted_mutation(&*fixture.domain, &fixture.home, "phone", "POST",
-            "/schedules", Some(&draft), ("phone", "bad", &[1u8;32]), || Ok(()));
+        let rejected = encrypted_mutation(&*fixture.domain, &fixture.home, "phone", ScheduleWrite { method: "POST", path: "/schedules", body: Some(&draft) }, ("phone", "bad", &[1u8;32]), || Ok(()));
         assert_eq!(rejected["status"], 422);
         assert!(fixture.domain.state().unwrap().schedule.schedules.is_empty());
         let mut bad_interval = Fixture::draft();
         bad_interval["frequency"] = json!("every_days");
         bad_interval["interval"] = json!(0);
         bad_interval["start_at"] = json!(1000);
-        let rejected = encrypted_mutation(&*fixture.domain, &fixture.home, "phone", "POST",
-            "/schedules", Some(&bad_interval), ("phone", "bad-interval", &[2u8;32]), || Ok(()));
+        let rejected = encrypted_mutation(&*fixture.domain, &fixture.home, "phone", ScheduleWrite { method: "POST", path: "/schedules", body: Some(&bad_interval) }, ("phone", "bad-interval", &[2u8;32]), || Ok(()));
         assert_eq!(rejected["status"], 422);
     }
 }

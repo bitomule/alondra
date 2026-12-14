@@ -94,8 +94,8 @@ fn validate_with_directory(domain: &dyn Runtime, home: &Path, request_id: &Reque
 /// folder under the projects root it works in. Whatever its creator sent is replaced.
 pub fn stamp_project(domain: &dyn Runtime, home: &Path, command: &mut Command) {
     let (request_id, plan) = match command {
-        Command::CreateTask { request_id, launch: Some(plan), .. }
-        | Command::SettleSuggestion { decision: SuggestionDecision::NewTask { request_id, launch: plan, .. }, .. } => (request_id, plan),
+        Command::CreateTask { request_id, launch: Some(plan), .. } => (request_id, plan),
+        Command::SettleSuggestion { decision: SuggestionDecision::NewTask { request_id, launch: plan, .. }, .. } => (request_id, &mut **plan),
         _ => return,
     };
     let chosen = domain.request_launch(request_id).ok().flatten().and_then(|launch| launch.project);

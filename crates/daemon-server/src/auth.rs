@@ -127,6 +127,9 @@ impl std::ops::Deref for PairedDevices {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum VerificationStage { Selected, Verified }
 
+#[cfg(test)]
+type VerificationHook = Arc<dyn Fn(VerificationStage) + Send + Sync>;
+
 pub struct Auth {
     path: PathBuf,
     /// A holder that panics leaves it whole, so it is recovered: each writer saves the file first
@@ -144,7 +147,7 @@ pub struct Auth {
     observation: Observation,
     request_crypto: RequestCryptoWork,
     #[cfg(test)]
-    verification_hook: Mutex<Option<Arc<dyn Fn(VerificationStage) + Send + Sync>>>,
+    verification_hook: Mutex<Option<VerificationHook>>,
 }
 
 pub use alondra_foundation::random_hex;
@@ -170,7 +173,8 @@ impl FileIdentity {
     }
 }
 
-static APPROVED: Mutex<std::collections::BTreeMap<PathBuf, (FileIdentity, Arc<Vec<Device>>)>> = Mutex::new(std::collections::BTreeMap::new());
+type ApprovedByPath = std::collections::BTreeMap<PathBuf, (FileIdentity, Arc<Vec<Device>>)>;
+static APPROVED: Mutex<ApprovedByPath> = Mutex::new(std::collections::BTreeMap::new());
 
 /// The devices approved in `home`'s `devices.json`, as it is now: read again only when the file
 /// changed, so a request checks its device with one `stat`, and a revocation counts from the
@@ -870,7 +874,7 @@ mod tests {
     fn a_signed_request_records_the_use_and_whether_it_came_from_this_mac() {
         let (auth, key, id) = auth_with_device();
         let ts = now_millis();
-        assert!(auth.usage().snapshot(ts).devices.get(&id).is_none());
+        assert!(!auth.usage().snapshot(ts).devices.contains_key(&id));
         let msg = signed_message("GET", "/views/home", &ts.to_string(), b"");
         let sig: Signature = key.sign(msg.as_bytes());
         auth.verify(&headers(&id, ts, &sig), "GET", "/views/home", b"", true).unwrap();

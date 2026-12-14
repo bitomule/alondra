@@ -198,10 +198,8 @@ fn cli_recovery_against_restored_service() -> Result<()> {
     let mut output = Vec::new();
     let outcome = interactive_with(
         &home,
-        "Mac Studio",
+        Console { mac_name: "Mac Studio", input: &mut &b"Mac Studio\n"[..], output: &mut output },
         || Ok(()),
-        &mut &b"Mac Studio\n"[..],
-        &mut output,
         LOCAL_CONFIG_ORIGIN,
         || Ok((fixture.owner.clone(), fixture.token.clone())),
         &mut |identity, key, token| register_at(identity, key, token, relay),
@@ -269,10 +267,8 @@ fn cli_recovery_against_restored_service() -> Result<()> {
     assert_eq!(
         interactive_with(
             &home,
-            "Mac Studio",
+            Console { mac_name: "Mac Studio", input: &mut &b"\n"[..], output: &mut output },
             || panic!("cancel must not stop"),
-            &mut &b"\n"[..],
-            &mut output,
             LOCAL_CONFIG_ORIGIN,
             || panic!("cancel must not authenticate"),
             &mut |_, _, _| panic!("cancel must not register"),

@@ -1012,7 +1012,8 @@ fn every_task_shows_its_project_title_and_state_without_a_live_node() {
     request.title = Some("Every state".into());
     state.requests.insert(request.id.clone(), request);
     state.agents.insert("a-working".into(), Agent { id: "a-working".into(), name: "Worker".into(), phase: NodePhase::ThroughSdk, since: 0 });
-    let cases: [(&str, &str, TaskState, Option<&str>, bool, &str, &str); 7] = [
+    type StateCase<'a> = (&'a str, &'a str, TaskState, Option<&'a str>, bool, &'a str, &'a str);
+    let cases: [StateCase; 7] = [
         ("t-queued", "Queue the import", TaskState::NotStarted, None, false, "Kiosk", "Waiting"),
         ("t-working", "Parse the lists", TaskState::Running, Some("a-working"), false, "Quill", "Working"),
         ("t-waiting", "Wait for the parser", TaskState::WaitingDependency, None, false, "Lumo", "Waiting"),
@@ -1286,7 +1287,7 @@ fn invalid_generated_pr_action_id_is_omitted_while_the_card_renders() {
     });
     let view = render(&state, &live, Client::Ios, Lang::En, &format!("card:{pr_id}"), "");
     let Item::Card(card) = &view.sections[0].items[0] else { panic!("the card remains visible") };
-    assert!(!card.actions.iter().chain(&card.reply).any(|action| action.label == "Request changes"));
+    assert!(!card.actions.iter().chain(card.reply.as_deref()).any(|action| action.label == "Request changes"));
     assert!(card.actions.iter().any(|action| action.label == "Close without merging"),
         "a valid action after the invalid action should still render");
     let result = build(&format!("card:{pr_id}"), RenderContext {
@@ -3189,7 +3190,7 @@ fn an_unresolvable_pr_offers_only_removal_and_removal_touches_nothing() {
                 let view = render(&state, &live, client, lang, key, "2026-09-30T10:00:00Z");
                 let card = card_of(&view);
                 let at = format!("{reason:?} {client:?} {lang:?}");
-                let offered: Vec<(Option<Verb>, &str)> = card.actions.iter().chain(&card.more).chain(&card.reply)
+                let offered: Vec<(Option<Verb>, &str)> = card.actions.iter().chain(&card.more).chain(card.reply.as_deref())
                     .map(|action| (ActionId::parse(&action.id).ok().map(|id| id.verb), action.label.as_str())).collect();
                 assert_eq!(offered, [(Some(Verb::DetachPr), label)], "{at}: only the removal");
                 assert_eq!(card.actions[0].id, format!("detach_pr:github.com/example/repo#12@{}", state.revision), "{at}");
@@ -3612,9 +3613,8 @@ fn guided_install() -> DomainState {
 #[test]
 fn the_blocks_of_the_active_list_add_up_to_its_count() {
     let state = guided_install();
-    let mut live = LiveSnapshot::default();
-    live.pacing = Some(LivePacing { working: 1, limit: 1, fixed: None, auto: 1, most: 12, memory_free: Some(40), tight: false, paused: vec![],
-        queued: vec![LiveQueued { node: None, pausable: true, task_id: "t-3".into(), position: 1, of: 1, hold: LiveHold::Slots { working: 1, limit: 1 } }] });
+    let live = LiveSnapshot { pacing: Some(LivePacing { working: 1, limit: 1, fixed: None, auto: 1, most: 12, memory_free: Some(40), tight: false, paused: vec![],
+        queued: vec![LiveQueued { node: None, pausable: true, task_id: "t-3".into(), position: 1, of: 1, hold: LiveHold::Slots { working: 1, limit: 1 } }] }), ..Default::default() };
     let (listed, listed_live) = tasks_fixture();
     for (state, live) in [(&state, &live), (&golden_fixture(), &golden_live()), (&listed, &listed_live)] {
         let tab = render(state, live, Client::Tui, Lang::En, "tasks", "").status.counts.into_iter().find(|count| count.id == "tasks").unwrap().value;
@@ -3899,8 +3899,7 @@ fn stacked_pr_merge_names_upstream_number_and_keeps_canonical_link() {
 #[test]
 fn built_in_request_options_keep_ids_and_translate_spanish_labels() {
     let state = fixture();
-    let mut live = LiveSnapshot::default();
-    live.options = alondra_core::options::OptionsFile::default().catalog(None);
+    let live = LiveSnapshot { options: alondra_core::options::OptionsFile::default().catalog(None), ..Default::default() };
     let view = render(&state, &live, Client::Ios, Lang::Es, "new_request", "");
     let fields = view.sections.iter().flat_map(|section| &section.items).find_map(|item| {
         if let Item::Form(form) = item { Some(&form.fields) } else { None }
@@ -4457,7 +4456,7 @@ fn no_card_of_any_fixture_carries_an_action_the_domain_says_is_not_available() {
                     cursor: "cursor-1", rendered_at: "" };
                 for item in inbox_items(&domain) {
                     let card = card::from_item(&item, &context, true).unwrap();
-                    for action in card.actions.iter().chain(&card.more).chain(&card.reply) {
+                    for action in card.actions.iter().chain(&card.more).chain(card.reply.as_deref()) {
                         let Ok(id) = ActionId::parse(&action.id) else { continue };
                         let kinds: &[&str] = match id.verb {
                             Verb::Accept => &["accept_delivery", "answer_question"],
@@ -4913,13 +4912,6 @@ fn card_of(view: &View) -> &Card {
     card
 }
 
-fn header_facts(view: &View) -> &[Fact] {
-    let Item::Facts(facts) = &view.sections.iter().find(|section| section.id == "header").unwrap().items[0] else {
-        panic!("header facts")
-    };
-    &facts.items
-}
-
 fn section_of<'a>(view: &'a View, id: &str) -> Option<&'a super::Section> {
     view.sections.iter().find(|section| section.id == id)
 }
@@ -5367,8 +5359,7 @@ fn task_detail_says_since_when_it_has_been_in_its_state() {
 
 #[test]
 fn request_option_values_keep_their_description_in_both_languages() {
-    let mut live = LiveSnapshot::default();
-    live.options = alondra_core::options::OptionsFile::default().catalog(None);
+    let live = LiveSnapshot { options: alondra_core::options::OptionsFile::default().catalog(None), ..Default::default() };
     let descriptions = |lang| {
         let view = render(&fixture(), &live, Client::Ios, lang, "new_request", "");
         let Item::Form(form) = view.sections.iter().flat_map(|section| &section.items)
@@ -5514,7 +5505,7 @@ fn a_held_plan_is_reviewed_with_block_comments_request_changes_and_approve() {
     let state = held_fixture(Hold::Plan, spec(CardKind::Review, "Ship the parser", "Two steps."));
     let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::Es, "card:i-1", "");
     let card = card_of(&view);
-    let review: Vec<_> = card.actions.iter().chain(&card.reply)
+    let review: Vec<_> = card.actions.iter().chain(card.reply.as_deref())
         .filter(|action| action.id.starts_with("changes:i-1@") || action.id.starts_with("accept:i-1@"))
         .map(|action| (action.label.as_str(), action.style, action.comments.is_some(), action.stamp.as_deref()))
         .collect();
@@ -6166,7 +6157,7 @@ fn tui_document_actions(view: &View) -> Vec<Action> {
     let mut out = Vec::new();
     for item in view.sections.iter().flat_map(|section| &section.items) {
         match item {
-            Item::Card(card) => out.extend(card.actions.iter().chain(&card.reply).chain(&card.more).cloned().map(Action::from)),
+            Item::Card(card) => out.extend(card.actions.iter().chain(card.reply.as_deref()).chain(&card.more).cloned().map(Action::from)),
             Item::Actions(bar) => out.extend(bar.actions.iter().cloned()),
             Item::Notice(notice) => out.extend(notice.action.iter().cloned()),
             _ => {}
@@ -6244,8 +6235,8 @@ fn failed_launch_fixture(error: &str) -> DomainState {
     let options = alondra_core::options::OptionsFile::default().resolve(Some("alondra"), &BTreeMap::new()).unwrap();
     run(&mut state, Command::RecordScheduleRunSent {
         run_id: "run-7e2035e8e1d7c5e3f9431b9087d457e3".into(),
-        request: Request::new("r-1".into(), "Build a feature".into()),
-        task,
+        request: Request::new("r-1".into(), "Build a feature".into()).into(),
+        task: task.into(),
         launch: ScheduleLaunchIntent {
             name: "scheduled/run-1".into(), cwd: "/synthetic/Projects/alondra".into(),
             prompt: "Build a feature".into(), options_json: serde_json::to_string(&options).unwrap(),
@@ -6786,7 +6777,7 @@ fn an_open_text_delivery_can_be_accepted_or_sent_back_and_an_accepted_one_is_nev
             match card_or_notice(&view) {
                 Ok(card) => {
                     assert!(!accepted, "an accepted delivery is shown: {case}");
-                    let ids: Vec<&str> = card.actions.iter().chain(&card.more).chain(&card.reply).map(|action| action.id.as_str()).collect();
+                    let ids: Vec<&str> = card.actions.iter().chain(&card.more).chain(card.reply.as_deref()).map(|action| action.id.as_str()).collect();
                     if pending {
                         assert!(ids.iter().any(|id| id.starts_with("accept:")), "an open delivery has no accept: {case} {ids:?}");
                         assert!(ids.iter().any(|id| id.starts_with("changes:")), "an open delivery cannot be sent back: {case} {ids:?}");
@@ -7465,6 +7456,7 @@ fn generate_pacing_goldens() {
     }
 }
 
+#[test]
 fn a_pr_card_that_cannot_merge_says_why() {
     let mut state = golden_fixture();
     let key = "card:hf-weekly-2026-09-30";
@@ -7716,7 +7708,7 @@ fn every_card_action_says_whether_it_takes_its_card_out() {
     fn resolving(state: &DomainState, key: &str) -> Vec<(String, bool)> {
         let view = render(state, &golden_live(), Client::Ios, Lang::En, key, "2026-09-30T10:00:00Z");
         let card = card_of(&view);
-        card.actions.iter().chain(&card.more).chain(&card.reply)
+        card.actions.iter().chain(&card.more).chain(card.reply.as_deref())
             .map(|action| (action.id.split(['@', '~']).next().unwrap().to_owned(), action.resolves_card))
             .collect()
     }
@@ -7958,7 +7950,7 @@ fn every_card_button_leaves_the_server_ready_to_paint() {
                     let view = render(state, live, client, lang, &format!("card:{id}"), "2026-09-30T10:00:00Z");
                     let card = card_of(&view);
                     assert!(card.actions.len() <= 3, "{id}: {} buttons", card.actions.len());
-                    for action in card.actions.iter().chain(&card.more).chain(&card.reply) {
+                    for action in card.actions.iter().chain(&card.more).chain(card.reply.as_deref()) {
                         assert!(action.enabled, "{id}: {} is disabled", action.label);
                         let role = action.role.unwrap_or_else(|| panic!("{id}: {} has no role", action.label));
                         assert_eq!(role == Role::Risk, action.style == Style::Destructive, "{id}: {} is {role:?} as {:?}", action.label, action.style);
@@ -8025,7 +8017,7 @@ fn a_result_that_proposes_a_plan_is_a_plan_card_with_its_report_as_a_document() 
     }
     let view = render(&state, &live, Client::Tui, Lang::Es, "card:result-1", "");
     let card = card_of(&view);
-    let labels: Vec<&str> = card.actions.iter().chain(&card.reply).map(|action| action.label.as_str()).collect();
+    let labels: Vec<&str> = card.actions.iter().chain(card.reply.as_deref()).map(|action| action.label.as_str()).collect();
     assert_eq!(labels, ["Aprobar", "Pedir cambios"]);
     assert!(card.actions[0].id.contains("implement"), "{}", card.actions[0].id);
     let text: String = view.sections.iter().filter(|section| section.id != "documents").map(|section| serde_json::to_string(section).unwrap()).collect();
@@ -8053,7 +8045,7 @@ fn a_report_alone_closes_its_task_with_mark_as_done() {
     for (lang, labels) in [(Lang::Es, ["Dar por hecha", "Pedir cambios"]), (Lang::En, ["Mark as done", "Request changes"])] {
         let view = render(&state, &live, Client::Tui, lang, "card:result-2", "");
         let card = card_of(&view);
-        let actual: Vec<&str> = card.actions.iter().chain(&card.reply).map(|action| action.label.as_str()).collect();
+        let actual: Vec<&str> = card.actions.iter().chain(card.reply.as_deref()).map(|action| action.label.as_str()).collect();
         assert_eq!(actual, labels);
     }
     for (client, lang, filename, expected) in [
@@ -9310,7 +9302,8 @@ fn a_task_whose_turn_ended_behind_its_own_work_says_so_and_names_what_runs() {
     ];
     let sdk = sdk_task();
     let own_work = LiveState::Working(Worker::OwnWork);
-    let mut runs: Vec<(&str, &DomainState, Option<&LiveState>, LiveSnapshot, Option<(&str, &str)>)> = vec![];
+    type Run<'a> = (&'a str, &'a DomainState, Option<&'a LiveState>, LiveSnapshot, Option<(&'a str, &'a str)>);
+    let mut runs: Vec<Run> = vec![];
     for (node, en, es) in &cases {
         let live = LiveSnapshot { nodes: vec![node.clone()], ..Default::default() };
         runs.push(("the Agent SDK", &sdk, Some(&own_work), live, Some((*en, *es))));
@@ -10169,7 +10162,7 @@ fn a_secret_card_says_where_the_value_goes_and_types_it_hidden() {
     }
     let view = render(&state, &live, Client::Ios, Lang::Es, "card:q-key", "");
     let [Item::Card(card)] = view.sections[0].items.as_slice() else { panic!("{:?}", view.sections[0]) };
-    let reply = Action::from(card.reply.clone().expect("the card is answered by writing"));
+    let reply = Action::from(card.reply.as_deref().cloned().expect("the card is answered by writing"));
     assert_eq!(reply.input, Input::Text { placeholder: "Valor de STRIPE_KEY…".into(), required: true, multiline: false, secret: true });
     assert!(!reply.attachments, "a secret never goes as a file");
     assert_eq!(card.content_row.as_ref().map(|row| row.summary.as_str()), Some("STRIPE_KEY en .env, nunca en el chat"));
@@ -10448,7 +10441,7 @@ fn every_card_numbers_its_options_from_its_main_one_and_keeps_each_letter_for_on
                     if card.more.len() == 1 {
                         problems.push(format!("{at}: «More» holds only {}", card.more[0].label));
                     }
-                    for action in card.actions.iter().chain(&card.more).chain(&card.reply) {
+                    for action in card.actions.iter().chain(&card.more).chain(card.reply.as_deref()) {
                         if matches!(verb(action), Some(Verb::Clarify | Verb::Retake)) {
                             problems.push(format!("{at}: offers {}", action.label));
                         }

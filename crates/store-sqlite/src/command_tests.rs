@@ -77,11 +77,8 @@ fn staged_command_does_not_commit_or_publish_and_drop_rolls_back_every_effect() 
     let staged = stage(
         &store.conn,
         Base::Stored(&store.cached), &store.protected, &alondra_domain_rules::Rules,
-        &Actor::System,
-        &envelope,
-        Some(("phone", "transaction-op", &[7; 32])),
-        false,
-        Attached::None, &mut transaction,
+        Submission { actor: &Actor::System, envelope: &envelope, transport: Some(("phone", "transaction-op", &[7; 32])), fill_revision: false, attached: Attached::None },
+        &mut transaction,
     )
     .unwrap();
     assert!(!staged.commit.replayed);
@@ -131,11 +128,8 @@ fn replay_transport_receipt_waits_for_the_callers_commit() {
     let staged = stage(
         &store.conn,
         Base::Stored(&store.cached), &store.protected, &alondra_domain_rules::Rules,
-        &Actor::System,
-        &envelope,
-        Some(("phone", "replayed-op", &[2; 32])),
-        false,
-        Attached::None, &mut transaction,
+        Submission { actor: &Actor::System, envelope: &envelope, transport: Some(("phone", "replayed-op", &[2; 32])), fill_revision: false, attached: Attached::None },
+        &mut transaction,
     )
     .unwrap();
     assert!(staged.commit.replayed);
@@ -151,11 +145,8 @@ fn replay_transport_receipt_waits_for_the_callers_commit() {
     let transported = stage(
         &store.conn,
         Base::Stored(&store.cached), &store.protected, &alondra_domain_rules::Rules,
-        &Actor::System,
-        &envelope,
-        Some(("phone", "first-op", &[1; 32])),
-        false,
-        Attached::None, &mut transaction,
+        Submission { actor: &Actor::System, envelope: &envelope, transport: Some(("phone", "first-op", &[1; 32])), fill_revision: false, attached: Attached::None },
+        &mut transaction,
     )
     .unwrap();
     assert!(transported.commit.replayed);
@@ -188,7 +179,7 @@ fn rejected_command_leaves_the_callers_transaction_owned_and_rollbackable() {
         .execute("INSERT INTO command_outer_witness VALUES(1)", [])
         .unwrap();
     assert!(
-        matches!(stage(&store.conn, Base::Stored(&store.cached), &store.protected, &alondra_domain_rules::Rules, &user(), &envelope, None, false, Attached::None, &mut transaction), Err(StoreError::Domain(error)) if error.code == "stale_revision")
+        matches!(stage(&store.conn, Base::Stored(&store.cached), &store.protected, &alondra_domain_rules::Rules, Submission { actor: &user(), envelope: &envelope, transport: None, fill_revision: false, attached: Attached::None }, &mut transaction), Err(StoreError::Domain(error)) if error.code == "stale_revision")
     );
     assert!(!store.conn.is_autocommit());
     assert_eq!(rows(&store.conn, "command_outer_witness"), 1);
@@ -212,11 +203,8 @@ fn receipt_failure_after_core_writes_cannot_escape_the_outer_rollback() {
     let error = stage(
         &store.conn,
         Base::Stored(&store.cached), &store.protected, &alondra_domain_rules::Rules,
-        &Actor::System,
-        &envelope,
-        None,
-        false,
-        Attached::None, &mut transaction,
+        Submission { actor: &Actor::System, envelope: &envelope, transport: None, fill_revision: false, attached: Attached::None },
+        &mut transaction,
     )
     .unwrap_err();
     assert!(error.to_string().contains("fixture receipt refusal"));
@@ -250,11 +238,8 @@ fn failed_nested_begin_does_not_commit_or_destroy_the_existing_transaction() {
     let staged = stage(
         &store.conn,
         Base::Stored(&store.cached), &store.protected, &alondra_domain_rules::Rules,
-        &Actor::System,
-        &envelope,
-        None,
-        false,
-        Attached::None, &mut transaction,
+        Submission { actor: &Actor::System, envelope: &envelope, transport: None, fill_revision: false, attached: Attached::None },
+        &mut transaction,
     )
     .unwrap();
     assert!(!staged.commit.replayed);
@@ -276,11 +261,8 @@ fn multiple_guarded_commands_commit_together_and_publish_only_the_final_state() 
     let first = stage(
         &store.conn,
         Base::Stored(&store.cached), &store.protected, &alondra_domain_rules::Rules,
-        &Actor::System,
-        &first_envelope,
-        None,
-        false,
-        Attached::None, &mut transaction,
+        Submission { actor: &Actor::System, envelope: &first_envelope, transport: None, fill_revision: false, attached: Attached::None },
+        &mut transaction,
     )
     .unwrap();
     let mut second_envelope = first_envelope.clone();
@@ -300,11 +282,8 @@ fn multiple_guarded_commands_commit_together_and_publish_only_the_final_state() 
     let second = stage(
         &store.conn,
         Base::Stored(&store.cached), &store.protected, &alondra_domain_rules::Rules,
-        &Actor::System,
-        &second_envelope,
-        None,
-        false,
-        Attached::None, &mut transaction,
+        Submission { actor: &Actor::System, envelope: &second_envelope, transport: None, fill_revision: false, attached: Attached::None },
+        &mut transaction,
     )
     .unwrap();
     assert_eq!(second.commit.outcome.revision, before.revision + 2);
@@ -359,11 +338,8 @@ fn deferred_commit_failure_rolls_back_staged_core_effects_without_publication() 
     let staged = stage(
         &store.conn,
         Base::Stored(&store.cached), &store.protected, &alondra_domain_rules::Rules,
-        &Actor::System,
-        &envelope,
-        None,
-        false,
-        Attached::None, &mut transaction,
+        Submission { actor: &Actor::System, envelope: &envelope, transport: None, fill_revision: false, attached: Attached::None },
+        &mut transaction,
     )
     .unwrap();
     assert!(

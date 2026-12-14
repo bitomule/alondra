@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 use tokio::sync::watch;
 
+type BeforeCommit = Box<dyn FnOnce(&DomainRuntime) + Send>;
+
 pub struct DomainRuntime {
     pub read_work: crate::blocking_work::BlockingWork,
     pub producer_work: crate::blocking_work::BlockingWork,
@@ -61,7 +63,7 @@ pub struct DomainRuntime {
     /// stuck one.
     orchestrator_progress: std::sync::atomic::AtomicU64,
     before_owner_publish: Mutex<Option<Box<dyn FnMut() + Send>>>,
-    before_next_commit: Mutex<Option<Box<dyn FnOnce(&DomainRuntime) + Send>>>,
+    before_next_commit: Mutex<Option<BeforeCommit>>,
     before_acknowledge: Mutex<Option<Box<dyn FnMut() + Send>>>,
     /// How many read indexes publication built: one per commit that changed the domain.
     pub index_builds: std::sync::atomic::AtomicU64,
@@ -933,10 +935,6 @@ impl DomainRuntime {
     pub fn launch_plan(&self, task_id: &TaskId) -> Result<Option<alondra_daemon_engine_model::LaunchPlan>> {
         self.store.lock_or_exit("the domain store").launch_plan(task_id)
     }
-    /// Why `path` cannot be a task's worktree, if it cannot.
-    /// Gives every card whose attachments still sit in a worktree its own copy of them. A file
-    /// that is gone or no longer matches its digest stays as it was; the names come back.
-
 
     pub fn session_starts(&self, task: &str) -> Result<Vec<alondra_engine_ports::journal::metrics::RecordedStart>> {
         self.store.lock_or_exit("the domain store").session_starts(task)

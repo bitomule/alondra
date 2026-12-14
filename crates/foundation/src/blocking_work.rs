@@ -2,11 +2,13 @@ use crate::locks::Poisonable as _;
 use std::sync::Arc;
 use tokio::sync::Semaphore;
 
+type StartHook = Arc<std::sync::Mutex<Option<Arc<dyn Fn() + Send + Sync>>>>;
+
 /// The permit follows the physical job, even when its async caller is cancelled.
 #[derive(Clone)]
 pub struct BlockingWork(
     Arc<Semaphore>,
-    Arc<std::sync::Mutex<Option<Arc<dyn Fn() + Send + Sync>>>>,
+    StartHook,
 );
 
 impl BlockingWork {

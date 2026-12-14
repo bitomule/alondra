@@ -1,7 +1,6 @@
 //! GitHub facts for domain v2 pull requests, read with `gh`. An observation records remote
 //! reality; a merged PR settles the final delivery that presented it. Merging is
 //! `domain_merges`'s, with the same `gh`.
-use alondra_engine_ports::Runtime as _;
 use alondra_core::clock;
 use alondra_engine_ports::Runtime;
 #[cfg(test)]
@@ -600,6 +599,7 @@ impl Default for FakeObserver {
     }
 }
 
+#[cfg(test)]
 impl FakeObserver {
     pub fn new() -> Self {
         Self(Default::default(), Default::default(), Default::default(), Default::default())

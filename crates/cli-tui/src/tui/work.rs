@@ -118,12 +118,6 @@ impl OptionsForm {
         self.fields.iter().find(|field| is_primary(field))
     }
 
-    pub fn attachments_field(&self) -> Option<&Field> {
-        self.fields
-            .iter()
-            .find(|field| matches!(field.kind, FieldKind::Attachments))
-    }
-
     /// Indexes of the fields shown as rows: the one that reloads the form first, then pickers,
     /// then the rest in the server's order.
     fn rows(&self) -> Vec<usize> {

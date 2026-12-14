@@ -260,16 +260,6 @@ impl Nodes {
         }
     }
 
-    pub(super) fn get_observed(&self, id: &str, observation: &Observation) -> Option<&LiveNode> {
-        match &self.0 {
-            Rows::Ordered(tree) => find(tree, id, Some(observation)).map(|leaf| &leaf.row),
-            Rows::Sequence { leaves, .. } => leaves.iter().find(|leaf| {
-                observation.add(Metric::NodeTreeVisits, 1);
-                leaf.row.agent_id == id
-            }).map(|leaf| &leaf.row),
-        }
-    }
-
     /// False means the caller must use its full projection: IDs are ambiguous or the candidate
     /// does not describe the requested node. A missing candidate removes just that key.
     pub(super) fn update(&mut self, id: &str, row: Option<LiveNode>, observation: &Observation) -> bool {

@@ -1,6 +1,7 @@
 //! A batch's confirmed domain mutations reference the semantic receipts written by that same
 //! transaction. Admission of a tool or loss of its reply is never substituted for this proof.
 pub use alondra_engine_ports::journal::batch::{is_unconfirmed, refused_before_any_effect, TOOL_REFUSALS, BatchCommand, BatchEffectRef, BatchReceiptRef, BatchReport};
+use alondra_engine_ports::journal::{ToolAnswer, ToolOperation};
 use super::*;
 
 pub(super) const SCHEMA: &str = "CREATE TABLE IF NOT EXISTS orchestrator_batch_runs(run TEXT PRIMARY KEY,session TEXT,data_epoch TEXT NOT NULL,selection TEXT CHECK(selection IS NULL OR json_valid(selection)),ended INTEGER NOT NULL DEFAULT 0 CHECK(ended IN(0,1)));\
@@ -181,12 +182,13 @@ impl DomainStore {
         Ok(())
     }
 
-    pub fn begin_tool_operation(&mut self, run: &str, call: &str, kind: &str, request: &Value) -> Result<Option<(String,Option<String>,Option<String>)>> {
+    pub fn begin_tool_operation(&mut self, run: &str, call: &str, kind: &str, request: &Value) -> Result<Option<ToolAnswer>> {
         let encoded = serde_json::to_string(request)?;
         ensure!(encoded.len() <= 512 * 1024 && !call.is_empty() && call.len() <= 128, "The tool operation exceeds its capacity");
         let digest = canonical::digest(&(kind,request))?;
         let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let previous: Option<(String,Vec<u8>,String,Option<String>,Option<String>)> = tx.query_row("SELECT kind,digest,state,result,error FROM orchestrator_tool_operations WHERE run=?1 AND call=?2", params![run,call], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?))).optional()?;
+        type Recorded = (String,Vec<u8>,String,Option<String>,Option<String>);
+        let previous: Option<Recorded> = tx.query_row("SELECT kind,digest,state,result,error FROM orchestrator_tool_operations WHERE run=?1 AND call=?2", params![run,call], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?))).optional()?;
         if let Some((old_kind,old_digest,state,result,error)) = previous {
             ensure!(old_kind == kind && old_digest.as_slice() == digest, "A native tool call identity was reused for a different operation");
             return Ok(Some((state,result,error)));
@@ -228,7 +230,7 @@ impl DomainStore {
         Ok(())
     }
 
-    pub fn tool_operations(&self, run: &str) -> Result<Vec<(String,String,String,Option<String>,Option<String>)>> {
+    pub fn tool_operations(&self, run: &str) -> Result<Vec<ToolOperation>> {
         let mut query = self.conn.prepare("SELECT call,kind,state,result,error FROM orchestrator_tool_operations WHERE run=?1 ORDER BY call")?;
         let rows = query.query_map([run], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?)))?;
         Ok(rows.collect::<std::result::Result<Vec<_>,_>>()?)

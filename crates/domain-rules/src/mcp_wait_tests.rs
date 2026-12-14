@@ -84,7 +84,7 @@ fn a_wait_ends_only_when_its_own_node_reports_the_server_connected() {
     assert_eq!(waiting(&s), [("u".into(), "linear".into())]);
     assert!(s.interactions[&t_card].withdrawn, "its card is withdrawn in the same step");
     assert_eq!(resumed_with(&s, "t").as_deref(), Some("linear is connected: go on with your task from where it stopped."));
-    assert_eq!(listed(&s), [u_card.0.clone()], "the next task's card stands for the server now");
+    assert_eq!(listed(&s), std::slice::from_ref(&u_card.0), "the next task's card stands for the server now");
     must(&mut s, Actor::System, report("u", vec![server("linear", McpStatus::Connected)]));
     assert!(waiting(&s).is_empty());
     assert!(listed(&s).is_empty(), "no card once nothing waits");
