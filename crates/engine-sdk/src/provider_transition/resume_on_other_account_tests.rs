@@ -46,6 +46,16 @@ async fn advance_until_done(world: &World) -> Phase {
     panic!("the move never ended")
 }
 
+/// The starts so far, once Claude took the prompt of the start on the new account: a host records
+/// its start before the prompt that came with it.
+#[cfg(not(feature = "real-hosts"))]
+async fn started_on_the_new_account(world: &World) -> Vec<serde_json::Value> {
+    let model = world.hosts.model().clone();
+    let taken = alondra_core::clock::spawn_blocking_unwatched(move || model.until_prompts(std::time::Duration::from_secs(30), |prompts| prompts.iter().any(|prompt| prompt == MOVED_ON)));
+    taken.await.unwrap().unwrap_or_else(|prompts| panic!("the new account never got the task's prompt: {prompts:?}"));
+    world.starts()
+}
+
 #[cfg(not(feature = "real-hosts"))]
 // spec: usage-hold.move-to-another-account/restart-in-the-middle-starts-once
 #[tokio::test]
@@ -64,8 +74,7 @@ async fn a_held_task_resumed_elsewhere_starts_once_in_its_session_after_a_restar
         within("the settled selection", world.until(|domain| domain.read().state().tasks[&TaskId::from(TASK)].pending_selection.is_none())).await;
         room(&world);
         within("the start pass", crate::provider_transition::pass(&(world.domain.clone() as Arc<dyn alondra_engine_ports::Runtime>))).await;
-        within("the second start", world.until(|_| world.starts().len() > 1)).await;
-        let starts = world.starts();
+        let starts = started_on_the_new_account(&world).await;
         assert_eq!(starts.len(), 2, "a restart after {died:?} starts the task once on the new account: {starts:?}");
         assert_eq!(starts[1]["resume"].as_str(), Some(session.as_str()), "it resumes the session it ran in");
         assert_eq!(world.domain.state().unwrap().task_account(&TASK.into()), AccountId::default_account());
@@ -113,9 +122,9 @@ async fn goes_on_on_default(world: &World, session: &str) {
     assert!(world.domain.state().unwrap().tasks[&TaskId::from(TASK)].pending_selection.is_some(), "the pass moves the task");
     assert_eq!(within("the move", advance_until_done(world)).await, Phase::Done);
     room(world);
+    world.hosts.model().take_prompts_when_awaited();
     look(world).await;
-    within("the second start", world.until(|_| world.starts().len() > 1)).await;
-    let starts = world.starts();
+    let starts = started_on_the_new_account(world).await;
     assert_eq!(starts.len(), 2, "one host starts on the new account: {starts:?}");
     assert_eq!(starts[1]["resume"].as_str(), Some(session), "it resumes the session it ran in");
     assert_eq!(world.domain.state().unwrap().task_account(&TASK.into()), AccountId::default_account(), "the task's account is the new one");
@@ -246,9 +255,9 @@ async fn a_restart_while_a_moved_task_waits_for_a_slot_keeps_it_waiting_without_
     assert_eq!(world.starts().len(), 1, "nothing starts while there is no slot");
     room(&world);
     look(&world).await;
-    within("the start on the new account", world.until(|_| world.starts().len() > 1)).await;
+    let starts = started_on_the_new_account(&world).await;
     no_card_asks_to_relaunch_after_start(&world);
-    assert_eq!(world.starts().len(), 2, "exactly one host starts for it once a slot frees");
+    assert_eq!(starts.len(), 2, "exactly one host starts for it once a slot frees");
     assert_eq!(world.domain.state().unwrap().task_account(&TASK.into()), AccountId::default_account());
 }
 
