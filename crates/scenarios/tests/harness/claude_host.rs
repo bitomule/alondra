@@ -215,6 +215,37 @@ fn a_thread_of_the_daemon_that_waits_for_a_core_moves_the_daemon() {
     assert!(edge.waiting_for_cores(), "another thread of the daemon waits for a core");
 }
 
+/// A scenario's process ends right after its teardown, and the test wrapper fails a passing test
+/// whose host is still running then: on a loaded Mac the kernel can take long to finish a SIGKILLed
+/// relay, so ending the hosts waits until none of their processes runs.
+#[test]
+fn ending_every_host_waits_until_the_kernel_finished_ending_its_process() {
+    let (home, edge, _) = edge();
+    let process = Owned(Process::new("/bin/sleep").arg("600").process_group(0).spawn().unwrap());
+    let relay = process.0.id();
+    let _host = edge.start_host(&bootstrap(), relay, home.path().join("b")).unwrap();
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let looked = asked.clone();
+    edge.read_exits_with(move |pid| {
+        assert_eq!(pid, relay, "only the relay the edge started is looked at");
+        looked.fetch_add(1, std::sync::atomic::Ordering::SeqCst) < 25
+    });
+    edge.end_all();
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 26, "it looked until the process was gone, and no longer");
+}
+
+/// With the kernel itself asked, the relay of an ended host is gone, not only signalled, when
+/// `end_all` returns.
+#[test]
+fn a_relay_is_gone_once_every_host_ended() {
+    let (home, edge, _) = edge();
+    let mut process = Owned(Process::new("/bin/sleep").arg("600").process_group(0).spawn().unwrap());
+    let relay = process.0.id();
+    let _host = edge.start_host(&bootstrap(), relay, home.path().join("b")).unwrap();
+    edge.end_all();
+    assert!(process.0.try_wait().unwrap().is_some(), "the relay's process exited");
+}
+
 /// The kernel says how many threads of a process run or wait for a core: at least the one that
 /// asks about its own process, and none of a process that is gone.
 #[test]

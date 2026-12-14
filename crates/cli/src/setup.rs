@@ -488,11 +488,21 @@ fn listening_process(port: u16) -> Result<i32> {
         .ok_or_else(|| anyhow::anyhow!(trf!("nothing listens on port {port}", "nada escucha en el puerto {port}")))
 }
 
-/// How long `doctor --fix` waits for a daemon to start, to leave or to answer. `ALONDRA_SERVICE_WAIT_SECS`
-/// shortens it for the tests that wait for a daemon that never does.
+fn seconds_from(value: Option<String>, default: Duration) -> Duration {
+    value.and_then(|v| v.parse::<f64>().ok()).filter(|s| *s > 0.0).map(Duration::from_secs_f64).unwrap_or(default)
+}
+
+/// How long `doctor --fix` waits for a daemon to start and to answer. `ALONDRA_SERVICE_WAIT_SECS`
+/// sets it: the tests give a Mac too busy to schedule the daemon all the time it needs.
 pub(crate) fn service_wait() -> Duration {
-    std::env::var("ALONDRA_SERVICE_WAIT_SECS").ok().and_then(|v| v.parse::<f64>().ok())
-        .filter(|s| *s > 0.0).map(Duration::from_secs_f64).unwrap_or(Duration::from_secs(30))
+    seconds_from(std::env::var("ALONDRA_SERVICE_WAIT_SECS").ok(), Duration::from_secs(30))
+}
+
+/// How long `doctor --fix` waits for a daemon to leave on SIGUSR1 before it calls it stuck. It is
+/// `ALONDRA_SERVICE_LEAVE_SECS`, else the same as `service_wait`: a test with a daemon that ignores
+/// the signal shortens only this one, and a SIGKILL still gets all of `service_wait` to end it.
+pub(crate) fn service_leave_wait() -> Duration {
+    seconds_from(std::env::var("ALONDRA_SERVICE_LEAVE_SECS").ok(), service_wait())
 }
 
 fn send(pid: i32, signal: i32) -> std::io::Result<()> {
@@ -538,12 +548,12 @@ fn leave_for_launchd(daemon: i32, within: Duration, interval: Duration) -> Resul
 
 /// A daemon that ignores SIGUSR1 is stuck; its SDK hosts are separate processes that the daemon
 /// launchd starts adopts, so ending it with SIGKILL loses none of them.
-fn end_stuck(daemon: i32, within: Duration, interval: Duration) -> Result<()> {
-    if leave_for_launchd(daemon, within, interval).is_ok() {
+fn end_stuck(daemon: i32, leave_within: Duration, die_within: Duration, interval: Duration) -> Result<()> {
+    if leave_for_launchd(daemon, leave_within, interval).is_ok() {
         return Ok(());
     }
     send(daemon, libc::SIGKILL).context("kill")?;
-    if gone(daemon, within, interval) {
+    if gone(daemon, die_within, interval) {
         return Ok(());
     }
     bail!(tr!("the daemon holding this HOME did not stop", "el daemon que retiene este HOME no se ha parado"))
@@ -848,7 +858,7 @@ impl Installation {
         hand_over_to_launchd(
             self.job_loaded(),
             || self.bootstrap(),
-            || leave_for_launchd(daemon, service_wait(), LEAVE_INTERVAL),
+            || leave_for_launchd(daemon, service_leave_wait(), LEAVE_INTERVAL),
         )?;
         self.record_brew_keg()
     }
@@ -874,7 +884,7 @@ impl Installation {
             self.bootstrap()?;
         }
         for holder in holders {
-            end_stuck(holder, service_wait(), LEAVE_INTERVAL)?;
+            end_stuck(holder, service_leave_wait(), service_wait(), LEAVE_INTERVAL)?;
         }
         self.record_brew_keg()
     }
@@ -907,6 +917,16 @@ impl Installation {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_wait_is_the_variable_when_it_is_a_positive_number_else_the_default() {
+        let default = Duration::from_secs(30);
+        let wait = |value: Option<&str>| seconds_from(value.map(str::to_string), default);
+        assert_eq!(wait(None), default);
+        assert_eq!(wait(Some("0")), default);
+        assert_eq!(wait(Some("soon")), default);
+        assert_eq!(wait(Some("1.5")), Duration::from_millis(1500));
+    }
+
     #[test]
     fn dev_setup_is_refused_only_over_an_unforced_brew_install() {
         assert!(dev_setup_over_brew(false, true, false));

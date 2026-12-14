@@ -24,20 +24,35 @@ use std::sync::{Arc, Mutex};
 #[derive(Clone)]
 pub struct ClaudeEdge(ClaudeModel, Arc<Mutex<Slowness>>, Arc<Cores>);
 
-/// The hosts the edge started, each played by a relay process of its own, and how it reads how many
-/// threads of a process run or wait for a core.
+/// The hosts the edge started, each played by a relay process of its own, how it reads how many
+/// threads of a process run or wait for a core, and whether a process still runs.
 struct Cores {
     hosts: Mutex<Vec<Arc<Host>>>,
+    /// Every relay the edge started, ended hosts included: a host that ended may still have a
+    /// process the kernel has not finished killing.
+    relays: Mutex<Vec<u32>>,
     runnable: Mutex<Runnable>,
+    exists: Mutex<Exists>,
 }
 
 type Runnable = Arc<dyn Fn(u32) -> usize + Send + Sync>;
+type Exists = Arc<dyn Fn(u32) -> bool + Send + Sync>;
 
 impl Default for Cores {
     fn default() -> Self {
-        Self { hosts: Mutex::default(), runnable: Mutex::new(Arc::new(crate::cores::runnable_threads)) }
+        Self {
+            hosts: Mutex::default(),
+            relays: Mutex::default(),
+            runnable: Mutex::new(Arc::new(crate::cores::runnable_threads)),
+            exists: Mutex::new(Arc::new(|pid| libc::c_int::try_from(pid).is_ok_and(running))),
+        }
     }
 }
+
+/// The most `end_all` waits for the kernel to finish killing the relays it signalled. A SIGKILLed
+/// process always ends; a relay the kernel cannot end in this time is left for the test wrapper to
+/// name, which is more useful than a scenario that never returns.
+const RELAYS_GONE_WITHIN: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// How slow the hosts started from now on are, in real time: what a loaded Mac does to them.
 #[derive(Clone, Copy, Default)]
@@ -98,6 +113,27 @@ impl ClaudeEdge {
         alondra_core::clock::until_calm(patience, settled, || self.waiting_for_cores())
     }
 
+    /// Reads whether a relay process still runs with `exists` instead of asking the kernel: how a
+    /// test plays a process the kernel takes long to end, as on a loaded Mac.
+    pub fn read_exits_with(&self, exists: impl Fn(u32) -> bool + Send + Sync + 'static) {
+        *self.2.exists.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Arc::new(exists);
+    }
+
+    /// Ends every host still running, and returns once the kernel finished ending every relay
+    /// process the edge started: SIGKILL is only delivered when the call returns, and a relay still
+    /// dying when the scenario's process exits is a host the test wrapper finds left running.
+    pub fn end_all(&self) {
+        self.0.end_all();
+        let exists = self.2.exists.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        let relays = self.2.relays.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        let started = std::time::Instant::now();
+        for relay in relays {
+            while exists(relay) && started.elapsed() < RELAYS_GONE_WITHIN {
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+        }
+    }
+
     /// Every host started from now on takes `by` to exit once the daemon tells it to stop, as a
     /// Claude Code that finishes writing before it goes; without it, a host exits at once.
     pub fn set_slow_exit(&self, by: std::time::Duration) {
@@ -140,6 +176,7 @@ impl ClaudeEdge {
     /// The host the relay process `pid` plays, from its `bootstrap`, told when that process exits
     /// however it goes; `back` is where the relay reaches the host.
     pub fn start_host(&self, bootstrap: &[u8], pid: u32, back: PathBuf) -> std::io::Result<Arc<Host>> {
+        self.2.relays.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(pid);
         let host = self.0.start(bootstrap, pid, Box::new(Relay { group: pid as i32, back }))?;
         if let Err(error) = tell_exit(pid, host.clone()) {
             host.end(false);
