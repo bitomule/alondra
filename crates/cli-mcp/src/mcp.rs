@@ -79,7 +79,7 @@ fn tools(role: Role, user: &str) -> Value {
             "weekday": {"type": ["integer", "null"], "description": "For weekly: Sunday 0, Monday 1, through Saturday 6"},
             "interval": {"type": ["integer", "null"], "description": "For every_hours/days/months: interval from 1 to 365"},
             "start_at": {"type": ["integer", "null"], "description": "Unix milliseconds for once or interval anchor"},
-            "options": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Alondra launch choices, e.g. pr: review or auto_merge, effort: normal"},
+            "options": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Alondra launch choices, e.g. pr: review, effort: normal; only the user chooses automatic merge"},
             "disallowed_tools": {"type": "array", "items": {"type": "string"}, "description": "Optional Claude tool deny patterns"}
         }, "required": ["title", "text", "project", "frequency", "hour", "minute"]}}));
     }
@@ -588,7 +588,7 @@ fn orchestrator_domain_tools(user: &str) -> Vec<Value> {
         (
             "create_request",
             "Create a durable Request from the user's new work.",
-            json!({"request_id":{"type":"string"},"body":{"type":"string"},"auto_merge":{"type":"boolean","description":"True only if the user explicitly chose automatic PR merge"}}),
+            json!({"request_id":{"type":"string"},"body":{"type":"string"}}),
             vec!["request_id", "body"],
         ),
         (

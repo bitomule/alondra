@@ -2115,6 +2115,9 @@ pub(crate) fn apply(
         }
         Command::CreateRequest { request_id, body, auto_merge, maintenance, message } => {
             domain.manager(actor)?;
+            if *auto_merge && !matches!(actor, Actor::User { .. }) {
+                return refuse("forbidden", "auto_merge", "Only the user chooses automatic merge for a request");
+            }
             id(&request_id.0)?;
             nonempty(body)?;
             if domain.requests.contains_key(request_id) {
