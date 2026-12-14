@@ -893,27 +893,19 @@ fn run_records_the_pass_of_a_probata_check() {
     assert_eq!(probata_items(&report), [("adequate".to_owned(), "billing/refund-what-is-left".to_owned(), "missing".to_owned())], "{report}");
 }
 
-// spec: spec-cli.probata-projects/failed-run-records-nothing
+// spec: spec-cli.probata-projects/failed-run-is-recorded-unmet
 #[test]
-fn a_failed_probata_run_records_nothing() {
+fn a_failed_probata_run_is_recorded_unmet() {
     let root = probata_repository("broken");
 
     let (code, out) = inside(&root, &["run", "billing"]);
 
     assert_eq!(code, 1, "{out}");
     assert!(out.contains("billing/refund-what-is-left") && out.contains("refund.txt holds broken"), "{out}");
-    let methods = root.join(".probata/ledger/billing/methods");
-    let mut folders = vec![methods];
-    let mut files = vec![];
-    while let Some(folder) = folders.pop() {
-        for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
-            match entry.path().is_dir() {
-                true => folders.push(entry.path()),
-                false => files.push(entry.path()),
-            }
-        }
-    }
-    assert!(files.is_empty(), "{files:?} {out}");
+    assert_eq!(verdict(&root, PROBATA_UNIT_ENTRY), "unmet");
+    let (code, report) = probata_report(&root);
+    assert_eq!(code, 1, "{report}");
+    assert!(probata_items(&report).iter().any(|(kind, subject, state)| (kind.as_str(), subject.as_str(), state.as_str()) == ("test", "billing/refund-what-is-left", "unmet")), "{report}");
 }
 
 // spec: spec-cli.probata-projects/record-adequacy-cleans-the-report
