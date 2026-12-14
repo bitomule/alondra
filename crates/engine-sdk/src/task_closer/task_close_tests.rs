@@ -766,19 +766,37 @@ fn the_start_releases_once_the_clean_worktrees_of_waiting_tasks() {
 }
 
 // spec: task-close.idle-worktree-release/clean-released-when-back-in-queue
-#[test]
-fn a_task_that_comes_to_wait_while_the_daemon_runs_gives_up_its_worktree() {
-    clock::VirtualRuntime::new(T0).unwrap().block_on(async {
-        let world = World::undelivered();
-        let closer = tokio::spawn(crate::task_closer::run(world.rig.domain.clone(), world.rig.sessions.clone(), Timing::new(thirty_minutes())));
-        clock::sleep(Duration::from_secs(60)).await;
-        assert!(world.own.exists(), "its node runs");
-        world.release_node();
-        clock::sleep(Duration::from_secs(60)).await;
-        assert!(!world.own.exists());
-        closer.abort();
-        let _ = closer.await;
-    });
+#[tokio::test(flavor = "multi_thread")]
+async fn a_task_that_comes_to_wait_while_the_daemon_runs_gives_up_its_worktree() {
+    use crate::sdk_owner::fixtures::NoClaudeSessions;
+    crate::engine_tests::wired();
+    let mut node = crate::engine_fixtures::sdk_node_fixture::SdkNode::in_task_worktree("Write the notes");
+    let dir = node.worktree();
+    crate::engine_fixtures::sdk_node_fixture::settle(&mut node.driver);
+    let closer = tokio::spawn(crate::task_closer::run(node.domain.clone(), Arc::new(NoClaudeSessions), Timing::new(None)));
+    until_quiet(&node.domain).await;
+    assert!(dir.exists(), "its host still runs");
+
+    node.driver.release_host().unwrap();
+    node.domain.sdk_owners().driven_by_hand.lock().unwrap().remove(node.driver.agent());
+    node.driver.let_go();
+    until_quiet(&node.domain).await;
+
+    assert!(!dir.exists());
+    assert_eq!(idle_end(&node), Some(Some(WorktreeEnd::ReleasedWhileIdle)));
+    closer.abort();
+    let _ = closer.await;
+    node.domain.stop_sdk_owners();
+}
+
+async fn until_quiet(domain: &DomainRuntime) {
+    let (mut last, mut quiet) = (0, 0);
+    while quiet < 30 {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        let now = domain.state().unwrap().revision;
+        quiet = if now == last { quiet + 1 } else { 0 };
+        last = now;
+    }
 }
 
 // spec: task-close.idle-worktree-release/recreated-on-the-branch-it-had
