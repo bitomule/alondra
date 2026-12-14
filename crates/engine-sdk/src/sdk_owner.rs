@@ -1786,10 +1786,7 @@ fn release_while_paused(runtime: &dyn Runtime, task: &TaskId, agent: &AgentId) {
 fn restore_released(domain: &Arc<dyn Runtime>, task: &TaskId, directory: &str) -> Result<(), Failed> {
     let directory = std::path::Path::new(directory);
     let (runtime, id) = (Arc::clone(domain), task.clone());
-    let released = domain.state().tasks.get(task).is_some_and(|own| own.worktrees.values().any(|worktree| worktree.end == Some(alondra_domain_model::WorktreeEnd::ReleasedWhileIdle)));
-    if released {
-        session_recovery::blocking(async move { runtime.engine().restore_idle_worktrees(&id).await }).map_err(|error| Failed::new(format!("{error:#}")))?;
-    }
+    session_recovery::blocking(async move { runtime.engine().restore_idle_worktrees(&id).await }).map_err(|error| Failed::new(format!("{error:#}")))?;
     if directory.exists() { Ok(()) } else { session_recovery::keep_folder(domain, task, directory) }
 }
 

@@ -68,14 +68,12 @@ pub(super) fn before_launch(domain: &Arc<dyn Runtime>, task: &TaskId, host_state
 /// every launch needs, also one that carries the session on in another account. What made it again
 /// is returned when it did.
 fn ensure_folder(domain: &Arc<dyn Runtime>, task: &TaskId, directory: &std::path::Path) -> Result<Option<FreshSessionCause>, Failed> {
-    if !directory.exists() {
-        let (runtime, id) = (Arc::clone(domain), task.clone());
-        blocking(async move { runtime.engine().restore_idle_worktrees(&id).await })
-            .map_err(|error| Failed::new(format!("{error:#}")))?;
-    }
+    let (runtime, id) = (Arc::clone(domain), task.clone());
+    let from_base = blocking(async move { runtime.engine().restore_idle_worktrees(&id).await })
+        .map_err(|error| Failed::new(format!("{error:#}")))?;
     if directory.exists() {
         lock_folder(domain, task, directory);
-        return Ok(None);
+        return Ok(from_base.map(|base| FreshSessionCause::WorktreeRecreatedFromBase { base }));
     }
     recreate(domain, task, directory).map(Some)
 }

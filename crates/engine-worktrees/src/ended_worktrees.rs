@@ -338,6 +338,9 @@ async fn remove_orphans(domain: &dyn Runtime, listing: &[Listed]) {
 
 /// Releases what done and cancelled tasks still have on disk, listing each repository once.
 pub async fn sweep(domain: &dyn Runtime) -> Result<()> {
+    if domain.state().tasks.is_empty() {
+        return Ok(());
+    }
     let ended: Vec<TaskId> = domain.state().tasks.values().filter(|task| task.over()).map(|task| task.id.clone()).collect();
     let mut listing = listing(domain).await;
     for id in ended {

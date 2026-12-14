@@ -4,10 +4,10 @@
 //! again. A worktree with work of its own is never touched.
 use std::path::Path;
 
-use alondra_domain_model::{Command, TaskId, WorktreeEnd, WorktreeOrigin};
+use alondra_domain_model::{Command, DomainState, TaskId, WorktreeEnd, WorktreeOrigin};
 use alondra_engine_ports::Runtime;
 use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
-use alondra_engine_ports::worktrees::{TaskWorktree, slug};
+use alondra_engine_ports::worktrees::{Recreated, TaskWorktree, slug};
 use anyhow::{Result, anyhow};
 
 /// What a release removed: how many worktrees and their bytes.
@@ -34,6 +34,9 @@ pub async fn release(domain: &dyn Runtime, task: &TaskId) -> Result<Freed> {
             && Path::new(path.as_str()).file_name().is_some_and(|folder| folder == name.as_str())
             && state.worktree_held_by_other(path, task).is_none())
         .map(|(path, worktree)| (path.clone(), worktree.branch.clone())).collect();
+    let execution = |state: &DomainState| state.lifecycle_of(task).ok()
+        .map(|lifecycle| (lifecycle.pending_inputs().len(), lifecycle.host_released(), lifecycle.takeover(), lifecycle.activity()));
+    let looked_at = execution(&state);
     drop(state);
     let worktrees = domain.ports().worktrees();
     let mut freed = Freed::default();
@@ -48,6 +51,9 @@ pub async fn release(domain: &dyn Runtime, task: &TaskId) -> Result<Freed> {
             continue;
         }
         let branch = worktrees.branch_in(dir).await;
+        if execution(&domain.state()) != looked_at {
+            break;
+        }
         if branch.is_some() && branch != recorded {
             domain.execute_system_command(Command::RecordTaskWorktree { task_id: task.clone(), path: path.clone(), origin: WorktreeOrigin::Task, branch })
                 .map_err(|error| anyhow!("{error}"))?;
@@ -67,26 +73,28 @@ pub async fn release(domain: &dyn Runtime, task: &TaskId) -> Result<Freed> {
 }
 
 /// Makes again, at the same path and on the branch it had, each worktree of `task` released while it
-/// waited, and records it as the task's again. How many came back.
-pub async fn restore(domain: &dyn Runtime, task: &TaskId) -> Result<usize> {
+/// waited, and records it as the task's again. The base one was made from when its branch was gone.
+pub async fn restore(domain: &dyn Runtime, task: &TaskId) -> Result<Option<String>> {
     let _held = IDLE_WORKTREES.lock().await;
     let released: Vec<(String, Option<String>)> = domain.state().tasks.get(task).filter(|own| !own.over())
         .map(|own| own.worktrees.iter().filter(|(_, worktree)| worktree.end == Some(WorktreeEnd::ReleasedWhileIdle))
             .map(|(path, worktree)| (path.clone(), worktree.branch.clone())).collect())
         .unwrap_or_default();
     let worktrees = domain.ports().worktrees();
-    let mut restored = 0;
+    let mut from_base = None;
     for (path, branch) in released {
         let dir = Path::new(&path);
         if !worktrees.exists(dir) {
-            worktrees.recreate(dir, &slug(&task.0), branch.as_deref()).await
+            let made = worktrees.recreate(dir, &slug(&task.0), branch.as_deref()).await
                 .map_err(|why| anyhow!("the worktree {path} of {task} could not be made again: {why}"))?;
+            if let Recreated::FromBase(base) = made {
+                from_base = Some(base);
+            }
         }
         let branch = worktrees.branch_in(dir).await;
         domain.execute_system_command(Command::RecordTaskWorktree { task_id: task.clone(), path: path.clone(), origin: WorktreeOrigin::Task, branch })
             .map_err(|error| anyhow!("{error}"))?;
         log!("made the worktree {path} of {task} again for its next turn");
-        restored += 1;
     }
-    Ok(restored)
+    Ok(from_base)
 }

@@ -55,12 +55,19 @@ impl Timing {
     }
 }
 
-async fn release_waiting(domain: &dyn Runtime, seen: &mut HashSet<TaskId>, at_start: bool) {
-    match domain.engine().release_waiting_worktrees(seen, at_start).await {
+/// On a thread the clock waits for: what runs after it never races the folders going.
+async fn release_waiting(domain: &Arc<dyn Runtime>, mut seen: HashSet<TaskId>, at_start: bool) -> HashSet<TaskId> {
+    let (domain, runtime) = (Arc::clone(domain), tokio::runtime::Handle::current());
+    let (seen, released) = clock::spawn_blocking(move || {
+        let released = runtime.block_on(domain.engine().release_waiting_worktrees(&mut seen, at_start));
+        (seen, released)
+    }).await.unwrap_or_else(|panic| std::panic::resume_unwind(panic.into_panic()));
+    match released {
         (0, _) => {}
         (tasks, bytes) => log!("released the worktrees of {tasks} waiting {}: {} freed", if tasks == 1 { "task" } else { "tasks" },
             alondra_core::machine_incident::bytes_text(bytes, alondra_view_model::Lang::En)),
     }
+    seen
 }
 
 pub async fn run(domain: Arc<dyn Runtime>, sessions: Arc<dyn Sessions>, timing: Timing) {
@@ -85,8 +92,7 @@ pub async fn run(domain: Arc<dyn Runtime>, sessions: Arc<dyn Sessions>, timing: 
     if let Err(error) = domain.engine().sweep_ended_worktrees().await {
         log!("could not release the worktrees of ended tasks: {error:#}");
     }
-    let mut waiting = HashSet::new();
-    release_waiting(&*domain, &mut waiting, true).await;
+    let mut waiting = release_waiting(&domain, HashSet::new(), true).await;
     if let Err(error) = domain.engine().sweep_worktree_shells().await {
         log!("could not delete what ended tasks left of their worktrees: {error:#}");
     }
@@ -107,7 +113,7 @@ pub async fn run(domain: Arc<dyn Runtime>, sessions: Arc<dyn Sessions>, timing: 
                 pause
             }
         };
-        release_waiting(&*domain, &mut waiting, false).await;
+        waiting = release_waiting(&domain, waiting, false).await;
         let woke = tokio::select! {
             change = changed.changed() => change.is_ok(),
             () = clock::sleep(pause) => true,

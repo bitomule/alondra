@@ -233,7 +233,7 @@ impl<'a> Engine<'a> {
         self.worktrees().release_idle(self.runtime, task).await
     }
 
-    pub async fn restore_idle_worktrees(&self, task: &TaskId) -> anyhow::Result<usize> {
+    pub async fn restore_idle_worktrees(&self, task: &TaskId) -> anyhow::Result<Option<String>> {
         self.worktrees().restore_idle(self.runtime, task).await
     }
 
@@ -244,7 +244,8 @@ impl<'a> Engine<'a> {
     pub async fn release_waiting_worktrees(&self, seen: &mut HashSet<TaskId>, at_start: bool) -> (usize, u64) {
         let state = self.runtime.state();
         let waiting: HashSet<TaskId> = state.tasks.values()
-            .filter(|task| !task.over() && !task.ending() && task.open_worktrees().next().is_some() && waits_without_agent(&state, task, at_start))
+            .filter(|task| !task.over() && !state.in_cleanup(task) && !state.node_closing(task)
+                && task.open_worktrees().next().is_some() && waits_without_agent(&state, task, at_start))
             .map(|task| task.id.clone()).collect();
         drop(state);
         seen.retain(|task| waiting.contains(task));
@@ -288,7 +289,7 @@ impl<'a> Engine<'a> {
 
 /// Whether no Claude process of `task` can be reading its worktree until something wakes it.
 fn waits_without_agent(state: &DomainState, task: &Task, at_start: bool) -> bool {
-    let Some(agent) = &task.agent_id else { return true };
+    let Some(agent) = &task.agent_id else { return at_start || task.started };
     if at_start && state.paused_nodes().contains_key(agent) {
         return true;
     }
