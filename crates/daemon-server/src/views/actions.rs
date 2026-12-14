@@ -930,12 +930,15 @@ async fn execute_external(
             }
         }
         Verb::McpCheck => {
-            let (_, projects, _) = client.project_list();
+            let (root, projects, _) = client.project_list();
             let Some(project) = projects.into_iter().find(|entry| alondra_view_model::mcp::project_target(&entry.name) == action.subject) else {
                 return Ok(no_longer_available(lang, "This project is no longer listed"));
             };
             if !client.api.runtime.sdk_enabled(domain) || alondra_engine_ports::agent_host::of(domain.ports()).is_err() {
                 return Ok(error_value_lang(lang, "conflict", "This Alondra has no Agent SDK host to check with"));
+            }
+            if let Some(repository) = domain.ports().accounts().ensure_trusted(None, &project.path, Some(&root)) {
+                return Ok(error_value("workspace_untrusted", &alondra_daemon_engine_model::claude_trust::instructions(&repository)));
             }
             let shared = std::sync::Arc::downgrade(&client.shared());
             let woken = move || if let Some(client) = shared.upgrade() {
@@ -4546,6 +4549,43 @@ for line in sys.stdin:
         let told = crate::domain_transport::render(&home.0, &state, &message);
         assert!(told.ends_with("STRIPE_KEY written to .env") && !told.contains(SECRET), "{told}");
         assert_eq!(files_holding(&home.0, SECRET.as_bytes()), Vec::<std::path::PathBuf>::new(), "the value is in no file of Alondra's");
+    }
+
+    /// Checking a project's MCP servers starts Claude there, which runs the project's own hooks and
+    /// servers: like a launch, it needs Claude Code to trust the repository.
+    #[tokio::test]
+    async fn mcp_servers_are_checked_only_in_a_repository_claude_code_trusts() {
+        use alondra_core::accounts::Provider;
+        let directory = crate::test_support::Directory::new();
+        let (home, user, root) = (directory.join("alondra"), directory.join("user"), directory.join("projects"));
+        let project = root.join("app");
+        for folder in [&home, &user, &project.join(".git")] { std::fs::create_dir_all(folder).unwrap(); }
+        let options = format!("projects_root = {:?}\n{}", root.display().to_string(), alondra_core::accounts::AccountsConfig::fresh().to_toml());
+        std::fs::write(alondra_core::options::path_in(&home), options).unwrap();
+        let domain = std::sync::Arc::new(crate::engine_tests::open(&home).unwrap());
+        domain.enable_sdk(alondra_daemon_engine::sdk_backend::SdkBackend { provider: Provider::Claude, origin: None, native: directory.join("unused-claude"),
+            node: directory.join("unused-node"), host: directory.join("unused-host"), node_sha256: String::new(), host_sha256: String::new(), native_sha256: String::new(),
+            host_environment: Default::default(), native_environment: crate::test_support::fixture_environment(&user),
+            confinement: None, state_root: directory.join("host-state"), io_timeout_seconds: 30, installed_native: false, release: alondra_daemon_engine::sdk_backend::this_release() });
+        let client = crate::client_routes::Client::open(domain.clone(), &home, Default::default());
+        let repository = project.canonicalize().unwrap();
+        let accounts = alondra_engine_doubles::accounts::of(domain.ports());
+        accounts.set_trust(None, &[(&repository, false)]);
+        accounts.refuse_trust_saves(true);
+        let target = alondra_view_model::mcp::project_target("app");
+        let check = || {
+            let state = domain.state().unwrap();
+            ActionRequest { option_id: None, ..pacing_request(&state, Verb::McpCheck, &target, "", "en") }
+        };
+
+        let reply = execute_action(&*domain, &client, &home, "test-device", check(), None, || Ok(())).await.unwrap();
+        assert_eq!(reply["code"], "workspace_untrusted", "{reply}");
+        assert!(alondra_engine_doubles::agent_host::of(domain.ports()).probed().is_empty(), "Claude never starts in a repository it does not trust");
+
+        accounts.refuse_trust_saves(false);
+        let reply = execute_action(&*domain, &client, &home, "test-device", check(), None, || Ok(())).await.unwrap();
+        assert_eq!(reply["outcome"], "applied", "{reply}");
+        assert!(accounts.trusts(None, &repository), "inside the projects folder the repository is trusted on the spot, as for a launch");
     }
 
     /// A Gemini API key typed in an app reaches the account's `0600` file and that account's `agy`
