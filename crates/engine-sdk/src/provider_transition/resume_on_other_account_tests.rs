@@ -226,11 +226,31 @@ async fn with_moving_a_node_off_a_held_or_resumed_task_waits_on_its_account() {
     };
     let world = held_by(off, 0.1, Some(alondra_core::now_millis() + 3 * DAY)).await;
     stays_on_work(&world).await;
-    assert!(!crate::provider_transition::resume_elsewhere(&*world.domain, &TASK.into()), "resuming it leaves it on its account");
-    stays_on_work(&world).await;
-    world.set_moving(true);
+    // Only a turn the model plays is refused by the account's limit.
+    world.hosts.model().set_turns(alondra_claude_host_model::Turns::Played);
+    world.hosts.model().set_weekly_limit(WORK, Some(alondra_core::now_millis() + 3 * DAY));
+    pause_and_resume(&world).await;
+    within("the refusal of the resumed turn", world.until(|domain| domain.read().state().held_by_limit(&TASK.into()).is_some())).await;
+    assert!(!crate::provider_transition::resume_elsewhere(&*world.domain, &TASK.into()), "nor does a resume that finds no host of it");
     look(&world).await;
-    assert!(world.domain.state().unwrap().tasks[&TaskId::from(TASK)].pending_selection.is_some(), "once the user turns moving on, the task goes on on the account with room");
+    let state = world.domain.state().unwrap();
+    assert!(state.tasks[&TaskId::from(TASK)].pending_selection.is_none(), "resuming it moves nothing");
+    assert_eq!(state.task_account(&TASK.into()), work());
+    assert!(state.held_by_limit(&TASK.into()).is_some(), "it waits on the limit of its account");
+    world.set_moving(true);
+    assert!(crate::provider_transition::resume_elsewhere(&*world.domain, &TASK.into()), "once the user turns moving on, resuming it takes it to the account with room");
+    assert!(world.domain.state().unwrap().tasks[&TaskId::from(TASK)].pending_selection.is_some());
+}
+
+/// The user pauses the task's node and resumes it, as the task's actions do.
+#[cfg(not(feature = "real-hosts"))]
+async fn pause_and_resume(world: &World) {
+    use alondra_engine_ports::gate::GateOf as _;
+    let (node, now) = (world.node(), alondra_core::now_millis());
+    world.domain.gate().pause_by_user(&node.0, now).unwrap();
+    assert!(world.domain.gate().resume_now(&node.0, now), "the user resumes it");
+    room(world);
+    within("the gate's look", alondra_engine_admission::admission::pass(&*world.domain, &world.home)).await.unwrap();
 }
 
 #[cfg(not(feature = "real-hosts"))]
