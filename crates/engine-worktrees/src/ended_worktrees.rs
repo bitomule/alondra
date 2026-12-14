@@ -125,7 +125,8 @@ fn kept_by_leaving(task: &Task, end: Option<WorktreeEnd>) -> bool {
 fn candidates(domain: &dyn Runtime, state: &DomainState, task: &Task, listing: &Listing) -> Result<Vec<(String, Source)>> {
     let asked = asked_paths(state);
     let mut paths: Vec<(String, Source)> = task.worktrees.iter()
-        .filter(|(path, worktree)| worktree.end.is_none() || (kept_by_leaving(task, worktree.end) && !asked.contains(path.as_str())))
+        .filter(|(path, worktree)| matches!(worktree.end, None | Some(WorktreeEnd::ReleasedWhileIdle))
+            || (kept_by_leaving(task, worktree.end) && !asked.contains(path.as_str())))
         .map(|(path, worktree)| (path.clone(), Source::Recorded { give_up: worktree.discard }))
         .collect();
     let mut seen: HashSet<PathBuf> = task.worktrees.keys().map(|path| canonical(Path::new(path))).collect();

@@ -1540,6 +1540,7 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
     next.finish_settled_deliveries(&mut lifecycles)?;
     withdraw_cancelled_requests(&mut next, domain, actor);
     next.record_start_waits(&mut lifecycles)?;
+    drop_undrafted_spec_changes(&mut next);
     next.derive_states();
     if cancel_orphan_reviewers(&mut next, &mut effects, &mut lifecycles)? {
         take_cancelled_out_of_waits(&mut next, &envelope.command, &mut effects);
@@ -4568,12 +4569,15 @@ pub(crate) fn apply(
                 }
                 None => return fail("not_found", &format!("{path} is not a worktree of task {}", task_id.0)),
                 Some(known) if known.end == Some(*end) => return Ok(()),
-                Some(known) if *end == WorktreeEnd::Removed && matches!(known.end, Some(WorktreeEnd::KeptByUser | WorktreeEnd::UsersOwn)) => {}
+                Some(known) if *end == WorktreeEnd::Removed && matches!(known.end, Some(WorktreeEnd::KeptByUser | WorktreeEnd::UsersOwn | WorktreeEnd::ReleasedWhileIdle)) => {}
                 // Kept only because an older release left the session open: nobody chose to keep it.
                 Some(known) if known.end == Some(WorktreeEnd::KeptByUser) && t.wrap_up.node == Some(NodeEnd::KeptByUser)
                     && matches!(end, WorktreeEnd::UsersOwn | WorktreeEnd::HandedOver) => {}
                 Some(known) if known.end.is_some() => return fail("conflict", "The worktree already ended"),
                 Some(_) => {}
+            }
+            if *end == WorktreeEnd::ReleasedWhileIdle && (t.state.terminal() || t.ending()) {
+                return fail("conflict", &format!("Task {} is ending: its worktrees end with it", task_id.0));
             }
             if *end == WorktreeEnd::HandedOver && domain.worktree_held_by_other(path, task_id).is_none() {
                 return fail("conflict", &format!("No other open task works in {path}, so it cannot be handed over"));
