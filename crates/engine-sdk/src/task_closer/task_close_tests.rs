@@ -766,6 +766,7 @@ fn the_start_releases_once_the_clean_worktrees_of_waiting_tasks() {
 }
 
 // spec: task-close.idle-worktree-release/clean-released-when-back-in-queue
+// spec: task-close.idle-worktree-release/running-never-released
 #[tokio::test(flavor = "multi_thread")]
 async fn a_task_that_comes_to_wait_while_the_daemon_runs_gives_up_its_worktree() {
     use crate::sdk_owner::fixtures::NoClaudeSessions;
@@ -1025,6 +1026,8 @@ async fn a_folder_deleted_outside_alondra_is_made_again_before_the_next_input() 
     let mut changed = node.domain.subscribe();
     changed.wait_for(|_| node.prompts().iter().filter(|prompt| prompt.contains("resumed you")).count() == 2).await.unwrap();
     assert!(dir.join(".git").is_file());
+    let branch = format!("worktree-{}", alondra_engine_ports::worktrees::slug(crate::engine_fixtures::sdk_node_fixture::SDK_TASK));
+    assert_eq!(node.domain.ports().worktrees().branch_in(&dir).await, Some(branch));
     node.domain.stop_sdk_owners();
 }
 

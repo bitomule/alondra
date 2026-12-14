@@ -39,6 +39,7 @@ fn fresh_worktree(root: &std::path::Path, slug: &str) -> PathBuf {
 // spec: task-close.idle-worktree-release/own-work-kept
 // spec: task-close.idle-worktree-release/clean-released-when-back-in-queue
 // spec: task-close.idle-worktree-release/relaunch-recreates-and-resumes
+// spec: task-close.idle-worktree-release/published-commits-released
 #[test]
 fn the_macs_git_tells_work_of_its_own_and_brings_a_released_worktree_back_at_its_path() {
     alondra_engine_doubles::contract::idle_release(&GitWorktrees { claude_home: PathBuf::new }, &alondra_engine_doubles::contract::Idling {
@@ -49,6 +50,7 @@ fn the_macs_git_tells_work_of_its_own_and_brings_a_released_worktree_back_at_its
         },
         push: &|dir| assert!(git(dir, &["push", "-q", "origin", "HEAD"]).status.success()),
         branch_exists: &|repo, branch| git(repo, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{branch}")]).status.success(),
+        tip: &|repo, branch| String::from_utf8(git(repo, &["rev-parse", &format!("refs/heads/{branch}")]).stdout).unwrap(),
     });
 }
 
