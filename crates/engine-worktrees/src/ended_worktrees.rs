@@ -16,7 +16,7 @@ use anyhow::{Result, anyhow};
 use crate::locks::Poisonable as _;
 use alondra_engine_ports::Runtime;
 use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
-use alondra_engine_ports::worktrees::{Listed, TaskWorktree, slug};
+use alondra_engine_ports::worktrees::{Listed, TaskWorktree, Unregistrable, slug};
 
 /// The worktrees git lists for each repository Alondra knows as a project.
 type Listing = Vec<Listed>;
@@ -159,6 +159,9 @@ async fn release_one(domain: &dyn Runtime, task: &Task, path: &str, source: Sour
         return Err(crate::task_worktrees::Unreachable(why).into());
     }
     if let Err(why) = crate::task_worktrees::may_handle(domain, path) {
+        if let Unregistrable::GitUnavailable(why) = why {
+            return Err(anyhow!("the worktree {path} could not be released: {why}"));
+        }
         log!("leaving {path} of {} as it is: {why}", task.id);
         return Ok(if source == Source::Launched { Released::Left } else { Released::Ended(WorktreeEnd::UsersOwn) });
     }

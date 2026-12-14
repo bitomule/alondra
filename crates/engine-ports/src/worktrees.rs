@@ -36,6 +36,21 @@ pub enum Recreated {
     FromBase(String),
 }
 
+/// Why a folder was not taken as a task's worktree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unregistrable {
+    /// It cannot be one.
+    Refused(String),
+    /// git could not run, so nothing is known of the folder: ask again.
+    GitUnavailable(String),
+}
+
+impl std::fmt::Display for Unregistrable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self { Self::Refused(why) | Self::GitUnavailable(why) => f.write_str(why) }
+    }
+}
+
 /// The folders a task's worktree can never be, whatever git says of them: the user's home and the
 /// projects root, and every folder above them.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -192,7 +207,7 @@ pub trait Worktrees: Send + Sync {
     /// Where Claude Code puts the worktree of subagent `agent` of the node working in `own`.
     fn subagent_worktree(&self, own: &Path, agent: &str) -> Option<PathBuf>;
     /// Why `path` cannot be a task's worktree, if it cannot.
-    fn registrable(&self, path: &Path, protected: &Protected) -> Result<(), String>;
+    fn registrable(&self, path: &Path, protected: &Protected) -> Result<(), Unregistrable>;
     fn branch_in<'a>(&'a self, dir: &'a Path) -> Git<'a, Option<String>>;
     /// What the orchestrator reads of the worktree at `dir` with the case of a stopped node: its
     /// branch against its upstream, what is not committed and its last commits, or that it is no
@@ -286,7 +301,7 @@ impl WorktreeRules {
     }
 
     /// Why `path` cannot be a task's worktree, if it cannot.
-    pub fn registrable(&self, path: &Path) -> Result<(), String> {
+    pub fn registrable(&self, path: &Path) -> Result<(), Unregistrable> {
         self.ports.worktrees().registrable(path, &self.protected)
     }
 

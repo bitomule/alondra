@@ -9,7 +9,7 @@ use alondra_domain_model::{
     Author, ChecklistMark, DeliveryTarget, DomainError, DomainState, EvidenceKind, Interaction, Scope, TaskId,
 };
 use alondra_engine_ports::worktrees::{
-    Git, Held, LaunchError, Listed, Protected, Recreated, Repository, TaskWorktree, WorktreeOrigin, Workplace, Worktrees as Port,
+    Git, Held, LaunchError, Listed, Protected, Recreated, Repository, TaskWorktree, Unregistrable, WorktreeOrigin, Workplace, Worktrees as Port,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -51,6 +51,13 @@ struct State {
     next_commit: u64,
     /// The checkouts locked for an open task, by their key, and the task each lock names.
     locked: BTreeMap<PathBuf, String>,
+}
+
+/// A file of this name in a folder makes git impossible to launch anywhere under it.
+pub const GIT_CANNOT_RUN: &str = "git-cannot-run";
+
+fn git_down(dir: &Path) -> Option<String> {
+    dir.ancestors().any(|folder| folder.join(GIT_CANNOT_RUN).is_file()).then(|| "git could not run: Resource temporarily unavailable".to_owned())
 }
 
 fn no_claude_home() -> PathBuf {
@@ -499,18 +506,22 @@ impl Port for Worktrees {
         Some(repository_of(&top)?.join(".claude").join("worktrees").join(format!("agent-{agent}")))
     }
 
-    fn registrable(&self, path: &Path, protected: &Protected) -> Result<(), String> {
+    fn registrable(&self, path: &Path, protected: &Protected) -> Result<(), Unregistrable> {
         let shown = path.display();
+        if let Some(why) = git_down(path) {
+            return Err(Unregistrable::GitUnavailable(why));
+        }
+        let refused = |why: String| Err(Unregistrable::Refused(why));
         if !path.is_absolute() {
-            return Err(format!("{shown} is not an absolute path"));
+            return refused(format!("{shown} is not an absolute path"));
         }
         if protected.covers(path) {
-            return Err(format!("{shown} is the user's home, the projects folder or a folder above them, never a task's worktree"));
+            return refused(format!("{shown} is the user's home, the projects folder or a folder above them, never a task's worktree"));
         }
-        let canonical = path.canonicalize().map_err(|e| format!("{shown} cannot be read: {e}"))?;
-        let top = linked_top(&canonical).or_else(|| main_top(&canonical)).ok_or_else(|| format!("{shown} is not in a git repository"))?;
+        let canonical = path.canonicalize().map_err(|e| Unregistrable::Refused(format!("{shown} cannot be read: {e}")))?;
+        let top = linked_top(&canonical).or_else(|| main_top(&canonical)).ok_or_else(|| Unregistrable::Refused(format!("{shown} is not in a git repository")))?;
         if top != canonical {
-            return Err(format!("{shown} is not the top of a git worktree: its worktree is {}", top.display()));
+            return refused(format!("{shown} is not the top of a git worktree: its worktree is {}", top.display()));
         }
         Ok(())
     }
@@ -599,6 +610,9 @@ impl Port for Worktrees {
 
     fn uncommitted_files_of_alondras_worktree<'a>(&'a self, dir: &'a Path) -> Git<'a, Result<Option<usize>, String>> {
         answer(async move {
+            if let Some(why) = git_down(dir) {
+                return Err(why);
+            }
             let link = std::fs::symlink_metadata(dir).is_ok_and(|meta| meta.file_type().is_symlink());
             Ok(linked_top(dir).filter(|top| alondras(top) || (link && alondras(dir))).map(|top| self.uncommitted(&top).len()))
         })
