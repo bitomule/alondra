@@ -4,6 +4,7 @@
 pub use alondra_engine_ports::journal::owner::{Refuse, carried_refusal, refuse_next, Adoption, ObservationRefusal, OwnerCommit, OwnerDraft, Preparer, StagedOutcome};
 use super::*;
 use alondra_agent_application::{InputMetadata, ObservationNormalizer, ObservedFact};
+use alondra_engine_ports::worktrees::Unregistrable;
 use alondra_domain::{RuntimeFact, TaskLifecycle, Trigger};
 use alondra_core::usage::{Share, UsageReading, WindowKind, WindowReading};
 use alondra_foundation::ExecutionStamp;
@@ -482,11 +483,14 @@ impl<'connection> OwnerTransaction<'connection> {
                 }
                 ObservedFact::Worktree { path, branch, subagent } => {
                     flush(&mut commands, &mut technical);
+                    let origin = if *subagent { WorktreeOrigin::Subagent } else { WorktreeOrigin::Entered };
                     if let Err(why) = self.protected.registrable(std::path::Path::new(path)) {
-                        log!("{task_id} does not take {path} as a worktree: {why}");
+                        if let Unregistrable::GitUnavailable(_) = why {
+                            self.keep_unchecked_worktree(&task_id, path, origin, branch.as_deref())?;
+                        }
+                        log!("{task_id} does not take {path} as a worktree now: {why}");
                         continue;
                     }
-                    let origin = if *subagent { WorktreeOrigin::Subagent } else { WorktreeOrigin::Entered };
                     commands.push(Command::RecordTaskWorktree { task_id: task_id.clone(), path: path.clone(), origin, branch: branch.clone() });
                 }
                 ObservedFact::SubagentWorktree { agent } => {
@@ -503,6 +507,9 @@ impl<'connection> OwnerTransaction<'connection> {
                         continue;
                     };
                     if let Err(why) = self.protected.registrable(&path) {
+                        if let Unregistrable::GitUnavailable(_) = why {
+                            self.keep_unchecked_worktree(&task_id, &path.display().to_string(), WorktreeOrigin::Subagent, None)?;
+                        }
                         log!("{task_id} does not take {} as subagent {agent}'s worktree: {why}", path.display());
                         continue;
                     }
@@ -808,7 +815,11 @@ impl<'connection> OwnerTransaction<'connection> {
             }
         }
         self.journal.reserve_owner(&execution, 0)?;
-        if std::path::Path::new(directory).join(".git").is_file() && self.protected.registrable(std::path::Path::new(directory)).is_ok() {
+        let checked = std::path::Path::new(directory).join(".git").is_file().then(|| self.protected.registrable(std::path::Path::new(directory)));
+        if let Some(Err(Unregistrable::GitUnavailable(_))) = checked {
+            self.keep_unchecked_worktree(task, directory, WorktreeOrigin::Task, None)?;
+        }
+        if let Some(Ok(())) = checked {
             let envelope = CommandEnvelope {
                 protocol_version: PROTOCOL_VERSION,
                 data_epoch: self.draft.state.data_epoch.clone(),
@@ -819,6 +830,18 @@ impl<'connection> OwnerTransaction<'connection> {
             self.stage_command(&Actor::System, &envelope, Attached::None)?;
         }
         Ok(execution)
+    }
+
+    /// A worktree reported while git could not run: the task's close checks it again.
+    fn keep_unchecked_worktree(&mut self, task: &TaskId, path: &str, origin: WorktreeOrigin, branch: Option<&str>) -> std::result::Result<(), StoreError> {
+        let conn = self.conn;
+        self.journal.inspect_mut(|_| {
+            let origin = serde_json::to_string(&origin).map_err(anyhow::Error::from)?;
+            conn.execute(
+                "INSERT INTO task_unchecked_worktrees(task_id,path,origin,branch) VALUES(?1,?2,?3,?4) ON CONFLICT(task_id,path) DO NOTHING",
+                rusqlite::params![task.0, path, origin, branch],
+            ).map(drop).map_err(|error| StoreError::Storage(error.into()))
+        })
     }
 
     pub fn adapter_state(&self, grant: &OwnerGrant) -> std::result::Result<AdapterState, StoreError> {

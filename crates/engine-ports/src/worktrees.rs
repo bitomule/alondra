@@ -36,6 +36,14 @@ pub enum Recreated {
     FromBase(String),
 }
 
+/// A worktree reported while git could not run, not yet the task's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unchecked {
+    pub path: String,
+    pub origin: alondra_domain_model::WorktreeOrigin,
+    pub branch: Option<String>,
+}
+
 /// Why a folder was not taken as a task's worktree.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unregistrable {

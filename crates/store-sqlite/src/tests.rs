@@ -583,6 +583,28 @@ fn older_databases_gain_an_empty_absorption_table_without_losing_tasks() {
 }
 
 #[test]
+fn older_databases_gain_an_empty_unchecked_worktree_table_without_losing_tasks() {
+    let fixture = Fixture::new();
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    seeded(&mut store);
+    let expected = store.load().unwrap();
+    store.conn.execute_batch("DROP TABLE task_unchecked_worktrees").unwrap();
+    drop(store);
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    assert_eq!(store.load().unwrap(), expected);
+    assert!(store.unchecked_worktrees(&"task-1".into()).unwrap().is_empty());
+    let origin = serde_json::to_string(&WorktreeOrigin::Subagent).unwrap();
+    store.conn.execute("INSERT INTO task_unchecked_worktrees(task_id,path,origin,branch) VALUES('task-1','/Users/ana/wt',?1,NULL)", [&origin]).unwrap();
+    drop(store);
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    assert_eq!(store.load().unwrap(), expected);
+    let unchecked = store.unchecked_worktrees(&"task-1".into()).unwrap();
+    assert_eq!(unchecked.iter().map(|noted| (noted.path.as_str(), noted.origin)).collect::<Vec<_>>(), [("/Users/ana/wt", WorktreeOrigin::Subagent)]);
+    store.forget_unchecked_worktree(&"task-1".into(), "/Users/ana/wt").unwrap();
+    assert_eq!(count(&store, "task_unchecked_worktrees"), 0);
+}
+
+#[test]
 fn absorbed_tasks_keep_their_receiver_and_pending_request_after_reopening_sqlite() {
     let fixture = Fixture::new();
     let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
