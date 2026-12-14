@@ -117,5 +117,58 @@ trash stays on the same volume. An interrupted deletion resumes there. An unavai
 for a later cleanup; its Git record is not pruned. Older worktrees moved behind symbolic links
 retain the same cleanup behavior.
 
-This setting does not create, format or configure a volume, change Spotlight or Time Machine,
-or request administrator privileges.
+## A dedicated volume
+
+The first-run wizard offers a worktree-volume step after the projects folder, and
+`alondra doctor --fix` offers the same choice: create `AlondraWorktrees`, or keep using the
+system disk. Doctor remembers the choice of the system disk in `doctor.json` and does not ask
+again.
+
+The setup step in the real CLI inside tmux, against a sandbox with invented projects:
+
+![Choosing worktree storage in English](images/worktree-volume-setup-en.png)
+
+![Choosing worktree storage in English, light](images/worktree-volume-setup-en-light.png)
+
+![Choosing worktree storage in Spanish](images/worktree-volume-setup-es.png)
+
+![Choosing worktree storage in Spanish, light](images/worktree-volume-setup-es-light.png)
+
+The volume is case-insensitive APFS in the system disk's container, with no quota, reserved
+space or password, so it shares the container's free space. Nothing doctor runs uses sudo:
+
+| Step | Command |
+|---|---|
+| Create the volume | `diskutil apfs addVolume <container> APFS AlondraWorktrees` |
+| Keep the folder out of Time Machine | `tmutil addexclusion /Volumes/AlondraWorktrees/worktrees` |
+| Turn Spotlight off | `mdutil -i off /Volumes/AlondraWorktrees` |
+
+The exclusion is of the `worktrees` folder, which covers everything in it; excluding the whole
+volume needs root.
+
+When `AlondraWorktrees` already exists and no worktree folder is configured, `doctor --fix` uses
+it without asking: it mounts it if needed, creates `worktrees`, excludes it, turns Spotlight off
+and saves the folder and the volume identity in `options.toml`. New tasks use it without
+restarting the daemon. Existing tasks do not move.
+
+An account without administrator rights may not be able to create the volume, write to it or
+turn Spotlight off. Doctor then says which of those is missing and prints the exact commands for
+an administrator; the next `doctor --fix` finds the volume and finishes the setup.
+
+With `--yes`, `--no-input` or without an interactive terminal, doctor only prints the commands.
+
+The "Worktrees folder" check reports where new worktrees go, whether the volume is mounted and
+the folder excluded from Time Machine, and shows Spotlight's own status line. mdutil reports its
+state only as text, so doctor never decides on it: every interactive repair of this volume runs
+`mdutil -i off` again, which covers a macOS update that turned indexing back on.
+
+A folder set by hand with `alondra config set worktrees_root <folder>` is only reported: doctor
+never changes Spotlight or Time Machine for it.
+
+### fseventsd stays on
+
+An empty `.fseventsd/no_log` file makes fseventsd stop logging a volume's events. Doctor does
+not write it: on macOS 26.6 the volume's `.fseventsd` folder belongs to root and has mode 700,
+so creating the file fails with "Permission denied" without sudo, which setup does not use.
+fseventsd is also the smaller cost of the two indexers (see
+[the measurements](worktree-volume-measurements.md)). It is never turned off for the whole Mac.
