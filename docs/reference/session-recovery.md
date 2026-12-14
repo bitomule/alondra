@@ -25,7 +25,7 @@ When the provider says the conversation is gone, no host is started to resume it
 ## A session that does not open
 <!-- section: session-recovery.never-starts-overview explains: session-recovery.never-starts -->
 
-A host can still end before its session opens. It then records why, as a typed fact: the startup failure reason Claude's SDK gives, the error code agy or Codex answers the resume with, or, when the provider gives none, the exit status or signal of the process. Alondra decides on that cause alone; it does not count hosts, wait and try again, or read the text of an error.
+A host can still end before its session opens. It then records why, as a typed fact: the startup failure reason Claude's SDK gives, the error code agy or Codex answers the resume with, or, when the provider gives none, the exit status or signal of the process. Alondra decides on that cause alone and never reads the text of an error; only a work folder that cannot be used, or a session that never ran a turn, is replaced by a new host after a wait, bounded like any host replacement.
 
 | Cause | What Alondra does |
 |---|---|

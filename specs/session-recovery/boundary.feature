@@ -10,7 +10,7 @@ Feature: What session recovery may reach
 
   @id:reaches-nothing-outside @boundary:dependencies
   Scenario: The decision never reaches a program, the network or a thread
-    Given the files the component "session-recovery" owns
+    Given the Rust files the component "session-recovery" owns
     When they are searched for "std::process", "std::net" and "std::thread"
     Then none of them is used
 

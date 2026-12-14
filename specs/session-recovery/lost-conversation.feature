@@ -13,8 +13,7 @@ Feature: A task whose saved conversation is gone goes on in a new session
   the worktree is touched. The user sees no card and gets no notification for it.
   If the provider cannot tell, the session is resumed as before. A host that ends before its
   session opens, whether it resumed the session or started the new one, goes the way of the cause
-  it ended with (`session-recovery.never-starts`), for Claude, Codex and Antigravity alike: no
-  host count, no timed retry.
+  it ended with (`session-recovery.never-starts`), for Claude, Codex and Antigravity alike.
   Out of scope: the orchestrator's own session, a task whose session never started, and a change
   of account or model, which keep their own paths.
 
@@ -86,10 +85,16 @@ Feature: A task whose saved conversation is gone goes on in a new session
     And no card is raised for "t-a"
 
     Examples:
-      | provider    |
-      | Claude      |
-      | Codex       |
-      | Antigravity |
+      | provider |
+      | Claude   |
+      | Codex    |
+
+  @id:agy-present-conversation-retries-as-before
+  Scenario: An agy that exits without a cause while the conversation is there is reported as such and goes the same way
+    Given task "t-a" on Antigravity whose saved conversation agy lists for its folder
+    When agy exits with the status 1 before the session opens and gives no reason
+    Then the Antigravity host reports that agy ended with the exit status 1 and no reason
+    And Alondra decides on that end as it decides for a Claude host that ends with the exit status 1 and no reason, which does not depend on the provider
 
   @id:unknown-resumes-as-before
   Scenario: A provider that cannot tell leaves the session to resume as before

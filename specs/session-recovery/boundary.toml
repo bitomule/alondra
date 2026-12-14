@@ -5,6 +5,8 @@ owns = [
   "crates/engine-sdk/src/sdk_owner/session_recovery_tests.rs",
   "crates/engine-sdk/src/sdk_owner/lost_session.rs",
   "crates/engine-sdk/src/sdk_owner/lost_session_tests.rs",
+  "crates/engine-sdk/src/sdk_owner/lost_session_codex_tests.rs",
+  "crates/provider-antigravity/src/session_recovery_tests.rs",
   "crates/domain-model/src/session_recovery.rs",
   "crates/domain-rules/src/session_recovery_tests.rs",
   "crates/views/src/session_recovery_language_tests.rs",
@@ -22,6 +24,7 @@ inputs = [
   "crates/provider-claude/model/fake_claude_host.rs",
   "crates/provider-codex/src/recovery.rs",
   "crates/provider-antigravity/src/agent.rs",
+  "crates/provider-antigravity/src/context.rs",
   "agent-host/antigravity-session.ts",
   "crates/system/src/launch_worktree.rs",
   "crates/domain-model/src/lifecycle.rs",
@@ -47,6 +50,18 @@ tests = [
   "crates/engine-sdk/src/sdk_owner/lost_session_tests.rs",
 ]
 timeout_minutes = 90
+
+[[suite]]
+id = "codex"
+run = ["bazelisk", "test", "//crates/engine-sdk:engine_sdk_codex_test"]
+tests = ["crates/engine-sdk/src/sdk_owner/lost_session_codex_tests.rs"]
+timeout_minutes = 90
+
+[[suite]]
+id = "antigravity-provider"
+run = ["bazelisk", "test", "//crates/provider-antigravity:provider_antigravity_test"]
+tests = ["crates/provider-antigravity/src/session_recovery_tests.rs"]
+timeout_minutes = 60
 
 [[suite]]
 id = "views"

@@ -4,9 +4,10 @@ Feature: A session that does not open goes the way of the cause its provider giv
   A host may end before its session opens even when the launch check found the folder and the
   conversation. That host records a typed cause: the startup failure reason Claude's SDK gives,
   the JSON-RPC error code agy or Codex answers the resume with, or, when the provider gives
-  none, the process's exit status or signal. That cause alone decides what follows; Alondra
-  counts no hosts and waits no time before trying again, and never decides on the text of an
-  error. A session the provider refused to resume goes on in a new session with the handover. A
+  none, the process's exit status or signal. That cause alone decides what follows, and Alondra
+  never decides on the text of an error; only a work folder that cannot be used, or a session
+  that never ran a turn, is replaced by a new host after a wait, bounded like any host
+  replacement. A session the provider refused to resume goes on in a new session with the handover. A
   work folder Claude cannot use runs the launch check again, which recreates it. A cause the
   user fixes outside Alondra stops the task on a card that names it and keeps "Try again". A host
   that resumed the session and ended without a cause from its provider is followed by a new
