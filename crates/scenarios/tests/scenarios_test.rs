@@ -18,7 +18,7 @@ fn cases_root() -> PathBuf {
 fn watched() -> i32 {
     let mut runner = Command::new(std::env::current_exe().expect("the runner knows its own path"));
     runner.args(std::env::args_os().skip(1));
-    let marker = std::env::temp_dir().join(format!("scenarios-finished-{}", std::process::id()));
+    let marker = PathBuf::from(std::env::var_os("TEST_TMPDIR").expect("Bazel test folder")).join("scenarios-finished");
     report::supervise(runner, &marker, &mut std::io::stdout()).expect("the runner starts")
 }
 
