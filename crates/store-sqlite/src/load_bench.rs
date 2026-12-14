@@ -1,4 +1,4 @@
-//! Seeds the production-shaped domain that `make load-bench` (tools/load_bench.py) measures.
+//! Seeds a production-shaped domain for the opt-in measurements of `daemon-server`.
 use super::*;
 use std::collections::BTreeSet;
 
@@ -22,15 +22,6 @@ fn run(store: &mut DomainStore, actor: &Actor, id: String, command: Command) {
 fn body(i: usize) -> String {
     "The node reports what it changed, what it measured and what is left to decide. "
         .repeat(15 + (i * 37) % 90)
-}
-
-#[test]
-#[ignore = "run by make load-bench with ALONDRA_LOAD_BENCH_DB"]
-fn seed_load_bench() {
-    let path = std::env::var("ALONDRA_LOAD_BENCH_DB").expect("ALONDRA_LOAD_BENCH_DB");
-    let nodes: usize = std::env::var("ALONDRA_LOAD_BENCH_NODES").map_or(20, |n| n.parse().unwrap());
-    let mut store = DomainStore::open(Path::new(&path), &alondra_domain_rules::Rules).unwrap();
-    seed(&mut store, nodes);
 }
 
 pub fn seed(store: &mut DomainStore, nodes: usize) {

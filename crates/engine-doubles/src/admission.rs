@@ -1,5 +1,5 @@
 //! What the admission gate asks of the engine, answered from a script the test writes: what each
-//! node's mod reports, which nodes are closed or launching, whether usage holds new work. It keeps
+//! node's host reports, which nodes are closed or launching, whether usage holds new work. It keeps
 //! what the gate told it, and moves nodes and tells them in the real domain, as the engine does, so
 //! a test reads the gate's decisions in the domain it opened.
 use alondra_core::Millis;
@@ -25,14 +25,11 @@ pub struct Script {
     /// From when the account of each task may take work again after a usage limit; a task not
     /// named here may at once.
     pub usage_ready_at: BTreeMap<TaskId, Millis>,
-    /// The sessions whose connection is gone, so an interrupt does not reach them.
-    pub unreachable: BTreeSet<String>,
     /// What a launch answers; a start with no answer here starts.
     pub launch_error: Option<DomainError>,
     /// The tasks whose start ended with their task, so a failed start of them is no failure.
     pub ended: BTreeSet<TaskId>,
 
-    pub interrupted: Vec<String>,
     pub told_nodes: Vec<Told>,
     pub told_sessions: Vec<(String, String)>,
     pub events: Vec<(AgentId, NodeEvent)>,
@@ -74,7 +71,7 @@ impl Engine {
         self.script.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// `session`'s mod reports a turn started at `since`, or none running.
+    /// `session`'s host reports a turn started at `since`, or none running.
     pub fn working(&self, session: &str, since: Option<Millis>) {
         self.script().reports.entry(session.to_owned()).or_default().working_since = since;
     }
@@ -106,12 +103,6 @@ impl AdmissionEngine for Engine {
         self.script().turns.get(session).copied()
     }
 
-    fn interrupt(&self, _: &dyn Runtime, session: &str) -> bool {
-        let mut script = self.script();
-        script.interrupted.push(session.to_owned());
-        !script.unreachable.contains(session)
-    }
-
     fn is_closed(&self, _: &dyn Runtime, session: &str) -> bool {
         self.script().closed.contains(session)
     }
@@ -138,7 +129,7 @@ impl AdmissionEngine for Engine {
         self.commit(runtime, "tell", Command::TellNode { task_id: task.clone(), text: text.to_owned(), from_user: false, answers: None }).map(|_| ()).map_err(|error| error.to_string())
     }
 
-    fn tell_session(&self, _: &dyn Runtime, session: &str, text: &str, _: bool) -> bool {
+    fn tell_session(&self, _: &dyn Runtime, session: &str, text: &str) -> bool {
         self.script().told_sessions.push((session.to_owned(), text.to_owned()));
         true
     }

@@ -698,11 +698,7 @@ async fn execute_external(
                     Err(alondra_engine_ports::journal::StoreError::Storage(error)) => Err(error),
                 };
             }
-            if client.api.live.interrupt(domain, &agent.0) {
-                Ok(to_applied(200, json!({"interrupted": agent.0})))
-            } else {
-                Ok(node_unreachable_value(&state, &agent, lang))
-            }
+            Ok(node_unreachable_value(&state, &agent, lang))
         }
         Verb::ForceStop => {
             let agent = AgentId(action.subject.clone());
@@ -2207,7 +2203,7 @@ fn rejection_message(lang: Lang, code: &str, english: &str) -> String {
         "task_not_cancelled" => "La tarea todavía no está cancelada",
         "interactive_session" => "La sesión del nodo requiere interacción manual",
         "launch_failed" => "No se pudo iniciar la sesión del nodo",
-        "session_unreachable" => "El nodo no está conectado a Alondra: su sesión está parada o su mod de Claude Code no se está ejecutando. No se ha enviado nada",
+        "session_unreachable" => "El nodo no está conectado a Alondra: su sesión está parada. No se ha enviado nada",
         "unavailable" => "Esta acción no está disponible ahora mismo",
         "pr_not_open" => "Esta PR ya no está abierta",
         "pr_being_read" => "Alondra aún está leyendo la PR de esta tarea",
@@ -2783,7 +2779,7 @@ for line in sys.stdin:
             ("incompatible_protocol", "Actualiza Alondra para completar esta acción"),
             ("interactive_session", "La sesión del nodo requiere interacción manual"),
             ("launch_failed", "No se pudo iniciar la sesión del nodo"),
-            ("session_unreachable", "El nodo no está conectado a Alondra: su sesión está parada o su mod de Claude Code no se está ejecutando. No se ha enviado nada"),
+            ("session_unreachable", "El nodo no está conectado a Alondra: su sesión está parada. No se ha enviado nada"),
             ("unavailable", "Esta acción no está disponible ahora mismo"),
         ] {
             assert_eq!(rejection_message(Lang::Es, code, "domain detail"), expected, "{code}");
@@ -3143,40 +3139,33 @@ for line in sys.stdin:
     }
 
     #[tokio::test]
-    async fn an_independent_local_action_finishes_while_a_message_waits_for_acknowledgement() {
+    async fn an_independent_local_action_finishes_while_a_node_close_waits() {
         use std::future::Future;
         use std::task::{Context, Poll, Waker};
-        let test_root = std::path::PathBuf::from(std::env::var_os("TEST_TMPDIR").expect("run through Bazel"));
-        assert!(std::path::PathBuf::from(std::env::var_os("HOME").unwrap()).starts_with(&test_root),
-            "message formatting must not read the installed profile");
-        if let Some(home) = std::env::var_os("ALONDRA_HOME") {
-            assert!(std::path::PathBuf::from(home).starts_with(&test_root));
-        }
         let (home, domain, client) = action_home();
         apply_seed_command(&*domain, Actor::System, "register-agent", Command::RegisterAgent {
             agent_id: "agent-a".into(), name: "Agent A".into(), at: 0
         });
-        let mut node = domain.live().pushes.attach("agent-a", 1);
+        let sessions = std::sync::Arc::new(HeldClose { removes:Default::default(), listed:true.into(), release:tokio::sync::Semaphore::new(0) });
+        client.use_sessions(sessions.clone());
         let state = domain.state();
-        let mut message = pacing_request(&state, Verb::Msg, "agent-a", "", "en");
-        message.input.text = Some("A message for the isolated test peer".into());
-        let mut first = Box::pin(execute(&*domain, &client, &home.0, "test-device", message,
-            None, || Ok(())));
+        let close = pacing_request(&state, Verb::Close, "agent-a", "", "en");
+        let mut first = Box::pin(execute(&*domain, &client, &home.0, "test-device", close, None, || Ok(())));
         let mut context = Context::from_waker(Waker::noop());
         assert!(first.as_mut().poll(&mut context).is_pending());
-        let sent: Value = serde_json::from_str(&node.try_recv().expect("message was dispatched before waiting")).unwrap();
+        assert_eq!(sessions.removes.load(std::sync::atomic::Ordering::Relaxed), 1, "the close entered node removal before waiting");
         let limit = pacing_request(&state, Verb::SetLimit, "limit", "4", "en");
         let mut independent = Box::pin(execute(&*domain, &client, &home.0, "test-device", limit,
             None, || Ok(())));
         let Poll::Ready(reply) = independent.as_mut().poll(&mut context) else {
-            panic!("a message waiting for its peer must not block an independent local action");
+            panic!("a close waiting for its node must not block an independent local action");
         };
         assert_eq!(reply.status(), StatusCode::OK);
         assert!(std::fs::read_to_string(alondra_core::options::path_in(&home.0)).unwrap()
             .contains("max_working_nodes = 4"));
-        domain.live().pushes.acknowledged("agent-a", &[sent["id"].as_str().unwrap().to_owned()]);
+        sessions.release.add_permits(1);
         let Poll::Ready(reply) = first.as_mut().poll(&mut context) else {
-            panic!("the acknowledged message must complete");
+            panic!("the released close must complete");
         };
         assert_eq!(reply.status(), StatusCode::OK);
     }
@@ -3195,7 +3184,6 @@ for line in sys.stdin:
         apply_seed_command(&*domain, Actor::System, "unrelated-node", Command::RegisterAgent {
             agent_id: "task-a".into(), name: "Unrelated node".into(), at: 0,
         });
-        let mut unrelated = domain.live().pushes.attach("task-a", 1);
         for (text, lang, stamp) in [("Keep the old API", "en", "Message kept: the task's node reads it when it starts"),
             ("Then update the docs", "es", "Mensaje guardado: el nodo de la tarea lo lee al arrancar")] {
             let mut request = pacing_request(&domain.state(), Verb::TaskMsg, "task-a", "", lang);
@@ -3217,7 +3205,6 @@ for line in sys.stdin:
         assert_eq!(told.len(), 2, "{told:?}");
         assert!(told[0].contains("[Task task-a “Work”] Keep the old API") && told[1].contains("[Task task-a “Work”] Then update the docs"), "{told:?}");
         assert_eq!(state.lifecycle_of(&task).unwrap().pending_inputs().len(), 3, "the task starts with its plan, then both messages");
-        assert!(matches!(unrelated.try_recv(), Err(tokio::sync::mpsc::error::TryRecvError::Empty)), "a node with the same identifier receives nothing");
         let mut stale = pacing_request(&state, Verb::TaskMsg, "task-a", "", "es");
         stale.input.text = Some("Too late".into());
         apply_seed_command(&*domain, Actor::User { user_id: "user".into() }, "cancel-task", Command::CancelTask { task_id: task.clone(), reason: None });
@@ -3229,25 +3216,26 @@ for line in sys.stdin:
     }
 
     #[tokio::test]
-    async fn simultaneous_local_retries_and_a_lost_reply_send_only_one_message() {
+    async fn simultaneous_local_retries_and_a_lost_reply_close_a_node_only_once() {
         use std::future::Future;
         use std::task::{Context, Poll, Waker};
         let (home, domain, client) = action_home();
         apply_seed_command(&*domain, Actor::System, "register-agent", Command::RegisterAgent {
             agent_id: "agent-a".into(), name: "Agent A".into(), at: 0
         });
-        let mut node = domain.live().pushes.attach("agent-a", 1);
-        let mut request = pacing_request(&domain.state(), Verb::Msg, "agent-a", "", "en");
-        request.input.text = Some("One message".into());
+        let sessions = std::sync::Arc::new(HeldClose { removes:Default::default(), listed:true.into(), release:tokio::sync::Semaphore::new(0) });
+        client.use_sessions(sessions.clone());
+        let removes = || sessions.removes.load(std::sync::atomic::Ordering::Relaxed);
+        let mut request = pacing_request(&domain.state(), Verb::Close, "agent-a", "", "en");
         let mut first = Box::pin(execute(&*domain, &client, &home.0, "test-device", request.clone(), None, || Ok(())));
         let mut retry = Box::pin(execute(&*domain, &client, &home.0, "test-device", request.clone(), None, || Ok(())));
         let mut context = Context::from_waker(Waker::noop());
         assert!(first.as_mut().poll(&mut context).is_pending());
-        let sent: Value = serde_json::from_str(&node.try_recv().unwrap()).unwrap();
+        assert_eq!(removes(), 1);
         assert!(retry.as_mut().poll(&mut context).is_pending());
-        assert!(matches!(node.try_recv(), Err(tokio::sync::mpsc::error::TryRecvError::Empty)));
-        domain.live().pushes.acknowledged("agent-a", &[sent["id"].as_str().unwrap().to_owned()]);
-        let Poll::Ready(reply) = first.as_mut().poll(&mut context) else { panic!("message not completed"); };
+        assert_eq!(removes(), 1);
+        sessions.release.add_permits(1);
+        let Poll::Ready(reply) = first.as_mut().poll(&mut context) else { panic!("close not completed"); };
         drop(reply);
         let Poll::Ready(reply) = retry.as_mut().poll(&mut context) else { panic!("coalesced retry not completed"); };
         assert_eq!(reply.status(), StatusCode::OK);
@@ -3257,7 +3245,7 @@ for line in sys.stdin:
         request.input.text = Some("Different input".into());
         let conflict = execute(&*domain, &client, &home.0, "test-device", request, None, || Ok(())).await;
         assert_eq!(conflict.status(), StatusCode::CONFLICT);
-        assert!(matches!(node.try_recv(), Err(tokio::sync::mpsc::error::TryRecvError::Empty)));
+        assert_eq!(removes(), 1);
     }
 
     #[tokio::test]
@@ -3287,32 +3275,32 @@ for line in sys.stdin:
         use std::future::Future;
         use std::task::{Context, Poll, Waker};
         let (home, domain, client) = action_home();
-        apply_seed_command(&*domain, Actor::System, "register-agent", Command::RegisterAgent {
-            agent_id: "agent-a".into(), name: "Agent A".into(), at: 0
-        });
-        let mut node = domain.live().pushes.attach("agent-a", 1);
+        for agent in ["agent-a", "agent-b"] {
+            apply_seed_command(&*domain, Actor::System, &format!("register-{agent}"), Command::RegisterAgent {
+                agent_id: agent.into(), name: agent.into(), at: 0
+            });
+        }
+        let sessions = std::sync::Arc::new(HeldClose { removes:Default::default(), listed:true.into(), release:tokio::sync::Semaphore::new(0) });
+        client.use_sessions(sessions.clone());
         let state = domain.state();
-        let mut message = pacing_request(&state, Verb::Msg, "agent-a", "", "en");
-        message.input.text = Some("First".into());
-        let mut another = pacing_request(&state, Verb::Msg, "agent-a", "", "en");
-        another.input.text = Some("Second".into());
-        let mut first = Box::pin(execute(&*domain, &client, &home.0, "test-device", message, None, || Ok(())));
-        let mut second = Box::pin(execute(&*domain, &client, &home.0, "test-device", another, None, || Ok(())));
+        let close_a = pacing_request(&state, Verb::Close, "agent-a", "", "en");
+        let close_b = pacing_request(&state, Verb::Close, "agent-b", "", "en");
+        let mut first = Box::pin(execute(&*domain, &client, &home.0, "test-device", close_a, None, || Ok(())));
+        let mut second = Box::pin(execute(&*domain, &client, &home.0, "test-device", close_b, None, || Ok(())));
         let mut context = Context::from_waker(Waker::noop());
         assert!(first.as_mut().poll(&mut context).is_pending());
-        let sent: Value = serde_json::from_str(&node.try_recv().unwrap()).unwrap();
         assert!(second.as_mut().poll(&mut context).is_pending());
-        let other: Value = serde_json::from_str(&node.try_recv().unwrap()).unwrap();
+        assert_eq!(sessions.removes.load(std::sync::atomic::Ordering::Relaxed), 2, "both closes hold a worker");
         let limit = pacing_request(&state, Verb::SetLimit, "limit", "4", "en");
         let mut queued = Box::pin(execute(&*domain, &client, &home.0, "test-device", limit, None, || Ok(())));
         assert!(queued.as_mut().poll(&mut context).is_pending());
         assert!(!alondra_core::options::path_in(&home.0).exists());
-        domain.live().pushes.acknowledged("agent-a", &[sent["id"].as_str().unwrap().to_owned()]);
+        sessions.release.add_permits(1);
         assert!(matches!(first.as_mut().poll(&mut context), Poll::Ready(_)));
         let Poll::Ready(reply) = queued.as_mut().poll(&mut context) else { panic!("capacity was not released"); };
         assert_eq!(reply.status(), StatusCode::OK);
         assert!(second.as_mut().poll(&mut context).is_pending());
-        domain.live().pushes.acknowledged("agent-a", &[other["id"].as_str().unwrap().to_owned()]);
+        sessions.release.add_permits(1);
         assert!(matches!(second.as_mut().poll(&mut context), Poll::Ready(_)));
     }
 
@@ -3324,26 +3312,28 @@ for line in sys.stdin:
         apply_seed_command(&*domain, Actor::System, "register-agent", Command::RegisterAgent {
             agent_id: "agent-a".into(), name: "Agent A".into(), at: 0
         });
-        let mut node = domain.live().pushes.attach("agent-a", 1);
-        let mut request = pacing_request(&domain.state(), Verb::Msg, "agent-a", "", "en");
-        request.input.text = Some("One message".into());
+        let sessions = std::sync::Arc::new(HeldClose { removes:Default::default(), listed:true.into(), release:tokio::sync::Semaphore::new(0) });
+        client.use_sessions(sessions.clone());
+        let request = pacing_request(&domain.state(), Verb::Close, "agent-a", "", "en");
         let mut first = Box::pin(execute(&*domain, &client, &home.0, "test-device", request.clone(), None, || Ok(())));
         let mut retry = Box::pin(execute(&*domain, &client, &home.0, "test-device", request, None, || Ok(())));
         let mut context = Context::from_waker(Waker::noop());
         assert!(first.as_mut().poll(&mut context).is_pending());
-        let sent: Value = serde_json::from_str(&node.try_recv().unwrap()).unwrap();
         assert!(retry.as_mut().poll(&mut context).is_pending());
-        domain.live().pushes.acknowledged("agent-a", &[sent["id"].as_str().unwrap().to_owned()]);
-        assert!(matches!(first.as_mut().poll(&mut context), Poll::Ready(_)));
+        sessions.release.add_permits(1);
+        let Poll::Ready(reply) = first.as_mut().poll(&mut context) else { panic!("close not completed"); };
+        let reply = axum::body::to_bytes(reply.into_body(), 1024 * 1024).await.unwrap();
+        sessions.listed.store(true, std::sync::atomic::Ordering::Relaxed);
         let newer = tokio::time::Instant::now() + std::time::Duration::from_secs(1);
         for index in 0..1024 {
             domain.local_actions().remember(("other-device".into(), index.to_string()), LocalActionReceipt {
                 digest: [0; 32], reply: json!({}), at: newer,
             });
         }
-        let Poll::Ready(reply) = retry.as_mut().poll(&mut context) else { panic!("cache eviction redispatched a waiting retry"); };
-        assert_eq!(reply.status(), StatusCode::OK);
-        assert!(matches!(node.try_recv(), Err(tokio::sync::mpsc::error::TryRecvError::Empty)));
+        let Poll::Ready(retried) = retry.as_mut().poll(&mut context) else { panic!("cache eviction redispatched a waiting retry"); };
+        assert_eq!(retried.status(), StatusCode::OK);
+        assert_eq!(axum::body::to_bytes(retried.into_body(), 1024 * 1024).await.unwrap(), reply);
+        assert_eq!(sessions.removes.load(std::sync::atomic::Ordering::Relaxed), 1);
     }
 
     #[tokio::test]
@@ -3394,7 +3384,7 @@ for line in sys.stdin:
             Box::pin(async move {
                 use std::sync::atomic::Ordering;
                 match args[0].as_str() {
-                    "agents" => Ok(crate::node_close::Ran::ok(if self.listed.load(Ordering::Relaxed) { json!([{"id":"agent-a"}]).to_string() } else { "[]".into() })),
+                    "agents" => Ok(crate::node_close::Ran::ok(if self.listed.load(Ordering::Relaxed) { json!([{"id":"agent-a"}, {"id":"agent-b"}]).to_string() } else { "[]".into() })),
                     "rm" => {
                         self.removes.fetch_add(1, Ordering::Relaxed);
                         self.release.acquire().await.unwrap().forget();
@@ -3495,10 +3485,11 @@ for line in sys.stdin:
         use std::task::{Context, Poll, Waker};
         let (home, domain, client) = action_home();
         apply_seed_command(&*domain, Actor::System, "agent", Command::RegisterAgent { agent_id:"agent-a".into(), name:"Agent".into(), at: 0 });
-        let mut node = domain.live().pushes.attach("agent-a", 1);
+        let sessions = std::sync::Arc::new(HeldClose { removes:Default::default(), listed:true.into(), release:tokio::sync::Semaphore::new(0) });
+        client.use_sessions(sessions.clone());
+        let removes = || sessions.removes.load(std::sync::atomic::Ordering::Relaxed);
         let full = domain.local_actions().slots.clone().acquire_many_owned(1024).await.unwrap();
-        let mut request = pacing_request(&domain.state(), Verb::Msg, "agent-a", "", "en");
-        request.input.text = Some("Not admitted".into());
+        let request = pacing_request(&domain.state(), Verb::Close, "agent-a", "", "en");
         let mut pending = Box::pin(execute(&*domain, &client, &home.0, "test-device", request.clone(), None, || Ok(())));
         let mut context = Context::from_waker(Waker::noop());
         let Poll::Ready(reply) = pending.as_mut().poll(&mut context) else { panic!("capacity created an unregistered ambiguous wait"); };
@@ -3507,12 +3498,12 @@ for line in sys.stdin:
         assert_eq!(body["outcome"], "rejected");
         assert_eq!(body["code"], "busy");
         assert_eq!(body["result"]["kind"], "refused");
-        assert!(matches!(node.try_recv(), Err(tokio::sync::mpsc::error::TryRecvError::Empty)));
+        assert_eq!(removes(), 0);
         drop(full);
         let mut retry = Box::pin(execute(&*domain, &client, &home.0, "test-device", request, None, || Ok(())));
         assert!(retry.as_mut().poll(&mut context).is_pending());
-        let sent: Value = serde_json::from_str(&node.try_recv().unwrap()).unwrap();
-        domain.live().pushes.acknowledged("agent-a", &[sent["id"].as_str().unwrap().to_owned()]);
+        assert_eq!(removes(), 1);
+        sessions.release.add_permits(1);
         assert!(matches!(retry.as_mut().poll(&mut context), Poll::Ready(_)));
     }
 
@@ -3524,7 +3515,6 @@ for line in sys.stdin:
         apply_seed_command(&*domain, Actor::System, "agent", Command::RegisterAgent { agent_id:"agent-a".into(), name:"Agent".into(), at: 0 });
         let sessions = std::sync::Arc::new(HeldClose { removes:Default::default(), listed:true.into(), release:tokio::sync::Semaphore::new(0) });
         client.use_sessions(sessions.clone());
-        let mut node = domain.live().pushes.attach("agent-a", 1);
         let state = domain.state();
         let close = pacing_request(&state, Verb::Close, "agent-a", "", "en");
         let mut message = pacing_request(&state, Verb::Msg, "agent-a", "", "en");
@@ -3533,8 +3523,7 @@ for line in sys.stdin:
         let mut sending = Box::pin(execute(&*domain, &client, &home.0, "test-device", message, None, || Ok(())));
         let mut context = Context::from_waker(Waker::noop());
         assert!(closing.as_mut().poll(&mut context).is_pending());
-        assert!(sending.as_mut().poll(&mut context).is_pending());
-        assert!(matches!(node.try_recv(), Err(tokio::sync::mpsc::error::TryRecvError::Empty)), "a message entered a node during removal");
+        assert!(sending.as_mut().poll(&mut context).is_pending(), "a message entered a node during removal");
         let limit = pacing_request(&state, Verb::SetLimit, "limit", "4", "en");
         let mut independent = Box::pin(execute(&*domain, &client, &home.0, "test-device", limit, None, || Ok(())));
         assert!(matches!(independent.as_mut().poll(&mut context), Poll::Ready(_)));
@@ -3544,7 +3533,6 @@ for line in sys.stdin:
         let body: Value = serde_json::from_slice(&axum::body::to_bytes(reply.into_body(), 1024 * 1024).await.unwrap()).unwrap();
         assert_eq!(body["outcome"], "rejected");
         assert_eq!(body["code"], "session_unreachable");
-        assert!(matches!(node.try_recv(), Err(tokio::sync::mpsc::error::TryRecvError::Empty) | Err(tokio::sync::mpsc::error::TryRecvError::Disconnected)));
     }
 
     struct HeldPrClose {
@@ -3591,25 +3579,6 @@ for line in sys.stdin:
         assert_eq!(body["outcome"], "no_longer_available");
         assert_eq!(github.calls.load(std::sync::atomic::Ordering::Relaxed), 1);
         assert!(domain.state().tasks[&"task".into()].cancelled());
-    }
-
-    #[tokio::test]
-    async fn a_closed_node_with_a_lingering_connection_does_not_accept_a_message() {
-        use std::future::Future;
-        use std::task::{Context, Poll, Waker};
-        let (home, domain, client) = action_home();
-        apply_seed_command(&*domain, Actor::System, "agent", Command::RegisterAgent { agent_id:"agent-a".into(), name:"Agent".into(), at: 0 });
-        let mut node = domain.live().pushes.attach("agent-a", 1);
-        domain.live().mark_closed("agent-a");
-        let mut request = pacing_request(&domain.state(), Verb::Msg, "agent-a", "", "en");
-        request.input.text = Some("Do not reach a closed node".into());
-        let mut pending = Box::pin(execute(&*domain, &client, &home.0, "test-device", request, None, || Ok(())));
-        let mut context = Context::from_waker(Waker::noop());
-        let Poll::Ready(reply) = pending.as_mut().poll(&mut context) else { panic!("closed node accepted a message on its lingering connection"); };
-        let body: Value = serde_json::from_slice(&axum::body::to_bytes(reply.into_body(), 1024 * 1024).await.unwrap()).unwrap();
-        assert_eq!(body["outcome"], "rejected");
-        assert_eq!(body["code"], "session_unreachable");
-        assert!(matches!(node.try_recv(), Err(tokio::sync::mpsc::error::TryRecvError::Empty)));
     }
 
     #[tokio::test]
@@ -3756,26 +3725,6 @@ for line in sys.stdin:
 
     fn waits_for_the_user(domain: &dyn alondra_engine_ports::Runtime) -> bool {
         !domain.read().index().waiting().is_empty()
-    }
-
-    #[tokio::test]
-    async fn interrupting_a_node_writes_one_interrupt_down_its_connection_and_is_refused_when_it_is_gone() {
-        let (home, domain, client) = action_home();
-        apply_seed_command(&*domain, Actor::System, "register-agent", Command::RegisterAgent {
-            agent_id: "agent-a".into(), name: "Agent A".into(), at: 0
-        });
-        let interrupt = |command_id: &str| {
-            let action = ActionId::new(Verb::Interrupt, "agent-a", domain.state().revision, None).unwrap().to_string();
-            action_request(&*domain, command_id, "es", action, None, json!({}))
-        };
-        let refused = execute_action(&*domain, &client, &home.0, "test-device", interrupt("0b6f9a52-3c1e-4d7a-9f20-6a1b2c3d4e5f"), None, || Ok(())).await.unwrap();
-        assert_eq!((refused["outcome"].as_str(), refused["code"].as_str()), (Some("rejected"), Some("session_unreachable")), "{refused}");
-
-        let node = crate::node_push::testing::Node::connect(domain.clone(), "agent-a");
-        let applied = execute_action(&*domain, &client, &home.0, "test-device", interrupt("1c7f0b63-4d2f-4e8b-8a31-7b2c3d4e5f60"), None, || Ok(())).await.unwrap();
-        assert_eq!((applied["outcome"].as_str(), applied["stamp"].as_str()), (Some("applied"), Some("Interrumpido")), "{applied}");
-        tokio::task::yield_now().await;
-        assert_eq!(node.interrupts(), 1);
     }
 
     #[tokio::test]

@@ -74,7 +74,7 @@ pub fn omitted_label(key: &str) -> String {
 /// The checks of `alondra doctor`, by id: the only ids `doctor.json` may carry.
 pub const CHECK_IDS: &[&str] = &[
     "mac", "providers", "codex", "antigravity", "claude", "claude.profile", "claude.signin", "projects", "identity", "config", "service",
-    "alondrad", "login-item", "state", "startup", "upgrade", "update", "hooks", "codex.signin", "plugin", "validate",
+    "alondrad", "login-item", "state", "startup", "upgrade", "update", "codex.signin", "plugin", "validate",
     "relay", "direct", "devices", "notifications", "ledger-driver",
 ];
 

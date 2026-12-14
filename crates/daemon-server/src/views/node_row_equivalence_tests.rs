@@ -256,7 +256,7 @@ fn reference_node_row(client: &crate::client_routes::Client, state: &DomainState
         .or_else(|| node.daemon_detail.clone())
         .map(|summary| summary.lines().next().unwrap_or("").chars().take(141).collect());
     let running: Vec<(&str, &alondra_core::BackgroundItem)> = reported.background.iter()
-        .filter(|(_, item)| reported.shell_end(item).is_none()).map(|(id, item)| (id.as_str(), item)).collect();
+        .map(|(id, item)| (id.as_str(), item)).collect();
     let count = |kind| running.iter().filter(|(_, item)| item.kind == kind).count();
     let background_running = alondra_view_model::LiveBackgroundCounts {
         subagents: count(alondra_core::BackgroundKind::Agent),
@@ -316,7 +316,7 @@ fn reference_node_row(client: &crate::client_routes::Client, state: &DomainState
             active_form: step.active_form.clone(),
         }).collect(),
         background: reported.background.iter().filter(|(id, _)| !reported.work.runs(id))
-            .map(|(_, item)| (item, reported.shell_end(item)))
+            .map(|(_, item)| (item, None))
             .chain(reported.work.ended_tasks.iter().map(|task| (&task.item, Some(task.end))))
             .map(|(item, end)| LiveBackground {
                 kind: serde_json::to_value(item.kind).ok().and_then(|value| value.as_str().map(str::to_owned)).unwrap_or_else(|| "other".into()),

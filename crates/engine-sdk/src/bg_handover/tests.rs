@@ -154,7 +154,7 @@ impl World {
         run(&world.domain, &Actor::System, "register", Command::RegisterAgent { agent_id: SESSION.into(), name: "release-notes".into(), at: 0 }).unwrap();
         run(&world.domain, &user(), "assign", Command::AssignTask { task_id: TASK.into(), agent_id: SESSION.into(), model: None }).unwrap();
         run(&world.domain, &node(), "start", Command::StartTask { task_id: TASK.into() }).unwrap();
-        world.domain.connect_node(serde_json::from_value(serde_json::json!({"session_id": SESSION, "version": "2.1.300", "cwd": world.worktree})).unwrap(), 1);
+        world.domain.report(serde_json::from_value(serde_json::json!({"session_id": SESSION, "event": "session.start", "version": "2.1.300", "cwd": world.worktree})).unwrap(), 1);
         world
     }
 

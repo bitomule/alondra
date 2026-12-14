@@ -387,7 +387,8 @@ pub enum LifecycleRecord {
     },
     Presented { delivery: InteractionId },
     /// The standing delivery left: the task goes on with `input`. An SDK execution is told `text`,
-    /// what happened and that it delivers again; a `claude --bg` node is told through its mod.
+    /// what happened and that it delivers again; a `claude --bg` node hears it only through the SDK
+    /// node its move leads to.
     HandedBack {
         delivery: InteractionId,
         input: String,

@@ -795,16 +795,13 @@ fn record_worktree(domain: &dyn Runtime, agent: Option<&str>, workplace: &Workpl
     }
 }
 
-/// Stops the `claude --bg` node being replaced once its turn ends, so it is not cut mid-edit: past
-/// the turn deadline it is interrupted, and then stopped either way. Its watch keeps the revival off
-/// it meanwhile; if the stop fails it is handed back to the revival and the task keeps it.
+/// Stops the `claude --bg` node being replaced once its turn ends, so it is not stopped mid-edit,
+/// or past the turn deadline. Its watch keeps the other closes off it meanwhile; if the stop
+/// fails, why is noted for when the node ends, and the task keeps it.
 pub async fn stop_replaced(domain: &dyn Runtime, old: &AgentId) -> Result<(), String> {
     let busy = || domain.live().node(&old.0).is_some_and(|node| node.busy);
     let deadline = domain.handovers().turn_deadline();
-    if !until_idle(busy, deadline).await {
-        let _ = domain.live().pushes.interrupt(&old.0);
-        until_idle(busy, deadline).await;
-    }
+    until_idle(busy, deadline).await;
     let watched = domain.live().begin_watch(&old.0);
     let stopped = match domain.handovers().sessions().stop(&old.0).await {
         Err(_) if crate::node_exit::session_ended(domain, &old.0) => Ok(()),
@@ -1156,9 +1153,9 @@ pub struct NodeBody {
     node: String,
 }
 
-/// Aborts the turn an Agent's session is running, to stop a call it is stuck in: Alondra itself for
-/// a session of the Agent SDK, its mod for a Claude Code session. An agent whose stage of its task
-/// already ended has no turn left: the refusal names the agent the task runs now.
+/// Aborts the turn an Agent's session of the Agent SDK is running, to stop a call it is stuck in.
+/// An agent whose stage of its task already ended has no turn left: the refusal names the agent the
+/// task runs now.
 pub fn interrupt(domain: &dyn Runtime, body: NodeBody) -> Result<Value, DomainError> {
     let current = state(domain)?;
     let agent_id = agent(&current, &body.node)?;
@@ -1173,15 +1170,12 @@ pub fn interrupt(domain: &dyn Runtime, body: NodeBody) -> Result<Value, DomainEr
         domain.system_command(envelope)?;
         return Ok(json!({"interrupted": agent_id.0}));
     }
-    if domain.live().pushes.interrupt(&agent_id.0).is_ok() {
-        return Ok(json!({"interrupted": agent_id.0}));
-    }
     if let Some(task) = current.tasks.values().find(|task| task.agent_id.as_ref() != Some(&agent_id) && task.stages.runs.iter().any(|run| run.agent == agent_id)) {
         let now = task.agent_id.as_ref().map_or_else(|| "no agent".to_owned(), |now| format!("agent {now}"));
         return Err(DomainError::new("agent_ended", format!(
             "{agent_id}'s stage of task {} ended, so it has no turn to interrupt: the task runs {now} now. Nothing was sent", task.id)));
     }
-    Err(DomainError::new("session_unreachable", "the node is not connected to Alondra: its session is stopped or its Claude Code mod is not running. Nothing was sent"))
+    Err(DomainError::new("session_unreachable", "the node is not connected to Alondra: its session is stopped. Nothing was sent"))
 }
 
 #[cfg(test)]

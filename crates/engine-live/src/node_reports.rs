@@ -1,11 +1,7 @@
-//! What each session's node mod reports (`plugin/hooks/register.ts`): that it loaded, its turns
-//! and the tool it runs. Kept in
-//! memory beside the hooks' live view; the domain never records it. The open connection the mod
-//! holds (`alondra node connect`) is the node's liveness: a newer connection from the same
-//! session replaces the older one, and only the current one closing makes the node unreachable.
-//! A session binds to its launch by the key of the settings file the launch gave it
-//! (`ALONDRA_DOMAIN_SETTINGS`), which its mod reports in `session.start`. The values are
-//! `engine-ports`'s, which the engine reads through `LiveReports`.
+//! What the hosts of the Agent SDK and Codex say of each session: its turns, the tool it runs and
+//! the work it left running. Kept in memory; the domain never records it. A `SessionStart` report,
+//! which only tests send since the Claude Code mod went, marks a session as a node and binds it to
+//! a launch key. The values are `engine-ports`'s, which the engine reads through `LiveReports`.
 use crate::locks::Poisonable as _;
 use alondra_view_model::RunOutcome;
 use alondra_core::{BackgroundItem, BackgroundKind, Millis, ToolInFlight};
@@ -14,7 +10,7 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-pub use alondra_engine_ports::node_reports::{Activity, Answer, Envelope, Halt, Hello, LiveChanges, Report, Reported, TaskIn, short_label};
+pub use alondra_engine_ports::node_reports::{Activity, Answer, Envelope, LiveChanges, Report, Reported, TaskIn, short_label};
 
 /// What one report says of a session.
 pub trait Record {
@@ -28,7 +24,6 @@ impl Record for Reported {
             Report::SessionStart { .. } | Report::PromptSubmit { .. } => {}
             Report::SessionEnd => {
                 self.ended = true;
-                self.connection = None;
                 self.tool = None;
                 self.working_since = None;
                 self.end_background(|_| true, RunOutcome::Stopped, now);
@@ -46,7 +41,6 @@ impl Record for Reported {
             Report::ToolStart { tool, tool_use_id, input } => {
                 let summary = crate::hook_text::tool_summary(Some(&tool), Some(&input));
                 self.tool = Some(ToolInFlight { tool_use_id, name: tool, summary, since: now });
-                self.call_shell_gone = 0;
             }
             Report::Background { tasks } => {
                 let listed: Vec<_> = tasks.iter().map(|task| crate::node_work::Listed {
@@ -108,13 +102,10 @@ impl Record for Reported {
 #[derive(Default)]
 pub struct Reports {
     /// A holder that panics can leave it half-changed, so the daemon exits: `sdk_live::observe`
-    /// takes a session's SDK readings out and puts them back only at the end, and `connect` sets
-    /// many fields in a row.
+    /// takes a session's SDK readings out and puts them back only at the end.
     sessions: Mutex<HashMap<String, Reported>>,
     /// A holder that panics leaves it whole, so it is recovered: one insert or lookup.
     launches: Mutex<HashMap<String, String>>,
-    connections: std::sync::atomic::AtomicU64,
-    started: tokio::sync::Notify,
     pub changed: LiveChanges,
     changes: Changes<String>,
 }
@@ -149,8 +140,6 @@ impl Reports {
             session.started_at = Some(now);
             session.ended = false;
             self.changes.record(id);
-            drop(sessions);
-            self.started.notify_waiters();
             return;
         }
         session.record(report, now);
@@ -158,7 +147,7 @@ impl Reports {
     }
 
     /// What a node's Agent SDK host observed, as the SDK gave it, and the steps of the turn it
-    /// ends. It never makes the node connected: only a mod's connection does.
+    /// ends.
     pub fn apply_sdk(&self, session_id: &str, message: &Value, now: Millis) -> Option<alondra_core::metrics::steps::StepCounts> {
         let mut sessions = self.sessions.lock_or_exit("the node reports");
         let session = sessions.entry(session_id.to_owned()).or_default();
@@ -212,81 +201,13 @@ impl Reports {
         self.changed.publish();
     }
 
-    pub fn connect(&self, hello: Hello, now: Millis) -> u64 {
-        let number = self.connections.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-        let mut sessions = self.sessions.lock_or_exit("the node reports");
-        if let Some(key) = hello.launch_key {
-            self.launches.lock_or_recover("the launch keys").insert(key, hello.session_id.clone());
-        }
-        let session = sessions.entry(hello.session_id.clone()).or_default();
-        session.connection = Some(number);
-        session.disconnected_at = None;
-        session.ended = false;
-        session.working_since = hello.working.then_some(now);
-        session.last_event_at = Some(now);
-        session.version = Some(hello.version);
-        session.cwd = hello.cwd.or(session.cwd.take());
-        session.started_at.get_or_insert(now);
-        self.changes.record(hello.session_id);
-        drop(sessions);
-        self.started.notify_waiters();
-        self.changed.publish();
-        number
-    }
-
-    /// Only the connection the session holds now can lose it: one it replaced closing later
-    /// changes nothing. True when this was the current connection.
-    pub fn disconnect(&self, session_id: &str, number: u64) -> bool {
-        let mut sessions = self.sessions.lock_or_exit("the node reports");
-        match sessions.get_mut(session_id) {
-            Some(session) if session.connection == Some(number) => {
-                session.connection = None;
-                session.disconnected_at = Some(alondra_core::now_millis());
-                self.changes.record(session_id.to_owned());
-                self.changed.publish();
-                true
-            }
-            _ => false,
-        }
-    }
-
-    pub fn set_peer(&self, session_id: &str, pid: u32) {
-        let mut sessions = self.sessions.lock_or_exit("the node reports");
-        let session = sessions.entry(session_id.to_owned()).or_default();
-        if session.peer_pid != Some(pid) {
-            session.peer_pid = Some(pid);
-            self.changes.record(session_id.to_owned());
-        }
-    }
-
-    pub fn set_shell_alive(&self, session_id: &str, alive: Option<bool>, now: Millis) {
-        let changed = match self.sessions.lock_or_exit("the node reports").get_mut(session_id) {
-            Some(session) => {
-                let halted = session.halt();
-                let after_call = session.tool.as_ref().is_some_and(|tool| now > tool.since);
-                session.call_shell_gone = if alive == Some(false) && after_call { session.call_shell_gone.saturating_add(1) } else { 0 };
-                let changed = session.shell_alive != alive || session.halt() != halted;
-                session.shell_alive = alive;
-                session.shell_looked_at = Some(now);
-                self.changes.record(session_id.to_owned());
-                changed
-            }
-            None => false,
-        };
-        if changed { self.changed.publish(); }
-    }
-
-    pub fn connected(&self, session_id: &str) -> bool {
-        self.sessions.lock_or_exit("the node reports").get(session_id).is_some_and(|session| session.connection.is_some())
-    }
-
-    /// What a session whose mod loaded reports first, for tests that launch through a fake Claude.
+    /// A `SessionStart` report with no launch key, for tests that need a session known as a node.
     pub fn loaded_in(&self, session_id: &str) {
         self.loaded_for(session_id, None);
     }
 
-    /// A fake Claude's launch whose mod loads: the session reports the key of the settings file
-    /// the launch passed with `--settings`, as the real mod reports `ALONDRA_DOMAIN_SETTINGS`.
+    /// A `SessionStart` report with the key of the settings file a fake Claude's launch passed with
+    /// `--settings`, for tests that launch through it.
     pub fn loaded_by(&self, session_id: &str, launch_args: &[String]) {
         let settings = launch_args.windows(2).find(|pair| pair[0] == "--settings").expect("a launch passes --settings");
         let key = std::path::Path::new(&settings[1]).file_stem().and_then(|stem| stem.to_str()).expect("a settings file name");
@@ -307,7 +228,8 @@ impl Reports {
         self.sessions.lock_or_exit("the node reports").get(session_id).cloned()
     }
 
-    /// Whether the session's mod said it loaded: only Alondra's launches carry the node mod.
+    /// Whether a `SessionStart` report made the session known; since the mod went only tests send
+    /// one.
     pub fn is_node(&self, session_id: &str) -> bool {
         self.sessions.lock_or_exit("the node reports").get(session_id).is_some_and(|session| session.started_at.is_some())
     }
@@ -332,7 +254,6 @@ impl<R: alondra_engine_ports::Runtime + ?Sized> ReportsOf for R {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::node_work::End;
     use alondra_foundation::changes::Changed;
     use serde_json::json;
 
@@ -342,7 +263,7 @@ mod tests {
         if crate::locks::child_home().is_none() { return; }
         let reports = Reports::default();
         crate::locks::poison(&reports.sessions);
-        let _ = reports.connected("s");
+        let _ = reports.session("s");
         unreachable!("the node reports were read while poisoned");
     }
 
@@ -354,10 +275,6 @@ mod tests {
 
     fn report(value: Value) -> Envelope {
         serde_json::from_value(value).unwrap()
-    }
-
-    fn hello(session: &str) -> Hello {
-        serde_json::from_value(json!({"session_id": session, "version": "2.1.287", "cwd": "/work"})).unwrap()
     }
 
     fn changed(reports: &Reports, from: &Cursor, expected: &[&str]) -> Cursor {
@@ -372,9 +289,9 @@ mod tests {
         let reports = Reports::default();
         let slow = reports.change_cursor();
         let mut notification = reports.changed.subscribe();
-        reports.connect(hello("a"), 1);
+        reports.apply(report(json!({"session_id": "a", "event": "session.start", "version": "test"})), 1);
         let fast = changed(&reports, &slow, &["a"]);
-        reports.connect(hello("b"), 2);
+        reports.apply(report(json!({"session_id": "b", "event": "session.start", "version": "test"})), 2);
         reports.apply(report(json!({"session_id": "a", "event": "turn.start"})), 3);
         reports.apply(report(json!({"session_id": "b", "event": "session.end"})), 4);
         assert!(notification.has_changed().unwrap());
@@ -405,40 +322,13 @@ mod tests {
         reports.sdk_ended("sdk", 5);
         cursor = changed(&reports, &cursor, &["sdk"]);
         reports.sdk_ended("absent", 6);
-        cursor = changed(&reports, &cursor, &[]);
-        reports.set_peer("peer", 42);
-        cursor = changed(&reports, &cursor, &["peer"]);
-        reports.set_peer("peer", 42);
-        cursor = changed(&reports, &cursor, &[]);
-        reports.set_shell_alive("peer", Some(false), 7);
-        cursor = changed(&reports, &cursor, &["peer"]);
-        reports.set_shell_alive("peer", Some(false), 8);
-        cursor = changed(&reports, &cursor, &["peer"]);
-        assert_eq!(reports.session("peer").unwrap().shell_looked_at, Some(8), "even an unchanged liveness answer has a new observation time");
-        reports.set_shell_alive("absent", Some(false), 9);
         changed(&reports, &cursor, &[]);
-    }
-
-    #[test]
-    fn a_replaced_connections_late_disconnect_has_no_change_or_notification() {
-        let reports = Reports::default();
-        let first = reports.connect(hello("session"), 1);
-        let second = reports.connect(hello("session"), 2);
-        let cursor = reports.change_cursor();
-        let notification = reports.changed.subscribe();
-        assert!(!reports.disconnect("session", first));
-        changed(&reports, &cursor, &[]);
-        assert!(!notification.has_changed().unwrap());
-        assert!(reports.disconnect("session", second));
-        changed(&reports, &cursor, &["session"]);
-        assert!(notification.has_changed().unwrap());
-        assert_eq!(reports.session("session").unwrap().connection, None);
     }
 
     #[test]
     fn a_report_replacement_between_selection_and_validation_is_not_missed() {
         let reports = Reports::default();
-        reports.connect(hello("session"), 1);
+        reports.apply(report(json!({"session_id": "session", "event": "session.start", "version": "test"})), 1);
         let cursor = reports.change_cursor();
         let selected = reports.session("session").unwrap();
         std::thread::scope(|scope| {
@@ -447,33 +337,16 @@ mod tests {
             let reports = &reports;
             let writer = scope.spawn(move || {
                 begin.recv().unwrap();
-                reports.connect(hello("session"), 2);
+                reports.apply(report(json!({"session_id": "session", "event": "turn.start"})), 2);
                 done.send(()).unwrap();
             });
             write.send(()).unwrap();
             written.recv().unwrap();
             let through = changed(reports, &cursor, &["session"]);
-            assert_ne!(reports.session("session").unwrap().connection, selected.connection);
+            assert_ne!(reports.session("session").unwrap().working_since, selected.working_since);
             changed(reports, &through, &[]);
             writer.join().unwrap();
         });
-    }
-
-    #[test]
-    fn a_newer_connection_replaces_the_older_one_and_only_the_current_one_closing_counts() {
-        let reports = Reports::default();
-        let first = reports.connect(hello("s"), 1);
-        let second = reports.connect(hello("s"), 2);
-        assert_ne!(first, second);
-        reports.disconnect("s", first);
-        assert_eq!(reports.session("s").unwrap().connection, Some(second), "the replaced connection closing late changes nothing");
-        assert!(!reports.session("s").unwrap().connection_lost());
-        reports.disconnect("s", second);
-        assert!(reports.session("s").unwrap().connection_lost(), "the current connection closed: the node is unreachable");
-        reports.connect(hello("s"), 3);
-        assert!(!reports.session("s").unwrap().connection_lost());
-        reports.apply(report(json!({"session_id": "s", "event": "session.end"})), 4);
-        assert!(!reports.session("s").unwrap().connection_lost(), "an ended session is not unreachable, it is gone");
     }
 
     #[test]
@@ -543,28 +416,12 @@ mod tests {
     }
 
     #[test]
-    fn a_session_whose_mod_reports_a_launch_key_at_start_or_at_reconnection_is_alondras() {
+    fn a_session_whose_mod_reports_a_launch_key_at_start_is_alondras() {
         let reports = Reports::default();
         reports.apply(report(json!({"session_id": "other", "event": "session.start", "version": "2.1.287"})), 1);
         reports.apply(report(json!({"session_id": "real-session-id", "event": "session.start", "version": "2.1.287", "launch_key": "launch-1"})), 2);
         assert!(reports.started_with_a_launch_key("real-session-id") && !reports.started_with_a_launch_key("other"));
-        let mut reconnected = hello("after-a-restart");
-        reconnected.launch_key = Some("launch-3".into());
-        reports.connect(reconnected, 3);
-        assert!(reports.started_with_a_launch_key("after-a-restart"), "a connection carries the key too");
-        assert!(reports.is_node("after-a-restart") && !reports.is_node("stranger"));
-    }
-
-    #[test]
-    fn a_reconnection_says_whether_the_session_is_inside_a_turn() {
-        let reports = Reports::default();
-        let mut busy = hello("s");
-        busy.working = true;
-        reports.connect(busy, 5);
-        assert_eq!(reports.session("s").unwrap().working_since, Some(5), "a daemon that restarted mid-turn learns it from the reconnection");
-        reports.apply(report(json!({"session_id": "s", "event": "turn.complete", "turn_id": "t", "answer": "Done."})), 6);
-        reports.connect(hello("s"), 7);
-        assert_eq!(reports.session("s").unwrap().working_since, None);
+        assert!(reports.is_node("real-session-id") && !reports.is_node("stranger"));
     }
 
     const HOUR: Millis = 60 * 60 * 1000;
@@ -572,10 +429,10 @@ mod tests {
     #[test]
     fn a_quiet_turn_or_a_quiet_call_works_for_two_days() {
         let reports = Reports::default();
-        reports.connect(hello("s"), 0);
+        reports.apply(report(json!({"session_id": "s", "event": "session.start", "version": "test"})), 0);
         reports.apply(report(json!({"session_id": "s", "event": "turn.start", "turn_id": "t"})), 1);
         let session = || reports.session("s").unwrap();
-        assert_eq!((session().activity(), session().halt()), (Activity::Working, None), "a turn with nothing reported for two days still runs");
+        assert_eq!(session().activity(), Activity::Working, "a turn with nothing reported for two days still runs");
         reports.apply(report(json!({"session_id": "s", "event": "tool.start", "tool": "mcp__x__deploy", "tool_use_id": "u"})), 2);
         assert_eq!(session().activity(), Activity::Working, "a call runs until it, its timeout or Claude ends it");
         reports.apply(report(json!({"session_id": "s", "event": "tool.end", "tool_use_id": "u"})), 48 * HOUR);
@@ -583,62 +440,9 @@ mod tests {
         assert_eq!(session().activity(), Activity::Idle);
     }
 
-    /// A closed connection is not a halt: `node_revival` brings the node back, and the node
-    /// keeps its last factual state meanwhile.
-    #[test]
-    fn the_connection_closing_mid_turn_stops_nothing_by_itself() {
-        let reports = Reports::default();
-        let first = reports.connect(hello("s"), 0);
-        reports.apply(report(json!({"session_id": "s", "event": "turn.start", "turn_id": "t"})), 1);
-        reports.disconnect("s", first);
-        let session = reports.session("s").unwrap();
-        assert!(session.connection_lost());
-        assert_eq!((session.activity(), session.halt()), (Activity::Working, None));
-    }
-
-    #[test]
-    fn a_foreground_build_works_and_halts_only_once_two_looks_find_its_shell_gone() {
-        let reports = Reports::default();
-        reports.connect(hello("s"), 0);
-        reports.apply(report(json!({"session_id": "s", "event": "turn.start", "turn_id": "t"})), 1);
-        reports.apply(report(json!({"session_id": "s", "event": "tool.start", "tool": "Bash", "tool_use_id": "u", "input": {"command": "bazel test //..."}})), 2);
-        let session = || reports.session("s").unwrap();
-        reports.set_shell_alive("s", Some(true), 3);
-        assert_eq!(session().activity(), Activity::Working, "its shell is alive");
-        reports.set_shell_alive("s", Some(false), 4);
-        assert_eq!(session().activity(), Activity::Working, "one look may race the call's own end");
-        reports.set_shell_alive("s", None, 5);
-        reports.set_shell_alive("s", Some(false), 6);
-        assert_eq!(session().activity(), Activity::Working, "the looks in a row start again after one that saw nothing");
-        reports.set_shell_alive("s", Some(false), 7);
-        assert_eq!((session().activity(), session().halt()), (Activity::Working, Some(Halt::ShellGone)), "the call never ends: its shell is gone");
-        reports.apply(report(json!({"session_id": "s", "event": "tool.start", "tool": "Bash", "tool_use_id": "v"})), 8);
-        assert_eq!(session().halt(), None, "a new call starts its own looks");
-        reports.apply(report(json!({"session_id": "s", "event": "tool.start", "tool": "Read", "tool_use_id": "w"})), 9);
-        reports.set_shell_alive("s", Some(false), 10);
-        reports.set_shell_alive("s", Some(false), 11);
-        assert_eq!(session().halt(), None, "only a Bash call waits on a shell");
-    }
-
-    #[test]
-    fn a_live_background_shell_is_working_and_a_dead_one_ends_without_stalling_anything() {
-        let reports = Reports::default();
-        reports.connect(hello("s"), 0);
-        reports.apply(report(json!({"session_id": "s", "event": "shell.start", "id": "b", "command": "musts run bazel-test-root"})), 1);
-        let session = || reports.session("s").unwrap();
-        reports.set_shell_alive("s", Some(true), 3);
-        assert_eq!(session().activity(), Activity::Working, "a wait on a live shell is work");
-        reports.set_shell_alive("s", Some(false), 4);
-        reports.set_shell_alive("s", Some(false), 5);
-        assert_eq!(session().activity(), Activity::Idle, "its shell is gone and no turn runs");
-        assert!(session().background.iter().all(|(_, item)| session().shell_end(item) == Some(End { at: 5, outcome: RunOutcome::Finished })),
-            "a look after it started found its shell gone: it ended then");
-    }
-
-    /// The user's rule, 15 October: what a node does (working or idle), what stopped
-    /// it, and whether its own work is over follow from what the mod reported, its connection and
-    /// what the looks at its processes saw, in their order, never from how long any of
-    /// it has run. The same 256 generated histories on a clock that moves a millisecond a fact and
+    /// The user's rule, 15 October: what a node does (working or idle) and whether its own work is
+    /// over follow from what the session reported, in their order, never from how long any of it has
+    /// run. The same 256 generated histories on a clock that moves a millisecond a fact and
     /// on one that moves up to two days give the same answers.
     #[test]
     fn the_same_facts_on_any_clock_give_the_same_states() {
@@ -659,7 +463,7 @@ mod tests {
         for run in 0..256 {
             let facts: Vec<Value> = (0..1 + next(40)).map(|_| {
                 let id = ids[next(ids.len() as u64) as usize];
-                match next(16) {
+                match next(10) {
                     0 => {
                         let listed: Vec<Value> = ids.iter().filter(|_| next(2) == 0).map(|id| {
                             let (kind, field) = kind(id);
@@ -678,43 +482,29 @@ mod tests {
                         let tool = ["Bash", "Read"][next(2) as usize];
                         json!({"event": "tool.start", "tool": tool, "tool_use_id": id})
                     }
-                    9 => json!({"event": "tool.end", "tool_use_id": id}),
-                    10 => json!({"connect": next(2) == 0}),
-                    11 => json!({"disconnect": true}),
-                    _ => {
-                        let alive = [Some(true), Some(false), None][next(3) as usize];
-                        json!({"look": alive})
-                    }
+                    _ => json!({"event": "tool.end", "tool_use_id": id}),
                 }
             }).collect();
             let gaps: Vec<Millis> = (0..facts.len()).map(|_| 1 + next(48 * HOUR as u64) as Millis).collect();
             let (fast, slow) = (Reports::default(), Reports::default());
             let (mut fast_now, mut slow_now) = (0, 0);
-            let mut connections = [fast.connect(hello("s"), fast_now), slow.connect(hello("s"), slow_now)];
+            for (reports, now) in [(&fast, fast_now), (&slow, slow_now)] {
+                reports.apply(report(json!({"session_id": "s", "event": "session.start", "version": "test"})), now);
+            }
             for (fact, gap) in facts.iter().zip(&gaps) {
                 fast_now += 1;
                 slow_now += gap;
-                for (index, (reports, now)) in [(&fast, fast_now), (&slow, slow_now)].into_iter().enumerate() {
-                    if let Some(alive) = fact.get("look") {
-                        reports.set_shell_alive("s", alive.as_bool(), now);
-                    } else if let Some(working) = fact.get("connect") {
-                        let mut again = hello("s");
-                        again.working = working.as_bool().unwrap();
-                        connections[index] = reports.connect(again, now);
-                    } else if fact.get("disconnect").is_some() {
-                        reports.disconnect("s", connections[index]);
-                    } else {
-                        let mut fact = fact.clone();
-                        fact["session_id"] = json!("s");
-                        reports.apply(report(fact), now);
-                    }
+                for (reports, now) in [(&fast, fast_now), (&slow, slow_now)] {
+                    let mut fact = fact.clone();
+                    fact["session_id"] = json!("s");
+                    reports.apply(report(fact), now);
                 }
                 let said = |reports: &Reports| {
                     let session = reports.session("s").unwrap();
-                    let items: Vec<(String, BackgroundKind, Option<RunOutcome>)> = session.background.iter()
-                        .map(|(id, item)| (id.clone(), item.kind, session.shell_end(item).map(|end| end.outcome))).collect();
+                    let items: Vec<(String, alondra_core::BackgroundKind)> = session.background.iter()
+                        .map(|(id, item)| (id.clone(), item.kind)).collect();
                     let ended: Vec<(String, RunOutcome)> = session.work.ended_tasks.iter().map(|task| (task.item.label.clone(), task.end.outcome)).collect();
-                    (session.activity(), session.halt(), session.work_gone(), items, ended)
+                    (session.activity(), session.work_gone(), items, ended)
                 };
                 assert_eq!(said(&fast), said(&slow), "run {run}, after {fact}");
             }

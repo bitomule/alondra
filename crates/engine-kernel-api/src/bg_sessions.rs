@@ -127,7 +127,7 @@ pub struct Handovers {
     pub turn_deadline: std::sync::Mutex<Option<std::time::Duration>>,
 }
 
-/// How long a `claude --bg` node in a turn gets to end it before Alondra interrupts it to stop it.
+/// How long a replaced `claude --bg` node in a turn gets to end it before Alondra stops the node.
 const TURN_DEADLINE: std::time::Duration = std::time::Duration::from_secs(60);
 
 impl Handovers {

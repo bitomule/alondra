@@ -106,8 +106,7 @@ UPDATE agents SET phase=CASE WHEN connected=1 THEN '{\"kind\":\"working\"}' \
  ELSE '{\"kind\":\"closed\"}' END;\
 ALTER TABLE agents DROP COLUMN connected;";
 /// The turns of a node a Claude API error ended in a row, the first and the last, and the card that
-/// asks the user once Alondra stops sending it back by itself. Kept outside the domain state,
-/// like stop_blocks.
+/// asks the user once Alondra stops sending it back by itself. Kept outside the domain state.
 const API_FAILURES: &str = "CREATE TABLE IF NOT EXISTS api_failures(agent_id TEXT PRIMARY KEY, failures INTEGER NOT NULL CHECK(failures BETWEEN 0 AND 255), first_at INTEGER NOT NULL, last_at INTEGER NOT NULL, card TEXT);";
 /// The rules «allow always» added to a repo's local settings on this Mac, one per settings file
 /// and rule, and whether the file still has them. Kept outside the domain state: the file is the
@@ -129,7 +128,8 @@ const NODE_LAST_WORDS: &str = "CREATE TABLE IF NOT EXISTS node_last_words(agent_
 /// last is taken to be on its way to them, and two idle listings later their last words reach
 /// the user in a card.
 const STOPPED_NODES: &str = "UPDATE agents SET phase='{\"kind\":\"resuming\"}' WHERE json_extract(phase,'$.kind')='stopped';";
-const STOP_BLOCKS: &str = "CREATE TABLE IF NOT EXISTS stop_blocks(task_id TEXT PRIMARY KEY, blocks INTEGER NOT NULL CHECK(blocks>=0), marker INTEGER NOT NULL);";
+/// The turn ends Alondra held back for the sessions of the Claude Code mod; nothing writes it since.
+const STOP_BLOCKS: &str = "DROP TABLE IF EXISTS stop_blocks;";
 /// What became of a task's node, kept beside the task; created on every open like task_models.
 const TASK_WRAP_UPS: &str = "CREATE TABLE IF NOT EXISTS task_wrap_ups(\
  task_id TEXT PRIMARY KEY REFERENCES tasks(id),\
@@ -1242,15 +1242,6 @@ impl DomainStore {
     }
     pub fn set_allowed_rule_state(&self, id: i64, state: alondra_daemon_engine_model::RuleState) -> Result<()> {
         self.conn.execute("UPDATE allowed_rules SET state=?2 WHERE id=?1", params![id, state.as_str()])?;
-        Ok(())
-    }
-    pub fn stop_blocks(&self, task_id: &TaskId) -> Result<Option<(u32, i64)>> {
-        Ok(self.conn.query_row("SELECT blocks,marker FROM stop_blocks WHERE task_id=?1", [&task_id.0],
-            |row| Ok((row.get(0)?, row.get(1)?))).optional()?)
-    }
-    pub fn set_stop_blocks(&self, task_id: &TaskId, blocks: u32, marker: i64) -> Result<()> {
-        self.conn.execute("INSERT INTO stop_blocks(task_id,blocks,marker) VALUES(?1,?2,?3) ON CONFLICT(task_id) DO UPDATE SET blocks=excluded.blocks,marker=excluded.marker",
-            params![task_id.0, blocks, marker])?;
         Ok(())
     }
     /// Gives each task saved before tasks kept their project the one it can still be told from:

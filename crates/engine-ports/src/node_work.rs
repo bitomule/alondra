@@ -1,4 +1,4 @@
-//! What a node runs beside its main thread and how far its own plan has got, as its mod reports
+//! What a node runs beside its main thread and how far its own plan has got, as its host reports
 //! it: the subagents it spawned, the workflows it started and its Claude Code task list. Kept per
 //! session and bounded: finished runs drop out after the latest few, the list stops at a cap.
 use crate::node_reports::short_label;

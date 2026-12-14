@@ -17,7 +17,7 @@ pub const PREVIOUS_FILE: &str = "fleet-gate.json";
 pub enum Key {
     Task(TaskId),
     Run(String),
-    /// A node coming back to work, by its session: paused, or revived after its connection was lost.
+    /// A paused node coming back to work, by its session.
     Resume(String),
     /// The turn an input or an answer starts in a node that rests. It only needs a slot: its process
     /// exists or costs little to resume, and the user's answers do not go out one a minute.
@@ -68,8 +68,8 @@ pub enum Reason {
 }
 
 impl Reason {
-    /// A pause only Alondra or the user ends: a turn the node starts by itself is cut again and its
-    /// tools are refused, since that turn is the node reacting to what the pause killed.
+    /// A pause only Alondra or the user ends: a turn the node starts by itself does not end it,
+    /// since that turn is the node reacting to what the pause stopped.
     pub fn holds(&self) -> bool {
         matches!(self, Reason::ByUser | Reason::Memory)
     }
@@ -225,11 +225,10 @@ pub trait AdmissionGate: Send + Sync {
     fn disk_low(&self, runtime: &dyn Runtime) -> bool;
 }
 
-/// What a node's mod last reported, as the gate reads it.
+/// What a node's host last reported, as the gate reads it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct NodeReport {
     pub working_since: Option<Millis>,
-    pub peer_pid: Option<u32>,
     /// The command its turn is running, in a short label.
     pub running: Option<String>,
 }
@@ -239,8 +238,6 @@ pub trait AdmissionEngine: Send + Sync {
     fn report(&self, runtime: &dyn Runtime, session: &str) -> Option<NodeReport>;
     /// The turn the live view counts for `session`'s node.
     fn turn(&self, runtime: &dyn Runtime, session: &str) -> Option<u64>;
-    /// Stops the turn of a `claude --bg` node down its connection. False when it is not connected.
-    fn interrupt(&self, runtime: &dyn Runtime, session: &str) -> bool;
     fn is_closed(&self, runtime: &dyn Runtime, session: &str) -> bool;
     fn is_launching(&self, runtime: &dyn Runtime, task: &TaskId) -> bool;
     /// Whether new work waits for the usage pause.
@@ -251,9 +248,9 @@ pub trait AdmissionEngine: Send + Sync {
     /// Gives `text` from Alondra to the node of the Agent SDK of `task`, as an input with `command`;
     /// why not, when it could not.
     fn tell_node(&self, runtime: &dyn Runtime, task: &TaskId, text: &str, command: &str) -> Result<(), String>;
-    /// Sends `text` from Alondra to `session`'s node down its connection, typed as the user's when
-    /// `as_user` says so.
-    fn tell_session(&self, runtime: &dyn Runtime, session: &str, text: &str, as_user: bool) -> bool;
+    /// Sends `text` from Alondra to the `claude --bg` node `session`, to the SDK node its move
+    /// leads to.
+    fn tell_session(&self, runtime: &dyn Runtime, session: &str, text: &str) -> bool;
     /// Records `event` on `agent`'s node. True when it changed the node.
     fn node_event(&self, runtime: &dyn Runtime, agent: &AgentId, event: NodeEvent) -> Result<bool, String>;
     /// Starts the launch the gate's queue kept, `queued` as it was stored.

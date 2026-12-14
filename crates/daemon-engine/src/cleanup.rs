@@ -2,7 +2,7 @@
 //! their own node, and the ones stopped without a task for more than a day; a session stopped in
 //! Claude agents while its task was open frees that task for a relaunch. It looks only at sessions
 //! Alondra launched, and closes only what `claude agents` lists. One that still works after its task
-//! ended has its turn cut first; a task whose node declared work after the merge has not ended, so
+//! ended gets `STOP_WAIT` to stop by itself and is left as working otherwise; a task whose node declared work after the merge has not ended, so
 //! that node is never touched. It never closes one that waits for a permission, has work that is
 //! not saved or that the user chose to leave open. It also deletes the worktrees Alondra made for
 //! tasks that ended and whose session is gone, unless they hold work not saved.
@@ -88,12 +88,12 @@ fn worked_in(state: &DomainState, domain: &dyn Runtime, agent: &AgentId, dir: &P
         .any(|cwd| Path::new(&cwd).starts_with(dir))
 }
 
-/// How long a session whose turn was cut gets to stop before it is left as working.
+/// How long a session still working after its task ended gets to stop by itself before it is left
+/// as working.
 pub const STOP_WAIT: Duration = Duration::from_secs(20);
 
-/// Cuts the session's turn and waits up to `wait` for it to stop; true once it no longer works.
+/// Waits up to `wait` for the session's turn to stop; true once it no longer works.
 async fn stop_turn(domain: &dyn Runtime, agent: &AgentId, wait: Duration) -> bool {
-    let _ = domain.live().pushes.interrupt(&agent.0);
     let until = clock::instant() + wait;
     loop {
         if !domain.live().node(&agent.0).is_some_and(|node| node.busy) {
@@ -114,7 +114,7 @@ fn free_stopped(domain: &dyn Runtime, state: &DomainState, claude_home: &Path, d
         let session = known.id.0.as_str();
         let node = domain.live().node(session);
         if node.as_ref().is_some_and(|node| node.is_orchestrator) || !domain.launched_by_alondra(&known.id).unwrap_or(false)
-            || !crate::node_exit::has_open_task(domain, session) || crate::reports(domain).connected(domain, session)
+            || !crate::node_exit::has_open_task(domain, session)
             || !crate::node_exit::session_ended_in(domain, claude_home, session) || crate::sdk_handover::moved(domain, &known.id)
         {
             continue;

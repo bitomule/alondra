@@ -1,10 +1,9 @@
-//! User messages reach a node through its task lifecycle, or through its mod for legacy nodes.
+//! User messages reach a node through its task lifecycle.
 //! A task with no node keeps its inputs until its first execution starts.
 use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
 use crate::domain_store::IntoDomainError as _;
 use crate::gate::GateOf as _;
 use crate::live::LiveOf as _;
-use alondra_core::clock;
 use alondra_engine_ports::Runtime;
 #[cfg(test)]
 use crate::domain_runtime::DomainRuntime;
@@ -14,12 +13,6 @@ use alondra_domain_model::{Actor, AgentId, AttachmentRef, Command, CommandEnvelo
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::Path;
-use std::time::Duration;
-
-/// How long a message waits for its acknowledgement before the answer says it is still on its way.
-fn ack_wait() -> Duration {
-    Duration::from_millis(if alondra_foundation::under_test() { 200 } else { 3000 })
-}
 
 #[derive(Deserialize, Clone, Copy, Default, PartialEq, Eq, Debug)]
 #[serde(rename_all = "snake_case")]
@@ -111,11 +104,10 @@ fn message_task<'a>(state: &'a alondra_domain_model::DomainState, agent: &AgentI
     }
 }
 
-/// Writes the message down the Agent's connection and answers how far it got: `handed` once the
-/// session took it, `dispatching` while it is queued behind a turn in progress (the daemon keeps
-/// writing it until the session takes it). An Agent with no connection is refused, so the user
-/// can send again. `as_user` is for the user's own words, which also end a pause the user put on
-/// the node; Alondra's notices go without it, so the model sees who sent them.
+/// Gives the message to the Agent's node and answers how far it got. An Agent no session takes it
+/// for is refused, so the user can send again. `as_user` is for the user's own words, which also
+/// end a pause the user put on the node; Alondra's notices go without it, so the model sees who
+/// sent them.
 pub async fn deliver(domain: &dyn Runtime, home: &Path, user: &Actor, name: &str, agent: &AgentId, body: MessageBody,
     as_user: bool) -> Result<Value, DomainError> {
     if body.text.trim().is_empty() {
@@ -140,7 +132,7 @@ pub async fn deliver(domain: &dyn Runtime, home: &Path, user: &Actor, name: &str
         return tell_through_sdk(domain, &state, home, user, name, &successor, body, as_user);
     }
     if domain.live().is_closed(&agent.0) {
-        return Err(refused("session_unreachable", "the node is not connected to Alondra: its session is stopped or its Claude Code mod is not running. Nothing was sent"));
+        return Err(refused("session_unreachable", "the node is not connected to Alondra: its session is stopped. Nothing was sent"));
     }
     let task = match &body.task_id {
         Some(id) => {
@@ -153,11 +145,6 @@ pub async fn deliver(domain: &dyn Runtime, home: &Path, user: &Actor, name: &str
         None => None,
     };
     let text = wording(&body, task, name, home)?;
-    if crate::reports(domain).session(domain, &agent.0).is_some_and(|reported| reported.halt().is_some())
-        && !crate::domain_holds::waits_on_user(&state, &agent.0)
-    {
-        return Err(refused("session_stalled", format!("{name}'s turn stopped: the command it waited on or its session is gone, so a message would not reach it. Alondra restarts it; send again once it is back. Nothing was sent")));
-    }
     let author = if body.from_claude { format!("Claude, for {name}") } else { name.to_owned() };
     let owed = task.map(|(id, _)| id).or_else(|| state.tasks.values()
         .find(|task| task.agent_id.as_ref() == Some(agent) && !task.state.terminal()).map(|task| &task.id));
@@ -165,19 +152,12 @@ pub async fn deliver(domain: &dyn Runtime, home: &Path, user: &Actor, name: &str
         return Err(refused("message_receipt_unavailable", alondra_view_model::refusal::refusal_text(
             &alondra_domain_model::Refusal::UserMessageUnavailable, alondra_view_model::Lang::En)));
     }
-    let told = crate::sdk_handover::tell(domain, &agent.0, &author, &text, as_user)
-        .map_err(|_| refused("session_unreachable", "the node is not connected to Alondra: its session is stopped or its Claude Code mod is not running. Nothing was sent"))?;
+    crate::sdk_handover::tell(domain, &agent.0, &author, &text)
+        .map_err(|_| refused("session_unreachable", "the node is not connected to Alondra: its session is stopped. Nothing was sent"))?;
     if as_user {
         domain.gate().release_by_user_message(&agent.0);
     }
-    let delivered = match told {
-        crate::sdk_handover::Told::Pushed(acked) => match clock::timeout(ack_wait(), acked).await {
-            Ok(Ok(())) => State::Handed,
-            _ => State::Dispatching,
-        },
-        crate::sdk_handover::Told::Moving => State::Dispatching,
-    };
-    Ok(read_after(domain, user, &body, json!({"delivery_state": delivered})))
+    Ok(read_after(domain, user, &body, json!({"delivery_state": State::Dispatching})))
 }
 
 /// What someone tells the node of an SDK task becomes an input of its lifecycle, kept before it
@@ -397,9 +377,7 @@ fn mark_read(domain: &dyn Runtime, user: &Actor, interaction_id: InteractionId) 
 
 #[cfg(test)]
 mod tests {
-    use alondra_engine_live::node_reports::ReportsOf as _;
     use super::*;
-    use crate::node_push::testing::Node;
     use std::sync::Arc;
 
     pub struct Fixture(crate::test_support::Directory);
@@ -602,7 +580,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn conflicts_go_to_the_agent_that_owns_an_open_pr_and_to_nobody_else() {
+    async fn conflicts_go_to_the_agent_that_owns_an_open_pr_worded_for_the_update_the_user_picked() {
         let (fixture, domain) = world();
         let run = |actor: Actor, id: &str, command: Command| {
             let state = domain.state().unwrap();
@@ -614,29 +592,23 @@ mod tests {
             task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "me/app".into(), number: 7,
             head: "0123456789abcdef0123456789abcdef01234567".into(), base: "main".into(),
             allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None });
-        let node = Node::connect(domain.clone(), "agent-a");
-        let answer = resolve_conflicts(&*domain, &fixture.0, &user(), "Ana", &"pr".into()).await.unwrap();
-        assert_eq!(answer, json!({"delivery_state": "handed"}));
-        let sent = node.texts();
-        assert_eq!(sent.len(), 1);
-        assert!(sent[0].starts_with("[Task t “Build it”] Ana asks you to resolve the conflicts of https://github.com/me/app/pull/7 with main: "), "{}", sent[0]);
-        assert!(sent[0].contains("git rebase origin/main") && sent[0].contains("git push --force-with-lease"), "rebase by default: {}", sent[0]);
-        assert_eq!(node.lines.lock().unwrap()[0]["as_user"], false, "a notice from Alondra is not the user's words");
-        run(user(), "merge", Command::SetBranchUpdate { update: alondra_domain_model::BranchUpdate::Merge });
-        resolve_conflicts(&*domain, &fixture.0, &user(), "Ana", &"pr".into()).await.unwrap();
-        let sent = node.texts();
-        assert!(sent[1].contains("git merge origin/main") && !sent[1].contains("rebase"), "the method the user picked: {}", sent[1]);
+        let pr = domain.state().unwrap().pull_requests[&PrId::from("pr")].clone();
+        let rebase = conflicts_text("Ana", &pr, alondra_domain_model::BranchUpdate::Rebase);
+        assert!(rebase.starts_with("Ana asks you to resolve the conflicts of https://github.com/me/app/pull/7 with main: "), "{rebase}");
+        assert!(rebase.contains("git rebase origin/main") && rebase.contains("git push --force-with-lease"), "{rebase}");
+        let merge = conflicts_text("Ana", &pr, alondra_domain_model::BranchUpdate::Merge);
+        assert!(merge.contains("git merge origin/main") && !merge.contains("rebase"), "{merge}");
+        assert_eq!(resolve_conflicts(&*domain, &fixture.0, &user(), "Ana", &"pr".into()).await.unwrap_err().code, "session_unreachable",
+            "the owner runs no session that takes it");
         assert_eq!(resolve_conflicts(&*domain, &fixture.0, &user(), "Ana", &"none".into()).await.unwrap_err().code, "not_found");
         run(Actor::System, "closed", Command::ObservePrState { pr_id: "pr".into(), head: "0123456789abcdef0123456789abcdef01234567".into(),
             base: "main".into(), state: alondra_domain_model::PrState::Closed, merged_head: None });
         assert_eq!(resolve_conflicts(&*domain, &fixture.0, &user(), "Ana", &"pr".into()).await.unwrap_err().code, "pr_not_open");
-        assert_eq!(node.texts().len(), 2, "a refusal sends nothing");
     }
 
     #[tokio::test]
-    async fn a_lingering_connection_cannot_take_work_for_a_cancelled_task() {
+    async fn a_node_cannot_take_work_for_a_cancelled_task() {
         let (fixture, domain) = world();
-        let node = Node::connect(domain.clone(), "agent-a");
         let state = domain.state().unwrap();
         let envelope = CommandEnvelope { protocol_version: alondra_domain_model::PROTOCOL_VERSION,
             data_epoch: state.data_epoch.clone(), command_id: "cancel".into(), expected_revision: state.revision,
@@ -647,7 +619,6 @@ mod tests {
                 .await.unwrap_err();
             assert_eq!(error.code, "task_not_active");
         }
-        assert!(node.texts().is_empty());
     }
 
     #[test]
@@ -673,79 +644,38 @@ mod tests {
     #[tokio::test]
     async fn a_session_without_read_receipts_refuses_user_work_without_claiming_it_was_sent() {
         let (fixture, domain) = world();
-        let node = Node::connect(domain.clone(), "agent-a");
         let before = domain.state().unwrap();
         let error = deliver(&*domain, &fixture.0, &user(), "Ana", &"agent-a".into(),
             body(json!({"text":"Prepare another report", "task_id":"t"})), true).await.unwrap_err();
         assert_eq!(error.code, "message_receipt_unavailable");
-        assert!(node.texts().is_empty());
         assert_eq!(domain.state().unwrap(), before);
     }
 
     #[tokio::test]
-    async fn notices_reach_the_connection_without_claiming_user_work() {
+    async fn a_notice_to_a_node_no_session_takes_is_refused_and_changes_nothing() {
         let (fixture, domain) = world();
-        let node = Node::connect(domain.clone(), "agent-a");
         let before = domain.state().unwrap();
-        let answer = deliver(&*domain, &fixture.0, &user(), "Ana", &"agent-a".into(),
-            body(json!({"text": "Use the new API", "task_id": "t"})), false).await.unwrap();
-        assert_eq!(answer, json!({"delivery_state": "handed"}));
-        assert_eq!(node.texts(), ["[Task t “Build it”] Use the new API"]);
-        assert_eq!(node.lines.lock().unwrap()[0]["as_user"], false);
-        deliver(&*domain, &fixture.0, &user(), "Ana", &"agent-a".into(),
-            body(json!({"text": "Push your work", "task_id": "t", "from_claude": true})), false).await.unwrap();
-        assert_eq!(node.authors(), ["Ana", "Claude, for Ana"], "every message says who sent it");
-        let after = domain.state().unwrap();
-        assert_eq!(after, before);
+        let error = deliver(&*domain, &fixture.0, &user(), "Ana", &"agent-a".into(),
+            body(json!({"text": "Use the new API", "task_id": "t"})), false).await.unwrap_err();
+        assert_eq!(error.code, "session_unreachable");
+        assert_eq!(domain.state().unwrap(), before);
     }
 
-    #[tokio::test]
-    async fn a_message_the_session_has_not_taken_yet_is_dispatching_and_is_resent_on_the_next_connection() {
-        let (fixture, domain) = world();
-        let node = Node::connect(domain.clone(), "agent-a");
-        node.silent.store(true, std::sync::atomic::Ordering::Relaxed);
-        let answer = deliver(&*domain, &fixture.0, &user(), "Ana", &"agent-a".into(), body(json!({"text": "hi"})), false).await.unwrap();
-        assert_eq!(answer, json!({"delivery_state": "dispatching"}));
-        domain.live().pushes.detach("agent-a", 1);
-        let again = Node::connect(domain.clone(), "agent-a");
-        tokio::task::yield_now().await;
-        assert_eq!(again.texts(), ["hi"], "unacknowledged, so written again");
-    }
-
-    #[tokio::test]
-    async fn a_session_whose_turn_stopped_is_refused_instead_of_reported_handed() {
-        let (fixture, domain) = world();
-        let node = Node::connect(domain.clone(), "agent-a");
-        let now = alondra_core::now_millis();
-        let hello = serde_json::from_value(json!({"session_id": "agent-a", "version": "2.1.287"})).unwrap();
-        domain.connect_node(hello, now);
-        domain.report(serde_json::from_value(json!({"session_id": "agent-a", "event": "turn.start", "turn_id": "t"})).unwrap(), now);
-        let quiet = deliver(&*domain, &fixture.0, &user(), "Ana", &"agent-a".into(), body(json!({"text": "quiet"})), false).await;
-        assert!(quiet.is_ok(), "a quiet turn takes messages however long it has been quiet");
-        domain.report(serde_json::from_value(json!({"session_id": "agent-a", "event": "tool.start", "tool": "Bash", "tool_use_id": "call"})).unwrap(), now + 1);
-        domain.reports().set_shell_alive("agent-a", Some(false), now + 2);
-        domain.reports().set_shell_alive("agent-a", Some(false), now + 3);
-        let refused = deliver(&*domain, &fixture.0, &user(), "Ana", &"agent-a".into(), body(json!({"text": "hi"})), false).await.unwrap_err();
-        assert_eq!(refused.code, "session_stalled");
-        assert_eq!(node.texts(), ["quiet"], "nothing more was written down its connection");
-    }
-
-    #[tokio::test]
-    async fn a_reply_is_worded_for_its_interaction() {
-        let (fixture, domain) = world();
-        let node = Node::connect(domain.clone(), "agent-a");
-        deliver(&*domain, &fixture.0, &user(), "Ana", &"agent-a".into(),
-            body(json!({"text": "Yes", "kind": "reply", "interaction_id": "q-1"})), false).await.unwrap();
-        assert_eq!(node.texts()[0], "[Reply to q-1] Yes");
-        let refused = deliver(&*domain, &fixture.0, &user(), "Ana", &"agent-a".into(),
-            body(json!({"text": "Yes", "kind": "pr_changes"})), false).await.unwrap_err();
-        assert_eq!(refused.code, "invalid_input");
+    #[test]
+    fn a_message_is_worded_for_its_task_and_a_reply_for_its_interaction() {
+        let home = crate::test_support::Directory::new();
+        let task = TaskId::from("t");
+        assert_eq!(wording(&body(json!({"text": "Use the new API", "task_id": "t"})), Some((&task, "Build it")), "Ana", &home).unwrap(),
+            "[Task t “Build it”] Use the new API");
+        assert_eq!(wording(&body(json!({"text": "Yes", "kind": "reply", "interaction_id": "q-1"})), None, "Ana", &home).unwrap(),
+            "[Reply to q-1] Yes");
+        assert_eq!(wording(&body(json!({"text": "Yes", "kind": "pr_changes"})), None, "Ana", &home).unwrap_err().code, "invalid_input");
     }
 
     #[tokio::test]
     async fn refusals_send_nothing() {
         let (fixture, domain) = world();
-        let node = Node::connect(domain.clone(), "agent-a");
+        let before = domain.state().unwrap();
         let cases = [
             ("agent-z", json!({"text": "hi"}), "not_found"),
             ("agent-a", json!({"text": "  "}), "invalid_input"),
@@ -757,45 +687,22 @@ mod tests {
             let error = deliver(&*domain, &fixture.0, &user(), "Ana", &agent.into(), body(request.clone()), false).await.unwrap_err();
             assert_eq!(error.code, code, "{agent} {request}");
         }
-        assert!(node.texts().is_empty());
+        assert_eq!(domain.state().unwrap(), before);
     }
 
-    #[tokio::test]
-    async fn a_reply_that_reads_the_information_marks_it_read_after_sending() {
-        let (fixture, domain) = world();
-        let state = domain.state().unwrap();
-        domain.execute(&Actor::System, &CommandEnvelope {
-            protocol_version: alondra_domain_model::PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: "i".into(),
-            expected_revision: state.revision, command: Command::PublishInformation { attachments: vec![], interaction_id: "info-1".into(),
-                scope: alondra_domain_model::Scope::Task { task_id: "t".into() }, recipient: alondra_domain_model::Recipient::User, body: "Done".into(), card: alondra_domain_model::CardSpec::derived(alondra_domain_model::CardKind::Know, "Read the update") },
-        }, None, || Ok(())).unwrap();
-        let _node = Node::connect(domain.clone(), "agent-a");
-        let answer = deliver(&*domain, &fixture.0, &user(), "Ana", &"agent-a".into(),
-            body(json!({"text": "Thanks", "kind": "reply", "interaction_id": "info-1", "mark_read": true})), false).await.unwrap();
-        assert_eq!(answer, json!({"delivery_state": "handed"}));
-        let read = &domain.state().unwrap().interactions[&InteractionId::from("info-1")].payload;
-        assert!(matches!(read, alondra_domain_model::InteractionPayload::Information { read_by } if !read_by.is_empty()), "{read:?}");
-    }
-
-    #[tokio::test]
-    async fn an_attachment_is_named_by_its_stored_path_once_its_digest_matches() {
+    #[test]
+    fn an_attachment_is_named_by_its_stored_path_once_its_digest_matches() {
         use sha2::Digest as _;
-        let (fixture, domain) = world();
-        std::fs::create_dir_all(fixture.0.join("files")).unwrap();
-        std::fs::write(fixture.0.join("files/shot.png"), b"png").unwrap();
+        let home = crate::test_support::Directory::new();
+        std::fs::create_dir_all(home.join("files")).unwrap();
+        std::fs::write(home.join("files/shot.png"), b"png").unwrap();
         let digest: String = sha2::Sha256::digest(b"png").iter().map(|b| format!("{b:02x}")).collect();
         let attachment = json!({"id": "att-1", "name": "shot.png", "content_digest": digest, "content_reference": "files/shot.png", "bytes": 3});
-        let node = Node::connect(domain.clone(), "agent-a");
-        deliver(&*domain, &fixture.0, &user(), "Ana", &"agent-a".into(),
-            body(json!({"text": "Look", "attachments": [attachment]})), false).await.unwrap();
-        let sent = node.texts()[0].clone();
+        let sent = wording(&body(json!({"text": "Look", "attachments": [attachment]})), None, "Ana", &home).unwrap();
         assert!(sent.starts_with("Look\n\nAttached files:"), "{sent}");
-        assert!(sent.contains(&fixture.0.join("files/shot.png").display().to_string()), "{sent}");
+        assert!(sent.contains(&home.join("files/shot.png").display().to_string()), "{sent}");
         let forged = json!({"id": "att-1", "name": "shot.png", "content_digest": "0".repeat(64), "content_reference": "files/shot.png", "bytes": 3});
-        let error = deliver(&*domain, &fixture.0, &user(), "Ana", &"agent-a".into(),
-            body(json!({"text": "Look", "attachments": [forged]})), false).await.unwrap_err();
-        assert_eq!(error.code, "invalid_input");
-        assert_eq!(node.texts().len(), 1);
+        assert_eq!(wording(&body(json!({"text": "Look", "attachments": [forged]})), None, "Ana", &home).unwrap_err().code, "invalid_input");
     }
 
     #[tokio::test]

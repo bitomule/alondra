@@ -273,7 +273,7 @@ async fn a_replaced_node_is_not_closed_while_the_node_that_took_its_worktree_wor
     std::fs::create_dir_all(rig.claude_home.join("jobs").join(short)).unwrap();
     std::fs::write(rig.claude_home.join("jobs").join(short).join("state.json"),
         format!(r#"{{"state":"stopped","detail":"d","sessionId":"{replaced}","updatedAt":"2025-12-25T00:00:00.000Z","worktreePath":"/w/t-cards-3"}}"#)).unwrap();
-    rig.domain.connect_node(serde_json::from_value(serde_json::json!({"session_id": successor, "version": "2.1.287", "cwd": "/w/t-cards-3"})).unwrap(), 1);
+    rig.domain.report(serde_json::from_value(serde_json::json!({"session_id": successor, "event": "session.start", "version": "2.1.287", "cwd": "/w/t-cards-3"})).unwrap(), 1);
 
     let report = rig.run(false).await;
     assert!(rig.sessions.removals().is_empty(), "claude rm would delete the worktree the successor works in: {report}");
@@ -385,32 +385,20 @@ async fn cleanup_right_after_the_daemon_starts_closes_finished_sessions_whose_mo
 }
 
 #[tokio::test]
-async fn a_node_still_working_after_its_task_ended_has_its_turn_cut_and_is_closed() {
+async fn a_node_still_working_after_its_task_ended_is_closed_once_its_turn_ends() {
     let mut rig = Rig::new();
     let stuck = rig.session(Task::Done, true);
     rig.busy(&stuck);
-    let node = crate::node_push::testing::Node::connect(rig.domain.clone(), &stuck);
     let dry = rig.run(true).await;
     assert_eq!((names(&dry["close"]), dry["close"][0]["stuck"].clone()), (vec!["Node 1".to_owned()], Value::Bool(true)));
-    assert_eq!(node.interrupts(), 0, "a dry run cuts nothing");
-    let stops = tokio::spawn({
-        let (domain, lines, session) = (rig.domain.clone(), node.lines.clone(), stuck.clone());
-        async move {
-            while !lines.lock().unwrap().iter().any(|line| line["interrupt"] == true) {
-                tokio::time::sleep(Duration::from_millis(1)).await;
-            }
-            domain.live().observe(&serde_json::json!({"session_id": session, "hook_event_name": "Stop"}));
-        }
-    });
-    let report = rig.run_waiting(false, Duration::from_secs(10)).await;
-    stops.abort();
-    assert_eq!(node.interrupts(), 1);
+    rig.domain.live().observe(&serde_json::json!({"session_id": stuck, "hook_event_name": "Stop"}));
+    let report = rig.run(false).await;
     assert_eq!(names(&report["closed"]), ["Node 1"]);
     assert_eq!(rig.sessions.removals(), ["a0000001"]);
 }
 
 #[tokio::test]
-async fn a_node_that_declared_work_after_the_merge_is_neither_cut_nor_closed() {
+async fn a_node_that_declared_work_after_the_merge_is_not_closed() {
     let mut rig = Rig::new();
     let releasing = rig.session(Task::Open, true);
     let agent = || Actor::Agent { agent_id: releasing.clone().into() };
@@ -422,9 +410,7 @@ async fn a_node_that_declared_work_after_the_merge_is_neither_cut_nor_closed() {
     command(&rig.domain, user(), Command::AcceptDelivery { presentation_id: "final-1".into(), targets });
     command(&rig.domain, agent(), Command::DeclarePostMergeWork { task_id: "t1".into(), reason: Some("release.sh publishes 0.2.58".into()), waits_for: vec![] });
     rig.busy(&releasing);
-    let node = crate::node_push::testing::Node::connect(rig.domain.clone(), &releasing);
     let report = rig.run(false).await;
-    assert_eq!(node.interrupts(), 0);
     assert!(rig.sessions.removals().is_empty());
     for list in ["closed", "kept", "failed", "freed"] {
         assert!(report[list].as_array().unwrap().is_empty(), "{list}: {report}");
@@ -438,11 +424,9 @@ async fn a_session_stopped_in_claude_agents_while_its_task_was_open_frees_the_ta
     let alive = rig.session(Task::Open, true);
     command(&rig.domain, Actor::Agent { agent_id: stopped.clone().into() }, Command::StartTask { task_id: "t1".into() });
     rig.job(&stopped, "stopped", "2026-01-01T23:00:00.000Z");
-    rig.job(&alive, "stopped", "2026-01-01T23:00:00.000Z");
-    let connection = rig.domain.connect_node(serde_json::from_value(json!({"session_id": alive, "version": "2.1.287"})).unwrap(), 1);
-    let _ = connection;
+    rig.job(&alive, "working", "2026-01-01T23:00:00.000Z");
     let dry = rig.run(true).await;
-    assert_eq!(names(&dry["free"]), ["Node 1"], "a session still connected is not taken as stopped");
+    assert_eq!(names(&dry["free"]), ["Node 1"], "a session whose job still works is not taken as stopped");
     assert_eq!(dry["free"][0]["tasks"], json!(["Task 1"]));
     assert_eq!(rig.domain.state().unwrap().tasks[&alondra_domain_model::TaskId::from("t1")].state, alondra_domain_model::TaskState::Running);
     let report = rig.run(false).await;
