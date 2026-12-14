@@ -707,7 +707,7 @@ pub async fn advance(domain:&Arc<dyn Runtime>,task:&TaskId)->Result<Phase,Domain
         if plan.kind==Kind::Model && plan.target_account!=plan.source.account{return Err(failure("The account and provider of this native session cannot change; create a new node"))}
         if plan.kind==Kind::Model && matches!(change.phase,Phase::SourceFenced|Phase::ContextReady|Phase::TargetAdmitted|Phase::Consumed){return Err(failure("Session transfer is disabled; the node keeps its original account and native history"))}
 
-        if (matches!(change.phase,Phase::Requested|Phase::Draining) || (plan.kind==Kind::Stage && matches!(change.phase,Phase::SourceFenced|Phase::ContextReady))) && task_ending(&**domain,task)?{
+        if (matches!(change.phase,Phase::Requested|Phase::Draining|Phase::TargetAdmitted|Phase::TargetReady) || (plan.kind==Kind::Stage && matches!(change.phase,Phase::SourceFenced|Phase::ContextReady))) && task_ending(&**domain,task)?{
             abort_for_ended_task(&**domain,&change)?;
             return Ok(Phase::Aborted)
         }

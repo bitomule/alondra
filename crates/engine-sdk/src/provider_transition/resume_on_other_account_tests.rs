@@ -286,3 +286,86 @@ async fn a_restart_while_a_moved_task_waits_for_a_slot_keeps_it_waiting_without_
 fn no_card_asks_to_relaunch_after_start(world: &World) {
     assert!(world.domain.state().unwrap().open_start_problem(&TASK.into()).is_none(), "no card about the task");
 }
+
+/// The move of the task to "default" stopped right after it admitted its node, whose host then
+/// ended: no owner of this daemon runs the task, as the move 0.3.94 left for a cancelled task.
+async fn admitted_move(world: &World) {
+    catalogs(world);
+    crate::provider_transition::request_resume(&*world.domain, &TASK.into(), AccountKey::new(Provider::Claude, AccountId::default_account())).unwrap();
+    *world.domain.selection_changes().crash_at.lock().unwrap() = Some(Phase::ContextReady);
+    let domain = world.domain.clone() as Arc<dyn alondra_engine_ports::Runtime>;
+    let died = within("the move's context", crate::provider_transition::advance(&domain, &TASK.into())).await.unwrap_err();
+    assert_eq!(died.message, "the daemon died");
+    *world.domain.selection_changes().crash_at.lock().unwrap() = None;
+    let change = world.domain.store.lock().unwrap().provider_transition(&TASK.into()).unwrap().expect("the move");
+    let scope = alondra_store::AuthorityScope::new(world.domain.state().unwrap().data_epoch.clone()).unwrap();
+    world.domain.own(scope, |owner| owner.provider_transition_phase(&change.plan.id, Phase::ContextReady, Phase::TargetAdmitted,
+        serde_json::json!({"agent": world.node(), "instance": "sdk-ended", "generation": 9, "input": "input:ended", "context": change.facts}))).unwrap();
+    assert!(!world.domain.owns_sdk_host(&world.node()), "no host of this daemon runs the admitted node");
+}
+
+fn cancel(world: &World) {
+    run(&world.domain, &Actor::User { user_id: "ana".into() }, "cancel", Command::CancelTask { task_id: TASK.into(), reason: None }).unwrap();
+    assert!(world.domain.state().unwrap().tasks[&TaskId::from(TASK)].cancelled());
+}
+
+fn move_steps(world: &World) -> Vec<String> {
+    let observer = rusqlite::Connection::open(&world.database).unwrap();
+    let mut statement = observer.prepare("SELECT phase FROM provider_transition_steps WHERE task_id=?1 ORDER BY sequence").unwrap();
+    statement.query_map([TASK], |row| row.get(0)).unwrap().map(Result::unwrap).collect()
+}
+
+fn taking_over(world: &World) -> bool {
+    world.domain.sdk_owners().retakes.lock().unwrap().iter().any(|(task, _)| *task == TaskId::from(TASK))
+}
+
+/// The move ended as aborted, nothing takes the task over, no host starts, and a further look
+/// commits nothing.
+async fn ended_with_its_task(world: &World, starts: usize) {
+    look(world).await;
+    assert_eq!(move_steps(world).last().map(String::as_str), Some("aborted"), "{:?}", move_steps(world));
+    assert!(!taking_over(world), "nothing takes the cancelled task over");
+    let revision = world.domain.state().unwrap().revision;
+    look(world).await;
+    assert_eq!(world.domain.state().unwrap().revision, revision, "a second look commits nothing");
+    assert!(world.domain.store.lock().unwrap().provider_transition(&TASK.into()).unwrap().is_none(), "nothing of the move is left to look at");
+    assert_eq!(world.starts().len(), starts, "no host of the task starts after the cancel");
+}
+
+#[cfg(not(feature = "real-hosts"))]
+// spec: usage-hold.cancelled-move/cancel-aborts-admitted-move
+#[tokio::test]
+async fn a_cancel_after_the_move_admitted_its_node_aborts_the_move_and_takes_nothing_over() {
+    let world = within("the held task", World::new()).await;
+    admitted_move(&world).await;
+    cancel(&world);
+    let starts = world.starts().len();
+    ended_with_its_task(&world, starts).await;
+}
+
+#[cfg(not(feature = "real-hosts"))]
+// spec: usage-hold.cancelled-move/stored-cancelled-move-aborted
+#[tokio::test]
+async fn a_move_left_admitted_for_a_cancelled_task_ends_once_alondra_starts_again() {
+    let mut world = within("the held task", World::new()).await;
+    admitted_move(&world).await;
+    cancel(&world);
+    world.domain.selection_changes().die();
+    within("the restart", world.restart()).await;
+    let starts = world.starts().len();
+    ended_with_its_task(&world, starts).await;
+}
+
+#[cfg(not(feature = "real-hosts"))]
+// spec: usage-hold.cancelled-move/ended-task-not-taken-over
+#[tokio::test]
+async fn a_takeover_asked_for_a_cancelled_task_does_nothing() {
+    let world = within("the held task", World::new()).await;
+    world.domain.stop_sdk_host(&world.node()).unwrap();
+    cancel(&world);
+    let (revision, starts) = (world.domain.state().unwrap().revision, world.starts().len());
+    crate::sdk_owner::retake(&*world.domain, TASK.into());
+    assert!(!taking_over(&world), "no owner is reserved for the cancelled task");
+    assert_eq!(world.domain.state().unwrap().revision, revision, "the store's revision is the one before the request");
+    assert_eq!(world.starts().len(), starts, "no host of the task starts");
+}
