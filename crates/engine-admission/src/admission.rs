@@ -262,6 +262,16 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    /// What keeps a node coming back from its pause in the queue, when it is a disk or the memory.
+    fn resume_hold(&self, key: &Key) -> Option<TurnHold> {
+        let own = self.volume_holds.get(key).filter(|_| self.disk.is_none());
+        match own.or(self.hold.as_ref())? {
+            Hold::Disk { .. } | Hold::BuildDisk { .. } => Some(TurnHold::Disk),
+            Hold::Memory { .. } => Some(TurnHold::Memory),
+            Hold::Slots { .. } | Hold::Spacing { .. } => None,
+        }
+    }
+
     /// The first of the queue that passes every check: everything but a turn.
     fn next_start(&self) -> Option<&Waiting> {
         self.queue.iter().find(|waiting| !matches!(waiting.key, Key::Turn(_)))
@@ -977,14 +987,29 @@ fn covered(inner: &Inner, state: &DomainState, task: &TaskId) -> bool {
 /// What the gate holds each turn that waits, has no slot and is not among `due`.
 fn turn_holds(domain: &dyn Runtime, state: &DomainState, inner: &Inner, snapshot: &Snapshot, due: &[TaskId], now: Millis) -> BTreeMap<TaskId, TurnHold> {
     let starting = hosts_starting(state, inner, snapshot);
-    waiting_turns(state).into_iter()
+    let mut holds: BTreeMap<TaskId, TurnHold> = waiting_turns(state).into_iter()
         .filter(|task| !inner.turns.contains(task) && !due.contains(task) && !covered(inner, state, task) && state.turn_may_be_held(task))
         .map(|task| {
             let hold = Some(&task).filter(|task| needs_a_host(state, task))
                 .and_then(|task| room_for_a_host(domain, state, inner, snapshot, task, &[], starting, now).err())
                 .unwrap_or(TurnHold::Slot);
             (task, hold)
-        }).collect()
+        }).collect();
+    for waiting in &snapshot.queue {
+        let Key::Resume(session) = &waiting.key else { continue };
+        let pauses = &inner.saved.pauses;
+        let resumed = pauses.resumed.contains_key(session);
+        let parked = pauses.paused.get(session).is_some_and(|paused| paused.reason != Reason::Disk)
+            && !resumed && !snapshot.volume_holds.contains_key(&waiting.key);
+        if parked {
+            continue;
+        }
+        if let Some(task) = open_task_of(state, session) && state.turn_may_be_held(&task)
+            && let Some(hold) = snapshot.resume_hold(&waiting.key).or(resumed.then_some(TurnHold::Slot)) {
+            holds.entry(task).or_insert(hold);
+        }
+    }
+    holds
 }
 
 /// Tells the domain what the gate holds each waiting turn for, when that changed.

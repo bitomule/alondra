@@ -67,6 +67,15 @@
                       "tone": "neutral"
                     }
                   ],
+                  "children": [
+                    {
+                      "depth": 0,
+                      "icon": "notice",
+                      "id": "activity",
+                      "struck": false,
+                      "title": "Running · working"
+                    }
+                  ],
                   "depth": 2,
                   "icon": "mission",
                   "id": "t1",
@@ -117,6 +126,15 @@
                       "tone": "neutral"
                     }
                   ],
+                  "children": [
+                    {
+                      "depth": 0,
+                      "icon": "notice",
+                      "id": "activity",
+                      "struck": false,
+                      "title": "Running · working"
+                    }
+                  ],
                   "depth": 2,
                   "icon": "mission",
                   "id": "t2",
@@ -165,6 +183,15 @@
                       },
                       "text": "since 09:00",
                       "tone": "neutral"
+                    }
+                  ],
+                  "children": [
+                    {
+                      "depth": 0,
+                      "icon": "notice",
+                      "id": "activity",
+                      "struck": false,
+                      "title": "Running · working"
                     }
                   ],
                   "depth": 2,

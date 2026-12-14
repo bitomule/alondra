@@ -53,7 +53,7 @@ impl DomainState {
         }
         let Ok(lifecycle) = self.lifecycle_of(&task.id) else { return RunningReason::AlondraStep };
         if self.paused_by_the_user(&lifecycle) {
-            return RunningReason::Paused;
+            return task.turn_held.map_or(RunningReason::Paused, RunningReason::from);
         }
         if matches!(lifecycle.activity(), ActivityView::Working | ActivityView::OwnWork) && !lifecycle.host_released() {
             return RunningReason::Working;
@@ -70,13 +70,12 @@ impl DomainState {
             Some(LiveState::Working(Worker::Alondra(Step::Answering | Step::Merging | Step::Finishing))) => RunningReason::AlondraStep,
             Some(LiveState::WaitingUser(_)) => RunningReason::AlondraStep,
             Some(LiveState::WaitingCapacity(Capacity::Gate)) => held(RunningReason::Turn),
-            Some(LiveState::WaitingCapacity(Capacity::Machine)) => {
-                if lifecycle.awaits() == Some(&Await::Machine) && self.held_pause(&task.id).is_none() && self.disk_short {
-                    RunningReason::Disk
-                } else {
-                    RunningReason::Memory
-                }
-            }
+            Some(LiveState::WaitingCapacity(Capacity::Machine)) => match task.turn_held {
+                Some(TurnHold::Disk) => RunningReason::Disk,
+                Some(TurnHold::Memory) => RunningReason::Memory,
+                _ if lifecycle.awaits() == Some(&Await::Machine) && self.held_pause(&task.id).is_none() && self.disk_short => RunningReason::Disk,
+                _ => RunningReason::Memory,
+            },
             Some(LiveState::WaitingCapacity(Capacity::Disk)) => RunningReason::Disk,
             Some(LiveState::WaitingCapacity(Capacity::Usage)) => RunningReason::Usage,
             Some(LiveState::WaitingCapacity(Capacity::ClaudeApi)) => RunningReason::ProviderApi,
@@ -127,7 +126,7 @@ impl DomainState {
 
     /// Whether something of `task` still waits for a turn the gate gives.
     pub fn turn_may_be_held(&self, task: &TaskId) -> bool {
-        self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.waits_for_slot()
-            || lifecycle.live() == Some(LiveState::WaitingCapacity(Capacity::Gate)))
+        self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.waits_for_slot() || self.paused_by_the_user(&lifecycle)
+            || matches!(lifecycle.live(), Some(LiveState::WaitingCapacity(Capacity::Gate | Capacity::Machine))))
     }
 }
