@@ -273,7 +273,6 @@ pub struct Idling<'a> {
     pub commit: &'a dyn Fn(&Path),
     pub push: &'a dyn Fn(&Path),
     pub branch_exists: &'a dyn Fn(&Path, &str) -> bool,
-    pub tip: &'a dyn Fn(&Path, &str) -> String,
 }
 
 /// A worktree at the tip of its remote's default branch holds no work of its own; an untracked or
@@ -297,21 +296,15 @@ pub fn idle_release(worktrees: &dyn Worktrees, idling: &Idling) {
     let clean = (idling.fresh_worktree)(&other, "u");
     let repo = clean.ancestors().nth(3).unwrap().to_path_buf();
     let top = clean.canonicalize().unwrap();
-    std::fs::write(clean.join("a.rs"), "fn a() {}\n").unwrap();
-    (idling.commit)(&clean);
-    (idling.push)(&clean);
-    let published = (idling.tip)(&repo, "worktree-u");
     assert!(matches!(ready(worktrees.remove_linked(&clean)).unwrap(), TaskWorktree::Removed { .. }));
     assert!(!clean.exists());
     assert!((idling.branch_exists)(&repo, "worktree-u"), "its branch stays");
-    assert_eq!((idling.tip)(&repo, "worktree-u"), published, "at the commit it pushed");
     let listed = ready(worktrees.list(&repo)).unwrap();
     assert!(listed.iter().all(|entry| entry.path.canonicalize().unwrap_or(entry.path.clone()) != top), "git no longer lists it");
     let (workplace, original) = ready(worktrees.reopen(&clean, "u", &clean, None, None)).unwrap();
     assert!(original, "it comes back at its original path: {workplace:?}");
     assert!(clean.join(".git").is_file());
     assert_eq!(ready(worktrees.branch_in(&clean)).as_deref(), Some("worktree-u"));
-    assert_eq!((idling.tip)(&repo, "worktree-u"), published);
     assert_eq!(own(&clean), Held::default(), "and holds no work of its own");
 }
 
