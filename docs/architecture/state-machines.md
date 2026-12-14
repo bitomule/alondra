@@ -5836,10 +5836,10 @@ truth = ["sqlite:task_worktree_records", "sqlite:task_worktrees", "sqlite:task_u
   ending. The release stops if the task's execution changes while git is read. The branch it was on is recorded first,
   the folder goes, the branch stays. `idle_worktrees::restore` makes the folder again at the same path on that branch,
   or from the default branch when the branch is gone (the new session is told), before a launch or an input
-  (`crates/engine-sdk/src/sdk_owner/session_recovery.rs::before_launch`, `sdk_owner.rs::restore_released`,
+  (`crates/engine-sdk/src/sdk_owner/session_recovery.rs::before_launch`, `crates/engine-sdk/src/sdk_owner.rs::restore_released`,
   `crates/daemon-engine/src/domain_orchestrator_tools.rs::launch_guarded`), and records it again with
   `RecordTaskWorktree` (`end` back to None). The close moves it to `Removed`. A release and a restore never
-  interleave: both hold `idle_worktrees.rs::IDLE_WORKTREES`. The tasks already looked at are kept in memory only
+  interleave: both hold `crates/engine-worktrees/src/idle_worktrees.rs::IDLE_WORKTREES`. The tasks already looked at are kept in memory only
   while they wait; a restart looks at all of them again, so a release cut before its record is finished then or the
   folder is made again before the next turn.
 - **Reported while git cannot run**: a worktree a hook reports while `git` cannot run is kept in
