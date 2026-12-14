@@ -1247,8 +1247,18 @@ thread_local! {
 }
 
 fn open_with_mac(target: &str) {
+    run_open(&[target]);
+}
+
+/// Selects the file in the Finder without opening it.
+fn reveal_in_finder(path: &str) {
+    run_open(&["-R", path]);
+}
+
+fn run_open(args: &[&str]) {
+    let target = args.join(" ");
     #[cfg(test)]
-    OPENED.with(|opened| opened.borrow_mut().push(target.to_owned()));
+    OPENED.with(|opened| opened.borrow_mut().push(target.clone()));
     if cfg!(test) {
         return;
     }
@@ -1260,7 +1270,7 @@ fn open_with_mac(target: &str) {
         return;
     }
     let _ = std::process::Command::new("/usr/bin/open")
-        .arg(target)
+        .args(args)
         .spawn();
 }
 
@@ -1294,9 +1304,11 @@ fn local_path(path: &str) -> Result<std::path::PathBuf, PathProblem> {
 }
 
 /// A stored file handed to the Mac's app for it: always a private local copy, never a path of
-/// the daemon's, so a remote destination and the local Mac read the same bytes.
+/// the daemon's, so a remote destination and the local Mac read the same bytes. A type that is
+/// not only viewed is shown in the Finder instead, as the agent that wrote it could pick any
+/// app by its name. `true` when it opened.
 #[expect(clippy::disallowed_methods, reason = "User-opened attachments must outlive the CLI process.")]
-fn open_stored(target: &MacTarget, name: &str, route: &str, how: Opening) -> Result<()> {
+fn open_stored(target: &MacTarget, name: &str, route: &str, how: Opening) -> Result<bool> {
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
     let bytes = Client::for_target(target, Duration::from_secs(120)).content(route)?;
     let suffix: String = crate::client::random::<16>()?
@@ -1316,11 +1328,16 @@ fn open_stored(target: &MacTarget, name: &str, route: &str, how: Opening) -> Res
         .mode(0o600)
         .open(&local)?;
     std::io::Write::write_all(&mut file, &bytes)?;
+    let path = local.to_string_lossy();
     match how {
-        Opening::App => open_with_mac(&local.to_string_lossy()),
-        Opening::QuickLook => quick_look(&local.to_string_lossy()),
+        Opening::QuickLook => quick_look(&path),
+        Opening::App if files::opens_in_its_app(&name.to_string_lossy()) => open_with_mac(&path),
+        Opening::App => {
+            reveal_in_finder(&path);
+            return Ok(false);
+        }
     }
-    Ok(())
+    Ok(true)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3547,7 +3564,7 @@ impl App {
                         label: name.clone(),
                     };
                     if !files::read_up_front(*kind) {
-                        blocks.push(Block::para(&files::not_read(*kind, *size)).opening(opens));
+                        blocks.push(Block::para(&files::not_read(name, *kind, *size)).opening(opens));
                         continue;
                     }
                     if *kind == Some(alondra_view_model::AttachmentKind::Image) || (self.pictures.has(route) && !self.files.contains_key(route)) {
@@ -3556,7 +3573,7 @@ impl App {
                     }
                     match self.files.get(route) {
                         Some(Ok(files::FileBody::Text(text))) => blocks.extend(md::parse(text)),
-                        Some(Ok(body)) => blocks.push(Block::para(&files::not_text(body, *size)).opening(opens)),
+                        Some(Ok(body)) => blocks.push(Block::para(&files::not_text(name, body, *size)).opening(opens)),
                         Some(Err(e)) => blocks.push(Block::para(&trf!(
                             "Could not load the file: {e}",
                             "No he podido cargar el fichero: {e}"
@@ -3863,7 +3880,8 @@ impl App {
             self.pending(trf!("Downloading “{label}”…", "Bajando «{label}»…"));
             self.spawn(move |tx, mac| {
                 let _ = tx.send(match open_stored(mac, &name, &route, how) {
-                    Ok(()) => Msg::Opened(trf!("Opened “{label}”", "Abierto «{label}»")),
+                    Ok(true) => Msg::Opened(trf!("Opened “{label}”", "Abierto «{label}»")),
+                    Ok(false) => Msg::Opened(trf!("Shown in the Finder: “{label}”", "Mostrado en el Finder: «{label}»")),
                     Err(e) => Msg::SyncError(trf!(
                         "Could not open {name}: {e}",
                         "No he podido abrir {name}: {e}"

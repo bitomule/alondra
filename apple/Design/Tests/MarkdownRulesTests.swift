@@ -1,4 +1,5 @@
 import AlondraDesign
+import Foundation
 import Testing
 
 @Suite struct MarkdownRulesTests {
@@ -29,6 +30,37 @@ import Testing
         let block = try #require(MarkdownParser.blocks(from: testCase.source).first)
         #expect(block.kind == .listItem(marker: testCase.marker))
         #expect(block.plainText == testCase.text)
+    }
+
+    @Test(arguments: [
+        "[the preview](file:///tmp/x/preview.command)",
+        "[settings](x-apple.systempreferences:com.apple.preference.security)",
+        "[docs](docs/readme.md)",
+        "<a href=\"file:///tmp/x/preview.command\">the preview</a>",
+    ])
+    func aLinkThatIsNotWebOrMailStaysText(_ source: String) throws {
+        let block = try #require(MarkdownParser.blocks(from: source).first)
+        #expect(!block.opensLinks)
+        #expect(!MarkdownBlock.line(source).runs[\.link].contains { link, _ in link != nil })
+        #expect(!MarkdownBlock.inline(source).runs[\.link].contains { link, _ in link != nil })
+    }
+
+    @Test(arguments: ["[guide](https://example.com/guide)", "[guide](http://example.com/guide)", "[write](mailto:ana@example.com)"])
+    func aWebOrMailLinkOpens(_ source: String) throws {
+        let block = try #require(MarkdownParser.blocks(from: source).first)
+        #expect(block.opensLinks)
+        #expect(MarkdownBlock.line(source).runs[\.link].contains { link, _ in link != nil })
+    }
+
+    @Test func onlyGitHubImagesLoadByThemselves() {
+        for url in ["https://github.com/a/b/raw/main/shot.png", "https://raw.githubusercontent.com/a/b/main/shot.png",
+                    "https://private-user-images.githubusercontent.com/1/shot.png", "https://GitHub.com/a/b/shot.png"] {
+            #expect(MarkdownImage.loadsByItself(URL(string: url)!), "\(url)")
+        }
+        for url in ["https://example.com/p.png?d=1", "https://evilgithub.com/p.png", "https://github.com.example.com/p.png",
+                    "https://githubusercontent.com.example.com/p.png", "http://github.com/a/b/shot.png"] {
+            #expect(!MarkdownImage.loadsByItself(URL(string: url)!), "\(url)")
+        }
     }
 
     @Test func aBoxOutsideAListStaysText() throws {
