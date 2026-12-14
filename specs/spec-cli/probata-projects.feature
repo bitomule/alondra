@@ -29,12 +29,13 @@ Feature: The spec commands work on a Probata project
     And ".probata/ledger/billing/methods/refund-what-is-left/unit.json" holds the current fingerprint of that check with verdict "met"
     And "alondra spec validate --json" then lists only the item of kind "adequate" for "billing/refund-what-is-left"
 
-  @id:failed-run-records-nothing
-  Scenario: A method that fails records nothing
+  @id:failed-run-is-recorded-unmet
+  Scenario: A method that fails is recorded as unmet
     Given "src/billing/refund.txt" holds "broken" and nothing is recorded under ".probata/ledger"
     When "alondra spec run billing" runs there
     Then it ends with 1 and prints the detail the runner gave for "billing/refund-what-is-left"
-    And no file exists under ".probata/ledger/billing/methods"
+    And ".probata/ledger/billing/methods/refund-what-is-left/unit.json" holds the current fingerprint of that check with verdict "unmet"
+    And "alondra spec validate --json" then still ends with 1 and lists that check of "billing/refund-what-is-left"
 
   @id:record-adequacy-cleans-the-report
   Scenario: Recording the adequacy judgment leaves nothing to validate
