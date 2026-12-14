@@ -203,13 +203,7 @@ fn local_client_only(peer: &SocketAddr, headers: &HeaderMap) -> Option<Response>
     if let Some(refused) = local_only(peer, headers) {
         return Some(refused);
     }
-    let host = headers
-        .get(axum::http::header::HOST)
-        .and_then(|value| value.to_str().ok())
-        .map(|host| host.rsplit_once(':').map_or(host, |(name, _)| name))
-        .unwrap_or_default();
-    let loopback_host = matches!(host, "127.0.0.1" | "localhost" | "[::1]");
-    (headers.contains_key(axum::http::header::ORIGIN) || !loopback_host)
+    (headers.contains_key(axum::http::header::ORIGIN) || crate::auth::loopback_host(headers) != Some(true))
         .then(|| forbidden("pairing comes only from Alondra's own clients on this Mac"))
 }
 
@@ -1778,6 +1772,43 @@ mod tests {
         assert!(local_decision_only(&loopback, &headers(&[("host", "127.0.0.1:47800"), ("content-type", "application/json"), ("origin", "https://evil.example")])).is_some());
         assert!(local_decision_only(&loopback, &headers(&[("host", "127.0.0.1:47800"), ("content-type", "text/plain")])).is_some());
         assert!(local_decision_only(&loopback, &headers(&[("host", "evil.example:47800"), ("content-type", "application/json")])).is_some());
+    }
+
+    #[tokio::test]
+    async fn unsigned_local_routes_answer_only_requests_addressed_to_this_mac() {
+        use axum::extract::connect_info::MockConnectInfo;
+        let home = crate::test_support::Directory::new();
+        std::fs::create_dir_all(&home).unwrap();
+        drop(crate::engine_tests::open(&home).unwrap());
+        let state = DomainDaemon::open(&home, &alondra_store_sqlite::Sqlite(&alondra_domain_rules::Rules)).unwrap();
+        let auth = state.auth();
+        let phone = STANDARD.encode(SigningKey::from_slice(&[51u8; 32]).unwrap().verifying_key().to_sec1_bytes());
+        let device = auth.pair(&auth.new_pairing_code(), "Phone", &phone).unwrap().id;
+        let app = router(state)
+            .layer(axum::middleware::from_fn_with_state(auth.clone(), crate::auth::guard))
+            .layer(MockConnectInfo("127.0.0.1:5000".parse::<SocketAddr>().unwrap()));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let paired = || std::fs::read_to_string(home.join("devices.json")).unwrap_or_default().contains(&device);
+        for host in ["rebind.example:47800", "mac.tailnet.example"] {
+            for path in ["/settings", "/settings/accounts?capabilities=provider_accounts", "/devices", "/daemon"] {
+                let read = client.get(format!("{base}{path}")).header("host", host).send().await.unwrap();
+                assert_eq!(read.status(), StatusCode::FORBIDDEN, "{host}{path} answered a page under another name");
+            }
+            let revoked = client.delete(format!("{base}/devices/{device}")).header("host", host).send().await.unwrap();
+            assert_eq!(revoked.status(), StatusCode::FORBIDDEN, "{host} unpaired a device");
+            assert!(paired(), "{host} unpaired a device");
+        }
+        for host in ["127.0.0.1:47800", "localhost:47800", "[::1]:47800"] {
+            let read = client.get(format!("{base}/devices")).header("host", host).send().await.unwrap();
+            assert_eq!(read.status(), StatusCode::OK, "{host}");
+        }
+        let revoked = client.delete(format!("{base}/devices/{device}")).send().await.unwrap();
+        assert_eq!(revoked.status(), StatusCode::OK);
+        assert!(!paired());
+        server.abort();
     }
 
     #[tokio::test]
