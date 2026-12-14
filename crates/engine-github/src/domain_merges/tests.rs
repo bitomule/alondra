@@ -1454,3 +1454,48 @@ async fn githubs_api_limit_never_raises_a_merge_card_or_hands_the_delivery_back(
     merger.merge_due(&*domain, &github).await.unwrap();
     assert_eq!(github.merged.lock().unwrap().len(), 1, "once the limit resets it merges");
 }
+
+fn merge_calls(github: &FakeGithub) -> Vec<String> {
+    github.calls.lock().unwrap().iter().filter(|call| call.starts_with("merge ")).cloned().collect()
+}
+
+/// PR #7 with its checks passed and its review missing, which GitHub lets the account merge past.
+fn waived_review(github: &FakeGithub) {
+    github.open_blocked(7, HEAD, Checks::Passed);
+    github.statuses.lock().unwrap().get_mut(&7).unwrap().as_mut().unwrap().review_required = true;
+    github.verdicts.lock().unwrap().insert(7, Ok(MergeVerdict::Mergeable { notes: vec![MergeNote::ReviewBypassed] }));
+}
+
+#[tokio::test]
+async fn a_merge_the_user_authorized_goes_past_a_review_github_lets_them_skip() {
+    let (_home, domain, github) = presented("review-waived", false);
+    waived_review(&github);
+    accept(&domain);
+    now().merge_due(&*domain, &github).await.unwrap();
+    assert_eq!(merge_calls(&github), ["merge 7 --admin"]);
+    assert!(problems(&domain).is_empty(), "no card asks for an approval");
+}
+
+#[tokio::test]
+async fn an_auto_merge_waits_for_the_review_the_account_could_skip() {
+    let (_home, domain, github) = presented("review-waived-auto", true);
+    waived_review(&github);
+    assert!(now().merge_due(&*domain, &github).await.unwrap(), "it waits");
+    assert!(merge_calls(&github).is_empty(), "{:?}", merge_calls(&github));
+    assert_eq!(problems(&domain).len(), 1);
+}
+
+#[tokio::test]
+async fn a_skipped_review_github_refuses_asks_for_it_and_is_not_tried_again() {
+    let (_home, domain, github) = presented("review-refused", false);
+    waived_review(&github);
+    github.merges.lock().unwrap().insert(7, Err("Pull request #7 is not mergeable: at least 1 approving review is required.".into()));
+    accept(&domain);
+    let mut merger = now();
+    for _ in 0..3 {
+        assert!(merger.merge_due(&*domain, &github).await.unwrap(), "it waits");
+    }
+    assert_eq!(merge_calls(&github), ["merge 7 --admin"]);
+    assert!(feedback(&domain).is_empty() && accepted(&domain));
+    assert_eq!(problems(&domain)[0].card.effective_title(), "Get PR #7 approved on GitHub");
+}

@@ -16,7 +16,7 @@ use crate::domain_github::{GhFailure, execute_system, pr_url};
 use crate::pr_identity::{identify, read_start};
 use alondra_engine_ports::Runtime;
 use alondra_engine_ports::github_limit::{Origin, counted_as};
-use alondra_domain_model::{
+use alondra_domain_model::{MergeNote, 
     AuthorizationId, CardSpec, Command, DeliveryTarget, DomainError, DomainState, Feedback, FeedbackTarget, Instruction, InteractionId, InteractionPayload,
     MergeAttemptState, MergeBlocker, MergeMethod, MergeVerdict, PrId, PrState, ProviderPrKey, PullRequest, Scope, clip,
 };
@@ -429,8 +429,25 @@ impl Merger {
             Checks::None | Checks::Passed => self.clear_action(domain, pr),
         }
         if status.review_required && status.merge_state != MergeState::Clean {
-            self.ask_review(domain, pr);
-            return Ok(Step::Wait);
+            if !self.authorized_bypass(domain, item) {
+                self.ask_review(domain, pr);
+                return Ok(Step::Wait);
+            }
+            match github.verdict(pr).await {
+                Ok(MergeVerdict::Mergeable { notes }) if notes.contains(&MergeNote::ReviewBypassed) => bypass = true,
+                Ok(MergeVerdict::Blocked { blockers }) if !blockers.iter().any(review_blocks) => {
+                    self.clear_review(domain, pr);
+                    return Ok(Step::Wait);
+                }
+                Ok(_) => {
+                    self.ask_review(domain, pr);
+                    return Ok(Step::Wait);
+                }
+                Err(reason) => {
+                    log!("cannot tell whether {} may merge without its review: {reason}", pr.id);
+                    return Ok(Step::Wait);
+                }
+            }
         }
         self.clear_review(domain, pr);
         let authorization = match &item.authorization {
@@ -492,13 +509,13 @@ impl Merger {
                 if let Some(Trouble { card: Some(card), .. }) = self.merge_trouble.remove(&pr.id) {
                     let _ = domain.withdraw_problem(&card);
                 }
-                let past = if bypass { ", past its required checks" } else { "" };
+                let past = if bypass { ", past its rules" } else { "" };
                 log!("asked GitHub to merge {} at {}{past}", pr_url(&pr.host, &pr.repository, pr.number), item.head);
                 self.confirm(domain, github, pr).await
             }
             Err(failure) => {
                 if bypass {
-                    log!("GitHub refused to merge {} past its required checks, waiting for them: {failure}", pr.id);
+                    log!("GitHub refused to merge {} past its rules, waiting for them: {failure}", pr.id);
                     self.bypass_refused.insert(pr.id.clone());
                 }
                 self.merge_failed(domain, github, item, &failure).await
@@ -506,14 +523,18 @@ impl Merger {
         }
     }
 
+    /// The user authorized the merge and GitHub has not refused a bypass of it. An auto-merge
+    /// never goes past a rule.
+    fn authorized_bypass(&self, domain: &dyn Runtime, item: &Due) -> bool {
+        let by_user = item.authorization.as_ref()
+            .is_some_and(|authorization| domain.state().merge_authorizations.get(authorization).is_some_and(|a| a.user_id != Feedback::ALONDRA));
+        by_user && !self.bypass_refused.contains(&item.pr.id)
+    }
+
     /// The user authorized the merge and every required check still missing is one GitHub lets
     /// the signed-in account bypass. An auto-merge always waits for its checks.
     async fn may_bypass(&self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, base: &str, missing: &[String]) -> Result<bool> {
-        let by_user = match &item.authorization {
-            Some(authorization) => domain.state().merge_authorizations.get(authorization).is_some_and(|a| a.user_id != Feedback::ALONDRA),
-            None => false,
-        };
-        if !by_user || self.bypass_refused.contains(&item.pr.id) {
+        if !self.authorized_bypass(domain, item) {
             return Ok(false);
         }
         match github.bypassable_checks(&item.pr, base).await {
@@ -798,6 +819,10 @@ impl Merger {
             let _ = domain.withdraw_problem(&card);
         }
     }
+}
+
+fn review_blocks(blocker: &MergeBlocker) -> bool {
+    matches!(blocker, MergeBlocker::ReviewRequired | MergeBlocker::ReviewRequiredOfAdmins | MergeBlocker::ReviewRequiredByRuleset { .. })
 }
 
 fn record_merged(domain: &dyn Runtime, pr: &PullRequest, status: &Status) -> Result<()> {

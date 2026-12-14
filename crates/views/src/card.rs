@@ -422,7 +422,7 @@ fn state_label(item: &InboxItem, interaction: Option<&Interaction>, context: &Re
     let lang = context.lang;
     let interaction = interaction?;
     if let Some(pr) = card_pr(item, interaction, context.domain) {
-        return Some(super::pr_status::label(super::pr_status::status(pr, live_pr(pr, context)), lang));
+        return Some(super::pr_status::label(super::pr_status::status(pr, live_pr(pr, context), context.domain.merge_verdicts.get(&pr.id)), lang));
     }
     if matches!(interaction.payload, InteractionPayload::Delivery { .. }) {
         return None;
@@ -1952,7 +1952,7 @@ fn other_prs_section(interaction: &Interaction, shown: &PullRequest, context: &R
     let task = context.domain.tasks.get(task_id)?;
     let delivered: Vec<&PrId> = pr_targets(interaction, context.domain).into_iter().map(|(pr, _)| &pr.id).collect();
     let items: Vec<Fact> = context.domain.task_prs(task).filter(|pr| pr.id != shown.id).map(|pr| {
-        let status = super::pr_status::label(super::pr_status::status(pr, live_pr(pr, context)), context.lang);
+        let status = super::pr_status::label(super::pr_status::status(pr, live_pr(pr, context), context.domain.merge_verdicts.get(&pr.id)), context.lang);
         let key = if pr.state == PrState::Open && delivered.contains(&&pr.id) { format!("card:{}", pr.id) } else { format!("pull_request:{}", pr.id) };
         Fact { kind: None, label: pr_name(pr), value: status.text, tone: Some(status.tone), link: Some(Link::View { key }) }
     }).collect();
