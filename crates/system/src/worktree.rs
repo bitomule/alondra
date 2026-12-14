@@ -749,6 +749,7 @@ pub async fn list(repository: &Path) -> Result<Vec<Listed>, String> {
         let field = |name: &str| record.lines().find_map(|line| line.strip_prefix(name));
         let locked_by_someone_else = field("locked").is_some_and(|reason| !locked_by_alondra(reason));
         Some(Listed {
+            locked: field("locked").is_some(),
             path: PathBuf::from(field("worktree ")?),
             branch: field("branch refs/heads/").map(str::to_owned),
             main: at == 0 || locked_by_someone_else || record.lines().any(|line| line == "bare"),
@@ -795,14 +796,35 @@ pub async fn remove_linked(top: &Path) -> Result<TaskWorktree, String> {
     Ok(TaskWorktree::Removed { freed })
 }
 
-/// The work of its own the worktree at `top` holds: files no commit has, and commits the default
-/// branch of its remote lacks, pushed or not. Reads only what git already has: nothing is fetched.
+/// The work of its own the worktree at `top` holds: files no commit has, and commits that neither
+/// a remote nor the default branch has, in it or in a worktree nested inside it. A detached HEAD
+/// counts as one, since no branch would bring the folder back. Reads only what git already has:
+/// nothing is fetched.
 pub async fn own_work(top: &Path) -> Result<Held, String> {
+    let mut held = own_work_in(top).await?;
+    for nested in nested_worktrees(top).await? {
+        let inside = own_work_in(&nested).await?;
+        held.files += inside.files;
+        held.commits += inside.commits;
+    }
+    Ok(held)
+}
+
+async fn own_work_in(top: &Path) -> Result<Held, String> {
     let files = uncommitted_files(top).await?;
     let base = own_base(top).await.ok_or_else(|| format!("git could not tell which branch {} starts from", top.display()))?;
-    let commits: usize = git(top, &["rev-list", "--count", "HEAD", "--not", &base]).await.and_then(|count| count.parse().ok())
+    let commits: usize = git(top, &["rev-list", "--count", "HEAD", "--not", "--remotes", &base]).await.and_then(|count| count.parse().ok())
         .ok_or_else(|| format!("git could not count the commits of {} over {base}", top.display()))?;
-    Ok(Held { files, commits })
+    let detached = branch_in(top).await.is_none();
+    Ok(Held { files, commits: commits.max(usize::from(detached)) })
+}
+
+/// The worktrees of the same repository whose folder is inside `top`, which would go with it.
+async fn nested_worktrees(top: &Path) -> Result<Vec<PathBuf>, String> {
+    let listed = list(top).await?;
+    let outer = top.canonicalize().map_err(|why| format!("could not resolve {}: {why}", top.display()))?;
+    Ok(listed.into_iter().filter_map(|listed| listed.path.canonicalize().ok())
+        .filter(|path| *path != outer && path.starts_with(&outer)).collect())
 }
 
 /// The branch the work of a worktree is counted from: its remote's default branch as git last

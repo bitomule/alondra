@@ -1764,14 +1764,9 @@ pub fn halt(domain: &dyn Runtime, task: TaskId, agent: AgentId) {
     })));
 }
 
-/// Held while a paused worktree is released and while one is checked before an input, so a resume
-/// that lands during a release finds the folder gone and makes it again, never the reverse.
-static IDLE_WORKTREES: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
 /// The worktree of a node its pause stopped goes while it holds no work of its own: no agent runs in
 /// it until the pause ends, and it comes back at the same path before its next input.
 fn release_while_paused(runtime: &dyn Runtime, task: &TaskId, agent: &AgentId) {
-    let _held = IDLE_WORKTREES.lock_or_recover("the idle worktrees");
     if !runtime.state().paused_nodes().contains_key(agent) {
         return;
     }
@@ -1786,20 +1781,13 @@ fn release_while_paused(runtime: &dyn Runtime, task: &TaskId, agent: &AgentId) {
     }
 }
 
-/// Makes again the worktree a pause released, before an input reaches the host that opens Claude in it.
-fn restore_released(runtime: &dyn Runtime, task: &TaskId, directory: &str) -> Result<(), Failed> {
-    let _held = IDLE_WORKTREES.lock_or_recover("the idle worktrees");
-    if std::path::Path::new(directory).exists() {
-        return Ok(());
-    }
-    let handle = tokio::runtime::Handle::try_current()
-        .map_err(|_| Failed::new(format!("the worktree {directory} of {task} is gone and no runtime can make it again")))?;
-    match handle.block_on(runtime.engine().restore_idle_worktrees(task)) {
-        Ok(0) => Ok(()),
-        Ok(_) if std::path::Path::new(directory).exists() => Ok(()),
-        Ok(_) => Err(Failed::new(format!("the worktree {directory} of {task} was made again elsewhere"))),
-        Err(error) => Err(Failed::new(format!("{error:#}"))),
-    }
+/// Makes again the folder released while the task waited, or deleted by anyone, before an input
+/// reaches the host that opens Claude in it.
+fn restore_released(domain: &Arc<dyn Runtime>, task: &TaskId, directory: &str) -> Result<(), Failed> {
+    let directory = std::path::Path::new(directory);
+    let (runtime, id) = (Arc::clone(domain), task.clone());
+    session_recovery::blocking(async move { runtime.engine().restore_idle_worktrees(&id).await }).map_err(|error| Failed::new(format!("{error:#}")))?;
+    if directory.exists() { Ok(()) } else { session_recovery::keep_folder(domain, task, directory) }
 }
 
 /// A takeover, a halt or a close of a host, on a thread of its own. It reads as finished once its
@@ -2112,7 +2100,7 @@ impl Driver {
         };
         let input = permit.input().clone();
         if let Some(conversation) = &self.conversation
-            && let Err(failed) = restore_released(&*self.domain, &self.task, &conversation.directory) {
+            && let Err(failed) = restore_released(&self.domain, &self.task, &conversation.directory) {
             self.permits.push_front(permit);
             return Err(failed);
         }

@@ -51,3 +51,20 @@ fn the_macs_git_tells_work_of_its_own_and_brings_a_released_worktree_back_at_its
         branch_exists: &|repo, branch| git(repo, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{branch}")]).status.success(),
     });
 }
+
+// spec: task-close.idle-worktree-release/own-work-kept
+#[tokio::test]
+async fn the_macs_git_counts_a_detached_head_and_a_nested_worktree_with_work_as_work_of_its_own() {
+    let root = crate::test_support::Directory::new();
+    let dir = fresh_worktree(&root, "t");
+    let repo = root.join("repo");
+    std::fs::write(repo.join(".git/info/exclude"), ".scratch/\n").unwrap();
+    let nested = dir.join(".scratch/p1");
+    assert!(git(&repo, &["worktree", "add", "-q", "--no-track", "-b", "port", nested.to_str().unwrap(), "origin/main"]).status.success());
+    assert!(crate::worktree::own_work(&dir).await.unwrap().nothing(), "a clean nested worktree loses nothing");
+    std::fs::write(nested.join("x"), "x").unwrap();
+    assert_eq!(crate::worktree::own_work(&dir).await.unwrap().files, 1);
+    std::fs::remove_file(nested.join("x")).unwrap();
+    assert!(git(&dir, &["checkout", "-q", "--detach"]).status.success());
+    assert!(!crate::worktree::own_work(&dir).await.unwrap().nothing());
+}

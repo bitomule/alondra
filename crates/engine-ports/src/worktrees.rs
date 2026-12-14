@@ -184,6 +184,8 @@ pub struct Listed {
     pub branch: Option<String>,
     /// The repository's main checkout, which is never a task's.
     pub main: bool,
+    /// Locked by anyone, Alondra included.
+    pub locked: bool,
 }
 
 /// The work a worktree holds that is nowhere else.
@@ -249,10 +251,11 @@ pub trait Worktrees: Send + Sync {
     /// merged pull requests) is saved.
     fn held<'a>(&'a self, top: &'a Path, saved: &'a [String]) -> Git<'a, Result<Held, String>>;
     /// The work of its own the worktree at `top` holds: files no commit has, and commits the default
-    /// branch of its remote lacks, pushed or not.
+    /// branch and every remote lack, its nested worktrees included; a detached HEAD counts as one.
     fn own_work<'a>(&'a self, top: &'a Path) -> Git<'a, Result<Held, String>>;
-    /// Makes the work folder of the open task whose id is `slug`, deleted from `original`, again.
-    fn recreate<'a>(&'a self, original: &'a Path, slug: &'a str) -> Git<'a, Result<Recreated, LaunchError>>;
+    /// Makes the work folder of the open task whose id is `slug`, deleted from `original`, again,
+    /// on `branch` or else on the task's own.
+    fn recreate<'a>(&'a self, original: &'a Path, slug: &'a str, branch: Option<&'a str>) -> Git<'a, Result<Recreated, LaunchError>>;
     /// Locks the worktree at `dir` for the open task `task`, so a cleanup tool cannot remove it
     /// from under the task.
     fn lock<'a>(&'a self, _dir: &'a Path, _task: &'a str) -> Git<'a, ()> {

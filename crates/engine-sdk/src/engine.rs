@@ -13,7 +13,8 @@ use alondra_engine_ports::orchestrator::{Exhausted, OrchestratorEngine};
 use alondra_engine_ports::sdk::{LastRequest, SdkEngine, SessionStart, StartKind};
 use alondra_engine_ports::task_worktrees::TaskWorktrees;
 use alondra_provider_contract::OrderedObservation;
-use std::collections::BTreeMap;
+use alondra_domain::ActivityView;
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 use tokio::sync::watch;
@@ -236,24 +237,33 @@ impl<'a> Engine<'a> {
         self.worktrees().restore_idle(self.runtime, task).await
     }
 
-    /// Releases the worktrees without work of their own of open tasks that never started and are
-    /// not being launched: how many tasks gave one up, and the bytes freed.
-    pub async fn release_never_started_worktrees(&self) -> (usize, u64) {
-        let waiting: Vec<TaskId> = self.runtime.state().tasks.values()
-            .filter(|task| !task.over() && !task.started && task.agent_id.is_none() && task.open_worktrees().next().is_some())
+    /// Releases the worktrees without work of their own of the open tasks that came to wait with no
+    /// agent process: those not in `seen`, which holds the ones already looked at while they wait.
+    /// At the daemon's start a paused node counts too, since its pause stopped its Claude. How many
+    /// tasks gave one up, and the bytes freed.
+    pub async fn release_waiting_worktrees(&self, seen: &mut HashSet<TaskId>, at_start: bool) -> (usize, u64) {
+        let state = self.runtime.state();
+        let waiting: HashSet<TaskId> = state.tasks.values()
+            .filter(|task| !task.over() && !task.ending() && task.open_worktrees().next().is_some() && waits_without_agent(&state, task, at_start))
             .map(|task| task.id.clone()).collect();
+        drop(state);
+        seen.retain(|task| waiting.contains(task));
         let (mut tasks, mut bytes) = (0, 0);
         for task in waiting {
+            if seen.contains(&task) {
+                continue;
+            }
             let Some(_launching) = self.runtime.engine().begin_launch(&task) else {
                 continue;
             };
+            seen.insert(task.clone());
             match self.worktrees().release_idle(self.runtime, &task).await {
                 Ok((0, _)) => {}
                 Ok((_, freed)) => {
                     tasks += 1;
                     bytes += freed;
                 }
-                Err(error) => log!("could not release the worktree of {task}, which never started: {error:#}"),
+                Err(error) => log!("could not release the worktree of {task}, which waits: {error:#}"),
             }
         }
         (tasks, bytes)
@@ -274,4 +284,15 @@ impl<'a> Engine<'a> {
     pub async fn settle_worktrees(&self) -> anyhow::Result<()> {
         self.worktrees().settle(self.runtime).await
     }
+}
+
+/// Whether no Claude process of `task` can be reading its worktree until something wakes it.
+fn waits_without_agent(state: &DomainState, task: &Task, at_start: bool) -> bool {
+    let Some(agent) = &task.agent_id else { return true };
+    if at_start && state.paused_nodes().contains_key(agent) {
+        return true;
+    }
+    state.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.host_released() && lifecycle.pending_inputs().is_empty()
+        && lifecycle.takeover() == alondra_domain::Takeover::None
+        && matches!(lifecycle.activity(), ActivityView::None | ActivityView::Resting))
 }

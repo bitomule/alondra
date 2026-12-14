@@ -4538,7 +4538,7 @@ pub(crate) fn apply(
             let worktrees = &mut domain.tasks.get_mut(task_id).unwrap().worktrees;
             match worktrees.get_mut(path) {
                 Some(known) if known.end.is_none() => {
-                    if known.branch.is_none() {
+                    if branch.is_some() {
                         known.branch = branch.clone();
                     }
                 }

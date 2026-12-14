@@ -24,6 +24,7 @@ use alondra_domain_model::{
     Actor, AgentId, Command, CommandEnvelope, PROTOCOL_VERSION, DomainState, InteractionId, InteractionPayload, NodeEnd, Scope, Task, TaskId,
 };
 use anyhow::Result;
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -54,6 +55,14 @@ impl Timing {
     }
 }
 
+async fn release_waiting(domain: &dyn Runtime, seen: &mut HashSet<TaskId>, at_start: bool) {
+    match domain.engine().release_waiting_worktrees(seen, at_start).await {
+        (0, _) => {}
+        (tasks, bytes) => log!("released the worktrees of {tasks} waiting {}: {} freed", if tasks == 1 { "task" } else { "tasks" },
+            alondra_core::machine_incident::bytes_text(bytes, alondra_view_model::Lang::En)),
+    }
+}
+
 pub async fn run(domain: Arc<dyn Runtime>, sessions: Arc<dyn Sessions>, timing: Timing) {
     let mut changed = domain.subscribe();
     let mut backoff = FIRST_BACKOFF;
@@ -76,11 +85,8 @@ pub async fn run(domain: Arc<dyn Runtime>, sessions: Arc<dyn Sessions>, timing: 
     if let Err(error) = domain.engine().sweep_ended_worktrees().await {
         log!("could not release the worktrees of ended tasks: {error:#}");
     }
-    match domain.engine().release_never_started_worktrees().await {
-        (0, _) => {}
-        (tasks, bytes) => log!("released the worktrees of {tasks} {} that never started: {} freed", if tasks == 1 { "task" } else { "tasks" },
-            alondra_core::machine_incident::bytes_text(bytes, alondra_view_model::Lang::En)),
-    }
+    let mut waiting = HashSet::new();
+    release_waiting(&*domain, &mut waiting, true).await;
     if let Err(error) = domain.engine().sweep_worktree_shells().await {
         log!("could not delete what ended tasks left of their worktrees: {error:#}");
     }
@@ -101,6 +107,7 @@ pub async fn run(domain: Arc<dyn Runtime>, sessions: Arc<dyn Sessions>, timing: 
                 pause
             }
         };
+        release_waiting(&*domain, &mut waiting, false).await;
         let woke = tokio::select! {
             change = changed.changed() => change.is_ok(),
             () = clock::sleep(pause) => true,

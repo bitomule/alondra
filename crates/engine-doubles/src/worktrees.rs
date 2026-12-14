@@ -43,6 +43,8 @@ struct State {
     checked_out: BTreeMap<PathBuf, String>,
     /// The checkouts holding a commit their remote does not have yet.
     unpushed: BTreeSet<PathBuf>,
+    /// Worktrees whose HEAD names no branch.
+    detached: BTreeSet<PathBuf>,
     /// The repositories, by their main checkout, that have no remote.
     remoteless: BTreeSet<PathBuf>,
     /// The commit each checkout's branch is at, once a commit of its own moved it: a branch with
@@ -200,6 +202,13 @@ pub fn is_locked(top: &Path) -> bool {
     linked_top(top).is_some_and(|top| state().locked.contains_key(&key(&top)))
 }
 
+/// Locks the worktree at `top` as another program does.
+pub fn lock_by_other(top: &Path) {
+    if let Some(top) = linked_top(top) {
+        state().locked.insert(key(&top), "another program".into());
+    }
+}
+
 /// The task the lock of the worktree at `top` names, when it is locked.
 pub fn locked_for(top: &Path) -> Option<String> {
     linked_top(top).and_then(|top| state().locked.get(&key(&top)).cloned())
@@ -245,6 +254,11 @@ pub fn commit(top: &Path) -> String {
 /// before the worktree was made: none of them is work of its own.
 pub fn forget_own_commits(top: &Path) {
     state().tips.remove(&key(top));
+}
+
+/// Leaves the worktree at `top` with a HEAD that names no branch.
+pub fn detach(top: &Path) {
+    state().detached.insert(key(top));
 }
 
 /// Takes every remote from the repository whose main checkout is `repo`.
@@ -529,6 +543,9 @@ impl Port for Worktrees {
     fn branch_in<'a>(&'a self, dir: &'a Path) -> Git<'a, Option<String>> {
         answer(async move {
             let top = linked_top(dir).or_else(|| main_top(dir))?;
+            if self.state().detached.contains(&key(&top)) {
+                return None;
+            }
             if let Some(branch) = self.state().checked_out.get(&top) {
                 return Some(branch.clone());
             }
@@ -629,7 +646,7 @@ impl Port for Worktrees {
             let given = canonical(repository);
             let main = if given.join(".git").is_file() { repository_of(&given).unwrap_or(given) } else { given };
             *self.state().listings.entry(main.clone()).or_default() += 1;
-            let mut listed = vec![Listed { path: main.clone(), branch: self.state().checked_out.get(&main).cloned().or_else(|| Some("main".into())), main: true }];
+            let mut listed = vec![Listed { path: main.clone(), branch: self.state().checked_out.get(&main).cloned().or_else(|| Some("main".into())), main: true, locked: false }];
             for record in std::fs::read_dir(main.join(".git/worktrees")).into_iter().flatten().flatten() {
                 let Some(path) = self.state().places.get(&canonical(&record.path())).cloned() else { continue };
                 if !path.join(".git").is_file() {
@@ -637,7 +654,8 @@ impl Port for Worktrees {
                 }
                 let checked_out = self.state().checked_out.get(&path).cloned();
                 let branch = checked_out.or_else(|| Some(format!("worktree-{}", path.file_name()?.to_string_lossy())));
-                listed.push(Listed { path, branch, main: false });
+                let locked = self.state().locked.contains_key(&key(&path));
+                listed.push(Listed { path, branch, main: false, locked });
             }
             Ok(listed)
         })
@@ -661,7 +679,16 @@ impl Port for Worktrees {
         answer(async move {
             let Some(top) = linked_top(top).or_else(|| main_top(top)) else { return Err(format!("{} is in no checkout", top.display())) };
             let files = self.uncommitted(&top).len();
-            let commits = usize::from(self.state().tips.contains_key(&key(&top)));
+            let own = |top: &Path| {
+                let remoteless = repository_of(top).is_some_and(|repo| self.state().remoteless.contains(&canonical(&repo)));
+                let state = self.state();
+                usize::from(state.tips.contains_key(&key(top)) && (remoteless || state.unpushed.contains(&key(top)))
+                    || state.detached.contains(&key(top)))
+            };
+            let outer = canonical(&top);
+            let nested: Vec<PathBuf> = self.state().places.values().filter(|place| **place != outer && place.starts_with(&outer)).cloned().collect();
+            let commits = own(&top) + nested.iter().map(|top| own(top)).sum::<usize>();
+            let files = files + nested.iter().map(|top| self.uncommitted(top).len()).sum::<usize>();
             Ok(Held { files, commits })
         })
     }
@@ -686,6 +713,8 @@ impl Port for Worktrees {
             state.unpushed.remove(&key);
             state.tips.remove(&key);
             state.places.remove(&key);
+            state.detached.remove(&key);
+            state.checked_out.remove(&top);
             Ok(TaskWorktree::Removed { freed })
         })
     }
@@ -762,7 +791,7 @@ impl Port for Worktrees {
         })
     }
 
-    fn recreate<'a>(&'a self, original: &'a Path, slug: &'a str) -> Git<'a, Result<Recreated, LaunchError>> {
+    fn recreate<'a>(&'a self, original: &'a Path, slug: &'a str, branch: Option<&'a str>) -> Git<'a, Result<Recreated, LaunchError>> {
         answer(async move {
             let Some((repository, worktree, record)) = self.lost(original, slug) else {
                 return Err(LaunchError::Workspace(format!("{} is not a work folder of {slug} that can be made again", original.display())));
@@ -778,6 +807,9 @@ impl Port for Worktrees {
             }
             make_worktree(&repository, &worktree).map_err(LaunchError::Workspace)?;
             self.state().locked.insert(key(&worktree), slug.to_owned());
+            if let Some(branch) = branch.filter(|branch| *branch != format!("worktree-{name}")) {
+                self.state().checked_out.insert(canonical(&worktree), branch.to_owned());
+            }
             Ok(if has_branch || on_remote { Recreated::FromBranch } else { Recreated::FromBase("main".to_owned()) })
         })
     }
