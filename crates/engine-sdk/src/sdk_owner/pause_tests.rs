@@ -191,6 +191,7 @@ mod held_turns {
     use super::super::step_fixtures::release::{close_resting_hosts, gate_look};
     use alondra_domain_model::{DISK_ROOM_AGAIN, RunningReason};
     use alondra_engine_admission::AdmissionOf as _;
+    use crate::engine_fixtures::owner::Hosts as _;
 
     /// A kept message, whose turn the fake Claude keeps open once it is handed.
     const MESSAGE: &str = "consume-and-hold";
@@ -319,6 +320,7 @@ mod held_turns {
         assert_eq!(slice.starts().len(), starts, "no host starts while the readings find no room");
         assert_eq!(running_reason(&slice.domain), Some(RunningReason::Disk));
 
+        slice.hosts.hold();
         measure_disk(&slice, 100_000_000_000);
         gate_look(&slice).await;
         until_handed(&slice, &slice.domain, DISK_ROOM_AGAIN).await;
