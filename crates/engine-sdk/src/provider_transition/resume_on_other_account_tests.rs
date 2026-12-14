@@ -229,8 +229,9 @@ async fn with_moving_a_node_off_a_held_or_resumed_task_waits_on_its_account() {
     // Only a turn the model plays is refused by the account's limit.
     world.hosts.model().set_turns(alondra_claude_host_model::Turns::Played);
     world.hosts.model().set_weekly_limit(WORK, Some(alondra_core::now_millis() + 3 * DAY));
+    let held = world.domain.state().unwrap().held_by_limit(&TASK.into()).unwrap().card;
     pause_and_resume(&world).await;
-    within("the refusal of the resumed turn", world.until(|domain| domain.read().state().held_by_limit(&TASK.into()).is_some())).await;
+    within("the refusal of the resumed turn", world.until(|domain| domain.read().state().held_by_limit(&TASK.into()).is_some_and(|hold| hold.card != held))).await;
     assert!(!crate::provider_transition::resume_elsewhere(&*world.domain, &TASK.into()), "nor does a resume that finds no host of it");
     look(&world).await;
     let state = world.domain.state().unwrap();
