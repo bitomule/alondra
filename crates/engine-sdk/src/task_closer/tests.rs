@@ -2015,12 +2015,13 @@ async fn a_close_that_cannot_launch_git_leaves_the_worktree_record_open_and_remo
     let outage = root.join(alondra_engine_doubles::worktrees::GIT_CANNOT_RUN);
     std::fs::write(&outage, "").unwrap();
     rig.confirm();
-    let _ = pass(&*rig.domain, rig.sessions.as_ref(), &rig.timing, T0).await;
+    let released = rig.domain.engine().release_worktrees(&rig.task()).await;
     assert_eq!(rig.task().worktrees[&path].end, None, "a git that did not run says nothing of whose the folder is");
+    assert!(released.is_err(), "{released:?}");
     assert!(dir.is_dir());
 
     std::fs::remove_file(&outage).unwrap();
-    rig.pass(T0 + 10 * MINUTE).await;
+    rig.pass(T0).await;
     assert_eq!(rig.task().worktrees[&path].end, Some(alondra_domain_model::WorktreeEnd::Removed));
     assert!(!dir.exists());
 }
