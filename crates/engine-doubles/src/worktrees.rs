@@ -807,7 +807,7 @@ impl Port for Worktrees {
             }
             make_worktree(&repository, &worktree).map_err(LaunchError::Workspace)?;
             self.state().locked.insert(key(&worktree), slug.to_owned());
-            if let Some(branch) = branch.filter(|branch| *branch != format!("worktree-{name}")) {
+            if let Some(branch) = branch {
                 self.state().checked_out.insert(canonical(&worktree), branch.to_owned());
             }
             Ok(if has_branch || on_remote { Recreated::FromBranch } else { Recreated::FromBase("main".to_owned()) })
