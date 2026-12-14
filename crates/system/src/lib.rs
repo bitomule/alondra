@@ -205,7 +205,7 @@ impl Worktrees for GitWorktrees {
     fn subagent_worktree(&self, own: &Path, agent: &str) -> Option<PathBuf> {
         worktree::subagent_worktree(own, agent)
     }
-    fn registrable(&self, path: &Path, protected: &Protected) -> Result<(), String> {
+    fn registrable(&self, path: &Path, protected: &Protected) -> Result<(), alondra_engine_ports::worktrees::Unregistrable> {
         worktree::registrable(path, protected)
     }
     fn branch_in<'a>(&'a self, dir: &'a Path) -> Git<'a, Option<String>> {
@@ -246,6 +246,9 @@ impl Worktrees for GitWorktrees {
     }
     fn held<'a>(&'a self, top: &'a Path, saved: &'a [String]) -> Git<'a, Result<Held, String>> {
         Box::pin(worktree::held(top, saved))
+    }
+    fn own_work<'a>(&'a self, top: &'a Path) -> Git<'a, Result<Held, String>> {
+        Box::pin(worktree::own_work(top))
     }
     fn recreate<'a>(&'a self, original: &'a Path, slug: &'a str) -> Git<'a, Result<alondra_engine_ports::worktrees::Recreated, LaunchError>> {
         Box::pin(launch_worktree::recreate(original, slug))

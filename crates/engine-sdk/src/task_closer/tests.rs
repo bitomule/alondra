@@ -2006,6 +2006,27 @@ async fn cancelling_a_task_whose_worktree_git_already_removed_deletes_the_empty_
 }
 
 #[tokio::test]
+async fn a_close_that_cannot_launch_git_leaves_the_worktree_record_open_and_removes_it_on_a_later_try() {
+    let rig = Rig::new(thirty_minutes());
+    let root = crate::test_support::Directory::new();
+    let dir = alondra_engine_doubles::worktrees::testing::task_worktree(&root, "t");
+    let path = dir.to_str().unwrap().to_owned();
+    rig.domain.set_task_worktree(&"t".into(), &path).unwrap();
+    let outage = root.join(alondra_engine_doubles::worktrees::GIT_CANNOT_RUN);
+    std::fs::write(&outage, "").unwrap();
+    rig.confirm();
+    let released = rig.domain.engine().release_worktrees(&rig.task()).await;
+    assert_eq!(rig.task().worktrees[&path].end, None, "a git that did not run says nothing of whose the folder is");
+    assert!(released.is_err(), "{released:?}");
+    assert!(dir.is_dir());
+
+    std::fs::remove_file(&outage).unwrap();
+    rig.pass(T0).await;
+    assert_eq!(rig.task().worktrees[&path].end, Some(alondra_domain_model::WorktreeEnd::Removed));
+    assert!(!dir.exists());
+}
+
+#[tokio::test]
 async fn what_ended_tasks_left_of_a_worktree_recorded_as_the_users_own_is_deleted_when_the_daemon_starts() {
     let rig = Rig::new(thirty_minutes());
     let root = crate::test_support::Directory::new();

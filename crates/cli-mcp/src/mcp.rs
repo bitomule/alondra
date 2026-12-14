@@ -895,6 +895,7 @@ fn validation_answer(name: &str, args: &Value, answer: String) -> String {
         "record_validation" if let Some(results) = args.get("results").and_then(Value::as_array) => format!(
             "{} validations recorded at the fingerprint Alondra read of the commit you validate. Record the rest; once every validation is met, commit only the ledger, push and deliver with present_result.", results.len()),
         "record_validation" => "Recorded at the fingerprint Alondra read of the commit you validate. Record the rest; once every validation is met, commit only the ledger, push and deliver with present_result.".to_owned(),
+        "ready_for_validation" => answer,
         _ => format!("{answer}\n\n{HANDED_OVER}"),
     }
 }

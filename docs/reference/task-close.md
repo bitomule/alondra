@@ -46,8 +46,24 @@ never a worktree of another live task, and releases them like the recorded ones.
 Each start of the daemon releases, with the same rules, the worktrees that done and cancelled
 tasks still have on disk. Worktrees an older version marked as kept after "Leave it open" are
 released; worktrees the user kept on the unsaved work card stay. Folders named after no task
-Alondra has and worktrees of live tasks are not touched. Nothing is swept between two starts
-unless a task ends.
+Alondra has are not touched, nor are worktrees of live tasks, except those of tasks that never
+started, which the next section covers. Nothing is swept between two starts unless a task ends.
+
+## Worktrees only while the task has a node
+<!-- section: task-close.idle-worktree-release-overview explains: task-close.idle-worktree-release, decision:an-idle-task-keeps-no-clean-worktree -->
+
+A task's worktree is made when the task is admitted to a node, not when it is launched into the
+queue: a task waiting for a free slot has no folder on disk. A start that fails after its
+worktree was made removes it again. When a task is paused, by the user or by Alondra, and its
+worktree has no work of its own (no commit over the default branch of its remote, no uncommitted
+or untracked file), Alondra removes the folder, keeps the branch and records the worktree as
+"released while idle". Before the task's agent starts again, the folder is made again at the same
+path from the branch, and the session resumes there. A worktree with work of its own, pushed or
+not, stays as it is, and so does the worktree of a task whose agent process still runs. A task
+that ends while released has nothing to remove. Each start of the daemon also removes the
+worktrees without work of their own of open tasks that never started, except one being launched,
+and logs one line with how many it removed and how much space that freed; a second start finds
+nothing to remove and logs nothing.
 
 ## What the rules may reach
 <!-- section: task-close.boundary-overview explains: task-close.boundary, boundary:task-close -->

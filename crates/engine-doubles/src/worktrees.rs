@@ -9,7 +9,7 @@ use alondra_domain_model::{
     Author, ChecklistMark, DeliveryTarget, DomainError, DomainState, EvidenceKind, Interaction, Scope, TaskId,
 };
 use alondra_engine_ports::worktrees::{
-    Git, Held, LaunchError, Listed, Protected, Recreated, Repository, TaskWorktree, WorktreeOrigin, Workplace, Worktrees as Port,
+    Git, Held, LaunchError, Listed, Protected, Recreated, Repository, TaskWorktree, Unregistrable, WorktreeOrigin, Workplace, Worktrees as Port,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -51,6 +51,13 @@ struct State {
     next_commit: u64,
     /// The checkouts locked for an open task, by their key, and the task each lock names.
     locked: BTreeMap<PathBuf, String>,
+}
+
+/// A file of this name in a folder makes git impossible to launch anywhere under it.
+pub const GIT_CANNOT_RUN: &str = "git-cannot-run";
+
+fn git_down(dir: &Path) -> Option<String> {
+    dir.ancestors().any(|folder| folder.join(GIT_CANNOT_RUN).is_file()).then(|| "git could not run: Resource temporarily unavailable".to_owned())
 }
 
 fn no_claude_home() -> PathBuf {
@@ -234,6 +241,12 @@ pub fn commit(top: &Path) -> String {
     id
 }
 
+/// Takes the commits of the checkout at `top` as its default branch's, as if that branch had them
+/// before the worktree was made: none of them is work of its own.
+pub fn forget_own_commits(top: &Path) {
+    state().tips.remove(&key(top));
+}
+
 /// Takes every remote from the repository whose main checkout is `repo`.
 pub fn without_remote(repo: &Path) {
     state().remoteless.insert(canonical(repo));
@@ -357,6 +370,15 @@ pub mod testing {
         super::commit(&moved);
         (link, moved)
     }
+}
+
+/// The length of every file under `dir`, as the Mac's git counts what a removal freed.
+fn size_of(dir: &Path) -> u64 {
+    std::fs::read_dir(dir).into_iter().flatten().flatten().map(|entry| match entry.file_type() {
+        Ok(kind) if kind.is_dir() => size_of(&entry.path()),
+        Ok(kind) if kind.is_file() => entry.metadata().map(|meta| meta.len()).unwrap_or_default(),
+        _ => 0,
+    }).sum()
 }
 
 /// Every file under `top` but git's own and the worktrees beside it, by its path inside `top`.
@@ -484,18 +506,22 @@ impl Port for Worktrees {
         Some(repository_of(&top)?.join(".claude").join("worktrees").join(format!("agent-{agent}")))
     }
 
-    fn registrable(&self, path: &Path, protected: &Protected) -> Result<(), String> {
+    fn registrable(&self, path: &Path, protected: &Protected) -> Result<(), Unregistrable> {
         let shown = path.display();
+        if let Some(why) = git_down(path) {
+            return Err(Unregistrable::GitUnavailable(why));
+        }
+        let refused = |why: String| Err(Unregistrable::Refused(why));
         if !path.is_absolute() {
-            return Err(format!("{shown} is not an absolute path"));
+            return refused(format!("{shown} is not an absolute path"));
         }
         if protected.covers(path) {
-            return Err(format!("{shown} is the user's home, the projects folder or a folder above them, never a task's worktree"));
+            return refused(format!("{shown} is the user's home, the projects folder or a folder above them, never a task's worktree"));
         }
-        let canonical = path.canonicalize().map_err(|e| format!("{shown} cannot be read: {e}"))?;
-        let top = linked_top(&canonical).or_else(|| main_top(&canonical)).ok_or_else(|| format!("{shown} is not in a git repository"))?;
+        let canonical = path.canonicalize().map_err(|e| Unregistrable::Refused(format!("{shown} cannot be read: {e}")))?;
+        let top = linked_top(&canonical).or_else(|| main_top(&canonical)).ok_or_else(|| Unregistrable::Refused(format!("{shown} is not in a git repository")))?;
         if top != canonical {
-            return Err(format!("{shown} is not the top of a git worktree: its worktree is {}", top.display()));
+            return refused(format!("{shown} is not the top of a git worktree: its worktree is {}", top.display()));
         }
         Ok(())
     }
@@ -584,6 +610,9 @@ impl Port for Worktrees {
 
     fn uncommitted_files_of_alondras_worktree<'a>(&'a self, dir: &'a Path) -> Git<'a, Result<Option<usize>, String>> {
         answer(async move {
+            if let Some(why) = git_down(dir) {
+                return Err(why);
+            }
             let link = std::fs::symlink_metadata(dir).is_ok_and(|meta| meta.file_type().is_symlink());
             Ok(linked_top(dir).filter(|top| alondras(top) || (link && alondras(dir))).map(|top| self.uncommitted(&top).len()))
         })
@@ -628,6 +657,14 @@ impl Port for Worktrees {
             Ok(Held { files, commits })
         })
     }
+    fn own_work<'a>(&'a self, top: &'a Path) -> Git<'a, Result<Held, String>> {
+        answer(async move {
+            let Some(top) = linked_top(top).or_else(|| main_top(top)) else { return Err(format!("{} is in no checkout", top.display())) };
+            let files = self.uncommitted(&top).len();
+            let commits = usize::from(self.state().tips.contains_key(&key(&top)));
+            Ok(Held { files, commits })
+        })
+    }
     fn remove_linked<'a>(&'a self, top: &'a Path) -> Git<'a, Result<TaskWorktree, String>> {
         answer(async move {
             if !top.exists() {
@@ -641,6 +678,7 @@ impl Port for Worktrees {
             if let Some(admin) = admin(&top) {
                 std::fs::remove_dir_all(&admin).map_err(|why| format!("could not delete {}: {why}", admin.display()))?;
             }
+            let freed = size_of(&top);
             std::fs::remove_dir_all(&top).map_err(|why| format!("could not delete {}: {why}", top.display()))?;
             let mut state = self.state();
             state.locked.remove(&key);
@@ -648,7 +686,7 @@ impl Port for Worktrees {
             state.unpushed.remove(&key);
             state.tips.remove(&key);
             state.places.remove(&key);
-            Ok(TaskWorktree::Removed { freed: 0 })
+            Ok(TaskWorktree::Removed { freed })
         })
     }
     fn isolate<'a>(&'a self, cwd: &'a Path, slug: &'a str, known: Option<&'a Path>, _pr_head: Option<&'a str>, root: Option<&'a WorktreesRoot>) -> Git<'a, Result<Workplace, LaunchError>> {
@@ -901,6 +939,9 @@ mod tests {
         });
         crate::contract::squash_merged_and_removed(&double, &crate::contract::Squashing {
             task_worktree: &testing::task_worktree, local_commit: &local_commit,
+        });
+        crate::contract::idle_release(&double, &crate::contract::Idling {
+            fresh_worktree: &testing::task_worktree, commit: &|top| { local_commit(top); }, push: &push, branch_exists: &branch_exists,
         });
         crate::contract::finished_branches(&double, &crate::contract::Finishing {
             remoteless_worktree: &testing::remoteless_task_worktree, local_commit: &|top| { local_commit(top); }, branch_exists: &branch_exists,

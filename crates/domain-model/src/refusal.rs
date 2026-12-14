@@ -72,6 +72,9 @@ pub enum Refusal {
     StorageUnavailable,
     /// GitHub did not answer, so nothing was done there.
     GithubUnreachable,
+    /// GitHub answered with a rate limit: its own words, and the time of day it lets calls through
+    /// again when it said one.
+    GithubLimited { message: String, resumes_at: Option<String> },
     /// What the user asked for no longer exists or no longer applies.
     NoLongerAvailable,
     /// It was already as the user asked, so nothing changed.
