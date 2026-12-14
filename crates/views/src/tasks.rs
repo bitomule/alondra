@@ -1044,7 +1044,7 @@ pub(super) fn detail(id: &str, context: &RenderContext<'_>) -> Result<View, Buil
             };
             let mut row = common::row(&pr.id.0, &format!("pull_request:{}", pr.id), Icon::PullRequest, title,
                 (owner.id != task.id).then(|| owner.title.clone()));
-            row.badges.push(super::pr_status::label(super::pr_status::status(pr, details), context.lang));
+            row.badges.push(super::pr_status::label(super::pr_status::status(pr, details, context.domain.merge_verdicts.get(&pr.id)), context.lang));
             Item::Row(row)
         })
         .collect();

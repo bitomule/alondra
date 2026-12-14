@@ -5,7 +5,7 @@ use serde_json::Value;
 
 /// What `gh pr view --json` reads of a pull request, the details the apps show included.
 const PR_FIELDS: &str = "state headRefOid headRefName baseRefName baseRefOid mergeable mergeStateStatus fullDatabaseId id url \
-    title body additions deletions changedFiles isDraft reviewDecision \
+    title body additions deletions changedFiles isDraft reviewDecision viewerCanMergeAsAdmin \
     commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{__typename \
     ...on StatusContext{context state targetUrl createdAt} \
     ...on CheckRun{name status conclusion startedAt completedAt detailsUrl}}}}}}}";
@@ -13,7 +13,7 @@ const PR_FIELDS: &str = "state headRefOid headRefName baseRefName baseRefOid mer
 /// One alias per pull request, `p<number>`, beside the repository's merge settings.
 pub fn query(numbers: &[u64]) -> String {
     let prs: String = numbers.iter().map(|number| format!("p{number}:pullRequest(number:{number}){{{PR_FIELDS}}} ")).collect();
-    format!("query($owner:String!,$name:String!){{repository(owner:$owner,name:$name){{mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed {prs}}}}}")
+    format!("query($owner:String!,$name:String!){{repository(owner:$owner,name:$name){{mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed viewerPermission {prs}}}}}")
 }
 
 /// What one batch read answered: the repository's merge settings, and each pull request asked for

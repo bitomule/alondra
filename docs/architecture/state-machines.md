@@ -396,7 +396,7 @@ Issue: #524 · Severity: S2 · Findings: F-GH-1, F-GH-7, F-GH-8, F-GH-9 · Depen
 - **Expected behaviour**: the PR watcher re-reads the domain before closing and never closes a PR that
   has a live owner again; the PR of a cancelled task is closed once and, if the user reopens it, handed
   to the user as an open PR (user decision). A merge blocked by a required review waits for that review
-  instead of handing the task back and voiding the user's acceptance. GitHub's API limit never raises a
+  instead of handing the task back and voiding the user's acceptance (unless the user's acceptance covers a review GitHub lets their account merge past). GitHub's API limit never raises a
   card (watcher and merger). The merger does not re-read GitHub on every domain commit for a PR closed
   outside Alondra or with a new head.
 - **Files**: `crates/engine-github/src/domain_github.rs`, `domain_merges.rs`, `open_pr_sweep.rs`,

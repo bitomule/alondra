@@ -35,6 +35,12 @@ pub struct Pr {
     /// The branch conflicts with its base.
     #[serde(default)]
     pub conflicts: bool,
+    /// Its base requires an approving review it has not got.
+    #[serde(default)]
+    pub review_required: bool,
+    /// GitHub lets the signed-in administrator merge it past that review.
+    #[serde(default)]
+    pub admin_may_merge: bool,
     /// Why `gh pr merge` fails, when it should.
     #[serde(default)]
     pub merge_error: Option<String>,
@@ -136,13 +142,14 @@ fn read_together(fakes: &Fakes, query: &str, owner: &str, name: &str) -> Result<
     let repository = format!("{}/{}", owner.trim_start_matches("owner="), name.trim_start_matches("name="));
     let mut answer = serde_json::Map::from_iter([
         ("mergeCommitAllowed".to_owned(), json!(false)), ("squashMergeAllowed".to_owned(), json!(true)), ("rebaseMergeAllowed".to_owned(), json!(false)),
+        ("viewerPermission".to_owned(), json!("ADMIN")),
     ]);
     let mut errors = Vec::new();
     for alias in query.split(':').filter_map(|part| part.rsplit(['{', ' ']).next()).filter(|alias| alias.starts_with('p')) {
         let Ok(number) = alias[1..].parse::<u64>() else { continue };
         let pr = fakes.pr(number)?.filter(|pr| pr.repository == repository);
         let value = match &pr {
-            Some(pr) => facts(fakes, pr, "state,headRefOid,baseRefOid,baseRefName,headRefName,statusCheckRollup,isDraft,url,title,body,additions,deletions,changedFiles,mergeable,mergeStateStatus,fullDatabaseId,id")
+            Some(pr) => facts(fakes, pr, "state,headRefOid,baseRefOid,baseRefName,headRefName,statusCheckRollup,isDraft,url,title,body,additions,deletions,changedFiles,mergeable,mergeStateStatus,reviewDecision,viewerCanMergeAsAdmin,fullDatabaseId,id")
                 .map_err(anyhow::Error::msg)?,
             None => {
                 errors.push(json!({"type": "NOT_FOUND", "path": ["repository", alias], "message": format!("Could not resolve to a PullRequest with the number of {number}.")}));
@@ -280,6 +287,7 @@ fn facts(fakes: &Fakes, pr: &Pr, fields: &str) -> Result<Value, String> {
         ("OPEN", Checks::Failure | Checks::Mixed) => ("MERGEABLE", "UNSTABLE"),
         ("OPEN", Checks::Pending | Checks::Running) => ("MERGEABLE", "BLOCKED"),
         ("OPEN", _) if pr.draft => ("MERGEABLE", "DRAFT"),
+        ("OPEN", _) if pr.review_required => ("MERGEABLE", "BLOCKED"),
         ("OPEN", _) => ("MERGEABLE", "CLEAN"),
         _ => ("UNKNOWN", "UNKNOWN"),
     };
@@ -289,7 +297,7 @@ fn facts(fakes: &Fakes, pr: &Pr, fields: &str) -> Result<Value, String> {
         "isDraft": pr.draft, "url": format!("https://github.com/{}/pull/{}", pr.repository, pr.number),
         "title": title, "body": pr.body.as_deref().unwrap_or("Made by a scripted sandbox node."), "additions": additions, "deletions": deletions,
         "changedFiles": files, "mergeable": mergeable, "mergeStateStatus": merge_state,
-        "reviewDecision": "", "fullDatabaseId":(1_000_000 + pr.number).to_string(), "id": format!("PR_sandbox_{}", pr.number),
+        "reviewDecision": if pr.review_required { "REVIEW_REQUIRED" } else { "" }, "viewerCanMergeAsAdmin": pr.admin_may_merge, "fullDatabaseId":(1_000_000 + pr.number).to_string(), "id": format!("PR_sandbox_{}", pr.number),
     });
     let mut picked = serde_json::Map::new();
     for field in fields.split(',') {
@@ -383,6 +391,8 @@ pub fn open(fakes: &Fakes, worktree: &std::path::Path, number: u64, draft: bool,
         draft,
         checks,
         conflicts: false,
+        review_required: false,
+        admin_may_merge: false,
         merge_error: None,
         merged: None,
         body: None,
