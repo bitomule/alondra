@@ -5992,7 +5992,8 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
 - **Kind**: explicit, one record per pull request (`DomainState.branch_refreshes`, table `branch_refreshes`: `pr_id`, `from_head`,
   `to_head`, `state`). Only one record per pull request is live (`Planned` or `Pushed`); a new one replaces a terminal one.
 - **Transitions**: `RecordBranchRefresh` writes `Planned` before anything is pushed. `ObservePrState` reporting `to_head`
-  moves the delivery, the authorization to merge and the review decisions to it and makes the record `Pushed`; any other
+  moves the delivery, the authorization to merge and the review decisions to it and makes the record `Pushed`; `from_head`
+  again, while `Planned`, changes nothing, as the push may be in flight; any other
   head, or a closed or merged pull request, makes it `Dropped`. `SettleBranchRefresh` ends a `Pushed` record once what the
   new head left expired is known. `DropBranchRefresh` ends a `Planned` one whose push failed.
 - **Flow** (`bring_up_to_date`, `restack_onto`): for a pull request that is not stacked and targets the default branch, or one
