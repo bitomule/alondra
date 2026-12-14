@@ -952,7 +952,7 @@ fn record_adequacy(root: &Path, rule: &str) {
 
 /// Billing's rule asking for the judgment method `review`, judged by `by`.
 fn reviewed_billing(by: &str) -> String {
-    BILLING_PROBATA.replace("method unit;\n", &format!("method unit;\nmethod review judged {by};\n")).replace("verify: [unit]", "verify: [unit, review]")
+    BILLING_PROBATA.replace("method unit;\n", &format!("method unit;\nmethod review judged {by};\n")).replace("verify: [unit]", "verify: [unit, review]\n  criteria: [\"the refund screen shows what is left\"]")
 }
 
 const PROBATA_REVIEW_ENTRY: &str = ".probata/ledger/billing/methods/refund-what-is-left/review.json";
