@@ -80,6 +80,43 @@ The selected toolchain also decides how the Swift packages resolve: when it is o
 Swift 6.4, they resolve to the old `swiftpkg_xctest_dynamic_overlay` repository (the former name of
 `swiftpkg_swift_issue_reporting`, the one `MODULE.bazel` declares). Selecting Xcode 27 fixes both.
 
+**What an older selected Xcode breaks.** Xcode 27.0 is enough: `--xcode_version=27.1` in `build:ci`
+only pins what CI runs. With Xcode 26.x selected (Swift 6.3, older than the tools version 6.4 of
+`Package.swift`):
+
+- A Swift package that ships a manifest for Swift 6.0 (the file named `Package`, `@swift-6.0`, `.swift`) next to a tools-6.4 `Package.swift`
+  (swift-case-paths, swift-clocks, swift-perception, swift-composable-architecture and others)
+  is described from the old manifest, so its generated `BUILD.bazel` depends on
+  `@swiftpkg_xctest_dynamic_overlay`, which `Package.resolved` does not pin. Analysis fails with
+  `No repository visible as '@swiftpkg_xctest_dynamic_overlay' from repository
+  '@@rules_swift_package_manager++swift_deps+swiftpkg_swift_case_paths'`.
+- `AlondraLiveActivityBundle.swift` reads `isDynamicIslandLimitedInWidth`, which is
+  `@available(iOS 27.0)`: the iOS 26.x SDK does not have it and the compile fails. The code guards
+  the use with `#available(iOS 27, *)`, which does not help a compiler that has no such symbol.
+- The Swift Testing suites abort at load with `dyld: Symbol not found ... Testing.framework`,
+  because the test host links the `Testing.framework` of the *selected* Xcode.
+- `//:sourcekit_lsp_workspace_test` waits its whole 60 s: the `sourcekit-lsp` of that Xcode never
+  starts the build server for a tools-6.4 `Package.swift`. The test runs with an empty environment,
+  so `DEVELOPER_DIR` cannot rescue it.
+
+Passing `--xcode_version=27.0` and `--repo_env=DEVELOPER_DIR=<Xcode 27>/Contents/Developer` makes
+the snapshot suites and `//apple:AlondraLiveActivity` build and pass, but not the Swift Testing
+suites or the SourceKit-LSP test: only a selected Xcode 27 does.
+
+**A checkout whose output base fetched the Swift packages under an older Xcode keeps the wrong
+`BUILD.bazel` files** (Bazel does not refetch a repository when the selected Xcode changes). A new
+checkout fetches them with whatever is selected at that moment. After selecting Xcode 27, regenerate
+them in that checkout, from its root (it touches no other checkout's output base):
+
+```bash
+repos=$(python3 -c 'import json; print(" ".join("--repo=@@rules_swift_package_manager++swift_deps+swiftpkg_" + pin["identity"].replace("-", "_") for pin in json.load(open("Package.resolved"))["pins"]))')
+bazelisk fetch --force $repos
+```
+
+**Success:** it ends with `All requested repos fetched successfully`, and
+`grep -c xctest_dynamic_overlay "$(bazelisk info output_base)/external/rules_swift_package_manager++swift_deps+swiftpkg_swift_case_paths/BUILD.bazel"`
+prints `0`.
+
 ## 2. Build and install alondra and alondrad
 
 The first build downloads Bazel, the Rust toolchain and the crates: several minutes. The
