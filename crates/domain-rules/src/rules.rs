@@ -1535,6 +1535,7 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
     next.finish_settled_deliveries(&mut lifecycles)?;
     withdraw_cancelled_requests(&mut next, domain, actor);
     next.record_start_waits(&mut lifecycles)?;
+    drop_undrafted_spec_changes(&mut next);
     next.derive_states();
     if cancel_orphan_reviewers(&mut next, &mut effects, &mut lifecycles)? {
         take_cancelled_out_of_waits(&mut next, &envelope.command, &mut effects);
