@@ -70,6 +70,33 @@ async fn releasing_a_worktree_leaves_its_branch_at_the_commit_it_pushed() {
     assert_eq!(tip(), pushed);
 }
 
+// spec: task-close.idle-worktree-release/recreated-on-the-branch-it-had
+// spec: task-close.idle-worktree-release/relaunch-recreates-and-resumes
+// spec: task-close.idle-worktree-release/vanished-folder-recreated
+#[tokio::test]
+async fn a_folder_made_again_is_on_the_branch_it_had_at_the_commit_it_had() {
+    use alondra_engine_ports::worktrees::Worktrees as _;
+    let worktrees = GitWorktrees { claude_home: PathBuf::new };
+    for other_branch in [None, Some("port-x")] {
+        let root = crate::test_support::Directory::new();
+        let dir = fresh_worktree(&root, "t");
+        if let Some(branch) = other_branch {
+            assert!(git(&dir, &["checkout", "-q", "-b", branch]).status.success());
+        }
+        std::fs::write(dir.join("a.rs"), "fn a() {}\n").unwrap();
+        for args in [&["add", "-A"][..], &["commit", "-q", "-m", "work"], &["push", "-q", "origin", "HEAD"]] {
+            assert!(git(&dir, args).status.success(), "git {args:?}");
+        }
+        let head = || String::from_utf8(git(&dir, &["rev-parse", "--abbrev-ref", "HEAD"]).stdout).unwrap()
+            + &String::from_utf8(git(&dir, &["rev-parse", "HEAD"]).stdout).unwrap();
+        let had = head();
+        assert!(worktrees.remove_linked(&dir).await.is_ok());
+        assert!(!dir.exists());
+        assert!(worktrees.recreate(&dir, "t", other_branch).await.is_ok());
+        assert_eq!(head(), had);
+    }
+}
+
 // spec: task-close.idle-worktree-release/own-work-kept
 #[tokio::test]
 async fn the_macs_git_counts_a_detached_head_and_a_nested_worktree_with_work_as_work_of_its_own() {
