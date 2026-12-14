@@ -1010,7 +1010,7 @@ async fn work_after_the_merge_that_waits_on_another_tasks_pr_wakes_when_alondra_
 }
 
 
-pub(crate) fn stacked(default: &str) -> (Home, Arc<DomainRuntime>, FakeGithub) {
+pub(crate) fn stacked_open(default: &str) -> (Home, Arc<DomainRuntime>, FakeGithub) {
     let (home, domain, github) = presented("stack", false);
     command(&domain, Actor::Orchestrator { generation: 0 }, "title-stack-request", Command::TitleRequest {
         request_id: "r".into(), title: "Stacked changes".into(),
@@ -1042,16 +1042,23 @@ pub(crate) fn stacked(default: &str) -> (Home, Arc<DomainRuntime>, FakeGithub) {
         authorization_id: "auth-down".into(), presentation_id: "d-down".into(), pr_id: "pr-down".into(),
         expected_head: head.clone(), method: MergeMethod::Squash, despite_pending_message: false,
     });
+    *github.default_base.lock().unwrap() = default.into();
+    github.open(8, &head, Checks::Passed);
+    if let Some(Ok(child)) = github.statuses.lock().unwrap().get_mut(&8) { child.base = "parent-feature".into(); }
+    (home, domain, github)
+}
+
+pub(crate) fn stacked(default: &str) -> (Home, Arc<DomainRuntime>, FakeGithub) {
+    let (home, domain, github) = stacked_open(default);
+    let head = "2".repeat(40);
     command(&domain, Actor::System, "parent-merged", Command::ObservePrState {
         pr_id: "pr".into(), head: HEAD.into(), base: default.into(), state: PrState::Merged, merged_head: Some(HEAD.into()),
     });
-    *github.default_base.lock().unwrap() = default.into();
     if let Some(Ok(parent)) = github.statuses.lock().unwrap().get_mut(&7) {
         parent.base = default.into();
         parent.state = PrState::Merged;
     }
-    github.open(8, &head, Checks::Passed);
-    if let Some(Ok(child)) = github.statuses.lock().unwrap().get_mut(&8) { child.base = "parent-feature".into(); }
+    assert_eq!(github.statuses.lock().unwrap()[&8].as_ref().unwrap().head, head);
     (home, domain, github)
 }
 

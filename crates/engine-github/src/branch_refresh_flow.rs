@@ -24,46 +24,93 @@ pub const LIMIT: Duration = Duration::from_secs(300);
 /// Brings `pr` up to date, or finishes the update it already has. `status` is what GitHub reported
 /// of it in this same round.
 pub async fn bring_up_to_date(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, status: &Status) -> Result<Outcome> {
-    let state = domain.state();
-    if let Some(refresh) = state.live_refresh(&pr.id).cloned() {
-        match refresh.state {
-            BranchRefreshState::Planned if status.head == refresh.to_head && status.state == PrState::Open => {
-                observe_status(domain, &pr.id, status)?;
-                return settle(domain, &pr.id).await;
-            }
-            BranchRefreshState::Planned => {
-                recorded(execute_system(domain, Command::DropBranchRefresh { pr_id: pr.id.clone() }))?;
-            }
-            BranchRefreshState::Pushed => return settle(domain, &pr.id).await,
-            BranchRefreshState::Settled | BranchRefreshState::Dropped => {}
-        }
+    if let Some(outcome) = finish_live(domain, pr, status).await? {
+        return Ok(outcome);
     }
-    let Some(refresher) = domain.ports().branch_refresher() else { return Ok(Outcome::Declined("Alondra has no way to update branches".into())) };
     let state = domain.state();
     let Some(pr) = state.pull_requests.get(&pr.id).filter(|pr| pr.state == PrState::Open) else { return Ok(Outcome::Declined("the pull request is not open".into())) };
-    let Some(task) = state.tasks.get(&pr.task_id) else { return Ok(Outcome::Declined("the pull request has no task".into())) };
-    if task.stack.is_some() {
+    let default = match github.default_branch(pr).await {
+        Ok(default) => default,
+        Err(reason) => return Ok(Outcome::Declined(format!("the default branch could not be read: {reason}"))),
+    };
+    match restack_onto(domain, github, pr, status, &default).await? {
+        Restack::NotStacked => {}
+        Restack::Done(outcome) => return Ok(outcome),
+        Restack::Conflicts(files) => return Ok(Outcome::Declined(format!("files that are not derived conflict: {}", files.join(", ")))),
+    }
+    let upstream_open = state.tasks.get(&pr.task_id).and_then(|task| task.stack.as_ref())
+        .is_some_and(|stack| state.pull_requests.get(state.surviving_pr(&stack.pr_id)).is_none_or(|upstream| upstream.state != PrState::Merged));
+    if upstream_open {
         return Ok(Outcome::Declined("the pull request is stacked on another".into()));
     }
-    match github.default_branch(pr).await {
-        Ok(default) if default == pr.base => {}
-        Ok(default) => return Ok(Outcome::Declined(format!("it targets {}, not the default branch {default}", pr.base))),
-        Err(reason) => return Ok(Outcome::Declined(format!("the default branch could not be read: {reason}"))),
+    if default != pr.base {
+        return Ok(Outcome::Declined(format!("it targets {}, not the default branch {default}", pr.base)));
     }
+    match update(domain, github, pr, status, &default, vec![]).await? {
+        Restack::NotStacked => Ok(Outcome::Declined("the branch is not stacked".into())),
+        Restack::Done(outcome) => Ok(outcome),
+        Restack::Conflicts(files) => Ok(Outcome::Declined(format!("files that are not derived conflict: {}", files.join(", ")))),
+    }
+}
+
+/// What replaying a stacked pull request came to.
+pub(crate) enum Restack {
+    /// Nothing below it merged, or its branch carries nothing of what did.
+    NotStacked,
+    Done(Outcome),
+    /// Files that are not derived conflict: nothing was changed.
+    Conflicts(Vec<String>),
+}
+
+/// Once a pull request below `pr` merged into `default`, replays only the commits of `pr` onto it.
+pub(crate) async fn restack_onto(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, status: &Status, default: &str) -> Result<Restack> {
+    if let Some(outcome) = finish_live(domain, pr, status).await? {
+        return Ok(Restack::Done(outcome));
+    }
+    let below = domain.state().merged_below(pr, default);
+    if below.is_empty() {
+        return Ok(Restack::NotStacked);
+    }
+    update(domain, github, pr, status, default, below).await
+}
+
+/// The outcome of an update recorded and not yet settled, if there is one.
+async fn finish_live(domain: &dyn Runtime, pr: &PullRequest, status: &Status) -> Result<Option<Outcome>> {
+    let state = domain.state();
+    let Some(refresh) = state.live_refresh(&pr.id).cloned() else { return Ok(None) };
+    match refresh.state {
+        BranchRefreshState::Planned if status.head == refresh.to_head && status.state == PrState::Open => {
+            observe_status(domain, &pr.id, status)?;
+            settle(domain, &pr.id).await.map(Some)
+        }
+        BranchRefreshState::Planned => {
+            recorded(execute_system(domain, Command::DropBranchRefresh { pr_id: pr.id.clone() }))?;
+            Ok(None)
+        }
+        BranchRefreshState::Pushed => settle(domain, &pr.id).await.map(Some),
+        BranchRefreshState::Settled | BranchRefreshState::Dropped => Ok(None),
+    }
+}
+
+async fn update<G: PrMerger + ?Sized>(domain: &dyn Runtime, github: &G, pr: &PullRequest, status: &Status, base: &str, merged_below: Vec<String>) -> Result<Restack> {
+    let declined = |why: &str| Ok(Restack::Done(Outcome::Declined(why.to_owned())));
+    let Some(refresher) = domain.ports().branch_refresher() else { return declined("Alondra has no way to update branches") };
+    let state = domain.state();
     let Some(worktree) = domain.ports().spec_worktrees().and_then(|port| port.own(&state, &pr.task_id)) else {
-        return Ok(Outcome::Declined("the task has no worktree of its own".into()));
+        return declined("the task has no worktree of its own");
     };
-    let request = RefreshRequest { worktree, base: pr.base.clone(), head_ref: status.head_ref.clone(), head: pr.head.clone(), method: state.branch_update };
+    let request = RefreshRequest { worktree, base: base.to_owned(), head_ref: status.head_ref.clone(), head: pr.head.clone(), method: state.branch_update, merged_below };
     let planner = refresher.clone();
     let planning = request.clone();
     let refresh = match clock::timeout(LIMIT, clock::spawn_blocking(move || planner.plan(&planning))).await {
         Ok(Ok(Planned::Ready(refresh))) => refresh,
-        Ok(Ok(Planned::NotDerived { conflicted })) => return Ok(Outcome::Declined(format!("files that are not derived conflict: {}", conflicted.join(", ")))),
-        Ok(Ok(Planned::Unavailable(reason))) => return Ok(Outcome::Declined(reason)),
-        Ok(Err(_)) | Err(_) => return Ok(Outcome::Declined("planning the update did not finish".into())),
+        Ok(Ok(Planned::NotDerived { conflicted })) => return Ok(Restack::Conflicts(conflicted)),
+        Ok(Ok(Planned::NotStacked)) => return Ok(Restack::NotStacked),
+        Ok(Ok(Planned::Unavailable(reason))) => return declined(&reason),
+        Ok(Err(_)) | Err(_) => return declined("planning the update did not finish"),
     };
     if !recorded(execute_system(domain, Command::RecordBranchRefresh { pr_id: pr.id.clone(), from_head: pr.head.clone(), to_head: refresh.new_head.clone() }))? {
-        return Ok(Outcome::Declined("the update could not be recorded".into()));
+        return declined("the update could not be recorded");
     }
     let publisher = refresher.clone();
     let publishing = (request, refresh.clone());
@@ -71,16 +118,16 @@ pub async fn bring_up_to_date(domain: &dyn Runtime, github: &impl PrMerger, pr: 
         Ok(Ok(Ok(()))) => {}
         Ok(Ok(Err(reason))) => {
             recorded(execute_system(domain, Command::DropBranchRefresh { pr_id: pr.id.clone() }))?;
-            return Ok(Outcome::Declined(reason));
+            return declined(&reason);
         }
-        Ok(Err(_)) | Err(_) => return Ok(Outcome::Pending),
+        Ok(Err(_)) | Err(_) => return Ok(Restack::Done(Outcome::Pending)),
     }
     match github.status(pr).await {
         Ok(now) if now.head == refresh.new_head && now.state == PrState::Open => {
             observe_status(domain, &pr.id, &now)?;
-            settle(domain, &pr.id).await
+            settle(domain, &pr.id).await.map(Restack::Done)
         }
-        _ => Ok(Outcome::Pending),
+        _ => Ok(Restack::Done(Outcome::Pending)),
     }
 }
 

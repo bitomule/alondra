@@ -99,7 +99,7 @@ impl Fixture {
     }
 
     fn request(&self, method: BranchUpdate) -> RefreshRequest {
-        RefreshRequest { worktree: self.task.clone(), base: "main".into(), head_ref: "task".into(), head: self.remote_head("task"), method }
+        RefreshRequest { worktree: self.task.clone(), base: "main".into(), head_ref: "task".into(), head: self.remote_head("task"), method, merged_below: vec![] }
     }
 
     fn remote_head(&self, branch: &str) -> String {
@@ -478,4 +478,86 @@ fn with_the_rebase_setting_a_branch_that_merged_the_base_by_hand_is_brought_up_t
     assert_eq!(fixture.text(&new, UNIT), Some(suite_entry(&["a1", "b2", "f1"])));
     assert_eq!(fixture.text(&new, LIB).as_deref(), Some("fn refund() { main(); task() }\n"));
     assert_eq!(run(&fixture.remote, &["merge-base", &main, &new]), main);
+}
+
+/// `task` holds a lower pull request and the one stacked on it, the lower one squash-merged into
+/// `main`: the head it was merged at, and the head of the stacked one.
+fn squashed_below(fixture: &Fixture) -> (String, String) {
+    let below = fixture.on_task("Refund part of an order", &[(LIB, Some("fn refund() { part() }\n"))]);
+    let above = fixture.on_task("Refund in two currencies", &[(LIB, Some("fn refund() { part(currency()) }\n"))]);
+    fixture.on_main(&[(LIB, Some("fn refund() { part() }\n"))]);
+    (below, above)
+}
+
+impl Fixture {
+    fn stacked_request(&self, below: &str) -> RefreshRequest {
+        RefreshRequest { merged_below: vec![below.to_owned()], ..self.request(BranchUpdate::Rebase) }
+    }
+}
+
+// spec: branch-update.stacked-pr/restacked-and-merged
+#[test]
+fn a_branch_above_a_squash_merged_one_is_replayed_with_only_its_own_commits_and_no_worktree_moves() {
+    let fixture = Fixture::new(&[(LIB, Some("fn refund() {}\n"))]);
+    let (below, above) = squashed_below(&fixture);
+    let main = fixture.remote_head("main");
+    change(&fixture.task, &[("README.md", Some("Billing, in progress\n"))]);
+    let request = fixture.stacked_request(&below);
+
+    let planned = GitBranchRefresher.plan(&request);
+    GitBranchRefresher.publish(&request, ready(&planned)).expect("pushed with a lease");
+
+    let new = fixture.remote_head("task");
+    assert_eq!(run(&fixture.remote, &["rev-list", &format!("{main}..{new}")]), new, "one commit, its own");
+    assert_eq!(run(&fixture.remote, &["show", "-s", "--format=%s", &new]), "Refund in two currencies");
+    assert_eq!(fixture.text(&new, LIB).as_deref(), Some("fn refund() { part(currency()) }\n"));
+    assert_eq!(fixture.worktree_head(), above);
+    assert_eq!(run(&fixture.task, &["rev-list", "--count", "HEAD", "--not", "--remotes"]), "0", "nothing reads as unpushed work");
+    assert_eq!(std::fs::read_to_string(fixture.task.join("README.md")).unwrap(), "Billing, in progress\n");
+}
+
+// spec: branch-update.stacked-pr/restacked-and-merged
+#[test]
+fn a_replayed_branch_is_not_replayed_again_when_the_default_branch_moves() {
+    let fixture = Fixture::new(&[(LIB, Some("fn refund() {}\n"))]);
+    let (below, _) = squashed_below(&fixture);
+    let request = fixture.stacked_request(&below);
+    let planned = GitBranchRefresher.plan(&request);
+    GitBranchRefresher.publish(&request, ready(&planned)).expect("pushed");
+    fixture.on_main(&[("README.md", Some("Billing, moved on\n"))]);
+
+    assert_eq!(GitBranchRefresher.plan(&fixture.stacked_request(&below)), Planned::NotStacked);
+}
+
+// spec: branch-update.stacked-pr/real-conflict-goes-back
+#[test]
+fn a_replayed_commit_that_conflicts_outside_derived_files_changes_nothing() {
+    let fixture = Fixture::new(&[(LIB, Some("fn refund() {}\n"))]);
+    let (below, above) = squashed_below(&fixture);
+    fixture.on_main(&[(LIB, Some("fn refund() { all() }\n"))]);
+
+    let planned = GitBranchRefresher.plan(&fixture.stacked_request(&below));
+
+    assert_eq!(planned, Planned::NotDerived { conflicted: vec![LIB.to_owned()] });
+    assert_eq!(fixture.remote_head("task"), above);
+}
+
+#[test]
+fn a_branch_that_merged_its_base_is_replayed_as_one_commit_with_the_same_change() {
+    let fixture = Fixture::new(&[(LIB, Some("fn refund() {}\n"))]);
+    let (below, _) = squashed_below(&fixture);
+    fixture.on_main(&[("README.md", Some("Billing, moved on\n"))]);
+    run(&fixture.task, &["fetch", "--quiet", "origin", "main"]);
+    run(&fixture.task, &["merge", "--quiet", "-s", "ort", "-X", "ours", "-m", "Merge main", "origin/main"]);
+    run(&fixture.task, &["push", "--quiet", "origin", "task"]);
+    fixture.on_main(&[("NOTES.md", Some("Later\n"))]);
+    let main = fixture.remote_head("main");
+    let request = fixture.stacked_request(&below);
+
+    let planned = GitBranchRefresher.plan(&request);
+    GitBranchRefresher.publish(&request, ready(&planned)).expect("pushed");
+
+    let new = fixture.remote_head("task");
+    assert_eq!(run(&fixture.remote, &["show", "-s", "--format=%P", &new]), main);
+    assert_eq!(fixture.text(&new, LIB).as_deref(), Some("fn refund() { part(currency()) }\n"));
 }

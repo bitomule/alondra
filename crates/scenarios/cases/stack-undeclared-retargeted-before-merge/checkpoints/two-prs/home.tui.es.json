@@ -122,7 +122,7 @@
             {
               "attachments": false,
               "enabled": true,
-              "id": "merge:github.com/demo/app#7@<revision>~00000000-d1",
+              "id": "merge:github.com/demo/app#7@<revision>~e3a1e507-d1",
               "input": {
                 "kind": "none"
               },
@@ -216,7 +216,7 @@
               "kind": "diff_lines"
             },
             "enabled": true,
-            "id": "changes:github.com/demo/app#7@<revision>~00000000",
+            "id": "changes:github.com/demo/app#7@<revision>~e3a1e507",
             "input": {
               "kind": "text",
               "multiline": true,

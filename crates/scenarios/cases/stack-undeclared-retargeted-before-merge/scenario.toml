@@ -1,5 +1,8 @@
-name = "two pull requests of one delivery, the second on the branch of the first, are retargeted before the second merges"
+name = "two pull requests of one delivery, the second on the branch of the first: once the first is squash-merged, the second is replayed onto main with only its own commit, retargeted and merged without the node"
 max_virtual = "1h"
+
+[world]
+squash_merges = true
 
 [[step]]
 do = "request"
@@ -12,6 +15,11 @@ do = "node"
 task = "t1"
 
 [[step]]
+do = "worktree"
+task = "t1"
+origin = true
+
+[[step]]
 do = "github"
 event = "open_pr"
 number = 7
@@ -19,11 +27,39 @@ head = "csv-export"
 base = "main"
 
 [[step]]
+do = "commit"
+task = "t1"
+message = "Export as CSV"
+
+[[step.files]]
+path = "src/export.rs"
+text = "csv\n"
+
+[[step]]
+do = "push"
+task = "t1"
+number = 7
+
+[[step]]
 do = "github"
 event = "open_pr"
 number = 8
 head = "pdf-export"
 base = "csv-export"
+
+[[step]]
+do = "commit"
+task = "t1"
+message = "Export as PDF"
+
+[[step.files]]
+path = "src/export.rs"
+text = "csv\npdf\n"
+
+[[step]]
+do = "push"
+task = "t1"
+number = 8
 
 [[step]]
 do = "register_pr"

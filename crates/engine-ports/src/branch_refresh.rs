@@ -10,7 +10,7 @@ pub const DERIVED_ATTRIBUTE: &str = "alondra-derived";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RefreshRequest {
-    /// The task's own worktree, checked out at `head`.
+    /// The task's own worktree. Unless the branch is restacked it is checked out at `head`.
     pub worktree: PathBuf,
     /// The branch the pull request merges into, as named on the remote.
     pub base: String,
@@ -19,6 +19,9 @@ pub struct RefreshRequest {
     /// The full sha the pull request's branch is at.
     pub head: String,
     pub method: BranchUpdate,
+    /// The heads of the merged pull requests below this one. With any, only the commits they do not
+    /// hold are replayed onto `base`, and the worktree is neither read nor moved.
+    pub merged_below: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -36,6 +39,8 @@ pub enum Planned {
     Ready(Refresh),
     /// Files in conflict that are not derived; nothing was changed.
     NotDerived { conflicted: Vec<String> },
+    /// The branch carries nothing of the merged pull requests below it.
+    NotStacked,
     /// Why nothing could be built; nothing was changed.
     Unavailable(String),
 }

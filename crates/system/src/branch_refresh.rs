@@ -31,7 +31,10 @@ impl BranchRefresher for GitBranchRefresher {
 
     fn publish(&self, request: &RefreshRequest, refresh: &Refresh) -> Result<(), String> {
         let root = request.worktree.as_path();
-        at_head(root, &request.head)?;
+        let restacked = !request.merged_below.is_empty();
+        if !restacked {
+            at_head(root, &request.head)?;
+        }
         let lease = format!("--force-with-lease=refs/heads/{}:{}", request.head_ref, request.head);
         let target = format!("{}:refs/heads/{}", refresh.new_head, request.head_ref);
         let pushed = run_git(root, &["push", "--quiet", "--no-verify", &lease, REMOTE, &target], &[], NETWORK_LIMIT)?;
@@ -40,6 +43,12 @@ impl BranchRefresher for GitBranchRefresher {
                 Ok(Some(now)) if now != request.head => BRANCH_MOVED.to_owned(),
                 _ => failure("push", &pushed),
             });
+        }
+        if restacked {
+            // The worktree stays where it was: its commits were published, so they do not count as
+            // work no remote has.
+            let kept = format!("refs/remotes/alondra-replaced/{}", request.head);
+            return git(root, &["update-ref", &kept, &request.head]).map(|_| ());
         }
         git(root, &["reset", "--quiet", "--keep", &refresh.new_head]).map(|_| ())
     }
@@ -64,15 +73,13 @@ impl BranchRefresher for GitBranchRefresher {
 
 fn plan(request: &RefreshRequest) -> Result<Planned, String> {
     let root = request.worktree.as_path();
+    if !request.merged_below.is_empty() {
+        return restack(root, request);
+    }
     if let Err(reason) = at_head(root, &request.head) {
         return Ok(Planned::Unavailable(reason));
     }
-    let tracking = format!("refs/remotes/{REMOTE}/{}", request.base);
-    let fetched = run_git(root, &["fetch", "--quiet", "--no-tags", REMOTE, &format!("+refs/heads/{}:{tracking}", request.base)], &[], NETWORK_LIMIT)?;
-    if !fetched.success {
-        return Err(failure("fetch", &fetched));
-    }
-    let base_tip = sha(root, &tracking)?;
+    let base_tip = fetch_tip(root, &request.base)?;
     if ancestor(root, &base_tip, &request.head)? {
         return Ok(Planned::Unavailable(format!("the branch already holds {}", request.base)));
     }
@@ -86,6 +93,74 @@ fn plan(request: &RefreshRequest) -> Result<Planned, String> {
         Err(conflicted) => return Ok(Planned::NotDerived { conflicted }),
     };
     Ok(Planned::Ready(Refresh { new_head, base_tip, taken: taken.into_iter().collect() }))
+}
+
+/// The branch again from the tip of the base with only the commits that no merged pull request below
+/// holds. A branch with merge commits of its own becomes one commit of the same change, so that no
+/// resolution made in them is lost.
+fn restack(root: &Path, request: &RefreshRequest) -> Result<Planned, String> {
+    let base_tip = fetch_tip(root, &request.base)?;
+    fetch_tip(root, &request.head_ref)?;
+    let head = sha(root, &request.head)?;
+    if ancestor(root, &base_tip, &head)? {
+        return Ok(Planned::NotStacked);
+    }
+    let mut below = vec![];
+    let mut fork: Option<String> = None;
+    for merged in &request.merged_below {
+        if sha(root, merged).is_err() {
+            run_git(root, &["fetch", "--quiet", "--no-tags", REMOTE, merged], &[], NETWORK_LIMIT)?;
+        }
+        if sha(root, merged).is_err() {
+            continue;
+        }
+        let shared = run_git(root, &["merge-base", &head, merged], &[], LOCAL_LIMIT)?;
+        let shared = line(&shared.stdout);
+        if shared.is_empty() || ancestor(root, &shared, &base_tip)? {
+            continue;
+        }
+        below.push(format!("^{merged}"));
+        if match &fork {
+            Some(fork) => ancestor(root, fork, &shared)?,
+            None => true,
+        } {
+            fork = Some(shared);
+        }
+    }
+    let Some(fork) = fork else { return Ok(Planned::NotStacked) };
+    let not_base = format!("^{base_tip}");
+    let own = |filter: &str| {
+        let mut args = vec!["rev-list", "--reverse", "--topo-order", filter, head.as_str(), not_base.as_str()];
+        args.extend(below.iter().map(String::as_str));
+        git(root, &args).map(|listed| String::from_utf8_lossy(&listed).lines().map(str::to_owned).collect::<Vec<_>>())
+    };
+    let derived = Derived::at(root, &base_tip)?;
+    let mut taken = BTreeSet::new();
+    let outcome = if own("--merges")?.is_empty() {
+        replay_all(root, &own("--no-merges")?, &base_tip, &derived, &mut taken)?
+    } else {
+        let merged = merge(root, Some(&fork), &base_tip, &head)?.with(derived.ledger_apart(root, &fork, &base_tip, &head)?);
+        let task = TaskChange { from: &fork, to: &head };
+        match resolve(root, &merged, &base_tip, &task, &derived, &mut taken)? {
+            Ok(tree) => Ok(replay(root, &head, &tree, &base_tip)?),
+            Err(conflicted) => Err(conflicted),
+        }
+    };
+    Ok(match outcome {
+        Ok(new_head) if new_head == base_tip => Planned::Unavailable("the branch holds no commit of its own".into()),
+        Ok(new_head) => Planned::Ready(Refresh { new_head, base_tip, taken: taken.into_iter().collect() }),
+        Err(conflicted) => Planned::NotDerived { conflicted },
+    })
+}
+
+/// The tip of `branch` on the remote, fetched.
+fn fetch_tip(root: &Path, branch: &str) -> Result<String, String> {
+    let tracking = format!("refs/remotes/{REMOTE}/{branch}");
+    let fetched = run_git(root, &["fetch", "--quiet", "--no-tags", REMOTE, &format!("+refs/heads/{branch}:{tracking}")], &[], NETWORK_LIMIT)?;
+    if !fetched.success {
+        return Err(failure("fetch", &fetched));
+    }
+    sha(root, &tracking)
 }
 
 /// A merge commit holds the hand-made resolutions of earlier conflicts with the base, which
@@ -104,9 +179,15 @@ fn merge_in(root: &Path, request: &RefreshRequest, base_tip: &str, derived: &Der
 }
 
 fn rebase(root: &Path, request: &RefreshRequest, base_tip: &str, derived: &Derived, taken: &mut BTreeSet<String>) -> Result<Result<String, Vec<String>>, String> {
-    let mut onto = base_tip.to_owned();
     let commits = git(root, &["rev-list", "--reverse", "--topo-order", &format!("{base_tip}..{}", request.head)])?;
-    for commit in String::from_utf8_lossy(&commits).lines().filter(|line| !line.is_empty()) {
+    let commits: Vec<String> = String::from_utf8_lossy(&commits).lines().map(str::to_owned).collect();
+    replay_all(root, &commits, base_tip, derived, taken)
+}
+
+/// Each of `commits` again, one on top of the other, from `base_tip`.
+fn replay_all(root: &Path, commits: &[String], base_tip: &str, derived: &Derived, taken: &mut BTreeSet<String>) -> Result<Result<String, Vec<String>>, String> {
+    let mut onto = base_tip.to_owned();
+    for commit in commits {
         let parent = format!("{commit}^");
         let merged = merge(root, Some(&parent), &onto, commit)?.with(derived.ledger_apart(root, &parent, &onto, commit)?);
         let task = TaskChange { from: &parent, to: commit };
