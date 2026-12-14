@@ -20,7 +20,7 @@ impl TaskWorktrees for Port {
     }
 
     fn may_handle(&self, runtime: &dyn Runtime, path: &str) -> Result<(), String> {
-        crate::task_worktrees::may_handle(runtime, path)
+        crate::task_worktrees::may_handle(runtime, path).map_err(|why| why.to_string())
     }
 
     fn leftovers<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a Task) -> Work<'a, Vec<(String, String)>> {

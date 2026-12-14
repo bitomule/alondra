@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use alondra_domain_model::{AgentId, Command, DomainState, PrState, Task, TaskId, WorktreeEnd, WorktreeOrigin};
-use alondra_engine_ports::worktrees::{Conversations, TaskWorktree};
+use alondra_engine_ports::worktrees::{Conversations, TaskWorktree, Unregistrable};
 use anyhow::{Context, Result};
 use serde_json::Value;
 
@@ -101,6 +101,9 @@ pub fn recover_noted(domain: &dyn Runtime, task: &Task) -> Result<Task> {
             continue;
         }
         if let Err(why) = domain.registrable_worktree(&noted.path) {
+            if let Unregistrable::GitUnavailable(why) = &why {
+                anyhow::bail!("could not look at {path}: {why}");
+            }
             log!("{} does not take {path}, noted for one of its sessions: {why}", task.id);
             continue;
         }
@@ -120,6 +123,9 @@ pub fn heir(domain: &dyn Runtime, task: &Task, path: &str) -> Result<Option<Task
         return Ok(Some(heir.clone()));
     }
     if let Err(why) = domain.registrable_worktree(Path::new(path)) {
+        if let Unregistrable::GitUnavailable(why) = &why {
+            anyhow::bail!("could not look at {path}: {why}");
+        }
         log!("no task takes {path} from {}: {why}", task.id);
         return Ok(None);
     }
@@ -158,8 +164,13 @@ pub async fn leftovers(domain: &dyn Runtime, task: &Task) -> Vec<(String, String
     let task = &recovered;
     let mut left = vec![];
     for (path, _) in task.open_worktrees().filter(|(path, worktree)| !worktree.discard && domain.ports().worktrees().exists(Path::new(path))) {
-        if domain.registrable_worktree(Path::new(path)).is_err() {
-            continue;
+        match domain.registrable_worktree(Path::new(path)) {
+            Ok(()) => {}
+            Err(Unregistrable::Refused(_)) => continue,
+            Err(Unregistrable::GitUnavailable(why)) => {
+                left.push((path.clone(), why));
+                continue;
+            }
         }
         match heir(domain, task, path) {
             Ok(Some(_)) => continue,
@@ -230,7 +241,7 @@ pub(crate) fn in_use(domain: &dyn Runtime, state: &DomainState, task: &TaskId, p
 /// Whether Alondra may look into or delete the recorded `path`: it is gone, an empty folder git
 /// left behind, or still a worktree.
 /// Why not, otherwise.
-pub fn may_handle(domain: &dyn Runtime, path: &str) -> std::result::Result<(), String> {
+pub fn may_handle(domain: &dyn Runtime, path: &str) -> std::result::Result<(), Unregistrable> {
     let worktrees = domain.ports().worktrees();
     match worktrees.exists(Path::new(path)) && !worktrees.is_empty_shell(Path::new(path)) {
         true => domain.registrable_worktree(Path::new(path)),
