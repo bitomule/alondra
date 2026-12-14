@@ -71,11 +71,25 @@ pub(super) fn before_launch(domain: &Arc<dyn Runtime>, task: &TaskId, host_state
 /// every launch needs, also one that carries the session on in another account. What made it again
 /// is returned when it did.
 fn ensure_folder(domain: &Arc<dyn Runtime>, task: &TaskId, directory: &std::path::Path) -> Result<Option<FreshSessionCause>, Failed> {
+    if !directory.exists() {
+        restore_paused(domain, task, directory)?;
+    }
     if directory.exists() {
         lock_folder(domain, task, directory);
         return Ok(None);
     }
     recreate(domain, task, directory).map(Some)
+}
+
+/// Makes again, at the same path, a folder a pause released while the task waited: it held no work
+/// of its own, so its session goes on there as if it had never left.
+fn restore_paused(domain: &Arc<dyn Runtime>, task: &TaskId, directory: &std::path::Path) -> Result<(), Failed> {
+    let _held = IDLE_WORKTREES.lock_or_recover("the idle worktrees");
+    if directory.exists() {
+        return Ok(());
+    }
+    let (runtime, task) = (Arc::clone(domain), task.clone());
+    blocking(async move { runtime.engine().restore_idle_worktrees(&task).await }).map(drop).map_err(|error| Failed::new(format!("{error:#}")))
 }
 
 /// The folder of a task whose session goes on as it is, in another account or model, made again
