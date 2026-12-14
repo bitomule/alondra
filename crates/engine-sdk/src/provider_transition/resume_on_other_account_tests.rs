@@ -118,6 +118,7 @@ fn selection(world: &World, change: impl FnOnce(&mut alondra_core::model_selecti
 }
 
 /// The task goes on once on "default", in the session it ran in on "work", with no summary of it.
+#[cfg(not(feature = "real-hosts"))]
 async fn goes_on_on_default(world: &World, session: &str) {
     assert!(world.domain.state().unwrap().tasks[&TaskId::from(TASK)].pending_selection.is_some(), "the pass moves the task");
     assert_eq!(within("the move", advance_until_done(world)).await, Phase::Done);
