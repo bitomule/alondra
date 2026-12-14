@@ -14,10 +14,12 @@
 //! What no history drives, so no property covers it: interrupting a turn and forcing a node to stop,
 //! reopening a task, a host released and retaken, an input the host drops or holds, a turn the
 //! provider starts on its own, compaction, Codex (every host here is Claude's), a held plan review,
-//! a node's wait for other tasks, work declared for after the merge, a hold of a task on its
+//! work declared for after the merge, a hold of a task on its
 //! provider and an aborted decision. The gate's slots, the hosts and the in-flight starts are the
 //! model's own bookkeeping around the real decisions, so a fault in the daemon's bookkeeping of
-//! them is outside it too.
+//! them is outside it too. Only the histories of `world::history_with_commands_and_waits` hand
+//! Alondra commands to run and declare waits for other tasks, and only the property that every
+//! task in progress has its reason judges them.
 use alondra_domain_rules::Apply as _;
 mod tests;
 mod world;
@@ -40,7 +42,8 @@ use alondra_core::accounts::{AccountBilling, AccountId, AccountKey, AccountState
 use alondra_core::model_selection::{AccountModelCatalog, CatalogModel, MoveRefused};
 use alondra_domain::{Capacity, Owed, Party, ResourceEvidence, TaskPhase};
 use alondra_foundation::{Millis, Revision};
-use std::collections::{BTreeMap, BTreeSet};
+use alondra_domain_model::command_runs::{CommandEnd, CommandToRun};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 use world::{Action, Fact, History, Host, MINUTE, PASS, Running, TASKS, TURN_LASTS, Turn, UserAct, WORK_LASTS, Work, World};
 
@@ -310,6 +313,7 @@ impl Machine {
             Action::User(act, index) => self.user(*act, &task(index)),
             Action::TurnEnds(index) => self.end_turn(&task(index)),
             Action::WorkEnds { task: index, notifies } => self.end_work(&task(index), Some(*notifies)),
+            Action::CommandEnds(index) => self.end_command(&task(index)),
             Action::IgnoresNextInput(index) => {
                 if let Some(host) = self.world.host(&task(index)) { host.ignores = true; }
             }
@@ -1089,11 +1093,32 @@ impl Machine {
                 host.emit(Fact::Runtime(RuntimeObservation::WorkStarted { turn: running.id.clone(), work: work.clone() }));
                 host.work.push(Work { id: work, since: now, notifies: true });
             }
+            Turn::RunCommands => {
+                let run = self.world.id("run");
+                let commands = vec![CommandToRun { arguments: ["make", "test"].map(str::to_owned).to_vec(), time_limit_minutes: None }];
+                let at_ms = i64::try_from(self.world.now).unwrap_or_default();
+                if self.run(node.clone(), Command::RunCommands { task_id: task.clone(), interaction_id: run.clone(), commands }).is_ok() {
+                    let _ = self.run(Actor::System, Command::RecordCommandStarted { task_id: task.clone(), run: run.clone(), index: 0, boot: "boot-1".into(), at_ms });
+                    self.world.commands.entry(task.clone()).or_default().push_back(run);
+                }
+            }
+            Turn::WaitForTasks => {
+                let at = TASKS.iter().position(|id| *id == task.0).unwrap_or_default();
+                let other = TaskId::from(TASKS[(at + 1) % TASKS.len()]);
+                let _ = self.run(node, Command::WaitForTasks { task_id: task.clone(), tasks: BTreeSet::from([other]) });
+            }
             Turn::Empty => {}
         }
         let host = self.world.host(task).expect("the host");
         host.turn = None;
         host.emit(Fact::TurnEnded(running.id));
+    }
+
+    /// The oldest command Alondra runs for `task` ends well.
+    fn end_command(&mut self, task: &TaskId) {
+        let Some(run) = self.world.commands.get_mut(task).and_then(VecDeque::pop_front) else { return };
+        let end = CommandEnd::Exited { code: 0, millis: 60_000, tail: "ok".into(), output: String::new() };
+        let _ = self.run(Actor::System, Command::RecordCommandEnded { task_id: task.clone(), run, index: 0, end });
     }
 
     /// Work the session left running ends; the session opens a turn to take it up when it says so.

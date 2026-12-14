@@ -323,3 +323,27 @@ async fn room_for_one_build_gives_the_turn_to_the_task_that_waited_longest() {
     assert_eq!(working.iter().collect::<Vec<_>>(), [&TaskId::from("t-a")]);
     assert_eq!((domain.state().unwrap().tasks[&TaskId::from("t-a")].turn_held, held("t-b")), (None, Some(RunningReason::Disk)));
 }
+
+#[test]
+fn a_map_of_holds_read_before_one_already_recorded_never_replaces_it() {
+    let (_home, domain): (Home, _) = world();
+    let gate = &domain.admission();
+    gate.tune(Tuning { spacing: 0, limit: Some(Limit::Fixed(6)) });
+    gate.ignore_mac();
+    let base = alondra_core::now_millis();
+    disk_sample(&domain, 100 * GB, 100 * GB, base);
+    create(&domain, "t-a", "t-a", "app");
+    assert_eq!(ask(&domain, "t-a", base), Ok(()));
+    start(&domain, "t-a", base);
+    finish(&domain, "t-a", base);
+    run(&domain, Actor::System, Command::RecordHostReleased { task_id: "t-a".into(), generation: 1 });
+    run(&domain, Actor::System, Command::TellNode { task_id: "t-a".into(), text: "Run the suites again".into(), from_user: true, answers: None });
+    let held = || domain.state().unwrap().tasks[&TaskId::from("t-a")].turn_held;
+
+    crate::admission::record_holds(&*domain, 2, [(TaskId::from("t-a"), alondra_domain_model::TurnHold::Disk)].into());
+    crate::admission::record_holds(&*domain, 1, Default::default());
+    assert_eq!(held(), Some(alondra_domain_model::TurnHold::Disk));
+
+    crate::admission::record_holds(&*domain, 3, Default::default());
+    assert_eq!(held(), None);
+}

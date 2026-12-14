@@ -245,6 +245,7 @@ mod held_turns {
         let slice = Slice::new();
         rested(&slice).await;
         let starts = slice.starts().len();
+        let before = slice.hosts.prompts().len();
         let now = alondra_core::now_millis();
         measure_memory(&slice, 3, now - 600_000);
         tell(&slice);
@@ -258,6 +259,8 @@ mod held_turns {
         gate_look(&slice).await;
         until_handed(&slice, &slice.domain, MESSAGE).await;
         assert_eq!((slice.starts().len(), handed(&slice, MESSAGE)), (starts + 1, 1));
+        let inputs = slice.hosts.prompts();
+        assert!(inputs[before].contains(MESSAGE), "the message is the first input the new host gets, wakes included: {:?}", &inputs[before..]);
         let mut changed = slice.domain.subscribe();
         changed.wait_for(|_| running_reason(&slice.domain) == Some(RunningReason::Working)).await.unwrap();
         slice.domain.stop_sdk_owners();
@@ -320,6 +323,8 @@ mod held_turns {
         gate_look(&slice).await;
         until_handed(&slice, &slice.domain, DISK_ROOM_AGAIN).await;
         assert_eq!((slice.starts().len(), handed(&slice, DISK_ROOM_AGAIN)), (starts + 1, 1));
+        let mut changed = slice.domain.subscribe();
+        changed.wait_for(|_| running_reason(&slice.domain) == Some(RunningReason::Working)).await.unwrap();
         slice.domain.stop_sdk_owners();
     }
 

@@ -309,6 +309,7 @@ enum Histories {
     WithCleanups,
     WithADependency,
     WithAnswersAgain,
+    WithCommandsAndWaits,
 }
 
 impl Histories {
@@ -316,17 +317,19 @@ impl Histories {
         let (cases, seed) = match self {
             Self::Plain | Self::WithCleanups | Self::WithAnswersAgain => (256, 14),
             Self::WithADependency => (128, 15),
+            Self::WithCommandsAndWaits => (256, 16),
         };
         ProptestConfig { cases, failure_persistence: None, rng_seed: proptest::test_runner::RngSeed::Fixed(seed), ..ProptestConfig::default() }
     }
 
     fn judged_beforehand(self) {
-        static JUDGED: [std::sync::Once; 4] = [const { std::sync::Once::new() }; 4];
+        static JUDGED: [std::sync::Once; 5] = [const { std::sync::Once::new() }; 5];
         JUDGED[self as usize].call_once(|| match self {
             Self::Plain => judge_all(history(), self.config()),
             Self::WithCleanups => judge_all(world::history_with_cleanups(), self.config()),
             Self::WithADependency => judge_all(history_with_a_dependency(), self.config()),
             Self::WithAnswersAgain => judge_all(world::history_with_answers_again(), self.config()),
+            Self::WithCommandsAndWaits => judge_all(world::history_with_commands_and_waits(), self.config()),
         });
     }
 }
@@ -579,6 +582,17 @@ proptest! {
         holds(&history, |verdicts| &verdicts.clock_cards)?;
         holds(&history, |verdicts| &verdicts.unlisted)?;
         holds(&history, |verdicts| &verdicts.unhanded)?;
+    }
+}
+
+proptest! {
+    #![proptest_config(Histories::WithCommandsAndWaits.config())]
+
+    // spec: task-flow.declared-wait/never-running-without-a-reason
+    #[test]
+    fn no_task_handing_commands_or_waiting_for_others_runs_without_a_reason(history in world::history_with_commands_and_waits()) {
+        Histories::WithCommandsAndWaits.judged_beforehand();
+        holds(&history, |verdicts| &verdicts.reasons)?;
     }
 }
 

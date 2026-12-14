@@ -73,6 +73,22 @@ fn a_task_whose_host_rested_while_its_commands_run_keeps_that_reason() {
     assert_eq!(t(&s).running_reason, Some(RunningReason::Commands));
 }
 
+// spec: task-flow.declared-wait/runs-several-commands
+#[test]
+fn a_task_whose_host_rested_while_two_commands_run_keeps_the_reason_until_the_last_one_ends() {
+    let mut s = working();
+    let commands = [["bazelisk", "build", "//crates/core"], ["bazelisk", "test", "//crates/core:core_test"]]
+        .map(|arguments| CommandToRun { arguments: arguments.map(str::to_owned).to_vec(), time_limit_minutes: None }).to_vec();
+    must(&mut s, node("a"), Command::RunCommands { task_id: "t".into(), interaction_id: "t-run-1".into(), commands });
+    end_turn(&mut s);
+    rest(&mut s);
+    assert_eq!(t(&s).running_reason, Some(RunningReason::Commands));
+
+    must(&mut s, Actor::System, Command::RecordCommandEnded { task_id: "t".into(), run: "t-run-1".into(), index: 0,
+        end: alondra_domain_model::command_runs::CommandEnd::Exited { code: 0, millis: 1, tail: String::new(), output: String::new() } });
+    assert_eq!(t(&s).running_reason, Some(RunningReason::Commands), "one command still runs");
+}
+
 // spec: task-flow.declared-wait/rests-on-usage-limit
 #[test]
 fn a_task_whose_host_rested_on_the_usage_limit_keeps_that_reason() {

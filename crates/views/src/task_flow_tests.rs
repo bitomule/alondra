@@ -165,7 +165,8 @@ fn a_task_whose_host_rested_while_its_command_runs_is_working_and_its_line_names
 fn a_task_whose_host_rested_while_several_commands_run_says_how_many_and_the_first() {
     let mut state = command_runs_tests::running_a_command();
     let task = state.tasks.get_mut(&"t".into()).unwrap();
-    let second = task.command_runs[0].commands[0].clone();
+    let mut second = task.command_runs[0].commands[0].clone();
+    second.arguments = ["bazelisk", "build", "//crates/core"].map(str::to_owned).to_vec();
     task.command_runs[0].commands.push(second);
     let at = alondra_foundation::log::local_iso(command_runs_tests::STARTED_MS / 1000, 0)[11..16].to_owned();
     let test = command_runs_tests::TEST;
