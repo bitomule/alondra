@@ -81,7 +81,7 @@ message = "Export as PDF"
 
 [[step.files]]
 path = "src/export.rs"
-text = "csv\npdf\n"
+text = "csv with header\npdf\n"
 
 [[step]]
 do = "push"

@@ -317,7 +317,7 @@
                 {
                   "attachments": false,
                   "enabled": true,
-                  "id": "merge:github.com/demo/app#8@<revision>~57e7c55d-d1",
+                  "id": "merge:github.com/demo/app#8@<revision>~7f0b511c-d1",
                   "input": {
                     "kind": "none"
                   },
@@ -408,7 +408,7 @@
                   "kind": "diff_lines"
                 },
                 "enabled": true,
-                "id": "changes:github.com/demo/app#8@<revision>~57e7c55d",
+                "id": "changes:github.com/demo/app#8@<revision>~7f0b511c",
                 "input": {
                   "kind": "text",
                   "multiline": true,
