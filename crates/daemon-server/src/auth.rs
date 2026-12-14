@@ -1049,5 +1049,52 @@ mod tests {
         assert!(!is_local(&peer, &h));
         let lan: SocketAddr = "192.168.1.20:5000".parse().unwrap();
         assert!(!is_local(&lan, &HeaderMap::new()));
+        for (name, value) in [("forwarded", "for=100.64.0.9"), ("x-real-ip", "100.64.0.9")] {
+            let mut h = HeaderMap::new();
+            h.insert(name, value.parse().unwrap());
+            assert!(!is_local(&peer, &h), "{name}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_request_without_a_paired_device_is_refused_before_its_body_is_read() {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let directory = Arc::new(crate::test_support::Directory::new());
+        std::fs::create_dir_all(&**directory).unwrap();
+        let observation = Observation::armed();
+        observation.start();
+        let mut auth = Auth::open(&directory).unwrap();
+        auth.observation = observation.clone();
+        let auth = Arc::new(auth);
+        let router = axum::Router::new()
+            .route("/v1/overview", axum::routing::post(|| async { "handled" }))
+            .layer(axum::middleware::from_fn_with_state(auth.clone(), guard));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap();
+        });
+        for device in [None, Some("unknown-device")] {
+            let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
+            let mut head = format!(
+                "POST /v1/overview HTTP/1.1\r\nhost: 127.0.0.1\r\nx-forwarded-for: 192.0.2.1\r\ncontent-length: 4194304\r\nx-alondra-timestamp: {}\r\nx-alondra-signature: AA==\r\n",
+                now_millis()
+            );
+            if let Some(device) = device {
+                head.push_str(&format!("x-alondra-device: {device}\r\n"));
+            }
+            head.push_str("\r\n");
+            stream.write_all(head.as_bytes()).await.unwrap();
+            stream.shutdown().await.unwrap();
+            let mut response = String::new();
+            stream.read_to_string(&mut response).await.unwrap();
+            assert!(response.starts_with("HTTP/1.1 401"), "{device:?}: {response}");
+        }
+        assert_eq!(observation.total(Metric::BodyRejected), 0, "the guard waited for a body nobody signed");
+        assert_eq!(observation.total(Metric::Rejected), 2);
+        server.abort();
+        let _ = server.await;
+        drop(auth);
+        drop(directory);
     }
 }
