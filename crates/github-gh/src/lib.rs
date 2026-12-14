@@ -4,6 +4,8 @@
 #[path = "../../test_support.rs"]
 mod test_support;
 
+#[cfg(test)]
+mod authentication_tests;
 mod batch;
 pub mod cli;
 mod diff;

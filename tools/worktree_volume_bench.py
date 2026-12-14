@@ -134,8 +134,8 @@ class Sampler:
         return summary(self.ps, self.io)
 
 
-def bazel(worktree, args, log):
-    """Runs Bazel in `worktree`, sampling while it works: its elapsed time and the samples."""
+def bazel(worktree, args, log, accepted=(0,)):
+    """Runs Bazel in `worktree`, sampling while it works: its elapsed time, exit status and the samples."""
     with Sampler() as sampler, open(log, "a") as out:
         process = subprocess.Popen(["bazelisk", *args], cwd=worktree, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         lines = []
@@ -146,9 +146,9 @@ def bazel(worktree, args, log):
                 sampler.active.set()
         status = process.wait()
     output = "".join(lines)
-    if status != 0:
+    if status not in accepted:
         raise SystemExit(f"bazelisk {' '.join(args[:2])} failed with status {status}; see {log}")
-    return {"seconds": elapsed_seconds(output), **sampler.result()}
+    return {"seconds": elapsed_seconds(output), "exit_status": status, **sampler.result()}
 
 
 def git(repo, *args):
@@ -200,7 +200,8 @@ def measure(repo, root, commit, log):
         with open(bench / CHANGED_FILE, "a") as changed:
             changed.write(f"\n// worktree-volume-bench {worktrees.tag}\n")
         incremental = bazel(bench, ["build", *BUILD_TARGETS], log)
-        tests = bazel(bench, ["test", "--nocache_test_results", "--test_output=errors", "--", *TEST_TARGETS], log)
+        tests = bazel(bench, ["test", "--keep_going", "--nocache_test_results", "--test_output=errors", "--", *TEST_TARGETS], log,
+                      accepted=(0, 1, 3))
     return {
         "root": str(root), "commit": commit, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "worktree_add_seconds": {"median": round(statistics.median(adds), 2), "min": round(min(adds), 2), "max": round(max(adds), 2)},
@@ -231,6 +232,8 @@ def markdown(result):
     for name, key in runs:
         for disk, use in result[key]["disks"].items():
             rows.append(f"| {name} | {disk} | {shown(use['transfers_per_second'])} | {shown(use['mb_per_second'])} |")
+    if result["tests"]["exit_status"]:
+        rows += ["", f"Bazel exited with status {result['tests']['exit_status']} on the tests: some targets failed to build or pass at this commit, so their time covers the rest."]
     return "\n".join(rows)
 
 

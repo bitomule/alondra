@@ -802,7 +802,7 @@ pub async fn advance(domain:&Arc<dyn Runtime>,task:&TaskId)->Result<Phase,Domain
             Phase::TargetReady if change.facts["same_host"].as_bool()==Some(true)=>{phase(&**domain,&change,Phase::Done,change.facts.clone())?;return Ok(Phase::Done)}
             Phase::TargetAdmitted|Phase::TargetReady=>{
                 ensure_fence(&**domain,plan)?;
-                if let Some(agent)=domain.read().state().tasks.get(task).and_then(|task|task.agent_id.clone()) && !domain.owns_sdk_host(&agent){crate::sdk_owner::retake(&**domain,task.clone());}
+                if let Some(agent)=domain.read().state().tasks.get(task).and_then(|task|task.agent_id.clone()) && !domain.owns_sdk_host(&agent) && !crate::sdk_owner::execution_in_hand(&**domain,task){crate::sdk_owner::retake(&**domain,task.clone());}
                 return Ok(change.phase)
             }
             Phase::Consumed=>{phase(&**domain,&change,Phase::Done,change.facts.clone())?;}

@@ -225,6 +225,9 @@ pub trait Worktrees: Send + Sync {
     /// commits no remote has. A commit that is, or comes before, one of `saved` (the heads of
     /// merged pull requests) is saved.
     fn held<'a>(&'a self, top: &'a Path, saved: &'a [String]) -> Git<'a, Result<Held, String>>;
+    /// The work of its own the worktree at `top` holds: files no commit has, and commits the default
+    /// branch of its remote lacks, pushed or not.
+    fn own_work<'a>(&'a self, top: &'a Path) -> Git<'a, Result<Held, String>>;
     /// Makes the work folder of the open task whose id is `slug`, deleted from `original`, again.
     fn recreate<'a>(&'a self, original: &'a Path, slug: &'a str) -> Git<'a, Result<Recreated, LaunchError>>;
     /// Locks the worktree at `dir` for the open task `task`, so a cleanup tool cannot remove it

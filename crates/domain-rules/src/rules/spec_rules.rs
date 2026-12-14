@@ -213,6 +213,33 @@ pub(crate) fn request_spec_change(domain: &mut DomainState, actor: &Actor, task_
     let input = domain.next_input(task_id);
     domain.decide(lifecycles, task_id, LifecycleRecord::Told { input, text: Some(stage_input(ExecutionRole::Author)), answers: None })
 }
+/// Changes of the specs asked for in a task in stages that no author will draft, neither the one
+/// working on it nor one it hands over to for that change: nobody can settle them any more, so
+/// they are dropped instead of holding the task's delivery for good.
+pub(crate) fn drop_undrafted_spec_changes(domain: &mut DomainState) {
+    let undrafted: Vec<TaskId> = domain.tasks.values()
+        .filter(|task| task.stages.staged && !task.over())
+        .filter(|task| task.specs.amendments.iter().any(|a| a.state == AmendmentState::Requested && !drafter_owed(task, &a.id)))
+        .map(|task| task.id.clone())
+        .collect();
+    for id in undrafted {
+        let task = domain.tasks.get_mut(&id).expect("listed above");
+        let owed: Vec<bool> = task.specs.amendments.iter().map(|a| drafter_owed(task, &a.id)).collect();
+        for (amendment, owed) in task.specs.amendments.iter_mut().zip(owed) {
+            if amendment.state == AmendmentState::Requested && !owed {
+                amendment.state = AmendmentState::Rejected;
+                amendment.words = Some(UNDRAFTED.into());
+            }
+        }
+    }
+}
+const UNDRAFTED: &str = "Nobody is left to draft it: it was dropped";
+fn drafter_owed(task: &Task, amendment: &str) -> bool {
+    match &task.stages.handover {
+        Some(handover) => matches!(&handover.cause, HandoverCause::SpecChangeRequested { amendment: owed } if owed == amendment),
+        None => task.stages.role() == Some(ExecutionRole::Author),
+    }
+}
 /// Proposed changes of the task whose card is gone or closed without the user's answer: nobody
 /// can decide them any more, so they must not block the task.
 fn orphaned_proposals(domain: &DomainState, task_id: &TaskId) -> Vec<String> {

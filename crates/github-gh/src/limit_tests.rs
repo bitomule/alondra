@@ -46,7 +46,7 @@ impl ScriptedGh {
         std::fs::write(directory.join("stderr"), stderr).unwrap();
         let program = directory.join("gh");
         std::fs::write(&program, format!(
-            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> {log}\ncase \"$1\" in api) cat {answer};; *) cat {stderr} >&2; exit 1;; esac\n",
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> {log}\ncase \"$1\" in auth) echo token;; api) cat {answer};; *) cat {stderr} >&2; exit 1;; esac\n",
             log = directory.join("calls").display(), answer = directory.join("answer").display(), stderr = directory.join("stderr").display())).unwrap();
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
         Self { directory }

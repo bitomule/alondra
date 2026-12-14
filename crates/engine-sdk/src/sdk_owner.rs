@@ -1823,7 +1823,46 @@ pub fn halt(domain: &dyn Runtime, task: TaskId, agent: AgentId) {
             Some(Err(failed)) => log!("the SDK host of {task} did not stop cleanly for its pause: {failed}"),
         }
         take_again(runtime, &backend, &task, Retaking::Told);
+        release_while_paused(&**runtime, &task, &agent);
     })));
+}
+
+/// Held while a paused worktree is released and while one is checked before an input, so a resume
+/// that lands during a release finds the folder gone and makes it again, never the reverse.
+static IDLE_WORKTREES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// The worktree of a node its pause stopped goes while it holds no work of its own: no agent runs in
+/// it until the pause ends, and it comes back at the same path before its next input.
+fn release_while_paused(runtime: &dyn Runtime, task: &TaskId, agent: &AgentId) {
+    let _held = IDLE_WORKTREES.lock_or_recover("the idle worktrees");
+    if !runtime.state().paused_nodes().contains_key(agent) {
+        return;
+    }
+    let Ok(handle) = tokio::runtime::Handle::try_current() else {
+        return log!("the worktree of paused {task} stays: no runtime to release it on");
+    };
+    match handle.block_on(runtime.engine().release_idle_worktrees(task)) {
+        Ok((0, _)) => {}
+        Ok((_, bytes)) => log!("released the worktree of paused {task} while it waits: {} freed",
+            alondra_core::machine_incident::bytes_text(bytes, alondra_view_model::Lang::En)),
+        Err(error) => log!("could not release the worktree of paused {task}: {error:#}"),
+    }
+}
+
+/// Makes again the worktree a pause released, before an input reaches the host that opens Claude in it.
+fn restore_released(runtime: &dyn Runtime, task: &TaskId, directory: &str) -> Result<(), Failed> {
+    let _held = IDLE_WORKTREES.lock_or_recover("the idle worktrees");
+    if std::path::Path::new(directory).exists() {
+        return Ok(());
+    }
+    let handle = tokio::runtime::Handle::try_current()
+        .map_err(|_| Failed::new(format!("the worktree {directory} of {task} is gone and no runtime can make it again")))?;
+    match handle.block_on(runtime.engine().restore_idle_worktrees(task)) {
+        Ok(0) => Ok(()),
+        Ok(_) if std::path::Path::new(directory).exists() => Ok(()),
+        Ok(_) => Err(Failed::new(format!("the worktree {directory} of {task} was made again elsewhere"))),
+        Err(error) => Err(Failed::new(format!("{error:#}"))),
+    }
 }
 
 /// A takeover, a halt or a close of a host, on a thread of its own. It reads as finished once its
@@ -1873,6 +1912,12 @@ fn to_take(domain: &dyn Runtime, state: &DomainState, task: &TaskId) -> bool {
 pub(crate) fn closing_without_folder(domain: &dyn Runtime, state: &DomainState, task: &TaskId) -> bool {
     state.tasks.get(task).is_some_and(|task| state.in_cleanup(task) || state.node_closing(task))
         && domain.task_worktree(task).ok().flatten().is_some_and(|dir| !std::path::Path::new(&dir).exists())
+}
+
+/// Whether a launch, a takeover or the driver of a host holds the task's execution: it ends in an
+/// owner or in a card, and nothing starts a host for the task meanwhile.
+pub(crate) fn execution_in_hand(domain: &dyn Runtime, task: &TaskId) -> bool {
+    domain.sdk_owners().in_hand.lock_or_recover("the executions in hand").contains_key(task)
 }
 
 fn unowned(domain: &dyn Runtime, state: &DomainState, task: &TaskId) -> bool {
@@ -2130,6 +2175,11 @@ impl Driver {
             return Ok(());
         };
         let input = permit.input().clone();
+        if let Some(conversation) = &self.conversation
+            && let Err(failed) = restore_released(&*self.domain, &self.task, &conversation.directory) {
+            self.permits.push_front(permit);
+            return Err(failed);
+        }
         if !self.new_session && let Some(conversation) = &self.conversation
             && session_refresh::refresh(&*self.domain, &self.task, self.worker.provider(), self.worker.state_directory(), conversation, self.replacement) {
             log!("input {} of {} waits for the new session that takes its conversation over", input.as_str(), self.task);
@@ -2746,12 +2796,26 @@ impl Driver {
         }
         // Claude goes on by itself while the task rests, as when a subagent hands its report back
         // after the turn ended: what its host says is read as it comes.
-        if (!self.replacement || self.untaken) && self.worker.readable(Duration::ZERO).unwrap_or(true) {
+        let reads = !self.replacement || self.untaken;
+        if reads && self.worker.readable(Duration::ZERO).unwrap_or(true) {
             return self.observe().map(drop);
         }
-        let sealed = self.domain.wait_for_seals(&self.task, &self.agent, WAKE, &|| {
-            stopped() || self.pause.lock_or_recover("the SDK pause subscription").snapshots.has_changed().unwrap_or(false)
-        });
+        let ends = std::cell::Cell::new(false);
+        let woken = || {
+            ends.set(stopped() || self.pause.lock_or_recover("the SDK pause subscription").snapshots.has_changed().unwrap_or(false));
+            ends.get()
+        };
+        // What the host says next can arrive at any time, so the wait is on its connection, with the
+        // bell for what the store issues.
+        let bell = self.bell.as_ref().filter(|_| reads);
+        let sealed = self.domain.wait_for_seals(&self.task, &self.agent, if bell.is_some() { Duration::ZERO } else { WAKE }, &woken);
+        if let Some(bell) = bell
+            && seals::empty(&sealed)
+            && !ends.get()
+        {
+            // A connection that broke is read by the next step, which says why.
+            let _ = self.worker.readable_unless_rung(WAKE, bell);
+        }
         self.receive_permits(sealed.permits);
         self.controls.extend(sealed.control_permits);
         Ok(())
@@ -3286,6 +3350,7 @@ impl Owner {
             if let Some(why) = lost_because {
                 let cause = driver.never_starts_cause();
                 driver.end_hold(&|| ending.store(true, Ordering::SeqCst));
+                driver.domain.owner_gives_up();
                 give_up(&*driver.domain, &driver.task, &why, driver.native_signed_out, Some(&driver.agent), cause);
             }
             let capability = driver.ended_capability();
@@ -3502,6 +3567,7 @@ pub struct Owners {
     after_key_checked: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     after_permits_reserved: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     after_owner_ended: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    before_giving_up: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     before_replacement: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     while_owners_stop: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     takeover_waits: Mutex<Option<Box<dyn FnMut() + Send>>>,
@@ -3594,6 +3660,12 @@ pub trait SdkOwners {
     fn after_owner_ended(&self, hook: impl FnOnce() + Send + 'static);
 
     fn owner_end_recorded(&self);
+
+    /// Runs `hook` once, on the thread of the next owner that gives its task up, after it reads as
+    /// ended and before it records why the task has no host.
+    fn before_owner_gives_up(&self, hook: impl FnOnce() + Send + 'static);
+
+    fn owner_gives_up(&self);
 
     fn owner_reserved(&self);
 
@@ -3768,6 +3840,17 @@ impl<R: alondra_engine_ports::Runtime + ?Sized> SdkOwners for R {
 
     fn owner_end_recorded(&self) {
         let hook = self.sdk_owners().after_owner_ended.lock_or_recover("the owner ended hook").take();
+        if let Some(hook) = hook {
+            hook();
+        }
+    }
+
+    fn before_owner_gives_up(&self, hook: impl FnOnce() + Send + 'static) {
+        *self.sdk_owners().before_giving_up.lock_or_recover("the owner gives up hook") = Some(Box::new(hook));
+    }
+
+    fn owner_gives_up(&self) {
+        let hook = self.sdk_owners().before_giving_up.lock_or_recover("the owner gives up hook").take();
         if let Some(hook) = hook {
             hook();
         }

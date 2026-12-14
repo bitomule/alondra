@@ -537,6 +537,26 @@ fn task_wait_notice(domain: &dyn Runtime, command: &Command) -> Option<String> {
     })
 }
 
+/// What the agent does after `ready_for_validation` opened its round: the implementer of a task in
+/// stages ends its turn for the validator, and the agent of a task without stages validates the
+/// round itself.
+fn ready_for_validation_notice(domain: &dyn Runtime, command: &Command) -> Option<String> {
+    let Command::ReadyForValidation { task_id, .. } = command else { return None };
+    let state = domain.state();
+    own_round_notice(state.tasks.get(task_id)?)
+}
+
+fn own_round_notice(task: &alondra_domain_model::Task) -> Option<String> {
+    if task.stages.staged {
+        return Some("End your turn now: the validator of this task takes the round over from what Alondra writes for it.".into());
+    }
+    let round = task.validation.current().filter(|round| round.state == alondra_domain_model::RoundState::Validating)?;
+    task.validates_itself().then(|| format!(
+        "Round {} of validation is yours: in this task you validate your own work and no other agent takes it over, so do not end your turn. \
+         Run and judge each check the round lists, record each with record_validation, commit only the ledger and deliver with present_result \
+         under an interaction_id you have not used.", round.number))
+}
+
 async fn resource_command<H: DomainHost>(
     State(host): State<Arc<H>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -1178,7 +1198,8 @@ async fn checked_producer_command<H: DomainHost>(
                     answer["replayed"] = json!(true);
                 }
                 if let Some(notice) = task_wait_notice(host.domain(), &envelope.command).or_else(|| run_commands_notice(&envelope.command))
-                    .or_else(|| auto_merge_notice(host.domain(), &envelope.command)) {
+                    .or_else(|| auto_merge_notice(host.domain(), &envelope.command))
+                    .or_else(|| ready_for_validation_notice(host.domain(), &envelope.command)) {
                     answer["notice"] = json!(notice);
                 }
                 Ok(answer)
@@ -1343,6 +1364,21 @@ mod tests {
     use p256::ecdsa::{Signature, SigningKey, signature::Signer};
     use sha2::{Digest as _, Sha256};
     use std::collections::BTreeSet;
+
+    #[test]
+    fn the_implementer_of_a_task_in_stages_is_told_to_end_its_turn_for_the_validator() {
+        let mut task: alondra_domain_model::Task = serde_json::from_value(serde_json::json!({
+            "id": "t", "request_id": "r", "agent_id": "c", "title": "Refund part of an order", "state": "running", "revision": 1,
+            "started": true, "review_prs": false, "created_revision": 0, "pending_user_inputs": [], "final_presentation": null, "pr_id": null,
+            "dependencies": [], "stack": null, "documents": {}, "archived": false, "model": null,
+        })).expect("a task as it is stored");
+        assert_eq!(own_round_notice(&task), None, "a task without stages and without a round of its own says nothing");
+        task.stages.staged = true;
+
+        let told = own_round_notice(&task).expect("the implementer is told what happens next");
+
+        assert!(told.starts_with("End your turn now") && told.contains("validator"), "{told}");
+    }
 
     #[tokio::test(start_paused = true)]
     async fn shared_terminal_feeds_recheck_revocation_and_same_identity_key_replacement() {
