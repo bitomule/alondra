@@ -1290,6 +1290,15 @@ fn orchestrator() -> Actor {
     Actor::Orchestrator { generation: 0 }
 }
 #[test]
+fn only_the_user_chooses_automatic_merge_for_a_request() {
+    let mut s = fixture();
+    reject_unchanged(&mut s, orchestrator(), Command::CreateRequest { request_id: "o".into(), body: "Ship the fix".into(), auto_merge: true, maintenance: false, message: false }, "forbidden");
+    exec(&mut s, orchestrator(), Command::CreateRequest { request_id: "o".into(), body: "Ship the fix".into(), auto_merge: false, maintenance: false, message: false }).unwrap();
+    assert!(!s.requests[&"o".into()].auto_merge);
+    exec(&mut s, user(), Command::CreateRequest { request_id: "u".into(), body: "Ship the fix".into(), auto_merge: true, maintenance: false, message: false }).unwrap();
+    assert!(s.requests[&"u".into()].auto_merge);
+}
+#[test]
 fn a_request_that_needed_no_task_closes_with_its_answer_title_or_withdrawal() {
     let mut s = fixture();
     exec(&mut s, user(), Command::CreateRequest { request_id: "q".into(), body: "Is main green?".into(), auto_merge: false, maintenance: false, message: false }).unwrap();
