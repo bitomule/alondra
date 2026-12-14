@@ -396,7 +396,7 @@ Issue: #524 · Severity: S2 · Findings: F-GH-1, F-GH-7, F-GH-8, F-GH-9 · Depen
 - **Expected behaviour**: the PR watcher re-reads the domain before closing and never closes a PR that
   has a live owner again; the PR of a cancelled task is closed once and, if the user reopens it, handed
   to the user as an open PR (user decision). A merge blocked by a required review waits for that review
-  instead of handing the task back and voiding the user's acceptance. GitHub's API limit never raises a
+  instead of handing the task back and voiding the user's acceptance (unless the user's acceptance covers a review GitHub lets their account merge past). GitHub's API limit never raises a
   card (watcher and merger). The merger does not re-read GitHub on every domain commit for a PR closed
   outside Alondra or with a new head.
 - **Files**: `crates/engine-github/src/domain_github.rs`, `domain_merges.rs`, `open_pr_sweep.rs`,
@@ -2424,10 +2424,13 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   Its abort records `StageHandoverFailed` and, after the third or at once when the
   start is refused for good (`REFUSED_STARTS`), raises `StageStartRefused` for the user.
   A change whose task is ending or ended (`task_ending`: its lifecycle `Finishing`, `Completed` or `Cancelled`, or
-  the task with an `ending` or terminal) goes to `Aborted` at `Requested` or `Draining`, and a `Kind::Stage` one also
-  at `SourceFenced`, `ContextReady` and right before it starts its target: `abort_for_ended_task` releases the context
-  it prepared and its fence, records no `StageHandoverFailed` and starts no agent (the cancel already dropped the
-  task's `handover`). `pass` and `request_stage` request no change of role for a task another task continues
+  the task with an `ending` or terminal) goes to `Aborted` at `Requested`, `Draining`, `TargetAdmitted` or
+  `TargetReady`, whatever its kind, and a `Kind::Stage` one also at `SourceFenced`, `ContextReady` and right before it
+  starts its target: `abort_for_ended_task` releases the context it prepared and its fence, records no
+  `StageHandoverFailed` and starts no agent (the cancel already dropped the task's `handover`). A change admitted
+  before its task was cancelled therefore never asks for a takeover of that task (`retake`) again: before, a move at
+  `TargetAdmitted` of a cancelled task with no execution asked for one on every pass, each failure recorded a lost
+  host, and that commit woke the next pass (`usage-hold.cancelled-move`). `pass` and `request_stage` request no change of role for a task another task continues
   (`live_continuation`).
 - **Concurrency**: the `advancing` mutex serializes its own steps. It does **not** exclude retakes that were
   already running (F-ENGINE-12).
@@ -4299,6 +4302,8 @@ new): `prepare` → `TakeoverTurn`; `stale()` `stale` → `stale`, its uses `rec
 - **Why nothing excludes the two takes**:
   - `take_again` takes `TakeoverTurn` (`crates/engine-sdk/src/sdk_owner.rs::TakeoverTurn`) and looks at `holds_execution` only when the retake is
     launched (`retake_with_policy`, `retake_with_policy`; `halt`, `take_again`). It does not look again inside the turn.
+    `retake_with_policy` refuses a task that is cancelled (`Task::cancelled`) or terminal before it reserves anything
+    or starts a thread: an ended task has no host to take over, so no takeover of it fails and records a lost host.
   - `advance` in `Phase::Draining` with `Kind::Model` does not look at `being_retaken`. It only does for
     `Move|Refresh` (`crates/engine-sdk/src/provider_transition.rs::advance`). If `!owns_sdk_host(agent)`, it calls `adopt_for_transition`
     (`advance`), which goes to `take_host` without `TakeoverTurn` or `unowned()` (`crates/engine-sdk/src/sdk_owner.rs::unowned`).
@@ -5682,7 +5687,8 @@ truth = ["memory", "sqlite:branch_update"]
   `merge_bypassing`; `confirm` (Merged: record; otherwise `queued`).
 - **Rejected**: a command the domain rejects is logged and the step stays in `Wait` (`recorded`, `ask_action`).
 - **Since G7**: Closed or Open at another head is recorded before `Settled` (F-GH-9); a required review
-  (`Status.review_required`) waits with one card (`review`, F-GH-7); GitHub's rate limit (`GhFailure::RateLimited`)
+  (`Status.review_required`) waits with one card (`review`, F-GH-7), unless GitHub lets the administrator merge past
+  it: then the card goes and the merger merges with `merge_bypassing`; GitHub's rate limit (`GhFailure::RateLimited`)
   waits and never counts toward a card or a hand-back (F-GH-8).
 - **Concurrency**: one loop only (the `Merger` in `crates/daemon-server/src/views/actions.rs::a_second_merge_while_the_checks_wait_makes_the_merger_look_at_the_pr_at_once` is test-only). `still_due` is evaluated with no
   `await` between it and `gh pr merge`; a cancellation that arrives during the `gh` call cannot be avoided.

@@ -1643,6 +1643,9 @@ enum Retaking {
 
 fn retake_with_policy(domain: &dyn Runtime, task: TaskId, retaking: Retaking) {
     if crate::provider_transition::holds_execution(domain,&task){return}
+    if domain.state().tasks.get(&task).is_none_or(|held| held.cancelled() || held.state.terminal()) {
+        return log!("{task} ended, so it has no host to take over");
+    }
 
     let Some((backend, runtime)) = domain.sdk() else {
         return lost(domain, &task, NO_HOST);
