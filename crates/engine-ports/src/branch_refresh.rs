@@ -85,3 +85,26 @@ pub trait DeliveredUpdates: Send + Sync {
     /// The delivery of `pr_id` goes back to its node with only `what` to validate again.
     fn hand_back_expired(&self, domain: &dyn crate::Runtime, pr_id: &alondra_domain_model::PrId, head: &str, what: &str) -> anyhow::Result<()>;
 }
+
+/// A record of an update that one caller planned is another's to drop while it is being pushed,
+/// so each pull request is updated by whoever claimed it.
+#[derive(Default)]
+pub struct Claims(std::sync::Mutex<std::collections::BTreeSet<alondra_domain_model::PrId>>);
+
+impl Claims {
+    pub fn claim(&self, pr: &alondra_domain_model::PrId) -> Option<Claim<'_>> {
+        let free = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(pr.clone());
+        free.then(|| Claim { claims: self, pr: pr.clone() })
+    }
+}
+
+pub struct Claim<'a> {
+    claims: &'a Claims,
+    pr: alondra_domain_model::PrId,
+}
+
+impl Drop for Claim<'_> {
+    fn drop(&mut self) {
+        self.claims.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&self.pr);
+    }
+}

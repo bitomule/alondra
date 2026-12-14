@@ -144,6 +144,7 @@ fn ready(planned: &Planned) -> &Refresh {
 }
 
 // spec: branch-update.derived-files/merge-joins-the-ledger
+// spec: branch-update.delivered-pr/accepted-joined-entry-merges-without-the-node
 #[test]
 fn with_the_merge_setting_the_branch_gets_one_merge_commit_holding_the_joined_ledger_entry() {
     let fixture = Fixture::new(&[(UNIT, Some(&suite_entry(&["f1"]))), (LIB, Some("fn refund() {}\n"))]);

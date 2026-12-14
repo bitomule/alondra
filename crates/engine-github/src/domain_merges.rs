@@ -280,6 +280,11 @@ impl Merger {
         };
         let Some((upstream, _)) = identify(domain, upstream, &upstream.repository, started, Ok((remote.identity.as_ref(), &remote.head)))? else { return Ok(WAIT) };
         let upstream = &upstream;
+        if remote.state == PrState::Open && status.merge_state == MergeState::Conflicting {
+            let update = domain.state().branch_update;
+            hand_back(domain, item, &format!("it has conflicts with {base}: {how}", base = status.base, how = update.summary(&status.base)))?;
+            return Ok(Ready::Stop(Step::Settled));
+        }
         if remote.state != PrState::Merged || remote.head != stack.head { return Ok(WAIT); }
         let default = match github.default_branch(&item.pr).await {
             Ok(base) => base,

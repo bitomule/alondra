@@ -5995,8 +5995,9 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   moves the delivery, the authorization to merge and the review decisions to it and makes the record `Pushed`; any other
   head, or a closed or merged pull request, makes it `Dropped`. `SettleBranchRefresh` ends a `Pushed` record once what the
   new head left expired is known. `DropBranchRefresh` ends a `Planned` one whose push failed.
-- **Flow** (`bring_up_to_date`): only for a pull request that is not stacked and targets the default branch; plan, record,
-  push with a lease, read GitHub, settle. Nothing expired lets the merge go on; something expired goes back to the node with
+- **Flow** (`bring_up_to_date`, `restack_onto`): for a pull request that is not stacked and targets the default branch, or one
+  whose lower pull request merged, replayed onto it; plan, record, push with a lease, read GitHub, settle. One caller at a
+  time per pull request: the merge loop and the details loop claim it, and the other one waits for its next round. Nothing expired lets the merge go on; something expired goes back to the node with
   that list; a conflict that is not derived is handed back as before.
 - **Persistence and restart**: the record survives. A `Planned` record is resolved by reading GitHub: the head is `to_head`
   (pushed before the stop) or it is not (dropped, and a new attempt may follow). A `Pushed` one is settled. Nothing decides by time.

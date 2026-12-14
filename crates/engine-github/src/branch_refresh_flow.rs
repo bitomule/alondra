@@ -24,6 +24,7 @@ pub const LIMIT: Duration = Duration::from_secs(300);
 /// Brings `pr` up to date, or finishes the update it already has. `status` is what GitHub reported
 /// of it in this same round.
 pub async fn bring_up_to_date(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, status: &Status) -> Result<Outcome> {
+    let Some(_claim) = domain.ports().branch_update_claims().claim(&pr.id) else { return Ok(Outcome::Pending) };
     if let Some(outcome) = finish_live(domain, pr, status).await? {
         return Ok(outcome);
     }
@@ -33,7 +34,7 @@ pub async fn bring_up_to_date(domain: &dyn Runtime, github: &impl PrMerger, pr: 
         Ok(default) => default,
         Err(reason) => return Ok(Outcome::Declined(format!("the default branch could not be read: {reason}"))),
     };
-    match restack_onto(domain, github, pr, status, &default).await? {
+    match restack(domain, github, pr, status, &default).await? {
         Restack::NotStacked => {}
         Restack::Done(outcome) => return Ok(outcome),
         Restack::Conflicts(files) => return Ok(Outcome::Declined(format!("files that are not derived conflict: {}", files.join(", ")))),
@@ -64,6 +65,11 @@ pub(crate) enum Restack {
 
 /// Once a pull request below `pr` merged into `default`, replays only the commits of `pr` onto it.
 pub(crate) async fn restack_onto(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, status: &Status, default: &str) -> Result<Restack> {
+    let Some(_claim) = domain.ports().branch_update_claims().claim(&pr.id) else { return Ok(Restack::Done(Outcome::Pending)) };
+    restack(domain, github, pr, status, default).await
+}
+
+async fn restack(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, status: &Status, default: &str) -> Result<Restack> {
     if let Some(outcome) = finish_live(domain, pr, status).await? {
         return Ok(Restack::Done(outcome));
     }

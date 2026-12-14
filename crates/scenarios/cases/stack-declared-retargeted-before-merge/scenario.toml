@@ -1,3 +1,4 @@
+# spec: branch-update.stacked-pr/restacked-and-merged
 name = "a declared stack: once the first pull request is squash-merged, the second is replayed onto main with only its own commit, retargeted and merged without the node"
 fixes = "#212"
 max_virtual = "1h"
@@ -143,3 +144,11 @@ calls = ["merge 7", "edit 8 --base main", "merge 8"]
 check = "pr_merged_into"
 pr = 8
 branch = "main"
+
+[[step.expect]]
+check = "node_told"
+text = "it has conflicts with"
+times = 0
+
+[[step.expect]]
+check = "no_user_card"
