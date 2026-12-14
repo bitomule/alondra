@@ -33,6 +33,47 @@ pub fn explains_with_rules(gate: Gate) -> bool {
     matches!(gate, Gate::Blocked | Gate::Behind)
 }
 
+/// A ruleset that requires a review of the base, and whether it lets the account bypass it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReviewRuleset {
+    pub name: String,
+    pub bypassed: bool,
+}
+
+/// Whether a missing review holds the signed-in account.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ReviewRule {
+    Waived,
+    Required,
+    RequiredOfAdmins,
+    RequiredByRuleset { name: String },
+}
+
+impl ReviewRule {
+    /// `can_merge_as_admin` is GitHub's `viewerCanMergeAsAdmin`; a ruleset that does not let the
+    /// account past holds it whatever that says.
+    pub fn of(can_merge_as_admin: bool, admin: bool, rulesets: &[ReviewRuleset]) -> Self {
+        if let Some(held) = rulesets.iter().find(|ruleset| !ruleset.bypassed) {
+            Self::RequiredByRuleset { name: held.name.clone() }
+        } else if can_merge_as_admin {
+            Self::Waived
+        } else if admin {
+            Self::RequiredOfAdmins
+        } else {
+            Self::Required
+        }
+    }
+
+    fn blocker(&self) -> Option<MergeBlocker> {
+        match self {
+            Self::Waived => None,
+            Self::Required => Some(MergeBlocker::ReviewRequired),
+            Self::RequiredOfAdmins => Some(MergeBlocker::ReviewRequiredOfAdmins),
+            Self::RequiredByRuleset { name } => Some(MergeBlocker::ReviewRequiredByRuleset { name: name.clone() }),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CheckKind {
     Passed,
@@ -75,9 +116,10 @@ fn notes(checks: &[(String, CheckKind)], required: &[String]) -> Vec<MergeNote> 
     }).collect()
 }
 
-/// The verdict for a PR GitHub reports in `view`, given the checks its base requires and the ones
-/// the signed-in account may bypass (both only matter when GitHub blocks the merge).
-pub fn derive(view: &Value, required: &[String], bypassable: &[String]) -> MergeVerdict {
+/// The verdict for a PR GitHub reports in `view`, given the checks its base requires, the ones
+/// the signed-in account may bypass and whether a missing review holds it (all only matter when
+/// GitHub blocks the merge).
+pub fn derive(view: &Value, required: &[String], bypassable: &[String], review: &ReviewRule) -> MergeVerdict {
     let gate = gate(view);
     let states = checks(view);
     match gate {
@@ -98,17 +140,24 @@ pub fn derive(view: &Value, required: &[String], bypassable: &[String]) -> Merge
                 }
             }
             let required_checks = blockers.clone();
+            let mut review_waived = false;
             match view["reviewDecision"].as_str() {
-                Some("REVIEW_REQUIRED") => blockers.push(MergeBlocker::ReviewRequired),
+                Some("REVIEW_REQUIRED") => match review.blocker() {
+                    Some(blocker) => blockers.push(blocker),
+                    None => review_waived = true,
+                },
                 Some("CHANGES_REQUESTED") => blockers.push(MergeBlocker::ChangesRequested),
                 _ => {}
             }
             if gate == Gate::Behind {
                 blockers.push(MergeBlocker::BehindBase);
             }
-            let extra = notes(&states, required);
+            let mut extra = notes(&states, required);
+            if review_waived {
+                extra.insert(0, MergeNote::ReviewBypassed);
+            }
             if blockers.is_empty() {
-                return if view["isDraft"].as_bool() == Some(true) { MergeVerdict::Mergeable { notes: extra } } else { MergeVerdict::Blocked { blockers: vec![MergeBlocker::Other] } };
+                return if review_waived || view["isDraft"].as_bool() == Some(true) { MergeVerdict::Mergeable { notes: extra } } else { MergeVerdict::Blocked { blockers: vec![MergeBlocker::Other] } };
             }
             let waived: Vec<String> = required.iter().filter(|name| blockers.iter().any(|blocker| names_check(blocker, name))).cloned().collect();
             let only_waiting = blockers.iter().all(|blocker| matches!(blocker, MergeBlocker::RequiredCheckRunning { .. } | MergeBlocker::RequiredCheckMissing { .. }));
