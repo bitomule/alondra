@@ -8,6 +8,9 @@ Feature: One command runs every suite that is not validated
   Each distinct command runs once, one after another: suites whose commands are exactly the same
   list of arguments share one run and each takes its verdict, and a suite whose command differs in
   any argument runs alone.
+  The commands of the suites of the component that owns the rest of the repository run after every
+  other one, so that a check of the whole repository among them finds the entries this same run
+  recorded.
   With "--commit" it commits the ledger entries it wrote, and only them, and pushes that commit
   when the branch's upstream is the branch of the same name on a remote.
 
@@ -25,6 +28,21 @@ Feature: One command runs every suite that is not validated
     Then the command of "billing/one" runs, then the command of "billing/two", each once and alone
     And it prints "billing/one: met" and writes its entry, and prints "billing/two: unmet" with what its own command printed and writes no entry for it
     And it ends with 1
+
+  @id:rest-owner-runs-last
+  Scenario: The component that owns the rest of the repository runs last
+    Given the suites "all/tests" and "billing/unit" not validated, where the component "all" has "owns_rest = true" and the command of "all/tests" ends well only when the ledger entry of "billing/unit" is written
+    When "alondra spec run" runs without a component
+    Then the command of "billing/unit" runs and its entry is written before the command of "all/tests" runs
+    And it prints "billing/unit: met" and "all/tests: met" and writes both entries
+    And it ends with 0
+
+  @id:shared-command-of-the-rest-owner-runs-last
+  Scenario: A command the owner of the rest shares runs last
+    Given the suites "all/tests" and "accounts/unit" with the same command, and "billing/unit" with another, all not validated, where the component "all" has "owns_rest = true"
+    When the runs of "alondra spec run" without a component are planned
+    Then the command of "billing/unit" comes first
+    And the command "all/tests" shares with "accounts/unit" comes after it, once for both
 
   @id:same-command-runs-once
   Scenario: Suites with exactly the same command share one run
