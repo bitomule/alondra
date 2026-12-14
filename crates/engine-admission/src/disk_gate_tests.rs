@@ -308,20 +308,20 @@ async fn room_for_one_build_gives_the_turn_to_the_task_that_waited_longest() {
         run(&domain, Actor::System, Command::RecordHostReleased { task_id: id.into(), generation: 1 });
     }
     let short = GB;
-    disk_sample(&domain, short, short, base + SAMPLE);
-    for id in ["t-a", "t-b"] {
+    for (id, at) in [("t-b", base + SAMPLE), ("t-a", base + 2 * SAMPLE)] {
+        disk_sample(&domain, short, short, at);
         run(&domain, Actor::System, Command::TellNode { task_id: id.into(), text: "Run the suites again".into(), from_user: true, answers: None });
-        pass_at(&*domain, &home.0, base + SAMPLE).await.unwrap();
+        pass_at(&*domain, &home.0, at).await.unwrap();
     }
     let held = |id: &str| domain.state().unwrap().tasks[&TaskId::from(id)].running_reason;
     assert_eq!((held("t-a"), held("t-b")), (Some(RunningReason::Disk), Some(RunningReason::Disk)));
 
     let one_more = alondra_engine_ports::disk::recovered_lines().usable + GB;
-    disk_sample(&domain, one_more, one_more, base + 2 * SAMPLE);
-    pass_at(&*domain, &home.0, base + 2 * SAMPLE).await.unwrap();
-    let working = gate.snapshot(&*domain, base + 2 * SAMPLE).unwrap().working_tasks;
-    assert_eq!(working.iter().collect::<Vec<_>>(), [&TaskId::from("t-a")]);
-    assert_eq!((domain.state().unwrap().tasks[&TaskId::from("t-a")].turn_held, held("t-b")), (None, Some(RunningReason::Disk)));
+    disk_sample(&domain, one_more, one_more, base + 3 * SAMPLE);
+    pass_at(&*domain, &home.0, base + 3 * SAMPLE).await.unwrap();
+    let working = gate.snapshot(&*domain, base + 3 * SAMPLE).unwrap().working_tasks;
+    assert_eq!(working.iter().collect::<Vec<_>>(), [&TaskId::from("t-b")]);
+    assert_eq!((domain.state().unwrap().tasks[&TaskId::from("t-b")].turn_held, held("t-a")), (None, Some(RunningReason::Disk)));
 }
 
 #[test]
