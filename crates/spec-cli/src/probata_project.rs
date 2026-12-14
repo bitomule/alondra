@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use crate::{CLEAN, PENDING, RecordKind, RecordVerdict, SETTINGS_PATH, SpecCmd, UNREADABLE, commit_ledger};
 
 /// The release of Probata this build links, as `Cargo.lock` pins it.
-pub const PROBATA_VERSION: &str = "0.3.1";
+pub const PROBATA_VERSION: &str = "0.3.2";
 const LEDGER: &str = ".probata/ledger";
 const NOT_AVAILABLE: &str = "not_available_for_engine";
 

@@ -2072,7 +2072,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c54e03a951783e8b327515db3f2a2fd0e3bed362a96b066f341ce66ed49b4ead"
 dependencies = [
  "data-encoding",
- "syn 3.0.6",
+ "syn 1.0.109",
 ]
 
 [[package]]
@@ -4841,8 +4841,8 @@ dependencies = [
 
 [[package]]
 name = "probata"
-version = "0.3.1"
-source = "git+https://github.com/bitomule/probata?tag=v0.3.1#d22bcee4bfcc8bcc6e8e1cac937cf50f0f57e484"
+version = "0.3.2"
+source = "git+https://github.com/bitomule/probata?tag=v0.3.2#f6a5f533176423490f6896a57b1e0e14a69c8599"
 dependencies = [
  "blake3",
  "serde",
@@ -5621,8 +5621,6 @@ version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
- "foldhash",
- "indexmap",
  "itoa",
  "memchr",
  "serde",
