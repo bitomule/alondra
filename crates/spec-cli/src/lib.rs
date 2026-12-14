@@ -69,7 +69,7 @@ pub enum SpecCmd {
         max_shared_inputs: usize,
     },
     #[command(about = tr!("Run the suites of a component, or every suite not validated, and record the ones that end well", "Ejecuta las suites de un componente, o todas las que faltan por validar, y registra las que terminan bien"),
-        long_about = tr!("Run the suites of a component and record the ones that end well. Without a component, run every suite whose ledger entry is missing or stale, one command after another: suites whose commands are exactly the same share one run, with the longest time limit of them, and each takes its verdict. It prints one line per suite and, once per command, the output of the ones that failed. It exits with 0 when every suite it ran is recorded, 1 when one failed and 2 when one cannot be run.", "Ejecuta las suites de un componente y registra las que terminan bien. Sin componente, ejecuta cada suite cuya entrada del ledger falta o caducó, un comando tras otro: las suites con exactamente el mismo comando comparten una ejecución, con el mayor de sus tiempos límite, y cada una toma su veredicto. Imprime una línea por suite y, una vez por comando, la salida de las que fallaron. Sale con 0 si registró cada suite que ejecutó, con 1 si alguna falló y con 2 si alguna no se puede ejecutar."))]
+        long_about = tr!("Run the suites of a component and record the ones that end well. Without a component, run every suite whose ledger entry is missing or stale, one command after another: suites whose commands are exactly the same share one run, with the longest time limit of them, and each takes its verdict. The commands of the component that owns the rest of the repository run after the others. It prints one line per suite and, once per command, the output of the ones that failed. It exits with 0 when every suite it ran is recorded, 1 when one failed and 2 when one cannot be run.", "Ejecuta las suites de un componente y registra las que terminan bien. Sin componente, ejecuta cada suite cuya entrada del ledger falta o caducó, un comando tras otro: las suites con exactamente el mismo comando comparten una ejecución, con el mayor de sus tiempos límite, y cada una toma su veredicto. Los comandos del componente que se queda el resto del repositorio se ejecutan después de los demás. Imprime una línea por suite y, una vez por comando, la salida de las que fallaron. Sale con 0 si registró cada suite que ejecutó, con 1 si alguna falló y con 2 si alguna no se puede ejecutar."))]
     Run {
         #[arg(help = tr!("The id of the component; without it, every suite not validated", "El identificador del componente; sin él, cada suite que falta por validar"))]
         component: Option<String>,
@@ -586,7 +586,8 @@ fn shared_runs(runs: Vec<Run>) -> Vec<SharedRun> {
 }
 
 /// Runs every distinct command of the suites whose ledger entry is missing or stale once, and
-/// records each suite of a command that passed.
+/// records each suite of a command that passed. The commands of the component that owns the rest of
+/// the repository run last: a check of the whole repository among them reads the other entries.
 fn run_pending(root: &Path, project: &Project, written: &mut Vec<String>, out: &mut dyn Write) -> Result<i32> {
     let mut steps = vec![];
     for item in project.report(None).items.iter().filter(|item| item.kind == Kind::Suite && item.state != State::Valid) {
@@ -602,7 +603,10 @@ fn run_pending(root: &Path, project: &Project, written: &mut Vec<String>, out: &
     }
     let _stops_with_us = StopsWithUs::new();
     let mut failed = false;
-    for run in shared_runs(steps) {
+    let rest = project.components().iter().find(|component| component.owns_rest).map(|component| component.id.as_str());
+    let mut runs = shared_runs(steps);
+    runs.sort_by_key(|run| run.suites.iter().any(|(component, _)| Some(component.as_str()) == rest));
+    for run in runs {
         let mut output = vec![];
         let outcome = execute(root, &run.arguments, &limits(run.timeout_minutes), &mut output);
         for (component, suite) in &run.suites {
