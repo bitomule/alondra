@@ -27,6 +27,9 @@ class CheckoutTest(unittest.TestCase):
         problems = limits.report(checkout())
         self.assertEqual(problems, [], "\n" + "\n".join(problems))
 
+    def test_a_failing_tests_log_stays_in_the_runs_output(self):
+        self.assertIn("test --test_output=errors", (checkout() / ".bazelrc").read_text().splitlines())
+
 
 class GuardTest(unittest.TestCase):
     def setUp(self):
