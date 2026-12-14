@@ -4841,8 +4841,8 @@ dependencies = [
 
 [[package]]
 name = "probata"
-version = "0.3.0"
-source = "git+https://github.com/bitomule/probata?tag=v0.3.0#01463330ba3052199553619ee860e4fa9bd0d439"
+version = "0.3.1"
+source = "git+https://github.com/bitomule/probata?tag=v0.3.1#d22bcee4bfcc8bcc6e8e1cac937cf50f0f57e484"
 dependencies = [
  "blake3",
  "serde",
