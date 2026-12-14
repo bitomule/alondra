@@ -37,6 +37,8 @@ limit, its turn. It asks the user to resume the task only when the user paused i
 A task whose turn the disk held waits with the reason "disk", whether or not its host rested and
 whether or not a message waits for it. The reading of the disk that finds room again above its floor
 and margin is the event that ends the wait: the tasks that waited get their turn in the order they
-waited, as far as the room goes, each with a host and the line that says the disk had no room and it
-can run again what was cut. While the readings find no room, nothing starts. A restart keeps the
-wait, and the first reading with room after it ends it.
+waited, as far as the room goes, each with a host. A task that rested with nothing pending is handed
+the line that says the disk had no room and it can run again what was cut. A task with a message
+pending is handed that message instead, first and once, with no extra line: nothing of it was cut.
+While the readings find no room, nothing starts. A restart keeps the wait, and the first reading
+with room after it ends it.
