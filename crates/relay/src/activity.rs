@@ -441,7 +441,7 @@ impl Store {
             && let Err(failure) = write_atomic(&self.path, &after)
         {
             *state = serde_json::from_slice(&before)?;
-            return Err(failure);
+            return Err(failure.into());
         }
         Ok(result)
     }

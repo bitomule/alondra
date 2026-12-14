@@ -15,8 +15,12 @@ use std::{
 
 const CLOCK_SKEW_MS: u64 = 120_000;
 const MAX_NONCES: usize = 100_000;
-const REGISTRY_SCHEMA_VERSION: u32 = 2;
-const REGISTRY_GUARD: &[u8] = b"alondra-relay-device-registry-v2\n";
+const REGISTRY_SCHEMA_VERSION: u32 = 3;
+const REGISTRY_GUARD: &[u8] = b"alondra-relay-device-registry-v3\n";
+/// Read and rewritten on start. A relay that only knows these refuses the current ones, so it
+/// cannot rewrite the registry and drop the fields it does not know.
+const UPGRADABLE_SCHEMA_VERSION: u32 = 2;
+const UPGRADABLE_REGISTRY_GUARD: &[u8] = b"alondra-relay-device-registry-v2\n";
 const IROH_NODE_PROOF_DOMAIN: &[u8] = b"alondra-iroh-node-v1\0";
 
 #[cfg(test)]
@@ -109,6 +113,11 @@ struct DeviceRegistry {
     removals_seq: u64,
     /// Mac ID → what the account removed from it, which the Mac reads to unpair those clients.
     account_removals: BTreeMap<String, MacRemovals>,
+    /// Rises with every write, so that the account source can tell this registry went back.
+    generation: u64,
+    /// The later generation the account source had seen when this registry was found to be older.
+    /// Until an operator accepts the registry, no account is let in.
+    held_behind: Option<u64>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -139,6 +148,10 @@ struct StoredDeviceRegistry {
     removals_seq: u64,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     account_removals: BTreeMap<String, MacRemovals>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    generation: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    held_behind: Option<u64>,
 }
 
 /// What the account removed from one Mac: the clients paired with it, each with when, and the Mac
@@ -229,6 +242,10 @@ pub struct Auth {
     devices: Mutex<DeviceRegistry>,
     registry_poisoned: AtomicBool,
     removals_pending: AtomicBool,
+    held: AtomicBool,
+    /// The generation read from disk, until the account source's list has been compared with it.
+    unwitnessed: Mutex<Option<u64>>,
+    _lock: Option<std::fs::File>,
     verifier: Mutex<HttpChallengeVerifier>,
     #[cfg(test)]
     verification_time: Mutex<Option<u64>>,
@@ -247,6 +264,7 @@ impl Auth {
             }
             verifying_key(&mac.mac_signing_key).context("invalid bootstrap Mac signing key")?;
         }
+        let lock = lock_registry(&config.device_registry_path)?;
         let jwt = crate::jwt::Verifier::open(
             config.issuer.clone(),
             config.audience.clone(),
@@ -254,19 +272,23 @@ impl Auth {
             config.allow_internal_http_jwks,
         )
         .await?;
-        Self::from_verifier(config, jwt)
+        let mut auth = Self::from_verifier(config, jwt)?;
+        auth._lock = Some(lock);
+        Ok(auth)
     }
 
     fn from_verifier(config: Config, jwt: crate::jwt::Verifier) -> Result<Self> {
         let guard_path = schema_guard_path(&config.device_registry_path);
         let guarded = guard_path.exists();
-        if guarded && std::fs::read(&guard_path)? != REGISTRY_GUARD {
+        let guard = guarded.then(|| std::fs::read(&guard_path)).transpose()?;
+        let outdated_guard = guard.as_deref() == Some(UPGRADABLE_REGISTRY_GUARD);
+        if guard.is_some_and(|guard| guard != REGISTRY_GUARD) && !outdated_guard {
             bail!("invalid device registry schema guard");
         }
         if guarded && !config.device_registry_path.exists() {
             bail!("guarded device registry is missing");
         }
-        let mut migrated_registry = !guarded;
+        let mut migrated_registry = !guarded || outdated_guard;
         let mut devices = if config.device_registry_path.exists() {
             let raw = std::fs::read(&config.device_registry_path)?;
             let (
@@ -284,6 +306,8 @@ impl Auth {
                 closed_owners,
                 removals_seq,
                 account_removals,
+                generation,
+                held_behind,
             ) = match serde_json::from_slice(&raw)? {
                 RegistryOnDisk::Current(StoredDeviceRegistry {
                     schema_version,
@@ -300,6 +324,8 @@ impl Auth {
                     closed_owners,
                     removals_seq,
                     account_removals,
+                    generation,
+                    held_behind,
                 }) => (
                     schema_version,
                     devices,
@@ -315,6 +341,8 @@ impl Auth {
                     closed_owners,
                     removals_seq,
                     account_removals,
+                    generation,
+                    held_behind,
                 ),
                 RegistryOnDisk::Legacy(devices) => (
                     None,
@@ -331,9 +359,16 @@ impl Auth {
                     Vec::new(),
                     0,
                     BTreeMap::new(),
+                    0,
+                    None,
                 ),
             };
-            if guarded && schema_version != Some(REGISTRY_SCHEMA_VERSION) {
+            if guarded
+                && !matches!(
+                    schema_version,
+                    Some(REGISTRY_SCHEMA_VERSION | UPGRADABLE_SCHEMA_VERSION)
+                )
+            {
                 bail!(
                     "device registry was rewritten by an older version; refusing unsafe migration"
                 );
@@ -341,6 +376,7 @@ impl Auth {
             if !guarded && schema_version.is_some() {
                 bail!("device registry guard is missing");
             }
+            migrated_registry |= schema_version == Some(UPGRADABLE_SCHEMA_VERSION);
             let devices: HashMap<_, _> =
                 list.into_iter().map(|d| (d.device_id.clone(), d)).collect();
             if phone_macs.keys().any(|id| !devices.contains_key(id)) {
@@ -425,6 +461,8 @@ impl Auth {
                 closed_owners: closed_owners.into_iter().collect(),
                 removals_seq,
                 account_removals,
+                generation,
+                held_behind,
             }
         } else {
             DeviceRegistry::default()
@@ -476,14 +514,19 @@ impl Auth {
         }
         migrated_registry |= forget_orphan_iroh_nodes(&mut devices);
         if migrated_registry {
-            if !guarded {
+            if !guarded || outdated_guard {
                 write_atomic(&guard_path, REGISTRY_GUARD)?;
             }
             persist_registry_at(&config.device_registry_path, &devices)?;
         }
         let verifier = HttpChallengeVerifier::new(CLOCK_SKEW_MS, MAX_NONCES)
             .map_err(|_| anyhow::anyhow!("could not initialize device challenge verifier"))?;
+        let held = AtomicBool::new(devices.held_behind.is_some());
+        let unwitnessed = Mutex::new(Some(devices.generation));
         Ok(Self {
+            held,
+            unwitnessed,
+            _lock: None,
             config,
             jwt,
             devices: Mutex::new(devices),
@@ -535,7 +578,7 @@ impl Auth {
         registry
             .phone_macs
             .insert(new_id.clone(), mac.device_id.clone());
-        if let Err(e) = self.persist_registry(&registry) {
+        if let Err(e) = self.persist_registry(&mut registry) {
             // Enrollment must not become usable unless registry durability succeeds.
             registry.devices.remove(&new_id);
             registry.phone_macs.remove(&new_id);
@@ -573,7 +616,7 @@ impl Auth {
         let previous_iroh = registry.iroh_nodes.remove(device_id);
         registry.revoked_ids.insert(device_id.to_owned());
         let newly_ended = registry.push_ended.insert(device_id.to_owned());
-        if let Err(e) = self.persist_registry(&registry) {
+        if let Err(e) = self.persist_registry(&mut registry) {
             registry.revoked_ids.remove(device_id);
             if newly_ended {
                 registry.push_ended.remove(device_id);
@@ -635,7 +678,7 @@ impl Auth {
             Some(session) => registry.push_sessions.insert(device_id.to_owned(), session),
             None => registry.push_sessions.remove(device_id),
         };
-        if let Err(e) = self.persist_registry(&registry) {
+        if let Err(e) = self.persist_registry(&mut registry) {
             if let Some(old) = old {
                 registry.push.insert(device_id.to_owned(), old);
             } else {
@@ -673,7 +716,7 @@ impl Auth {
         let before = registry.clone();
         registry.push.remove(&device_id);
         registry.push_ended.insert(device_id);
-        if let Err(e) = self.persist_registry(&registry) {
+        if let Err(e) = self.persist_registry(&mut registry) {
             *registry = before;
             return Err(e);
         }
@@ -726,7 +769,7 @@ impl Auth {
         registry.push.remove(device_id);
         registry.push_sessions.remove(device_id);
         registry.push_ended.insert(device_id.to_owned());
-        if let Err(e) = self.persist_registry(&registry) {
+        if let Err(e) = self.persist_registry(&mut registry) {
             *registry = before;
             return Err(e);
         }
@@ -769,7 +812,7 @@ impl Auth {
         let before = registry.clone();
         registry.push.remove(device_id);
         registry.push_ended.insert(device_id.to_owned());
-        if let Err(e) = self.persist_registry(&registry) {
+        if let Err(e) = self.persist_registry(&mut registry) {
             *registry = before;
             return Err(e);
         }
@@ -845,7 +888,7 @@ impl Auth {
                 && existing.agreement_key.is_empty()
             {
                 registry.macs.insert(mac.mac_id.clone(), mac.clone());
-                if let Err(err) = self.persist_registry(&registry) {
+                if let Err(err) = self.persist_registry(&mut registry) {
                     registry.macs.insert(mac.mac_id.clone(), existing);
                     return Err(err);
                 }
@@ -854,7 +897,7 @@ impl Auth {
             bail!(EnrollmentError::Conflict);
         }
         registry.macs.insert(mac.mac_id.clone(), mac.clone());
-        if let Err(err) = self.persist_registry(&registry) {
+        if let Err(err) = self.persist_registry(&mut registry) {
             registry.macs.remove(&mac.mac_id);
             return Err(err);
         }
@@ -902,7 +945,7 @@ impl Auth {
             }
         }
         registry.removals_seq = last;
-        if let Err(error) = self.persist_registry(&registry) {
+        if let Err(error) = self.persist_registry(&mut registry) {
             *registry = before;
             return Err(error);
         }
@@ -936,7 +979,7 @@ impl Auth {
         }
         if !changed.is_empty() || registry.removals_seq != seq {
             registry.removals_seq = seq;
-            if let Err(error) = self.persist_registry(&registry) {
+            if let Err(error) = self.persist_registry(&mut registry) {
                 *registry = before;
                 return Err(error);
             }
@@ -957,8 +1000,64 @@ impl Auth {
         self.removals_pending.store(true, Ordering::Release);
     }
 
-    pub fn removals_pending(&self) -> bool {
-        self.removals_pending.load(Ordering::Acquire)
+    /// Whether no account can be checked: the source's list is not read yet, or this registry
+    /// went back and is not accepted.
+    pub fn accounts_unverifiable(&self) -> bool {
+        self.removals_pending.load(Ordering::Acquire) || self.held.load(Ordering::Acquire)
+    }
+
+    /// The generation to tell the account source, once its own has been compared with the one
+    /// on disk.
+    pub fn reported_generation(&self) -> Option<u64> {
+        let registry = self.devices.lock().unwrap();
+        self.unwitnessed.lock().unwrap().is_none().then_some(registry.generation)
+    }
+
+    /// The highest generation the account source has seen. A higher one than this registry's
+    /// means it was restored or rolled back, and may let in what had been removed. Caller holds
+    /// `device_gate` exclusively.
+    pub fn witness_generation(&self, seen: Option<u64>) -> Result<()> {
+        self.ensure_registry_ready()?;
+        let mut registry = self.devices.lock().unwrap();
+        let mut unwitnessed = self.unwitnessed.lock().unwrap();
+        let held = unwitnessed.unwrap_or(registry.generation);
+        if let Some(seen) = seen.filter(|seen| *seen > held)
+            && registry.held_behind.is_none_or(|behind| behind < seen)
+        {
+            eprintln!(
+                "alondra-relay: the device registry is at generation {held}, the account source saw {seen}; no account is let in until the registry is accepted"
+            );
+            self.held.store(true, Ordering::Release);
+            registry.held_behind = Some(seen);
+            self.persist_registry(&mut registry)?;
+        }
+        *unwitnessed = None;
+        Ok(())
+    }
+
+    /// The registry's generation, and the later one it is held behind, if any.
+    pub fn registry_generation(&self) -> (u64, Option<u64>) {
+        let registry = self.devices.lock().unwrap();
+        (registry.generation, registry.held_behind)
+    }
+
+    /// The operator takes the registry as it is, and lets accounts in again. Caller holds
+    /// `device_gate` exclusively.
+    pub fn accept_registry(&self) -> Result<()> {
+        self.ensure_registry_ready()?;
+        let mut registry = self.devices.lock().unwrap();
+        let Some(seen) = registry.held_behind else {
+            return Ok(());
+        };
+        let before = registry.clone();
+        registry.generation = registry.generation.max(seen);
+        registry.held_behind = None;
+        if let Err(error) = self.persist_registry(&mut registry) {
+            *registry = before;
+            return Err(error);
+        }
+        self.held.store(false, Ordering::Release);
+        Ok(())
     }
 
     pub fn revoke_mac(&self, who: &Identity) -> Result<()> {
@@ -986,7 +1085,7 @@ impl Auth {
             }
         }
         forget_orphan_iroh_nodes(&mut registry);
-        if let Err(err) = self.persist_registry(&registry) {
+        if let Err(err) = self.persist_registry(&mut registry) {
             *registry = before;
             registry.macs.insert(who.device_id.clone(), existing);
             return Err(err);
@@ -1080,7 +1179,7 @@ impl Auth {
         let Some(previous) = registry.iroh_nodes.remove(&who.device_id) else {
             return Ok(());
         };
-        if let Err(err) = self.persist_registry(&registry) {
+        if let Err(err) = self.persist_registry(&mut registry) {
             registry.iroh_nodes.insert(who.device_id.clone(), previous);
             return Err(err);
         }
@@ -1187,16 +1286,20 @@ impl Auth {
             .context("phone has no paired Mac")
     }
 
-    fn persist_registry(&self, registry: &DeviceRegistry) -> Result<()> {
+    fn persist_registry(&self, registry: &mut DeviceRegistry) -> Result<()> {
         #[cfg(test)]
         self.registry_writes.fetch_add(1, Ordering::Relaxed);
+        registry.generation += 1;
         let result = persist_registry_at(&self.config.device_registry_path, registry);
-        if result.is_err() {
-            // A failure may occur after rename. Do not trust the in-memory rollback
-            // until a fresh process has loaded the disk state.
-            self.registry_poisoned.store(true, Ordering::Release);
+        if let Err(failure) = &result {
+            registry.generation -= 1;
+            // The file on disk may already hold what the caller is about to undo in memory:
+            // only a fresh process knows which one stands.
+            if matches!(failure, WriteError::Unsynced(_)) {
+                self.registry_poisoned.store(true, Ordering::Release);
+            }
         }
-        result
+        Ok(result?)
     }
 
     fn ensure_registry_ready(&self) -> Result<()> {
@@ -1221,7 +1324,7 @@ impl Auth {
         now_ms: u64,
     ) -> Result<MacRemovals> {
         self.ensure_registry_ready()?;
-        if self.removals_pending() {
+        if self.accounts_unverifiable() {
             bail!(AccountGateError::Unavailable);
         }
         let rejected = |reason| anyhow::Error::new(DeviceRejection::new(reason, headers, method, uri, None, None, None));
@@ -1395,7 +1498,7 @@ impl Auth {
     /// Removed devices are already gone from the registry; what is left to refuse is a closed
     /// account, and anything before the account source's list is read.
     pub fn require_active_owner(&self, subject: &str) -> Result<()> {
-        if self.removals_pending() {
+        if self.accounts_unverifiable() {
             bail!(AccountGateError::Unavailable);
         }
         if self.devices.lock().unwrap().closed_owners.contains(subject) {
@@ -1782,7 +1885,7 @@ fn verify_iroh_node_proof(iroh_node_id: &str, proof: &str, device_id: &str) -> R
     Ok(())
 }
 
-fn persist_registry_at(path: &Path, registry: &DeviceRegistry) -> Result<()> {
+fn persist_registry_at(path: &Path, registry: &DeviceRegistry) -> Result<(), WriteError> {
     let mut devices: Vec<_> = registry.devices.values().cloned().collect();
     devices.sort_by(|a, b| a.device_id.cmp(&b.device_id));
     let mut revoked_ids: Vec<_> = registry.revoked_ids.iter().cloned().collect();
@@ -1808,9 +1911,7 @@ fn persist_registry_at(path: &Path, registry: &DeviceRegistry) -> Result<()> {
         .filter(|(id, _)| registry.push.contains_key(*id))
         .map(|(id, session)| (id.clone(), session.clone()))
         .collect();
-    write_atomic(
-        path,
-        &serde_json::to_vec(&StoredDeviceRegistry {
+    let bytes = serde_json::to_vec(&StoredDeviceRegistry {
             schema_version: Some(REGISTRY_SCHEMA_VERSION),
             devices,
             phone_macs: registry.phone_macs.clone(),
@@ -1825,18 +1926,57 @@ fn persist_registry_at(path: &Path, registry: &DeviceRegistry) -> Result<()> {
             closed_owners,
             removals_seq: registry.removals_seq,
             account_removals: registry.account_removals.clone(),
-        })?,
-    )
+            generation: registry.generation,
+            held_behind: registry.held_behind,
+    })
+    .map_err(|failure| WriteError::NotReplaced(failure.into()))?;
+    write_atomic(path, &bytes)
 }
 
-pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+/// Whether a failed write could have replaced the file.
+#[derive(Debug)]
+pub(crate) enum WriteError {
+    NotReplaced(anyhow::Error),
+    Unsynced(anyhow::Error),
+}
+
+impl std::fmt::Display for WriteError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotReplaced(failure) | Self::Unsynced(failure) => failure.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for WriteError {}
+
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), WriteError> {
+    let parent = replace_file(path, bytes).map_err(WriteError::NotReplaced)?;
+    #[cfg(test)]
+    {
+        let mut fail = FAIL_AFTER_RENAME_PATH.lock().unwrap();
+        if fail.as_deref() == Some(path) {
+            *fail = None;
+            return Err(WriteError::Unsynced(anyhow::anyhow!(
+                "injected post-rename directory sync failure"
+            )));
+        }
+    }
+    parent
+        .sync_all()
+        .map_err(|failure| WriteError::Unsynced(failure.into()))
+}
+
+/// Replaces `path` and hands back its directory, opened beforehand, still to be synced.
+fn replace_file(path: &Path, bytes: &[u8]) -> Result<std::fs::File> {
+    use std::io::Write;
     use std::os::unix::fs::PermissionsExt;
     let parent = path
         .parent()
         .context("device registry needs a parent directory")?;
     std::fs::create_dir_all(parent)?;
+    let parent = std::fs::File::open(parent)?;
     let tmp = path.with_extension("tmp");
-    use std::io::Write;
     let mut file = std::fs::OpenOptions::new()
         .write(true)
         .create(true)
@@ -1847,16 +1987,26 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     file.sync_all()?;
     drop(file);
     std::fs::rename(tmp, path)?;
-    #[cfg(test)]
-    {
-        let mut fail = FAIL_AFTER_RENAME_PATH.lock().unwrap();
-        if fail.as_deref() == Some(path) {
-            *fail = None;
-            bail!("injected post-rename directory sync failure");
-        }
-    }
-    std::fs::File::open(parent)?.sync_all()?;
-    Ok(())
+    Ok(parent)
+}
+
+/// Held for as long as the process serves this registry: a second writer would overwrite what
+/// the first one wrote.
+fn lock_registry(path: &Path) -> Result<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let parent = path
+        .parent()
+        .context("device registry needs a parent directory")?;
+    std::fs::create_dir_all(parent)?;
+    let lock = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(path.with_extension("lock"))?;
+    lock.try_lock()
+        .context("another relay is using this device registry")?;
+    Ok(lock)
 }
 
 #[derive(Debug)]
