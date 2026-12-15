@@ -47,7 +47,7 @@ pub struct Outcome {
 /// The Mac of a scenario: always rested, with room for everything unless a `disk` step sets its
 /// disk. It counts the samples the daemon takes of it.
 #[derive(Clone, Default)]
-pub struct CalmMac(Arc<std::sync::atomic::AtomicU64>, pub Arc<Publication>, Arc<Mutex<Option<MeasuredDisk>>>);
+pub struct CalmMac(Arc<std::sync::atomic::AtomicU64>, pub Arc<Publication>, Arc<Mutex<Option<MeasuredDisk>>>, Arc<Mutex<Option<Duration>>>);
 
 /// The disk a `disk` step set, in bytes.
 #[derive(Clone, Copy)]
@@ -59,6 +59,15 @@ struct MeasuredDisk {
 impl CalmMac {
     fn set_disk(&self, usable: u64, free: u64) {
         *self.2.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(MeasuredDisk { usable, free });
+    }
+
+    /// The first sample the daemon takes of the Mac takes `by` of real time, as on a loaded Mac.
+    pub fn slow_first_sample(&self, by: Duration) {
+        *self.3.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(by);
+    }
+
+    pub async fn wait_for_first_publication(&self) {
+        self.1.wait_for(1).await;
     }
 
     pub async fn wait_for_second_publication(&self) {
@@ -104,7 +113,10 @@ impl Publication {
 
 impl MachineProbe for CalmMac {
     fn sample(&self) -> alondra_core::Machine {
-        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let taken = self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if let Some(by) = taken.eq(&0).then(|| *self.3.lock().unwrap_or_else(std::sync::PoisonError::into_inner)).flatten() {
+            std::thread::sleep(by);
+        }
         let disk = *self.2.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let (disk_available, disk_purgeable) = disk.map_or((1 << 39, 0), |disk| (disk.free, disk.usable.saturating_sub(disk.free)));
         alondra_core::Machine {
@@ -186,6 +198,14 @@ pub fn run_with_slow_probes(scenario: &Scenario, by: Duration) -> Result<Outcome
     }
 }
 
+/// `run`, with the daemon's first sample of the Mac taking `by` of real time.
+pub fn run_with_slow_first_sample(scenario: &Scenario, by: Duration) -> Result<Outcome, ScenarioError> {
+    match run_inner(scenario, None, |_| {}, Slowness { first_sample: Some(by), ..Slowness::default() })? {
+        (outcome, None) => Ok(outcome),
+        (_, Some(failure)) => Err(failure),
+    }
+}
+
 /// `run`, with every run of a command line or a probe around the Claude hosts starting `by` after
 /// the daemon submitted the blocking job that runs it.
 pub fn run_with_late_probes(scenario: &Scenario, by: Duration) -> Result<Outcome, ScenarioError> {
@@ -202,6 +222,7 @@ struct Slowness {
     start: Option<(Duration, u64)>,
     probe: Option<Duration>,
     probe_late: Option<Duration>,
+    first_sample: Option<Duration>,
 }
 
 fn run_inner(
@@ -365,6 +386,9 @@ async fn execute(
     };
     probe(&launcher);
     let mac = CalmMac::default();
+    if let Some(by) = slowness.first_sample {
+        mac.slow_first_sample(by);
+    }
     let user_home = user_home_of(&config.home);
     make_checkout(&user_home, &scenario.world.repository).map_err(|e| invalid(&e))?;
     github.set_repository(&scenario.world.repository);
@@ -1376,6 +1400,8 @@ impl Context<'_> {
         }
         // The daemon samples the Mac as it starts, and again a sampling period later: that second
         // sample comes after the accounts were checked, whenever the first one came.
+        self.mac.wait_for_first_publication().await;
+        self.settle().await?;
         while self.mac.0.load(std::sync::atomic::Ordering::SeqCst) < 2 {
             if self.spent > MACHINE_SAMPLE * 2 {
                 return Err(ScenarioError::Invalid("the daemon did not sample the Mac a second time".into()));

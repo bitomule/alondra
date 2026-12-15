@@ -458,6 +458,31 @@ screens = ["task:t2"]
     assert_eq!(at_once.checkpoints, late.checkpoints);
 }
 
+/// The daemon waits a sampling period after its first sample of the Mac to take the second, and the
+/// scenario starts once it did. A first sample a loaded Mac takes late must not make that period
+/// start at a later instant: the scenario starts at the same instant as with a sample taken at once.
+#[test]
+fn a_first_sample_of_the_mac_taken_late_moves_no_instant() {
+    let text = r#"
+name = "a task read right after the daemon started"
+max_virtual = "1h"
+
+[[step]]
+do = "request"
+text = "Export the report"
+task = "t1"
+title = "Add the export"
+
+[[step]]
+do = "checkpoint"
+name = "started"
+screens = ["task:t1"]
+"#;
+    let at_once = run(&scenario(text), None).expect("the scenario runs");
+    let late = alondra_scenarios::runner::run_with_slow_first_sample(&scenario(text), std::time::Duration::from_millis(1500)).expect("the scenario runs");
+    assert_eq!(at_once.checkpoints, late.checkpoints);
+}
+
 /// 15 November: on a loaded Mac a release run failed «starting the SDK host» for a host that did
 /// start, only later than the daemon's I/O timeout in real time. A host that opens its socket later
 /// than that timeout still starts its node, and the scenario reads the same as with a host that
