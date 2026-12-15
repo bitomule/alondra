@@ -246,6 +246,36 @@ fn the_same_call_sent_twice_runs_its_commands_once() {
 }
 
 #[test]
+fn an_id_reused_days_later_for_other_commands_is_refused_and_leaves_the_task_without_a_wait() {
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    run(&mut s, "t-1-run-1", vec![command(TEST)]).unwrap();
+    started(&mut s, "t-1-run-1", 0);
+    ended(&mut s, "t-1-run-1", 0, exited(0, 1, "ok"));
+    let before = s.tasks[&TaskId::from("t")].command_runs.clone();
+
+    let error = run(&mut s, "t-1-run-1", vec![command("make lint")]).unwrap_err();
+    end_turn(&mut s);
+
+    assert_eq!(error.code, "interaction_id_reused");
+    assert!(error.to_string().contains("new interaction_id") && !error.to_string().contains("Alondra tells you once"), "{error}");
+    assert_eq!(s.tasks[&TaskId::from("t")].command_runs, before, "nothing starts");
+    let LifecycleRecord::TurnEnded { awaits, .. } = last(&s, "t") else { panic!("{:?}", last(&s, "t")) };
+    assert_eq!(awaits, None,"no wait for commands that do not run");
+}
+
+#[test]
+fn the_same_commands_sent_again_after_they_ended_answer_with_how_they_ended() {
+    let mut s = handed_over(&[TEST]);
+    ended(&mut s, "t-1-run-1", 0, exited(1, 1, "boom"));
+
+    let error = run(&mut s, "t-1-run-1", vec![command(TEST)]).unwrap_err();
+
+    assert_eq!(error.code, "interaction_id_reused");
+    assert!(error.to_string().contains(&format!("`{TEST}`: exit 1")), "{error}");
+}
+
+#[test]
 fn only_the_node_of_the_task_hands_it_commands() {
     let mut s = world();
     sdk_turn(&mut s, "t", "a");
