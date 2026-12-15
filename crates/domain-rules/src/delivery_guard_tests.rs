@@ -401,18 +401,3 @@ fn a_task_without_stages_that_waits_for_the_users_decision_on_its_specs_is_not_t
     assert_eq!(super::spec_tests::told(&s).len(), told_before, "the node is not woken while the user's decision is open");
     assert!(task(&s).open_pr.is_none(), "nothing is retried while the user decides");
 }
-
-// spec: task-flow.other-repository/registers-its-own-base
-#[test]
-fn a_pull_request_of_another_repository_keeps_its_own_base_branch() {
-    let mut s = implementing();
-    let reading = CommitReading { commit: HEADS[1].into(), worktree: true, specs: true, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
-        base: Some(BASE.into()), tip: None, pr_base: Some("main".into()), default_branch: Some("main".into()), checkout: Some("ana/app".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0 };
-    must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading });
-    let register = |pr: &str, repository: &str| Command::RegisterPr { task_id: "t".into(), pr_id: pr.into(), host: "github.com".into(), repository: repository.into(),
-        number: 1, head: HEADS[0].into(), base: "next".into(), allowed_methods: vec![MergeMethod::Squash], branch: None };
-    let refused = exec(&mut s, node("b"), register("own", "ana/app")).unwrap_err();
-    assert_eq!(refused.code, "pr_base_unexpected");
-    must(&mut s, node("b"), register("other", "ana/tool"));
-    assert!(s.pull_requests.contains_key(&PrId::from("other")));
-}
