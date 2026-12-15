@@ -277,7 +277,8 @@ fn stamp_reading(port: &dyn SpecWorktrees, readings: &CommitReadings, state: &Do
 fn followed(port: &dyn SpecWorktrees, readings: &CommitReadings, root: &std::path::Path, state: &DomainState, task: &Task, round: &alondra_domain_model::ValidationRound, tips: &Tips) -> Option<String> {
     let commit = port.head_commit(root).ok().filter(|commit| *commit != round.implemented)?;
     let ledger = spec_reading::ledger_dir(readings.read(port, root, &commit).ok()?.project()?);
-    let tip = match state.open_prs(task).next().and_then(|pr| tips.get(&pr.id)) {
+    let own = state.open_prs(task).find(|pr| spec_reading::of_own_repository(port, root, pr));
+    let tip = match own.and_then(|pr| tips.get(&pr.id)) {
         Some(github) => github.tip.clone(),
         None => port.base_commit(root, &commit).ok()?,
     };
@@ -295,7 +296,7 @@ fn followed(port: &dyn SpecWorktrees, readings: &CommitReadings, root: &std::pat
 /// A tip GitHub reports that this worktree lacks is fetched; when it still shares no history with
 /// `commit`, the answer is a refusal, never a missing base, which would list the whole ledger.
 fn ledger_base(port: &dyn SpecWorktrees, root: &std::path::Path, state: &DomainState, task: &Task, commit: &str, tips: &Tips) -> Result<Option<String>, DomainError> {
-    let open: Vec<&alondra_domain_model::PullRequest> = state.open_prs(task).collect();
+    let open: Vec<&alondra_domain_model::PullRequest> = state.open_prs(task).filter(|pr| spec_reading::of_own_repository(port, root, pr)).collect();
     let Some(pr) = open.iter().find(|pr| pr.head == commit).or(open.first()) else {
         return Ok(port.base_commit(root, commit).ok());
     };
@@ -1418,6 +1419,39 @@ mod tests {
         assert_eq!(against_main, refused, "its pull request targets the default branch, so asking compares with it as the delivery does, though the upstream's is still open");
         assert_eq!(listed(&repo, &state, &Tips::new()), refused, "before GitHub reports the tip, it still compares with the branch its pull request targets");
         assert!(listed(&repo, &state, &Tips::from([(own_id, github_base("t-up", upstream.clone()))])).is_empty(), "retargeted on the upstream's branch, the upstream's entries are not its own");
+    }
+
+    /// `billing` implemented in the repository `owner/app`.
+    fn in_app() -> Repo {
+        let repo = Repo::new(base());
+        repo.origins.lock().unwrap().insert(PathBuf::from("/worktree"), "owner/app".into());
+        implemented(&repo);
+        repo
+    }
+
+    // spec: task-flow.other-repository/validation-ignores-another-repository
+    #[test]
+    fn a_pull_request_of_another_repository_never_gives_the_base() {
+        let repo = in_app();
+        let state = state_with(task(ExecutionRole::Implementer));
+        let alone = listed(&repo, &state, &Tips::new());
+        let other = with_pr(state, "owner/tool", 1, &sha('7'));
+        let id = alondra_domain_model::PrId("github.com/owner/tool#1".into());
+        assert_eq!(listed(&repo, &other, &Tips::from([(id, github_base("main", sha('9')))])), alone);
+    }
+
+    // spec: task-flow.other-repository/own-pull-request-gives-the-base
+    #[test]
+    fn the_base_comes_from_the_pull_request_of_the_tasks_own_repository() {
+        let repo = in_app();
+        let state = with_pr(with_pr(state_with(task(ExecutionRole::Implementer)), "owner/tool", 1, &sha('7')), "owner/app", 2, &sha('6'));
+        let tips = Tips::from([
+            (alondra_domain_model::PrId("github.com/owner/tool#1".into()), github_base("main", sha('9'))),
+            (alondra_domain_model::PrId("github.com/owner/app#2".into()), github_base("main", sha('8'))),
+        ]);
+        let mut command = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![] };
+        let refused = stamp_with(&repo, &CommitReadings::default(), &state, &mut command, &tips).unwrap_err();
+        assert!(refused.message.contains(&sha('8')) && !refused.message.contains(&sha('9')), "{}", refused.message);
     }
 
     // spec: task-flow.blocked-delivery/round-and-delivery-agree

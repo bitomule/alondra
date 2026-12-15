@@ -235,6 +235,13 @@ fn root_of(port: &dyn SpecWorktrees, state: &DomainState, task_id: &TaskId, own:
     }
 }
 
+/// Whether `pr` is of the repository of the task's own worktree at `own`, as [`read_delivery`]
+/// takes it; so is every pull request while that repository is not known.
+pub fn of_own_repository(port: &dyn SpecWorktrees, own: &Path, pr: &alondra_domain_model::PullRequest) -> bool {
+    let normalized = alondra_domain_model::normalize_pr_repository;
+    port.origin(own).is_none_or(|origin| normalized(&origin) == normalized(&pr.repository))
+}
+
 /// What Alondra reads of `commit`, the head of a pull request of `repository`, another repository
 /// than the task's own, in the task's worktree of it at `root`: whether it turns specs on and, if
 /// it does, the suites the spec engine lists as not passed there. Nothing else is asked of it.
