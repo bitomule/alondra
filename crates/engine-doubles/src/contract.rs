@@ -288,9 +288,9 @@ pub fn idle_release(worktrees: &dyn Worktrees, idling: &Idling) {
     (idling.commit)(&dir);
     assert_eq!(own(&dir), Held { files: 0, commits: 1 }, "a commit no remote has is");
     (idling.push)(&dir);
-    assert_eq!(own(&dir), Held { files: 0, commits: 1 }, "a pushed commit over the default branch still is");
+    assert_eq!(own(&dir), Held::default(), "a commit a remote has is not");
     std::fs::write(dir.join("notes.md"), "second draft").unwrap();
-    assert_eq!(own(&dir), Held { files: 1, commits: 1 }, "a changed file is");
+    assert_eq!(own(&dir), Held { files: 1, commits: 0 }, "a changed file is");
 
     let other = Directory::new();
     let clean = (idling.fresh_worktree)(&other, "u");

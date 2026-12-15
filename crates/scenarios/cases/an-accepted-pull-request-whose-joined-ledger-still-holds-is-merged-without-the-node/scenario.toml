@@ -194,3 +194,11 @@ check = "pr_state_in"
 repository = "demo/app"
 pr = 7
 state = "merged"
+
+[[step.expect]]
+check = "node_told"
+text = "it has conflicts with"
+times = 0
+
+[[step.expect]]
+check = "no_user_card"

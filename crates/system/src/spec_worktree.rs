@@ -444,6 +444,11 @@ impl SpecWorktrees for GitSpecWorktrees {
         worktrees(state, task)
     }
 
+    fn origin(&self, root: &Path) -> Option<String> {
+        let url = git(root, &["config", "--get", "remote.origin.url"]).ok()?;
+        alondra_core::issues::repo_of_remote(String::from_utf8_lossy(&url).trim())
+    }
+
     fn head(&self, root: &Path) -> Result<SpecSource, String> {
         Ok(Box::new(Commit::of(root, "HEAD")?))
     }

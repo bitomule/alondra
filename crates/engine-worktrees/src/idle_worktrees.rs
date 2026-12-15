@@ -1,13 +1,13 @@
 //! The worktree of a task that waits with no node. Its folder goes while nothing of the task's own
-//! is in it (no uncommitted or untracked file, no commit the default branch of its remote lacks),
+//! is in it (no uncommitted or untracked file, no commit that neither a remote nor the default branch has),
 //! its branch stays, and the folder comes back at the same path before the task's agent starts
 //! again. A worktree with work of its own is never touched.
 use std::path::Path;
 
-use alondra_domain_model::{Command, TaskId, WorktreeEnd, WorktreeOrigin};
+use alondra_domain_model::{Command, DomainState, TaskId, WorktreeEnd, WorktreeOrigin};
 use alondra_engine_ports::Runtime;
 use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
-use alondra_engine_ports::worktrees::{TaskWorktree, Workplace, slug};
+use alondra_engine_ports::worktrees::{Recreated, TaskWorktree, slug};
 use anyhow::{Result, anyhow};
 
 /// What a release removed: how many worktrees and their bytes.
@@ -17,22 +17,30 @@ pub struct Freed {
     pub bytes: u64,
 }
 
+/// Held while a worktree is released and while one is made again, so a resume that lands during a
+/// release finds the folder gone and makes it again, never the reverse.
+static IDLE_WORKTREES: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// Removes each worktree of `task` that Alondra made for it, in the folder named after it, that holds
 /// no work of its own, and records it as released while idle. The caller knows no agent of the task
 /// runs.
 pub async fn release(domain: &dyn Runtime, task: &TaskId) -> Result<Freed> {
+    let _held = IDLE_WORKTREES.lock().await;
     let state = domain.state();
     let Some(own) = state.tasks.get(task).filter(|own| !own.over() && !own.ending()) else { return Ok(Freed::default()) };
     let name = slug(&task.0);
-    let paths: Vec<String> = own.open_worktrees()
+    let paths: Vec<(String, Option<String>)> = own.open_worktrees()
         .filter(|(path, worktree)| matches!(worktree.origin, WorktreeOrigin::Task | WorktreeOrigin::Inherited)
             && Path::new(path.as_str()).file_name().is_some_and(|folder| folder == name.as_str())
             && state.worktree_held_by_other(path, task).is_none())
-        .map(|(path, _)| path.clone()).collect();
+        .map(|(path, worktree)| (path.clone(), worktree.branch.clone())).collect();
+    let execution = |state: &DomainState| state.lifecycle_of(task).ok()
+        .map(|lifecycle| (lifecycle.pending_inputs().len(), lifecycle.host_released(), lifecycle.takeover(), lifecycle.activity()));
+    let looked_at = execution(&state);
     drop(state);
     let worktrees = domain.ports().worktrees();
     let mut freed = Freed::default();
-    for path in paths {
+    for (path, recorded) in paths {
         let dir = Path::new(&path);
         if !worktrees.exists(dir) || worktrees.unreachable_link(dir).is_some() || crate::task_worktrees::may_handle(domain, &path).is_err() {
             continue;
@@ -41,6 +49,14 @@ pub async fn release(domain: &dyn Runtime, task: &TaskId) -> Result<Freed> {
         if !work.nothing() {
             log!("keeping the worktree {path} of {task} while it waits: {} uncommitted file(s), {} commit(s) of its own", work.files, work.commits);
             continue;
+        }
+        let branch = worktrees.branch_in(dir).await;
+        if execution(&domain.state()) != looked_at {
+            break;
+        }
+        if branch.is_some() && branch != recorded {
+            domain.execute_system_command(Command::RecordTaskWorktree { task_id: task.clone(), path: path.clone(), origin: WorktreeOrigin::Task, branch })
+                .map_err(|error| anyhow!("{error}"))?;
         }
         match worktrees.remove_linked(dir).await.map_err(|why| anyhow!("the worktree {path} of {task} could not be released: {why}"))? {
             TaskWorktree::Removed { freed: bytes } => {
@@ -56,29 +72,29 @@ pub async fn release(domain: &dyn Runtime, task: &TaskId) -> Result<Freed> {
     Ok(freed)
 }
 
-/// Makes again, at the same path and from its branch, each worktree of `task` released while it
-/// waited, and records it as the task's again. How many came back.
-pub async fn restore(domain: &dyn Runtime, task: &TaskId) -> Result<usize> {
-    let released: Vec<String> = domain.state().tasks.get(task).filter(|own| !own.over())
+/// Makes again, at the same path and on the branch it had, each worktree of `task` released while it
+/// waited, and records it as the task's again. The base one was made from when its branch was gone.
+pub async fn restore(domain: &dyn Runtime, task: &TaskId) -> Result<Option<String>> {
+    let _held = IDLE_WORKTREES.lock().await;
+    let released: Vec<(String, Option<String>)> = domain.state().tasks.get(task).filter(|own| !own.over())
         .map(|own| own.worktrees.iter().filter(|(_, worktree)| worktree.end == Some(WorktreeEnd::ReleasedWhileIdle))
-            .map(|(path, _)| path.clone()).collect())
+            .map(|(path, worktree)| (path.clone(), worktree.branch.clone())).collect())
         .unwrap_or_default();
     let worktrees = domain.ports().worktrees();
-    let mut restored = 0;
-    for path in released {
+    let mut from_base = None;
+    for (path, branch) in released {
         let dir = Path::new(&path);
         if !worktrees.exists(dir) {
-            let (workplace, original) = worktrees.reopen(dir, &slug(&task.0), dir, None, None).await
+            let made = worktrees.recreate(dir, &slug(&task.0), branch.as_deref()).await
                 .map_err(|why| anyhow!("the worktree {path} of {task} could not be made again: {why}"))?;
-            if !original || !matches!(workplace, Workplace::Made(_) | Workplace::Reused(_)) {
-                return Err(anyhow!("the worktree {path} of {task} could not be made again at the same path"));
+            if let Recreated::FromBase(base) = made {
+                from_base = Some(base);
             }
         }
         let branch = worktrees.branch_in(dir).await;
         domain.execute_system_command(Command::RecordTaskWorktree { task_id: task.clone(), path: path.clone(), origin: WorktreeOrigin::Task, branch })
             .map_err(|error| anyhow!("{error}"))?;
         log!("made the worktree {path} of {task} again for its next turn");
-        restored += 1;
     }
-    Ok(restored)
+    Ok(from_base)
 }

@@ -250,8 +250,8 @@ impl Worktrees for GitWorktrees {
     fn own_work<'a>(&'a self, top: &'a Path) -> Git<'a, Result<Held, String>> {
         Box::pin(worktree::own_work(top))
     }
-    fn recreate<'a>(&'a self, original: &'a Path, slug: &'a str) -> Git<'a, Result<alondra_engine_ports::worktrees::Recreated, LaunchError>> {
-        Box::pin(launch_worktree::recreate(original, slug))
+    fn recreate<'a>(&'a self, original: &'a Path, slug: &'a str, branch: Option<&'a str>) -> Git<'a, Result<alondra_engine_ports::worktrees::Recreated, LaunchError>> {
+        Box::pin(launch_worktree::recreate(original, slug, branch))
     }
     fn lock<'a>(&'a self, dir: &'a Path, task: &'a str) -> Git<'a, ()> {
         Box::pin(worktree::lock(dir, task))

@@ -45,6 +45,13 @@ pub(crate) use self::{account_login::*, account_settings::*, provider_access::*,
 type Result<T, E = DomainError> = std::result::Result<T, E>;
 
 
+/// What registering `pr`, which another task owns, is told: the task that delivers it, by its title.
+fn owned_by(domain: &DomainState, pr: &PullRequest) -> String {
+    let owner = domain.tasks.get(&pr.task_id).map(|task| task.title.clone()).unwrap_or_default();
+    format!("Pull request {}#{} belongs to the task «{owner}», which delivers it: a pull request moves to another live task only through a continuation. \
+        Send the work about it to «{owner}» instead of registering it here or creating another task for it.", pr.repository, pr.number)
+}
+
 pub(crate) fn pr_head_mismatch(pr: &PullRequest, head: &str) -> String {
     format!("PR #{} is at {}, not {head}. If {head} is your latest commit, push it and present again; \
         to present the commit the PR is at, give head {} or leave head out", pr.number, pr.head, pr.head)
@@ -3332,7 +3339,7 @@ pub(crate) fn apply(
             if let Some(p) = known {
                 if p.task_id != *task_id {
                     if !domain.task(&p.task_id)?.state.terminal() {
-                        return fail("pr_owned_by_other_task", "PR is already registered by a live task");
+                        return fail("pr_owned_by_other_task", &owned_by(domain, p));
                     }
                     let review = p.review.clone();
                     let existing = p.id.clone();
@@ -3424,7 +3431,7 @@ pub(crate) fn apply(
                     if pr.state != PrState::Open && domain.task(&pr.task_id)?.state.terminal() {
                         return Ok(());
                     }
-                    return fail("pr_owned_by_other_task", "PR is registered by another task");
+                    return fail("pr_owned_by_other_task", &owned_by(domain, pr));
                 }
                 let pr_id = pr.id.clone();
                 apply(domain, actor, &Command::ObservePrState { pr_id: pr_id.clone(), head: sha.clone(), base: base.clone(), state: *state, merged_head: merged_head.clone() }, effects, created, lifecycles)?;
@@ -4538,7 +4545,7 @@ pub(crate) fn apply(
             let worktrees = &mut domain.tasks.get_mut(task_id).unwrap().worktrees;
             match worktrees.get_mut(path) {
                 Some(known) if known.end.is_none() => {
-                    if known.branch.is_none() {
+                    if branch.is_some() {
                         known.branch = branch.clone();
                     }
                 }

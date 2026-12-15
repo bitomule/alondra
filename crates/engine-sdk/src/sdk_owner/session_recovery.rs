@@ -68,9 +68,12 @@ pub(super) fn before_launch(domain: &Arc<dyn Runtime>, task: &TaskId, host_state
 /// every launch needs, also one that carries the session on in another account. What made it again
 /// is returned when it did.
 fn ensure_folder(domain: &Arc<dyn Runtime>, task: &TaskId, directory: &std::path::Path) -> Result<Option<FreshSessionCause>, Failed> {
+    let (runtime, id) = (Arc::clone(domain), task.clone());
+    let from_base = blocking(async move { runtime.engine().restore_idle_worktrees(&id).await })
+        .map_err(|error| Failed::new(format!("{error:#}")))?;
     if directory.exists() {
         lock_folder(domain, task, directory);
-        return Ok(None);
+        return Ok(from_base.map(|base| FreshSessionCause::WorktreeRecreatedFromBase { base }));
     }
     recreate(domain, task, directory).map(Some)
 }
@@ -103,7 +106,7 @@ fn session_known(domain: &Arc<dyn Runtime>, task: &TaskId) -> Option<String> {
 fn recreate(domain: &Arc<dyn Runtime>, task: &TaskId, directory: &std::path::Path) -> Result<FreshSessionCause, Failed> {
     let slug = alondra_engine_ports::worktrees::slug(&task.0);
     let (runtime, folder) = (Arc::clone(domain), directory.to_path_buf());
-    let made = blocking(async move { runtime.ports().worktrees().recreate(&folder, &slug).await });
+    let made = blocking(async move { runtime.ports().worktrees().recreate(&folder, &slug, None).await });
     match made {
         Ok(Recreated::FromBranch) => {
             log!("{task} had its work folder {} deleted: it was made again from its branch", directory.display());
@@ -168,7 +171,7 @@ pub(super) fn never_started(domain: &dyn Runtime, task: &TaskId, host_state: &st
 
 /// Runs `work` to its end on a runtime of its own, from a thread of its own: the caller may be a
 /// thread of the daemon's runtime that cannot drive it.
-fn blocking<T: Send + 'static>(work: impl std::future::Future<Output = T> + Send + 'static) -> T {
+pub(super) fn blocking<T: Send + 'static>(work: impl std::future::Future<Output = T> + Send + 'static) -> T {
     let run = move || tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime for the check of a launch").block_on(work);
     clock::spawn_thread(run).join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }

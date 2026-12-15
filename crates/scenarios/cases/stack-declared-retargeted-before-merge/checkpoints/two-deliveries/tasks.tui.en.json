@@ -60,7 +60,10 @@
                     "kind": "view"
                   },
                   "struck": false,
-                  "title": "Add the CSV export"
+                  "title": "Add the CSV export",
+                  "worktrees": [
+                    "<scenario>/repos/t1/.claude/worktrees/t1"
+                  ]
                 },
                 {
                   "badges": [
@@ -84,7 +87,10 @@
                     "kind": "view"
                   },
                   "struck": false,
-                  "title": "Add the PDF export"
+                  "title": "Add the PDF export",
+                  "worktrees": [
+                    "<scenario>/repos/t1/.claude/worktrees/t1"
+                  ]
                 }
               ],
               "depth": 1,

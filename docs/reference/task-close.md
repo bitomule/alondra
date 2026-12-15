@@ -45,25 +45,28 @@ never a worktree of another live task, and releases them like the recorded ones.
 
 Each start of the daemon releases, with the same rules, the worktrees that done and cancelled
 tasks still have on disk. Worktrees an older version marked as kept after "Leave it open" are
-released; worktrees the user kept on the unsaved work card stay. Folders named after no task
-Alondra has are not touched, nor are worktrees of live tasks, except those of tasks that never
-started, which the next section covers. Nothing is swept between two starts unless a task ends.
+released; worktrees the user kept on the unsaved work card stay. Worktrees of live tasks and of
+no task are covered by the two sections below. Nothing is swept between two starts unless a task
+ends or comes to wait.
 
 ## Worktrees only while the task has a node
-<!-- section: task-close.idle-worktree-release-overview explains: task-close.idle-worktree-release, decision:an-idle-task-keeps-no-clean-worktree -->
+<!-- section: task-close.idle-worktree-release-overview explains: task-close.idle-worktree-release, decision:a-waiting-task-frees-its-published-worktree -->
 
 A task's worktree is made when the task is admitted to a node, not when it is launched into the
-queue: a task waiting for a free slot has no folder on disk. A start that fails after its
-worktree was made removes it again. When a task is paused, by the user or by Alondra, and its
-worktree has no work of its own (no commit over the default branch of its remote, no uncommitted
-or untracked file), Alondra removes the folder, keeps the branch and records the worktree as
-"released while idle". Before the task's agent starts again, the folder is made again at the same
-path from the branch, and the session resumes there. A worktree with work of its own, pushed or
-not, stays as it is, and so does the worktree of a task whose agent process still runs. A task
-that ends while released has nothing to remove. Each start of the daemon also removes the
-worktrees without work of their own of open tasks that never started, except one being launched,
-and logs one line with how many it removed and how much space that freed; a second start finds
-nothing to remove and logs nothing.
+queue. A start that fails after its worktree was made removes it again. When an open task comes
+to wait with no agent process running, and at each start of the daemon, Alondra removes the
+folder if it has no uncommitted or untracked file and every commit is in the default branch or
+on a remote, keeps the branch and records the worktree as "released while idle". Before the
+task's agent starts again, or whenever its folder is missing, the folder is made again at the
+same path on the same branch. The worktree of a task whose agent process still runs stays. The
+start logs one line with how many waiting tasks gave up a worktree and how much space that freed.
+
+## Worktrees no task holds
+<!-- section: task-close.orphan-worktrees-overview explains: task-close.orphan-worktrees, decision:a-worktree-no-task-holds-is-removed -->
+
+At each start of the daemon and when a task ends, a worktree under `.claude/worktrees/` of a
+known project that no open task holds is removed when it is unlocked, clean and every commit is
+in the default branch or on a remote. Its branch stays.
 
 ## What the rules may reach
 <!-- section: task-close.boundary-overview explains: task-close.boundary, boundary:task-close -->

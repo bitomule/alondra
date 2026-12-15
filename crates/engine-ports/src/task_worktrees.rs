@@ -22,8 +22,9 @@ pub trait TaskWorktrees: Send + Sync {
     /// Removes the worktrees of `task`, which waits with no agent running, that hold no work of their
     /// own, keeping their branches; how many went and their bytes.
     fn release_idle<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a TaskId) -> Work<'a, anyhow::Result<(usize, u64)>>;
-    /// Makes again, at the same paths, the worktrees of `task` released while it waited; how many.
-    fn restore_idle<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a TaskId) -> Work<'a, anyhow::Result<usize>>;
+    /// Makes again, at the same paths, the worktrees of `task` released while it waited. The base
+    /// one was made from when its branch was gone.
+    fn restore_idle<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a TaskId) -> Work<'a, anyhow::Result<Option<String>>>;
     /// Locks the worktree of each open task that is not locked yet.
     fn lock_open<'a>(&'a self, _runtime: &'a dyn Runtime) -> Work<'a, ()> {
         Box::pin(async {})

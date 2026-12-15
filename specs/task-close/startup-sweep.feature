@@ -30,14 +30,14 @@ Feature: The daemon's start releases what earlier ends left behind
     And the user gets one card naming "other/.claude/worktrees/t-a" with "1 commit not pushed"
 
   @id:unknown-folder-untouched
-  Scenario: A folder named after no task Alondra has is not touched
-    Given a worktree "repo/.claude/worktrees/release-0-3-30" and no task "release-0-3-30"
+  Scenario: A folder named after no task Alondra has, with unsaved work, is not touched
+    Given a worktree "repo/.claude/worktrees/release-0-3-30" holding the untracked file "notes.md" and no task "release-0-3-30"
     When the daemon starts
     Then the folder is still on disk
 
   @id:live-task-untouched
-  Scenario: The worktree of a live task is not touched
-    Given task "t-a" paused by the user, with no pull request and its worktree on disk
+  Scenario: The worktree of a live task with unsaved work is not touched
+    Given task "t-a" paused by the user, with no pull request and its worktree on disk holding the modified file "src/a.rs"
     When the daemon starts
     Then the folder is still on disk
 
