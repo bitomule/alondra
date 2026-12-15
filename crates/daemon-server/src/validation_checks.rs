@@ -1422,8 +1422,8 @@ mod tests {
     // spec: task-flow.other-repository/own-pull-request-gives-the-base
     #[test]
     fn the_base_comes_from_the_pull_request_of_the_tasks_own_repository() {
-        let (repo, head) = in_app();
-        let state = with_pr(with_pr(state_with(task(ExecutionRole::Implementer)), "owner/tool", 1, &sha('7')), "owner/app", 2, &head);
+        let (repo, _) = in_app();
+        let state = with_pr(with_pr(state_with(task(ExecutionRole::Implementer)), "owner/tool", 1, &sha('7')), "owner/app", 2, &sha('6'));
         let tips = Tips::from([
             (alondra_domain_model::PrId("github.com/owner/tool#1".into()), github_base("main", sha('9'))),
             (alondra_domain_model::PrId("github.com/owner/app#2".into()), github_base("main", sha('8'))),
