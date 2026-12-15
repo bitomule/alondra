@@ -519,6 +519,24 @@ fn a_branch_above_a_squash_merged_one_is_replayed_with_only_its_own_commits_and_
 
 // spec: branch-update.stacked-pr/restacked-and-merged
 #[test]
+fn the_published_commits_are_kept_before_the_replay_is_pushed() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let fixture = Fixture::new(&[(LIB, Some("fn refund() {}\n"))]);
+    let (below, above) = squashed_below(&fixture);
+    let hook = fixture.remote.join("hooks/pre-receive");
+    std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    let script = format!("#!/bin/sh\nunset GIT_DIR GIT_QUARANTINE_PATH\nexec git -C '{}' rev-parse --verify --quiet refs/remotes/alondra-replaced/{above}\n", fixture.task.display());
+    std::fs::write(&hook, script).unwrap();
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let request = fixture.stacked_request(&below);
+
+    let planned = GitBranchRefresher.plan(&request);
+
+    GitBranchRefresher.publish(&request, ready(&planned)).expect("the remote finds the commits kept");
+}
+
+// spec: branch-update.stacked-pr/restacked-and-merged
+#[test]
 fn a_replayed_branch_is_not_replayed_again_when_the_default_branch_moves() {
     let fixture = Fixture::new(&[(LIB, Some("fn refund() {}\n"))]);
     let (below, _) = squashed_below(&fixture);

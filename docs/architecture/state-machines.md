@@ -5688,7 +5688,7 @@ truth = ["memory", "sqlite:branch_update"]
   `merge_bypassing`; `confirm` (Merged: record; otherwise `queued`).
 - **Before the due PRs** (`replay_undecided`): a delivered PR the user has not decided on, with something merged below
   it, is replayed onto the default branch (M-GH-14) and then retargeted to it. Expired checks or approvals go back to
-  the node; a conflict or nothing to replay is noted in `replayed_at` and only the base moves.
+  the node; a conflict, a declined replay or nothing to replay is noted in `replayed_at` and at most the base moves.
 - **Stacked PRs** (`replayed`): a due PR whose lower one merged is replayed before it is retargeted. A conflict moves
   the base first and hands the PR back with the files and, when known, the `git rebase --onto` that keeps only its own
   commits.
@@ -6012,8 +6012,8 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   that list; a conflict that is not derived is handed back as before.
 - **Persistence and restart**: the record survives. A `Planned` record is resolved by reading GitHub: the head is `to_head`
   (pushed before the stop) or it is not (dropped, and a new attempt may follow). A `Pushed` one is settled. Nothing decides by time.
-  A stop between the push of a replay and writing `refs/remotes/alondra-replaced/<head>` leaves the old worktree
-  commits counted as unpushed work, so closing the task asks about them.
+  A replay writes `refs/remotes/alondra-replaced/<head>` before it pushes, so a stop in between never leaves the
+  published commits counted as unpushed work.
 
 ### Findings
 

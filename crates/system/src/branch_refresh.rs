@@ -32,7 +32,12 @@ impl BranchRefresher for GitBranchRefresher {
     fn publish(&self, request: &RefreshRequest, refresh: &Refresh) -> Result<(), String> {
         let root = request.worktree.as_path();
         let restacked = !request.merged_below.is_empty();
-        if !restacked {
+        if restacked {
+            // The worktree stays where it was: its commits were published, so they do not count as
+            // work no remote has. Kept before the push, so that a stop in between loses nothing.
+            let kept = format!("refs/remotes/alondra-replaced/{}", request.head);
+            git(root, &["update-ref", &kept, &request.head])?;
+        } else {
             at_head(root, &request.head)?;
         }
         let lease = format!("--force-with-lease=refs/heads/{}:{}", request.head_ref, request.head);
@@ -45,10 +50,7 @@ impl BranchRefresher for GitBranchRefresher {
             });
         }
         if restacked {
-            // The worktree stays where it was: its commits were published, so they do not count as
-            // work no remote has.
-            let kept = format!("refs/remotes/alondra-replaced/{}", request.head);
-            return git(root, &["update-ref", &kept, &request.head]).map(|_| ());
+            return Ok(());
         }
         git(root, &["reset", "--quiet", "--keep", &refresh.new_head]).map(|_| ())
     }
