@@ -184,6 +184,11 @@
           "id": "context",
           "items": [
             {
+              "text": "1 of 2 in the stack",
+              "tone": "neutral",
+              "type": "notice"
+            },
+            {
               "items": [
                 {
                   "label": "Task",
@@ -481,6 +486,16 @@
           "collapsed": false,
           "id": "context",
           "items": [
+            {
+              "text": "Depends on #7 · Pull request 7",
+              "tone": "neutral",
+              "type": "notice"
+            },
+            {
+              "text": "2 of 2 in the stack",
+              "tone": "neutral",
+              "type": "notice"
+            },
             {
               "items": [
                 {

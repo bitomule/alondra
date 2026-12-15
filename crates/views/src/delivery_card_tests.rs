@@ -485,3 +485,119 @@ fn a_spec_the_delivery_does_not_show_and_a_card_that_is_no_final_delivery_are_no
     assert!(matches!(ask(&state, "delivery_spec:i-1:task-flow.stalls"), Err(BuildError::NotFound)));
     assert!(ask(&state, "delivery_spec:i-3:task-flow.stalls").is_ok());
 }
+
+fn stacked_pr(state: &mut DomainState, id: &str, number: u64, branch: &str, base: &str) {
+    let mut pr = state.pull_requests[&"pr-1".into()].clone();
+    pr.id = id.into();
+    pr.number = number;
+    pr.head = format!("head{number}");
+    pr.base = base.into();
+    pr.branch = Some(branch.into());
+    pr.repository = "owner/lib".into();
+    pr.allowed_methods = vec![alondra_domain_model::MergeMethod::Squash];
+    state.pull_requests.insert(id.into(), pr);
+}
+
+/// Pull requests 2, 3 and 4 of "owner/lib" in one delivery, each on the branch of the one below.
+fn stack() -> (DomainState, LiveSnapshot) {
+    let mut state = pr_fixture();
+    for review in ["i-5", "i-6"] {
+        state.interactions.remove(&review.into());
+    }
+    stacked_pr(&mut state, "pr-1", 2, "stack-2", "main");
+    stacked_pr(&mut state, "pr-2", 3, "stack-3", "stack-2");
+    stacked_pr(&mut state, "pr-3", 4, "stack-4", "stack-3");
+    state.interactions.get_mut(&"i-3".into()).unwrap().payload = InteractionPayload::Delivery {
+        targets: ["pr-1", "pr-2", "pr-3"].map(|id| alondra_domain_model::DeliveryTarget::PullRequest { pr_id: id.into(), head: state.pull_requests[&id.into()].head.clone() }).to_vec(),
+        is_final: true, acceptance: None, feedback: vec![],
+    };
+    let mut live = LiveSnapshot::default();
+    for (id, title) in [("pr-1", "Add the parser"), ("pr-2", "Use the parser"), ("pr-3", "Document the parser")] {
+        live.pull_requests.push(LivePullRequest { id: id.into(), title: Some(title.into()), fetched: true,
+            checks: vec![LiveCheck { name: "build".into(), state: CheckState::Pass }], ..Default::default() });
+    }
+    (state, live)
+}
+
+fn text_of(view: &View) -> String {
+    serde_json::to_string(view).unwrap()
+}
+
+// spec: delivery-card.stack-cards/depends-on-line
+#[test]
+fn the_card_of_a_stacked_pull_request_names_what_it_depends_on_and_its_place() {
+    let (state, live) = stack();
+    let spanish = text_of(&render(&state, &live, Client::Tui, Lang::Es, "card:pr-2", ""));
+    assert!(spanish.contains("Depende de #2 · Add the parser"), "{spanish}");
+    assert!(spanish.contains("2 de 3 en la pila"), "{spanish}");
+    let english = text_of(&render(&state, &live, Client::Tui, Lang::En, "card:pr-2", ""));
+    assert!(english.contains("Depends on #2 · Add the parser"), "{english}");
+    assert!(english.contains("2 of 3 in the stack"), "{english}");
+}
+
+// spec: delivery-card.stack-cards/bottom-card-has-no-dependency
+#[test]
+fn the_card_at_the_bottom_of_a_stack_names_no_dependency() {
+    let (state, live) = stack();
+    let bottom = text_of(&render(&state, &live, Client::Tui, Lang::En, "card:pr-1", ""));
+    assert!(bottom.contains("1 of 3 in the stack"), "{bottom}");
+    assert!(!bottom.contains("Depends on"), "{bottom}");
+}
+
+// spec: delivery-card.stack-cards/queued-line
+#[test]
+fn an_accepted_card_that_waits_for_the_one_below_says_so() {
+    let (mut state, live) = stack();
+    state.merge_authorizations.insert("auth".into(), alondra_domain_model::MergeAuthorization {
+        id: "auth".into(), task_id: "t-1".into(), pr_id: "pr-2".into(), presentation_id: "i-3".into(), head: "head3".into(),
+        method: alondra_domain_model::MergeMethod::Squash, user_id: "ana".into(), valid: true,
+        attempt: alondra_domain_model::MergeAttemptState::Unclaimed, claimed_by: None, at_revision: 1, despite_pending_message: false,
+    });
+    assert!(text_of(&render(&state, &live, Client::Tui, Lang::Es, "card:pr-2", "")).contains("En cola: se fusiona después de #2"));
+    assert!(text_of(&render(&state, &live, Client::Tui, Lang::En, "card:pr-2", "")).contains("Queued: merges after #2"));
+    assert!(!text_of(&render(&state, &live, Client::Tui, Lang::En, "card:pr-3", "")).contains("Queued"), "only the accepted card waits in line");
+}
+
+// spec: delivery-card.stack-cards/no-checks-line
+#[test]
+fn a_pull_request_with_no_checks_says_github_checked_nothing() {
+    let (state, mut live) = stack();
+    live.pull_requests[0].checks.clear();
+    let spanish = text_of(&render(&state, &live, Client::Tui, Lang::Es, "card:pr-1", ""));
+    assert!(spanish.contains("Este repositorio no tiene CI: GitHub no comprobó nada"), "{spanish}");
+    let english = text_of(&render(&state, &live, Client::Tui, Lang::En, "card:pr-1", ""));
+    assert!(english.contains("This repository has no CI: GitHub checked nothing"), "{english}");
+    assert!(!text_of(&render(&state, &live, Client::Tui, Lang::En, "card:pr-2", "")).contains("no CI"), "a pull request with checks says nothing");
+}
+
+/// The stack the captures show: pull request 3 accepted and waiting for 2, which has no checks.
+fn captured_stack() -> (DomainState, LiveSnapshot) {
+    let (mut state, mut live) = stack();
+    state.merge_authorizations.insert("auth".into(), alondra_domain_model::MergeAuthorization {
+        id: "auth".into(), task_id: "t-1".into(), pr_id: "pr-2".into(), presentation_id: "i-3".into(), head: "head3".into(),
+        method: alondra_domain_model::MergeMethod::Squash, user_id: "ana".into(), valid: true,
+        attempt: alondra_domain_model::MergeAttemptState::Unclaimed, claimed_by: None, at_revision: 1, despite_pending_message: false,
+    });
+    live.pull_requests[0].checks.clear();
+    (state, live)
+}
+
+// spec: delivery-card.stack-cards/stack-cards-in-every-client
+#[test]
+fn the_three_cards_of_a_stack_the_captures_show_match_their_goldens() {
+    macro_rules! golden {
+        ($name:literal) => {
+            ($name, include_str!(concat!("../../../fixtures/views/cards/", $name)))
+        };
+    }
+    let (state, live) = captured_stack();
+    for (client, files) in [
+        (Client::Ios, [golden!("card-stack-1-es.json"), golden!("card-stack-2-es.json"), golden!("card-stack-3-es.json")]),
+        (Client::Mac, [golden!("card-stack-1-es-mac.json"), golden!("card-stack-2-es-mac.json"), golden!("card-stack-3-es-mac.json")]),
+        (Client::Tui, [golden!("card-stack-1-es-tui.json"), golden!("card-stack-2-es-tui.json"), golden!("card-stack-3-es-tui.json")]),
+    ] {
+        for (pr, (filename, expected)) in ["pr-1", "pr-2", "pr-3"].into_iter().zip(files) {
+            assert_golden(filename, &render(&state, &live, client, Lang::Es, &format!("card:{pr}"), "2026-09-30T10:00:00Z"), expected);
+        }
+    }
+}

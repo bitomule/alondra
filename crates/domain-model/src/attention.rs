@@ -18,8 +18,6 @@ pub struct CardRef {
 pub enum WaitReason {
     /// An open task blocks it.
     BlockedBy { task: TaskId },
-    /// It is stacked on a PR that is not merged.
-    UpstreamPr { number: u64 },
     /// An open card of the task holds it back until the user answers.
     Answer { card: InteractionId, need: String },
     /// Its node is resolving the conflicts Alondra handed back.
@@ -176,15 +174,6 @@ impl DomainState {
         }
         if let Some(card) = holds.first_card(&p.id).and_then(|id| self.interactions.get(&id)) {
             return Attention::Wait(WaitReason::Answer { card: card.id.clone(), need: card.card.effective_title().to_owned() });
-        }
-        if let Some(stack) = &t.stack
-            && let Some(upstream) = self.interactions.get(&stack.presentation_id)
-            && self.open(upstream)
-            && upstream.id != p.id
-            && self.pull_requests.get(&stack.pr_id).is_none_or(|pr| pr.state == PrState::Open)
-        {
-            let number = self.pull_requests.get(&stack.pr_id).map_or(0, |pr| pr.number);
-            return Attention::Wait(WaitReason::UpstreamPr { number });
         }
         Attention::Act(CardRef { interaction: p.id.clone(), revision: p.revision })
     }
