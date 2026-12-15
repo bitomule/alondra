@@ -2030,6 +2030,8 @@ mod write_cost_tests;
 mod pr_identity_tests;
 #[cfg(test)]
 mod branch_refresh_tests;
+#[cfg(test)]
+mod provider_transition_tests;
 pub mod retention_fixtures;
 mod stored_journals;
 mod stored_details;
