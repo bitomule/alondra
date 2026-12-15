@@ -731,6 +731,12 @@ impl PullRequest {
     pub fn is_tracked(&self) -> bool {
         self.tracking.is_tracked()
     }
+    /// It is of another repository than `checkout`, a worktree's GitHub `owner/repo`; `false`
+    /// while the worktree's is unknown.
+    pub fn outside(&self, checkout: Option<&str>) -> bool {
+        checkout.is_some_and(|own| self.host != "github.com"
+            || !std::iter::once(&self.repository).chain(&self.aliases).any(|name| name.eq_ignore_ascii_case(own)))
+    }
     /// Its current address names it: what a new read or a node's register may reuse it by.
     pub fn lives_at(&self, host: &str, repository: &str, number: u64) -> bool {
         self.host == host && self.number == number && self.repository == repository

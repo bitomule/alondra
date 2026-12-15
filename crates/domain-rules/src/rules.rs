@@ -1200,7 +1200,7 @@ pub(crate) fn withdraw_deliveries_behind_their_targets(domain: &mut DomainState,
             }
             targets.iter().find_map(|target| match target {
                 DeliveryTarget::PullRequest { pr_id, head } => domain.pull_requests.get(pr_id).filter(|pr| pr.state != PrState::Closed).and_then(|pr| {
-                    let rebased = t.gated() && t.validation.reading_of(head, false).is_some_and(|reading| reading.pr_base.as_deref() != Some(pr.base.as_str()));
+                    let rebased = t.gated() && !pr.outside(t.validation.checkout()) && t.validation.reading_of(head, false).is_some_and(|reading| reading.pr_base.as_deref() != Some(pr.base.as_str()));
                     if pr.head != *head { Some(delivery_withdrawn_behind_pr(pr.number)) } else { rebased.then(|| delivery_withdrawn_base_moved(pr.number, &pr.base)) }
                 }),
                 DeliveryTarget::DocumentRevision { document_id, revision_id } => domain.documents.get(document_id)
@@ -3281,7 +3281,8 @@ pub(crate) fn apply(
             id(&pr_id.0)?;
             if let Some(task) = domain.tasks.get(task_id).filter(|task| task.gated()) {
                 let expected = domain.expected_bases(task);
-                if !expected.is_empty() && !expected.contains(base) {
+                let own = task.validation.checkout().is_none_or(|checkout| host == "github.com" && repository.eq_ignore_ascii_case(checkout));
+                if own && !expected.is_empty() && !expected.contains(base) {
                     return refuse("pr_base_unexpected", "base", &format!(
                         "A task in stages delivers to {}: open the pull request against it", expected.join(" or ")));
                 }

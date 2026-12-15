@@ -84,7 +84,7 @@ fn record(verdict: ValidationVerdict) -> Command {
 fn reading(owed: Vec<ValidationItem>) -> Command {
     Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
         commit: HEAD.into(), worktree: true, specs: true, owed, problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
-        base: Some(BASE.into()), tip: None, pr_base: None, default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0,
+        base: Some(BASE.into()), tip: None, pr_base: None, default_branch: Some("main".into()), checkout: None, spec_changes: vec![], uncovered: vec![], uncovered_count: 0,
     } }
 }
 fn present(id: &str) -> Command {
@@ -239,7 +239,7 @@ fn unstaged_with_pr(specs: bool, owed: Vec<ValidationItem>) -> DomainState {
         number: 1, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None });
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
         commit: HEAD.into(), worktree: false, specs, owed, problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
-        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0,
+        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), checkout: None, spec_changes: vec![], uncovered: vec![], uncovered_count: 0,
     } });
     s
 }
@@ -833,7 +833,7 @@ fn pr_reading(commit: &str, owed: Vec<ValidationItem>, changed: Vec<String>) -> 
     let ledger = round_items().into_iter().map(|item| LedgerEntry { subject: item.subject, kind: item.kind, inputs: item.inputs, verdict: ValidationVerdict::Met }).collect();
     Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
         commit: commit.into(), worktree: false, specs: true, owed, problems: vec![], ledger, stray: vec![], since: Some(C1.into()), changed,
-        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0,
+        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), checkout: None, spec_changes: vec![], uncovered: vec![], uncovered_count: 0,
     } }
 }
 /// The pull request received `head`.
@@ -1190,7 +1190,7 @@ fn delivered_staged_mid_turn() -> DomainState {
     let ledger = staged_items().into_iter().map(|item| crate::LedgerEntry { subject: item.subject, kind: item.kind, inputs: item.inputs, verdict: ValidationVerdict::Met }).collect();
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
         commit: PR_HEAD.into(), worktree: false, specs: true, owed: vec![], problems: vec![], ledger, stray: vec![], since: Some(HEAD.into()), changed: vec![],
-        base: Some(HEAD.into()), tip: Some(HEAD.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0 } });
+        base: Some(HEAD.into()), tip: Some(HEAD.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), checkout: None, spec_changes: vec![], uncovered: vec![], uncovered_count: 0 } });
     let targets = vec![DeliveryTarget::PullRequest { pr_id: PR.into(), head: PR_HEAD.into() }];
     must(&mut s, node("c"), Command::PresentResult {
         attachments: vec![], task_id: "t".into(), interaction_id: "validated".into(), body: "Partial refunds work".into(),
@@ -1677,7 +1677,7 @@ fn the_only_component_the_task_flow_depends_on_is_the_spec_engine() {
 fn covering(commit: &str, specs: bool, uncovered: Vec<String>, count: u32, spec_changes: Vec<SpecFileChange>) -> Command {
     Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
         commit: commit.into(), worktree: false, specs, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
-        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes, uncovered, uncovered_count: count,
+        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), checkout: None, spec_changes, uncovered, uncovered_count: count,
     } }
 }
 fn present_pull_request(id: &str, pr: &str, head: &str) -> Command {

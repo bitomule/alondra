@@ -265,7 +265,8 @@ fn stamp_reading(port: &dyn SpecWorktrees, readings: &CommitReadings, state: &Do
 fn followed(port: &dyn SpecWorktrees, readings: &CommitReadings, root: &std::path::Path, state: &DomainState, task: &Task, round: &alondra_domain_model::ValidationRound, tips: &Tips) -> Option<String> {
     let commit = port.head_commit(root).ok().filter(|commit| *commit != round.implemented)?;
     let ledger = spec_reading::ledger_dir(readings.read(port, root, &commit).ok()?.project()?);
-    let tip = match state.open_prs(task).next().and_then(|pr| tips.get(&pr.id)) {
+    let checkout = port.github_repository(root);
+    let tip = match state.open_prs(task).find(|pr| !pr.outside(checkout.as_deref())).and_then(|pr| tips.get(&pr.id)) {
         Some(github) => github.tip.clone(),
         None => port.base_commit(root, &commit).ok()?,
     };
@@ -283,7 +284,8 @@ fn followed(port: &dyn SpecWorktrees, readings: &CommitReadings, root: &std::pat
 /// A tip GitHub reports that this worktree lacks is fetched; when it still shares no history with
 /// `commit`, the answer is a refusal, never a missing base, which would list the whole ledger.
 fn ledger_base(port: &dyn SpecWorktrees, root: &std::path::Path, state: &DomainState, task: &Task, commit: &str, tips: &Tips) -> Result<Option<String>, DomainError> {
-    let open: Vec<&alondra_domain_model::PullRequest> = state.open_prs(task).collect();
+    let checkout = port.github_repository(root);
+    let open: Vec<&alondra_domain_model::PullRequest> = state.open_prs(task).filter(|pr| !pr.outside(checkout.as_deref())).collect();
     let Some(pr) = open.iter().find(|pr| pr.head == commit).or(open.first()) else {
         return Ok(port.base_commit(root, commit).ok());
     };
@@ -333,7 +335,8 @@ pub(crate) fn delivered_with(port: &dyn SpecWorktrees, images: &dyn KeptImages, 
     let Some(root) = port.own(state, task_id) else {
         return if task.validation.rounds.is_empty() { Ok(None) } else { Err("the task has no worktree".into()) };
     };
-    let head = match state.open_prs(task).next() {
+    let checkout = port.github_repository(&root);
+    let head = match state.open_prs(task).find(|pr| !pr.outside(checkout.as_deref())) {
         Some(pr) => pr.head.clone(),
         None => port.head_commit(&root)?,
     };
@@ -699,11 +702,12 @@ mod tests {
         gate: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
         /// The best common ancestor of a commit and a base's tip, where the history is not linear.
         forks: Mutex<BTreeMap<(String, String), String>>,
+        origin: Mutex<Option<String>>,
     }
     impl Repo {
         fn new(base: Tree) -> Repo {
             Repo { commits: Mutex::new(BTreeMap::from([(sha('0'), base)])), head: Mutex::new(sha('0')), dirty: Mutex::new(vec![]), gone: Mutex::new(false), no_base: Mutex::new(false), own_base: Mutex::new(false),
-                reads: Mutex::default(), failing: Mutex::default(), entered: Mutex::default(), gate: Mutex::default(), forks: Mutex::default() }
+                reads: Mutex::default(), failing: Mutex::default(), entered: Mutex::default(), gate: Mutex::default(), forks: Mutex::default(), origin: Mutex::default() }
         }
         fn reads(&self, commit: &str) -> usize {
             self.reads.lock().unwrap().get(commit).copied().unwrap_or(0)
@@ -727,6 +731,7 @@ mod tests {
         fn own(&self, _: &DomainState, _: &TaskId) -> Option<PathBuf> { (!*self.gone.lock().unwrap()).then(|| PathBuf::from("/worktree")) }
         fn repository(&self, _: &DomainState, _: &TaskId) -> Option<PathBuf> { Some(PathBuf::from("/repository")) }
         fn all(&self, _: &DomainState, _: &TaskId) -> Vec<PathBuf> { vec![PathBuf::from("/worktree")] }
+        fn github_repository(&self, _: &Path) -> Option<String> { self.origin.lock().unwrap().clone() }
         fn head(&self, _: &Path) -> Result<SpecSource, String> { Ok(Box::new(self.tree(&self.head.lock().unwrap().clone()))) }
         fn base(&self, _: &Path) -> Result<SpecSource, String> { Ok(Box::new(self.tree(&sha('0')))) }
         fn head_commit(&self, _: &Path) -> Result<String, String> { Ok(self.head.lock().unwrap().clone()) }
@@ -1394,6 +1399,62 @@ mod tests {
         assert!(listed(&repo, &state, &Tips::from([(own_id, github_base("t-up", upstream.clone()))])).is_empty(), "retargeted on the upstream's branch, the upstream's entries are not its own");
     }
 
+    /// `billing` implemented in the repository `owner/app`.
+    fn in_app() -> (Repo, String) {
+        let repo = Repo::new(base());
+        *repo.origin.lock().unwrap() = Some("owner/app".into());
+        let head = implemented(&repo);
+        (repo, head)
+    }
+
+    // spec: task-flow.other-repository/validation-ignores-another-repository
+    #[test]
+    fn a_pull_request_of_another_repository_never_gives_the_base() {
+        let (repo, head) = in_app();
+        let state = state_with(task(ExecutionRole::Implementer));
+        let alone = listed(&repo, &state, &Tips::new());
+        let other = with_pr(state, "owner/tool", 1, &sha('7'));
+        let id = alondra_domain_model::PrId("github.com/owner/tool#1".into());
+        assert_eq!(listed(&repo, &other, &Tips::from([(id, github_base("main", sha('9')))])), alone);
+        assert_eq!(repo.head_commit(Path::new("/worktree")).unwrap(), head);
+    }
+
+    // spec: task-flow.other-repository/own-pull-request-gives-the-base
+    #[test]
+    fn the_base_comes_from_the_pull_request_of_the_tasks_own_repository() {
+        let (repo, head) = in_app();
+        let state = with_pr(with_pr(state_with(task(ExecutionRole::Implementer)), "owner/tool", 1, &sha('7')), "owner/app", 2, &head);
+        let tips = Tips::from([
+            (alondra_domain_model::PrId("github.com/owner/tool#1".into()), github_base("main", sha('9'))),
+            (alondra_domain_model::PrId("github.com/owner/app#2".into()), github_base("main", sha('8'))),
+        ]);
+        let mut command = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![] };
+        let refused = stamp_with(&repo, &CommitReadings::default(), &state, &mut command, &tips).unwrap_err();
+        assert!(refused.message.contains(&sha('8')) && !refused.message.contains(&sha('9')), "{}", refused.message);
+    }
+
+    // spec: task-flow.other-repository/delivers-both
+    #[test]
+    fn pull_requests_of_both_repositories_are_delivered_together() {
+        let (repo, head) = in_app();
+        let validated_head = repo.commit('2', ledger_for(&repo, &head));
+        let state = with_pr(validated(&repo, &head, true), "owner/app", 1, &validated_head);
+        let mut state = with_pr(state, "owner/tool", 2, &sha('7'));
+        state.pull_requests.get_mut(&alondra_domain_model::PrId("github.com/owner/tool#2".into())).unwrap().base = "next".into();
+        let checked = check(&repo, state);
+        assert!(matches!(checked, Ok(DeliveryCheck::Validated)), "{checked:?}");
+    }
+
+    // spec: task-flow.other-repository/own-work-still-checked
+    #[test]
+    fn delivering_only_another_repository_still_checks_the_tasks_own_commit() {
+        let (repo, _) = in_app();
+        let state = with_pr(state_with(task(ExecutionRole::Implementer)), "owner/tool", 2, &sha('7'));
+        let checked = check(&repo, state);
+        let Ok(DeliveryCheck::Listed { items, .. }) = &checked else { panic!("{checked:?}") };
+        assert!(named(items).contains(&"billing/unit suite".to_owned()), "{items:?}");
+    }
+
     // spec: task-flow.blocked-delivery/round-and-delivery-agree
     #[test]
     fn recording_what_the_round_lists_lets_its_delivery_through() {
@@ -1671,7 +1732,7 @@ mod tests {
         let tips: BTreeMap<_, _> = state.open_prs(&state.tasks[&task_id]).map(|pr| (pr.id.clone(), github_base(&pr.base, sha('0')))).collect();
         assert_eq!(spec_reading::read_delivery(&repo, &state, &task_id, &tips).map(|readings| readings.len()), Ok(1), "its pull request's commit is read");
         let task = state.tasks.get_mut(&task_id).unwrap();
-        task.validation.push_reading(alondra_domain_model::CommitReading { commit: sha('1'), worktree: false, specs: true, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![], base: None, tip: None, pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0 });
+        task.validation.push_reading(alondra_domain_model::CommitReading { commit: sha('1'), worktree: false, specs: true, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![], base: None, tip: None, pr_base: Some("main".into()), default_branch: Some("main".into()), checkout: None, spec_changes: vec![], uncovered: vec![], uncovered_count: 0 });
         let pr = state.pull_requests.find_mut(|_, _| true).unwrap();
         pr.head = sha('9');
 
@@ -1914,7 +1975,7 @@ mod tests {
         let state = with_pr(state_with(task(ExecutionRole::Implementer)), "ana/app", 1, &head);
         let tips = state.open_prs(&state.tasks[&TaskId::from("t")]).map(|pr| (pr.id.clone(), github_base(&pr.base, sha('8')))).collect();
         let refused = spec_reading::read_delivery(&repo, &state, &"t".into(), &tips).unwrap_err();
-        assert!(refused.contains("ana/app#1") && refused.contains("own repository only"), "{refused}");
+        assert!(refused.contains("ana/app#1") && refused.contains("cannot be read in the task's worktree"), "{refused}");
         assert!(spec_reading::read_delivery(&repo, &state, &"t".into(), &Default::default()).unwrap_err().contains("did not report the base branch"));
         *repo.no_base.lock().unwrap() = true;
         assert!(spec_reading::read_delivery(&repo, &state_with(task(ExecutionRole::Implementer)), &"t".into(), &Default::default()).is_err(), "a worktree commit whose base cannot be read is not read");

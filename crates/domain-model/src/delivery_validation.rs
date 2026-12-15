@@ -80,6 +80,9 @@ pub struct CommitReading {
     /// The repository's default branch, as GitHub reported it then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default_branch: Option<String>,
+    /// The GitHub `owner/repo` of the worktree Alondra read it in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checkout: Option<String>,
     /// Spec files the commit changed from its base without the user's approval, turning specs off
     /// included, read on the commit whatever it says of specs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -393,11 +396,8 @@ impl DeliveryCheck {
 /// The commits a delivery carries: the head of each pull request it presents, or, without one,
 /// the last commit Alondra read at the task's worktree, which it reads before every final delivery.
 /// A task without a worktree delivers no commit.
-fn delivered_commits(task: &Task, targets: &[DeliveryTarget]) -> Vec<(String, Option<crate::PrId>)> {
-    let heads: Vec<(String, Option<crate::PrId>)> = targets.iter().filter_map(|target| match target {
-        DeliveryTarget::PullRequest { pr_id, head } => Some((head.clone(), Some(pr_id.clone()))),
-        _ => None,
-    }).collect();
+fn delivered_commits(task: &Task, own: &[(&crate::PrId, &String)]) -> Vec<(String, Option<crate::PrId>)> {
+    let heads: Vec<(String, Option<crate::PrId>)> = own.iter().map(|&(pr_id, head)| (head.clone(), Some(pr_id.clone()))).collect();
     if !heads.is_empty() {
         return heads;
     }
@@ -405,13 +405,22 @@ fn delivered_commits(task: &Task, targets: &[DeliveryTarget]) -> Vec<(String, Op
 }
 
 impl DomainState {
+    /// The pull requests of `targets` in the repository `task` works in, with their heads: another
+    /// repository's are delivered without being read with this one's specs.
+    fn own_targets<'a>(&self, task: &Task, targets: &'a [DeliveryTarget]) -> Vec<(&'a crate::PrId, &'a String)> {
+        let checkout = task.validation.checkout();
+        targets.iter().filter_map(|target| match target {
+            DeliveryTarget::PullRequest { pr_id, head } => Some((pr_id, head)),
+            _ => None,
+        }).filter(|(pr_id, _)| !self.pull_requests.get(*pr_id).is_some_and(|pr| pr.outside(checkout))).collect()
+    }
+
     /// The files the pull requests of a delivery change that no spec covers, as Alondra read them:
     /// in every task of a project with specs, whatever its stages.
-    fn files_without_spec(task: &Task, targets: &[DeliveryTarget]) -> Option<DeliveryCheck> {
+    fn files_without_spec(task: &Task, own: &[(&crate::PrId, &String)]) -> Option<DeliveryCheck> {
         let mut paths: Vec<String> = vec![];
         let mut total = 0;
-        for target in targets {
-            let DeliveryTarget::PullRequest { head, .. } = target else { continue };
+        for &(_, head) in own {
             let Some(reading) = task.validation.reading_of(head, false).filter(|reading| reading.specs && reading.uncovered_count > 0) else { continue };
             paths.extend(reading.uncovered.iter().cloned());
             total += reading.uncovered_count;
@@ -425,9 +434,8 @@ impl DomainState {
 
     /// What the spec engine lists as not validated on a pull request's commit of a task that is not
     /// gated, in a project with specs: what the repository's own check of specs would refuse.
-    fn not_validated(task: &Task, targets: &[DeliveryTarget]) -> Option<DeliveryCheck> {
-        targets.iter().find_map(|target| {
-            let DeliveryTarget::PullRequest { head, .. } = target else { return None };
+    fn not_validated(task: &Task, own: &[(&crate::PrId, &String)]) -> Option<DeliveryCheck> {
+        own.iter().find_map(|&(_, head)| {
             let Some(reading) = task.validation.reading_of(head, false) else {
                 return task.validates_itself().then(|| DeliveryCheck::Unread(vec![head.clone()]));
             };
@@ -442,14 +450,15 @@ impl DomainState {
     /// Where a delivery of `task_id` carrying `targets` stands against its validation.
     pub fn delivery_check(&self, task_id: &TaskId, targets: &[DeliveryTarget]) -> DeliveryCheck {
         let Some(task) = self.tasks.get(task_id) else { return DeliveryCheck::NotGated };
+        let own = self.own_targets(task, targets);
         if !task.gated() {
-            return Self::files_without_spec(task, targets).or_else(|| Self::not_validated(task, targets)).unwrap_or(DeliveryCheck::NotGated);
+            return Self::files_without_spec(task, &own).or_else(|| Self::not_validated(task, &own)).unwrap_or(DeliveryCheck::NotGated);
         }
         if task.spec_change_open() {
             return DeliveryCheck::SpecChangeOpen;
         }
         let validator = Deliverer::of(task).validates();
-        let commits = delivered_commits(task, targets);
+        let commits = delivered_commits(task, &own);
         let unread: Vec<String> = commits.iter().filter(|(commit, pr)| task.validation.reading_of(commit, pr.is_none()).is_none()).map(|(commit, _)| commit.clone()).collect();
         if !unread.is_empty() {
             return DeliveryCheck::Unread(unread);
@@ -484,7 +493,7 @@ impl DomainState {
             let paths = |changes: Vec<&SpecFileChange>| changes.into_iter().map(|change| change.path.clone()).collect();
             return DeliveryCheck::SpecsDiffer { unapproved: paths(unapproved), other: paths(other) };
         }
-        if let Some(check) = Self::files_without_spec(task, targets) {
+        if let Some(check) = Self::files_without_spec(task, &own) {
             return check;
         }
         let readings: Vec<&CommitReading> = read.into_iter().filter(|reading| reading.specs).collect();
@@ -673,6 +682,11 @@ impl DomainState {
 }
 
 impl crate::TaskValidation {
+    /// The GitHub repository of the task's worktree, as the latest reading that names it says.
+    pub fn checkout(&self) -> Option<&str> {
+        self.readings.iter().rev().find_map(|reading| reading.checkout.as_deref())
+    }
+
     /// What Alondra read of `commit`, the latest first.
     pub fn reading(&self, commit: &str) -> Option<&CommitReading> {
         self.readings.iter().rev().find(|reading| reading.commit == commit)
