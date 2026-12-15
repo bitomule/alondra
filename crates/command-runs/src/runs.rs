@@ -29,14 +29,15 @@ pub struct Runs {
     /// This run of Alondra: a command another one started is not running any more.
     boot: String,
     live: BTreeMap<Key, (Running, PathBuf)>,
-    /// The commands whose end this run reported.
-    reported: BTreeSet<Key>,
+    /// The commands whose end this run reported, with the end: a pass records it again for as long
+    /// as the domain does not hold it, so a record that was lost never leaves a command running.
+    reported: BTreeMap<Key, CommandEnd>,
     ended: Sender<Ended>,
 }
 
 impl Runs {
     pub fn new(boot: impl Into<String>, ended: Sender<Ended>) -> Self {
-        Self { boot: boot.into(), live: BTreeMap::new(), reported: BTreeSet::new(), ended }
+        Self { boot: boot.into(), live: BTreeMap::new(), reported: BTreeMap::new(), ended }
     }
 
     /// Brings the commands that run in line with `state`, at `now_ms`: what it returns is for the
@@ -47,7 +48,7 @@ impl Runs {
             if let Some((running, recorded)) = self.live.remove(&key) {
                 running.stop();
                 let _ = std::fs::remove_file(recorded);
-                self.reported.insert(key);
+                self.reported.insert(key, CommandEnd::Cut);
             }
         }
         let mut recorded = Vec::new();
@@ -55,7 +56,11 @@ impl Runs {
             for run in &task.command_runs {
                 for (index, command) in run.commands.iter().enumerate() {
                     let key = Key { task: task.id.clone(), run: run.id.clone(), index };
-                    if command.end.is_some() || self.live.contains_key(&key) || self.reported.contains(&key) {
+                    if command.end.is_some() || self.live.contains_key(&key) {
+                        continue;
+                    }
+                    if let Some(end) = self.reported.get(&key) {
+                        recorded.push(ended_command(&key, end.clone()));
                         continue;
                     }
                     let dir = worktree(task);
@@ -64,7 +69,7 @@ impl Runs {
                         runner::stop_recorded(file);
                     }
                     if command.started.as_ref().is_some_and(|started| started.boot != self.boot) {
-                        self.reported.insert(key.clone());
+                        self.reported.insert(key.clone(), CommandEnd::Cut);
                         recorded.push(ended_command(&key, CommandEnd::Cut));
                         continue;
                     }
@@ -80,7 +85,7 @@ impl Runs {
         if let Some((_, recorded)) = self.live.remove(&ended.key) {
             let _ = std::fs::remove_file(recorded);
         }
-        self.reported.insert(ended.key.clone());
+        self.reported.insert(ended.key.clone(), ended.end.clone());
         ended_command(&ended.key, ended.end)
     }
 
@@ -103,8 +108,9 @@ impl Runs {
 
     fn start(&mut self, task: &Task, run: &CommandRun, index: usize, key: Key, dir: Option<PathBuf>, now_ms: i64) -> Command {
         let Some(dir) = dir else {
-            self.reported.insert(key.clone());
-            return ended_command(&key, CommandEnd::CannotStart { reason: "its task has no worktree to run it in".into() });
+            let end = CommandEnd::CannotStart { reason: "its task has no worktree to run it in".into() };
+            self.reported.insert(key.clone(), end.clone());
+            return ended_command(&key, end);
         };
         keep_out_of_git(&dir);
         let command = &run.commands[index];
@@ -130,7 +136,7 @@ impl Runs {
                 Command::RecordCommandStarted { task_id: key.task, run: key.run, index, boot: self.boot.clone(), at_ms: now_ms }
             }
             Err(end) => {
-                self.reported.insert(key.clone());
+                self.reported.insert(key.clone(), end.clone());
                 ended_command(&key, end)
             }
         }
