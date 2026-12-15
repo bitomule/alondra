@@ -462,9 +462,12 @@ fn save_grants(c: &Connection, t: &Task) -> Result<()> {
     Ok(())
 }
 /// A recorded folder that is there but holds no git checkout, as a projects root recorded before
-/// worktrees were checked: read as no worktree of the task, and its row and its files stay.
-fn never_a_worktree(path: &Path) -> bool {
-    path.is_dir() && std::fs::symlink_metadata(path.join(".git")).is_err()
+/// worktrees were checked: read as no worktree of the task, and its row and its files stay. The folder
+/// Alondra named after an open task is its worktree even when its `.git` is lost: its next launch
+/// makes it whole.
+fn never_a_worktree(path: &Path, task: &Task) -> bool {
+    let own = !task.state.terminal() && path.file_name().is_some_and(|name| name == alondra_engine_ports::worktrees::slug(&task.id.0).as_str());
+    !own && path.is_dir() && std::fs::symlink_metadata(path.join(".git")).is_err()
 }
 fn save_worktrees(c: &Connection, t: &Task) -> Result<()> {
     for (path, w) in &t.worktrees {
@@ -1695,10 +1698,10 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
             end: end.map(|end| decode(Value::String(end))).transpose()?,
         };
         let path: String = row.get(1)?;
-        if worktree.end.is_none() && never_a_worktree(Path::new(&path)) {
+        let task = state.tasks.get_mut(&TaskId::from(id)).context("worktree task missing")?;
+        if worktree.end.is_none() && never_a_worktree(Path::new(&path), task) {
             continue;
         }
-        let task = state.tasks.get_mut(&TaskId::from(id)).context("worktree task missing")?;
         if worktree.end.is_none() && task.state.terminal() && !Path::new(&path).exists() {
             worktree.end = Some(WorktreeEnd::Removed);
         }

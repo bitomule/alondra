@@ -176,6 +176,8 @@ pub trait Journal: Send {
     /// Whether a batch that ended with its result was handed the orchestrator notice of `interaction_id`.
     fn orchestrator_notice_read(&self, interaction_id: &str) -> Result<bool>;
     fn pending_messages(&self) -> Result<Vec<OutboxMessage>>;
+    /// Whether the node of `task` is owed a message that is not an input of its lifecycle yet.
+    fn owes_node_a_message(&self, task: &TaskId) -> Result<bool>;
     fn plan_account_move(&mut self, _task: &TaskId, _plan: &AccountMovePlan) -> Result<i64>;
     fn planned_tasks(&self) -> Result<std::collections::BTreeMap<TaskId, i64>>;
     fn post_merge_check(&self, task_id: &TaskId) -> Result<Option<PostMergeCheck>>;

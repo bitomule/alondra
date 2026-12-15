@@ -1781,13 +1781,13 @@ fn release_while_paused(runtime: &dyn Runtime, task: &TaskId, agent: &AgentId) {
     }
 }
 
-/// Makes again the folder released while the task waited, or deleted by anyone, before an input
+/// Makes again the folder released while the task waited, or deleted or broken by anyone, before an input
 /// reaches the host that opens Claude in it.
 fn restore_released(domain: &Arc<dyn Runtime>, task: &TaskId, directory: &str) -> Result<(), Failed> {
     let directory = std::path::Path::new(directory);
     let (runtime, id) = (Arc::clone(domain), task.clone());
-    session_recovery::blocking(async move { runtime.engine().restore_idle_worktrees(&id).await }).map_err(|error| Failed::new(format!("{error:#}")))?;
-    if directory.exists() { Ok(()) } else { session_recovery::keep_folder(domain, task, directory) }
+    session_recovery::blocking(async move { runtime.engine().restore_idle_worktrees(&id).await }).map_err(|error| session_recovery::not_restored(task, directory, error))?;
+    if session_recovery::stands(domain, directory) { Ok(()) } else { session_recovery::keep_folder(domain, task, directory) }
 }
 
 /// A takeover, a halt or a close of a host, on a thread of its own. It reads as finished once its

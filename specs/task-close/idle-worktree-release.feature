@@ -7,8 +7,11 @@ Feature: A task with no node to work holds no worktree without work of its own
   keeps its branch, if the worktree holds no work of its own. Work of its own is an uncommitted
   or untracked file, or a commit that neither the default branch nor any branch of a remote has.
   Before the agent of the task starts again, Alondra makes the folder again at the same path on
-  the branch it was on. A worktree with work of its own stays on disk untouched. Each start of
-  the daemon applies the same rule to every waiting task.
+  the branch it was on. A worktree with work of its own stays on disk untouched. Commands a node
+  handed to Alondra run in its worktree with no agent process: the folder stays while one of them
+  runs and until the node was told how they ended, because their output is kept in it. Each start
+  of the daemon applies the same rule to every waiting task. The daemon's log names every worktree
+  released, its task and why.
 
   @id:made-when-node-starts
   Scenario: A launch with no free slot makes no worktree until the task is admitted
@@ -79,6 +82,47 @@ Feature: A task with no node to work holds no worktree without work of its own
     Given open task "t1" whose agent process is running in "repo/.claude/worktrees/t1" with no work of its own
     When the turn of that agent ends
     Then the folder "repo/.claude/worktrees/t1" exists
+
+  @id:running-commands-keep-folder
+  Scenario Outline: A worktree where a command of its node runs stays until the node was told its outcome
+    Given open task "t1" with its worktree "repo/.claude/worktrees/t1" holding no work of its own
+    And the node of "t1" handed Alondra the command "bazelisk test //app:tests", which <state>
+    When <stop>
+    Then the folder "repo/.claude/worktrees/t1" exists
+    And the record of that worktree in "t1" is unchanged
+
+    Examples:
+      | state                                            | stop                                                   |
+      | runs                                             | the turn of "t1" ends and its agent process is stopped |
+      | runs                                             | the user pauses "t1"                                   |
+      | ended, and the node was not told its outcome yet | the user pauses "t1"                                   |
+
+  @id:released-once-commands-are-told
+  Scenario: A worktree kept for a command is released the next time its task waits
+    Given open task "t1" whose worktree, with no work of its own, stayed because a command of its node ran in it
+    When the command ends, the node is told its outcome, and "t1" waits again with no agent process
+    Then the folder "repo/.claude/worktrees/t1" does not exist
+    And the record of that worktree in "t1" reads "released while idle"
+
+  @id:release-is-logged
+  Scenario: The log names each worktree released, its task and why
+    Given open task "t1" that waits with no agent process, whose worktree "repo/.claude/worktrees/t1" on branch "worktree-t1" holds no work of its own
+    When Alondra releases that worktree
+    Then the daemon's log has one line with the path of the worktree, "of t1", "it waits with no agent or command running and holds no work of its own", "worktree-t1" and the space it freed
+
+  @id:deletion-cut-short
+  Scenario Outline: A deletion that could not finish neither keeps the task's record open nor stops a later one
+    Given open task "t1" that waits with no agent process and no work of its own in "repo/.claude/worktrees/t1"
+    And <obstacle>
+    When Alondra releases that worktree
+    Then the folder "repo/.claude/worktrees/t1" does not exist
+    And "git worktree list" of "repo" does not list it
+    And the record of that worktree in "t1" reads "released while idle"
+
+    Examples:
+      | obstacle                                                                 |
+      | an earlier deletion left files in "repo/.claude/worktrees/.t1.removing"  |
+      | one file of the worktree cannot be deleted once the folder was set aside |
 
   @id:relaunch-recreates-and-resumes
   Scenario: The task's next turn recreates the folder and resumes the same session

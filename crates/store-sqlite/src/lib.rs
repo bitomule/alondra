@@ -1697,6 +1697,11 @@ impl DomainStore {
         })?
         .collect::<rusqlite::Result<_>>()?)
     }
+    pub fn owes_node_a_message(&self, task: &TaskId) -> Result<bool> {
+        Ok(self.conn.query_row("SELECT EXISTS(SELECT 1 FROM domain_messages m JOIN domain_outbox o ON o.message_id=m.id \
+            WHERE m.task_id=?1 AND m.recipient_kind='agent' AND o.state IN('pending','retryable','dispatching') \
+            AND NOT EXISTS(SELECT 1 FROM domain_message_user_targets u WHERE u.message_id=m.id))", [&task.0], |row| row.get(0))?)
+    }
     /// The user notices of cards the orchestrator put during a pass that has not ended: they wait
     /// for its end, so a card the same pass settles or withdraws never reaches the phone.
     pub fn user_notices_in_open_passes(&self) -> Result<std::collections::BTreeSet<i64>> {

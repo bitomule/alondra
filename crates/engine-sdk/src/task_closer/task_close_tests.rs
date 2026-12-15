@@ -1073,6 +1073,165 @@ async fn resuming_a_node_whose_worktree_was_released_makes_it_again_and_resumes_
     node.domain.stop_sdk_owners();
 }
 
+const RUN: &str = "t-sdk-run-1";
+
+/// Records `command` as the daemon does, on the revision its transaction finds: the owner of the node
+/// may commit at the same time.
+fn record(node: &crate::engine_fixtures::sdk_node_fixture::SdkNode, command: Command) {
+    node.domain.execute_as_system(alondra_domain_model::CommandEnvelope {
+        protocol_version: alondra_domain_model::PROTOCOL_VERSION, data_epoch: node.domain.state().unwrap().data_epoch.clone(),
+        command_id: alondra_foundation::random_hex(8).into(), expected_revision: 0, command,
+    }).unwrap();
+}
+
+/// The node hands Alondra a command, which starts in its worktree.
+fn hand_over_a_command(node: &crate::engine_fixtures::sdk_node_fixture::SdkNode) {
+    use crate::engine_fixtures::sdk_node_fixture::{SDK_TASK, run};
+    run(&node.domain, Actor::Agent { agent_id: alondra_domain_model::AgentId(node.agent()) }, Command::RunCommands { task_id: SDK_TASK.into(), interaction_id: RUN.into(),
+        commands: vec![alondra_domain_model::command_runs::CommandToRun { arguments: vec!["bazelisk".into(), "test".into(), "//app:tests".into()], time_limit_minutes: None }] });
+    record(node, Command::RecordCommandStarted { task_id: SDK_TASK.into(), run: RUN.into(), index: 0, boot: "boot-1".into(), at_ms: 1_000 });
+}
+
+fn end_the_command(node: &crate::engine_fixtures::sdk_node_fixture::SdkNode) {
+    use crate::engine_fixtures::sdk_node_fixture::SDK_TASK;
+    record(node, Command::RecordCommandEnded { task_id: SDK_TASK.into(), run: RUN.into(), index: 0,
+        end: alondra_domain_model::command_runs::CommandEnd::Exited { code: 0, millis: 60_000, tail: String::new(), output: String::new() } });
+}
+
+/// The message that tells the node how its command ended becomes an input of its task, as the
+/// daemon's outbox does.
+fn deliver_the_outcome(node: &crate::engine_fixtures::sdk_node_fixture::SdkNode) {
+    use crate::engine_fixtures::sdk_node_fixture::SDK_TASK;
+    let pending = node.domain.store.lock().unwrap().pending_messages().unwrap();
+    let outcome = pending.into_iter().find(|message| message.recipient_kind == "agent" && message.message.contains("//app:tests")).expect("the node is owed the outcome");
+    let claim = node.domain.store.lock().unwrap().claim_message(outcome.id).unwrap().unwrap();
+    assert!(node.domain.store.lock().unwrap().owes_node_a_message(&SDK_TASK.into()).unwrap(), "it is owed until the node's task has it");
+    node.tell(SDK_TASK, &claim.message.message);
+    assert!(node.domain.store.lock().unwrap().finish_message(claim.attempt_id, claim.version, alondra_core::delivery::State::Handed, None).unwrap());
+}
+
+async fn resume(node: &crate::engine_fixtures::sdk_node_fixture::SdkNode) {
+    use alondra_engine_admission::AdmissionOf as _;
+    assert!(node.domain.admission().resume_now(&*node.domain, &node.agent(), alondra_core::now_millis()));
+    node.gate_look().await;
+    node.domain.join_retakes();
+}
+
+// spec: task-close.idle-worktree-release/running-commands-keep-folder
+#[tokio::test(flavor = "multi_thread")]
+async fn a_node_that_rests_while_its_command_runs_keeps_its_worktree() {
+    use crate::sdk_owner::fixtures::NoClaudeSessions;
+    crate::engine_tests::wired();
+    let mut node = crate::engine_fixtures::sdk_node_fixture::SdkNode::in_task_worktree("Write the notes");
+    let dir = node.worktree();
+    hand_over_a_command(&node);
+    crate::engine_fixtures::sdk_node_fixture::settle(&mut node.driver);
+    let closer = tokio::spawn(crate::task_closer::run(node.domain.clone(), Arc::new(NoClaudeSessions), Timing::new(None)));
+    node.driver.release_host().unwrap();
+    node.domain.sdk_owners().driven_by_hand.lock().unwrap().remove(node.driver.agent());
+    node.driver.let_go();
+    until_quiet(&node.domain).await;
+    assert!(dir.join(".git").is_file());
+    assert_eq!(idle_end(&node), Some(None));
+    closer.abort();
+    let _ = closer.await;
+    node.domain.stop_sdk_owners();
+}
+
+// spec: task-close.idle-worktree-release/running-commands-keep-folder
+// spec: task-close.idle-worktree-release/released-once-commands-are-told
+#[tokio::test(flavor = "multi_thread")]
+async fn a_paused_node_keeps_its_worktree_until_it_was_told_how_its_command_ended() {
+    crate::engine_tests::wired();
+    for ended_before_the_pause in [false, true] {
+        let mut node = crate::engine_fixtures::sdk_node_fixture::SdkNode::working_in_task_worktree();
+        hand_over_a_command(&node);
+        node.hand_to_daemon().await;
+        let dir = node.worktree();
+        if ended_before_the_pause {
+            end_the_command(&node);
+        }
+        pause_for(&node, PauseReason::ByUser).await;
+        assert!(dir.join(".git").is_file(), "ended before the pause: {ended_before_the_pause}");
+        assert_eq!(idle_end(&node), Some(None));
+
+        if !ended_before_the_pause {
+            end_the_command(&node);
+        }
+        deliver_the_outcome(&node);
+        assert_eq!(node.domain.engine().release_idle_worktrees(&crate::engine_fixtures::sdk_node_fixture::SDK_TASK.into()).await.unwrap(), (0, 0), "it has not read the outcome");
+        resume(&node).await;
+        let mut changed = node.domain.subscribe();
+        changed.wait_for(|_| node.prompts().iter().any(|prompt| prompt.contains("//app:tests")) && {
+            let state = node.domain.state().unwrap();
+            let lifecycle = state.lifecycle_of(&crate::engine_fixtures::sdk_node_fixture::SDK_TASK.into()).unwrap();
+            lifecycle.empty_turns() == alondra_domain::EMPTY_TURN_WAKES && lifecycle.pending_inputs().is_empty()
+                && lifecycle.activity() == alondra_domain::ActivityView::Resting
+        }).await.unwrap();
+        pause_for(&node, PauseReason::ByUser).await;
+        assert!(!dir.exists(), "ended before the pause: {ended_before_the_pause}");
+        assert_eq!(idle_end(&node), Some(Some(WorktreeEnd::ReleasedWhileIdle)));
+        node.domain.stop_sdk_owners();
+    }
+}
+
+// spec: task-close.idle-worktree-release/release-is-logged
+// spec: task-close.idle-worktree-release/deletion-cut-short
+#[test]
+fn each_release_is_logged_with_its_reason_and_a_deletion_cut_short_is_still_a_release() {
+    clock::VirtualRuntime::new(T0).unwrap().block_on(async {
+        for cut_short in [false, true] {
+            let log = alondra_foundation::log::record_run();
+            let world = World::undelivered();
+            let root = crate::test_support::Directory::new();
+            let dir = world.never_started("t1", &root);
+            if cut_short {
+                git::testing::deletion_is_cut_short(&dir);
+            }
+            world.start().await;
+            assert!(!dir.exists());
+            assert_eq!(world.end_of("t1", &dir), Some(Some(WorktreeEnd::ReleasedWhileIdle)));
+            let lines: Vec<String> = log.lines().into_iter().filter(|line| line.contains("released the worktree ") && line.contains("of t1")).collect();
+            assert_eq!(lines.len(), 1, "{lines:?}");
+            for said in [dir.to_str().unwrap(), "it waits with no agent or command running and holds no work of its own", "worktree-t1", "freed"] {
+                assert!(lines[0].contains(said), "{said} in {lines:?}");
+            }
+        }
+    });
+}
+
+// spec: task-close.broken-worktree/released-folder-made-again-by-a-program
+// spec: task-close.broken-worktree/restart-mid-repair
+#[tokio::test(flavor = "multi_thread")]
+async fn a_released_folder_another_program_made_again_is_made_whole_and_its_session_goes_on() {
+    crate::engine_tests::wired();
+    for stopped_halfway in [false, true] {
+        let mut node = crate::engine_fixtures::sdk_node_fixture::SdkNode::working_in_task_worktree();
+        let dir = node.worktree();
+        let session = node.starts()[0]["session"].as_str().unwrap().to_owned();
+        node.hand_to_daemon().await;
+        pause_for(&node, PauseReason::ByUser).await;
+        assert!(!dir.exists());
+        let cards = node.domain.state().unwrap().interactions.len();
+        let left = if stopped_halfway { dir.with_file_name(format!(".{}.leftover", dir.file_name().unwrap().to_str().unwrap())) } else { dir.clone() };
+        git::testing::only_holds(&left, ".bazel-links/bazel-bin");
+
+        resume(&node).await;
+        let mut changed = node.domain.subscribe();
+        changed.wait_for(|_| node.prompts().iter().filter(|prompt| prompt.contains("resumed you")).count() == 2 || node.host_lost_card().is_some()).await.unwrap();
+        assert!(node.host_lost_card().is_none(), "{:?}", node.host_lost_card());
+        assert!(dir.join(".git").is_file(), "it is a worktree again");
+        assert_eq!(std::fs::read_to_string(dir.join(".bazel-links/bazel-bin")).unwrap(), "link");
+        assert!(!left.exists() || left == dir);
+        let branch = format!("worktree-{}", alondra_engine_ports::worktrees::slug(crate::engine_fixtures::sdk_node_fixture::SDK_TASK));
+        assert_eq!(node.domain.ports().worktrees().branch_in(&dir).await, Some(branch));
+        assert_eq!(idle_end(&node), Some(None));
+        assert_eq!(node.starts().last().unwrap()["resume"].as_str(), Some(session.as_str()), "the same session goes on");
+        assert_eq!(node.domain.state().unwrap().interactions.len(), cards, "no new card");
+        node.domain.stop_sdk_owners();
+    }
+}
+
 // spec: task-close.open-task-lock/existing-worktrees-locked
 #[tokio::test]
 async fn each_start_of_the_daemon_locks_the_worktrees_of_the_tasks_that_are_open() {

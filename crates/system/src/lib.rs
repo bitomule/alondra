@@ -12,6 +12,7 @@ extern crate alondra_foundation;
 
 pub mod antigravity_account;
 pub mod branch_refresh;
+pub mod broken_worktree;
 pub mod claude_account;
 pub mod claude_trust;
 pub mod codex_account;
@@ -253,6 +254,9 @@ impl Worktrees for GitWorktrees {
     fn recreate<'a>(&'a self, original: &'a Path, slug: &'a str, branch: Option<&'a str>) -> Git<'a, Result<alondra_engine_ports::worktrees::Recreated, LaunchError>> {
         Box::pin(launch_worktree::recreate(original, slug, branch))
     }
+    fn is_broken(&self, dir: &Path) -> bool {
+        broken_worktree::is_broken(dir)
+    }
     fn lock<'a>(&'a self, dir: &'a Path, task: &'a str) -> Git<'a, ()> {
         Box::pin(worktree::lock(dir, task))
     }
@@ -397,6 +401,10 @@ mod tests {
 #[cfg(test)]
 #[path = "task_close_tests.rs"]
 mod task_close_tests;
+
+#[cfg(test)]
+#[path = "broken_worktree_tests.rs"]
+mod broken_worktree_tests;
 
 #[cfg(test)]
 #[path = "worktree_lock_tests.rs"]

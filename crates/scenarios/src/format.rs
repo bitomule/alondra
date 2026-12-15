@@ -347,8 +347,9 @@ pub enum Step {
     /// Claude exits as soon as a host of `task` starts it, in any session, as long as `broken`.
     ClaudeBroken { task: String, #[serde(default = "yes")] broken: bool },
     /// The folder of the worktree of `task` is deleted from disk, as `rm -rf` leaves it: git still
-    /// records it. With `branch`, git forgets the record and the task's branch is deleted too.
-    DeleteWorktree { task: String, #[serde(default)] branch: bool },
+    /// records it. With `branch`, git forgets the record and the task's branch is deleted too. With
+    /// `leaves`, a program that was still writing then makes the folder again with only that file.
+    DeleteWorktree { task: String, #[serde(default)] branch: bool, #[serde(default)] leaves: Option<String> },
     /// The user presses the option `option` of the card the daemon shows for `task` whose id starts
     /// with `card`, as the app does it from the view.
     Answer { card: String, option: String, #[serde(default)] text: Option<String> },
