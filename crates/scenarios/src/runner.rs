@@ -1373,12 +1373,15 @@ impl Context<'_> {
     fn delete_worktree(&mut self, index: usize, task: &str, branch: bool) -> Result<(), ScenarioError> {
         let failed = |why: &dyn std::fmt::Display| Self::failed(index, why);
         let top = self.worktrees.get(task).cloned().ok_or_else(|| failed(&format!("task {task} has no worktree")))?;
+        let released = !top.exists();
         if !branch {
-            return std::fs::remove_dir_all(&top).map_err(|e| failed(&format!("{}: {e}", top.display())));
+            return if released { Ok(()) } else { std::fs::remove_dir_all(&top).map_err(|e| failed(&format!("{}: {e}", top.display()))) };
         }
         let place = self.config.home.parent().ok_or_else(|| failed(&"the home has no folder"))?.join("repos").join(task);
         let folder = top.to_string_lossy().into_owned();
-        for args in [vec!["worktree", "remove", "--force", "--force", &folder], vec!["branch", "-D", &format!("worktree-{task}")]] {
+        let branch_name = format!("worktree-{task}");
+        let (remove, drop_branch) = (vec!["worktree", "remove", "--force", "--force", &folder], vec!["branch", "-D", &branch_name]);
+        for args in if released { vec![drop_branch] } else { vec![remove, drop_branch] } {
             let output = std::process::Command::new("git").current_dir(&place).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_AUTHOR_DATE", GIT_DATE).env("GIT_COMMITTER_DATE", GIT_DATE).args(&args).output().map_err(|e| failed(&e))?;
             if !output.status.success() {
                 return Err(failed(&format!("git {args:?}: {}", String::from_utf8_lossy(&output.stderr))));

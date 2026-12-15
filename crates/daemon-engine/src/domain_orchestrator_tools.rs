@@ -608,6 +608,9 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
     let worktrees_root = recorded.map(|record| record.root).or_else(|| file.worktrees_root.clone());
     let slug = alondra_engine_ports::worktrees::slug(&task.id.0);
     let pr_head = current.pull_requests.values().filter(|pr| pr.task_id == task.id).map(|pr| pr.head.as_str()).last();
+    if let Err(error) = alondra_engine_ports::task_worktrees::of(domain.ports()).restore_idle(domain, &task.id).await {
+        log!("could not make the released worktree of {} again: {error:#}", task.id);
+    }
     let retained = match &known {
         Some(known) => alondra_engine_ports::task_worktrees::of(domain.ports()).ready(domain, &known.to_string_lossy()).await.map_err(|why| alondra_engine_ports::worktrees::LaunchError::Storage(why.to_string())),
         None => Ok(()),

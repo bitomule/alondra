@@ -3,7 +3,7 @@
 use super::*;
 
 fn listed(path: &str, branch: &str, main: bool) -> Listed {
-    Listed { path: path.into(), branch: Some(branch.into()), main }
+    Listed { path: path.into(), branch: Some(branch.into()), main, locked: false }
 }
 
 fn names(folders: &[&str], branches: &[&str]) -> Names {

@@ -179,7 +179,7 @@ pub async fn reopen_in(cwd: &Path, slug: &str, original: &Path, pr_head: Option<
 /// when git has it, on the remote's copy of it when only that is left, and on a new branch from the
 /// remote's default branch when the branch is gone everywhere. The folder comes back locked for its
 /// open task, with the files `.worktreeinclude` names.
-pub async fn recreate(original: &Path, slug: &str) -> Result<Recreated, LaunchError> {
+pub async fn recreate(original: &Path, slug: &str, on: Option<&str>) -> Result<Recreated, LaunchError> {
     let refused = || LaunchError::Workspace(format!("{} is not a work folder Alondra made, so it cannot make it again", original.display()));
     let ReopenLocation { top, worktree, inside, storage } = reopen_location(original, slug, original).await.ok_or_else(refused)?;
     if std::fs::symlink_metadata(&worktree).is_ok() {
@@ -188,7 +188,7 @@ pub async fn recreate(original: &Path, slug: &str) -> Result<Recreated, LaunchEr
     if let Some(record) = &storage { crate::worktrees_root::ready(&record.root).await.map_err(LaunchError::Storage)?; }
     forget_missing(&top, &worktree).await;
     let name = worktree.file_name().and_then(|name| name.to_str()).ok_or_else(refused)?.to_owned();
-    let branch = format!("worktree-{name}");
+    let branch = on.map_or_else(|| format!("worktree-{name}"), str::to_owned);
     let remote = format!("refs/remotes/origin/{branch}");
     let has = |reference: String| { let top = top.clone(); async move { git(&top, &["show-ref", "--verify", "--quiet", &reference]).await.is_some() } };
     let local = has(format!("refs/heads/{branch}")).await;

@@ -1,10 +1,10 @@
 +++
 id = "an-idle-task-keeps-no-clean-worktree"
 title = "A task with no node to work keeps no worktree without work of its own"
-status = "accepted"
+status = "superseded"
 date = "2026-12-10"
 supersedes = []
-superseded_by = ""
+superseded_by = "a-waiting-task-frees-its-published-worktree"
 +++
 
 ## Context

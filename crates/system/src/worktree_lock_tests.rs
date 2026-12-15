@@ -102,7 +102,7 @@ async fn a_worktree_made_again_after_its_folder_was_deleted_is_locked_even_when_
     let worktree = worktree.canonicalize().unwrap();
     let repository = repository_of(&worktree);
     std::fs::remove_dir_all(&worktree).unwrap();
-    let made = launch_worktree::recreate(&worktree, "t-a").await.expect("the folder made again");
+    let made = launch_worktree::recreate(&worktree, "t-a", None).await.expect("the folder made again");
     assert_eq!(made, alondra_engine_ports::worktrees::Recreated::FromBranch);
     assert!(worktree.join(".git").is_file());
     assert!(shows_lock(&repository, "t-a"), "{}", listing(&repository));
