@@ -58,8 +58,22 @@ to wait with no agent process running, and at each start of the daemon, Alondra 
 folder if it has no uncommitted or untracked file and every commit is in the default branch or
 on a remote, keeps the branch and records the worktree as "released while idle". Before the
 task's agent starts again, or whenever its folder is missing, the folder is made again at the
-same path on the same branch. The worktree of a task whose agent process still runs stays. The
-start logs one line with how many waiting tasks gave up a worktree and how much space that freed.
+same path on the same branch. The worktree of a task whose agent process still runs stays, and so
+does one where a command the node handed to Alondra runs, until the node was told how it ended.
+Each release logs the worktree, its task, the reason and the space it freed. The start also logs
+one line with how many waiting tasks gave up a worktree and how much space that freed. What a
+deletion could not finish is deleted by the next one, and never keeps the task from going on.
+
+## A folder that is no longer a worktree
+<!-- section: task-close.broken-worktree-overview explains: task-close.broken-worktree, decision:a-broken-worktree-is-made-whole-in-place -->
+
+A program that was still writing can make a released folder again, and a worktree can lose its
+`.git` file. Before an agent starts, Alondra checks that the task's folder is a worktree. If git
+still has its record, the `.git` file is written again and the missing tracked files come back,
+with every uncommitted change in place. If not, the worktree is made from the task's branch and
+the files found in the folder are put back. A file that differs from the branch's goes to
+`alondra-recovered/`, where git shows it as untracked and the node decides what to do with it. The
+user is asked nothing. A restart halfway goes on from where it stopped.
 
 ## Worktrees no task holds
 <!-- section: task-close.orphan-worktrees-overview explains: task-close.orphan-worktrees, decision:a-worktree-no-task-holds-is-removed -->
