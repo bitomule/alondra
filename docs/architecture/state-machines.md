@@ -2314,8 +2314,12 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   Done`. Also `Aborted`, `StartRefused` and `Uncertain`.
 - **Source of truth**: a SQLite table. The fences (`EndedHost` with its lock held) live in memory
   (`Transitions.fences`) and are rebuilt with `ensure_fence`.
-- **Rules**: any `Err` from `advance` leads to `abort()` in `pass` (`pass`). `Kind::Model` in transfer phases
-  is always rejected: transfer is disabled.
+- **Rules**: any `Err` from `advance` leads to `abort()` in `pass` (`pass`), except once the target execution
+  is admitted (`TargetAdmitted`, `TargetReady`, `Consumed`): the failure is then its host's, the change stays and
+  the next look takes the host over again (`crates/engine-sdk/src/provider_transition.rs::target_admitted`), so an
+  admitted execution is never left without a host and without a way out. Test:
+  `stage_host_failure_tests::an_implementer_whose_host_cannot_launch_is_taken_over_once_room_returns`.
+  `Kind::Model` in transfer phases is always rejected: transfer is disabled.
 - **`Kind::Refresh`**: a new session of the same account and model takes the task over from its
   records (`request_refresh`, `Anew`). Three kinds of cause request it. The prompt cache of a large
   conversation expired (M-ENGINE-25), with the conversation before it in a file. Or a launch found
