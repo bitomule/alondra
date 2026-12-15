@@ -258,9 +258,6 @@ impl DomainState {
             match self.attention(t) {
                 Attention::Act(_) => return Ok(Holder::User(UserCause::Review)),
                 Attention::Wait(WaitReason::BlockedBy { task }) => return Ok(Holder::Task(task)),
-                Attention::Wait(WaitReason::UpstreamPr { .. }) => {
-                    return t.stack.as_ref().map_or_else(|| ownerless("stacked on a PR of no task"), |stack| Ok(Holder::Task(stack.upstream_task.clone())));
-                }
                 Attention::Wait(WaitReason::Answer { .. }) => return ownerless("waits for an answer to a card that is not open"),
                 Attention::Wait(WaitReason::Merging { .. } | WaitReason::Closing) => return Ok(Holder::Closing),
                 Attention::Wait(WaitReason::NodeFixing { .. }) | Attention::Idle => {}

@@ -43,6 +43,7 @@ mod plan;
 mod merge_verdict;
 mod branch_refreshes;
 mod pr_identity;
+mod pr_stack;
 mod projection;
 mod refusal;
 mod rules_port;
