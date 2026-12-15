@@ -823,6 +823,13 @@ pub async fn run(domain:Arc<dyn Runtime>){
     }
 }
 
+/// Whether the change's new execution is admitted: the task runs there already, so what failed is
+/// its host, which the next look takes over again, and aborting would leave an execution nothing
+/// starts.
+fn target_admitted(domain:&dyn Runtime,task:&TaskId)->bool{
+    current(domain,task).ok().flatten().is_some_and(|change|matches!(change.phase,Phase::TargetAdmitted|Phase::TargetReady|Phase::Consumed))
+}
+
 /// One look at every selection change: each advances as far as it can, ends aborted when a step
 /// fails, and a task a move left waiting starts on its new account once it can.
 pub async fn pass(domain:&Arc<dyn Runtime>){
@@ -840,6 +847,10 @@ pub async fn pass(domain:&Arc<dyn Runtime>){
     for change in pending.unwrap_or_default(){
         if let Err(error)=advance(domain,&change.plan.task).await{
             log!("selection change of {} could not finish: {}",change.plan.task,error.message);
+            if target_admitted(&**domain,&change.plan.task){
+                log!("{} keeps its change: its new execution was admitted, so the next look takes it over again",change.plan.task);
+                continue
+            }
             if let Err(failed)=abort(&**domain,&change.plan.task,&error.message,REFUSED_STARTS.contains(&error.code.as_str()),error.code=="conflict"){log!("selection change of {} could not be aborted: {}",change.plan.task,failed.message);}
         }
     }

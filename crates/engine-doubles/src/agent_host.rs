@@ -14,7 +14,7 @@ use std::os::unix::net::UnixStream;
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -327,6 +327,7 @@ struct Shared {
     probe: Mutex<Option<Arc<Probe>>>,
     probed: Mutex<Vec<Probed>>,
     descendants: Arc<Descendants>,
+    launches_blocked: AtomicBool,
 }
 impl Shared {
     fn folders(&self) -> MutexGuard<'_, BTreeMap<PathBuf, Folder>> {
@@ -390,7 +391,7 @@ pub struct InProcessHosts(Arc<Shared>);
 
 impl Default for InProcessHosts {
     fn default() -> Self {
-        Self(Arc::new(Shared { folders: Mutex::default(), serve: Mutex::new(Arc::new(Silent)), probe: Mutex::default(), probed: Mutex::default(), descendants: Arc::default() }))
+        Self(Arc::new(Shared { folders: Mutex::default(), serve: Mutex::new(Arc::new(Silent)), probe: Mutex::default(), probed: Mutex::default(), descendants: Arc::default(), launches_blocked: AtomicBool::new(false) }))
     }
 }
 
@@ -416,6 +417,11 @@ impl InProcessHosts {
     /// What every host does from now on.
     pub fn set_serve(&self, serve: impl Serve + 'static) {
         *self.0.serve.lock().unwrap_or_else(PoisonError::into_inner) = Arc::new(serve);
+    }
+
+    /// Whether every launch is refused for lack of room for its bootstrap, until it is allowed again.
+    pub fn block_launches(&self, blocked: bool) {
+        self.0.launches_blocked.store(blocked, Ordering::SeqCst);
     }
 
     /// What a provider's command line answers from now on. It is never run.
@@ -482,6 +488,9 @@ impl InProcessHosts {
 impl AgentHost for InProcessHosts {
     fn launch(&self, launch: HostLaunch<'_>, build: &mut dyn FnMut(&LaunchIdentity) -> io::Result<Vec<u8>>) -> io::Result<Box<dyn LaunchedHost>> {
         private_directory(launch.state_dir)?;
+        if self.0.launches_blocked.load(Ordering::SeqCst) {
+            return Err(refused("private bootstrap capacity"));
+        }
         let retained = self.0.host(launch.state_dir);
         {
             let mut folders = self.0.folders();
