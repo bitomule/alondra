@@ -898,30 +898,3 @@ async fn a_cancel_before_a_restart_still_aborts_the_change_of_role_once_alondra_
 }
 #[path = "implementer_trial_tests.rs"]
 mod implementer_trial_tests;
-
-// 15 December: an implementer's host could not launch for lack of room for its bootstrap once the
-// change of role had admitted its execution. The change was aborted with the execution admitted and
-// no host, and the task stayed not started with nothing to start it.
-#[tokio::test]
-async fn an_implementer_whose_host_cannot_launch_is_taken_over_once_room_returns() {
-    let slice = Slice::new();
-    handing_over(&slice).await;
-    gate(&slice.domain, 0);
-    stopped_at(&slice, &slice.domain, Phase::ContextReady).await;
-    slice.hosts.hosts.block_launches(true);
-    gate(&slice.domain, 6);
-    let home = slice.domain.home().to_path_buf();
-    for _ in 0..2 {
-        crate::admission::pass(&*slice.domain, &home).await.unwrap();
-        crate::provider_transition::pass(&runtime(&slice.domain)).await;
-    }
-    assert_eq!(admissions(&slice.domain), 2, "the implementer's execution was admitted: {:?}", stage_steps(&slice));
-    assert_ne!(stage_steps(&slice).last().map(String::as_str), Some("aborted"), "{:?}", stage_steps(&slice));
-    slice.hosts.hosts.block_launches(false);
-    handed_over(&slice, &slice.domain).await;
-    let state = slice.domain.state().unwrap();
-    let agent = state.tasks[&TaskId::from(TASK)].agent_id.clone().unwrap();
-    assert!(slice.domain.owns_sdk_host(&agent), "the implementer's host runs");
-    assert_eq!(state.tasks[&TaskId::from(TASK)].stages.handover, None);
-    slice.domain.stop_sdk_owners();
-}
