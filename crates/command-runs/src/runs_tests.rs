@@ -197,3 +197,18 @@ fn a_task_without_a_worktree_cannot_start_its_command() {
 
     assert!(matches!(&recorded[..], [Command::RecordCommandEnded { end: CommandEnd::CannotStart { .. }, .. }]), "{recorded:?}");
 }
+
+#[test]
+fn an_end_the_domain_never_recorded_is_recorded_again_by_the_next_pass() {
+    let dir = fixture();
+    let (sender, ended) = mpsc::channel();
+    let mut runs = Runs::new("boot-1", sender);
+    let state = state_with(&dir, &[helper("prints_and_passes")], None);
+    runs.reconcile(&state, 1_000);
+    let lost = runs.ended(ended.recv().unwrap());
+    assert!(matches!(lost, Command::RecordCommandEnded { .. }));
+
+    let recorded = runs.reconcile(&state, 2_000);
+
+    assert_eq!(recorded, [lost], "the command is not left running in the domain for good");
+}
