@@ -109,19 +109,13 @@ fn agent() -> Actor {
     Actor::Agent { agent_id: SESSION.into() }
 }
 
+/// Takes its revision on the writer lane: a node's owner writes on its own thread, so one read
+/// beforehand may be stale by the time the command arrives.
 fn command(domain: &DomainRuntime, actor: Actor, id: &str, command: Command) {
-    for (n, observation) in domain.state().unwrap().mergeable_observations(&command).into_iter().enumerate() {
-        let seen = domain.state().unwrap();
-        domain.execute(&Actor::System, &CommandEnvelope {
-            protocol_version: PROTOCOL_VERSION, data_epoch: seen.data_epoch.clone(), command_id: format!("{}-merge-verdict-{n}", id).into(),
-            expected_revision: seen.revision, command: observation,
-        }, None, || Ok(())).unwrap();
-    }
-    let state = domain.state().unwrap();
-    domain.execute(&actor, &CommandEnvelope {
-        protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: id.into(),
-        expected_revision: state.revision, command,
-    }, None, || Ok(())).unwrap();
+    let data_epoch = domain.state().unwrap().data_epoch.clone();
+    domain.execute_fixture(&actor, CommandEnvelope {
+        protocol_version: PROTOCOL_VERSION, data_epoch, command_id: id.into(), expected_revision: 0, command,
+    }).unwrap();
 }
 
 fn hook(event: &str) -> Value {
