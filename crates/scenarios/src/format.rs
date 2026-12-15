@@ -41,6 +41,9 @@ pub struct World {
     /// session another one started. By default they all read the same conversations.
     #[serde(default)]
     pub separate_conversations: bool,
+    /// A merge leaves a squash commit on the base branch of the repository's `origin`.
+    #[serde(default)]
+    pub squash_merges: bool,
     /// The user turned on moving a node to another account when its own runs out. Off by default,
     /// as on a new Mac.
     #[serde(default)]
@@ -153,7 +156,7 @@ impl Default for World {
             langs: Self::default_langs(),
             repository: Self::default_repository(),
             accounts: Self::default_accounts(),
-            separate_conversations: false,
+            separate_conversations: false, squash_merges: false,
             moving: false,
             release: alondra_engine_sdk::sdk_owner::backend::this_release(),
             context_window: None,

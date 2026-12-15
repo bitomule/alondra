@@ -458,11 +458,12 @@ impl super::Client {
         let url = alondra_engine_ports::github::pr_url(&pr.host, &pr.repository, pr.number);
         let facts = self.pr_view().view(&url).await.and_then(|answer| alondra_engine_ports::github::pr_facts(&answer).ok())?;
         let head_ref = facts.identity.map(|identity| identity.head_ref).filter(|head_ref| !head_ref.is_empty())?;
-        let request = RefreshRequest { worktree, base: pr.base.clone(), head_ref, head: pr.head.clone(), method: state.branch_update };
+        let request = RefreshRequest { worktree, base: pr.base.clone(), head_ref, head: pr.head.clone(), method: state.branch_update, merged_below: vec![] };
         let work = alondra_core::clock::spawn_blocking(move || match refresher.plan(&request) {
             Planned::Ready(refresh) => refresher.publish(&request, &refresh).map(|()| refresh),
             Planned::NotDerived { conflicted } => Err(format!("files that are not derived conflict: {}", conflicted.join(", "))),
             Planned::Unavailable(reason) => Err(reason),
+            Planned::NotStacked => Err("the branch is not stacked".into()),
         });
         match alondra_core::clock::timeout(REFRESH_LIMIT, work).await {
             Ok(Ok(Ok(refresh))) => {

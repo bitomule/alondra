@@ -9,9 +9,10 @@ Feature: A delivered or accepted pull request that conflicts only in derived fil
   expired is merged without asking again: what only came from the base needs no new look.
   Should an entry no longer hold after the join, the node is woken with only that list to
   validate. A conflict in any other file goes back to the node as before. A pull request stacked
-  on another, or that targets a branch other than the repository's default, is left as before
-  for now. The project here declares "format = 2", so ledger entries both sides changed are
-  joined.
+  on another that is still open is not brought up to date: once the one below merges it is
+  rebased onto the default branch, as `branch-update.stacked-pr` says. One that targets a branch
+  other than the repository's default and stacks on nothing is left as before for now. The
+  project here declares "format = 2", so ledger entries both sides changed are joined.
 
   Background:
     Given task "t1" without stages delivered pull request 7, which targets the default branch "main", from its own clean worktree
@@ -78,8 +79,9 @@ Feature: A delivered or accepted pull request that conflicts only in derived fil
     And the pull request is brought up to date again or goes back to the node as before
 
   @id:stacked-goes-back-as-before
-  Scenario: A pull request stacked on another goes back as before
-    Given task "t1" is stacked on another task's pull request
+  Scenario: A pull request stacked on one still open is not brought up to date
+    Given task "t1" is stacked on another task's pull request, which is still open
+    And pull request 7 conflicts with the branch of that pull request
     And the user accepted the delivery and authorized its merge
     When Alondra looks at the pull request to merge it
     Then the node is told that the pull request conflicts with its base
@@ -88,6 +90,7 @@ Feature: A delivered or accepted pull request that conflicts only in derived fil
   @id:other-base-goes-back-as-before
   Scenario: A pull request that does not target the default branch goes back as before
     Given pull request 7 targets the branch "release" and not the default branch "main"
+    And pull request 7 stacks on no other pull request
     And the user accepted the delivery and authorized its merge
     When Alondra looks at the pull request to merge it
     Then the node is told that the pull request conflicts with "release"
