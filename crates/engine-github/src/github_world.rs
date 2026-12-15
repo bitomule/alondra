@@ -72,6 +72,8 @@ struct World {
     /// The bare repository whose branches are the pull requests' heads and bases, when a test
     /// pushes real commits to it.
     origin: Option<std::path::PathBuf>,
+    /// Whether a merge leaves a squash commit on the base branch of `origin`, as GitHub does.
+    squashes: bool,
     /// Whether the base tip and head commit merge without conflicts, as git computed it once, or
     /// none when git could not tell.
     merges_cleanly: BTreeMap<(String, String), Option<bool>>,
@@ -217,6 +219,7 @@ impl GithubWorld {
             retargets: Vec::new(),
             closes: Vec::new(),
             origin: None,
+            squashes: false,
             merges_cleanly: BTreeMap::new(),
             limited_until: None,
             pr_reads: 0,
@@ -227,6 +230,11 @@ impl GithubWorld {
         let mut world = self.0.lock_or_recover("a test's fixture");
         world.follow_origin();
         world
+    }
+
+    /// From now on a merge squashes the branch onto its base in the followed repository.
+    pub fn squash_on_merge(&self) {
+        self.world().squashes = true;
     }
 
     /// The bare repository `origin` is the remote the pull requests' branches live on: a PR's
@@ -552,11 +560,31 @@ fn missing_check(pr: &Pr, bypass: bool) -> Option<String> {
     pr.required.iter().find(|check| !bypass || !pr.bypassable.contains(check)).cloned()
 }
 
+/// What GitHub's squash merge of `head_ref` leaves on `base` of the bare repository at `origin`: one
+/// new commit holding the change. Nothing when either branch is not there or they conflict.
+fn squash(origin: &std::path::Path, base: &str, head_ref: &str) {
+    let (Some(base_tip), Some(head)) = (branch_tip(origin, base), branch_tip(origin, head_ref)) else { return };
+    let git = |args: &[&str]| {
+        let output = std::process::Command::new("git").arg("-C").arg(origin)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1")
+            .envs([("GIT_AUTHOR_NAME", "GitHub"), ("GIT_AUTHOR_EMAIL", "github@example.com"), ("GIT_COMMITTER_NAME", "GitHub"), ("GIT_COMMITTER_EMAIL", "github@example.com")])
+            .envs([("GIT_AUTHOR_DATE", "2000-01-01T00:00:00Z"), ("GIT_COMMITTER_DATE", "2000-01-01T00:00:00Z")])
+            .args(args).output().ok()?;
+        output.status.success().then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+    };
+    let Some(tree) = git(&["merge-tree", "--write-tree", &base_tip, &head]) else { return };
+    let Some(commit) = git(&["commit-tree", &tree, "-p", &base_tip, "-m", head_ref]) else { return };
+    git(&["update-ref", &format!("refs/heads/{base}"), &commit]);
+}
+
 fn merge(world: &mut World, repository: &str, number: u64) {
     let Some(merged) = world.prs.get_mut(&(repository.to_owned(), number)) else { return };
     merged.state = PrState::Merged;
     merged.merged_into = Some(merged.base.clone());
     let (head_ref, base) = (merged.head_ref.clone(), merged.base.clone());
+    if let Some(origin) = world.origin.as_ref().filter(|_| world.squashes) {
+        squash(origin, &base, &head_ref);
+    }
     if world.delete_head_on_merge {
         for (_, pr) in world.prs.iter_mut().filter(|((r, _), pr)| r == repository && pr.state == PrState::Open && pr.base == head_ref) {
             pr.base.clone_from(&base);

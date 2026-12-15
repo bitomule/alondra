@@ -133,3 +133,13 @@ fn a_pull_request_that_closes_at_the_pushed_head_ends_the_update_already_pushed(
     observe(&mut s, PUBLIC, PUSHED, PrState::Closed);
     assert_eq!(state_of(&s), Some(BranchRefreshState::Dropped));
 }
+
+#[test]
+fn a_reading_of_the_old_head_while_the_push_is_in_flight_keeps_the_update() {
+    let mut s = accepted();
+    plan(&mut s, FIRST_HEAD, PUSHED).unwrap();
+    observe(&mut s, PUBLIC, FIRST_HEAD, PrState::Open);
+    assert_eq!(state_of(&s), Some(BranchRefreshState::Planned));
+    observe(&mut s, PUBLIC, PUSHED, PrState::Open);
+    assert_eq!((delivered_head(&s), accepted_and_authorized(&s)), (PUSHED.to_owned(), (true, true)));
+}

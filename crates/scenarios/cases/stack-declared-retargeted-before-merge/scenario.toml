@@ -1,9 +1,11 @@
-name = "a declared stack is retargeted to the default branch before its second pull request merges"
+# spec: branch-update.stacked-pr/restacked-and-merged
+name = "a declared stack: once the first pull request is squash-merged, the second is replayed onto main with only its own commit, retargeted and merged without the node"
 fixes = "#212"
 max_virtual = "1h"
 
 [world]
 repository = "demo/app"
+squash_merges = true
 
 [[step]]
 do = "request"
@@ -12,11 +14,39 @@ task = "t1"
 title = "Add the CSV export"
 
 [[step]]
+do = "worktree"
+task = "t1"
+origin = true
+
+[[step]]
 do = "github"
 event = "open_pr"
 number = 7
 head = "csv-export"
 base = "main"
+
+[[step]]
+do = "commit"
+task = "t1"
+message = "Draft the CSV export"
+
+[[step.files]]
+path = "src/export.rs"
+text = "csv draft\n"
+
+[[step]]
+do = "commit"
+task = "t1"
+message = "Export as CSV"
+
+[[step.files]]
+path = "src/export.rs"
+text = "csv\n"
+
+[[step]]
+do = "push"
+task = "t1"
+number = 7
 
 [[step]]
 do = "register_pr"
@@ -43,11 +73,30 @@ title = "Add the PDF export"
 stack_on = { upstream = "t1", presentation = "d1", pr = 7 }
 
 [[step]]
+do = "worktree"
+task = "t2"
+from = "t1"
+
+[[step]]
 do = "github"
 event = "open_pr"
 number = 8
 head = "pdf-export"
 base = "csv-export"
+
+[[step]]
+do = "commit"
+task = "t1"
+message = "Export as PDF"
+
+[[step.files]]
+path = "src/export.rs"
+text = "csv with header\npdf\n"
+
+[[step]]
+do = "push"
+task = "t1"
+number = 8
 
 [[step]]
 do = "register_pr"
@@ -95,3 +144,11 @@ calls = ["merge 7", "edit 8 --base main", "merge 8"]
 check = "pr_merged_into"
 pr = 8
 branch = "main"
+
+[[step.expect]]
+check = "node_told"
+text = "it has conflicts with"
+times = 0
+
+[[step.expect]]
+check = "no_user_card"

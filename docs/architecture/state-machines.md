@@ -1283,9 +1283,11 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   `PresentResult` (`crates/daemon-server/src/validation_checks.rs::read_delivery`, within the delivery
   review's git limit; when the limit passes the read keeps running and keeps the files it read in memory, so the refusal `worktree_check_timed_out` says to send the same call again, which finds most of it read); the GitHub loop reads the commits of a held
   delivery (`crates/engine-github/src/domain_github.rs::read_held`). Every open pull request of the task is
-  read; a commit Alondra cannot read in the task's worktree, a pull request of another repository
-  included, refuses a node's delivery (`worktree_unreadable`, saying that a task in stages delivers
-  pull requests of its own repository only), and for a
+  read; a pull request of another repository is read in the task's worktree of that repository
+  (`crates/engine-ports/src/spec_reading.rs::root_of`) and its reading names that repository. A node's
+  delivery is refused when the task has no such worktree (`pr_repository_unreadable`) or Alondra cannot
+  read a commit (`worktree_unreadable`). Of another repository only its suites are asked, when its commit
+  turns specs on (`suites_not_passed`), and specs the engine cannot read there refuse it. For a
   held delivery is recorded as a reading whose problem says why, a task without a worktree left
   included. A pull request GitHub does not answer for (a failed read, a rate limit, no base commit
   reported) is not read: no reading is recorded and the next GitHub round reads it again, so the
@@ -1762,7 +1764,7 @@ code = ["crates/domain-model/src/model.rs::StackDependency", "crates/domain-mode
 truth = ["sqlite:stack_readiness", "sqlite:task_stacks"]
 ```
 
-- **Kind**: implicit. **Defined in**: `StackDependency{upstream_task, presentation_id, pr_id, head}` + `StackReadiness{ready}` published by the upstream node (`PublishStackReadiness`, `crates/domain-rules/src/rules.rs::apply`); `stack_ready`/`stack_ready_for_merge` block start and merge. `invalidate` turns `ready` off. A cancelled upstream: `cancelled_dependency` treats it as a cancelled dependency. No finding of its own (the identity of moved PRs belongs to the stable pull request identity work).
+- **Kind**: implicit. **Defined in**: `StackDependency{upstream_task, presentation_id, pr_id, head}` + `StackReadiness{ready}` published by the upstream node (`PublishStackReadiness`, `crates/domain-rules/src/rules.rs::apply`); `stack_ready`/`stack_ready_for_merge` block start and merge. A replay of the branch (M-GH-14) moves both `head` fields to the new one (`move_to_head`). `invalidate` turns `ready` off. A cancelled upstream: `cancelled_dependency` treats it as a cancelled dependency. No finding of its own (the identity of moved PRs belongs to the stable pull request identity work).
 
 ### M-CARDS-13 · Section of the Tasks list for a request and each task (`Bucket`, derived; added after #536)
 
@@ -5676,7 +5678,8 @@ truth = ["memory", "sqlite:branch_update"]
 
 - **Kind**: implicit, in memory. **Defined in**: `domain_merges.rs`. `due(state)` (`due`) decides which PR is next. Per
   PR it keeps `waited`, `transient` (retries 30 s x 2^n, 6 attempts), `trouble`/`merge_trouble` (plus a problem card),
-  `queued` (GitHub's merge queue), `action` (the "act on the checks" card), `pressed` and `bypass_refused`
+  `queued` (GitHub's merge queue), `action` (the "act on the checks" card), `pressed`, `bypass_refused` and
+  `replayed_at` (the head of each undecided PR that needs no more replay)
   (`crates/engine-github/src/domain_merges.rs::merge_retry_wait`).
 - **Source of truth**: the domain for "what is due"; GitHub for the real state; everything else is lost on restart.
 - **Events and steps**: every domain commit wakes the loop (`domain.subscribe()`), or the pause (`poll`=60 s, or the
@@ -5685,6 +5688,12 @@ truth = ["memory", "sqlite:branch_update"]
   checks that ask for action: card; pending/required checks: wait, or skip them if the user authorized and GitHub allows
   skipping; authorize (auto-merge) and claim; `still_due` right before `ready` and before `merge`; `merge` or
   `merge_bypassing`; `confirm` (Merged: record; otherwise `queued`).
+- **Before the due PRs** (`replay_undecided`): a delivered PR the user has not decided on, with something merged below
+  it, is replayed onto the default branch (M-GH-14) and then retargeted to it. Expired checks or approvals go back to
+  the node; a conflict, a declined replay or nothing to replay is noted in `replayed_at` and at most the base moves.
+- **Stacked PRs** (`replayed`): a due PR whose lower one merged is replayed before it is retargeted. A conflict moves
+  the base first and hands the PR back with the files and, when known, the `git rebase --onto` that keeps only its own
+  commits.
 - **Rejected**: a command the domain rejects is logged and the step stays in `Wait` (`recorded`, `ask_action`).
 - **Since G7**: Closed or Open at another head is recorded before `Settled` (F-GH-9); a required review
   (`Status.review_required`) waits with one card (`review`, F-GH-7), unless GitHub lets the administrator merge past
@@ -5796,8 +5805,11 @@ truth = ["sqlite:task_stacks", "sqlite:stack_readiness"]
 - **Kind**: composite. `Task.stack {upstream_task, presentation_id, pr_id, head}` + `StackReadiness{ready}` published by
   the upstream node (`PublishStackReadiness`) + the state of the upstream PR. `stack_ready` (start/due) and
   `stack_ready_for_merge` (claim/merge: upstream PR Merged at that head and equal bases) in `crates/domain-model/src/checks.rs::stack_ready_for_merge`.
-- The merger retargets the lower PR to the default branch when the upstream one is merged (`retarget_stack`,
-  `retarget_sibling`, `move_onto`, `crates/engine-github/src/domain_merges.rs::move_onto`) and rereads the state before merging a stacked PR.
+- When the upstream PR is merged, the merger replays the PR above it onto the default branch, retargets it
+  (`retarget_stack`, `retarget_sibling`, `move_onto`, `crates/engine-github/src/domain_merges.rs::move_onto`) and
+  rereads the state before merging it. A replay that conflicts is retargeted and handed back.
+- A replayed head moves `Task.stack.head` and `StackReadiness.head` with it
+  (`crates/domain-model/src/branch_refreshes.rs::move_to_head`).
 - `invalidate_feedback` sets `ready=false`. No new findings: the guards reread GitHub and the domain at every step.
 
 ### M-GH-7 · Hourly sweep of PRs without an owner (`open_pr_sweep`)
@@ -5992,14 +6004,18 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
 - **Kind**: explicit, one record per pull request (`DomainState.branch_refreshes`, table `branch_refreshes`: `pr_id`, `from_head`,
   `to_head`, `state`). Only one record per pull request is live (`Planned` or `Pushed`); a new one replaces a terminal one.
 - **Transitions**: `RecordBranchRefresh` writes `Planned` before anything is pushed. `ObservePrState` reporting `to_head`
-  moves the delivery, the authorization to merge and the review decisions to it and makes the record `Pushed`; any other
+  moves the delivery, the authorization to merge, the review decisions, the stack dependency and its readiness to it and makes the record `Pushed`; `from_head`
+  again, while `Planned`, changes nothing, as the push may be in flight; any other
   head, or a closed or merged pull request, makes it `Dropped`. `SettleBranchRefresh` ends a `Pushed` record once what the
   new head left expired is known. `DropBranchRefresh` ends a `Planned` one whose push failed.
-- **Flow** (`bring_up_to_date`): only for a pull request that is not stacked and targets the default branch; plan, record,
-  push with a lease, read GitHub, settle. Nothing expired lets the merge go on; something expired goes back to the node with
+- **Flow** (`bring_up_to_date`, `restack_onto`): for a pull request that is not stacked and targets the default branch, or one
+  whose lower pull request merged, replayed onto it; plan, record, push with a lease, read GitHub, settle. One caller at a
+  time per pull request: the merge loop and the details loop claim it, and the other one waits for its next round. Nothing expired lets the merge go on; something expired goes back to the node with
   that list; a conflict that is not derived is handed back as before.
 - **Persistence and restart**: the record survives. A `Planned` record is resolved by reading GitHub: the head is `to_head`
   (pushed before the stop) or it is not (dropped, and a new attempt may follow). A `Pushed` one is settled. Nothing decides by time.
+  A replay writes `refs/remotes/alondra-replaced/<head>` before it pushes, so a stop in between never leaves the
+  published commits counted as unpushed work.
 
 ### Findings
 
