@@ -64,7 +64,7 @@ fn a_task_reopened_within_the_week_keeps_its_outputs_while_it_runs() {
     let home = with_outputs(an_ended_and_a_running_task());
     let database = connect(&home);
     record_state(&database, "ended-0", "running", T0 + 3 * DAY);
-    database.execute("UPDATE tasks SET state='running' WHERE id='ended-0'", []).unwrap();
+    database.execute("UPDATE tasks SET state='running', running_reason='working' WHERE id='ended-0'", []).unwrap();
     drop(database);
 
     retain_at(&home, T0 + 12 * DAY);

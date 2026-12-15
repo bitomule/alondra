@@ -60,6 +60,7 @@ SPEC_PACKAGES = [
     "//crates/engine-live",
     "//crates/engine-ports",
     "//crates/engine-sdk",
+    "//crates/machine-model",
     "//crates/memory-budget",
     "//crates/provider-antigravity",
     "//crates/provider-conformance",

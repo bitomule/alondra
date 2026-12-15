@@ -163,6 +163,14 @@ impl From<PostMergeFactRecord> for PostMergeFact {
     }
 }
 
+fn of_the_orchestrator() -> bool {
+    true
+}
+
+fn is_of_the_orchestrator(stalled: &bool) -> bool {
+    *stalled
+}
+
 fn is_false(value: &bool) -> bool {
     !value
 }
@@ -961,6 +969,8 @@ pub(super) enum EventRecord {
         unheard_card: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         wake: Option<String>,
+        #[serde(default = "of_the_orchestrator", skip_serializing_if = "is_of_the_orchestrator")]
+        stalled: bool,
     },
     RequestControl {
         control: String,
@@ -1280,7 +1290,8 @@ impl From<&Event> for EventRecord {
                 wake: wake.as_ref().map(|input| input.as_str().to_owned()),
                 stalled: *stalled,
             },
-            Event::Unfinished { unheard_card, wake } => Self::Unfinished {
+            Event::Unfinished { unheard_card, wake, stalled } => Self::Unfinished {
+                stalled: *stalled,
                 unheard_card: unheard_card.0.clone(),
                 wake: wake.as_ref().map(|input| input.as_str().to_owned()),
             },
@@ -1528,7 +1539,8 @@ impl EventRecord {
                 wake: wake.map(|input| InputId::new(input).map_err(Error::from)).transpose()?,
                 stalled,
             },
-            EventRecord::Unfinished { unheard_card, wake } => Event::Unfinished {
+            EventRecord::Unfinished { unheard_card, wake, stalled } => Event::Unfinished {
+                stalled,
                 unheard_card: InteractionId(unheard_card),
                 wake: wake.map(|input| InputId::new(input).map_err(Error::from)).transpose()?,
             },
@@ -1645,11 +1657,11 @@ mod tests {
     }
     #[test]
     fn an_unfinished_delivery_is_stored_with_its_wake_only_when_it_has_one() {
-        let case = Event::Unfinished { unheard_card: "case".into(), wake: None };
+        let case = Event::Unfinished { unheard_card: "case".into(), wake: None, stalled: true };
         assert_eq!(serde_json::to_string(&EventRecord::from(&case)).unwrap(), r#"{"kind":"unfinished","data":{"unheard_card":"case"}}"#);
         let woken = r#"{"kind":"unfinished","data":{"unheard_card":"case","wake":"wake"}}"#;
         let record: EventRecord = serde_json::from_str(woken).unwrap();
-        assert_eq!(record.decode(&aggregate()).unwrap(), Event::Unfinished { unheard_card: "case".into(), wake: Some(InputId::new("wake").unwrap()) });
+        assert_eq!(record.decode(&aggregate()).unwrap(), Event::Unfinished { unheard_card: "case".into(), wake: Some(InputId::new("wake").unwrap()), stalled: true });
     }
     fn roundtrip(current: &TaskLifecycle, event: Event) {
         let encoded = serde_json::to_vec(&EventRecord::from(&event)).unwrap();
@@ -2055,8 +2067,8 @@ mod tests {
         );
         roundtrip(&current, Event::AwaitEnded { unheard_card: "unheard".into(), wake: Some(InputId::new("wake").unwrap()), stalled: false });
         roundtrip(&current, Event::AwaitEnded { unheard_card: "unheard".into(), wake: None, stalled: false });
-        roundtrip(&current, Event::Unfinished { unheard_card: "unheard".into(), wake: Some(InputId::new("wake").unwrap()) });
-        roundtrip(&current, Event::Unfinished { unheard_card: "unheard".into(), wake: None });
+        roundtrip(&current, Event::Unfinished { unheard_card: "unheard".into(), wake: Some(InputId::new("wake").unwrap()), stalled: true });
+        roundtrip(&current, Event::Unfinished { unheard_card: "unheard".into(), wake: None, stalled: false });
         for (wake, awaits) in [
             (Some(InputId::new("wake").unwrap()), None),
             (None, Some(Await::User("question".into()))),

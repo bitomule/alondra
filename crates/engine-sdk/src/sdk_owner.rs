@@ -1829,7 +1829,7 @@ pub(crate) fn being_retaken(domain: &dyn Runtime, task: &TaskId) -> bool {
 /// takeover or retake under way, or move to another account holds its execution.
 fn to_take(domain: &dyn Runtime, state: &DomainState, task: &TaskId) -> bool {
     unowned(domain, state, task) && !closing_without_folder(domain, state, task) && state.lifecycle_of(task).ok().is_none_or(|lifecycle| !lifecycle.host_released()
-        || !lifecycle.pending_inputs().is_empty() && !domain.gate().waits_for_slot(state, task))
+        || !lifecycle.pending_inputs().is_empty() && !lifecycle.held_by_pause() && !domain.gate().waits_for_slot(state, task))
 }
 
 /// A task whose node is closing and whose folder is gone: no host can start there, so none is

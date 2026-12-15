@@ -74,6 +74,7 @@
                 "kind": "view"
               },
               "struck": false,
+              "subtitle": "Running · working",
               "title": "Write the release notes"
             }
           ],

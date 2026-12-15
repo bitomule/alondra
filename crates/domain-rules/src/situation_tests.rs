@@ -169,6 +169,8 @@ proptest! {
             match situation(index, &SDK.into()) {
                 Situation::Working(Doing::Turn | Doing::AfterMerge) if lifecycle.turn().is_none() =>
                     Err(format!("it reads working on a turn with none running ({:?})", lifecycle.activity())),
+                Situation::Working(Doing::Commands) if lifecycle.awaits() != Some(&alondra_domain::Await::Commands) =>
+                    Err(format!("it reads working on commands while it awaits {:?}", lifecycle.awaits())),
                 Situation::Working(Doing::OwnWork) if lifecycle.activity() != alondra_domain::ActivityView::OwnWork =>
                     Err(format!("it reads working in the background while it is {:?}", lifecycle.activity())),
                 _ => Ok(()),
@@ -304,6 +306,7 @@ fn a_situation_counts_as_exactly_one_category() {
         (Situation::Working(Doing::Turn), Some(Working)),
         (Situation::Working(Doing::OwnWork), Some(Working)),
         (Situation::Working(Doing::AfterMerge), Some(Working)),
+        (Situation::Working(Doing::Commands), Some(Working)),
         (waits(WaitsFor::Slot), Some(Queued)),
         (waits(WaitsFor::Machine), Some(Queued)),
         (waits(WaitsFor::Disk), Some(Queued)),

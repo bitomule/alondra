@@ -92,7 +92,7 @@ fn fixture() -> DomainState {
             documents: BTreeMap::new(),
             archived: false,
             model: None,
-            waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
+            waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
         },
     );
     for (index, kind) in ["question", "information", "delivery"].iter().enumerate() {
@@ -9239,9 +9239,9 @@ fn each_live_state_reads_one_way_on_every_client() {
     }
     let read = |lang| shown.iter().filter(|(at, _)| *at == lang).map(|(_, text)| text.as_str()).collect::<Vec<_>>();
     assert_eq!(read(Lang::En), ["Working", "Working", "Working", "Waiting", "Waiting", "Waiting", "Waiting", "Delivered", "Delivered",
-        "Delivered", "Needs you", "Paused", "Waiting", "Waiting", "Waiting", "Waiting", "Waiting", "Waiting", "Waiting"]);
+        "Delivered", "Needs you", "Paused", "Waiting", "Waiting", "Waiting", "Waiting", "Waiting", "Waiting", "Working"]);
     assert_eq!(read(Lang::Es), ["Trabajando", "Trabajando", "Trabajando", "En espera", "En espera", "En espera", "En espera", "Entregada", "Entregada",
-        "Entregada", "Te necesita", "Pausada", "En espera", "En espera", "En espera", "En espera", "En espera", "En espera", "En espera"]);
+        "Entregada", "Te necesita", "Pausada", "En espera", "En espera", "En espera", "En espera", "En espera", "En espera", "Trabajando"]);
 }
 
 #[test]
@@ -10937,8 +10937,8 @@ fn an_answer_on_its_way_to_the_node_reads_as_the_users_answer() {
         let row = active_row(&state, &live, Client::Mac, lang, "t").1;
         [row.badges.first().map(|badge| badge.text.clone()), row.subtitle].into_iter().flatten().collect::<Vec<_>>().join(" · ")
     };
-    assert_eq!(line(Lang::Es), "En espera · Alondra le entrega tu respuesta");
-    assert_eq!(line(Lang::En), "Waiting · Alondra delivers your answer to it");
+    assert_eq!(line(Lang::Es), "En espera · En marcha · Alondra le entrega tu respuesta");
+    assert_eq!(line(Lang::En), "Waiting · Running · Alondra delivers your answer to it");
 }
 
 const EVERY_TASK_STATE: [TaskState; 9] = [

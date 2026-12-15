@@ -167,7 +167,8 @@ impl DomainState {
         let (number, title) = (t.stalls, t.title.clone());
         let delivered = !matches!(why, EmptyTurn::Unexplained | EmptyTurn::UnpresentedPr { .. } | EmptyTurn::UnrecordedValidation { .. } | EmptyTurn::Contradicted(_) | EmptyTurn::WaitEnded { .. });
         let contradicted = matches!(why, EmptyTurn::Contradicted(_));
-        let waits_for_review = self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.phase() == alondra_domain::TaskPhase::Delivered);
+        let waits_for_review = self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.phase() == alondra_domain::TaskPhase::Delivered)
+            && !self.delivery_sent_back(task);
         if number > STALL_ATTEMPTS && !waits_for_review && self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.card_owner(&card) == Some(alondra_domain::Owner::User)) {
             return self.stop_for_the_user(task, card, &why, effects);
         }
@@ -211,7 +212,7 @@ impl DomainState {
     /// instead of opening a case: it is past the limit of cases and no delivery waits for the user.
     pub fn stops_for_the_user(&self, task: &TaskId) -> bool {
         self.tasks.get(task).is_some_and(|t| t.stalls >= STALL_ATTEMPTS)
-            && self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.phase() != alondra_domain::TaskPhase::Delivered)
+            && self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.phase() != alondra_domain::TaskPhase::Delivered || self.delivery_sent_back(task))
     }
 
     /// The node of `task` stopped past the limit, for `why`: it stays at rest, so its host ends,
