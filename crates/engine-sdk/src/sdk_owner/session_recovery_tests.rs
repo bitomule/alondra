@@ -285,16 +285,19 @@ async fn a_try_again_and_the_owners_replacement_at_once_recreate_the_folder_and_
     let starts_before = slice.starts().len();
     let runtime: std::sync::Arc<dyn alondra_engine_ports::Runtime> = slice.domain.clone();
     let task = TaskId::from(TASK);
-    let launches: Vec<Result<Driver, Failed>> = std::thread::scope(|threads| {
-        let replacement = threads.spawn(|| adopt(runtime.clone(), &slice.backend, task.clone(), Some(&slice.plugin)));
-        let try_again = threads.spawn(|| take_host(runtime.clone(), &slice.backend, task.clone(), Some(&slice.plugin), true, true, true).and_then(|driver| driver.ok_or_else(|| Failed::new("the ended host was not replaced".into()))));
-        vec![replacement.join().unwrap(), try_again.join().unwrap()]
-    });
-    for launch in launches {
-        if let Ok(driver) = launch {
+    let taken_over = |launch: &(dyn Fn() -> Result<Driver, Failed> + Sync)| {
+        let _turn = TakeoverTurn::wait(&*runtime, &task);
+        if owned_now(&*runtime, &task) {
+            return;
+        }
+        if let Ok(driver) = launch() {
             slice.domain.add_sdk_owner(Owner::spawn(driver));
         }
-    }
+    };
+    std::thread::scope(|threads| {
+        threads.spawn(|| taken_over(&|| adopt(runtime.clone(), &slice.backend, task.clone(), Some(&slice.plugin))));
+        threads.spawn(|| taken_over(&|| take_host(runtime.clone(), &slice.backend, task.clone(), Some(&slice.plugin), true, true, true).and_then(|driver| driver.ok_or_else(|| Failed::new("the ended host was not replaced".into())))));
+    });
     assert!(directory.join(".git").is_file(), "the folder is made again");
     finish_the_change(&slice.domain).await;
     let running = slice.hosts.model().hosts_of(TASK).into_iter().filter(|host| host.alive()).count();
@@ -625,3 +628,7 @@ fn session_recovery_depends_on_no_other_component() {
     let listed: Vec<&str> = boundary.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
     assert_eq!(listed, ["[]"]);
 }
+
+#[cfg(not(feature = "real-hosts"))]
+#[path = "broken_worktree_tests.rs"]
+mod broken_worktree_tests;

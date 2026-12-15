@@ -2314,8 +2314,12 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   Done`. Also `Aborted`, `StartRefused` and `Uncertain`.
 - **Source of truth**: a SQLite table. The fences (`EndedHost` with its lock held) live in memory
   (`Transitions.fences`) and are rebuilt with `ensure_fence`.
-- **Rules**: any `Err` from `advance` leads to `abort()` in `pass` (`pass`). `Kind::Model` in transfer phases
-  is always rejected: transfer is disabled.
+- **Rules**: any `Err` from `advance` leads to `abort()` in `pass` (`pass`), except once the target execution
+  is admitted (`TargetAdmitted`, `TargetReady`, `Consumed`): the failure is then its host's, the change stays and
+  the next look takes the host over again (`crates/engine-sdk/src/provider_transition.rs::target_admitted`), so an
+  admitted execution is never left without a host and without a way out. Test:
+  `stage_host_failure_tests::an_implementer_whose_host_cannot_launch_is_taken_over_once_room_returns`.
+  `Kind::Model` in transfer phases is always rejected: transfer is disabled.
 - **`Kind::Refresh`**: a new session of the same account and model takes the task over from its
   records (`request_refresh`, `Anew`). Three kinds of cause request it. The prompt cache of a large
   conversation expired (M-ENGINE-25), with the conversation before it in a file. Or a launch found
@@ -2368,8 +2372,8 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   first host, by `take_host_into` for a replacement and a retake, by `adopt_of` for the takeover after a
   restart and by `launch_admitted`; a launch that carries the session on, a move to another account or a
   change of session, only makes the folder again: `keep_folder`) reads two facts before any host
-  starts: the task's folder is on disk, and Claude's transcript of the session was written from it.
-  A deleted folder is made again with `Worktrees::recreate`
+  starts: the task's folder is on disk as a worktree (`stands`), and Claude's transcript of the session was written from it.
+  A deleted folder, or one that is no longer a worktree, is made again with `Worktrees::recreate`
   (`crates/system/src/launch_worktree.rs::recreate`): `refs/heads/<branch>`, else `origin/<branch>` after a
   fetch, else a new branch from the remote's fetched default branch (the checkout's `HEAD` with no
   remote), and locked for its open task. Only what the remote answers decides that the branch is gone
@@ -5845,8 +5849,12 @@ truth = ["sqlite:task_worktree_records", "sqlite:task_worktrees", "sqlite:task_u
   `crates/engine-sdk/src/task_closer.rs::release_waiting` on each closer pass, and by `release_while_paused` in
   `crates/engine-sdk/src/sdk_owner.rs` after a pause), gets `ReleasedWhileIdle` for each worktree with no work of its own
   (M-GH-9) (`crates/engine-worktrees/src/idle_worktrees.rs::release`); the rules refuse it for a task that is over or
-  ending. The release stops if the task's execution changes while git is read. The branch it was on is recorded first,
-  the folder goes, the branch stays. `idle_worktrees::restore` makes the folder again at the same path on that branch,
+  ending. It is refused too while a command the node handed over with `run_command` runs there, or ended and the node
+  may not have read how (`crates/domain-model/src/lifecycle.rs::commands_use_worktree`, derived from the task's
+  `command_runs`, its journal and the outbox, and asked again right before the deletion). The release stops if the
+  task's execution changes while git is read. The branch it was on is recorded first,
+  the folder goes, the branch stays, and the log names the folder, the task and the reason. What a deletion cut short
+  left is deleted by the next one. `idle_worktrees::restore` makes the folder again at the same path on that branch,
   or from the default branch when the branch is gone (the new session is told), before a launch or an input
   (`crates/engine-sdk/src/sdk_owner/session_recovery.rs::before_launch`, `crates/engine-sdk/src/sdk_owner.rs::restore_released`,
   `crates/daemon-engine/src/domain_orchestrator_tools.rs::launch_guarded`), and records it again with
@@ -5854,6 +5862,12 @@ truth = ["sqlite:task_worktree_records", "sqlite:task_worktrees", "sqlite:task_u
   interleave: both hold `crates/engine-worktrees/src/idle_worktrees.rs::IDLE_WORKTREES`. The tasks already looked at are kept in memory only
   while they wait; a restart looks at all of them again, so a release cut before its record is finished then or the
   folder is made again before the next turn.
+- **Broken**: a folder that is there and is no worktree (a build made a released one again, or its `.git` was lost) is
+  no state of the record: it is read from the disk each time (`crates/system/src/broken_worktree.rs::is_broken`), only
+  where Alondra keeps task worktrees. `restore` and the launch check make it whole at its path, and its files are kept
+  beside it, in `.<name>.leftover`, while git makes the worktree. That folder is the only mark of a repair cut short: the
+  next launch finds it and finishes. The store keeps the open record of such a folder
+  (`crates/store-sqlite/src/repository.rs::never_a_worktree`).
 - **Reported while git cannot run**: a worktree a hook reports while `git` cannot run is kept in
   `task_unchecked_worktrees` (task -> path) instead of being dropped, and the close checks it with git like any other
   path of the task (`crates/store-sqlite/src/owner.rs::keep_unchecked_worktree`,

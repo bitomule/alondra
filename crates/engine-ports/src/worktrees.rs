@@ -34,6 +34,8 @@ pub enum Recreated {
     FromBranch,
     /// On a new branch from the remote's default branch, named here, because the branch was gone.
     FromBase(String),
+    /// It was there and no longer a worktree, and git still had its record: it holds all it held.
+    InPlace,
 }
 
 /// A worktree reported while git could not run, not yet the task's.
@@ -253,8 +255,12 @@ pub trait Worktrees: Send + Sync {
     /// The work of its own the worktree at `top` holds: files no commit has, and commits the default
     /// branch and every remote lack, its nested worktrees included; a detached HEAD counts as one.
     fn own_work<'a>(&'a self, top: &'a Path) -> Git<'a, Result<Held, String>>;
-    /// Makes the work folder of the open task whose id is `slug`, deleted from `original`, again,
-    /// on `branch` or else on the task's own.
+    /// Whether the task worktree `dir` is, or lies inside of, is there and is no longer a worktree,
+    /// or was made again and still lacks files it held: `recreate` makes it whole. Always false for a
+    /// folder that is not where Alondra keeps task worktrees.
+    fn is_broken(&self, dir: &Path) -> bool;
+    /// Makes the work folder of the open task whose id is `slug`, deleted from `original` or broken
+    /// there, again, on `branch` or else on the task's own. Every file a broken one holds is kept.
     fn recreate<'a>(&'a self, original: &'a Path, slug: &'a str, branch: Option<&'a str>) -> Git<'a, Result<Recreated, LaunchError>>;
     /// Locks the worktree at `dir` for the open task `task`, so a cleanup tool cannot remove it
     /// from under the task.

@@ -287,8 +287,12 @@ impl<'a> Engine<'a> {
     }
 }
 
-/// Whether no Claude process of `task` can be reading its worktree until something wakes it.
+/// Whether no Claude process of `task`, nor a command of its node, can be using its worktree until
+/// something wakes it.
 fn waits_without_agent(state: &DomainState, task: &Task, at_start: bool) -> bool {
+    if state.commands_use_worktree(&task.id) {
+        return false;
+    }
     let Some(agent) = &task.agent_id else { return at_start || task.started };
     if at_start && state.paused_nodes().contains_key(agent) {
         return true;

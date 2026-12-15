@@ -1904,6 +1904,40 @@ impl DomainState {
         self.tasks.get(task)?.command_runs.iter().any(|run| run.running() > 0).then_some(TurnAwait::Commands)
     }
 
+    /// Whether a command the node of `task` handed to Alondra runs in its worktree, or ended and the
+    /// node may not have read it yet: its output is kept in that folder.
+    pub fn commands_use_worktree(&self, task: &TaskId) -> bool {
+        self.tasks.get(task).is_some_and(|own| !own.command_runs.is_empty()
+            && (own.command_runs.iter().any(|run| run.running() > 0 || !run.told) || self.owes_more_than_its_pause(task)))
+    }
+
+    /// Whether the node of `task` has not read something it was told, beyond what the pause that
+    /// stops it told it to go on with: the first thing said after the pause.
+    fn owes_more_than_its_pause(&self, task: &TaskId) -> bool {
+        let Ok(lifecycle) = self.lifecycle_of(task) else { return false };
+        let pending = lifecycle.pending_inputs();
+        let Some(journal) = self.lifecycle_journal.get(task).filter(|_| !pending.is_empty()) else { return false };
+        let mut owed = false;
+        let mut told_by_pause = true;
+        for record in journal.iter() {
+            match record {
+                LifecycleRecord::Paused { .. } => told_by_pause = false,
+                LifecycleRecord::Told { input, .. }
+                | LifecycleRecord::HandoffSettled { resent: Some(input), .. }
+                | LifecycleRecord::HandoffResent { resent: input, .. }
+                | LifecycleRecord::DoubtResent { resent: input, .. } => {
+                    if !told_by_pause && matches!(record, LifecycleRecord::Told { .. }) {
+                        told_by_pause = true;
+                    } else {
+                        owed |= pending.iter().any(|pending| pending.as_str() == input.as_str());
+                    }
+                }
+                _ => {}
+            }
+        }
+        owed
+    }
+
     /// A wait a turn ended on that ended with nothing told to the node (its question or message
     /// withdrawn unanswered, the tasks it waited on no longer its dependencies) leaves that turn
     /// empty after all: the node is woken, or the orchestrator gets the case, as for a turn that
