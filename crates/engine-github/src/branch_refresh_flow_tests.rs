@@ -416,4 +416,5 @@ async fn a_stacked_pull_request_the_user_has_not_decided_on_is_replayed_and_stay
     let InteractionPayload::Delivery { targets, acceptance, .. } = &state.interactions[&InteractionId::from("d-train")].payload else { panic!("a delivery") };
     assert!(targets.contains(&DeliveryTarget::PullRequest { pr_id: "pr8".into(), head: pr.head.clone() }), "{targets:?}");
     assert!(acceptance.is_none() && github.merged.lock().unwrap().is_empty());
+    assert!(feedback_of(&domain, "d-train").is_empty());
 }
