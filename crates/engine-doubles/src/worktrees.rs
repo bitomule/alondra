@@ -39,6 +39,8 @@ struct State {
     branches: BTreeSet<(PathBuf, String)>,
     /// The worktrees whose folder cannot be made again, by their path, and what git says of it.
     recreate_failures: BTreeMap<PathBuf, String>,
+    /// The worktrees whose files cannot all be deleted once their folder was set aside.
+    undeletable: BTreeSet<PathBuf>,
     /// The branch a test checked out in a worktree, by the worktree's top.
     checked_out: BTreeMap<PathBuf, String>,
     /// The checkouts holding a commit their remote does not have yet.
@@ -167,11 +169,11 @@ impl Worktrees {
         })
     }
 
-    /// The task's worktree `original` was in, now gone, named `slug`: in its repository's
+    /// The task's worktree `original` was in, now gone or broken, named `slug`: in its repository's
     /// `.claude/worktrees`, or in a worktrees folder beside the record of its repository.
     fn lost(&self, original: &Path, slug: &str) -> Option<(PathBuf, PathBuf, Option<Repository>)> {
         let worktree = original.ancestors().find(|path| path.file_name().is_some_and(|name| name == slug))?;
-        if worktree.exists() {
+        if worktree.exists() && !self.is_broken(worktree) {
             return None;
         }
         let parent = worktree.parent()?;
@@ -309,6 +311,28 @@ async fn within(limit: Duration, top: &Path, what: &str, check: impl FnOnce() ->
     check()
 }
 
+/// Where what a broken worktree held waits until the worktree is made again.
+fn leftover(top: &Path) -> PathBuf {
+    top.with_file_name(format!(".{}.leftover", top.file_name().unwrap_or_default().to_string_lossy()))
+}
+
+fn put_back(top: &Path) -> std::io::Result<()> {
+    let aside = leftover(top);
+    for (file, _) in files(&aside) {
+        let (held, place) = (aside.join(&file), top.join(&file));
+        if place.exists() && std::fs::read(&held)? == std::fs::read(&place)? {
+            continue;
+        }
+        let to = if place.exists() { top.join("alondra-recovered").join(&file) } else { place };
+        std::fs::create_dir_all(to.parent().unwrap_or(top))?;
+        std::fs::rename(held, to)?;
+    }
+    match std::fs::remove_dir_all(&aside) {
+        Err(why) if why.kind() != std::io::ErrorKind::NotFound => Err(why),
+        _ => Ok(()),
+    }
+}
+
 /// Makes `dir` a linked worktree of the repository at `repo`, with its files committed.
 pub fn make_worktree(repo: &Path, dir: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|why| format!("could not make {}: {why}", dir.display()))?;
@@ -355,6 +379,22 @@ pub mod testing {
         let remote = repository.join(".git/refs/remotes/origin");
         std::fs::create_dir_all(&remote).unwrap();
         std::fs::write(remote.join(format!("worktree-{slug}")), "c2\n").unwrap();
+    }
+
+    /// The next deletion of the worktree at `worktree` cannot delete every file of it.
+    pub fn deletion_is_cut_short(worktree: &Path) {
+        super::state().undeletable.insert(super::canonical(worktree));
+    }
+
+    /// Git forgets the worktree at `worktree`, whose folder then holds only `file`: what a program
+    /// that was still writing leaves of a deleted worktree.
+    pub fn only_holds(worktree: &Path, file: &str) {
+        if let Some(admin) = super::admin(worktree) {
+            std::fs::remove_dir_all(admin).unwrap();
+        }
+        let _ = std::fs::remove_dir_all(worktree);
+        std::fs::create_dir_all(worktree.join(file).parent().unwrap()).unwrap();
+        std::fs::write(worktree.join(file), "link").unwrap();
     }
 
     /// Making the folder at `worktree` again fails with `why` (`None`: it works again).
@@ -715,6 +755,9 @@ impl Port for Worktrees {
             state.places.remove(&key);
             state.detached.remove(&key);
             state.checked_out.remove(&top);
+            if state.undeletable.remove(&top) {
+                return Err(format!("could not delete the files of {}: Operation not permitted", top.display()));
+            }
             Ok(TaskWorktree::Removed { freed })
         })
     }
@@ -791,6 +834,12 @@ impl Port for Worktrees {
         })
     }
 
+    fn is_broken(&self, dir: &Path) -> bool {
+        let kept = |folder: &&Path| folder.parent().is_some_and(|parent| parent.ends_with(".claude/worktrees")) || self.stored(folder).is_some();
+        dir.ancestors().find(kept).is_some_and(|top| std::fs::symlink_metadata(top).is_ok_and(|meta| meta.is_dir())
+            && (!top.join(".git").exists() || leftover(top).exists()))
+    }
+
     fn recreate<'a>(&'a self, original: &'a Path, slug: &'a str, branch: Option<&'a str>) -> Git<'a, Result<Recreated, LaunchError>> {
         answer(async move {
             let Some((repository, worktree, record)) = self.lost(original, slug) else {
@@ -805,7 +854,25 @@ impl Port for Worktrees {
             if let Some(why) = self.state().recreate_failures.get(&canonical(&worktree)).cloned() {
                 return Err(LaunchError::Workspace(why));
             }
+            let broke = |why: std::io::Error| LaunchError::Workspace(why.to_string());
+            if worktree.exists() && !worktree.join(".git").exists() {
+                let known = self.state().places.iter().find(|(admin, place)| **place == canonical(&worktree) && admin.exists()).map(|(admin, _)| admin.clone());
+                if let Some(admin) = known {
+                    std::fs::write(worktree.join(".git"), format!("gitdir: {}\n", admin.display())).map_err(broke)?;
+                    for (file, _) in files(&repository).into_iter().filter(|(file, _)| !worktree.join(file).exists()) {
+                        std::fs::create_dir_all(worktree.join(&file).parent().unwrap()).map_err(broke)?;
+                        std::fs::copy(repository.join(&file), worktree.join(&file)).map_err(broke)?;
+                    }
+                    return Ok(Recreated::InPlace);
+                }
+                std::fs::rename(&worktree, leftover(&worktree)).map_err(broke)?;
+            }
+            if worktree.join(".git").exists() {
+                put_back(&worktree).map_err(broke)?;
+                return Ok(Recreated::InPlace);
+            }
             make_worktree(&repository, &worktree).map_err(LaunchError::Workspace)?;
+            put_back(&worktree).map_err(broke)?;
             self.state().locked.insert(key(&worktree), slug.to_owned());
             if let Some(branch) = branch {
                 self.state().checked_out.insert(canonical(&worktree), branch.to_owned());

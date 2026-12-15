@@ -178,14 +178,19 @@ pub async fn reopen_in(cwd: &Path, slug: &str, original: &Path, pr_head: Option<
 /// Makes the work folder of a task again where it was, after it was deleted: on the task's branch
 /// when git has it, on the remote's copy of it when only that is left, and on a new branch from the
 /// remote's default branch when the branch is gone everywhere. The folder comes back locked for its
-/// open task, with the files `.worktreeinclude` names.
+/// open task, with the files `.worktreeinclude` names. A folder that is there and is no longer a
+/// worktree is made whole instead, with every file it held.
 pub async fn recreate(original: &Path, slug: &str, on: Option<&str>) -> Result<Recreated, LaunchError> {
     let refused = || LaunchError::Workspace(format!("{} is not a work folder Alondra made, so it cannot make it again", original.display()));
     let ReopenLocation { top, worktree, inside, storage } = reopen_location(original, slug, original).await.ok_or_else(refused)?;
-    if std::fs::symlink_metadata(&worktree).is_ok() {
+    let there = std::fs::symlink_metadata(&worktree).is_ok();
+    if there && !crate::broken_worktree::is_broken(&worktree) {
         return Err(LaunchError::Workspace(format!("{} exists, so there is nothing to make again", worktree.display())));
     }
     if let Some(record) = &storage { crate::worktrees_root::ready(&record.root).await.map_err(LaunchError::Storage)?; }
+    if there && let crate::broken_worktree::Mended::InPlace = crate::broken_worktree::mend(&top, &worktree).await? {
+        return Ok(Recreated::InPlace);
+    }
     forget_missing(&top, &worktree).await;
     let name = worktree.file_name().and_then(|name| name.to_str()).ok_or_else(refused)?.to_owned();
     let branch = on.map_or_else(|| format!("worktree-{name}"), str::to_owned);
@@ -216,6 +221,7 @@ pub async fn recreate(original: &Path, slug: &str, on: Option<&str>) -> Result<R
         (Recreated::FromBase(shown), add_worktree(&top, &["worktree", "add", "--quiet", "--lock", "--reason", &reason, "--no-track", "-b", &branch, path, &base], held.as_ref()).await)
     };
     added?;
+    crate::broken_worktree::put_back(&worktree).await?;
     include_ignored(&top, &worktree).await;
     if !within(worktree, &inside).is_dir() {
         return Err(LaunchError::Workspace(format!("{} is not in the worktree git made again", inside.display())));

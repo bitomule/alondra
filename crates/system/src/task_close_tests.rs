@@ -2,7 +2,7 @@
 //! worktrees of a task that ends as the doubles the other suites use do.
 use super::*;
 
-fn git(dir: &std::path::Path, args: &[&str]) -> std::process::Output {
+pub(super) fn git(dir: &std::path::Path, args: &[&str]) -> std::process::Output {
     std::process::Command::new("git").arg("-C").arg(dir).args(args).output().unwrap()
 }
 
@@ -20,7 +20,7 @@ fn the_macs_git_counts_a_commit_a_merged_head_names_as_saved_and_stops_listing_a
 }
 
 /// A task's worktree made from the tip of its remote's default branch, in a repository under `root`.
-fn fresh_worktree(root: &std::path::Path, slug: &str) -> PathBuf {
+pub(super) fn fresh_worktree(root: &std::path::Path, slug: &str) -> PathBuf {
     std::fs::create_dir_all(root).unwrap();
     let root = &root.canonicalize().unwrap();
     assert!(git(root, &["init", "-q", "--bare", "remote.git"]).status.success());

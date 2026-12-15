@@ -77,7 +77,7 @@ pub async fn branch_in(dir: &Path) -> Option<String> {
     git(dir, &["rev-parse", "--abbrev-ref", "HEAD"]).await.filter(|branch| branch != "HEAD")
 }
 
-async fn git(dir: &Path, args: &[&str]) -> Option<String> {
+pub(crate) async fn git(dir: &Path, args: &[&str]) -> Option<String> {
     ask_git(dir, args).await.ok().flatten()
 }
 
@@ -397,8 +397,7 @@ async fn release(dir: &Path, named: impl Fn(&Path) -> bool, give_up: bool, remov
         return Ok(TaskWorktree::Removed { freed: 0 });
     }
     let trash = trash_of(&top).ok_or_else(|| format!("{} has no folder name", top.display()))?;
-    unlock(&top).await;
-    std::fs::rename(&top, &trash).map_err(|e| format!("could not set {} aside to delete it: {e}", top.display()))?;
+    set_aside(&top, &trash).await?;
     let freed = empty_trash(top, trash).await?;
     Ok(TaskWorktree::Removed { freed })
 }
@@ -469,8 +468,7 @@ async fn release_linked(linked: Linked, named: &impl Fn(&Path) -> bool, give_up:
         return Ok(TaskWorktree::Removed { freed: 0 });
     }
     let trash = beside(&target).ok_or_else(|| format!("{} has no folder name", target.display()))?;
-    unlock(&target).await;
-    std::fs::rename(&target, &trash).map_err(|e| format!("could not set {} aside to delete it: {e}", target.display()))?;
+    set_aside(&target, &trash).await?;
     let freed = empty_trash(target, trash).await?;
     remove_link(&linked.link)?;
     Ok(TaskWorktree::Removed { freed })
@@ -506,7 +504,7 @@ fn empty_folder(dir: &Path) -> bool {
 
 /// A folder where Alondra keeps task worktrees: `.claude/worktrees` of a repository, or its
 /// recorded storage folder.
-fn kept_for_worktrees(dir: &Path) -> bool {
+pub(crate) fn kept_for_worktrees(dir: &Path) -> bool {
     dir.parent().is_some_and(|parent| parent.ends_with(".claude/worktrees")) || crate::worktrees_root::repository(dir).is_some()
 }
 
@@ -600,7 +598,7 @@ pub(crate) fn forget_missing(common: &Path, places: &[&Path]) -> std::io::Result
 
 /// `path` with the part of it that exists resolved, as git writes the paths of its records, and
 /// the rest as it is.
-fn settled(path: &Path) -> PathBuf {
+pub(crate) fn settled(path: &Path) -> PathBuf {
     let path = lexical(path);
     path.ancestors()
         .find_map(|known| Some(known.canonicalize().ok()?.join(path.strip_prefix(known).ok()?)))
@@ -664,6 +662,15 @@ fn trash_of(top: &Path) -> Option<PathBuf> {
 fn beside(top: &Path) -> Option<PathBuf> {
     let name = top.file_name()?.to_str()?;
     Some(top.parent()?.join(format!(".{name}.removing")))
+}
+
+/// Moves the worktree at `top` to `trash`, once what an earlier deletion could not finish there goes.
+async fn set_aside(top: &Path, trash: &Path) -> Result<(), String> {
+    let left = trash.to_path_buf();
+    alondra_core::clock::spawn_blocking(move || remove_tree(&left)).await.unwrap_or_else(|e| Err(std::io::Error::other(e.to_string())))
+        .map_err(|e| format!("could not delete what an earlier deletion of {} left: {e}", top.display()))?;
+    unlock(top).await;
+    std::fs::rename(top, trash).map_err(|e| format!("could not set {} aside to delete it: {e}", top.display()))
 }
 
 /// Deletes the worktree that was at `top`, already moved to `trash`: git's record of it, then
@@ -790,8 +797,7 @@ pub async fn remove_linked(top: &Path) -> Result<TaskWorktree, String> {
         return Ok(TaskWorktree::NotAlondras);
     }
     let trash = beside(top).ok_or_else(|| format!("{} has no folder name", top.display()))?;
-    unlock(top).await;
-    std::fs::rename(top, &trash).map_err(|e| format!("could not set {} aside to delete it: {e}", top.display()))?;
+    set_aside(top, &trash).await?;
     let freed = empty_trash(top.to_path_buf(), trash).await?;
     Ok(TaskWorktree::Removed { freed })
 }

@@ -88,6 +88,25 @@ task unlocks the worktree before it is removed, and one the user keeps is unlock
 theirs. A folder deleted by other means is made again by the launch check
 (`docs/reference/session-recovery.md`).
 
+## Waiting with no agent
+
+A task that waits with no agent process gives up its worktree while the folder holds no work of its
+own (`engine-worktrees/src/idle_worktrees.rs`): its branch stays and the folder comes back at the
+same path before the next input. A command the node handed over with `run_command` runs in that
+folder and leaves its output there, so the folder stays until the command ended and the node has the
+message that says how. Each release logs the folder, the task, the reason, the branch and the space.
+
+A folder that exists is not yet a worktree: a build that was still running can make a deleted folder
+again with only its links. Before each launch and each input Alondra asks whether the task's folder
+is a worktree, and makes a broken one whole in place (`system/src/broken_worktree.rs`):
+
+- Git still has its record: `.git` is written again and only the missing files are restored.
+- Git has no record: what the folder holds is set aside, the worktree is made from its branch, and
+  the files go back. One that differs from the branch goes to `alondra-recovered/` inside it.
+
+Only folders where Alondra keeps worktrees are repaired. The task goes on with no card; a full disk
+makes it wait for room.
+
 ## Closing and cleanup
 
 Every end of a task (delivered, ended by its merge, cancelled, without an agent, or archived with a

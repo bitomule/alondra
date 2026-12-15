@@ -1141,7 +1141,12 @@ impl Context<'_> {
             Step::HistoryLost { task } => self.edge(index)?.forget_history(task).map_err(|why| Self::failed(index, why))?,
             Step::SessionUnopenable { task } => self.edge(index)?.forget_sessions(task, false).map_err(|why| Self::failed(index, why))?,
             Step::ClaudeBroken { task, broken } => self.edge(index)?.set_claude_broken(task, *broken),
-            Step::DeleteWorktree { task, branch } => self.delete_worktree(index, task, *branch)?,
+            Step::DeleteWorktree { task, branch, leaves } => {
+                self.delete_worktree(index, task, *branch)?;
+                if let Some(file) = leaves {
+                    self.leave_in_worktree(index, task, file)?;
+                }
+            }
             Step::WriteHome { files } => {
                 for file in files {
                     self.write_home(index, &file.path, &file.text)?;
@@ -1436,6 +1441,13 @@ impl Context<'_> {
             }
         }
         Ok(())
+    }
+
+    fn leave_in_worktree(&mut self, index: usize, task: &str, file: &str) -> Result<(), ScenarioError> {
+        let failed = |why: &dyn std::fmt::Display| Self::failed(index, why);
+        let path = self.worktrees.get(task).ok_or_else(|| failed(&format!("task {task} has no worktree")))?.join(file);
+        std::fs::create_dir_all(path.parent().ok_or_else(|| failed(&"the file has no folder"))?).map_err(|e| failed(&e))?;
+        std::fs::write(&path, "left behind\n").map_err(|e| failed(&format!("{}: {e}", path.display())))
     }
 
     /// Makes the worktree of `task` as Alondra does, a linked worktree of a repository of its own,
