@@ -1283,9 +1283,12 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   `PresentResult` (`crates/daemon-server/src/validation_checks.rs::read_delivery`, within the delivery
   review's git limit; when the limit passes the read keeps running and keeps the files it read in memory, so the refusal `worktree_check_timed_out` says to send the same call again, which finds most of it read); the GitHub loop reads the commits of a held
   delivery (`crates/engine-github/src/domain_github.rs::read_held`). Every open pull request of the task is
-  read; a commit Alondra cannot read in the task's worktree, a pull request of another repository
-  included, refuses a node's delivery (`worktree_unreadable`, saying that a task in stages delivers
-  pull requests of its own repository only), and for a
+  read; a commit Alondra cannot read in the task's worktree refuses a node's delivery
+  (`worktree_unreadable`). A pull request of another repository than the worktree's GitHub origin is
+  not read: its reading says the project keeps no specs there, the delivery check and the base rules
+  leave it out, and every reading names the origin (`CommitReading::checkout`), derived from git
+  and read back by `TaskValidation::checkout`. When every open pull request is outside, the
+  worktree's HEAD is read for a held delivery too. For a
   held delivery is recorded as a reading whose problem says why, a task without a worktree left
   included. A pull request GitHub does not answer for (a failed read, a rate limit, no base commit
   reported) is not read: no reading is recorded and the next GitHub round reads it again, so the
