@@ -95,19 +95,13 @@ pub fn uncovered_paths(project: &engine::Project, changed: &[String]) -> Vec<Str
 }
 
 fn empty(commit: &str, worktree: bool) -> CommitReading {
-    CommitReading { commit: commit.to_owned(), worktree, specs: true, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![], base: None, tip: None, pr_base: None, default_branch: None, checkout: None, spec_changes: vec![], uncovered: vec![], uncovered_count: 0 }
+    CommitReading { commit: commit.to_owned(), worktree, specs: true, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![], base: None, tip: None, pr_base: None, default_branch: None, spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None }
 }
 
 /// A reading that says why Alondra could not read `commit`: a fact like any other, which never
 /// lets a delivery through.
 pub fn unreadable(commit: &str, why: &str) -> CommitReading {
     CommitReading { problems: vec![format!("Alondra could not read commit {commit}: {why}")], ..empty(commit, false) }
-}
-
-/// The reading of a pull request of another repository than the task's worktree: nothing of it is
-/// read with this repository's specs.
-fn another_repository(commit: &str, checkout: Option<String>) -> CommitReading {
-    CommitReading { specs: false, checkout, ..empty(commit, false) }
 }
 
 /// What Alondra reads of `commit` in the repository at `root` for `task`, whose branch may hold
@@ -118,7 +112,6 @@ fn another_repository(commit: &str, checkout: Option<String>) -> CommitReading {
 /// with the repository's default branch.
 pub fn read_commit(port: &dyn SpecWorktrees, root: &Path, task: &Task, commit: &str, github: Option<&GitHubBase>, allowed: &SpecFiles) -> Result<CommitReading, String> {
     let mut reading = empty(commit, github.is_none());
-    reading.checkout = port.github_repository(root);
     let files = port.commit(root, commit)?;
     let mut tip = None;
     let base_commit = match github {
@@ -193,10 +186,6 @@ fn not_from_base(port: &dyn SpecWorktrees, root: &Path, implemented: &str, (tip,
     Ok(changed.into_iter().filter(|path| handed.digest(path) != forked.digest(path) || files.digest(path) != base.digest(path)).collect())
 }
 
-/// What Alondra reads before a delivery of `task_id` in stages: the commit each of its open pull
-/// requests is at, against the commit GitHub reports its base branch at (`tips`, by pull request),
-/// and the commit its worktree is at for a delivery without one. A commit of its own repository it
-/// cannot read refuses the delivery; a pull request of another one is not read.
 /// What GitHub reports of a pull request's base: the branch it targets, the commit that branch is
 /// at, and the repository's default branch.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -206,24 +195,95 @@ pub struct GitHubBase {
     pub default_branch: String,
 }
 
-pub fn read_delivery(port: &dyn SpecWorktrees, state: &DomainState, task_id: &TaskId, tips: &BTreeMap<PrId, GitHubBase>) -> Result<Vec<CommitReading>, String> {
+/// Why Alondra could not read a delivery's commits.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DeliveryUnread {
+    /// git or the spec engine could not read one of them.
+    Commit(String),
+    /// The task holds no worktree of `repository`, the repository of its pull request `pr`
+    /// (`owner/repo#N`), to read its commit in.
+    NoWorktreeOf { pr: String, repository: String },
+}
+
+impl std::fmt::Display for DeliveryUnread {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Commit(why) => f.write_str(why),
+            Self::NoWorktreeOf { pr, repository } => write!(f, "the task has no worktree of {repository} to read the commit of pull request {pr} in"),
+        }
+    }
+}
+
+/// Where the commit of `pr` is read for `task_id`: in `own`, the task's own worktree, when the pull
+/// request is of its repository; otherwise in the worktree of the task whose `origin` is the pull
+/// request's repository. A task whose own repository is not known reads it in `own`, as before;
+/// one whose repository is another and that holds no worktree of the pull request's is told so.
+/// The second value says the pull request is of another repository.
+fn root_of(port: &dyn SpecWorktrees, state: &DomainState, task_id: &TaskId, own: &Path, pr: &alondra_domain_model::PullRequest) -> Result<(std::path::PathBuf, bool), DeliveryUnread> {
+    let wanted = alondra_domain_model::normalize_pr_repository(&pr.repository);
+    let of = |root: &Path| port.origin(root).map(|origin| alondra_domain_model::normalize_pr_repository(&origin));
+    let home = of(own);
+    if home.as_deref() == Some(wanted.as_str()) {
+        return Ok((own.to_path_buf(), false));
+    }
+    if let Some(root) = port.all(state, task_id).into_iter().find(|root| of(root).as_deref() == Some(wanted.as_str())) {
+        return Ok((root, true));
+    }
+    match home {
+        None => Ok((own.to_path_buf(), false)),
+        Some(_) => Err(DeliveryUnread::NoWorktreeOf { pr: format!("{}#{}", pr.repository, pr.number), repository: pr.repository.clone() }),
+    }
+}
+
+/// Whether `pr` is of the repository of the task's own worktree at `own`, as [`read_delivery`]
+/// takes it; so is every pull request while that repository is not known.
+pub fn of_own_repository(port: &dyn SpecWorktrees, own: &Path, pr: &alondra_domain_model::PullRequest) -> bool {
+    let normalized = alondra_domain_model::normalize_pr_repository;
+    port.origin(own).is_none_or(|origin| normalized(&origin) == normalized(&pr.repository))
+}
+
+/// What Alondra reads of `commit`, the head of a pull request of `repository`, another repository
+/// than the task's own, in the task's worktree of it at `root`: whether it turns specs on and, if
+/// it does, the suites the spec engine lists as not passed there. Nothing else is asked of it.
+pub fn read_other(port: &dyn SpecWorktrees, root: &Path, commit: &str, github: &GitHubBase, repository: &str) -> Result<CommitReading, String> {
+    let mut reading = CommitReading { repository: Some(repository.to_owned()), ..empty(commit, false) };
+    let files = port.commit(root, commit)?;
+    port.commit(root, &github.tip)?;
+    reading.tip = Some(github.tip.clone());
+    reading.pr_base = Some(github.branch.clone());
+    reading.default_branch = Some(github.default_branch.clone());
+    reading.base = Some(port.merge_base(root, commit, &github.tip)?);
+    let project = match load(&*files) {
+        Ok(Some(project)) => project,
+        Ok(None) => return Ok(CommitReading { specs: false, ..reading }),
+        Err(problems) => {
+            reading.problems = problems.iter().take(MAX_READING_PROBLEMS).map(|p| format!("{}:{}: {}", p.path, p.line, p.message)).collect();
+            return Ok(reading);
+        }
+    };
+    reading.owed = owed_items(&project, &project.report(None)).into_iter().filter(|item| item.kind == ValidationKind::Suite).take(MAX_ROUND_ITEMS).collect();
+    Ok(reading)
+}
+
+/// What Alondra reads before a delivery of `task_id` in stages: the commit each of its open pull
+/// requests is at, against the commit GitHub reports its base branch at (`tips`, by pull request),
+/// and the commit its worktree is at for a delivery without one. A pull request of another
+/// repository is read in the task's worktree of that repository. A commit it cannot read refuses
+/// the delivery: what is read never depends on a remote or a reference the agent can change.
+pub fn read_delivery(port: &dyn SpecWorktrees, state: &DomainState, task_id: &TaskId, tips: &BTreeMap<PrId, GitHubBase>) -> Result<Vec<CommitReading>, DeliveryUnread> {
     let Some(task) = state.tasks.get(task_id) else { return Ok(vec![]) };
     let gated = task.gated() || task.validates_itself();
     let Some(root) = port.own(state, task_id) else {
-        return if !gated || state.open_prs(task).next().is_none() { Ok(vec![]) } else { Err("the task's worktree is gone, so its pull request cannot be read".into()) };
+        return if !gated || state.open_prs(task).next().is_none() { Ok(vec![]) } else { Err(DeliveryUnread::Commit("the task's worktree is gone, so its pull request cannot be read".into())) };
     };
     let allowed = state.allowed_specs(task);
     let mut readings = vec![];
-    let checkout = port.github_repository(&root);
     for pr in state.open_prs(task) {
-        if pr.outside(checkout.as_deref()) {
-            readings.push(another_repository(&pr.head, checkout.clone()));
-            continue;
-        }
-        let read = tips.get(&pr.id).ok_or_else(|| format!("GitHub did not report the base branch of pull request {}#{}, so its commit cannot be compared with it", pr.repository, pr.number))
-            .and_then(|tip| read_commit(port, &root, task, &pr.head, Some(tip), &allowed).map_err(|why| format!(
-                "the commit {} of pull request {}#{} cannot be read in the task's worktree ({why})",
-                pr.head, pr.repository, pr.number)));
+        let read = root_of(port, state, task_id, &root, pr).and_then(|(at, other)| {
+            let tip = tips.get(&pr.id).ok_or_else(|| format!("GitHub did not report the base branch of pull request {}#{}, so its commit cannot be compared with it", pr.repository, pr.number));
+            let read = tip.and_then(|tip| if other { read_other(port, &at, &pr.head, tip, &pr.repository) } else { read_commit(port, &at, task, &pr.head, Some(tip), &allowed) });
+            read.map_err(|why| DeliveryUnread::Commit(format!("the commit {} of pull request {}#{} cannot be read in the task's worktree of {} ({why})", pr.head, pr.repository, pr.number, pr.repository)))
+        });
         match read {
             Ok(reading) => readings.push(reading),
             Err(why) if gated => return Err(why),
@@ -231,7 +291,7 @@ pub fn read_delivery(port: &dyn SpecWorktrees, state: &DomainState, task_id: &Ta
         }
     }
     if gated {
-        readings.push(read_commit(port, &root, task, &port.head_commit(&root)?, None, &allowed)?);
+        readings.push(read_commit(port, &root, task, &port.head_commit(&root).map_err(DeliveryUnread::Commit)?, None, &allowed).map_err(DeliveryUnread::Commit)?);
     }
     Ok(readings)
 }
@@ -244,21 +304,14 @@ pub fn read_held(port: &dyn SpecWorktrees, state: &DomainState, task_id: &TaskId
     let Some(task) = state.tasks.get(task_id) else { return vec![] };
     let root = port.own(state, task_id);
     let allowed = state.allowed_specs(task);
-    let checkout = root.as_deref().and_then(|root| port.github_repository(root));
-    let mut readings: Vec<CommitReading> = state.open_prs(task).filter(|pr| task.validation.reading_of(&pr.head, false).is_none()).filter_map(|pr| {
-        if pr.outside(checkout.as_deref()) {
-            return Some(another_repository(&pr.head, checkout.clone()));
-        }
+    state.open_prs(task).filter(|pr| task.validation.reading_of(&pr.head, false).is_none()).filter_map(|pr| {
         let tip = tips.get(&pr.id)?;
         let Some(root) = &root else { return Some(unreadable(&pr.head, "the task has no worktree left to read it in")) };
-        Some(read_commit(port, root, task, &pr.head, Some(tip), &allowed).unwrap_or_else(|why| unreadable(&pr.head, &why)))
-    }).collect();
-    if let Some(root) = &root
-        && state.open_prs(task).all(|pr| pr.outside(checkout.as_deref()))
-        && let Ok(commit) = port.head_commit(root)
-        && task.validation.reading_of(&commit, true).is_none()
-    {
-        readings.push(read_commit(port, root, task, &commit, None, &allowed).unwrap_or_else(|why| unreadable(&commit, &why)));
-    }
-    readings
+        let read = match root_of(port, state, task_id, root, pr) {
+            Ok((at, true)) => read_other(port, &at, &pr.head, tip, &pr.repository),
+            Ok((at, false)) => read_commit(port, &at, task, &pr.head, Some(tip), &allowed),
+            Err(why) => Err(why.to_string()),
+        };
+        Some(read.unwrap_or_else(|why| unreadable(&pr.head, &why)))
+    }).collect()
 }

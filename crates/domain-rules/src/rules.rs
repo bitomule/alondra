@@ -45,6 +45,13 @@ pub(crate) use self::{account_login::*, account_settings::*, provider_access::*,
 type Result<T, E = DomainError> = std::result::Result<T, E>;
 
 
+/// What registering `pr`, which another task owns, is told: the task that delivers it, by its title.
+fn owned_by(domain: &DomainState, pr: &PullRequest) -> String {
+    let owner = domain.tasks.get(&pr.task_id).map(|task| task.title.clone()).unwrap_or_default();
+    format!("Pull request {}#{} belongs to the task «{owner}», which delivers it: a pull request moves to another live task only through a continuation. \
+        Send the work about it to «{owner}» instead of registering it here or creating another task for it.", pr.repository, pr.number)
+}
+
 pub(crate) fn pr_head_mismatch(pr: &PullRequest, head: &str) -> String {
     format!("PR #{} is at {}, not {head}. If {head} is your latest commit, push it and present again; \
         to present the commit the PR is at, give head {} or leave head out", pr.number, pr.head, pr.head)
@@ -1200,7 +1207,7 @@ pub(crate) fn withdraw_deliveries_behind_their_targets(domain: &mut DomainState,
             }
             targets.iter().find_map(|target| match target {
                 DeliveryTarget::PullRequest { pr_id, head } => domain.pull_requests.get(pr_id).filter(|pr| pr.state != PrState::Closed).and_then(|pr| {
-                    let rebased = t.gated() && !pr.outside(t.validation.checkout()) && t.validation.reading_of(head, false).is_some_and(|reading| reading.pr_base.as_deref() != Some(pr.base.as_str()));
+                    let rebased = t.gated() && t.validation.reading_of(head, false).is_some_and(|reading| reading.pr_base.as_deref() != Some(pr.base.as_str()));
                     if pr.head != *head { Some(delivery_withdrawn_behind_pr(pr.number)) } else { rebased.then(|| delivery_withdrawn_base_moved(pr.number, &pr.base)) }
                 }),
                 DeliveryTarget::DocumentRevision { document_id, revision_id } => domain.documents.get(document_id)
@@ -3281,8 +3288,7 @@ pub(crate) fn apply(
             id(&pr_id.0)?;
             if let Some(task) = domain.tasks.get(task_id).filter(|task| task.gated()) {
                 let expected = domain.expected_bases(task);
-                let own = task.validation.checkout().is_none_or(|checkout| host == "github.com" && repository.eq_ignore_ascii_case(checkout));
-                if own && !expected.is_empty() && !expected.contains(base) {
+                if !expected.is_empty() && !expected.contains(base) {
                     return refuse("pr_base_unexpected", "base", &format!(
                         "A task in stages delivers to {}: open the pull request against it", expected.join(" or ")));
                 }
@@ -3333,7 +3339,7 @@ pub(crate) fn apply(
             if let Some(p) = known {
                 if p.task_id != *task_id {
                     if !domain.task(&p.task_id)?.state.terminal() {
-                        return fail("pr_owned_by_other_task", "PR is already registered by a live task");
+                        return fail("pr_owned_by_other_task", &owned_by(domain, p));
                     }
                     let review = p.review.clone();
                     let existing = p.id.clone();
@@ -3425,7 +3431,7 @@ pub(crate) fn apply(
                     if pr.state != PrState::Open && domain.task(&pr.task_id)?.state.terminal() {
                         return Ok(());
                     }
-                    return fail("pr_owned_by_other_task", "PR is registered by another task");
+                    return fail("pr_owned_by_other_task", &owned_by(domain, pr));
                 }
                 let pr_id = pr.id.clone();
                 apply(domain, actor, &Command::ObservePrState { pr_id: pr_id.clone(), head: sha.clone(), base: base.clone(), state: *state, merged_head: merged_head.clone() }, effects, created, lifecycles)?;

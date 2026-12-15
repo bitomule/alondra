@@ -18,8 +18,11 @@ pub trait SpecWorktrees: Send + Sync {
     fn repository(&self, state: &DomainState, task: &TaskId) -> Option<PathBuf>;
     /// Every worktree the task still holds: its own and those of the subagents it launched.
     fn all(&self, state: &DomainState, task: &TaskId) -> Vec<PathBuf>;
-    /// The `owner/repo` of the GitHub `origin` of the repository at `root`, `None` when it has none.
-    fn github_repository(&self, _root: &Path) -> Option<String> { None }
+    /// The GitHub repository (`owner/repo`) the worktree at `root` pushes to through its `origin`
+    /// remote, when it has one Alondra can read.
+    fn origin(&self, _root: &Path) -> Option<String> {
+        None
+    }
     /// The files of the commit checked out at `root`, read from git's objects, never from the disk.
     fn head(&self, root: &Path) -> Result<SpecSource, String>;
     /// The files of the commit where the branch at `root` leaves its base branch.
