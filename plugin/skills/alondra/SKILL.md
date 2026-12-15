@@ -510,6 +510,14 @@ card) is a delivery guarantee Alondra handles; this section is about their conte
   open PR of the branch of each of your task's worktrees and adds it; a PR in another repository,
   or on a branch outside your worktrees, is your task's only once you register it. Alondra names
   the PR by its host, repository and number.
+- A PR you open in another repository is yours to deliver too, with or without stages, and nobody
+  else can: another task cannot register a PR a live task owns (`pr_owned_by_other_task` names the
+  task that delivers it). Alondra reads its commit in your task's worktree of that repository, so
+  open that repository's work in a worktree of it (EnterWorktree from a checkout of it, or a
+  subagent with an isolated worktree there) and keep it until you deliver: without one the
+  delivery is refused with `pr_repository_unreadable`. When that commit turns specs on, its suites
+  must have passed there (`alondra spec run` in that worktree, the ledger committed and pushed);
+  otherwise nothing more is asked of it.
 - Keep the work on one PR. A second one is for what the same result needs elsewhere, such as the
   same fix in another repository. Work that stands on its own is another task, which you ask the
   orchestrator for (`ask` with recipient kind `orchestrator`); a plan in phases asks for one per

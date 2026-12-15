@@ -385,6 +385,11 @@ pub enum Step {
         /// Files written into the worktree that no commit holds, such as the image a mockup is
         /// proposed from.
         #[serde(default)] images: Vec<ProposedFile> },
+    /// The node of `task` opens a worktree of `repository`, another repository than the scenario's,
+    /// as EnterWorktree does from a checkout of it: a new repository whose `origin` is `repository`
+    /// on GitHub and whose `base` branch GitHub reports at its first commit, with `files` committed
+    /// on the branch `branch` the worktree is on.
+    OtherRepository { task: String, repository: String, branch: String, base: String, files: Vec<ProposedFile> },
     /// The node of `task` proposes the specs of its plan, as `propose_specs` does. With `refused`,
     /// the daemon must turn it down with that code.
     ProposeSpecs { task: String, level: String, files: Vec<ProposedFile>, #[serde(default)] refused: Option<String> },
@@ -454,7 +459,9 @@ pub enum MainLedger {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case", deny_unknown_fields)]
 pub enum GithubChange {
-    OpenPr { number: u64, head: String, base: String, #[serde(default)] draft: bool },
+    /// With `repository`, the PR is of that repository, from the branch `head` of the task's
+    /// worktree of it (`other_repository`), at the commit that branch is on.
+    OpenPr { number: u64, head: String, base: String, #[serde(default)] draft: bool, #[serde(default)] repository: Option<String> },
     /// The PR leaves draft, as `gh pr ready` does.
     MarkReady { number: u64 },
     MergeExternally { number: u64 },

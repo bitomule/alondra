@@ -284,6 +284,16 @@ impl GithubWorld {
         head
     }
 
+    /// `open_pr_in` with the head commit a test already knows.
+    pub fn open_pr_in_at(&self, repository: &str, number: u64, head_ref: &str, base: &str, head: &str) {
+        self.open_at(repository, number, head_ref, base, head);
+    }
+
+    /// The base branch of PR `number` of `repository`.
+    pub fn base_in(&self, repository: &str, number: u64) -> String {
+        self.world().prs[&(normalize_pr_repository(repository), number)].base.clone()
+    }
+
     /// `open_pr` with the head commit a test already knows.
     pub fn open_pr_at(&self, number: u64, head_ref: &str, base: &str, head: &str) {
         let repository = self.world().repository.clone();
