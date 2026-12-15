@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:d",
   "client": "mac",
-  "version": "v2b3f03f65832736a",
+  "version": "vba88a55bba661316",
   "cursor": "cursor-1",
   "title": "Review the result",
   "status": {
@@ -140,7 +140,7 @@
           "actions": [
             {
               "id": "merge:d@10~anyway_head1-d",
-              "label": "Squash and merge",
+              "label": "Squash y merge",
               "style": "primary",
               "role": "advance",
               "option_id": "squash",

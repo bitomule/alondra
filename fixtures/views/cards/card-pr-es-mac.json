@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:github.com/example/repo#12",
   "client": "mac",
-  "version": "vbaeabb366ca0cccb",
+  "version": "v3f2380720ebb404c",
   "cursor": "cursor-1",
   "title": "Review the beta candidate",
   "status": {
@@ -199,7 +199,7 @@
           "actions": [
             {
               "id": "merge:hf-weekly-2026-09-30@1~abcdef12-hf-weekly-2026-09-30",
-              "label": "Squash and merge",
+              "label": "Squash y merge",
               "style": "primary",
               "role": "advance",
               "option_id": "squash",

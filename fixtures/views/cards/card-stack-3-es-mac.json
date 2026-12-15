@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:pr-3",
   "client": "mac",
-  "version": "v79160962cecdf8b3",
+  "version": "v08c444109d795fee",
   "cursor": "cursor-1",
   "title": "Document the parser",
   "status": {
@@ -82,22 +82,29 @@
           "title_is_separate": true,
           "meta": "owner/lib · → stack-3 · 1 de 1 correctos",
           "reply": {
-            "id": "reply:i-3@1",
-            "label": "Responder",
+            "id": "changes:pr-3@1~head4",
+            "label": "Pedir cambios",
             "style": "secondary",
             "role": "neutral",
             "presentation": "button",
             "input": {
               "kind": "text",
-              "placeholder": "Responder a Build a feature…",
+              "placeholder": "Describe los cambios",
               "required": true,
               "multiline": true
             },
             "attachments": true,
+            "comments": {
+              "kind": "diff_lines"
+            },
             "enabled": true,
-            "stamp": "Enviado",
+            "stamp": "Cambios solicitados",
             "key": "r",
-            "resolves_card": false
+            "link": {
+              "kind": "view",
+              "key": "pull_request:pr-3"
+            },
+            "resolves_card": true
           },
           "link": {
             "kind": "view",
@@ -131,7 +138,7 @@
           "actions": [
             {
               "id": "merge:pr-3@1~head4-i-3",
-              "label": "Squash and merge",
+              "label": "Hacer merge después de #3",
               "style": "primary",
               "role": "advance",
               "option_id": "squash",
@@ -140,9 +147,9 @@
                 "kind": "none"
               },
               "attachments": false,
-              "enabled": false,
-              "disabled_reason": "Esto cambió mientras lo mirabas. Ya está actualizado; vuelve a intentarlo.",
-              "stamp": "Haciendo merge…",
+              "enabled": true,
+              "stamp": "En cola…",
+              "key": "1",
               "resolves_card": true
             },
             {

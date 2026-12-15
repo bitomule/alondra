@@ -4,7 +4,7 @@
   "view": "sidebar",
   "key": "sidebar",
   "client": "mac",
-  "version": "v9537054764c0af8b",
+  "version": "vd51a6615bf0f5a34",
   "cursor": "cursor-1",
   "status": {
     "version": "vf5538759c49e3dce",
@@ -736,7 +736,7 @@
       "view": "card",
       "key": "card:hf-weekly-2026-09-30",
       "client": "mac",
-      "version": "v2e5262853da39669",
+      "version": "v4ead23b1a48ba9a7",
       "cursor": "cursor-1",
       "title": "Review the beta candidate",
       "status": {
@@ -931,7 +931,7 @@
               "actions": [
                 {
                   "id": "merge:hf-weekly-2026-09-30@1~abcdef12-hf-weekly-2026-09-30",
-                  "label": "Squash and merge",
+                  "label": "Squash y merge",
                   "style": "primary",
                   "role": "advance",
                   "option_id": "squash",

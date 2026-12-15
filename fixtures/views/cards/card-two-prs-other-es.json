@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:github.com/acme/storefront#6",
   "client": "ios",
-  "version": "v4abca927a157b7ef",
+  "version": "v439b6f81d02a81a5",
   "cursor": "cursor-1",
   "title": "Review the result · storefront#6",
   "status": {
@@ -137,7 +137,7 @@
           "actions": [
             {
               "id": "merge:github.com/acme/storefront#6@8~66666666-final",
-              "label": "Squash and merge",
+              "label": "Squash y merge",
               "style": "primary",
               "role": "advance",
               "option_id": "squash",

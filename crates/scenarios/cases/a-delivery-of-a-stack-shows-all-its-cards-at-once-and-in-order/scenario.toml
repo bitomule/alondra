@@ -63,6 +63,16 @@ screen = "home"
 text = "#8"
 
 [[step]]
+do = "checkpoint"
+name = "second-can-be-accepted"
+screens = ["home"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "Merge after #7"
+
+[[step]]
 do = "press"
 presentation = "pr8"
 action = "merge"
@@ -79,7 +89,7 @@ screens = ["home"]
 [[step.expect]]
 check = "view_shows"
 screen = "home"
-text = "#7"
+text = "Queued: merges after #7"
 
 [[step.expect]]
 check = "gh_calls"

@@ -511,6 +511,11 @@ fn stack() -> (DomainState, LiveSnapshot) {
         targets: ["pr-1", "pr-2", "pr-3"].map(|id| alondra_domain_model::DeliveryTarget::PullRequest { pr_id: id.into(), head: state.pull_requests[&id.into()].head.clone() }).to_vec(),
         is_final: true, acceptance: None, feedback: vec![],
     };
+    for id in ["pr-1", "pr-2", "pr-3"] {
+        let head = state.pull_requests[&id.into()].head.clone();
+        state.merge_verdicts.insert(id.into(), alondra_domain_model::ObservedVerdict { head, verdict: alondra_domain_model::MergeVerdict::mergeable() });
+    }
+    state.revision = state.interactions.values().map(|interaction| interaction.revision).max().unwrap_or_default();
     let mut live = LiveSnapshot::default();
     for (id, title) in [("pr-1", "Add the parser"), ("pr-2", "Use the parser"), ("pr-3", "Document the parser")] {
         live.pull_requests.push(LivePullRequest { id: id.into(), title: Some(title.into()), fetched: true,
@@ -555,7 +560,7 @@ fn an_accepted_card_that_waits_for_the_one_below_says_so() {
     });
     assert!(text_of(&render(&state, &live, Client::Tui, Lang::Es, "card:pr-2", "")).contains("En cola: se fusiona después de #2"));
     assert!(text_of(&render(&state, &live, Client::Tui, Lang::En, "card:pr-2", "")).contains("Queued: merges after #2"));
-    assert!(!text_of(&render(&state, &live, Client::Tui, Lang::En, "card:pr-3", "")).contains("Queued"), "only the accepted card waits in line");
+    assert!(!text_of(&render(&state, &live, Client::Tui, Lang::En, "card:pr-3", "")).contains("Queued: merges"), "only the accepted card waits in line");
 }
 
 // spec: delivery-card.stack-cards/no-checks-line
@@ -568,6 +573,34 @@ fn a_pull_request_with_no_checks_says_github_checked_nothing() {
     let english = text_of(&render(&state, &live, Client::Tui, Lang::En, "card:pr-1", ""));
     assert!(english.contains("This repository has no CI: GitHub checked nothing"), "{english}");
     assert!(!text_of(&render(&state, &live, Client::Tui, Lang::En, "card:pr-2", "")).contains("no CI"), "a pull request with checks says nothing");
+}
+
+fn merge_labels(state: &DomainState, live: &LiveSnapshot, lang: Lang, pr: &str) -> Vec<(String, bool)> {
+    let view = serde_json::to_value(render(state, live, Client::Ios, lang, &format!("card:{pr}"), "")).unwrap();
+    let actions = view["sections"][0]["items"][0]["actions"].as_array().unwrap().clone();
+    actions.iter()
+        .filter(|action| action["id"].as_str().is_some_and(|id| id.starts_with("merge:")))
+        .map(|action| (action["label"].as_str().unwrap().to_owned(), action["enabled"].as_bool().unwrap()))
+        .collect()
+}
+
+// spec: delivery-card.stack-cards/merge-after-the-one-below
+#[test]
+fn the_merge_of_a_pull_request_above_an_open_one_is_pressable_and_says_it_merges_after() {
+    let (state, live) = stack();
+    assert_eq!(merge_labels(&state, &live, Lang::Es, "pr-2"), [("Hacer merge después de #2".to_owned(), true)]);
+    assert_eq!(merge_labels(&state, &live, Lang::En, "pr-2"), [("Merge after #2".to_owned(), true)]);
+    assert_eq!(merge_labels(&state, &live, Lang::En, "pr-3"), [("Merge after #3".to_owned(), true)]);
+    assert_eq!(merge_labels(&state, &live, Lang::En, "pr-1"), [("Squash and merge".to_owned(), true)]);
+    assert_eq!(merge_labels(&state, &live, Lang::Es, "pr-1"), [("Squash y merge".to_owned(), true)]);
+}
+
+// spec: delivery-card.stack-cards/queued-card-offers-no-second-merge
+#[test]
+fn once_accepted_the_card_that_waits_in_line_offers_no_second_merge() {
+    let (state, live) = captured_stack();
+    assert_eq!(merge_labels(&state, &live, Lang::En, "pr-2"), [] as [(String, bool); 0]);
+    assert!(text_of(&render(&state, &live, Client::Tui, Lang::En, "card:pr-2", "")).contains("Queued: merges after #2"));
 }
 
 /// The stack the captures show: pull request 3 accepted and waiting for 2, which has no checks.

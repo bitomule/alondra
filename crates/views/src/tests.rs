@@ -8913,8 +8913,8 @@ fn the_merge_button_says_the_method_set_in_settings_and_merges_with_one_press() 
     }
     for (method, english, spanish) in [
         (MergeMethod::Merge, "Merge", "Hacer merge"),
-        (MergeMethod::Rebase, "Rebase and merge", "Rebase and merge"),
-        (MergeMethod::Squash, "Squash and merge", "Squash and merge"),
+        (MergeMethod::Rebase, "Rebase and merge", "Rebase y merge"),
+        (MergeMethod::Squash, "Squash and merge", "Squash y merge"),
     ] {
         execute(&mut state, Actor::User { user_id: "u".into() }, Command::SetMergeMethod { method });
         let (merge, _) = merge_of(&state, Client::Tui, Lang::En);

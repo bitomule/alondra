@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:pr-3",
   "client": "ios",
-  "version": "v005bc27d1c9e6735",
+  "version": "va7c8ebf829edbbb1",
   "cursor": "cursor-1",
   "title": "Document the parser",
   "status": {
@@ -82,21 +82,28 @@
           "title_is_separate": true,
           "meta": "owner/lib · → stack-3 · 1 de 1 correctos",
           "reply": {
-            "id": "reply:i-3@1",
-            "label": "Responder",
+            "id": "changes:pr-3@1~head4",
+            "label": "Pedir cambios",
             "style": "secondary",
             "role": "neutral",
             "presentation": "button",
             "input": {
               "kind": "text",
-              "placeholder": "Responder a Build a feature…",
+              "placeholder": "Describe los cambios",
               "required": true,
               "multiline": true
             },
             "attachments": true,
+            "comments": {
+              "kind": "diff_lines"
+            },
             "enabled": true,
-            "stamp": "Enviado",
-            "resolves_card": false
+            "stamp": "Cambios solicitados",
+            "link": {
+              "kind": "view",
+              "key": "pull_request:pr-3"
+            },
+            "resolves_card": true
           },
           "link": {
             "kind": "view",
@@ -130,7 +137,7 @@
           "actions": [
             {
               "id": "merge:pr-3@1~head4-i-3",
-              "label": "Squash and merge",
+              "label": "Hacer merge después de #3",
               "style": "primary",
               "role": "advance",
               "option_id": "squash",
@@ -139,9 +146,8 @@
                 "kind": "none"
               },
               "attachments": false,
-              "enabled": false,
-              "disabled_reason": "Esto cambió mientras lo mirabas. Ya está actualizado; vuelve a intentarlo.",
-              "stamp": "Haciendo merge…",
+              "enabled": true,
+              "stamp": "En cola…",
               "resolves_card": true
             },
             {

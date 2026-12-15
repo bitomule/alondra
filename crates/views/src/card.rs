@@ -1931,7 +1931,15 @@ fn merge_button(subject: &str, interaction: &Interaction, pr: &PullRequest, head
     let extra = merge_extra(head, &interaction.id.0);
     let extra = if unanswered { format!("{}{extra}", super::action_id::MERGE_ANYWAY) } else { extra };
     let id = action_id(Verb::Merge, subject, interaction.revision, Some(extra))?;
+    let below = context.domain.stack_below(pr);
+    if below.is_some() && merge_accepted(context.domain, pr) {
+        return None;
+    }
     let mut merge = super::merge_method::pr_action(id.to_string(), pr, context)?;
+    if let Some(below) = below {
+        merge.label = tf!(lang, "Merge after #{number}", "Hacer merge después de #{number}", number = below.number);
+        merge.stamp = Some(t!(lang, "Queued…", "En cola…").into());
+    }
     if unanswered {
         merge.confirm = Some(super::Confirm {
             title: t!(lang, "Merge without waiting for your message?", "¿Hacer merge sin esperar a tu mensaje?").into(),

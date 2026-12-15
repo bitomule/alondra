@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:pr-1",
   "client": "ios",
-  "version": "vc60f2d474e35b230",
+  "version": "vea8eb27c90c50d6a",
   "cursor": "cursor-1",
   "title": "Add the parser",
   "status": {
@@ -82,21 +82,28 @@
           "title_is_separate": true,
           "meta": "owner/lib · → main",
           "reply": {
-            "id": "reply:i-3@1",
-            "label": "Responder",
+            "id": "changes:pr-1@1~head2",
+            "label": "Pedir cambios",
             "style": "secondary",
             "role": "neutral",
             "presentation": "button",
             "input": {
               "kind": "text",
-              "placeholder": "Responder a Build a feature…",
+              "placeholder": "Describe los cambios",
               "required": true,
               "multiline": true
             },
             "attachments": true,
+            "comments": {
+              "kind": "diff_lines"
+            },
             "enabled": true,
-            "stamp": "Enviado",
-            "resolves_card": false
+            "stamp": "Cambios solicitados",
+            "link": {
+              "kind": "view",
+              "key": "pull_request:pr-1"
+            },
+            "resolves_card": true
           },
           "link": {
             "kind": "view",
@@ -130,7 +137,7 @@
           "actions": [
             {
               "id": "merge:pr-1@1~head2-i-3",
-              "label": "Squash and merge",
+              "label": "Squash y merge",
               "style": "primary",
               "role": "advance",
               "option_id": "squash",
@@ -139,8 +146,7 @@
                 "kind": "none"
               },
               "attachments": false,
-              "enabled": false,
-              "disabled_reason": "Esto cambió mientras lo mirabas. Ya está actualizado; vuelve a intentarlo.",
+              "enabled": true,
               "stamp": "Haciendo merge…",
               "resolves_card": true
             },

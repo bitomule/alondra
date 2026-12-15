@@ -15,7 +15,7 @@ const CARD: &str = "hf-weekly-2026-09-30";
 
 /// The card's own words as the server writes them in Spanish (`views/card.rs`).
 const SPANISH: [(&str, &str); 7] = [
-    ("Squash and merge", "Squash and merge"),
+    ("Squash and merge", "Squash y merge"),
     ("Merge with a merge commit", "Hacer merge con merge commit"),
     ("Merging…", "Haciendo merge…"),
     ("Request changes", "Pedir cambios"),
@@ -24,15 +24,37 @@ const SPANISH: [(&str, &str); 7] = [
     ("Reply", "Responder"),
 ];
 
+/// What the server writes in the home view the stack captures stand behind, as it writes it in Spanish.
+const SPANISH_HOME: [(&str, &str); 14] = [
+    ("2 questions · 3 to read · 0 tasks working", "2 preguntas · 3 por leer · 0 tareas trabajando"),
+    ("Checks running", "Comprobaciones en curso"),
+    ("Disk available", "Disco disponible"),
+    ("Inbox", "Bandeja"),
+    ("Memory", "Memoria"),
+    ("To read", "Por leer"),
+    ("Waiting for You", "Esperando por ti"),
+    ("Tasks", "Tareas"),
+    ("working", "trabajando"),
+    ("waiting for you", "esperando por ti"),
+    ("idle", "inactivo"),
+    ("{count} task working", "{count} tarea trabajando"),
+    ("{count} tasks working", "{count} tareas trabajando"),
+    ("{count} to read", "{count} por leer"),
+];
+
 fn in_spanish(value: &mut serde_json::Value) {
+    translate(value, &SPANISH);
+}
+
+fn translate(value: &mut serde_json::Value, words: &[(&str, &str)]) {
     match value {
         serde_json::Value::String(text) => {
-            if let Some((_, spanish)) = SPANISH.iter().find(|(english, _)| english == text) {
+            if let Some((_, spanish)) = words.iter().find(|(english, _)| english == text) {
                 *text = (*spanish).to_owned();
             }
         }
-        serde_json::Value::Array(items) => items.iter_mut().for_each(in_spanish),
-        serde_json::Value::Object(map) => map.values_mut().for_each(in_spanish),
+        serde_json::Value::Array(items) => items.iter_mut().for_each(|item| translate(item, words)),
+        serde_json::Value::Object(map) => map.values_mut().for_each(|item| translate(item, words)),
         _ => {}
     }
 }
@@ -251,6 +273,11 @@ fn tui_shots() {
         if es {
             for number in 1..=3 {
                 let mut app = app_with_the_pr_card(lang);
+                let mut home = view_fixture("home-tui.json");
+                translate(&mut home, &SPANISH_HOME);
+                app.on_msg(Msg::home(Ok(serde_json::from_value(home).unwrap())));
+                app.reconcile();
+                app.sel = Some(Key(CARD.into()));
                 let mut card = view_fixture(&format!("card-stack-{number}-es-tui.json"));
                 card["key"] = format!("card:{CARD}").into();
                 app.on_msg(Msg::ViewCard { key: format!("card:{CARD}"), result: Ok(serde_json::from_value(card).unwrap()) });

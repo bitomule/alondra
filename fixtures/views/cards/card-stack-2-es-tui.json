@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:pr-2",
   "client": "tui",
-  "version": "v4a9e878b37127018",
+  "version": "v55e0dfb3b5595ea7",
   "cursor": "cursor-1",
   "title": "Use the parser",
   "status": {
@@ -82,22 +82,29 @@
           "title_is_separate": true,
           "meta": "owner/lib · → stack-2 · 1 de 1 correctos",
           "reply": {
-            "id": "reply:i-3@1",
-            "label": "Responder",
+            "id": "changes:pr-2@1~head3",
+            "label": "Pedir cambios",
             "style": "secondary",
             "role": "neutral",
             "presentation": "button",
             "input": {
               "kind": "text",
-              "placeholder": "Responder a Build a feature…",
+              "placeholder": "Describe los cambios",
               "required": true,
               "multiline": true
             },
             "attachments": true,
+            "comments": {
+              "kind": "diff_lines"
+            },
             "enabled": true,
-            "stamp": "Enviado",
+            "stamp": "Cambios solicitados",
             "key": "r",
-            "resolves_card": false
+            "link": {
+              "kind": "view",
+              "key": "pull_request:pr-2"
+            },
+            "resolves_card": true
           },
           "link": {
             "kind": "view",
@@ -129,22 +136,6 @@
           },
           "detail": "included",
           "actions": [
-            {
-              "id": "merge:pr-2@1~head3-i-3",
-              "label": "Squash and merge",
-              "style": "primary",
-              "role": "advance",
-              "option_id": "squash",
-              "presentation": "button",
-              "input": {
-                "kind": "none"
-              },
-              "attachments": false,
-              "enabled": false,
-              "disabled_reason": "Esto cambió mientras lo mirabas. Ya está actualizado; vuelve a intentarlo.",
-              "stamp": "Haciendo merge…",
-              "resolves_card": true
-            },
             {
               "id": "close_unmerged:pr-2@1",
               "label": "Cerrar sin hacer merge",
