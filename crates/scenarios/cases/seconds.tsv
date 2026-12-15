@@ -92,3 +92,4 @@ session-recovery-new-session-never-starts	0.30
 session-recovery-old-retry-card	0.30
 session-recovery-resumed-session-never-starts	0.30
 session-recovery-waiting-task-with-deleted-worktree	0.30
+a-pull-request-a-task-in-stages-opens-in-another-repository-reaches-the-user	5.60

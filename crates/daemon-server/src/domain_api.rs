@@ -1113,7 +1113,7 @@ async fn checked_producer_command<H: DomainHost>(
                 delivered = shown;
                 readings
             }
-            Ok(Ok(Err(why))) => return Err(crate::validation_checks::delivery_unreadable(&why)),
+            Ok(Ok(Err(why))) => return Err(crate::validation_checks::delivery_not_read(&why)),
             Ok(Err(_)) => return Err(crate::validation_checks::delivery_unreadable("the check stopped before it finished")),
             Err(_) => return Err(crate::validation_checks::delivery_read_timed_out(git_within)),
         };
