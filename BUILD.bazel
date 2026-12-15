@@ -342,6 +342,11 @@ exports_files(
 )
 
 exports_files(
+    ["specs/rollback/boundary.toml"],
+    visibility = ["//crates/cli:__pkg__"],
+)
+
+exports_files(
     ["specs/node-calls/boundary.toml"],
     visibility = ["//crates/daemon-server:__pkg__"],
 )
