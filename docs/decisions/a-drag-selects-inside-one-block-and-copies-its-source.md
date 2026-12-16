@@ -1,7 +1,7 @@
 +++
 id = "a-drag-selects-inside-one-block-and-copies-its-source"
 title = "In the TUI a drag selects inside one block and copies the text as written"
-status = "proposed"
+status = "accepted"
 date = "2026-12-16"
 supersedes = []
 superseded_by = ""
