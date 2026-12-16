@@ -133,6 +133,16 @@ Feature: A task with no node to work holds no worktree without work of its own
     And the task records no new session
     And the user has no new card
 
+  @id:released-folder-of-a-closing-task-comes-back
+  Scenario: What a closing task is told after its folder was released resumes its session
+    Given open task "t1" with session "s1", whose worktree "repo/.claude/worktrees/t1" was released while idle on branch "worktree-t1" at commit "c2"
+    And the delivery of "t1" was accepted and Alondra asked its node to finish what remains
+    When Alondra tells "t1" what the node still owes
+    Then the folder "repo/.claude/worktrees/t1" exists with branch "worktree-t1" checked out at "c2" before its agent starts
+    And the agent resumes session "s1" in that folder
+    And "t1" is never left with no host and nothing waiting for a slot
+    And the user has no new card
+
   @id:recreated-on-the-branch-it-had
   Scenario: A worktree released on another branch comes back on that branch
     Given open task "t1" whose worktree "repo/.claude/worktrees/t1" was released while idle on branch "port-x" at commit "c5"
