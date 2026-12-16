@@ -9,7 +9,8 @@ Feature: The spec commands work on a Probata project
 
   Background:
     Given a git checkout whose "alondra.toml" has "format = 1" and a "[specs]" table with "enabled = true" and "engine = 'probata'"
-    And "specs/billing.probata" declares the component "billing", owning "src/billing/", with the rule "refund-what-is-left" verified by the method "unit"
+    And "specs/billing.probata" declares the component "billing" with the rule "refund-what-is-left" verified by the method "unit"
+    And "src/billing/refund.rs" carries "// implements: billing/refund-what-is-left"
     And the method "unit" runs a runner that passes when "src/billing/refund.txt" holds "ok"
     And the committed test file "tests/refund_test.rs" carries "// spec: billing/refund-what-is-left [unit]"
 
