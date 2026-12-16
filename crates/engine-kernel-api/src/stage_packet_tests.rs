@@ -348,6 +348,54 @@ fn the_packet_says_to_pass_the_suites_before_asking_for_validation() {
 }
 
 /// The agent that works on `task` now.
+/// A task in stages whose implementer `b` delivered its work, which then came back as `how` says.
+fn returned(how: Instruction, merge_failure: Option<MergeFailure>) -> DomainState {
+    let mut s = authoring("t-refund", "Let customers get part of an order refunded");
+    approve(&mut s, "t-refund", PLAN);
+    hand_over(&mut s, "t-refund", "b", 2);
+    let targets = vec![DeliveryTarget::Text { text: "Done".into() }];
+    must(&mut s, node("b"), Command::PresentResult { attachments: vec![], task_id: "t-refund".into(), interaction_id: "result-1".into(), body: "Partial refunds work".into(),
+        targets: targets.clone(), is_final: true, nothing_to_review: false, card: CardSpec::delivery("Review the result", &[], true),
+        checklist: vec![ChecklistMark { item: "1".into(), evidence: vec![Evidence { kind: EvidenceKind::Commit, value: HEAD.into(), detail: None }] }] });
+    let by = if how == Instruction::Changes { user() } else { Actor::System };
+    must(&mut s, by, Command::SubmitFeedback { attachments: vec![], presentation_id: "result-1".into(), targets, body: "Refund to the original card".into(), instruction: how, merge_failure });
+    s
+}
+
+#[test]
+fn the_packet_of_an_implementer_started_for_work_that_came_back_says_what_came_back() {
+    for (how, merge_failure, came) in [
+        (Instruction::Changes, None, "The user asked for changes on the delivered work."),
+        (Instruction::Conflicts, None, "Alondra found conflicts between the delivered pull request and its base branch."),
+        (Instruction::Conflicts, Some(MergeFailure { number: 7, reason: "review required".into() }), "Alondra could not merge pull request #7: review required."),
+    ] {
+        let s = returned(how, merge_failure);
+        assert_eq!(s.tasks[&task_id("t-refund")].stages.handover.as_ref().map(|handover| handover.cause.clone()), Some(HandoverCause::WorkReturned));
+        let packet = packet(&s, "t-refund", ExecutionRole::Implementer);
+        assert!(packet.contains("## Delivered work came back") && packet.contains("You start a new session for this round"), "{packet}");
+        assert!(packet.contains(came) && packet.contains("«Refund to the original card»"), "{came}: {packet}");
+        assert!(packet.contains("deliver it again with present_result"), "{packet}");
+        assert!(!packet.contains("The validated delivery came back"), "no validator delivered it: {packet}");
+    }
+}
+
+#[test]
+fn the_packet_of_a_validator_started_because_the_pull_request_moved_names_the_new_commit() {
+    const MOVED: &str = "2222222222222222222222222222222222222222";
+    let mut s = authoring("t-refund", "Let customers get part of an order refunded");
+    approve(&mut s, "t-refund", PLAN);
+    hand_over(&mut s, "t-refund", "b", 2);
+    let item = ValidationItem { subject: "billing/unit".into(), kind: ValidationKind::Suite, inputs: "sha256:unit".into() };
+    must(&mut s, node("b"), Command::ReadyForValidation { task_id: "t-refund".into(), head: HEAD.into(), items: vec![item], scope: vec![], unpassed: vec![] });
+    let task = s.tasks.get_mut(&task_id("t-refund")).unwrap();
+    let round = task.validation.current_mut().unwrap();
+    round.head = MOVED.into();
+    task.stages.handover = Some(StageHandover { to: ExecutionRole::Validator, cause: HandoverCause::HeadMoved { round: 1 }, transition: None, attempts: 0, refused: false });
+    let packet = packet(&s, "t-refund", ExecutionRole::Validator);
+    assert!(packet.contains("## The validated pull request moved") && packet.contains(&format!("received commit {MOVED}")), "{packet}");
+    assert!(packet.contains(&format!("Validate commit {MOVED}")) && packet.contains("end the round with end_validation"), "{packet}");
+}
+
 fn assigned(s: &DomainState, task: &str) -> Actor {
     Actor::Agent { agent_id: s.tasks[&task_id(task)].agent_id.clone().expect("an agent works on the task") }
 }
