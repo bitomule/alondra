@@ -2043,7 +2043,6 @@ pub(super) fn help_lines(app: &App, width: usize) -> Vec<Line<'static>> {
             ),
         ),
         Line::default(),
-        section(tr!("Always", "Siempre")),
     ]);
     if let Some(status) = &app.view_status {
         lines.extend(super::help_gauges::lines(&status.gauges, width));

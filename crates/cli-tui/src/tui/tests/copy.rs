@@ -40,6 +40,7 @@ fn region_rect(app: &App, zone: Zone) -> ratatui::layout::Rect {
     app.mouse.regions.iter().find(|region| region.zone == zone).unwrap_or_else(|| panic!("{zone:?}")).rect
 }
 
+// spec: tui-copy.selection/drag-copies-the-block-as-written
 #[test]
 fn dragging_in_the_reader_copies_the_paragraph_without_borders_or_wrap_breaks() {
     let why = format!("The report is saved at {LONG_PATH} and the audit is not finished yet.");
@@ -59,6 +60,7 @@ fn dragging_in_the_reader_copies_the_paragraph_without_borders_or_wrap_breaks() 
     assert!(!copy.contains('│') && !copy.contains('▌') && !copy.contains('╭'), "{copy:?}");
 }
 
+// spec: tui-copy.selection/drag-stays-in-its-panel
 #[test]
 fn a_drag_in_the_detail_never_takes_the_list_next_to_it() {
     let mut app = card_screen(edited("card-question.json", |_| {}), crate::i18n::Lang::En);
@@ -74,6 +76,7 @@ fn a_drag_in_the_detail_never_takes_the_list_next_to_it() {
     assert!(copy.contains("Choose") || !copy.is_empty(), "{copy:?}");
 }
 
+// spec: tui-copy.selection/click-copies-nothing-double-click-copies-the-path
 #[test]
 fn a_plain_click_copies_nothing_and_a_double_click_copies_the_path_whole() {
     let why = format!("Open {LONG_PATH} now");
@@ -92,6 +95,7 @@ fn a_plain_click_copies_nothing_and_a_double_click_copies_the_path_whole() {
     assert_eq!(copied(), vec![LONG_PATH.to_owned()]);
 }
 
+// spec: tui-copy.reader/whole-width
 #[test]
 fn the_reader_uses_the_whole_width_and_has_no_panel_of_keys() {
     let why = "Every word of this sentence stays on one line when the reader has the whole width of the terminal for it.";
@@ -102,6 +106,7 @@ fn the_reader_uses_the_whole_width_and_has_no_panel_of_keys() {
     assert!(!screen.contains("None yet.") && !screen.contains("Comments"), "{screen}");
 }
 
+// spec: tui-copy.reader/o-opens-a-path
 #[test]
 fn o_opens_a_path_written_in_the_text_and_does_not_leave_the_reader() {
     let mut app = english(reading("The notes are in /etc/hosts for now."));
@@ -113,6 +118,7 @@ fn o_opens_a_path_written_in_the_text_and_does_not_leave_the_reader() {
     assert_eq!(OPENED.with(|opened| opened.borrow().clone()), vec!["/etc/hosts".to_owned()]);
 }
 
+// spec: tui-copy.reader/a-program-is-never-opened
 #[test]
 fn a_path_that_is_a_program_is_never_opened_from_a_document() {
     let mut app = english(reading("Run /usr/bin/true or /Applications/Notes.app please."));
@@ -126,6 +132,7 @@ fn a_path_that_is_a_program_is_never_opened_from_a_document() {
     assert_eq!(OPENED.with(|opened| opened.borrow().clone()), Vec::<String>::new());
 }
 
+// spec: tui-copy.selection/keys-copy-the-block-and-its-link
 #[test]
 fn y_copies_the_selected_block_as_written_and_shift_l_its_link() {
     let mut app = english(reading("See [the guide](https://docs.rs/alondra) for **more**."));
@@ -138,6 +145,7 @@ fn y_copies_the_selected_block_as_written_and_shift_l_its_link() {
     assert_eq!(copied().pop().as_deref(), Some("https://docs.rs/alondra"));
 }
 
+// spec: tui-copy.reader/one-line-key-bar
 #[test]
 fn the_key_bar_of_the_task_list_fits_one_line_and_the_rest_waits_under_help() {
     let (domain, live) = super::screens::busy();
