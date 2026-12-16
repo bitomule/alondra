@@ -66,6 +66,11 @@ with end_validation saying what changed and why, and asks for validation on its 
 opens a new round there. While the round is open, asking for validation is refused, and the
 refusal names that way out.
 
+When what the validators could not run is the reason (a suite the repository's own red checks keep
+from running), two validators in a row ending the same round hand the work to an implementer with
+their findings, once per task, and the user is not asked. If a later round ends the same way, the
+user decides.
+
 ## A task that continues another
 <!-- section: task-flow.continuation-overview explains: task-flow.continuation, decision:a-continuation-owns-the-open-pull-requests, decision:validations-carry-over-to-a-continuation -->
 

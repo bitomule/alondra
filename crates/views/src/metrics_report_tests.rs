@@ -92,7 +92,7 @@ fn item(kind: ValidationKind, subject: &str) -> RoundItem {
 }
 
 fn round(number: u32, state: RoundState, items: Vec<RoundItem>) -> ValidationRound {
-    ValidationRound { number, head: "head".into(), implemented: "head".into(), items, scope: vec![], state, generation: None, findings: None, retried: false }
+    ValidationRound { number, head: "head".into(), implemented: "head".into(), items, scope: vec![], state, generation: None, findings: None, retried: false, returned: false }
 }
 
 /// A task that ended `days_ago` with the rounds of validation it went through, as its fold keeps them.
