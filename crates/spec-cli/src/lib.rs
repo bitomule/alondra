@@ -7,6 +7,7 @@ mod digests;
 mod help;
 mod history;
 mod lint;
+mod probata_project;
 mod replay;
 
 #[cfg(test)]
@@ -24,7 +25,7 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TryRecvError, sync_channel};
 use std::time::{Duration, Instant};
 
-use alondra_spec_engine::{Code, Entry, Evidence, Files, Kind, LintLimits, Problem, Project, Report, ReportStatus, Run, State, Verdict, join_entries, load, read_results, read_settings};
+use alondra_spec_engine::{Code, Engine, Entry, Evidence, Files, Kind, LintLimits, Problem, Project, Report, ReportStatus, Run, State, Verdict, join_entries, load, read_results, read_settings};
 use anyhow::{Context, Result, bail};
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 
@@ -87,6 +88,14 @@ pub enum SpecCmd {
         verdict: RecordVerdict,
         #[arg(long, value_name = "FILE", help = tr!("An evidence file: a capture or a video", "Un archivo de evidencia: una captura o un vídeo"))]
         evidence: Vec<PathBuf>,
+        #[arg(long, help = tr!("On a Probata project, why the tests check what the rule says", "En un proyecto Probata, por qué los tests comprueban lo que dice la regla"))]
+        reasoning: Option<String>,
+        #[arg(long, value_name = "TEXT", help = tr!("On a Probata project, the nearest wrong behaviour the tests would catch", "En un proyecto Probata, el comportamiento erróneo más cercano que los tests detectarían"))]
+        nearest_wrong: Option<String>,
+        #[arg(long, value_name = "METHOD", help = tr!("On a Probata project, the judgment method judged with --kind judged", "En un proyecto Probata, el método de juicio que se juzga con --kind judged"))]
+        method: Option<String>,
+        #[arg(long, value_enum, help = tr!("On a Probata project, who judged the method", "En un proyecto Probata, quién juzgó el método"))]
+        by: Option<RecordJudge>,
     },
     #[command(about = tr!("Print the specs, boundaries, decisions and reference sections as JSON", "Imprime las specs, fronteras, decisiones y secciones de referencia en JSON"))]
     List,
@@ -118,8 +127,15 @@ pub enum SpecCmd {
 #[derive(Clone, Copy, ValueEnum)]
 pub enum RecordKind {
     Adequate,
+    Composition,
     Judged,
     Reference,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum RecordJudge {
+    Agent,
+    Person,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -225,6 +241,11 @@ fn run_with(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out: 
     if let SpecCmd::RegisterMergeDriver { program } = &command {
         return register_merge_driver(root, program, out);
     }
+    if let Ok(Ok(settings)) = settings_at(root)
+        && settings.specs.engine == Engine::Probata
+    {
+        return probata_project::run(&root.canonicalize()?, &settings, command, json, out);
+    }
     if let SpecCmd::Replay { range, merge } = &command {
         return match (range, merge.as_deref()) {
             (_, Some([ours, theirs])) => replay::replay_merge(history, ours, theirs, json, out),
@@ -270,7 +291,7 @@ fn run_with(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out: 
                 false => Ok(code),
             }
         }
-        SpecCmd::Record { subject, kind, verdict, evidence } => record(&checkout.root, &project, &subject, kind, verdict, &evidence, out),
+        SpecCmd::Record { subject, kind, verdict, evidence, .. } => record(&checkout.root, &project, &subject, kind, verdict, &evidence, out),
         SpecCmd::Lint { max_owned_files, max_document_lines, max_shared_inputs } => {
             let limits = LintLimits { owned_files: max_owned_files, document_lines: max_document_lines, shared_inputs: max_shared_inputs };
             let cites_lines = lint::lint(&project, &checkout, &limits, json, out)?;
@@ -667,6 +688,10 @@ fn record(root: &Path, project: &Project, subject: &str, kind: RecordKind, verdi
         RecordKind::Adequate => Kind::Adequate,
         RecordKind::Judged => Kind::Judged,
         RecordKind::Reference => Kind::Reference,
+        RecordKind::Composition => {
+            writeln!(out, "{}", tr!("not_available_for_engine: `--kind composition` judges a parent rule of a Probata project; Alondra's own spec engine has none", "not_available_for_engine: `--kind composition` juzga una regla madre de un proyecto Probata; el motor de specs propio de Alondra no las tiene"))?;
+            return Ok(UNREADABLE);
+        }
     };
     let verdict = match verdict {
         RecordVerdict::Met => Verdict::Met,
@@ -682,17 +707,22 @@ fn record(root: &Path, project: &Project, subject: &str, kind: RecordKind, verdi
     }
 }
 
+/// The settings of the project at `root`, or why they cannot be read.
+fn settings_at(root: &Path) -> Result<Result<alondra_spec_engine::Settings, Vec<Problem>>> {
+    match std::fs::read(root.join(SETTINGS_PATH)) {
+        Ok(bytes) => Ok(read_settings(Some(&bytes))),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(read_settings(None)),
+        Err(error) => Err(error).with_context(|| SETTINGS_PATH.to_owned()),
+    }
+}
+
 /// Joins their version of a ledger entry into ours and writes it over ours, in the ledger format
 /// the `alondra.toml` of the checkout at `root` declares: git runs a merge driver at the top of the
 /// checkout. A version or settings that cannot be read leave ours untouched and end with 1, which
 /// git takes as a conflict.
 fn merge_ledger(root: &Path, ours: &Path, theirs: &Path, path: &str, out: &mut dyn Write) -> Result<i32> {
-    let settings = match std::fs::read(root.join(SETTINGS_PATH)) {
-        Ok(bytes) => read_settings(Some(&bytes)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => read_settings(None),
-        Err(error) => return Err(error).with_context(|| SETTINGS_PATH.to_owned()),
-    };
-    let format = match settings {
+    let format = match settings_at(root)? {
+        Ok(settings) if settings.specs.engine == Engine::Probata => return probata_project::merge_ledger(ours, theirs, out),
         Ok(settings) => settings.format,
         Err(problems) => {
             for problem in problems {
@@ -732,6 +762,12 @@ fn register_merge_driver(folder: &Path, program: &Path, out: &mut dyn Write) -> 
         if !status.success() {
             bail!(tr!("git could not write its configuration here", "git no pudo escribir su configuración aquí"));
         }
+    }
+    let root = repository_root(folder)?;
+    if let Ok(Ok(settings)) = settings_at(&root)
+        && settings.specs.engine == Engine::Probata
+    {
+        probata_project::declare_merge_driver(&root)?;
     }
     Ok(CLEAN)
 }

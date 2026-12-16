@@ -1,5 +1,6 @@
 @spec:spec-engine.settings
 @decision:settings-in-one-committed-file
+@decision:probata-is-the-spec-engine
 Feature: A project turns specs on in one committed file
   `alondra.toml` at the root of the repository is the only source of the
   settings. A project without it works as before; a file that cannot be read
@@ -81,3 +82,26 @@ Feature: A project turns specs on in one committed file
     When the project is loaded and reported
     Then the marker is read and it is not a problem
     And the report is "clean"
+
+  @id:engine-defaults-to-alondra
+  Scenario: A file that does not name an engine
+    Given an "alondra.toml" with "format = 1" and "[specs] enabled = true"
+    When the settings are read
+    Then the engine of the specs is "alondra"
+
+  @id:engine-is-read
+  Scenario Outline: A file that names the engine
+    Given an "alondra.toml" with "format = 1" and a "[specs]" table with "enabled = true" and "engine = '<engine>'"
+    When the settings are read
+    Then the engine of the specs is "<engine>"
+
+    Examples:
+      | engine  |
+      | alondra |
+      | probata |
+
+  @id:unknown-engine-is-a-problem
+  Scenario: An engine the settings do not know
+    Given an "alondra.toml" whose "[specs]" table has "engine = 'cucumber'"
+    When the settings are read
+    Then reading fails with "invalid_settings" naming "alondra.toml" and the line of that key

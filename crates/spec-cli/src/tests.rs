@@ -252,7 +252,7 @@ fn a_ledger_entry_that_is_a_link_is_not_written_through() {
     let folder = root.join("specs/ledger/billing/scenarios/billing.refunds");
     std::fs::create_dir_all(&folder).unwrap();
     std::os::unix::fs::symlink(outside.join("kept"), folder.join("full.toml")).unwrap();
-    let record = SpecCmd::Record { subject: "billing.refunds/full".into(), kind: RecordKind::Adequate, verdict: RecordVerdict::Met, evidence: vec![] };
+    let record = SpecCmd::Record { subject: "billing.refunds/full".into(), kind: RecordKind::Adequate, verdict: RecordVerdict::Met, evidence: vec![], reasoning: None, nearest_wrong: None, method: None, by: None };
 
     let (code, out) = run(&root, &paths, record, false);
 
@@ -266,7 +266,7 @@ fn a_verdict_is_written_to_the_ledger() {
     let (root, mut paths) = checkout(&passing());
     let capture = root.join("receipt.png");
     std::fs::write(&capture, b"capture").unwrap();
-    let record = || SpecCmd::Record { subject: "billing.refunds/looks-right".into(), kind: RecordKind::Judged, verdict: RecordVerdict::Met, evidence: vec![capture.clone()] };
+    let record = || SpecCmd::Record { subject: "billing.refunds/looks-right".into(), kind: RecordKind::Judged, verdict: RecordVerdict::Met, evidence: vec![capture.clone()], reasoning: None, nearest_wrong: None, method: None, by: None };
 
     let (code, out) = run(&root, &paths, record(), false);
 
@@ -281,7 +281,7 @@ fn a_verdict_is_written_to_the_ledger() {
 #[test]
 fn a_judgment_without_its_evidence_is_refused() {
     let (root, paths) = checkout(&passing());
-    let record = SpecCmd::Record { subject: "billing.refunds/looks-right".into(), kind: RecordKind::Judged, verdict: RecordVerdict::Met, evidence: vec![] };
+    let record = SpecCmd::Record { subject: "billing.refunds/looks-right".into(), kind: RecordKind::Judged, verdict: RecordVerdict::Met, evidence: vec![], reasoning: None, nearest_wrong: None, method: None, by: None };
 
     let (code, out) = run(&root, &paths, record, false);
 
