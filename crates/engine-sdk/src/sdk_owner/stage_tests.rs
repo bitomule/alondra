@@ -953,7 +953,7 @@ fn present_pr(slice: &Slice, by: &Actor, id: &str, head: &str) -> Vec<DeliveryTa
 fn read(slice: &Slice, commit: &str, ledger: Vec<alondra_domain_model::LedgerEntry>) {
     slice.run(&system(), &format!("reading-{commit}"), Command::RecordCommitReading { task_id: TASK.into(), reading: alondra_domain_model::CommitReading {
         commit: commit.into(), worktree: false, specs: true, owed: vec![], problems: vec![], ledger, stray: vec![], since: Some(HEAD.into()), changed: vec![],
-        base: Some(HEAD.into()), tip: Some(HEAD.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0 } });
+        base: Some(HEAD.into()), tip: Some(HEAD.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None } });
 }
 
 fn register_pr(slice: &Slice, head: &str) {
