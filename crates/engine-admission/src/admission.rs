@@ -1702,8 +1702,7 @@ pub async fn pass_at(domain: &dyn Runtime, home: &Path, now: Millis) -> anyhow::
         let held = snapshot.next_held();
         if inner.told.due(held.as_ref().and_then(|(_, hold)| Cause::of(hold)), now) && let Some((head, hold)) = &held {
             let working: Vec<TaskId> = snapshot.working_tasks.iter().cloned().collect();
-            let on_user: Vec<TaskId> = state.agents.values().filter(|agent| state.node_waits_on_user(&agent.id))
-                .filter_map(|agent| state.node_task(&agent.id).map(|task| task.id.clone())).collect();
+            let on_user = state.tasks_of_nodes_waiting_on_user();
             if let Some(line) = hold_line(&state, snapshot.queue.len(), &key_text(&state, &head.key), head.priority, hold, &working, &on_user, inner.saved.pauses.paused.len()) {
                 let detail = snapshot.disk_detail.as_deref()
                     .map(|detail| format!("; {detail}")).unwrap_or_default();

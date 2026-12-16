@@ -2892,3 +2892,27 @@ fn a_host_lost_while_the_orchestrator_holds_the_stalled_case_leaves_it_with_the_
     assert_eq!(notices(&lost), 0);
     assert_aggregate_rules(&s);
 }
+
+/// The gate lists the nodes waiting on the user on every hold it logs: one look at the tasks for
+/// all of them, never one per node, which kept a Mac with thousands of closed tasks at full CPU.
+#[test]
+fn the_nodes_waiting_on_the_user_are_found_reading_each_task_once() {
+    let mut s = world();
+    let ids = ["w1", "w2", "w3", "w4", "w5", "w6"];
+    for id in ids {
+        let node = format!("node-{id}");
+        must(&mut s, Actor::System, Command::RegisterAgent { agent_id: node.as_str().into(), name: node.clone(), at: 0 });
+        sdk_turn(&mut s, id, &node);
+    }
+    let options = ["Short", "Long"].map(|label| QuestionOption { id: label.to_lowercase(), label: label.into(), description: None }).to_vec();
+    must(&mut s, node("node-w1"), Command::AskQuestion { attachments: vec![], interaction_id: "ask-w1".into(),
+        scope: Scope::Task { task_id: "w1".into() }, recipient: Recipient::User, body: "Pick the name".into(), blocking: true, options,
+        card: CardSpec::derived(CardKind::Decide, "Pick the name") });
+    let tasks = s.tasks.len() as u64;
+    let before = alondra_domain_model::measure::tasks_read();
+    let waiting = s.tasks_of_nodes_waiting_on_user();
+    let read = alondra_domain_model::measure::tasks_read() - before;
+    assert_eq!(waiting, vec![TaskId::from("w1")]);
+    assert!(s.node_waits_on_user(&AgentId::from("node-w1")));
+    assert!(read <= tasks, "{read} task reads for {tasks} tasks: the tasks were read once per node");
+}
