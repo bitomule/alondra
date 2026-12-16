@@ -52,6 +52,7 @@ filegroup(
         "docs/captures/tui-inline-images/*",
         "docs/captures/github-reads/*",
         "docs/on-your-mac.md",
+        "docs/rollback.md",
     ]) + [
         "docs/architecture/specs.md",
         "//tools:files",
