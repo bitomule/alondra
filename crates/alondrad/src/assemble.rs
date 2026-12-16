@@ -409,7 +409,15 @@ pub(crate) async fn assemble_with(
         pr_poll,
     ));
     let machine_gauges = gauges.clone();
-    tasks.spawn(machine::run(gauges, state_domain.clone(), seams.machine_published.clone()));
+    let sampled = state_domain.clone();
+    let seam = seams.machine_published.clone();
+    let published: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
+        sampled.machine_watch().sample_published();
+        if let Some(seam) = &seam {
+            seam();
+        }
+    });
+    tasks.spawn(machine::run(gauges, state_domain.clone(), Some(published)));
     let owners = state_domain.clone();
     client.use_pr_view(seams.github.view.clone());
     client.use_pr_images(seams.github.images.clone());
