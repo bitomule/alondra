@@ -11,7 +11,7 @@ const BOUNDARY: &str = include_str!("../../../../specs/rollback/boundary.toml");
 
 struct Fake {
     events: RefCell<Vec<String>>,
-    service: RefCell<String>,
+    service: RefCell<Option<String>>,
     signature_fails: Option<&'static str>,
     preflight_refusal: Option<&'static str>,
     service_stuck: bool,
@@ -23,7 +23,7 @@ impl Fake {
     fn new() -> Self {
         Self {
             events: RefCell::default(),
-            service: RefCell::new("0.3.95".into()),
+            service: RefCell::new(None),
             signature_fails: None,
             preflight_refusal: None,
             service_stuck: false,
@@ -77,7 +77,7 @@ impl System for Fake {
         let version = std::fs::read_to_string(cli).map_err(|e| vec![e.to_string()])?;
         self.events.borrow_mut().push(format!("repair {version}"));
         if !self.service_stuck {
-            *self.service.borrow_mut() = version;
+            *self.service.borrow_mut() = Some(version);
         }
         Ok(())
     }
@@ -88,7 +88,8 @@ impl System for Fake {
     }
 
     fn service_info(&self) -> Option<Value> {
-        Some(json!({"version": *self.service.borrow(), "update": {}, "supervised": true}))
+        let version = self.service.borrow().clone()?;
+        Some(json!({"version": version, "update": {}, "supervised": true}))
     }
 
     fn now(&self) -> Instant {
@@ -261,6 +262,17 @@ fn a_host_of_another_team_is_refused() {
     assert_eq!(world.links_point_to(), "0.3.95");
 }
 
+// spec: rollback.previous-version/signature-verified
+#[test]
+fn only_a_developer_id_signature_of_the_release_team_is_accepted() {
+    let release = "Authority=Developer ID Application: Release Team (658YBSK6MG)\nTeamIdentifier=658YBSK6MG\n";
+    let other_team = "Authority=Developer ID Application: Someone (ABCDE12345)\nTeamIdentifier=ABCDE12345\n";
+    let not_developer_id = "Authority=Apple Development: Someone (658YBSK6MG)\nTeamIdentifier=658YBSK6MG\n";
+    assert!(system::signed_by_release_team(release));
+    assert!(!system::signed_by_release_team(other_team));
+    assert!(!system::signed_by_release_team(not_developer_id));
+}
+
 // spec: rollback.previous-version/preflight-refusal-keeps-install
 #[test]
 fn a_daemon_that_refuses_this_home_is_not_installed() {
@@ -281,6 +293,7 @@ fn the_service_is_repaired_once_by_the_restored_client_and_nothing_else_starts_i
     let fake = Fake::new();
     world.run(&fake, Request::Previous).0.unwrap();
     assert_eq!(*fake.events.borrow(), ["extract 0.3.94", "repair 0.3.94"]);
+    assert_eq!(world.links_point_to(), "0.3.94");
 }
 
 // spec: rollback.previous-version/failed-service-restores

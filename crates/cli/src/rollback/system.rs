@@ -12,6 +12,10 @@ use crate::client::Client;
 
 const TEAM: &str = "658YBSK6MG";
 
+pub(super) fn signed_by_release_team(said: &str) -> bool {
+    said.contains(&format!("TeamIdentifier={TEAM}")) && said.contains("Authority=Developer ID Application:")
+}
+
 pub(super) struct Real {
     pub prefix: PathBuf,
 }
@@ -38,7 +42,7 @@ impl System for Real {
         succeeded("/usr/bin/codesign", &[Path::new("--verify"), Path::new("--strict"), binary])?;
         let details = succeeded("/usr/bin/codesign", &[Path::new("--display"), Path::new("--verbose=4"), binary])?;
         let said = String::from_utf8_lossy(&details.stderr);
-        if !said.contains(&format!("TeamIdentifier={TEAM}")) || !said.contains("Authority=Developer ID Application:") {
+        if !signed_by_release_team(&said) {
             bail!("unexpected signing team");
         }
         Ok(())
