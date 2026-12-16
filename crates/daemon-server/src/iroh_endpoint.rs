@@ -543,18 +543,27 @@ async fn publish_addresses(endpoint: Endpoint, service: Arc<Service>) {
 }
 
 /// Logs when the relay connection comes up, drops, or refuses this Mac (not yet bound).
+type RelayReading = (bool, Option<String>);
+
+pub(crate) fn relay_change_line(last: Option<&RelayReading>, connected: bool, refusal: Option<&str>) -> Option<String> {
+    match refusal {
+        Some(reason) => Some(format!("iroh relay refused this Mac: {reason}")),
+        None if connected => Some("iroh relay connected".to_owned()),
+        None if last.is_some_and(|(was_connected, _)| *was_connected) => Some("iroh relay lost".to_owned()),
+        None => None,
+    }
+}
+
 async fn report_relay(endpoint: Endpoint) {
     let mut watcher = endpoint.home_relay_status();
-    let mut last = None;
+    let mut last: Option<RelayReading> = None;
     loop {
         let statuses = watcher.get();
         let now = statuses.first().map(|status| (status.is_connected(), status.auth_denied_reason().map(str::to_owned)));
         if now != last {
             let (connected, refusal) = now.clone().unwrap_or((false, None));
-            match &refusal {
-                Some(reason) => log!("iroh relay refused this Mac: {reason}"),
-                None if connected => log!("iroh relay connected"),
-                None => {}
+            if let Some(line) = relay_change_line(last.as_ref(), connected, refusal.as_deref()) {
+                log!("{line}");
             }
             update(|status| {
                 status.relay_connected = connected;
