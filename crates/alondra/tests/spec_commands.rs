@@ -777,7 +777,7 @@ const STARTED_BY_THIS_TEST: &str = "ALONDRA_SPEC_COMMANDS_TEST_STARTED";
 /// one request of `probata.methods/1` when Probata runs it as the runner of a fixture (Probata
 /// resolves the `probata-runner` link, so the folder tells it, not the name), and otherwise ends at
 /// once instead of running every test again.
-/// Its one check passes when `src/billing/refund.txt` holds `ok`.
+/// Billing's check passes when `src/billing/refund.txt` holds `ok`, shipping's when `src/shipping/label.txt` does.
 #[used]
 #[cfg_attr(target_os = "macos", unsafe(link_section = "__DATA,__mod_init_func"))]
 #[cfg_attr(target_os = "linux", unsafe(link_section = ".init_array"))]
@@ -807,9 +807,17 @@ extern "C" fn probata_runner() {
             "tasks": [{ "id": "refund", "satisfies": ids, "inputs": ["src/billing/refund.txt"], "payload": {} }],
         }),
         _ => {
-            let held = std::fs::read_to_string("src/billing/refund.txt").unwrap_or_default();
-            let held = held.trim();
-            let results: Vec<_> = ids.iter().map(|id| serde_json::json!({ "id": id, "passed": held == "ok", "detail": format!("refund.txt holds {held}") })).collect();
+            let held = |file: &str| std::fs::read_to_string(file).unwrap_or_default().trim().to_owned();
+            let results: Vec<_> = ids
+                .iter()
+                .map(|id| {
+                    let (name, held) = match id.starts_with("shipping/") {
+                        true => ("label.txt", held("src/shipping/label.txt")),
+                        false => ("refund.txt", held("src/billing/refund.txt")),
+                    };
+                    serde_json::json!({ "id": id, "passed": held == "ok", "detail": format!("{name} holds {held}") })
+                })
+                .collect();
             serde_json::json!({ "protocol": "probata.methods/1", "results": results })
         }
     };
@@ -895,6 +903,58 @@ fn run_records_the_pass_of_a_probata_check() {
     assert_eq!(verdict(&root, PROBATA_UNIT_ENTRY), "met");
     let (_, report) = probata_report(&root);
     assert_eq!(probata_items(&report), [("adequate".to_owned(), "billing/refund-what-is-left".to_owned(), "missing".to_owned())], "{report}");
+}
+
+const SHIPPING_PROBATA: &str = r#"component shipping;
+
+rule "Label carries address" {
+  when: "a parcel leaves the warehouse"
+  then: "its label carries the buyer's address"
+  verify: [unit]
+}
+"#;
+
+/// The Probata checkout of billing with a second component, shipping, whose check passes when `label` is `ok`.
+fn probata_repository_with_shipping(label: &str) -> test_support::Directory {
+    let root = probata_repository("ok");
+    committed(
+        &root,
+        &[
+            ("specs/shipping.probata", SHIPPING_PROBATA.to_owned()),
+            ("src/shipping/label.txt", format!("{label}\n")),
+            ("src/shipping/label.rs", "// implements: shipping/label-carries-address\npub fn label() {}\n".to_owned()),
+            ("tests/label_test.rs", format!("// spe{}: shipping/label-carries-address [unit]\n#[test]\nfn labels() {{}}\n", "c")),
+        ],
+        "shipping",
+    );
+    root
+}
+
+// spec: spec-cli.probata-projects/run-one-component-runs-only-it
+#[test]
+fn running_one_probata_component_runs_only_that_component() {
+    let root = probata_repository_with_shipping("ok");
+
+    let (code, out) = inside(&root, &["run", "billing"]);
+
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(verdict(&root, PROBATA_UNIT_ENTRY), "met");
+    assert!(!root.join(".probata/ledger/shipping").exists(), "{out}");
+    let (_, report) = probata_report(&root);
+    let items = probata_items(&report);
+    assert!(items.iter().any(|(kind, subject, _)| (kind.as_str(), subject.as_str()) == ("test", "shipping/label-carries-address")), "{report}");
+    assert!(!items.iter().any(|(kind, subject, _)| (kind.as_str(), subject.as_str()) == ("test", "billing/refund-what-is-left")), "{report}");
+}
+
+// spec: spec-cli.probata-projects/run-one-component-ends-with-its-own-result
+#[test]
+fn another_probata_component_that_fails_does_not_change_the_exit_code() {
+    let root = probata_repository_with_shipping("broken");
+
+    let (code, out) = inside(&root, &["run", "billing"]);
+
+    assert_eq!(code, 0, "{out}");
+    assert!(!root.join(".probata/ledger/shipping").exists(), "{out}");
 }
 
 // spec: spec-cli.probata-projects/failed-run-is-recorded-unmet

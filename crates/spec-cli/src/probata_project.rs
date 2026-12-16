@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use crate::{CLEAN, PENDING, RecordJudge, RecordKind, RecordVerdict, SETTINGS_PATH, SpecCmd, UNREADABLE, commit_ledger};
 
 /// The release of Probata this build links, as `Cargo.lock` pins it.
-pub const PROBATA_VERSION: &str = "0.4.0";
+pub const PROBATA_VERSION: &str = "0.4.3";
 const LEDGER: &str = ".probata/ledger";
 const NOT_AVAILABLE: &str = "not_available_for_engine";
 
@@ -110,7 +110,7 @@ fn run_pending(root: &Path, settings: &Settings, component: Option<&str>, commit
         return Ok(UNREADABLE);
     }
     let before = ledger_files(root);
-    let verified = match workspace.validate(root, Validation::Run { all: false, report: None }) {
+    let verified = match workspace.validate(root, Validation::Run { all: false, component, report: None }) {
         Ok(verified) => verified,
         Err(error) => {
             writeln!(out, "{error}")?;
