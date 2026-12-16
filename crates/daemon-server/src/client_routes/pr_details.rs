@@ -440,9 +440,11 @@ impl super::Client {
             if !missing.is_empty() {
                 return Err(DomainError::new("pr_images_missing", missing_images_text(pr, &missing)));
             }
-            if let Some(github) = self.domain.ports().port::<alondra_engine_ports::github::GitHub>() {
-                if let Ok(verdict) = github.merger.verdict(pr).await {
-                    let _ = self.api.pull_requests.record_verdict(&*self.domain, pr, verdict);
+            if let Ok(verdict) = self.pr_merger().verdict(pr).await {
+                let refusal = verdict_refusal(&state, task_id, pr, &verdict);
+                let _ = self.api.pull_requests.record_verdict(&*self.domain, pr, verdict);
+                if let Some(refusal) = refusal {
+                    return Err(refusal);
                 }
             }
         }
@@ -597,6 +599,24 @@ const REFRESH_LIMIT: Duration = Duration::from_secs(300);
 const PRESENT_PAUSE: Duration = Duration::from_secs(2);
 const HEAD_ATTEMPTS: usize = 3;
 const HEAD_PAUSE: Duration = if cfg!(test) { Duration::ZERO } else { Duration::from_secs(2) };
+
+/// Why a presented PR, in whatever repository, is refused when GitHub's own verdict on merging it
+/// now is a conflict or a failing required check: the one read that does not trust an earlier
+/// clean answer after the base moved.
+fn verdict_refusal(state: &alondra_domain_model::DomainState, task_id: &alondra_domain_model::TaskId, pr: &PullRequest, verdict: &alondra_domain_model::MergeVerdict) -> Option<DomainError> {
+    use alondra_domain_model::{MergeBlocker, MergeVerdict};
+    let MergeVerdict::Blocked { blockers } = verdict else { return None };
+    if blockers.contains(&MergeBlocker::Conflicts) {
+        return Some(conflicts_refusal(state, task_id, pr));
+    }
+    let failing: Vec<&str> = blockers.iter().filter_map(|blocker| match blocker {
+        MergeBlocker::RequiredCheckFailing { name } => Some(name.as_str()),
+        _ => None,
+    }).collect();
+    (!failing.is_empty()).then(|| DomainError::new("pr_checks_failing", format!(
+        "The pull request {} ({}#{}) cannot merge because its required checks fail: {}. Nothing was presented: fix them, push, then present the PR again with present_result and its new head.",
+        alondra_engine_ports::github::pr_url(&pr.host, &pr.repository, pr.number), pr.repository, pr.number, failing.join(", "))))
+}
 
 /// Why the presentation of `task_id` is refused when its PR `pr` conflicts.
 fn conflicts_refusal(state: &alondra_domain_model::DomainState, task_id: &alondra_domain_model::TaskId, pr: &PullRequest) -> DomainError {
@@ -1012,6 +1032,50 @@ mod tests {
         let accepted = client.details.get(&pr.id.0).unwrap();
         assert!(accepted.conflicts && accepted.observed_at.is_some());
         assert_eq!(client.domain.state(), state, "no presentation or effect is committed by readonly verification");
+    }
+
+    /// GitHub's verdict on merging, by the repository of the pull request; every other read fails.
+    struct VerdictByRepository(Vec<(&'static str, alondra_domain_model::MergeVerdict)>);
+    impl alondra_engine_ports::github::PrMerger for VerdictByRepository {
+        fn verdict<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest) -> alondra_engine_ports::github::Pending<'a, alondra_domain_model::MergeVerdict> {
+            let verdict = self.0.iter().find(|(repository, _)| *repository == pr.repository).map(|(_, verdict)| verdict.clone());
+            Box::pin(async move { verdict.ok_or(alondra_engine_ports::github::GhFailure::Launch(std::io::ErrorKind::NotFound, "no verdict".into())) })
+        }
+        fn status<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest) -> alondra_engine_ports::github::Pending<'a, alondra_engine_ports::github::Status> { alondra_engine_doubles::github::Offline.status(pr) }
+        fn default_branch<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest) -> alondra_engine_ports::github::Pending<'a, String> { alondra_engine_doubles::github::Offline.default_branch(pr) }
+        fn retarget<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest, key: &'a alondra_domain_model::ProviderPrKey, base: &'a str) -> alondra_engine_ports::github::Pending<'a, ()> { alondra_engine_doubles::github::Offline.retarget(pr, key, base) }
+        fn merge<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest, key: &'a alondra_domain_model::ProviderPrKey, head: &'a str, method: MergeMethod) -> alondra_engine_ports::github::Pending<'a, ()> { alondra_engine_doubles::github::Offline.merge(pr, key, head, method) }
+        fn merge_bypassing<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest, key: &'a alondra_domain_model::ProviderPrKey, head: &'a str, method: MergeMethod) -> alondra_engine_ports::github::Pending<'a, ()> { alondra_engine_doubles::github::Offline.merge_bypassing(pr, key, head, method) }
+        fn in_queue<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest) -> alondra_engine_ports::github::Pending<'a, bool> { alondra_engine_doubles::github::Offline.in_queue(pr) }
+        fn is_draft<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest) -> alondra_engine_ports::github::Pending<'a, bool> { alondra_engine_doubles::github::Offline.is_draft(pr) }
+        fn ready<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest, key: &'a alondra_domain_model::ProviderPrKey) -> alondra_engine_ports::github::Pending<'a, ()> { alondra_engine_doubles::github::Offline.ready(pr, key) }
+        fn required_checks<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest, base: &'a str) -> alondra_engine_ports::github::Pending<'a, Vec<String>> { alondra_engine_doubles::github::Offline.required_checks(pr, base) }
+        fn bypassable_checks<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest, base: &'a str) -> alondra_engine_ports::github::Pending<'a, Vec<String>> { alondra_engine_doubles::github::Offline.bypassable_checks(pr, base) }
+        fn can_merge<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest) -> alondra_engine_ports::github::Pending<'a, bool> { alondra_engine_doubles::github::Offline.can_merge(pr) }
+    }
+
+    #[tokio::test]
+    async fn a_pr_of_another_repository_that_cannot_merge_refuses_the_presentation_naming_it() {
+        use alondra_domain_model::{MergeBlocker, MergeVerdict};
+        for (blocker, code, says) in [
+            (MergeBlocker::Conflicts, "pr_conflicts", "conflicts with main"),
+            (MergeBlocker::RequiredCheckFailing { name: "build".into() }, "pr_checks_failing", "required checks fail: build"),
+        ] {
+            let (_home, client, pr) = foreground_fixture();
+            run(&*client.domain, Actor::Agent { agent_id: "agent".into() }, "other-pr", Command::RegisterPr {
+                task_id: pr.task_id.clone(), pr_id: "pr-2".into(), host: "github.com".into(), repository: "other/repo".into(),
+                number: 20, head: "b".repeat(40), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+            });
+            client.use_pr_view(std::sync::Arc::new(CacheView::new(Some("MERGEABLE"))));
+            client.use_pr_merger(std::sync::Arc::new(VerdictByRepository(vec![
+                ("fixture/repo", MergeVerdict::mergeable()),
+                ("other/repo", MergeVerdict::Blocked { blockers: vec![blocker] }),
+            ])));
+            let refused = client.verify_presentation(&foreground_presentation(&pr)).await.unwrap_err();
+            assert_eq!(refused.code, code);
+            assert!(refused.message.contains("other/repo") && refused.message.contains("/pull/20"), "names the repository and the PR: {}", refused.message);
+            assert!(refused.message.contains(says), "{}", refused.message);
+        }
     }
 
     #[tokio::test]
