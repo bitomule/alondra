@@ -23,6 +23,17 @@ sh_test(
 )
 
 sh_test(
+    name = "install_cleanup_test",
+    size = "small",
+    srcs = ["tests/test_install_cleanup.sh"],
+    data = [
+        "test-install.sh",
+        "tests/fakes/brew",
+        "tests/fakes/python3",
+    ],
+)
+
+sh_test(
     name = "plugin_payload_test",
     size = "small",
     srcs = ["plugin_payload_test.py"],
