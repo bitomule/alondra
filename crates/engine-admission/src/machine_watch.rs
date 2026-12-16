@@ -411,6 +411,11 @@ impl MachineWatch {
         self.readings().low(&*self.disk, &places).into_iter().next()
     }
 
+    /// The Mac was sampled: the watcher looks at that sample at once, whichever of the two loops woke first.
+    pub fn sample_published(&self) {
+        self.changed.notify_one();
+    }
+
     /// A node said it waits for the machine; the watcher looks at once.
     pub fn declare(&self, session: &str, resource: Option<MachineResource>, reason: &str, turn: u64, now: Millis) {
         let mut record = self.record();
@@ -1508,6 +1513,22 @@ mod tests {
 
     fn watching(domain: &Arc<dyn Runtime>, clock: &Clock, machine: impl Fn(Millis) -> Machine + Send + 'static, told: &Told) -> tokio::task::JoinHandle<()> {
         tokio::spawn(watch(domain.clone(), clock.source(machine), told.clone(), Duration::from_millis(1)))
+    }
+
+    #[tokio::test]
+    async fn a_published_sample_is_looked_at_without_waiting_for_the_next_tick() {
+        let (_home, domain) = world();
+        let clock = Clock::default();
+        let watcher = tokio::spawn(watch(domain.clone(), clock.source(|at| Machine { at, ..machine(50 * GB, 50) }), Told::default(), Duration::from_secs(24 * 3600)));
+        clock.asked.notified().await;
+        clock.ticks.lock().unwrap().at = SAMPLE;
+        domain.machine_watch().sample_published();
+        tokio::time::timeout(Duration::from_secs(30), async {
+            while clock.ticks.lock().unwrap().handed != SAMPLE {
+                clock.asked.notified().await;
+            }
+        }).await.expect("the watcher did not look at the published sample");
+        watcher.abort();
     }
 
     #[tokio::test]
