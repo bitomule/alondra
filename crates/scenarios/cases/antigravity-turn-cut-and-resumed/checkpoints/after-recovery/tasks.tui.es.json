@@ -52,7 +52,7 @@
                 "kind": "view"
               },
               "struck": false,
-              "subtitle": "Turno interrumpido. Envía un mensaje para continuar.",
+              "subtitle": "En marcha · Turno interrumpido. Envía un mensaje para continuar.",
               "title": "Add the CSV export"
             }
           ],

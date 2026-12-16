@@ -1964,6 +1964,39 @@ pub(super) fn add_shortened_column(tx: &rusqlite::Transaction<'_>) -> rusqlite::
     )?;
     Ok(())
 }
+/// Why each running task reads as running, and what the gate holds a waiting turn for. Rows written
+/// before it keep neither until they change, so a trigger asks for the reason on every new write
+/// rather than a check the old rows would fail.
+pub(super) fn add_running_reason_columns(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
+    let present = tx.query_row("SELECT count(*) FROM pragma_table_info('tasks') WHERE name='running_reason'", [], |row| row.get::<_, i64>(0))? == 1;
+    if present {
+        return Ok(());
+    }
+    tx.execute_batch("ALTER TABLE tasks ADD COLUMN running_reason TEXT CHECK(running_reason IN('working','commands','disk','memory','turn','usage','provider_api','tasks','alondra_step','paused'));
+        ALTER TABLE tasks ADD COLUMN turn_held TEXT CHECK(turn_held IN('slot','memory','disk'));
+        CREATE TRIGGER running_task_reason_insert BEFORE INSERT ON tasks WHEN NEW.state='running' AND NEW.running_reason IS NULL BEGIN SELECT RAISE(ABORT,'a running task has no reason'); END;
+        CREATE TRIGGER running_task_reason_update BEFORE UPDATE OF state,running_reason ON tasks WHEN NEW.state='running' AND NEW.running_reason IS NULL BEGIN SELECT RAISE(ABORT,'a running task has no reason'); END;")
+}
+#[cfg(test)]
+mod running_reason_column_tests {
+    #[test]
+    fn rows_stored_before_the_reason_stay_and_a_new_running_row_needs_one() {
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE tasks(id TEXT PRIMARY KEY, state TEXT NOT NULL); INSERT INTO tasks VALUES('old','running');").unwrap();
+        for _again in 0..2 {
+            let tx = conn.transaction().unwrap();
+            super::add_running_reason_columns(&tx).unwrap();
+            tx.commit().unwrap();
+        }
+        let insert = |id: &str, state: &str, reason: Option<&str>| conn.execute("INSERT INTO tasks(id,state,running_reason) VALUES(?1,?2,?3)", rusqlite::params![id, state, reason]);
+        assert!(insert("new", "running", None).is_err());
+        assert!(insert("odd", "running", Some("sleeping")).is_err());
+        assert!(insert("new", "running", Some("disk")).is_ok());
+        assert!(insert("waiting", "not_started", None).is_ok());
+        assert!(conn.execute("UPDATE tasks SET running_reason=NULL WHERE id='new'", []).is_err());
+    }
+}
+
 /// Merges authorized before the user could merge over an unanswered message of theirs overrode none.
 pub(super) fn add_merge_override_column(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
     let present = tx.query_row("SELECT count(*) FROM pragma_table_info('merge_authorizations') WHERE name='despite_pending_message'", [], |row| row.get::<_, i64>(0))? == 1;

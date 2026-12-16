@@ -76,6 +76,30 @@ tests = ["crates/domain-rules/src/lost_signal_tests.rs"]
 timeout_minutes = 60
 
 [[suite]]
+id = "running-reasons"
+run = ["bazelisk", "test", "//crates/domain-rules:domain_rules_test"]
+tests = ["crates/domain-rules/src/running_reason_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "running-reason-histories"
+run = ["bazelisk", "test", "//crates/machine-model:machine_model_test"]
+tests = ["crates/machine-model/src/tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "held-input-messages"
+run = ["bazelisk", "test", "//crates/daemon-engine:daemon_engine_test"]
+tests = ["crates/daemon-engine/src/domain_messages.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "held-input-actions"
+run = ["bazelisk", "test", "//crates/daemon-server:daemon_server_test"]
+tests = ["crates/daemon-server/src/views/actions.rs"]
+timeout_minutes = 60
+
+[[suite]]
 id = "no-wake-deadline"
 run = ["bazelisk", "test", "//crates/daemon-engine:daemon_engine_test"]
 tests = ["crates/daemon-engine/src/obligation_watch/tests.rs"]

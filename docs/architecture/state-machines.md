@@ -836,6 +836,7 @@ terminals = ["Done", "Cancelled"]
 - **Validation**: `agrees` (`crates/domain-model/src/lifecycle.rs::agrees`) for every task "touched" in the commit (`crates/domain-rules/src/rules.rs::apply`) and on load: node/start/ending equal to the execution; phase ↔ state compatible; required cards actionable.
 - **Copies that can diverge**: `dependencies`/`waiting_for_tasks` (row) against `Progress::Dependency` (aggregate, dead) and `Await::Tasks` (aggregate, only after a turn): the dependency wait of a task no execution runs is `AwaitingTasks` in the aggregate, recorded from the row's relations by `record_start_waits` at the end of every command (F-LIFE-1, fixed). `wrap_up.post_merge_work` (row) against `post_merge` (aggregate): synchronized in `declare_post_merge`/`end_post_merge`/`adopt_declared_post_merge` (`crates/domain-model/src/lifecycle.rs::adopt_declared_post_merge`).
 - **Terminals**: `Done`/`Cancelled` only from the phase; `derive_states` does not touch terminal rows.
+- **Why a task in progress runs**: `running_reason` (`crates/domain-model/src/running_reason.rs::RunningReason`, a closed list: `working`, `commands`, `disk`, `memory`, `turn`, `usage`, `provider_api`, `tasks`, `alondra_step`, `paused`) is recorded after every derivation (`crates/domain-model/src/running_reason.rs::record_running_reasons`). A `Running` row always has one (the triggers `running_task_reason_insert` and `running_task_reason_update`, created in `crates/store-sqlite/src/repository.rs::add_running_reason_columns`, abort an insert or update that leaves a running task without it; the CHECKs on the columns only restrict the allowed values), and so does a started task in progress that rests waiting for other tasks. `turn_held` (`crates/domain-model/src/running_reason.rs::TurnHold`: `slot`, `memory`, `disk`) is what the gate last recorded (`RecordTurnHolds`) for a turn it has not given.
 
 ### M-LIFE-7 · `Situation` and `Tally`
 
@@ -865,6 +866,7 @@ variants = ["Paused", "Working", "WaitingUser", "WaitingCapacity", "WaitingTask"
 - **Kind**: derived. **Defined in**: the aggregate's `LiveState` (`crates/domain/src/lifecycle.rs::LiveState`), adjusted by `DomainState::live_state` (`crates/domain-model/src/lifecycle.rs::live_state`) and wrapped in `TaskActivity` (`crates/domain-model/src/node_machine.rs::TaskActivity`).
 - **A delivery the user sent back**: the aggregate keeps that delivery under review until the node presents again (`HandedBack` is written only when the delivery is withdrawn or replaced), so `live_state` and `obligation_of` read what the user sent back from the delivery's feedback (`task_handed_back`) and report the node's work on it as `Working`: a turn, an input on its way, or work of its own that outlived its turn (`working_on_reply`, `OwnWork`; `crates/domain-model/src/lifecycle.rs::live_state`, `crates/domain-model/src/ownership.rs::obligation_with`). A task whose node works on changes the user asked for is never `WaitingUser(delivery)` nor owed by the user, whatever its turn does; when the node presents again the new delivery waits for the user as before.
 - **Commands Alondra runs for the node**: a turn that ends while commands the node handed over with `run_command` still run awaits them (`Await::Commands`, `crates/domain-model/src/lifecycle.rs::turn_await`), so the task is `RunningCommands`, owed by Alondra (`Owed::Commands`) and shown as waiting, never as an empty turn; the end of the last one tells the node once (M-CARDS-11).
+- **The reason shown for a task in progress** (`crates/domain-model/src/running_reason.rs::running_reason`): a pause of the user or in the queue gives `paused`; work in a turn or of its own with its host open gives `working`; a turn the gate holds gives `disk`, `memory` or `turn`, never `working` with the host released; `RunningCommands` gives `commands`, a usage limit `usage`, an API failure `provider_api`, `WaitingTask` `tasks`, and a step Alondra owes `alondra_step`.
 - **Copies and derivatives**: `ReadIndex` keeps `situation`, `activity` and `live` per task side by side (`crates/domain-model/src/read_index.rs::build`). `crates/engine-ports/src/live_view.rs::from_lifecycle` translates `sdk_live` into the inherited model's `NodeState`/`NodeStatus` for the node list: every `Working(Alondra(_))` (starting, delivering, waking, waiting for the orchestrator, merging, finishing) comes out as `Working`/`Busy`, while `Situation` treats it as waiting (see H-LIFE-3).
 
 ### M-LIFE-9 · Node phase (`NodePhase`) and node pause
@@ -882,7 +884,7 @@ transitions = ["ThroughSdk -> Closed"]
 
 - **Kind**: explicit. **Defined in**: `crates/domain-model/src/node_machine.rs::NodePhase`, `node_next` (`node_next`).
 - **States**: `NodePhase ∈ {ThroughSdk, Closed}` (any old value reads as `Closed`). `Pause{reason, since, cut, turn_since, cleanup ∈ {Pending, Terminated, Done}, released}`.
-- **Events**: `SessionClosed`, `Paused`, `PauseCleanup`, `PauseReleased`, `Resumed`. The node's pause is mirrored as a `Pause` card in the aggregate (`hold_node_pause`, `hold_node_pause`); its end decides `PauseEnded` or, if the aggregate refuses or the task would be left stranded, `Resumed` with text (`end_of_pause`, `end_of_pause`).
+- **Events**: `SessionClosed`, `Paused`, `PauseCleanup`, `PauseReleased`, `Resumed`. The node's pause is mirrored as a `Pause` card in the aggregate (`hold_node_pause`, `hold_node_pause`); its end decides `PauseEnded` or, if the aggregate refuses or the task would be left stranded, `Resumed` with text (`end_of_pause`, `end_of_pause`). A disk pause of a task that rests with nothing pending and no wait but the machine's always ends as `Resumed` with the line that the disk has room again (`DISK_ROOM_AGAIN`), since nothing else would wake its host: `PauseEnded` alone would leave it resting.
 - **Terminals**: `Closed` is terminal for the node; `node_next` rejects everything except a repeated `SessionClosed`.
 
 ### M-LIFE-10 · Node closing / wrap-up
@@ -969,7 +971,7 @@ truth = ["memory"]
 ```
 
 - Models, with the real domain: deliveries, questions to the user and to the orchestrator, permissions, background work, PR, empty turns, host death and stop, late and repeated facts (deduplicated by the model's own cursor, `crates/agent-application/src/lib.rs::facts`), restarts, slots, memory, disk, usage, account move, priority, cleanup.
-- **Does not model** (0 occurrences in `lib.rs`): interrupt and `ForceStop`, `ReopenTask`, `HostReleased/Retaken`, `InputDropped`, `InputHeld`, `Unprompted` turns, compaction (since #507 only the replay of an older `Compacted` record can produce it, see M-LIFE-1), held plan review (`SettlePlanReview`), `WaitForTasks`, Codex, `RecordClaudeHold`, `DecisionAborted`, work after the merge (`DeclarePostMergeWork`), merge authorization. Nor tasks created with unstarted dependencies except `history_with_a_dependency`, which checks neither block nor counter (see F-LIFE-1). `KNOWN_GAPS` is empty (`crates/machine-model/src/tests.rs::KNOWN_GAPS`), and the doc says "no known gaps" while admitting that it reimplements the gate and the host owner.
+- **Does not model** (0 occurrences in `lib.rs`): interrupt and `ForceStop`, `ReopenTask`, `HostReleased/Retaken`, `InputDropped`, `InputHeld`, `Unprompted` turns, compaction (since #507 only the replay of an older `Compacted` record can produce it, see M-LIFE-1), held plan review (`SettlePlanReview`), Codex, `RecordClaudeHold`, `DecisionAborted`, work after the merge (`DeclarePostMergeWork`), merge authorization. Nor tasks created with unstarted dependencies except `history_with_a_dependency`, which checks neither block nor counter (see F-LIFE-1). Only `world::history_with_commands_and_waits` drives `RunCommands` and `WaitForTasks`, and only the reasons property judges it. `KNOWN_GAPS` is empty (`crates/machine-model/src/tests.rs::KNOWN_GAPS`), and the doc says "no known gaps" while admitting that it reimplements the gate and the host owner.
 - **Since #516** (at `68770a298`): the model's orchestrator ends a handled turn every ten minutes of its clock unless the usage limit holds it, and reads every reminder (`orchestrator_inbox::owed(&state, &|_| true)`, `machine-model/src/lib.rs` `turn_ended`). It never models an orchestrator that cannot end a turn handled (failing launches, an ambiguous batch), so the gap of F-ORCH-3 is outside what it checks.
 - **At G12** (`b479c4f7c`): the model now drives merge authorization (`merge_authorized`: claim, confirm, observe
   merged) and calls the pure decisions of the gate, the owners and the move (`admission::turns_to_grant`,
@@ -1989,14 +1991,15 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
   `hold_back`, `pause_by_user`, `resume_now`, `hold_queued`/`release_queued`, `owner_ended`, `not_started`,
   `forget`.
 - **Guards**: `hold_of`, then disk, then memory (`MacState::room`), then slots, then spacing (`crates/engine-ports/src/admission.rs`,
-  `Paused`). Turns only need a slot (`turns_to_grant`, `Reason`).
+  `Paused`). A turn only needs a slot (`turns_to_grant`, `Reason`), except one whose host rested (`needs_a_host`): it goes on in a new process, so it also needs the room on the disk and in memory a start needs (`room_for_a_host`), and `turns_due` leaves it waiting, with its hold, when there is none.
 - **Essential transitions**:
 
 | From | Event [guard] | To | Effect |
 |---|---|---|---|
 | Waiting | `ask`/`pass` [head of queue, no hold] | Admitted | `last_admission`, disk `reserve_admission`; for `Resume`, `resume_locked` records the owed word, told once the lock is free (`deliver_owed`) |
 | Admitted | [`now-at ≥ IN_FLIGHT` and, for a start, its launch no longer under way] | gone | `holds_slot` (F-ENGINE-1, fixed in `e7b898c30`) |
-| Turn waiting | `grant_turns` | Granted | (`crates/engine-ports/src/admission.rs`) |
+| Turn waiting | `grant_turns` [a slot is free and, if its host rested, `room_for_a_host` finds room on the disk and in memory] | Granted | the disk a resting task's host needs is reserved (`reserve_admission`); `turns_due`, `crates/engine-admission/src/admission.rs` |
+| Turn waiting | `record_turn_holds` / `pass_at` [no slot, or no room for its host] | Turn waiting, held | `RecordTurnHolds` stores `slot`, `memory` or `disk` as the task's `turn_held` (`turn_holds`, `record_holds`), which reads as the reason `turn`, `memory` or `disk` |
 | Granted | `take_granted` | Taken | (`crates/engine-ports/src/admission.rs`) |
 | Taken | [domain stops waiting] | out | `settle_turns` (`settle_turns`) |
 | Granted, Taken | `owner_ended` | out | the owner reads as ended in the same hold of the mutex (`ends`), so a turn granted after it is the next owner's (`crates/engine-admission/src/admission.rs`) |
@@ -2015,6 +2018,7 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
   - pauses are rebuilt from the domain.
 - **Concurrency**:
   - one `RuntimeMutex<Inner>` protects the gate;
+  - `record_holds` sends `RecordTurnHolds` outside the mutex, so each map of holds carries the place of its reading, taken holding the gate (`next_hold_reading`), and one read before another already recorded is dropped (`holds_recorded`): a stale map never replaces a newer one;
   - the `run` loop is a tokio task and **waits inside `pass_at` for the whole launch** (`crates/engine-ports/src/admission.rs`), so while it
     launches there is no `grant_turns`, `to_halt` or `take_working_unowned`;
   - `may_take_turn` is called by the owner threads; `ask` is called by `auto_launch`, `domain_schedule_runner`,
@@ -6535,7 +6539,7 @@ truth = ["derived"]
     (`tick_with_stop`). Never from a clock: `settle_overdue` now only steps what Alondra owes the nodes (`prompt`).
   - **Domain side**: `SettleSuggestion` accepts a discard from System (`crates/domain-model/src/checks.rs::suggestion`,
     responder `alondra`); `SettleStall(Unsettled)` never cancels or delivers: a node not delivered is told
-    `UNSETTLED_INSTRUCT`, a delivery stays with the user (`crates/domain-rules/src/rules/stall.rs::settle_stall`). Past the limit no case opens:
+    `UNSETTLED_INSTRUCT`, a delivery stays with the user unless they sent it back, which counts as not delivered (`crates/domain-rules/src/rules/stall.rs::settle_stall`). Past the limit no case opens:
     the task waits for the user (M-LIFE-4).
   - **Consequence**: with no handled turn, nothing the orchestrator owes moves (see F-ORCH-3 and F-ORCH-1).
 
