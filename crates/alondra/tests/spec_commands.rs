@@ -1040,6 +1040,19 @@ fn registering_the_merge_driver_in_a_probata_project_declares_its_ledger() {
     assert_eq!(attributes.lines().filter(|line| *line == ".probata/ledger/** merge=alondra-ledger").count(), 1, "{attributes}");
 }
 
+// spec: spec-cli.probata-projects/run-commit-commits-only-the-ledger
+#[test]
+fn run_commit_on_a_probata_project_commits_only_the_ledger() {
+    let root = probata_repository("ok");
+    std::fs::write(root.join("notes.txt"), "changed notes\n").unwrap();
+
+    let (code, out) = inside(&root, &["run", "billing", "--commit"]);
+
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(git(&root, &["show", "--name-only", "--format=", "HEAD"]).trim(), PROBATA_UNIT_ENTRY);
+    assert_eq!(git(&root, &["status", "--porcelain", "--", "notes.txt"]).trim(), "M notes.txt");
+}
+
 // spec: spec-cli.probata-projects/unreadable-spec
 #[test]
 fn a_probata_spec_that_does_not_read_is_unreadable() {
@@ -1079,7 +1092,7 @@ fn the_merge_driver_joins_two_versions_of_a_probata_entry() {
 #[test]
 fn the_commands_of_the_built_in_engine_say_so_on_a_probata_project() {
     let root = probata_repository("ok");
-    for (command, words) in [("lint", vec!["lint"]), ("replay", vec!["replay", "HEAD~1..HEAD"]), ("packet", vec!["packet", "billing"]), ("run --commit", vec!["run", "billing", "--commit"])] {
+    for (command, words) in [("lint", vec!["lint"]), ("replay", vec!["replay", "HEAD~1..HEAD"]), ("packet", vec!["packet", "billing"])] {
         let (code, out) = inside(&root, &words);
 
         assert_eq!(code, 2, "{command}: {out}");

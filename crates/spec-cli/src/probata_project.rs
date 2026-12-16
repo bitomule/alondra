@@ -1,7 +1,8 @@
 //! The spec commands on a project whose specs the Probata library reads (`engine = 'probata'`).
 
+use std::collections::BTreeMap;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use alondra_spec_engine::Settings;
 use anyhow::Result;
@@ -9,7 +10,7 @@ use probata::api::Validation;
 use probata::verify::JudgeArgs;
 use serde_json::{Value, json};
 
-use crate::{CLEAN, PENDING, RecordJudge, RecordKind, RecordVerdict, SETTINGS_PATH, SpecCmd, UNREADABLE};
+use crate::{CLEAN, PENDING, RecordJudge, RecordKind, RecordVerdict, SETTINGS_PATH, SpecCmd, UNREADABLE, commit_ledger};
 
 /// The release of Probata this build links, as `Cargo.lock` pins it.
 pub const PROBATA_VERSION: &str = "0.4.0";
@@ -20,7 +21,7 @@ pub(crate) fn run(root: &Path, settings: &Settings, command: SpecCmd, json: bool
     let refused = |name: &str| (name.to_owned(), json);
     let (name, json) = match command {
         SpecCmd::Validate { junit: None, .. } => return validate(root, settings, json, out),
-        SpecCmd::Run { component, suite: None, commit: false } => return run_pending(root, settings, component.as_deref(), out),
+        SpecCmd::Run { component, suite: None, commit } => return run_pending(root, settings, component.as_deref(), commit, out),
         SpecCmd::Record { evidence, .. } if !evidence.is_empty() => {
             writeln!(out, "evidence_from_the_rule: Probata takes the evidence of a judgment from the rule's `evidence:` patterns; record it without --evidence")?;
             return Ok(UNREADABLE);
@@ -35,7 +36,6 @@ pub(crate) fn run(root: &Path, settings: &Settings, command: SpecCmd, json: bool
             return record(root, settings, Judgment { subject, kind, verdict, reasoning, nearest_wrong, method, by }, out);
         }
         SpecCmd::Validate { .. } => refused("validate --junit"),
-        SpecCmd::Run { suite: None, .. } => refused("run --commit"),
         SpecCmd::Run { .. } => refused("run --suite"),
         SpecCmd::Lint { .. } => refused("lint"),
         SpecCmd::Replay { .. } => refused("replay"),
@@ -100,7 +100,7 @@ fn validate(root: &Path, settings: &Settings, json: bool, out: &mut dyn Write) -
     Ok(if items.is_empty() { CLEAN } else { PENDING })
 }
 
-fn run_pending(root: &Path, settings: &Settings, component: Option<&str>, out: &mut dyn Write) -> Result<i32> {
+fn run_pending(root: &Path, settings: &Settings, component: Option<&str>, commit: bool, out: &mut dyn Write) -> Result<i32> {
     let workspace = match workspace(root, settings) {
         Ok(workspace) => workspace,
         Err(problems) => return unreadable(false, problems, out),
@@ -109,6 +109,7 @@ fn run_pending(root: &Path, settings: &Settings, component: Option<&str>, out: &
         writeln!(out, "No component `{component}` in the specs of this project")?;
         return Ok(UNREADABLE);
     }
+    let before = ledger_files(root);
     let verified = match workspace.validate(root, Validation::Run { all: false, report: None }) {
         Ok(verified) => verified,
         Err(error) => {
@@ -119,7 +120,16 @@ fn run_pending(root: &Path, settings: &Settings, component: Option<&str>, out: &
     for run in &verified.runs {
         writeln!(out, "{} {}  {}", if run.passed { "✓" } else { "✗" }, run.file, run.detail)?;
     }
-    Ok(if verified.runs.iter().all(|run| run.passed) { CLEAN } else { PENDING })
+    let after = ledger_files(root);
+    let written: Vec<String> = after.iter().filter(|(path, bytes)| before.get(*path) != Some(bytes)).map(|(path, _)| path.clone()).collect();
+    let code = if verified.runs.iter().all(|run| run.passed) { CLEAN } else { PENDING };
+    match commit && !written.is_empty() {
+        true => match commit_ledger(root, &written, out)? {
+            CLEAN => Ok(code),
+            failed => Ok(failed),
+        },
+        false => Ok(code),
+    }
 }
 
 /// A judgment `alondra spec record` hands to Probata.
@@ -180,6 +190,26 @@ pub(crate) fn declare_merge_driver(root: &Path) -> Result<()> {
     let separator = if held.is_empty() || held.ends_with('\n') { "" } else { "\n" };
     std::fs::write(&path, format!("{held}{separator}{line}\n"))?;
     Ok(())
+}
+
+/// Every file of the ledger with its bytes, by its path from the root.
+fn ledger_files(root: &Path) -> BTreeMap<String, Vec<u8>> {
+    let mut files = BTreeMap::new();
+    let mut folders: Vec<PathBuf> = vec![root.join(LEDGER)];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
+            let path = entry.path();
+            match path.is_dir() {
+                true => folders.push(path),
+                false => {
+                    if let (Ok(bytes), Ok(name)) = (std::fs::read(&path), path.strip_prefix(root)) {
+                        files.insert(name.display().to_string(), bytes);
+                    }
+                }
+            }
+        }
+    }
+    files
 }
 
 fn engine() -> Value {
