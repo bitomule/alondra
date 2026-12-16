@@ -107,7 +107,7 @@ pub const INTERNAL_CODES: &[&str] = &[
     "checklist_unknown_item", "checklist_without_evidence", "evidence_unknown_attachment", "evidence_unknown_pr",
     "checklist_incomplete", "usage_is_not_a_stop", "plan_choice_required", "approved_plan_has_task", "fold_target_over", "fold_request_has_tasks", "request_has_tasks",
     "plan_review_pending", "plan_review_not_found", "not_in_plan_review", "plan_review_settled",
-    "plan_items_unknown", "plan_items_take_all", "plan_items_unavailable", "task_waiting", "continuation_request",
+    "plan_items_unknown", "plan_items_unavailable", "task_waiting", "continuation_request",
     "model_catalog_changed", "model_catalog_unavailable", "stall_needs_outcome", "stall_settled", "stall_limit", "plan_refused_needs_outcome",
     "close_outcome_required", "close_outcome_mismatch", "close_answer_required", "role_forbids_tool", "selection_pending", "stale_selection", "stale_trial",
     "specs_disabled", "spec_settings_unreadable", "specs_unreadable", "specs_need_stages", "specs_approved", "plan_open", "no_specs",

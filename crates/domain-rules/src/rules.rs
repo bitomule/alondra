@@ -959,7 +959,8 @@ pub(crate) fn landed_dependencies(domain: &DomainState, t: &Task) -> Vec<Landed>
         .collect()
 }
 /// Moves one phase of an approved plan to a new Task: the points leave the Task that held
-/// them, so each point of the plan stays with exactly one Task.
+/// them, so each point of the plan stays with exactly one Task. A task whose every point is
+/// taken (a design-only task whose plan is built elsewhere) is left with none, so nothing it owes blocks its delivery.
 pub(crate) fn take_plan_items(domain: &mut DomainState, task_id: &TaskId, request_id: &RequestId, taken: &PlanItems) -> Result<()> {
     let source = domain.tasks.get(&taken.from_task).filter(|t| t.request_id == *request_id);
     let Some(source) = source else {
@@ -978,10 +979,6 @@ pub(crate) fn take_plan_items(domain: &mut DomainState, task_id: &TaskId, reques
             "name each point once, by its number in the approved plan, among the points that task still holds");
     }
     let (moved, kept): (Vec<_>, Vec<_>) = held.items.iter().cloned().partition(|item| wanted.contains(item.id.as_str()));
-    if kept.is_empty() {
-        return refuse("plan_items_take_all", "plan_items.items",
-            "that task would keep no point of its plan: leave it the points of the phase it builds");
-    }
     let plan = held.plan.clone();
     domain.checklists.insert(taken.from_task.clone(), Checklist { plan: plan.clone(), items: kept });
     domain.checklists.insert(task_id.clone(), Checklist { plan, items: moved });
