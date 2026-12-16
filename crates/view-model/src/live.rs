@@ -15,6 +15,9 @@ pub struct LiveSnapshot {
     /// Tasks whose node the user closed, waiting for a relaunch.
     #[serde(default)]
     pub closed_tasks: Vec<String>,
+    /// Digests of the attachments whose content is an image, whatever their name says.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub image_digests: Vec<String>,
     #[serde(default)]
     pub nodes: Vec<LiveNode>,
     #[serde(default)]

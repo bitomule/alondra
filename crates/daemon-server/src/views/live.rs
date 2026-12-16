@@ -662,6 +662,7 @@ async fn gather_inner(
         closed_nodes: client.api.live.closed_sessions(&*client.domain),
         closed_tasks: state.tasks.values().filter(|task| task.released.as_ref().is_some_and(|node| node.relaunch == crate::client_routes::Relaunch::AskUser))
             .map(|task| task.id.0.clone()).collect(),
+        image_digests: if clock_only { vec![] } else { super::attachment_images::image_digests(client.home(), state) },
         nodes: Vec::new(),
         pull_requests,
         orchestrator,
