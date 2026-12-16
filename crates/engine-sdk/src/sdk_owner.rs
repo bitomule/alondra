@@ -1835,8 +1835,14 @@ fn to_take(domain: &dyn Runtime, state: &DomainState, task: &TaskId) -> bool {
 /// A task whose node is closing and whose folder is gone: no host can start there, so none is
 /// given to it; the closer ends it.
 pub(crate) fn closing_without_folder(domain: &dyn Runtime, state: &DomainState, task: &TaskId) -> bool {
-    state.tasks.get(task).is_some_and(|task| state.in_cleanup(task) || state.node_closing(task))
+    state.tasks.get(task).is_some_and(|task| (state.in_cleanup(task) || state.node_closing(task)) && !has_released_worktree(task))
         && domain.task_worktree(task).ok().flatten().is_some_and(|dir| !std::path::Path::new(&dir).exists())
+}
+
+/// The task's folder was released while it rested: it comes back, at the same path, before the next
+/// input reaches its host, so its absence is no reason to give the task no host.
+fn has_released_worktree(task: &Task) -> bool {
+    task.worktrees.values().any(|worktree| worktree.end == Some(WorktreeEnd::ReleasedWhileIdle))
 }
 
 /// Whether a launch, a takeover or the driver of a host holds the task's execution: it ends in an
