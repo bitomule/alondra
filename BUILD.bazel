@@ -52,6 +52,7 @@ filegroup(
         "docs/captures/tui-inline-images/*",
         "docs/captures/github-reads/*",
         "docs/on-your-mac.md",
+        "docs/rollback.md",
     ]) + [
         "docs/architecture/specs.md",
         "//tools:files",
@@ -339,6 +340,11 @@ exports_files(
         "specs/tui-commands/boundary.toml",
     ],
     visibility = ["//crates/cli-tui:__pkg__", "//crates/views:__pkg__"],
+)
+
+exports_files(
+    ["specs/rollback/boundary.toml"],
+    visibility = ["//crates/cli:__pkg__"],
 )
 
 exports_files(
