@@ -13,7 +13,7 @@ alondra-agent-protocol = { path = "crates/agent-protocol" }
 alondra-foundation = { path = "crates/foundation" }
 alondra-spec-engine = { path = "crates/spec-engine" }
 alondra-spec-cli = { path = "crates/spec-cli" }
-probata = { git = "https://github.com/bitomule/probata", tag = "v0.4.3", default-features = false }
+probata = { git = "https://github.com/bitomule/probata", tag = "v0.5.0", default-features = false }
 alondra-domain = { path = "crates/domain" }
 alondra-store = { path = "crates/store" }
 alondra-provider-contract = { path = "crates/provider-contract" }
@@ -77,7 +77,7 @@ serde_json = "1.0.157"
 sha2 = "0.10.9"
 sysinfo = "0.39.6"
 tokio = { version = "1.53.1", features = ["full"] }
-toml = "1.1.6"
+toml = "1.2.3"
 ureq = { version = "3.4.2", default-features = false, features = ["json", "native-tls"] }
 
 tempfile = "3.27.0"
