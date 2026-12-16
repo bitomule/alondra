@@ -2808,6 +2808,7 @@ fn rounds_saved_by_an_earlier_build_count_the_same() {
 #[test]
 fn a_card_the_user_already_answered_does_not_refuse_the_next_end_of_the_round() {
     let mut s = validating();
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().validation.current_mut().unwrap().returned = true;
     must(&mut s, node("c"), Command::EndValidation { task_id: "t".into(), findings: "bazelisk is not installed".into() });
     hand_over(&mut s, "d", 4);
     must(&mut s, node("d"), Command::EndValidation { task_id: "t".into(), findings: "bazelisk is still missing".into() });
