@@ -754,9 +754,7 @@ fn recording_a_verdict_needs_no_bazel_on_path() {
 
 const PROBATA_SETTINGS: &str = "format = 1\n\n[specs]\nenabled = true\nengine = 'probata'\n";
 
-const BILLING_PROBATA: &str = r#"component billing {
-  owns "src/billing/"
-}
+const BILLING_PROBATA: &str = r#"component billing;
 
 method unit;
 
@@ -837,6 +835,7 @@ fn probata_repository_with(refund: &str, spec: &str, tested: &[&str]) -> test_su
             ("alondra.toml", PROBATA_SETTINGS.to_owned()),
             ("specs/billing.probata", spec.to_owned()),
             ("src/billing/refund.txt", format!("{refund}\n")),
+            ("src/billing/refund.rs", "// implements: billing/refund-what-is-left\npub fn refund() {}\n".to_owned()),
             ("tests/refund_test.rs", marks),
             ("notes.txt", "notes\n".to_owned()),
         ],
@@ -1080,7 +1079,7 @@ fn the_merge_driver_joins_two_versions_of_a_probata_entry() {
 #[test]
 fn the_commands_of_the_built_in_engine_say_so_on_a_probata_project() {
     let root = probata_repository("ok");
-    for (command, words) in [("lint", vec!["lint"]), ("replay", vec!["replay", "HEAD~1..HEAD"]), ("packet", vec!["packet", "billing"])] {
+    for (command, words) in [("lint", vec!["lint"]), ("replay", vec!["replay", "HEAD~1..HEAD"]), ("packet", vec!["packet", "billing"]), ("run --commit", vec!["run", "billing", "--commit"])] {
         let (code, out) = inside(&root, &words);
 
         assert_eq!(code, 2, "{command}: {out}");
