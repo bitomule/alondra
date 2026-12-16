@@ -303,6 +303,8 @@ struct Admitted {
 }
 
 async fn serve_connection(service: &Arc<Service>, admission: &Arc<Admission>, connection: Connection) {
+    let opened_at = alondra_core::clock::instant();
+    log!("iroh connection opened from {} over {}", connection.remote_id().fmt_short(), crate::app_requests::Route::of(&connection).label());
     let greeting = admission.greet(&connection);
     let deadline = alondra_core::clock::instant() + admission.limits.hello;
     let admitted = match alondra_core::clock::timeout_at(deadline, hello(service, admission, greeting, &connection)).await {
@@ -314,6 +316,11 @@ async fn serve_connection(service: &Arc<Service>, admission: &Arc<Admission>, co
         Err(_) => return connection.close(VarInt::from_u32(close::HELLO_TIMEOUT), b"no hello"),
     };
     let device_id = admitted.device_id.clone();
+    log!(
+        "iroh hello finished: device={device_id} route={} hello_ms={}",
+        crate::app_requests::Route::of(&connection).label(),
+        alondra_core::clock::since(opened_at).as_millis()
+    );
     if admitted.standing == IrohStanding::Revoked {
         if let Ok(Ok((send, recv))) = alondra_core::clock::timeout_at(deadline, connection.accept_bi()).await {
             let served = serve_stream(service, &device_id, &connection, send, recv);
@@ -399,9 +406,13 @@ async fn serve_stream(
     mut send: SendStream,
     mut recv: RecvStream,
 ) {
+    let route = crate::app_requests::Route::of(connection);
     let answer = match recv.read_to_end(MAX_REQUEST).await {
-        Ok(bytes) => answered(service, device_id, &bytes).await,
-        Err(iroh::endpoint::ReadToEndError::TooLong) => Answer::kept(refusal("too_large", None)),
+        Ok(bytes) => answered(service, device_id, &bytes, route).await,
+        Err(iroh::endpoint::ReadToEndError::TooLong) => {
+            log!("device request rejected: operation=encrypted_request transport={} status=413 reason=too_large limit_bytes={MAX_REQUEST}", route.label());
+            Answer::kept(refusal("too_large", None))
+        }
         Err(_) => return,
     };
     if send.write_all(&answer.body).await.is_ok() {
@@ -427,17 +438,19 @@ impl Answer {
 }
 
 pub(crate) async fn answer(service: &Service, device_id: &str, body: &[u8]) -> Vec<u8> {
-    answered(service, device_id, body).await.body
+    answered(service, device_id, body, crate::app_requests::Route::InProcess).await.body
 }
 
-async fn answered(service: &Service, device_id: &str, body: &[u8]) -> Answer {
+async fn answered(service: &Service, device_id: &str, body: &[u8], route: crate::app_requests::Route) -> Answer {
     let Ok(envelope) = serde_json::from_slice::<Envelope>(body) else {
+        log!("device request rejected: operation=encrypted_request transport={} status=400 reason=invalid_envelope request_bytes={}", route.label(), body.len());
         return Answer::kept(refusal("invalid_envelope", None));
     };
     if envelope.sender != device_id {
+        log!("device request rejected: operation=encrypted_request transport={} status=400 reason=wrong_sender", route.label());
         return Answer::kept(refusal("wrong_sender", None));
     }
-    let body = match service.handle_direct(envelope).await {
+    let body = match service.handle_arrived(envelope, crate::app_requests::Arrival::new(route, body.len())).await {
         Ok((sealed, lease)) => {
             drop(lease);
             wrapped("response", &sealed)
