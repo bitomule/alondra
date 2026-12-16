@@ -30,6 +30,24 @@ Feature: The spec commands work on a Probata project
     And ".probata/ledger/billing/methods/refund-what-is-left/unit.json" holds the current fingerprint of that check with verdict "met"
     And "alondra spec validate --json" then lists only the item of kind "adequate" for "billing/refund-what-is-left"
 
+  @id:run-one-component-runs-only-it
+  Scenario: Running one component runs only that component
+    Given "specs/shipping.probata" declares the component "shipping" with the rule "label-carries-address" verified by the method "unit", and its check is pending
+    And "src/billing/refund.txt" holds "ok" and nothing is recorded for "billing"
+    When "alondra spec run billing" runs there
+    Then it ends with 0
+    And ".probata/ledger/billing/methods/refund-what-is-left/unit.json" holds the current fingerprint of that check with verdict "met"
+    And no file exists under ".probata/ledger/shipping"
+    And "alondra spec validate --json" then still lists "shipping/label-carries-address"
+
+  @id:run-one-component-ends-with-its-own-result
+  Scenario: Another component that fails does not change the exit code of running one component
+    Given "specs/shipping.probata" declares the component "shipping" with the rule "label-carries-address" verified by the method "unit", whose runner fails
+    And "src/billing/refund.txt" holds "ok" and nothing is recorded under ".probata/ledger"
+    When "alondra spec run billing" runs there
+    Then it ends with 0
+    And no file exists under ".probata/ledger/shipping"
+
   @id:failed-run-is-recorded-unmet
   Scenario: A method that fails is recorded as unmet
     Given "src/billing/refund.txt" holds "broken" and nothing is recorded under ".probata/ledger"
