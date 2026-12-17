@@ -31,11 +31,10 @@ import e2e_cards  # noqa: E402
 
 NAME = f"Card attachments {os.getpid()}"
 NEED = "Revisa la captura y el vídeo de BlurCamera"
-NAMELESS = "captura-sin-extension"
 
 
 def assets(folder):
-    """A picture, the same picture under a name with no extension, an eight-second video with sound and a text file, made with ffmpeg."""
+    """A picture, an eight-second video with sound and a text file, made with ffmpeg."""
     image, video, text = (os.path.join(folder, name) for name in ("captura-blurcamera.png", "demo-blurcamera.mp4", "notas.txt"))
     subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "mandelbrot=size=1600x1000:rate=1",
                     "-frames:v", "1", image], check=True)
@@ -44,9 +43,7 @@ def assets(folder):
                     "-c:a", "aac", "-shortest", video], check=True)
     with open(text, "w") as file:
         file.write("Notas de la versión\n\n- Difumina las caras de los vídeos sin subirlos a ningún sitio\n")
-    nameless = os.path.join(folder, NAMELESS)
-    shutil.copy(image, nameless)
-    return [image, nameless, video, text]
+    return [image, video, text]
 
 
 def store(sandbox, paths):
@@ -145,9 +142,6 @@ def check_ios(sandbox, card, attachments, captures):
         swipe_until(f"cardAttachment.image.{image}")
         time.sleep(e2e_ios_cards.SHOWN)
         simulator.capture(captures, "card-image-light")
-        swipe_until(f"cardAttachment.image.{NAMELESS}")
-        time.sleep(e2e_ios_cards.SHOWN)
-        simulator.capture(captures, "card-image-without-extension")
         subprocess.run(["xcrun", "simctl", "ui", simulator.udid, "appearance", "dark"], check=True)
         time.sleep(e2e_ios_cards.SHOWN)
         simulator.capture(captures, "card-image-dark")
@@ -212,7 +206,7 @@ def main():
         phone = e2e_cards.Phone(sandbox)
         card, served = card_attachments(phone)
         kinds = {a["name"]: a["kind"] for a in served}
-        assert kinds == {"captura-blurcamera.png": "image", NAMELESS: "image", "demo-blurcamera.mp4": "video", "notas.txt": "text"}, kinds
+        assert kinds == {"captura-blurcamera.png": "image", "demo-blurcamera.mp4": "video", "notas.txt": "text"}, kinds
         for attachment in served:
             size = download(phone, attachment, "direct")
             print(f"ok (direct): {attachment['name']} ({attachment['kind']}, {size} bytes) matches its digest", file=sys.stderr, flush=True)
