@@ -110,3 +110,12 @@ fn the_week_of_noting_counts_from_the_first_look_and_survives_a_restart() {
     let again = Guard::default();
     assert_eq!(again.since(world.domain.home(), 5 * WEEK), 1_000, "a new daemon reads when the first one began");
 }
+
+const BOUNDARY: &str = include_str!("../../../specs/memory-guard/boundary.toml");
+
+// spec: memory-guard.boundary/depends-on-no-component
+#[test]
+fn the_memory_guard_depends_on_no_other_component() {
+    let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
+    assert_eq!(listed, ["[]"]);
+}

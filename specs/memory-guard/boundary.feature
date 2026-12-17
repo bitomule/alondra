@@ -5,7 +5,7 @@ Feature: What the memory guard may reach
   through the Mac's processes port, and from which processes are under a node's host. It never
   reads the text a process prints.
 
-  @id:depends-on-no-component @boundary:dependencies @judged
+  @id:depends-on-no-component @boundary:dependencies
   Scenario: The memory guard depends on no other component
     Given the boundary of "memory-guard"
     When the components it depends on are listed
