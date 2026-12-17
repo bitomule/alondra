@@ -11,11 +11,11 @@ use serde_json::{Value, json};
 pub(crate) const PROBATA_TOML: &str = "probata.toml";
 pub(crate) const UNIT: &str = "unit";
 pub(crate) const ALL_TESTS: &str = "all-tests";
-const REVIEW: &str = "review";
-const LOOK: &str = "look";
-const DEMO: &str = "demo";
-const SURFACE_BOUNDARY: &str = "surface";
-const SURFACE_OPERATION: &str = "public-surface";
+pub(crate) const REVIEW: &str = "review";
+pub(crate) const LOOK: &str = "look";
+pub(crate) const DEMO: &str = "demo";
+pub(crate) const SURFACE_BOUNDARY: &str = "surface";
+pub(crate) const SURFACE_OPERATION: &str = "public-surface";
 
 /// What the migration writes, removes and reports. Nothing touches the disk until it is applied.
 #[derive(Debug, Default)]
@@ -868,4 +868,4 @@ pub(crate) fn judgments(project: &Project, report: &Report) -> (Vec<Carried>, Ve
 
 #[cfg(test)]
 #[path = "migrate_tests.rs"]
-mod tests;
+pub(crate) mod tests;

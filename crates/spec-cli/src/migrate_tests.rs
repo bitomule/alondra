@@ -188,7 +188,7 @@ The seller waits for the money.
 The scenarios of \"shop.cart\".
 ";
 
-fn project() -> Memory {
+pub(crate) fn project() -> Memory {
     Memory(
         [
             ("alondra.toml", SETTINGS),
@@ -225,7 +225,7 @@ fn project() -> Memory {
 }
 
 #[derive(Clone)]
-struct Memory(BTreeMap<String, Vec<u8>>);
+pub(crate) struct Memory(pub(crate) BTreeMap<String, Vec<u8>>);
 
 impl Files for Memory {
     fn paths(&self) -> Vec<String> {
@@ -237,7 +237,7 @@ impl Files for Memory {
     }
 }
 
-fn migrated(files: &Memory) -> (Migration, Memory) {
+pub(crate) fn migrated(files: &Memory) -> (Migration, Memory) {
     let project = load(files).unwrap_or_else(|problems| panic!("the fixture must load: {problems:?}"));
     let migration = migrate(&project, files);
     let mut after = files.0.clone();
@@ -250,7 +250,7 @@ fn migrated(files: &Memory) -> (Migration, Memory) {
     (migration, Memory(after))
 }
 
-fn text(files: &Memory, path: &str) -> String {
+pub(crate) fn text(files: &Memory, path: &str) -> String {
     String::from_utf8(files.0.get(path).unwrap_or_else(|| panic!("{path} is missing")).clone()).expect("utf-8")
 }
 

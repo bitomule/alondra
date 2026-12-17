@@ -3,6 +3,7 @@
 //! service (`docs/architecture/specs.md`).
 #[macro_use]
 mod i18n;
+mod back;
 mod digests;
 mod help;
 mod history;
@@ -103,6 +104,8 @@ pub enum SpecCmd {
     Migrate {
         #[arg(long, value_name = "FILE", help = tr!("Write where each rule, mark, decision and file went, as JSON", "Escribe adónde fue cada regla, marca, decisión y fichero, en JSON"))]
         report: Option<PathBuf>,
+        #[arg(long, value_name = "COMMIT", help = tr!("Go back to Alondra's engine from the commit that migrated: what nobody changed since gets its bytes back, the rest is converted and listed", "Vuelve al motor de Alondra desde el commit que migró: lo que nadie cambió después recupera sus bytes, el resto se convierte y se lista"))]
+        back: Option<String>,
     },
     #[command(about = tr!("Print the specs, boundaries, decisions and reference sections as JSON", "Imprime las specs, fronteras, decisiones y secciones de referencia en JSON"))]
     List,
@@ -248,6 +251,9 @@ fn run_with(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out: 
     if let SpecCmd::RegisterMergeDriver { program } = &command {
         return register_merge_driver(root, program, out);
     }
+    if let SpecCmd::Migrate { back: Some(commit), report } = &command {
+        return migrate_back(root, paths, commit, report.as_deref(), json, out, history);
+    }
     if let Ok(Ok(settings)) = settings_at(root)
         && settings.specs.engine == Engine::Probata
     {
@@ -309,7 +315,7 @@ fn run_with(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out: 
             Ok(CLEAN)
         }
         SpecCmd::Packet { component } => answered(project.packet(&component), out, |packet, out| Ok(write!(out, "{packet}")?)),
-        SpecCmd::Migrate { report } => migrate_here(&checkout, &project, report.as_deref(), json, out),
+        SpecCmd::Migrate { report, .. } => migrate_here(&checkout, &project, report.as_deref(), json, out),
     }
 }
 
@@ -900,4 +906,63 @@ fn migrate_here(checkout: &Checkout, project: &Project, report: Option<&Path>, j
         }
     }
     Ok(if failed { PENDING } else { CLEAN })
+}
+
+fn migrate_back(root: &Path, paths: Vec<String>, commit: &str, report: Option<&Path>, json: bool, out: &mut dyn Write, history: &dyn history::History) -> Result<i32> {
+    let before = history.files(&format!("{commit}^"))?;
+    let project = match load(&*before) {
+        Ok(project) => project,
+        Err(problems) => {
+            write!(out, "{}", rendered(&Report::unreadable(problems), &[]))?;
+            return Ok(UNREADABLE);
+        }
+    };
+    let forward = migrate::migrate(&project, &*before);
+    let root = root.canonicalize()?;
+    let checkout = Checkout { remembered: digests::Remembered::open(&root), root, paths };
+    let settings = project.settings();
+    let undone = back::back(&*before, &forward, &checkout, &settings.specs.dir, &settings.decisions.dir, &today());
+    for path in &undone.removes {
+        match std::fs::remove_file(checkout.root.join(path)) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error).with_context(|| path.clone()),
+            _ => {}
+        }
+    }
+    for (path, bytes) in &undone.writes {
+        let target = checkout.root.join(path);
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(&target, bytes).with_context(|| path.clone())?;
+    }
+    let summary = serde_json::json!({ "written": undone.writes.len(), "removed": undone.removes.len(), "converted": undone.converted });
+    if let Some(report) = report {
+        std::fs::write(report, serde_json::to_string_pretty(&summary)?)?;
+    }
+    match json {
+        true => writeln!(out, "{}", serde_json::to_string_pretty(&summary)?)?,
+        false => {
+            writeln!(out, "{} {}", undone.writes.len(), tr!("files written", "ficheros escritos"))?;
+            writeln!(out, "{} {}", undone.removes.len(), tr!("files removed", "ficheros borrados"))?;
+            for entry in &undone.converted {
+                writeln!(out, "{}: {}", entry["path"].as_str().unwrap_or_default(), entry["why"].as_str().unwrap_or_default())?;
+            }
+        }
+    }
+    Ok(CLEAN)
+}
+
+/// Today's date as `YYYY-MM-DD`, in UTC.
+fn today() -> String {
+    let days = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|since| since.as_secs() / 86_400).unwrap_or(0) as i64;
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
 }
