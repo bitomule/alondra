@@ -1114,6 +1114,25 @@ impl Context<'_> {
                 }
                 self.settle().await?;
             }
+            Step::WaitForMcp { task, server } => {
+                self.node_command_with(index, task, "PUT", &format!("/tasks/{task}/mcp-wait"), None, Command::WaitForMcp {
+                    task_id: task.clone().into(), server: server.clone(),
+                }).await?;
+                self.settle().await?;
+            }
+            Step::McpConnect { card, opens } => {
+                let answer = self.mcp_sign_in(index, card, "connect").await?;
+                if let Some(url) = opens
+                    && answer["url"].as_str() != Some(url.as_str())
+                {
+                    return Err(Self::failed(index, format!("Connect answered {answer}; the case expects the page {url}")));
+                }
+                self.settle().await?;
+            }
+            Step::McpReconnect { card } => {
+                self.mcp_sign_in(index, card, "reconnect").await?;
+                self.settle().await?;
+            }
             Step::Tell { task, text, from_user: true } => self.tell(index, task, text).await?,
             Step::Tell { task, text, from_user: false } => {
                 self.command(index, Actor::System, Command::TellNode { task_id: task.clone().into(), text: text.clone(), from_user: false, answers: None })?;
@@ -2035,6 +2054,21 @@ impl Context<'_> {
             (Some(wanted), None) => Err(Self::failed(index, format!("the daemon accepted {path}; the case expects it refused with {wanted}"))),
             (_, Some(_)) => Err(ScenarioError::ActionRefused { action: format!("{method} {path}"), code: response.status, body: response.body }),
         }
+    }
+
+    /// A step of the sign-in of the card of the tasks that wait for an MCP server whose id starts
+    /// with `card`, sent as the apps send it, and what the daemon answered.
+    async fn mcp_sign_in(&mut self, index: usize, card: &str, step: &str) -> Result<Value, ScenarioError> {
+        let state = self.daemon().domain.state().map_err(|e| Self::failed(index, e))?;
+        let Some(waiting) = state.mcp_waiting().into_iter().find(|waiting| waiting.card.0.starts_with(card)) else {
+            return Err(Self::failed(index, format!("no task waits for an MCP server on a card {card}…")));
+        };
+        let path = format!("/mcp-sign-ins/{}/{step}", waiting.card.0);
+        let response = self.phone.post(&path, &json!({})).await.map_err(|e| Self::failed(index, e))?;
+        if response.status >= 300 {
+            return Err(ScenarioError::ActionRefused { action: format!("POST {path}"), code: response.status, body: response.body });
+        }
+        Ok(response.json())
     }
 
     /// The user presses the option of a card, as the app does it from the view of the home.

@@ -13,12 +13,12 @@ pub(crate) fn without_text(name: &str) -> String {
 }
 /// The user hears of a server only when no other task waits for it.
 pub(crate) fn wait_for_mcp(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, server: &str, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
-    let (key, record) = domain.mcp_wait_guard(actor, task_id, server)?;
+    let (key, connect, record) = domain.mcp_wait_guard(actor, task_id, server)?;
     let LifecycleRecord::Paused { card, .. } = &record else { unreachable!("the guard pauses the task") };
     let card = card.clone();
     let announce = domain.mcp_waiting_for(&key).is_empty();
     let revision = domain.revision + 1;
-    domain.insert_system_card(mcp_card(card.clone(), task_id, &key, revision))?;
+    domain.insert_system_card(mcp_card(card.clone(), task_id, &key, connect, revision))?;
     if announce {
         effects.push(DomainEffect::NotifyUser { task_id: Some(task_id.clone()), interaction_id: card });
     }
@@ -68,7 +68,7 @@ pub(crate) fn resume_mcp(domain: &mut DomainState, waiting: &McpWaiting, text: S
     let record = LifecycleRecord::Resumed { card: waiting.card.clone(), input: domain.next_input(&waiting.task), text: Some(text) };
     domain.decide(lifecycles, &waiting.task, record)
 }
-pub(crate) fn mcp_card(id: InteractionId, task: &TaskId, server: &McpServerKey, revision: u64) -> Interaction {
+pub(crate) fn mcp_card(id: InteractionId, task: &TaskId, server: &McpServerKey, connect: alondra_foundation::McpConnect, revision: u64) -> Interaction {
     let need = clip(&format!("Sign in to {}: a task waits for it", server.name), CardSpec::NEED_MAX);
     let why = format!("The task needs the MCP server {} and Claude cannot use it until you sign in.", server.name);
     let card = CardSpec::new(CardKind::Problem, need.clone()).why(clip(&why, CardSpec::WHY_MAX));
@@ -83,7 +83,7 @@ pub(crate) fn mcp_card(id: InteractionId, task: &TaskId, server: &McpServerKey, 
         scope: Scope::Task { task_id: task.clone() },
         author: Author::System,
         recipient: Recipient::User,
-        body: serde_json::to_string(server).expect("a server key serializes"),
+        body: server.card_body(connect),
         blocking: true,
         subject: None,
         payload: InteractionPayload::Question { options: vec![option], answer: None },

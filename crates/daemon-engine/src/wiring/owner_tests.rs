@@ -919,6 +919,73 @@ fn the_servers_screen_signs_in_to_and_out_of_a_server_no_task_waits_for() {
         Some(LifecycleRecord::ControlRequested { operation: alondra_domain_model::ControlRecord::ClearMcpSignIn { server }, .. }) if server == "linear"));
 }
 
+fn connector_report(status: &str) -> Observation {
+    use alondra_foundation::{McpConnect, McpOrigin, McpScope, McpTraits};
+    Observation::McpServers { servers: vec![alondra_provider_contract::McpServerReport {
+        name: "claude.ai Gmail".into(), status: status.into(), error: None, source: Some("claudeai".into()),
+        transport: Some("claudeai-proxy".into()), url: None,
+        traits: McpTraits { scope: McpScope::User, origin: McpOrigin::Connector, connect: McpConnect::Connector, reconnect: true, sign_out: false, remove: false },
+    }] }
+}
+
+// 17 Dec: a node waited for a claude.ai connector, the daemon restarted, and Connect and Reconnect
+// on its card did nothing. What the daemon read of the node's servers lives only in memory, so
+// Connect asked the resting node for them and gave up long before a Claude started anew to
+// answer, and Reconnect refused a server it had no report of. A connector is signed in to on
+// claude.ai: Connect gives that page whenever no running node can give its own at once, and
+// Reconnect has a node the daemon heard nothing from say how its servers are.
+#[test]
+fn a_connector_s_card_signs_in_on_claude_ai_and_reconnects_after_a_restart() {
+    use crate::mcp_waits::{Opened, Target, connect, reconnect};
+    use alondra_provider_contract::McpSignInReport;
+    let mcp = binding_with(BTreeSet::from([Capability::OfferInput, Capability::McpStatus, Capability::McpReconnect, Capability::McpSignIn]));
+    let (fixture, store, execution) = running_with(&mcp);
+    let mut runtime = runtime(&fixture, store);
+    let cursor = std::sync::atomic::AtomicU64::new(0);
+    let observe = |runtime: &DomainRuntime, facts: Vec<Observation>| {
+        let state = Arc::clone(runtime.read().state());
+        let at = cursor.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        runtime.own(scope_of(&state), |owner| owner.stage_observation(&mcp, 1, &batch(&execution, at), &Normalizer::Facts(facts), no_home(), false)).unwrap();
+    };
+    let controls = |runtime: &DomainRuntime, kind: &str| -> usize {
+        runtime.read().state().lifecycle_journal[&task()].iter().filter(|record| matches!(record,
+            LifecycleRecord::ControlRequested { operation, .. } if format!("{operation:?}").starts_with(kind))).count()
+    };
+    let page = Opened::Browser { server: "claude.ai Gmail".into(), url: alondra_provider_claude::CONNECTORS_PAGE.into(), port: None };
+    observe(&runtime, vec![Observation::Available, connector_report("needs-auth")]);
+    let state = runtime.read().state().clone();
+    let wait = CommandEnvelope { expected_revision: state.revision, ..envelope(&state, "wait-gmail", Command::WaitForMcp { task_id: task(), server: "claude.ai Gmail".into() }) };
+    runtime.execute(&agent(), &wait, None, || Ok(())).unwrap();
+    let card = Target::Card(runtime.read().state().mcp_waiting()[0].card.clone());
+    let tokio = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+
+    let shared = Arc::new(runtime);
+    let opening = tokio.spawn({
+        let (runtime, card) = (shared.clone(), card.clone());
+        async move { connect(&*runtime, &card).await }
+    });
+    while controls(&shared, "StartMcpSignIn") == 0 {
+        assert!(!opening.is_finished(), "Connect asked the running node for no sign-in: {:?}", tokio.block_on(opening));
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    observe(&shared, vec![Observation::McpSignIn { server: "claude.ai Gmail".into(), sign_in: McpSignInReport::Refused { error: "Server not found: claude.ai Gmail".into() } }]);
+    assert_eq!(tokio.block_on(opening).unwrap(), Ok(page.clone()), "a Claude that cannot sign in to it leaves claude.ai's page");
+    runtime = Arc::try_unwrap(shared).unwrap_or_else(|_| panic!("Connect let go of the runtime"));
+
+    let runtime = runtime_reopened(&fixture, runtime);
+    assert!(runtime.read().state().mcp.is_empty(), "what the node reported did not outlive the restart");
+    let asked = |runtime: &DomainRuntime| controls(runtime, "StartMcpSignIn") + controls(runtime, "ReadMcpStatus");
+    let before = asked(&runtime);
+    assert_eq!(tokio.block_on(connect(&runtime, &card)), Ok(page), "the card kept that its server is a connector");
+    assert_eq!(asked(&runtime), before, "Connect waits for no node to answer");
+    assert_eq!(reconnect(&runtime, &card), Ok(1));
+    assert_eq!(controls(&runtime, "ReadMcpStatus"), 1, "the node says how its servers are");
+    observe(&runtime, vec![connector_report("connected")]);
+    assert!(runtime.read().state().mcp_waiting().is_empty(), "its own node reported it connected");
+    assert!(matches!(runtime.read().state().lifecycle_journal[&task()].last(),
+        Some(LifecycleRecord::Resumed { text: Some(text), .. }) if text.starts_with("claude.ai Gmail is connected")));
+}
+
 // 21 Oct, in the sandbox: a node said it waits for Linear and was told its Claude had no such
 // server. A write outside the domain had made the store load the state again from its rows, which
 // never hold what the nodes reported of their MCP servers. A reload keeps it.
