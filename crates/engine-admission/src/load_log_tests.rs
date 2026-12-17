@@ -62,3 +62,12 @@ fn a_high_load_is_noted_once_a_minute_with_the_names_of_the_busiest_programs_and
     assert_eq!(lines[0]["busiest"][0], "program-0");
     assert!(!std::fs::read_to_string(&day).unwrap().contains("secret"), "never an argument");
 }
+
+const BOUNDARY: &str = include_str!("../../../specs/high-load-log/boundary.toml");
+
+// spec: high-load-log.boundary/depends-on-no-component
+#[test]
+fn the_high_load_log_depends_on_no_other_component() {
+    let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
+    assert_eq!(listed, ["[]"]);
+}
