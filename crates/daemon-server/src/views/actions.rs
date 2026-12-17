@@ -2607,6 +2607,69 @@ for line in sys.stdin:
         assert!(!user.join("calls").exists(), "Codex was never run to sign in");
     }
 
+    /// Claude and one Antigravity account, with a node running on the Antigravity one when `running`.
+    /// Turning the Antigravity account off from Settings takes effect for new work, leaves the node
+    /// where it is, and holds after the daemon starts again.
+    async fn turn_off_an_antigravity_account(running: bool) {
+        use alondra_core::accounts::{AccountChange, AccountKey, AccountState, Provider};
+        let directory = crate::test_support::Directory::new();
+        let home = directory.join("alondra");
+        std::fs::create_dir_all(&home).unwrap();
+        let mut config = alondra_core::accounts::AccountsConfig::fresh();
+        config.connect(Provider::Claude);
+        config.connect(Provider::Antigravity);
+        let config = config.changed(Provider::Antigravity, &AccountChange::Add { name: "Second".into(), antigravity: None }).unwrap();
+        std::fs::write(alondra_core::options::path_in(&home), config.to_toml()).unwrap();
+        let domain = std::sync::Arc::new(crate::engine_tests::open(&home).unwrap());
+        let client = crate::client_routes::Client::open(domain.clone(), &home, Default::default());
+        alondra_daemon_engine::accounts::check_now(&*domain, &home);
+        let second = domain.state().unwrap().accounts.iter().find(|status| status.provider == Provider::Antigravity).expect("the account is listed").clone();
+        let key = AccountKey::new(Provider::Antigravity, second.id.clone());
+        if running {
+            let user = Actor::User { user_id: "user".into() };
+            apply_seed_command(&*domain, Actor::System, "register-agent", Command::RegisterAgent { agent_id: "agent-a".into(), name: "Agent A".into(), at: 0 });
+            apply_seed_command(&*domain, user, "create-request", Command::CreateRequest { request_id: "request".into(), body: "Work".into(), auto_merge: false, maintenance: false, message: false });
+            apply_seed_command(&*domain, Actor::Orchestrator { generation: 0 }, "create-task", Command::CreateTask { priority: Default::default(), plan_items: None, continues: None,
+                task_id: "task".into(), request_id: "request".into(), title: "Task".into(), agent_id: None, review_prs: false, dependencies: Default::default(), stack: None,
+                launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")) });
+            apply_seed_command(&*domain, Actor::System, "admit", Command::AdmitExecution { provider: Provider::Antigravity, task_id: "task".into(), agent_id: "agent-a".into(),
+                conversation: "conversation".into(), instance: "instance".into(), host: "sdk-host".into(), model: None, account: Some(second.id.clone()), leaves_limit: None });
+            assert_eq!(domain.state().unwrap().tasks_on_account_key(&key), 1, "a node runs on the account");
+        }
+        let state = domain.state().unwrap();
+        let request = ActionRequest { action_id: ActionId::new(Verb::AccountDisable, second.id.as_str(), state.revision, Some("antigravity".into())).unwrap().to_string(),
+            option_id: None, ..pacing_request(&state, Verb::AccountDisable, second.id.as_str(), "", "en") };
+        let checks = &domain.live().account_check;
+        while tokio::time::timeout(std::time::Duration::ZERO, checks.notified()).await.is_ok() {}
+        let reply = execute_action(&*domain, &client, &home, "test-device", request, None, || Ok(())).await.unwrap();
+        assert_eq!(reply["outcome"], "applied", "{reply}");
+        assert!(tokio::time::timeout(std::time::Duration::ZERO, checks.notified()).await.is_ok(),
+            "the answer does not wait for the probes of every account: the daemon's own check runs next");
+        let off = |config: &alondra_core::accounts::AccountsConfig| !config.accounts(Provider::Antigravity).iter().find(|account| account.id == second.id).unwrap().enabled;
+        assert!(off(&crate::accounts::config(&home).unwrap()));
+        let state = domain.state().unwrap();
+        assert_eq!(state.accounts.iter().find(|status| status.provider == Provider::Antigravity && status.id == second.id).unwrap().state, AccountState::Disabled);
+        assert_eq!(state.tasks_on_account_key(&key), usize::from(running), "the running node is left alone");
+
+        drop(client);
+        drop(domain);
+        let domain = std::sync::Arc::new(crate::engine_tests::open(&home).unwrap());
+        alondra_daemon_engine::accounts::check_now(&*domain, &home);
+        assert!(off(&crate::accounts::config(&home).unwrap()), "it stays off after a restart");
+        let state = domain.state().unwrap();
+        assert_eq!(state.accounts.iter().find(|status| status.provider == Provider::Antigravity && status.id == second.id).unwrap().state, AccountState::Disabled);
+    }
+
+    #[tokio::test]
+    async fn an_antigravity_account_turned_off_in_settings_stays_off_after_a_restart() {
+        turn_off_an_antigravity_account(false).await;
+    }
+
+    #[tokio::test]
+    async fn an_antigravity_account_with_a_node_running_on_it_can_be_turned_off_and_the_node_goes_on() {
+        turn_off_an_antigravity_account(true).await;
+    }
+
     #[tokio::test]
     async fn the_limit_chosen_in_an_app_is_written_to_options_and_a_task_priority_changes_from_its_detail() {
         use std::fs;

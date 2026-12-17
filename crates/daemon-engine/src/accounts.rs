@@ -804,8 +804,17 @@ pub fn change_for_provider_authorized(domain: &dyn Runtime, home: &Path, actor: 
     drop(state);
     let next = current.changed(provider, change).map_err(|why| ChangeRefused::Store(Refused::Invalid(why)))?;
     replace_configuration_authorized(domain, home, actor, &version(&current), &next, authorize)?;
-    check(domain, home);
+    if reads_a_sign_in(change) { check(domain, home); } else { domain.live().account_check.notify_one(); }
     Ok(())
+}
+
+/// Whether the answer to `change` waits for the accounts to be checked: only a change that brings
+/// an account in or back on needs what the checks read. Turning one off, moving, renaming or
+/// weighting an account is already recorded when the settings are, and the next check, which
+/// the daemon runs on its own at once, tells the rest: the probes can take half a minute, and the
+/// screen that asked would wait all that time for nothing.
+fn reads_a_sign_in(change: &AccountChange) -> bool {
+    matches!(change, AccountChange::Enable { .. } | AccountChange::Add { .. } | AccountChange::Connect)
 }
 
 /// Connects `provider` with the session the user signed in to on this Mac with the provider's own

@@ -632,7 +632,13 @@ impl App {
         let Some((row, action)) = screen.selected().and_then(|row| Some((row.id.clone(), (*actions(row).get(index)?).clone()))) else {
             return Flow::Go;
         };
-        self.press_card_action(action, None, &Key(row), epoch)
+        let label = button_label(screen.selected().expect("selected above"), &action).to_owned();
+        let (sending, flashed) = (self.optimistic.unconfirmed_count(), self.flash.as_ref().map(|flash| flash.at));
+        let flow = self.press_card_action(action, None, &Key(row), epoch);
+        if self.optimistic.unconfirmed_count() > sending && self.flash.as_ref().map(|flash| flash.at) == flashed {
+            self.pending(format!("{label}…"));
+        }
+        flow
     }
 }
 
