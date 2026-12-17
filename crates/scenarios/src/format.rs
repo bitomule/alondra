@@ -314,6 +314,14 @@ pub enum Step {
     /// The node of `task` says it waits for the disk because it could not write `path`, as
     /// `wait_for_machine` does.
     WaitForDisk { task: String, path: String },
+    /// The node of `task` says it waits for the MCP server `server`, as `wait_for_mcp` does.
+    WaitForMcp { task: String, server: String },
+    /// The user presses Connect on the card of the tasks that wait for an MCP server, whose id
+    /// starts with `card`, as the apps do: the daemon must answer at once with a page to sign in
+    /// at, `opens` when the case names it.
+    McpConnect { card: String, #[serde(default)] opens: Option<String> },
+    /// The user presses Reconnect on that card, as the apps do.
+    McpReconnect { card: String },
     /// The user writes to the node of `task` from the task's screen of the app; with
     /// `from_user = false`, the orchestrator tells it instead.
     Tell { task: String, text: String, #[serde(default = "Step::from_user")] from_user: bool },
