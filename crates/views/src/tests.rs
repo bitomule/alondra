@@ -11080,6 +11080,28 @@ fn antigravity_accounts_show_their_access_key_and_sign_in_and_never_the_key() {
     }
 }
 
+#[test]
+fn an_antigravity_account_with_a_node_running_on_it_can_still_be_turned_off_from_the_tui() {
+    use alondra_core::accounts::{AccountBilling, AccountId, AccountState, AccountStatus, AntigravityStatus, Provider};
+    use alondra_core::antigravity_account::Access;
+    let (mut state, live) = accounts_fixture();
+    let account = |id: &str, name: &str, access| AccountStatus {
+        provider: Provider::Antigravity, id: AccountId::parse(id).unwrap(), name: name.into(), state: AccountState::SignedIn, native_identity: None, email: None, plan: None,
+        billing: Access::default_billing(access), sign_ins: 0, profile: (id != "default").then(|| format!("~/.alondra/provider-accounts/antigravity/{id}")),
+        antigravity: Some(AntigravityStatus { access, project: None, location: None, key_set: access == Access::ApiKey, unavailable: None }),
+    };
+    state.accounts.extend([account("default", "Default", Access::Google), account("studio", "Studio", Access::ApiKey)]);
+    let running = state.tasks.get_mut(&"t-651c38484cd2f34e74d5107ba05f7f15".into()).unwrap();
+    running.provider = Provider::Antigravity;
+    running.account = None;
+    let view = render(&state, &live, Client::Tui, Lang::En, "accounts", "");
+    for id in ["antigravity-default", "antigravity-studio"] {
+        let row = view.sections.iter().flat_map(|section| &section.items).find_map(|item| match item { Item::Row(row) if row.id == id => Some(row.clone()), _ => None }).unwrap();
+        let off = row.actions.iter().find(|action| action.label == "Turn off").unwrap_or_else(|| panic!("{id}: {:?}", row.actions.iter().map(|action| (&action.label, action.enabled)).collect::<Vec<_>>()));
+        assert!(off.enabled, "{id}: {off:?}");
+    }
+}
+
 /// The key field of the account settings in the apps: an API key account with a key and one without, and a
 /// Cloud project account without one.
 // spec: antigravity.apps/key-views-match-goldens
