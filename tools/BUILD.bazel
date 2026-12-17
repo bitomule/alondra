@@ -456,3 +456,10 @@ sh_test(
     },
     size = "small",
 )
+
+# The tools' scripts, for the test that checks they only run commands `alondra` has.
+filegroup(
+    name = "scripts",
+    srcs = glob(["*.py", "*.sh", "tests/*.py"]),
+    visibility = ["//crates/alondra:__pkg__"],
+)

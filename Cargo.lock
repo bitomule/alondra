@@ -70,6 +70,7 @@ dependencies = [
  "alondra-client-transport",
  "alondra-spec-cli",
  "anyhow",
+ "clap",
  "libc",
  "p256",
  "proptest",
