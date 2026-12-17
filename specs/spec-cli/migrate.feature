@@ -56,7 +56,7 @@ Feature: The specs of Alondra's engine become a Probata project
   Scenario: A decision nobody cites goes with the decision that supersedes it
     Given the decision "pay-on-order", cited by no spec, is superseded by "hold-payments"
     When the checkout is migrated
-    Then "specs/billing/adr/pay-on-order.md" holds it with the component "billing"
+    Then "specs/billing/adr/pay-on-order.md" holds its title and its text with the component "billing"
     And the ADR of "hold-payments" says it supersedes "pay-on-order"
 
   @id:decision-without-component
@@ -90,7 +90,8 @@ Feature: The specs of Alondra's engine become a Probata project
   Scenario: The settings turn Probata on and the ledger and the boundaries leave
     When the checkout is migrated
     Then "alondra.toml" has "engine = 'probata'" under "[specs]" and no "[decisions]" table
-    And no file is left under "specs/ledger/" and no "boundary.toml" is left
+    And no file is left under "specs/ledger/"
+    And the "boundary.toml" of "shop" and of "legacy" are gone, their components' TOML being "specs/shop/cart.toml" and "specs/legacy/all-tests.toml", and "specs/billing/boundary.toml" is the TOML of "billing" beside its "boundary.feature"
 
   @id:given-as-action
   Scenario: A scenario without an action takes its last Given as the action
@@ -110,7 +111,7 @@ Feature: The specs of Alondra's engine become a Probata project
     Given the scenario "printed" has a doc string and the outline "ledger-text" names "[[adequate]]" and a placeholder "<A>" that is not a column of its examples
     When the checkout is migrated
     Then the doc string leaves, "[[adequate]]" reads "[ [adequate] ]" and "<A>" reads "{A}"
-    And the report lists each of those edits
+    And the report lists the doc string dropped and the line it rewrote
 
   @id:valid-capture-judgment-carries
   Scenario: Only a valid met judgment of a capture keeps its verdict

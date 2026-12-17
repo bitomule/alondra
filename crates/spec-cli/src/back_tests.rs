@@ -89,7 +89,10 @@ fn a_renamed_decision_goes_back_with_its_name_and_its_later_text() {
 
     assert!(text(&gone_back, "specs/shop/cart.feature").starts_with("@spec:shop.cart\n@decision:cart\n"));
     let decision = text(&gone_back, "docs/decisions/cart.md");
-    assert!(decision.starts_with("+++\nid = \"cart\"\n"), "{decision}");
+    let original = text(&before, "docs/decisions/cart.md");
+    let header = &original[..original.find("\n+++\n").expect("a header") + 5];
+    assert!(header.contains("date = \"2026-11-01\""), "{header}");
+    assert!(decision.starts_with(header), "{decision}");
     assert!(decision.ends_with("A test.\n\nIt was asked twice.\n"), "{decision}");
     assert!(!gone_back.0.contains_key("specs/shop/adr/cart-decision.md"));
     assert!(!gone_back.0.contains_key("docs/decisions/cart-decision.md"));

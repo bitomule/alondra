@@ -351,7 +351,9 @@ fn a_decision_nobody_cites_goes_with_the_decision_that_supersedes_it() {
 
     let (_, after) = migrated(&files);
 
-    assert!(text(&after, "specs/billing/adr/pay-on-order.md").contains("component = \"billing\"\n"));
+    let adr = text(&after, "specs/billing/adr/pay-on-order.md");
+    assert!(adr.starts_with("+++\ntitle = \"Take the payment with the order\"\ncomponent = \"billing\"\n"), "{adr}");
+    assert!(adr.contains("## Context\n\nTake the payment with the order.\n"), "{adr}");
     assert!(text(&after, "specs/billing/adr/hold-payments.md").contains("supersedes = \"pay-on-order\"\n"));
     assert_eq!(probata_errors(&after), Vec::<String>::new());
 }
@@ -419,6 +421,8 @@ fn the_settings_turn_on_probata_and_the_ledger_and_boundaries_leave() {
     assert!(!settings.contains("[decisions]"), "{settings}");
     assert!(!after.0.keys().any(|path| path.starts_with("specs/ledger/")));
     assert!(!after.0.contains_key("specs/shop/boundary.toml"));
+    assert!(!after.0.contains_key("specs/legacy/boundary.toml"));
+    assert!(after.0.contains_key("specs/shop/cart.toml") && after.0.contains_key("specs/legacy/all-tests.toml"));
     let billing = text(&after, "specs/billing/boundary.toml");
     assert!(billing.contains("[boundary.surface]") && billing.contains("contract = \"specs/billing/surface.txt\""), "{billing}");
     assert!(text(&after, "specs/billing/boundary.feature").contains("    Crosses: surface/public-surface\n"));
