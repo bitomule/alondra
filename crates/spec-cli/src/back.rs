@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use alondra_spec_engine::Files;
 use serde_json::{Value, json};
 
-use crate::migrate::{ALL_TESTS, DEMO, LOOK, Migration, PROBATA_TOML, REVIEW, SURFACE_BOUNDARY, SURFACE_OPERATION, UNIT};
+use crate::migrate::{ALL_TESTS, Block, DEMO, LOOK, Migration, PROBATA_TOML, REVIEW, SURFACE_BOUNDARY, SURFACE_OPERATION, UNIT, blocks, tag_id};
 
 const METHODS: [&str; 5] = [UNIT, ALL_TESTS, REVIEW, LOOK, DEMO];
 
@@ -36,6 +36,15 @@ pub(crate) fn back(before: &dyn Files, forward: &Migration, now: &dyn Files, spe
                     out.removes.insert(path.clone());
                 }
             },
+            Some(current) if path.ends_with(".feature") => {
+                let (Ok(now_text), Ok(forward_text)) = (std::str::from_utf8(&current), std::str::from_utf8(written)) else { continue };
+                let before_text = before.read(path).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()).unwrap_or_default();
+                let (restored, kept) = feature_restore(&before_text, forward_text, now_text);
+                out.writes.insert(path.clone(), restored.into_bytes());
+                if !kept.is_empty() {
+                    out.converted.push(json!({ "path": path, "why": "changed since the migration: what changed after it is converted, a rule it split and someone changed stays split", "rules": kept }));
+                }
+            }
             Some(current) => convert(path, &current, before, specs_dir, decisions_dir, today, &mut out, "changed since the migration"),
             None => out.converted.push(json!({ "path": path, "why": "removed since the migration: left as it is" })),
         }
@@ -239,6 +248,63 @@ pub(crate) fn feature_back(text: &str) -> String {
         index = if is_feature { end + 1 } else { after };
     }
     out
+}
+
+fn block_text(block: &Block<'_>) -> String {
+    let mut text: String = block.tags.concat();
+    text.push_str(block.head.unwrap_or(""));
+    text.push_str(&block.body.concat());
+    text
+}
+
+/// Each scenario of the migrated feature `now` that is as the migration wrote it gets its text
+/// from before the migration; the rest is converted. Returns the text and the rules converted.
+pub(crate) fn feature_restore(before: &str, forward: &str, now: &str) -> (String, Vec<String>) {
+    let before_blocks = blocks(before);
+    let before_ids: BTreeSet<String> = before_blocks.iter().filter_map(|block| tag_id(&block.tags)).collect();
+    let base = |block: &Block<'_>, position: usize| -> String {
+        match tag_id(&block.tags) {
+            Some(id) if before_ids.contains(&id) => id,
+            Some(id) => id.rsplit_once('-').filter(|(_, n)| n.parse::<u32>().is_ok()).map(|(base, _)| base.to_owned()).unwrap_or(id),
+            None => format!("#{position}"),
+        }
+    };
+    let grouped = |text: &str| -> Vec<(String, String)> {
+        let mut groups: Vec<(String, String)> = vec![];
+        for (position, block) in blocks(text).iter().enumerate() {
+            let key = base(block, position);
+            match groups.last_mut() {
+                Some((last, body)) if *last == key && !key.starts_with('#') => body.push_str(&block_text(block)),
+                _ => groups.push((key, block_text(block))),
+            }
+        }
+        groups
+    };
+    let before_groups = grouped(before);
+    let originals: BTreeMap<String, String> = before_groups.iter().cloned().collect();
+    let migrated: BTreeMap<String, String> = grouped(forward).into_iter().collect();
+    let now_groups = grouped(now);
+    let present: BTreeSet<&String> = now_groups.iter().map(|(key, _)| key).collect();
+    let mut emitted: Vec<String> = vec![];
+    let mut kept = vec![];
+    for (key, text) in &now_groups {
+        let restored = match (migrated.get(key), originals.get(key)) {
+            (Some(written), Some(original)) if written.trim_end() == text.trim_end() => original.clone(),
+            _ => {
+                if !key.starts_with('#') {
+                    kept.push(key.clone());
+                }
+                feature_back(text)
+            }
+        };
+        emitted.push(restored);
+        let follows = before_groups.iter().position(|(original, _)| original == key).map(|at| &before_groups[at + 1..]).unwrap_or(&[]);
+        for (_, original) in follows.iter().take_while(|(removed, _)| !migrated.contains_key(removed) && !present.contains(removed)) {
+            emitted.push(original.clone());
+        }
+    }
+    let out = emitted.iter().map(|text| text.trim_end()).filter(|text| !text.is_empty()).collect::<Vec<_>>().join("\n\n") + "\n";
+    (out, kept)
 }
 
 /// A decision in the form of Alondra's engine, from an ADR written after the migration.

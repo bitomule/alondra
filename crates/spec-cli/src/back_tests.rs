@@ -42,7 +42,11 @@ fn a_rule_written_after_the_migration_goes_back_to_the_old_form() {
     assert!(refunds.contains("  @id:looks-right @judged\n"), "{refunds}");
     assert!(!refunds.contains("@unit"), "{refunds}");
     assert_eq!(text(&gone_back, "crates/billing/tests/late.rs"), "// spec: billing.refunds/late\n#[test]\nfn late() {}\n");
-    assert!(undone.converted.iter().any(|entry| entry["path"] == "specs/billing/refunds.feature"));
+    assert!(refunds.contains("    When the order is refunded again\n"), "{refunds}");
+    assert!(!refunds.contains("twice-2"), "{refunds}");
+    let original = text(&before, "specs/billing/refunds.feature");
+    assert_eq!(refunds, format!("{original}\n  @id:late\n  Scenario: A late refund\n    Given a paid order\n    When it is refunded late\n    Then the customer is refunded\n"));
+    assert!(undone.converted.iter().any(|entry| entry["path"] == "specs/billing/refunds.feature" && entry["rules"] == serde_json::json!(["late"])));
 }
 
 #[test]

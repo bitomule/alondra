@@ -259,13 +259,13 @@ fn is_head(line: &str) -> bool {
 
 /// One block of a feature file: the tags above a head, the head, and what follows until the next
 /// block's tags.
-struct Block<'a> {
-    tags: Vec<&'a str>,
-    head: Option<&'a str>,
-    body: Vec<&'a str>,
+pub(crate) struct Block<'a> {
+    pub tags: Vec<&'a str>,
+    pub head: Option<&'a str>,
+    pub body: Vec<&'a str>,
 }
 
-fn blocks(text: &str) -> Vec<Block<'_>> {
+pub(crate) fn blocks(text: &str) -> Vec<Block<'_>> {
     let lines: Vec<&str> = text.split_inclusive('\n').collect();
     let mut out = vec![];
     let mut current = Block { tags: vec![], head: None, body: vec![] };
@@ -311,7 +311,7 @@ fn blocks(text: &str) -> Vec<Block<'_>> {
     out
 }
 
-fn tag_id(tags: &[&str]) -> Option<String> {
+pub(crate) fn tag_id(tags: &[&str]) -> Option<String> {
     tags.iter().flat_map(|line| line.split_whitespace()).find_map(|tag| tag.strip_prefix("@id:")).map(str::to_owned)
 }
 
