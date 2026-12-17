@@ -197,3 +197,7 @@ fn build(root: &Path, index: &str, head: &str, entries: &[specs::engine::Entry])
     };
     Ok(line(&git(root, &["commit-tree", &tree, "-p", head, "-m", &message])?))
 }
+
+#[cfg(test)]
+#[path = "suite_runs_tests.rs"]
+mod suite_runs_tests;

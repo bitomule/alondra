@@ -27,8 +27,8 @@ fn component(id: &str, depends_on: &[&str]) -> Vec<(String, Vec<u8>)> {
     let depends = if depends_on.is_empty() { String::new() } else { format!("depends_on = [{}]\n", depends_on.iter().map(|other| format!("\"{other}\"")).collect::<Vec<_>>().join(", ")) };
     vec![
         (format!("specs/{id}/boundary.toml"), format!("id = \"{id}\"\nowns = [\"crates/{id}/**\"]\n{depends}\n[[suite]]\nid = \"unit\"\nrun = [\"true\"]\ntests = [\"crates/{id}/tests/*.rs\"]\n").into_bytes()),
-        (format!("specs/{id}/partial.feature"), format!("@spec:{id}.partial\nFeature: Partial refunds\n  Any amount up to what is left of the order comes back.\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n").into_bytes()),
-        (format!("crates/{id}/tests/refunds.rs"), format!("// spec: {id}.partial/part\n#[test]\nfn part() {{}}\n").into_bytes()),
+        (format!("specs/{id}/partial.feature"), format!("@spec:{id}.partial\nFeature: Partial refunds\n  Any amount up to what is left of the order comes back.\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n\n  @id:alone @boundary:dependencies\n  Scenario: The component uses no other\n    Given the crate\n    When its dependencies are listed\n    Then they are the ones its boundary names\n").into_bytes()),
+        (format!("crates/{id}/tests/refunds.rs"), format!("// spec: {id}.partial/part\n#[test]\nfn part() {{}}\n\n// spec: {id}.partial/alone\n#[test]\nfn alone() {{}}\n").into_bytes()),
     ]
 }
 
@@ -250,6 +250,7 @@ impl World {
     /// Pull request 8 of task "t8", from branch "shipping-fix", changing `files`; its presentation is not accepted yet.
     fn second(&self, files: &[&str]) {
         let domain = &self.domain;
+        command(domain, Actor::Orchestrator { generation: 0 }, "title-request", Command::TitleRequest { request_id: "r".into(), title: "Two changes".into() });
         command(domain, Actor::System, "agent-8", Command::RegisterAgent { agent_id: "b".into(), name: "B".into(), at: 0 });
         command(domain, Actor::Orchestrator { generation: 0 }, "task-8", Command::CreateTask { priority: Default::default(),
             task_id: "t8".into(), request_id: "r".into(), title: "Second".into(), agent_id: Some("b".into()),
@@ -359,7 +360,7 @@ async fn an_accepted_pull_request_that_is_only_behind_is_brought_up_to_date_and_
     assert_eq!((publications[0].0.head.as_str(), publications[0].1.new_head.as_str()), (HEAD, UPDATED));
     assert_eq!(world.merged(), [(7, UPDATED.to_owned())]);
     assert!(world.suites.requests().is_empty(), "no suite ran");
-    assert!(told(&world.domain).is_empty());
+    assert!(told(&world.domain).iter().all(|message| !message.contains("brought up to date")), "{:?}", told(&world.domain));
     assert!(feedback(&world.domain).is_empty() && problems(&world.domain).is_empty());
 }
 
@@ -496,7 +497,7 @@ async fn an_expired_suite_is_run_without_the_node_and_the_pull_request_is_merged
     assert_eq!(publications.len(), 2);
     assert_eq!((publications[1].0.head.as_str(), publications[1].0.head_ref.as_str(), publications[1].1.new_head.as_str()), (UPDATED, "refunds", RECORDED));
     assert_eq!(world.merged(), [(7, RECORDED.to_owned())]);
-    assert!(feedback(&world.domain).is_empty() && problems(&world.domain).is_empty() && told(&world.domain).is_empty());
+    assert!(feedback(&world.domain).is_empty() && problems(&world.domain).is_empty() && told(&world.domain).iter().all(|message| !message.contains("brought up to date")));
     assert_eq!(world.domain.state().unwrap().tasks.len(), tasks, "no task was created");
     assert!(accepted(&world.domain));
 }

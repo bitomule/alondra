@@ -26,8 +26,8 @@ fn files(id: &str, suites: &[(&str, &str)]) -> Vec<(String, String)> {
         .collect();
     vec![
         (format!("specs/{id}/boundary.toml"), format!("id = \"{id}\"\nowns = [\"crates/{id}/**\"]\n{}", runs.concat())),
-        (format!("specs/{id}/partial.feature"), format!("@spec:{id}.partial\nFeature: Partial refunds\n  Any amount up to what is left of the order comes back.\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n")),
-        (format!("crates/{id}/tests/refunds.rs"), format!("// spec: {id}.partial/part\n#[test]\nfn part() {{}}\n")),
+        (format!("specs/{id}/partial.feature"), format!("@spec:{id}.partial\nFeature: Partial refunds\n  Any amount up to what is left of the order comes back.\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n\n  @id:alone @boundary:dependencies\n  Scenario: The component uses no other\n    Given the crate\n    When its dependencies are listed\n    Then none is another component\n")),
+        (format!("crates/{id}/tests/refunds.rs"), format!("// spec: {id}.partial/part\n#[test]\nfn part() {{}}\n\n// spec: {id}.partial/alone\n#[test]\nfn alone() {{}}\n")),
     ]
 }
 
@@ -113,7 +113,7 @@ fn only_the_suite_whose_inputs_changed_is_run_again() {
     assert_eq!(suites, ["billing/unit", "shipping/unit"]);
     in_repo(&worktree.root, &["checkout", "--quiet", &recorded]);
     std::fs::remove_file(&worktree.log).unwrap();
-    worktree.write("crates/billing/tests/refunds.rs", "// spec: billing.partial/part\n#[test]\nfn part() { assert!(true); }\n");
+    worktree.write("crates/billing/tests/refunds.rs", "// spec: billing.partial/part\n#[test]\nfn part() { assert!(true); }\n\n// spec: billing.partial/alone\n#[test]\nfn alone() {}\n");
     let head = worktree.commit("Billing changes");
 
     let (_, suites) = built(worktree.run(&head));
