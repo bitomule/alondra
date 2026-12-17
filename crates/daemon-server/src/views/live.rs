@@ -662,6 +662,7 @@ async fn gather_inner(
         closed_nodes: client.api.live.closed_sessions(&*client.domain),
         closed_tasks: state.tasks.values().filter(|task| task.released.as_ref().is_some_and(|node| node.relaunch == crate::client_routes::Relaunch::AskUser))
             .map(|task| task.id.0.clone()).collect(),
+        image_digests: if clock_only { vec![] } else { super::attachment_images::image_digests(client.home(), state) },
         nodes: Vec::new(),
         pull_requests,
         orchestrator,
@@ -1382,13 +1383,13 @@ mod cache_tests {
             assert_eq!(one.join().unwrap(), two.join().unwrap());
         });
         let cold = observation.totals();
-        assert_eq!(cold.metrics[Metric::DigestSerializations as usize], 32, "the empty node tree needs no JSON serialization");
-        assert_eq!(cold.metrics[Metric::HashOperations as usize], 33);
+        assert_eq!(cold.metrics[Metric::DigestSerializations as usize], 33, "the empty node tree needs no JSON serialization");
+        assert_eq!(cold.metrics[Metric::HashOperations as usize], 34);
         let changed = first.clone().with_clock(Some(60_000));
         changed.digest();
         first.digest();
-        assert_eq!(observation.totals().metrics[Metric::DigestSerializations as usize], 33);
-        assert_eq!(observation.totals().metrics[Metric::HashOperations as usize], 35);
+        assert_eq!(observation.totals().metrics[Metric::DigestSerializations as usize], 34);
+        assert_eq!(observation.totals().metrics[Metric::HashOperations as usize], 36);
         assert_eq!(observation.totals().metrics[Metric::Materializations as usize], 0);
     }
 
