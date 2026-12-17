@@ -3406,10 +3406,10 @@ name = "LIMIT"
 where = "crates/system/src/ledger_driver.rs"
 decides = "pace"
 triggers = "how long the read of the ledger merge driver and its registration may take before the task starts without it; no state depends on it"
+[[timer]]
 name = "SAMPLE_AFTER"
 where = "crates/daemon-support/src/silent_work.rs"
-decides = "io"
-machine = "M-ENGINE-31"
+decides = "pace"
 triggers = "after 60 seconds without observed progress, permits a one-second process sample"
 [[timer]]
 name = "PRIVACY_AFTER"
@@ -3423,19 +3423,6 @@ where = "crates/daemon-support/src/silent_work.rs"
 decides = "state"
 machine = "M-ENGINE-31"
 triggers = "after thirty minutes without output and with less than two CPU seconds, sends one job warning"
-[[timer]]
-name = "silent work pass and I/O bounds"
-where = "crates/daemon-engine/src/silent_blocks.rs"
-decides = "io"
-machine = "M-ENGINE-31"
-triggers = "a pass every 30 seconds; each sample lasts one second with a five-second timeout; HTTP has a ten-second timeout"
-[[timer]]
-name = "network recovery expiry"
-where = "crates/engine-ports/src/api.rs"
-decides = "state"
-machine = "M-ENGINE-31"
-triggers = "six hours since the outage stops automatic continuations even if fewer than five were sent"
-
 ```
 
 ### M-ENGINE-11 · Machine incident (explicit: `Option<Incident>` + `step_with_disk_measurement`)
