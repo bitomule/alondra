@@ -459,7 +459,7 @@ fn what_probata_does_not_read_is_rewritten_and_reported() {
     assert!(oddities.contains("an \"[ [adequate] ]\" record at \"sha256:{A}\"\n    When it is read as <format>\n"), "{oddities}");
     let edits: Vec<&str> = migration.report.edited.iter().filter(|edit| edit["rule"].as_str().is_some_and(|rule| rule.starts_with("billing.oddities/"))).filter_map(|edit| edit["edit"].as_str()).collect();
     assert!(edits.iter().any(|edit| edit.starts_with("doc string dropped: Refund: 30 EUR")), "{edits:?}");
-    assert!(edits.iter().any(|edit| edit.starts_with("text rewritten:")), "{edits:?}");
+    assert!(edits.iter().any(|edit| edit.starts_with("text rewritten: Given an entry with an \"[[adequate]]\" record at \"sha256:<A>\" -> Given an entry with an \"[ [adequate] ]\" record at \"sha256:{A}\"")), "{edits:?}");
 }
 
 const SHOTS: &str = "@spec:billing.shots
@@ -582,10 +582,18 @@ fn a_branch_with_validations_left_is_converted_and_they_stay_pending() {
 // spec: spec-cli.migrate/suite-targets
 #[test]
 fn each_marked_test_runs_the_targets_its_suite_ran() {
-    let (migration, after) = migrated(&project());
+    let mut files = project();
+    for (component, minutes) in [("billing", 20), ("shop", 45)] {
+        let path = format!("specs/{component}/boundary.toml");
+        let target = format!("\"//crates/{component}:{component}_test\"]\n");
+        let boundary = text(&files, &path).replace(&target, &format!("{target}timeout_minutes = {minutes}\n"));
+        files.0.insert(path, boundary.into_bytes());
+    }
+
+    let (migration, after) = migrated(&files);
 
     let probata = text(&after, "specs/probata.toml");
-    assert!(probata.contains("[runner.unit]\npath = \"extensions/bazel/probata-bazel\"\ntimeout = \""), "{probata}");
+    assert!(probata.contains("[runner.unit]\npath = \"extensions/bazel/probata-bazel\"\ntimeout = \"45min\"\n"), "{probata}");
     assert!(probata.contains("  [\"crates/billing/tests/refunds.rs\", \"//crates/billing:billing_test\"],\n"), "{probata}");
     assert!(probata.contains("  [\"crates/shop/tests/cart.rs\", \"//crates/shop:shop_test\"],\n"), "{probata}");
     assert!(!probata.contains("tools/tests/test_suite.py"), "{probata}");
