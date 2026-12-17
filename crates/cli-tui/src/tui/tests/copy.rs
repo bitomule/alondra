@@ -157,3 +157,12 @@ fn the_key_bar_of_the_task_list_fits_one_line_and_the_rest_waits_under_help() {
     let help = draw::help_lines(&app, 94).iter().map(|line| line.to_string()).collect::<Vec<_>>().join("\n");
     assert!(help.contains("Salir") || help.contains("salir"), "what left the bar stays under ?: {help}");
 }
+
+const TUI_COPY_BOUNDARY: &str = include_str!("../../../../../specs/tui-copy/boundary.toml");
+
+// spec: tui-copy.boundary/depends-on-no-component
+#[test]
+fn copying_depends_on_no_other_component() {
+    let listed: Vec<&str> = TUI_COPY_BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
+    assert_eq!(listed, ["[]"], "copying");
+}

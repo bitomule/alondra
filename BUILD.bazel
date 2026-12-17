@@ -338,6 +338,7 @@ exports_files(
         "specs/new-request-composer/boundary.toml",
         "specs/task-screens/boundary.toml",
         "specs/tui-commands/boundary.toml",
+        "specs/tui-copy/boundary.toml",
     ],
     visibility = ["//crates/cli-tui:__pkg__", "//crates/views:__pkg__"],
 )
