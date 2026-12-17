@@ -93,6 +93,25 @@ try {
     await sdk(owner, 'result', (payload) => payload.subtype === 'success' && payload.user_message_uuids?.includes(input(3)));
     assert.equal(lines(host.capture + '.prompts').at(-1), '/compact', 'compaction is an ordinary input');
   }
+  {
+    // A control that reaches a resting node starts its Claude anew, which lists its servers
+    // connecting at first: the host answers how they are once they settle, or a server that
+    // signed in meanwhile would read as never connected.
+    for (const control of [{ type: 'mcp_status' }, { type: 'mcp_reconnect', server: 'fixture' }]) {
+      const host = startHost(`connecting-${control.type}`, { nativeEnv: { FIXTURE_MCP_CONNECTING: '2' } });
+      const owner = await own(host);
+      assert.deepEqual((await owner.command({ type: 'start', cwd: host.config.native.cwd, input_id: input(1), prompt: 'first prompt' })).outcome, { status: 'accepted', phase: 'offered' }, host.stderr());
+      await sdk(owner, 'result');
+      const command = await owner.command(control);
+      assert.deepEqual(command.outcome, applied, control.type);
+      const result = await sdk(owner, 'control_result', (payload) => payload.command_id === command.id);
+      assert.deepEqual(result.body.observation.payload.servers, [
+        { name: 'fixture', status: 'connected' },
+        { name: 'linear', status: 'needs-auth', transport: 'http', url: 'https://mcp.linear.app/mcp' },
+      ], control.type);
+      assert.equal(controls(host).filter((asked) => asked.subtype === 'mcp_status').length, 3, 'read again while a server was still connecting');
+    }
+  }
   for (const refusal of ['typed', 'untyped']) {
     const host = startHost(`control-${refusal}`, { nativeEnv: { FIXTURE_CONTROL_REFUSAL: refusal } });
     const owner = await own(host);

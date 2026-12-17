@@ -1106,7 +1106,9 @@ fn mcp_way(interaction: &Interaction, domain: &DomainState) -> Option<(alondra_d
     let way = match reported {
         Some(reported) if reported.status == alondra_domain_model::McpStatus::Disabled => McpWay::Off,
         Some(reported) if reported.source.as_deref() == Some("claudeai") || reported.transport.as_deref() == Some("claudeai-proxy") => McpWay::ClaudeAi,
-        _ => McpWay::SignIn,
+        Some(_) => McpWay::SignIn,
+        None if alondra_domain_model::McpServerKey::connect_of_card(interaction) == alondra_foundation::McpConnect::Connector => McpWay::ClaudeAi,
+        None => McpWay::SignIn,
     };
     Some((server, way))
 }
