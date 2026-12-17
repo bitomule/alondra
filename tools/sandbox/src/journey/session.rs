@@ -133,7 +133,7 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
         })?;
         wait(report, "the native Claude has the message queued behind its turn", || told(fakes, &node, "Submit your plan"))?;
         refused(report, fakes, &node, "Claude asks to leave plan mode with 41 points and is told why it was refused",
-            &Step::LeavePlanMode { points: 41 }, "at most 40 points")?;
+            &Step::LeavePlanMode { points: 41, plan: None }, "at most 40 points")?;
         report.step("the node keeps its host and nobody was asked", || {
             anyhow::ensure!(fakes.session(&node.short)?.running() && fakes.starts(&node.short)?.len() == 1, "the native Claude was restarted or stopped");
             let inbox = user.inbox()?;
@@ -141,7 +141,7 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
             Ok(())
         })?;
         std::thread::scope(|scope| {
-            let shorter = scope.spawn(|| native::order(fakes, &node, &Order { steps: vec![Step::LeavePlanMode { points: 2 }], end_turn: false }));
+            let shorter = scope.spawn(|| native::order(fakes, &node, &Order { steps: vec![Step::LeavePlanMode { points: 2, plan: None }], end_turn: false }));
             let card = wait(report, "Claude asks again with a plan of 2 points: its Review card waits in Inbox", || card_in_inbox(&user, "decision-t-s5-"))?;
             let view = user.view(&format!("card:{card}"))?;
             report.snapshot("card-shorter-plan", &view)?;
