@@ -451,7 +451,7 @@ impl super::Client {
     /// Whether the only files `pr` conflicts with its base in are derived: it is then delivered as the
     /// node pushed it, and the merge queue brings it up to date once the user accepts it. Nothing is
     /// pushed and nothing in the worktree or on the remote changes.
-    async fn conflicts_only_in_derived_files(&self, state: &alondra_domain_model::DomainState, task_id: &alondra_domain_model::TaskId, pr: &PullRequest) -> bool {
+    pub(crate) async fn conflicts_only_in_derived_files(&self, state: &alondra_domain_model::DomainState, task_id: &alondra_domain_model::TaskId, pr: &PullRequest) -> bool {
         let Some(refresher) = self.domain.ports().branch_refresher() else { return false };
         let Some(worktree) = self.domain.ports().spec_worktrees().and_then(|port| port.own(state, task_id)) else { return false };
         let url = alondra_engine_ports::github::pr_url(&pr.host, &pr.repository, pr.number);
