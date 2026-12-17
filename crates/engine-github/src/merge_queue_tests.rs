@@ -122,10 +122,6 @@ impl Git {
     fn attempts(&self) -> usize {
         lock(&self.state).attempts.len()
     }
-
-    fn requests(&self) -> Vec<RefreshRequest> {
-        lock(&self.state).requests.clone()
-    }
 }
 
 fn task_of(worktree: &Path) -> String {

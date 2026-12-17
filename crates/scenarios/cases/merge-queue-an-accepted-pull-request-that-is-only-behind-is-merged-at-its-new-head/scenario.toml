@@ -1,5 +1,5 @@
-# spec: branch-update.delivered-pr/awaiting-review-is-brought-up-to-date
-name = "a task without stages delivered a pull request the user has not decided on, and main moved on changing only the ledger entry of a suite that the branch changed too: Alondra brings the branch up to date and the delivery stays on their screen for review"
+# spec: merge-queue.queue/behind-is-brought-up-to-date-before-merging
+name = "a task without stages delivered a pull request that the user accepts after main gained a commit that conflicts with nothing: Alondra brings the branch up to date with main and merges the pull request at the new head, with no message to the node and no card for the user"
 max_virtual = "3h"
 
 [[step]]
@@ -167,12 +167,16 @@ max = "5m"
 [[step]]
 do = "origin_commit"
 task = "t1"
-message = "Record the billing suite"
-ledger = "task"
+message = "Write the release notes"
+
+[[step.files]]
+path = "docs/notes.md"
+text = "Notes\n"
 
 [[step]]
-do = "advance"
-by = "3m"
+do = "press"
+presentation = "result-1"
+action = "merge"
 
 [[step]]
 do = "rest"
@@ -180,7 +184,7 @@ max = "10m"
 
 [[step]]
 do = "checkpoint"
-name = "brought-up-to-date"
+name = "merged-at-the-new-head"
 
 [[step.expect]]
 check = "pr_head"
@@ -189,6 +193,11 @@ task = "t1"
 moved = true
 
 [[step.expect]]
-check = "task_state"
+check = "pr_state_in"
+repository = "demo/app"
+pr = 7
+state = "merged"
+
+[[step.expect]]
+check = "no_cards"
 task = "t1"
-state = "for_your_review"

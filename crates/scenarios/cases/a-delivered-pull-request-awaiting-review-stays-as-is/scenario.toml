@@ -1,6 +1,5 @@
-# spec: branch-update.presented-pr/only-ledgers-brought-up-to-date
-# spec: branch-update.presented-pr/presenting-again-is-delivered
-name = "a task without stages presents a pull request that conflicts with main only in the ledger entry of a suite, which main recorded at the same fingerprint: Alondra brings the branch up to date with main and refuses the presentation naming the new head, the user sees no card, and presenting again at that head is delivered"
+# spec: branch-update.delivered-pr/awaiting-review-is-brought-up-to-date
+name = "a task without stages delivered a pull request the user has not decided on, and main moved on changing only the ledger entry of a suite that the branch changed too: Alondra leaves the branch at the head the node pushed and the delivery stays on their screen for review"
 max_virtual = "3h"
 
 [[step]]
@@ -154,41 +153,6 @@ task = "t1"
 moved = false
 
 [[step]]
-do = "origin_commit"
-task = "t1"
-message = "Record the billing suite"
-ledger = "task"
-
-[[step]]
-do = "present"
-task = "t1"
-id = "result-conflict"
-prs = [7]
-body = "Partial refunds work."
-scenarios = ["billing.partial/part"]
-refused = "pr_branch_updated"
-naming_head = 7
-says = ["specs/ledger/billing/suites/unit.toml", "were resolved with main"]
-
-[[step]]
-do = "checkpoint"
-name = "brought-up-to-date"
-
-[[step.expect]]
-check = "pr_head"
-pr = 7
-task = "t1"
-moved = true
-
-[[step.expect]]
-check = "no_cards"
-task = "t1"
-
-[[step]]
-do = "rest"
-max = "5m"
-
-[[step]]
 do = "present"
 task = "t1"
 id = "result-1"
@@ -201,10 +165,34 @@ do = "rest"
 max = "5m"
 
 [[step]]
+do = "origin_commit"
+task = "t1"
+message = "Record the billing suite"
+ledger = "task"
+
+[[step]]
+do = "advance"
+by = "3m"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
 do = "checkpoint"
-name = "delivered-at-the-new-head"
+name = "left-as-it-was"
+
+[[step.expect]]
+check = "pr_head"
+pr = 7
+task = "t1"
+moved = false
 
 [[step.expect]]
 check = "task_state"
 task = "t1"
 state = "for_your_review"
+
+[[step.expect]]
+check = "no_cards"
+task = "t1"
