@@ -441,3 +441,45 @@ fn a_judgment_whose_capture_changed_since_is_not_carried() {
     assert!(carried.is_empty(), "{carried:?}");
     assert!(left.iter().any(|entry| entry["from"] == "billing.shots/printed-receipt" && entry["why"].as_str().is_some_and(|why| why.starts_with("stale"))));
 }
+
+fn on_disk(files: &Memory) -> (crate::test_support::Directory, Vec<String>) {
+    let root = crate::test_support::Directory::new();
+    for (path, bytes) in &files.0 {
+        let file = root.join(path);
+        std::fs::create_dir_all(file.parent().expect("a file has a folder")).expect("folder");
+        std::fs::write(file, bytes).expect("write");
+    }
+    (root, files.0.keys().cloned().collect())
+}
+
+fn migrate_command(root: &std::path::Path, paths: &[String], dry_run: bool) -> (i32, String) {
+    let mut out = vec![];
+    let command = crate::SpecCmd::Migrate { report: None, dry_run, back: None };
+    let code = crate::run_in(root, paths.to_vec(), command, false, &mut out).expect("the command runs");
+    (code, String::from_utf8(out).expect("utf-8"))
+}
+
+#[test]
+fn a_dry_run_reports_the_migration_and_writes_nothing() {
+    let files = project();
+    let (root, paths) = on_disk(&files);
+
+    let (code, out) = migrate_command(&root, &paths, true);
+
+    assert_eq!(code, crate::CLEAN, "{out}");
+    assert!(out.contains("probata_check: "), "{out}");
+    for (path, bytes) in &files.0 {
+        assert_eq!(&std::fs::read(root.join(path)).expect("still there"), bytes, "{path}");
+    }
+}
+
+#[test]
+fn the_migration_waits_for_specs_with_nothing_left_to_validate() {
+    let files = project();
+    let (root, paths) = on_disk(&files);
+
+    let (code, out) = migrate_command(&root, &paths, false);
+
+    assert_eq!(code, crate::PENDING, "{out}");
+    assert_eq!(std::fs::read(root.join("alondra.toml")).expect("settings"), files.0["alondra.toml"]);
+}
