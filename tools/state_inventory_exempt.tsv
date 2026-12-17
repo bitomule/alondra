@@ -70,3 +70,4 @@ timer	crates/engine-sdk/src/sdk_owner/session_refresh.rs::HOUR	test-only unit: o
 timer	crates/store-sqlite/src/metrics_fold.rs::DAY_MS	unit: milliseconds in a day, not a limit
 timer	crates/store-sqlite/src/testing.rs::DAY_MS	test re-export of the metrics_fold unit, not a limit of its own
 timer	crates/store-sqlite/src/testing.rs::WINDOW_MS	test re-export of the retention window, not a limit of its own
+enum	crates/engine-ports/src/probata_reading.rs::ProbataState	read of what Probata recorded for a check at its fingerprint, rebuilt on every reading; Alondra never keeps or changes it
