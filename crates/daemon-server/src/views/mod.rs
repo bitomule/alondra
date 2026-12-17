@@ -1,5 +1,6 @@
 use crate::locks::Poisonable as _;
 pub(crate) mod cache;
+mod attachment_images;
 mod components;
 mod node_components;
 mod node_rows;

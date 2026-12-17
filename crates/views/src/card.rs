@@ -702,7 +702,7 @@ pub(super) fn from_item(item: &InboxItem, context: &RenderContext<'_>, included:
     if !included {
         return Ok(card);
     }
-    card.attachments = attachment_refs(interaction);
+    card.attachments = attachment_refs(interaction, &context.live.image_digests);
     if interaction.is_some_and(|i| !i.withdrawn && matches!(i.payload, InteractionPayload::Question { answer: None, .. })) {
         card.form = spec.form.clone();
         if let Some(interaction) = interaction.filter(|i| i.system_card == Some(SystemCard::DiscardWorktrees))
@@ -782,8 +782,12 @@ fn painted(mut action: Action, authorization: bool) -> Action {
     action
 }
 
-/// An image by the extension of its stored file or of its name, so the apps preview it.
-fn attachment_kind(name: &str, reference: &str) -> AttachmentKind {
+/// An image by what its content is (`image_digests`) or by the extension of its stored file or of
+/// its name, so the apps preview it whatever the name says.
+fn attachment_kind(name: &str, reference: &str, holds_image: bool) -> AttachmentKind {
+    if holds_image {
+        return AttachmentKind::Image;
+    }
     for source in [reference, name] {
         let Some((_, extension)) = source.rsplit_once('.') else { continue };
         let extension = extension.to_ascii_lowercase();
@@ -800,7 +804,7 @@ fn attachment_kind(name: &str, reference: &str) -> AttachmentKind {
     AttachmentKind::Binary
 }
 
-fn attachment_refs(interaction: Option<&Interaction>) -> Vec<Attachment> {
+fn attachment_refs(interaction: Option<&Interaction>, image_digests: &[String]) -> Vec<Attachment> {
     interaction
         .map(|interaction| {
             interaction
@@ -809,7 +813,7 @@ fn attachment_refs(interaction: Option<&Interaction>) -> Vec<Attachment> {
                 .map(|a| Attachment {
                     id: a.id.clone(),
                     name: a.name.clone(),
-                    kind: attachment_kind(&a.name, &a.content_reference),
+                    kind: attachment_kind(&a.name, &a.content_reference, image_digests.contains(&a.content_digest)),
                     size: a.bytes,
                     digest: Some(a.content_digest.clone()),
                     fetch: format!("/interactions/{}/attachments/{}/content",
