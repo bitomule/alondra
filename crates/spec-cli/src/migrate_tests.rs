@@ -582,18 +582,22 @@ fn a_branch_with_validations_left_is_converted_and_they_stay_pending() {
 // spec: spec-cli.migrate/suite-targets
 #[test]
 fn each_marked_test_runs_the_targets_its_suite_ran() {
-    let mut files = project();
-    for (component, minutes) in [("billing", 45), ("shop", 20)] {
-        let path = format!("specs/{component}/boundary.toml");
-        let target = format!("\"//crates/{component}:{component}_test\"]\n");
-        let boundary = text(&files, &path).replace(&target, &format!("{target}timeout_minutes = {minutes}\n"));
-        files.0.insert(path, boundary.into_bytes());
+    for limits in [[("billing", 45), ("shop", 20)], [("billing", 20), ("shop", 45)]] {
+        let mut files = project();
+        for (component, minutes) in limits {
+            let path = format!("specs/{component}/boundary.toml");
+            let target = format!("\"//crates/{component}:{component}_test\"]\n");
+            let boundary = text(&files, &path).replace(&target, &format!("{target}timeout_minutes = {minutes}\n"));
+            files.0.insert(path, boundary.into_bytes());
+        }
+        let (_, after) = migrated(&files);
+        let probata = text(&after, "specs/probata.toml");
+        assert!(probata.contains("[runner.unit]\npath = \"extensions/bazel/probata-bazel\"\ntimeout = \"45min\"\n"), "{limits:?}: {probata}");
     }
 
-    let (migration, after) = migrated(&files);
+    let (migration, after) = migrated(&project());
 
     let probata = text(&after, "specs/probata.toml");
-    assert!(probata.contains("[runner.unit]\npath = \"extensions/bazel/probata-bazel\"\ntimeout = \"45min\"\n"), "{probata}");
     assert!(probata.contains("  [\"crates/billing/tests/refunds.rs\", \"//crates/billing:billing_test\"],\n"), "{probata}");
     assert!(probata.contains("  [\"crates/shop/tests/cart.rs\", \"//crates/shop:shop_test\"],\n"), "{probata}");
     assert!(!probata.contains("tools/tests/test_suite.py"), "{probata}");
