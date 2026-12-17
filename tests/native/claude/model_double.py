@@ -11,7 +11,8 @@ calls create_task and then launch for every scripted task, or close_request with
 `answer`, one tool call per reply, and ends the turn once they are all made. Auto mode's safety check of an action (it stops at `</block>` or
 `</severity>`) is answered with an allow. A task's request whose prompt holds the `when` text of a call scripted in
 `model-tools/*.json` next to <log> ({"when", "id", "name", "input"}) and that offers its tool gets
-that tool call, once per prompt; the request after its result is logged with it. A call with
+that tool call, once per prompt; the request after its result is logged with it. While Claude Code
+defers the tool (offered only after a ToolSearch loads it), the request gets that ToolSearch first. A call with
 `after_tool_result` instead waits for that successful tool result and runs once per conversation,
 including when a subagent notification starts a new prompt. `{plan_file}` in
 a scripted input becomes the plan file Claude Code's plan mode named in the request, and
@@ -159,8 +160,12 @@ def task_calls(log, body, text):
             results = tool_results(body)
             ready = any(result['tool_use_id'] == after and not result['is_error'] for result in results)
             ready = ready and not any(result['tool_use_id'] == call['id'] for result in results)
-        if ready and call['name'] in offered:
+        if not ready:
+            continue
+        if call['name'] in offered:
             calls.append((call['id'], call['name'], with_listed_worktrees(with_plan_file(call['input'], body), text)))
+        elif 'ToolSearch' in offered:
+            calls.append(('toolu_search_' + call['id'], 'ToolSearch', {'query': 'select:' + call['name'], 'max_results': 1}))
     return calls
 
 
@@ -175,7 +180,8 @@ def orchestrator_calls(scripts, text):
         if script.get('answer') is not None:
             calls.append(('toolu_close_' + request, 'close_request', {'request_id': request, 'answer': script['answer'], 'outcome': 'answered'}))
         for task in script['tasks']:
-            launch = {'name': 'sandbox/' + task['task_id'], 'cwd': os.path.join(os.path.dirname(os.path.dirname(scripts)), 'repo'), 'model': 'sonnet', 'reason': 'A scripted sandbox node'}
+            launch = {'name': 'sandbox/' + task['task_id'], 'cwd': os.path.join(os.path.dirname(os.path.dirname(scripts)), 'repo'), 'model': 'sonnet', 'reason': 'A scripted sandbox node',
+                      'mission': task['title'] + '\nVerify it with the checks the scripted sandbox node runs.'}
             calls.append(('toolu_create_' + task['task_id'], 'create_task', {
                 'task_id': task['task_id'], 'request_id': request, 'title': task['title'], 'agent_id': None,
                 'review_prs': False, 'dependencies': [], 'launch': launch}))
