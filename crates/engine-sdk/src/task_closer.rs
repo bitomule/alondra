@@ -96,7 +96,7 @@ pub async fn run(domain: Arc<dyn Runtime>, sessions: Arc<dyn Sessions>, timing: 
     if let Err(error) = domain.engine().sweep_worktree_shells().await {
         log!("could not delete what ended tasks left of their worktrees: {error:#}");
     }
-    if let Err(error) = domain.engine().sweep_orphan_worktrees().await {
+    if let Err(error) = clock::real_time(domain.engine().sweep_orphan_worktrees()).await {
         log!("could not clean the subagent folders no task holds: {error:#}");
     }
     match blocking(|| crate::host_folders::sweep(&*domain, &|agent| domain.owns_sdk_host(agent))) {
