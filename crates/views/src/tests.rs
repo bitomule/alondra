@@ -5858,7 +5858,7 @@ fn presented_pr() -> DomainState {
     for (actor, command) in [
         (agent.clone(), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(),
             repository: "owner/repo".into(), number: 1, head: "head1".into(), base: "main".into(),
-            allowed_methods: vec![MergeMethod::Squash], branch: None }),
+            allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None }),
         (agent, Command::PresentResult { checklist: Vec::new(), attachments: vec![], task_id: "t".into(), interaction_id: "d".into(),
             body: "Ready".into(), targets: vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: "head1".into() }],
             is_final: true, nothing_to_review: false, card: alondra_domain_model::CardSpec::delivery("Review the result", &[], true) }),

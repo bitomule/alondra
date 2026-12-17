@@ -36,8 +36,9 @@ pub(crate) fn delivery_not_read(unread: &spec_reading::DeliveryUnread) -> Domain
     let spec_reading::DeliveryUnread::NoWorktreeOf { pr, repository } = unread else { return delivery_unreadable(&unread.to_string()) };
     let mut error = DomainError::new("pr_repository_unreadable", format!(
         "Nothing was presented: pull request {pr} is of the repository {repository}, and the task needs a worktree of {repository} to deliver it: Alondra reads \
-         its commit there, and asks its suites to pass when that commit turns specs on. Open a worktree of {repository} for this task at the pull request's branch \
-         (EnterWorktree from a checkout of {repository}, or a subagent with an isolated worktree there), then present the result again."));
+         its commit there, and asks its suites to pass when that commit turns specs on. If you made a worktree of {repository} yourself, at the pull request's branch, \
+         register {pr} again with register_pr and that worktree's absolute path in worktree (and the pull request's branch in branch); \
+         otherwise open one (a subagent with an isolated worktree in a checkout of {repository}). Then present the result again."));
     error.subject = Some("is_final".into());
     error
 }
@@ -95,12 +96,77 @@ fn outside(project: &engine::Project, task: &Task, changed: &[String]) -> Vec<St
 /// `tips` are the base branches GitHub reports for the task's open pull requests, as a delivery
 /// reads them; without them the ledger is compared with the repository's own references.
 pub(crate) fn stamp(domain: &dyn Runtime, readings: &CommitReadings, command: &mut Command, tips: &Tips) -> Result<(), DomainError> {
+    if names_a_worktree(command) {
+        use crate::locks::Poisonable as _;
+        let Some(port) = domain.ports().spec_worktrees() else { return Ok(()) };
+        let rules = domain.store().lock_or_exit("the domain store").protected().clone();
+        let registrable = |path: &std::path::Path| rules.registrable(path).map_err(|why| why.to_string());
+        return stamp_named_worktree(&*port, &registrable, &domain.state(), command);
+    }
     if !matches!(command, Command::ReadyForValidation { .. } | Command::RecordValidation { .. } | Command::RecordValidations { .. }) {
         return Ok(());
     }
     let state = domain.state();
     let Some(port) = domain.ports().spec_worktrees() else { return Ok(()) };
     stamp_with(&*port, readings, &state, command, tips)
+}
+
+/// Whether `command` registers a pull request naming the task's worktree of its repository.
+pub(crate) fn names_a_worktree(command: &Command) -> bool {
+    matches!(command, Command::RegisterPr { worktree: Some(_), .. })
+}
+
+fn worktree_refused(path: &str, why: &str) -> DomainError {
+    let mut error = DomainError::new("pr_worktree_refused", format!(
+        "Nothing was registered: {path} cannot be this task's worktree of the pull request's repository: {why}. \
+         Give the path of the worktree you made of that repository, with the pull request's branch checked out, and its branch in branch."));
+    error.subject = Some("worktree".into());
+    error
+}
+
+/// Checks with git the worktree a node names when it registers a pull request, and puts its
+/// canonical path in the command: git lists it as a linked worktree, it pushes to the pull
+/// request's repository and it has the pull request's branch checked out. Whether another task
+/// holds it is the domain's to say.
+pub(crate) fn stamp_named_worktree(port: &dyn SpecWorktrees, registrable: &dyn Fn(&std::path::Path) -> Result<(), String>, state: &DomainState, command: &mut Command) -> Result<(), DomainError> {
+    let Command::RegisterPr { repository, branch, worktree: Some(path), task_id, .. } = command else { return Ok(()) };
+    let given = path.clone();
+    let refused = |why: &str| Err(worktree_refused(&given, why));
+    let Some(branch) = branch.as_deref().filter(|branch| !branch.is_empty()) else {
+        return refused("the branch of the pull request is needed to check it: send it in branch");
+    };
+    if !given.starts_with('/') {
+        return refused("it is not an absolute path");
+    }
+    if let Err(why) = registrable(std::path::Path::new(&given)) {
+        return refused(&format!("git does not list it as a worktree ({why})"));
+    }
+    let canonical = match port.top_of(std::path::Path::new(&given)) {
+        Ok(top) => top,
+        Err(why) => return refused(&format!("it cannot be read ({why})")),
+    };
+    match port.is_main_checkout(&canonical) {
+        Ok(false) => {}
+        Ok(true) => return refused("it is the main checkout of its repository, never a task's worktree"),
+        Err(why) => return refused(&format!("git cannot read it ({why})")),
+    }
+    let wanted = alondra_domain_model::normalize_pr_repository(repository);
+    match port.origin(&canonical).map(|origin| alondra_domain_model::normalize_pr_repository(&origin)) {
+        Some(origin) if origin == wanted => {}
+        Some(origin) => return refused(&format!("it pushes to {origin}, not to {wanted}")),
+        None => return refused(&format!("it has no origin that pushes to {wanted}")),
+    }
+    match port.checked_out_branch(&canonical) {
+        Some(checked) if checked == branch => {}
+        Some(checked) => return refused(&format!("it has {checked} checked out, not {branch}")),
+        None => return refused(&format!("it has no branch checked out, not {branch}")),
+    }
+    let canonical = canonical.display().to_string();
+    if let Some(holder) = state.worktree_held_by_other(&canonical, task_id) {
+        return refused(&format!("task {} holds it", holder.0));
+    }
+    *path = canonical;
+    Ok(())
 }
 
 pub(crate) type Tips = std::collections::BTreeMap<alondra_domain_model::PrId, spec_reading::GitHubBase>;
@@ -717,12 +783,16 @@ mod tests {
         origins: Mutex<BTreeMap<PathBuf, String>>,
         /// The commits only the worktree of another repository has, by commit.
         homes: Mutex<BTreeMap<String, PathBuf>>,
+        /// The branch each worktree has checked out, by its folder.
+        branches: Mutex<BTreeMap<PathBuf, String>>,
+        /// The folders that are the main checkout of their repository.
+        mains: Mutex<BTreeSet<PathBuf>>,
     }
     impl Repo {
         fn new(base: Tree) -> Repo {
             Repo { commits: Mutex::new(BTreeMap::from([(sha('0'), base)])), head: Mutex::new(sha('0')), dirty: Mutex::new(vec![]), gone: Mutex::new(false), no_base: Mutex::new(false), own_base: Mutex::new(false),
                 reads: Mutex::default(), failing: Mutex::default(), entered: Mutex::default(), gate: Mutex::default(), forks: Mutex::default(),
-                origins: Mutex::default(), homes: Mutex::default() }
+                origins: Mutex::default(), homes: Mutex::default(), branches: Mutex::default(), mains: Mutex::default() }
         }
         fn reads(&self, commit: &str) -> usize {
             self.reads.lock().unwrap().get(commit).copied().unwrap_or(0)
@@ -751,6 +821,9 @@ mod tests {
             all
         }
         fn origin(&self, root: &Path) -> Option<String> { self.origins.lock().unwrap().get(root).cloned() }
+        fn checked_out_branch(&self, root: &Path) -> Option<String> { self.branches.lock().unwrap().get(root).cloned() }
+        fn is_main_checkout(&self, root: &Path) -> Result<bool, String> { Ok(self.mains.lock().unwrap().contains(root)) }
+        fn top_of(&self, path: &Path) -> Result<PathBuf, String> { Ok(path.components().collect()) }
         fn head(&self, _: &Path) -> Result<SpecSource, String> { Ok(Box::new(self.tree(&self.head.lock().unwrap().clone()))) }
         fn base(&self, _: &Path) -> Result<SpecSource, String> { Ok(Box::new(self.tree(&sha('0')))) }
         fn head_commit(&self, _: &Path) -> Result<String, String> { Ok(self.head.lock().unwrap().clone()) }
@@ -2029,7 +2102,76 @@ mod tests {
         let refused = read_as_delivered(&repo, &state).unwrap_err();
         assert_eq!(refused.code, "pr_repository_unreadable");
         assert!(refused.message.contains("owner/lib#2") && refused.message.contains("needs a worktree of owner/lib"), "{}", refused.message);
+        assert!(refused.message.contains("register owner/lib#2 again with register_pr and that worktree's absolute path in worktree"), "{}", refused.message);
         assert_eq!(repo.reads(&sha('a')), 0, "its commit is never read in the task's own worktree");
+    }
+
+    /// A worktree of `owner/lib` on `parse-config` in a folder of its own, and the command that
+    /// registers `owner/lib#2` for the task naming it.
+    fn named_worktree() -> (PathBuf, Repo, Command) {
+        let top = PathBuf::from("/worktrees/lib/t");
+        let repo = Repo::new(base());
+        repo.origins.lock().unwrap().insert(top.clone(), "owner/lib".into());
+        repo.branches.lock().unwrap().insert(top.clone(), "parse-config".into());
+        let command = Command::RegisterPr {
+            task_id: "t".into(), pr_id: alondra_domain_model::PrId("github.com/owner/lib#2".into()), host: "github.com".into(), repository: "owner/lib".into(),
+            number: 2, head: sha('a'), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash],
+            branch: Some("parse-config".into()), worktree: Some("/worktrees/lib/t/.".into()),
+        };
+        (top, repo, command)
+    }
+
+    fn git_lists(_: &Path) -> Result<(), String> { Ok(()) }
+
+    fn named_refusal(repo: &Repo, state: &DomainState, registrable: &dyn Fn(&Path) -> Result<(), String>, mut command: Command) -> String {
+        let before = command.clone();
+        let refused = stamp_named_worktree(repo, registrable, state, &mut command).expect_err("the worktree is refused");
+        assert_eq!((refused.code.as_str(), refused.subject.as_deref()), ("pr_worktree_refused", Some("worktree")));
+        assert_eq!(command, before, "a refused command is left as it was");
+        refused.message
+    }
+
+    // spec: task-flow.other-repository-prs/worktree-named-at-registration
+    #[test]
+    fn a_worktree_of_the_pull_requests_repository_on_its_branch_is_taken_with_its_canonical_path() {
+        let (top, repo, mut command) = named_worktree();
+        stamp_named_worktree(&repo, &git_lists, &state_with(task(ExecutionRole::Implementer)), &mut command).unwrap();
+        let Command::RegisterPr { worktree, .. } = command else { unreachable!() };
+        assert_eq!(worktree.as_deref(), Some(top.display().to_string().as_str()));
+    }
+
+    // spec: task-flow.other-repository-prs/named-worktree-refused
+    #[test]
+    fn a_worktree_that_is_not_the_pull_requests_is_refused_saying_why() {
+        let state = state_with(task(ExecutionRole::Implementer));
+        let (top, repo, command) = named_worktree();
+        repo.origins.lock().unwrap().insert(top.clone(), "owner/other".into());
+        assert!(named_refusal(&repo, &state, &git_lists, command).contains("it pushes to owner/other, not to owner/lib"));
+
+        let (top, repo, command) = named_worktree();
+        repo.branches.lock().unwrap().insert(top.clone(), "main".into());
+        assert!(named_refusal(&repo, &state, &git_lists, command).contains("it has main checked out, not parse-config"));
+
+        let (top, repo, command) = named_worktree();
+        repo.mains.lock().unwrap().insert(top.clone());
+        assert!(named_refusal(&repo, &state, &git_lists, command).contains("it is the main checkout of its repository"));
+
+        let (top, repo, command) = named_worktree();
+        let mut held = state.clone();
+        let mut other = task(ExecutionRole::Implementer);
+        other.id = "t2".into();
+        other.worktrees.insert(top.display().to_string(), alondra_domain_model::TaskWorktree {
+            origin: alondra_domain_model::WorktreeOrigin::Entered, branch: None, discard: false, end: None });
+        held.tasks.insert("t2".into(), other);
+        assert!(named_refusal(&repo, &held, &git_lists, command).contains("task t2 holds it"));
+
+        let (_, repo, command) = named_worktree();
+        let unlisted = |_: &Path| Err("git does not list it among the worktrees of its repository".to_owned());
+        assert!(named_refusal(&repo, &state, &unlisted, command).contains("git does not list it as a worktree"));
+
+        let (_, repo, mut command) = named_worktree();
+        if let Command::RegisterPr { branch, .. } = &mut command { *branch = None }
+        assert!(named_refusal(&repo, &state, &git_lists, command).contains("the branch of the pull request is needed to check it"));
     }
 
     // spec: task-flow.other-repository-prs/other-repository-with-specs-not-passed

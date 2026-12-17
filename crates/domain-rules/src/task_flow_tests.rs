@@ -229,7 +229,7 @@ const LEGACY: &str = "legacy/owned-file";
 fn unstaged_with_pr(specs: bool, owed: Vec<ValidationItem>) -> DomainState {
     let mut s = unstaged();
     must(&mut s, node("a"), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 1, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None });
+        number: 1, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
         commit: HEAD.into(), worktree: false, specs, owed, problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
         base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None,
@@ -509,7 +509,7 @@ fn with_pr() -> DomainState {
     must(&mut s, Actor::System, Command::RecordTaskWorktree { task_id: "t".into(), path: WORKTREE.into(), origin: WorktreeOrigin::Task, branch: Some("worktree-t".into()) });
     must(&mut s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     s
 }
@@ -628,7 +628,7 @@ fn a_running_original_cannot_register_the_pull_request_again() {
     let mut s = continued();
     let refused = exec(&mut s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     }).unwrap_err();
     assert_eq!(refused.code, "pr_owned_by_other_task");
     assert_eq!(owner(&s), TaskId::from("t2"));
@@ -806,7 +806,7 @@ fn next_stage(s: &mut DomainState, agent: &str, generation: u64) {
 fn staged_validating() -> DomainState {
     let mut s = implementing();
     must(&mut s, node("b"), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 1, head: C1.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None });
+        number: 1, head: C1.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
     must(&mut s, node("b"), Command::ReadyForValidation { task_id: "t".into(), head: C1.into(), items: round_items(), scope: vec![], unpassed: vec![] });
     next_stage(&mut s, "c", 3);
     s
@@ -1105,7 +1105,7 @@ fn staged_with_pr() -> DomainState {
     must(&mut s, Actor::System, Command::RecordTaskWorktree { task_id: "t".into(), path: WORKTREE.into(), origin: WorktreeOrigin::Task, branch: Some("worktree-t".into()) });
     must(&mut s, node("b"), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
-        head: PR_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        head: PR_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     s
 }
@@ -1576,7 +1576,7 @@ fn a_pull_request_the_original_registered_after_it_was_continued_moves_on_cancel
         const LATE: &str = "github.com/example/repo#9";
         must(&mut s, node("a"), Command::RegisterPr {
             task_id: "t".into(), pr_id: LATE.into(), host: "github.com".into(), repository: "example/repo".into(), number: 9,
-            head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+            head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
         });
         assert_eq!(s.pull_requests[&PrId::from(LATE)].task_id, TaskId::from("t"));
         let cards = user_cards(&s);
@@ -1595,7 +1595,7 @@ fn a_pull_request_the_original_registered_after_it_was_continued_moves_on_cancel
         });
         let registered = exec(&mut s, node("d"), Command::RegisterPr {
             task_id: "t2".into(), pr_id: LATE.into(), host: "github.com".into(), repository: "example/repo".into(), number: 9,
-            head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+            head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
         });
         assert!(registered.as_ref().is_ok() || registered.as_ref().is_err_and(|error| error.code == "no_effect"),
             "{canceller:?}: the agent of t2 registering it is accepted: it is already t2's: {registered:?}");
@@ -1722,7 +1722,7 @@ fn every_kind_of_task_of_a_project_with_specs_is_held_for_a_file_no_spec_covers(
     let mut own_specs = approved();
     must(&mut own_specs, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     must(&mut own_specs, Actor::System, covering(HEAD, true, paths.clone(), count, vec![]));
 
@@ -1768,7 +1768,7 @@ fn adding_an_ignore_pattern_without_the_users_approval_is_refused_as_a_change_of
     let mut s = approved();
     must(&mut s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     must(&mut s, Actor::System, covering(HEAD, true, vec![], 0, vec![alondra_domain_model::SpecFileChange { path: "alondra.toml".into(), approved: false }]));
 
@@ -1789,7 +1789,7 @@ fn an_ignore_pattern_added_to_the_settings_is_read_as_an_unapproved_change_and_r
     let mut s = approved();
     must(&mut s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     let changed = drift.into_iter().map(|file| alondra_domain_model::SpecFileChange { path: file.path, approved: file.approved }).collect();
     must(&mut s, Actor::System, covering(HEAD, true, vec![], 0, changed));
@@ -2230,7 +2230,7 @@ fn turn(s: &mut DomainState, generation: u64, name: &str) -> CommandOutcome {
 fn register_pr(s: &mut DomainState, agent: &str) {
     must(s, node(agent), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
 }
 fn amendment_card() -> InteractionId {
@@ -2914,7 +2914,7 @@ fn train() -> DomainState {
     for (repository, number, head) in [("owner/app", 5, APP_HEAD), ("owner/lib", 2, LIB_HEAD)] {
         must(&mut s, node("b"), Command::RegisterPr {
             task_id: "t".into(), pr_id: hosted_pr_id("github.com", repository, number), host: "github.com".into(), repository: repository.into(),
-            number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+            number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
         });
     }
     must(&mut s, Actor::System, Command::RegisterAgent { agent_id: "c".into(), name: "c".into(), at: 0 });
@@ -2952,7 +2952,7 @@ fn pr_cards(s: &DomainState) -> Vec<PrId> {
 fn register_for_t2(s: &mut DomainState) -> Result<CommandOutcome, DomainError> {
     exec(s, node("c"), Command::RegisterPr {
         task_id: "t2".into(), pr_id: lib_pr(), host: "github.com".into(), repository: "owner/lib".into(), number: 2,
-        head: LIB_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        head: LIB_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     })
 }
 
@@ -2985,6 +2985,44 @@ fn registering_a_pull_request_a_live_task_owns_names_that_task() {
     assert_eq!(refused.code, "pr_owned_by_other_task");
     assert!(refused.message.contains("«Replace the spec engine»") && refused.message.contains("delivers it"), "{}", refused.message);
     assert_eq!(s.pull_requests[&lib_pr()].task_id, TaskId::from("t"));
+}
+
+const LIB_WORKTREE: &str = "/worktrees/lib/t";
+
+fn register_lib_with_worktree(s: &mut DomainState, worktree: &str) -> Result<CommandOutcome, DomainError> {
+    exec(s, node("b"), Command::RegisterPr {
+        task_id: "t".into(), pr_id: lib_pr(), host: "github.com".into(), repository: "owner/lib".into(), number: 2,
+        head: LIB_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: Some("parse-config".into()), worktree: Some(worktree.into()),
+    })
+}
+
+// spec: task-flow.other-repository-prs/worktree-named-at-registration
+#[test]
+fn registering_a_pull_request_with_the_worktree_the_node_made_records_it_as_the_tasks() {
+    let mut s = train();
+    assert!(!the(&s, "t").worktrees.contains_key(LIB_WORKTREE));
+
+    register_lib_with_worktree(&mut s, LIB_WORKTREE).unwrap_or_else(|refused| panic!("refused with {}: {}", refused.code, refused.message));
+
+    assert_eq!(s.pull_requests[&lib_pr()].task_id, TaskId::from("t"));
+    let recorded = &the(&s, "t").worktrees[LIB_WORKTREE];
+    assert_eq!((recorded.origin, recorded.branch.as_deref(), recorded.end), (WorktreeOrigin::Entered, Some("parse-config"), None));
+}
+
+// spec: task-flow.other-repository-prs/named-worktree-refused
+#[test]
+fn a_named_worktree_another_task_holds_is_refused_and_nothing_changes() {
+    let mut s = train();
+    s.tasks.get_mut(&TaskId::from("t2")).unwrap().worktrees.insert(LIB_WORKTREE.into(), TaskWorktree {
+        origin: WorktreeOrigin::Entered, branch: None, discard: false, end: None });
+    let before = s.clone();
+
+    let refused = register_lib_with_worktree(&mut s, LIB_WORKTREE).unwrap_err();
+
+    assert_eq!(refused.code, "pr_worktree_refused");
+    assert!(refused.message.contains("task t2 holds it"), "{}", refused.message);
+    assert_eq!(s, before, "neither the pull request nor any worktree changed");
+    assert_eq!(register_lib_with_worktree(&mut s, "worktrees/lib/t").unwrap_err().code, "pr_worktree_refused", "a relative path is refused too");
 }
 
 // spec: task-flow.other-repository-prs/other-repository-with-specs-passes

@@ -73,7 +73,7 @@ pub(crate) fn presented_unread(_tag: &str, auto_merge: bool) -> (Home, Arc<Domai
     });
     command(&domain, Actor::Agent { agent_id: "a".into() }, "pr", Command::RegisterPr {
         task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 7, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash, MergeMethod::Merge], branch: None,
+        number: 7, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash, MergeMethod::Merge], branch: None, worktree: None
     });
     command(&domain, Actor::System, "checked", Command::ObservePrAddress { pr_id: "pr".into(),
         read: alondra_domain_model::PrRead::Address { repository: "owner/repo".into() }, read_started_at: 1_000,
@@ -1004,7 +1004,7 @@ async fn work_after_the_merge_that_waits_on_another_tasks_pr_wakes_when_alondra_
     });
     command(&domain, node("b"), "fix-pr", Command::RegisterPr {
         task_id: "fix".into(), pr_id: "fix-pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 8, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        number: 8, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     command(&domain, node("a"), "wait", Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some("publish beta 59".into()),
         waits_for: vec![WaitTarget::parse("owner/repo#8")] });
@@ -1052,7 +1052,7 @@ pub(crate) fn stacked_open(default: &str) -> (Home, Arc<DomainRuntime>, FakeGith
     let head = "2".repeat(40);
     command(&domain, Actor::Agent { agent_id: "b".into() }, "pr-down", Command::RegisterPr {
         task_id: "down".into(), pr_id: "pr-down".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 8, head: head.clone(), base: "parent-feature".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        number: 8, head: head.clone(), base: "parent-feature".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     command(&domain, Actor::Agent { agent_id: "b".into() }, "present-down", Command::PresentResult {
         checklist: vec![], attachments: vec![], task_id: "down".into(), interaction_id: "d-down".into(),
