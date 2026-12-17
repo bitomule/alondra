@@ -95,3 +95,4 @@ session-recovery-resumed-session-never-starts	0.30
 session-recovery-waiting-task-with-deleted-worktree	0.30
 a-pull-request-a-task-in-stages-opens-in-another-repository-reaches-the-user	5.60
 task-close-released-folder-made-again	0.30
+an-accepted-task-whose-folder-was-released-goes-on-when-told-what-it-owes	4.61
