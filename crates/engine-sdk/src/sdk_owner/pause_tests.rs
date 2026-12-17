@@ -189,7 +189,6 @@ fn running_reason(domain: &DomainRuntime) -> Option<alondra_domain_model::Runnin
     domain.read().state().tasks[&alondra_domain_model::TaskId::from(super::fixtures::TASK)].running_reason
 }
 
-#[cfg(not(feature = "real-hosts"))]
 mod held_turns {
     use super::*;
     use super::super::fixtures::TASK;

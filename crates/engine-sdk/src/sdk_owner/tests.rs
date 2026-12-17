@@ -2100,7 +2100,6 @@ async fn a_turn_claude_starts_while_its_task_rests_is_read_as_it_comes() {
 }
 
 
-#[cfg(not(feature = "real-hosts"))]
 // What a resting task's host says reaches its owner as it arrives, not on the owner's next timed
 // look: on a loaded Mac a host's last events come after the turn's end, and under a clock nothing
 // advances a timed look never comes.
@@ -2109,7 +2108,6 @@ fn a_host_that_speaks_while_its_task_rests_is_read_with_no_time_passing() {
     alondra_core::clock::VirtualRuntime::new(1_764_900_000_000).unwrap().block_on(host_that_speaks_while_its_task_rests());
 }
 
-#[cfg(not(feature = "real-hosts"))]
 async fn host_that_speaks_while_its_task_rests() {
     let slice = Slice::new();
     let mut driver = slice.launch_with("own-turn-later");

@@ -116,7 +116,6 @@ fn selection(world: &World, change: impl FnOnce(&mut alondra_core::model_selecti
 }
 
 /// The task goes on once on "default", in the session it ran in on "work", with no summary of it.
-#[cfg(not(feature = "real-hosts"))]
 async fn goes_on_on_default(world: &World, session: &str) {
     assert!(world.domain.state().unwrap().tasks[&TaskId::from(TASK)].pending_selection.is_some(), "the pass moves the task");
     assert_eq!(within("the move", advance_until_done(world)).await, Phase::Done);
@@ -236,7 +235,6 @@ async fn with_moving_a_node_off_a_held_or_resumed_task_waits_on_its_account() {
 }
 
 /// The user pauses the task's node and resumes it, as the task's actions do.
-#[cfg(not(feature = "real-hosts"))]
 async fn pause_and_resume(world: &World) {
     use alondra_engine_ports::gate::GateOf as _;
     let (node, now) = (world.node(), alondra_core::now_millis());
@@ -330,7 +328,6 @@ async fn ended_with_its_task(world: &World, starts: usize) {
     assert_eq!(world.starts().len(), starts, "no host of the task starts after the cancel");
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // spec: usage-hold.cancelled-move/cancel-aborts-admitted-move
 #[tokio::test]
 async fn a_cancel_after_the_move_admitted_its_node_aborts_the_move_and_takes_nothing_over() {
@@ -341,7 +338,6 @@ async fn a_cancel_after_the_move_admitted_its_node_aborts_the_move_and_takes_not
     ended_with_its_task(&world, starts).await;
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // spec: usage-hold.cancelled-move/stored-cancelled-move-aborted
 #[tokio::test]
 async fn a_move_left_admitted_for_a_cancelled_task_ends_once_alondra_starts_again() {
@@ -355,7 +351,6 @@ async fn a_move_left_admitted_for_a_cancelled_task_ends_once_alondra_starts_agai
     ended_with_its_task(&world, starts).await;
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // spec: usage-hold.cancelled-move/ended-task-not-taken-over
 #[tokio::test]
 async fn a_takeover_asked_for_a_cancelled_task_does_nothing() {

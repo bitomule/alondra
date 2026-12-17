@@ -75,7 +75,6 @@ async fn the_takeover_of_a_task_that_lost_its_host_makes_whole_its_released_fold
 // the released folder read as a deleted one: the closing task was given no host, the input waited for
 // ever and the task was neither queued nor working. A released folder comes back with the input.
 // spec: task-close.idle-worktree-release/released-folder-of-a-closing-task-comes-back
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn an_input_for_a_closing_task_whose_folder_was_released_resumes_its_session() {
     let mut slice = Slice::new();
@@ -104,7 +103,6 @@ async fn an_input_for_a_closing_task_whose_folder_was_released_resumes_its_sessi
 // rested. The script ended well, but the message that says so was an input like any other and the
 // released folder of the closing task gave it no host: the task never heard its command had ended.
 // spec: task-close.idle-worktree-release/released-folder-of-a-closing-task-comes-back
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn the_end_of_a_command_of_a_closing_task_whose_folder_was_released_resumes_its_session() {
     use alondra_domain_model::command_runs::{CommandEnd, CommandToRun};

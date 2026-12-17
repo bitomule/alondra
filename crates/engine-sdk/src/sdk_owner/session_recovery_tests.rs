@@ -607,6 +607,5 @@ fn session_recovery_depends_on_no_other_component() {
     assert_eq!(listed, ["[]"]);
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[path = "broken_worktree_tests.rs"]
 mod broken_worktree_tests;
