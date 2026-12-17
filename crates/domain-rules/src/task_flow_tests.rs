@@ -3007,6 +3007,12 @@ fn registering_a_pull_request_with_the_worktree_the_node_made_records_it_as_the_
     assert_eq!(s.pull_requests[&lib_pr()].task_id, TaskId::from("t"));
     let recorded = &the(&s, "t").worktrees[LIB_WORKTREE];
     assert_eq!((recorded.origin, recorded.branch.as_deref(), recorded.end), (WorktreeOrigin::Entered, Some("parse-config"), None));
+    assert!(the(&s, "t").open_worktrees().any(|(path, _)| path == LIB_WORKTREE), "the delivery reads the task's open worktrees");
+
+    must(&mut s, Actor::System, train_reading(APP_HEAD, None, true, vec![]));
+    must(&mut s, Actor::System, train_reading(LIB_HEAD, Some("owner/lib"), false, vec![]));
+    present_train(&mut s).unwrap_or_else(|refused| panic!("refused with {}: {}", refused.code, refused.message));
+    assert_eq!(pr_cards(&s).iter().filter(|pr| **pr == lib_pr()).count(), 1, "one card for owner/lib#2");
 }
 
 // spec: task-flow.other-repository-prs/named-worktree-refused
