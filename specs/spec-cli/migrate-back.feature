@@ -45,5 +45,5 @@ Feature: Going back to Alondra's engine after a migration
     And after the migration a rule was added to the spec of "shop" and a paragraph to that ADR
     When the migration is undone
     Then the spec of "shop" cites "@decision:cart" again
-    And "docs/decisions/cart.md" has its header from before the migration and ends with the new paragraph
+    And "docs/decisions/cart.md" has its whole header from before the migration, with its date, and ends with the new paragraph
     And no file "cart-decision.md" is left
