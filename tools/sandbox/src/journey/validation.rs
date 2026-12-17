@@ -143,7 +143,7 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
         ]);
         turn(report, fakes, &author, "the author proposes the plan's specs and its first turn ends", vec![Step::Call { tool: "propose_specs".into(), arguments: json!({"task_id": TASK, "level": "light", "files": specs}) }])?;
         std::thread::scope(|scope| {
-            let plan = scope.spawn(|| native::order(fakes, &author, &Order { steps: vec![Step::OwnTurn { said: "Plan".into() }, Step::LeavePlanMode { points: 1 }], end_turn: false }));
+            let plan = scope.spawn(|| native::order(fakes, &author, &Order { steps: vec![Step::OwnTurn { said: "Plan".into() }, Step::LeavePlanMode { points: 1, plan: None }], end_turn: false }));
             let card = wait(report, "the author's plan waits in Inbox", || card_in_inbox(&user, &format!("decision-{TASK}-")))?;
             let view = user.view(&format!("card:{card}"))?;
             let approve = user.action(&view, "accept:").with_context(|| format!("the card offers no «Approve»: {view}"))?;

@@ -111,8 +111,12 @@ pub enum Step {
     /// report back after the last turn ended. What Alondra sends meanwhile waits queued behind it.
     OwnTurn { said: String },
     /// In the turn it started by itself, Claude asks to leave plan mode with a plan of `points`
-    /// checklist points and waits for the answer.
-    LeavePlanMode { points: usize },
+    /// checklist points, or with the Markdown `plan` when it is set, and waits for the answer.
+    LeavePlanMode {
+        points: usize,
+        #[serde(default)]
+        plan: Option<String>,
+    },
     /// The turn Claude started by itself ends; what waited behind it then runs as a turn of its own.
     EndOwnTurn,
     /// The command a turn left in the background ends, and Claude never wakes up with its

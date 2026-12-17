@@ -403,6 +403,21 @@ async fn without_choices_the_orchestrators_model_and_effort_apply_and_the_prompt
     assert!(prompt.starts_with("Only the dark theme\n"), "{prompt}");
 }
 
+// spec: task-flow.specs-without-stages/told-at-start
+#[tokio::test]
+async fn the_first_agent_of_a_task_without_stages_in_a_project_with_specs_is_told_the_rule_when_it_starts() {
+    super::wired();
+    let f = world();
+    std::fs::write(f.project.join("alondra.toml"), "format = 1\n\n[specs]\nenabled = true\n").unwrap();
+    launch(&*f.domain, &f.home, launch_body(&f, json!({"model": "sonnet", "prompt": "Make full refunds pay 40 EUR"})), |_| None).await.unwrap();
+    let prompt = f.prompt().await;
+    assert!(prompt.starts_with("Make full refunds pay 40 EUR\n"), "{prompt}");
+    let section = prompt.split_once("## Specs in this project").map(|(_, section)| section).expect("the section is in the first input");
+    for tool in ["propose_specs", "ready_for_validation", "record_validation"] {
+        assert!(section.contains(tool), "the section names {tool}: {section}");
+    }
+}
+
 #[tokio::test]
 async fn with_auto_effort_the_launch_needs_a_known_model_and_a_users_effort_refuses_one() {
     super::wired();
