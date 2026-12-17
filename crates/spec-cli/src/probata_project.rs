@@ -39,6 +39,7 @@ pub(crate) fn run(root: &Path, settings: &Settings, command: SpecCmd, json: bool
         SpecCmd::Replay { .. } => refused("replay"),
         SpecCmd::Packet { .. } => refused("packet"),
         SpecCmd::List => refused("list"),
+        SpecCmd::Migrate { .. } => refused("migrate"),
         SpecCmd::MergeLedger { .. } => refused("merge-ledger"),
         SpecCmd::RegisterMergeDriver { .. } => refused("register-merge-driver"),
     };

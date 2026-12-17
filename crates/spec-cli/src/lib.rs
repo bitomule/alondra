@@ -7,6 +7,7 @@ mod digests;
 mod help;
 mod history;
 mod lint;
+mod migrate;
 mod probata_project;
 mod replay;
 
@@ -96,6 +97,12 @@ pub enum SpecCmd {
         method: Option<String>,
         #[arg(long, value_enum, help = tr!("On a Probata project, who judged the method", "En un proyecto Probata, quién juzgó el método"))]
         by: Option<RecordJudge>,
+    },
+    #[command(about = tr!("Rewrite these specs as a project Probata reads, in the working tree", "Reescribe estas specs como un proyecto que lee Probata, en el árbol de trabajo"),
+        long_about = tr!("Rewrite the specs of Alondra's own engine as a project Probata reads: method tags on every scenario, the TOML of each component, decisions as ADRs, the marks of the tests and an `implements:` line in each file one component claims. It starts only from specs with nothing left to validate, writes the working tree and commits nothing. It exits with 0 when it wrote the migration, 1 when something is left to validate and 2 when the specs cannot be read.", "Reescribe las specs del motor propio de Alondra como un proyecto que lee Probata: etiquetas de método en cada escenario, el TOML de cada componente, las decisiones como ADR, las marcas de los tests y una línea `implements:` en cada fichero que reclama un componente. Solo parte de specs sin nada por validar, escribe en el árbol de trabajo y no hace commit. Sale con 0 si escribió la migración, con 1 si queda algo por validar y con 2 si las specs no se pueden leer."))]
+    Migrate {
+        #[arg(long, value_name = "FILE", help = tr!("Write where each rule, mark, decision and file went, as JSON", "Escribe adónde fue cada regla, marca, decisión y fichero, en JSON"))]
+        report: Option<PathBuf>,
     },
     #[command(about = tr!("Print the specs, boundaries, decisions and reference sections as JSON", "Imprime las specs, fronteras, decisiones y secciones de referencia en JSON"))]
     List,
@@ -302,6 +309,7 @@ fn run_with(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out: 
             Ok(CLEAN)
         }
         SpecCmd::Packet { component } => answered(project.packet(&component), out, |packet, out| Ok(write!(out, "{packet}")?)),
+        SpecCmd::Migrate { report } => migrate_here(&checkout, &project, report.as_deref(), json, out),
     }
 }
 
@@ -820,3 +828,76 @@ mod tests;
 mod lint_tests;
 #[cfg(test)]
 mod replay_tests;
+
+fn migrate_here(checkout: &Checkout, project: &Project, report: Option<&Path>, json: bool, out: &mut dyn Write) -> Result<i32> {
+    let pending = project.report(None);
+    if pending.status != ReportStatus::Clean {
+        writeln!(out, "{}", tr!("Validate everything before migrating: the migration starts from specs with nothing left to validate.", "Valida todo antes de migrar: la migración parte de specs sin nada por validar."))?;
+        write!(out, "{}", rendered(&pending, &[]))?;
+        return Ok(exit_code(pending.status));
+    }
+    let migration = migrate::migrate(project, checkout);
+    let (carried, left) = migrate::judgments(project, &migration.report);
+    for path in &migration.removes {
+        std::fs::remove_file(checkout.root.join(path)).with_context(|| path.clone())?;
+    }
+    for (path, bytes) in &migration.writes {
+        let target = checkout.root.join(path);
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(&target, bytes).with_context(|| path.clone())?;
+    }
+    let mut summary = migration.report.to_json();
+    let specs = checkout.root.join(&project.settings().specs.dir);
+    let workspace = probata::read(&probata::Source::Folder, &[specs], &checkout.root);
+    let checked: Vec<serde_json::Value> = match &workspace {
+        Ok(workspace) => workspace
+            .check()
+            .into_iter()
+            .map(|found| serde_json::json!({ "error": found.severity == probata::diag::Severity::Error, "code": found.code, "file": found.file, "line": found.pos.line, "message": found.message }))
+            .collect(),
+        Err(error) => vec![serde_json::json!({ "error": true, "code": "unreadable_specs", "file": "", "line": 0, "message": error })],
+    };
+    let failed = checked.iter().any(|found| found["error"] == true);
+    summary["probata_check"] = serde_json::json!(checked);
+    let mut moved = vec![];
+    if let (Ok(workspace), false) = (&workspace, failed) {
+        for judgment in &carried {
+            let args = probata::verify::JudgeArgs {
+                reference: judgment.to.clone(),
+                kind: "judgment".to_owned(),
+                verdict: "met".to_owned(),
+                reasoning: format!("Carried from Alondra's ledger, met at {}: the migration left its text and evidence as they were", judgment.old),
+                nearest_wrong: None,
+                method: Some(judgment.method.to_owned()),
+                by: Some("agent".to_owned()),
+            };
+            moved.push(match workspace.judge(&checkout.root, &args) {
+                Ok(judged) => serde_json::json!({ "from": judgment.from, "to": judgment.to, "old": judgment.old, "new": judged.fingerprint, "recorded": judged.recorded }),
+                Err(error) => serde_json::json!({ "from": judgment.from, "to": judgment.to, "old": judgment.old, "error": error }),
+            });
+        }
+    }
+    let adequate = project.specs().iter().flat_map(|loaded| loaded.spec.scenarios.iter().map(move |scenario| format!("{}/{}", loaded.spec.id, scenario.id))).filter(|subject| !project.records(subject, Kind::Adequate).is_empty()).count();
+    summary["judgments"] = serde_json::json!({ "carried": moved, "left": left, "adequate_not_kept": adequate });
+    if let Some(report) = report {
+        std::fs::write(report, serde_json::to_string_pretty(&summary)?)?;
+    }
+    match json {
+        true => writeln!(out, "{}", serde_json::to_string_pretty(&summary)?)?,
+        false => {
+            let count = |key: &str| summary[key].as_array().map(Vec::len).unwrap_or(0);
+            writeln!(out, "{} {}", migration.writes.len(), tr!("files written", "ficheros escritos"))?;
+            writeln!(out, "{} {}", migration.removes.len(), tr!("files removed", "ficheros borrados"))?;
+            for key in ["rules", "split", "reserved_removed", "decisions", "marks", "implements", "unmarked", "two_owners", "dropped", "untested", "probata_check"] {
+                writeln!(out, "{key}: {}", count(key))?;
+            }
+            writeln!(out, "judgments carried: {}, left: {}, adequate not kept: {}", moved.len(), summary["judgments"]["left"].as_array().map(Vec::len).unwrap_or(0), adequate)?;
+            for found in checked.iter().filter(|found| found["error"] == true) {
+                writeln!(out, "{}:{}: {}: {}", found["file"].as_str().unwrap_or_default(), found["line"], found["code"].as_str().unwrap_or_default(), found["message"].as_str().unwrap_or_default())?;
+            }
+        }
+    }
+    Ok(if failed { PENDING } else { CLEAN })
+}
