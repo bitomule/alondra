@@ -2679,6 +2679,22 @@ name = "WARNING_SPACING"
 where = "crates/engine-admission/src/machine_state.rs"
 decides = "pace"
 [[timer]]
+name = "KILL_AFTER"
+where = "crates/engine-admission/src/runaway.rs"
+decides = "pace"
+[[timer]]
+name = "NOTING_ONLY"
+where = "crates/engine-admission/src/runaway.rs"
+decides = "pace"
+[[timer]]
+name = "EVERY"
+where = "crates/engine-admission/src/load_log.rs"
+decides = "pace"
+[[timer]]
+name = "KEEP_DAYS"
+where = "crates/engine-admission/src/load_log.rs"
+decides = "pace"
+[[timer]]
 name = "HORIZON"
 where = "crates/engine-admission/src/swap_disk.rs"
 decides = "pace"
