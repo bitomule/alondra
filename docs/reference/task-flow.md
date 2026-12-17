@@ -27,8 +27,13 @@ says that the agent that did the work validated it; a task in stages says a sepa
 A task without stages that has no approved specs is checked too, in a project with specs: when the spec engine
 lists scenarios as not validated on its pull request's commit, its delivery is refused with
 validation_required naming them, and the same agent calls ready_for_validation and validates them
-itself, as the repository's own check of specs requires. When the engine lists nothing, or the project
-does not use specs, it is delivered as before.
+itself, as the repository's own check of specs requires. It need not wait for that refusal: when its
+change leaves judgments or tests of the repository stale (they read a file it changed), the agent calls
+ready_for_validation before its first delivery, and Alondra opens its round as soon as it reads the
+task's commit as one of a project with specs. Recording before any round is refused with no_validation,
+which says to call ready_for_validation first. When the engine lists nothing, ready_for_validation is
+refused with nothing_to_validate and the task is delivered as before, as it is when the project does
+not use specs.
 
 ## When a validator cannot deliver validated work
 <!-- section: task-flow.blocked-delivery-overview explains: task-flow.blocked-delivery, decision:a-validator-judges-only-the-code-against-its-specs, decision:a-delivery-answers-for-the-ledger-of-its-commit -->
