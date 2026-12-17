@@ -16,7 +16,7 @@ mod wire;
 
 pub use adapter::{Found, HostAdapter, HostWorker, answered_by_event, answered_control, host_event, native_exited, respond_action};
 pub use alondra_agent_protocol::{Execution, OrchestratorExecution, OrchestratorLane};
-pub use batch::{BatchHost, Batches, DiagnosticSource, HostEvent, McpServer, OrchestratorProfile, PendingHostEvent};
+pub use batch::{BatchHost, Batches, DiagnosticSource, HostEvent, JournaledEvent, McpServer, OrchestratorProfile, PendingHostEvent};
 pub use ended::{EndedJournal, Retained};
 pub use provider::{HostNormalizer, HostScope, HostSpec, NativeProvider};
 pub use records::{InputRecord, SessionRecord, conversation_session};

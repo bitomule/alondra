@@ -50,6 +50,7 @@ format = 1
 enabled = true      # default false
 committed = true    # default true
 dir = "specs"       # default "specs"
+ignore = ["Cargo.lock"]                       # generated files no component owns
 
 [decisions]
 enabled = true      # default false

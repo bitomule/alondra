@@ -274,6 +274,10 @@ impl OrchestratorModel {
         }
         arguments.push(if state.resumes { format!("--resume={}", state.session) } else { format!("--session-id={}", state.session) });
         lock(&self.0.starts).push(NativeRun { capability: host.capability.clone(), arguments });
+        state.wire.session.native_is("running");
+        self.report(host, state);
+        state.wire.session.offer(&input.to_lowercase());
+        self.report(host, state);
         state.input = input.to_lowercase();
         state.prompt = prompt;
         state.marker = marker;
@@ -410,11 +414,23 @@ impl OrchestratorModel {
             (Some("system"), Some("init")) => "initialized",
             _ => "status",
         };
-        let observation = json!({"type": "sdk", "kind": kind, "native": super::native_ids(&payload), "failures": super::failures(&payload), "payload": payload});
+        let observation = json!({"type": "sdk", "kind": kind, "native": super::native_ids(&payload), "failures": super::failures(&payload), "payload": payload.clone()});
         self.event(host, state, observation);
+        super::read_message(&mut state.wire.session, &payload);
+        self.report(host, state);
+    }
+
+    /// Journals the host's state when it differs from the last one it reported.
+    fn report(&self, host: &OrchestratorHost, state: &mut State) {
+        if let Err(why) = state.wire.report_state(&host.bootstrap, Vec::new()) {
+            self.troubled(why);
+        }
     }
 
     fn event(&self, host: &OrchestratorHost, state: &mut State, observation: Value) {
+        if observation["type"] == "process_exited" {
+            state.wire.session.native_is("exited");
+        }
         if let Err(why) = state.wire.event(&host.bootstrap, observation) {
             self.troubled(why);
         }

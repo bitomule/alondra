@@ -30,70 +30,6 @@ pub use crate::host_fixtures::{HostRoot, fixture_backend, runfile};
 
 pub const TASK: &str = "sdk-slice";
 
-/// A domain whose launches start through the fixture backend: what the native Claude was started
-/// with, the prompts it got, and every host of the domain stopped when this is dropped. Declare it
-/// before the directories it lives in, so its hosts stop first.
-pub struct SdkLaunches {
-    pub domain: Arc<DomainRuntime>,
-    pub capture: PathBuf,
-    pub state_root: PathBuf,
-    pub _state: HostRoot,
-}
-
-impl SdkLaunches {
-    pub fn enable(domain: &Arc<DomainRuntime>, home: &Path) -> Self {
-        let state = HostRoot::new();
-        let (backend, capture) = fixture_backend(home, &state);
-        let state_root = backend.state_root.clone();
-        domain.enable_sdk(backend);
-        Self { domain: Arc::clone(domain), capture, state_root, _state: state }
-    }
-
-    /// The arguments the last native Claude was started with.
-    pub(crate) fn args(&self) -> Vec<String> {
-        let capture: serde_json::Value = serde_json::from_slice(&std::fs::read(&self.capture).unwrap()).unwrap();
-        serde_json::from_value(capture["args"].clone()).unwrap()
-    }
-
-    /// The value the last native Claude got for `flag`.
-    pub fn flag(&self, flag: &str) -> Option<String> {
-        let args = self.args();
-        args.iter().position(|arg| arg == flag).and_then(|at| args.get(at + 1)).cloned()
-            .or_else(|| args.iter().find_map(|arg| arg.strip_prefix(&format!("{flag}=")).map(str::to_owned)))
-    }
-
-    /// Every prompt the native Claudes got, in order, besides the wake Alondra sends after a turn
-    /// that ended empty.
-    pub(crate) fn prompts(&self) -> Vec<String> {
-        not_wakes(std::fs::read_to_string(format!("{}.prompts", self.capture.display())).unwrap_or_default().lines().map(|line| serde_json::from_str(line).unwrap()))
-    }
-
-    /// Each native Claude the hosts started: its session, the one it resumed and its folder.
-    pub fn starts(&self) -> Vec<serde_json::Value> {
-        std::fs::read_to_string(format!("{}.starts", self.capture.display())).unwrap_or_default().lines().map(|line| serde_json::from_str(line).unwrap()).collect()
-    }
-
-    /// What the launch of `agent`'s execution kept beside its host.
-    pub(crate) fn options(&self, agent: &str) -> LaunchOptions {
-        LaunchOptions::load(&self.state_root.join(agent)).unwrap()
-    }
-
-    /// Waits on the domain until `task`'s turns have ended on `turns` cards it rested on.
-    pub async fn until_turns_ended(&self, task: &str, turns: usize) {
-        let mut changed = self.domain.subscribe();
-        let ended = |domain: &DomainRuntime| domain.read().state().interactions.keys()
-            .filter(|card| rests_on(task, card)).count() >= turns;
-        while !ended(&self.domain) {
-            changed.changed().await.unwrap();
-        }
-    }
-
-    /// Waits on the domain until `task`'s first turn ended with Claude's answer.
-    pub async fn until_answered(&self, task: &str) {
-        self.until_turns_ended(task, 1).await;
-    }
-}
-
 /// One move of the owner: send what the store issued, else read the host.
 pub fn advance(driver: &mut Driver) {
     if driver.pending_permits() > 0 {
@@ -113,52 +49,7 @@ pub fn not_wakes(prompts: impl Iterator<Item = String>) -> Vec<String> {
     prompts.filter(|prompt| !prompt.starts_with(alondra_domain_model::WAKE_INSTRUCTION)).collect()
 }
 
-impl Drop for SdkLaunches {
-    fn drop(&mut self) {
-        self.domain.stop_sdk_owners();
-    }
-}
-
-pub const HOLDING_NATIVE: &str = r#"#!/usr/bin/python3
-import json, os, subprocess, sys
-fake = subprocess.Popen([os.path.join(os.path.dirname(os.path.abspath(__file__)), 'native-fake')] + sys.argv[1:], stdin=subprocess.PIPE, close_fds=False)
-for raw in sys.stdin:
-    if json.loads(raw).get('type') == 'user':
-        continue
-    fake.stdin.write(raw.encode())
-    fake.stdin.flush()
-fake.stdin.close()
-sys.exit(fake.wait())
-"#;
-
-impl SdkLaunches {
-    /// `enable`, with a native Claude that keeps every prompt from the fake one: each node starts
-    /// and never begins a turn, so it holds its slot until its task ends.
-    pub(crate) fn enable_holding(domain: &Arc<DomainRuntime>, home: &Path) -> Self {
-        let state = HostRoot::new();
-        let (mut backend, capture) = fixture_backend(home, &state);
-        let fake = home.join("native-fake");
-        std::fs::rename(&backend.native, &fake).unwrap();
-        std::fs::write(&backend.native, HOLDING_NATIVE).unwrap();
-        std::fs::set_permissions(&backend.native, std::fs::Permissions::from_mode(0o700)).unwrap();
-        backend.native_sha256 = backend::digest(&backend.native).unwrap();
-        let state_root = backend.state_root.clone();
-        domain.enable_sdk(backend);
-        Self { domain: Arc::clone(domain), capture, state_root, _state: state }
-    }
-}
-
-impl SdkLaunches {
-    /// While `refused`, no new host gets the folder it needs, so every start fails before the
-    /// domain registers a node; hosts that run already go on.
-    pub fn refuse_starts(&self, refused: bool) {
-        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&self.state_root).unwrap();
-        std::fs::set_permissions(&self.state_root, std::fs::Permissions::from_mode(if refused { 0o500 } else { 0o700 })).unwrap();
-    }
-}
-
-/// What plays the slice's hosts and the native Claude behind each: real processes (`ProcessHosts`),
-/// or a model in the test's own process. The crate that compiles these fixtures names its own in
+/// What plays the slice's hosts and the native Claude behind each: a model in the test's own process. The crate that compiles these fixtures names its own in
 /// `crate::engine_tests::SliceHosts`.
 pub trait Hosts: Default {
     /// The backend launches start, its native Claude kept under `home`.
@@ -177,6 +68,15 @@ pub trait Hosts: Default {
     fn native_capture(&self) -> serde_json::Value;
     /// The host of `group` dies with every process it started, and is gone once this returns.
     fn kill(&self, group: i32);
+    /// A SIGTERM from outside the daemon reaches the host of `group`: it stops as it does when
+    /// asked to, though the daemon asked nothing of it.
+    fn terminate(&self, group: i32);
+    /// How the host of `group` ended, once it did, as the runtime that launched it reads it.
+    fn exit_of(&self, group: i32) -> Option<std::process::ExitStatus>;
+    /// What the daemon asked of the host of `group` to make it stop, in order.
+    fn stops_asked(&self, group: i32) -> Vec<alondra_engine_doubles::agent_host::Stop>;
+    /// The programs the daemon asked the hosts' machine to run, by name, in order.
+    fn programs_run(&self) -> Vec<String>;
     /// Watches the host of `group` as it is now, with every process it started.
     fn watch(&self, group: i32) -> HostWatch;
     /// Claude loses what it kept of `session`, apart from the transcript in its profile.
@@ -214,7 +114,7 @@ pub trait Hosts: Default {
 }
 
 /// What the Codex cases (`codex`) ask of the hosts besides `Hosts`.
-#[cfg(any(feature = "codex", feature = "real-hosts"))]
+#[cfg(feature = "codex")]
 pub trait CodexHosts: Hosts {
     /// The Codex host and the native Codex app-server a Codex backend under `home` launches. The
     /// native writes every request it gets to the transcript its environment names, and reads its
@@ -223,15 +123,29 @@ pub trait CodexHosts: Hosts {
     /// The Codex host of the release before (`agent-host/codex-legacy-fixture.ts`), which lives on
     /// after its app-server exited and keeps taking owners.
     fn codex_legacy_host(&self, home: &Path) -> PathBuf;
+    /// The Codex host of the release before plan supersession
+    /// (`agent-host/codex-plan-legacy-fixture.ts`), which announces no `plan_supersession`.
+    fn codex_plan_legacy_host(&self, home: &Path) -> PathBuf;
     /// The native Codex app-server `native` is killed, as SIGKILL kills it, and is gone once this
     /// returns; its host goes on.
     fn kill_native(&self, native: &alondra_process_group::Member);
+    /// The native Codex app-server the host of `group` runs, while it runs.
+    fn codex_native(&self, group: i32) -> Option<alondra_process_group::Member>;
     /// The host of `group` stops where it is, as SIGSTOP stops it: it reads, answers and says
     /// nothing more, and only a kill ends it.
     fn freeze(&self, group: i32);
     /// The commands a native Codex left running after its turn (`ownedCommand`, whose `release` is
     /// a FIFO) end by themselves.
     fn release_codex_commands(&self, release: &Path);
+    /// Whether the command whose process id a native Codex wrote to `pid_file` still runs.
+    fn codex_command_runs(&self, pid_file: &Path) -> bool;
+}
+
+/// The process id a native Codex wrote to `pid_file` for a command it left running.
+#[cfg(feature = "codex")]
+pub fn codex_command_pid(pid_file: &Path) -> i32 {
+    let written: serde_json::Value = serde_json::from_slice(&std::fs::read(pid_file).unwrap()).unwrap();
+    i32::try_from(written["pid"].as_i64().unwrap()).unwrap()
 }
 
 /// A host a test watches: whether anything of it still runs, and a wait until nothing does.
@@ -251,167 +165,6 @@ impl HostWatch {
         while self.runs() {
             alondra_core::clock::blocking_sleep(std::time::Duration::from_millis(2));
         }
-    }
-}
-
-/// The pinned Node host with the official SDK and the fake native Claude, which records what it gets
-/// in files beside `capture`.
-pub struct ProcessHosts {
-    pub root: HostRoot,
-    pub capture: PathBuf,
-}
-
-impl Default for ProcessHosts {
-    fn default() -> Self {
-        Self::from(HostRoot::new())
-    }
-}
-
-impl From<HostRoot> for ProcessHosts {
-    fn from(root: HostRoot) -> Self {
-        Self { root, capture: PathBuf::new() }
-    }
-}
-
-impl ProcessHosts {
-    fn recorded(&self, suffix: &str) -> Vec<serde_json::Value> {
-        std::fs::read_to_string(format!("{}.{suffix}", self.capture.display())).unwrap_or_default().lines().map(|line| serde_json::from_str(line).unwrap()).collect()
-    }
-}
-
-impl Hosts for ProcessHosts {
-    fn backend(&mut self, home: &Path) -> SdkBackend {
-        let (backend, capture) = fixture_backend(home, &self.root);
-        self.capture = capture;
-        backend
-    }
-
-    fn serve(&self, _: &DomainRuntime) {}
-
-    fn starts(&self) -> Vec<serde_json::Value> {
-        self.recorded("starts")
-    }
-
-    fn prompts(&self) -> Vec<String> {
-        self.recorded("prompts").into_iter().map(|prompt| serde_json::from_value(prompt).unwrap()).collect()
-    }
-
-    fn controls(&self) -> Vec<serde_json::Value> {
-        self.recorded("controls")
-    }
-
-    fn decisions(&self) -> Vec<serde_json::Value> {
-        self.recorded("decisions")
-    }
-
-    fn native_capture(&self) -> serde_json::Value {
-        serde_json::from_slice(&std::fs::read(&self.capture).unwrap()).unwrap()
-    }
-
-    fn kill(&self, group: i32) {
-        kill_group(group);
-    }
-
-    fn watch(&self, group: i32) -> HostWatch {
-        let processes = alondra_process_group::members(group).unwrap();
-        HostWatch::new(move || processes.iter().any(|process| alondra_process_group::alive(process).unwrap()))
-    }
-
-    fn forget(&self, session: &str) {
-        std::fs::remove_file(format!("{}.transcript-{session}", self.capture.display())).unwrap();
-    }
-
-    fn ran_elsewhere(&self, session: &str, prompts: &[&str]) {
-        std::fs::write(format!("{}.transcript-{session}", self.capture.display()), prompts.iter().map(|prompt| format!("{prompt}\n")).collect::<String>()).unwrap();
-    }
-
-    fn hold(&self) {
-        std::fs::write(format!("{}.hold", self.capture.display()), "").unwrap();
-    }
-
-    fn hold_prompts(&self, native: &Path) {
-        std::fs::copy(native, native.with_file_name("native-fake")).unwrap();
-        std::fs::write(native, HOLDING_NATIVE).unwrap();
-    }
-
-    fn release_prompts(&self, native: &Path) {
-        std::fs::copy(native.with_file_name("native-fake"), native).unwrap();
-    }
-
-    fn recover(&self) {
-        std::fs::write(format!("{}.recovered", self.capture.display()), "").unwrap();
-    }
-
-    fn own_turn(&self) {
-        std::fs::write(format!("{}.own-turn", self.capture.display()), "").unwrap();
-    }
-
-    fn runs_in(&self, folder: &Path) -> bool {
-        match std::fs::File::open(folder.join("host.lock")) {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
-            Err(error) => panic!("the host lock in {}: {error}", folder.display()),
-            Ok(lock) => matches!(lock.try_lock(), Err(std::fs::TryLockError::WouldBlock)),
-        }
-    }
-
-    fn strand(&self, folder: &Path) {
-        std::fs::remove_file(folder.join("s")).unwrap();
-    }
-
-    fn native_runs(&self, pid: i32) -> bool {
-        running(pid)
-    }
-
-    fn background(&self) -> Vec<alondra_process_group::Member> {
-        std::fs::read_to_string(format!("{}.background", self.capture.display())).unwrap_or_default().lines()
-            .filter_map(|line| alondra_process_group::process(line.parse().unwrap()).unwrap()).collect()
-    }
-
-    fn background_runs(&self, process: &alondra_process_group::Member) -> bool {
-        alondra_process_group::alive(process).unwrap()
-    }
-
-    fn release_background_command(&self) {
-        std::fs::write(format!("{}.release", self.capture.display()), "done\n").unwrap();
-    }
-
-    fn end_background(&self, processes: &[alondra_process_group::Member]) {
-        alondra_process_group::end_tree(processes, std::time::Duration::from_secs(5)).unwrap();
-    }
-}
-
-#[cfg(any(feature = "codex", feature = "real-hosts"))]
-impl CodexHosts for ProcessHosts {
-    fn codex_executables(&self, home: &Path) -> (PathBuf, PathBuf) {
-        let native = home.join("codex-native");
-        std::fs::copy(runfile("FIXTURE_CODEX_NATIVE"), &native).unwrap();
-        std::fs::set_permissions(&native, std::fs::Permissions::from_mode(0o700)).unwrap();
-        (runfile("FIXTURE_CODEX_HOST"), native)
-    }
-
-    fn codex_legacy_host(&self, _: &Path) -> PathBuf {
-        runfile("FIXTURE_CODEX_LEGACY_HOST")
-    }
-
-    fn kill_native(&self, native: &alondra_process_group::Member) {
-        let mut exits = alondra_process_group::Exits::new().unwrap();
-        exits.watch(native).unwrap();
-        // SAFETY: the test signals only the app-server its own fixture launched.
-        assert_eq!(unsafe { libc::kill(native.pid, libc::SIGKILL) }, 0, "{}", std::io::Error::last_os_error());
-        exits.wait().unwrap();
-    }
-
-    fn freeze(&self, group: i32) {
-        // SAFETY: the test stops only the host its own fixture launched.
-        assert_eq!(unsafe { libc::kill(group, libc::SIGSTOP) }, 0, "{}", std::io::Error::last_os_error());
-        let mut status = 0;
-        // SAFETY: status is writable, and the host is this test process's child; WUNTRACED consumes no exit.
-        assert_eq!(unsafe { libc::waitpid(group, &mut status, libc::WUNTRACED) }, group);
-        assert!(libc::WIFSTOPPED(status));
-    }
-
-    fn release_codex_commands(&self, release: &Path) {
-        std::fs::write(release, "").unwrap();
     }
 }
 
@@ -1024,18 +777,19 @@ impl<H: Hosts> Slice<H> {
 
 }
 
-impl Slice<ProcessHosts> {
+impl<H: Hosts> Slice<H> {
     /// The command Claude left running in the background (`background-command`).
     pub fn background_command(&self) -> alondra_process_group::Member {
-        let pid: i32 = std::fs::read_to_string(format!("{}.background", self.hosts.capture.display())).unwrap().parse().unwrap();
-        alondra_process_group::members(alondra_process_group::group(pid).unwrap().unwrap()).unwrap()
-            .into_iter().find(|member| member.pid == pid).expect("the background command runs")
+        let background = self.hosts.background();
+        let [command] = background.as_slice() else { panic!("one command runs in the background: {background:?}") };
+        assert!(self.hosts.background_runs(command), "the background command runs");
+        command.clone()
     }
 
     /// A daemon of this release that took over a node running a command in the background on a
     /// host of the release before, as an upgrade leaves it: the daemon, its driver, the node's
-    /// Claude session and the old host's processes.
-    pub fn upgraded_during_a_background_command(&self) -> (Arc<DomainRuntime>, Driver, String, Vec<alondra_process_group::Member>) {
+    /// Claude session and the old host.
+    pub fn upgraded_during_a_background_command(&self) -> (Arc<DomainRuntime>, Driver, String, HostWatch) {
         let before = self.release_before();
         let mut driver = self.launch_with_backend(&before, "background-command", capabilities());
         while lifecycle(&*self.domain).activity() != ActivityView::OwnWork {
@@ -1043,14 +797,14 @@ impl Slice<ProcessHosts> {
         }
         let command = self.background_command();
         let session = self.starts()[0]["session"].as_str().unwrap().to_owned();
-        let old_host = alondra_process_group::members(driver.worker.host_group().unwrap()).unwrap();
+        let old_host = self.hosts.watch(driver.worker.host_group().unwrap());
         // The daemon upgrades: it exits and leaves its hosts running for the next one.
         drop(driver);
         let upgraded = self.restart();
         upgraded.enable_sdk(self.backend.clone());
         let (_, adopted) = take_all(&(upgraded.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &self.backend).pop().expect("the start takes the execution");
         let adopted = adopted.unwrap_or_else(|Failed { why, .. }| panic!("the execution was not taken over: {why}"));
-        assert!(alondra_process_group::alive(&command).unwrap(), "the background command survived the upgrade");
+        assert!(self.hosts.background_runs(&command), "the background command survived the upgrade");
         assert!(adopted.worker.runs_another_release(), "the node goes on on the host of the release before");
         assert_eq!(self.starts().len(), 1, "no Claude started again");
         (upgraded, adopted, session, old_host)
@@ -1058,25 +812,21 @@ impl Slice<ProcessHosts> {
 
     /// What the orchestrator said after the move reached the same session on a host of this release, the
     /// host of the release before is gone, and nothing was asked.
-    pub fn assert_moved_to_this_release(&self, upgraded: &DomainRuntime, session: &str, old_host: &[alondra_process_group::Member]) {
+    pub fn assert_moved_to_this_release(&self, upgraded: &DomainRuntime, session: &str, old_host: &HostWatch) {
         let starts = self.starts();
         assert_eq!(starts.len(), 2, "one more Claude started, on this release's host: {starts:?}");
         assert_eq!(starts[1]["resume"].as_str(), Some(session), "it resumed the same session");
         let prompts = self.prompts();
         assert_eq!(prompts.len(), 2, "the new host's Claude got only what the orchestrator said, nothing about a cut: {prompts:?}");
         assert!(prompts[1].ends_with("Add the tests first") && !prompts[1].contains("cut off"), "nothing about a cut: {prompts:?}");
-        let left: Vec<String> = old_host.iter().filter(|process| alondra_process_group::alive(process).unwrap()).map(ToString::to_string).collect();
-        assert!(left.is_empty(), "the host of the release before is gone: {left:?}");
+        assert!(!old_host.runs(), "the host of the release before is gone");
         assert_eq!(Slice::other_cards(upgraded), Vec::<String>::new(), "moving the node asked the user nothing");
     }
 
 }
 
-#[cfg(any(feature = "codex", feature = "real-hosts"))]
+#[cfg(feature = "codex")]
 #[path = "codex_fixtures.rs"]
 pub mod codex;
-#[cfg(feature = "real-hosts")]
-#[path = "antigravity_fixtures.rs"]
-pub mod antigravity;
 #[path = "untaken_fixtures.rs"]
 pub mod untaken;

@@ -7,7 +7,7 @@
       "client": "ios",
       "cursor": "<cursor>",
       "data_epoch": "<data_epoch>",
-      "key": "card:decision-t1-1-6",
+      "key": "card:decision-t1-1-10",
       "protocol": 1,
       "sections": [
         {
@@ -19,7 +19,7 @@
                 {
                   "attachments": false,
                   "enabled": true,
-                  "id": "accept:decision-t1-1-6@<revision>",
+                  "id": "accept:decision-t1-1-10@<revision>",
                   "input": {
                     "kind": "none"
                   },
@@ -57,10 +57,10 @@
                 "tone": "accent"
               },
               "icon": "document",
-              "id": "decision-t1-1-6",
+              "id": "decision-t1-1-10",
               "kind": "review",
               "link": {
-                "key": "card:decision-t1-1-6",
+                "key": "card:decision-t1-1-10",
                 "kind": "view"
               },
               "meta": "Move the GitHub client behind a port",
@@ -71,7 +71,7 @@
                   "kind": "blocks"
                 },
                 "enabled": true,
-                "id": "changes:decision-t1-1-6@<revision>",
+                "id": "changes:decision-t1-1-10@<revision>",
                 "input": {
                   "kind": "text",
                   "multiline": true,
@@ -242,7 +242,7 @@
   "sections": [
     {
       "card_ids": [
-        "decision-t1-1-6"
+        "decision-t1-1-10"
       ],
       "card_waits": [
         "question"

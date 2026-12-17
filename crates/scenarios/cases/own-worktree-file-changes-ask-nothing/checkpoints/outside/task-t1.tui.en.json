@@ -73,7 +73,7 @@
           "icon": "history",
           "id": "now",
           "link": {
-            "key": "card:decision-t1-1-12",
+            "key": "card:decision-t1-1-16",
             "kind": "view"
           },
           "struck": false,
@@ -139,10 +139,10 @@
             "tone": "warning"
           },
           "icon": "warning",
-          "id": "decision-t1-1-12",
+          "id": "decision-t1-1-16",
           "kind": "authorize",
           "link": {
-            "key": "card:decision-t1-1-12",
+            "key": "card:decision-t1-1-16",
             "kind": "view"
           },
           "meta": "Clean up and resolve the merge",

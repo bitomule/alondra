@@ -1,10 +1,19 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, watch, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { createConnection } from 'node:net';
+import { createInterface } from 'node:readline';
+import { appendFileSync, chmodSync, closeSync, existsSync, openSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, watch, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { AntigravitySession, ANTIGRAVITY_CAPABILITIES, ANTIGRAVITY_VERSION, CREDENTIAL_ENVIRONMENT, alondraMcpEnvironment, antigravityEnvironment, parseAgyVersion, agyVersionSupported, readKeyFile } from './antigravity-session.js';
+import { Channel } from './channel.js';
+import { PROTOCOL_VERSION } from './frame.js';
 import { InputNotOffered } from './host-session.js';
+import { ownerProof } from './ownership.js';
 
 const ROOT = process.env.TEST_TMPDIR ?? tmpdir();
 const FAKE = resolve('agent-host/fake-agy-acp.mjs');
@@ -604,6 +613,99 @@ test('when agy does not honour a cancel, force stop kills it after it ignores SI
   assert.equal(existsSync(temporary), false, 'the host removes its TMPDIR when the session ends');
 });
 
+/** The host as the daemon starts it: its own process group, the bootstrap on its stdin, and agy replaced by the fake. */
+const GROUP_HOST = `
+import { fileURLToPath } from 'node:url';
+const { loadBootstrap } = await import(process.env.BOOTSTRAP_MODULE);
+const { antigravityHost, ANTIGRAVITY_VERSION } = await import(process.env.SESSION_MODULE);
+const host = antigravityHost(loadBootstrap(fileURLToPath(import.meta.url), ANTIGRAVITY_VERSION), { argvPrefix: [process.env.FAKE_AGY] });
+await host.listen();
+process.stdout.write('Alondra host: socket listening\\n');
+`;
+
+const gone = (pid) => { try { process.kill(pid, 0); return false; } catch (error) { if (error.code === 'ESRCH') return true; throw error; } };
+
+async function until(done, what) {
+  const deadline = Date.now() + 20000;
+  while (!done()) {
+    assert(Date.now() < deadline, what);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+// spec: antigravity.sessions/force-stop-ends-agys-group
+test('a force stop sent to the host ends agy and a process it started that ignores SIGTERM', { timeout: 60000 }, async (t) => {
+  // assumption: a process agy starts stays in agy's process group.
+  const named = namedAssumptions(testAt(Number(/:(\d+):\d+\)?$/.exec(new Error().stack.split('\n')[1])[1])));
+  const temporary = realpathSync(tmpdir());
+  const root = mkdtempSync(join(temporary.length <= 32 ? temporary : realpathSync('/tmp'), 'agyg-'));
+  chmodSync(root, 0o700);
+  const record = join(root, 'record'); mkdirSync(record);
+  const artifact = join(root, 'host.mjs');
+  writeFileSync(artifact, GROUP_HOST);
+  const hash = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
+  const fence = { profile_id: 'default', account_id: 'default', data_epoch: 'epoch-test', host_id: 'host-test' };
+  const execution = { task_id: 'task-test', agent_id: 'agent-test', conversation_id: 'conversation-test', process_instance_id: 'process-test', generation: 7 };
+  const config = {
+    state_dir: root, ownership_path: join(root, 'host.lock'), socket_path: join(root, 's'),
+    host_instance_id: 'group-fixture', control_secret: randomBytes(32).toString('hex'), fence, execution,
+    manifest: { mode: 'node_bundle', artifact_path: artifact, host_release: 'fixture-release', host_sha256: hash(artifact), executable_sha256: hash(NODE), sdk_version: ANTIGRAVITY_VERSION },
+    native: {
+      session_id: SESSION, executable: NODE, cwd: root,
+      env: {
+        HOME: root, PATH: '/usr/bin:/bin', ALONDRA_HOME: root, ALONDRA_DOMAIN_CAPABILITY: 'fixture-capability', ALONDRA_DOMAIN_PROTOCOL: '2',
+        ALONDRA_SESSION_ID: 'fixture-node', ALONDRA_PROVIDER: 'antigravity', ALONDRA_FAKE_AGY_RECORD: record,
+        ALONDRA_FAKE_AGY_SCRIPT: JSON.stringify([[{ child: {} }, { message: 'Working on it' }, { hold: { ignoreCancel: true } }]]),
+      },
+    },
+    worker: { plugins: [], disallowed_tools: [], settings: { antigravity: { access: 'google', instructions: 'Node instructions', mcp_servers: { alondra: { command: MCP_COMMAND, args: ['mcp-node'] } } } } },
+  };
+  writeFileSync(config.ownership_path, JSON.stringify(config), { mode: 0o600 });
+  const descriptor = openSync(config.ownership_path, 'r');
+  // The host leads a group of its own, as the daemon starts it: the force stop must end that group, never this test's.
+  const host = spawn(NODE, [artifact], {
+    cwd: root, detached: true, stdio: [descriptor, 'pipe', 'pipe'],
+    env: { PATH: '/usr/bin:/bin', BOOTSTRAP_MODULE: pathToFileURL(resolve('agent-host/bootstrap.js')).href, SESSION_MODULE: pathToFileURL(resolve('agent-host/antigravity-session.js')).href, FAKE_AGY: FAKE },
+  });
+  closeSync(descriptor);
+  const exited = new Promise((resolve) => host.once('exit', (code, signal) => resolve({ code, signal })));
+  let stderr = ''; host.stderr.on('data', (bytes) => { stderr = (stderr + bytes).slice(-16384); });
+  let socket;
+  t.after(async () => {
+    socket?.destroy();
+    try { process.kill(-host.pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') throw error; }
+    await exited;
+    rmSync(root, { recursive: true, force: true });
+  });
+  const listening = createInterface({ input: host.stdout });
+  const [hint] = await Promise.race([once(listening, 'line'), exited.then((value) => { throw new Error(`the host ended before it listened: ${JSON.stringify(value)} ${stderr}`); })]);
+  assert.equal(hint, 'Alondra host: socket listening'); listening.close();
+  socket = createConnection(config.socket_path);
+  const frames = []; const waits = [];
+  const channel = new Channel(socket, (frame) => {
+    frames.push(frame);
+    for (let index = waits.length - 1; index >= 0; index--) if (waits[index].predicate(frame)) waits.splice(index, 1)[0].resolve(frame);
+  }, () => {});
+  const next = (predicate) => frames.find(predicate) ? Promise.resolve(frames.find(predicate)) : new Promise((resolve) => waits.push({ predicate, resolve }));
+  const send = (body) => channel.write({ protocol_version: PROTOCOL_VERSION, body });
+  const challenge = (await next((frame) => frame.body.type === 'challenge')).body;
+  const attach = { type: 'attach', fence, execution, host_instance_id: config.host_instance_id, nonce: challenge.nonce, owner_generation: 1, host_release: config.manifest.host_release, host_sha256: config.manifest.host_sha256, executable_sha256: config.manifest.executable_sha256, sdk_version: ANTIGRAVITY_VERSION };
+  attach.proof = ownerProof(Buffer.from(config.control_secret, 'hex'), attach);
+  await send(attach); await next((frame) => frame.body.type === 'attached');
+  const command = (id, action) => send({ type: 'command', fence, execution, command_id: id, deadline_ms: Date.now() + 3_600_000, action });
+  await command('start-fixture', { type: 'start', cwd: root, input_id: input(3), prompt: 'Start something that outlives a cancel' });
+  await until(() => lines(join(record, 'children.jsonl')).length > 0 && lines(join(record, 'starts.jsonl')).length > 0, 'agy started a process');
+  const agy = lines(join(record, 'starts.jsonl'))[0].pid;
+  const child = lines(join(record, 'children.jsonl'))[0].pid;
+  assert(!gone(agy) && !gone(child), 'agy and the process it started run');
+  await command('force-stop-fixture', { type: 'force_stop' });
+  assert.equal((await exited).signal, 'SIGKILL', `the host ended its own group: ${stderr}`);
+  await until(() => gone(agy) && gone(child) && gone(-host.pid), 'nothing of agy\'s group runs after the force stop');
+  const messages = lines(join(record, 'messages.jsonl'));
+  assert(messages.some((message) => message.method === 'session/close'), 'the force stop closed agy\'s session');
+  assert.deepEqual([...new Set(lines(join(record, 'assumptions.jsonl')))].sort(), [...named].sort(), 'the test names exactly the assumptions the fake made for it');
+});
+
 // spec: antigravity.sessions/agy-dies-mid-turn
 test('agy dying mid-turn cancels the pending decision and reports the lost transport after its last evidence', { timeout: 30000 }, async (t) => {
   // assumption: agy asks a permission with `session/request_permission`, carrying the tool call and the options it offers, and goes on with the turn once it is answered.
@@ -980,9 +1082,7 @@ test('a Cloud project account without a key and with a project and a location, b
 test('each assumption the fake agy marks is named inside a test that relies on it, and no test names one the fake does not mark', () => {
   const made = new Set([...readFileSync(FAKE, 'utf8').matchAll(/assume\("([^"]+)"\)/g)].map((match) => match[1]));
   const bodies = SOURCE.join('\n').split(/^(?=\s*test\()/m).slice(1);
-  // The daemon's own tests of a real host run the fake too, and check what it made for them the same way.
-  const engine = readFileSync(resolve('crates/engine-sdk/src/sdk_owner/antigravity_tests.rs'), 'utf8');
-  const named = new Set([...bodies.flatMap(namedAssumptions), ...namedAssumptions(engine)]);
+  const named = new Set(bodies.flatMap(namedAssumptions));
   assert.ok(made.size > 0, 'the fake marks what it assumes where it does it');
   for (const assumption of made) assert.ok(named.has(assumption), `no test names the fake's assumption "${assumption}"`);
   for (const assumption of named) assert.ok(made.has(assumption), `a test names "${assumption}", which the fake does not mark`);

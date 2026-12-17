@@ -76,7 +76,7 @@ fn orchestrator(directory: &Path, home: &Path) -> Orchestrator {
     }
 }
 
-struct BatchOwner {
+pub(super) struct BatchOwner {
     epoch: DataEpoch,
     run: String,
 }
@@ -102,14 +102,14 @@ impl HostOwner for BatchOwner {
 }
 
 /// The batches of one test, which share the native Claude's conversations as a daemon's do.
-struct Batches {
+pub(super) struct Batches {
     directory: test_support::Directory,
     under: Orchestrator,
     runs: usize,
 }
 
 impl Batches {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let directory = test_support::Directory::for_unix_socket();
         private_directory(&directory);
         let home = directory.join("home");
@@ -118,7 +118,7 @@ impl Batches {
         Self { directory, under, runs: 0 }
     }
 
-    fn start(&mut self, session: &str, resume: bool, prompt: &str) -> BatchHost<BatchOwner> {
+    pub(super) fn start(&mut self, session: &str, resume: bool, prompt: &str) -> BatchHost<BatchOwner> {
         self.runs += 1;
         let (state, cwd) = (self.directory.join(format!("host-{}", self.runs)), self.directory.join(format!("batch-{}", self.runs)));
         private_directory(&state);

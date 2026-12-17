@@ -41,7 +41,6 @@ fn node_leaving(slice: &Slice, commands: &str) -> AgentId {
 }
 
 // spec: task-close.delivery-leftovers/stopped-at-final-delivery
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_final_result_stops_every_command_its_node_left_running() {
     let slice = Slice::new();
@@ -58,7 +57,6 @@ async fn a_final_result_stops_every_command_its_node_left_running() {
 }
 
 // spec: task-close.delivery-leftovers/nothing-to-stop
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_final_result_with_nothing_running_records_nothing_stopped() {
     let slice = Slice::new();
@@ -75,7 +73,6 @@ async fn a_final_result_with_nothing_running_records_nothing_stopped() {
 }
 
 // spec: task-close.delivery-leftovers/no-turn-after-final-delivery
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn work_that_ends_after_the_final_result_wakes_no_node() {
     let slice = Slice::new();
@@ -98,7 +95,6 @@ fn work_that_ends_after_the_final_result_wakes_no_node() {
 }
 
 // spec: task-close.delivery-leftovers/post-merge-work-keeps-running
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn work_declared_for_after_the_merge_keeps_running_at_the_final_result() {
     let slice = Slice::new();
@@ -115,7 +111,6 @@ async fn work_declared_for_after_the_merge_keeps_running_at_the_final_result() {
 }
 
 // spec: task-close.delivery-leftovers/close-ends-every-process
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn closing_the_session_ends_every_process_under_its_host() {
     let slice = Slice::new();
@@ -128,7 +123,6 @@ async fn closing_the_session_ends_every_process_under_its_host() {
 }
 
 // spec: task-close.delivery-leftovers/sent-back-after-stop
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_node_whose_commands_were_stopped_works_again_when_its_result_is_sent_back() {
     use crate::sdk_owner::step_fixtures::release::{gate_look, tell};

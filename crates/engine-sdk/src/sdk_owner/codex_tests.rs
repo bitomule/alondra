@@ -1,34 +1,22 @@
-//! The owner's tests with Codex nodes, on the Codex host model or, with the feature real-hosts, the
-//! real Codex host and a fake native Codex.
+//! The owner's tests with Codex nodes, on the Codex host model.
 use alondra_engine_live::node_reports::ReportsOf as _;
 use crate::domain_runtime::DomainRuntime;
-#[cfg(not(feature = "real-hosts"))]
 use crate::live::LiveOf as _;
-#[cfg(not(feature = "real-hosts"))]
 use crate::provider_transition::TransitionsOf as _;
-#[cfg(not(feature = "real-hosts"))]
 use alondra_store_sqlite::AsSqlite as _;
 use crate::sdk_owner::SdkOwners as _;
 use super::*;
-#[cfg(not(feature = "real-hosts"))]
 use alondra_engine_admission::AdmissionOf as _;
 use alondra_core::accounts::Provider;
-#[cfg(not(feature = "real-hosts"))]
 use alondra_core::accounts::AccountId;
-#[cfg(feature = "real-hosts")]
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
-#[cfg(feature = "real-hosts")]
-use crate::host_fixtures::runfile;
 use super::fixtures::*;
-#[cfg(not(feature = "real-hosts"))]
 use super::step_fixtures::{instruct, tell};
-#[cfg(feature = "real-hosts")]
-use super::step_fixtures::{archived_receipt_after_an_empty_successor, host_announcement, survivors, test_process_holding};
+use super::step_fixtures::archived_receipt_after_an_empty_successor;
 use crate::sdk_owner::fixtures::codex::*;
 use crate::sdk_owner::fixtures::codex::launch;
 
-#[cfg(not(feature = "real-hosts"))]
 #[path = "codex_release_tests.rs"]
 mod release;
 
@@ -42,7 +30,6 @@ fn a_transcript_line_still_being_written_is_read_once_its_newline_lands() {
     assert_eq!(resumed_threads(&trace).len(), 1);
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn reopening_codex_with_a_retained_mapping_but_a_missing_rollout_starts_a_clean_thread() {
     let slice = Slice::new();
@@ -96,7 +83,6 @@ fn reopening_codex_with_a_retained_mapping_but_a_missing_rollout_starts_a_clean_
 }
 
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_codex_node_uses_the_real_owner_store_and_commits_final_public_context_before_ack() {
     let slice = Slice::new();
@@ -137,7 +123,6 @@ fn a_codex_node_uses_the_real_owner_store_and_commits_final_public_context_befor
     driver.stop().unwrap();
 }
 
-#[cfg(feature = "real-hosts")]
 #[test]
 fn a_codex_app_server_survives_owner_and_log_reader_loss_and_adopts_without_reoffering() {
     let slice = Slice::new();
@@ -145,47 +130,168 @@ fn a_codex_app_server_survives_owner_and_log_reader_loss_and_adopts_without_reof
     let mut driver = launch(&slice);
     while Slice::lifecycle(&*slice.domain).activity() != ActivityView::Working { driver.observe_written().unwrap(); }
     let group = driver.worker.host_group().unwrap();
-    let processes = alondra_process_group::members(group).unwrap();
-    assert!(processes.len() >= 2, "the real persistent host and fake native app-server must both be running");
+    let native = native_process(&mut driver);
+    let host = slice.hosts.watch(group);
     drop(driver);
-    assert!(processes.iter().all(|process| alondra_process_group::alive(process).unwrap()), "losing the owner and its stdout/stderr reader must not terminate native work");
+    assert!(host.runs(), "losing the owner and its stdout/stderr reader must not terminate native work");
     let restarted = slice.restart();
     let mut adopted = adopt(restarted.clone(), &slice.backend, TASK.into(), Some(&slice.plugin)).unwrap();
     assert_eq!(adopted.worker.stopper().and_then(|stopper| stopper.process_group()), Some(group));
     assert_eq!(owner_generation(&slice.database), 2);
-    assert!(processes.iter().all(|process| alondra_process_group::alive(process).unwrap()));
+    assert_eq!(native_process(&mut adopted), native, "the same app-server still runs under the adopted host");
     assert_eq!(transcript(&trace).iter().filter(|message| message["method"] == "initialize").count(), 1, "live adoption cannot create a second native app-server");
     assert_eq!(transcript(&trace).iter().filter(|message| message["method"] == "turn/start").count(), 1, "a handed input is never sent again during adoption");
     adopted.stop().unwrap();
-    assert!(processes.iter().all(|process| !alondra_process_group::alive(process).unwrap()));
+    assert!(!host.runs());
 }
 
-#[cfg(feature = "real-hosts")]
-#[test]
-#[ignore = "opt-in: explicit pinned Codex CLI, isolated HOME and loopback model double"]
-fn an_actual_codex_cli_runs_through_the_real_owner_store_without_real_credentials_or_external_inference() {
-    let slice=Slice::new();configured(&slice,"complete");
-    let (_model,model_trace,code_home,selected)=native_model_fixture(&slice,None,alondra_engine_doubles::accounts::codex_fixture());
-    let acknowledgements = watch_acknowledgements(&slice);
-    let mut driver = launch_selected(&slice, selected.clone());
-    slice.settle(&mut driver);
-    let state = slice.domain.state().unwrap();
-    assert_eq!(state.tasks[&TaskId::from(TASK)].provider, Provider::Codex);
-    assert!(!state.tasks[&TaskId::from(TASK)].over());
-    assert_eq!(state.tasks[&TaskId::from(TASK)].selection.as_ref(), Some(&selected));
-    assert!(Slice::lifecycle(&*slice.domain).pending_inputs().is_empty());
-    let public: Vec<String> = slice.observer().prepare("SELECT content FROM task_context_items WHERE task_id=?1 AND source='assistant' ORDER BY id").unwrap()
+#[derive(Debug, PartialEq, Eq)]
+struct DurableNativeWork {
+    instance: String,
+    conversation: String,
+    requests: Vec<(String, String, String)>,
+    permission_cards: Vec<(String, String, Option<String>, bool)>,
+    command_events: Vec<String>,
+}
+
+/// What the store keeps of the node's native work: its execution, the decisions its app-server
+/// asked for, the cards that hold them and the events of the commands it left running.
+fn durable_native_work(slice: &Slice) -> DurableNativeWork {
+    let database = slice.observer();
+    let (instance, conversation) = database.query_row("SELECT e.instance_id,e.conversation_id FROM lifecycle_executions e JOIN lifecycle_current_execution c USING(task_id,generation,node_id) WHERE e.task_id=?1", [TASK], |row| Ok((row.get(0)?, row.get(1)?))).unwrap();
+    let requests = database.prepare("SELECT request_id,kind,CAST(payload AS TEXT) FROM lifecycle_decision_requests WHERE task_id=?1 ORDER BY epoch").unwrap()
+        .query_map([TASK], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?))).unwrap().map(Result::unwrap).collect();
+    let permission_cards = database.prepare("SELECT i.id,i.card,i.answer,i.withdrawn FROM interactions i JOIN interaction_holds h ON h.interaction_id=i.id WHERE i.task_id=?1 AND h.hold='permission' ORDER BY i.id").unwrap()
+        .query_map([TASK], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))).unwrap().map(Result::unwrap).collect();
+    let command_events = database.prepare("SELECT event FROM lifecycle_events WHERE task_id=?1 AND event LIKE '%owned-command%' ORDER BY revision").unwrap()
         .query_map([TASK], |row| row.get(0)).unwrap().map(Result::unwrap).collect();
-    assert_eq!(public, ["Native Codex owner/store proof completed.", "Native Codex owner/store proof completed."]);
-    let requests = transcript(&model_trace);
-    assert_eq!(requests.len(), 2, "one native model request for the task and one for its canonical wake");
-    assert!(requests.iter().all(|request| request["model"].as_str() == selected.effective.as_ref().map(|effective| effective.model.model.as_str())));
-    assert!(!acknowledgements.lock().unwrap().is_empty());
-    assert_synthetic_native_auth(&code_home);
-    driver.stop().unwrap();
+    DurableNativeWork { instance, conversation, requests, permission_cards, command_events }
 }
 
-#[cfg(not(feature = "real-hosts"))]
+/// Every frame a host journaled in its outbox, as it sent or kept it.
+fn host_journal(path: &Path) -> Vec<serde_json::Value> {
+    let bytes = std::fs::read(path).unwrap();
+    let mut offset = 0;
+    let mut frames = Vec::new();
+    while offset + 4 <= bytes.len() {
+        let length = u32::from_be_bytes(bytes[offset..offset + 4].try_into().unwrap()) as usize;
+        offset += 4;
+        if offset + length > bytes.len() {
+            break;
+        }
+        frames.push(serde_json::from_slice(&bytes[offset..offset + length]).unwrap());
+        offset += length;
+    }
+    frames
+}
+
+/// The generation of the last owner the host's own journal says it attached to.
+fn attached_owner_generation(journal: &Path) -> i64 {
+    host_journal(journal).iter().filter(|frame| frame["body"]["type"] == "attached").map(|frame| frame["body"]["owner_generation"].as_i64().unwrap()).last().unwrap_or(0)
+}
+
+/// The native app-server reports a usage checkpoint after the last takeover, which the daemon reads
+/// from the live host and commits with its normalization checkpoint.
+fn prove_live_observation_after_final_adoption(slice: &Slice, journal: &Path, release: &mut std::fs::File) {
+    std::io::Write::write_all(release, b"observe").unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(45);
+    loop {
+        let cursor = host_journal(journal).iter()
+            .find(|frame| frame["body"]["observation"]["payload"]["method"] == "thread/tokenUsage/updated" && frame["body"]["observation"]["payload"]["params"]["tokenUsage"]["total"]["totalTokens"] == 37)
+            .map(|frame| frame["body"]["cursor"].as_u64().unwrap());
+        let committed = cursor.is_some_and(|cursor| slice.observer().query_row(
+            "SELECT EXISTS(SELECT 1 FROM provider_observations o JOIN provider_normalization_checkpoints c ON c.task_id=o.task_id AND c.generation=o.generation JOIN lifecycle_current_execution e ON e.task_id=o.task_id AND e.generation=o.generation WHERE o.task_id=?1 AND o.cursor=?2 AND c.cursor>=o.cursor)",
+            rusqlite::params![TASK, i64::try_from(cursor).unwrap()], |row| row.get::<_, bool>(0)).unwrap());
+        if committed {
+            return;
+        }
+        assert!(std::time::Instant::now() < deadline, "the daemon did not normalize the native observation after live adoption");
+        alondra_core::clock::blocking_sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+fn make_fifo(path: &Path) {
+    let name = std::ffi::CString::new(path.to_str().unwrap()).unwrap();
+    // SAFETY: the path is a new name inside the test's own folder.
+    assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+}
+
+/// A daemon that crashes and starts again takes the Codex host of the node over with what it held,
+/// as the daemon does at startup (`adopt_all`), three times in a row.
+fn a_codex_node_holding_native_work_survives_three_daemon_restarts(mode: &str, owns_a_command: bool) {
+    let slice = Slice::new();
+    let trace = configured(&slice, mode);
+    let checkpoint = slice._home.join("checkpoint-release");
+    make_fifo(&checkpoint);
+    let owned_command = owns_a_command.then(|| slice._home.join("owned-command-pid"));
+    let mut fixture = serde_json::json!({"checkpointRelease": checkpoint});
+    if let Some(pid_file) = &owned_command {
+        let release = slice._home.join("command-release");
+        make_fifo(&release);
+        fixture["ownedCommand"] = serde_json::json!({"release": release, "pidFile": pid_file});
+    }
+    std::fs::write(slice._home.join("codex-native.account.json"), serde_json::to_vec(&fixture).unwrap()).unwrap();
+    let mut checkpoint_release = std::fs::OpenOptions::new().read(true).write(true).open(&checkpoint).unwrap();
+    let mut driver = launch(&slice);
+    slice.until(&mut driver, |slice| match owns_a_command {
+        true => Slice::lifecycle(&*slice.domain).activity() == ActivityView::OwnWork,
+        false => Slice::open_decision_cards(&slice.domain).len() == 1,
+    });
+    let group = driver.worker.host_group().unwrap();
+    let native = native_process(&mut driver);
+    let host = slice.hosts.watch(group);
+    let cards = Slice::open_decision_cards(&slice.domain);
+    let expected = durable_native_work(&slice);
+    if owns_a_command {
+        assert!(!expected.command_events.is_empty());
+    } else {
+        assert_eq!(expected.requests.len(), 1);
+        assert_eq!(expected.requests[0].1, "permission");
+        assert_eq!(expected.permission_cards.len(), 1);
+        assert_eq!(expected.permission_cards[0].2, None);
+        assert!(!expected.permission_cards[0].3);
+    }
+    drop(driver);
+    let journal = slice.backend.state_root.join(&expected.instance).join("outbox");
+    for restart in 1..=3 {
+        let restarted = slice.restart();
+        restarted.enable_sdk(slice.backend.clone());
+        adopt_all(&(restarted.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &slice.backend);
+        assert_eq!(owner_generation(&slice.database), restart + 1, "the startup takeover claims the live execution in restart {restart}");
+        assert_eq!(attached_owner_generation(&journal), restart + 1, "the existing host durably accepted the new owner, rather than the store merely reserving it");
+        let agent = restarted.state().unwrap().tasks[&TaskId::from(TASK)].agent_id.clone().unwrap();
+        assert!(restarted.owns_sdk_host(&agent), "the restarted daemon owns the host it took over");
+        if restart == 3 {
+            prove_live_observation_after_final_adoption(&slice, &journal, &mut checkpoint_release);
+        }
+        assert_eq!(durable_native_work(&slice), expected, "the pending permission or owned work survives the replacement of the daemon");
+        assert_eq!(Slice::open_decision_cards(&restarted), cards, "the pending permission survives the replacement");
+        assert_eq!(slice.hosts.codex_native(group), Some(native.clone()), "the same app-server still runs under the host");
+        if let Some(pid_file) = &owned_command {
+            assert!(slice.hosts.codex_command_runs(pid_file), "the owned command keeps running");
+        }
+        let requests = transcript(&trace);
+        for method in ["initialize", "thread/start", "turn/start"] {
+            assert_eq!(requests.iter().filter(|message| message["method"] == method).count(), 1, "no repeated {method} during adoption {restart}");
+        }
+        assert!(requests.iter().all(|message| message["method"] != "thread/resume"));
+        let programs = slice.hosts.programs_run();
+        assert!(programs.iter().all(|program| !["claude", "security", "launchctl"].iter().any(|forbidden| program.ends_with(forbidden))), "Codex-only adoption cannot run Claude, security or launchctl: {programs:?}");
+        assert!(host.runs());
+        if restart == 3 { restarted.stop_sdk_owners(); } else { restarted.crash_sdk_owners(); }
+    }
+}
+
+#[test]
+fn a_codex_permission_survives_three_daemon_restarts_in_the_same_host() {
+    a_codex_node_holding_native_work_survives_three_daemon_restarts("permission", false);
+}
+
+#[test]
+fn a_codex_owned_command_survives_three_daemon_restarts_in_the_same_host() {
+    a_codex_node_holding_native_work_survives_three_daemon_restarts("blocked_command", true);
+}
+
 #[test]
 fn an_accepted_native_request_stays_pending_until_its_exact_native_user_item_is_observed() {
     let slice = Slice::new();
@@ -204,7 +310,6 @@ fn an_accepted_native_request_stays_pending_until_its_exact_native_user_item_is_
     driver.stop().unwrap();
 }
 
-#[cfg(feature = "real-hosts")]
 #[test]
 fn an_archived_codex_receipt_reconciles_after_a_successor_that_only_attached() {
     let slice = Slice::new();
@@ -219,7 +324,6 @@ fn an_archived_codex_receipt_reconciles_after_a_successor_that_only_attached() {
     resumed.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 fn transition_target(slice:&Slice,model:&str,effort:&str)->(alondra_core::model_selection::TaskSelection,alondra_core::model_selection::ModelSelection,String){
     let state=slice.domain.state().unwrap();
     let mut catalog=state.model_catalogs.iter().find(|catalog|catalog.account.provider==Provider::Codex).unwrap().clone();
@@ -233,11 +337,9 @@ fn transition_target(slice:&Slice,model:&str,effort:&str)->(alondra_core::model_
     let target=alondra_core::model_selection::ModelSelection{model:intent.requested.clone().unwrap(),reasoning_effort:Some(effort.into()),catalog_revision:"fixture-catalog".into()};
     (intent,target,state.task_selection_stamp(&task).unwrap())
 }
-#[cfg(not(feature = "real-hosts"))]
 fn native_transition_request(slice:&Slice,intent:alondra_core::model_selection::TaskSelection,target:alondra_core::model_selection::ModelSelection,stamp:&str)->serde_json::Value{
     crate::provider_transition::request(&*slice.domain,&user(),&TASK.into(),AccountKey::new(Provider::Codex,AccountId::default_account()),target,intent,"User selected this native model",stamp,||Ok(())).unwrap()
 }
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn codex_transition_rechecks_authority_and_stale_selection_without_persisting_a_partial_intent(){
     let slice=Slice::new();configured(&slice,"complete");slice.domain.enable_sdk(slice.backend.clone());
@@ -250,7 +352,6 @@ fn codex_transition_rechecks_authority_and_stale_selection_without_persisting_a_
     assert_eq!(slice.observer().query_row("SELECT count(*) FROM provider_transition_steps",[],|row|row.get::<_,i64>(0)).unwrap(),0);
     driver.stop().unwrap();
 }
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_positive_native_model_control_rejection_is_aborted_and_can_be_retried_without_a_new_session() {
     use crate::domain_store::provider_transition::Phase;
@@ -276,7 +377,6 @@ async fn a_positive_native_model_control_rejection_is_aborted_and_can_be_retried
     assert_eq!(transcript(&trace).iter().filter(|message|message["method"]=="initialize").count(),1);slice.domain.stop_sdk_owners();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn codex_transition_model_is_pending_until_the_exact_native_configuration_receipt(){
     let slice=Slice::new();let trace=configured(&slice,"complete");
@@ -300,7 +400,6 @@ async fn codex_transition_model_is_pending_until_the_exact_native_configuration_
     let native=transcript(&trace);assert_eq!(native.iter().filter(|message|message["method"]=="initialize").count(),1);let next=native.iter().find(|message|message["method"]=="turn/start" && message["params"]["input"][0]["text"]=="Use the configured model for this next input").unwrap();assert_eq!(next["params"]["model"],"fixture-second");assert!(native.iter().filter(|message|message["method"]=="turn/start").all(|message|message["params"]["threadId"]==next["params"]["threadId"]));slice.domain.stop_sdk_owners();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn codex_active_account_provider_and_unverified_effort_changes_have_no_native_or_durable_effects(){
     let slice=Slice::new();let trace=configured(&slice,"complete");slice.domain.enable_sdk(slice.backend.clone());let mut driver=launch(&slice);slice.settle(&mut driver);
@@ -316,7 +415,6 @@ fn codex_active_account_provider_and_unverified_effort_changes_have_no_native_or
 }
 
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn codex_native_token_samples_reach_usage_only_through_the_owner_transaction(){
     let slice=Slice::new();configured(&slice,"complete");
@@ -326,7 +424,6 @@ fn codex_native_token_samples_reach_usage_only_through_the_owner_transaction(){
     let wakes=i64::from(alondra_domain::EMPTY_TURN_WAKES);assert_eq!(rows,vec![("codex/fixture-model".into(),20*wakes,10*wakes,0,0,None,false)],"the first unknown baseline is skipped and only the deltas measured after it, one per wake, are attributed, with no invented price");driver.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn codex_admission_rechecks_billing_and_credential_generation_after_selection(){
     use std::io::Write as _;
@@ -347,7 +444,6 @@ fn codex_admission_rechecks_billing_and_credential_generation_after_selection(){
     assert!(!trace.exists(),"no native process or inference was admitted");assert!(Slice::lifecycle(&*slice.domain).execution().is_none());
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn codex_transition_cancellation_before_source_drain_aborts_without_a_new_native_host(){
     use crate::domain_store::provider_transition::Phase;
@@ -361,7 +457,6 @@ async fn codex_transition_cancellation_before_source_drain_aborts_without_a_new_
 }
 
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn replacing_a_pending_native_plan_keeps_the_owner_and_its_approved_decision_across_adoption() {
     let slice = Slice::new();
@@ -407,15 +502,15 @@ fn replacing_a_pending_native_plan_keeps_the_owner_and_its_approved_decision_acr
 }
 
 
-#[cfg(feature = "real-hosts")]
 #[test]
 fn a_legacy_codex_host_finishes_native_work_and_an_approved_plan_before_renewing() {
+    use std::io::Write as _;
     let slice = Slice::new();
     let trace = configured(&slice, "replace_plan_with_work");
     let backend_path = slice._home.join("codex-backend.json");
     let current: SdkBackend = serde_json::from_slice(&std::fs::read(&backend_path).unwrap()).unwrap();
     let mut legacy = current.clone();
-    legacy.host = runfile("FIXTURE_CODEX_PLAN_LEGACY_HOST");
+    legacy.host = slice.hosts.codex_plan_legacy_host(&slice._home);
     legacy.node = legacy.host.clone();
     legacy.host_sha256 = backend::digest(&legacy.host).unwrap();
     legacy.node_sha256 = legacy.host_sha256.clone();
@@ -424,8 +519,10 @@ fn a_legacy_codex_host_finishes_native_work_and_an_approved_plan_before_renewing
     let implementation_release = slice._home.join("legacy-implementation-release");
     for path in [&command_release, &implementation_release] {
         let path = std::ffi::CString::new(path.to_str().unwrap()).unwrap();
+        // SAFETY: the path is a new name inside the test's own folder.
         assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
     }
+    let mut release_implementation = std::fs::OpenOptions::new().read(true).write(true).open(&implementation_release).unwrap();
     let pid_file = slice._home.join("legacy-work-pid");
     let sidecar = slice._home.join("codex-native.account.json");
     let fixture = serde_json::json!({
@@ -435,11 +532,8 @@ fn a_legacy_codex_host_finishes_native_work_and_an_approved_plan_before_renewing
     std::fs::write(&sidecar, serde_json::to_vec(&fixture).unwrap()).unwrap();
     let mut original = launch(&slice);
     slice.until(&mut original, |slice| slice.observations_with("turn/completed") == 1);
-    let group = original.worker.host_group().unwrap();
-    let pid: serde_json::Value = serde_json::from_slice(&std::fs::read(&pid_file).unwrap()).unwrap();
-    let child = alondra_process_group::members(group).unwrap().into_iter()
-        .find(|member| member.pid == pid["pid"].as_i64().unwrap() as i32).unwrap();
-    assert!(alondra_process_group::alive(&child).unwrap());
+    let legacy_host = slice.hosts.watch(original.worker.host_group().unwrap());
+    assert!(slice.hosts.codex_command_runs(&pid_file));
     assert!(!original.worker.supports_plan_supersession());
     drop(original);
     // The manifest release string is unchanged: support comes from hello, not a version guess.
@@ -463,18 +557,18 @@ fn a_legacy_codex_host_finishes_native_work_and_an_approved_plan_before_renewing
     restarted.execute_as_system(envelope(&state, "legacy-status-behind-supersession", Command::ReadMcpStatus { task_id: TASK.into() })).unwrap();
     while status_reads() == before_reads { adopted.step(&|| false).unwrap(); }
     assert!(!adopted.moves_to_this_release);
-    assert!(alondra_process_group::alive(&child).unwrap(), "the command survives adoption and the deferred response");
+    assert!(slice.hosts.codex_command_runs(&pid_file), "the command survives adoption and the deferred response");
     assert!(transcript(&trace).iter().filter(|message| message["method"] == "turn/start").all(|message|
         !message["params"]["input"][0]["text"].as_str().unwrap().starts_with("Revise the plan using this user feedback:")));
     // Let the command finish naturally. Its owned continuation still prevents a host move.
-    std::fs::write(&command_release, b"done\n").unwrap();
+    slice.hosts.release_codex_commands(&command_release);
     while slice.observations_with("Work completed naturally") == 0 { adopted.step(&|| false).unwrap(); }
     let before_reads = status_reads();
     let state = restarted.state().unwrap();
     restarted.execute_as_system(envelope(&state, "legacy-status-while-plan-pending", Command::ReadMcpStatus { task_id: TASK.into() })).unwrap();
     while status_reads() == before_reads { adopted.step(&|| false).unwrap(); }
     assert!(!adopted.moves_to_this_release, "the current unanswered plan prevents a move even after native work ends");
-    assert!(!alondra_process_group::alive(&child).unwrap());
+    assert!(!slice.hosts.codex_command_runs(&pid_file));
     let state = restarted.state().unwrap();
     assert!(!state.interactions[&newest].withdrawn);
     assert!(matches!(state.interactions[&newest].payload, InteractionPayload::Question { answer: None, .. }));
@@ -491,13 +585,13 @@ fn a_legacy_codex_host_finishes_native_work_and_an_approved_plan_before_renewing
     let mut completed = fixture;
     completed["turnMode"] = serde_json::json!("complete");
     std::fs::write(&sidecar, serde_json::to_vec(&completed).unwrap()).unwrap();
-    std::fs::write(&implementation_release, b"done\n").unwrap();
+    release_implementation.write_all(b"done\n").unwrap();
     while !adopted.moves_to_this_release { adopted.step(&|| false).unwrap(); }
     assert!(Slice::lifecycle(&*restarted).turn().is_none());
     assert!(open_card(&restarted, HOST_LOST_PREFIX).is_none());
     let controls = std::mem::take(&mut adopted.controls);
     let mut renewed = adopted.replace_ended_host(&slice.backend, Some(&slice.plugin)).unwrap();
-    assert!(alondra_process_group::members(group).unwrap().iter().all(|member| member.zombie), "the legacy host and its app-server ended before a host of this release took the same thread");
+    assert!(!legacy_host.runs(), "the legacy host and its app-server ended before a host of this release took the same thread");
     renewed.controls.extend(controls);
     slice.rest(&mut renewed);
     let state = restarted.state().unwrap();
@@ -520,7 +614,6 @@ fn a_legacy_codex_host_finishes_native_work_and_an_approved_plan_before_renewing
     renewed.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_codex_plan_approved_after_its_turn_ended_commits_the_new_turn_under_the_same_owner() {
     let slice = Slice::new();
@@ -585,7 +678,6 @@ fn a_codex_plan_approved_after_its_turn_ended_commits_the_new_turn_under_the_sam
     driver.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn requesting_plan_mode_keeps_one_durable_next_turn_input_across_native_replays() {
     let slice=Slice::new();configured(&slice,"complete");slice.domain.enable_sdk(slice.backend.clone());
@@ -602,7 +694,6 @@ fn requesting_plan_mode_keeps_one_durable_next_turn_input_across_native_replays(
     assert!(slice.domain.request_plan_mode(bearer,&"another-task".into(),"ab14").is_err());driver.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn codex_managed_child_keeps_work_after_parent_turn_and_queues_one_durable_continuation(){
     let slice=Slice::new();let trace=configured(&slice,"child");let mut driver=launch(&slice);
@@ -619,7 +710,6 @@ fn codex_managed_child_keeps_work_after_parent_turn_and_queues_one_durable_conti
 
 // Codex ends a turn with a Code Mode script still waiting on a tool and advances the script only in
 // a later turn: the node rests instead of owning that tool for good.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_turn_that_ends_while_its_script_waits_on_a_tool_leaves_the_node_resting(){
     let slice=Slice::new();configured(&slice,"paused_cell");let mut driver=launch(&slice);
@@ -632,7 +722,6 @@ fn a_turn_that_ends_while_its_script_waits_on_a_tool_leaves_the_node_resting(){
     driver.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn repeated_same_email_reauthentication_keeps_the_same_native_session_but_identity_replacement_refuses_new_input(){
     use alondra_core::accounts::AccountState;
@@ -661,7 +750,6 @@ fn repeated_same_email_reauthentication_keeps_the_same_native_session_but_identi
 }
 
 
-#[cfg(not(feature = "real-hosts"))]
 fn disabled_codex_waiting_for_native_capacity() -> (Slice, Driver, PathBuf, alondra_foundation::ExecutionStamp, InteractionId) {
     use alondra_core::accounts::{AccountState, ProviderAccount};
     let slice = Slice::new();
@@ -693,14 +781,12 @@ fn disabled_codex_waiting_for_native_capacity() -> (Slice, Driver, PathBuf, alon
     (slice, driver, sidecar, execution, held.card)
 }
 
-#[cfg(not(feature = "real-hosts"))]
 fn assert_no_native_inference_from_account_probe(slice: &Slice, sidecar: &Path) {
     assert!(!alondra_engine_doubles::accounts::of(slice.domain.ports()).codex_probes().is_empty(), "the account was probed");
     let calls = transcript(&PathBuf::from(format!("{}.calls", sidecar.display())));
     assert!(calls.iter().all(|request| !matches!(request["method"].as_str(), Some("turn/start" | "thread/start" | "thread/resume"))), "a recovery probe is native metadata, never an inference or session transfer");
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_disabled_existing_codex_node_recovers_from_real_native_capacity_without_becoming_new_work_eligible() {
     use alondra_core::accounts::AccountState;
@@ -726,7 +812,6 @@ fn a_disabled_existing_codex_node_recovers_from_real_native_capacity_without_bec
     driver.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn an_existing_codex_probe_records_a_real_workspace_replacement_without_publishing_quota_models_or_resuming() {
     use alondra_core::accounts::AccountState;
@@ -749,7 +834,6 @@ fn an_existing_codex_probe_records_a_real_workspace_replacement_without_publishi
     driver.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn an_existing_codex_probe_never_turns_new_api_key_billing_into_paid_authorization() {
     use alondra_core::accounts::{AccountBilling, AccountState};
@@ -773,7 +857,6 @@ fn an_existing_codex_probe_never_turns_new_api_key_billing_into_paid_authorizati
 
 // A Codex turn that ends well proves the provider takes work again: the limit marker it left
 // earlier, without a reset, no longer holds the account.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_codex_turn_that_ends_well_clears_an_earlier_limit_marker(){
     let slice=Slice::new();configured(&slice,"complete");let mut driver=launch(&slice);slice.settle(&mut driver);
@@ -788,7 +871,6 @@ fn a_codex_turn_that_ends_well_clears_an_earlier_limit_marker(){
     driver.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn same_cached_managed_session_still_reports_quota_and_authentication_after_same_identity_reauthentication(){
     use alondra_core::accounts::AccountState;
@@ -809,13 +891,12 @@ fn same_cached_managed_session_still_reports_quota_and_authentication_after_same
     }
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn initial_native_policy_rejection_keeps_original_mission_for_explicit_same_account_retry(){
     let slice=Slice::new();let trace=configured(&slice,"complete");let account=slice._home.join("codex-native.account.json");
     std::fs::write(&account,serde_json::to_vec(&serde_json::json!({"accountRead":{"account":{"type":"apiKey"},"requiresOpenaiAuth":true},"authStatus":{"authMethod":"apikey","authToken":null,"requiresOpenaiAuth":true}})).unwrap()).unwrap();
     let mut driver=launch(&slice);let original=Slice::lifecycle(&*slice.domain).pending_inputs()[0].as_str().to_owned();let execution=Slice::lifecycle(&*slice.domain).execution().unwrap().clone();
-    let failure=driver.observe().unwrap_err();assert!(failure.to_string().contains("original paid authorization"),"{failure}");
+    let failure=std::iter::repeat_with(||driver.observe()).take(8).find_map(Result::err).expect("the host's state reports come first, then the rejection");assert!(failure.to_string().contains("original paid authorization"),"{failure}");
     assert_eq!(Slice::lifecycle(&*slice.domain).resource(),Some(alondra_domain::ResourceEvidence::Reserved));assert_eq!(Slice::lifecycle(&*slice.domain).pending_inputs()[0].as_str(),original);assert!(Slice::lifecycle(&*slice.domain).turn().is_none());
     let db=slice.observer();let status:String=db.query_row("SELECT status FROM lifecycle_dispatches WHERE task_id=?1 AND input_id=?2 ORDER BY id DESC LIMIT 1",rusqlite::params![TASK,original],|row|row.get(0)).unwrap();assert_eq!(status,"rejected","the positive rejected-before-offer receipt prevents a doubtful handoff");
     let checkpoint:Vec<u8>=db.query_row("SELECT bytes FROM provider_normalization_checkpoints WHERE task_id=?1",[TASK],|row|row.get(0)).unwrap();assert!(alondra_provider_codex::blocked_policy(&checkpoint).is_some());drop(db);driver.stop().unwrap();drop(driver);
@@ -838,7 +919,6 @@ pub fn turns_started(domain: &DomainRuntime) -> usize {
 /// A Codex node is mid-turn when the Mac goes down, host and daemon with it. `meanwhile` changes
 /// what the daemon that comes back finds; that daemon takes the node over and its owner runs on its
 /// own, as in production, until the cut turn goes on in a second one or the task gets a card.
-#[cfg(not(feature = "real-hosts"))]
 async fn codex_node_after_a_restart(meanwhile: impl FnOnce(&Slice)) -> (Slice, Arc<DomainRuntime>, Owner, PathBuf) {
     let slice = Slice::new();
     let trace = configured(&slice, "hold");
@@ -860,13 +940,11 @@ pub fn resumed_threads(trace: &Path) -> Vec<serde_json::Value> {
 }
 
 /// How many times the fake app-servers received `method`, counted on complete lines of their trace.
-#[cfg(not(feature = "real-hosts"))]
 fn traced(trace: &Path, method: &str) -> usize {
     std::fs::read_to_string(trace).unwrap_or_default().lines()
         .filter(|line| serde_json::from_str::<serde_json::Value>(line).is_ok_and(|message| message["method"] == method)).count()
 }
 
-#[cfg(not(feature = "real-hosts"))]
 fn until_traced(trace: &Path, method: &str, times: usize) {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
     while traced(trace, method) < times {
@@ -882,7 +960,6 @@ pub fn native_process(driver: &mut Driver) -> alondra_process_group::Member {
     }
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn an_unopened_codex_replacement_remains_unopened_after_reconciling_a_control() {
     let slice = Slice::new();
@@ -901,7 +978,6 @@ fn an_unopened_codex_replacement_remains_unopened_after_reconciling_a_control() 
     adopted.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn adopting_a_legacy_codex_host_with_a_dead_native_replaces_it_before_reconciling_a_control() {
     let slice = Slice::new();
@@ -933,7 +1009,6 @@ fn adopting_a_legacy_codex_host_with_a_dead_native_replaces_it_before_reconcilin
 // lost transport, which the domain does not record, and the owner stopped on «provider observation
 // refused: RequiresDomainCommand». The owner takes the notice as the end of the Codex before it
 // commits anything, and a host that resumes the same thread takes its place.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_codex_transport_failure_ends_the_host_and_the_same_thread_goes_on_in_a_new_one() {
     let slice = Slice::new();
@@ -952,7 +1027,6 @@ fn a_codex_transport_failure_ends_the_host_and_the_same_thread_goes_on_in_a_new_
     resumed.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn an_admitted_codex_replacement_without_a_committed_observation_is_not_mistaken_for_an_unopened_host() {
     let slice = Slice::new();
@@ -994,7 +1068,6 @@ fn an_admitted_codex_replacement_without_a_committed_observation_is_not_mistaken
     adopted.stop().unwrap();
 }
 
-#[cfg(feature = "real-hosts")]
 fn assert_codex_resumed_once(trace: &Path, original_input: &str) {
     let resumed = resumed_threads(trace);
     assert_eq!(resumed.len(), 1, "exactly one replacement app-server: {resumed:?}");
@@ -1003,7 +1076,6 @@ fn assert_codex_resumed_once(trace: &Path, original_input: &str) {
     assert_eq!(submitted, 1, "the input the old app-server consumed is not submitted again");
 }
 
-#[cfg(feature = "real-hosts")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_codex_app_server_killed_mid_turn_resumes_the_same_thread_without_a_second_writer() {
     let slice = Slice::new();
@@ -1013,8 +1085,10 @@ async fn a_codex_app_server_killed_mid_turn_resumes_the_same_thread_without_a_se
     let original = transcript(&trace).into_iter().find(|request| request["method"] == "turn/start").unwrap()["params"]["clientUserMessageId"].as_str().unwrap().to_owned();
     let group = driver.worker.host_group().unwrap();
     let old_host = driver.worker.stopper().unwrap();
-    stop_codex_host(group);
-    slice.hosts.kill_native(&native_process(&mut driver));
+    let old_group = slice.hosts.watch(group);
+    let native = native_process(&mut driver);
+    slice.hosts.freeze(group);
+    slice.hosts.kill_native(&native);
     let detected = driver.step(&|| false);
     if detected.is_ok() { old_host.kill().unwrap(); }
     assert!(detected.is_err(), "native loss is detected mid-turn even if the host cannot report its child's exit");
@@ -1024,13 +1098,12 @@ async fn a_codex_app_server_killed_mid_turn_resumes_the_same_thread_without_a_se
     changed.wait_for(|_| turns_started(&slice.domain) == 2 || owner.ended()).await.unwrap();
     assert_eq!(turns_started(&slice.domain), 2, "the cut turn continued automatically");
     assert_codex_resumed_once(&trace, &original);
-    assert!(alondra_process_group::members(group).unwrap().iter().all(|member| member.zombie), "the old writer and its group ended before the new turn");
+    assert!(!old_group.runs(), "the old writer and its group ended before the new turn");
     owner.stop().unwrap();
 }
 
 // Stop the host before killing its app-server: it cannot process the exit or close its socket.
 // This reproduces a legacy host left alive without its native process, including after adoption.
-#[cfg(not(feature = "real-hosts"))]
 async fn idle_codex_without_app_server_receives_its_later_message(adopted: bool) {
     let slice = Slice::new();
     let trace = configured(&slice, "complete");
@@ -1064,59 +1137,23 @@ async fn idle_codex_without_app_server_receives_its_later_message(adopted: bool)
     owner.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_live_codex_host_without_an_app_server_is_replaced_before_delivering_a_later_message() {
     idle_codex_without_app_server_receives_its_later_message(false).await;
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn an_adopted_codex_host_without_an_app_server_is_replaced_before_delivering_a_later_message() {
     idle_codex_without_app_server_receives_its_later_message(true).await;
 }
 
-#[cfg(feature = "real-hosts")]
-struct HostReaped {
-    queue: std::os::fd::OwnedFd,
-    pid: libc::pid_t,
-}
-#[cfg(feature = "real-hosts")]
-impl HostReaped {
-    fn watch(pid: libc::pid_t) -> Self {
-        use std::os::fd::{AsRawFd, FromRawFd};
-        // kqueue returns a fresh descriptor owned by this fixture until its child was reaped.
-        let descriptor = unsafe { libc::kqueue() };
-        assert!(descriptor >= 0);
-        let queue = unsafe { std::os::fd::OwnedFd::from_raw_fd(descriptor) };
-        let mut change: libc::kevent = unsafe { std::mem::zeroed() };
-        change.ident = pid.try_into().unwrap();
-        change.filter = libc::EVFILT_PROC;
-        change.flags = libc::EV_ADD | libc::EV_ONESHOT;
-        change.fflags = libc::NOTE_REAP;
-        // Subscription precedes the signal while the fixture still owns the live child.
-        assert_eq!(unsafe { libc::kevent(queue.as_raw_fd(), &change, 1, std::ptr::null_mut(), 0, std::ptr::null()) }, 0);
-        Self { queue, pid }
-    }
-    fn wait(self) {
-        use std::os::fd::AsRawFd;
-        let mut event: libc::kevent = unsafe { std::mem::zeroed() };
-        let timeout = libc::timespec { tv_sec: 10, tv_nsec: 0 };
-        // NOTE_REAP proves the launching runtime finished wait(), before an owner can help it.
-        assert_eq!(unsafe { libc::kevent(self.queue.as_raw_fd(), std::ptr::null(), 0, &mut event, 1, &timeout) }, 1, "the launching runtime did not reap its host independently");
-        assert_eq!(event.flags & libc::EV_ERROR, 0);
-        assert_ne!(event.fflags & libc::NOTE_REAP, 0);
-        let mut status = 0;
-        // WNOHANG cannot block; ECHILD proves the runtime already consumed this child's status.
-        let result = unsafe { libc::waitpid(self.pid, &mut status, libc::WNOHANG) };
-        let error = std::io::Error::last_os_error();
-        assert_eq!(result, -1, "the host's child status was still owned by the test process");
-        assert_eq!(error.raw_os_error(), Some(libc::ECHILD));
-    }
+/// How a test ends a Codex host from outside its owner: a SIGTERM it handles, or a SIGKILL.
+enum HostEnd {
+    Terminated,
+    Killed,
 }
 
-#[cfg(feature = "real-hosts")]
-async fn killed_codex_host_is_replaced(signal: libc::c_int, adopted: bool) {
+async fn killed_codex_host_is_replaced(end: HostEnd, adopted: bool) {
     let slice = Slice::new();
     let trace = configured(&slice, "hold");
     let mut driver = launch(&slice);
@@ -1125,46 +1162,45 @@ async fn killed_codex_host_is_replaced(signal: libc::c_int, adopted: bool) {
         drop(driver);
         driver = adopt(slice.domain.clone(), &slice.backend, TASK.into(), Some(&slice.plugin)).unwrap();
     }
-    let native = native_process(&mut driver);
-    let host = driver.worker.stopper().unwrap().process().unwrap().unwrap();
-    let reaped = HostReaped::watch(host.pid);
-    let mut exits = alondra_process_group::Exits::new().unwrap(); exits.watch(&host).unwrap();
-    signal_codex_process(host.pid, signal);
-    exits.wait().unwrap();
-    reaped.wait();
+    native_process(&mut driver);
+    let group = driver.worker.stopper().unwrap().process_group().unwrap();
+    let host = slice.hosts.watch(group);
+    match end {
+        HostEnd::Terminated => slice.hosts.terminate(group),
+        HostEnd::Killed => slice.hosts.kill(group),
+    }
+    host.wait_ended();
+    assert!(slice.hosts.exit_of(group).is_some_and(|status| status.signal() == Some(libc::SIGKILL)), "the runtime that launched the host reaped it: the host ends its whole group, as a SIGTERM it handles or a SIGKILL ends it");
+    assert!(slice.hosts.stops_asked(group).is_empty(), "no one in the daemon asked the host to stop");
     slice.domain.enable_sdk(slice.backend.clone());
     let mut changed = slice.domain.subscribe();
     let mut owner = Owner::spawn(driver);
     changed.wait_for(|_| turns_started(&slice.domain) == 2 || owner.ended()).await.unwrap();
     assert_eq!(turns_started(&slice.domain), 2, "the killed host's turn resumed");
     assert_eq!(resumed_threads(&trace).len(), 1);
-    assert!(!alondra_process_group::alive(&native).unwrap(), "the old native writer ended before replacement");
+    assert!(!host.runs(), "the old native writer ended before replacement");
     owner.stop().unwrap();
 }
 
-#[cfg(feature = "real-hosts")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_sigterm_killed_codex_host_is_reaped_and_its_session_relaunched() {
-    killed_codex_host_is_replaced(libc::SIGTERM, false).await;
+    killed_codex_host_is_replaced(HostEnd::Terminated, false).await;
 }
 
-#[cfg(feature = "real-hosts")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_sigkill_killed_codex_host_is_reaped_and_its_session_relaunched() {
-    killed_codex_host_is_replaced(libc::SIGKILL, false).await;
+    killed_codex_host_is_replaced(HostEnd::Killed, false).await;
 }
 
-#[cfg(feature = "real-hosts")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_sigkill_killed_adopted_codex_host_is_detected_and_its_session_relaunched() {
-    killed_codex_host_is_replaced(libc::SIGKILL, true).await;
+    killed_codex_host_is_replaced(HostEnd::Killed, true).await;
 }
 
 
 // Production, 0.3.9: after the release every Codex node stood still for good. Each saved native
 // thread was refused for having been started under the previous release's node instructions, its
 // host never said why, and its owner never looked again.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_codex_node_cut_by_a_restart_goes_on_in_its_thread_under_the_new_release_instructions() {
     let (_slice, restarted, mut owner, trace) = codex_node_after_a_restart(|slice| {
@@ -1183,7 +1219,6 @@ async fn a_codex_node_cut_by_a_restart_goes_on_in_its_thread_under_the_new_relea
 
 // A new host whose Codex fails to start once is replaced by another that resumes the same thread,
 // and the node goes on with no card.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_codex_host_that_could_not_start_its_session_is_relaunched_and_the_node_goes_on() {
     let (_slice, restarted, mut owner, trace) = codex_node_after_a_restart(|slice| {
@@ -1201,7 +1236,6 @@ async fn a_codex_host_that_could_not_start_its_session_is_relaunched_and_the_nod
 // relaunches and each put a host-lost card in front of the user. A session that cannot open is a
 // technical end: its host is relaunched again and again, waiting longer each time, and nobody is
 // asked.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_codex_session_that_never_starts_is_relaunched_past_the_old_limit_without_a_card() {
     let slice = Slice::new();
@@ -1232,7 +1266,6 @@ async fn a_codex_session_that_never_starts_is_relaunched_past_the_old_limit_with
 // A turn whose hosts keep ending is never resumed in a loop: the domain counts its ends since a
 // turn last finished, durably, and past the limit the owner stops and the task shows the turn as
 // one Alondra could not resume.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_turn_whose_hosts_keep_ending_stops_on_a_card_once_its_resumes_run_out() {
     let slice = Slice::new();
@@ -1257,7 +1290,6 @@ async fn a_turn_whose_hosts_keep_ending_stops_on_a_card_once_its_resumes_run_out
     drop(slice);
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn relaunches_wait_longer_each_time_up_to_five_minutes_and_then_keep_that_pace() {
     let waits: Vec<u64> = (0..8).map(|earlier| relaunch_wait(earlier).as_secs()).collect();
@@ -1280,7 +1312,6 @@ fn archive(folder: &Path, name: &str) -> PathBuf {
 }
 
 /// Ends the host left running in `folder`, through the hosts `domain` runs on.
-#[cfg(not(feature = "real-hosts"))]
 fn end_host_in(domain: &DomainRuntime, folder: &Path) {
     let hosts = alondra_engine_ports::agent_host::of(domain.ports()).unwrap();
     alondra_engine_ports::agent_host::AgentHost::end_holders(&*hosts, folder).unwrap();
@@ -1321,7 +1352,6 @@ fn assert_went_on_in_its_thread(restarted: &DomainRuntime, mut owner: Owner, tra
 // folder and its new host did not start, so the new folder never got the account identity. Every
 // later relaunch read the identity from that folder only, and its host refused to resume: «The
 // original Codex account identity is unavailable. Create a new node».
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_codex_node_whose_relaunch_left_its_folder_without_its_identity_resumes_with_the_kept_one() {
     let (_slice, restarted, owner, trace, _) = codex_node_restarted_with_its_folder(|folder| {
@@ -1335,7 +1365,6 @@ async fn a_codex_node_whose_relaunch_left_its_folder_without_its_identity_resume
 
 // The same node, stranded before Alondra kept identities apart: the folder of its first host,
 // which a relaunch retired, still holds it, and one of a host that never started holds none.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_codex_node_stranded_without_its_identity_recovers_it_from_its_ended_hosts() {
     let (_slice, restarted, owner, trace, folder) = codex_node_restarted_with_its_folder(|folder| {
@@ -1352,7 +1381,6 @@ async fn a_codex_node_stranded_without_its_identity_recovers_it_from_its_ended_h
 // 2026-11-06, 0.3.21, t-security-audit-cloud: a takeover launched a host and then failed to write
 // the account identity in its folder. The host it launched went on with no owner until another
 // takeover adopted it as if it were a live one.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_codex_takeover_that_fails_after_launching_its_host_leaves_no_host_running() {
     let slice = Slice::new();
@@ -1376,7 +1404,6 @@ fn a_codex_takeover_that_fails_after_launching_its_host_leaves_no_host_running()
 
 // A host the domain already counts as ended still runs: its task ended, so no takeover will ever
 // claim it, and without the sweep at the daemon's start it would run for good with no owner.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_host_left_running_for_a_task_that_ended_is_ended_when_the_daemon_starts() {
     let slice = Slice::new();
@@ -1401,61 +1428,10 @@ fn a_host_left_running_for_a_task_that_ended_is_ended_when_the_daemon_starts() {
 }
 
 
-#[cfg(feature = "real-hosts")]
-#[test]
-fn stopping_a_codex_host_after_native_death_drains_unread_acceptance_and_final_evidence() {
-    use std::io::{Read as _, Write as _};
-    let slice = Slice::new();
-    configured(&slice, "complete_then_exit");
-    let ready_path = slice._home.join("turn-response-ready");
-    let release_path = slice._home.join("turn-response-release");
-    for path in [&ready_path, &release_path] {
-        assert!(std::process::Command::new("/usr/bin/mkfifo").args(["-m", "600"]).arg(path).status().unwrap().success());
-    }
-    let mut ready = std::fs::OpenOptions::new().read(true).write(true).open(&ready_path).unwrap();
-    let mut release = std::fs::OpenOptions::new().read(true).write(true).open(&release_path).unwrap();
-    std::fs::write(slice._home.join("codex-native.account.json"), serde_json::to_vec(&serde_json::json!({
-        "turnResponseReady": ready_path, "turnResponseBarrier": release_path,
-    })).unwrap()).unwrap();
-    let mut driver = launch(&slice);
-    // The native process has read turn/start, but has not written its response yet.
-    use std::os::fd::AsRawFd as _;
-    let mut descriptor = libc::pollfd { fd: ready.as_raw_fd(), events: libc::POLLIN, revents: 0 };
-    // SAFETY: the one pollfd and its open FIFO remain alive through this bounded readiness wait.
-    assert_eq!(unsafe { libc::poll(&mut descriptor, 1, 10000) }, 1, "the native fixture never received turn/start");
-    ready.read_exact(&mut [0]).unwrap();
-    let native = native_process(&mut driver);
-    let host = driver.worker.stopper().unwrap().process().unwrap().unwrap();
-    let directory = driver.worker.state_directory().to_path_buf();
-    stop_codex_host(host.pid);
-    let mut exited = alondra_process_group::Exits::new().unwrap();
-    exited.watch(&native).unwrap();
-    release.write_all(b"R").unwrap();
-    exited.wait().unwrap();
-    // The stopped host cannot have read the response or final item left in its pipe.
-    driver.stop().unwrap();
-    let journal = std::fs::read(directory.join("outbox")).unwrap();
-    let mut frames = Vec::new();
-    let mut bytes = journal.as_slice();
-    while !bytes.is_empty() {
-        let size = u32::from_be_bytes(bytes[..4].try_into().unwrap()) as usize;
-        frames.push(serde_json::from_slice::<serde_json::Value>(&bytes[4..4 + size]).unwrap());
-        bytes = &bytes[4 + size..];
-    }
-    let observations: Vec<_> = frames.iter().filter_map(|frame| (frame["body"]["type"] == "event").then_some(&frame["body"]["observation"])).collect();
-    let accepted = observations.iter().position(|seen| seen["payload"]["method"] == "alondra/inputAccepted").expect("the native acceptance already written before death must remain durable");
-    let final_item = observations.iter().position(|seen| seen["payload"]["method"] == "item/completed" && seen["payload"]["params"]["item"]["text"] == "Codex fixture final answer").expect("the native final answer already written before death must remain durable");
-    let terminal = observations.iter().position(|seen| seen["type"] == "process_exited").expect("the native exit is durable");
-    assert!(accepted < final_item && final_item < terminal, "native evidence drains before the terminal observation");
-    assert!(alondra_process_group::process(host.pid).unwrap().is_none(), "cleanup reaps the host before returning");
-}
-
-
 // 21 November: on a loaded Mac the Codex host of a node's first input took longer than the I/O
 // timeout to open its app-server and thread. The host answers that input only once its thread is
 // open, so the owner gave the connection up while the host was still opening, and the node lost
 // its host. The owner waits for that answer as long as the host lives, as for any event of it.
-#[cfg(feature = "real-hosts")]
 #[test]
 fn a_codex_thread_that_opens_after_the_io_timeout_takes_the_first_input() {
     use std::io::{Read as _, Write as _};
@@ -1493,28 +1469,12 @@ fn a_codex_thread_that_opens_after_the_io_timeout_takes_the_first_input() {
     driver.stop().unwrap();
 }
 
-#[cfg(feature = "real-hosts")]
-fn signal_codex_process(pid: libc::pid_t, signal: libc::c_int) {
-    // SAFETY: these tests signal only a kernel-identified process they launched in their fixture.
-    assert_eq!(unsafe { libc::kill(pid, signal) }, 0, "{}", std::io::Error::last_os_error());
-}
-
-#[cfg(feature = "real-hosts")]
-fn stop_codex_host(pid: libc::pid_t) {
-    signal_codex_process(pid, libc::SIGSTOP);
-    let mut status = 0;
-    // SAFETY: status is writable, and pid is this test process's child; WUNTRACED consumes no exit.
-    assert_eq!(unsafe { libc::waitpid(pid, &mut status, libc::WUNTRACED) }, pid);
-    assert!(libc::WIFSTOPPED(status));
-}
-
 /// Makes `worktree` a repository's checkout on `branch`, as the doubled git keeps it.
 pub fn on_branch(worktree:&Path,branch:&str){
     alondra_engine_doubles::worktrees::repository(worktree);
     alondra_engine_doubles::worktrees::checkout(worktree,branch);
 }
 /// What makes the task itself, which a move leaves as it was.
-#[cfg(not(feature = "real-hosts"))]
 fn identity(slice:&Slice)->(String,alondra_domain_model::RequestId,alondra_domain_model::TaskPriority,BTreeSet<TaskId>,Option<String>){
     let state=slice.domain.state().unwrap();let task=&state.tasks[&TaskId::from(TASK)];
     (task.title.clone(),task.request_id.clone(),task.priority,task.dependencies.clone(),slice.domain.task_worktree(&task.id).unwrap())
@@ -1556,7 +1516,6 @@ fn where_the_task_is(slice:&Slice)->String{
 }
 /// Advances the move after every owner commit, as the daemon's transition loop does, until it is
 /// done. A step that fails or aborts the move fails the test with the steps it reached.
-#[cfg(not(feature = "real-hosts"))]
 async fn advance_until_moved(slice:&Slice,domain:&Arc<DomainRuntime>,task:&TaskId,changed:&mut tokio::sync::watch::Receiver<u64>){
     use crate::domain_store::provider_transition::Phase;
     let done=||move_steps(slice).iter().any(|step|step=="done");
@@ -1574,7 +1533,6 @@ async fn advance_until_moved(slice:&Slice,domain:&Arc<DomainRuntime>,task:&TaskI
     }
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_codex_task_moves_to_claude_as_itself_in_its_worktree_with_one_writer_at_a_time(){
     use crate::domain_store::provider_transition::Phase;
@@ -1612,7 +1570,6 @@ async fn a_codex_task_moves_to_claude_as_itself_in_its_worktree_with_one_writer_
 
 /// The move's last commit is held between its write and its publication to readers, as a slow
 /// publication leaves it: the journal says `done` while the task still reads as moving.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_move_is_awaited_until_its_commit_reaches_readers(){
     use crate::domain_store::provider_transition::Phase;
@@ -1639,7 +1596,6 @@ async fn a_move_is_awaited_until_its_commit_reaches_readers(){
     slice.domain.stop_sdk_owners();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_move_survives_a_daemon_restart_after_every_step_without_a_second_node(){
     use crate::domain_store::provider_transition::Phase;
@@ -1662,7 +1618,6 @@ async fn a_move_survives_a_daemon_restart_after_every_step_without_a_second_node
     }
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_task_whose_host_was_resumed_after_it_ended_moves_too(){
     use crate::domain_store::provider_transition::Phase;
@@ -1692,7 +1647,6 @@ async fn a_task_whose_host_was_resumed_after_it_ended_moves_too(){
 // before the host's receipt reached it, so the handoff stayed uncertain. A move to another provider
 // ended that host, which is never archived: nothing read the receipt its folder kept, and the new
 // node's admission was refused for an unresolved dispatch, again on every try.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_move_requested_while_the_resumed_host_takes_its_message_admits_the_new_node(){
     for handoff in ["claimed","offered","uncertain"]{
@@ -1717,7 +1671,6 @@ async fn a_move_requested_while_the_resumed_host_takes_its_message_admits_the_ne
 // recorded, after the end of the host before it was already committed. Its move to another provider
 // took that end as the source's and kept the claim: the new node's admission was refused for an
 // unresolved dispatch, again on every try. The move ends the dead host and settles its claim first.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_move_from_a_dead_host_that_left_a_claimed_message_settles_it_and_admits_the_new_node(){
     use crate::domain_store::provider_transition::Phase;
@@ -1744,59 +1697,11 @@ async fn a_move_from_a_dead_host_that_left_a_claimed_message_settles_it_and_admi
     slice.domain.stop_sdk_owners();
 }
 
-#[cfg(feature = "real-hosts")]
-#[test]
-fn a_test_that_leaves_a_codex_host_running_fails_and_the_host_ends_with_it() {
-    let slice = Slice::new();
-    configured(&slice, "complete");
-    let driver = launch(&slice);
-    let processes = alondra_process_group::members(driver.worker.host_group().unwrap()).unwrap();
-    drop(driver);
-    assert!(processes.iter().all(|process| alondra_process_group::alive(process).unwrap()), "a dropped owner leaves its host running");
-    let failure = catch_unwind(AssertUnwindSafe(|| drop(slice))).unwrap_err();
-    let message = failure.downcast_ref::<String>().unwrap();
-    assert!(message.starts_with("the test left SDK hosts running: sdk-"), "{message}");
-    assert_eq!(survivors(&processes), Vec::<String>::new(), "the Codex host's group ended with the test");
-}
-
-/// The test process `a_test_process_killed_mid_test_leaves_no_codex_host_and_no_folder` kills.
-#[cfg(feature = "real-hosts")]
-#[test]
-#[ignore = "started by a_test_process_killed_mid_test_leaves_no_codex_host_and_no_folder"]
-fn a_test_process_holding_a_codex_host() {
-    let slice = Slice::new();
-    configured(&slice, "complete");
-    let driver = launch(&slice);
-    println!("\nholding {} {}", driver.worker.host_group().unwrap(), slice.hosts.root.display());
-    loop {
-        std::thread::park();
-    }
-}
-
-#[cfg(feature = "real-hosts")]
-#[test]
-fn a_test_process_killed_mid_test_leaves_no_codex_host_and_no_folder() {
-    use std::io::Read;
-    let mut owner = test_process_holding("sdk_owner::codex_tests::a_test_process_holding_a_codex_host");
-    let mut errors = owner.stderr.take().unwrap();
-    let holding = host_announcement(&mut owner);
-    let (group, root) = holding.split_once(' ').unwrap();
-    let processes = alondra_process_group::members(group.parse().unwrap()).unwrap();
-    assert!(!processes.is_empty(), "the Codex host runs");
-    owner.kill().unwrap();
-    owner.wait().unwrap();
-    let mut said = String::new();
-    errors.read_to_string(&mut said).unwrap();
-    assert_eq!(survivors(&processes), Vec::<String>::new(), "the reaper killed the Codex host's group: {said}");
-    assert!(!Path::new(root).parent().unwrap().exists(), "the reaper removed the hosts' folder: {said}");
-}
-
 // 2026-11-10, t-task-list-queue-block: Codex's usage limit ended a turn whose end the domain
 // refused to record, and the hold the limit puts on the task went with it. The task went on
 // receiving the inputs queued after it: each a turn of a few seconds that the limit ended again,
 // holding a working slot while tasks that could run on Claude waited. Also t-usage-limit-hold-on-refused-turn:
 // the refused end leaves no card about a lost host.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_usage_limit_whose_turn_end_the_domain_refuses_still_holds_the_task_and_its_queued_inputs() {
     let slice = Slice::new();
@@ -1833,7 +1738,6 @@ pub async fn settled_move(slice:&Slice)->String{
 }
 /// Waits, passing as the daemon does, until a node of the task runs on the account it moved to: a
 /// move whose node rested by then defers its start to a later pass.
-#[cfg(not(feature = "real-hosts"))]
 async fn started_on_the_new_account(slice:&Slice){
     let mut changed=slice.domain.subscribe();
     tokio::time::timeout(std::time::Duration::from_secs(60),async{
@@ -1845,17 +1749,14 @@ async fn started_on_the_new_account(slice:&Slice){
 }
 /// The context the move handed to the task's next node, as its journal recorded it: what that node
 /// starts from, whether it starts at once or on a later pass.
-#[cfg(not(feature = "real-hosts"))]
 fn handed_context(slice:&Slice)->String{
     let observer=slice.observer();
     let facts:String=observer.query_row("SELECT facts FROM provider_transition_steps WHERE task_id=?1 AND phase='context_ready' ORDER BY sequence DESC LIMIT 1",[TASK],|row|row.get(0)).unwrap();
     serde_json::from_str::<serde_json::Value>(&facts).unwrap()["context"].as_str().expect("the handed context").to_owned()
 }
-#[cfg(not(feature = "real-hosts"))]
 pub fn paused_by_the_user(slice:&Slice)->bool{
     Slice::lifecycle(&*slice.domain).cards().iter().any(|(_,reason)|*reason==alondra_domain::WaitReason::Pause)
 }
-#[cfg(not(feature = "real-hosts"))]
 pub fn admissions(slice:&Slice)->usize{
     slice.domain.state().unwrap().lifecycle_journal[&TaskId::from(TASK)].iter().filter(|record|matches!(record,LifecycleRecord::Admitted{..})).count()
 }
@@ -1868,7 +1769,6 @@ fn source_host(slice:&Slice)->PathBuf{
 // 2026-11-15: Codex ran out until Wednesday and its limit
 // held the task. The user moved it to Claude and the move finished, but the task kept waiting for
 // Codex's reset and no node started on Claude.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_task_held_by_the_codex_limit_starts_on_the_account_it_moved_to(){
     let slice=Slice::new();let task:TaskId=TASK.into();
@@ -1892,7 +1792,6 @@ async fn a_task_held_by_the_codex_limit_starts_on_the_account_it_moved_to(){
     slice.domain.stop_sdk_owners();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_resting_task_moves_at_once(){
     let slice=Slice::new();let task:TaskId=TASK.into();
@@ -1917,7 +1816,6 @@ async fn a_resting_task_moves_at_once(){
 // account while the Mac had no room for one more node. The move left the task without a node until
 // the gate let it start on the new account, and that wait read as a launched task whose node had
 // closed.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_task_moved_while_the_gate_has_no_room_waits_for_room_without_a_card_and_starts_on_the_new_account(){
     let slice=Slice::new();let task:TaskId=TASK.into();
@@ -1954,7 +1852,6 @@ async fn a_task_moved_while_the_gate_has_no_room_waits_for_room_without_a_card_a
 
 /// An earlier task this one built on ended with a long final result; every task that builds on it
 /// reads an excerpt of it.
-#[cfg(not(feature = "real-hosts"))]
 fn built_on_a_compacted_result(slice:&Slice)->String{
     let earlier:TaskId="journal-robustness".into();
     slice.run(&Actor::Orchestrator{generation:0},"earlier-task",Command::CreateTask{priority: Default::default(),
@@ -1981,7 +1878,6 @@ fn built_on_a_compacted_result(slice:&Slice)->String{
 
 // Found in use: every task that built on an ended task with a long result refused to move,
 // «Critical task context is incomplete», naming that other task's settled result.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_task_built_on_an_ended_task_whose_result_was_compacted_moves(){
     let slice=Slice::new();let task:TaskId=TASK.into();
@@ -1999,7 +1895,6 @@ async fn a_task_built_on_an_ended_task_whose_result_was_compacted_moves(){
 }
 
 /// An earlier task this one builds on, ended with a final result of about `size` characters.
-#[cfg(not(feature = "real-hosts"))]
 fn built_on_an_ended_task(slice:&Slice,earlier:&str,size:usize){
     let earlier:TaskId=earlier.into();
     slice.run(&Actor::Orchestrator{generation:0},&format!("{earlier}-task"),Command::CreateTask{priority: Default::default(),
@@ -2023,7 +1918,6 @@ fn built_on_an_ended_task(slice:&Slice,earlier:&str,size:usize){
 // an 18,000-character brief, refused to move: «Critical task context is incomplete», naming that
 // last input. Its text was stored whole; the context only had a fixed 32,000-character budget, the
 // work it built on took most of it, and a source that did not fit read as a missing one.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_task_built_on_four_tasks_and_told_a_long_brief_moves_with_every_input_whole(){
     let slice=Slice::new();let task:TaskId=TASK.into();
@@ -2047,7 +1941,6 @@ async fn a_task_built_on_four_tasks_and_told_a_long_brief_moves_with_every_input
 
 // Found in use: a task told many things while it worked refused to move once its inputs passed the
 // context limit, «Critical task context is incomplete», naming inputs and work it still had.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_task_told_more_than_its_context_held_moves_with_every_input(){
     let slice=Slice::new();let task:TaskId=TASK.into();
@@ -2070,7 +1963,6 @@ async fn a_task_told_more_than_its_context_held_moves_with_every_input(){
 // Found by the whole-machine model: a delivery moved while the user reviewed it read as starting
 // for ever, and once the user sent it back nothing started it on the account it moved to.
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_task_whose_host_died_moves(){
     let slice=Slice::new();let task:TaskId=TASK.into();
@@ -2082,7 +1974,6 @@ async fn a_task_whose_host_died_moves(){
     slice.domain.stop_sdk_owners();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_task_whose_adopted_host_has_no_process_moves_or_is_refused(){
     let slice=Slice::new();let task:TaskId=TASK.into();
@@ -2104,7 +1995,6 @@ async fn a_task_whose_adopted_host_has_no_process_moves_or_is_refused(){
     slice.domain.stop_sdk_owners();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_move_that_cannot_prove_its_source_ended_is_refused_with_its_reason(){
     let slice=Slice::new();let task:TaskId=TASK.into();
@@ -2127,7 +2017,6 @@ async fn a_move_that_cannot_prove_its_source_ended_is_refused_with_its_reason(){
     slice.domain.stop_sdk_owners();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_stored_uncertain_move_is_aborted_on_the_first_pass(){
     use crate::domain_store::provider_transition::Phase;
@@ -2145,7 +2034,6 @@ async fn a_stored_uncertain_move_is_aborted_on_the_first_pass(){
     slice.domain.stop_sdk_owners();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_task_created_with_a_codex_launch_plan_starts_on_codex() {
     use alondra_core::accounts::AccountsConfig;
@@ -2174,7 +2062,6 @@ async fn a_task_created_with_a_codex_launch_plan_starts_on_codex() {
     slice.domain.stop_sdk_owners();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_reopened_task_with_unproven_claude_history_starts_codex_from_the_queue_without_retrying() {
     use alondra_core::accounts::AccountsConfig;
@@ -2306,7 +2193,6 @@ async fn a_reopened_task_with_unproven_claude_history_starts_codex_from_the_queu
     slice.domain.stop_sdk_owners();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_paused_codex_session_loses_its_app_server_and_delivers_resume_and_message_to_its_replacement() {
     let slice = Slice::new();
@@ -2342,7 +2228,6 @@ async fn a_paused_codex_session_loses_its_app_server_and_delivers_resume_and_mes
     replacement.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_paused_task_moves_at_once_and_starts_on_the_new_account_when_resumed(){
     let slice=Slice::new();let task:TaskId=TASK.into();
@@ -2375,7 +2260,6 @@ async fn a_paused_task_moves_at_once_and_starts_on_the_new_account_when_resumed(
 /// Claude's catalog gives no window for its models: the move prepares a context sized against
 /// 64,000 tokens, and the node on the new account starts from it with the message that resumes
 /// the task, never refused against the 16,000 tokens the earlier conversation alone may add.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_moved_task_starts_with_a_long_message_when_the_destination_window_is_unknown(){
     let slice=Slice::new();let task:TaskId=TASK.into();
@@ -2403,7 +2287,6 @@ async fn a_moved_task_starts_with_a_long_message_when_the_destination_window_is_
 /// leaves no room in the destination's window for the message that resumes it, is tried once: the
 /// move waits at `start_refused` and one card asks the user. Trying again from the card tries
 /// once more; cancelling closes the task.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_moved_task_refused_on_its_new_account_waits_for_the_user_instead_of_starting_again_and_again(){
     let slice=Slice::new();let task:TaskId=TASK.into();
@@ -2450,7 +2333,6 @@ async fn a_moved_task_refused_on_its_new_account_waits_for_the_user_instead_of_s
     slice.domain.stop_sdk_owners();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_delivery_moved_while_reviewed_waits_for_the_user_and_starts_on_the_new_account_once_sent_back(){
     let slice=Slice::new();let task:TaskId=TASK.into();
@@ -2488,7 +2370,6 @@ async fn a_delivery_moved_while_reviewed_waits_for_the_user_and_starts_on_the_ne
     restarted.stop_sdk_owners();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // A retake of a node whose live host no owner held reserved its owner; the user changed the model
 // right then, and the change adopted the same host with a newer owner. The retake, now stale, read
 // the provider state, failed and put a «could not resume» card while the change's owner worked with
@@ -2555,7 +2436,6 @@ async fn a_model_change_during_a_retake_waits_for_it_and_never_reads_the_host_as
 /// A move that ended before its target started owns the task's start: the start-problem pass reads
 /// it as waiting for the move, never as a node the user closed.
 // spec: problem-cards.moved-task-start/moved-task-waits-for-a-slot-without-a-card
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_moved_task_waiting_for_its_start_gets_no_relaunch_card(){
     let slice=Slice::new();let task:TaskId=TASK.into();

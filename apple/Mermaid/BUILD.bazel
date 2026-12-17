@@ -24,17 +24,6 @@ swift_test(
     deps = [":AlondraMermaid"],
 )
 
-# Times the placement of a 30-node flowchart through its `os_signpost` interval. It prints the
-# numbers for the PR and asserts nothing about time, so it only runs when asked for.
-swift_test(
-    name = "AlondraMermaidSignposts",
-    timeout = "moderate",
-    srcs = ["Measurements/LayoutSignpostTests.swift"],
-    copts = STRICT_SWIFT_CONCURRENCY_COPTS,
-    tags = ["manual"],
-    deps = [":AlondraMermaid"],
-)
-
 swift_library(
     name = "AlondraMermaidSnapshotTestsLib",
     target_compatible_with = IOS_ONLY,

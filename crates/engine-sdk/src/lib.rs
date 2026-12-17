@@ -79,7 +79,6 @@ pub mod idle_release;
 pub(crate) mod launch_profile;
 pub mod machine_hooks;
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 pub mod model_fixture;
 pub mod provider_transition;
 pub mod spec_writes;

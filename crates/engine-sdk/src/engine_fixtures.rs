@@ -3,7 +3,7 @@
 //! each test crate that uses them compiles this file as a module of its own, and gives it
 //! `crate::engine_tests::wired`, which says how its threads open a runtime
 //! (`crate::engine_opening::open_with`, whose file `daemon-engine/src/opening.rs` it compiles too), `crate::engine_tests::SdkLaunches`, the launches
-//! its hosts record, and `crate::test_support`. Without the feature real-hosts it holds the hosts
+//! its hosts record, and `crate::test_support`. It holds the hosts
 //! the models play too (`model_hosts`), which build on the test crate's `crate::model_fixture`.
 use alondra_engine_kernel::domain_runtime::DomainRuntime;
 use std::path::Path;
@@ -16,7 +16,6 @@ pub mod orchestrator_tools;
 pub mod owner;
 #[path = "engine_fixtures/sdk_node_fixture.rs"]
 pub mod sdk_node_fixture;
-#[cfg(not(feature = "real-hosts"))]
 #[path = "engine_fixtures/model_hosts.rs"]
 pub mod model_hosts;
 

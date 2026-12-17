@@ -9,6 +9,9 @@ mod session_worktrees;
 
 #[cfg(test)]
 mod conformance_tests;
+#[cfg(all(test, any(feature = "host_fixture", feature = "host_model")))]
+#[path = "host_contract/antigravity_tests.rs"]
+mod host_contract;
 
 pub use agent::{Antigravity, capabilities, wire};
 pub use alondra_provider_host::{EndedJournal, Execution, Found, HostOwner, Retained, conversation_session};

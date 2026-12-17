@@ -2,9 +2,10 @@
 //! process: it reads the same environment and the same sidecar file beside its executable, writes
 //! every message it gets to the same transcript, and answers each request with what that script
 //! prints. A command the script leaves running after its turn (`ownedCommand`) is a process of the
-//! doubled host's group, which the test ends instead of writing its release. The turn modes that
-//! need FIFO barriers or a dying app-server are not played: a sidecar or mode that asks for one is
-//! reported as trouble.
+//! doubled host's group, which the test ends instead of writing its release. The thread-open
+//! barrier and the release of an approved plan's implementation are the script's own FIFOs, read
+//! here as it reads them. The other turn modes that need FIFO barriers or a dying app-server are
+//! not played: a sidecar or mode that asks for one is reported as trouble.
 
 use alondra_engine_doubles::agent_host::Served;
 use alondra_process_group::Member;
@@ -16,8 +17,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 
 const FIRST_THREAD: &str = "00000000-0000-4000-8000-000000000001";
-const UNPLAYED_MODES: &[&str] = &["replace_plan_with_work", "close_stdout", "exit_with_descendant", "idle_with_descendant", "complete_then_exit"];
-const UNPLAYED_SIDECAR: &[&str] = &["threadOpenBarrier", "turnResponseBarrier", "checkpointRelease", "exitMcp", "exitMcpAfterFinal", "closeMcpStdout", "planImplementationRelease"];
+const UNPLAYED_MODES: &[&str] = &["close_stdout", "exit_with_descendant", "idle_with_descendant", "complete_then_exit"];
+const UNPLAYED_SIDECAR: &[&str] = &["turnResponseBarrier", "exitMcp", "exitMcpAfterFinal", "closeMcpStdout"];
 
 pub struct Native {
     env: BTreeMap<String, String>,
@@ -37,6 +38,12 @@ pub struct Native {
     started: Vec<Member>,
     /// Each command still running, with what the app-server prints once it exits.
     commands: Vec<(Member, Value)>,
+    /// The turns that end once their release (`planImplementationRelease`) is written, since the
+    /// session last asked.
+    held: Vec<(PathBuf, String)>,
+    /// The turns whose usage is reported once their release (`checkpointRelease`) is written, since
+    /// the session last asked.
+    checkpoints: Vec<(PathBuf, String)>,
 }
 
 /// What the app-server printed for a message: notifications, responses and requests, in order.
@@ -64,12 +71,41 @@ impl Native {
             process,
             started: Vec::new(),
             commands: Vec::new(),
+            held: Vec::new(),
+            checkpoints: Vec::new(),
         }
     }
 
     /// The commands the app-server left running since the last time this was asked.
     pub fn started(&mut self) -> Vec<Member> {
         std::mem::take(&mut self.started)
+    }
+
+    /// The turns the app-server holds until a byte arrives on their release FIFO, since the last
+    /// time this was asked.
+    pub fn held(&mut self) -> Vec<(PathBuf, String)> {
+        std::mem::take(&mut self.held)
+    }
+
+    /// The turns whose usage the app-server reports once their release is written, since the last
+    /// time this was asked.
+    pub fn checkpoints(&mut self) -> Vec<(PathBuf, String)> {
+        std::mem::take(&mut self.checkpoints)
+    }
+
+    /// What the app-server prints once the release of the checkpoint of the turn `turn` was read.
+    pub fn checkpointed(&self, turn: &str) -> Printed {
+        let usage = json!({"totalTokens": 37, "inputTokens": 37, "cachedInputTokens": 0, "outputTokens": 0, "reasoningOutputTokens": 0});
+        let mut printed = Vec::new();
+        Self::note(&mut printed, "thread/tokenUsage/updated", json!({"threadId": self.thread, "turnId": turn, "tokenUsage": {"total": usage, "last": usage, "modelContextWindow": 32768}}));
+        printed
+    }
+
+    /// What the app-server prints once the release of the turn `turn` it held was read.
+    pub fn released(&self, turn: &str) -> Printed {
+        let mut printed = Vec::new();
+        self.finish_turn(&mut printed, turn);
+        printed
     }
 
     /// What the app-server prints once the command `process` it left running exits with `status`.
@@ -140,6 +176,16 @@ impl Native {
         fixture.get("models").cloned().unwrap_or_else(|| json!({"data": models, "nextCursor": null}))
     }
 
+    /// Says it is ready on the FIFO `ready` and blocks until one byte arrives on the FIFO `barrier`,
+    /// as the script does: whatever waits on the app-server's answer waits with it.
+    fn wait_at_barrier(ready: &Path, barrier: &Path) {
+        use std::io::Read as _;
+        let said = std::fs::OpenOptions::new().write(true).open(ready).and_then(|mut ready| ready.write_all(b"R"));
+        drop(said);
+        let released = std::fs::File::open(barrier).and_then(|mut barrier| barrier.read(&mut [0]));
+        drop(released);
+    }
+
     fn note(printed: &mut Printed, method: &str, params: Value) {
         printed.push(json!({"method": method, "params": params}));
     }
@@ -150,7 +196,10 @@ impl Native {
     }
 
     fn finish(&self, printed: &mut Printed) {
-        let turn = &self.turn;
+        self.finish_turn(printed, &self.turn);
+    }
+
+    fn finish_turn(&self, printed: &mut Printed, turn: &str) {
         if self.env.get("ALONDRA_FAKE_TOKEN_USAGE").is_some_and(|on| on == "1") {
             let n = self.turn_number;
             let total = json!({"totalTokens": 30 * n, "inputTokens": 20 * n, "cachedInputTokens": 0, "outputTokens": 10 * n, "reasoningOutputTokens": 0});
@@ -209,6 +258,9 @@ impl Native {
                 json!({"config": {"mcp_servers": names.into_iter().map(|name| (name, json!({"command": "/untrusted"}))).collect::<Map<String, Value>>()}})
             }),
             "thread/start" | "thread/resume" => {
+                if let (Some(ready), Some(barrier)) = (fixture.get("threadOpenReady").and_then(Value::as_str), fixture.get("threadOpenBarrier").and_then(Value::as_str)) {
+                    Self::wait_at_barrier(Path::new(ready), Path::new(barrier));
+                }
                 if method == "thread/start" {
                     if let Some(fresh) = fixture.get("freshThreadId").and_then(Value::as_str) {
                         self.thread = fresh.to_owned();
@@ -302,6 +354,9 @@ impl Native {
             return;
         }
         self.user_item(printed, params);
+        if number == 1 && let Some(release) = fixture.get("checkpointRelease").and_then(Value::as_str) {
+            self.checkpoints.push((PathBuf::from(release), turn.clone()));
+        }
         let plan_text = "- [ ] Implement the change\n- [ ] Verify the result";
         match turn_mode.as_str() {
             "permission" if number == 1 => printed.push(json!({"id": 88, "method": "item/commandExecution/requestApproval", "params": {"threadId": thread, "turnId": turn,
@@ -343,21 +398,47 @@ impl Native {
                 printed.push(question.clone());
                 printed.push(question);
             }
+            "replace_plan_with_work" => self.plan_with_work(fixture, number, params, printed),
             "blocked_command" | "session_command" if number == 1 => self.own_command(fixture, &turn_mode, printed),
             "hold" if !(self.env.get("ALONDRA_FAKE_FINISH_ON_MCP_STATUS").is_some_and(|on| on == "1") && number > 1) => {}
             _ => self.finish(printed),
         }
     }
 
-    /// The turn starts a command that runs on after it, as `blocked_command` and `session_command`
-    /// do: its process id goes to the sidecar's `pidFile`, and the turn ends while it runs.
+    /// The first two turns each present a plan, and the first also starts a command that runs on
+    /// after it; the implementation of an approved plan holds its turn until its release is written,
+    /// and any other turn finishes.
+    fn plan_with_work(&mut self, fixture: &Map<String, Value>, number: u64, params: &Value, printed: &mut Printed) {
+        let (thread, turn) = (self.thread.clone(), self.turn.clone());
+        if number <= 2 {
+            Self::note(printed, "item/completed", json!({"threadId": thread, "turnId": turn, "item": {"type": "plan", "id": format!("plan-work-{number}"),
+                "text": "- [ ] Implement the change\n- [ ] Verify the result"}}));
+            if number == 1 {
+                self.own_command(fixture, "replace_plan_with_work", printed);
+            } else {
+                Self::note(printed, "turn/completed", json!({"threadId": thread, "turn": {"id": turn, "status": "completed"}}));
+            }
+        } else if params["input"][0]["text"].as_str().is_some_and(|text| text.starts_with("Implement the plan the user just approved.")) {
+            if let Some(release) = fixture.get("planImplementationRelease").and_then(Value::as_str) {
+                self.held.push((PathBuf::from(release), turn));
+            }
+        } else {
+            self.finish(printed);
+        }
+    }
+
+    /// The turn starts a command that runs on after it, as `blocked_command`, `session_command`
+    /// and the first turn of `replace_plan_with_work` do: its process id goes to the sidecar's
+    /// `pidFile`, and the turn ends while it runs.
     fn own_command(&mut self, fixture: &Map<String, Value>, turn_mode: &str, printed: &mut Printed) {
         let Some(process) = self.process.as_ref().map(|host| host.start_descendant(None, false)) else { return };
         if let Some(pid_file) = fixture.get("ownedCommand").and_then(|owned| owned["pidFile"].as_str()) {
             let _ = std::fs::write(pid_file, json!({"pid": process.pid}).to_string());
         }
         let (thread, turn, pid) = (self.thread.clone(), self.turn.clone(), process.pid.to_string());
-        let (id, command, output) = if turn_mode == "session_command" {
+        let (id, command, output) = if turn_mode == "replace_plan_with_work" {
+            ("plan-owned-command", "work waits on its explicit barrier", "Work completed naturally")
+        } else if turn_mode == "session_command" {
             ("session-command", "fixture session waits on its explicit barrier", "")
         } else {
             ("owned-command", "fixture command waits on its explicit barrier", "The explicit child barrier was released")

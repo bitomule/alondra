@@ -37,10 +37,10 @@
             "tone": "warning"
           },
           "icon": "warning",
-          "id": "decision-t1-1-12",
+          "id": "decision-t1-1-16",
           "kind": "authorize",
           "link": {
-            "key": "card:decision-t1-1-12",
+            "key": "card:decision-t1-1-16",
             "kind": "view"
           },
           "meta": "Clean up and resolve the merge",
@@ -72,7 +72,7 @@
             {
               "attachments": false,
               "enabled": true,
-              "id": "ans:decision-t1-1-12@<revision>",
+              "id": "ans:decision-t1-1-16@<revision>",
               "input": {
                 "kind": "none"
               },
@@ -89,7 +89,7 @@
               "attachments": false,
               "description": "Only `rm shared/secret`, run from the task's worktree, until the task ends. Any other command, path or branch asks again.",
               "enabled": true,
-              "id": "ans:decision-t1-1-12@<revision>",
+              "id": "ans:decision-t1-1-16@<revision>",
               "input": {
                 "kind": "none"
               },
@@ -105,7 +105,7 @@
             {
               "attachments": false,
               "enabled": true,
-              "id": "ans:decision-t1-1-12@<revision>",
+              "id": "ans:decision-t1-1-16@<revision>",
               "input": {
                 "kind": "none"
               },
@@ -145,10 +145,10 @@
             "tone": "warning"
           },
           "icon": "warning",
-          "id": "decision-t1-1-12",
+          "id": "decision-t1-1-16",
           "kind": "authorize",
           "link": {
-            "key": "card:decision-t1-1-12",
+            "key": "card:decision-t1-1-16",
             "kind": "view"
           },
           "meta": "Clean up and resolve the merge",
@@ -156,7 +156,7 @@
           "reply": {
             "attachments": true,
             "enabled": true,
-            "id": "reply:decision-t1-1-12@<revision>",
+            "id": "reply:decision-t1-1-16@<revision>",
             "input": {
               "kind": "text",
               "multiline": true,

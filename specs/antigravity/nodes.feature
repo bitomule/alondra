@@ -8,64 +8,63 @@ Feature: Nodes run on Antigravity accounts
   session's thinking level. The account's credentials reach only that agy.
   A node whose agy or host ends goes on in the same agy session with a new
   host, and a daemon that restarts takes over the host that still runs
-  instead of starting a second agy. These scenarios run the release's
-  Antigravity host on the fake agy of the host's own tests.
+  instead of starting a second agy. These scenarios run the daemon on the
+  fake Antigravity host, which sends what the real host sends (the host
+  contract of legacy.host-contract); what the real host does with agy is
+  checked by the host's own tests, in the scenarios of antigravity.sessions
+  and antigravity.key.
 
   @id:turn-through-host-and-agy
-  Scenario: A node on the default Google account runs its turn through the host and agy
+  Scenario: A node on the default Google account runs its turn through the host
     Given the default Antigravity account with access "google" and a task whose input is "Write the release notes through Antigravity" with effort "high"
     When the task's node is launched and its turn settles
     Then the task's provider is Antigravity and its node's driver is "antigravity-acp"
-    And agy was started as "agy acp" with "AGY_CLI_DISABLE_AUTO_UPDATE" set to "1" and no "GEMINI_HOME"
-    And agy was never asked to "authenticate"
-    And exactly one "session/new" was sent, naming the MCP server "alondra" and carrying the node's instructions in "_meta.antigravity.systemPrompt.append"
-    And the first "session/prompt" holds the text "Write the release notes through Antigravity"
-    And a "session/set_config_option" set "thought_level" to "high"
-    And what agy answered, "Hello from Antigravity", is the node's answer in the task's context
+    And the host was started for the default account with access "google"
+    And the host was given the node's instructions, the MCP server "alondra" and the thinking level "high"
+    And the host was offered the input "Write the release notes through Antigravity" once
+    And what the host answered, "Hello from Antigravity", is the node's answer in the task's context
 
   @id:key-reaches-only-its-agy
-  Scenario: An API key account's key reaches only its own agy, through its environment
+  Scenario: An API key account's key reaches the host only through the account's key file
     Given a named Antigravity account "studio" with access "api_key" and a key in its key file
     When the account's node is launched and stopped
-    Then agy was asked to "authenticate" with "gemini-api-key"
-    And agy was started as "agy acp --gemini-dir <folder>" with "GEMINI_HOME" set to the account's folder
-    And the "GEMINI_API_KEY" agy got is the key of the account's file, and agy got no "GOOGLE_API_KEY"
+    Then the host was started for "studio" with access "api_key" and the account's folder
+    And nothing the daemon sent the host holds the key
     And no file under Alondra's home other than the key file holds the key
 
   @id:interrupt-cancels-the-prompt
   Scenario: Interrupting a node cancels its prompt and ends its turn
-    Given a node on the default Antigravity account whose agy is working on a prompt
+    Given a node on the default Antigravity account whose host is working on a turn
     When the user interrupts the node's turn
-    Then agy received exactly one "session/cancel"
+    Then the host received exactly one interrupt
     And the task is no longer working
 
   @id:force-stop-ends-host-and-agy
-  Scenario: Stopping a node ends its host and its agy
-    Given a node on the default Antigravity account whose agy is working on a prompt
+  Scenario: Stopping a node ends its host
+    Given a node on the default Antigravity account whose host is working on a turn
     When the node is stopped
-    Then the host and its agy ran in one process group of at least two processes
-    And no process of that group is alive afterwards
+    Then the host was told to stop and has ended
+    And the node holds no host afterwards
 
   @id:restarted-daemon-adopts-the-host
   Scenario: A restarted daemon takes over the running host
-    Given a node on the default Antigravity account whose agy is working on a prompt
+    Given a node on the default Antigravity account whose host is working on a turn
     When the daemon restarts and takes the node over
-    Then it drives the same host process group
-    And agy received "initialize" once and "session/prompt" once: no second agy started and no input was sent again
+    Then it drives the same host, with no second host started
+    And the host was offered the turn's input once: no input was sent again
 
   @id:dead-agy-resumes-the-session
-  Scenario: A node whose agy died goes on in the same session with a new host
-    Given a node on the default Antigravity account whose agy opened the session "fixture-acp-session-1" and is working on a prompt
-    When its agy is killed and the node's ended host is replaced
-    Then the new host sends "session/resume" for "fixture-acp-session-1"
-    And exactly one "session/new" was ever sent
+  Scenario: A node whose host ended mid-turn goes on with a new host
+    Given a node on the default Antigravity account whose host is working on a turn
+    When the host ends and the node's ended host is replaced
+    Then the new host is started for the same node and the same state folder, where the session the first host opened is kept
     And the node starts its next turn
 
   @id:removed-key-starts-no-later-agy
-  Scenario: After a key is removed, no later agy of the account starts
-    Given a node on the named "api_key" account "studio" whose agy is working on a prompt
-    When the account's key is removed, its agy ends and the node's ended host is replaced
-    Then agy was started only once, before the key was removed
+  Scenario: After a key is removed, no later host of the account runs a turn
+    Given a node on the named "api_key" account "studio" whose host is working on a turn
+    When the account's key is removed, the host ends and the node's ended host is replaced
+    Then the new host is handed the turn's input and refuses it as signed out, as the real host does for an account without its key
     And the account's key file does not exist
 
   @id:task-moves-to-antigravity

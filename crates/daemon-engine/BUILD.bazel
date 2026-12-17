@@ -100,7 +100,7 @@ incremental_rust_test(
         "FIXTURE_NATIVE": "$(rootpath //agent-host:persistent-fake-claude.py)",
         "FIXTURE_NODE": "$(rootpath //agent-host:alondra-host)",
         "HOME": ".",
-        "TEST_EXECS": "$(rootpath //agent-host:alondra-host) /bin/cat /bin/ls /bin/rm /bin/sh /usr/bin/git /usr/bin/id /usr/bin/python3 tmpdir",
+        "TEST_EXECS": "$(rootpath //agent-host:alondra-host) /bin/cat /bin/ls /bin/rm /bin/sh /usr/bin/git /usr/bin/id /usr/bin/pgrep /usr/bin/python3 /usr/sbin/lsof tmpdir",
     },
     version = VERSION,
     deps = ["//crates/domain-rules:domain_rules"] + ENGINE_TEST_DEPS,

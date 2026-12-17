@@ -363,7 +363,6 @@ fn download(home: &Path, b: Download) -> Result<Value> {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests {
     use super::*;
     use alondra_engine_ports::stored_files::hex_digest;

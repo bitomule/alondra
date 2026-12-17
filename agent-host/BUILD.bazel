@@ -157,6 +157,14 @@ js_test(
     data = [":host_lib", "fake-claude.mjs", ":node_modules/@anthropic-ai/claude-agent-sdk", ":node_modules/@modelcontextprotocol/sdk", ":node_modules/zod"],
 )
 js_test(
+    name = "persistent_main_test",
+    env = {"TEST_EXECS": "$(rootpath :persistent-fake-claude.py)"},
+    size = "small",
+    no_copy_to_bin = ["//crates/agent-protocol:wire_fixtures"],
+    entry_point = "persistent-main.test.mjs",
+    data = [":host_lib", ":persistent_bundle", "owned-host.mjs", "persistent-fake-claude.py", "//crates/agent-protocol:fixtures/start.json", ":node_modules/@anthropic-ai/claude-agent-sdk", ":node_modules/@modelcontextprotocol/sdk", ":node_modules/zod"],
+)
+js_test(
     name = "host_stop_test",
     env = {"TEST_EXECS": "$(rootpath :persistent-fake-claude.py)"},
     size = "small",
@@ -319,9 +327,9 @@ js_run_binary(
 js_test(
     name = "antigravity_session_test",
     timeout = "moderate",
-    no_copy_to_bin = ["//crates/core:fixtures/antigravity-credentials.json", "//crates/core:fixtures/antigravity-agents.json", "//crates/engine-sdk:src/sdk_owner/antigravity_tests.rs"],
+    no_copy_to_bin = ["//crates/core:fixtures/antigravity-credentials.json", "//crates/core:fixtures/antigravity-agents.json"],
     entry_point = "antigravity-session.test.mjs",
-    data = [":host_lib", "fake-agy-acp.mjs", "//crates/core:fixtures/antigravity-credentials.json", "//crates/core:fixtures/antigravity-agents.json", "//crates/engine-sdk:src/sdk_owner/antigravity_tests.rs", ":node_modules/zod"],
+    data = [":host_lib", "fake-agy-acp.mjs", "//crates/core:fixtures/antigravity-credentials.json", "//crates/core:fixtures/antigravity-agents.json", ":node_modules/zod"],
 )
 exports_files(["fake-agy-acp.mjs"])
 
@@ -344,7 +352,9 @@ js_test(
     name = "codex_native_test",
     entry_point = "codex-native.test.mjs",
     data = [":host_lib", "fake-codex-mcp.py", ":node_modules/zod"],
-    tags = ["manual", "native"],
+    tags = ["manual", "native", "e2e"],
+    env = {"TEST_EXECS": "e2e"},
+    env_inherit = ["CODEX_NATIVE_EXECUTABLE"],
     timeout = "short",
 )
 
@@ -361,7 +371,9 @@ js_test(
     name = "codex_native_cells_test",
     entry_point = "codex-native-cells.test.mjs",
     data = [":host_lib", "codex-native-cell-mcp.py", ":node_modules/zod"],
-    tags = ["manual", "native"],
+    tags = ["manual", "native", "e2e"],
+    env = {"TEST_EXECS": "e2e"},
+    env_inherit = ["CODEX_NATIVE_EXECUTABLE"],
     timeout = "short",
 )
 

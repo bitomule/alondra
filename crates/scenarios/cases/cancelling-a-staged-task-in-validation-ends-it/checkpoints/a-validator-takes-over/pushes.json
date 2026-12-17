@@ -6,17 +6,17 @@
       "alondra": {
         "actions": [
           {
-            "id": "accept:decision-t1-1-6@<revision>",
+            "id": "accept:decision-t1-1-10@<revision>",
             "label": "Approve"
           },
           {
-            "id": "changes:decision-t1-1-6@<revision>",
+            "id": "changes:decision-t1-1-10@<revision>",
             "label": "Request changes",
             "placeholder": "Describe the changes",
             "text": true
           }
         ],
-        "card": "decision-t1-1-6",
+        "card": "decision-t1-1-10",
         "data_epoch": "<data_epoch>",
         "kind": "question",
         "protocol": 1

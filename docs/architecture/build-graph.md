@@ -260,19 +260,18 @@ only through the port `SdkEngine` (see "`engine-sdk` asks the engine through `Sd
   node whose input was not taken (`untaken`) and the record of a failed start (`start_failures`).
 - `sdk_handover` keeps in the engine what reaches a `claude --bg` node that is moving and how Alondra
   stops one; the moves themselves are `bg_handover`.
-- The SDK's tests run in four targets of the same sources, split by the features `whole-engine`,
-  `codex` and `real-hosts` (see "`engine-sdk`'s tests without the engine"):
+- The SDK's tests run in three targets of the same sources, split by the features `whole-engine`,
+  `codex` and `antigravity` (see "`engine-sdk`'s tests without the engine"):
   `//crates/engine-sdk:engine_sdk_test` runs the crate's own pieces on the doubles of the rest of
-  the engine and links neither `daemon-engine`, `engine-admission` nor a Codex crate;
+  the engine, and the Antigravity node cases on the Antigravity host model; it links neither
+  `daemon-engine`, `engine-admission` nor a Codex crate;
   `//crates/engine-sdk:engine_sdk_engine_test` opens the whole engine on the doubled hosts with the
   Claude host model, links no Codex crate and carries no host executable;
   `//crates/engine-sdk:engine_sdk_codex_test` compiles only the Codex cases, on the Claude and Codex
-  host models with Codex's provider, so an edit of `provider-codex` reruns only them;
-  `//crates/engine-sdk:engine_sdk_host_test` compiles only the tests that need the real Node or
-  Codex host or a fake native Claude or Codex, and is end to end: only the release runs it (see "The SDK's tests on the double", "The owner's
-  tests on the model" and "The last real-host tests of the SDK"). None carries a binary of the root (see "Tests leave the
-  root"), and no test runs on a name filter. Only `engine_sdk_host_test` links the real Antigravity
-  provider, for its real-host cases (see "Antigravity out of the engine's per-edit tests").
+  host models with Codex's provider, so an edit of `provider-codex` reruns only them. No test of
+  the SDK starts a real host: the host models are held to the real hosts by the host contract
+  (see "Real-host tests removed"). None carries a binary of the root (see "Tests leave the
+  root"), and no test runs on a name filter.
 
 ## Output adapters
 
@@ -492,9 +491,9 @@ depends on the root reruns on every edit of every crate the daemon links. Phase 
 tests that start the real `alondrad` out of `engine_sdk_test`, into a second target of the same
 sources that a name filter and `#[ignore]` selected. They are now a test of the root:
 
-- `//crates/alondrad:codex_adoption_process_test` holds them (a real `alondrad`, killed and
-  started again twice, adopts the live Codex host of a task), `manual` and without `#[ignore]`, and
-  the release's tests name it. Nothing ran them, and they had stopped passing: the daemon serves
+- `//crates/alondrad:codex_adoption_process_test` held them (a real `alondrad`, killed and
+  started again twice, adopts the live Codex host of a task), `manual` and without `#[ignore]`; it
+  is gone (see "Real-host tests removed"). Nothing ran them, and they had stopped passing: the daemon serves
   before it takes over its hosts, and they read the takeover as soon as the listener answered. They
   wait for the owner the store records and the one the host attached to.
 - `crate_layers_test` fails on a test outside the root that reaches a crate or a binary of the
@@ -577,8 +576,8 @@ needs. No test runs on the double yet.
 - `engine-sdk/src/model_fixture.rs` (`SdkLaunches`) gives a test's domain the doubled hosts and the
   model, with files nobody runs in place of the executables. `auto_launch` (28 tests), the
   orchestrator's launch tools (110) and the scheduler (29) use it and start no process.
-- `engine_sdk_test` and `engine_sdk_host_test` are the same sources; the feature `real-hosts`
-  compiles the tests that need the real Node or Codex host or a fake native Claude or Codex
+- `engine_sdk_test` and `engine_sdk_host_test` were the same sources (the second is gone); the feature `real-hosts`
+  compiled the tests that need the real Node or Codex host or a fake native Claude or Codex
   (`sdk_owner`'s tests, Codex's among them, `account_move`, `bg_handover`, the engine's pause and
   account tests) and leaves the rest out, and without it the engine's test runtime wires the
   doubled hosts in place of `agent-runtime`. The fixtures other crates' tests use
@@ -657,7 +656,7 @@ one runtime. `the_daemon_implements_every_port` requires it.
   `the_engines_tests_hear_of_commits_as_the_daemon_does` fails when the two lists differ or change order.
 - The fixtures that open the whole engine left the `engine-sdk` library: `engine_fixtures.rs` and
   the files it names are sources of the test targets that use them (`engine_sdk_test`,
-  `engine_sdk_host_test`, `daemon_server_test`, `codex_adoption_process_test`), which compile them
+  `daemon_server_test`), which compile them
   by path, as they do `owner_fixtures.rs`. The library no longer depends on `daemon-engine` or
   `engine-admission`, their two entries left `LAYER_EXCEPTIONS`, and an edit of either crate no
   longer rebuilds `engine-sdk` or what links it.
@@ -1941,13 +1940,11 @@ The engine's test assemblies no longer wire the real Antigravity provider:
 - `daemon-engine`'s `engine_alone`;
 - the test of a task whose provider nothing wired.
 
-None of their tests runs an Antigravity node. Its cases (`sdk_owner/antigravity_tests.rs`) need the
-real host and the fake `agy`, so they compile only with `real-hosts`, and `engine_tests::open_at`
-wires the provider there.
+None of their tests runs an Antigravity node. Its cases (`sdk_owner/antigravity_tests.rs`) run in
+`engine_sdk_test` on the Antigravity host model (feature `antigravity`).
 
-`provider-antigravity` left the deps of `engine_sdk_test`, `engine_sdk_engine_test`,
-`daemon_engine_test`, `daemon_server_test` and `daemon_server_host_test`. Only `engine_sdk_host_test`
-(manual, end to end) and the root link it. `TESTS_KEPT_APART` keeps it out of those five: with the
+`provider-antigravity` left the deps of `engine_sdk_engine_test`, `daemon_engine_test` and
+`daemon_server_test`. Only `engine_sdk_test` and the root link it. `TESTS_KEPT_APART` keeps it out of those five: with the
 dependency back, `crate_layers_test` fails with `//crates/engine-sdk:engine_sdk_engine_test depends
 on //crates/provider-antigravity:provider_antigravity again`. `test_catalog -- compare` over the
 three packages finds the same 1,740 tests in the same targets.
@@ -2410,3 +2407,17 @@ merged after this measurement and is not in its numbers.
 - **The one failure.** After the edit of `admission.rs`, `spec-engine:repository_test` failed with
   stale passes of the `disk-gate` spec: the bench's own one-line edit changes a file that spec
   cites, so its recorded validations no longer match. It passes on the committed tree.
+
+## Real-host tests removed
+
+No test of `//...` starts a real Node host or a real `agy`, `claude` or `codex`. The targets
+`engine_sdk_host_test`, `daemon_server_host_test` and `codex_adoption_process_test`, the feature
+`real-hosts` and the release's `RELEASE_ONLY_TESTS` are gone. What each of them checked moved:
+
+- The host models (Claude, Codex, Antigravity) are held to their real hosts by the host contract
+  (`provider-host/host_contract`), which runs real and fake in every `//...` run and names the first
+  position where they differ.
+- Each case of the old targets runs on a model or as a Node test of the real host; the mapping is
+  `tools/tests/real_host_cases/*.tsv`, and a test checks that no case was lost.
+- Sandbox journeys with real hosts are tools (`bazelisk run`), listed in `tools/tests/manual_tests.txt`
+  and run by the suite `opt-in`, which CI does not run.

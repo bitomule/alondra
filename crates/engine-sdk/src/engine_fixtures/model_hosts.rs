@@ -1,7 +1,6 @@
 //! The hosts of `owner::Slice` played by the Claude host model, and with the feature codex by the
-//! Codex host model too, which every test crate that compiles these fixtures without the feature
-//! real-hosts names in `crate::engine_tests::SliceHosts`. It builds on the launches of
-//! `crate::model_fixture`.
+//! Codex host model too, which every test crate that compiles these fixtures names in
+//! `crate::engine_tests::SliceHosts`. It builds on the launches of `crate::model_fixture`.
 use crate::model_fixture::{Models, capture_of, model_backend};
 #[cfg(feature = "codex")]
 use crate::model_fixture::{model_file, untroubled};
@@ -47,7 +46,7 @@ impl super::owner::Hosts for ModelHosts {
         let model = ClaudeModel::new(home, Arc::default());
         model.set_turns(Turns::Answered);
         model.set_capture(&self.capture);
-        self.hosts.set_serve(Models { claude: model.clone(), #[cfg(feature = "codex")] codex: self.codex.clone() });
+        self.hosts.set_serve(Models { claude: model.clone(), #[cfg(feature = "codex")] codex: self.codex.clone(), #[cfg(feature = "antigravity")] antigravity: Default::default() });
         let probe = model.clone();
         self.hosts.set_probe(move |run| probe.probe(run));
         assert!(self.model.set(model).is_ok(), "one backend per slice");
@@ -83,6 +82,22 @@ impl super::owner::Hosts for ModelHosts {
         self.model().kill_process(host);
         #[cfg(feature = "codex")]
         self.codex.kill_process(host);
+    }
+
+    fn terminate(&self, group: i32) {
+        self.hosts.terminate_process(u32::try_from(group).expect("a host's number is positive"));
+    }
+
+    fn exit_of(&self, group: i32) -> Option<std::process::ExitStatus> {
+        self.hosts.exit_of_process(u32::try_from(group).expect("a host's number is positive"))
+    }
+
+    fn stops_asked(&self, group: i32) -> Vec<Stop> {
+        self.hosts.stops_of_process(u32::try_from(group).expect("a host's number is positive"))
+    }
+
+    fn programs_run(&self) -> Vec<String> {
+        self.hosts.probed().iter().map(|probed| probed.program.to_string_lossy().into_owned()).collect()
     }
 
     fn watch(&self, group: i32) -> super::owner::HostWatch {
@@ -170,8 +185,16 @@ impl super::owner::CodexHosts for ModelHosts {
         model_file(&home.join("model-host"), alondra_codex_host_model::LEGACY_HOST)
     }
 
+    fn codex_plan_legacy_host(&self, home: &Path) -> PathBuf {
+        model_file(&home.join("model-host"), alondra_codex_host_model::PLAN_LEGACY_HOST)
+    }
+
     fn kill_native(&self, native: &alondra_process_group::Member) {
         self.codex.kill_native(u32::try_from(native.pid).expect("a host's number is positive"));
+    }
+
+    fn codex_native(&self, group: i32) -> Option<alondra_process_group::Member> {
+        self.hosts.native_of_process(u32::try_from(group).expect("a host's number is positive"))
     }
 
     fn freeze(&self, group: i32) {
@@ -186,6 +209,11 @@ impl super::owner::CodexHosts for ModelHosts {
         for command in self.codex.commands() {
             self.hosts.end_descendant(&command, std::process::ExitStatus::from_raw(0));
         }
+    }
+
+    fn codex_command_runs(&self, pid_file: &Path) -> bool {
+        let pid = super::owner::codex_command_pid(pid_file);
+        self.codex.commands().iter().any(|command| command.pid == pid && self.hosts.descendant_runs(command))
     }
 }
 

@@ -247,3 +247,6 @@ fn profile(batch: &Batch) -> OrchestratorProfile {
 #[cfg(test)]
 #[path = "orchestrator_sdk/tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "orchestrator_sdk/batch_through_store_tests.rs"]
+pub(crate) mod batch_through_store_tests;

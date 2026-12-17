@@ -74,7 +74,7 @@ name = "diagram-and-mockup-on-the-plan"
 
 [[step.expect]]
 check = "view_shows"
-screen = "card:decision-t1-1-6"
+screen = "card:decision-t1-1-10"
 text = "Refund sheet"
 
 [[step]]
@@ -87,7 +87,7 @@ code = "flowchart LR\n  Order --> Refund\n  Refund --> Receipt"
 
 [[step]]
 do = "press"
-presentation = "decision-t1-1-6"
+presentation = "decision-t1-1-10"
 action = "accept"
 screen = "home"
 

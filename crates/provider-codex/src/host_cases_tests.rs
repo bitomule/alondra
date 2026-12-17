@@ -17,6 +17,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+#[path = "host_contract/codex_tests.rs"]
+mod host_contract;
+
 const SESSION: &str = "00000000-0000-4000-8000-00000000c0de";
 
 /// What runs behind the port: the hosts, and the executables a launch names.

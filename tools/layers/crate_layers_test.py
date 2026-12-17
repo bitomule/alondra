@@ -19,15 +19,12 @@ import xml.etree.ElementTree as ElementTree
 EXCEPTION_CEILING = 0
 
 # The number of packages in ROOT_TEST_CONSUMERS, which only goes down too.
-ROOT_TEST_CONSUMER_CEILING = 2
+ROOT_TEST_CONSUMER_CEILING = 1
 
 # Tests split from the crates they do not need, so an edit of those does not rerun them, with those
 # crates (docs/architecture/build-graph.md).
 TESTS_KEPT_APART = {
     "//crates/daemon-engine:daemon_engine_test": [
-        "//crates/provider-antigravity:provider_antigravity",
-    ],
-    "//crates/daemon-server:daemon_server_host_test": [
         "//crates/provider-antigravity:provider_antigravity",
     ],
     "//crates/daemon-server:daemon_server_test": [
@@ -47,7 +44,6 @@ TESTS_KEPT_APART = {
     "//crates/engine-sdk:engine_sdk_test": [
         "//crates/daemon-engine:daemon_engine",
         "//crates/engine-admission:engine_admission",
-        "//crates/provider-antigravity:provider_antigravity",
         "//crates/provider-codex:codex_host_model",
         "//crates/provider-codex:provider_codex",
     ],

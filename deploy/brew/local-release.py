@@ -31,13 +31,8 @@ PREVIOUS_DOCTOR = 'previous-doctor'
 HANDOVER_CRASHES = ('planned', 'bg_stopped', 'sdk_admitted')
 SDK_REHEARSAL = {'--sandbox-tool': '//tools/sandbox:alondra-sandbox'}
 RELEASE_CONFIG = '--config=release'
-# End-to-end tests, which no wildcard runs: a release names them. They start the real daemon or the
-# real hosts and their fake native Claude and Codex.
-RELEASE_ONLY_TESTS = ('//crates/alondrad:codex_adoption_process_test', '//crates/engine-sdk:engine_sdk_host_test')
-# The repository's test wrapper and its guard, whatever --run_under the user's own bazelrc sets, and
-# the test that fails when the tests ran under another one.
+# The repository's test wrapper and its guard, whatever --run_under the user's own bazelrc sets.
 TEST_WRAPPER = '--run_under=//tools:test_tmpdir'
-WRAPPER_TEST = '//tools:test_wrapper_test'
 # What a release ships, by the name it ships under: the binaries `bazelisk test //crates/...` built
 # and tested, in the same configuration, so the release never compiles them a second time.
 RELEASE_TARGETS = {
@@ -325,7 +320,7 @@ def prepare(ver, source, output):
     discard_unfinished_preparation(ver, output)
     output.mkdir(parents=True, exist_ok=True)
     output.chmod(0o700)
-    bazel('test', TEST_WRAPPER, '//crates/...', '//deploy/brew/...', WRAPPER_TEST, *RELEASE_ONLY_TESTS)
+    bazel('test', TEST_WRAPPER, '//crates/...', '//deploy/brew/...')
     built = release_build(ver)
     for target in release.TARGETS:
         with tempfile.TemporaryDirectory(prefix='alondra-local-sign-') as temp:

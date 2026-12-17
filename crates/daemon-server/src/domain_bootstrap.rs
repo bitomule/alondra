@@ -1467,7 +1467,6 @@ fn storage() -> Response {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests {
     use crate::engine_tests::Kernel as _;
     use alondra_engine_admission::AdmissionOf as _;
@@ -3156,5 +3155,4 @@ mod tests {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod vertical_tests;

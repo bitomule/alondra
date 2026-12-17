@@ -11,9 +11,9 @@ create and delete; everything else, `bin/` included, stays in `SANDBOX_DIR`.
 make e2e-sandbox MACS=2            # N daemons in service mode + relay + token issuer, in the background
 make e2e-sandbox-logs MAC=2        # tail one daemon's log (MAC=relay for the relay)
 make e2e-sandbox-stop              # stop everything and delete SANDBOX_DIR (KEEP=1 keeps it)
-bazelisk test //tests/sandbox:scenarios   # opt-in: fresh two-Mac sandbox + automatic scenarios
+bazelisk run //tests/sandbox:scenarios   # opt-in: fresh two-Mac sandbox + automatic scenarios
 make e2e-sandbox FAKES=1           # the same, with the sandbox's own claude and gh (below)
-bazelisk test //tests/sandbox:journeys --nocache_test_results --zip_undeclared_test_outputs=false --test_output=streamed   # opt-in: fresh sandbox with the fakes + scripted journeys
+bazelisk run //tests/sandbox:journeys   # opt-in: fresh sandbox with the fakes + scripted journeys
 make e2e-explore                   # the tester agent drives each Mac's TUI and writes a report
 make tui-sandbox SESSION=review    # a seeded one-Mac sandbox with its TUI in tmux, to review a change by hand
 make tui-sandbox-stop SESSION=review  # end that tmux session and remove its sandbox
@@ -21,7 +21,7 @@ make e2e-doc-review                # a document reviewed in the real TUI (tmux):
 make e2e-doc-links                 # a README with HTML in the real TUI (tmux): v opens its links and images
 make e2e-turn-end-wait             # a turn that ends on a message to the orchestrator waits for it, in the real TUI (tmux)
 make e2e-turn-end-wait TO_USER=1   # the same with a question to the user: no card says the task stopped
-bazelisk test //tests/sandbox:doc_review  # the same, opt-in through Bazel
+bazelisk run //tests/sandbox:doc_review  # the same, opt-in through Bazel
 ```
 
 `SANDBOX_PORT` (default 47890) moves every port: the issuer on `PORT-1`, the relay on `PORT`,
@@ -120,12 +120,12 @@ an MCP server's form and wait for the answer, which it keeps in `elicitations.js
 
 ## Journeys
 
-`bazelisk test //tests/sandbox:journeys --nocache_test_results --zip_undeclared_test_outputs=false --test_output=streamed` starts a two-Mac sandbox with the fakes, runs
+`bazelisk run //tests/sandbox:journeys` starts a two-Mac sandbox with the fakes, runs
 `scenario`, then `alondra-sandbox journey all`; adding `--test_env=JOURNEY=task-cycle|session|reopen|mcp|report|local|accounts` runs one, and
 `alondra-sandbox journey <name>` runs against a sandbox already started with `FAKES=1`. A phone acts
 as the user through views and actions, the way the iPhone does.
 
-`bazelisk test //tests/sandbox:seed` separately checks the TUI seed in a fresh sandbox, including
+`bazelisk run //tests/sandbox:seed` separately checks the TUI seed in a fresh sandbox, including
 that its working task has a native session and positive simulated tokens recorded for that session.
 
 - `task-cycle` (over iroh):
@@ -174,8 +174,8 @@ that its working task has a native session and positive simulated tokens recorde
     held task goes on. Trabajo is removed afterwards.
 - B1, after them: the sandbox's `claude` ran only as the SDK host's native Claude, never `--bg` or `-p`.
 
-Evidence lands in `.bazel-links/bazel-testlogs/tests/sandbox/journeys/test.outputs/` (`$SANDBOX_DIR/journeys`
-when run by hand):
+Evidence lands in `.scratch/journeys/` (`JOURNEY_OUTPUTS` names another folder; `$SANDBOX_DIR/journeys`
+when the sandbox is run by hand):
 - `journeys.md` and `journeys.json`: each step with what it expected and saw;
 - `views/<case>/`: the views at each milestone;
 - `fakes/`: every `claude` and `gh` call, the orchestrator's batches and actions, and each native
@@ -201,7 +201,7 @@ the real login, Keychain or `~/.claude.json`. Only a sandbox daemon keeps a synt
 one, the configuration's native Claude runs in the user's real HOME with their default profile, and
 `alondrad --preflight` checks the configuration as the daemon would admit it.
 
-`bazelisk test //tests/sandbox:sdk_journey --nocache_test_results --zip_undeclared_test_outputs=false --test_output=streamed` (opt-in, macOS arm64, ~250 MB native binary) starts such a sandbox and runs
+`bazelisk run //tests/sandbox:sdk_journey` (opt-in, macOS arm64, ~250 MB native binary) starts such a sandbox and runs
 the `sdk` journey: the phone sends a request, the native Claude's first turn ends with the card
 «stopped without delivering or asking», «Carry on» with a note reaches Claude, its next turn ends
 with a card of its own, and what the user writes on that card reaches Claude too. Then the model

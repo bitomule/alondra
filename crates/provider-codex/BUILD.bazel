@@ -24,7 +24,7 @@ adapter_out_crate(
     test_visibility = ["//crates/daemon-engine:__pkg__", "//crates/daemon-server:__pkg__", "//crates/engine-orchestrator:__pkg__", "//crates/engine-sdk:__pkg__"],
     deps = _DEPS,
 )
-_TEST_SRCS = glob(["src/*.rs"]) + ["//crates:test_support.rs"]
+_TEST_SRCS = glob(["src/*.rs", "src/host_contract/*_tests.rs"]) + ["//crates:test_support.rs", "//crates/provider-host:host_contract/contract.rs"]
 
 _TEST_DEPS = _DEPS + ["//crates/domain:domain", "//crates/provider-conformance:provider_conformance"] + all_crate_deps(normal_dev = True)
 

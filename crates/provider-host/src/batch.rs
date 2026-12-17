@@ -49,6 +49,14 @@ fn host_event<P: NativeProvider>(observation: &Observation) -> Option<HostEvent>
     })
 }
 
+/// One event of a host's journal, as the host sent it.
+#[derive(Debug, Clone)]
+pub struct JournaledEvent {
+    pub cursor: u64,
+    pub observation: Observation,
+    pub evidence: Vec<u8>,
+}
+
 /// The host of one batch. Its input takes one prompt: the host refuses any later one, so a
 /// message that arrives during the turn waits for the next batch and its own host.
 pub struct BatchHost<P: NativeProvider, O: HostOwner> {
@@ -76,6 +84,17 @@ impl<P: NativeProvider, O: HostOwner> BatchHost<P, O> {
         profile: &OrchestratorProfile,
         prompt: &str,
     ) -> Result<Self, AdapterError> {
+        Self::launch(owner, configuration, session, resume, Some(profile), prompt)
+    }
+
+    /// Starts the host of a task under `owner`, with the configuration's worker profile, and hands
+    /// it `prompt` as `start` does. The host contract reads a provider that runs no orchestrator
+    /// through this.
+    pub fn start_task(owner: O, configuration: &WorkerConfiguration, session: &str, prompt: &str) -> Result<Self, AdapterError> {
+        Self::launch(owner, configuration, session, false, None, prompt)
+    }
+
+    fn launch(owner: O, configuration: &WorkerConfiguration, session: &str, resume: bool, profile: Option<&OrchestratorProfile>, prompt: &str) -> Result<Self, AdapterError> {
         let control = crate::adapter::control_of(configuration)?;
         let session = SessionRecord {
             session_id: MessageUuid::new(session).map_err(|_| AdapterError::InvalidObservation)?,
@@ -85,7 +104,7 @@ impl<P: NativeProvider, O: HostOwner> BatchHost<P, O> {
             &*configuration.hosts,
             owner,
             HostLaunch { artifact: configuration.artifact.clone(), state_dir: &configuration.state_directory, environment: &configuration.host_environment, confinement: configuration.confinement.as_deref() },
-            |owner, identity| bootstrap(owner, identity, &control, configuration, &P::HOST.sdk, &session, Some(profile), None),
+            |owner, identity| bootstrap(owner, identity, &control, configuration, &P::HOST.sdk, &session, profile, None),
         )
         .map_err(|error| AdapterError::Unreachable(format!("launching the host: {error}")))?;
         let deadline = deadline(configuration.io_timeout)?;
@@ -132,6 +151,11 @@ impl<P: NativeProvider, O: HostOwner> BatchHost<P, O> {
         self.send(Action::Interrupt)
     }
 
+    /// Asks the host to close its native session: a task's host ends with it.
+    pub fn close(&mut self) -> Result<Handoff, AdapterError> {
+        self.send(Action::Close)
+    }
+
     /// Whether the host has something to read within `timeout`. Waiting decides nothing: it only
     /// lets the caller look at a cancellation between reads.
     pub fn readable(&self, timeout: Duration) -> Result<bool, AdapterError> {
@@ -149,18 +173,42 @@ impl<P: NativeProvider, O: HostOwner> BatchHost<P, O> {
     pub fn next_pending(&mut self) -> Result<PendingHostEvent, AdapterError> {
         if self.pending.is_some() { return Err(AdapterError::InvalidObservation); }
         loop {
-            let received = self.connection.next(self.host.owner(), deadline(self.io_timeout)?)?;
-            let Body::Event(event) = &received.frame().body else {
-                return Err(AdapterError::InvalidObservation);
-            };
-            let cursor = event.cursor;
-            let Some(seen) = host_event::<P>(&event.observation) else {
-                self.connection.acknowledge(self.host.owner(), cursor, deadline(self.io_timeout)?)?;
+            let journaled = self.read_journaled()?;
+            let Some(seen) = host_event::<P>(&journaled.observation) else {
+                self.connection.acknowledge(self.host.owner(), journaled.cursor, deadline(self.io_timeout)?)?;
                 continue;
             };
-            self.pending = Some(cursor);
-            return Ok(PendingHostEvent { cursor, event: seen, evidence: received.payload().to_vec() });
+            self.pending = Some(journaled.cursor);
+            return Ok(PendingHostEvent { cursor: journaled.cursor, event: seen, evidence: journaled.evidence });
         }
+    }
+
+    /// Whether the host announced, when it attached, that it reports its own state.
+    pub fn announces_host_state(&self) -> bool {
+        self.connection.reports_state()
+    }
+
+    /// Every capability the host announced when it attached, in its order.
+    pub fn capabilities(&self) -> &[String] {
+        self.connection.capabilities()
+    }
+
+    /// The next event of the host's journal exactly as it sent it, the host's own state included,
+    /// acknowledged at once. The host contract reads a host through this, below what a batch's
+    /// caller sees.
+    pub fn next_journaled(&mut self) -> Result<JournaledEvent, AdapterError> {
+        if self.pending.is_some() { return Err(AdapterError::InvalidObservation); }
+        let journaled = self.read_journaled()?;
+        self.connection.acknowledge(self.host.owner(), journaled.cursor, deadline(self.io_timeout)?)?;
+        Ok(journaled)
+    }
+
+    fn read_journaled(&mut self) -> Result<JournaledEvent, AdapterError> {
+        let received = self.connection.next(self.host.owner(), deadline(self.io_timeout)?)?;
+        let Body::Event(event) = &received.frame().body else {
+            return Err(AdapterError::InvalidObservation);
+        };
+        Ok(JournaledEvent { cursor: event.cursor, observation: event.observation.clone(), evidence: received.payload().to_vec() })
     }
 
     /// Called only after the batch report and effects are committed and published.

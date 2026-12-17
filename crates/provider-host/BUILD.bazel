@@ -35,7 +35,7 @@ low_opt_rust_test(
     env = {"HOME": "."},
 )
 
-exports_files(["BUILD.bazel", "Cargo.toml", "model/host_transport.rs"], visibility = ["//crates:__subpackages__"])
+exports_files(["BUILD.bazel", "Cargo.toml", "model/host_transport.rs", "host_contract/contract.rs"], visibility = ["//crates:__subpackages__"])
 
 # The crate's production sources: the crash report's log catalog reads them, and fails on a test
 # file among them.
