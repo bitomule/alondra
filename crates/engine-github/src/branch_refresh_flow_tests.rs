@@ -101,16 +101,16 @@ async fn an_accepted_pull_request_whose_only_conflicts_are_derived_is_merged_at_
 
 // spec: branch-update.delivered-pr/accepted-with-expired-goes-back-listing-them
 #[tokio::test]
-async fn an_accepted_pull_request_with_an_expired_entry_goes_back_naming_only_that_entry() {
+async fn an_accepted_pull_request_with_an_expired_judgment_goes_back_naming_only_that_judgment() {
     let world = conflicting("expired");
     world.git.plans(builds_pushed());
-    world.git.expires(Ok(Owed { suites: vec!["billing/unit".into()], judgments: vec![] }));
+    world.git.expires(Ok(Owed { suites: vec![], judgments: vec!["billing.refunds/receipt-capture".into()] }));
     let mut merger = now();
     rounds(&world, &mut merger, 3).await;
     assert!(world.github.merged.lock().unwrap().is_empty());
     let handed_back = feedback(&world.domain);
     assert_eq!(handed_back.len(), 1, "{handed_back:?}");
-    assert!(handed_back[0].contains("billing/unit") && handed_back[0].contains(PUSHED) && handed_back[0].contains("nothing to resolve"), "{}", handed_back[0]);
+    assert!(handed_back[0].contains("billing.refunds/receipt-capture") && handed_back[0].contains(PUSHED) && handed_back[0].contains("nothing to resolve"), "{}", handed_back[0]);
     assert!(!handed_back[0].contains("conflicts with"), "{}", handed_back[0]);
     assert_eq!(refresh_state(&world), Some(BranchRefreshState::Settled));
 }
@@ -141,7 +141,7 @@ async fn a_restart_between_the_push_and_its_record_carries_the_delivery_to_the_p
     assert!(accepted(&world.domain), "the acceptance moved with the delivery");
     assert_eq!(*world.github.merged.lock().unwrap(), vec![(7, PUSHED.to_owned(), MergeMethod::Squash)]);
     assert_eq!(refresh_state(&world), Some(BranchRefreshState::Settled));
-    assert!(world.git.planned_requests().is_empty(), "nothing is pushed again");
+    assert!(world.git.publications().is_empty(), "nothing is pushed again");
 }
 
 // spec: branch-update.delivered-pr/restart-after-the-push
