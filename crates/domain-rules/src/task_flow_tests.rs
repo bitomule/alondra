@@ -4145,6 +4145,7 @@ fn a_repeated_query_keeps_its_slot_until_its_continuation_is_handled() {
         runtime(&mut s, vec![RuntimeObservation::WorkEnded { work: work.into(), continuation: "query-result".into() }]);
         assert!(lifecycle(&s).holds_slot(), "the pending result still owns the slot");
         runtime(&mut s, vec![RuntimeObservation::TurnResumed { turn: "turn-2".into(), continuation: "query-result".into() }]);
+        ask_user(&mut s, "a", "next-step");
         must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1,
             turn: "turn-2".into(), failure: None, failed: None });
         assert!(!lifecycle(&s).holds_slot());

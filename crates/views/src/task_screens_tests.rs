@@ -1223,7 +1223,7 @@ fn a_query_running_for_ten_hours_keeps_its_state_command_and_start_time() {
     live.nodes[0].background[0].state = RunState::Ended { outcome: RunOutcome::Finished, ran_secs: 36_000 };
     for (lang, finished) in [(Lang::En, "Finished"), (Lang::Es, "Terminado")] {
         let view = detail(&state, &live, Client::Tui, lang);
-        let row = rows_of(&view, "background-finished")[0];
+        let row = rows_of(&view, "background")[0];
         assert_eq!(row.title, "query-status");
         assert!(badges(row).contains(&finished), "{:?}", badges(row));
         assert!(matches!(&row.trailing, Some(Trailing::Text { text }) if text == "10h 00m"));
