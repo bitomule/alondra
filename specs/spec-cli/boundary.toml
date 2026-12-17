@@ -10,6 +10,8 @@ tests = [
   "crates/spec-cli/src/tests.rs",
   "crates/spec-cli/src/lint_tests.rs",
   "crates/spec-cli/src/replay_tests.rs",
+  "crates/spec-cli/src/migrate_tests.rs",
+  "crates/spec-cli/src/back_tests.rs",
   "crates/alondra/tests/spec_commands.rs",
 ]
 timeout_minutes = 60
