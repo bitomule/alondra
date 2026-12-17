@@ -1,10 +1,6 @@
 //agent-host:codex_native_cells_test
 //agent-host:codex_native_test
 //bazel/incremental/tests:test_fixture
-//crates/memory-budget:command_time_test_at_opt
-//crates/memory-budget:memory_budget_test_at_opt
-//crates/spec-engine:repository_test_at_opt
-//crates/views:views_budget_test_at_opt
 //tests/native/claude:accounts_test
 //tests/native/claude:mcp_sign_in_test
 //tests/native/claude:text_roundtrip_test

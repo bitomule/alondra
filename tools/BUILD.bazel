@@ -422,10 +422,11 @@ exports_files(
 
 repo_tree()
 
-# Every test of the repository that carries the tag manual, which `bazelisk test //...` leaves out.
+# Every test of the repository that carries the tag manual, which `bazelisk test //...` leaves out,
+# except the optimized builds (_at_opt) of tests that `bazelisk test //...` already runs through a wrapper.
 genquery(
     name = "manual_tests",
-    expression = 'attr(tags, manual, kind(".*_test rule", siblings(deps(//:tree))))',
+    expression = 'attr(tags, manual, kind(".*_test rule", siblings(deps(//:tree)))) except filter("_at_opt$", kind(".*_test rule", siblings(deps(//:tree))))',
     scope = ["//:tree"],
 )
 
