@@ -400,3 +400,7 @@ mod task_close_tests;
 #[cfg(test)]
 #[path = "worktree_lock_tests.rs"]
 mod worktree_lock_tests;
+
+#[cfg(test)]
+#[path = "suite_runs_tests.rs"]
+mod suite_runs_tests;
