@@ -583,7 +583,7 @@ fn a_branch_with_validations_left_is_converted_and_they_stay_pending() {
 #[test]
 fn each_marked_test_runs_the_targets_its_suite_ran() {
     let mut files = project();
-    for (component, minutes) in [("billing", 20), ("shop", 45)] {
+    for (component, minutes) in [("billing", 45), ("shop", 20)] {
         let path = format!("specs/{component}/boundary.toml");
         let target = format!("\"//crates/{component}:{component}_test\"]\n");
         let boundary = text(&files, &path).replace(&target, &format!("{target}timeout_minutes = {minutes}\n"));
