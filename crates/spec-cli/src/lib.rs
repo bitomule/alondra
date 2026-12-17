@@ -722,7 +722,7 @@ fn settings_at(root: &Path) -> Result<Result<alondra_spec_engine::Settings, Vec<
 /// git takes as a conflict.
 fn merge_ledger(root: &Path, ours: &Path, theirs: &Path, path: &str, out: &mut dyn Write) -> Result<i32> {
     let format = match settings_at(root)? {
-        Ok(settings) if settings.specs.engine == Engine::Probata => return probata_project::merge_ledger(ours, theirs, out),
+        Ok(settings) if settings.specs.engine == Engine::Probata => return probata_project::not_available("merge-ledger", false, out),
         Ok(settings) => settings.format,
         Err(problems) => {
             for problem in problems {
@@ -750,6 +750,12 @@ fn merge_ledger(root: &Path, ours: &Path, theirs: &Path, path: &str, out: &mut d
 /// Registers `program` as the merge driver of the ledger in the clone that holds `folder`. A program
 /// that does not answer `spec merge-ledger` is refused and the configuration stays as it was.
 fn register_merge_driver(folder: &Path, program: &Path, out: &mut dyn Write) -> Result<i32> {
+    if let Ok(root) = repository_root(folder)
+        && let Ok(Ok(settings)) = settings_at(&root)
+        && settings.specs.engine == Engine::Probata
+    {
+        return probata_project::not_available("register-merge-driver", false, out);
+    }
     let answers = Command::new(program).args(["spec", "merge-ledger", "--help"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|status| status.success());
     if !answers {
         let program = program.display();
@@ -762,12 +768,6 @@ fn register_merge_driver(folder: &Path, program: &Path, out: &mut dyn Write) -> 
         if !status.success() {
             bail!(tr!("git could not write its configuration here", "git no pudo escribir su configuración aquí"));
         }
-    }
-    let root = repository_root(folder)?;
-    if let Ok(Ok(settings)) = settings_at(&root)
-        && settings.specs.engine == Engine::Probata
-    {
-        probata_project::declare_merge_driver(&root)?;
     }
     Ok(CLEAN)
 }

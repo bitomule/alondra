@@ -1,22 +1,25 @@
 @spec:spec-cli.probata-projects
 @decision:probata-is-the-spec-engine
 Feature: The spec commands work on a Probata project
-  A project whose "alondra.toml" sets "engine = 'probata'" in "[specs]" keeps its specs in the
-  Probata language. "alondra spec" and "alondra-spec" read, run and record them through the Probata
-  library Alondra is built with, and end with the exit codes of today: 0 when everything is valid,
-  1 when something is left to validate, 2 when the specs cannot be read. A project without that key
-  is read by Alondra's own engine, as before.
+  A project whose "alondra.toml" sets "engine = 'probata'" in "[specs]" has its specs read by
+  Probata: Gherkin ".feature" files, with its methods and runners in "probata.toml". "alondra spec"
+  and "alondra-spec" read, run and record them through the Probata library Alondra is built with,
+  and end with the exit codes of today: 0 when everything is valid, 1 when something is left to
+  validate, 2 when the specs cannot be read. Probata keeps the ledger in the git ref
+  "refs/probata/ledger", outside every branch, and shares it with the remote by itself. A project
+  without that key is read by Alondra's own engine, as before.
 
   Background:
     Given a git checkout whose "alondra.toml" has "format = 1" and a "[specs]" table with "enabled = true" and "engine = 'probata'"
-    And "specs/billing.probata" declares the component "billing" with the rule "refund-what-is-left" verified by the method "unit"
+    And "specs/probata.toml" declares the method "unit" and its runner
+    And "specs/billing/billing.feature" is the component "billing" with the scenario "Refund what is left" tagged "@unit"
     And "src/billing/refund.rs" carries "// implements: billing/refund-what-is-left"
-    And the method "unit" runs a runner that passes when "src/billing/refund.txt" holds "ok"
+    And the runner of "unit" passes when "src/billing/refund.txt" holds "ok"
     And the committed test file "tests/refund_test.rs" carries "// spec: billing/refund-what-is-left [unit]"
 
   @id:validate-lists-what-is-left
   Scenario: Validating a Probata project with nothing recorded
-    Given "src/billing/refund.txt" holds "ok" and nothing is recorded under ".probata/ledger"
+    Given "src/billing/refund.txt" holds "ok" and nothing is recorded in "refs/probata/ledger"
     When "alondra spec validate --json" runs there
     Then it ends with 1
     And the report has "engine" with "name" "probata" and "version" the version of the Probata library it was built with
@@ -24,59 +27,74 @@ Feature: The spec commands work on a Probata project
 
   @id:run-records-a-pass
   Scenario: Running the pending method records its pass
-    Given "src/billing/refund.txt" holds "ok" and nothing is recorded under ".probata/ledger"
+    Given "src/billing/refund.txt" holds "ok" and nothing is recorded in "refs/probata/ledger"
     When "alondra spec run billing" runs there
     Then it ends with 0
-    And ".probata/ledger/billing/methods/refund-what-is-left/unit.json" holds the current fingerprint of that check with verdict "met"
-    And "alondra spec validate --json" then lists only the item of kind "adequate" for "billing/refund-what-is-left"
+    And "billing/methods/refund-what-is-left/unit.json" in "refs/probata/ledger" holds the current fingerprint of that check with verdict "met"
+    And "alondra spec validate --json" then ends with 0 with "status" "clean" and no items
+    And git lists no changed or new file in the checkout
+
+  @id:run-shares-the-ledger
+  Scenario: Running shares what it recorded with the remote
+    Given "src/billing/refund.txt" holds "ok", nothing is recorded, and the checkout has a remote "origin"
+    When "alondra spec run billing" runs there
+    Then it ends with 0
+    And "refs/probata/ledger" of the remote holds "billing/methods/refund-what-is-left/unit.json"
+    And the current branch has no new commit
 
   @id:run-one-component-runs-only-it
   Scenario: Running one component runs only that component
-    Given "specs/shipping.probata" declares the component "shipping" with the rule "label-carries-address" verified by the method "unit", and its check is pending
+    Given "specs/shipping/shipping.feature" is the component "shipping" with the scenario "Label carries address" tagged "@unit", and its check is pending
     And "src/billing/refund.txt" holds "ok" and nothing is recorded for "billing"
     When "alondra spec run billing" runs there
     Then it ends with 0
-    And ".probata/ledger/billing/methods/refund-what-is-left/unit.json" holds the current fingerprint of that check with verdict "met"
-    And no file exists under ".probata/ledger/shipping"
+    And "billing/methods/refund-what-is-left/unit.json" in "refs/probata/ledger" holds the current fingerprint of that check with verdict "met"
+    And "refs/probata/ledger" holds nothing of "shipping"
     And "alondra spec validate --json" then still lists "shipping/label-carries-address"
 
   @id:run-one-component-ends-with-its-own-result
   Scenario: Another component that fails does not change the exit code of running one component
-    Given "specs/shipping.probata" declares the component "shipping" with the rule "label-carries-address" verified by the method "unit", whose runner fails
-    And "src/billing/refund.txt" holds "ok" and nothing is recorded under ".probata/ledger"
+    Given "specs/shipping/shipping.feature" is the component "shipping" with the scenario "Label carries address" tagged "@unit", whose runner fails
+    And "src/billing/refund.txt" holds "ok" and nothing is recorded in "refs/probata/ledger"
     When "alondra spec run billing" runs there
     Then it ends with 0
-    And no file exists under ".probata/ledger/shipping"
+    And "refs/probata/ledger" holds nothing of "shipping"
 
   @id:failed-run-is-recorded-unmet
   Scenario: A method that fails is recorded as unmet
-    Given "src/billing/refund.txt" holds "broken" and nothing is recorded under ".probata/ledger"
+    Given "src/billing/refund.txt" holds "broken" and nothing is recorded in "refs/probata/ledger"
     When "alondra spec run billing" runs there
     Then it ends with 1 and prints the detail the runner gave for "billing/refund-what-is-left"
-    And ".probata/ledger/billing/methods/refund-what-is-left/unit.json" holds the current fingerprint of that check with verdict "unmet"
+    And "billing/methods/refund-what-is-left/unit.json" in "refs/probata/ledger" holds the current fingerprint of that check with verdict "unmet"
     And "alondra spec validate --json" then still ends with 1 and lists that check of "billing/refund-what-is-left"
 
-  @id:record-adequacy-cleans-the-report
-  Scenario: Recording the adequacy judgment leaves nothing to validate
+  @id:adequacy-is-answered-not-recorded
+  Scenario Outline: The adequacy judgment is answered and not recorded
     Given "src/billing/refund.txt" holds "ok" and "alondra spec run billing" ended with 0
-    When "alondra spec record billing/refund-what-is-left --kind adequate --verdict met --reasoning 'The test refunds 12 of 12 EUR left' --nearest-wrong 'Refunding 13 EUR'" runs there
-    Then it ends with 0 and ".probata/ledger/billing/adequate/refund-what-is-left.json" holds the current adequacy fingerprint with verdict "met"
-    And "alondra spec validate --json" then ends with 0 with "status" "clean" and no items
+    When "alondra spec record billing/refund-what-is-left --kind adequate --verdict <verdict> --reasoning 'The test refunds 12 of 12 EUR left' --nearest-wrong 'Refunding 13 EUR'" runs there
+    Then it ends with <code> and prints the verdict "<verdict>" and that it is not recorded
+    And "refs/probata/ledger" is as it was
+    And "alondra spec validate --json" then ends with 0 with "status" "clean"
+
+    Examples:
+      | verdict | code |
+      | met     | 0    |
+      | unmet   | 1    |
 
   @id:record-composition-cleans-the-parent
   Scenario: Recording the composition judgment of a parent rule
-    Given "specs/billing.probata" also declares the rule "refunds" whose children are "refund-what-is-left" and "refund-in-full"
-    And both children are validated and only the composition of "billing/refunds" is left
+    Given "specs/billing/billing.feature" also holds the rule "Refunds" with the scenarios "Refund what is left" and "Refund in full"
+    And both scenarios are validated and only the composition of "billing/refunds" is left
     When "alondra spec record billing/refunds --kind composition --verdict met --reasoning 'Both refunds together cover what was paid' --nearest-wrong 'Refunding twice'" runs there
-    Then it ends with 0 and ".probata/ledger/billing/composition/refunds.json" holds the current composition fingerprint with verdict "met"
+    Then it ends with 0 and "billing/composition/refunds.json" in "refs/probata/ledger" holds the current composition fingerprint with verdict "met"
     And "alondra spec validate --json" then no longer lists "billing/refunds"
 
   @id:record-a-judged-method
   Scenario Outline: Recording the judgment a method asks of an agent or a person
-    Given "specs/billing.probata" declares "method review judged <by>;" and the rule "refund-what-is-left" asks for "review"
+    Given "specs/probata.toml" declares the method "review" judged by "<by>" and the scenario "Refund what is left" is also tagged "@review"
     And everything else of "billing/refund-what-is-left" is validated
     When "alondra spec record billing/refund-what-is-left --kind judged --method review --by <by> --verdict met --reasoning 'The refund screen shows what is left'" runs there
-    Then it ends with 0 and ".probata/ledger/billing/methods/refund-what-is-left/review.json" holds the current fingerprint of that check with verdict "met"
+    Then it ends with 0 and "billing/methods/refund-what-is-left/review.json" in "refs/probata/ledger" holds the current fingerprint of that check with verdict "met"
     And "alondra spec validate --json" then no longer lists the check "review" of "billing/refund-what-is-left"
 
     Examples:
@@ -86,51 +104,43 @@ Feature: The spec commands work on a Probata project
 
   @id:record-refuses-the-wrong-judge
   Scenario: Recording a judged method with a judge it does not ask for
-    Given "specs/billing.probata" declares "method review judged agent;" and the rule "refund-what-is-left" asks for "review"
+    Given "specs/probata.toml" declares the method "review" judged by "agent" and the scenario "Refund what is left" is also tagged "@review"
     When "alondra spec record billing/refund-what-is-left --kind judged --method review --by person --verdict met --reasoning 'Looks right'" runs there
     Then it ends with 2 and names "agent", the judge the method asks for
-    And no file exists under ".probata/ledger/billing/methods/refund-what-is-left" for "review"
+    And nothing is recorded in "refs/probata/ledger"
 
   @id:record-refuses-hand-written-evidence
   Scenario: Recording with evidence given by hand
     When "alondra spec record billing/refund-what-is-left --kind adequate --verdict met --reasoning 'The test refunds 12 of 12 EUR left' --nearest-wrong 'Refunding 13 EUR' --evidence tests/refund_test.rs" runs there
-    Then it ends with 2 and says that Probata takes the evidence from the rule's "evidence:" patterns
-    And nothing is written under ".probata/ledger"
+    Then it ends with 2 and says that Probata takes the evidence from the rule's "Evidence:" patterns
+    And nothing is recorded in "refs/probata/ledger"
 
-  @id:register-merge-driver-for-probata-ledger
-  Scenario: Registering the merge driver in a Probata project
-    Given a program that answers "spec merge-ledger"
-    When "alondra spec register-merge-driver <program>" runs there
-    Then it ends with 0 and "merge.alondra-ledger.driver" in the repository's git configuration holds "<program> spec merge-ledger %O %A %B %P"
-    And ".gitattributes" holds ".probata/ledger/** merge=alondra-ledger"
-
-  @id:run-commit-commits-only-the-ledger
-  Scenario: Running with --commit commits only what it recorded
+  @id:run-commit-has-nothing-to-commit
+  Scenario: Running with --commit records and commits nothing
     Given "src/billing/refund.txt" holds "ok", nothing is recorded, and "notes.txt" is changed and not committed
     When "alondra spec run billing --commit" runs there
-    Then it ends with 0 and the new commit holds exactly ".probata/ledger/billing/methods/refund-what-is-left/unit.json"
+    Then it ends with 0 and says that there is nothing to commit because the ledger is in "refs/probata/ledger"
+    And "billing/methods/refund-what-is-left/unit.json" in "refs/probata/ledger" holds the current fingerprint of that check with verdict "met"
+    And the current branch has no new commit
     And "notes.txt" is still changed and not committed
 
   @id:unreadable-spec
-  Scenario: A Probata spec that cannot be parsed
-    Given "specs/billing.probata" ends inside an unclosed rule block
+  Scenario: A Probata spec that cannot be read
+    Given "specs/billing/billing.feature" holds a scenario with a "When" and no "Then"
     When "alondra spec validate --json" runs there
     Then it ends with 2 with "status" "unreadable"
-    And its problems name "specs/billing.probata" and the line Probata reports for the error
-
-  @id:merge-driver-joins-probata-entries
-  Scenario: The merge driver joins two sides of a Probata ledger file
-    Given ours holds the adequacy fingerprint "B" and theirs holds the adequacy fingerprint "C" for "billing/refund-what-is-left", both with verdict "met"
-    When "alondra spec merge-ledger <common> <ours> <theirs> .probata/ledger/billing/adequate/refund-what-is-left.json" runs there
-    Then it ends with 0 and our file holds the entries for "B" and "C", "B" first
+    And its problems name "specs/billing/billing.feature" and the line Probata reports for the error
 
   @id:built-in-only-commands-say-so
   Scenario Outline: A command only Alondra's own engine has
     When "alondra spec <command>" runs there
     Then it ends with 2 with the problem "not_available_for_engine" naming "<command>" and "probata"
+    And no merge driver is registered in the repository's git configuration
 
     Examples:
-      | command             |
-      | lint                |
-      | replay HEAD~1..HEAD |
-      | packet billing      |
+      | command                                      |
+      | lint                                         |
+      | replay HEAD~1..HEAD                          |
+      | packet billing                               |
+      | merge-ledger common ours theirs entry.json   |
+      | register-merge-driver alondra                |

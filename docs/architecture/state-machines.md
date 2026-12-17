@@ -1099,7 +1099,9 @@ truth = ["sqlite:task_stages"]
   cause, transition, attempts, refused}>` × `approvals` (every plan the user approved: card,
   revision, generation, role; at most 32) × `runs` (every execution: generation, agent, role,
   provider, account, model; at most 64) × `trial_arm` (the arm of the implementer trial the task
-  took, M-LIFE-19; set once, never cleared).
+  took, M-LIFE-19; set once, never cleared) × `returned` (a task without stages whose delivered work
+  came back owes a new session: set by `return_to_implementer`, cleared when a turn starts,
+  `turn_began`, or by its next final result).
 - **Moves**:
 
 | From | Event [guard] | Result |
@@ -1113,6 +1115,9 @@ truth = ["sqlite:task_stages"]
 | handover with `transition` | `StageHandoverFailed` naming it | `transition = None`, `attempts + 1`; `refused` once `attempts = 3`, or at once when the start is refused for good (`REFUSED_STARTS`). A start that waits for an account (`WAITS_FOR_ACCOUNT`) records nothing: the change stays begun |
 | handover due, the task has no execution, no deferred or refused move and no open start problem | `StageHandoverFailed` with no `transition` and `refused`, with its `StageStartRefused` start problem | `attempts + 1`, `refused` |
 | handover `refused` | the user answers `retry` on its `StageStartRefused` start problem | `attempts = 0`, `refused = false` |
+| role `Implementer` or `Validator`, no handover | the user asks for changes on the delivered work, Alondra finds conflicts, or its merge fails (`return_to_implementer`) | handover to a new `Implementer` (`WorkReturned`), also when an implementer delivered it |
+| no stages | the same | `returned`; no handover |
+| `returned` | a turn starts, or the agent presents a final result | `returned = false` |
 | any handover | the task is cancelled (`DomainState::cancel`) | `handover = None`; a handover whose `transition` had started also drops the task's `pending_selection` |
 | handover due, the task continued by a live task (`DomainState::not_continued`) | `BeginStageHandover` | refused with `task_continued`: no new agent takes a task whose work its continuation holds |
 | handover not `refused` (due, or begun) | `RecordHostLost` (the closed host of the task that hands over, as when no account has room for the change) | no state changes: no stopped-session card and no pause; the change of role is what the task waits for, and `provider_transition::pass` starts it once an account has room (`DomainState::record_host_lost`) |
@@ -1124,8 +1129,12 @@ truth = ["sqlite:task_stages"]
   selection and no arm) as a `Kind::Stage` selection change (M-ENGINE-7). A `stale_trial`
   refusal is only logged: the handover stays due and the next pass picks the arm again. While the task owes a role its current execution does not play
   (`owes_role_change`), no input reaches that execution and nothing relaunches or retakes it. A
-  handover to a new validator (`ValidatorRetry`) is owed by the validator that works too
-  (`StageHandover::owed_by`).
+  handover whose cause renews the execution (`HandoverCause::renews`: `ValidatorRetry`,
+  `WorkReturned`, `HeadMoved`) is owed by an execution of the same role too
+  (`StageHandover::owed_by`), so every round starts in a new session. A task without stages that is
+  `returned` starts its next input in a new session from the task's records
+  (`session_refresh::refresh`, a `Kind::Refresh` change with `Anew::WorkReturned`), whatever its
+  provider; inside a round answers, finished waits and command outcomes reach the session that works.
 - **Roles and tools**: `ExecutionRole::allows(RoleTool)`. The author plans and never registers,
   presents or declares work after a PR; the implementer does all but `record_verdict`; the
   validator never plans, registers a PR or records a verdict. Only the implementer says its work is
@@ -1261,9 +1270,9 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
 | `Validating` | `RecordValidation` [the validator's worktree is on a commit that brought in files from the base and differs from `implemented` only by those and the ledgers, as the delivery compares them (`validation_checks::followed`)] | `head` becomes that commit, `implemented` unchanged; the fingerprint is read there and the item of the record takes it; `items` are not listed again, since that commit's ledger may already hold them; then the record applies. A commit with any change of the validator's own is never followed |
 | `Validating` | `RecordValidation` [otherwise] | `items` become what asking for validation lists on `head` as Alondra read it (ledger entries the branch changed that no record backs included), keeping the state of an item at the same fingerprint; an entry a record now backs leaves the list, as what the engine no longer lists does (`Running` otherwise), then the record applies |
 | `Validating` | `PresentResult` final by the validator [the delivery guard admits it] | `Delivered` |
-| `Delivered` | the delivery is withdrawn because its pull request moved | `Validating` on the new head, `implemented` unchanged; the validator is told to validate again what changed, or to end the round when the commit changed anything but the ledger |
+| `Delivered` | the delivery is withdrawn because its pull request moved (`validated_head_moved`) [a staged task in the validator's role, no handover] | `Validating` on the new head with no `generation`, `implemented` unchanged; handover to a new `Validator` (`HeadMoved`), which the validator that delivered owes too: the new one validates again what changed, or ends the round when the commit changed anything but the ledger. A round `Validating` with no `generation` is no validator's to record or end (`open_validation_round`) until the new validator is admitted (`validation_admitted`) |
 | no open round | Alondra delivers the task's open pull request for its node [the guard finds what no validator checked on the pull request's commit] | a new round `Requested` on that commit with those items; handover to `Validator` (`ReadyForValidation`); nothing reaches the user |
-| `Delivered` | the user asks for changes, or the PR has conflicts | handover to `Implementer` (`DeliveryReturned`) |
+| `Delivered` | the user asks for changes, the PR has conflicts, or its merge fails | handover to a new `Implementer` (`WorkReturned`, M-LIFE-15); without stages the task is `returned` |
 | a decision card | the user answers `stronger` / `change_specs` / `validate_again` / `cancel` | the implementer takes the author's selection / an amendment `Requested` for an author / a new validator / the task is cancelled; `failed = 0` |
 
 - **Readings**: what Alondra read of one commit of the task with git and the spec engine

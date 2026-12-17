@@ -9,13 +9,13 @@ superseded_by = ""
 
 ## Context
 
-Alondra grew its own spec engine (`crates/spec-engine`) and wrote its specs in a subset of Gherkin. The language and the engine were then extracted into Probata (github.com/bitomule/probata), an open spec language with its reference tool, so that any project and any client can use them without Alondra. Keeping two engines would split every improvement in two.
+Alondra grew its own spec engine (`crates/spec-engine`) and wrote its specs in a subset of Gherkin. The language and the engine were then extracted into Probata (github.com/bitomule/probata), an open spec tool, so that any project and any client can use them without Alondra. Keeping two engines would split every improvement in two.
 
 ## Decision
 
-Alondra's spec engine is Probata, linked as a Rust library at a pinned release. Probata owns the protocol and the engine: the language, reading and checking specs, the links from tests and code, fingerprints, the ledger and its merge, and the listing of what is left to validate, run or judge. Alondra owns the workflow around it: who proposes and approves specs, task stages and independent validation, the delivery gate, cards and screens, and the `alondra spec` commands agents and continuous integration call.
+Alondra's spec engine is Probata, linked as a Rust library at a pinned release. Probata owns the protocol and the engine: the format of specs (Gherkin since Probata 0.5.0), reading and checking specs, the links from tests and code, fingerprints, the ledger and how clones share it, and the listing of what is left to validate, run or judge. Alondra owns the workflow around it: who proposes and approves specs, task stages and independent validation, the delivery gate, cards and screens, and the `alondra spec` commands agents and continuous integration call.
 
-A project chooses its engine in `alondra.toml` with `[specs] engine`, `alondra` by default. Existing Gherkin specs are converted to the Probata language by a tool of Alondra; Probata never reads Gherkin. Alondra's own engine stays only until every project that uses it has migrated, and is then removed.
+A project chooses its engine in `alondra.toml` with `[specs] engine`, `alondra` by default. Probata reads Gherkin, so the `.feature` files a project already has stay; moving a project to Probata adds the method each scenario is proven by and takes its boundaries and decisions to where Probata reads them. Alondra's own engine stays only until every project that uses it has migrated, and is then removed.
 
 ## Consequences
 

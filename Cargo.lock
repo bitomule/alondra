@@ -60,7 +60,7 @@ checksum = "683d7910e743518b0e34f1186f92494becacb047c7b6bf616c96772180fef923"
 
 [[package]]
 name = "alondra"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-cli",
  "alondra-cli-mcp",
@@ -79,7 +79,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-agent-application"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-domain",
  "alondra-foundation",
@@ -92,7 +92,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-agent-protocol"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-foundation",
  "hmac 0.12.1",
@@ -103,7 +103,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-agent-runtime"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-domain",
  "alondra-engine-ports",
@@ -120,7 +120,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-cli"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-client-port",
  "alondra-client-transport",
@@ -158,7 +158,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-cli-mcp"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-client-port",
  "alondra-client-transport",
@@ -173,7 +173,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-cli-report"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-client-port",
  "alondra-core",
@@ -198,7 +198,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-cli-tui"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-client-port",
  "alondra-client-transport",
@@ -226,7 +226,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-client-port"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-core",
  "alondra-domain-model",
@@ -244,7 +244,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-client-transport"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-client-port",
  "alondra-core",
@@ -270,7 +270,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-command-runs"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-domain-model",
  "alondra-domain-rules",
@@ -285,7 +285,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-core"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-domain",
  "alondra-foundation",
@@ -302,7 +302,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-daemon-engine"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-agent-application",
  "alondra-agent-protocol",
@@ -350,7 +350,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-daemon-engine-model"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-core",
  "alondra-domain-model",
@@ -369,7 +369,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-daemon-server"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-agent-application",
  "alondra-agent-runtime",
@@ -425,7 +425,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-daemon-support"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-core",
  "alondra-domain-model",
@@ -441,7 +441,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-domain"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-foundation",
  "proptest",
@@ -451,7 +451,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-domain-model"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-core",
  "alondra-domain",
@@ -469,7 +469,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-domain-rules"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-core",
  "alondra-domain",
@@ -488,7 +488,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-e2e"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "base64 0.23.1",
  "hkdf 0.12.4",
@@ -502,7 +502,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-engine-admission"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-core",
  "alondra-daemon-engine-model",
@@ -529,7 +529,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-engine-doubles"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-core",
  "alondra-domain",
@@ -549,7 +549,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-engine-github"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-core",
  "alondra-daemon-engine-model",
@@ -575,7 +575,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-engine-kernel"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-agent-application",
  "alondra-core",
@@ -608,7 +608,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-engine-kernel-api"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-core",
  "alondra-daemon-engine-model",
@@ -632,7 +632,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-engine-live"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-core",
  "alondra-daemon-support",
@@ -652,7 +652,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-engine-mcp"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-core",
  "alondra-daemon-support",
@@ -675,7 +675,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-engine-orchestrator"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-agent-protocol",
  "alondra-agent-runtime",
@@ -710,7 +710,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-engine-ports"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-agent-application",
  "alondra-core",
@@ -733,7 +733,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-engine-sdk"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-agent-application",
  "alondra-agent-protocol",
@@ -783,7 +783,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-engine-worktrees"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-core",
  "alondra-daemon-support",
@@ -801,7 +801,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-foundation"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "libc",
  "rustix 1.1.5",
@@ -814,7 +814,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-github-gh"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-core",
  "alondra-domain-model",
@@ -829,7 +829,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-host"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-foundation",
  "libc",
@@ -840,7 +840,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-memory-budget"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-daemon-engine",
  "alondra-domain",
@@ -862,7 +862,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-process-group"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-foundation",
  "libc",
@@ -872,7 +872,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-provider-antigravity"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-agent-application",
  "alondra-agent-protocol",
@@ -891,7 +891,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-provider-claude"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-agent-application",
  "alondra-agent-protocol",
@@ -915,7 +915,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-provider-codex"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-agent-application",
  "alondra-agent-protocol",
@@ -939,7 +939,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-provider-conformance"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-agent-application",
  "alondra-domain",
@@ -953,14 +953,14 @@ dependencies = [
 
 [[package]]
 name = "alondra-provider-contract"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-foundation",
 ]
 
 [[package]]
 name = "alondra-provider-host"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-agent-application",
  "alondra-agent-protocol",
@@ -979,7 +979,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-relay"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-e2e",
  "anyhow",
@@ -999,7 +999,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-scenarios"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra",
  "alondra-agent-protocol",
@@ -1035,7 +1035,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-scenarios-transcript"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "serde",
  "serde_json",
@@ -1044,7 +1044,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-spec-cli"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-spec-engine",
  "anyhow",
@@ -1057,7 +1057,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-spec-engine"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "proptest",
  "quick-xml",
@@ -1069,7 +1069,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-store"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-domain",
  "alondra-foundation",
@@ -1083,7 +1083,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-store-sqlite"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-agent-application",
  "alondra-core",
@@ -1110,7 +1110,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-system"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-core",
  "alondra-domain-model",
@@ -1138,7 +1138,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-view-model"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-core",
  "alondra-domain-model",
@@ -1150,7 +1150,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-views"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-core",
  "alondra-domain",
@@ -1169,7 +1169,7 @@ dependencies = [
 
 [[package]]
 name = "alondrad"
-version = "0.3.96"
+version = "0.3.97"
 dependencies = [
  "alondra-agent-runtime",
  "alondra-command-runs",
@@ -2108,7 +2108,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c54e03a951783e8b327515db3f2a2fd0e3bed362a96b066f341ce66ed49b4ead"
 dependencies = [
  "data-encoding",
- "syn 1.0.109",
+ "syn 3.0.6",
 ]
 
 [[package]]
@@ -2683,6 +2683,23 @@ checksum = "f0d8a4362ccb29cb0b265253fb0a2728f592895ee6854fd9bc13f2ffda266ff1"
 dependencies = [
  "opaque-debug",
  "polyval",
+]
+
+[[package]]
+name = "gherkin"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9e2c0d8c632f8a251ce9a8198079b1022adc586ff4e3d33e18debd40eb463b31"
+dependencies = [
+ "heck",
+ "peg",
+ "quote",
+ "serde",
+ "serde_json",
+ "syn 2.0.119",
+ "textwrap",
+ "thiserror 2.0.20",
+ "typed-builder",
 ]
 
 [[package]]
@@ -4591,6 +4608,33 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
 
 [[package]]
+name = "peg"
+version = "0.6.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9f76678828272f177ac33b7e2ac2e3e73cc6c1cd1e3e387928aa69562fa51367"
+dependencies = [
+ "peg-macros",
+ "peg-runtime",
+]
+
+[[package]]
+name = "peg-macros"
+version = "0.6.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "636d60acf97633e48d266d7415a9355d4389cea327a193f87df395d88cd2b14d"
+dependencies = [
+ "peg-runtime",
+ "proc-macro2",
+ "quote",
+]
+
+[[package]]
+name = "peg-runtime"
+version = "0.6.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9555b1514d2d99d78150d3c799d4c357a3e2c2a8062cd108e93a06d9057629c5"
+
+[[package]]
 name = "pem-rfc7468"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4906,13 +4950,15 @@ dependencies = [
 
 [[package]]
 name = "probata"
-version = "0.4.3"
-source = "git+https://github.com/bitomule/probata?tag=v0.4.3#c1537f067735fc68e573a8395d5649487000b5a4"
+version = "0.5.0"
+source = "git+https://github.com/bitomule/probata?tag=v0.5.0#616ab8c2d1ce8060a688d42c168c2cdc9afb1cd7"
 dependencies = [
  "blake3",
+ "gherkin",
  "ignore",
  "serde",
  "serde_json",
+ "toml",
 ]
 
 [[package]]
@@ -5707,9 +5753,9 @@ dependencies = [
 
 [[package]]
 name = "serde_spanned"
-version = "1.1.1"
+version = "1.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6662b5879511e06e8999a8a235d848113e942c9124f211511b16466ee2995f26"
+checksum = "9c187e0a369471c550af028cba56d4f4fa2a489ad28151ae95a4d340a2a8b782"
 dependencies = [
  "serde_core",
 ]
@@ -6369,9 +6415,9 @@ dependencies = [
 
 [[package]]
 name = "toml"
-version = "1.1.6+spec-1.1.0"
+version = "1.2.3+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "920602543f0911ab71da12c50d59701da54c196d1a2bf5cb4b75667f137a406a"
+checksum = "26b1f26e9485c1fa43ee89fe76e9f3fb9e2e52bb227f8594b4d687496b83d073"
 dependencies = [
  "indexmap",
  "serde_core",
@@ -6384,9 +6430,9 @@ dependencies = [
 
 [[package]]
 name = "toml_datetime"
-version = "1.1.1+spec-1.1.0"
+version = "1.1.3+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3165f65f62e28e0115a00b2ebdd37eb6f3b641855f9d636d3cd4103767159ad7"
+checksum = "173f25c883cd2176a2d8212155638c0a60d484a9d84546d270866f40f56b6e49"
 dependencies = [
  "serde_core",
 ]
@@ -6405,18 +6451,18 @@ dependencies = [
 
 [[package]]
 name = "toml_parser"
-version = "1.1.3+spec-1.1.0"
+version = "1.1.7+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1d38ac1cf9b95face32296c0a3ede1fdc270627c9d9c02a7274dd6d960dc4d56"
+checksum = "0bb28d6e049a9766c3bd91a8326e6179f5b132dec87906bb97018ef7a2f3431a"
 dependencies = [
  "winnow",
 ]
 
 [[package]]
 name = "toml_writer"
-version = "1.1.2+spec-1.1.0"
+version = "1.2.0+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7d56353a2a665ad0f41a421187180aab746c8c325620617ad883a99a1cbe66d2"
+checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "tower"
@@ -6537,6 +6583,26 @@ name = "try-lock"
 version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
+
+[[package]]
+name = "typed-builder"
+version = "0.23.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "31aa81521b70f94402501d848ccc0ecaa8f93c8eb6999eb9747e72287757ffda"
+dependencies = [
+ "typed-builder-macro",
+]
+
+[[package]]
+name = "typed-builder-macro"
+version = "0.23.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "076a02dc54dd46795c2e9c8282ed40bcfb1e22747e955de9389a1de28190fb26"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
 
 [[package]]
 name = "typenum"

@@ -1033,7 +1033,7 @@ mod tests {
     #[test]
     fn the_delivery_of_a_probata_project_is_refused_while_alondra_cannot_check_it() {
         let probata = "format = 1\n\n[specs]\nenabled = true\nengine = 'probata'\n";
-        let repo = Repo::new(Tree(BTreeMap::new()).with("alondra.toml", probata).with("specs/billing.probata", "component billing;\n").with("src/lib.rs", "x\n"));
+        let repo = Repo::new(Tree(BTreeMap::new()).with("alondra.toml", probata).with("specs/billing/billing.feature", "Feature: Billing\n").with("src/lib.rs", "x\n"));
 
         let refused = crate::spec_checks::delivery_refusal_with(&repo, &state_with(task(ExecutionRole::Implementer)), &"t".into()).expect("refused");
 

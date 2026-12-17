@@ -584,7 +584,9 @@ impl crate::DomainState {
         if task.stages.role() != Some(crate::ExecutionRole::Validator) {
             return;
         }
-        let Some(round) = task.validation.current_mut().filter(|round| matches!(round.state, RoundState::Requested | RoundState::Interrupted)) else { return };
+        let awaited = |round: &&mut ValidationRound| matches!(round.state, RoundState::Requested | RoundState::Interrupted)
+            || (round.state == RoundState::Validating && round.generation.is_none());
+        let Some(round) = task.validation.current_mut().filter(awaited) else { return };
         round.state = RoundState::Validating;
         round.generation = Some(generation);
         for item in round.items.iter_mut().filter(|item| item.state == ValidationState::Incomplete) {
