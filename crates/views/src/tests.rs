@@ -8577,6 +8577,20 @@ fn one_card_signs_in_to_a_server_however_many_tasks_wait_for_it() {
     assert!(serde_json::to_string(&task).unwrap().contains("Espera a que inicies sesión en linear"));
 }
 
+// What the daemon read of a node's servers lives only in memory: after a restart the card still
+// says its server is a claude.ai connector, connected on claude.ai and then reconnected.
+#[test]
+fn the_card_of_a_connector_still_says_so_after_a_restart() {
+    let state = crate::domain_fixtures::waiting_for_a_connector_after_a_restart();
+    let card = state.mcp_waiting()[0].card.clone();
+    assert!(state.mcp.is_empty(), "no report outlived the restart");
+    let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, &format!("card:{card}"), "");
+    let Item::Card(card) = view.sections[0].items[0].clone() else { panic!("the MCP wait's card") };
+    assert!(card.why.as_deref().is_some_and(|why| why.starts_with("claude.ai Gmail is a claude.ai connector.")), "{:?}", card.why);
+    let labels: Vec<&str> = card.actions.iter().map(|action| action.label.as_str()).collect();
+    assert_eq!(labels, ["Connect", "Go on without claude.ai Gmail", "Reconnect"]);
+}
+
 const MCP_SERVERS_GOLDENS: [(&str, Client, Lang); 3] = [
     ("mcp-servers-ios.json", Client::Ios, Lang::En),
     ("mcp-servers-ios-es.json", Client::Ios, Lang::Es),
