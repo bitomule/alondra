@@ -23,6 +23,7 @@ mod sheet;
 mod mcp_servers;
 mod metrics;
 mod tasks;
+mod terminal_query;
 mod title;
 mod updated;
 mod usage_banner;
@@ -879,8 +880,7 @@ pub fn run() -> Result<()> {
     crate::pty::reset_terminal_modes();
     let mut terminal = ratatui::init();
     let _ = execute!(stdout(), EnableBracketedPaste);
-    let picker = ratatui_image::picker::Picker::from_query_stdio()
-        .unwrap_or_else(|_| ratatui_image::picker::Picker::halfblocks());
+    let picker = terminal_query::picker();
     let (direct, unreadable) = match alondra_client_port::transport::transport().direct_macs() {
         Ok(macs) => (macs, None),
         Err(e) => (Vec::new(), Some(e)),
