@@ -1,6 +1,6 @@
 //! Merging a pull request with `gh`, and what GitHub's rules and checks say about merging it.
 use crate::cli::GhCli;
-use crate::verdict::{CheckKind, classify, derive, explains_with_rules, gate};
+use crate::verdict::{ReviewRule, ReviewRuleset, CheckKind, classify, derive, explains_with_rules, gate};
 use alondra_domain_model::{MergeMethod, MergeVerdict, PrState, ProviderPrKey, PullRequest};
 use alondra_engine_ports::github::{Checks, GhFailure, HttpAnswer, MergeState, Pending, PrMerger, Status, pr_url};
 use serde_json::Value;
@@ -30,6 +30,52 @@ impl GhCli {
     }
 }
 
+impl GhCli {
+    /// The verdict of `pr` from GitHub's `view` of it, asking the rules of its base only when
+    /// GitHub blocks the merge, and only once per base in `rules` and `reviews`.
+    async fn judge(&self, pr: &PullRequest, view: &Value, admin: bool, rules: &mut BTreeMap<String, (Vec<String>, Vec<String>)>,
+        reviews: &mut BTreeMap<String, Vec<ReviewRuleset>>) -> Result<MergeVerdict, GhFailure> {
+        let facts = alondra_engine_ports::github::pr_facts(view).map_err(GhFailure::Unreadable)?;
+        if facts.state != PrState::Open || facts.head != pr.head {
+            return Ok(MergeVerdict::Unknown);
+        }
+        if !explains_with_rules(gate(view)) {
+            return Ok(derive(view, &[], &[], &ReviewRule::Required));
+        }
+        if !rules.contains_key(&facts.base) {
+            let required = self.required_checks(pr, &facts.base).await?;
+            let bypassable = self.bypassable_checks(pr, &facts.base).await?;
+            rules.insert(facts.base.clone(), (required, bypassable));
+        }
+        let mut review = ReviewRule::Required;
+        if view["reviewDecision"].as_str() == Some("REVIEW_REQUIRED") {
+            if !reviews.contains_key(&facts.base) {
+                let rulesets = self.review_rulesets(pr, &facts.base).await?;
+                reviews.insert(facts.base.clone(), rulesets);
+            }
+            review = ReviewRule::of(view["viewerCanMergeAsAdmin"].as_bool() == Some(true), admin, &reviews[&facts.base]);
+        }
+        let (required, bypassable) = &rules[&facts.base];
+        Ok(derive(view, required, bypassable, &review))
+    }
+
+    /// The rulesets of `base` that require a review, each with whether the account may bypass it.
+    async fn review_rulesets(&self, pr: &PullRequest, base: &str) -> Result<Vec<ReviewRuleset>, GhFailure> {
+        let host = alondra_domain_model::normalize_pr_host(&pr.host);
+        let repo = format!("repos/{}", pr.repository);
+        let rules = self.api(&["--hostname", &host, &format!("{repo}/rules/branches/{base}?per_page=100")], Duration::from_secs(30)).await?;
+        let Some(rules) = rules_read(&rules)? else { return Ok(vec![]) };
+        let mut rulesets = vec![];
+        for id in review_ruleset_ids(&rules) {
+            let ruleset = self.api(&["--hostname", &host, &format!("{repo}/rulesets/{id}")], Duration::from_secs(30)).await?;
+            let ruleset = rules_read(&ruleset)?.unwrap_or_default();
+            let name = ruleset["name"].as_str().map_or_else(|| id.to_string(), str::to_owned);
+            rulesets.push(ReviewRuleset { name, bypassed: viewer_bypasses(&ruleset) });
+        }
+        Ok(rulesets)
+    }
+}
+
 impl PrMerger for GhCli {
     fn default_branch<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, String> {
         Box::pin(async move {
@@ -51,11 +97,8 @@ impl PrMerger for GhCli {
     fn status<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, Status> {
         Box::pin(async move {
             let url = pr_url(&pr.host, &pr.repository, pr.number);
-            let out = match self.run(&["pr", "view", &url, "--json", "state,headRefOid,headRefName,baseRefName,statusCheckRollup,mergeStateStatus,mergeable,reviewDecision,fullDatabaseId,id,url"], None,
-                Duration::from_secs(30)).await {
-                Ok(out) => out,
-                Err(failure) => return Err(self.limit_failure(&pr.host, &pr.repository, pr.number, failure).await),
-            };
+            let out = self.run(&["pr", "view", &url, "--json", "state,headRefOid,headRefName,baseRefName,statusCheckRollup,mergeStateStatus,mergeable,reviewDecision,fullDatabaseId,id,url"], None,
+                Duration::from_secs(30)).await?;
             let value: Value = serde_json::from_slice(&out).map_err(GhFailure::unreadable)?;
             let facts = alondra_engine_ports::github::pr_facts(&value).map_err(GhFailure::Unreadable)?;
             Ok(Status { state: facts.state, head: facts.head, head_ref: value["headRefName"].as_str().unwrap_or_default().to_owned(), base: facts.base, checks: rollup(&value), passed: passed(&value),
@@ -136,20 +179,32 @@ impl PrMerger for GhCli {
     }
     fn verdict<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, MergeVerdict> {
         Box::pin(async move {
-            let url = pr_url(&pr.host, &pr.repository, pr.number);
-            let out = self.run(&["pr", "view", &url, "--json",
-                "state,headRefOid,baseRefName,statusCheckRollup,mergeStateStatus,mergeable,reviewDecision,isDraft"], None, Duration::from_secs(30)).await?;
-            let value: Value = serde_json::from_slice(&out).map_err(GhFailure::unreadable)?;
-            let facts = alondra_engine_ports::github::pr_facts(&value).map_err(GhFailure::Unreadable)?;
-            if facts.state != PrState::Open || facts.head != pr.head {
-                return Ok(MergeVerdict::Unknown);
+            self.verdicts(std::slice::from_ref(pr)).await?.pop()
+                .unwrap_or_else(|| Err(GhFailure::Unreadable(format!("GitHub did not report {}#{}", pr.repository, pr.number))))
+        })
+    }
+    /// One GraphQL read of the repository for every pull request, and the rules of each base the
+    /// verdicts need once, however many pull requests merge into it.
+    fn verdicts<'a>(&'a self, prs: &'a [PullRequest]) -> Pending<'a, Vec<Result<MergeVerdict, GhFailure>>> {
+        Box::pin(async move {
+            let Some(first) = prs.first() else { return Ok(vec![]) };
+            let numbers: Vec<u64> = prs.iter().map(|pr| pr.number).collect();
+            let batch = self.read_prs(&first.host, &first.repository, &numbers).await?;
+            let admin = batch.repository["viewerPermission"].as_str() == Some("ADMIN");
+            let mut rules = BTreeMap::new();
+            let mut reviews = BTreeMap::new();
+            let mut verdicts = Vec::with_capacity(prs.len());
+            for (pr, (_, read)) in prs.iter().zip(batch.prs) {
+                let verdict = match read {
+                    Ok(view) => self.judge(pr, &view, admin, &mut rules, &mut reviews).await,
+                    Err(failure) => Err(failure),
+                };
+                if let Err(GhFailure::RateLimited(limit)) = verdict {
+                    return Err(GhFailure::RateLimited(limit));
+                }
+                verdicts.push(verdict);
             }
-            let (required, bypassable) = if explains_with_rules(gate(&value)) {
-                (self.required_checks(pr, &facts.base).await?, self.bypassable_checks(pr, &facts.base).await?)
-            } else {
-                (vec![], vec![])
-            };
-            Ok(derive(&value, &required, &bypassable))
+            Ok(verdicts)
         })
     }
     fn in_queue<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, bool> {
@@ -182,6 +237,16 @@ pub fn ruleset_checks(rules: &Value) -> Vec<String> {
 pub fn check_rulesets(rules: &Value) -> BTreeSet<u64> {
     rules.as_array().into_iter().flatten().filter(|rule| rule["type"].as_str() == Some("required_status_checks"))
         .filter_map(|rule| rule["ruleset_id"].as_u64()).collect()
+}
+
+/// The rulesets whose `pull_request` rule makes a merge into the branch wait for a review.
+pub fn review_ruleset_ids(rules: &Value) -> BTreeSet<u64> {
+    rules.as_array().into_iter().flatten().filter(|rule| rule["type"].as_str() == Some("pull_request") && {
+        let wants = &rule["parameters"];
+        wants["required_approving_review_count"].as_u64().is_some_and(|count| count > 0)
+            || wants["require_code_owner_review"].as_bool() == Some(true)
+            || wants["require_last_push_approval"].as_bool() == Some(true)
+    }).filter_map(|rule| rule["ruleset_id"].as_u64()).collect()
 }
 
 /// A ruleset's `current_user_can_bypass` lets the signed-in account merge a PR past it.

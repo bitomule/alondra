@@ -122,7 +122,7 @@ fn a_wait_after_the_merge_holds_the_task_on_what_it_names_and_wakes_its_node_onc
     let expected = post_merge_wait_over_notice(&RELEASE.into(), "publish beta 59", &[Landed {
         title: "Fix the Mac package".into(), cancelled: false,
         result: Some("The Mac package no longer ships ._ entries".into()),
-        merged_pr: Some("https://github.com/owner/repo/pull/2".into()),
+        merged_pr: Some("https://github.com/owner/repo/pull/2".into()), reason: None, told: false,
     }]);
     assert_eq!(told(&landed, "a"), vec![expected]);
     assert_eq!(s.tasks[&RELEASE.into()].wrap_up.post_merge_work.as_ref().unwrap().declared_at, s.revision,
@@ -150,7 +150,7 @@ fn a_cancelled_task_ends_the_wait_and_the_node_is_told_nothing_landed() {
     let cancelled = must(&mut s, user(), Command::CancelTask { task_id: FIX.into(), reason: None });
     assert_eq!(state(&s, RELEASE), TaskState::Running);
     let expected = post_merge_wait_over_notice(&RELEASE.into(), "publish beta 59", &[Landed {
-        title: "Fix the Mac package".into(), cancelled: true, result: None, merged_pr: None,
+        title: "Fix the Mac package".into(), cancelled: true, result: None, merged_pr: None, reason: None, told: false,
     }]);
     assert_eq!(told(&cancelled, "a"), vec![expected]);
 }
@@ -170,7 +170,7 @@ fn a_task_waiting_to_go_on_goes_on_when_the_pr_it_waits_for_merges() {
     assert_eq!(state(&s, "next"), TaskState::Running, "its work is on main before the fix's node cleans up");
     let expected = dependencies_done_notice(&[Landed {
         title: "Fix the Mac package".into(), cancelled: false, result: Some("Fixed".into()),
-        merged_pr: Some("https://github.com/owner/repo/pull/2".into()),
+        merged_pr: Some("https://github.com/owner/repo/pull/2".into()), reason: None, told: false,
     }], BranchUpdate::Rebase);
     assert_eq!(told(&landed, "c"), vec![expected]);
 }
@@ -253,7 +253,7 @@ fn a_wait_that_ended_while_the_daemon_was_closed_goes_on_with_its_node_told_once
     assert_eq!(state(&s, "unowned"), TaskState::NotStarted, "a task without a node is left for the queue to start");
     let expected = dependencies_done_notice(&[Landed {
         title: "Fix the Mac package".into(), cancelled: false, result: Some("Fixed".into()),
-        merged_pr: Some("https://github.com/owner/repo/pull/2".into()),
+        merged_pr: Some("https://github.com/owner/repo/pull/2".into()), reason: None, told: false,
     }], BranchUpdate::Rebase);
     assert_eq!(told(&reviewed, "c"), vec![expected]);
     assert!(s.ended_waits().is_empty());

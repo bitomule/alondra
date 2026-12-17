@@ -42,6 +42,33 @@ pub fn profile(home: &Path, account: &AccountId, default_profile: Option<&Path>)
     accounts::folder(home, account).or_else(|| default_profile.map(Path::to_path_buf))
 }
 
+/// Why the history of a Claude session is not in the profile its host starts Claude with: Claude
+/// then refuses to resume it, and a new session is the only way on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MissingHistory {
+    /// The profile's folder does not exist.
+    ProfileFolderMissing,
+    /// The profile's folder was created after the session's execution last changed: the one that
+    /// held the session went with the folder it replaced.
+    ProfileRecreated,
+    /// The account's profile keeps sessions in a folder of its own instead of the shared one.
+    ProfileNotShared,
+    /// The profile and its link are as they should be, and the session's file is not there.
+    TranscriptDeleted,
+}
+
+impl MissingHistory {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::ProfileFolderMissing => "profile_folder_missing",
+            Self::ProfileRecreated => "profile_recreated",
+            Self::ProfileNotShared => "profile_not_shared",
+            Self::TranscriptDeleted => "transcript_deleted",
+        }
+    }
+}
+
 /// The folder Claude keeps its jobs, sessions and plugins in for `profile`.
 pub fn config_folder(profile: Option<&Path>, user_home: &Path) -> PathBuf {
     profile.map_or_else(|| default_folder(user_home), Path::to_path_buf)

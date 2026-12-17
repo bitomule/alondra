@@ -9,6 +9,11 @@ common --symlink_prefix=.bazel-links/bazel-
 build --macos_minimum_os=26.0
 build -c opt
 
+# Tests compile their Rust at opt-level 0: a round's compiling and linking take about half as long,
+# and rustc turns debug assertions on with it. Swift and C keep -c opt, where the Apple suites pass.
+# `build:ci` and `build:release` below empty the flag again, so what ships and what CI runs do not change.
+test --@rules_rust//rust/settings:extra_rustc_flags=-Copt-level=0
+
 # The libraries and binaries of this repository compile incrementally (bazel/rules/rust.bzl): an edit
 # recompiles only what it changed in each crate it reaches, instead of every crate above it from
 # scratch; test crates compile from scratch. Their state
@@ -76,6 +81,9 @@ common --logging=0
 # Short, moderate, long and eternal, in seconds. `tools/test_limits.py` keeps a limit on every test.
 test --test_timeout=60,300,600,900
 test --keep_going
+# A failing test's log goes into the run's own output: the next run overwrites its test.log, and a
+# failure that only showed under load would leave nothing to read.
+test --test_output=errors
 import %workspace%/tools/test-wrapper.bazelrc
 
 # The test invocation kept for `tools/test_durations.py`.

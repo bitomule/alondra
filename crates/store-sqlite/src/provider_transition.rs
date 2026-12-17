@@ -10,6 +10,8 @@ pub(super) const SCHEMA: &str = r#"CREATE TABLE IF NOT EXISTS provider_transitio
  sequence INTEGER PRIMARY KEY, transition_id TEXT NOT NULL, task_id TEXT NOT NULL REFERENCES tasks(id),
  phase TEXT NOT NULL, at INTEGER NOT NULL, facts TEXT NOT NULL CHECK(json_valid(facts)));
  CREATE INDEX IF NOT EXISTS provider_transition_task ON provider_transition_steps(task_id,sequence);
+ CREATE INDEX IF NOT EXISTS provider_transition_id ON provider_transition_steps(transition_id,phase);
+ CREATE INDEX IF NOT EXISTS provider_transition_phase ON provider_transition_steps(phase,task_id);
  CREATE TRIGGER IF NOT EXISTS provider_transition_immutable BEFORE UPDATE ON provider_transition_steps BEGIN SELECT RAISE(ABORT,'provider transition evidence is immutable'); END;
  CREATE TRIGGER IF NOT EXISTS provider_transition_retained BEFORE DELETE ON provider_transition_steps BEGIN SELECT RAISE(ABORT,'provider transition evidence is retained'); END;
  CREATE TRIGGER IF NOT EXISTS provider_transition_one_open BEFORE INSERT ON provider_transition_steps
@@ -28,6 +30,9 @@ pub(super) const SCHEMA: &str = r#"CREATE TABLE IF NOT EXISTS provider_transitio
 
 
 
+
+/// The transitions asked for and not yet done or aborted, one row each, by task.
+pub(super) const OPEN_TRANSITION_IDS:&str="SELECT p.transition_id FROM provider_transition_steps p WHERE p.phase='requested' AND NOT EXISTS(SELECT 1 FROM provider_transition_steps e WHERE e.transition_id=p.transition_id AND e.phase IN('done','aborted')) ORDER BY p.task_id,p.sequence";
 
 fn load(c:&Connection,id:&str)->Result<Option<Transition>> {
     let plan:Option<String>=c.query_row("SELECT facts FROM provider_transition_steps WHERE transition_id=?1 AND phase='requested'",[id],|r|r.get(0)).optional()?;
@@ -109,9 +114,9 @@ impl DomainStore {
         ids.into_iter().map(|id|refused(&self.conn,&TaskId(id))).collect::<Result<Vec<_>>>().map(|rows|rows.into_iter().flatten().collect())
     }
     pub fn provider_transitions(&self)->Result<Vec<Transition>> {
-        let mut statement=self.conn.prepare("SELECT DISTINCT task_id FROM provider_transition_steps WHERE phase='requested' ORDER BY task_id")?;
+        let mut statement=self.conn.prepare_cached(OPEN_TRANSITION_IDS)?;
         let ids=statement.query_map([],|r|r.get::<_,String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
-        ids.into_iter().map(|id|open(&self.conn,&TaskId(id))).collect::<Result<Vec<_>>>().map(|rows|rows.into_iter().flatten().collect())
+        ids.into_iter().map(|id|load(&self.conn,&id)).collect::<Result<Vec<_>>>().map(|rows|rows.into_iter().flatten().collect())
     }
 }
 impl OwnerTransaction<'_> {
@@ -171,6 +176,11 @@ impl OwnerTransaction<'_> {
             use sha2::Digest;
             append(c,&plan.id,Phase::Draining,Phase::SourceFenced,&serde_json::json!({"bootstrap_digest":sha2::Sha256::digest(proof.bootstrap()).iter().map(|byte|format!("{byte:02x}")).collect::<String>(),"generation":plan.source.generation}))
         })
+    }
+    /// The source never ran a host: its folder holds no bootstrap, so nothing of it can write and
+    /// there is no ended host to prove it with.
+    pub fn source_unhosted(&mut self,plan:&Plan)->std::result::Result<(),StoreError>{
+        self.sql(|c|append(c,&plan.id,Phase::Draining,Phase::SourceFenced,&serde_json::json!({"unhosted":true,"generation":plan.source.generation})))
     }
     pub fn selection_source(&mut self,task:&TaskId,host_directory:std::path::PathBuf)->std::result::Result<Source,StoreError>{
         let current=self.state().tasks.get(task).ok_or_else(||DomainError::new("not_found","Task missing"))?;

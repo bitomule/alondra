@@ -8,6 +8,7 @@
 use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use crate::blocking_work::blocking;
 use crate::sdk_owner::SdkOwners as _;
+use crate::sdk_owner::UnownedEnd;
 use crate::engine::EngineOf as _;
 use alondra_core::clock;
 use alondra_domain_model::SystemCard;
@@ -23,6 +24,7 @@ use alondra_domain_model::{
     Actor, AgentId, Command, CommandEnvelope, PROTOCOL_VERSION, DomainState, InteractionId, InteractionPayload, NodeEnd, Scope, Task, TaskId,
 };
 use anyhow::Result;
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -53,6 +55,21 @@ impl Timing {
     }
 }
 
+/// On a thread the clock waits for: what runs after it never races the folders going.
+async fn release_waiting(domain: &Arc<dyn Runtime>, mut seen: HashSet<TaskId>, at_start: bool) -> HashSet<TaskId> {
+    let (domain, runtime) = (Arc::clone(domain), tokio::runtime::Handle::current());
+    let (seen, released) = clock::spawn_blocking(move || {
+        let released = runtime.block_on(domain.engine().release_waiting_worktrees(&mut seen, at_start));
+        (seen, released)
+    }).await.unwrap_or_else(|panic| std::panic::resume_unwind(panic.into_panic()));
+    match released {
+        (0, _) => {}
+        (tasks, bytes) => log!("released the worktrees of {tasks} waiting {}: {} freed", if tasks == 1 { "task" } else { "tasks" },
+            alondra_core::machine_incident::bytes_text(bytes, alondra_view_model::Lang::En)),
+    }
+    seen
+}
+
 pub async fn run(domain: Arc<dyn Runtime>, sessions: Arc<dyn Sessions>, timing: Timing) {
     let mut changed = domain.subscribe();
     let mut backoff = FIRST_BACKOFF;
@@ -71,9 +88,11 @@ pub async fn run(domain: Arc<dyn Runtime>, sessions: Arc<dyn Sessions>, timing: 
             Err(error) => log!("could not delete the folders of ended hosts: {error}"),
         }
     }
+    domain.engine().lock_open_worktrees().await;
     if let Err(error) = domain.engine().sweep_ended_worktrees().await {
         log!("could not release the worktrees of ended tasks: {error:#}");
     }
+    let mut waiting = release_waiting(&domain, HashSet::new(), true).await;
     if let Err(error) = domain.engine().sweep_worktree_shells().await {
         log!("could not delete what ended tasks left of their worktrees: {error:#}");
     }
@@ -85,7 +104,7 @@ pub async fn run(domain: Arc<dyn Runtime>, sessions: Arc<dyn Sessions>, timing: 
         let pause = match clock::real_time(pass(&*domain, sessions.as_ref(), &timing, alondra_core::now_millis())).await {
             Ok(()) => {
                 backoff = FIRST_BACKOFF;
-                timing.tick
+                if owes_nothing(&*domain) { timing.tick.max(TICK) } else { timing.tick }
             }
             Err(error) => {
                 log!("closing the nodes of finished tasks failed, trying again in {} s: {error:#}", backoff.as_secs());
@@ -94,6 +113,7 @@ pub async fn run(domain: Arc<dyn Runtime>, sessions: Arc<dyn Sessions>, timing: 
                 pause
             }
         };
+        waiting = release_waiting(&domain, waiting, false).await;
         let woke = tokio::select! {
             change = changed.changed() => change.is_ok(),
             () = clock::sleep(pause) => true,
@@ -102,6 +122,15 @@ pub async fn run(domain: Arc<dyn Runtime>, sessions: Arc<dyn Sessions>, timing: 
             return;
         }
     }
+}
+
+/// Whether no task is due to be closed and no closing is still under way. A task that becomes due
+/// commits a revision, which wakes the loop, so a daemon with nothing to close looks again only at
+/// the slow tick, whatever the faster one a sandbox sets for the closings it is waiting on.
+fn owes_nothing(domain: &dyn Runtime) -> bool {
+    let state = domain.state();
+    state.tasks.values().all(|task| due(&state, task).is_none())
+        && domain.store().lock_or_exit("the domain store").task_closings().is_ok_and(|rows| rows.is_empty())
 }
 
 enum Due {
@@ -488,14 +517,15 @@ async fn close_sdk_node(
         return Ok(());
     }
     if !owned {
-        return match end_unowned_host(domain, task) {
-            Ok(()) => finish_with_worktree(domain, timing, now, task, agent, row, cleanup, NodeEnd::Gone).await,
+        match end_unowned_host(domain, task) {
+            Ok(UnownedEnd::Ended) => return finish_with_worktree(domain, timing, now, task, agent, row, cleanup, NodeEnd::Gone).await,
+            Ok(UnownedEnd::TakenOver) => log!("{} was taken over while it closed: the host its owner holds is closed", task.id),
             Err(why) => {
                 let why = format!("its host could not be ended: {why}");
                 let row = retry_later(timing, now, task, row, &why);
-                count_failure(domain, task, row, CloseStop::Error, &why, cleanup)
+                return count_failure(domain, task, row, CloseStop::Error, &why, cleanup);
             }
-        };
+        }
     }
     match blocking(|| domain.close_sdk_host(agent)) {
         Ok(()) => finish_with_worktree(domain, timing, now, task, agent, row, cleanup, NodeEnd::Closed).await,
@@ -508,13 +538,13 @@ async fn close_sdk_node(
 
 /// Ends the host no owner of this daemon holds, without resuming its session, once it was ever
 /// started: one that never was has nothing to end.
-fn end_unowned_host(domain: &dyn Runtime, task: &Task) -> Result<(), String> {
-    let Some((backend, runtime)) = domain.sdk() else { return Ok(()) };
+fn end_unowned_host(domain: &dyn Runtime, task: &Task) -> Result<UnownedEnd, String> {
+    let Some((backend, runtime)) = domain.sdk() else { return Ok(UnownedEnd::Ended) };
     if !crate::sdk_owner::host_started(backend, domain, &task.id) {
-        return Ok(());
+        return Ok(UnownedEnd::Ended);
     }
     let backend = backend.clone();
-    blocking(|| crate::sdk_owner::end_unowned_host(runtime, &backend, task.id.clone())).map_err(|crate::sdk_owner::Failed { why, .. }| why)
+    blocking(|| crate::sdk_owner::end_unless_taken_over(runtime, &backend, task.id.clone())).map_err(|crate::sdk_owner::Failed { why, .. }| why)
 }
 
 /// No owner of this daemon holds the host of a closing SDK task: it takes the execution as a daemon
@@ -633,6 +663,7 @@ fn already_told(row: &TaskClosing, task: &Task, reason: &str) -> bool {
 }
 
 fn retry_later(timing: &Timing, now: i64, task: &Task, mut row: TaskClosing, reason: &str) -> TaskClosing {
+    log!("closing {} failed, trying again in {} s: {}", task.id, timing.retry.as_secs(), reason.trim());
     row.failures += 1;
     row.last_error = Some(reason.to_owned());
     row.next_attempt = now + millis(timing.retry);

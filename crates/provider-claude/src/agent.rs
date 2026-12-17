@@ -42,6 +42,9 @@ impl NativeProvider for Claude {
     fn skip(scope: &HostScope, batch: &OrderedObservation, metadata: &ObservationMetadata<'_, '_>) -> Result<Normalization, AdapterError> {
         crate::normalizer::Normalizer(scope).skip(batch, metadata)
     }
+    fn no_turn(scope: &HostScope, batch: &OrderedObservation, metadata: &ObservationMetadata<'_, '_>) -> Result<Normalization, AdapterError> {
+        crate::normalizer::Normalizer(scope).no_turn(batch, metadata)
+    }
     fn answer(kind: DecisionKind, asked: &Value, decision: &Decision) -> Result<WireDecision, AdapterError> {
         crate::decision::answer(kind, asked, decision)
     }

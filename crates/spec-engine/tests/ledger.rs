@@ -1,6 +1,15 @@
 use alondra_spec_engine::{Code, EvidenceKind, Evidence, Kind, Recorded, State, Verdict, evidence_kind};
 
-use crate::support::{REFUNDS_PATH, Tree, billing, padded, problem, project, rich, state};
+use crate::support::{self, REFUNDS_PATH, Tree, in_format, padded, problem, project, state};
+
+/// The ledger this file describes is format 2, the one a project of `format = 2` writes.
+fn billing() -> Tree {
+    in_format(support::billing(), 2)
+}
+
+fn rich() -> Tree {
+    in_format(support::rich(), 2)
+}
 
 const FULL: &str = "billing.refunds/full";
 const FULL_ENTRY: &str = "specs/ledger/billing/scenarios/billing.refunds/full.toml";
@@ -27,6 +36,27 @@ fn fingerprint(value: &str) -> String {
     format!("sha256:{}", value.repeat(64 / value.len()))
 }
 
+fn suite_line(fingerprints: &[&str]) -> String {
+    let quoted: Vec<String> = fingerprints.iter().map(|value| format!("\"{value}\"")).collect();
+    format!("inputs = [{}]\n", quoted.join(", "))
+}
+
+fn adequate_record(inputs: &str, verdict: &str) -> String {
+    format!("[[adequate]]\ninputs = \"{inputs}\"\nverdict = \"{verdict}\"\n")
+}
+
+fn suite_fingerprints(loaded: &alondra_spec_engine::Project) -> Vec<String> {
+    loaded.records("billing/unit", Kind::Suite).into_iter().map(|record| record.inputs).collect()
+}
+
+/// The billing project whose suite entry holds `held`, and the fingerprint the suite has now.
+fn suite_recorded_at(held: &[&str]) -> (Tree, String) {
+    let tree = billing();
+    let current = project(&tree).fingerprint("billing/unit", Kind::Suite).unwrap();
+    let held: Vec<&str> = held.iter().map(|value| if *value == "<current>" { current.as_str() } else { value }).collect();
+    (tree.with(SUITE_ENTRY, &suite_line(&held)), current)
+}
+
 // spec: spec-engine.ledger/suite-entry
 #[test]
 fn a_passed_suite_is_one_line_with_its_fingerprint() {
@@ -36,7 +66,48 @@ fn a_passed_suite_is_one_line_with_its_fingerprint() {
     let entry = loaded.suite_passed("billing", "unit").unwrap();
 
     assert_eq!(entry.path, SUITE_ENTRY);
-    assert_eq!(text(&entry.bytes), format!("inputs = \"{inputs}\"\n"));
+    assert_eq!(text(&entry.bytes), format!("inputs = [\"{inputs}\"]\n"));
+}
+
+// spec: spec-engine.ledger/suite-entry-keeps-earlier-fingerprints
+#[test]
+fn a_suite_recorded_at_a_new_fingerprint_keeps_the_earlier_ones_after_it() {
+    let (a, b) = (fingerprint("a"), fingerprint("b"));
+    let tree = billing().with(SUITE_ENTRY, &suite_line(&[&b, &a]));
+    let loaded = project(&tree);
+    let c = loaded.fingerprint("billing/unit", Kind::Suite).unwrap();
+
+    let entry = loaded.suite_passed("billing", "unit").unwrap();
+
+    assert_eq!(text(&entry.bytes), suite_line(&[&c, &b, &a]));
+}
+
+// spec: spec-engine.ledger/same-fingerprint-moves-first
+#[test]
+fn recording_a_fingerprint_the_entry_holds_moves_it_first_without_repeating_it() {
+    let (tree, a) = suite_recorded_at(&[&fingerprint("b"), "<current>"]);
+
+    let entry = project(&tree).suite_passed("billing", "unit").unwrap();
+
+    assert_eq!(text(&entry.bytes), suite_line(&[&a, &fingerprint("b")]));
+}
+
+// spec: spec-engine.ledger/ninth-fingerprint-drops-the-oldest
+#[test]
+fn an_entry_keeps_the_8_newest_fingerprints() {
+    let held: Vec<String> = ["8", "7", "6", "5", "4", "3", "2", "a"].iter().map(|value| fingerprint(value)).collect();
+    let tree = billing().with(SUITE_ENTRY, &suite_line(&held.iter().map(String::as_str).collect::<Vec<_>>()));
+    let loaded = project(&tree);
+    let ninth = loaded.fingerprint("billing/unit", Kind::Suite).unwrap();
+    let mut recorded = tree.clone();
+
+    recorded.apply(&loaded.suite_passed("billing", "unit").unwrap());
+
+    let kept = suite_fingerprints(&project(&recorded));
+    assert_eq!(kept.len(), 8);
+    assert_eq!(kept[0], ninth);
+    assert!(!kept.contains(&fingerprint("a")), "{kept:?}");
+    assert_eq!(kept[1..], held[..7]);
 }
 
 // spec: spec-engine.ledger/scenario-entry
@@ -48,13 +119,36 @@ fn an_adequacy_verdict_is_the_adequate_table() {
     let entry = loaded.verdict(FULL, Kind::Adequate, Verdict::Met, &[]).unwrap();
 
     assert_eq!(entry.path, FULL_ENTRY);
-    assert_eq!(text(&entry.bytes), format!("[adequate]\ninputs = \"{inputs}\"\nverdict = \"met\"\n"));
+    assert_eq!(text(&entry.bytes), format!("[[adequate]]\ninputs = \"{inputs}\"\nverdict = \"met\"\n"));
+}
+
+// spec: spec-engine.ledger/verdict-belongs-to-its-fingerprint
+#[test]
+fn a_new_verdict_at_a_new_fingerprint_goes_first_and_keeps_the_earlier_verdicts() {
+    let a = fingerprint("a");
+    let tree = billing().with(FULL_ENTRY, &adequate_record(&a, "met"));
+    let loaded = project(&tree);
+    let b = loaded.fingerprint(FULL, Kind::Adequate).unwrap();
+
+    let entry = loaded.verdict(FULL, Kind::Adequate, Verdict::Unmet, &[]).unwrap();
+
+    assert_eq!(text(&entry.bytes), format!("{}\n{}", adequate_record(&b, "unmet"), adequate_record(&a, "met")));
+    let mut recorded = tree.clone();
+    recorded.apply(&entry);
+    assert_eq!(
+        project(&recorded).records(FULL, Kind::Adequate),
+        [
+            Recorded { inputs: b, verdict: Some(Verdict::Unmet), evidence: Vec::new() },
+            Recorded { inputs: a, verdict: Some(Verdict::Met), evidence: Vec::new() },
+        ]
+    );
 }
 
 // spec: spec-engine.ledger/second-verdict-keeps-the-first
 #[test]
 fn a_judgment_keeps_the_adequacy_already_recorded() {
-    let mut tree = tagged("@judged:capture");
+    let earlier = fingerprint("e");
+    let mut tree = tagged("@judged:capture").with(FULL_ENTRY, &adequate_record(&earlier, "unmet"));
     let first = project(&tree);
     let adequate = first.fingerprint(FULL, Kind::Adequate).unwrap();
     tree.apply(&first.verdict(FULL, Kind::Adequate, Verdict::Met, &[]).unwrap());
@@ -67,7 +161,9 @@ fn a_judgment_keeps_the_adequacy_already_recorded() {
     assert_eq!(
         text(&entry.bytes),
         format!(
-            "[adequate]\ninputs = \"{adequate}\"\nverdict = \"met\"\n\n[judged]\ninputs = \"{judged}\"\nverdict = \"met\"\nevidence = [\"{SHA256_OF_ABC}\"]\n"
+            "{}\n{}\n[[judged]]\ninputs = \"{judged}\"\nverdict = \"met\"\nevidence = [\"{SHA256_OF_ABC}\"]\n",
+            adequate_record(&adequate, "met"),
+            adequate_record(&earlier, "unmet")
         )
     );
 }
@@ -124,7 +220,7 @@ fn an_unmet_verdict_is_recorded_and_reported() {
     let loaded = project(&tree);
     let inputs = loaded.fingerprint(FULL, Kind::Adequate).unwrap();
     let entry = loaded.verdict(FULL, Kind::Adequate, Verdict::Unmet, &[]).unwrap();
-    assert_eq!(text(&entry.bytes), format!("[adequate]\ninputs = \"{inputs}\"\nverdict = \"unmet\"\n"));
+    assert_eq!(text(&entry.bytes), format!("[[adequate]]\ninputs = \"{inputs}\"\nverdict = \"unmet\"\n"));
 
     tree.apply(&entry);
     let reloaded = project(&tree);
@@ -142,12 +238,12 @@ fn a_reference_verdict_is_written_at_the_section_path() {
 
     let entry = loaded.verdict("billing.overview", Kind::Reference, Verdict::Met, &[]).unwrap();
     assert_eq!(entry.path, OVERVIEW_ENTRY);
-    assert!(text(&entry.bytes).starts_with("[reference]\n"), "{}", text(&entry.bytes));
+    assert_eq!(text(&entry.bytes), format!("[[reference]]\ninputs = \"{inputs}\"\nverdict = \"met\"\n"));
     tree.apply(&entry);
 
     assert_eq!(
-        project(&tree).recorded("billing.overview", Kind::Reference),
-        Some(Recorded { inputs, verdict: Some(Verdict::Met), evidence: Vec::new() })
+        project(&tree).records("billing.overview", Kind::Reference),
+        [Recorded { inputs, verdict: Some(Verdict::Met), evidence: Vec::new() }]
     );
 }
 
@@ -163,25 +259,106 @@ fn entries_written_by_format_1_still_read() {
     let loaded = project(&tree);
 
     assert_eq!(
-        loaded.recorded("billing/unit", Kind::Suite),
-        Some(Recorded { inputs: fingerprint("0123456789abcdef"), verdict: None, evidence: Vec::new() })
+        loaded.records("billing/unit", Kind::Suite),
+        [Recorded { inputs: fingerprint("0123456789abcdef"), verdict: None, evidence: Vec::new() }]
     );
     assert_eq!(
-        loaded.recorded(FULL, Kind::Adequate),
-        Some(Recorded { inputs: fingerprint("fedcba9876543210"), verdict: Some(Verdict::Met), evidence: Vec::new() })
+        loaded.records(FULL, Kind::Adequate),
+        [Recorded { inputs: fingerprint("fedcba9876543210"), verdict: Some(Verdict::Met), evidence: Vec::new() }]
     );
     assert_eq!(
-        loaded.recorded(FULL, Kind::Judged),
-        Some(Recorded {
+        loaded.records(FULL, Kind::Judged),
+        [Recorded {
             inputs: fingerprint("00112233445566778899aabbccddeeff"),
             verdict: Some(Verdict::Unmet),
             evidence: vec![fingerprint("a1b2c3d4e5f60718"), fingerprint("9a8b7c6d5e4f3021")],
-        })
+        }]
     );
     assert_eq!(
-        loaded.recorded("billing.overview", Kind::Reference),
-        Some(Recorded { inputs: fingerprint("13579bdf02468ace"), verdict: Some(Verdict::Met), evidence: Vec::new() })
+        loaded.records("billing.overview", Kind::Reference),
+        [Recorded { inputs: fingerprint("13579bdf02468ace"), verdict: Some(Verdict::Met), evidence: Vec::new() }]
     );
+}
+
+// spec: spec-engine.ledger/format-1-entry-recorded-again
+#[test]
+fn recording_onto_a_format_1_entry_writes_the_current_format() {
+    let tree = billing().with(SUITE_ENTRY, include_str!("../fixtures/ledger/format-1/suite.toml"));
+    let loaded = project(&tree);
+    let b = loaded.fingerprint("billing/unit", Kind::Suite).unwrap();
+
+    let entry = loaded.suite_passed("billing", "unit").unwrap();
+
+    assert_eq!(text(&entry.bytes), suite_line(&[&b, &fingerprint("0123456789abcdef")]));
+}
+
+// spec: spec-engine.ledger/reads-entries-written-by-format-2
+#[test]
+fn entries_written_by_format_2_read_back_the_same() {
+    let mut tree = rich();
+    tree.edit(REFUNDS_PATH, "@id:full\n", "@id:full @judged:capture\n");
+    tree.put(SUITE_ENTRY, include_str!("../fixtures/ledger/format-2/suite.toml"));
+    tree.put(FULL_ENTRY, include_str!("../fixtures/ledger/format-2/scenario.toml"));
+    tree.put(OVERVIEW_ENTRY, include_str!("../fixtures/ledger/format-2/reference.toml"));
+
+    let loaded = project(&tree);
+
+    let record = |inputs: &str, verdict: Option<Verdict>, evidence: &[&str]| Recorded {
+        inputs: fingerprint(inputs),
+        verdict,
+        evidence: evidence.iter().map(|value| fingerprint(value)).collect(),
+    };
+    assert_eq!(
+        loaded.records("billing/unit", Kind::Suite),
+        [record("0123456789abcdef", None, &[]), record("1111222233334444", None, &[]), record("5555666677778888", None, &[])]
+    );
+    assert_eq!(
+        loaded.records(FULL, Kind::Adequate),
+        [record("fedcba9876543210", Some(Verdict::Unmet), &[]), record("0f1e2d3c4b5a6978", Some(Verdict::Met), &[])]
+    );
+    assert_eq!(
+        loaded.records(FULL, Kind::Judged),
+        [
+            record("00112233445566778899aabbccddeeff", Some(Verdict::Met), &["a1b2c3d4e5f60718"]),
+            record("99aabbccddeeff00", Some(Verdict::Unmet), &["9a8b7c6d5e4f3021", "1029384756afbecd"]),
+        ]
+    );
+    assert_eq!(
+        loaded.records("billing.overview", Kind::Reference),
+        [record("13579bdf02468ace", Some(Verdict::Met), &[]), record("2468ace013579bdf", Some(Verdict::Unmet), &[])]
+    );
+}
+
+// spec: spec-engine.ledger/valid-when-current-fingerprint-is-held
+#[test]
+fn an_entry_is_valid_when_it_holds_the_current_fingerprint() {
+    let (a, c) = (fingerprint("a"), fingerprint("c"));
+    for (held, expected) in [
+        (vec!["<current>"], State::Valid),
+        (vec![c.as_str(), "<current>", a.as_str()], State::Valid),
+        (vec![c.as_str(), a.as_str()], State::Stale),
+    ] {
+        let (tree, _) = suite_recorded_at(&held);
+
+        assert_eq!(state(&project(&tree).report(None), "billing/unit", Kind::Suite), expected, "{held:?}");
+    }
+}
+
+// spec: spec-engine.ledger/verdict-at-the-current-fingerprint-decides
+#[test]
+fn the_verdict_recorded_at_the_current_fingerprint_decides() {
+    let current = project(&billing()).fingerprint(FULL, Kind::Adequate).unwrap();
+    let (a, c) = (fingerprint("a"), fingerprint("c"));
+    for (records, expected) in [
+        ([(&c, "unmet"), (&current, "met")], State::Valid),
+        ([(&c, "met"), (&current, "unmet")], State::Unmet),
+        ([(&c, "met"), (&a, "met")], State::Stale),
+    ] {
+        let written: Vec<String> = records.iter().map(|(inputs, verdict)| adequate_record(inputs, verdict)).collect();
+        let tree = billing().with(FULL_ENTRY, &written.join("\n"));
+
+        assert_eq!(state(&project(&tree).report(None), FULL, Kind::Adequate), expected, "{records:?}");
+    }
 }
 
 // spec: spec-engine.ledger/unreadable-entry-is-a-problem
@@ -192,6 +369,8 @@ fn a_ledger_file_the_engine_cannot_trust_is_refused() {
         (SUITE_ENTRY, format!("inputs = \"{SOME_FINGERPRINT}\"\nnote = \"looked fine\"\n")),
         (FULL_ENTRY, format!("[adequate]\ninputs = \"{SOME_FINGERPRINT}\"\nverdict = \"maybe\"\n")),
         (SUITE_ENTRY, "inputs = \"abc\"\n".to_string()),
+        (SUITE_ENTRY, suite_line(&["1", "2", "3", "4", "5", "6", "7", "8", "9"].map(fingerprint).iter().map(String::as_str).collect::<Vec<_>>())),
+        (FULL_ENTRY, format!("{}\n{}", adequate_record(SOME_FINGERPRINT, "met"), adequate_record(SOME_FINGERPRINT, "unmet"))),
     ] {
         let tree = billing().with(path, &bytes);
 

@@ -243,7 +243,7 @@ public struct AppFeature: Sendable {
             case .ask(let changed): return .failure(changed.title)
             }
         case .handOffFailed(_, let failure):
-            return .failure(failure.message)
+            return failure.keepsDraft ? nil : .failure(failure.message)
         case .mcpReconnected(let failure):
             return McpSignInFeature.reconnectNotice(failure)
         case .mcpSignIn(.presented(.delegate(.signedIn(let server)))):

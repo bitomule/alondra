@@ -2,8 +2,9 @@
 
 How a task in a project with specs gets its specs approved and validated, by one agent or in
 stages, how a task that continues another takes over its work, how a task ends when it is
-cancelled, and what happens when its node stops. The specs under `specs/task-flow/` are the
-source of truth; where this page disagrees with one, the spec wins.
+cancelled, how a node that waits for another task is told its wait ended, and what happens when
+its node stops. The specs under `specs/task-flow/` are the source of truth; where this page
+disagrees with one, the spec wins.
 
 ## Specs in a task without stages
 <!-- section: task-flow.specs-without-stages-overview explains: task-flow.specs-without-stages, decision:one-agent-may-validate-its-own-specs -->
@@ -134,6 +135,38 @@ decides, the agent is told and goes on, and the task's count of cases about a st
 again from zero. A card withdrawn without an answer ends the wait like any other question
 withdrawn unanswered: the turn counts as empty after all.
 
+## A change of specs nobody is left to draft
+<!-- section: task-flow.undrafted-spec-change-overview explains: task-flow.undrafted-spec-change -->
+
+When the implementer of a task in stages asks for a change of its specs, the task hands over to an
+author who drafts it, and the change holds the delivery until the user decides it. The author may
+present a new plan instead of drafting it; once the user approves that plan, the task goes to a new
+implementer and no author is left to draft the change. Such a change, which nobody can settle any
+more, is dropped as rejected with the reason "Nobody is left to draft it: it was dropped". The
+delivery is no longer held by it, and the implementer may ask again if the work still needs it.
+
+Alondra checks this after every command, so a task an older release left in that state is freed by
+the first command after the update, with nothing for the user to do. A change already drafted waits
+for the user on its card as before, and in a task without stages the agent drafts its own changes,
+so neither is dropped this way.
+
+## How the agent hears of a decision on its specs
+<!-- section: task-flow.approval-notice-overview explains: task-flow.approval-notice -->
+
+Whatever the user decides on a task's specs (a plan with specs, a change the agent asked for, a
+lasting decision of the author), the agent working on the task hears of it once. An approval that
+adds files is told when Alondra has written them into the worktree, in one message that carries the
+user's words, names the files and says to commit them exactly as they are. An agent told earlier
+would look for files that are not there yet: on 30 November one implementer found its approved
+scenario missing, could not get its work validated and asked for the same change again. A rejection,
+or anything that writes no file, is told at once.
+
+A change of role complicates when the message can go. If the change of role has not started, the
+new agent's packet says what the user decided, and no message is sent. Once it started, its packet
+may already be written, so the message goes to the new agent after its packet. While approved files
+are still owed, ready_for_validation and request_spec_change are refused with specs_unwritten: the
+agent ends its turn, Alondra writes the files and tells it to commit them.
+
 ## Cancelling a task
 <!-- section: task-flow.cancel-overview explains: task-flow.cancel, decision:a-cancelled-task-closes-its-open-pull-request -->
 
@@ -163,6 +196,9 @@ the same wake, whatever they wrote.
 
 When the turn ends while the disk has less room than one more build needs, the stop is not counted:
 the node is paused for the disk and the same node resumes, told what happened, once there is room.
+A node whose task already delivered and owes nothing is not paused: it rests with nothing cut, and
+it is not told later that there is room. A delivery the user sent back, or one still running work
+declared for after the merge, owes work and is paused like any other node.
 
 The orchestrator answers the case of a stopped node only with an instruction; it cannot close it,
 and a cancel is its own call with cancel_task. Past the limit of stops, Alondra stops the node and
@@ -170,6 +206,31 @@ the task waits for the user on a card with what it lacks and the node's last mes
 cancelled, closed or delivered and no validator starts until the user chooses to let it go on, to
 review the pull request as it is (its card says it was not validated) or to cancel. A node that
 stops while its delivery already waits for the user leaves that delivery card as it is.
+
+## A node that waits for another task
+<!-- section: task-flow.task-wait-overview explains: task-flow.task-wait, decision:a-wait-always-has-something-that-ends-it -->
+
+A task waits for another only through what the domain records: a dependency the orchestrator
+sets, or a wait its node declares with wait_for_tasks. What a node writes, in a message or with
+report-wait, never holds or ends a wait.
+
+Whatever ends the wait, the node of a task that already started is told in the same step. When
+the other task is done, the node gets its final result and its merged pull request. When it is
+cancelled, Alondra takes it out of what the task waits for by itself and tells the node why it was
+cancelled, and whether its pull request had merged all the same; the node decides how to go on, or
+asks the orchestrator for what replaces it. When another task continues the cancelled one, the
+wait moves onto that task and the node is told it now waits for it. When the orchestrator changes
+the dependencies of a started task, its node is told what changed and the reason the orchestrator
+gave. A task waiting for several others is told once, when the last one ends, with all of them.
+
+A task that has not started keeps a cancelled dependency until the orchestrator re-plans it, and
+the orchestrator is told so, as before.
+
+A turn that ended waiting for tasks of which none still holds an open wait is an empty turn: the
+node is woken with what ended the wait, and the wakes and the case for the orchestrator follow as
+for any node that stops. A state stored by an older version with such a node, or with a started
+task depending on a cancelled one, is repaired the first time Alondra handles a command after
+reading it.
 
 ## Interrupting the agent of a task
 <!-- section: task-flow.interrupt-overview explains: task-flow.interrupt -->
@@ -185,12 +246,52 @@ turn running is refused because there is nothing to interrupt.
 <!-- section: task-flow.boundary-overview explains: task-flow.boundary, boundary:task-flow -->
 
 The component owns the domain's rules for stages, specs, validation, continuations, the close of
-a task's pull request and the settlement of stalled nodes, the specs a task keeps, and the code
+a task's pull request, the settlement of stalled nodes and the recovery from contradictions (a
+turn end or a host loss the lifecycle could not apply, a state the host itself reports that disagrees with the lifecycle, or a signal that never arrives: the owner of a host that ended, a forced stop the host did not apply, a wake no turn took up and a decision that is gone, `crates/domain-model/src/checks/contradiction.rs`), the specs a task keeps, and the code
 that tells, from one answer of GitHub, whether it is the pull request a task's record names
 (`crates/engine-github/src/pr_identity.rs`). The rules decide on the domain's state alone and read
 a worktree only through the spec engine and the domain's ports, the only component they depend on
 being the spec engine. Their tests are the files each suite of the boundary lists: the rules,
-views and reading suites, the stalls suite of the rules, the stages and disk pauses suites of the
-Agent SDK's owner, the orchestrator tools suite of the whole engine, and the adapter suite for the
-pull request identity code, and the scenarios suite, a run of the whole system for what the user
-sees when changes are requested on a delivery.
+views and reading suites, the stalls, contradictions, host states and lost signals suites of the rules, the suite that keeps every owed step but a handed input free of a deadline in the daemon's obligation watch, the contradiction journal suite of the
+store's codec, the suites of Claude's and Codex's hosts for the state they report (and the one that
+reports it when an owner attaches), the stages, disk
+pauses, contradiction owner and wake-on-idle suites of the Agent SDK's owner, the orchestrator tools suite of the
+whole engine, the adapter suite for the pull request identity code, and the scenarios suite, runs
+of the whole system for what the user sees when changes are requested on a delivery, when a node
+is told that the task it waited for was cancelled, and for each
+contradiction: a turn end Claude or Codex reports in a way Alondra cannot read, one the domain
+refuses, three in a row that wake the node, give it a new host and open the orchestrator's case,
+a stream that ends without a result, a host adopted after a restart that runs no turn, an input the
+host was handed and lost, a host whose storage is uncertain, and a turn end Alondra could not apply
+that makes it ask the host for its state; an owner that ends mid-turn, whose session Alondra takes
+over; background work that ended with no turn taking up its notice, which wakes the node again; a
+forced stop the host refuses, which ends that host and gives the node a new one; a stall case the orchestrator leaves unsettled, settled
+when its turns end with no time passing and the node told to go on; the merge of a resting
+node's delivery; and a validator that brings main into its branch with a clean merge and delivers
+the merged commit.
+
+## When the default branch changes an approved spec file
+<!-- section: task-flow.approved-reference-sections-overview explains: task-flow.approved-reference-sections, decision:an-approved-spec-change-is-compared-by-its-lines -->
+
+A task that approves a change to a spec file approves that change, not the rest of the file as
+it stood that day. So when the default branch changes other lines of the same file and the task
+brings the default branch into its branch, the delivery is accepted with the file as the default
+branch has it now plus the task's approved change, and nobody has to approve the default
+branch's text again, however many times the task brings it in. The rule is the same for feature
+files, boundaries, decisions, settings and reference pages.
+
+Alondra knows what the task changed because it keeps, with every approved file, what the file
+held before the proposal. At delivery it merges three versions of the file the way git merges
+text: that earlier text, the approved one and what the base branch holds now. When the merge is
+clean, the delivered file must be exactly its result; any other difference is a change nobody
+approved, and the delivery is refused naming the file and the lines. When the base branch
+already holds the approved change, or already removed a file the task removes, the merge is
+clean and the delivery is accepted. It happens once the task's first pull request with the file
+merges, or when the task below a stacked task merges.
+
+Only when the merge clashes, because the default branch changed the lines the task approved to
+something other than what was approved, or changed a file the task removes, is the approved text
+written over a version that is gone: the delivery is refused naming the file and the lines, and
+a change of the specs lets the user approve it again with the default branch's change in view.
+Approving it again keeps what the base branch held at that moment as the file's earlier text. A
+reference page the task never proposed is still reviewed with the delivery rather than compared.

@@ -14,7 +14,7 @@ use std::os::unix::net::UnixStream;
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -80,6 +80,8 @@ struct Descendant {
     parent: u32,
     /// The host's group, unless it or a process above it moved to a session of its own.
     group: u32,
+    /// What it runs, as its command line.
+    command: String,
     exit: Option<ExitStatus>,
 }
 
@@ -115,6 +117,13 @@ impl Descendants {
             }
             found.extend(children);
         }
+    }
+    /// The command lines of the live descendants of `host` that lead a group of their own.
+    fn commands(&self, host: u32) -> Vec<String> {
+        let processes = self.processes();
+        Self::under(&processes, BTreeSet::from([host])).into_iter()
+            .filter_map(|process| processes.get(&process).filter(|descendant| descendant.group == process).map(|descendant| descendant.command.clone()))
+            .collect()
     }
     fn tree(&self, host: u32) -> Vec<Member> {
         Self::under(&self.processes(), BTreeSet::from([host])).into_iter().filter(|process| *process != host).map(descendant).collect()
@@ -168,6 +177,8 @@ struct Host {
 #[derive(Default)]
 struct Life {
     exit: Option<ExitStatus>,
+    /// What the host wrote on its error output.
+    errors: Vec<u8>,
     claimed: bool,
     footprint: u64,
     held: Vec<UnixStream>,
@@ -249,6 +260,10 @@ impl Served {
     pub fn alive(&self) -> bool {
         self.0.alive()
     }
+    /// The host writes `text` on its error output.
+    pub fn write_errors(&self, text: &[u8]) {
+        self.0.life().errors.extend_from_slice(text);
+    }
     /// The host ends by itself with `status`, and its connections close.
     pub fn end(&self, status: ExitStatus) {
         self.0.end(status);
@@ -270,13 +285,17 @@ impl Served {
     /// with, or in a session of its own when `own_session`, which outlives the host unless it is
     /// ended.
     pub fn start_descendant(&self, parent: Option<&Member>, own_session: bool) -> Member {
+        self.start_command(parent, own_session, "")
+    }
+    /// Starts a descendant as `start_descendant` does, running `command`.
+    pub fn start_command(&self, parent: Option<&Member>, own_session: bool, command: &str) -> Member {
         let process = NEXT_PROCESS.fetch_add(1, Ordering::Relaxed);
         let mut processes = self.0.descendants.processes();
         let (parent, group) = parent
             .and_then(|parent| Descendants::live(&processes, parent))
             .and_then(|parent| processes.get(&parent).map(|started| (parent, started.group)))
             .unwrap_or((self.0.process, self.0.process));
-        processes.insert(process, Descendant { parent, group: if own_session { process } else { group }, exit: None });
+        processes.insert(process, Descendant { parent, group: if own_session { process } else { group }, command: command.to_owned(), exit: None });
         descendant(process)
     }
     /// Waits until `process`, a descendant of a host, ends, and returns how; none for a process no
@@ -308,6 +327,7 @@ struct Shared {
     probe: Mutex<Option<Arc<Probe>>>,
     probed: Mutex<Vec<Probed>>,
     descendants: Arc<Descendants>,
+    launches_blocked: AtomicBool,
 }
 impl Shared {
     fn folders(&self) -> MutexGuard<'_, BTreeMap<PathBuf, Folder>> {
@@ -371,7 +391,7 @@ pub struct InProcessHosts(Arc<Shared>);
 
 impl Default for InProcessHosts {
     fn default() -> Self {
-        Self(Arc::new(Shared { folders: Mutex::default(), serve: Mutex::new(Arc::new(Silent)), probe: Mutex::default(), probed: Mutex::default(), descendants: Arc::default() }))
+        Self(Arc::new(Shared { folders: Mutex::default(), serve: Mutex::new(Arc::new(Silent)), probe: Mutex::default(), probed: Mutex::default(), descendants: Arc::default(), launches_blocked: AtomicBool::new(false) }))
     }
 }
 
@@ -397,6 +417,11 @@ impl InProcessHosts {
     /// What every host does from now on.
     pub fn set_serve(&self, serve: impl Serve + 'static) {
         *self.0.serve.lock().unwrap_or_else(PoisonError::into_inner) = Arc::new(serve);
+    }
+
+    /// Whether every launch is refused for lack of room for its bootstrap, until it is allowed again.
+    pub fn block_launches(&self, blocked: bool) {
+        self.0.launches_blocked.store(blocked, Ordering::SeqCst);
     }
 
     /// What a provider's command line answers from now on. It is never run.
@@ -463,6 +488,9 @@ impl InProcessHosts {
 impl AgentHost for InProcessHosts {
     fn launch(&self, launch: HostLaunch<'_>, build: &mut dyn FnMut(&LaunchIdentity) -> io::Result<Vec<u8>>) -> io::Result<Box<dyn LaunchedHost>> {
         private_directory(launch.state_dir)?;
+        if self.0.launches_blocked.load(Ordering::SeqCst) {
+            return Err(refused("private bootstrap capacity"));
+        }
         let retained = self.0.host(launch.state_dir);
         {
             let mut folders = self.0.folders();
@@ -587,6 +615,9 @@ impl LaunchedHost for Launched {
     fn diagnostic_tail(&self) -> Vec<DiagnosticCode> {
         Vec::new()
     }
+    fn error_tail(&self) -> Vec<u8> {
+        self.host.life().errors.clone()
+    }
     fn wait(&mut self) -> io::Result<ExitStatus> {
         Ok(self.host.wait())
     }
@@ -703,6 +734,9 @@ impl StopHandle for Stopper {
     fn end_tree(&self, tree: &[Member], _: Duration) -> io::Result<()> {
         self.shared.descendants.end_tree(tree);
         Ok(())
+    }
+    fn commands(&self) -> io::Result<Vec<String>> {
+        Ok(self.running().map_or_else(Vec::new, |host| self.shared.descendants.commands(host.process)))
     }
     fn native(&self) -> io::Result<Option<Member>> {
         Ok(self.running().filter(|host| host.native_runs()).map(|host| host.native()))

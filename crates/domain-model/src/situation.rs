@@ -22,6 +22,8 @@ pub enum Doing {
     OwnWork,
     /// The work its node said comes after its PR merged.
     AfterMerge,
+    /// The commands its node handed Alondra with `run_command`: they run, so the task works.
+    Commands,
 }
 
 /// What a waiting task goes on with by itself once it arrives.
@@ -213,6 +215,7 @@ impl DomainState {
             Owed::Start => WaitsFor::Step(AlondraStep::Starting),
             Owed::HandInput | Owed::ReadInput | Owed::HandDecision => WaitsFor::Step(AlondraStep::Delivering),
             Owed::Wake => WaitsFor::Step(AlondraStep::Waking),
+            Owed::Commands => return Situation::Working(Doing::Commands).into(),
             Owed::Merge | Owed::Close => return Situation::Delivered(Delivery::Closing).into(),
             Owed::Answer | Owed::Replan | Owed::User | Owed::Turn | Owed::OwnWork => WaitsFor::Step(AlondraStep::Answering),
         }).into()
@@ -256,6 +259,7 @@ impl Situation {
             LiveState::WaitingCapacity(Capacity::Usage) => Self::Waiting(WaitsFor::Usage),
             LiveState::WaitingCapacity(Capacity::ClaudeApi) => Self::Waiting(WaitsFor::ProviderApi),
             LiveState::WaitingTask(_) => Self::Waiting(WaitsFor::Tasks),
+            LiveState::RunningCommands => Self::Working(Doing::Commands),
             LiveState::Paused => Self::Paused,
         }
     }

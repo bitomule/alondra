@@ -72,7 +72,6 @@ final class Answers {
                         #"{"protocol":1,"outcome":"applied","message":"Done","stamp":"Done"}"#.utf8))
                 },
                 retryNow: {},
-                stallAfter: { nil },
                 undeliveredCards: { AsyncStream { $0.finish() } },
                 setAsideAnswers: { nil },
                 dismissSetAsideAnswers: {},

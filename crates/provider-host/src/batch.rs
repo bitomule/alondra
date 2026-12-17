@@ -36,14 +36,17 @@ fn surface_name(surface: FailureSurface) -> String {
     serde_json::to_value(surface).ok().and_then(|name| name.as_str().map(str::to_owned)).unwrap_or_default()
 }
 
-fn host_event<P: NativeProvider>(observation: &Observation) -> HostEvent {
-    match observation {
+/// What a batch's caller sees of an observation: nothing of the host's own state, which only a
+/// task's lifecycle reads.
+fn host_event<P: NativeProvider>(observation: &Observation) -> Option<HostEvent> {
+    Some(match observation {
         Observation::Sdk { kind: SdkEventKind::Diagnostic, payload, .. } if P::batch_message(payload) => HostEvent::Sdk(payload.clone()),
         Observation::Sdk { kind: SdkEventKind::Diagnostic, payload, failures, .. } => diagnostic(payload, failures),
         Observation::Sdk { payload, .. } => HostEvent::Sdk(payload.clone()),
         Observation::DecisionRequested { .. } | Observation::DecisionSettled { .. } => HostEvent::UnexpectedDecision,
         Observation::ProcessExited { exit_code, signal } => HostEvent::Exited { code: *exit_code, signal: signal.clone() },
-    }
+        Observation::HostState { .. } => return None,
+    })
 }
 
 /// The host of one batch. Its input takes one prompt: the host refuses any later one, so a
@@ -145,15 +148,19 @@ impl<P: NativeProvider, O: HostOwner> BatchHost<P, O> {
     /// The next thing the host saw, left unacknowledged until the caller commits its report.
     pub fn next_pending(&mut self) -> Result<PendingHostEvent, AdapterError> {
         if self.pending.is_some() { return Err(AdapterError::InvalidObservation); }
-        let deadline = deadline(self.io_timeout)?;
-        let received = self.connection.next(self.host.owner(), deadline)?;
-        let Body::Event(event) = &received.frame().body else {
-            return Err(AdapterError::InvalidObservation);
-        };
-        let seen = host_event::<P>(&event.observation);
-        let cursor = event.cursor;
-        self.pending = Some(cursor);
-        Ok(PendingHostEvent { cursor, event: seen, evidence: received.payload().to_vec() })
+        loop {
+            let received = self.connection.next(self.host.owner(), deadline(self.io_timeout)?)?;
+            let Body::Event(event) = &received.frame().body else {
+                return Err(AdapterError::InvalidObservation);
+            };
+            let cursor = event.cursor;
+            let Some(seen) = host_event::<P>(&event.observation) else {
+                self.connection.acknowledge(self.host.owner(), cursor, deadline(self.io_timeout)?)?;
+                continue;
+            };
+            self.pending = Some(cursor);
+            return Ok(PendingHostEvent { cursor, event: seen, evidence: received.payload().to_vec() });
+        }
     }
 
     /// Called only after the batch report and effects are committed and published.
@@ -246,7 +253,7 @@ mod tests {
     use serde_json::json;
 
     fn observed(observation: Value) -> HostEvent {
-        host_event::<crate::provider::TestProvider>(&serde_json::from_value(observation).unwrap())
+        host_event::<crate::provider::TestProvider>(&serde_json::from_value(observation).unwrap()).unwrap()
     }
 
     #[test]

@@ -22,10 +22,9 @@ fn githubs_rate_limit_is_told_apart_from_other_failures() {
     assert!(!refused.failure().rate_limited());
     let graphql = HttpAnswer { status: 200, headers: Default::default(),
         body: br#"{"data":{"node":null},"errors":[{"type":"RATE_LIMITED","message":"API rate limit exceeded for user ID 1."}]}"#.to_vec() };
-    assert!(located(&graphql).unwrap_err().rate_limited());
-    assert!(limited(&graphql) && limited(&spent) && limited(&secondary_limit()) && !limited(&refused));
+    assert!(graphql.rate_limited() && spent.rate_limited() && secondary_limit().rate_limited() && !refused.rate_limited());
     let found = HttpAnswer { status: 200, headers: Default::default(), body: br#"{"data":{"repository":{"pullRequest":{"id":"PR_1"}}}}"#.to_vec() };
-    assert!(!limited(&found));
+    assert!(!found.rate_limited());
 }
 
 fn secondary_limit() -> HttpAnswer {
@@ -56,46 +55,53 @@ async fn a_gh_without_limits_answers_however_long_the_limit_a_call_asked_for_is_
     assert_eq!(unbounded.branch_pr_within(&fixture, Duration::ZERO).await, Some(("github.com".into(), "owner/site".into(), 6)));
 }
 
-#[tokio::test]
-async fn gh_reports_the_repository_merge_methods_and_stays_silent_when_it_fails() {
-    let fixture = directory();
-    let program = fixture.join("gh");
-    std::fs::write(&program, format!("#!/bin/sh\ncase \"$*\" in *\"repo view\"*owner/repo*) printf '%s' '{{\"mergeCommitAllowed\":true,\"squashMergeAllowed\":false,\"rebaseMergeAllowed\":true}}';; *\"repo view\"*) echo 'boom' >&2; exit 1;; *) printf '%s' '{{\"state\":\"OPEN\",\"headRefOid\":\"{HEAD}\",\"baseRefName\":\"main\"}}';; esac\n")).unwrap();
+fn scripted_gh(directory: &std::path::Path, script: &str) -> GhCli {
+    let program = directory.join("gh");
+    std::fs::write(&program, format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> {}\n{script}", directory.join("calls").display())).unwrap();
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
-    let gh = GhCli::at(program);
-    let known = gh.observe("github.com", "owner/repo", 7).await.unwrap();
-    assert_eq!(known.allowed_methods, vec![MergeMethod::Merge, MergeMethod::Rebase]);
-    let unknown = gh.observe("github.com", "other/repo", 7).await.unwrap();
-    assert!(unknown.allowed_methods.is_empty());
+    GhCli::at(program)
+}
+
+fn answering(directory: &std::path::Path, name: &str, body: serde_json::Value) -> String {
+    let path = directory.join(name);
+    std::fs::write(&path, format!("HTTP/2.0 200 OK\r\n\r\n{body}")).unwrap();
+    format!("cat {}", path.display())
+}
+
+#[tokio::test]
+async fn gh_reports_the_repository_merge_methods_with_the_pull_request() {
+    let fixture = directory();
+    let known = answering(&fixture, "known", serde_json::json!({"data": {"repository": {"mergeCommitAllowed": true, "squashMergeAllowed": false, "rebaseMergeAllowed": true,
+        "p7": {"state": "OPEN", "headRefOid": HEAD, "baseRefName": "main"}}}}));
+    let gh = scripted_gh(&fixture, &format!("{known}\n"));
+    let facts = gh.observe("github.com", "owner/repo", 7).await.unwrap();
+    assert_eq!(facts.allowed_methods, vec![MergeMethod::Merge, MergeMethod::Rebase]);
 }
 
 #[tokio::test]
 async fn gh_output_is_parsed_from_a_fake_binary_and_failures_are_reported() {
     let fixture = directory();
-    let program = fixture.join("gh");
-    let log = fixture.join("calls");
-    std::fs::write(&program, format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> {}\ncase \"$*\" in *pull/7*) printf '%s' '{{\"state\":\"MERGED\",\"headRefOid\":\"{HEAD}\",\"baseRefName\":\"main\",\"mergeCommit\":{{\"oid\":\"{OTHER}\"}}}}';; *pull/8*) printf '%s' '{{\"state\":\"OPEN\",\"headRefOid\":\"short\",\"baseRefName\":\"main\"}}';; *) echo 'no pull requests found' >&2; exit 1;; esac\n", log.display())).unwrap();
-    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
-    let gh = GhCli::at(program);
-    let merged = gh.observe("github.com", "owner/repo", 7).await.unwrap();
-    assert_eq!(merged, PrFacts { head: HEAD.into(), base: "main".into(), base_head: None, state: PrState::Merged, merged_head: Some(HEAD.into()), allowed_methods: vec![],
+    let answer = answering(&fixture, "answer", serde_json::json!({"data": {"repository": {
+        "p7": {"state": "MERGED", "headRefOid": HEAD, "baseRefName": "main", "mergeCommit": {"oid": OTHER}},
+        "p8": {"state": "OPEN", "headRefOid": "short", "baseRefName": "main"}}}}));
+    let gh = scripted_gh(&fixture, &format!("case \"$*\" in *\"p9:\"*) echo 'gh: connection refused' >&2; exit 1;; *) {answer};; esac\n"));
+    let read = gh.observe_many("github.com", "owner/repo", &[7, 8]).await.unwrap();
+    let [(7, Ok(merged)), (8, Err(short))] = &read[..] else { panic!("{read:?}") };
+    assert_eq!(*merged, PrFacts { head: HEAD.into(), base: "main".into(), base_head: None, state: PrState::Merged, merged_head: Some(HEAD.into()), allowed_methods: vec![],
         mergeable: PrMergeable::Computing, checks: PrChecks::None, identity: None });
-    assert_eq!(gh.observe("github.com", "owner/repo", 8).await.unwrap_err().to_string(), "gh reported no PR head");
-    assert!(gh.observe("github.com", "owner/repo", 9).await.unwrap_err().to_string().contains("no pull requests found"));
-    let calls = std::fs::read_to_string(&log).unwrap();
-    assert!(calls.contains(&format!("pr view https://github.com/owner/repo/pull/7 --json {OBSERVED_FIELDS}")), "{calls}");
+    assert_eq!(short.to_string(), "gh reported no PR head");
+    assert!(gh.observe("github.com", "owner/repo", 9).await.unwrap_err().to_string().contains("connection refused"));
+    let calls = std::fs::read_to_string(fixture.join("calls")).unwrap();
+    assert!(calls.contains("api --include graphql --hostname github.com -f query=") && calls.contains("-f owner=owner -f name=repo"), "{calls}");
 }
 
 #[tokio::test]
 async fn a_registration_with_the_bare_host_github_is_polled_at_github_com() {
     let fixture = directory();
-    let program = fixture.join("gh");
-    let log = fixture.join("calls");
-    std::fs::write(&program, format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> {}\nprintf '%s' '{{\"state\":\"OPEN\",\"headRefOid\":\"{HEAD}\",\"baseRefName\":\"main\"}}'\n", log.display())).unwrap();
-    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
-    GhCli::at(program).observe("github", "owner/repo", 7).await.unwrap();
-    let calls = std::fs::read_to_string(&log).unwrap();
-    assert!(calls.contains("pr view https://github.com/owner/repo/pull/7"), "{calls}");
+    let answer = answering(&fixture, "answer", serde_json::json!({"data": {"repository": {"p7": {"state": "OPEN", "headRefOid": HEAD, "baseRefName": "main"}}}}));
+    scripted_gh(&fixture, &format!("{answer}\n")).observe("github", "owner/repo", 7).await.unwrap();
+    let calls = std::fs::read_to_string(fixture.join("calls")).unwrap();
+    assert!(calls.contains("graphql --hostname github.com "), "{calls}");
 }
 
 #[tokio::test]
@@ -113,12 +119,10 @@ async fn gh_closes_a_pr_with_its_comment() {
     assert!(calls.contains("pr close https://github.com/owner/repo/pull/7 --comment Cancelled in Alondra: Task"), "{calls}");
 }
 
-/// T16: the observer's one read asks for every field that says which pull request answered, and
-/// GitHub's `node(id:)` names the same pull request the read named, or says for certain it is gone.
+/// T16: GitHub's `node(id:)` names the same pull request the observer's read named, or says for
+/// certain it is gone.
 #[test]
-fn the_observer_reads_the_identity_and_a_node_finds_it_again() {
-    assert!(OBSERVED_FIELDS.split(',').filter(|field| IDENTITY_FIELDS.split(',').any(|id| id == *field)).count() == 4,
-        "the observer's one read asks for every identity field");
+fn a_node_finds_the_pull_request_again() {
     let read = ReadIdentity {
         key: ProviderPrKey("15890129".into()), locator: ProviderLocator("PR_kwDOAOXXVc4A8nbR".into()),
         repository: "lumo-org/lumo".into(), head_ref: "csv-export".into(),
@@ -152,20 +156,6 @@ fn only_a_typed_not_found_is_a_definitive_not_found() {
     for answer in answers {
         assert_eq!(missing(&answer), None, "{}", String::from_utf8_lossy(&answer.body));
     }
-}
-
-/// A failed read is a definitive not-found only when GitHub's own lookup of the same address
-/// answers `NOT_FOUND`; when it finds the pull request, the read's failure stays as it was.
-#[test]
-fn a_failed_read_is_gone_only_when_github_says_not_found() {
-    let gone = graphql(200, serde_json::json!({"data": {"repository": null}, "errors": [{"type": "NOT_FOUND", "message": "Could not resolve to a Repository with the name 'ana/lumo'."}]}));
-    let there = graphql(200, serde_json::json!({"data": {"repository": {"pullRequest": {"id": "PR_x"}}}}));
-    let spent = HttpAnswer { status: 403, headers: [("x-ratelimit-remaining".to_owned(), "0".to_owned())].into(), body: b"{}".to_vec() };
-    let failed = || GhFailure::Exit(Some(1), "request failed".into());
-    assert!(after_failed_view(failed(), Some(&gone)).not_found());
-    assert!(matches!(after_failed_view(failed(), Some(&there)), GhFailure::Exit(Some(1), _)));
-    assert!(matches!(after_failed_view(failed(), None), GhFailure::Exit(Some(1), _)), "no answer says nothing");
-    assert!(after_failed_view(failed(), Some(&spent)).rate_limited());
 }
 
 #[tokio::test]

@@ -61,6 +61,20 @@ fn removing_an_account_deletes_its_folder_and_never_what_it_links() {
     assert!(prepare(&home, &AccountId::default_account(), &claude).is_err());
 }
 
+#[test]
+fn an_account_prepared_before_claude_kept_any_session_still_links_the_sessions_folder() {
+    let scratch = Directory::new();
+    let user_home = scratch.join("user");
+    let claude = default_folder(&user_home);
+    std::fs::create_dir_all(&claude).unwrap();
+    let home = user_home.join(".alondra");
+    let work = AccountId::parse("work").unwrap();
+    let folder = prepare(&home, &work, &claude).unwrap();
+    assert_eq!(std::fs::read_link(folder.join("projects")).unwrap(), claude.join("projects"));
+    assert_eq!(std::fs::metadata(claude.join("projects")).unwrap().permissions().mode() & 0o777, 0o700);
+    assert!(shares_sessions(&home, &user_home, None, &AccountId::default_account(), &work));
+}
+
 // A session moves between accounts only while both read the user's own conversations: an account
 // whose folder holds a `projects/` of its own would resume nothing of it.
 #[test]

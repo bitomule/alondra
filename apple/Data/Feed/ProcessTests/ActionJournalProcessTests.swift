@@ -679,7 +679,7 @@ private struct IrohStack {
         try await stack.stop()
     }
 
-    @Test func anAnswerCutOffUntilTheAppIsKilledIsDeliveredAfterTheRelaunchAndItsCardStaysOutMeanwhile() async throws {
+    @Test func anAnswerCutOffUntilTheAppIsKilledStopsOnATypedUnknownAfterRelaunchAndAllowsAnExplicitNewAnswer() async throws {
         let stack = try await irohStack()
         defer { stack.daemon.cleanup() }
         let first = try launchClient(home: stack.clientHome, config: stack.config)
@@ -705,6 +705,15 @@ private struct IrohStack {
         let resumed = try await relaunched.next(ProcessClientEvent.self)
         #expect(resumed.event == "resumed")
         #expect(resumed.pendingIDs == [] && resumed.undelivered == [])
+        #expect(try await stats(stack.daemon).effects == 0, "a typed unknown is final, even when the first send never arrived")
+
+        try relaunched.send(ProcessClientCommand(command: "prepare", nonce: "60000000-0000-4000-8000-000000000004"))
+        let retry = try #require(try await relaunched.next(ProcessClientEvent.self).request)
+        #expect(retry.commandId != prepared.commandId, "the person explicitly submits a new answer")
+        try relaunched.send(ProcessClientCommand(command: "deliver", request: retry))
+        let delivered = try await relaunched.next(ProcessClientEvent.self)
+        #expect(delivered.event == "answered" && delivered.response?.outcome == .applied)
+        #expect(delivered.pendingIDs == [] && delivered.undelivered == [])
         #expect(try await stats(stack.daemon).effects == 1)
 
         try relaunched.send(ProcessClientCommand(command: "quit"))

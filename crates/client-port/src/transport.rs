@@ -56,6 +56,29 @@ pub trait DirectMac: Remote {
     fn name(&self) -> &str;
     /// How the route in use reaches the Mac, once one answered.
     fn route_kind(&self) -> Option<RouteKind>;
+    /// The Mac's clock minus this computer's, once it is far enough off to tell the user.
+    fn clock_skew(&self) -> Option<i64> {
+        None
+    }
+}
+
+/// A clock this far from a Mac's is worth telling the user about.
+pub const NOTABLE_SKEW_MS: i64 = 5_000;
+
+/// How far the Mac's clock is from this one's, in words.
+pub fn skew_text(name: &str, offset_ms: i64) -> String {
+    let seconds = (offset_ms.unsigned_abs() + 500) / 1_000;
+    if offset_ms > 0 {
+        crate::trf!(
+            "This computer's clock is {seconds} s behind {name}'s. Alondra corrects for it, but turn on “Set time and date automatically” in System Settings → General → Date & Time.",
+            "El reloj de este ordenador va {seconds} s por detrás del de {name}. Alondra lo compensa, pero activa «Ajustar fecha y hora automáticamente» en Ajustes del Sistema → General → Fecha y hora."
+        )
+    } else {
+        crate::trf!(
+            "This computer's clock is {seconds} s ahead of {name}'s. Alondra corrects for it, but turn on “Set time and date automatically” in System Settings → General → Date & Time.",
+            "El reloj de este ordenador va {seconds} s por delante del de {name}. Alondra lo compensa, pero activa «Ajustar fecha y hora automáticamente» en Ajustes del Sistema → General → Fecha y hora."
+        )
+    }
 }
 
 /// The routes to the daemons this terminal knows, and the Macs it paired with.

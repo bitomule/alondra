@@ -609,6 +609,7 @@ impl OptionsFile {
                 }
             }
             selection.account = chosen.get(ACCOUNT).and_then(|choice| match choice { Choice::Value(account) if account != AUTO => Some(crate::accounts::AccountKey::parse_wire(account)), _ => None }).transpose()?;
+            selection.account_pinned = selection.account.is_some();
             if let (Some(account), Some(model)) = (&selection.account, &selection.requested)
                 && account.provider != model.provider { return Err("The chosen account belongs to another provider than the model".into()); }
         }
@@ -1179,6 +1180,7 @@ mod node_limit_tests {
         assert!(with_node_limit("[defaults\n", NodeLimit::Fixed(2)).is_err());
     }
 
+    // spec: antigravity.models/request-offers-antigravity-accounts
     #[test]
     fn a_request_is_offered_the_antigravity_accounts_beside_the_claude_ones() {
         use crate::accounts::{AccountChange, Provider};

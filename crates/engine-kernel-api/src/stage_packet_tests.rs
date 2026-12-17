@@ -178,6 +178,53 @@ fn specs_a_project_keeps_out_of_the_repository_go_to_the_tasks_folder() {
     assert!(!packet.contains("Part of an order"), "{packet}");
 }
 
+/// The implementer at `generation` asks for a change with `reason`, a new author drafts it as
+/// `text` of partial refunds, a new implementer takes over and the user decides it with `words`
+/// (no decision when `option` is `None`). The generation of the implementer at work after it.
+fn change(s: &mut DomainState, generation: u64, id: &str, reason: &str, text: &str, option: Option<&str>, words: &str) -> u64 {
+    let implementer = format!("i{generation}");
+    must(s, node(&implementer), Command::RequestSpecChange { task_id: "t-refund".into(), reason: reason.into() });
+    let author = format!("a{}", generation + 1);
+    hand_over(s, "t-refund", &author, generation + 1);
+    let check = SpecCheck { mode: SpecMode::Committed, ..Default::default() };
+    must(s, node(&author), Command::ProposeAmendment { task_id: "t-refund".into(), amendment_id: id.into(), files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(text.into()))], check });
+    hand_over(s, "t-refund", &format!("i{}", generation + 2), generation + 2);
+    if let Some(option) = option {
+        let inputs = BTreeMap::from([(ANSWER_TEXT.to_owned(), InputValue::Text(words.into()))]);
+        must(s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: InteractionId(format!("spec-amendment-t-refund-{id}")), option_id: option.into(), inputs });
+        if !s.tasks[&task_id("t-refund")].specs.due().is_empty() {
+            written(s, "t-refund");
+        }
+    }
+    generation + 2
+}
+
+// spec: stage-handover.packet/every-change-of-specs
+#[test]
+fn the_packet_says_where_every_change_of_the_specs_stands() {
+    let mut s = authoring("t-refund", "Let customers get part of an order refunded");
+    propose(&mut s, "t-refund", SpecMode::Committed, &[(PARTIAL_PATH, PARTIAL)]);
+    approve(&mut s, "t-refund", PLAN);
+    written(&mut s, "t-refund");
+    hand_over(&mut s, "t-refund", "i2", 2);
+    let zero = format!("{PARTIAL}\n  @id:zero\n  Scenario: Nothing to refund\n    Given a paid order of 30 EUR\n    When 0 EUR are refunded\n    Then the refund is refused\n");
+    let generation = change(&mut s, 2, "a1", "A refund of zero is not covered", &zero, Some("approve"), "Yes, refuse zero");
+    let shipping = zero.replace("Part of an order comes back.", "Part of an order comes back, shipping too.");
+    let generation = change(&mut s, generation, "a2", "Shipping comes back too", &shipping, Some("reject"), "Zero never happens");
+    change(&mut s, generation, "a3", "A refund in two parts", &shipping, None, "");
+    let packet = packet(&s, "t-refund", ExecutionRole::Implementer);
+    let line = |id: &str| packet.lines().find(|line| line.starts_with(&format!("- {id} "))).unwrap_or_else(|| panic!("no line for {id}: {packet}")).to_owned();
+    let approved = line("a1");
+    assert!(approved.contains("approved") && approved.contains("Yes, refuse zero") && approved.contains("Its files are in the worktree") && approved.contains(PARTIAL_PATH), "{approved}");
+    let rejected = line("a2");
+    assert!(rejected.contains("rejected") && rejected.contains("Zero never happens") && rejected.contains("stay as they are"), "{rejected}");
+    assert!(packet.contains("## A change of specs waits for the user (a3)") && packet.contains("Alondra tells you what the user decided"), "{packet}");
+    let record = file(&s, "t-refund", RECORD_FILE);
+    for (id, words) in [("a1", "Yes, refuse zero"), ("a2", "Zero never happens")] {
+        assert!(record.lines().any(|line| line.contains(&format!("spec-amendment-t-refund-{id}")) && line.contains(words)), "the record holds the answer on {id}: {record}");
+    }
+}
+
 // spec: stage-handover.packet/failed-validations-whole
 #[test]
 fn every_failed_validation_reaches_the_implementer_whole() {
@@ -191,12 +238,12 @@ fn every_failed_validation_reaches_the_implementer_whole() {
     ];
     let record = |round: u32, subject: &str, kind: ValidationKind, verdict: ValidationVerdict, reasoning: &str| Command::RecordValidation {
         task_id: "t-refund".into(), subject: subject.into(), check: kind, verdict, reasoning: Some(reasoning.into()), nearest_wrong: None, output: None,
-        evidence: vec![], inputs: items(round).into_iter().find(|item| item.subject == subject).unwrap().inputs, listed: None,
+        evidence: vec![], inputs: items(round).into_iter().find(|item| item.subject == subject).unwrap().inputs, listed: None, head: None,
     };
     let mut generation = 2;
     for round in 1..=2 {
         let implementer = assigned(&s, "t-refund");
-        must(&mut s, implementer, Command::ReadyForValidation { task_id: "t-refund".into(), head: HEAD.into(), items: items(round), scope: vec![] });
+        must(&mut s, implementer, Command::ReadyForValidation { task_id: "t-refund".into(), head: HEAD.into(), items: items(round), scope: vec![], unpassed: vec![] });
         generation += 1;
         hand_over(&mut s, "t-refund", &format!("v{generation}"), generation);
         let validator = node(&format!("v{generation}"));
@@ -225,12 +272,12 @@ fn an_implementer_gets_why_a_validator_could_not_deliver_validated_work() {
     let mut generation = 2;
     for round in 1..=2 {
         let implementer = assigned(&s, "t-refund");
-        must(&mut s, implementer, Command::ReadyForValidation { task_id: "t-refund".into(), head: HEAD.into(), items: items(round), scope: vec![] });
+        must(&mut s, implementer, Command::ReadyForValidation { task_id: "t-refund".into(), head: HEAD.into(), items: items(round), scope: vec![], unpassed: vec![] });
         generation += 1;
         hand_over(&mut s, "t-refund", &format!("v{generation}"), generation);
         let validator = node(&format!("v{generation}"));
         must(&mut s, validator.clone(), Command::RecordValidation { task_id: "t-refund".into(), subject: "billing/unit".into(), check: ValidationKind::Suite,
-            verdict: ValidationVerdict::Met, reasoning: None, nearest_wrong: None, output: Some("12 passed".into()), evidence: vec![], inputs: items(round)[0].inputs.clone(), listed: None });
+            verdict: ValidationVerdict::Met, reasoning: None, nearest_wrong: None, output: Some("12 passed".into()), evidence: vec![], inputs: items(round)[0].inputs.clone(), listed: None, head: None });
         must(&mut s, validator, Command::EndValidation { task_id: "t-refund".into(), findings: (if round == 2 { findings } else { "The ledger of musts is missing" }).into() });
         generation += 1;
         hand_over(&mut s, "t-refund", &format!("i{generation}"), generation);
@@ -244,7 +291,111 @@ fn an_implementer_gets_why_a_validator_could_not_deliver_validated_work() {
     assert!(!packet.contains("sent your work back"), "a blocked round is not a failed one: {packet}");
 }
 
+/// A task in stages whose validators failed `rounds` rounds in a row with `billing.partial/part`
+/// unmet, its implementer at work again.
+fn failed_rounds(rounds: u32) -> DomainState {
+    let mut s = authoring("t-refund", "Let customers get part of an order refunded");
+    propose(&mut s, "t-refund", SpecMode::Uncommitted, &[(PARTIAL_PATH, PARTIAL)]);
+    approve(&mut s, "t-refund", PLAN);
+    hand_over(&mut s, "t-refund", "b", 2);
+    let part = |round: u32| ValidationItem { subject: "billing.partial/part".into(), kind: ValidationKind::Adequate, inputs: format!("sha256:part-{round}") };
+    let mut generation = 2;
+    for round in 1..=rounds {
+        let implementer = assigned(&s, "t-refund");
+        must(&mut s, implementer, Command::ReadyForValidation { task_id: "t-refund".into(), head: HEAD.into(), items: vec![part(round)], scope: vec![], unpassed: vec![] });
+        generation += 1;
+        hand_over(&mut s, "t-refund", &format!("v{generation}"), generation);
+        let validator = node(&format!("v{generation}"));
+        must(&mut s, validator.clone(), Command::RecordValidation { task_id: "t-refund".into(), subject: "billing.partial/part".into(), check: ValidationKind::Adequate,
+            verdict: ValidationVerdict::Unmet, reasoning: Some("The test refunds 30 EUR, not 10 EUR".into()), nearest_wrong: None, output: None, evidence: vec![], inputs: part(round).inputs, listed: None, head: None });
+        must(&mut s, validator, Command::EndValidation { task_id: "t-refund".into(), findings: "The refunded amount is never checked".into() });
+        generation += 1;
+        hand_over(&mut s, "t-refund", &format!("i{generation}"), generation);
+    }
+    s
+}
+
+// spec: stage-handover.repeated-failure/second-failure-named
+#[test]
+fn a_scenario_unmet_in_two_rounds_is_named_with_the_way_out() {
+    let twice = packet(&failed_rounds(2), "t-refund", ExecutionRole::Implementer);
+
+    assert!(twice.contains("billing.partial/part failed in rounds 1 and 2"), "{twice}");
+    assert!(twice.contains("ready_for_validation is refused until you ask for a change of specs with request_spec_change, or ask the user with ask"), "{twice}");
+    let once = packet(&failed_rounds(1), "t-refund", ExecutionRole::Implementer);
+    assert!(!once.contains("failed in rounds"), "one failed round names no repeated failure: {once}");
+}
+
+// spec: stage-handover.repeated-failure/rule-clash-says-ask
+#[test]
+fn every_packet_of_work_sent_back_says_what_to_do_when_a_scenario_clashes_with_a_rule() {
+    let packet = packet(&failed_rounds(1), "t-refund", ExecutionRole::Implementer);
+
+    assert!(packet.contains("When a scenario asks for something a rule of the repository forbids"), "{packet}");
+    assert!(packet.contains("do not try another way: ask for a change of specs with request_spec_change, or ask the user with ask"), "{packet}");
+    assert!(packet.contains("A scenario a validator finds unmet in two rounds is the same case: ready_for_validation is then refused with repeated_failure"), "{packet}");
+}
+
+// spec: stage-handover.repeated-failure/suites-before-asking
+#[test]
+fn the_packet_says_to_pass_the_suites_before_asking_for_validation() {
+    let packet = packet(&failed_rounds(1), "t-refund", ExecutionRole::Implementer);
+
+    let steps = ["Before ready_for_validation", "`alondra spec run <component>` for every component the work changed", "`alondra spec run legacy` last",
+        "on the final commit you hand over", "commit the ledger entries they write"];
+    let at: Vec<usize> = steps.iter().map(|step| packet.find(step).unwrap_or_else(|| panic!("the packet says «{step}»: {packet}"))).collect();
+    assert!(at.windows(2).all(|pair| pair[0] < pair[1]), "in order: {packet}");
+}
+
 /// The agent that works on `task` now.
+/// A task in stages whose implementer `b` delivered its work, which then came back as `how` says.
+fn returned(how: Instruction, merge_failure: Option<MergeFailure>) -> DomainState {
+    let mut s = authoring("t-refund", "Let customers get part of an order refunded");
+    approve(&mut s, "t-refund", PLAN);
+    hand_over(&mut s, "t-refund", "b", 2);
+    let targets = vec![DeliveryTarget::Text { text: "Done".into() }];
+    must(&mut s, node("b"), Command::PresentResult { attachments: vec![], task_id: "t-refund".into(), interaction_id: "result-1".into(), body: "Partial refunds work".into(),
+        targets: targets.clone(), is_final: true, nothing_to_review: false, card: CardSpec::delivery("Review the result", &[], true),
+        checklist: vec![ChecklistMark { item: "1".into(), evidence: vec![Evidence { kind: EvidenceKind::Commit, value: HEAD.into(), detail: None }] }] });
+    let by = if how == Instruction::Changes { user() } else { Actor::System };
+    must(&mut s, by, Command::SubmitFeedback { attachments: vec![], presentation_id: "result-1".into(), targets, body: "Refund to the original card".into(), instruction: how, merge_failure });
+    s
+}
+
+#[test]
+fn the_packet_of_an_implementer_started_for_work_that_came_back_says_what_came_back() {
+    for (how, merge_failure, came) in [
+        (Instruction::Changes, None, "The user asked for changes on the delivered work."),
+        (Instruction::Conflicts, None, "Alondra found conflicts between the delivered pull request and its base branch."),
+        (Instruction::Conflicts, Some(MergeFailure { number: 7, reason: "review required".into() }), "Alondra could not merge pull request #7: review required."),
+    ] {
+        let s = returned(how, merge_failure);
+        assert_eq!(s.tasks[&task_id("t-refund")].stages.handover.as_ref().map(|handover| handover.cause.clone()), Some(HandoverCause::WorkReturned));
+        let packet = packet(&s, "t-refund", ExecutionRole::Implementer);
+        assert!(packet.contains("## Delivered work came back") && packet.contains("You start a new session for this round"), "{packet}");
+        assert!(packet.contains(came) && packet.contains("«Refund to the original card»"), "{came}: {packet}");
+        assert!(packet.contains("deliver it again with present_result"), "{packet}");
+        assert!(!packet.contains("The validated delivery came back"), "no validator delivered it: {packet}");
+    }
+}
+
+#[test]
+fn the_packet_of_a_validator_started_because_the_pull_request_moved_names_the_new_commit() {
+    const MOVED: &str = "2222222222222222222222222222222222222222";
+    let mut s = authoring("t-refund", "Let customers get part of an order refunded");
+    approve(&mut s, "t-refund", PLAN);
+    hand_over(&mut s, "t-refund", "b", 2);
+    let item = ValidationItem { subject: "billing/unit".into(), kind: ValidationKind::Suite, inputs: "sha256:unit".into() };
+    must(&mut s, node("b"), Command::ReadyForValidation { task_id: "t-refund".into(), head: HEAD.into(), items: vec![item], scope: vec![], unpassed: vec![] });
+    let task = s.tasks.get_mut(&task_id("t-refund")).unwrap();
+    let round = task.validation.current_mut().unwrap();
+    round.head = MOVED.into();
+    task.stages.handover = Some(StageHandover { to: ExecutionRole::Validator, cause: HandoverCause::HeadMoved { round: 1 }, transition: None, attempts: 0, refused: false });
+    let packet = packet(&s, "t-refund", ExecutionRole::Validator);
+    assert!(packet.contains("## The validated pull request moved") && packet.contains(&format!("received commit {MOVED}")), "{packet}");
+    assert!(packet.contains(&format!("Validate commit {MOVED}")) && packet.contains("end the round with end_validation"), "{packet}");
+}
+
 fn assigned(s: &DomainState, task: &str) -> Actor {
     Actor::Agent { agent_id: s.tasks[&task_id(task)].agent_id.clone().expect("an agent works on the task") }
 }

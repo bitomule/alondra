@@ -25,7 +25,6 @@ use axum::{Extension, Json, Router};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 pub(crate) use alondra_engine_ports::node_close::Sessions;
 pub(crate) use new_work::Github;
@@ -40,8 +39,6 @@ pub(crate) use pr_details::{hand_back_conflicts, Merge};
 pub(crate) use pr_details::Viewed;
 #[cfg(test)]
 pub(crate) use pr_details::FakePrView;
-
-const DETAILS_INTERVAL: Duration = Duration::from_secs(60);
 
 pub struct Client {
     shared: std::sync::Weak<Self>,
@@ -398,7 +395,12 @@ impl Client {
     }
 
     /// Keeps the GitHub details of open pull requests current until the daemon stops.
+    /// Keeps the details the apps show up to date, its calls to GitHub counted as the details'.
     pub async fn run(self: Arc<Self>, source: Arc<dyn PrView>) {
+        alondra_engine_ports::github_limit::counted_as(alondra_engine_ports::github_limit::Origin::Details, self.keep_details(source)).await
+    }
+
+    async fn keep_details(self: Arc<Self>, source: Arc<dyn PrView>) {
         self.use_pr_view(source.clone());
         loop {
             let state = self.domain.state();
@@ -406,7 +408,7 @@ impl Client {
             self.bring_pr_images(&state).await;
             let taken = self.bring_delivered_up_to_date().await;
             pr_details::hand_back_conflicts_except(&*self.domain, &self.details, &alondra_core::config::user_name(), &taken);
-            alondra_core::clock::sleep(DETAILS_INTERVAL).await;
+            alondra_core::clock::sleep(alondra_engine_ports::github::DETAILS_INTERVAL).await;
         }
     }
 

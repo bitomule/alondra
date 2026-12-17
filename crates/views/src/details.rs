@@ -155,7 +155,7 @@ pub(super) fn pull_request(id: &str, context: &RenderContext<'_>) -> Result<View
             link: None,
         },
     ];
-    let status = super::pr_status::label(super::pr_status::status(pr, live), context.lang);
+    let status = super::pr_status::label(super::pr_status::status(pr, live, context.domain.merge_verdicts.get(&pr.id)), context.lang);
     view.sections.push(common::section(
         "status",
         None,

@@ -238,7 +238,7 @@ public struct ViewsScreenFeature: Sendable {
                 }
             case .action(.sending(let request)) where SpecEdits.handles(request):
                 state.$specEdits.withLock { $0.begin(request, form: state.form) }
-                return Optimistic.confirmation(of: request.deliveryCorrelationID, clock: clock,
+                return Optimistic.confirmation(of: request.deliveryCorrelationID, viewsClient: viewsClient,
                                                cancelID: CancelID.specEdit(request.deliveryCorrelationID), overdue: Action.specEditOverdue)
             case .action(.sent(let request)) where SpecEdits.handles(request):
                 return .send(.action(.dismiss))

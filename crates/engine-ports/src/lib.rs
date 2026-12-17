@@ -21,7 +21,7 @@ pub mod extensions;
 pub mod files_retention;
 pub mod gate;
 pub mod github;
-pub mod hooks;
+pub mod github_limit;
 pub mod hosts;
 pub mod issues;
 pub mod job_state;

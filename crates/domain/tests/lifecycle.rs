@@ -1261,6 +1261,7 @@ proptest! {
             let cards: Vec<(InteractionId, WaitReason)> = task.cards().into_iter().map(|(card, reason)| (card.clone(), reason)).collect();
             match live {
                 LiveState::Paused => prop_assert!(task.awaits() == Some(&Await::Instruction)),
+                LiveState::RunningCommands => prop_assert!(task.awaits() == Some(&Await::Commands), "its node handed Alondra commands to run: {:?}", task),
                 LiveState::WaitingUser(waiting) => for card in waiting.iter() {
                     prop_assert!(task.delivery() == Some(card) || cards.iter().any(|(held, _)| held == card) || task.awaits() == Some(&Await::User(card.clone())),
                         "the user is asked by a card the task holds or the question its node asked: {:?} in {:?}", card, task);
@@ -3360,7 +3361,7 @@ fn resting_delivery() -> TaskLifecycle {
     task
 }
 fn unfinished(task: &mut TaskLifecycle, wake: Option<&str>) -> Result<(), Refusal> {
-    task.apply(task.revision(), Event::Unfinished { unheard_card: "stalled-owed".into(), wake: wake.map(input) })
+    task.apply(task.revision(), Event::Unfinished { unheard_card: "stalled-owed".into(), wake: wake.map(input), stalled: true })
 }
 
 /// beta-go, 3 November: the node presented, asked the user, was told the answer and rested on
@@ -3865,7 +3866,7 @@ fn recovery_retirement_cannot_end_a_question_capacity_pause_or_callback() {
 fn retiring_an_orchestrators_unheard_decision_preserves_the_other_decisions() {
     let mut task = resting_delivery();
     apply(&mut task, Event::Unfinished {
-        unheard_card: "unheard".into(), wake: None,
+        unheard_card: "unheard".into(), wake: None, stalled: true,
     });
     apply(&mut task, Event::Ask { card: "question".into() });
     assert_eq!(task.card_owner(&"unheard".into()), Some(Owner::Orchestrator));

@@ -72,20 +72,22 @@ pub(super) fn presented_row(task: &Task, presentation: &task_state::Presentation
     row.worktrees = live_worktrees(task);
     row.actions.extend(relaunch_action(task, context));
     row.actions.extend(super::pacing::task_actions(task, context));
+    let line = task_state::running_line(task, presentation, context);
+    let line = line.as_deref().or(presentation.reason());
     match context.client {
         super::Client::Tui => {
-            row.subtitle = presentation.reason().map(str::to_owned);
+            row.subtitle = line.map(str::to_owned);
             return row;
         }
         super::Client::Ios => {
-            if let Some(reason) = presentation.reason() {
+            if let Some(reason) = line {
                 let mut line = common::row("activity", "node", Icon::Notice, reason.to_owned(), None);
                 line.link = None;
                 row.children.push(line);
             }
         }
         _ => {
-            row.subtitle = presentation.reason().map(str::to_owned);
+            row.subtitle = line.map(str::to_owned);
             let count = waiting_count(task, context);
             row.trailing = (count > 0).then(|| Trailing::Text {
                 text: match count {
@@ -369,7 +371,7 @@ fn endings(tasks: &[&Task], lang: super::Lang) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
-fn request_state(request: &Request, tasks: &[&Task], context: &RenderContext<'_>) -> &'static str {
+pub(super) fn request_state(request: &Request, tasks: &[&Task], context: &RenderContext<'_>) -> &'static str {
     let without_tasks = tasks.is_empty();
     if request.withdrawn {
         t!(context.lang, "Withdrawn", "Retirada")
@@ -495,8 +497,6 @@ fn merge_order<'a>(context: &RenderContext<'a>, task: &'a Task) -> Vec<&'a Task>
 enum Entry<'a> {
     Task(&'a Task),
     Group(&'a Request, Vec<&'a Task>),
-    /// A request the orchestrator has not split into tasks yet.
-    Request(&'a Request),
 }
 
 /// The list has one block for every task that waits, whether for room to start or for something else.
@@ -531,20 +531,10 @@ fn active_items(buckets: &BTreeMap<&RequestId, Bucket>, context: &RenderContext<
             None => entries.push(Entry::Task(task)),
         }
     }
-    let mut with_tasks: BTreeSet<&RequestId> = domain.tasks.values().map(|task| &task.request_id).collect();
-    for request in domain.requests.values()
-        .filter(|request| buckets.get(&request.id) == Some(&Bucket::Active) && with_tasks.insert(&request.id)) {
-        entries.push(Entry::Request(request));
-    }
     let lead = |entry: &Entry<'_>| -> (Tally, Order) {
         let tasks = match entry {
             Entry::Task(task) => vec![*task],
             Entry::Group(_, tasks) => tasks.clone(),
-            Entry::Request(request) => {
-                let since = context.live.request_times.get(&request.id.0).cloned();
-                let (block, tally) = if orchestrator_asks(context) { (Block::ForYou, Tally::NeedsYou) } else { (Block::InProgress, Tally::Working) };
-                return (tally, order(block, None, since));
-            }
         };
         tasks.iter().map(|task| {
             let presentation = &shown[&task.id];
@@ -597,15 +587,6 @@ fn active_items(buckets: &BTreeMap<&RequestId, Bucket>, context: &RenderContext<
                     }
                     row.children.push(line);
                 }
-                Entry::Request(request) => {
-                    let mut line = common::row(&request.id.0, &format!("request:{}", request.id), Icon::Mission,
-                        request_name(request), Some(request_state(request, &[], context).into()));
-                    line.depth = 1;
-                    line.trailing = context.live.request_times.get(&request.id.0)
-                        .map(|at| Trailing::Time { at: at.clone(), format: super::TimeFormat::Relative });
-                    line.link = None;
-                    row.children.push(line);
-                }
                 Entry::Group(request, tasks) => {
                     let mut header = group_row(request, &tasks, context);
                     for task in &tasks {
@@ -652,8 +633,8 @@ fn order(block: Block, queue: Option<usize>, at: Option<String>) -> Order {
 /// Local ISO times of one Mac compare as text.
 type Order = (u8, usize, String, std::cmp::Reverse<String>);
 
-fn request_name(request: &Request) -> String {
-    request.title.clone().unwrap_or_else(|| summary(&request.body))
+pub(super) fn request_name(request: &Request) -> String {
+    request.title.clone().unwrap_or_else(|| summary(request.body.trim_start_matches("[Alondra] ")))
 }
 
 /// A waiting line of a group without header names the group after its fact.
@@ -894,7 +875,7 @@ fn now_line(task: &Task, context: &RenderContext<'_>) -> Option<super::Row> {
             NodeEnd::KeptByUser => Some(t!(lang, "node left open: you chose to keep it", "nodo abierto: elegiste dejarlo")),
             NodeEnd::UsersOwn => Some(t!(lang, "node left open: it is your own session", "nodo abierto: es tu propia sesión")),
         }).and_then(|text| line(text.into(), None)),
-        Situation::Working(Doing::Turn | Doing::OwnWork | Doing::AfterMerge) | Situation::Paused | Situation::Waiting(_) => None,
+        Situation::Working(Doing::Turn | Doing::OwnWork | Doing::AfterMerge | Doing::Commands) | Situation::Paused | Situation::Waiting(_) => None,
     }
 }
 
@@ -949,6 +930,9 @@ pub(super) fn detail(id: &str, context: &RenderContext<'_>) -> Result<View, Buil
             tone: Some(Tone::Warning),
             link: None,
         });
+    }
+    if let Some(cause) = &task.fresh_session {
+        model_readings.push(Fact { kind: None, label: t!(context.lang, "Session", "Sesión").into(), value: fresh_session(cause, context.lang), tone: None, link: None });
     }
     facts.push(Fact {
         kind: Some(FactKind::Request),
@@ -1051,7 +1035,7 @@ pub(super) fn detail(id: &str, context: &RenderContext<'_>) -> Result<View, Buil
         view.sections.push(section);
     }
     let prs: Vec<_> = merge_order(context, task).into_iter()
-        .flat_map(|owner| context.index.prs_of_task(&owner.id).iter().filter_map(|id| context.domain.pull_requests.get(id))
+        .flat_map(|owner| context.index.prs_of_task(&owner.id).iter().filter_map(|id| context.domain.pull_requests.get(id)).filter(|pr| pr.is_tracked())
             .map(move |pr| (owner, pr)))
         .map(|(owner, pr)| {
             let details = context.live.pull_requests.iter().find(|details| details.id == pr.id.0);
@@ -1062,7 +1046,7 @@ pub(super) fn detail(id: &str, context: &RenderContext<'_>) -> Result<View, Buil
             };
             let mut row = common::row(&pr.id.0, &format!("pull_request:{}", pr.id), Icon::PullRequest, title,
                 (owner.id != task.id).then(|| owner.title.clone()));
-            row.badges.push(super::pr_status::label(super::pr_status::status(pr, details), context.lang));
+            row.badges.push(super::pr_status::label(super::pr_status::status(pr, details, context.domain.merge_verdicts.get(&pr.id)), context.lang));
             Item::Row(row)
         })
         .collect();
@@ -1236,7 +1220,7 @@ fn move_action(task: &Task, context: &RenderContext<'_>) -> Option<super::Action
         || matches!(read.situation, alondra_domain_model::Situation::Waiting(alondra_domain_model::WaitsFor::Usage | alondra_domain_model::WaitsFor::ProviderApi))
         || read.waiting.iter().filter_map(|id| context.domain.interactions.get(id)).any(|card| {
             card.author == alondra_domain_model::Author::System && matches!(card.system_card,
-                Some(alondra_domain_model::SystemCard::HostLost { .. } | alondra_domain_model::SystemCard::SessionEnded
+                Some(alondra_domain_model::SystemCard::HostLost { .. } | alondra_domain_model::SystemCard::SessionNeverStarts { .. } | alondra_domain_model::SystemCard::WorktreeUnrecoverable | alondra_domain_model::SystemCard::NewSessionCancelled | alondra_domain_model::SystemCard::SessionEnded
                     | alondra_domain_model::SystemCard::StartProblem | alondra_domain_model::SystemCard::Stalled
                     | alondra_domain_model::SystemCard::ClaudeUsage { .. } | alondra_domain_model::SystemCard::ClaudeSignedOut
                     | alondra_domain_model::SystemCard::ClaudeOutage { .. }))
@@ -1581,3 +1565,17 @@ fn stage_facts(task: &Task, context: &RenderContext<'_>) -> Vec<Fact> {
 
 /// The most executions a task's detail lists: the latest ones.
 const MAX_SHOWN_RUNS: usize = 12;
+
+/// Why the task went on in a new session.
+fn fresh_session(cause: &alondra_domain_model::FreshSessionCause, lang: super::Lang) -> String {
+    use alondra_domain_model::FreshSessionCause as Cause;
+    match cause {
+        Cause::ProfileFolderMissing => t!(lang, "New session: the account's Claude folder no longer exists", "Sesión nueva: la carpeta de Claude de la cuenta ya no existe").into(),
+        Cause::ProfileRecreated => t!(lang, "New session: the account's Claude folder was created again and lost the earlier one", "Sesión nueva: la carpeta de Claude de la cuenta se creó de nuevo y perdió la anterior").into(),
+        Cause::ProfileNotShared => t!(lang, "New session: the account keeps its Claude sessions apart from the shared folder", "Sesión nueva: la cuenta guarda sus sesiones de Claude aparte de la carpeta compartida").into(),
+        Cause::TranscriptDeleted => t!(lang, "New session: the history of the earlier one was deleted", "Sesión nueva: el historial de la anterior se borró").into(),
+        Cause::WorktreeRecreatedFromBranch => t!(lang, "New session: its work folder was deleted and Alondra recreated it from its branch", "Sesión nueva: su carpeta de trabajo se borró y Alondra la recreó desde su rama").into(),
+        Cause::WorktreeRecreatedFromBase { base } => tf!(lang, "New session: its work folder and its branch were deleted; Alondra recreated it from {base}", "Sesión nueva: su carpeta de trabajo y su rama se borraron; Alondra la recreó desde {base}"),
+        Cause::ResumedSessionNeverStarted => t!(lang, "New session: Claude did not start in the earlier one", "Sesión nueva: Claude no arrancaba en la anterior").into(),
+    }
+}

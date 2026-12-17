@@ -294,15 +294,15 @@ fn policy_text(policy: Policy, lang: Lang) -> (&'static str, &'static str) {
     }
 }
 
-/// Whether a node whose account reaches its limit goes on with another account, off unless the user
+/// Whether a task held by its account's limit goes on with another account, off unless the user
 /// turns it on, always with what it risks.
 fn moves_row(context: &RenderContext<'_>) -> Item {
     let lang = context.lang;
     let on = context.index.account_moves();
     let mut row = common::row("claude-moves", KEY, Icon::Node,
         t!(lang, "Move a node when its account runs out", "Mover un nodo cuando su cuenta se agota").into(),
-        Some(t!(lang, "Continue with the next eligible account in your order when quota runs out",
-            "Continuar con la siguiente cuenta apta de tu orden cuando se agote la cuota").into()));
+        Some(t!(lang, "A task held by its account's limit goes on in the same conversation on another account with room, when waiting would lose its cache. Anthropic doesn't say whether switching accounts at the limit is allowed.",
+            "Una tarea retenida por el límite de su cuenta sigue en la misma conversación en otra cuenta con margen, cuando esperar perdería su caché. Anthropic no dice si cambiar de cuenta al llegar al límite está permitido.").into()));
     row.link = None;
     row.badges.push(Label {
         text: if on { t!(lang, "On", "Activado") } else { t!(lang, "Off", "Desactivado") }.into(),
@@ -314,9 +314,9 @@ fn moves_row(context: &RenderContext<'_>) -> Item {
         if let Some(mut switch) = common::action(Verb::AccountMoves, "moves", context.domain.revision, label, Style::Secondary) {
             switch.option_id = Some(if on { "off" } else { "on" }.into());
             switch.description = Some(if on {
-                t!(lang, "A node whose account reaches its limit waits for it to reset", "Un nodo cuya cuenta llega al límite espera a que se reinicie")
+                t!(lang, "A task held by its account's limit waits for it to reset", "Una tarea retenida por el límite de su cuenta espera a que se reinicie")
             } else {
-                t!(lang, "The node continues with saved context on the next eligible account", "El nodo continúa con el contexto guardado en la siguiente cuenta apta")
+                t!(lang, "A held task goes on in its conversation on another account with room", "Una tarea retenida sigue en su conversación en otra cuenta con margen")
             }.into());
             row.actions.push(switch);
         }

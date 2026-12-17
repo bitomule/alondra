@@ -23,6 +23,7 @@ final class DirectSessionLifetime: Sendable {
 public actor DirectSession: OperationAPI {
     private let journal: EnvelopeJournal?
     private let codec: EnvelopeCodec
+    private let macClock: MacClock
     private let carrier: any EnvelopeCarrier
     private let quickSlack: Duration
     private let requestClock: RequestClock
@@ -78,8 +79,10 @@ public actor DirectSession: OperationAPI {
         self.journal = journal
         self.requestClock = requestClock
         mutations = MutationRunner(clock: requestClock)
+        let macClock = MacClock(local: now)
+        self.macClock = macClock
         codec = EnvelopeCodec(macID: macID, deviceID: deviceID, signing: signing, agreement: agreement,
-                              macSigning: macSigning, macAgreement: macAgreement, now: now)
+                              macSigning: macSigning, macAgreement: macAgreement, now: { macClock.now })
         self.carrier = carrier
     }
 
@@ -167,12 +170,16 @@ public actor DirectSession: OperationAPI {
         if request.isActionJournalControl {
             let requestID = "control-" + UUID().uuidString
             let body = try seal(requestID: requestID, method: request.method, path: request.path, body: request.body)
-            return try await deliver(body, requestID: requestID, mutation: false, timeout: timeout)
+            return try await deliver(body, requestID: requestID, mutation: false, timeout: timeout) {
+                try self.seal(requestID: requestID, method: request.method, path: request.path, body: request.body)
+            }
         }
         if request.method == "GET" {
             let requestID = "read-" + UUID().uuidString
             let body = try seal(requestID: requestID, method: "GET", path: request.path, body: nil)
-            return try await deliver(body, requestID: requestID, mutation: false, timeout: timeout, attempts: pace == .patient ? 4 : 1)
+            return try await deliver(body, requestID: requestID, mutation: false, timeout: timeout, attempts: pace == .patient ? 4 : 1) {
+                try self.seal(requestID: requestID, method: "GET", path: request.path, body: nil)
+            }
         }
         guard !request.operationID.hasPrefix("read-") else { throw SealedRequestError.invalidRequest }
         let tag = try codec.semanticTag(method: request.method, path: request.path, body: request.body)
@@ -207,7 +214,26 @@ public actor DirectSession: OperationAPI {
             }
         }
         mutationEvidence.retain(request.operationID)
-        return try await deliver(body, requestID: request.operationID, mutation: true, timeout: timeout, persistResult: durableAction && journal != nil)
+        return try await deliver(body, requestID: request.operationID, mutation: true, timeout: timeout,
+                                 persistResult: durableAction && journal != nil) {
+            try await self.resealMutation(request, durable: durableAction)
+        }
+    }
+
+    /// The same operation sealed again on the Mac's clock after it refused the first seal as late:
+    /// nothing ran, so the new bytes replace the old ones everywhere the operation is remembered.
+    private func resealMutation(_ request: APIRequest, durable: Bool) async throws -> Data {
+        let body = try seal(requestID: request.operationID, method: request.method, path: request.path, body: request.body)
+        guard body.count <= DirectHTTP.maxRequest else { throw SealedRequestError.invalidRequest }
+        let envelope = try JSONDecoder().decode(Envelope.self, from: body)
+        if durable, let journal {
+            _ = try await journal.update(requestID: request.operationID) { record in
+                guard record.phase != .retired else { return }
+                record.envelope = envelope
+            }
+        }
+        if let existing = sealed[request.operationID] { sealed[request.operationID] = (existing.tag, body) }
+        return body
     }
 
     /// Takes over an operation another carrier already sealed and sent: resending those exact
@@ -255,11 +281,19 @@ public actor DirectSession: OperationAPI {
     }
 
     private func deliver(_ body: Data, requestID: String, mutation: Bool, timeout: Duration, attempts: Int = 4,
-                         persistResult: Bool = false) async throws -> APIResponse {
+                         persistResult: Bool = false, reseal: () async throws -> Data) async throws -> APIResponse {
         let codec = codec
-        let answer = try await carrier.deliver(body, open: { try codec.opened($0, requestID: requestID) },
-            mutation: mutation, timeout: timeout, attempts: attempts, lifetime: lifetime)
+        let open: @Sendable (Envelope) throws -> APIResponse = { try codec.opened($0, requestID: requestID) }
+        var answer = try await carrier.deliver(body, open: open, mutation: mutation, timeout: timeout,
+                                               attempts: attempts, lifetime: lifetime)
+        if case let .late(macNow) = answer {
+            if let macNow { macClock.learn(macNowMilliseconds: macNow) }
+            answer = try await carrier.deliver(try await reseal(), open: open, mutation: mutation, timeout: timeout,
+                                               attempts: attempts, lifetime: lifetime)
+            if case .late = answer { throw DirectSessionError.arrivedExpired(skewMilliseconds: macClock.notableSkew) }
+        }
         switch answer {
+        case .late: throw DirectSessionError.arrivedExpired(skewMilliseconds: macClock.notableSkew)
         case .unknown: return .unknown
         case let .plain(response): return response
         case let .sealed(envelope, response):

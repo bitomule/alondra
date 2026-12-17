@@ -131,8 +131,45 @@ fn keep_last(path: &Path, limit: u64) -> std::io::Result<()> {
     std::fs::rename(&cut, path)
 }
 
+/// The lines the daemon of one virtual run logged, kept for whoever reads the run's failure.
+static RECORDED: Mutex<Vec<(usize, Vec<String>)>> = Mutex::new(Vec::new());
+
+/// Keeps what the daemon of the current virtual run logs until the guard drops; a run under the
+/// system clock records nothing.
+pub fn record_run() -> RunLog {
+    let key = clock::run_key();
+    if let Some(key) = key {
+        RECORDED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push((key, Vec::new()));
+    }
+    RunLog(key)
+}
+
+pub struct RunLog(Option<usize>);
+
+impl RunLog {
+    pub fn lines(&self) -> Vec<String> {
+        let recorded = RECORDED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        recorded.iter().find(|(key, _)| Some(*key) == self.0).map(|(_, lines)| lines.clone()).unwrap_or_default()
+    }
+}
+
+impl Drop for RunLog {
+    fn drop(&mut self) {
+        RECORDED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).retain(|(key, _)| Some(*key) != self.0);
+    }
+}
+
+fn record(line: &str) {
+    let Some(key) = clock::run_key() else { return };
+    let mut recorded = RECORDED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some((_, lines)) = recorded.iter_mut().find(|(recording, _)| *recording == key) {
+        lines.push(line.trim_end().to_owned());
+    }
+}
+
 pub fn line(message: std::fmt::Arguments<'_>) {
     let line = format!("{} alondrad: {message}\n", stamp());
+    record(&line);
     if let Some(mut disk) = crate::save::full_disk::log() {
         return write(&mut disk, &line);
     }

@@ -100,6 +100,8 @@ pub struct Memory {
     pub plugin: Option<PluginPass>,
     #[serde(default)]
     pub test_push: Option<TestPush>,
+    #[serde(default)]
+    pub worktrees_on_system_disk: bool,
 }
 
 /// Everything a check reads or does outside this process, so each check runs against a double.
@@ -113,7 +115,15 @@ pub trait System {
     fn cwd(&self) -> PathBuf;
     /// Writes the projects folder into `options.toml`, creating the folder if missing.
     fn set_projects(&self, folder: &Path) -> Result<()>;
+    fn worktree_command(&self, command: &super::worktrees::Command) -> Result<super::worktrees::Output>;
+    /// Writes the worktree folder and its volume into `options.toml`.
+    fn set_worktrees(&self, root: &alondra_core::options::WorktreesRoot) -> Result<()>;
+    fn make_worktrees_dir(&self, path: &Path) -> Result<()>;
     fn exists(&self, path: &Path) -> bool;
+    /// The `merge.alondra-ledger.driver` of the clone the command runs in, when it registers one.
+    fn ledger_driver(&self) -> Option<String> {
+        None
+    }
     fn mac(&self) -> MacInfo;
     fn health(&self) -> Result<Value, String>;
     fn devices(&self) -> Option<Vec<Value>>;
@@ -439,8 +449,59 @@ impl System for Real {
             .map(|_| ())
     }
 
+    fn worktree_command(&self, command: &super::worktrees::Command) -> Result<super::worktrees::Output> {
+        use std::io::Write;
+        if self.sandbox.is_some() {
+            if command.is_inventory() {
+                return Ok(super::worktrees::Output { success: true, text: r#"{"Containers":[]}"#.into() });
+            }
+            bail!(tr!("Volume commands are disabled in the sandbox", "Las órdenes de volúmenes están desactivadas en el sandbox"))
+        }
+        let output = Command::new(command.program).args(&command.args).stdin(Stdio::null()).output()?;
+        let mut success = output.status.success();
+        let mut bytes = output.stdout;
+        if success && command.plist {
+            let mut convert = Command::new("/usr/bin/plutil")
+                .args(["-convert", "json", "-o", "-", "-"])
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()?;
+            convert.stdin.take().context("plutil stdin")?.write_all(&bytes)?;
+            let converted = convert.wait_with_output()?;
+            success = converted.status.success();
+            bytes = converted.stdout;
+        }
+        Ok(super::worktrees::Output { success, text: String::from_utf8_lossy(&bytes).into_owned() })
+    }
+
+    fn set_worktrees(&self, root: &alondra_core::options::WorktreesRoot) -> Result<()> {
+        let file = self.home.join(alondra_core::options::FILE_NAME);
+        let text = match std::fs::read_to_string(&file) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(error) => return Err(error.into()),
+        };
+        let updated = alondra_core::options::with_worktrees_root(&text, Some(root)).map_err(anyhow::Error::msg)?;
+        std::fs::create_dir_all(&self.home)?;
+        alondra_client_port::private_file::atomic_write(&file, updated.as_bytes())?;
+        Ok(())
+    }
+
+    fn make_worktrees_dir(&self, path: &Path) -> Result<()> {
+        std::fs::create_dir_all(path)?;
+        Ok(())
+    }
+
     fn exists(&self, path: &Path) -> bool {
         path.is_file()
+    }
+
+    fn ledger_driver(&self) -> Option<String> {
+        let folder = self.cwd();
+        output("git", &["-C", &folder.display().to_string(), "config", "--get", "merge.alondra-ledger.driver"], Duration::from_secs(5))
+            .map(|line| line.trim().to_owned())
+            .filter(|line| !line.is_empty())
     }
 
     fn mac(&self) -> MacInfo {
@@ -606,6 +667,7 @@ impl System for Real {
     }
 
     fn remember(&self, memory: &Memory) {
+        if std::fs::create_dir_all(&self.home).is_err() { return; }
         let path = self.home.join("doctor.json");
         let tmp = path.with_extension("json.tmp");
         if let Ok(text) = serde_json::to_string_pretty(memory)
@@ -632,7 +694,7 @@ impl System for Real {
                 outcome => Err(anyhow::anyhow!(super::claude_update::describe(&outcome))),
             },
             Action::EnableRelay => self.enable_relay(),
-            Action::SetProjects => Ok(()),
+            Action::SetProjects | Action::SetWorktrees => Ok(()),
         };
         self.forget();
         result

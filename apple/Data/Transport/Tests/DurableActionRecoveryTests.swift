@@ -5,6 +5,17 @@ import Foundation
 import Synchronization
 import Testing
 
+private struct OperationReply: OperationAPI {
+    let response: APIResponse
+    func perform(_ request: APIRequest) async throws -> APIResponse { response }
+    func recover(_ request: APIRequest) async throws -> APIResponse { response }
+    func resend(_ request: APIRequest) async throws -> APIResponse { response }
+    func lookup(_ request: APIRequest) async throws -> OperationLookup {
+        guard case let .completed(status, body) = response else { return .unknown }
+        return .completed(status: status, body: body)
+    }
+}
+
 private actor RecoveringDirectPeer: HTTPTransport {
     let macSigning = P256.Signing.PrivateKey()
     let macAgreement = P256.KeyAgreement.PrivateKey()
@@ -19,9 +30,11 @@ private actor RecoveringDirectPeer: HTTPTransport {
     private(set) var mutations = 0
     private(set) var lookups = 0
     let mismatch: String?
+    let lookupReply: HTTPReply?
 
-    init(mismatch: String? = nil, large: Bool = false) {
+    init(mismatch: String? = nil, large: Bool = false, lookupReply: HTTPReply? = nil) {
         self.mismatch = mismatch; self.large = large || mismatch == "offset" || mismatch == "total"
+        self.lookupReply = lookupReply
     }
 
     var identity: DirectMacIdentity {
@@ -81,9 +94,10 @@ private actor RecoveringDirectPeer: HTTPTransport {
             attestation["total"] = mismatch == "total" ? DirectHTTP.maxResponse + 1 : bytes.count
             attestation["chunk"] = bytes.subdata(in: offset..<min(bytes.count, offset + 256 * 1024)).base64EncodedString()
         }
+        let responseBody = try lookupReply.map { try JSONSerialization.jsonObject(with: $0.body) } ?? attestation
         let outer = try Envelope.seal(route: "mac-fixture", sender: "mac-fixture", recipient: "phone", requestID: envelope.requestID,
             kind: "response", expiresAtMilliseconds: now + 120_000,
-            plaintext: JSONSerialization.data(withJSONObject: ["status": 200, "body": attestation]),
+            plaintext: JSONSerialization.data(withJSONObject: ["status": lookupReply?.status ?? 200, "body": responseBody]),
             senderKey: macSigning, recipientKey: deviceAgreement.publicKey)
         let encoded = try JSONEncoder().encode(outer)
         #expect(encoded.count <= DirectHTTP.maxResponse, "each fresh recovery response fits the unchanged limit")
@@ -109,6 +123,20 @@ private func recoveryBody(large: Bool) -> Data {
 }
 
 @Suite(.temporaryFiles) struct DurableActionRecoveryTests {
+    @Test(arguments: [200, 401, 403, 404, 409, 410, 422, 503],
+          ["interrupted", "unrecorded", "changed", "expired", "data_reset", "unavailable", "not_found", "future_reason"])
+    func typedUnknownReachesTheCallerOnEveryDeliveryPath(status: Int, reason: String) async throws {
+        let body = Data("{\"kind\":\"outcome_unknown\",\"reason\":\"\(reason)\"}".utf8)
+        let error = APIError.outcomeUnknown(reason: APIError.OutcomeUnknownReason(rawValue: reason) ?? .other)
+        let client = AlondraAPIClient(serviceURL: URL(string: "https://service.fixture.invalid")!, deviceID: "phone",
+            operations: OperationReply(response: .completed(status: status, body: body)))
+        let endpoint = Endpoint<Data>.data(.post, path: ["actions"], body: Data(#"{"data_epoch":"epoch"}"#.utf8))
+        await #expect(throws: error) { try await client.send(endpoint, operationID: "original") }
+        await #expect(throws: error) { try await client.recover(endpoint, operationID: "original") }
+        await #expect(throws: error) { try await client.lookup(endpoint, operationID: "original") }
+        await #expect(throws: error) { try await client.resend(endpoint, operationID: "original") }
+    }
+
     private func request() throws -> APIRequest {
         try APIRequest(endpoint: Endpoint<Data>.data(.post, path: ["actions"],
             body: Data(#"{"command_id":"original","data_epoch":"epoch"}"#.utf8)), operationID: "original")
@@ -129,6 +157,28 @@ private func recoveryBody(large: Bool) -> Data {
         #expect(await peer.mutations == 4, "only the original live-session exact-envelope attempts; none after relaunch")
         #expect(await peer.lookups == (large ? 8 : 2))
         await relaunched.deactivate()
+    }
+
+    @Test(arguments: [200, 401, 404, 503], ["in_progress", "outcome_unknown", "legacy_unknown", "legacy_code"])
+    func encryptedLookupPreservesRunningAndTypedUnknownInsteadOfAbsence(status: Int, kind: String) async throws {
+        let body = kind == "legacy_code" ? Data(#"{"error":"outcome_unknown"}"#.utf8)
+            : kind == "legacy_unknown" ? Data(#"{"kind":"outcome_unknown"}"#.utf8)
+            : Data("{\"kind\":\"\(kind)\",\"reason\":\"interrupted\"}".utf8)
+        let peer = RecoveringDirectPeer(lookupReply: HTTPReply(status: status, body: body))
+        let session = try await peer.session(directory: TestFiles.directory())
+        #expect(try await session.perform(request()) == .unknown)
+        let lookup = try await session.lookup(request())
+        guard case let .completed(actualStatus, actualBody) = lookup else {
+            Issue.record("running and typed unknown are answers, never absent or a lost response")
+            await session.deactivate()
+            return
+        }
+        #expect(actualStatus == status)
+        let expected: APIError = kind == "in_progress" ? .inProgress
+            : .outcomeUnknown(reason: kind.hasPrefix("legacy") ? nil : .interrupted)
+        #expect(APIError.from(status: actualStatus, body: actualBody) == expected)
+        #expect(await peer.effects == 1)
+        await session.deactivate()
     }
 
     @Test(arguments: ["id", "digest", "epoch", "offset", "total"])
@@ -159,12 +209,14 @@ private func recoveryBody(large: Bool) -> Data {
 private actor RecoveringLoopbackPeer: HTTPTransport {
     let key: P256.Signing.PublicKey
     let mismatchedEpoch: Bool
+    let lookupReply: HTTPReply?
     private(set) var effects = 0
     private(set) var mutationCount = 0
     private(set) var lookupCount = 0
     private var body: Data?
-    init(key: P256.Signing.PublicKey, mismatchedEpoch: Bool) {
+    init(key: P256.Signing.PublicKey, mismatchedEpoch: Bool, lookupReply: HTTPReply? = nil) {
         self.key = key; self.mismatchedEpoch = mismatchedEpoch
+        self.lookupReply = lookupReply
     }
     func send(_ request: URLRequest) async throws -> HTTPReply {
         let url = try #require(request.url)
@@ -185,6 +237,7 @@ private actor RecoveringLoopbackPeer: HTTPTransport {
         #expect(method == "GET")
         #expect(url.path == "/operation-results/5f0c2d9e-8d0b-4c71-9b0e-2b6f5d8f1a10")
         lookupCount += 1
+        if let lookupReply { return lookupReply }
         let original = try #require(body)
         let digest = SHA256.hash(data: original).map { String(format: "%02x", $0) }.joined()
         let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
@@ -197,6 +250,25 @@ private actor RecoveringLoopbackPeer: HTTPTransport {
 }
 
 extension DurableActionRecoveryTests {
+    @Test(arguments: [200, 401, 404, 503], ["in_progress", "outcome_unknown", "legacy_unknown", "legacy_code"])
+    func loopbackLookupPreservesRunningAndTypedUnknownInsteadOfAbsence(status: Int, kind: String) async throws {
+        let directory = try TestFiles.directory()
+        let key = P256.Signing.PrivateKey()
+        let identity = LoopbackIdentityStore(directory: directory, makeKey: { .software(key) })
+        _ = try await identity.signingKey()
+        try await identity.save(deviceID: "fixture-mac-client")
+        let body = kind == "legacy_code" ? Data(#"{"error":"outcome_unknown"}"#.utf8)
+            : kind == "legacy_unknown" ? Data(#"{"kind":"outcome_unknown"}"#.utf8)
+            : Data("{\"kind\":\"\(kind)\",\"reason\":\"interrupted\"}".utf8)
+        let peer = RecoveringLoopbackPeer(key: key.publicKey, mismatchedEpoch: false, lookupReply: HTTPReply(status: status, body: body))
+        let session = LoopbackSession(identity: identity, deviceName: "Fixture", requestClock: .continuous, transport: peer)
+        let request = try APIRequest(endpoint: Endpoint<Data>.data(.post, path: ["actions"],
+            body: Data(#"{"data_epoch":"epoch"}"#.utf8)), operationID: "5f0c2d9e-8d0b-4c71-9b0e-2b6f5d8f1a10")
+        #expect(try await session.lookup(request) == .completed(status: status, body: body))
+        #expect(await peer.mutationCount == 0)
+        await session.deactivate()
+    }
+
     @Test(arguments: [false, true])
     func localMacRelaunchRecoversOnlyWithSignedGETAndMatchingEpoch(mismatchedEpoch: Bool) async throws {
         let directory = try TestFiles.directory()

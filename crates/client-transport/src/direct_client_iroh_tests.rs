@@ -60,10 +60,17 @@ fn sealed_for(envelope: &Envelope, payload: &Value) -> Vec<u8> {
 enum Reply {
     Sealed,
     Bare(u16, &'static str),
+    /// A 200 whose declared body is over the 2 MiB a direct answer may take.
+    Oversized,
+    /// A 200 whose body ends before the length it declared.
+    Truncated,
     /// A response envelope for the request whose ciphertext does not open.
     Tampered,
     /// The Mac's refusal `code`, sealed to the device, with the status it travels with.
     Refused(u16, &'static str),
+    /// A Mac whose clock runs this many ms ahead: it refuses, sealed and with its clock, what
+    /// expired by it, and answers the rest.
+    Ahead(u64),
 }
 
 /// The fake Mac's direct HTTP listener; it records every request envelope.
@@ -114,11 +121,23 @@ impl Http {
                     match current {
                         Reply::Sealed => (200, answer(&body, &routes_given.lock().unwrap())),
                         Reply::Bare(status, text) => (status, text.as_bytes().to_vec()),
+                        Reply::Oversized => (200, vec![b' '; 2 * 1024 * 1024 + 1]),
+                        Reply::Truncated => (200, b"{\"partial\"".to_vec()),
                         Reply::Refused(status, code) => {
                             let envelope: Envelope = serde_json::from_slice(&body).unwrap();
                             let detail = "the Mac's reason";
                             (status, sealed_for(&envelope, &json!({"status": status, "refusal": code, "detail": detail,
                                 "body": {"error": code, "detail": detail}})))
+                        }
+                        Reply::Ahead(ahead) => {
+                            let envelope: Envelope = serde_json::from_slice(&body).unwrap();
+                            let mac_now = now_ms() + ahead;
+                            if envelope.expires_at_ms <= mac_now {
+                                let late = json!({"error": "expired", "detail": null, "mac_now_ms": mac_now, "late_ms": mac_now - envelope.expires_at_ms});
+                                (401, sealed_for(&envelope, &json!({"status": 401, "refusal": "expired", "detail": null, "body": late})))
+                            } else {
+                                (200, answer(&body, &routes_given.lock().unwrap()))
+                            }
                         }
                         Reply::Tampered => {
                             let mut sealed: Value = serde_json::from_slice(&answer(&body, &Value::Null)).unwrap();
@@ -127,7 +146,9 @@ impl Http {
                         }
                     }
                 };
-                let head = format!("HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n", reply.len());
+                let cut = !line.starts_with("GET /direct/hello") && matches!(*reply_with.lock().unwrap(), Reply::Truncated);
+                let declared = if cut { 4096 } else { reply.len() };
+                let head = format!("HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {declared}\r\nconnection: close\r\n\r\n");
                 let _ = stream.write_all(head.as_bytes());
                 let _ = stream.write_all(&reply);
             }
@@ -147,12 +168,16 @@ pub(crate) enum Behaviour {
     /// Reads the whole envelope, then drops the connection without answering.
     DropAfterRequest,
     Refuse(&'static str),
+    /// Refuses every envelope as late, with a Mac clock this many ms ahead.
+    Late(u64),
 }
 
 pub(crate) struct FakeIroh {
     runtime: tokio::runtime::Runtime,
     endpoint: Endpoint,
     received: Arc<Mutex<Vec<Vec<u8>>>>,
+    hellos: Arc<Mutex<Vec<Value>>>,
+    routes: Arc<Mutex<Value>>,
 }
 
 impl FakeIroh {
@@ -172,10 +197,12 @@ impl FakeIroh {
                 .unwrap()
         });
         let received = Arc::new(Mutex::new(Vec::new()));
-        let (server, seen) = (endpoint.clone(), received.clone());
+        let hellos = Arc::new(Mutex::new(Vec::new()));
+        let routes = Arc::new(Mutex::new(Value::Null));
+        let (server, seen, hellos_seen, routes_given) = (endpoint.clone(), received.clone(), hellos.clone(), routes.clone());
         runtime.spawn(async move {
             while let Some(incoming) = server.accept().await {
-                let seen = seen.clone();
+                let (seen, hellos_seen, routes_given) = (seen.clone(), hellos_seen.clone(), routes_given.clone());
                 let mac_endpoint = server.id();
                 tokio::spawn(async move {
                     let Ok(connection) = incoming.await else { return };
@@ -190,15 +217,25 @@ impl FakeIroh {
                         mac_endpoint.as_bytes(),
                     )
                     .expect("the terminal signs its hello with its pairing key, over both endpoints");
+                    if let Some(proof) = hello["node_proof"].as_str() {
+                        ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, connection.remote_id().as_bytes())
+                            .verify(&[b"alondra-iroh-node-v1\0", DEVICE.as_bytes()].concat(), &B64.decode(proof).unwrap())
+                            .expect("the proof is this connection's endpoint key over the device ID");
+                    }
+                    hellos_seen.lock().unwrap().push(hello);
                     send.write_all(br#"{"ok":true}"#).await.unwrap();
                     send.finish().unwrap();
                     while let Ok((mut send, mut recv)) = connection.accept_bi().await {
                         let request = recv.read_to_end(256 * 1024).await.unwrap();
                         seen.lock().unwrap().push(request.clone());
                         let reply = match behaviour {
-                            Behaviour::Answer => [&b"{\"response\":"[..], &answer(&request, &Value::Null), b"}"].concat(),
+                            Behaviour::Answer => {
+                                let routes = routes_given.lock().unwrap().clone();
+                                [&b"{\"response\":"[..], &answer(&request, &routes), b"}"].concat()
+                            }
                             Behaviour::DropAfterRequest => return connection.close(7u32.into(), b"gone"),
                             Behaviour::Refuse(error) => json!({"error": error}).to_string().into_bytes(),
+                            Behaviour::Late(ahead) => json!({"error": "expired", "mac_now_ms": now_ms() + ahead, "late_ms": 1}).to_string().into_bytes(),
                         };
                         send.write_all(&reply).await.unwrap();
                         send.finish().unwrap();
@@ -206,7 +243,7 @@ impl FakeIroh {
                 });
             }
         });
-        Self { runtime, endpoint, received }
+        Self { runtime, endpoint, received, hellos, routes }
     }
 
     pub(crate) fn dial(&self) -> crate::iroh_client::Dial {
@@ -214,11 +251,28 @@ impl FakeIroh {
             endpoint: self.endpoint.id().to_string(),
             addrs: self.endpoint.bound_sockets().iter().map(ToString::to_string).collect(),
             relay: None,
+            iroh_node_proof: true,
         }
+    }
+
+    /// The dial of a Mac that makes no announcement, or stored before it made one.
+    fn silent_dial(&self) -> crate::iroh_client::Dial {
+        crate::iroh_client::Dial { iroh_node_proof: false, ..self.dial() }
+    }
+
+    fn routes(&self, announcement: Value) -> Value {
+        let dial = self.dial();
+        let mut routes = json!({"lan": [], "iroh_endpoint": dial.endpoint, "iroh_addrs": dial.addrs});
+        routes.as_object_mut().unwrap().extend(announcement.as_object().unwrap().clone());
+        routes
     }
 
     pub(crate) fn received(&self) -> Vec<Vec<u8>> {
         self.received.lock().unwrap().clone()
+    }
+
+    fn hellos(&self) -> Vec<Value> {
+        self.hellos.lock().unwrap().clone()
     }
 }
 
@@ -290,7 +344,7 @@ fn after_the_mac_slept_the_next_request_dials_a_new_connection_from_a_new_endpoi
 fn a_connection_that_keeps_failing_waits_before_it_is_dialed_again() {
     let (http, iroh) = (Http::start(), FakeIroh::start(Behaviour::DropAfterRequest));
     let terminal = terminal(&http, Some(iroh.dial()));
-    *http.routes.lock().unwrap() = json!({"lan": [], "iroh_endpoint": iroh.dial().endpoint, "iroh_addrs": iroh.dial().addrs});
+    *http.routes.lock().unwrap() = iroh.routes(json!({"iroh_node_proof": true}));
     for _ in 0..3 {
         assert_eq!(read(&terminal).unwrap(), (200, json!({"path": "/capabilities"})));
     }
@@ -312,7 +366,7 @@ fn an_unreachable_endpoint_falls_back_to_http_and_learns_the_dial_again() {
     let (http, iroh) = (Http::start(), FakeIroh::start(Behaviour::Answer));
     let stale = crate::iroh_client::Dial { addrs: vec!["127.0.0.1:9".into()], ..iroh.dial() };
     let terminal = terminal(&http, Some(stale));
-    *http.routes.lock().unwrap() = json!({"lan": [], "iroh_endpoint": iroh.dial().endpoint, "iroh_addrs": iroh.dial().addrs});
+    *http.routes.lock().unwrap() = iroh.routes(json!({"iroh_node_proof": true}));
     // The request's own timeout is shorter than the time iroh spends failing to connect: the
     // envelope that goes over HTTP afterwards is only still valid if its window counted that time.
     let timeout = Duration::from_secs(1);
@@ -330,13 +384,49 @@ fn a_sealed_request_is_valid_when_the_last_path_starts_after_the_others_spent_th
     let terminal = terminal(&http, None);
     for timeout in [Duration::from_millis(1), Duration::from_secs(5), Duration::from_secs(120)] {
         let sealed_after = now_ms();
-        let (_, bytes) = terminal.connection.seal("GET", "/capabilities", None, timeout).unwrap();
+        let (bytes, _) = terminal.connection.seal("op-1", b"{}", timeout).unwrap();
         let envelope: Envelope = serde_json::from_slice(&bytes).unwrap();
         let spent_before_the_last_path = crate::iroh_client::CONNECT_TIMEOUT + timeout + REPLY_SLACK;
         let opened = |at: u64| envelope.open(device_signing().verifying_key(), &mac_agreement(), DEVICE, MAC, MAC, at);
         opened(sealed_after + spent_before_the_last_path.as_millis() as u64).unwrap_or_else(|error| panic!("{timeout:?}: {error:?}"));
         assert!(opened(envelope.expires_at_ms + 1).is_err(), "{timeout:?}: it does not stay valid forever");
     }
+}
+
+#[test]
+fn a_mac_that_announces_it_gets_the_endpoints_proof_in_the_hello() {
+    let (http, iroh) = (Http::start(), FakeIroh::start(Behaviour::Answer));
+    let terminal = terminal(&http, Some(iroh.dial()));
+    assert_eq!(read(&terminal).unwrap().0, 200);
+    assert!(iroh.hellos()[0]["node_proof"].is_string(), "FakeIroh checks the proof it gets");
+}
+
+#[test]
+fn a_mac_that_never_announces_it_keeps_getting_todays_hello_and_is_asked_once_per_connection() {
+    let (http, iroh) = (Http::start(), FakeIroh::start(Behaviour::Answer));
+    *iroh.routes.lock().unwrap() = iroh.routes(json!({}));
+    let terminal = terminal(&http, Some(iroh.silent_dial()));
+    assert_eq!(read(&terminal).unwrap().0, 200);
+    assert_eq!(read(&terminal).unwrap().0, 200);
+    assert_eq!(iroh.received().len(), 3, "the read, the routes, the next read");
+    for hello in iroh.hellos() {
+        assert_eq!(hello.as_object().unwrap().keys().collect::<Vec<_>>(), ["device_id", "signature"]);
+    }
+}
+
+#[test]
+fn a_working_dial_stored_before_the_announcement_learns_it_and_the_next_hello_brings_the_proof() {
+    let (http, iroh) = (Http::start(), FakeIroh::start(Behaviour::Answer));
+    *iroh.routes.lock().unwrap() = iroh.routes(json!({"iroh_node_proof": true}));
+    let terminal = terminal(&http, Some(iroh.silent_dial()));
+    assert_eq!(read(&terminal).unwrap().0, 200);
+    assert_eq!(crate::iroh_client::load_dial(&terminal.home, MAC), Some(iroh.dial()));
+    assert_eq!(read(&terminal).unwrap().0, 200);
+    let hellos = iroh.hellos();
+    assert_eq!(hellos.len(), 2);
+    assert!(hellos[0].get("node_proof").is_none());
+    assert!(hellos[1]["node_proof"].is_string(), "FakeIroh checks the proof it gets");
+    assert!(http.received().is_empty(), "all of it went over iroh");
 }
 
 #[test]
@@ -438,12 +528,68 @@ fn a_refusal_the_mac_sealed_reads_over_http_as_a_refusal() {
     assert_eq!(refusal(409, "idempotency_conflict").unwrap(), (409, json!({"error": "idempotency_conflict"})));
     assert_eq!(delivery(&refusal(400, "rejected").unwrap_err()), Delivery::Answered(Some("the Mac's reason".into())));
     assert_eq!(delivery(&refusal(503, "busy").unwrap_err()), Delivery::Unsent, "nothing ran: safe to send again");
-    let expired = refusal(401, "expired").unwrap_err();
     let unauthorized = refusal(401, "unauthorized").unwrap_err();
-    for refused in [&expired, &unauthorized] {
-        assert_eq!(refused.downcast_ref::<Answered>().map(|answered| answered.status), Some(401), "{refused:#}");
+    assert_eq!(unauthorized.downcast_ref::<Answered>().map(|answered| answered.status), Some(401), "{unauthorized:#}");
+}
+
+fn request_ids(received: &[Vec<u8>]) -> Vec<String> {
+    received.iter().map(|bytes| serde_json::from_slice::<Envelope>(bytes).unwrap().request_id).collect()
+}
+
+#[test]
+fn a_late_envelope_is_sealed_again_once_and_a_second_late_one_is_kept_to_send_again() {
+    use crate::client::{Delivery, delivery};
+    let http = Http::replying(Reply::Refused(401, "expired"));
+    let terminal = terminal(&http, None);
+    let late = read(&terminal).unwrap_err();
+    assert_eq!(delivery(&late), Delivery::Unsent, "nothing ran: the message is kept, not lost: {late:#}");
+    let received = http.received();
+    let ids = request_ids(&received);
+    assert_eq!((ids.len(), &ids[0]), (2, &ids[1]), "sealed again under the same ID, once");
+    assert_ne!(received[0], received[1], "with a new expiry");
+    assert_eq!(terminal.connection.clock_skew(), None, "a Mac that gave no clock says nothing of this one's");
+}
+
+#[test]
+fn a_clock_behind_the_macs_is_corrected_from_its_late_answer_and_the_request_arrives_once() {
+    let ahead = 40_000;
+    let http = Http::replying(Reply::Ahead(ahead));
+    let terminal = terminal(&http, None);
+    assert_eq!(read(&terminal).unwrap(), (200, json!({"path": "/capabilities"})));
+    let ids = request_ids(&http.received());
+    assert_eq!(ids[0], ids[1], "the late envelope and the one sealed again on the Mac's clock");
+    let skew = terminal.connection.clock_skew().expect("40 s is worth telling the user");
+    assert!(skew.abs_diff(ahead as i64) < 2_000, "{skew}");
+    let before = http.received().len();
+    assert_eq!(read(&terminal).unwrap(), (200, json!({"path": "/capabilities"})));
+    assert_eq!(http.received().len(), before + 1, "every later envelope expires on the Mac's clock");
+}
+
+#[test]
+fn a_late_refusal_over_iroh_gives_the_macs_clock_and_is_kept_to_send_again() {
+    use crate::client::{Delivery, delivery};
+    let http = Http::start();
+    let iroh = FakeIroh::start(Behaviour::Late(60_000));
+    let terminal = terminal(&http, Some(iroh.dial()));
+    let late = read(&terminal).unwrap_err();
+    assert_eq!(delivery(&late), Delivery::Unsent, "{late:#}");
+    assert_eq!(request_ids(&iroh.received()).len(), 2);
+    assert!(terminal.connection.clock_skew().is_some_and(|skew| skew > 55_000), "{:?}", terminal.connection.clock_skew());
+    assert!(http.received().is_empty());
+}
+
+#[test]
+fn a_body_cut_short_or_over_the_limit_moves_on_to_the_next_route() {
+    for body in [Reply::Truncated, Reply::Oversized] {
+        let (broken, good) = (Http::replying(body), Http::start());
+        let mut terminal = terminal(&broken, None);
+        let mut mac = terminal.connection.mac().clone();
+        mac.routes.push(good.address.clone());
+        terminal.connection = Connection::at(&terminal.home, mac);
+        assert_eq!(read(&terminal).unwrap(), (200, json!({"path": "/capabilities"})));
+        assert_eq!((broken.received().len(), good.received().len()), (1, 2), "the read, then the routes it learns");
+        assert_eq!(terminal.connection.route().map(|(route, _)| route), Some(good.address.clone()));
     }
-    assert_ne!(format!("{expired:#}"), format!("{unauthorized:#}"), "a late envelope is not told to pair again");
 }
 
 #[test]

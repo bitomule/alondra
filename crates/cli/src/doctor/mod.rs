@@ -1,4 +1,5 @@
 mod checks;
+pub use checks::ledger_driver_check;
 mod claude_update;
 mod devices_wait;
 mod login_item;
@@ -8,6 +9,7 @@ pub use render::mark;
 pub mod system;
 mod ui;
 mod wizard;
+mod worktrees;
 
 #[cfg(test)]
 mod tests;
@@ -61,6 +63,7 @@ pub enum Action {
     RepairPlugin,
     UpdateClaude,
     SetProjects,
+    SetWorktrees,
     EnableRelay,
 }
 
@@ -83,7 +86,7 @@ impl Action {
             Action::RepairPlugin => Some(tr!("Setting up the Claude plugin…", "Configurando el plugin de Claude…")),
             Action::UpdateClaude => Some(tr!("Updating Claude Code…", "Actualizando Claude Code…")),
             Action::EnableRelay => Some(tr!("Turning on notifications and access away from home…", "Activando las notificaciones y el acceso desde fuera de casa…")),
-            Action::SetProjects => None,
+            Action::SetProjects | Action::SetWorktrees => None,
         }
     }
 }
@@ -91,6 +94,7 @@ impl Action {
 /// How a problem gets fixed: on its own, after a yes, or only by a person outside Alondra.
 #[derive(Clone, PartialEq, Debug)]
 pub enum Fix {
+    Worktrees,
     Auto(Action),
     /// `instead` is what a person does when there is no terminal to ask in.
     Ask { question: String, default: bool, action: Action, instead: String },
@@ -105,7 +109,7 @@ pub enum Fix {
 impl Fix {
     pub fn text(&self) -> String {
         match self {
-            Fix::Auto(_) | Fix::Ask { .. } | Fix::Choose { .. } => "alondra doctor --fix".into(),
+            Fix::Auto(_) | Fix::Ask { .. } | Fix::Choose { .. } | Fix::Worktrees => "alondra doctor --fix".into(),
             Fix::Manual(text) | Fix::Person(text) => text.clone(),
         }
     }
@@ -123,11 +127,11 @@ pub struct Outcome {
 
 impl Outcome {
     pub fn fixable(&self) -> bool {
-        matches!(self.fix, Some(Fix::Auto(_) | Fix::Ask { .. } | Fix::Choose { .. }))
+        matches!(self.fix, Some(Fix::Auto(_) | Fix::Ask { .. } | Fix::Choose { .. } | Fix::Worktrees))
     }
 
     fn waits_for_person(&self) -> bool {
-        matches!(self.fix, Some(Fix::Ask { .. } | Fix::Choose { .. } | Fix::Person(_)))
+        matches!(self.fix, Some(Fix::Ask { .. } | Fix::Choose { .. } | Fix::Person(_) | Fix::Worktrees))
     }
 
     fn next_step(&self) -> String {
@@ -281,6 +285,11 @@ fn pick_folder(env: &Env, ui: &mut dyn Ui, question: &str, proposal: &projects::
 
 /// Repairs one outcome, asking what needs a person. Returns whether something was changed.
 fn fix_one(env: &Env, ui: &mut dyn Ui, outcome: &Outcome, applied: &mut Vec<Action>) -> Result<bool, Cancelled> {
+    if outcome.fix == Some(Fix::Worktrees) {
+        let changed = worktrees::repair(env, ui)?;
+        if changed { applied.push(Action::SetWorktrees); }
+        return Ok(changed);
+    }
     if let Some(Fix::Choose { question, proposal, .. }) = &outcome.fix {
         let Some(path) = pick_folder(env, ui, question, proposal)? else { return Ok(false) };
         return Ok(match env.sys.set_projects(&path) {
@@ -310,9 +319,11 @@ pub fn repair(env: &Env, ui: &mut dyn Ui) -> Result<Repair, Cancelled> {
     let mut shown = 0;
     for check in selected(env) {
         if let Some(mut outcome) = (check.run)(env) {
-            if outcome.status != Status::Pass && fix_one(env, ui, &outcome, &mut applied)? {
-                touched.push(check.id);
-                outcome = (check.run)(env).unwrap_or(outcome);
+            let volume = outcome.fix == Some(Fix::Worktrees);
+            if outcome.status != Status::Pass || volume {
+                let changed = fix_one(env, ui, &outcome, &mut applied)?;
+                if changed { touched.push(check.id); }
+                if changed || volume { outcome = (check.run)(env).unwrap_or(outcome); }
             }
             outcomes.push(outcome);
         }

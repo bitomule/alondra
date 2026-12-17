@@ -50,7 +50,7 @@ fn repo(o: &Value, row: &Value) -> Value {
 fn summary(o: &Value, row: &Value, section: &str) -> Value {
     let keys: &[&str] = match section {
         "tasks" => &["id", "title", "state", "activity", "request"],
-        "requests" => &["id", "title", "state", "text"],
+        "requests" => &["id", "title", "state", "text", "attachments"],
         "nodes" => &[
             "session_id",
             "name",
@@ -79,6 +79,7 @@ fn summary(o: &Value, row: &Value, section: &str) -> Value {
                 continue;
             }
             let text = match value {
+                _ if *key == "attachments" => None,
                 Value::String(s) => Some(s.clone()),
                 Value::Object(_) | Value::Array(_) => Some(value.to_string()),
                 _ => None,
@@ -313,6 +314,16 @@ mod tests {
                 assert_eq!(detail["text"], records[0]["text"]);
             }
         }
+    }
+
+    #[test]
+    fn a_request_listed_without_a_task_still_shows_the_files_attached_to_it_whole() {
+        let path = format!("/home/ana/.alondra/files/uploads/{}/shot.png", "a".repeat(150));
+        let o = json!({"requests":[{"id":"open","state":"defining","text":"What is this error?",
+            "attachments":[{"name":"shot.png","path":path}]}]});
+        let v = overview(&o, &json!({})).unwrap();
+        assert_eq!(v["requests"]["items"][0]["attachments"][0]["path"], json!(path));
+        assert!(v["requests"]["items"][0].get("truncated").is_none());
     }
 
     #[test]

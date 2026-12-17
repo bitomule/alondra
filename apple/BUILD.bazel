@@ -391,3 +391,11 @@ filegroup(
     srcs = ["macOS/Workspace/MacGaugeParts.swift"],
     visibility = ["//:__pkg__"],
 )
+
+filegroup(
+    name = "github_reads_files",
+    srcs = [
+        "macOS/Workspace/DeliveryBanner.swift",
+    ],
+    visibility = ["//:__pkg__"],
+)

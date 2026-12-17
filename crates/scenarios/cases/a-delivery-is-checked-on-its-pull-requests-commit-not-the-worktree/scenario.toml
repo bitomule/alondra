@@ -111,13 +111,18 @@ task = "t1"
 id = "result-from-main"
 prs = [7]
 body = "Partial refunds work."
-refused = "validation_required"
+refused = "suites_not_passed"
 scenarios = ["billing.partial/part"]
 
 [[step]]
 do = "checkout"
 task = "t1"
 to = "-"
+
+[[step]]
+do = "spec_run"
+task = "t1"
+message = "Run the suites"
 
 [[step]]
 do = "ready_for_validation"

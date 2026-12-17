@@ -1,5 +1,5 @@
 @spec:usage-hold.no-account-has-room
-@decision:a-usage-hold-waits-for-a-reading
+@decision:a-usage-hold-moves-when-waiting-loses-the-cache
 Feature: With every signed-in account out of usage and no reset time, the app says there is no usage left
   If at least one signed-in subscription account is out of usage, no account can work and the
   provider gave no reset time for any of them, the status header, a queued task that has not

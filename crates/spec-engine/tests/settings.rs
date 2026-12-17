@@ -1,4 +1,4 @@
-use alondra_spec_engine::{Code, FolderSettings, ReportStatus, Settings, SpecsSettings, read_settings};
+use alondra_spec_engine::{Code, Engine, FolderSettings, Format, ReportStatus, Settings, SpecsSettings, read_settings};
 
 use crate::support::{billing, codes, line_of, padded, project};
 
@@ -27,7 +27,8 @@ fn a_file_that_only_enables_specs_takes_every_default() {
     assert_eq!(
         settings,
         Settings {
-            specs: SpecsSettings { enabled: true, committed: true, dir: "specs".to_string(), ignore: vec![] },
+            format: Format::One,
+            specs: SpecsSettings { enabled: true, committed: true, dir: "specs".to_string(), ignore: vec![], engine: Engine::Alondra },
             decisions: FolderSettings { enabled: false, dir: "docs/decisions".to_string() },
             reference: FolderSettings { enabled: false, dir: "docs/reference".to_string() },
         }
@@ -57,7 +58,8 @@ dir = \"handbook\"
     assert_eq!(
         settings,
         Settings {
-            specs: SpecsSettings { enabled: true, committed: false, dir: "product/specs".to_string(), ignore: vec![] },
+            format: Format::One,
+            specs: SpecsSettings { enabled: true, committed: false, dir: "product/specs".to_string(), ignore: vec![], engine: Engine::Alondra },
             decisions: FolderSettings { enabled: true, dir: "adr".to_string() },
             reference: FolderSettings { enabled: true, dir: "handbook".to_string() },
         }
@@ -72,6 +74,36 @@ fn an_unknown_key_is_refused_at_its_line() {
 
     assert_eq!(problem.line, line_of(text, "enable = true"));
     assert_eq!(problem.code.as_str(), "invalid_settings");
+}
+
+// spec: spec-engine.settings/engine-defaults-to-alondra
+#[test]
+fn a_file_that_names_no_engine_is_read_by_alondra() {
+    let settings = read_settings(Some(b"format = 1\n\n[specs]\nenabled = true\n")).unwrap();
+
+    assert_eq!(settings.specs.engine, Engine::Alondra);
+    assert_eq!(settings.specs.engine.as_str(), "alondra");
+}
+
+// spec: spec-engine.settings/engine-is-read
+#[test]
+fn the_engine_a_file_names_is_read() {
+    for engine in ["alondra", "probata"] {
+        let text = format!("format = 1\n\n[specs]\nenabled = true\nengine = '{engine}'\n");
+        let settings = read_settings(Some(text.as_bytes())).unwrap();
+
+        assert_eq!(settings.specs.engine.as_str(), engine);
+    }
+}
+
+// spec: spec-engine.settings/unknown-engine-is-a-problem
+#[test]
+fn an_unknown_engine_is_refused_at_its_line() {
+    let text = "format = 1\n\n[specs]\nenabled = true\nengine = 'cucumber'\n";
+    let problem = fails_with(text, Code::InvalidSettings);
+
+    assert_eq!(problem.path, "alondra.toml");
+    assert_eq!(problem.line, line_of(text, "engine = 'cucumber'"));
 }
 
 // spec: spec-engine.settings/broken-toml-is-a-problem
@@ -110,9 +142,19 @@ fn settings_beyond_the_size_limit_are_refused() {
 // spec: spec-engine.settings/unsupported-format-is-a-problem
 #[test]
 fn a_format_newer_than_the_engine_is_refused() {
-    let problem = fails_with("format = 2\n\n[specs]\nenabled = true\n", Code::UnsupportedFormat);
+    let problem = fails_with("format = 3\n\n[specs]\nenabled = true\n", Code::UnsupportedFormat);
 
     assert_eq!(problem.code.as_str(), "unsupported_format");
+    assert_eq!(problem.line, 1);
+}
+
+// spec: spec-engine.settings/format-2-is-read
+#[test]
+fn a_file_of_format_2_reads_with_its_format() {
+    let settings = read_settings(Some(b"format = 2\n\n[specs]\nenabled = true\n")).unwrap();
+
+    assert_eq!(settings.format, Format::Two);
+    assert!(settings.specs.enabled);
 }
 
 // spec: spec-engine.settings/disabled-project-loads-empty

@@ -50,6 +50,10 @@ pub trait LaunchedHost: Send {
     fn process_id(&self) -> u32;
     fn stopper(&self) -> HostStop;
     fn diagnostic_tail(&self) -> Vec<DiagnosticCode>;
+    /// The last bytes the host wrote on its error output.
+    fn error_tail(&self) -> Vec<u8> {
+        Vec::new()
+    }
     /// Waits for the host and every process left in its group to exit, then reaps it.
     fn wait(&mut self) -> io::Result<ExitStatus>;
 }
@@ -75,6 +79,9 @@ pub trait StopHandle: Send + Sync {
     fn gone(&self) -> io::Result<bool>;
     fn tree(&self) -> io::Result<Vec<Member>>;
     fn end_tree(&self, tree: &[Member], grace: Duration) -> io::Result<()>;
+    /// The command lines of the commands the native agent left running: the processes under the
+    /// host that lead a process group of their own.
+    fn commands(&self) -> io::Result<Vec<String>>;
     fn footprint(&self) -> io::Result<Option<u64>>;
     /// The native agent the host started: the live member of the host's group whose parent the
     /// host is.
@@ -124,6 +131,11 @@ impl HostStop {
     /// listed is left alone. An error names what still runs.
     pub fn end_tree(&self, tree: &[Member], grace: Duration) -> io::Result<()> {
         self.0.end_tree(tree, grace)
+    }
+    /// The command lines of the commands the host's native agent left running, each in a process
+    /// group of its own, which a stop of the host's group alone leaves running.
+    pub fn commands(&self) -> io::Result<Vec<String>> {
+        self.0.commands()
     }
     /// The bytes the host's process group holds; `None` where `process_group` is.
     pub fn footprint(&self) -> io::Result<Option<u64>> {
@@ -183,6 +195,9 @@ impl<O> OwnedHost<O> {
     }
     pub fn diagnostic_tail(&self) -> Vec<DiagnosticCode> {
         self.host.diagnostic_tail()
+    }
+    pub fn error_tail(&self) -> Vec<u8> {
+        self.host.error_tail()
     }
     pub fn wait(&mut self) -> io::Result<ExitStatus> {
         self.host.wait()

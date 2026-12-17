@@ -198,7 +198,7 @@ pub trait MessagesApi: Send + Sync {
     /// The task and node a `claude --bg` session moved to the Agent SDK continues as.
     fn successor(&self, runtime: &dyn Runtime, agent: &AgentId) -> Option<(TaskId, AgentId)>;
     /// The text a node reads for an outbox message.
-    fn render(&self, state: &DomainState, message: &OutboxMessage) -> String;
+    fn render(&self, home: &Path, state: &DomainState, message: &OutboxMessage) -> String;
     /// Whether the user wrote the outbox message.
     fn from_user(&self, state: &DomainState, message: &OutboxMessage) -> bool;
 }

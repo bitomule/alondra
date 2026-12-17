@@ -8,7 +8,7 @@ use super::{
 };
 use alondra_domain::LiveState;
 use alondra_domain_model::{
-    Attention, Delivery, Doing, Tally, TaskReading, Instruction, InteractionId, PrState, Situation, StallClosing, Task,
+    Attention, Delivery, Doing, RunningReason, Tally, TaskReading, Instruction, InteractionId, PrState, Situation, StallClosing, Task,
     TaskEnding, TaskId, TaskPriority, WaitReason, WaitsFor,
 };
 use alondra_domain_model::AlondraStep as Step;
@@ -192,6 +192,124 @@ fn classify(task: &Task, situation: Situation, context: &RenderContext<'_>) -> P
     }
 }
 
+/// The line of a task in progress in the list: that it runs, the one reason it runs with, which
+/// the read index carries for every client, and what else is known of it.
+pub(super) fn running_line(task: &Task, presentation: &Presentation, context: &RenderContext<'_>) -> Option<String> {
+    if !matches!(presentation.label, StateLabel::Working | StateLabel::Waiting | StateLabel::Paused) {
+        return None;
+    }
+    let lang = context.lang;
+    let reason = context.reading(&task.id)?.running?;
+    let phrase = running_phrase(task, reason, context);
+    // A step of Alondra and an interrupted turn are said by what the task's fact names.
+    let interrupted = reason == RunningReason::Paused
+        && matches!(context.reading(&task.id).and_then(|read| read.live.as_ref()), Some(LiveState::Paused));
+    let named_by_its_fact = presentation.reason().filter(|_| interrupted || reason == RunningReason::AlondraStep).map(str::to_owned);
+    let detail = if named_by_its_fact.is_some() { None } else { running_detail(task, reason, context) };
+    let phrase = named_by_its_fact.unwrap_or(phrase);
+    let mut line = match lang {
+        super::Lang::Es => format!("En marcha · {phrase}"),
+        _ => format!("Running · {phrase}"),
+    };
+    if let Some(detail) = detail {
+        line = format!("{line} · {detail}");
+    }
+    if presentation.label != StateLabel::Working
+        && let Some((_, failure)) = context.reading(&task.id).and_then(|read| read.merge_failure.clone()) {
+        line = format!("{line} · {}", tf!(lang, "Couldn't merge · {failure}", "No se pudo hacer merge · {failure}"));
+    }
+    Some(line)
+}
+
+fn running_phrase(task: &Task, reason: RunningReason, context: &RenderContext<'_>) -> String {
+    let lang = context.lang;
+    match reason {
+        RunningReason::Working => t!(lang, "working", "trabajando"),
+        RunningReason::Commands => return command_phrase(task, lang),
+        RunningReason::Disk => t!(lang, "waits for room on the disk", "espera sitio en disco"),
+        RunningReason::Memory => t!(lang, "waits for free memory", "espera memoria libre"),
+        RunningReason::Turn => t!(lang, "waits for its turn", "espera su turno"),
+        RunningReason::Usage => t!(lang, "waits for its account's usage limit", "espera el límite de uso de su cuenta"),
+        RunningReason::ProviderApi => t!(lang, "waits for its provider's API", "espera a la API de su proveedor"),
+        RunningReason::Tasks => return tasks_phrase(task, context),
+        RunningReason::AlondraStep => t!(lang, "waits for a step of Alondra", "espera un paso de Alondra"),
+        RunningReason::Paused => t!(lang, "paused by you", "la pausaste"),
+    }.to_owned()
+}
+
+fn tasks_phrase(task: &Task, context: &RenderContext<'_>) -> String {
+    let lang = context.lang;
+    let pr = |number| tf!(lang, "waits for PR #{number} to merge", "espera al merge de la PR #{number}");
+    match context.attention(task) {
+        Attention::Wait(WaitReason::UpstreamPr { number }) => return pr(number),
+        Attention::Wait(WaitReason::BlockedBy { task: blocker }) => {
+            let title = context.domain.tasks.get(&blocker).map_or(blocker.0.as_str(), |blocker| blocker.title.as_str());
+            return tf!(lang, "waits for «{title}»", "espera a «{title}»");
+        }
+        _ => {}
+    }
+    if let Some(stacked) = task.stack.as_ref().and_then(|stack| context.domain.pull_requests.get(&stack.pr_id)).filter(|pr| pr.state == PrState::Open) {
+        return pr(stacked.number);
+    }
+    let waited: Vec<&str> = open_dependencies(task, context).iter().map(|waited| waited.title.as_str()).collect();
+    if waited.is_empty() {
+        return t!(lang, "waits for another task", "espera a otra tarea").into();
+    }
+    let titles = waited.iter().map(|title| format!("«{title}»")).collect::<Vec<_>>().join(", ");
+    tf!(lang, "waits for {titles}", "espera a {titles}")
+}
+
+fn running_detail(task: &Task, reason: RunningReason, context: &RenderContext<'_>) -> Option<String> {
+    let lang = context.lang;
+    let queued = || common::gate_queued(task, context).map(|queued| queue_fact(task, queued, lang));
+    let by_itself = || t!(lang, "resumes by itself", "se reanuda sola").to_owned();
+    let detail = match reason {
+        // The list does not move with what an open turn does: the task's own screen says that.
+        RunningReason::Working | RunningReason::AlondraStep => return None,
+        RunningReason::Commands | RunningReason::Tasks => None,
+        RunningReason::Turn => queued(),
+        RunningReason::Disk => Some(common::held_for_disk(task, context).unwrap_or_else(by_itself)),
+        RunningReason::Memory => Some(match common::paused(task, context).filter(|paused| paused.reason == LivePauseReason::Machine) {
+            Some(_) => machine_fact(task, context),
+            None => by_itself(),
+        }),
+        RunningReason::Usage => Some(usage_wait(task, context)),
+        RunningReason::ProviderApi => Some(match common::paused(task, context).filter(|paused| matches!(paused.reason, LivePauseReason::ApiError | LivePauseReason::ApiOutage)) {
+            Some(paused) => common::api_wait_label(paused, context),
+            None => t!(lang, "retries by itself", "reintenta sola").to_owned(),
+        }),
+        RunningReason::Paused => common::paused(task, context).filter(|paused| paused.reason == LivePauseReason::User)
+            .map(|paused| common::past_time(&paused.at, context, common::Past::At)),
+    };
+    if reason == RunningReason::Tasks {
+        return detail;
+    }
+    match detail {
+        Some(detail) => Some(with_pending(detail, task, context)),
+        None => Some(with_pending(String::new(), task, context).trim_start_matches(" · ").to_owned()).filter(|pending| !pending.is_empty()),
+    }
+}
+
+/// «running `cmd` · since 14:05», or «running 2 commands · `cmd` · since 14:05»: the commands its
+/// node handed Alondra that still run, the first of them as it was given, and since when.
+fn command_phrase(task: &Task, lang: super::Lang) -> String {
+    let running: Vec<_> = task.command_runs.iter().flat_map(|run| run.commands.iter()).filter(|command| command.running()).collect();
+    let Some(first) = running.first() else { return t!(lang, "running its commands", "ejecutando sus comandos").to_owned() };
+    let first = format!("`{}`", first.text());
+    let count = running.len();
+    let mut phrase = if count > 1 {
+        tf!(lang, "running {count} commands · {first}", "ejecutando {count} comandos · {first}")
+    } else {
+        tf!(lang, "running {first}", "ejecutando {first}")
+    };
+    if let Some(start) = running.iter().filter_map(|command| command.started.as_ref()).map(|started| started.at_ms).min() {
+        let at = alondra_foundation::log::local_iso(start.div_euclid(1000), 0);
+        let at = clock(&at);
+        phrase = tf!(lang, "{phrase} · since {at}", "{phrase} · desde las {at}");
+    }
+    phrase
+}
+
 /// A PR that could not merge says why, whatever its node does about it.
 fn failed_merge(task: &Task, presentation: Presentation, context: &RenderContext<'_>) -> Presentation {
     let lang = context.lang;
@@ -216,6 +334,9 @@ pub(super) fn working(task: &Task, doing: Doing, context: &RenderContext<'_>) ->
     let now = now_fact(node, &doing, since, lang);
     let mut presentation = Presentation { fact_in_state: true,
         ..Presentation::new(StateFact::Working(now), Tone::Accent, Block::InProgress, lang) };
+    if doing == Doing::Commands {
+        presentation.fact = Some(commands_fact(task, context));
+    }
     let mut prefixes = Vec::new();
     if let Some(step) = node.and_then(|node| super::task_node::step(node, lang)) {
         prefixes.push(step);
@@ -514,6 +635,28 @@ fn naming_tasks(text: &str, context: &RenderContext<'_>) -> String {
 }
 
 /// What a task waits for from other tasks: their PR to merge, or the tasks themselves.
+/// «Running 2 commands · `bazelisk test //crates/core:core_test` · since 14:05»: how many commands
+/// Alondra runs for the node, the first of them and when it started.
+pub(super) fn commands_fact(task: &Task, context: &RenderContext<'_>) -> String {
+    let lang = context.lang;
+    let running: Vec<_> = task.command_runs.iter().flat_map(|run| run.commands.iter()).filter(|command| command.running()).collect();
+    let count = running.len();
+    let mut fact = if count == 1 {
+        t!(lang, "Running 1 command", "Ejecuta 1 comando").to_owned()
+    } else {
+        tf!(lang, "Running {count} commands", "Ejecuta {count} comandos")
+    };
+    if let Some(first) = running.first() {
+        fact = format!("{fact} · `{}`", first.text());
+    }
+    if let Some(start) = running.iter().filter_map(|command| command.started.as_ref()).map(|started| started.at_ms).min() {
+        let at = alondra_foundation::log::local_iso(start.div_euclid(1000), 0);
+        let at = clock(&at);
+        fact = tf!(lang, "{fact} · since {at}", "{fact} · desde las {at}");
+    }
+    fact
+}
+
 fn tasks_fact(task: &Task, context: &RenderContext<'_>) -> String {
     let lang = context.lang;
     match context.attention(task) {

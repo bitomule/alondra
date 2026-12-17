@@ -10,6 +10,7 @@ alondra-core.workspace = true
 alondra-domain-model.workspace = true
 alondra-engine-ports.workspace = true
 alondra-foundation.workspace = true
+alondra-host.workspace = true
 alondra-process-group.workspace = true
 anyhow.workspace = true
 libc.workspace = true

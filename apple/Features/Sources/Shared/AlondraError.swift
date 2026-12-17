@@ -33,6 +33,7 @@ public enum AlondraError: LocalizedError, Equatable {
     /// Keep the app's existing localized error contract while the transport reports typed status.
     public static func from(_ error: APIError) -> AlondraError {
         switch error {
+        case .inProgress, .outcomeUnknown: return .server(SendFailure(error).message)
         case .unauthorized: return .unauthorized
         case .unavailable: return .unreachable
         case .unexpected(let status): return .unexpected(status)

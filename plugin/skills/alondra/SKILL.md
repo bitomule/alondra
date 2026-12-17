@@ -510,6 +510,14 @@ card) is a delivery guarantee Alondra handles; this section is about their conte
   open PR of the branch of each of your task's worktrees and adds it; a PR in another repository,
   or on a branch outside your worktrees, is your task's only once you register it. Alondra names
   the PR by its host, repository and number.
+- A PR you open in another repository is yours to deliver too, with or without stages, and nobody
+  else can: another task cannot register a PR a live task owns (`pr_owned_by_other_task` names the
+  task that delivers it). Alondra reads its commit in your task's worktree of that repository, so
+  open that repository's work in a worktree of it (EnterWorktree from a checkout of it, or a
+  subagent with an isolated worktree there) and keep it until you deliver: without one the
+  delivery is refused with `pr_repository_unreadable`. When that commit turns specs on, its suites
+  must have passed there (`alondra spec run` in that worktree, the ledger committed and pushed);
+  otherwise nothing more is asked of it.
 - Keep the work on one PR. A second one is for what the same result needs elsewhere, such as the
   same fix in another repository. Work that stands on its own is another task, which you ask the
   orchestrator for (`ask` with recipient kind `orchestrator`); a plan in phases asks for one per
@@ -528,7 +536,13 @@ card) is a delivery guarantee Alondra handles; this section is about their conte
   same result again in a moment.
 - If the merge fails (conflicts, failing checks, a review GitHub requires), Alondra hands the task
   back to you with the reason: fix it, push, and present the result again with the new head.
-- Updating your branch with its base (conflicts, or you need what landed there): use the method
+- When resuming after a pause, review and commit all of the task's existing work first; a WIP
+  commit is fine. For a task based on main, run `git fetch origin main` and
+  `git rebase origin/main`, resolving conflicts by hand. A stacked task keeps its assigned base
+  and stack: fetch and rebase on that base instead of retargeting it to main. Preserve the work
+  through every conflict. Never use `git reset --hard`, `git checkout --`, `git restore` or
+  `git clean` to discard work in order to catch up with main.
+- For other updates of your branch with its base (conflicts, or you need what landed there): use the method
   Alondra's message names, which the user picks in Settings («Update a PR's branch with main»).
   - Rebase, the default: `git fetch origin <base>`, `git rebase origin/<base>`, resolve, validate the
     rebased tree as above, then `git push --force-with-lease` to your own task's branch only. That push is part
@@ -558,6 +572,15 @@ it. Alondra resumes you with their results when every named task finishes or is 
 Tasks already ended do not hold the wait. A cancelled task is reported as cancelled, not as
 successful work. An unknown task or a cycle is refused: correct the ids before declaring the wait.
 After your PR merged, use `post_merge_work` with `waits_for` for work after that merge instead.
+
+The only waits Alondra keeps are `wait_for_tasks`, `post_merge_work` with `waits_for`, and the
+dependencies the orchestrator sets. A text never holds or ends one: `alondra report-wait`, or a
+message saying you wait, only shows what you do. However the wait ends, Alondra tells you in the
+same step: the task done (with its result and merged pull request), cancelled (Alondra takes it out
+of what your task waits for and says why it was cancelled and whether its pull request merged; go
+on without it or ask the orchestrator for what replaces it), continued by another task (your wait
+moves to that task), or changed by the orchestrator (with its reason). A turn that ends waiting for
+something nothing can end any more is an empty turn, and Alondra wakes you as for any other.
 
 A wait only holds back your work: it never holds back the merge of a PR you already presented.
 While your task waits, Alondra turns down a plan you present and the user cannot approve one.
@@ -615,9 +638,17 @@ same worktree and PR. Your mission says your role when it has one:
   call `ready_for_validation` (`task_id`) and end your turn; a delivery is refused with `validation_required` while something is listed. When
   the validator sends the work back, your context says what failed: fix it and call
   `ready_for_validation` again.
+  Before every `ready_for_validation`, run `alondra spec run` without a component on the commit you
+  hand over: it runs every suite not validated, and a command several suites share only once. Commit
+  the ledger entries it writes: it is refused with `suites_not_passed` while a suite holds no pass on that
+  commit, and a suite that fails writes no entry. When a scenario clashes with a rule of the
+  repository (a test that may not start a program, a layer it may not reach), or a validator found
+  it unmet in two rounds, do not try another way: ask for a change of specs with
+  `request_spec_change`, or ask the user with `ask`. After two failed rounds of one scenario,
+  `ready_for_validation` is refused with `repeated_failure` until you did one of them.
 - **Validator**: another agent implemented the work and you check it against its specs. Load the
   `spec-validation` skill (`read_skill` with name `spec-validation`) and follow it: run and judge
-  every validation your context lists, record each with `record_validation`, then commit only the
+  every validation your context lists, record the results of each spec or suite together in one call of `record_validation` with `results`, then commit only the
   ledger, push and deliver with `present_result`, or send the work back with `end_validation`. You
   never plan, change its code, tests or specs, or open a pull request.
 
@@ -631,7 +662,7 @@ component's `boundary.toml` with the scenarios that say what it does, or add it 
 approves. A delivery refused with `specs_differ` for files you already wrote goes on the
 same way: propose them as your branch holds them and present a plan. Once specs are approved you
 validate your own work against them with the `spec-validation` skill (`ready_for_validation`, then
-`record_validation` for each item, then commit only the ledger and deliver); what you find unmet
+`record_validation` with `results` for each spec or suite, then commit only the ledger and deliver); what you find unmet
 comes back to you, and a change the approved specs need goes through `request_spec_change`, which
 you then draft yourself with `propose_amendment`.
 
@@ -654,14 +685,14 @@ small the step. Your context is not capped; spend it on fewer steps:
 - Broad exploration (finding how something works across many files, tracing a flow, surveying a
   subsystem) goes to a subagent with its own small context; it returns only the conclusion and the
   exact files and lines you need.
-- Long commands (builds, test suites, installs) run in the background, and you wait for their
-  completion notification: no polling with `sleep`, `tail`, `until` loops or repeated status
-  checks, each of which is a full re-read for nothing. Do other work meanwhile or end your turn.
-- A command that may wait a long time for something shared (a lock, a queue, a busy machine) never
-  runs in the foreground: start it in the background with the longest time limit the tool allows
-  and wait for its notification. If the tool stops it at that limit while you still need it,
-  start it again in the background: never end a turn with nothing of yours running and nothing
-  delivered or asked.
+- Long commands (builds, test suites, `alondra spec run`, installs) go to Alondra with
+  `run_command`: up to 4 at once, each a program and its arguments, run in your task's worktree.
+  End your turn right after the call. Alondra wakes you once, when the last one ends, with each
+  exit code, how long it ran, the end of its output and the path of its whole output: read that
+  file only if the end is not enough. Never wait for a command yourself: no `sleep`, `until`
+  loops, `tail` of its output or repeated status checks, each of which is a full re-read for
+  nothing. A command that waits for something shared (a lock, a queue, a busy machine) goes the
+  same way: it costs you no turn however long it waits.
 
 ## Scratch files
 

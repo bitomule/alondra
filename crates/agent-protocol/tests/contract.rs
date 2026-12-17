@@ -1694,12 +1694,13 @@ fn every_action() -> Vec<Action> {
         Action::McpReconnect { server: server() },
         Action::McpAuthenticate { server: server() },
         Action::McpClearAuth { server: server() },
+        Action::Report,
     ];
     for action in &actions {
         match action {
             Action::Start { .. } | Action::Offer { .. } | Action::Respond { .. } | Action::Close | Action::Interrupt | Action::ForceStop
             | Action::SetModel { .. } | Action::SetPermissionMode { .. } | Action::McpStatus | Action::McpReconnect { .. }
-            | Action::McpAuthenticate { .. } | Action::McpClearAuth { .. } => {}
+            | Action::McpAuthenticate { .. } | Action::McpClearAuth { .. } | Action::Report => {}
         }
     }
     actions

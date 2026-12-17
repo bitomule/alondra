@@ -9,8 +9,13 @@ public actor ConnectionMonitor {
     private var subscribers: [UUID: AsyncStream<ConnectionState>.Continuation] = [:]
     private let classify: @Sendable (any Error) -> ConnectionProblem
     private var networkTask: Task<Void, Never>?
+    private var noticeTask: Task<Void, Never>?
+    private var noticeGeneration = 0
+    private let clock: any Clock<Duration>
 
-    public init(classify: @escaping @Sendable (any Error) -> ConnectionProblem) {
+    public init(clock: any Clock<Duration> = ContinuousClock(),
+                classify: @escaping @Sendable (any Error) -> ConnectionProblem) {
+        self.clock = clock
         self.classify = classify
     }
 
@@ -33,8 +38,32 @@ public actor ConnectionMonitor {
     public func handle(_ event: ConnectionMachine.Event) {
         let before = machine.state
         machine.handle(event)
+        scheduleNotice()
         guard machine.state != before else { return }
         for continuation in subscribers.values { continuation.yield(machine.state) }
+    }
+
+    /// The cause is only told once the Mac has gone `ConnectionMachine.noticeAfter` without answering.
+    private func scheduleNotice() {
+        guard machine.awaitingNotice else {
+            noticeTask?.cancel()
+            noticeTask = nil
+            noticeGeneration += 1
+            return
+        }
+        guard noticeTask == nil else { return }
+        noticeGeneration += 1
+        let generation = noticeGeneration
+        noticeTask = Task { [weak self, clock] in
+            guard (try? await clock.sleep(for: ConnectionMachine.noticeAfter)) != nil else { return }
+            await self?.noticeElapsed(generation)
+        }
+    }
+
+    private func noticeElapsed(_ generation: Int) {
+        guard generation == noticeGeneration, machine.awaitingNotice else { return }
+        noticeTask = nil
+        handle(.noticeDue)
     }
 
     func failed(_ error: any Error, ticket: UInt64) {
@@ -54,6 +83,8 @@ public actor ConnectionMonitor {
     public func stop() {
         networkTask?.cancel()
         networkTask = nil
+        noticeTask?.cancel()
+        noticeTask = nil
         for continuation in subscribers.values { continuation.finish() }
         subscribers.removeAll()
     }
@@ -91,15 +122,15 @@ public struct MonitoredOperations: OperationAPI {
 
     public func perform(_ request: APIRequest) async throws -> APIResponse {
         try await observe("perform", request, { try await inner.perform(request) }, unanswered: { $0 == .unknown },
-                          status: Self.status)
+                          status: Self.status, reason: Self.reason)
     }
 
     public func recover(_ request: APIRequest) async throws -> APIResponse {
-        try await observe("recover", request, { try await inner.recover(request) }, silent: { $0 == .unknown }, status: Self.status)
+        try await observe("recover", request, { try await inner.recover(request) }, silent: { $0 == .unknown }, status: Self.status, reason: Self.reason)
     }
 
     public func resend(_ request: APIRequest) async throws -> APIResponse {
-        try await observe("resend", request, { try await inner.resend(request) }, silent: { $0 == .unknown }, status: Self.status)
+        try await observe("resend", request, { try await inner.resend(request) }, silent: { $0 == .unknown }, status: Self.status, reason: Self.reason)
     }
 
     public func lookup(_ request: APIRequest) async throws -> OperationLookup {
@@ -116,6 +147,10 @@ public struct MonitoredOperations: OperationAPI {
         if case .completed(let status, _) = response { status } else { nil }
     }
 
+    private static func reason(_ response: APIResponse) -> String? {
+        if case .completed(_, let body) = response { RequestObservation.reason(inBody: body) } else { nil }
+    }
+
     /// `unanswered`: the request went out and the Mac's answer never came back. `silent`: the
     /// result says nothing about the Mac, such as nothing having been sent to recover, so it is
     /// neither reported nor measured.
@@ -123,14 +158,16 @@ public struct MonitoredOperations: OperationAPI {
                                            _ run: @Sendable () async throws -> Result,
                                            unanswered: (Result) -> Bool = { _ in false },
                                            silent: (Result) -> Bool = { _ in false },
-                                           status: (Result) -> Int? = { _ in nil }) async throws -> Result {
+                                           status: (Result) -> Int? = { _ in nil },
+                                           reason: (Result) -> String? = { _ in nil }) async throws -> Result {
         let ticket = await monitor.begin()
         let elapsed = stopwatch()
         func measured(_ route: ConnectionRoute?, _ outcome: ConnectionMeasurement.Outcome, status: Int? = nil,
                       error: String? = nil) -> RequestObservation {
             RequestObservation(operation: operation, method: request?.method ?? "POST",
                 kind: request.map { RequestObservation.kind(of: $0.path) } ?? "operation-journal", route: route,
-                duration: elapsed(), outcome: outcome, status: status, error: error)
+                duration: elapsed(), outcome: outcome, status: status, error: error,
+                screen: request.flatMap { RequestObservation.screen(of: $0.path) })
         }
         do {
             let result = try await run()
@@ -147,6 +184,7 @@ public struct MonitoredOperations: OperationAPI {
                 if let code = status(result), !(200..<300).contains(code) {
                     answered.outcome = .macError
                     answered.status = code
+                    answered.reason = reason(result)
                 }
                 await record(answered)
             }

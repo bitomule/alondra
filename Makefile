@@ -22,10 +22,15 @@ BETA_GROUP := Internal Pilot,Private Pilot
 APPLE_VERSION = $(shell sed -n 's/^ *version = "\(.*\)".*/\1/p' tools/shared.bzl)
 APPLE_BUILD = $(shell sed -n 's/^ *build_number = "\(.*\)".*/\1/p' tools/shared.bzl)
 
-.PHONY: clean-incremental action-outcomes worktree-volume-bench connection-measurements reap-test-hosts version-guard increment-version build-release snapshots-record tui-shots mac-snapshots-record mermaid-snapshots-record mermaid-fixtures-record no-holds build test install run tui setup launchd unlaunchd restart status doctor mac device device-console e2e-sandbox regeneration-pilot e2e-sandbox-stop tui-sandboxtui-sandbox-stop demo-captures e2e-iroh e2e-iroh-cli e2e-wizard e2e-doc-review e2e-doc-links e2e-pr-images e2e-doc-mermaid e2e-sandbox-logs e2e-direct-cards e2e-allow-always e2e-turn-end-wait e2e-interrupt-unheard e2e-cards-tui e2e-tui-optimistic e2e-ios-cards e2e-ios-live-activity e2e-plan-card e2e-card-attachments e2e-plan-result e2e-plan-review e2e-pause-queued e2e-cancel e2e-ios-offline soak load-bench views-measure tasks-screen upgrade-rehearsal clean-xcode-test-results e2e-explore skill-evals
+.PHONY: tools ledger-merge-driver clean-incremental action-outcomes worktree-volume-bench connection-measurements reap-test-hosts version-guard increment-version build-release snapshots-record tui-shots mac-snapshots-record mermaid-snapshots-record mermaid-fixtures-record no-holds build test install run tui setup launchd unlaunchd restart status doctor mac device device-console e2e-sandbox regeneration-pilot e2e-sandbox-stop tui-sandboxtui-sandbox-stop demo-captures e2e-iroh e2e-iroh-cli e2e-wizard e2e-doc-review e2e-doc-links e2e-pr-images e2e-doc-mermaid e2e-sandbox-logs e2e-direct-cards e2e-allow-always e2e-turn-end-wait e2e-interrupt-unheard e2e-cards-tui e2e-tui-optimistic e2e-ios-cards e2e-ios-live-activity e2e-plan-card e2e-card-attachments e2e-plan-result e2e-plan-review e2e-pause-queued e2e-cancel e2e-snooze-clock e2e-ios-offline soak load-bench views-measure tasks-screen upgrade-rehearsal clean-xcode-test-results e2e-explore skill-evals
 
 build:
 	bazelisk build //crates/... //apple:AlondraMac
+
+# Prepares the tool versions this checkout pins (bazel/env/pins.json) in the Mac's cache of pinned
+# tools; Bazel runs only for a version the cache does not hold yet.
+tools:
+	bazel/env/ensure.sh
 
 # Same build/install/launch flow as Quill, Lumo and Memoir.
 # Override with make device DEVICE="device name or UDID".
@@ -127,11 +132,12 @@ mermaid-fixtures-record:
 	for file in $$outputs/*.error; do cp "$$file" apple/Mermaid/Fixtures/invalid/; done; \
 	chmod -R u+w apple/Mermaid/Fixtures
 
-# The Mac app's connection measurements, summarized per path and network. An iPhone's come from
-# Settings > Connection measurements > Share: `make connection-measurements MEASUREMENTS=<file>`.
+# The Mac app's connection measurements, summarized per path and network and per screen, with the
+# daemon's own view of the same screens from its log. An iPhone's come from Settings > Connection
+# measurements > Share: `make connection-measurements MEASUREMENTS=<file>`.
 MEASUREMENTS ?= $(HOME)/Library/Containers/com.bitomule.alondra.mac/Data/Library/Application Support/com.bitomule.alondra.mac/CommandJournal/connection-measurements.jsonl
 connection-measurements:
-	python3 tools/connection_measurements.py "$(MEASUREMENTS)" $(ARGS)
+	python3 tools/connection_measurements.py "$(MEASUREMENTS)" --daemon-log "$(ACTION_LOG)" $(ARGS)
 
 # How actions ended, per action and outcome, from the daemon's log: `make action-outcomes`, or
 # `make action-outcomes ACTION_LOG=<file>` for another log.
@@ -165,6 +171,12 @@ doctor:
 
 setup: brew-guard install
 	ALONDRA_BIN=$(BIN) $(BIN)/alondra doctor --fix --no-input
+
+# Lets git join two versions of a specs ledger entry instead of stopping on them (.gitattributes).
+DRIVER ?= $(shell brew --prefix alondra 2>/dev/null)/bin/alondra
+
+ledger-merge-driver:
+	$(DRIVER) spec register-merge-driver $(DRIVER)
 
 no-holds:
 	@holds=$$(curl -s --max-time 3 http://127.0.0.1:47800/v1/health | sed -n 's/.*"holds":\([0-9]*\).*/\1/p'); \
@@ -300,6 +312,12 @@ e2e-cancel:
 	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox
 	tools/e2e_cancel.py $(if $(E2E_CAPTURES),--captures $(E2E_CAPTURES)) \
 		$$(bazelisk cquery --output=files '//crates/alondrad + //crates/alondra + //crates/relay:alondra-relay + //tools/sandbox:alondra-sandbox' 2>/dev/null | grep -v '\.ok$$')
+
+# Snoozed cards come back on their own at start and at their hour, with their notice, through a
+# sandbox daemon that restarts (tools/e2e_snooze_clock.py).
+e2e-snooze-clock:
+	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox
+	tools/e2e_snooze_clock.py $(call exe,//crates/alondrad) $(call exe,//crates/alondra) $(call exe,//crates/relay:alondra-relay) $(call exe,//tools/sandbox:alondra-sandbox)
 
 # A decision of the user holds the tasks after it until the orchestrator reviews their plans, seen in
 # the real TUI in tmux (tools/e2e_plan_review.py). E2E_CAPTURES=<dir> keeps each screen.
@@ -443,6 +461,11 @@ views-measure:
 	bazelisk build //crates/daemon-server:daemon_server_test
 	home=$$(mktemp -d) && trap 'rm -rf "$$home"' EXIT && HOME="$$home" ALONDRA_VIEWS_MEASURE_DB="$(abspath $(DB))" \
 		$(call exe,//crates/daemon-server:daemon_server_test) --ignored --exact views::measure_tests::measure_real_domain_views --nocapture
+
+# How long a validation round takes per suite in each compilation mode (tools/measure_round.py):
+# `make measure-round [MODES="opt fastbuild"] [ROUND_OUT=<file>]`. It empties this checkout's Bazel outputs.
+measure-round:
+	python3 tools/measure_round.py $(foreach mode,$(MODES),--mode $(mode)) $(if $(ROUND_OUT),--out "$(ROUND_OUT)")
 
 # How fast a task's worktree is in ROOT (tools/worktree_volume_bench.py): `make worktree-volume-bench
 # ROOT=<folder> [COMMIT=<sha>] [BENCH_JSON=<file>]`. It removes only the worktrees it makes.

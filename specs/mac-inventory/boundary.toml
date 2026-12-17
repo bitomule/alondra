@@ -5,12 +5,15 @@ inputs = [
   "bazel/rules/rust.bzl",
   "bazel/env/**",
   "tools/bazel",
+  "tools/mac_inventory.py",
+  "tools/mac_inventory_exempt.tsv",
   "Makefile",
   "deploy/brew/alondra.rb.in",
   "deploy/brew/local-release.py",
   "deploy/brew/release.py",
   "deploy/brew/package-cli.sh",
   "deploy/brew/release.sh",
+  "deploy/brew/upgrade-rehearsal.py",
   "launchd/**",
   ".claude-plugin/**",
   "plugin/.claude-plugin/**",
@@ -116,6 +119,7 @@ inputs = [
   "crates/core/src/markdown/images.rs",
   "crates/core/src/update.rs",
   "crates/spec-cli/src/**",
+  "crates/command-runs/src/**",
   "apple/entitlements.bzl",
   "apple/BUILD.bazel",
   "apple/macOS/Info.plist",
@@ -128,7 +132,14 @@ inputs = [
   "apple/Data/Notifications/Sources/**",
   "apple/Data/Pairing/Sources/**",
   "apple/Data/Transport/Sources/**",
+  "apple/Data/Feed/Sources/**",
   "README.md",
   "INSTALL.md",
 ]
 depends_on = []
+
+[[suite]]
+id = "inventory"
+run = ["bazelisk", "test", "//tools:mac_inventory_test"]
+tests = ["tools/tests/test_mac_inventory.py"]
+timeout_minutes = 30

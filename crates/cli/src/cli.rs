@@ -188,13 +188,18 @@ fn sent_notice(answer: &Value, name: &str) -> String {
     }
 }
 
-fn status_row(out: &mut String, row: &alondra_view_model::Row, depth: usize) {
+fn status_row(out: &mut String, row: &alondra_view_model::Row, depth: usize, with_lines: bool) {
     use std::fmt::Write;
     match row.badges.first() {
         Some(badge) => { let _ = writeln!(out, "{:indent$}{:<24} {}", "", badge.text, row.title, indent = depth * 2); }
         None => { let _ = writeln!(out, "{:indent$}{}", "", row.title, indent = depth * 2); }
     }
-    for child in &row.children { status_row(out, child, depth + 1); }
+    if let Some(subtitle) = row.subtitle.as_ref().filter(|_| with_lines) {
+        let _ = writeln!(out, "{:indent$}{:<24} {}", "", "", subtitle, indent = depth * 2);
+    }
+    // A task that waits for the user is said by its card, listed above.
+    let with_lines = with_lines && row.id != "block:for-you";
+    for child in &row.children { status_row(out, child, depth + 1, with_lines); }
 }
 
 const STATUS_SCHEMA: &str = "alondra.status/1";
@@ -293,7 +298,7 @@ pub fn status_text(home: &View, tasks: &View) -> String {
                         let summary = card.body.as_ref().map(|body| body.text.lines().next().unwrap_or_default()).unwrap_or(&card.title);
                         let _ = writeln!(out, "  {:<16} {}", card.eyebrow.as_ref().map_or("item", |label| label.text.as_str()), summary);
                     }
-                    Item::Row(row) => status_row(&mut out, row, 1),
+                    Item::Row(row) => status_row(&mut out, row, 1, true),
                     Item::Markdown(markdown) => { let _ = writeln!(out, "  {}", markdown.text.lines().next().unwrap_or_default()); }
                     _ => {}
                 }
@@ -409,6 +414,25 @@ mod tests {
                 return request;
             }
         }
+    }
+
+    #[test]
+    fn status_says_under_a_task_in_progress_why_it_runs() {
+        let mut s = world();
+        s.interactions.clear();
+        let task = s.tasks.get_mut(&"t".into()).unwrap();
+        task.state = alondra_domain_model::TaskState::Running;
+        task.running_reason = Some(alondra_domain_model::RunningReason::Disk);
+        let index = alondra_domain_model::ReadIndex::build(&s);
+        let live = alondra_view_model::LiveSnapshot::default();
+        let context = alondra_view_model::RenderContext { domain: &s, index: &index, live: &live, client: alondra_view_model::Client::Tui, lang: alondra_view_model::Lang::En, transport: alondra_view_model::Transport::Loopback, cursor: "c", rendered_at: "" };
+        let mut out = String::new();
+        for item in alondra_views::build("tasks", context).unwrap().sections.iter().flat_map(|section| &section.items) {
+            if let alondra_view_model::Item::Row(row) = item {
+                status_row(&mut out, row, 0, true);
+            }
+        }
+        assert!(out.contains("Running · waits for room on the disk"), "{out}");
     }
 
     fn task_view(s: &DomainState) -> Vec<u8> {

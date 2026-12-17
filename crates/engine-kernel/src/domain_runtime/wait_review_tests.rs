@@ -95,7 +95,7 @@ fn release_ends(runtime: &DomainRuntime) {
 }
 
 fn told_done(home: &Home) -> usize {
-    home.told("b").iter().filter(|message| message.starts_with("What you were waiting for is done")).count()
+    home.told("b").iter().filter(|message| message.starts_with("What you were waiting for is over")).count()
 }
 
 #[test]

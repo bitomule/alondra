@@ -54,8 +54,7 @@ pub fn audit(home: &Path) -> Result<(u64, usize)> {
 }
 
 pub fn repair_from_events(home: &Path) -> Result<String> {
-    let socket = home.join("hooks.sock");
-    if std::os::unix::net::UnixStream::connect(&socket).is_ok() {
+    if alondra_core::home_lock::in_use(home)? {
         bail!("stop alondrad before repairing its database");
     }
     let db = home.join("alondra.db");
@@ -128,6 +127,15 @@ mod tests {
         drop(conn);
         assert!(repair_from_events(&home).unwrap_err().to_string().contains("incomplete"));
         std::fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn repair_refuses_while_a_daemon_holds_the_home() {
+        let home = crate::test_support::Directory::new();
+        std::fs::create_dir_all(&*home).unwrap();
+        let _daemon = alondra_core::home_lock::HomeLock::shared(&home).unwrap();
+        assert!(repair_from_events(&home).unwrap_err().to_string().contains("stop alondrad"));
+        assert!(!home.join("alondra.db").exists());
     }
 
     #[test]

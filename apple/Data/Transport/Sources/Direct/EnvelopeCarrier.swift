@@ -8,6 +8,9 @@ enum CarrierAnswer: Sendable {
     case plain(APIResponse)
     /// A mutation that may have reached the Mac without an answer.
     case unknown
+    /// The Mac got the request after it expired and ran nothing, leaving its ID free; it says what
+    /// its clock read then, when it could.
+    case late(macNowMilliseconds: UInt64?)
 }
 
 /// How a sealed request reaches one Mac and its sealed answer comes back. `open` accepts only an

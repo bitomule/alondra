@@ -153,7 +153,7 @@ incremental_rust_test(
     name = "engine_sdk_engine_test",
     size = "large",
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs", "//crates/daemon-engine:fixtures"],
-    compile_data = SDK_TEST_COMPILE_DATA,
+    compile_data = SDK_TEST_COMPILE_DATA + ["//:specs/spec-writes/boundary.toml"],
     crate_features = ["whole-engine"],
     crate_name = "alondra_engine_sdk",
     crate_root = "src/lib.rs",
@@ -227,6 +227,8 @@ rust_inputs_test(
 )
 
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__", "//deploy/brew:__pkg__"])
+# The host's tests read the assumptions this test names about the fake agy.
+exports_files(["src/sdk_owner/antigravity_tests.rs"], visibility = ["//agent-host:__pkg__"])
 
 # The crate's production sources: the crash report's log catalog reads them, and fails on a test
 # file among them; alondrad's lock policy test reads them too.
@@ -262,11 +264,24 @@ filegroup(
     visibility = ["//:__pkg__"],
 )
 
+# What the component spec-writes owns, reads and tests here, its engine suite, for the test that
+# validates the repository's specs.
+filegroup(
+    name = "spec_writes_files",
+    srcs = [
+        "src/sdk_owner.rs",
+        "src/spec_writes.rs",
+        "src/spec_writes_tests.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
 # What the component task-close owns here, for the test that validates the repository's specs.
 filegroup(
     name = "task_close_files",
     srcs = [
         "src/task_closer.rs",
+        "src/sdk_owner/delivery_leftovers_tests.rs",
         "src/task_closer/task_close_tests.rs",
         "src/task_closer/tests.rs",
     ],
@@ -281,6 +296,19 @@ filegroup(
         "src/engine_tests/orchestrator_tools_tests.rs",
         "src/sdk_owner/pause_tests.rs",
         "src/sdk_owner/stage_tests.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+# What the component session-recovery owns or reads here, for the test that validates the repository's specs.
+filegroup(
+    name = "session_recovery_files",
+    srcs = [
+        "src/sdk_owner.rs",
+        "src/sdk_owner/session_refresh.rs",
+        "src/sdk_owner/session_recovery.rs",
+        "src/sdk_owner/session_recovery_tests.rs",
+        "src/provider_transition.rs",
     ],
     visibility = ["//:__pkg__"],
 )

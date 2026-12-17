@@ -1,0 +1,12 @@
+{
+  "about": "The agy versions and agent names the account check and the Antigravity host both accept or refuse. The daemon's tests (crates/core) and the host's tests (agent-host) read this file.",
+  "agents": [
+    { "version": "1.5.14", "name": "Antigravity ACP Server", "result": "accepted", "reads_as": "1.5.14" },
+    { "version": "1.5.14-beta", "name": "Antigravity ACP Server", "result": "accepted", "reads_as": "1.5.14" },
+    { "version": "1.5.12", "name": "Antigravity ACP Server", "result": "accepted", "reads_as": "1.5.12" },
+    { "version": "1.5.11", "name": "Antigravity ACP Server", "result": "too_old", "reads_as": "1.5.11" },
+    { "version": "1.5.11-beta", "name": "Antigravity ACP Server", "result": "too_old", "reads_as": "1.5.11" },
+    { "version": "1.5.14", "name": "Other Agent", "result": "other_agent", "reads_as": "1.5.14" },
+    { "version": "1.5.14", "name": "antigravity-acp", "result": "accepted", "reads_as": "1.5.14" }
+  ]
+}

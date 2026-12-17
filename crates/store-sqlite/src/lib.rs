@@ -50,6 +50,7 @@ mod task_context;
 pub mod batch_effects;
 mod batch_recovery;
 pub mod retention;
+pub mod history_summary;
 
 use alondra_domain_model::*;
 use anyhow::{Context, Result, ensure};
@@ -86,6 +87,7 @@ const REQUEST_FOLDS: &str = "CREATE TABLE IF NOT EXISTS request_folds(request_id
 /// The revision the orchestrator's current batch started from.
 const ORCHESTRATOR_BATCH: &str = "CREATE TABLE IF NOT EXISTS orchestrator_batch(singleton INTEGER PRIMARY KEY CHECK(singleton=1), base INTEGER NOT NULL CHECK(base>0));";
 pub(crate) const TASK_CONTINUATIONS: &str = "CREATE TABLE IF NOT EXISTS task_continuations(task_id TEXT PRIMARY KEY REFERENCES tasks(id), continues TEXT NOT NULL REFERENCES tasks(id));";
+const TASK_ABSORPTIONS: &str = "CREATE TABLE IF NOT EXISTS task_absorptions(task_id TEXT PRIMARY KEY REFERENCES tasks(id), into_task TEXT NOT NULL REFERENCES tasks(id), CHECK(task_id<>into_task));";
 const TASK_PROJECTS: &str = "CREATE TABLE IF NOT EXISTS task_projects(task_id TEXT PRIMARY KEY REFERENCES tasks(id), project TEXT NOT NULL CHECK(length(trim(project))>0));";
 /// The head branch GitHub names for each pull request, by which a task's worktrees made without
 /// Alondra are found. Kept outside the domain state, like task_models.
@@ -149,6 +151,10 @@ const TASK_WAITS: &str = "CREATE TABLE IF NOT EXISTS task_waits(\
  task_id TEXT PRIMARY KEY REFERENCES tasks(id),\
  targets TEXT NOT NULL CHECK(json_valid(targets)),\
  ended TEXT NOT NULL CHECK(json_valid(ended)));";
+/// The commands each task's node handed Alondra with `run_command`.
+const TASK_COMMAND_RUNS: &str = "CREATE TABLE IF NOT EXISTS task_command_runs(\
+ task_id TEXT PRIMARY KEY REFERENCES tasks(id),\
+ runs TEXT NOT NULL CHECK(json_valid(runs)));";
 /// The Requests sent as maintenance messages, kept beside them; created on every open like
 /// task_relations.
 const ORCHESTRATOR_SESSION: &str = "CREATE TABLE IF NOT EXISTS orchestrator_session(\
@@ -186,6 +192,11 @@ const TASK_POST_MERGE_WORK: &str = "CREATE TABLE IF NOT EXISTS task_post_merge_w
 /// created on every open like task_relations.
 const TASK_POST_MERGE_TURNS: &str = "CREATE TABLE IF NOT EXISTS task_post_merge_turns(\
  task_id TEXT PRIMARY KEY REFERENCES task_post_merge_work(task_id));";
+/// Worktrees a provider reported while git could not run, to be checked again; created on every
+/// open like task_relations.
+const TASK_UNCHECKED_WORKTREES: &str = "CREATE TABLE IF NOT EXISTS task_unchecked_worktrees(\
+ task_id TEXT NOT NULL, path TEXT NOT NULL, origin TEXT NOT NULL CHECK(json_valid(origin)), branch TEXT,\
+ PRIMARY KEY(task_id,path));";
 /// The pull requests whose merge ended a task, kept beside its wrap-up.
 const TASK_MERGED_ENDS: &str = "CREATE TABLE IF NOT EXISTS task_merged_ends(task_id TEXT PRIMARY KEY REFERENCES tasks(id), pull_requests TEXT NOT NULL);";
 /// How the node's turns went since Alondra asked it to clean up, kept beside the task's wrap-up;
@@ -327,7 +338,7 @@ const TASK_WORKTREE_RECORDS: &str = "CREATE TABLE IF NOT EXISTS task_worktree_re
  origin TEXT NOT NULL CHECK(origin IN('task','inherited','subagent','entered')),\
  branch TEXT,\
  discard INTEGER NOT NULL CHECK(discard IN(0,1)),\
- end TEXT CHECK(end IS NULL OR end IN('removed','kept_by_user','users_own','handed_over')),\
+ end TEXT CHECK(end IS NULL OR end IN('removed','kept_by_user','users_own','handed_over','released_while_idle')),\
  PRIMARY KEY(task_id,path));";
 /// What the user allowed for the rest of each open task, by the permission card it was allowed on.
 const TASK_GRANTS: &str = "CREATE TABLE IF NOT EXISTS task_permission_grants(\
@@ -703,6 +714,7 @@ impl DomainStore {
         tx.execute_batch(batch_effects::SCHEMA)?;
         tx.execute_batch(TASK_PROJECTS)?;
         tx.execute_batch(TASK_CONTINUATIONS)?;
+        tx.execute_batch(TASK_ABSORPTIONS)?;
         tx.execute_batch(TASK_CREATIONS)?;
         tx.execute_batch(TASK_USER_INPUTS)?;
         tx.execute_batch(MERGE_VERDICTS)?;
@@ -713,9 +725,12 @@ impl DomainStore {
         tx.execute_batch(MODEL_METRICS)?;
         tx.execute_batch(sdd_record::SCHEMA)?;
         model_metrics::add_routing_columns(&tx)?;
+        model_metrics::add_validation_columns(&tx)?;
+        model_metrics::add_turn_columns(&tx)?;
         repository::add_snooze_columns(&tx)?;
         repository::add_merge_override_column(&tx)?;
         repository::add_shortened_column(&tx)?;
+        repository::add_running_reason_columns(&tx)?;
         typed_cards::upgrade(&tx)?;
         tx.execute_batch(STOP_BLOCKS)?;
         tx.execute_batch(API_FAILURES)?;
@@ -723,6 +738,7 @@ impl DomainStore {
         tx.execute_batch(TASK_WRAP_UPS)?;
         tx.execute_batch(TASK_RELATIONS)?;
         tx.execute_batch(TASK_WAITS)?;
+        tx.execute_batch(TASK_COMMAND_RUNS)?;
         repository::add_task_pr_columns(&tx)?;
         repository::allow_several_prs_per_task(&tx)?;
         tx.execute_batch(MAINTENANCE_REQUESTS)?;
@@ -742,6 +758,7 @@ impl DomainStore {
         tx.execute_batch(ORCHESTRATOR_DELIVERIES)?;
         tx.execute_batch(TASK_POST_MERGE_WORK)?;
         tx.execute_batch(TASK_POST_MERGE_TURNS)?;
+        tx.execute_batch(TASK_UNCHECKED_WORKTREES)?;
         tx.execute_batch(TASK_CLEANUP_TURNS)?;
         tx.execute_batch(TASK_MERGED_ENDS)?;
         tx.execute_batch(TASK_PRIORITIES)?;
@@ -777,7 +794,7 @@ impl DomainStore {
         tx.execute_batch("CREATE TABLE IF NOT EXISTS worktree_storage(path TEXT PRIMARY KEY, storage TEXT NOT NULL CHECK(json_valid(storage)));")?;
         tx.execute_batch(TASK_WORKTREE_RECORDS)?;
         tx.execute_batch(discarded_observations::SCHEMA)?;
-        repository::allow_handed_over_worktrees(&tx, TASK_WORKTREE_RECORDS)?;
+        repository::allow_every_worktree_end(&tx, TASK_WORKTREE_RECORDS)?;
         tx.execute_batch(TASK_GRANTS)?;
         tx.execute_batch(handover::SDK_HANDOVER_STEPS)?;
         tx.execute_batch(account_move::ACCOUNT_MOVE_STEPS)?;
@@ -896,6 +913,13 @@ impl DomainStore {
         if let Some(cached) = &mut self.cached {
             cached.total_changes = self.conn.total_changes();
         }
+    }
+    /// The domain as its tables hold it now, read afresh into a copy nobody else shares: what
+    /// takes it apart to see what each of its parts weighs.
+    pub fn load_owned(&mut self) -> Result<DomainState> {
+        let tx = self.conn.transaction()?;
+        check_schema(&tx)?;
+        repository::load(&tx)
     }
     pub fn load(&mut self) -> Result<Arc<DomainState>> {
         let tx = self.conn.transaction()?;
@@ -1334,6 +1358,19 @@ impl DomainStore {
     pub fn task_worktree(&self, task_id: &TaskId) -> Result<Option<String>> {
         Ok(self.conn.query_row("SELECT dir FROM task_worktrees WHERE task_id=?1", [&task_id.0], |row| row.get(0)).optional()?)
     }
+    pub fn unchecked_worktrees(&self, task_id: &TaskId) -> Result<Vec<alondra_engine_ports::worktrees::Unchecked>> {
+        let mut query = self.conn.prepare("SELECT path,origin,branch FROM task_unchecked_worktrees WHERE task_id=?1 ORDER BY path")?;
+        let rows = query.query_map([&task_id.0], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get(2)?)))?;
+        rows.map(|row| {
+            let (path, origin, branch) = row?;
+            Ok(alondra_engine_ports::worktrees::Unchecked { path, origin: serde_json::from_str(&origin)?, branch })
+        }).collect()
+    }
+    pub fn forget_unchecked_worktree(&mut self, task_id: &TaskId, path: &str) -> Result<()> {
+        self.conn.execute("DELETE FROM task_unchecked_worktrees WHERE task_id=?1 AND path=?2", params![task_id.0, path])?;
+        self.note_side_write();
+        Ok(())
+    }
     pub fn pr_branches(&self) -> Result<std::collections::BTreeMap<alondra_domain_model::PrId, String>> {
         let mut query = self.conn.prepare("SELECT pr_id,branch FROM pr_branches")?;
         let rows = query.query_map([], |row| Ok((alondra_domain_model::PrId(row.get(0)?), row.get(1)?)))?;
@@ -1660,6 +1697,11 @@ impl DomainStore {
             })
         })?
         .collect::<rusqlite::Result<_>>()?)
+    }
+    pub fn owes_node_a_message(&self, task: &TaskId) -> Result<bool> {
+        Ok(self.conn.query_row("SELECT EXISTS(SELECT 1 FROM domain_messages m JOIN domain_outbox o ON o.message_id=m.id \
+            WHERE m.task_id=?1 AND m.recipient_kind='agent' AND o.state IN('pending','retryable','dispatching') \
+            AND NOT EXISTS(SELECT 1 FROM domain_message_user_targets u WHERE u.message_id=m.id))", [&task.0], |row| row.get(0))?)
     }
     /// The user notices of cards the orchestrator put during a pass that has not ended: they wait
     /// for its end, so a card the same pass settles or withdraws never reaches the phone.
@@ -1994,7 +2036,12 @@ mod write_cost_tests;
 mod pr_identity_tests;
 #[cfg(test)]
 mod branch_refresh_tests;
+#[cfg(test)]
+mod provider_transition_tests;
 pub mod retention_fixtures;
+mod stored_journals;
+mod stored_details;
+mod ended_details;
 #[path = "load_bench.rs"]
 pub mod load_bench;
 #[cfg(test)]

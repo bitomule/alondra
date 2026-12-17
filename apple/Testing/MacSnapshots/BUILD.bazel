@@ -55,6 +55,7 @@ swift_test(
         "//apple:AlondraMacWorkspace",
         "//apple/Contract:AlondraContract",
         "//apple/Data/Feed:AlondraFeed",
+        "//apple/Data/Transport:AlondraTransport",
         "//apple/Design:AlondraDesign",
         "//apple/Features:AlondraFeatures",
         "@swiftpkg_swift_composable_architecture//:ComposableArchitecture",

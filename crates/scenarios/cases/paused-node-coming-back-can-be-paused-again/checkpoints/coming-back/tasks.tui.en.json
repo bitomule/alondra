@@ -74,7 +74,7 @@
                 "kind": "view"
               },
               "struck": false,
-              "subtitle": "Write the release notes",
+              "subtitle": "Running · working · Write the release notes",
               "title": "Write the release notes"
             }
           ],
@@ -130,7 +130,7 @@
                 "kind": "view"
               },
               "struck": false,
-              "subtitle": "Starts when there is room · Write the release notes",
+              "subtitle": "Running · waits for its turn · 1st of 1 · 1 of 1 slots taken · Write the release notes",
               "title": "Add the changelog"
             }
           ],

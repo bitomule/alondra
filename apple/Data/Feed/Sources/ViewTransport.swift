@@ -686,6 +686,7 @@ public actor ViewActionSender {
     private func recoverOrResend(_ current: inout Pending) async throws -> ActionResponse {
         var held: Recorded<ActionResponse> = .unknown
         do { held = try await transport.lookupAction(current.request, body: current.body) }
+        catch APIError.inProgress { throw APIError.inProgress }
         catch where ActionDeliveryDisposition(error) == .retry {}
         if case let .answered(response) = held {
             try await applied(current, response: response)

@@ -20,6 +20,7 @@ pub mod artifact;
 pub mod automerge;
 pub mod config;
 pub use alondra_foundation::daemon_log;
+pub use alondra_foundation::log as run_log;
 pub mod event;
 pub mod issues;
 pub mod machine_incident;

@@ -281,6 +281,11 @@ private final class AccountTokens: Sendable {
     #expect(try PairingInvitation(qrPayload: invitation()).macIrohEndpoint == nil)
 }
 
+@Test(arguments: ["", "https://example.com/menu", "not json", "{}", "[1, 2]", #"{"version": "1"}"#])
+func aCodeThatIsNotAnAlondraInvitationSaysSo(payload: String) {
+    #expect(throws: PairingError.invalidInvitation) { try PairingInvitation(qrPayload: payload) }
+}
+
 @Test func theMacsIrohEndpointIsSavedOnceAndOnlyWhenValid() throws {
     let pairing = ApprovedServicePairing(relayURL: URL(string: "https://relay.example"), macID: "mac-1", deviceID: "phone-1",
         ownerSub: "owner-1", macSigningKey: "k", macAgreementKey: "a", signingPrivateKey: Data(), agreementPrivateKey: Data(),

@@ -16,6 +16,10 @@ public enum DirectRouteError: Error, Equatable, Sendable {
 public enum DirectSessionError: Error, Equatable, Sendable {
     /// The Mac itself, in an answer sealed with the pinned keys, said it revoked this device.
     case deviceRevoked
+    /// The Mac got the request after it expired twice, the second time sealed on its own clock;
+    /// nothing ran. `skewMilliseconds` is the Mac's clock minus this device's when that is far
+    /// enough off to be the cause.
+    case arrivedExpired(skewMilliseconds: Int64?)
 }
 
 /// Picks the address one paired Mac answers on: LAN, then the tailnet IP, then the tailnet name.

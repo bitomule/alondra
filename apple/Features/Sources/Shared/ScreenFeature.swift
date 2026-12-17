@@ -7,15 +7,14 @@ import Foundation
 /// embeds, with no rendering. The screen starts it from `.task`, so it stops when the screen leaves.
 /// A load that fails is tried again on its own, slower each time, and at once when the app
 /// retries the connection; what was already shown stays on screen meanwhile. A failure that
-/// usually clears by itself is only shown, with its reason, once it keeps happening.
+/// usually clears by itself is never the screen's to show: the connection state says why the Mac
+/// is not answering, once it has gone long enough without.
 @Reducer
 public struct ScreenFeature: Sendable {
     public init() {}
 
     @ObservableState
     public struct State: Equatable {
-        /// Failures in a row of the kind that clears by itself before the screen shows one.
-        public static let passingFailuresShown = ConnectionMachine.passingFailuresShown
         /// What a screen with nothing to show says while the Mac answers; why it does not answer
         /// is the connection state's to say.
         public static var failure: String { String(localized: "Couldn’t load this from your Mac. Try again.") }
@@ -30,7 +29,8 @@ public struct ScreenFeature: Sendable {
         public let key: ViewKey
         public var document: ViewDocument?
         public var phase = Phase.loading
-        public var failures = 0
+        /// Loads tried since the last document, only to space out the next retry.
+        public var attempt = 0
 
         public init(key: ViewKey) { self.key = key }
     }
@@ -85,7 +85,7 @@ public struct ScreenFeature: Sendable {
                 guard document.key == state.key.rawValue else { return .none }
                 state.document = document
                 state.phase = .loaded
-                state.failures = 0
+                state.attempt = 0
                 return .cancel(id: CancelID.retry(state.key.rawValue))
             case .missing:
                 state.document = nil
@@ -93,11 +93,11 @@ public struct ScreenFeature: Sendable {
                 return .none
             case .failed(let message):
                 state.phase = .failed(message)
-                state.failures += 1
+                state.attempt += 1
                 return retryLater(state)
             case .loadFailed(let problem):
-                state.failures += 1
-                if problem == .unexpected || !ConnectionMachine.isPassing(problem) || state.failures >= State.passingFailuresShown {
+                state.attempt += 1
+                if !ConnectionMachine.isPassing(problem) || problem == .unexpected {
                     state.phase = .failed(State.failure)
                 }
                 return retryLater(state)
@@ -109,7 +109,7 @@ public struct ScreenFeature: Sendable {
     /// or the Mac starts answering again.
     private func retryLater(_ state: State) -> Effect<Action> {
         let random = withRandomNumberGenerator { Double.random(in: 0...1, using: &$0) }
-        let delay = ConnectionBackoff.standard.delay(attempt: state.failures - 1, random: random)
+        let delay = ConnectionBackoff.standard.delay(attempt: state.attempt - 1, random: random)
         return .run { [clock, viewsClient] send in
             await viewsClient.waitToRetry(after: delay, clock: clock)
             guard !Task.isCancelled else { return }

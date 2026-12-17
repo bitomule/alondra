@@ -70,6 +70,10 @@ After the last round, turn the prose into files:
   ("Then validating 1,000 scenarios reads each file once").
 - **A behaviour only a person or an agent can judge** (a screen, a wording) is `@judged`, or
   `@judged:capture` with `@evidence:<pattern>` for committed captures.
+- **A document is never judged against the code.** What it says is compared by a test (every
+  symbol it cites exists, its list of states matches the enum) or the document is generated.
+- **Cite code by file and symbol** (`src/refunds.rs::refund`), never by a line number, in specs
+  and in any document a validation reads: `alondra spec lint` refuses a line number.
 - **A new component** gets `specs/<component>/boundary.toml` (what it owns, what it regenerates,
   its inputs and suites) and the scenarios its boundary needs (`@boundary:dependencies`, and
   `@boundary:surface` or `@boundary:data` when it names them).

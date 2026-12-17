@@ -34,7 +34,7 @@ fn world() -> World {
 }
 
 fn plan(w: &World, extra: serde_json::Value) -> LaunchPlan {
-    let mut plan = json!({"name": "app/next", "cwd": w.project.to_str().unwrap(), "model": "sonnet", "reason": "clear"});
+    let mut plan = json!({"name": "app/next", "cwd": w.project.to_str().unwrap(), "model": "sonnet", "reason": "clear", "mission": "Improve editor contrast\nVerify the readable editor"});
     plan.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
     serde_json::from_value(plan).unwrap()
 }
@@ -43,6 +43,41 @@ fn create(deps: &[&str], launch: Option<LaunchPlan>) -> Command {
     Command::CreateTask { priority: Default::default(), plan_items: None, continues: None,
         task_id: "next".into(), request_id: "r".into(), title: "Next".into(), agent_id: None, review_prs: false,
         dependencies: deps.iter().map(|dep| (*dep).into()).collect(), stack: None, launch,
+    }
+}
+
+// spec: node-calls.task-missions/mission-shape
+#[test]
+fn creation_requires_a_multiline_mission_and_preserves_phase_and_review_roles() {
+    super::wired();
+    let w = world();
+    for (plan_items, continues, role) in [
+        (None, None, None),
+        (Some(alondra_domain_model::PlanItems { from_task: "source".into(), items: vec!["2".into()] }), None, None),
+        (None, Some("source".into()), None),
+        (None, None, Some(alondra_domain_model::TaskRole::Review)),
+        (None, None, Some(alondra_domain_model::TaskRole::Design)),
+        (None, None, Some(alondra_domain_model::TaskRole::Implementation)),
+    ] {
+        for (mission, accepted) in [(None, false), (Some(""), false), (Some("  \n\t"), false), (Some("Fix the editor"), false), (Some("\nFix the editor\n  "), false), (Some("Fix the editor\r\n\r\nVerify contrast"), true), (Some("Fix the editor\nVerify contrast"), true)] {
+            let mut launch = plan(&w, json!({"mission": mission}));
+            launch.role = role;
+            let mut command = create(&[], Some(launch));
+            if let Command::CreateTask { plan_items: items, continues: original, .. } = &mut command {
+                *items = plan_items.clone();
+                *original = continues.clone();
+            }
+            let result = check_launch_plan(&w.domain, &w.home, &command);
+            if accepted {
+                result.unwrap();
+            } else {
+                let error = result.unwrap_err();
+                assert_eq!(error.code, "task_mission_required", "{mission:?}");
+                assert_eq!(error.subject.as_deref(), Some("launch.mission"));
+                assert!(error.message.contains("two non-empty lines"));
+                assert!(w.domain.state().unwrap().tasks.is_empty());
+            }
+        }
     }
 }
 
@@ -87,6 +122,7 @@ fn a_new_tasks_plan_is_checked_against_the_disk_and_the_request() {
     check_launch_plan(&w.domain, &w.home, &Command::CancelTask { task_id: "t".into(), reason: None }).unwrap();
 }
 
+// spec: node-calls.task-missions/suggestion-mission
 #[test]
 fn a_suggestion_that_becomes_a_task_has_its_plan_checked_like_any_new_task() {
     super::wired();
@@ -99,9 +135,24 @@ fn a_suggestion_that_becomes_a_task_has_its_plan_checked_like_any_new_task() {
         },
     };
     check_launch_plan(&w.domain, &w.home, &settle(plan(&w, json!({})))).unwrap();
+    for mission in [serde_json::Value::Null, json!(""), json!("Fix the editor")] {
+        let error = check_launch_plan(&w.domain, &w.home, &settle(plan(&w, json!({"mission": mission})))).unwrap_err();
+        assert_eq!(error.code, "task_mission_required");
+        assert_eq!(error.subject.as_deref(), Some("launch.mission"));
+    }
     let missing = check_launch_plan(&w.domain, &w.home, &settle(plan(&w, json!({"cwd": "/no/such/folder"})))).unwrap_err();
     assert_eq!(missing.message, "directory /no/such/folder does not exist");
     assert!(check_launch_shape("POST", "/interactions/p/settlement", &json!({"decision": {"launch": {"name": "x"}}})).is_err());
+}
+
+// spec: node-calls.task-missions/legacy-plans
+#[test]
+fn saved_launch_plans_without_missions_can_be_validated_and_reopened() {
+    super::wired();
+    let w = world();
+    let legacy = plan(&w, json!({"mission": null}));
+    validate(&w.domain, &w.home, &"r".into(), &legacy).unwrap();
+    validate_reopening(&w.domain, &w.home, &"r".into(), &legacy).unwrap();
 }
 
 #[test]

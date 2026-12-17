@@ -2,6 +2,7 @@ import AlondraContract
 import AlondraDesign
 import AlondraFeatures
 import AlondraMacWorkspace
+import AlondraTransport
 import AppKit
 import ComposableArchitecture
 import SnapshotTesting
@@ -202,7 +203,7 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
             state.notice = WorkspaceNotice(event: .failure(spanish ? "Tu respuesta a «\(title)» no ha llegado a tu Mac."
                 : Optimistic.notConfirmed(title)))
             let store = Store(initialState: state) { EmptyReducer<MacAppFeature.State, MacAppFeature.Action>() }
-            assertWindow(size: CGSize(width: 420, height: 880), spanish: spanish, variants: [.light]) {
+            assertWindow(size: CGSize(width: 420, height: 880), spanish: spanish, variants: Appearance.allCases) {
                 VStack(spacing: 0) {
                     MacServiceSidebar(presentation: store.scope(state: \.macPresentation, action: \.macPresentation))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -501,6 +502,43 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         }
         if let failure { throw failure }
         return store
+    }
+
+    func test_unknownActionExplainsWhatToCheck() throws {
+        try unknownAction(reason: .unrecorded)
+    }
+
+    func test_interruptedActionExplainsWhatToCheck() throws {
+        try unknownAction(reason: .interrupted)
+    }
+
+    private func unknownAction(reason: APIError.OutcomeUnknownReason, testName: String = #function) throws {
+        let message = SendFailure(APIError.outcomeUnknown(reason: reason)).message
+        let strings = try XCTUnwrap(Bundle.main.path(forResource: "es", ofType: "lproj").flatMap(Bundle.init(path:)))
+        for spanish in [false, true] {
+            let store = try pullRequest(spanish: spanish) { actions, card in
+                actions.action = card.reply
+                actions.error = spanish ? strings.localizedString(forKey: message, value: nil, table: nil) : message
+            }
+            assertWindow(size: CGSize(width: 680, height: 400), spanish: spanish, testName: testName) {
+                MacViewActionSheet(presentation: store)
+            }
+        }
+    }
+
+    func test_runningActionKeepsItsReplyAndSaysTheMacIsStillDoingIt() throws {
+        for spanish in [false, true] {
+            let store = try pullRequest(spanish: spanish) { actions, card in
+                actions.action = card.reply
+                actions.text = spanish ? "Adelante con el cambio" : "Go ahead with the change"
+                actions.inFlight = true
+                actions.connection = .unreachable(.macNotAnswering)
+                actions.stamp = spanish ? "Enviado" : "Sent"
+            }
+            assertWindow(size: CGSize(width: 680, height: 400), spanish: spanish) {
+                MacViewActionSheet(presentation: store)
+            }
+        }
     }
 
     func test_closingWithoutMergingAsksFirstInRed() async throws {
@@ -969,6 +1007,52 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         let store = try presentation(detail: "tasks-mac") { $0.viewError = "Couldn’t load this from your Mac. Try again." }
         assertWindow(size: CGSize(width: 900, height: 520), variants: [.light]) {
             MacServiceDetail(presentation: store).environment(\.connectionState, .unreachable(.macNotAnswering))
+        }
+    }
+
+    /// The window as the Mac shows it while the connection is not live: the saved view stays, and the
+    /// subtitle is the one the window derives from the connection state.
+    private func savedWindow(_ connection: ConnectionState, spanish: Bool, summary: String, testName: String = #function) throws {
+        let store = try presentation(detail: "tasks-mac")
+        let subtitle = ConnectionIndicators(connection, hasSavedData: true).subtitle(summary: summary)
+        let spanishSubtitle = switch connection {
+        case .connecting: "Conectando…"
+        default: "datos guardados · tu Mac no responde"
+        }
+        assertWindow(size: CGSize(width: 900, height: 560), spanish: spanish, variants: Appearance.allCases, testName: testName) {
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: "Alondra").font(.headline)
+                    Text(verbatim: spanish ? spanishSubtitle : subtitle).font(.subheadline).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 20).padding(.vertical, 12)
+                MacServiceDetail(presentation: store).environment(\.connectionState, connection)
+            }
+        }
+    }
+
+    /// The Mac just stopped answering: the saved view stays, the window says it is connecting.
+    func test_detail_savedWhileConnectingToTheMac() throws {
+        for spanish in [false, true] { try savedWindow(.connecting, spanish: spanish, summary: "1 question · 2 tasks working") }
+    }
+
+    /// Thirty seconds without the Mac: the saved view stays and the window names the cause.
+    func test_detail_savedAfterThirtySecondsWithoutTheMac() throws {
+        for spanish in [false, true] { try savedWindow(.unreachable(.macNotAnswering), spanish: spanish, summary: "1 question · 2 tasks working") }
+    }
+
+    /// The Mac said the card is gone: the real reason, and no «try again» that could never work.
+    func test_aDefinitiveRefusalShowsItsRealReasonWithoutTryAgain() throws {
+        let message = SendFailure(APIError.server(status: 404, kind: nil, detail: nil, reasons: [])).message
+        let strings = try XCTUnwrap(Bundle.main.path(forResource: "es", ofType: "lproj").flatMap(Bundle.init(path:)))
+        for spanish in [false, true] {
+            let store = try pullRequest(spanish: spanish) { actions, card in
+                actions.action = card.reply
+                actions.error = spanish ? strings.localizedString(forKey: message, value: nil, table: nil) : message
+            }
+            assertWindow(size: CGSize(width: 680, height: 400), spanish: spanish) {
+                MacViewActionSheet(presentation: store)
+            }
         }
     }
 

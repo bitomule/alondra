@@ -339,6 +339,94 @@ fn the_domain_files_of_the_component_never_reach_outside() {
 
 // spec: task-close.boundary/depends-on-no-component
 #[test]
-fn the_component_depends_on_no_other() {
-    assert!(boundary()["depends_on"].as_array().unwrap().is_empty());
+fn the_component_depends_only_on_session_recovery() {
+    assert_eq!(boundary()["depends_on"].as_array().unwrap(), &[toml::Value::from("session-recovery")]);
+}
+
+/// Task `t` of the SDK node `a` that presented its final result while a command it started in the
+/// background runs, and whose turn ended with that command still running.
+fn delivered_with_a_command_running(post_merge: bool) -> DomainState {
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![
+        RuntimeObservation::WorkStarted { turn: "turn-1".into(), work: "tests".into() },
+    ] });
+    if post_merge {
+        must(&mut s, node("a"), Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some("Publish the release".into()), waits_for: vec![] });
+    }
+    must(&mut s, node("a"), Command::PresentResult {
+        attachments: vec![], task_id: "t".into(), interaction_id: "r".into(), body: "Done".into(), is_final: true, nothing_to_review: false,
+        targets: vec![DeliveryTarget::Text { text: "Done".into() }], checklist: vec![], card: CardSpec::delivery("Review it", &[], true),
+    });
+    end_turn(&mut s);
+    must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![
+        RuntimeObservation::WorkEnded { work: "tests".into(), continuation: "tests-ended".into() },
+    ] });
+    s
+}
+
+fn next_step(s: &DomainState) -> (alondra_domain::Party, alondra_domain::Owed) {
+    let obligation = s.lifecycle_of(&"t".into()).unwrap().obligation().expect("a live task owes a next step");
+    (obligation.party, obligation.owed)
+}
+
+// spec: task-close.delivery-leftovers/no-turn-after-final-delivery
+#[test]
+fn work_that_ended_after_the_final_result_owes_the_user_and_wakes_no_node() {
+    let s = delivered_with_a_command_running(false);
+    assert_eq!(next_step(&s), (alondra_domain::Party::User, alondra_domain::Owed::User));
+    assert!(s.host_releasable(&"t".into()), "nothing the node left running keeps its host");
+}
+
+// spec: task-close.delivery-leftovers/post-merge-work-keeps-running
+#[test]
+fn work_declared_for_after_the_merge_still_wakes_its_node_when_it_ends() {
+    let s = delivered_with_a_command_running(true);
+    assert_eq!(next_step(&s), (alondra_domain::Party::Alondra, alondra_domain::Owed::Wake));
+    assert!(!s.lifecycle_of(&"t".into()).unwrap().leaves_work_running());
+}
+
+// spec: task-close.delivery-leftovers/sent-back-after-stop
+#[test]
+fn what_a_node_runs_for_changes_asked_after_its_result_is_not_a_leftover() {
+    let mut s = delivered_with_a_command_running(false);
+    must(&mut s, Actor::System, Command::TellNode { task_id: "t".into(), text: "Rename the column".into(), from_user: true, answers: None });
+    let input = s.lifecycle_of(&"t".into()).unwrap().pending_inputs().first().map(|input| input.as_str().to_owned()).expect("the request waits for the node");
+    must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![
+        RuntimeObservation::TurnStarted { turn: "turn-2".into(), input },
+        RuntimeObservation::WorkStarted { turn: "turn-2".into(), work: "snapshots".into() },
+    ] });
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-2".into(), failure: None, failed: None });
+    assert!(!s.lifecycle_of(&"t".into()).unwrap().leaves_work_running(), "the command runs for the changes");
+    assert!(!s.host_releasable(&"t".into()), "the node keeps its host while it works");
+}
+
+// spec: task-close.idle-worktree-release/end-after-idle-release
+#[test]
+fn a_worktree_released_while_its_task_waits_ends_removed_with_the_task_and_comes_back_when_recorded_again() {
+    let path = "/repo/.claude/worktrees/t";
+    let release = |end| Command::ReleaseTaskWorktree { task_id: "t".into(), path: path.into(), end };
+    let record = Command::RecordTaskWorktree { task_id: "t".into(), path: path.into(), origin: WorktreeOrigin::Task, branch: Some("worktree-t".into()) };
+    let mut s = paused();
+    must(&mut s, Actor::System, record.clone());
+    must(&mut s, Actor::System, release(WorktreeEnd::ReleasedWhileIdle));
+    assert_eq!(the(&s).worktrees[path].end, Some(WorktreeEnd::ReleasedWhileIdle));
+    assert_eq!(the(&s).open_worktrees().count(), 0, "a released worktree is not open");
+    must(&mut s, Actor::System, record);
+    assert_eq!(the(&s).worktrees[path].end, None, "made again, it is the task's again");
+    must(&mut s, Actor::System, release(WorktreeEnd::ReleasedWhileIdle));
+    must(&mut s, user(), Command::CancelTask { task_id: "t".into(), reason: None });
+    must(&mut s, Actor::System, release(WorktreeEnd::Removed));
+    assert_eq!(the(&s).worktrees[path].end, Some(WorktreeEnd::Removed));
+}
+
+#[test]
+fn a_worktree_of_a_task_that_ends_is_never_released_while_idle() {
+    let path = "/repo/.claude/worktrees/t";
+    let mut s = paused();
+    must(&mut s, Actor::System, Command::RecordTaskWorktree { task_id: "t".into(), path: path.into(), origin: WorktreeOrigin::Task, branch: None });
+    must(&mut s, user(), Command::CancelTask { task_id: "t".into(), reason: None });
+    let refused = exec(&mut s, Actor::System, Command::ReleaseTaskWorktree { task_id: "t".into(), path: path.into(), end: WorktreeEnd::ReleasedWhileIdle });
+    assert_eq!(refused.unwrap_err().code, "conflict");
+    assert_eq!(the(&s).worktrees[path].end, None);
 }

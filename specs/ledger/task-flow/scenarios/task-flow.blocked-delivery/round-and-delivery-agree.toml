@@ -1,3 +1,7 @@
 [adequate]
+<<<<<<< HEAD
 inputs = "sha256:299d581addf5c3984444f88febb6d80893230fa354730455884372797f33861f"
+=======
+inputs = "sha256:3cb09c365348fbb1903941c9bdd5afa4f4187de9ee1767f0836ceec39f9e3091"
+>>>>>>> de8712313157f8f03ec1fa8694dd5d02e1af1d23
 verdict = "met"

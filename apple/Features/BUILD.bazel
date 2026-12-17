@@ -21,7 +21,7 @@ swift_library(
 
 swift_test(
     name = "AlondraFeaturesTests",
-    size = "small",
+    size = "medium",
     copts = STRICT_SWIFT_CONCURRENCY_COPTS,
     srcs = glob(["Tests/**/*.swift"]) + ["//apple/Testing/Fixtures:sources"],
     data = [

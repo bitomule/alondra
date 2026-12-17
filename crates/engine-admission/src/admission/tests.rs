@@ -256,7 +256,7 @@ fn memory_swinging_for_an_hour_puts_no_card_in_front_of_the_user_and_admits_only
 /// The last sample at 9 % is 10 s before the swing up, so the minute after it ends 50 s in.
 const ROOM_SINCE_SWING: Millis = 50_000;
 
-pub(super) struct Home(crate::test_support::Directory);
+pub(super) struct Home(pub(super) crate::test_support::Directory);
 impl Drop for Home {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
@@ -590,7 +590,7 @@ fn end_turn(domain: &DomainRuntime, id: &str) {
 
 /// The node's turn ends on a question for the user: it rests on the card and takes no slot. A node
 /// with no turn running already rests.
-fn finish(domain: &DomainRuntime, id: &str, now: Millis) {
+pub(super) fn finish(domain: &DomainRuntime, id: &str, now: Millis) {
     let Some(turn) = domain.state().unwrap().lifecycle_of(&id.into()).unwrap().turn().map(|turn| turn.as_str().to_owned()) else { return };
     let options = vec![alondra_domain_model::QuestionOption { id: "yes".into(), label: "Yes".into(), description: None }];
     run(domain, Actor::Agent { agent_id: AgentId(format!("agent-{id}")) }, Command::AskQuestion {
@@ -721,6 +721,26 @@ fn a_node_waiting_for_the_machine_leaves_its_slot_and_comes_back_through_the_gat
     assert_eq!((snapshot.working, snapshot.working_tasks.into_iter().collect::<Vec<_>>()), (1, vec![TaskId::from("t1")]),
         "back from its wait it takes its slot again");
     assert_eq!(ask(&domain, "t2", now + MIN), Err(Hold::Slots { working: 1, limit: 1 }));
+}
+
+/// A node whose own run is alive (a suite waiting its turn in the build queue) that declares a wait
+/// for the machine stays paused: the machine's room woke it at once, its turn ended with the run
+/// still queued, and each reminder it got made it declare the wait again.
+#[test]
+fn a_node_waiting_for_the_machine_with_its_own_run_alive_is_not_woken_by_the_machines_room() {
+    let (_home, domain) = world();
+    let gate = &domain.admission();
+    gate.tune(Tuning { spacing: 0, limit: Some(Limit::Fixed(1)) });
+    create(&domain, "t1");
+    let now = alondra_core::now_millis();
+    assert_eq!(ask(&domain, "t1", now), Ok(()));
+    start(&domain, "t1", now);
+    run(&domain, Actor::System, Command::RecordRuntimeFacts { task_id: "t1".into(), generation: 1, facts: vec![
+        RuntimeObservation::WorkStarted { turn: format!("turn-t1-{now}"), work: "claude-task:specs".into() },
+    ] });
+    assert!(gate.hold_back(&*domain, "agent-t1", Reason::Declared { reason: "Suites waiting in the build queue".into() }, now + MIN));
+    let snapshot = gate.snapshot(&*domain, now + MIN).unwrap();
+    assert!(!snapshot.queue.iter().any(|waiting| matches!(waiting.key, Key::Resume(_))), "{:?}", snapshot.queue);
 }
 
 #[test]

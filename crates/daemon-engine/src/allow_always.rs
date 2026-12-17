@@ -1,13 +1,10 @@
 //! «Allow always» on this Mac: which repo a node's prompt belongs to, the rules its card offers,
 //! and the repo's `.claude/settings.local.json` in its main checkout, where Claude Code keeps
-//! them. Claude Code writes a rule a held hook's card allowed always; for a decision asked through
-//! the SDK Alondra adds it, and it takes out exactly the rule the user removes, leaving every
-//! other byte as it was.
+//! them. For a decision asked through the SDK Alondra adds the rule, and it takes out exactly the
+//! rule the user removes, leaving every other byte as it was.
 
-use crate::domain_transport::TransportWork as _;
 use alondra_engine_ports::Runtime;
 use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
-use alondra_core::clock;
 use crate::locks::Poisonable as _;
 use std::io::Write;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
@@ -108,7 +105,6 @@ fn machine() -> String {
     if read { String::from_utf8_lossy(&name[..end]).into_owned() } else { String::new() }
 }
 
-/// How long a write of «Allow always» rules waits for the settings file; tests wait less.
 fn write_wait() -> std::time::Duration {
     if alondra_foundation::under_test() { std::time::Duration::from_millis(300) } else { std::time::Duration::from_secs(15) }
 }
@@ -132,57 +128,14 @@ fn remember(domain: &dyn Runtime, cwd: Option<&str>, offered: &[String], task_id
     Some(settings)
 }
 
-/// The user chose «allow always»: each rule is remembered, and once Claude Code has had time to
-/// write them, each is active if the repo's settings file has it, or missing if not.
-pub(crate) async fn chosen(domain: &std::sync::Arc<dyn Runtime>, cwd: Option<&str>, rules: &[String], task_id: Option<&str>, interaction_id: &str) -> Result<()> {
-    let recording = domain.clone();
-    let cwd = cwd.map(str::to_owned);
-    let offered = rules.to_vec();
-    let task_id = task_id.map(str::to_owned);
-    let interaction_id = interaction_id.to_owned();
-    let settings = domain.hook_work().run(move || remember(&*recording, cwd.as_deref(), &offered, task_id.as_deref(), &interaction_id)).await?;
-    let Some(settings) = settings else { return Ok(()) };
-    let started = clock::instant();
-    while alondra_core::clock::since(started) < write_wait() {
-        let settings = settings.clone();
-        let offered = rules.to_vec();
-        let written = domain.hook_work().run(move || {
-            let present = allowed(&settings).unwrap_or_default();
-            offered.iter().all(|rule| present.contains(&rules::settings_entry(rule)))
-        }).await?;
-        if written { break }
-        wait_for_write(&**domain).await;
-    }
-    let recording = domain.clone();
-    domain.hook_work().run(move || reconcile(&*recording)).await?;
-    Ok(())
-}
-
 /// The user chose «allow always» on a decision Claude asked for through the SDK, which never widens
 /// Claude's permissions itself: Alondra writes each rule into the repo's settings file, where
-/// Claude Code reads it for the next call, and remembers it as `chosen` does.
+/// Claude Code reads it for the next call, and remembers it.
 pub(crate) fn chosen_through_sdk(domain: &dyn Runtime, cwd: Option<&str>, rules: &[String], task_id: Option<&str>, interaction_id: &str) -> Result<()> {
     let Some(settings) = remember(domain, cwd, rules, task_id, interaction_id) else { return Ok(()) };
     add(&settings, &rules.iter().map(|rule| rules::settings_entry(rule)).collect::<Vec<_>>())?;
     reconcile(domain);
     Ok(())
-}
-
-pub(crate) struct ConfirmationWait {
-    pub entered: tokio::sync::oneshot::Sender<()>,
-    pub release: tokio::sync::oneshot::Receiver<()>,
-}
-
-async fn wait_for_write(_domain: &dyn Runtime) {
-    {
-        let confirmation = _domain.allow_always_wait().lock_or_recover("the «Allow always» write a test holds").take();
-        if let Some(confirmation) = confirmation {
-            confirmation.entered.send(()).unwrap();
-            confirmation.release.await.unwrap();
-            return;
-        }
-    }
-    clock::sleep(std::time::Duration::from_millis(250)).await;
 }
 
 /// The rules Alondra added, each checked against its settings file: a pending rule the file has
@@ -550,21 +503,5 @@ impl crate::domain_runtime::CommitObserver for ChosenAlways {
         if let Err(error) = written {
             log!("allow always: the rules of {interaction_id} were not written: {error:#}");
         }
-    }
-}
-
-/// What a test holds the next write of «Allow always» rules on.
-#[derive(Default)]
-pub(crate) struct Waits(pub std::sync::Mutex<Option<ConfirmationWait>>);
-
-crate::extension!(Waits);
-
-pub trait AllowAlwaysWait {
-    fn allow_always_wait(&self) -> &std::sync::Mutex<Option<ConfirmationWait>>;
-}
-
-impl<R: alondra_engine_ports::Runtime + ?Sized> AllowAlwaysWait for R {
-    fn allow_always_wait(&self) -> &std::sync::Mutex<Option<ConfirmationWait>> {
-        &alondra_engine_ports::extension::<Waits>(self.as_runtime()).0
     }
 }

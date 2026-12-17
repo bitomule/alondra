@@ -96,6 +96,14 @@ pub(super) fn build(context: &RenderContext<'_>) -> Status {
             tone: Tone::Warning,
             action: None,
         }),
+        github_limit: context.live.github_limited_until.as_ref().map(|until| super::Notice {
+            text: match context.lang {
+                super::Lang::Es => format!("GitHub limita las lecturas hasta las {until}"),
+                super::Lang::En => format!("GitHub limits reads until {until}"),
+            },
+            tone: Tone::Warning,
+            action: None,
+        }),
     };
     for gauge in &mut status.gauges {
         if !gauge.value.is_finite() {

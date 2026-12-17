@@ -260,8 +260,8 @@ public struct NewRequestFeature: Sendable {
                 }
             }
             .cancellable(id: CancelID.delivery(id), cancelInFlight: true),
-            .run { [clock] send in
-                try await clock.sleep(for: Optimistic.confirmationTimeout)
+            .run { [viewsClient] send in
+                guard await viewsClient.waitUntilUnreachable(), !Task.isCancelled else { return }
                 await send(.expired(id))
             }
             .cancellable(id: CancelID.confirmation(id), cancelInFlight: true)

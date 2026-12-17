@@ -15,27 +15,26 @@ use crate::views::observation::{Observation as ViewObservation, Metric};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-pub(crate) type Viewed<'a> = Pin<Box<dyn Future<Output = Option<Value>> + Send + 'a>>;
-
-/// `gh pr view --json`, behind a pointer so a test can answer for GitHub.
-pub trait PrView: Send + Sync + 'static {
-    fn view<'a>(&'a self, url: &'a str) -> Viewed<'a>;
-}
+pub use alondra_engine_ports::github::{PrView, ViaGh};
+#[cfg(test)]
+pub(crate) use alondra_engine_ports::github::Viewed;
 
 /// GitHub as a test sets it: `None` is GitHub not answering.
 #[cfg(test)]
 #[derive(Default)]
-pub(crate) struct FakePrView(pub Mutex<Option<Value>>);
+pub(crate) struct FakePrView(pub Mutex<Option<Value>>, Mutex<Option<alondra_engine_ports::github_limit::RateLimit>>);
 
 #[cfg(test)]
 impl FakePrView {
     pub(crate) fn answer(&self, view: Option<Value>) {
         *self.0.lock().unwrap() = view;
+    }
+    /// GitHub holds the reads of pull requests for `limit`.
+    pub(crate) fn limit(&self, limit: alondra_engine_ports::github_limit::RateLimit) {
+        *self.1.lock().unwrap() = Some(limit);
     }
 }
 
@@ -54,14 +53,8 @@ impl PrView for FakePrView {
         });
         Box::pin(async move { view })
     }
-}
-
-/// Any `Gh` as the view of pull requests: the registered GitHub, or a scenario's whole GitHub.
-pub struct ViaGh<G: ?Sized>(pub Arc<G>);
-
-impl<G: alondra_engine_ports::github::Gh + Send + Sync + ?Sized + 'static> PrView for ViaGh<G> {
-    fn view<'a>(&'a self, url: &'a str) -> Viewed<'a> {
-        self.0.view(url)
+    fn limited(&self) -> Option<alondra_engine_ports::github_limit::RateLimit> {
+        self.1.lock().unwrap().clone().filter(|limit| limit.left().is_some())
     }
 }
 
@@ -71,8 +64,10 @@ impl alondra_engine_ports::github::PrObserver for PrViewObserver {
     fn observe<'a>(&'a self, host: &'a str, repository: &'a str, number: u64) -> alondra_engine_ports::github::Observed<'a> {
         Box::pin(async move {
             let url = alondra_engine_ports::github::pr_url(host, repository, number);
-            let answer = self.0.view(&url).await
-                .ok_or_else(|| alondra_engine_ports::github::GhFailure::Unreadable("GitHub did not report the pull request".to_owned()))?;
+            let answer = self.0.view(&url).await.ok_or_else(|| match self.0.limited() {
+                Some(limit) => alondra_engine_ports::github::GhFailure::RateLimited(limit),
+                None => alondra_engine_ports::github::GhFailure::Unreadable("GitHub did not report the pull request".to_owned()),
+            })?;
             alondra_engine_ports::github::pr_facts(&answer).map_err(alondra_engine_ports::github::GhFailure::Unreadable)
         })
     }
@@ -320,21 +315,14 @@ impl PrDetails {
         if cache.entries.len() != before { cache.changes += 1; }
     }
 
+    /// Reads again the pull requests Alondra follows: one call per repository when the source
+    /// reads a repository's pull requests together, otherwise one per pull request.
     pub(crate) async fn refresh(&self, state: &DomainState, source: &dyn PrView) {
         let _refresh = self.refresh.lock().await;
         self.keep_only(state);
-        let pending = Mutex::new(state.pull_requests.values().filter(|pr| pr.is_tracked() && pr.state == PrState::Open));
-        let read = || async {
-            loop {
-                let Some(pr) = pending.lock_or_recover("the pull request refresh").next() else { break };
-                let request = self.begin(&pr.id.0);
-                let url = alondra_engine_ports::github::pr_url(&pr.host, &pr.repository, pr.number);
-                if let Some(view) = source.view(&url).await {
-                    self.complete(&pr.id.0, request, parse(&pr.id.0, pr.number, &view));
-                }
-            }
-        };
-        tokio::join!(read(), read());
+        alondra_engine_ports::github::refresh_details(state, source, |pr| self.begin(&pr.id.0), |pr, request, view| {
+            self.complete(&pr.id.0, request, parse(&pr.id.0, pr.number, &view));
+        }).await;
     }
 }
 
@@ -452,9 +440,11 @@ impl super::Client {
             if !missing.is_empty() {
                 return Err(DomainError::new("pr_images_missing", missing_images_text(pr, &missing)));
             }
-            if let Some(github) = self.domain.ports().port::<alondra_engine_ports::github::GitHub>() {
-                if let Ok(verdict) = github.merger.verdict(pr).await {
-                    let _ = self.api.pull_requests.record_verdict(&*self.domain, pr, verdict);
+            if let Ok(verdict) = self.pr_merger().verdict(pr).await {
+                let refusal = verdict_refusal(&state, task_id, pr, &verdict);
+                let _ = self.api.pull_requests.record_verdict(&*self.domain, pr, verdict);
+                if let Some(refusal) = refusal {
+                    return Err(refusal);
                 }
             }
         }
@@ -470,11 +460,12 @@ impl super::Client {
         let url = alondra_engine_ports::github::pr_url(&pr.host, &pr.repository, pr.number);
         let facts = self.pr_view().view(&url).await.and_then(|answer| alondra_engine_ports::github::pr_facts(&answer).ok())?;
         let head_ref = facts.identity.map(|identity| identity.head_ref).filter(|head_ref| !head_ref.is_empty())?;
-        let request = RefreshRequest { worktree, base: pr.base.clone(), head_ref, head: pr.head.clone(), method: state.branch_update };
+        let request = RefreshRequest { worktree, base: pr.base.clone(), head_ref, head: pr.head.clone(), method: state.branch_update, merged_below: vec![] };
         let work = alondra_core::clock::spawn_blocking(move || match refresher.plan(&request) {
             Planned::Ready(refresh) => refresher.publish(&request, &refresh).map(|()| refresh),
             Planned::NotDerived { conflicted } => Err(format!("files that are not derived conflict: {}", conflicted.join(", "))),
             Planned::Unavailable(reason) => Err(reason),
+            Planned::NotStacked => Err("the branch is not stacked".into()),
         });
         match alondra_core::clock::timeout(REFRESH_LIMIT, work).await {
             Ok(Ok(Ok(refresh))) => {
@@ -542,6 +533,12 @@ impl super::Client {
             .ok_or_else(|| DomainError::new("github_unreachable", "Alondra has no GitHub to confirm the task's pull requests"))?;
         if let Err(error) = self.api.pull_requests.catch_up_task(&*self.domain, &github, &source, task_id, *is_final).await {
             log!("could not read the PRs of {task_id} from GitHub: {error:#}");
+            if let Some(limit) = source.0.limited()
+                && let (Some(until), Some(left)) = (limit.resumes_utc(), limit.left())
+            {
+                return Err(DomainError::new("github_unreachable", format!("GitHub's rate limit holds Alondra's reads of pull requests until {until} \
+                    (in {} s), so the task's pull requests could not be confirmed and nothing was presented: present the result again after {until}", left.as_secs())));
+            }
             return Err(DomainError::new("github_unreachable", "GitHub could not confirm the task's pull requests: present the result again when it answers"));
         }
         Ok(())
@@ -602,6 +599,24 @@ const REFRESH_LIMIT: Duration = Duration::from_secs(300);
 const PRESENT_PAUSE: Duration = Duration::from_secs(2);
 const HEAD_ATTEMPTS: usize = 3;
 const HEAD_PAUSE: Duration = if cfg!(test) { Duration::ZERO } else { Duration::from_secs(2) };
+
+/// Why a presented PR, in whatever repository, is refused when GitHub's own verdict on merging it
+/// now is a conflict or a failing required check: the one read that does not trust an earlier
+/// clean answer after the base moved.
+fn verdict_refusal(state: &alondra_domain_model::DomainState, task_id: &alondra_domain_model::TaskId, pr: &PullRequest, verdict: &alondra_domain_model::MergeVerdict) -> Option<DomainError> {
+    use alondra_domain_model::{MergeBlocker, MergeVerdict};
+    let MergeVerdict::Blocked { blockers } = verdict else { return None };
+    if blockers.contains(&MergeBlocker::Conflicts) {
+        return Some(conflicts_refusal(state, task_id, pr));
+    }
+    let failing: Vec<&str> = blockers.iter().filter_map(|blocker| match blocker {
+        MergeBlocker::RequiredCheckFailing { name } => Some(name.as_str()),
+        _ => None,
+    }).collect();
+    (!failing.is_empty()).then(|| DomainError::new("pr_checks_failing", format!(
+        "The pull request {} ({}#{}) cannot merge because its required checks fail: {}. Nothing was presented: fix them, push, then present the PR again with present_result and its new head.",
+        alondra_engine_ports::github::pr_url(&pr.host, &pr.repository, pr.number), pr.repository, pr.number, failing.join(", "))))
+}
 
 /// Why the presentation of `task_id` is refused when its PR `pr` conflicts.
 fn conflicts_refusal(state: &alondra_domain_model::DomainState, task_id: &alondra_domain_model::TaskId, pr: &PullRequest) -> DomainError {
@@ -1017,6 +1032,50 @@ mod tests {
         let accepted = client.details.get(&pr.id.0).unwrap();
         assert!(accepted.conflicts && accepted.observed_at.is_some());
         assert_eq!(client.domain.state(), state, "no presentation or effect is committed by readonly verification");
+    }
+
+    /// GitHub's verdict on merging, by the repository of the pull request; every other read fails.
+    struct VerdictByRepository(Vec<(&'static str, alondra_domain_model::MergeVerdict)>);
+    impl alondra_engine_ports::github::PrMerger for VerdictByRepository {
+        fn verdict<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest) -> alondra_engine_ports::github::Pending<'a, alondra_domain_model::MergeVerdict> {
+            let verdict = self.0.iter().find(|(repository, _)| *repository == pr.repository).map(|(_, verdict)| verdict.clone());
+            Box::pin(async move { verdict.ok_or(alondra_engine_ports::github::GhFailure::Launch(std::io::ErrorKind::NotFound, "no verdict".into())) })
+        }
+        fn status<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest) -> alondra_engine_ports::github::Pending<'a, alondra_engine_ports::github::Status> { alondra_engine_doubles::github::Offline.status(pr) }
+        fn default_branch<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest) -> alondra_engine_ports::github::Pending<'a, String> { alondra_engine_doubles::github::Offline.default_branch(pr) }
+        fn retarget<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest, key: &'a alondra_domain_model::ProviderPrKey, base: &'a str) -> alondra_engine_ports::github::Pending<'a, ()> { alondra_engine_doubles::github::Offline.retarget(pr, key, base) }
+        fn merge<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest, key: &'a alondra_domain_model::ProviderPrKey, head: &'a str, method: MergeMethod) -> alondra_engine_ports::github::Pending<'a, ()> { alondra_engine_doubles::github::Offline.merge(pr, key, head, method) }
+        fn merge_bypassing<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest, key: &'a alondra_domain_model::ProviderPrKey, head: &'a str, method: MergeMethod) -> alondra_engine_ports::github::Pending<'a, ()> { alondra_engine_doubles::github::Offline.merge_bypassing(pr, key, head, method) }
+        fn in_queue<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest) -> alondra_engine_ports::github::Pending<'a, bool> { alondra_engine_doubles::github::Offline.in_queue(pr) }
+        fn is_draft<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest) -> alondra_engine_ports::github::Pending<'a, bool> { alondra_engine_doubles::github::Offline.is_draft(pr) }
+        fn ready<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest, key: &'a alondra_domain_model::ProviderPrKey) -> alondra_engine_ports::github::Pending<'a, ()> { alondra_engine_doubles::github::Offline.ready(pr, key) }
+        fn required_checks<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest, base: &'a str) -> alondra_engine_ports::github::Pending<'a, Vec<String>> { alondra_engine_doubles::github::Offline.required_checks(pr, base) }
+        fn bypassable_checks<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest, base: &'a str) -> alondra_engine_ports::github::Pending<'a, Vec<String>> { alondra_engine_doubles::github::Offline.bypassable_checks(pr, base) }
+        fn can_merge<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest) -> alondra_engine_ports::github::Pending<'a, bool> { alondra_engine_doubles::github::Offline.can_merge(pr) }
+    }
+
+    #[tokio::test]
+    async fn a_pr_of_another_repository_that_cannot_merge_refuses_the_presentation_naming_it() {
+        use alondra_domain_model::{MergeBlocker, MergeVerdict};
+        for (blocker, code, says) in [
+            (MergeBlocker::Conflicts, "pr_conflicts", "conflicts with main"),
+            (MergeBlocker::RequiredCheckFailing { name: "build".into() }, "pr_checks_failing", "required checks fail: build"),
+        ] {
+            let (_home, client, pr) = foreground_fixture();
+            run(&*client.domain, Actor::Agent { agent_id: "agent".into() }, "other-pr", Command::RegisterPr {
+                task_id: pr.task_id.clone(), pr_id: "pr-2".into(), host: "github.com".into(), repository: "other/repo".into(),
+                number: 20, head: "b".repeat(40), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+            });
+            client.use_pr_view(std::sync::Arc::new(CacheView::new(Some("MERGEABLE"))));
+            client.use_pr_merger(std::sync::Arc::new(VerdictByRepository(vec![
+                ("fixture/repo", MergeVerdict::mergeable()),
+                ("other/repo", MergeVerdict::Blocked { blockers: vec![blocker] }),
+            ])));
+            let refused = client.verify_presentation(&foreground_presentation(&pr)).await.unwrap_err();
+            assert_eq!(refused.code, code);
+            assert!(refused.message.contains("other/repo") && refused.message.contains("/pull/20"), "names the repository and the PR: {}", refused.message);
+            assert!(refused.message.contains(says), "{}", refused.message);
+        }
     }
 
     #[tokio::test]

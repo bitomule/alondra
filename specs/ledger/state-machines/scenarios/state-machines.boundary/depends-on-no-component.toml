@@ -1,4 +1,8 @@
 [judged]
+<<<<<<< HEAD
 inputs = "sha256:22d917a122227328a9ecb449a9e8ca81656e20ab544b530e2c1e5d88e2497667"
+=======
+inputs = "sha256:96c399ff115c3454e1e2140ef8f5fb0180e76c2fd5b0849dbf5d7d66a80142da"
+>>>>>>> de8712313157f8f03ec1fa8694dd5d02e1af1d23
 verdict = "met"
 evidence = ["sha256:12687f3022435ec1009bbc546ec7e7212e6e2db6e117606ba19726bfb2763be6"]

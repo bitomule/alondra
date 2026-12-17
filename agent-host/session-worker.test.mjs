@@ -45,6 +45,7 @@ try {
   assert.deepEqual(args.flatMap((arg, at) => arg.startsWith('--plugin-dir=') ? [arg.slice(13)] : args[at - 1] === '--plugin-dir' ? [arg] : []), ['/fixture/plugin'], args.join(' '));
   assert.deepEqual(JSON.parse(value(args, '--settings')).permissions.deny, ['Bash(alondra answer:*)']);
   assert.equal(value(args, '--permission-mode'), 'auto', args.join(' '));
+  assert.deepEqual(value(args, '--disallowedTools')?.split(','), ['CronCreate', 'ScheduleWakeup'], `no session schedules its own wake: ${args.join(' ')}`);
   assert.equal(value(args, '--model'), undefined, `no model unless the launch chose one: ${args.join(' ')}`);
   assert.equal(value(args, '--effort'), undefined, `no effort unless the launch chose one: ${args.join(' ')}`);
   assert.equal(value(args, '--session-id'), '00000000-0000-4000-8000-0000000000b2', args.join(' '));
@@ -57,7 +58,7 @@ try {
   const chosen = await launch('chosen', { worker: { plugins: [], settings: {}, model: 'opus', effort: 'xhigh', disallowed_tools: ['Bash', 'WebFetch'] } });
   assert.equal(value(chosen.args, '--model'), 'opus', chosen.args.join(' '));
   assert.equal(value(chosen.args, '--effort'), 'xhigh', chosen.args.join(' '));
-  assert.deepEqual(value(chosen.args, '--disallowedTools')?.split(','), ['Bash', 'WebFetch'], chosen.args.join(' '));
+  assert.deepEqual(value(chosen.args, '--disallowedTools')?.split(','), ['Bash', 'WebFetch', 'CronCreate', 'ScheduleWakeup'], chosen.args.join(' '));
 
   const resumed = await launch('resumed', { worker: { plugins: [], settings: {} }, resume: true, sessionId: '00000000-0000-4000-8000-0000000000B3' });
   assert.equal(value(resumed.args, '--resume'), '00000000-0000-4000-8000-0000000000b3', `it resumes its session, by its lowercase id: ${resumed.args.join(' ')}`);

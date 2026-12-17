@@ -74,7 +74,7 @@ fn go_on_after(kind: NodePauseKind, host_ended: bool) -> String {
 
 fn go_on_text(kind: NodePauseKind) -> &'static str {
     match kind {
-        NodePauseKind::Disk => "Alondra held your next turn while the disk was nearly full. There is room again: carry on with your task.",
+        NodePauseKind::Disk => super::DISK_ROOM_AGAIN,
         NodePauseKind::Machine => "Alondra paused you while the Mac lacked room. The memory and the disks Alondra watches for your task have room again: carry on with your task and run again what was cut. If a write still fails because a disk is full, call wait_for_machine with resource disk and the path that could not be written.",
         NodePauseKind::Usage => "Your usage limit has reset. Carry on with what you were doing.",
         NodePauseKind::User => "You were resumed. Carry on with your task and run again what was cut.",
@@ -248,6 +248,7 @@ impl TaskActivity {
             Self::Live(LiveState::WaitingCapacity(Capacity::Usage)) => "waiting_usage",
             Self::Live(LiveState::WaitingCapacity(Capacity::ClaudeApi)) => "waiting_claude_api",
             Self::Live(LiveState::WaitingTask(_)) => "waiting_dependency",
+            Self::Live(LiveState::RunningCommands) => "running_commands",
             Self::Live(LiveState::Paused) => "paused",
             Self::NodeClosed => "node_closed",
         }
@@ -431,13 +432,25 @@ impl DomainState {
     /// that card (a plan, a permission, a question inside its turn), or it asked one through
     /// Alondra; its delivery and a pause are no such wait.
     pub fn node_waits_on_user(&self, agent: &AgentId) -> bool {
+        self.node_waits_on_user_in(&self.fact_index(), agent)
+    }
+
+    /// Every node that waits on the user, found with one look at the tasks and cards for all of
+    /// them: asking `node_waits_on_user` of each node made the gate cost nodes × cards.
+    pub fn agents_waiting_on_user(&self) -> BTreeSet<&AgentId> {
+        let index = self.fact_index();
+        self.agents.values().map(|agent| &agent.id).filter(|agent| self.node_waits_on_user_in(&index, agent)).collect()
+    }
+
+    fn node_waits_on_user_in(&self, index: &FactIndex<'_>, agent: &AgentId) -> bool {
         use alondra_domain::LiveState;
         if self.node_phase(agent) != Some(&NodePhase::ThroughSdk) {
             return false;
         }
-        let facts = self.task_facts(agent);
-        let delivery = self.node_task(agent).and_then(|t| t.final_presentation.clone());
-        facts.card || facts.held || matches!(self.sdk_live(agent), Some(LiveState::WaitingUser(cards))
+        let facts = self.facts_in(index, agent);
+        let task = index.tasks.get(agent).map(|(_, task)| *task);
+        let delivery = task.and_then(|t| t.final_presentation.clone());
+        facts.card || facts.held || matches!(self.sdk_live_of(agent, task), Some(LiveState::WaitingUser(cards))
             if cards.iter().any(|card| !self.node_pause_card(card) && Some(card) != delivery.as_ref()))
     }
 
@@ -507,13 +520,17 @@ impl DomainState {
     /// the end of a pause with nothing to go on with, so one its node still owes work on is told too.
     pub fn end_of_pause(&self, task: &TaskId, card: &InteractionId, lifecycles: &mut Lifecycles) -> Result<super::LifecycleRecord> {
         let lifecycle = self.lifecycle(lifecycles, task)?;
-        if lifecycle.advanced(lifecycle.revision(), alondra_domain::Event::EndPause { card: card.clone() }).is_ok_and(|ended| !self.stranded(task, &ended)) {
-            return Ok(super::LifecycleRecord::PauseEnded { card: card.clone() });
-        }
         let kind = match self.interactions.get(card).and_then(|card| card.system_card.as_ref()) {
             Some(SystemCard::NodePause { pause, .. }) => *pause,
             _ => NodePauseKind::User,
         };
+        // The disk held its next turn and nothing else will wake it: it is told there is room.
+        let held_by_disk_alone = kind == NodePauseKind::Disk && lifecycle.phase() == alondra_domain::TaskPhase::InProgress
+            && lifecycle.activity() == alondra_domain::ActivityView::Resting && lifecycle.pending_inputs().is_empty()
+            && matches!(lifecycle.awaits(), None | Some(alondra_domain::Await::Machine));
+        if !held_by_disk_alone && lifecycle.advanced(lifecycle.revision(), alondra_domain::Event::EndPause { card: card.clone() }).is_ok_and(|ended| !self.stranded(task, &ended)) {
+            return Ok(super::LifecycleRecord::PauseEnded { card: card.clone() });
+        }
         Ok(super::LifecycleRecord::Resumed { card: card.clone(), input: self.next_input(task), text: Some(go_on_after(kind, self.host_ended_since_pause(task))) })
     }
 

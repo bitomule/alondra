@@ -64,3 +64,9 @@ id = "disks"
 run = ["bazelisk", "test", "//crates/system:system_test"]
 tests = ["crates/system/src/disk_tests.rs"]
 timeout_minutes = 60
+
+[[suite]]
+id = "room-wakes"
+run = ["bazelisk", "test", "//crates/engine-sdk:engine_sdk_engine_test"]
+tests = ["crates/engine-sdk/src/sdk_owner/pause_tests.rs"]
+timeout_minutes = 90

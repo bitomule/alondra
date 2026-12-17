@@ -19,6 +19,7 @@ const HINT: &[u8] = b"Alondra host: socket listening";
 const BOOTSTRAP_LIMIT: usize = 65_536;
 const LINE_LIMIT: usize = 4096;
 const TAIL_LIMIT: usize = 16_384;
+const ERROR_TAIL_LIMIT: usize = 4096;
 const CONNECT_LIMIT: usize = 8;
 /// How often, in real time, a host that is opening its socket has its exit and the daemon's clock
 /// looked at. Its socket, its exit or the end of its output ends the wait; the I/O timeout is only
@@ -164,6 +165,7 @@ pub struct OwnedHost<O = OwnerGrant> {
     leader: Arc<Mutex<Option<rustix::process::Pid>>>,
     wake: mpsc::Receiver<Wake>,
     tail: Arc<Mutex<VecDeque<DiagnosticCode>>>,
+    errors: Arc<Mutex<VecDeque<u8>>>,
     drains: Vec<DiagnosticDrain>,
     lock_identity: (u64, u64),
 }
@@ -255,8 +257,9 @@ impl<O> OwnedHost<O> {
             let lock_identity = (metadata.dev(), metadata.ino());
             let (sender, wake) = mpsc::sync_channel(CONNECT_LIMIT);
             let tail = Arc::new(Mutex::new(VecDeque::with_capacity(TAIL_LIMIT)));
-            let (stdout_sender, stdout_drain) = prepare_drain(Some(sender), tail.clone())?;
-            let (stderr_sender, stderr_drain) = match prepare_drain(None, tail.clone()) {
+            let errors = Arc::new(Mutex::new(VecDeque::with_capacity(ERROR_TAIL_LIMIT)));
+            let (stdout_sender, stdout_drain) = prepare_drain(Some(sender), tail.clone(), None)?;
+            let (stderr_sender, stderr_drain) = match prepare_drain(None, tail.clone(), Some(errors.clone())) {
                 Ok(value) => value,
                 Err(error) => {
                     drop(stdout_sender);
@@ -318,6 +321,7 @@ impl<O> OwnedHost<O> {
                 leader,
                 wake,
                 tail,
+                errors,
                 drains,
                 lock_identity,
             })
@@ -425,6 +429,10 @@ impl<O> OwnedHost<O> {
     /// A handle that asks this host to stop from another thread, and never signals it once reaped.
     pub fn stopper(&self) -> HostStop {
         HostStop::new(Arc::new(Stopper(Leader::Launched(self.leader.clone()))))
+    }
+    /// The last 4 KB the host wrote on its error output.
+    pub fn error_tail(&self) -> Vec<u8> {
+        self.errors.lock().expect("host error tail poisoned").iter().copied().collect()
     }
     pub fn diagnostic_tail(&self) -> Vec<DiagnosticCode> {
         self.tail
@@ -600,6 +608,10 @@ impl StopHandle for Stopper {
     }
     fn end_tree(&self, tree: &[alondra_process_group::Member], grace: Duration) -> io::Result<()> {
         alondra_process_group::end_tree(tree, grace)
+    }
+    fn commands(&self) -> io::Result<Vec<String>> {
+        let Some(group) = self.process_group() else { return Ok(vec![]) };
+        alondra_process_group::commands_outside(group, &alondra_process_group::tree(group)?)
     }
     fn footprint(&self) -> io::Result<Option<u64>> {
         self.process_group().map(alondra_process_group::footprint).transpose()
@@ -780,10 +792,12 @@ impl<O> AdoptedHost<O> {
         &self.identity
     }
     /// Does not acquire the launch lock, rotate material, spawn or authenticate the peer.
-    /// Also records the process at the endpoint, which a later stop is addressed to.
+    /// Also records the process at the endpoint, which a later stop is addressed to: never this
+    /// process itself, which a stop would end.
     pub fn connect(&self, deadline: Instant) -> io::Result<UnixStream> {
         let stream = connect_identity(&self.identity, self.lock_identity, deadline)?;
-        *self.peer.lock().expect("adopted host peer poisoned") = alondra_process_group::peer(&stream)?;
+        let me = i32::try_from(std::process::id()).map_err(|_| refused("this process has no PID"))?;
+        *self.peer.lock().expect("adopted host peer poisoned") = alondra_process_group::peer(&stream)?.filter(|peer| peer.pid != me);
         Ok(stream)
     }
     /// Asks the process at the endpoint to stop from another thread, while it is still that process.
@@ -1085,6 +1099,7 @@ type Reader = Box<dyn DiagnosticReader + Send>;
 fn prepare_drain(
     sender: Option<mpsc::SyncSender<Wake>>,
     tail: Arc<Mutex<VecDeque<DiagnosticCode>>>,
+    errors: Option<Arc<Mutex<VecDeque<u8>>>>,
 ) -> io::Result<(mpsc::SyncSender<Reader>, DiagnosticDrain)> {
     let (reader_sender, reader_receiver) = mpsc::sync_channel::<Reader>(1);
     let (cancel, stop) = UnixStream::pair()?;
@@ -1125,6 +1140,9 @@ fn prepare_drain(
                     Ok(count) => count,
                 };
                 push_code(&tail, DiagnosticCode::OutputDiscarded);
+                if let Some(errors) = &errors {
+                    keep_errors(errors, &buffer[..count]);
+                }
                 if let Some(sender) = &sender {
                     for _ in 0..decoder.feed(&buffer[..count]) {
                         push_code(&tail, DiagnosticCode::ReadinessHint);
@@ -1144,6 +1162,12 @@ fn prepare_drain(
             thread: Some(handle),
         },
     ))
+}
+fn keep_errors(errors: &Mutex<VecDeque<u8>>, bytes: &[u8]) {
+    let mut errors = errors.lock().expect("host error tail poisoned");
+    errors.extend(bytes);
+    let excess = errors.len().saturating_sub(ERROR_TAIL_LIMIT);
+    errors.drain(..excess);
 }
 fn push_code(tail: &Arc<Mutex<VecDeque<DiagnosticCode>>>, code: DiagnosticCode) {
     let mut tail = tail.lock().expect("diagnostic code tail poisoned");
@@ -1214,6 +1238,9 @@ impl LaunchedHost for OwnedHost<()> {
     }
     fn diagnostic_tail(&self) -> Vec<DiagnosticCode> {
         OwnedHost::diagnostic_tail(self)
+    }
+    fn error_tail(&self) -> Vec<u8> {
+        OwnedHost::error_tail(self)
     }
     fn wait(&mut self) -> io::Result<ExitStatus> {
         OwnedHost::wait(self)
@@ -1292,6 +1319,7 @@ mod tests {
             leader: Arc::new(Mutex::new(Some(pid))),
             wake,
             tail: Arc::new(Mutex::new(VecDeque::new())),
+            errors: Arc::default(),
             drains: Vec::new(),
             lock_identity: (0, 0),
         };

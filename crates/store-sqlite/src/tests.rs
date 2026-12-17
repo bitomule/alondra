@@ -568,6 +568,74 @@ fn encrypted_resolution_has_a_durable_receipt_and_fences_stale_or_changed_decisi
 }
 
 #[test]
+fn older_databases_gain_an_empty_absorption_table_without_losing_tasks() {
+    let fixture = Fixture::new();
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    seeded(&mut store);
+    let expected = store.load().unwrap();
+    store.conn.execute_batch("DROP TABLE task_absorptions").unwrap();
+    drop(store);
+    for _ in 0..2 {
+        let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+        assert_eq!(store.load().unwrap(), expected);
+        assert_eq!(store.conn.query_row("SELECT count(*) FROM task_absorptions", [], |row| row.get::<_, i64>(0)).unwrap(), 0);
+    }
+}
+
+#[test]
+fn older_databases_gain_an_empty_unchecked_worktree_table_without_losing_tasks() {
+    let fixture = Fixture::new();
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    seeded(&mut store);
+    let expected = store.load().unwrap();
+    store.conn.execute_batch("DROP TABLE task_unchecked_worktrees").unwrap();
+    drop(store);
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    assert_eq!(store.load().unwrap(), expected);
+    assert!(store.unchecked_worktrees(&"task-1".into()).unwrap().is_empty());
+    let origin = serde_json::to_string(&WorktreeOrigin::Subagent).unwrap();
+    store.conn.execute("INSERT INTO task_unchecked_worktrees(task_id,path,origin,branch) VALUES('task-1','/Users/ana/wt',?1,NULL)", [&origin]).unwrap();
+    drop(store);
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    assert_eq!(store.load().unwrap(), expected);
+    let unchecked = store.unchecked_worktrees(&"task-1".into()).unwrap();
+    assert_eq!(unchecked.iter().map(|noted| (noted.path.as_str(), noted.origin)).collect::<Vec<_>>(), [("/Users/ana/wt", WorktreeOrigin::Subagent)]);
+    store.forget_unchecked_worktree(&"task-1".into(), "/Users/ana/wt").unwrap();
+    assert_eq!(count(&store, "task_unchecked_worktrees"), 0);
+}
+
+#[test]
+fn absorbed_tasks_keep_their_receiver_and_pending_request_after_reopening_sqlite() {
+    let fixture = Fixture::new();
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    seeded(&mut store);
+    let manager = Actor::Orchestrator { generation: 0 };
+    execute(&mut store, &manager, "receiver-request", Command::CreateRequest {
+        request_id: "receiver-request".into(), body: "Complete the shared work".into(),
+        auto_merge: false, maintenance: false, message: false,
+    });
+    execute(&mut store, &manager, "receiver-task", Command::CreateTask {
+        task_id: "receiver".into(), request_id: "receiver-request".into(), title: "Shared work".into(),
+        priority: Default::default(), plan_items: None, continues: None, agent_id: None,
+        review_prs: false, dependencies: BTreeSet::new(), stack: None,
+        launch: Some(LaunchPlan::new("node", "/synthetic/project")),
+    });
+    execute(&mut store, &manager, "absorb", Command::AbsorbTask {
+        task_id: "task-1".into(), into_task: "receiver".into(),
+    });
+    let expected = store.load().unwrap();
+    drop(store);
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    let loaded = store.load().unwrap();
+    assert_eq!(loaded.task_absorptions.get(&TaskId::from("task-1")), Some(&TaskId::from("receiver")));
+    assert!(!loaded.requests[&RequestId::from("request-1")].closed);
+    let outcomes = alondra_domain_model::checks::outcome_tasks(&loaded, &loaded.tasks[&TaskId::from("task-1")]);
+    assert_eq!(outcomes.iter().map(|task| task.id.clone()).collect::<Vec<_>>(), vec![TaskId::from("receiver")]);
+    assert!(!outcomes[0].over());
+    assert_eq!(loaded, expected);
+}
+
+#[test]
 fn a_reopened_store_keeps_its_rows() {
     let fixture = Fixture::new();
     let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
@@ -875,6 +943,22 @@ fn work_declared_after_the_merge_survives_a_restart_and_leaves_no_row_once_it_en
     assert!(!work.turn_since);
     execute(&mut store, &agent(), "finished", declare(None));
     assert_eq!((count(&store, "task_post_merge_work"), count(&store, "task_post_merge_turns")), (0, 0));
+}
+
+#[test]
+fn a_cancelled_new_session_survives_a_restart_and_leaves_no_row_once_it_is_asked_for_again() {
+    let fixture = Fixture::new();
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    seeded(&mut store);
+    execute(&mut store, &Actor::System, "asked", Command::RecordFreshSession { task_id: "task-1".into(), cause: alondra_domain_model::FreshSessionCause::ResumedSessionNeverStarted });
+    execute(&mut store, &Actor::System, "cancelled", Command::RecordCancelledNewSession { task_id: "task-1".into(), conversation: "conversation-1".into() });
+    drop(store);
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    let cancelled = store.load().unwrap().tasks[&"task-1".into()].cancelled_new_session.clone();
+    assert_eq!(cancelled, Some(alondra_domain_model::CancelledNewSession { conversation: "conversation-1".into(), cause: alondra_domain_model::FreshSessionCause::ResumedSessionNeverStarted }));
+    assert_eq!(count(&store, "task_cancelled_new_sessions"), 1);
+    execute(&mut store, &Actor::System, "asked-again", Command::RecordFreshSession { task_id: "task-1".into(), cause: alondra_domain_model::FreshSessionCause::TranscriptDeleted });
+    assert_eq!(count(&store, "task_cancelled_new_sessions"), 0);
 }
 
 #[test]
@@ -2249,7 +2333,7 @@ fn a_stored_wait_from_before_the_lifecycle_recorded_it_is_recorded_on_the_first_
         launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")), plan_items: None, continues: None,
     });
     let waiting = TaskId::from("task-2");
-    let recorded = store.load().unwrap().lifecycle_journal[&waiting].clone();
+    let recorded = store.load().unwrap().lifecycle_journal.read(&waiting).unwrap().clone();
     assert!(matches!(recorded.last(), Some(alondra_domain_model::LifecycleRecord::WaitsForTasks { .. })), "creating the task records its wait: {recorded:?}");
     drop(store);
     let conn = rusqlite::Connection::open(fixture.path()).unwrap();
@@ -2264,13 +2348,13 @@ fn a_stored_wait_from_before_the_lifecycle_recorded_it_is_recorded_on_the_first_
     let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
     let old = store.load().unwrap();
     assert_eq!(old.tasks[&waiting].state, TaskState::WaitingDependency, "the row kept the wait");
-    assert_eq!(old.lifecycle_journal[&waiting].len() + 1, recorded.len(), "the journal is the one kept before the wait was recorded");
+    assert_eq!(old.lifecycle_journal.read(&waiting).unwrap().len() + 1, recorded.len(), "the journal is the one kept before the wait was recorded");
     let owed = |s: &DomainState| s.obligation_of(&waiting).map(|owed| (owed.party, owed.owed));
     assert_eq!(owed(&old), Some((alondra_domain::Party::Capacity(alondra_domain::Capacity::Gate), alondra_domain::Owed::Room(alondra_domain::Capacity::Gate))), "before the first command it reads as a wait for a slot");
 
     execute(&mut store, &Actor::System, "listed", Command::ReviewWaits);
     let migrated = store.load().unwrap();
-    assert_eq!(migrated.lifecycle_journal[&waiting], recorded, "the first command records the wait it lacked");
+    assert_eq!(migrated.lifecycle_journal.read(&waiting).unwrap(), recorded, "the first command records the wait it lacked");
     assert_eq!(owed(&migrated), Some((alondra_domain::Party::Tasks, alondra_domain::Owed::Tasks)));
     let dependencies: Vec<String> = store.conn.prepare("SELECT dependency_id FROM lifecycle_dependencies WHERE task_id='task-2'").unwrap()
         .query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
@@ -2312,7 +2396,7 @@ fn the_texts_the_retention_lets_go_of_leave_the_state_the_store_keeps() {
         task_id: "task-1".into(), end: NodeEnd::Closed, agent_id: Some("agent-1".into()),
     });
     let told_text = |state: &DomainState| -> Vec<bool> {
-        state.lifecycle_journal[&TaskId::from("task-1")].iter()
+        state.lifecycle_journal.read(&TaskId::from("task-1")).unwrap().iter()
             .filter_map(|record| match record { LifecycleRecord::Told { text, .. } => Some(text.is_some()), _ => None })
             .collect()
     };
@@ -2343,7 +2427,7 @@ fn the_lifecycle_journal_is_persisted_append_only_and_read_back_on_restart() {
     let state = store.load().unwrap();
     let task = &state.tasks[&TaskId::from("task-1")];
     assert_eq!((task.state, task.ending), (TaskState::Closing, Some(alondra_domain_model::TaskEnding::Cancelling)));
-    assert_eq!(count(&store, "lifecycle_events") + 1, state.lifecycle_journal[&TaskId::from("task-1")].len() as i64, "every record after the plan is one event of the store");
+    assert_eq!(count(&store, "lifecycle_events") + 1, state.lifecycle_journal.records(&TaskId::from("task-1")) as i64, "every record after the plan is one event of the store");
     let expected = store.load().unwrap();
     drop(store);
 
@@ -2355,8 +2439,8 @@ fn the_lifecycle_journal_is_persisted_append_only_and_read_back_on_restart() {
     let state = restarted.load().unwrap();
     assert_eq!(state.tasks[&TaskId::from("task-1")].state, TaskState::Cancelled);
     let kept = count(&restarted, "lifecycle_events");
-    assert_eq!(kept + 1, state.lifecycle_journal[&TaskId::from("task-1")].len() as i64);
-    restarted.conn.execute("UPDATE tasks SET state='running' WHERE id='task-1'", []).unwrap();
+    assert_eq!(kept + 1, state.lifecycle_journal.records(&TaskId::from("task-1")) as i64);
+    restarted.conn.execute("UPDATE tasks SET state='running', running_reason='working' WHERE id='task-1'", []).unwrap();
     drop(restarted);
 
     let error = match DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules) {
@@ -2675,6 +2759,32 @@ fn a_continuation_and_the_worktree_it_was_handed_survive_a_restart() {
     assert_eq!(state.tasks[&TaskId::from("t-claude")].continues, Some("t".into()));
     assert_eq!(state.tasks[&TaskId::from("t")].worktrees[worktree].end, Some(WorktreeEnd::HandedOver));
     assert_eq!(state.tasks[&TaskId::from("t-claude")].worktrees[worktree].origin, WorktreeOrigin::Inherited);
+}
+
+#[test]
+fn an_ended_task_whose_worktree_was_hidden_while_it_closed_loads_valid_once_the_folder_is_gone() {
+    let fixture = Fixture::new();
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    seeded(&mut store);
+    let root = crate::test_support::Directory::new();
+    let worktree = alondra_engine_doubles::worktrees::testing::task_worktree(&root, "goal");
+    execute(&mut store, &Actor::System, "worktree", Command::RecordTaskWorktree {
+        task_id: "task-1".into(), path: worktree.to_str().unwrap().into(), origin: WorktreeOrigin::Task, branch: Some("worktree-goal".into()),
+    });
+    std::fs::remove_dir_all(&worktree).unwrap();
+    std::fs::create_dir(&worktree).unwrap();
+    drop(store);
+
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    execute(&mut store, &user(), "cancel", Command::CancelTask { task_id: "task-1".into(), reason: None });
+    execute(&mut store, &Actor::System, "node-end", Command::RecordNodeEnd { task_id: "task-1".into(), end: NodeEnd::Closed, agent_id: Some("agent-1".into()) });
+    assert!(store.load().unwrap().tasks[&"task-1".into()].state.terminal());
+    std::fs::remove_dir(&worktree).unwrap();
+    drop(store);
+
+    let state = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap().load().unwrap();
+    state.validate().unwrap();
+    assert_eq!(state.tasks[&"task-1".into()].worktrees[worktree.to_str().unwrap()].end, Some(WorktreeEnd::Removed));
 }
 
 #[test]

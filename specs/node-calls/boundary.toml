@@ -9,7 +9,7 @@ depends_on = ["task-flow"]
 [[suite]]
 id = "daemon"
 run = ["bazelisk", "test", "//crates/daemon-server:daemon_server_test"]
-tests = ["crates/daemon-server/src/delivery_review/tests.rs", "crates/daemon-server/src/domain_bootstrap/vertical_tests.rs"]
+tests = ["crates/daemon-server/src/delivery_review/tests.rs", "crates/daemon-server/src/domain_bootstrap/vertical_tests.rs", "crates/daemon-server/src/engine_tests/launch_plans_tests.rs"]
 timeout_minutes = 60
 
 [[suite]]

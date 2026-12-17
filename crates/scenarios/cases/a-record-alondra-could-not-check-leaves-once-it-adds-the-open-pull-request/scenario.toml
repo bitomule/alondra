@@ -1,0 +1,92 @@
+name = "a record Alondra could not check leaves the task once Alondra adds the open pull request itself, and the delivery carries only that one"
+max_virtual = "1h"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "node"
+task = "t1"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 7
+head = "csv-export"
+base = "main"
+
+[[step]]
+do = "github"
+event = "advance"
+number = 7
+
+[[step]]
+do = "register_pr"
+task = "t1"
+number = 7
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "worktree"
+task = "t1"
+
+[[step]]
+do = "github"
+event = "check_out"
+task = "t1"
+branch = "csv-export"
+
+[[step]]
+do = "present"
+task = "t1"
+id = "words-only"
+text = "The CSV export is ready"
+body = "The CSV export is ready"
+refused = "pr_missing"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "present"
+task = "t1"
+id = "d1"
+prs = [7]
+body = "The CSV export is ready"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "delivered"
+screens = ["home", "task:t1"]
+
+[[step.expect]]
+check = "open_records"
+task = "t1"
+pr = 7
+records = 1
+
+[[step.expect]]
+check = "task_state"
+task = "t1"
+state = "for_your_review"
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "old address now leads to a different pull request"
+present = false

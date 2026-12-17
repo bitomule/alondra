@@ -401,7 +401,7 @@ async fn execute_inner(
     if !matches!(request.client.as_str(), "ios" | "mac" | "tui") || !alondra_core::operation_id::valid_action_id(&request.command_id) {
         return Ok(error_value_lang(lang, "invalid_input", "invalid action request"));
     }
-    let attachments = match resolve_attachments(home, &request.input.attachments) {
+    let attachments = match resolve_attachments(home, &attached_ids(&request.input)) {
         Ok(attachments) => attachments,
         Err(_) => return Ok(rejected_field(lang, "attachments", "An attachment is no longer available")),
     };
@@ -1453,6 +1453,10 @@ async fn close_on_github(state: &alondra_domain_model::DomainState, github: &dyn
         && let Err(detail) = github.close_pr(&pr.host, &pr.repository, number, expected, &alondra_domain_model::cancelled_pr_comment(&task.title)).await
     {
         log!("could not close PR #{number} on GitHub: {detail}");
+        if let Some(limit) = detail.limit() {
+            return Err(refused_value(&Refusal::GithubLimited { message: limit.message.clone(),
+                resumes_at: alondra_engine_ports::github_limit::resumes_at(Some(limit.clone()), alondra_core::clock::now_millis(), lang == Lang::Es) }, lang));
+        }
         if matches!(detail, alondra_engine_ports::github::GhFailure::IdentityMismatch(_)) {
             looks_elsewhere(pr);
             return Err(refused_value(&Refusal::PrNotCheckedYet, lang));
@@ -2069,6 +2073,19 @@ fn with_result(mut reply: Value, lang: Lang, action: Option<&ActionId>, accepted
     reply
 }
 
+/// The uploads an action carries: its `attachments`, plus the ones a form names in its own
+/// `attachments` field, where the TUI of earlier releases put them.
+fn attached_ids(input: &ActionInput) -> Vec<String> {
+    let mut ids = input.attachments.clone();
+    let named = input.fields.get("attachments").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str);
+    for id in named {
+        if !ids.iter().any(|seen| seen == id) {
+            ids.push(id.to_owned());
+        }
+    }
+    ids
+}
+
 fn resolve_attachments(
     home: &std::path::Path,
     ids: &[String],
@@ -2137,6 +2154,16 @@ fn sdk_message_stamp(reaches: Option<&str>, es: bool) -> &'static str {
         (Some("turn"), true) => "Mensaje enviado: el nodo lo lee durante su turno actual",
         (Some("pause"), false) => "Message kept: the node gets it when you resume it",
         (Some("pause"), true) => "Mensaje guardado: el nodo lo recibe cuando lo reanudes",
+        (Some("disk"), false) => "Message kept: the task waits for room on the disk and gets it as soon as there is room; you need not do anything",
+        (Some("disk"), true) => "Mensaje guardado: la tarea espera sitio en disco y lo recibe en cuanto lo haya; no tienes que hacer nada",
+        (Some("memory"), false) => "Message kept: the task waits for free memory and gets it as soon as there is some; you need not do anything",
+        (Some("memory"), true) => "Mensaje guardado: la tarea espera memoria libre y lo recibe en cuanto la haya; no tienes que hacer nada",
+        (Some("usage"), false) => "Message kept: the task waits for its account's usage limit and gets it when the limit renews; you need not do anything",
+        (Some("usage"), true) => "Mensaje guardado: la tarea espera el límite de uso de su cuenta y lo recibe cuando se renueve; no tienes que hacer nada",
+        (Some("provider_api"), false) => "Message kept: the task waits for its provider's API and gets it when it answers again; you need not do anything",
+        (Some("provider_api"), true) => "Mensaje guardado: la tarea espera a la API de su proveedor y lo recibe cuando vuelva a responder; no tienes que hacer nada",
+        (Some("slot"), false) => "Message kept: the task waits for its turn and gets it as soon as a slot frees up; you need not do anything",
+        (Some("slot"), true) => "Mensaje guardado: la tarea espera su turno y lo recibe en cuanto quede un hueco libre; no tienes que hacer nada",
         (Some("doubt"), false) => "Message kept: the node gets it once you settle the message in doubt",
         (Some("doubt"), true) => "Mensaje guardado: el nodo lo recibe cuando resuelvas el mensaje en duda",
         (Some("start"), false) => "Message kept: the task's node reads it when it starts",
@@ -2809,6 +2836,23 @@ for line in sys.stdin:
         assert_eq!(applied(Verb::Reply, Lang::En, "Reply sent", 7, 200, json!({"delivery_state": "handed"}))["stamp"], "Reply sent");
     }
 
+    // spec: task-flow.held-input/send-names-the-disk
+    // spec: task-flow.held-input/send-names-memory
+    // spec: task-flow.held-input/send-names-usage
+    // spec: task-flow.held-input/send-asks-only-when-paused-by-user
+    #[test]
+    fn a_kept_message_names_the_wait_of_its_task() {
+        for (reaches, lang, stamp) in [
+            ("disk", Lang::En, "Message kept: the task waits for room on the disk and gets it as soon as there is room; you need not do anything"),
+            ("memory", Lang::Es, "Mensaje guardado: la tarea espera memoria libre y lo recibe en cuanto la haya; no tienes que hacer nada"),
+            ("usage", Lang::En, "Message kept: the task waits for its account's usage limit and gets it when the limit renews; you need not do anything"),
+            ("pause", Lang::En, "Message kept: the node gets it when you resume it"),
+        ] {
+            let told = json!({"delivery_state": "dispatching", "reaches": reaches});
+            assert_eq!(applied(Verb::Msg, lang, "Message sent", 7, 200, told)["stamp"], stamp, "{reaches}");
+        }
+    }
+
     #[test]
     fn a_refused_close_is_rejected_with_its_reasons_not_gone() {
         let reply = |lang, status, body: Value| applied(Verb::Close, lang, "Closed", 7, status, body);
@@ -3208,11 +3252,11 @@ for line in sys.stdin:
         let mut stale = pacing_request(&state, Verb::TaskMsg, "task-a", "", "es");
         stale.input.text = Some("Too late".into());
         apply_seed_command(&*domain, Actor::User { user_id: "user".into() }, "cancel-task", Command::CancelTask { task_id: task.clone(), reason: None });
-        let before = domain.state().lifecycle_journal[&task].clone();
+        let before = domain.state().lifecycle_journal.read(&task).unwrap();
         let reply = execute_action(&*domain, &client, &home.0, "test-device", stale, None, || Ok(())).await.unwrap();
         assert_eq!(reply["outcome"], "no_longer_available", "{reply}");
         assert_eq!(reply["message"], "Esta tarea ya terminó o se canceló.", "it says why: the task ended");
-        assert_eq!(domain.state().lifecycle_journal[&task], before, "a stale action cannot tell an ended task");
+        assert_eq!(domain.state().lifecycle_journal.read(&task).unwrap(), before, "a stale action cannot tell an ended task");
     }
 
     #[tokio::test]
@@ -3867,7 +3911,7 @@ for line in sys.stdin:
     }
 
     /// Closes PRs with their comment, or fails with the error in `.1`; `.3` is the state GitHub then reports, `None` when it does not answer.
-    struct ClosesPrs(std::sync::Mutex<Vec<(u64, String)>>, Option<&'static str>, Option<Box<dyn Fn() + Send + Sync>>, Option<alondra_domain_model::PrState>);
+    struct ClosesPrs(std::sync::Mutex<Vec<(u64, String)>>, Option<alondra_engine_ports::github::GhFailure>, Option<Box<dyn Fn() + Send + Sync>>, Option<alondra_domain_model::PrState>);
     impl crate::client_routes::Github for ClosesPrs {
         fn search_issues<'a>(&'a self, _: &'a [String]) -> alondra_engine_ports::node_close::Answer<'a, Result<Value, String>> {
             Box::pin(async { Err("not used".into()) })
@@ -3877,7 +3921,7 @@ for line in sys.stdin:
         }
         fn close_pr<'a>(&'a self, _: &'a str, _: &'a str, number: u64, _: &'a alondra_domain_model::ProviderPrKey, comment: &'a str) -> alondra_engine_ports::node_close::Answer<'a, Result<(), alondra_engine_ports::github::GhFailure>> {
             Box::pin(async move {
-                if let Some(error) = self.1 { return Err(error.into()); }
+                if let Some(error) = &self.1 { return Err(error.clone()); }
                 if let Some(during) = &self.2 { during(); }
                 self.0.lock().unwrap().push((number, comment.to_owned()));
                 Ok(())
@@ -4350,7 +4394,7 @@ for line in sys.stdin:
             ("! Pull request me/app#7 is already closed", PrState::Open, false, "Alondra no pudo contactar con GitHub. No cambió nada; inténtalo de nuevo."),
         ] {
             let (home, domain, client) = action_home();
-            client.use_github(std::sync::Arc::new(ClosesPrs(Default::default(), Some(error), None, Some(state))));
+            client.use_github(std::sync::Arc::new(ClosesPrs(Default::default(), Some(error.into()), None, Some(state))));
             presented_pr(&*domain);
             let close = ActionId::new(Verb::CloseUnmerged, "result", domain.state().revision, None).unwrap();
             let reply = act(&home, &*domain, &client, FIRST, close, None, None).await;
@@ -4441,11 +4485,36 @@ for line in sys.stdin:
             let message = domain.store().lock().unwrap().pending_messages().unwrap().into_iter()
                 .find(|message| message.interaction_id.as_deref() == Some("decide") && message.recipient_kind == recipient_kind)
                 .unwrap_or_else(|| panic!("{recipient_kind} is told the card was answered"));
-            let told = crate::domain_transport::render(&state, &message);
+            let told = crate::domain_transport::render(&home.0, &state, &message);
             assert!(told.ends_with("Hazlo tú"), "{recipient_kind}: {told}");
             if recipient_kind == "orchestrator" {
                 assert!(told.contains("(card decide)"), "the orchestrator knows which card: {told}");
             }
+        }
+    }
+
+    /// The user attaches a screenshot to a new request in the TUI and sends it: the request keeps the
+    /// file, whether the client names it in the action's `attachments` or, as the TUI of earlier
+    /// releases did, only in the form's `attachments` field.
+    #[tokio::test]
+    async fn a_new_request_keeps_the_files_attached_to_it() {
+        let (home, domain, client) = action_home();
+        let (id, _) = crate::uploads::store(&home.0, "shot.txt", b"the error on screen").unwrap();
+        for (command_id, fields_only) in [("5d1c8e0a-7b3f-4a62-8c19-0e4d2f6a9b31", true), ("9a7e3c52-1d64-4f08-b5a2-6c0e8d4f1a73", false)] {
+            let revision = domain.state().revision;
+            let action = ActionId::new(Verb::NewRequest, "view", revision, None).unwrap();
+            let mut request = action_request(&*domain, command_id, "en", action.to_string(), None,
+                json!({"text": "What is this error?", "attachments": [id.clone()]}));
+            request.client = "tui".into();
+            if !fields_only {
+                request.input.fields.remove("attachments");
+                request.input.attachments = vec![id.clone()];
+            }
+            let applied = execute_action(&*domain, &client, &home.0, "test-device", request, None, || Ok(())).await.unwrap();
+            assert_eq!(applied["outcome"], "applied", "{command_id}: {applied}");
+            let launch = domain.store().lock().unwrap().request_launch(&command_id.into()).unwrap().expect("the request kept its launch");
+            let names: Vec<&str> = launch.attachments.iter().map(|attachment| attachment.name.as_str()).collect();
+            assert_eq!(names, ["shot.txt"], "{command_id}: the file was lost on the way to the request");
         }
     }
 
@@ -4505,7 +4574,7 @@ for line in sys.stdin:
         assert_eq!(answer.inputs["text"], alondra_domain_model::InputValue::Text("STRIPE_KEY written to .env".into()));
         let message = domain.store().lock().unwrap().pending_messages().unwrap().into_iter()
             .find(|message| message.interaction_id.as_deref() == Some("secret")).expect("the node is told");
-        let told = crate::domain_transport::render(&state, &message);
+        let told = crate::domain_transport::render(&home.0, &state, &message);
         assert!(told.ends_with("STRIPE_KEY written to .env") && !told.contains(SECRET), "{told}");
         assert_eq!(files_holding(&home.0, SECRET.as_bytes()), Vec::<std::path::PathBuf>::new(), "the value is in no file of Alondra's");
     }
@@ -4515,6 +4584,10 @@ for line in sys.stdin:
     /// (Alondra's home with its journal and logs, the user's home, the hosts' state) and the
     /// accounts screen hold no trace of it. One that comes through the relay waits, as a local one
     /// does, for the account settings another change holds. Removing it removes the file.
+    // spec: antigravity.apps/route-saves-the-key-to-its-file-only
+    // spec: antigravity.apps/route-removes-the-key
+    // spec: antigravity.apps/route-refuses-a-key-for-the-default-account
+    // spec: antigravity.key-file/key-reaches-only-its-agy
     #[tokio::test]
     async fn an_antigravity_key_goes_to_its_file_and_its_own_agy_only() {
         use std::os::unix::fs::PermissionsExt as _;
@@ -4645,7 +4718,7 @@ for line in sys.stdin:
     #[tokio::test]
     async fn closing_a_pr_when_github_does_not_answer_keeps_the_task_and_hides_the_raw_error() {
         let (home, domain, client) = action_home();
-        client.use_github(std::sync::Arc::new(ClosesPrs(Default::default(), Some("GitHub is down: raw gh error"), None, None)));
+        client.use_github(std::sync::Arc::new(ClosesPrs(Default::default(), Some("GitHub is down: raw gh error".into()), None, None)));
         presented_pr(&*domain);
         let close = ActionId::new(Verb::CloseUnmerged, "result", domain.state().revision, None).unwrap();
         let reply = act(&home, &*domain, &client, FIRST, close, None, None).await;
@@ -4653,6 +4726,23 @@ for line in sys.stdin:
         assert_eq!(reply["message"], "Alondra no pudo contactar con GitHub. No cambió nada; inténtalo de nuevo.");
         assert!(!reply.to_string().contains("raw gh error"), "{reply}");
         assert!(!domain.state().tasks[&"task".into()].cancelled());
+    }
+
+    #[tokio::test]
+    async fn closing_a_pr_when_github_answers_with_a_limit_says_so_and_when_it_retries() {
+        for (resumes, ends) in [(Some(alondra_core::clock::now_millis() + 600_000), "a partir de las"), (None, "en unos minutos.")] {
+            let (home, domain, client) = action_home();
+            let mut limit = alondra_engine_ports::github_limit::RateLimit::primary("API rate limit exceeded for 203.0.113.7.");
+            limit.resumes = resumes;
+            client.use_github(std::sync::Arc::new(ClosesPrs(Default::default(), Some(alondra_engine_ports::github::GhFailure::RateLimited(limit)), None, None)));
+            presented_pr(&*domain);
+            let close = ActionId::new(Verb::CloseUnmerged, "result", domain.state().revision, None).unwrap();
+            let reply = act(&home, &*domain, &client, FIRST, close, None, None).await;
+            let message = reply["message"].as_str().unwrap();
+            assert!(message.contains("API rate limit exceeded for 203.0.113.7.") && message.contains(ends), "{reply}");
+            assert!(!message.contains("no pudo contactar"), "{reply}");
+            assert!(!domain.state().tasks[&"task".into()].cancelled());
+        }
     }
 
     #[tokio::test]

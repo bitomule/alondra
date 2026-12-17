@@ -422,7 +422,7 @@ fn state_label(item: &InboxItem, interaction: Option<&Interaction>, context: &Re
     let lang = context.lang;
     let interaction = interaction?;
     if let Some(pr) = card_pr(item, interaction, context.domain) {
-        return Some(super::pr_status::label(super::pr_status::status(pr, live_pr(pr, context)), lang));
+        return Some(super::pr_status::label(super::pr_status::status(pr, live_pr(pr, context), context.domain.merge_verdicts.get(&pr.id)), lang));
     }
     if matches!(interaction.payload, InteractionPayload::Delivery { .. }) {
         return None;
@@ -1374,7 +1374,49 @@ fn recovery_content(interaction: &Interaction, lang: Lang) -> Option<String> {
             "Alondra volverá a intentarlo automáticamente. Tus peticiones siguen guardadas.").into())
 }
 
+/// The cards of a task Alondra cannot give a host by trying again: the cause, in the viewer's
+/// language, and the way out each offers.
+fn unretryable_text(interaction: &Interaction, domain: &DomainState, lang: Lang) -> Option<(String, String)> {
+    if interaction.author != Author::System {
+        return None;
+    }
+    let Scope::Task { task_id } = &interaction.scope else { return None };
+    let title = domain.tasks.get(task_id)?.title.as_str();
+    match &interaction.system_card {
+        Some(SystemCard::SessionNeverStarts { account }) => {
+            let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| tf!(lang, "“{title}” stopped: Claude does not start even in a new session", "«{title}» se paró: Claude no arranca ni en una sesión nueva"));
+            let mut why = tf!(lang, "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “{account}”.",
+                "Alondra empezó una sesión nueva con todo su contexto y Claude tampoco arrancó en 4 intentos seguidos en la cuenta «{account}».");
+            let can_move = matches!(&interaction.payload, InteractionPayload::Question { options, .. } if options.iter().any(|option| option.id.starts_with(alondra_domain_model::MOVE_TO_PREFIX)));
+            if !can_move {
+                why.push(' ');
+                why.push_str(t!(lang, "Sign in to another Claude account to be able to move it to it.", "Inicia sesión en otra cuenta de Claude para poder pasarla a ella."));
+            }
+            Some((need, why))
+        }
+        Some(SystemCard::NewSessionCancelled) => {
+            let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| tf!(lang, "“{title}” stopped: a new session could not be started", "«{title}» se paró: no se pudo empezar una sesión nueva"));
+            let mut why = t!(lang, "Alondra asked for a new session with all its context because the earlier one cannot open, and it was cancelled before it started; the details say why.",
+                "Alondra pidió una sesión nueva con todo su contexto porque la anterior no se puede abrir, y se canceló antes de empezar; el detalle dice por qué.").to_owned();
+            let can_move = matches!(&interaction.payload, InteractionPayload::Question { options, .. } if options.iter().any(|option| option.id.starts_with(alondra_domain_model::MOVE_TO_PREFIX)));
+            if !can_move {
+                why.push(' ');
+                why.push_str(t!(lang, "Sign in to another Claude account to be able to move it to it.", "Inicia sesión en otra cuenta de Claude para poder pasarla a ella."));
+            }
+            Some((need, why))
+        }
+        Some(SystemCard::WorktreeUnrecoverable) => {
+            let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| tf!(lang, "“{title}” stopped: its work folder was deleted and could not be recreated", "«{title}» se paró: su carpeta de trabajo se borró y no se pudo recrear"));
+            Some((need, t!(lang, "Git could not make the task's work folder again; the details say what it said.", "Git no pudo volver a crear la carpeta de trabajo de la tarea; el detalle dice lo que respondió.").into()))
+        }
+        _ => None,
+    }
+}
+
 fn host_lost_text(interaction: &Interaction, domain: &DomainState, lang: Lang) -> Option<(String, String)> {
+    if let Some(text) = unretryable_text(interaction, domain, lang) {
+        return Some(text);
+    }
     let retake = matches!(&interaction.payload, InteractionPayload::Question { options, .. } if options.iter().any(|option| option.id == alondra_domain_model::RETAKE));
     if interaction.author != Author::System || !retake {
         return None;
@@ -1602,6 +1644,11 @@ fn fixed_option_text(interaction: &Interaction, option: &QuestionOption, lang: L
         let name = server.name.as_str();
         return (tf!(lang, "Go on without {name}", "Seguir sin {name}"),
             Some(t!(lang, "Every task that waits for it goes on without it", "Las tareas que lo esperan siguen sin él").into()));
+    }
+    if let Some(wanted) = option.id.strip_prefix(alondra_domain_model::MOVE_TO_PREFIX) {
+        let name = option.label.strip_prefix("Move to “").and_then(|name| name.strip_suffix('”')).unwrap_or(wanted);
+        return (tf!(lang, "Move to “{name}”", "Pasar a «{name}»"),
+            Some(t!(lang, "The task goes on in a new session on that account, with all its context", "La tarea sigue en una sesión nueva en esa cuenta, con todo su contexto").into()));
     }
     if let Some((label, description)) = alondra_domain_model::close_problem::option_text(&option.id, &option.label, lang) {
         return (label.into(), Some(description.into()));
@@ -1905,7 +1952,7 @@ fn other_prs_section(interaction: &Interaction, shown: &PullRequest, context: &R
     let task = context.domain.tasks.get(task_id)?;
     let delivered: Vec<&PrId> = pr_targets(interaction, context.domain).into_iter().map(|(pr, _)| &pr.id).collect();
     let items: Vec<Fact> = context.domain.task_prs(task).filter(|pr| pr.id != shown.id).map(|pr| {
-        let status = super::pr_status::label(super::pr_status::status(pr, live_pr(pr, context)), context.lang);
+        let status = super::pr_status::label(super::pr_status::status(pr, live_pr(pr, context), context.domain.merge_verdicts.get(&pr.id)), context.lang);
         let key = if pr.state == PrState::Open && delivered.contains(&&pr.id) { format!("card:{}", pr.id) } else { format!("pull_request:{}", pr.id) };
         Fact { kind: None, label: pr_name(pr), value: status.text, tone: Some(status.tone), link: Some(Link::View { key }) }
     }).collect();
@@ -2259,9 +2306,10 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
         out.extend(card.full_summary().map(|summary| markdown(summary.into())));
         out.push(Item::Facts(Facts { items: card.tasks.iter().map(|task| {
             let (label, value) = alondra_domain_model::request_outcome::DoneCard::task_line(task, lang);
-            Fact { kind: None, label, value, tone: (!task.cancelled).then_some(Tone::Success), link: Some(Link::View { key: format!("task:{}", task.id) }) }
+            let target = task.absorbed_into.as_ref().map_or(task.id.as_str(), |task| task.id.as_str());
+            Fact { kind: None, label, value, tone: (!task.cancelled && !task.pending).then_some(Tone::Success), link: Some(Link::View { key: format!("task:{target}") }) }
         }).collect() }));
-        out.extend(card.tasks.iter().filter_map(|task| task.result.as_ref()).map(|result| markdown(result.clone())));
+        out.extend(card.tasks.iter().filter(|task| !task.cancelled && !task.pending).filter_map(|task| task.result.as_ref()).map(|result| markdown(result.clone())));
         return out;
     }
     if interaction.author == Author::System
@@ -2478,10 +2526,6 @@ fn pr_sections(item: &InboxItem, context: &RenderContext<'_>) -> Option<Vec<supe
     let live = live_pr(pr, context);
     let body = live.and_then(|detail| detail.body.as_deref()).unwrap_or_default();
     let images = live.map(|detail| detail.images.as_slice()).unwrap_or_default();
-    let description = Some(body.trim())
-        .filter(|text| !text.is_empty())
-        .filter(|text| report.as_deref().is_none_or(|report| !report.contains(*text) && !text.contains(report)))
-        .map(|text| super::pr_images::show_in(text, body, images, lang));
     let report = report.map(|report| super::pr_images::show_in(&report, body, images, lang));
     let mut sections: Vec<super::Section> = other_prs_section(interaction, pr, context).into_iter().collect();
     if let Some(failing) = checks.filter(|checks| checks.items.iter().any(|check| check.state != CheckState::Pass)) {
@@ -2491,8 +2535,7 @@ fn pr_sections(item: &InboxItem, context: &RenderContext<'_>) -> Option<Vec<supe
     if !stack.is_empty() {
         sections.push(super::common::section("stack", None, vec![Item::Facts(Facts { items: stack })]));
     }
-    let text = [report, description].into_iter().flatten().collect::<Vec<_>>().join("\n\n");
-    if !text.is_empty() {
+    if let Some(text) = report {
         sections.push(super::common::section(
             "description",
             Some(t!(lang, "Description", "Descripción").into()),

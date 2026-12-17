@@ -77,6 +77,36 @@ use invented sandbox tasks, with ANSI colors, the sandbox banner and live machin
 
 ![Waiting for the worktree folder in Spanish](images/worktree-wait-es.png)
 
+## Locking while the task is open
+
+The worktree of an open task is locked in git with the reason «Alondra task <id> is open»
+(`worktree add --lock`, and `worktree lock` for worktrees an older release made, which each start of
+the daemon locks). `git worktree remove --force` then refuses it and `git worktree prune` keeps its
+record, so a cleanup tool cannot take the folder from under a running or paused task. Alondra
+removes a worktree by renaming it and deleting its record, which the lock does not stop. Ending the
+task unlocks the worktree before it is removed, and one the user keeps is unlocked because it is
+theirs. A folder deleted by other means is made again by the launch check
+(`docs/reference/session-recovery.md`).
+
+## Waiting with no agent
+
+A task that waits with no agent process gives up its worktree while the folder holds no work of its
+own (`engine-worktrees/src/idle_worktrees.rs`): its branch stays and the folder comes back at the
+same path before the next input. A command the node handed over with `run_command` runs in that
+folder and leaves its output there, so the folder stays until the command ended and the node has the
+message that says how. Each release logs the folder, the task, the reason, the branch and the space.
+
+A folder that exists is not yet a worktree: a build that was still running can make a deleted folder
+again with only its links. Before each launch and each input Alondra asks whether the task's folder
+is a worktree, and makes a broken one whole in place (`system/src/broken_worktree.rs`):
+
+- Git still has its record: `.git` is written again and only the missing files are restored.
+- Git has no record: what the folder holds is set aside, the worktree is made from its branch, and
+  the files go back. One that differs from the branch goes to `alondra-recovered/` inside it.
+
+Only folders where Alondra keeps worktrees are repaired. The task goes on with no card; a full disk
+makes it wait for room.
+
 ## Closing and cleanup
 
 Every end of a task (delivered, ended by its merge, cancelled, without an agent, or archived with a
@@ -106,5 +136,58 @@ trash stays on the same volume. An interrupted deletion resumes there. An unavai
 for a later cleanup; its Git record is not pruned. Older worktrees moved behind symbolic links
 retain the same cleanup behavior.
 
-This setting does not create, format or configure a volume, change Spotlight or Time Machine,
-or request administrator privileges.
+## A dedicated volume
+
+The first-run wizard offers a worktree-volume step after the projects folder, and
+`alondra doctor --fix` offers the same choice: create `AlondraWorktrees`, or keep using the
+system disk. Doctor remembers the choice of the system disk in `doctor.json` and does not ask
+again.
+
+The setup step in the real CLI inside tmux, against a sandbox with invented projects:
+
+![Choosing worktree storage in English](images/worktree-volume-setup-en.png)
+
+![Choosing worktree storage in English, light](images/worktree-volume-setup-en-light.png)
+
+![Choosing worktree storage in Spanish](images/worktree-volume-setup-es.png)
+
+![Choosing worktree storage in Spanish, light](images/worktree-volume-setup-es-light.png)
+
+The volume is case-insensitive APFS in the system disk's container, with no quota, reserved
+space or password, so it shares the container's free space. Nothing doctor runs uses sudo:
+
+| Step | Command |
+|---|---|
+| Create the volume | `diskutil apfs addVolume <container> APFS AlondraWorktrees` |
+| Keep the folder out of Time Machine | `tmutil addexclusion /Volumes/AlondraWorktrees/worktrees` |
+| Turn Spotlight off | `mdutil -i off /Volumes/AlondraWorktrees` |
+
+The exclusion is of the `worktrees` folder, which covers everything in it; excluding the whole
+volume needs root.
+
+When `AlondraWorktrees` already exists and no worktree folder is configured, `doctor --fix` uses
+it without asking: it mounts it if needed, creates `worktrees`, excludes it, turns Spotlight off
+and saves the folder and the volume identity in `options.toml`. New tasks use it without
+restarting the daemon. Existing tasks do not move.
+
+An account without administrator rights may not be able to create the volume, write to it or
+turn Spotlight off. Doctor then says which of those is missing and prints the exact commands for
+an administrator; the next `doctor --fix` finds the volume and finishes the setup.
+
+With `--yes`, `--no-input` or without an interactive terminal, doctor only prints the commands.
+
+The "Worktrees folder" check reports where new worktrees go, whether the volume is mounted and
+the folder excluded from Time Machine, and shows Spotlight's own status line. mdutil reports its
+state only as text, so doctor never decides on it: every interactive repair of this volume runs
+`mdutil -i off` again, which covers a macOS update that turned indexing back on.
+
+A folder set by hand with `alondra config set worktrees_root <folder>` is only reported: doctor
+never changes Spotlight or Time Machine for it.
+
+### fseventsd stays on
+
+An empty `.fseventsd/no_log` file makes fseventsd stop logging a volume's events. Doctor does
+not write it: on macOS 26.6 the volume's `.fseventsd` folder belongs to root and has mode 700,
+so creating the file fails with "Permission denied" without sudo, which setup does not use.
+fseventsd is also the smaller cost of the two indexers (see
+[the measurements](worktree-volume-measurements.md)). It is never turned off for the whole Mac.

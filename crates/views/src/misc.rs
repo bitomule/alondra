@@ -136,7 +136,7 @@ pub(super) fn new_request(key: &str, context: &RenderContext<'_>) -> Result<View
             submit,
         })],
     ));
-    if matches!(context.client, Client::Ios | Client::Mac) {
+    {
         let mut requests: Vec<_> = context.domain.requests.values().filter(|request| context.is_defining(request)).collect();
         requests.sort_by(|left, right| {
             context.live.request_times.get(&right.id.0).cmp(&context.live.request_times.get(&left.id.0))
@@ -149,22 +149,12 @@ pub(super) fn new_request(key: &str, context: &RenderContext<'_>) -> Result<View
                     &request.id.0,
                     &format!("request:{}", request.id),
                     Icon::Request,
-                    request.title.clone().unwrap_or_else(|| {
-                        request
-                            .body
-                            .trim_start_matches("[Alondra] ")
-                            .lines()
-                            .next()
-                            .unwrap_or("")
-                            .chars()
-                            .take(100)
-                            .collect()
-                    }),
+                    super::tasks::request_name(request),
                     None,
                 );
                 row.link = None;
                 row.badges.push(super::Label {
-                    text: t!(context.lang, "Queued", "En cola").into(),
+                    text: super::tasks::request_state(request, &[], context).into(),
                     tone: Tone::Neutral,
                     elapsed: None,
                 });

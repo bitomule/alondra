@@ -6,12 +6,12 @@
       "alondra": {
         "actions": [
           {
-            "id": "merge:d1@<revision>~00000000-d1",
+            "id": "merge:d1@<revision>~755f7e2c-d1",
             "label": "Squash and merge",
             "option": "squash"
           },
           {
-            "id": "changes:github.com/demo/app#7@<revision>~00000000",
+            "id": "changes:github.com/demo/app#7@<revision>~755f7e2c",
             "label": "Request changes",
             "placeholder": "Describe the changes",
             "text": true

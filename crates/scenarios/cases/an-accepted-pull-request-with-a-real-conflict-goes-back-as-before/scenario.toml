@@ -25,7 +25,7 @@ ledger = true
 
 [[step.base]]
 path = "alondra.toml"
-text = "format = 1\n\n[specs]\nenabled = true\n"
+text = "format = 2\n\n[specs]\nenabled = true\n"
 
 [[step.base]]
 path = "specs/billing/boundary.toml"
@@ -104,6 +104,11 @@ base = "main"
 do = "register_pr"
 task = "t1"
 number = 7
+
+[[step]]
+do = "spec_run"
+task = "t1"
+message = "Run the suites"
 
 [[step]]
 do = "ready_for_validation"

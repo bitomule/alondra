@@ -100,6 +100,12 @@ public struct RegistrationFailure: Error, Equatable, Sendable {
             let status: Int
             let kind: String?
             switch api {
+            case .inProgress, .outcomeUnknown(reason: nil):
+                return Self(operation: operation, reason: .unavailable)
+            case .outcomeUnknown(reason: .expired):
+                return Self(operation: operation, reason: .expired)
+            case .outcomeUnknown:
+                return Self(operation: operation, reason: .rejected)
             case .unauthorized: status = 401; kind = nil
             case .forbidden(let value, _, _): status = 403; kind = value
             case .conflict(let value, _, _): status = 409; kind = value

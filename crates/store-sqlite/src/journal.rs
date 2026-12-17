@@ -126,6 +126,9 @@ impl Journal for DomainStore {
     fn finish_message(&mut self, attempt_id: i64, version: u64, state: alondra_core::delivery::State, reason: Option<&str>) -> Result<bool> { DomainStore::finish_message(self, attempt_id, version, state, reason) }
     fn fold_ended_tasks(&mut self, limit: usize) -> Result<usize> { DomainStore::fold_ended_tasks(self, limit) }
     fn record_ended_tasks(&mut self, limit: usize) -> Result<usize> { DomainStore::record_ended_tasks(self, limit) }
+    fn summarize_ended_journals(&mut self, now: i64, limit: usize) -> std::result::Result<(usize, usize), StoreError> {
+        DomainStore::summarize_ended_journals(self, now, limit).map(|pass| (pass.tasks, pass.events))
+    }
     fn forget_auto_launch(&mut self, task_id: &TaskId) -> Result<()> { DomainStore::forget_auto_launch(self, task_id) }
     fn forget_inherited_worktree(&mut self, agent_id: &str) -> Result<()> { DomainStore::forget_inherited_worktree(self, agent_id) }
     fn forget_planless_blocks(&mut self) -> Result<usize> { DomainStore::forget_planless_blocks(self) }
@@ -148,6 +151,7 @@ impl Journal for DomainStore {
     fn orchestrator_notices_out(&self) -> Result<Vec<String>> { DomainStore::orchestrator_notices_out(self) }
     fn orchestrator_notice_read(&self, interaction_id: &str) -> Result<bool> { DomainStore::orchestrator_notice_read(self, interaction_id) }
     fn pending_messages(&self) -> Result<Vec<OutboxMessage>> { DomainStore::pending_messages(self) }
+    fn owes_node_a_message(&self, task: &TaskId) -> Result<bool> { DomainStore::owes_node_a_message(self, task) }
     fn plan_account_move(&mut self, _task: &TaskId, _plan: &AccountMovePlan) -> Result<i64> { DomainStore::plan_account_move(self, _task, _plan) }
     fn planned_tasks(&self) -> Result<std::collections::BTreeMap<TaskId, i64>> { DomainStore::planned_tasks(self) }
     fn post_merge_check(&self, task_id: &TaskId) -> Result<Option<PostMergeCheck>> { DomainStore::post_merge_check(self, task_id) }
@@ -161,7 +165,7 @@ impl Journal for DomainStore {
     fn public_task_context(&self, task: &TaskId, after: Option<&alondra_store::ContextRef>, limit: usize) -> Result<alondra_store::ContextPage> { DomainStore::public_task_context(self, task, after, limit) }
     fn read_mark(&self) -> Result<(u64, Revision)> { DomainStore::read_mark(self) }
     fn read_cursor(&self) -> Result<alondra_engine_ports::journal::ReadCursor> { DomainStore::read_cursor(self) }
-    fn reclaim_space(&self, pages: u32) -> Result<()> { DomainStore::reclaim_space(self, pages) }
+    fn reclaim_space(&self, pages: u32) -> Result<bool> { DomainStore::reclaim_space(self, pages) }
     fn reconcile_orchestrator_batch(&mut self, run: &str, continuation: bool) -> Result<()> { DomainStore::reconcile_orchestrator_batch(self, run, continuation) }
     fn record_allowed_rule(&self, rule: &records::AllowedRule) -> Result<()> { DomainStore::record_allowed_rule(self, rule) }
     fn record_batch_report(&mut self, run: &str, cursor: u64, evidence: &[u8], report: &BatchReport) -> Result<()> { DomainStore::record_batch_report(self, run, cursor, evidence, report) }
@@ -209,6 +213,8 @@ impl Journal for DomainStore {
     fn task_state_times(&self) -> Result<std::collections::BTreeMap<TaskId, i64>> { DomainStore::task_state_times(self) }
     fn task_was_launched(&self, task_id: &TaskId) -> Result<bool> { DomainStore::task_was_launched(self, task_id) }
     fn task_worktree(&self, task_id: &TaskId) -> Result<Option<String>> { DomainStore::task_worktree(self, task_id) }
+    fn unchecked_worktrees(&self, task_id: &TaskId) -> Result<Vec<alondra_engine_ports::worktrees::Unchecked>> { DomainStore::unchecked_worktrees(self, task_id) }
+    fn forget_unchecked_worktree(&mut self, task_id: &TaskId, path: &str) -> Result<()> { DomainStore::forget_unchecked_worktree(self, task_id, path) }
     fn task_worktrees(&self) -> Result<Vec<(TaskId, String)>> { DomainStore::task_worktrees(self) }
     fn pr_branches(&self) -> Result<std::collections::BTreeMap<alondra_domain_model::PrId, String>> { DomainStore::pr_branches(self) }
     fn record_pr_branch(&mut self, pr: &alondra_domain_model::PrId, branch: &str) -> Result<()> { DomainStore::record_pr_branch(self, pr, branch) }
@@ -279,6 +285,7 @@ impl OwnerJournal for OwnerTransaction<'_> {
     fn retained_context(&self, task: &TaskId, after: Option<&alondra_store::ContextRef>, limit: usize) -> std::result::Result<alondra_store::ContextPage,StoreError> { OwnerTransaction::retained_context(self, task, after, limit) }
     fn selection_source(&mut self, task:&TaskId, host_directory:std::path::PathBuf) ->std::result::Result<Source,StoreError> { OwnerTransaction::selection_source(self, task, host_directory) }
     fn source_fenced(&mut self, plan:&TransitionPlan, proof:&EndedHost) ->std::result::Result<(),StoreError> { OwnerTransaction::source_fenced(self, plan, proof) }
+    fn source_unhosted(&mut self, plan:&TransitionPlan) ->std::result::Result<(),StoreError> { OwnerTransaction::source_unhosted(self, plan) }
     fn source_inputs_unoffered(&mut self, task:&TaskId) ->std::result::Result<bool,StoreError> { OwnerTransaction::source_inputs_unoffered(self, task) }
     fn stage_command(&mut self, actor: &Actor, envelope: &CommandEnvelope, attached: Attached<'_>) -> std::result::Result<&CommandOutcome, StoreError> { OwnerTransaction::stage_command(self, actor, envelope, attached) }
     fn state(&self) -> &DomainState { OwnerTransaction::state(self) }

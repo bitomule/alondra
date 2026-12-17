@@ -14,8 +14,24 @@
             {
               "kind": "state",
               "label": "Estado",
-              "tone": "accent",
-              "value": "Trabajando · Turno en marcha desde las 09:00"
+              "tone": "neutral",
+              "value": "Pausada · Turno interrumpido. Envía un mensaje para continuar."
+            }
+          ],
+          "type": "facts"
+        }
+      ]
+    },
+    {
+      "collapsed": false,
+      "id": "readings",
+      "items": [
+        {
+          "items": [
+            {
+              "label": "Último turno",
+              "tone": "warning",
+              "value": "Interrumpido"
             }
           ],
           "type": "facts"
@@ -63,26 +79,6 @@
           "type": "row"
         }
       ]
-    },
-    {
-      "collapsed": false,
-      "id": "activity",
-      "items": [
-        {
-          "depth": 0,
-          "icon": "history",
-          "id": "2026-11-15T09:00:05.000+00:00",
-          "struck": false,
-          "title": "Trabajando",
-          "trailing": {
-            "at": "2026-11-15T09:00:05.000+00:00",
-            "format": "relative",
-            "kind": "time"
-          },
-          "type": "row"
-        }
-      ],
-      "title": "Ahora mismo"
     },
     {
       "collapsed": false,
@@ -169,45 +165,6 @@
               "presentation": "button",
               "resolves_card": false,
               "role": "neutral",
-              "style": "secondary"
-            },
-            {
-              "attachments": false,
-              "confirm": {
-                "button": "Interrumpir",
-                "message": "¿Detener lo que hace ahora este nodo? Conserva su tarea y te espera.",
-                "title": "Interrumpir"
-              },
-              "enabled": true,
-              "id": "interrupt:<node>@<revision>",
-              "input": {
-                "kind": "none"
-              },
-              "key": "i",
-              "label": "Interrumpir",
-              "presentation": "button",
-              "resolves_card": false,
-              "role": "neutral",
-              "style": "secondary"
-            },
-            {
-              "attachments": false,
-              "confirm": {
-                "button": "Pausar",
-                "message": "Deja lo que está ejecutando ahora y conserva su tarea. Alondra no lo reanuda solo: solo tú.",
-                "title": "¿Pausar este nodo?"
-              },
-              "enabled": true,
-              "id": "pause:<node>@<revision>",
-              "input": {
-                "kind": "none"
-              },
-              "key": "p",
-              "label": "Pausar",
-              "presentation": "button",
-              "resolves_card": false,
-              "role": "neutral",
-              "stamp": "En pausa",
               "style": "secondary"
             },
             {
@@ -343,7 +300,7 @@
       {
         "id": "working",
         "label": "trabajando",
-        "value": 1
+        "value": 0
       },
       {
         "id": "needs_you",
@@ -353,7 +310,7 @@
       {
         "id": "paused",
         "label": "en pausa",
-        "value": 0
+        "value": 1
       },
       {
         "id": "other_waiting",
@@ -411,10 +368,10 @@
       "text": "No hay ninguna cuenta de proveedor disponible · revisa Cuentas",
       "tone": "warning"
     },
-    "summary": "1 tarea trabajando",
+    "summary": "0 tareas trabajando",
     "summary_parts": [
       {
-        "count": 1,
+        "count": 0,
         "id": "working",
         "one": "{count} tarea trabajando",
         "other": "{count} tareas trabajando"

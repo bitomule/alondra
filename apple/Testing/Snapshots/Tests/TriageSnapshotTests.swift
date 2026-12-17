@@ -19,6 +19,7 @@ final class TriageSnapshotTests: XCTestCase {
         var height: CGFloat = 852
         var tabBarHeight: CGFloat = 0
         var connection = ConnectionState.connected(.irohRelay)
+        var notices: StoreOf<AppFeature>?
         @Namespace private var zoom
 
         var body: some View {
@@ -26,6 +27,9 @@ final class TriageSnapshotTests: XCTestCase {
                 TriageView(store: store, zoom: zoom)
                     .safeAreaInset(edge: .bottom, spacing: 0) {
                         if tabBarHeight > 0 { Color.red.frame(height: tabBarHeight) }
+                    }
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        if let notices { NoticeToast(store: notices) }
                     }
                     .connectionLostOverlay(connection, hasSavedData: store.screen.document != nil, retry: {},
                                            signIn: nil, settings: {}, pairAgain: nil, localNetworkSettings: nil)
@@ -116,25 +120,39 @@ final class TriageSnapshotTests: XCTestCase {
 
     func test_connectingWithTheSavedQueue() throws {
         let store = try single(try Fixtures.card(Fixtures.questionID))
-        assertScreen([.light, .dark], inWindow: true) { Harness(store: store, height: 320, connection: .connecting) }
+        assertScreen([.light, .dark], inWindow: true) { Harness(store: store, connection: .connecting) }
     }
 
     func test_connectingWithTheSavedQueue_es() throws {
         let store = try single(try Fixtures.spanishCard(Fixtures.questionID), spanish: true)
-        assertScreen([.light], language: .spanish, inWindow: true) { Harness(store: store, height: 320, connection: .connecting) }
+        assertScreen([.light, .dark], language: .spanish, inWindow: true) { Harness(store: store, connection: .connecting) }
     }
 
     func test_theMacNotAnsweringWithTheSavedQueue() throws {
         let store = try single(try Fixtures.card(Fixtures.questionID))
         assertScreen([.light, .dark], inWindow: true) {
-            Harness(store: store, height: 320, connection: .unreachable(.macNotAnswering))
+            Harness(store: store, connection: .unreachable(.macNotAnswering))
         }
     }
 
     func test_theMacNotAnsweringWithTheSavedQueue_es() throws {
         let store = try single(try Fixtures.spanishCard(Fixtures.questionID), spanish: true)
-        assertScreen([.light], language: .spanish, inWindow: true) {
-            Harness(store: store, height: 320, connection: .unreachable(.macNotAnswering))
+        assertScreen([.light, .dark], language: .spanish, inWindow: true) {
+            Harness(store: store, connection: .unreachable(.macNotAnswering))
+        }
+    }
+
+    /// The Mac said the card is gone: the real reason, and no «try again» that could never work.
+    func test_aDefinitiveRefusalShowsItsRealReasonWithoutTryAgain() throws {
+        let message = SendFailure(APIError.server(status: 404, kind: nil, detail: nil, reasons: [])).message
+        let strings = try XCTUnwrap(Bundle.main.path(forResource: "es", ofType: "lproj").flatMap(Bundle.init(path:)))
+        for spanish in [false, true] {
+            let document = spanish ? try Fixtures.spanishCard(Fixtures.questionID) : try Fixtures.card(Fixtures.questionID)
+            let store = try single(document, spanish: spanish) {
+                $0.cards[id: Fixtures.questionID]?.actions.error = spanish
+                    ? strings.localizedString(forKey: message, value: nil, table: nil) : message
+            }
+            assertScreen([.light, .dark], language: language(spanish), inWindow: true) { Harness(store: store) }
         }
     }
 
@@ -525,10 +543,7 @@ final class TriageSnapshotTests: XCTestCase {
             let notices = Store(initialState: app) { EmptyReducer<AppFeature.State, AppFeature.Action>() }
             let store = try single(spanish ? try Fixtures.spanishCard(Fixtures.questionID) : try Fixtures.card(Fixtures.questionID), spanish: spanish)
             assertScreen([.light], language: language(spanish), inWindow: true) {
-                ZStack(alignment: .bottom) {
-                    Harness(store: store)
-                    NoticeToast(store: notices)
-                }
+                Harness(store: store, notices: notices)
             }
         }
     }
@@ -546,10 +561,7 @@ final class TriageSnapshotTests: XCTestCase {
             let waiting = spanish ? try Fixtures.spanishCard(Fixtures.informationID) : try Fixtures.card(Fixtures.informationID)
             let store = try single(waiting, spanish: spanish)
             assertScreen([.light], language: language(spanish), inWindow: true) {
-                ZStack(alignment: .bottom) {
-                    Harness(store: store)
-                    NoticeToast(store: notices)
-                }
+                Harness(store: store, notices: notices)
             }
         }
     }
@@ -577,11 +589,73 @@ final class TriageSnapshotTests: XCTestCase {
             }
             notices.send(.triage(.delegate(.answerNotConfirmed(message))))
             XCTAssertEqual(notices.notice?.event, .failure(message))
-            assertScreen([.light], language: language(spanish), inWindow: true) {
-                ZStack(alignment: .bottom) {
-                    Harness(store: store)
-                    NoticeToast(store: notices)
+            assertScreen([.light, .dark], language: language(spanish), inWindow: true) {
+                Harness(store: store, connection: .unreachable(.macNotAnswering), notices: notices)
+            }
+        }
+    }
+
+    func test_unknownActionExplainsWhatToCheck() throws {
+        try unknownAction(reason: .unrecorded)
+    }
+
+    func test_interruptedActionExplainsWhatToCheck() throws {
+        try unknownAction(reason: .interrupted)
+    }
+
+    private func unknownAction(reason: APIError.OutcomeUnknownReason, testName: String = #function) throws {
+        let message = SendFailure(APIError.outcomeUnknown(reason: reason)).message
+        let strings = try XCTUnwrap(Bundle.main.path(forResource: "es", ofType: "lproj").flatMap(Bundle.init(path:)))
+        for spanish in [false, true] {
+            let document = spanish ? try Fixtures.spanishCard(Fixtures.pullRequestID) : try Fixtures.card(Fixtures.pullRequestID)
+            let store = try single(document, spanish: spanish) {
+                $0.cards[id: Fixtures.pullRequestID]?.actions.error = spanish
+                    ? strings.localizedString(forKey: message, value: nil, table: nil) : message
+            }
+            assertScreen([.light, .dark], language: language(spanish), inWindow: true, testName: testName) { Harness(store: store) }
+        }
+    }
+
+    func test_runningActionKeepsItsReplyAndSaysTheMacIsStillDoingIt() throws {
+        for spanish in [false, true] {
+            let document = spanish ? try Fixtures.spanishCard(Fixtures.questionID) : try Fixtures.card(Fixtures.questionID)
+            let store = try single(document, spanish: spanish) { state in
+                let action = state.cards[0].replyAction
+                state.cards[0].actions.action = action
+                state.cards[0].actions.text = spanish ? "Adelante con el cambio" : "Go ahead with the change"
+                state.cards[0].actions.inFlight = true
+                state.cards[0].actions.connection = .unreachable(.macNotAnswering)
+                state.cards[0].actions.stamp = spanish ? "Enviado" : "Sent"
+            }
+            let actions = Store(initialState: store.state.cards[0].actions) { ActionFeature() }
+            XCTAssertNotNil(actions.stallNotice)
+            assertScreen([.light, .dark], language: language(spanish), inWindow: true) {
+                ActionComposerSheet(store: actions, title: actions.action?.label ?? "") {
+                    ActionInputView(store: actions)
                 }
+                .frame(height: 852)
+            }
+        }
+    }
+
+    func test_aReplyTheMacTookForExpiredComesBackToTheTextBoxWithTheFullReason() throws {
+        let message = SendFailure(DirectSessionError.arrivedExpired(skewMilliseconds: 3_600_000)).message
+        let strings = try XCTUnwrap(Bundle.main.path(forResource: "es", ofType: "lproj").flatMap(Bundle.init(path:)))
+        for spanish in [false, true] {
+            let document = spanish ? try Fixtures.spanishCard(Fixtures.questionID) : try Fixtures.card(Fixtures.questionID)
+            let store = try single(document, spanish: spanish) { state in
+                state.cards[0].actions.action = state.cards[0].replyAction
+                state.cards[0].actions.text = spanish ? "Adelante con el cambio" : "Go ahead with the change"
+                state.cards[0].actions.error = spanish
+                    ? String(format: strings.localizedString(forKey: "The clock of your Mac and this device differ by %lld s, so your Mac refused it as expired. Turn on Set Automatically in Date & Time settings on both. Nothing was done.", value: nil, table: nil), 3_600)
+                    : message
+            }
+            let actions = Store(initialState: store.state.cards[0].actions) { ActionFeature() }
+            assertScreen([.light, .dark], language: language(spanish), inWindow: true) {
+                ActionComposerSheet(store: actions, title: actions.action?.label ?? "") {
+                    ActionInputView(store: actions)
+                }
+                .frame(height: 852)
             }
         }
     }

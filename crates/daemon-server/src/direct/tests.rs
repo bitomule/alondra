@@ -219,6 +219,10 @@ async fn a_refusal_to_a_device_that_proves_who_it_is_is_sealed_to_it_and_to_nobo
     let late = phone.seal("mac-1", "op-2", "request", now_ms() - 1, &json!({"method": "GET", "path": routes::PATH}));
     let (status, body) = send(&f.base, "/direct/request", &late).await;
     assert_eq!((status, refusal(&body).as_deref()), (401, Some("expired")), "a late envelope it signed: the clocks differ");
+    let clock = &phone.open(&body)["body"];
+    let mac_now = clock["mac_now_ms"].as_u64().expect("the Mac's clock, so the device can seal again");
+    assert!(mac_now.abs_diff(now_ms()) < 60_000, "{clock}");
+    assert!(clock["late_ms"].as_u64().is_some_and(|late| late >= 1), "{clock}");
 
     let mut forged = phone.seal("mac-1", "op-3", "request", now_ms() - 1, &json!({"method": "GET", "path": routes::PATH}));
     forged.signature = stranger.request("op-3", routes::PATH).signature;
@@ -230,6 +234,20 @@ async fn a_refusal_to_a_device_that_proves_who_it_is_is_sealed_to_it_and_to_nobo
     assert_eq!((status, refusal(&body).as_deref()), (503, Some("busy")));
     let (status, body) = send(&f.base, "/direct/request", &stranger.request("op-5", routes::PATH)).await;
     assert_eq!((status, serde_json::from_slice::<serde_json::Value>(&body).unwrap()["error"].as_str()), (503, Some("busy")));
+}
+
+#[tokio::test]
+async fn approvals_the_mac_cannot_read_are_a_sealed_busy_to_the_device_and_decide_nothing() {
+    let phone = Phone::new("client-a", 30);
+    let stranger = Phone::new("client-b", 40);
+    let f = fixture(&[&phone]).await;
+    assert_eq!(send(&f.base, "/direct/request", &phone.request("op-1", routes::PATH)).await.0, 200);
+    std::fs::write(f.home.join("devices.json"), "[{\"id\":").unwrap();
+
+    let (status, body) = send(&f.base, "/direct/request", &phone.request("op-2", routes::PATH)).await;
+    assert_eq!((status, phone.open(&body)["refusal"].as_str()), (503, Some("busy")), "it sends again later, still paired");
+    let (status, body) = send(&f.base, "/direct/request", &stranger.request("op-3", routes::PATH)).await;
+    assert_eq!((status, serde_json::from_slice::<serde_json::Value>(&body).unwrap()["error"].as_str()), (401, Some("unauthorized")));
 }
 
 #[tokio::test]

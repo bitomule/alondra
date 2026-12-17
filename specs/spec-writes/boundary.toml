@@ -1,0 +1,14 @@
+id = "spec-writes"
+owns = [
+  "crates/engine-sdk/src/spec_writes.rs",
+]
+inputs = [
+  "crates/engine-sdk/src/sdk_owner.rs",
+]
+depends_on = ["task-flow"]
+
+[[suite]]
+id = "engine"
+run = ["bazelisk", "test", "//crates/engine-sdk:engine_sdk_engine_test"]
+tests = ["crates/engine-sdk/src/spec_writes_tests.rs"]
+timeout_minutes = 60

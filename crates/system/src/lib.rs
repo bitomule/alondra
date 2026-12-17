@@ -12,13 +12,14 @@ extern crate alondra_foundation;
 
 pub mod antigravity_account;
 pub mod branch_refresh;
+pub mod broken_worktree;
 pub mod claude_account;
 pub mod claude_trust;
 pub mod codex_account;
 pub mod codex_credentials;
 pub mod disk;
-pub mod hook_socket;
 pub mod launch_worktree;
+pub mod ledger_driver;
 pub mod local_network;
 pub mod machine;
 pub mod plugins;
@@ -205,7 +206,7 @@ impl Worktrees for GitWorktrees {
     fn subagent_worktree(&self, own: &Path, agent: &str) -> Option<PathBuf> {
         worktree::subagent_worktree(own, agent)
     }
-    fn registrable(&self, path: &Path, protected: &Protected) -> Result<(), String> {
+    fn registrable(&self, path: &Path, protected: &Protected) -> Result<(), alondra_engine_ports::worktrees::Unregistrable> {
         worktree::registrable(path, protected)
     }
     fn branch_in<'a>(&'a self, dir: &'a Path) -> Git<'a, Option<String>> {
@@ -246,6 +247,21 @@ impl Worktrees for GitWorktrees {
     }
     fn held<'a>(&'a self, top: &'a Path, saved: &'a [String]) -> Git<'a, Result<Held, String>> {
         Box::pin(worktree::held(top, saved))
+    }
+    fn own_work<'a>(&'a self, top: &'a Path) -> Git<'a, Result<Held, String>> {
+        Box::pin(worktree::own_work(top))
+    }
+    fn recreate<'a>(&'a self, original: &'a Path, slug: &'a str, branch: Option<&'a str>) -> Git<'a, Result<alondra_engine_ports::worktrees::Recreated, LaunchError>> {
+        Box::pin(launch_worktree::recreate(original, slug, branch))
+    }
+    fn is_broken(&self, dir: &Path) -> bool {
+        broken_worktree::is_broken(dir)
+    }
+    fn lock<'a>(&'a self, dir: &'a Path, task: &'a str) -> Git<'a, ()> {
+        Box::pin(worktree::lock(dir, task))
+    }
+    fn unlock<'a>(&'a self, dir: &'a Path) -> Git<'a, ()> {
+        Box::pin(worktree::unlock(dir))
     }
     fn remove_linked<'a>(&'a self, top: &'a Path) -> Git<'a, Result<TaskWorktree, String>> {
         Box::pin(worktree::remove_linked(top))
@@ -299,6 +315,8 @@ mod tests {
         CLAUDE_HOME.get().cloned().unwrap_or_default()
     }
 
+    // spec: antigravity.key-file/one-rule-for-daemon-and-host
+    // spec: antigravity.key-file/refused-file-reads-as-no-key
     #[test]
     fn the_macs_accounts_keep_the_contract_the_doubles_keep() {
         let scratch = crate::test_support::Directory::new();
@@ -383,3 +401,11 @@ mod tests {
 #[cfg(test)]
 #[path = "task_close_tests.rs"]
 mod task_close_tests;
+
+#[cfg(test)]
+#[path = "broken_worktree_tests.rs"]
+mod broken_worktree_tests;
+
+#[cfg(test)]
+#[path = "worktree_lock_tests.rs"]
+mod worktree_lock_tests;

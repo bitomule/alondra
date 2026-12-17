@@ -40,6 +40,8 @@ fn left_by_an_older_daemon(s: &mut DomainState, task: &str, state: TaskState) {
     t.state = state;
     s.lifecycle_journal.remove(&TaskId::from(task));
     assert!(s.journal_every_task(), "the migration journals the task");
+    // The daemon reads such a state from its store, and sweeps it whole on its first command.
+    s.swept = Swept(false);
 }
 /// The task waits in Closing for its node; Alondra records the node closed and the task is done.
 fn end_node(s: &mut DomainState, task: &str) {
@@ -149,7 +151,7 @@ fn scheduled_request_task(request_id: &str, task_id: &str) -> (Request, Task) {
         documents: BTreeMap::new(),
         archived: false,
         model: None,
-        waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: Default::default(), paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, account: None, allowed: Default::default(), project: None,
+        waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
     };
     (request, task)
 }
@@ -406,7 +408,7 @@ fn a_scheduled_request_tells_the_user_its_answer() {
     exec(&mut state, Actor::Orchestrator { generation: 0 }, Command::CloseRequest { covered_by: vec![], outcome: Some(CloseOutcome::TasksEnded),
         request_id: "scheduled-request".into(), answer: Some("Nothing to review this week".into()), withdrawn: false, title: None, headline: None, folded_into: None }).unwrap();
     let done = &state.interactions[&InteractionId::from("request-done-scheduled-request")];
-    assert_eq!(crate::request_outcome::DoneCard::from_body(&done.body).and_then(|card| card.summary).as_deref(), Some("Nothing to review this week"));
+    assert_eq!(crate::request_outcome::DoneCard::from_body(&done.body).and_then(|card| card.summary), None);
 }
 
 #[test]
@@ -3166,6 +3168,7 @@ fn variant_index(c: &Command) -> usize {
         Command::ObservePrState { .. } => 35,
         Command::PublishStackReadiness { .. } => 36,
         Command::CompleteTask { .. } => 37,
+        Command::AbsorbTask { .. } => 163,
         Command::CancelTask { .. } => 38,
         Command::ReopenTask { .. } => 39,
         Command::ArchiveTask { .. } => 40,
@@ -3292,9 +3295,22 @@ fn variant_index(c: &Command) -> usize {
         Command::RecordBranchRefresh { .. } => 160,
         Command::SettleBranchRefresh { .. } => 161,
         Command::DropBranchRefresh { .. } => 162,
+        Command::RecordUnappliedEvidence { .. } => 163,
+        Command::RecordFreshSession { .. } => 164,
+        Command::RecordHostState { .. } => 165,
+        Command::RecordOwnerEnded { .. } => 166,
+        Command::RecordForceUnapplied { .. } => 167,
+        Command::RecordProviderIdle { .. } => 168,
+        Command::RecordCommandsStopped { .. } => 169,
+        Command::RecordValidations { .. } => 170,
+        Command::RunCommands { .. } => 171,
+        Command::RecordCommandStarted { .. } => 172,
+        Command::RecordCommandEnded { .. } => 173,
+        Command::RecordCancelledNewSession { .. } => 174,
+        Command::RecordTurnHolds { .. } => 175,
     }
 }
-const COMMAND_KINDS: usize = 163;
+const COMMAND_KINDS: usize = 176;
 /// Every command kind naming the given ids. The flag marks commands that only
 /// create a fresh entity and therefore may succeed with an unknown id.
 fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
@@ -3339,6 +3355,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::MoveNode { agent_id: ids.agent.into(), event: NodeEvent::Resumed}, false),
         (Command::RecordLastWords { agent_id: ids.agent.into(), text: "Done for now".into() }, false),
         (Command::RecordDiskRoom { short: true }, true),
+        (Command::RecordTurnHolds { holds: [(ids.task.into(), crate::TurnHold::Memory)].into() }, true),
         (Command::AdvanceOrchestratorGeneration { generation: 1 }, true),
         (Command::BindOrchestratorSession { session_id: ids.agent.into() }, true),
         (Command::CreateTask { priority: Default::default(), plan_items: None, continues: None, task_id: "fresh-task".into(), request_id: ids.request.into(),
@@ -3397,6 +3414,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
             presentation_id: ids.interaction.into(), pr_id: ids.pr.into(), head: "head1".into(),
             ready: true }, false),
         (Command::CompleteTask { task_id: ids.task.into(), presentation_id: ids.interaction.into() }, false),
+        (Command::AbsorbTask { task_id: ids.task.into(), into_task: ids.task.into() }, false),
         (Command::CancelTask { task_id: ids.task.into(), reason: None }, false),
         (Command::ReopenTask { task_id: ids.task.into() }, false),
         (Command::ArchiveTask { task_id: ids.task.into(), archived: false }, false),
@@ -3442,13 +3460,15 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::RequestSpecChange { task_id: ids.task.into(), reason: "Missing case".into() }, false),
         (Command::ProposeAmendment { task_id: ids.task.into(), amendment_id: "a1".into(), files: vec![], check: Default::default() }, false),
         (Command::ProposeDecision { task_id: ids.task.into(), decision: Default::default(), files: Default::default(), check: Default::default() }, false),
-        (Command::ReadyForValidation { task_id: ids.task.into(), head: "a".repeat(40), items: vec![], scope: vec![] }, false),
+        (Command::ReadyForValidation { task_id: ids.task.into(), head: "a".repeat(40), items: vec![], scope: vec![], unpassed: vec![] }, false),
         (Command::RecordValidation { task_id: ids.task.into(), subject: "billing/unit".into(), check: crate::ValidationKind::Suite, verdict: crate::ValidationVerdict::Met,
-            reasoning: None, nearest_wrong: None, output: None, evidence: vec![], inputs: "sha256:0".into(), listed: None }, false),
+            reasoning: None, nearest_wrong: None, output: None, evidence: vec![], inputs: "sha256:0".into(), listed: None, head: None }, false),
+        (Command::RecordValidations { task_id: ids.task.into(), results: vec![crate::ValidationResult { subject: "billing/unit".into(), kind: crate::ValidationKind::Suite, verdict: crate::ValidationVerdict::Met,
+            reasoning: None, nearest_wrong: None, output: None, evidence: vec![], inputs: "sha256:0".into() }], listed: None, head: None }, false),
         (Command::EndValidation { task_id: ids.task.into(), findings: "It fails".into() }, false),
         (Command::RecordDeliveredValidation { task_id: ids.task.into(), validation: Default::default() }, false),
         (Command::RecordCommitReading { task_id: ids.task.into(), reading: crate::CommitReading { commit: "a".repeat(40), worktree: false, specs: true, owed: vec![], problems: vec![],
-            ledger: vec![], stray: vec![], since: None, changed: vec![], base: Some("b".repeat(40)), tip: Some("b".repeat(40)), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0 } }, false),
+            ledger: vec![], stray: vec![], since: None, changed: vec![], base: Some("b".repeat(40)), tip: Some("b".repeat(40)), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None } }, false),
         (Command::BeginStageHandover { task_id: ids.task.into(), expected_selection: "fixture".into(), transition: "stage".into(), pending: alondra_core::model_selection::PendingTaskSelection {
             account: alondra_core::accounts::AccountKey::native(alondra_core::accounts::Provider::Claude),
             model: alondra_core::model_selection::ModelSelection { model: alondra_core::model_selection::ModelKey { provider: alondra_core::accounts::Provider::Claude, model: "fixture".into() }, reasoning_effort: None, catalog_revision: "fixture".into() }, reason: "The implementer takes it over".into(),
@@ -3472,9 +3492,18 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::RecordClaudeHold { task_id: ids.task.into(), generation: 1, failure: SdkApiFailure { error: "rate_limit".into(), status: Some(429), resets_at: None, ..Default::default() } }, false),
         (Command::RecordHostReleased { task_id: ids.task.into(), generation: 1 }, false),
         (Command::RecordHostRetaken { task_id: ids.task.into(), generation: 1 }, false),
+        (Command::RecordCommandsStopped { task_id: ids.task.into(), at: StoppedAtRecord::Close, commands: vec![] }, false),
+        (Command::RunCommands { task_id: ids.task.into(), interaction_id: "fresh-run".into(), commands: vec![] }, false),
+        (Command::RecordCommandStarted { task_id: ids.task.into(), run: "run".into(), index: 0, boot: "boot".into(), at_ms: 1 }, false),
+        (Command::RecordCommandEnded { task_id: ids.task.into(), run: "run".into(), index: 0, end: alondra_domain_model::command_runs::CommandEnd::Cut }, false),
+        (Command::RecordUnappliedEvidence { task_id: ids.task.into(), generation: 1, evidence: UnappliedEvidence::TurnEnd }, false),
+        (Command::RecordHostState { task_id: ids.task.into(), generation: 1, state: HostReport::default(), handed: None }, false),
+        (Command::RecordOwnerEnded { task_id: ids.task.into(), generation: 1, cause: OwnerEndCause::Panicked }, false),
+        (Command::RecordForceUnapplied { task_id: ids.task.into(), generation: 1 }, false),
+        (Command::RecordProviderIdle { task_id: ids.task.into(), generation: 1 }, false),
         (Command::RecordDoubtfulHandoff { task_id: ids.task.into(), generation: 1, input: "input".into(), text: "text".into(), resumes: false, by_alondra: false }, false),
         (Command::ReconcileRecoveryCards { task_id: ids.task.into() }, false),
-        (Command::RecordHostLost { task_id: ids.task.into(), reason: "its host did not stop".into(), quiet: false, signed_out: false, node: None }, false),
+        (Command::RecordHostLost { task_id: ids.task.into(), reason: "its host did not stop".into(), quiet: false, signed_out: false, node: None, cause: None }, false),
         (Command::ResendUntakenInput { task_id: ids.task.into(), generation: 1, input: "input".into(), text: "text".into() }, false),
         (Command::RecordDroppedInput { task_id: ids.task.into(), generation: 1, input: "input".into(), text: "text".into() }, false),
         (Command::InterruptTurn { agent_id: ids.agent.into() }, false),
@@ -3530,6 +3559,8 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         } }, false),
         (Command::MoveTask { task_id: ids.task.into(), expected_selection: "fixture".into(), account: alondra_core::accounts::AccountKey::native(alondra_core::accounts::Provider::Codex) }, false),
         (Command::DeferTaskMove { task_id: ids.task.into(), account: alondra_core::accounts::AccountKey::native(alondra_core::accounts::Provider::Codex) }, false),
+        (Command::RecordFreshSession { task_id: ids.task.into(), cause: alondra_core::claude_account::MissingHistory::TranscriptDeleted.into() }, false),
+        (Command::RecordCancelledNewSession { task_id: ids.task.into(), conversation: "c".into() }, false),
         (Command::AbortTaskSelection { task_id: ids.task.into(), selection: None, refused: None }, false),
         (Command::AdoptOpenPr { task_id: ids.task.into(), pr_id: ids.pr.into(), branch: "feature".into(), status: crate::OpenPrStatus { state: PrState::Open, head: "a".repeat(40),
             base: "main".into(), mergeable: crate::PrMergeable::Clean, checks: crate::PrChecks::Passed } }, true),
@@ -4738,7 +4769,7 @@ fn a_node_waiting_on_a_task_is_resumed_once_when_that_task_is_done() {
         _ => None,
     }).collect();
     let result = s.interactions[s.tasks[&"t".into()].final_presentation.as_ref().unwrap()].body.clone();
-    let landed = Landed { title: "Result".into(), cancelled: false, result: Some(result_excerpt(&result).text), merged_pr: None };
+    let landed = Landed { title: "Result".into(), cancelled: false, result: Some(result_excerpt(&result).text), merged_pr: None, reason: None, told: false };
     assert_eq!(resumed, vec![(Some("waits".into()), dependencies_done_notice(&[landed], BranchUpdate::Rebase))]);
     let later = exec(&mut s, Actor::System, Command::ReviewWaits).unwrap();
     assert!(!later.effects.iter().any(|e| matches!(e, DomainEffect::NotifyAgent { .. })));
@@ -4879,7 +4910,7 @@ fn guards_refuse_what_the_commands_refuse() {
     let mut ended = sdk.clone();
     exec(&mut ended, Actor::System, Command::RecordHostEnded { task_id: "sdk".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false }).unwrap();
     let mut lost = sdk.clone();
-    exec(&mut lost, Actor::System, Command::RecordHostLost { task_id: "sdk".into(), reason: "the host did not answer".into(), quiet: false, signed_out: false, node: None }).unwrap();
+    exec(&mut lost, Actor::System, Command::RecordHostLost { task_id: "sdk".into(), reason: "the host did not answer".into(), quiet: false, signed_out: false, node: None, cause: None }).unwrap();
     let mut resting = sdk.clone();
     exec(&mut resting, Actor::System, Command::RecordTurnBoundary { task_id: "sdk".into(), generation: 1, turn: "turn".into(), failure: None, failed: None }).unwrap();
     let mut accepted = sdk.clone();
@@ -5467,7 +5498,7 @@ fn a_crash_report_is_offered_for_the_last_failure_a_report_explains() {
     exec(&mut held, Actor::System, Command::RecordHostEnded { task_id: "sdk".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: false }).unwrap();
     assert_eq!(offered(&held), Some(ReportedFailure::SessionEnded), "no other pause stops the host: its end is a failure");
     let mut lost = sdk.clone();
-    exec(&mut lost, Actor::System, Command::RecordHostLost { task_id: "sdk".into(), reason: "the host did not answer".into(), quiet: false, signed_out: false, node: None }).unwrap();
+    exec(&mut lost, Actor::System, Command::RecordHostLost { task_id: "sdk".into(), reason: "the host did not answer".into(), quiet: false, signed_out: false, node: None, cause: None }).unwrap();
     assert_eq!(offered(&lost), Some(ReportedFailure::NotResumed));
     assert_eq!(offered(&fixture()), None, "the fixture's task never ran through a host");
     let refused = lost.guard(&agent(), &CommandEnvelope { protocol_version: PROTOCOL_VERSION, data_epoch: lost.data_epoch.clone(),

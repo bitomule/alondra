@@ -96,7 +96,7 @@ Feature: A task whose work is merged ends by itself
 
   @id:no-work-no-end
   Scenario: A task with no pull request does not end, even if its branch has no commits of its own
-    Given task "t-a" paused by the user, with no pull request and a branch whose tip is a commit of the base branch
+    Given task "t-a" paused by the user, with no pull request, a branch whose tip is a commit of the base branch and the untracked file "notes.md" in its worktree
     When the daemon starts
     Then "t-a" is paused
     And its worktree is still on disk

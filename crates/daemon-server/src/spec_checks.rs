@@ -5,7 +5,8 @@
 use alondra_engine_ports::Runtime;
 use alondra_domain_model::specs::{self, KeptImages as _, Overlay, SpecCheck, SpecFile, SpecFiles, SpecLevel, SpecMode, MAX_MOCKUP_BYTES};
 use alondra_engine_ports::kept_images::HomeImages;
-use alondra_domain_model::{Command, DomainError, DomainState, Task, TaskId};
+use alondra_engine_ports::spec_worktrees::SpecWorktrees;
+use alondra_domain_model::{Command, Deliverer, DeliveryCheck, DomainError, DomainState, Task, TaskId};
 
 fn unreadable(error: impl std::fmt::Display) -> DomainError {
     DomainError::new("worktree_unreadable", format!(
@@ -110,41 +111,37 @@ pub(crate) fn stamp(domain: &dyn Runtime, command: &mut Command) -> Result<(), D
     Ok(())
 }
 
-/// Why the final delivery of `task` cannot be taken for its specs, if it cannot: in any worktree
-/// of the task, the settings cannot be read, the branch changed a spec, boundary or decision the
-/// user never approved, or holds an approved one otherwise than approved. A worktree git cannot
-/// read is refused too, unless what it committed shows a project without specs.
 pub(crate) fn delivery_refusal(domain: &dyn Runtime, state: &DomainState, task_id: &TaskId) -> Option<DomainError> {
-    delivery_refusal_with(&*domain.ports().spec_worktrees()?, state, task_id)
+    delivery_refusal_with(domain.ports().spec_worktrees()?.as_ref(), state, task_id)
 }
 
-/// `delivery_refusal`, reading the task's worktrees through `port`.
-pub(crate) fn delivery_refusal_with(port: &dyn alondra_engine_ports::spec_worktrees::SpecWorktrees, state: &DomainState, task_id: &TaskId) -> Option<DomainError> {
+/// Why the final delivery of `task` cannot be taken for its specs, if it cannot: a decision about
+/// its specs still waits, which the domain says first; or, in any worktree of the task, the
+/// settings cannot be read, the branch changed a spec, boundary or decision the user never
+/// approved, or holds an approved one otherwise than approved. A worktree git cannot read is
+/// refused too, unless what it committed shows a project without specs.
+pub(crate) fn delivery_refusal_with(port: &dyn SpecWorktrees, state: &DomainState, task_id: &TaskId) -> Option<DomainError> {
     let task = state.tasks.get(task_id)?;
-    let allowed = state.allowed_specs(task);
-    let mut unapproved = vec![];
-    let mut other = vec![];
-    for root in port.all(state, task_id) {
+    if task.spec_change_open() {
+        return DeliveryCheck::SpecChangeOpen.refusal_to(Deliverer::of(task));
+    }
+    if port.all(state, task_id).iter().any(|root| port.head(root).is_ok_and(|head| specs::read_by_probata(&*head))) {
+        return Some(DomainError::new(
+            "specs_engine_unchecked",
+            "Nothing was presented: the specs of this project are read by Probata (`engine = 'probata'` in alondra.toml), and Alondra does not check a delivery against Probata specs yet. Run `alondra spec validate` on the branch, and ask the user how to deliver it.",
+        ));
+    }
+    let nothing_approved = state.allowed_specs(task).is_empty();
+    let trees = port.all(state, task_id).into_iter().filter_map(|root| {
         let head = match port.head(&root) {
             Ok(head) => head,
-            Err(error) => return Some(unreadable(error)),
+            Err(error) => return Some(Err(unreadable(error))),
         };
-        let base = match port.base(&root) {
-            Ok(base) => base,
-            Err(_) if allowed.is_empty() && matches!(specs::mode(&*head), Ok((SpecMode::Off, _))) => continue,
-            Err(error) => return Some(unreadable(error)),
-        };
-        match specs::drift(&*head, &*base, &allowed) {
-            Err(problem) => return Some(DomainError::new("spec_settings_unreadable", format!(
-                "Nothing was presented: the project's alondra.toml cannot be read ({}). Fix it and present the result again: a broken settings file never turns specs off.",
-                problem.located()))),
-            Ok(found) => for drift in found {
-                if drift.approved { other.push(drift.path) } else { unapproved.push(drift.path) }
-            },
+        match port.base(&root) {
+            Ok(base) => Some(Ok((head, base))),
+            Err(_) if nothing_approved && matches!(specs::mode(&*head), Ok((SpecMode::Off, _))) => None,
+            Err(error) => Some(Err(unreadable(error))),
         }
-    }
-    if unapproved.is_empty() && other.is_empty() {
-        return None;
-    }
-    Some(DomainError::new("specs_differ", alondra_domain_model::specs_differ_text(&unapproved, &other, task.stages.staged)))
+    });
+    state.specs_delivery_refusal(task, trees)
 }

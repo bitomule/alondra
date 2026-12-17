@@ -45,12 +45,47 @@ never a worktree of another live task, and releases them like the recorded ones.
 
 Each start of the daemon releases, with the same rules, the worktrees that done and cancelled
 tasks still have on disk. Worktrees an older version marked as kept after "Leave it open" are
-released; worktrees the user kept on the unsaved work card stay. Folders named after no task
-Alondra has and worktrees of live tasks are not touched. Nothing is swept between two starts
-unless a task ends.
+released; worktrees the user kept on the unsaved work card stay. Worktrees of live tasks and of
+no task are covered by the two sections below. Nothing is swept between two starts unless a task
+ends or comes to wait.
+
+## Worktrees only while the task has a node
+<!-- section: task-close.idle-worktree-release-overview explains: task-close.idle-worktree-release, decision:a-waiting-task-frees-its-published-worktree -->
+
+A task's worktree is made when the task is admitted to a node, not when it is launched into the
+queue. A start that fails after its worktree was made removes it again. When an open task comes
+to wait with no agent process running, and at each start of the daemon, Alondra removes the
+folder if it has no uncommitted or untracked file and every commit is in the default branch or
+on a remote, keeps the branch and records the worktree as "released while idle". Before the
+task's agent starts again, or whenever its folder is missing, the folder is made again at the
+same path on the same branch. The worktree of a task whose agent process still runs stays, and so
+does one where a command the node handed to Alondra runs, until the node was told how it ended.
+Each release logs the worktree, its task, the reason and the space it freed. The start also logs
+one line with how many waiting tasks gave up a worktree and how much space that freed. What a
+deletion could not finish is deleted by the next one, and never keeps the task from going on.
+
+## A folder that is no longer a worktree
+<!-- section: task-close.broken-worktree-overview explains: task-close.broken-worktree, decision:a-broken-worktree-is-made-whole-in-place -->
+
+A program that was still writing can make a released folder again, and a worktree can lose its
+`.git` file. Before an agent starts, Alondra checks that the task's folder is a worktree. If git
+still has its record, the `.git` file is written again and the missing tracked files come back,
+with every uncommitted change in place. If not, the worktree is made from the task's branch and
+the files found in the folder are put back. A file that differs from the branch's goes to
+`alondra-recovered/`, where git shows it as untracked and the node decides what to do with it. The
+user is asked nothing. A restart halfway goes on from where it stopped.
+
+## Worktrees no task holds
+<!-- section: task-close.orphan-worktrees-overview explains: task-close.orphan-worktrees, decision:a-worktree-no-task-holds-is-removed -->
+
+At each start of the daemon and when a task ends, a worktree under `.claude/worktrees/` of a
+known project that no open task holds is removed when it is unlocked, clean and every commit is
+in the default branch or on a remote. Its branch stays.
 
 ## What the rules may reach
 <!-- section: task-close.boundary-overview explains: task-close.boundary, boundary:task-close -->
 
 The domain rules of the component decide from the domain's state alone; only the closer and
-the worktree code run git and touch the disk. The component depends on no other component.
+the worktree code run git and touch the disk. The lifecycle reads from session recovery the causes of a lost
+host, how many silent hosts in a row count, and the option that moves a task to another
+account; that is the only component it depends on.

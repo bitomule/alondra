@@ -1,0 +1,3 @@
+# kind	name	reason
+source	crates/foundation/src/locks.rs	test support: runs a test of its own binary in a child process
+program	/bin/kill	only the test fixtures of the SDK owner run it

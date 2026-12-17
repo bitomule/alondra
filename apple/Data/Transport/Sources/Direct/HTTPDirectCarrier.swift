@@ -47,11 +47,24 @@ struct HTTPDirectCarrier: EnvelopeCarrier {
                 await router.reject(endpoint, in: context)
                 continue
             }
+            // A late request the Mac refused comes sealed to this device: only that proves it was the Mac.
+            if reply.status == 401, let envelope = try? JSONDecoder().decode(Envelope.self, from: reply.body),
+               case let .completed(_, refusal)? = try? open(envelope), let late = Self.lateness(refusal) {
+                await router.proved(endpoint, in: context, response: .completed(status: 401, body: refusal), lifetime: lifetime)
+                return .late(macNowMilliseconds: late)
+            }
             // A bare status is not signed, so it never says anything about the Mac or this device,
             // not even from an address proved on this network: it only rules out that address.
             await router.reject(endpoint, in: context)
         }
         if mutation && mayHaveArrived { return .unknown }
         throw routeError
+    }
+
+    /// The Mac's clock from a sealed `expired` refusal; `.some(nil)` when it gave none.
+    private static func lateness(_ body: Data) -> UInt64?? {
+        guard let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+              json["error"] as? String == "expired" else { return nil }
+        return .some((json["mac_now_ms"] as? NSNumber)?.uint64Value)
     }
 }
