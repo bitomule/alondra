@@ -4,7 +4,7 @@ depends_on = ["spec-engine"]
 
 [[suite]]
 id = "unit"
-run = ["bazelisk", "test", "//crates/spec-cli/...", "//crates/alondra:spec_commands_test"]
+run = ["bazelisk", "test", "//crates/spec-cli:spec_cli_test", "//crates/spec-cli:boundary_test", "//crates/spec-cli:spec_cli_layer_test", "//crates/alondra:spec_commands_test"]
 tests = [
   "crates/spec-cli/tests/**/*.rs",
   "crates/spec-cli/src/tests.rs",
