@@ -13,7 +13,7 @@ use std::sync::Arc;
 const PUSHED: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const UNIT: &str = "specs/ledger/billing/suites/unit.toml";
 
-/// A worktree that only says it exists: a reading that went further would reach a method that panics.
+/// A worktree that only says it exists: reading a commit of it fails, and any other reading would reach a method that panics.
 struct OwnWorktree;
 impl SpecWorktrees for OwnWorktree {
     fn own(&self, _: &DomainState, _: &TaskId) -> Option<std::path::PathBuf> { Some("/worktree".into()) }
@@ -22,10 +22,10 @@ impl SpecWorktrees for OwnWorktree {
     fn head(&self, _: &std::path::Path) -> Result<alondra_engine_ports::spec_worktrees::SpecSource, String> { unimplemented!() }
     fn base(&self, _: &std::path::Path) -> Result<alondra_engine_ports::spec_worktrees::SpecSource, String> { unimplemented!() }
     fn head_commit(&self, _: &std::path::Path) -> Result<String, String> { unimplemented!() }
-    fn commit(&self, _: &std::path::Path, _: &str) -> Result<alondra_engine_ports::spec_worktrees::SpecSource, String> { unimplemented!() }
+    fn commit(&self, _: &std::path::Path, _: &str) -> Result<alondra_engine_ports::spec_worktrees::SpecSource, String> { Err("this world reads no commits".into()) }
     fn base_commit(&self, _: &std::path::Path, _: &str) -> Result<String, String> { unimplemented!() }
-    fn merge_base(&self, _: &std::path::Path, _: &str, _: &str) -> Result<String, String> { unimplemented!() }
-    fn changed(&self, _: &std::path::Path, _: &str, _: &str) -> Result<Vec<String>, String> { unimplemented!() }
+    fn merge_base(&self, _: &std::path::Path, _: &str, _: &str) -> Result<String, String> { Err("this world reads no commits".into()) }
+    fn changed(&self, _: &std::path::Path, _: &str, _: &str) -> Result<Vec<String>, String> { Err("this world reads no commits".into()) }
     fn uncommitted(&self, _: &std::path::Path) -> Result<Vec<String>, String> { unimplemented!() }
     fn settings(&self, _: &std::path::Path) -> Result<Option<Vec<u8>>, String> { unimplemented!() }
     fn file(&self, _: &std::path::Path, _: &str, _: usize) -> Result<Vec<u8>, String> { unimplemented!() }
