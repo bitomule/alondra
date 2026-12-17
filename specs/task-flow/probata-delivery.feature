@@ -1,0 +1,133 @@
+@spec:task-flow.probata-delivery
+@decision:probata-is-the-spec-engine
+@decision:probata-results-count-once-shared
+Feature: A task of a Probata project is validated and delivered
+  A project whose "alondra.toml" sets "engine = 'probata'" passes the same gate as any project with
+  specs: the work reaches a validator with its tests passed, a validator records every check at the
+  fingerprint Alondra reads of the commit, and the delivery goes out only when nothing is left.
+  What changes is what is listed and where the results live. A check is named by its rule and its
+  method, "billing/refund-what-is-left [unit]". Probata lists tests to pass, judgments of an agent or
+  a person and the composition of a parent rule, and never adequacy. Its ledger is in git outside
+  the branch, so nothing is committed after validating, and the delivery asks that the results have
+  reached "origin", where continuous integration and the other clones read them.
+
+  Background:
+    Given a Probata project with the component "billing" and the scenario "Refund what is left" tagged "@unit @review"
+    And "specs/probata.toml" declares the method "unit" with its runner and the method "review" judged by "agent"
+    And a task of that project whose commit "c1" has the test of "billing/refund-what-is-left [unit]"
+
+  @id:a-round-lists-its-checks
+  Scenario: A round lists the tests and the judgments of the branch
+    Given "billing/refund-what-is-left [unit]" holds a pass at its fingerprint on "c1" that the base does not hold
+    And the judgment "billing/refund-what-is-left [review]" has no record
+    When the agent calls "ready_for_validation"
+    Then a round opens at "c1"
+    And it lists exactly "billing/refund-what-is-left [unit]" as "check" and "billing/refund-what-is-left [review]" as "judged", each at the fingerprint Alondra read of "c1"
+
+  @id:the-composition-of-a-parent-is-listed
+  Scenario: The composition of a parent rule is one more judgment
+    Given "billing" also has the rule "Refunds" with the scenarios "Refund in full" and "Refund in part", both passed, and its composition has no record
+    When the agent calls "ready_for_validation"
+    Then the round lists "billing/refunds" as "composition"
+
+  @id:tests-pass-first
+  Scenario: A test without a pass holds the round back
+    Given "billing/refund-what-is-left [unit]" has no pass at its fingerprint on "c1"
+    When the agent calls "ready_for_validation"
+    Then it is refused with "suites_not_passed" naming "billing/refund-what-is-left [unit]" and the command "alondra spec run"
+    And the refusal says that the results are shared by that command and that there is nothing to commit
+
+  @id:a-rule-without-its-test
+  Scenario: A rule whose test mark was deleted holds the round back
+    Given commit "c1" deletes the line "// spec: billing/refund-what-is-left [unit]"
+    When the agent calls "ready_for_validation"
+    Then it is refused with "specs_uncovered" naming "billing/refund-what-is-left [unit]"
+
+  @id:unreadable-is-never-without-specs
+  Scenario: Specs Probata cannot read are never taken as a project without specs
+    Given commit "c1" leaves "specs/billing/billing.feature" with a scenario that has a "When" and no "Then"
+    When the agent calls "ready_for_validation"
+    Then it is refused with "specs_unreadable" naming "specs/billing/billing.feature" and the line Probata reports
+
+  @id:a-manual-reminder-never-blocks
+  Scenario: A manual reminder blocks nothing
+    Given the scenario is also tagged "@manual" and every other check is validated, recorded in the task's round and shared with "origin"
+    When the agent presents its final result
+    Then the result is presented
+
+  @id:delivered-with-everything-validated
+  Scenario: A commit with everything recorded and shared is delivered as it is
+    Given the round at "c1" has every check recorded "met"
+    And "origin" holds each of them at the same fingerprint
+    When the validator presents the pull request at "c1"
+    Then the result is presented with no commit after "c1"
+
+  @id:the-card-shows-the-rules
+  Scenario: The delivery card shows each rule with its state and verdict
+    Given a delivery of that task that passed its validation, whose judgment "review" was recorded with the reasoning "The refund screen shows what is left"
+    When its card is shown
+    Then its section "Specs" has "Refund what is left" with its steps, the test that proves it and the reasoning "The refund screen shows what is left"
+
+  @id:blocked-deliveries
+  Scenario Outline: A validator's delivery is refused with its reason
+    Given the round at "c1" has every check recorded "met" and shared with "origin"
+    But <change>
+    When the validator presents the pull request
+    Then it is refused with "<code>" and its text names "<names>"
+
+    Examples:
+      | change                                                                                          | code                     | names                              |
+      | "origin" also holds "unmet" for the test at the same fingerprint, recorded in another clone     | validation_pending       | billing/refund-what-is-left [unit] |
+      | commit "c2" of the pull request deletes the mark of the test                                    | validation_pending       | billing/refund-what-is-left [unit] |
+      | commit "c2" of the pull request changes "src/billing/refund.rs", which the test depends on      | validation_pending       | billing/refund-what-is-left [unit] |
+      | commit "c2" of the pull request changes "Cargo.lock", which "ignore" names and no check reads   | changed_after_validation | Cargo.lock                         |
+      | commit "c2" of the pull request changes "tools/report.py", which no spec covers                 | files_without_spec       | tools/report.py                    |
+      | commit "c2" of the pull request changes "engine" to "alondra" in "alondra.toml" without approval | specs_differ             | alondra.toml                       |
+
+  @id:a-judgment-nobody-recorded
+  Scenario: A judgment in the ledger that no validator recorded in Alondra does not count
+    Given the ledger holds "met" for "billing/refund-what-is-left [review]" at its fingerprint on "c1", which the base does not hold
+    And no validator of the task recorded it
+    When the final result is presented
+    Then it is refused with "ledger_unrecorded" naming "billing/refund-what-is-left [review]"
+
+  @id:results-not-in-origin
+  Scenario: Results that did not reach origin hold the delivery
+    Given the round at "c1" has every check recorded "met"
+    And the push of "refs/probata/ledger" failed, so "origin" holds none of them
+    When the validator presents the pull request at "c1"
+    Then it is refused with "ledger_not_shared" naming "billing/refund-what-is-left [unit]" and "billing/refund-what-is-left [review]"
+    And the refusal says to run "alondra spec run", which shares them again, and to ask the user when GitHub gives no permission
+
+  @id:origin-cannot-be-read
+  Scenario: A ledger Alondra cannot read from origin holds the delivery
+    Given the round at "c1" has every check recorded "met" and "origin" does not give its ledger
+    When the validator presents the pull request at "c1"
+    Then it is refused with "ledger_unread" saying why and to present the result again
+    And what the round recorded stays recorded
+
+  @id:a-new-engine-the-user-approved
+  Scenario: A branch that moves the project to Probata is read by Probata
+    Given the base is read by Alondra's own engine and the user approved "alondra.toml" with "engine = 'probata'" and the specs of Probata
+    When the agent of that branch calls "ready_for_validation"
+    Then the round lists the checks Probata reads of the commit
+    And it lists every one that holds a pass or a verdict, because the base holds none
+
+  @id:an-update-that-reopens-checks
+  Scenario: Bringing in the base lists again only what it reopened
+    Given a presented pull request whose only conflicts with its base are derived files
+    And the base changed a file the test of "billing/refund-what-is-left [unit]" depends on
+    When Alondra brings the branch up to date with its base
+    Then the task goes back naming "billing/refund-what-is-left [unit]"
+
+  @id:older-tasks-still-read
+  Scenario: Validations stored by earlier versions still read
+    Given a task stored by version 0.3.97 with a round of "suite", "adequate", "judged" and "reference" validations
+    When Alondra reads it
+    Then each has the same kind, state and fingerprint
+
+  @id:the-skill-says-it @judged
+  Scenario: The validator's skill says what changes in a Probata project
+    Given "plugin/skills/spec-validation/SKILL.md"
+    When its part for a Probata project is read
+    Then it says how a check is named, that "alondra spec run" runs the tests and "alondra spec record" writes the judgments, that adequacy is not listed, that nothing of the ledger is committed, and how a person's judgment is asked
