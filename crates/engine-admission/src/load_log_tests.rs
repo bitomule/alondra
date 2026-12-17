@@ -33,7 +33,7 @@ fn only_the_simulators_booted_are_counted_by_their_program() {
     assert_eq!(booted_simulators(&table), 2);
 }
 
-// spec: high-load-log/notes-the-moment
+// spec: high-load-log.notes-the-moment/notes-the-moment
 #[test]
 fn a_high_load_is_noted_once_a_minute_with_the_names_of_the_busiest_programs_and_a_calm_mac_notes_nothing() {
     let home = crate::test_support::Directory::new();

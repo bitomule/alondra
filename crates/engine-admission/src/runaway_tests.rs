@@ -70,7 +70,7 @@ fn world() -> World {
     World { _home: home, domain, processes }
 }
 
-// spec: memory-guard/ends-a-runaway-process
+// spec: memory-guard.ends-a-runaway-process/ends-a-runaway-process
 #[test]
 fn a_call_past_a_third_of_the_memory_is_ended_once_the_week_of_noting_is_over() {
     let world = world();
@@ -89,7 +89,7 @@ fn a_call_past_a_third_of_the_memory_is_ended_once_the_week_of_noting_is_over() 
     assert_eq!(world.processes.signals().last(), Some(&(vec![201], libc::SIGKILL)));
 }
 
-// spec: memory-guard/leaves-the-rest-alone
+// spec: memory-guard.ends-a-runaway-process/leaves-the-rest-alone
 #[test]
 fn a_call_under_a_third_of_the_memory_is_left_alone() {
     let world = world();
