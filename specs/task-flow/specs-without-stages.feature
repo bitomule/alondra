@@ -144,8 +144,9 @@ Feature: A task without stages proposes and validates its own specs
   Scenario: In a task in stages only the implementer asks for validation
     Given a task in stages whose author is at work
     When the author calls "ready_for_validation" on a commit the engine lists as not validated
-    Then it is refused with "validation_needs_stages"
-    And the refusal says that only the implementer of a task in stages asks for validation there
+    Then it is refused with "role_forbids_tool"
+    And the refusal says the author plans the task and a new agent implements it
+    And the task has no validation round
 
   @id:project-without-specs-unchanged @unit
   Scenario: A project without specs delivers as before
