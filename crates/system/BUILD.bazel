@@ -78,6 +78,8 @@ filegroup(
     name = "spec_reading_files",
     srcs = [
         "BUILD.bazel",
+        "src/probata_reading.rs",
+        "src/probata_reading_tests.rs",
         "src/spec_hashes_tests.rs",
         "src/spec_worktree.rs",
     ],

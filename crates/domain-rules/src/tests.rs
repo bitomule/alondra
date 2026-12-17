@@ -3308,9 +3308,10 @@ fn variant_index(c: &Command) -> usize {
         Command::RecordCommandEnded { .. } => 173,
         Command::RecordCancelledNewSession { .. } => 174,
         Command::RecordTurnHolds { .. } => 175,
+        Command::AskJudgment { .. } => 176,
     }
 }
-const COMMAND_KINDS: usize = 176;
+const COMMAND_KINDS: usize = 177;
 /// Every command kind naming the given ids. The flag marks commands that only
 /// create a fresh entity and therefore may succeed with an unknown id.
 fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
@@ -3430,6 +3431,8 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
             card: CardSpec::derived(CardKind::Problem, "Unblock the node") }, true),
         (Command::AskQuestions { interaction_id: "fresh-group".into(), scope: Scope::Task { task_id: ids.task.into() },
             recipient: Recipient::User, blocking: false, why: "Why".into(), questions: vec![], language: None }, true),
+        (Command::AskJudgment { interaction_id: "fresh-judgment".into(), scope: Scope::Task { task_id: ids.task.into() }, judges: "billing/refund-screen [look]".into(),
+            blocking: false, why: "Why".into(), language: None, replaces: None, asked: None, head: None }, true),
         (Command::HoldQuestions { interaction_id: "fresh-hold-group".into(), task_id: ids.task.into(),
             agent_id: "a".into(), questions: vec![] }, true),
         (Command::ReopenAnswer { interaction_id: ids.interaction.into() }, false),
@@ -3468,7 +3471,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::EndValidation { task_id: ids.task.into(), findings: "It fails".into() }, false),
         (Command::RecordDeliveredValidation { task_id: ids.task.into(), validation: Default::default() }, false),
         (Command::RecordCommitReading { task_id: ids.task.into(), reading: crate::CommitReading { commit: "a".repeat(40), worktree: false, specs: true, owed: vec![], problems: vec![],
-            ledger: vec![], stray: vec![], since: None, changed: vec![], base: Some("b".repeat(40)), tip: Some("b".repeat(40)), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None } }, false),
+            ledger: vec![], stray: vec![], since: None, changed: vec![], base: Some("b".repeat(40)), tip: Some("b".repeat(40)), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None } }, false),
         (Command::BeginStageHandover { task_id: ids.task.into(), expected_selection: "fixture".into(), transition: "stage".into(), pending: alondra_core::model_selection::PendingTaskSelection {
             account: alondra_core::accounts::AccountKey::native(alondra_core::accounts::Provider::Claude),
             model: alondra_core::model_selection::ModelSelection { model: alondra_core::model_selection::ModelKey { provider: alondra_core::accounts::Provider::Claude, model: "fixture".into() }, reasoning_effort: None, catalog_revision: "fixture".into() }, reason: "The implementer takes it over".into(),

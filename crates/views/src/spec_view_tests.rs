@@ -7,7 +7,7 @@ const PARTIAL_PATH: &str = "specs/billing/partial.feature";
 const PARTIAL: &str = "@spec:billing.partial\nFeature: Partial refunds\n  Any amount up to what is left of the order comes back.\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n";
 
 fn dirs() -> SpecDirs {
-    SpecDirs { specs: "specs".into(), decisions: Some("docs/decisions".into()), reference: None }
+    SpecDirs { specs: "specs".into(), decisions: Some("docs/decisions".into()), reference: None, probata: false }
 }
 
 fn sheets<'a>(view: &'a View, section: &str) -> Vec<&'a SpecSheet> {

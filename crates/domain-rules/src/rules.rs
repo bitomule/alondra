@@ -2742,6 +2742,10 @@ pub(crate) fn apply(
                 }
             }
         }
+        Command::AskJudgment { interaction_id, scope, judges, blocking, why, language, replaces, asked, head } => {
+            let question = JudgmentQuestion { card: interaction_id, scope, judges, blocking: *blocking, why, lang: *language, replaces: replaces.as_ref(), asked: asked.as_ref(), head: head.as_deref() };
+            ask_judgment(domain, actor, question, effects, created)?;
+        }
         Command::HoldQuestions { interaction_id, task_id, agent_id, questions } => {
             if !matches!(actor, Actor::System) {
                 return fail("forbidden", "Only Alondra holds a hook");
@@ -3061,6 +3065,7 @@ pub(crate) fn apply(
             settle_start_problem(domain, actor, interaction_id, option_id, effects, lifecycles)?;
             settle_spec_card(domain, interaction_id, option_id, written.as_deref(), lifecycles)?;
             settle_validation_card(domain, actor, interaction_id, option_id, written.as_deref(), effects, lifecycles)?;
+            settle_judgment_card(domain, interaction_id, option_id, written.as_deref());
             settle_post_merge_problem(domain, interaction_id, option_id, lifecycles)?;
             settle_merged_unproven(domain, interaction_id, option_id, effects, lifecycles)?;
             settle_plan_review_problem(domain, interaction_id, option_id, lifecycles)?;

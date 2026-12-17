@@ -62,6 +62,13 @@ impl BranchRefresher for GitBranchRefresher {
             Ok(_) => {}
             Err(problem) => return Err(problem.located()),
         }
+        if specs::read_by_probata(&*files) {
+            let read = crate::spec_worktree::GitSpecWorktrees.probata(worktree, commit, None).map_err(|unread| unread.to_string())?;
+            if !read.problems.is_empty() {
+                return Err(read.problems_text());
+            }
+            return Ok(read.owed().into_iter().map(|item| item.subject).collect());
+        }
         let project = specs::engine::load(&*files).map_err(|problems| {
             problems.iter().take(10).map(|p| format!("{}:{}: {}", p.path, p.line, p.message)).collect::<Vec<_>>().join("; ")
         })?;
@@ -352,6 +359,7 @@ impl Derived {
         let joins = specs::engine::read_settings(files.0.as_deref()).is_ok_and(|settings| settings.format == Format::Two);
         let ledger = match specs::mode(&files) {
             Ok((SpecMode::Off, _)) | Err(_) => None,
+            Ok(_) if specs::read_by_probata(&files) => None,
             Ok((_, dirs)) => Some(format!("{}/ledger/", dirs.specs.trim_end_matches('/'))),
         };
         Ok(Self { base: base.to_owned(), ledger, joins })

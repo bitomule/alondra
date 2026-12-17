@@ -593,7 +593,7 @@ fn with_a_plan_proposing_specs(domain: &mut DomainState, task: &str, agent: &str
     domain.holds.insert("plan-1".into(), Hold::Plan);
     let path = "specs/billing/partial.feature";
     let feature = "@spec:billing.partial\nFeature: Partial refunds\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n";
-    let dirs = SpecDirs { specs: "specs".into(), decisions: None, reference: None };
+    let dirs = SpecDirs { specs: "specs".into(), decisions: None, reference: None, probata: false };
     let check = SpecCheck { mode: SpecMode::Committed, problems: vec![], before: [(path.to_owned(), None)].into(), dirs, ..SpecCheck::default() };
     let files: alondra_domain_model::SpecFiles = [(path.to_owned(), Some(feature.into()))].into();
     domain.tasks.get_mut(&TaskId::from(task)).unwrap().specs.draft = Some(SpecDraft { level: SpecLevel::Light, files, check, revision: 1, edited: false });

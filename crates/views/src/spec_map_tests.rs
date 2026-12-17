@@ -32,7 +32,7 @@ fn refunds_after() -> String {
 }
 
 pub(super) fn dirs() -> SpecDirs {
-    SpecDirs { specs: "specs".into(), decisions: Some("docs/decisions".into()), reference: Some("docs/reference".into()) }
+    SpecDirs { specs: "specs".into(), decisions: Some("docs/decisions".into()), reference: Some("docs/reference".into()), probata: false }
 }
 
 fn image() -> StoredImage {

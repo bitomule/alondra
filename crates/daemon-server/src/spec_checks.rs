@@ -3,7 +3,7 @@
 //! user's approval. Both read what the branch committed, from git's objects, never a file put on
 //! the disk. The rules are the domain's; this only hands it the files.
 use alondra_engine_ports::Runtime;
-use alondra_domain_model::specs::{self, KeptImages as _, Overlay, SpecCheck, SpecFile, SpecFiles, SpecLevel, SpecMode, MAX_MOCKUP_BYTES};
+use alondra_domain_model::specs::{self, KeptImages, Overlay, SpecCheck, SpecFile, SpecFiles, SpecLevel, SpecMode, SpecProblem, MAX_MOCKUP_BYTES};
 use alondra_engine_ports::kept_images::HomeImages;
 use alondra_engine_ports::spec_worktrees::SpecWorktrees;
 use alondra_domain_model::{Command, Deliverer, DeliveryCheck, DomainError, DomainState, Task, TaskId};
@@ -18,16 +18,23 @@ fn unreadable(error: impl std::fmt::Display) -> DomainError {
 /// where the branch leaves its base. Off where nothing reads worktrees or the task has none.
 pub(crate) fn read(domain: &dyn Runtime, state: &DomainState, task: &TaskId, changes: &SpecFiles) -> Result<SpecCheck, DomainError> {
     let Some(port) = domain.ports().spec_worktrees() else { return Ok(SpecCheck::default()) };
+    read_with(&*port, &HomeImages::new(domain.home()), state, task, changes)
+}
+
+pub(crate) fn read_with(port: &dyn SpecWorktrees, images: &dyn KeptImages, state: &DomainState, task: &TaskId, changes: &SpecFiles) -> Result<SpecCheck, DomainError> {
     let Some(root) = port.own(state, task) else { return Ok(SpecCheck::default()) };
     let head = port.head(&root).map_err(unreadable)?;
-    let images = HomeImages::new(domain.home());
     let mut over = state.tasks.get(task).and_then(|task| task.specs.approved.as_ref()).map(|approved| approved.allowed()).unwrap_or_default();
     over.extend(changes.iter().map(|(path, content)| (path.clone(), content.clone())));
-    let with_approved = Overlay { base: &*head, changes: &over, images: &images };
-    let mut check = specs::check(&with_approved, changes, &images);
+    let with_approved = Overlay { base: &*head, changes: &over, images };
+    let mut check = specs::check(&with_approved, changes, images);
+    if check.dirs.probata && check.mode != SpecMode::Off && check.problems.is_empty() {
+        let found = port.probata_proposal(&root, &over).map_err(unreadable)?;
+        check.problems = found.into_iter().map(|problem| SpecProblem { path: problem.path, line: problem.line, code: "probata".into(), message: problem.message }).collect();
+    }
     if let Ok(base) = port.base(&root) {
         for (path, before) in check.before.iter_mut() {
-            *before = specs::content_of(&*base, path, &images);
+            *before = specs::content_of(&*base, path, images);
         }
     }
     Ok(check)
@@ -124,12 +131,6 @@ pub(crate) fn delivery_refusal_with(port: &dyn SpecWorktrees, state: &DomainStat
     let task = state.tasks.get(task_id)?;
     if task.spec_change_open() {
         return DeliveryCheck::SpecChangeOpen.refusal_to(Deliverer::of(task));
-    }
-    if port.all(state, task_id).iter().any(|root| port.head(root).is_ok_and(|head| specs::read_by_probata(&*head))) {
-        return Some(DomainError::new(
-            "specs_engine_unchecked",
-            "Nothing was presented: the specs of this project are read by Probata (`engine = 'probata'` in alondra.toml), and Alondra does not check a delivery against Probata specs yet. Run `alondra spec validate` on the branch, and ask the user how to deliver it.",
-        ));
     }
     let nothing_approved = state.allowed_specs(task).is_empty();
     let trees = port.all(state, task_id).into_iter().filter_map(|root| {

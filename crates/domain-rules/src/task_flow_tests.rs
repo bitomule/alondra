@@ -84,7 +84,7 @@ fn record(verdict: ValidationVerdict) -> Command {
 fn reading(owed: Vec<ValidationItem>) -> Command {
     Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
         commit: HEAD.into(), worktree: true, specs: true, owed, problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
-        base: Some(BASE.into()), tip: None, pr_base: None, default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None,
+        base: Some(BASE.into()), tip: None, pr_base: None, default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None,
     } }
 }
 fn present(id: &str) -> Command {
@@ -232,7 +232,7 @@ fn unstaged_with_pr(specs: bool, owed: Vec<ValidationItem>) -> DomainState {
         number: 1, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None });
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
         commit: HEAD.into(), worktree: false, specs, owed, problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
-        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None,
+        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None,
     } });
     s
 }
@@ -791,7 +791,7 @@ fn judged(subject: &str, kind: ValidationKind, verdict: ValidationVerdict) -> Co
     Command::RecordValidation {
         task_id: "t".into(), subject: subject.into(), check: kind, verdict,
         reasoning: Some("The test asserts the refunded amount".into()), nearest_wrong: (kind == ValidationKind::Adequate).then(|| "Refunding 10 EUR twice".into()),
-        output: (kind == ValidationKind::Suite).then(|| "test result: ok. 12 passed".into()), evidence: vec![],
+        output: kind.run().then(|| "test result: ok. 12 passed".into()), evidence: vec![],
         inputs: format!("sha256:{subject}-{}", kind.as_str()), listed: None, head: None,
     }
 }
@@ -826,7 +826,7 @@ fn pr_reading(commit: &str, owed: Vec<ValidationItem>, changed: Vec<String>) -> 
     let ledger = round_items().into_iter().map(|item| LedgerEntry { subject: item.subject, kind: item.kind, inputs: item.inputs, verdict: ValidationVerdict::Met }).collect();
     Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
         commit: commit.into(), worktree: false, specs: true, owed, problems: vec![], ledger, stray: vec![], since: Some(C1.into()), changed,
-        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None,
+        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None,
     } }
 }
 /// The pull request received `head`.
@@ -1183,7 +1183,7 @@ fn delivered_staged_mid_turn() -> DomainState {
     let ledger = staged_items().into_iter().map(|item| crate::LedgerEntry { subject: item.subject, kind: item.kind, inputs: item.inputs, verdict: ValidationVerdict::Met }).collect();
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
         commit: PR_HEAD.into(), worktree: false, specs: true, owed: vec![], problems: vec![], ledger, stray: vec![], since: Some(HEAD.into()), changed: vec![],
-        base: Some(HEAD.into()), tip: Some(HEAD.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None } });
+        base: Some(HEAD.into()), tip: Some(HEAD.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None } });
     let targets = vec![DeliveryTarget::PullRequest { pr_id: PR.into(), head: PR_HEAD.into() }];
     must(&mut s, node("c"), Command::PresentResult {
         attachments: vec![], task_id: "t".into(), interaction_id: "validated".into(), body: "Partial refunds work".into(),
@@ -1670,7 +1670,7 @@ fn the_only_component_the_task_flow_depends_on_is_the_spec_engine() {
 fn covering(commit: &str, specs: bool, uncovered: Vec<String>, count: u32, spec_changes: Vec<SpecFileChange>) -> Command {
     Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
         commit: commit.into(), worktree: false, specs, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
-        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes, uncovered, uncovered_count: count, repository: None,
+        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes, uncovered, uncovered_count: count, repository: None, shared_ledger: None,
     } }
 }
 fn present_pull_request(id: &str, pr: &str, head: &str) -> Command {
@@ -2929,7 +2929,7 @@ fn train_reading(head: &str, repository: Option<&str>, specs: bool, owed: Vec<Va
     Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
         commit: head.into(), worktree: false, specs, owed, problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
         base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![],
-        uncovered_count: 0, repository: repository.map(Into::into),
+        uncovered_count: 0, repository: repository.map(Into::into), shared_ledger: None,
     } }
 }
 
@@ -3083,4 +3083,188 @@ fn delivered_work_that_comes_back_to_a_task_without_stages_owes_a_new_session_un
     must(&mut s, node("a"), present("result-3"));
     assert!(!the(&s, "t").stages.returned, "a new delivery ends it");
     assert_aggregate_rules(&s);
+}
+
+// ---- A project whose specs Probata reads ----
+
+const LEFT: &str = "billing/refund-what-is-left [unit]";
+const REVIEW: &str = "billing/refund-what-is-left [review]";
+const LOOK: &str = "billing/refund-screen [look]";
+
+fn probata_items() -> Vec<ValidationItem> {
+    vec![item(LEFT, ValidationKind::Check), item(REVIEW, ValidationKind::Judged), item(LOOK, ValidationKind::Person)]
+}
+/// A task in stages whose implementer `b` handed over commit `C1` of its pull request, and whose
+/// validator `c` works on round 1, which lists what Probata reads there.
+fn probata_validating() -> DomainState {
+    let mut s = implementing();
+    must(&mut s, node("b"), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
+        number: 1, head: C1.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None });
+    must(&mut s, node("b"), ready_with(C1, probata_items(), &[]));
+    next_stage(&mut s, "c", 3);
+    s
+}
+/// What the validator `agent` sends to have `subject` judged, with the rule Alondra read of it.
+fn ask_judgment(card: &str, subject: &str, read: bool) -> Command {
+    let asked = read.then(|| crate::person_judgment::JudgedRule { subject: subject.into(), inputs: item(subject, ValidationKind::Person).inputs, title: "The refund screen shows what is left".into(),
+        steps: vec!["Then it shows 12 EUR".into()], criteria: None, evidence: vec![] });
+    Command::AskJudgment { interaction_id: card.into(), scope: Scope::Task { task_id: "t".into() }, judges: subject.into(), blocking: true, why: String::new(), language: None, replaces: None, asked, head: None }
+}
+fn asked() -> DomainState {
+    let mut s = probata_validating();
+    must(&mut s, node("c"), ask_judgment("judge-1", LOOK, true));
+    s
+}
+fn state_of(s: &DomainState, subject: &str) -> ValidationState {
+    validation(s).current().unwrap().items.iter().find(|item| item.subject == subject).unwrap().state
+}
+fn told_of(s: &DomainState, card: &str) -> String {
+    s.judgment_told(&s.interactions[&InteractionId::from(card)]).expect("the agent is told what the answer was worth")
+}
+
+#[test]
+fn a_checklist_cites_the_rules_probata_names() {
+    let mut s = implementing();
+    must(&mut s, node("b"), ready_with(C1, probata_items(), &[]));
+    next_stage(&mut s, "c", 3);
+    let mut refusal = |rule: &str| exec(&mut s, node("c"), present_checked("result-1", rule)).unwrap_err().code;
+    for rule in ["billing/refund-what-is-left", "billing/refund-screen"] {
+        assert_eq!(refusal(rule), "validation_pending", "{rule} is of the round, which still waits for its results");
+    }
+    assert_eq!(refusal("billing/refund-twice"), "evidence_unknown_scenario");
+}
+
+// spec: task-flow.person-judgment/an-agent-cannot-judge-it
+#[test]
+fn the_verdict_of_an_agent_is_refused_for_what_a_person_judges() {
+    let mut s = probata_validating();
+    let result = |subject: &str, kind: ValidationKind| ValidationResult { subject: subject.into(), kind, verdict: ValidationVerdict::Met, reasoning: Some("It looks right".into()),
+        nearest_wrong: None, output: None, evidence: vec![], inputs: item(subject, kind).inputs };
+    for command in [judged(LOOK, ValidationKind::Person, ValidationVerdict::Met),
+        Command::RecordValidations { task_id: "t".into(), results: vec![result(LEFT, ValidationKind::Check), result(LOOK, ValidationKind::Person)], listed: None, head: None }] {
+        let refused = exec(&mut s, node("c"), command).unwrap_err();
+        assert_eq!(refused.code, "person_judges");
+        assert!(refused.message.contains("ask") && refused.message.contains(&format!("judges \"{LOOK}\"")), "{}", refused.message);
+    }
+    assert_eq!((state_of(&s, LOOK), state_of(&s, LEFT)), (ValidationState::Running, ValidationState::Running), "nothing of either call is recorded");
+}
+
+// spec: task-flow.person-judgment/the-answer-is-the-record
+#[test]
+fn the_option_the_user_presses_is_the_record_of_the_validation() {
+    for (option, verdict, state) in [("holds", ValidationVerdict::Met, ValidationState::Met), ("does_not_hold", ValidationVerdict::Unmet, ValidationState::Unmet)] {
+        let mut s = asked();
+        let card = &s.interactions[&InteractionId::from("judge-1")];
+        assert_eq!((card.recipient.clone(), card.card.title.as_deref()), (Recipient::User, Some("The refund screen shows what is left")));
+
+        answer(&mut s, "judge-1".into(), option, Some("The total is cut")).unwrap();
+
+        assert_eq!(state_of(&s, LOOK), state);
+        let inputs = item(LOOK, ValidationKind::Person).inputs;
+        let record = validation(&s).record(LOOK, ValidationKind::Person, &inputs).expect("the answer is recorded");
+        assert_eq!((record.verdict, record.reasoning.as_deref()), (verdict, Some("The total is cut")));
+        let told = told_of(&s, "judge-1");
+        assert!(told.contains("judged by the user"), "{told}");
+        assert!(told.contains(&format!("alondra spec record billing/refund-screen --kind judged --method look --verdict {} --by person --reasoning 'The total is cut'", verdict.as_str())), "{told}");
+        assert_aggregate_rules(&s);
+    }
+}
+
+// spec: task-flow.person-judgment/words-alone-record-nothing
+#[test]
+fn words_without_an_option_record_nothing() {
+    let mut s = asked();
+
+    answer(&mut s, "judge-1".into(), "", Some("Which phone is this?")).unwrap();
+
+    assert_eq!(state_of(&s, LOOK), ValidationState::Running);
+    assert!(validation(&s).records.is_empty());
+    let InteractionPayload::Question { answer: Some(given), .. } = &s.interactions[&InteractionId::from("judge-1")].payload else { panic!("answered") };
+    assert_eq!(given.inputs[ANSWER_TEXT], InputValue::Text("Which phone is this?".into()), "the agent gets the words");
+    assert!(told_of(&s, "judge-1").contains("still pending"));
+    must(&mut s, node("c"), ask_judgment("judge-2", LOOK, true));
+}
+
+// spec: task-flow.person-judgment/an-answer-about-an-older-commit
+#[test]
+fn an_answer_about_an_older_capture_records_nothing_in_the_new_round() {
+    let mut s = asked();
+    must(&mut s, node("c"), judged(LEFT, ValidationKind::Check, ValidationVerdict::Met));
+    must(&mut s, node("c"), judged(REVIEW, ValidationKind::Judged, ValidationVerdict::Unmet));
+    must(&mut s, node("c"), Command::EndValidation { task_id: "t".into(), findings: "The refunded amount is wrong".into() });
+    next_stage(&mut s, "i", 4);
+    let changed = ValidationItem { inputs: "sha256:another-capture".into(), ..item(LOOK, ValidationKind::Person) };
+    must(&mut s, node("i"), ready_with(C2, vec![item(REVIEW, ValidationKind::Judged), changed], &[]));
+    next_stage(&mut s, "v", 5);
+
+    answer(&mut s, "judge-1".into(), "holds", None).unwrap();
+
+    assert_eq!(state_of(&s, LOOK), ValidationState::Running);
+    assert!(validation(&s).records.iter().all(|record| record.kind != ValidationKind::Person));
+    assert!(told_of(&s, "judge-1").contains("about an earlier version"), "{}", told_of(&s, "judge-1"));
+}
+
+// spec: task-flow.person-judgment/only-what-a-person-judges
+#[test]
+fn a_card_judges_only_a_pending_check_that_asks_for_a_person() {
+    let mut s = probata_validating();
+    let before = s.interactions.len();
+    for (check, read) in [(LEFT, true), ("billing/no-such-rule [look]", false)] {
+        let refused = exec(&mut s, node("c"), ask_judgment("judge-1", check, read)).unwrap_err();
+        assert_eq!(refused.code, "not_a_person_judgment");
+        assert!(refused.message.contains(check), "{}", refused.message);
+    }
+    assert_eq!(s.interactions.len(), before, "no card is created");
+    must(&mut s, node("c"), ask_judgment("judge-1", LOOK, true));
+    answer(&mut s, "judge-1".into(), "holds", None).unwrap();
+    assert_eq!(exec(&mut s, node("c"), ask_judgment("judge-2", LOOK, true)).unwrap_err().code, "not_a_person_judgment", "it is judged already");
+}
+
+/// What Alondra read of `commit` of the pull request with Probata.
+fn probata_reading(commit: &str, owed: Vec<ValidationItem>) -> Command {
+    let Command::RecordCommitReading { task_id, mut reading } = pr_reading(commit, owed, vec![]) else { unreachable!() };
+    reading.ledger = probata_items().into_iter().map(|item| LedgerEntry { subject: item.subject, kind: item.kind, inputs: item.inputs, verdict: ValidationVerdict::Met }).collect();
+    reading.shared_ledger = Some(Default::default());
+    Command::RecordCommitReading { task_id, reading }
+}
+
+// spec: task-flow.probata-delivery/an-update-that-reopens-checks
+#[test]
+fn a_delivery_whose_update_reopened_a_check_goes_back_naming_it() {
+    let mut s = asked();
+    answer(&mut s, "judge-1".into(), "holds", None).unwrap();
+    must(&mut s, node("c"), judged(LEFT, ValidationKind::Check, ValidationVerdict::Met));
+    must(&mut s, node("c"), judged(REVIEW, ValidationKind::Judged, ValidationVerdict::Met));
+    must(&mut s, Actor::System, probata_reading(C1, vec![]));
+    let mut present = present_pr("result-1", C1);
+    if let Command::PresentResult { checklist, .. } = &mut present { checklist[0].evidence[0] = Evidence { kind: EvidenceKind::Scenario, value: PART.into(), detail: None }; }
+    must(&mut s, node("c"), present);
+
+    let what = alondra_domain_model::expired_entries(&[LEFT.to_owned()]);
+    let text = alondra_domain_model::refreshed_but_expired_text(1, "https://github.com/owner/repo/pull/1", "main", C2, &what, the(&s, "t").validation.by_probata());
+    must(&mut s, Actor::System, Command::SubmitFeedback { attachments: vec![], presentation_id: "result-1".into(), targets: vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: C1.into() }],
+        body: text.clone(), instruction: Instruction::Conflicts, merge_failure: Some(MergeFailure { number: 1, reason: alondra_domain_model::refreshed_but_expired_reason("main", &what) }) });
+
+    assert!(text.contains(LEFT) && !text.contains(REVIEW) && text.contains("nothing to commit") && !text.contains("commit the ledger"), "{text}");
+    assert!(told(&s).iter().any(|told| told.contains(LEFT)) || handover(&s).is_some_and(|owed| owed.cause == HandoverCause::WorkReturned), "the task goes back to its work");
+    let reopened = ValidationItem { inputs: "sha256:after-the-update".into(), ..item(LEFT, ValidationKind::Check) };
+    let ledger: Vec<LedgerEntry> = probata_items().into_iter().map(|item| LedgerEntry { subject: item.subject, kind: item.kind, inputs: item.inputs, verdict: ValidationVerdict::Met }).collect();
+    assert_eq!(s.to_validate(&"t".into(), vec![reopened.clone()], &ledger), [reopened], "only what the update reopened is validated again");
+}
+
+// spec: task-flow.probata-delivery/older-tasks-still-read
+#[test]
+fn validations_stored_by_version_0_3_97_read_with_the_same_kind_state_and_fingerprint() {
+    let kinds = [("suite", ValidationKind::Suite), ("adequate", ValidationKind::Adequate), ("judged", ValidationKind::Judged), ("reference", ValidationKind::Reference)];
+    let mut stored = serde_json::to_value(unstaged()).unwrap();
+    stored["tasks"]["t"]["validation"] = serde_json::json!({ "rounds": [{
+        "number": 1, "head": C1, "implemented": C1, "state": "validating", "generation": 3,
+        "items": kinds.map(|(kind, _)| serde_json::json!({ "subject": format!("billing/{kind}"), "kind": kind, "inputs": format!("sha256:{kind}"), "state": "met" })),
+    }] });
+
+    let read: DomainState = serde_json::from_value(stored).expect("the state stored by 0.3.97 still reads");
+
+    let items: Vec<_> = validation(&read).current().unwrap().items.iter().map(|item| (item.subject.clone(), item.kind, item.state, item.inputs.clone())).collect();
+    assert_eq!(items, kinds.map(|(name, kind)| (format!("billing/{name}"), kind, ValidationState::Met, format!("sha256:{name}"))));
+    assert!(!validation(&read).by_probata());
 }

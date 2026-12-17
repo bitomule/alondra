@@ -1127,6 +1127,7 @@ dependencies = [
  "netwatch",
  "objc2",
  "objc2-foundation",
+ "probata",
  "security-framework",
  "serde",
  "serde_json",
@@ -4950,8 +4951,8 @@ dependencies = [
 
 [[package]]
 name = "probata"
-version = "0.5.0"
-source = "git+https://github.com/bitomule/probata?tag=v0.5.0#616ab8c2d1ce8060a688d42c168c2cdc9afb1cd7"
+version = "0.5.1"
+source = "git+https://github.com/bitomule/probata?tag=v0.5.1#75a70704533538e888d575f3067b7294e79dcc19"
 dependencies = [
  "blake3",
  "gherkin",

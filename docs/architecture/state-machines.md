@@ -1336,7 +1336,8 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   open round someone is on (`Task::round_awaiting_validator`: a validator works on it or a handover
   to one is pending; without stages, only `Validating`, since the agent is its own validator, so an
   `Interrupted` or `Requested` round nobody will take holds nothing, stored ones included):
-  `validation_open` (someone else delivers), `validation_unmet` / `validation_pending` (its items). A node's `PresentResult` is refused with that code: the refusals about commits come
+  `validation_open` (someone else delivers), `validation_unmet` / `validation_pending` (its items); then, for a
+  commit Probata read, `ledger_unread` and `ledger_not_shared` (what `origin` does not give or lacks). A node's `PresentResult` is refused with that code: the refusals about commits come
   before its other checks, the ones about the round after its checklist, and `decide` asks the
   same guard again before it records the delivery. Alondra delivering the open pull request for the node
   (`settle_open_pr`, `AdoptOpenPr`) never delivers what the guard refuses
@@ -1379,7 +1380,9 @@ transitions = ["Running -> Met", "Running -> Unmet", "Running -> Incomplete", "I
 
 - **Kind**: explicit, product. One thing the spec engine listed as not validated on the round's
   commit: a suite, that a scenario's tests check it (`adequate`), a judgment scenario
-  (`judged`) or a reference section, at the fingerprint Alondra read of that commit.
+  (`judged`) or a reference section, at the fingerprint Alondra read of that commit. Where Probata
+  reads the specs: a test (`check`), a judgment (`judged`), the composition of a parent rule
+  (`composition`) or a judgment of a person (`person`).
 - **Moves**: `RecordValidation` by the round's validator [the round `Validating`; Alondra stamps
   `inputs` from the commit; a judgment has its reasoning, `adequate` met its nearest wrong
   behaviour; incomplete its reason] first makes the round's items what the engine lists on its
@@ -1389,7 +1392,9 @@ transitions = ["Running -> Met", "Running -> Unmet", "Running -> Incomplete", "I
   nothing: the item of its subject and kind takes the fingerprint read there before its state is
   set; a validator that ends before it records leaves its
   `Running` items `Incomplete`, and the next validator of the round owes them again (`Running`).
-  `Incomplete` never counts as passed or failed.
+  `Incomplete` never counts as passed or failed. A `person` item moves only by the user's answer to
+  the card the validator asked for (`AskJudgment`, `settle_judgment_card`), while the round lists it
+  at the fingerprint the card showed; `RecordValidation` of one is refused `person_judges`.
 - **Concurrency**: a validator's `record_validation`, like `ready_for_validation`, is answered
   within the delivery budget (`crates/daemon-server/src/delivery_review.rs::DeliveryReviews::validate`): with its outcome,
   or `validation_pending` while the work goes on without the call. The same call sent again by

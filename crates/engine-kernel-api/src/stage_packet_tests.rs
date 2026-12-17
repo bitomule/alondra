@@ -347,6 +347,22 @@ fn the_packet_says_to_pass_the_suites_before_asking_for_validation() {
     assert!(at.windows(2).all(|pair| pair[0] < pair[1]), "in order: {packet}");
 }
 
+#[test]
+fn in_a_project_probata_reads_the_packets_commit_nothing_of_the_ledger() {
+    let mut s = failed_rounds(1);
+    s.tasks.get_mut(&TaskId::from("t-refund")).unwrap().specs.approved.as_mut().unwrap().dirs.probata = true;
+
+    let implementer = packet(&s, "t-refund", ExecutionRole::Implementer);
+
+    assert!(implementer.contains("run `alondra spec run` on the final commit you hand over") && implementer.contains("there is nothing to commit"), "{implementer}");
+    assert!(!implementer.contains("commit the ledger entries"), "{implementer}");
+    let person = ValidationItem { subject: "billing/refund-screen [look]".into(), kind: ValidationKind::Person, inputs: "sha256:look".into() };
+    let agent = assigned(&s, "t-refund");
+    must(&mut s, agent, Command::ReadyForValidation { task_id: "t-refund".into(), head: HEAD.into(), items: vec![person], scope: vec![], unpassed: vec![] });
+    let validator = packet(&s, "t-refund", ExecutionRole::Validator);
+    assert!(validator.contains("nothing is committed after validating") && validator.contains("ask and judges") && !validator.contains("only the ledger may change"), "{validator}");
+}
+
 /// The agent that works on `task` now.
 /// A task in stages whose implementer `b` delivered its work, which then came back as `how` says.
 fn returned(how: Instruction, merge_failure: Option<MergeFailure>) -> DomainState {

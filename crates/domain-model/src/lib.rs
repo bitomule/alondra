@@ -61,6 +61,7 @@ pub mod specs;
 mod spec_parts;
 pub mod spec_card;
 pub mod validation;
+pub mod person_judgment;
 pub mod delivery_validation;
 pub use delivery_validation::{presentation_brought_up_to_date, presentation_conflicts, specs_differ_text, CommitReading, DeliveredTree, DeliveryCheck, Deliverer, LedgerEntry, SpecFileChange};
 mod session_recovery;

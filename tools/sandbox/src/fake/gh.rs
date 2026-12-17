@@ -111,6 +111,7 @@ pub fn run(fakes: &Fakes, args: &[String]) -> Result<i32> {
         ["pr", "close", url, ..] => change(fakes, url, |pr| pr.state = "CLOSED".into()),
         ["repo", "view", _, "--json", "defaultBranchRef"] => Ok(json!({"defaultBranchRef": {"name": "main"}}).to_string()),
         ["repo", "view", _, "--json", _] => Ok(json!({"mergeCommitAllowed": false, "squashMergeAllowed": true, "rebaseMergeAllowed": false}).to_string()),
+        ["auth", "token", "--hostname", _] => Ok("sandbox".into()),
         ["api", "graphql", ..] => Ok("false".into()),
         ["api", "--hostname", _, "-H", accept, endpoint] => return api(fakes, accept, endpoint),
         ["api", "--include", "--hostname", _, endpoint] => return branch_rules(endpoint),

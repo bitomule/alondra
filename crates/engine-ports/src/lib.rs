@@ -43,6 +43,7 @@ pub mod outbox;
 pub mod sign_in_returns;
 pub mod plugins;
 pub mod pr_images;
+pub mod probata_reading;
 pub mod processes;
 pub mod reports;
 pub mod schedule_clock;

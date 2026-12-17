@@ -20,7 +20,7 @@ fn proposal() -> (SpecFiles, SpecCheck) {
     let after = REFUND_BEFORE.replace("30 EUR", "40 EUR");
     let files: SpecFiles = [(PARTIAL_PATH.to_owned(), Some(PARTIAL.into())), (REFUND_PATH.to_owned(), Some(after.into()))].into();
     let before = [(PARTIAL_PATH.to_owned(), None), (REFUND_PATH.to_owned(), Some(REFUND_BEFORE.into()))].into();
-    let dirs = SpecDirs { specs: "specs".into(), decisions: None, reference: None };
+    let dirs = SpecDirs { specs: "specs".into(), decisions: None, reference: None, probata: false };
     (files, SpecCheck { mode: SpecMode::Committed, before, dirs, ..SpecCheck::default() })
 }
 
