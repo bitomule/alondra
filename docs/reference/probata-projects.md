@@ -6,11 +6,12 @@ How Alondra proposes, validates and delivers the work of a project with `engine 
 <!-- section: spec-reading.probata-commits-overview explains: spec-reading.probata-commits, decision:probata-results-count-once-shared -->
 
 Probata validates a folder and keeps its results in git outside the branches. To know what a commit
-still owes, Alondra writes that commit to a temporary folder of its own, adds the results of this
-clone joined with those GitHub holds, asks the Probata library and removes the folder. It runs no
-test, moves nothing in git and never looks at what the agent has not committed. When two clones
-disagree about the same check, the failure wins. The reading also says which results GitHub does not
-hold yet.
+still owes, Alondra asks the Probata library in the worktree the task already has, after bringing the
+results GitHub holds. It makes no other copy of the project, runs no test and moves no branch. The
+worktree has to be at that exact commit with nothing left to commit: otherwise Alondra reads nothing
+and says which file or commit differs. When two clones disagree about the same check, the failure
+wins. The reading also says which checks rest on something the branch changed, and which results
+GitHub does not hold yet.
 
 ## Validating and delivering
 <!-- section: task-flow.probata-delivery-overview explains: task-flow.probata-delivery -->

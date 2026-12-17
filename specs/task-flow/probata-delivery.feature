@@ -7,9 +7,11 @@ Feature: A task of a Probata project is validated and delivered
   fingerprint Alondra reads of the commit, and the delivery goes out only when nothing is left.
   What changes is what is listed and where the results live. A check is named by its rule and its
   method, "billing/refund-what-is-left [unit]". Probata lists tests to pass, judgments of an agent or
-  a person and the composition of a parent rule, and never adequacy. Its ledger is in git outside
-  the branch, so nothing is committed after validating, and the delivery asks that the results have
-  reached "origin", where continuous integration and the other clones read them.
+  a person and the composition of a parent rule, and never adequacy. The checks of a branch are those
+  that rest on something it changed: a test, the code it reads, the rule or its method. Its ledger is
+  in git outside the branch, so nothing is committed after validating, and the delivery asks that the
+  results have reached "origin", where continuous integration and the other clones read them. Alondra
+  reads the commit in the task's worktree, so the worktree has to be at it with nothing left to commit.
 
   Background:
     Given a Probata project with the component "billing" and the scenario "Refund what is left" tagged "@unit @review"
@@ -18,7 +20,8 @@ Feature: A task of a Probata project is validated and delivered
 
   @id:a-round-lists-its-checks
   Scenario: A round lists the tests and the judgments of the branch
-    Given "billing/refund-what-is-left [unit]" holds a pass at its fingerprint on "c1" that the base does not hold
+    Given "billing/refund-what-is-left [unit]" holds a pass at its fingerprint on "c1" and the branch adds its test
+    And "billing/refund-in-full [unit]" holds a pass and the branch changes nothing it rests on
     And the judgment "billing/refund-what-is-left [review]" has no record
     When the agent calls "ready_for_validation"
     Then a round opens at "c1"
@@ -86,10 +89,36 @@ Feature: A task of a Probata project is validated and delivered
 
   @id:a-judgment-nobody-recorded
   Scenario: A judgment in the ledger that no validator recorded in Alondra does not count
-    Given the ledger holds "met" for "billing/refund-what-is-left [review]" at its fingerprint on "c1", which the base does not hold
+    Given the ledger holds "met" for "billing/refund-what-is-left [review]" at its fingerprint on "c1", and the branch adds that rule
     And no validator of the task recorded it
     When the final result is presented
     Then it is refused with "ledger_unrecorded" naming "billing/refund-what-is-left [review]"
+
+  @id:recorded-at-the-commit-of-the-round
+  Scenario Outline: A verdict is recorded only with the worktree at the validated commit
+    Given the round at "c1" lists "billing/refund-what-is-left [review]" as pending
+    And <difference>
+    When the validator records it as "met" with "record_validation"
+    Then it is refused with "<code>" naming "<named>"
+    And the check is still pending
+
+    Examples:
+      | difference                                                        | code                   | named                |
+      | the worktree has "tests/refund_test.rs" changed and not committed | uncommitted_work       | tests/refund_test.rs |
+      | the worktree is at commit "c0", before "c1"                       | commit_not_checked_out | c0                   |
+
+  @id:delivered-from-its-worktree
+  Scenario Outline: A pull request is delivered only with the worktree at its commit
+    Given the round at "c1" has every check recorded "met" and shared with "origin"
+    And <difference>
+    When the validator presents the pull request at "c1"
+    Then it is refused with "<code>" naming "<named>"
+    And what the round recorded stays recorded
+
+    Examples:
+      | difference                                                        | code                   | named                |
+      | the worktree has "tests/refund_test.rs" changed and not committed | worktree_not_clean     | tests/refund_test.rs |
+      | the worktree is at commit "c0", before "c1"                       | commit_not_checked_out | c0                   |
 
   @id:results-not-in-origin
   Scenario: Results that did not reach origin hold the delivery
