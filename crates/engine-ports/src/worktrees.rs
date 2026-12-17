@@ -34,6 +34,31 @@ pub enum Recreated {
     FromBranch,
     /// On a new branch from the remote's default branch, named here, because the branch was gone.
     FromBase(String),
+    /// It was there and no longer a worktree, and git still had its record: it holds all it held.
+    InPlace,
+}
+
+/// A worktree reported while git could not run, not yet the task's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unchecked {
+    pub path: String,
+    pub origin: alondra_domain_model::WorktreeOrigin,
+    pub branch: Option<String>,
+}
+
+/// Why a folder was not taken as a task's worktree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unregistrable {
+    /// It cannot be one.
+    Refused(String),
+    /// git could not run, so nothing is known of the folder: ask again.
+    GitUnavailable(String),
+}
+
+impl std::fmt::Display for Unregistrable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self { Self::Refused(why) | Self::GitUnavailable(why) => f.write_str(why) }
+    }
 }
 
 /// The folders a task's worktree can never be, whatever git says of them: the user's home and the
@@ -161,6 +186,8 @@ pub struct Listed {
     pub branch: Option<String>,
     /// The repository's main checkout, which is never a task's.
     pub main: bool,
+    /// Locked by anyone, Alondra included.
+    pub locked: bool,
 }
 
 /// The work a worktree holds that is nowhere else.
@@ -192,7 +219,7 @@ pub trait Worktrees: Send + Sync {
     /// Where Claude Code puts the worktree of subagent `agent` of the node working in `own`.
     fn subagent_worktree(&self, own: &Path, agent: &str) -> Option<PathBuf>;
     /// Why `path` cannot be a task's worktree, if it cannot.
-    fn registrable(&self, path: &Path, protected: &Protected) -> Result<(), String>;
+    fn registrable(&self, path: &Path, protected: &Protected) -> Result<(), Unregistrable>;
     fn branch_in<'a>(&'a self, dir: &'a Path) -> Git<'a, Option<String>>;
     /// What the orchestrator reads of the worktree at `dir` with the case of a stopped node: its
     /// branch against its upstream, what is not committed and its last commits, or that it is no
@@ -225,8 +252,16 @@ pub trait Worktrees: Send + Sync {
     /// commits no remote has. A commit that is, or comes before, one of `saved` (the heads of
     /// merged pull requests) is saved.
     fn held<'a>(&'a self, top: &'a Path, saved: &'a [String]) -> Git<'a, Result<Held, String>>;
-    /// Makes the work folder of the open task whose id is `slug`, deleted from `original`, again.
-    fn recreate<'a>(&'a self, original: &'a Path, slug: &'a str) -> Git<'a, Result<Recreated, LaunchError>>;
+    /// The work of its own the worktree at `top` holds: files no commit has, and commits the default
+    /// branch and every remote lack, its nested worktrees included; a detached HEAD counts as one.
+    fn own_work<'a>(&'a self, top: &'a Path) -> Git<'a, Result<Held, String>>;
+    /// Whether the task worktree `dir` is, or lies inside of, is there and is no longer a worktree,
+    /// or was made again and still lacks files it held: `recreate` makes it whole. Always false for a
+    /// folder that is not where Alondra keeps task worktrees.
+    fn is_broken(&self, dir: &Path) -> bool;
+    /// Makes the work folder of the open task whose id is `slug`, deleted from `original` or broken
+    /// there, again, on `branch` or else on the task's own. Every file a broken one holds is kept.
+    fn recreate<'a>(&'a self, original: &'a Path, slug: &'a str, branch: Option<&'a str>) -> Git<'a, Result<Recreated, LaunchError>>;
     /// Locks the worktree at `dir` for the open task `task`, so a cleanup tool cannot remove it
     /// from under the task.
     fn lock<'a>(&'a self, _dir: &'a Path, _task: &'a str) -> Git<'a, ()> {
@@ -283,7 +318,7 @@ impl WorktreeRules {
     }
 
     /// Why `path` cannot be a task's worktree, if it cannot.
-    pub fn registrable(&self, path: &Path) -> Result<(), String> {
+    pub fn registrable(&self, path: &Path) -> Result<(), Unregistrable> {
         self.ports.worktrees().registrable(path, &self.protected)
     }
 

@@ -198,9 +198,11 @@ async fn request(State(direct): State<Arc<Direct>>, body: Bytes) -> Response {
         };
     };
     let Ok(envelope) = serde_json::from_slice::<Envelope>(&body) else {
+        log!("device request rejected: operation=encrypted_request transport=home_network status=400 reason=invalid_envelope request_bytes={}", body.len());
         return refuse(StatusCode::BAD_REQUEST, "invalid_envelope");
     };
-    match direct.service.handle_direct(envelope).await {
+    let arrival = crate::app_requests::Arrival::new(crate::app_requests::Route::HomeNetwork, body.len());
+    match direct.service.handle_arrived(envelope, arrival).await {
         Ok((sealed, lease)) => {
             let response = ([(header::CONTENT_TYPE, "application/json")], sealed).into_response();
             drop(lease);

@@ -98,12 +98,11 @@ fn the_planning_task_delivers_by_marking_only_the_points_left_to_it() {
 }
 
 #[test]
-fn points_are_taken_once_by_number_and_the_holder_always_keeps_some() {
+fn points_are_taken_once_by_number() {
     let mut s = planned();
     assert_eq!(refused(&mut s, orchestrator(), task("x", "r", None, &[], take("plan", &["9"]))), "plan_items_unknown");
     assert_eq!(refused(&mut s, orchestrator(), task("x", "r", None, &[], take("plan", &["3", "3"]))), "plan_items_unknown");
     assert_eq!(refused(&mut s, orchestrator(), task("x", "r", None, &[], take("plan", &[]))), "plan_items_unknown");
-    assert_eq!(refused(&mut s, orchestrator(), task("x", "r", None, &[], take("plan", &["1", "2", "3", "4", "5", "6"]))), "plan_items_take_all");
     ok(&mut s, orchestrator(), task("index", "r", None, &["plan"], take("plan", &["3", "4"])));
     assert_eq!(refused(&mut s, orchestrator(), task("x", "r", None, &[], take("plan", &["3"]))), "plan_items_unknown", "a point already taken is no longer there");
     assert_eq!(refused(&mut s, orchestrator(), task("x", "r", None, &[], take("missing", &["5"]))), "invalid_input");
@@ -147,5 +146,19 @@ fn a_report_s_approved_plan_is_built_by_one_task_per_phase() {
     ok(&mut s, orchestrator(), task("index", "implement-report", None, &["research", "guards"], take("guards", &["3", "4", "5", "6"])));
     assert_eq!(points(&s, "guards"), ["1", "2"]);
     assert_eq!(points(&s, "index"), ["3", "4", "5", "6"]);
+    s.validate().unwrap();
+}
+
+#[test]
+fn a_planning_task_whose_points_were_all_delegated_delivers_without_marking_any() {
+    let mut s = planned();
+    ok(&mut s, orchestrator(), task("all", "r", None, &["plan"], take("plan", &["1", "2", "3", "4", "5", "6"])));
+    assert!(points(&s, "plan").is_empty());
+    assert_eq!(points(&s, "all"), ["1", "2", "3", "4", "5", "6"]);
+    let targets = vec![DeliveryTarget::Text { text: "Plan".into() }];
+    ok(&mut s, agent(), Command::PresentResult {
+        checklist: vec![], attachments: vec![], task_id: "plan".into(), interaction_id: "d".into(), body: "Plan".into(),
+        card: CardSpec::delivery("Plan", &targets, true), targets, is_final: true, nothing_to_review: false,
+    });
     s.validate().unwrap();
 }

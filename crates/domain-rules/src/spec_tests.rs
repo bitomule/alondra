@@ -44,9 +44,12 @@ fn proposal(entries: &[(&str, Option<&str>)]) -> Command {
     Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files: files(entries), check }
 }
 fn plan_card() -> Command {
+    plan_card_of(1, 7)
+}
+fn plan_card_of(generation: u64, epoch: u64) -> Command {
     let body = "# Plan\n\n- [ ] Add partial refunds\n";
     let card = CardSpec::new(CardKind::Review, "Review the plan").content(ContentKind::Plan, body);
-    Command::RecordDecisionRequest { task_id: "t".into(), generation: 1, epoch: 7, hold: Hold::Plan, tool: Some("plan".into()), input: json!({}), mcp_server: None,
+    Command::RecordDecisionRequest { task_id: "t".into(), generation, epoch, hold: Hold::Plan, tool: Some("plan".into()), input: json!({}), mcp_server: None,
         prompt: DecisionPrompt::Card { body: body.into(), options: Hold::Plan.options_offering(false), card } }
 }
 fn plan_id() -> InteractionId {
@@ -281,6 +284,91 @@ fn a_change_whose_card_closed_unanswered_never_blocks_the_task_and_can_be_asked_
     admit(&mut s, "e", 5);
     assert_eq!(s.tasks[&TaskId::from("t")].stages.role(), Some(ExecutionRole::Author), "the next agent is its author");
     assert_aggregate_rules(&s);
+}
+
+const UNDRAFTED: &str = "Nobody is left to draft it: it was dropped";
+
+fn delivery_held(s: &DomainState) -> bool {
+    s.delivery_check(&"t".into(), &[DeliveryTarget::Text { text: "Done".into() }]) == DeliveryCheck::SpecChangeOpen
+}
+fn any_command(s: &mut DomainState) {
+    let agent = format!("bystander-{}", s.revision);
+    must(s, Actor::System, Command::RegisterAgent { agent_id: agent.as_str().into(), name: agent.clone(), at: 0 });
+}
+/// `implementing`, with the implementer's change "a1" asked for and its author at work.
+fn drafting() -> DomainState {
+    let mut s = implementing();
+    must(&mut s, node("b"), Command::RequestSpecChange { task_id: "t".into(), reason: "A refund of zero is not covered".into() });
+    begin(&mut s, "stage-2").unwrap();
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 2, resumes: false, ended_work: vec![], by_alondra: true });
+    admit(&mut s, "c", 3);
+    s
+}
+
+// spec: task-flow.undrafted-spec-change/approved-plan-drops-the-request
+#[test]
+fn approving_a_new_plan_of_the_author_drops_the_change_it_did_not_draft() {
+    let mut s = drafting();
+    must(&mut s, Actor::System, plan_card_of(3, 9));
+    answer(&mut s, decision_card_id(&"t".into(), 3, 9), Hold::APPROVE, Some("Redo it elsewhere")).unwrap();
+    let a1 = specs_of(&s).amendment("a1").cloned().unwrap();
+    assert_eq!((a1.state, a1.words.as_deref()), (AmendmentState::Rejected, Some(UNDRAFTED)), "nobody is left to draft it");
+    must(&mut s, Actor::System, Command::RecordDecisionSettled { task_id: "t".into(), generation: 3, epoch: 9 });
+    begin(&mut s, "stage-3").unwrap();
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 3, resumes: false, ended_work: vec![], by_alondra: true });
+    admit(&mut s, "d", 4);
+    assert_eq!(s.tasks[&TaskId::from("t")].stages.role(), Some(ExecutionRole::Implementer));
+    assert!(!delivery_held(&s), "the new implementer's delivery is not held by the dropped change");
+    assert_aggregate_rules(&s);
+}
+
+// spec: task-flow.undrafted-spec-change/stuck-request-freed-after-update
+#[test]
+fn a_change_an_older_release_left_without_an_author_is_dropped_by_the_next_command() {
+    let mut s = implementing();
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().specs.amended(alondra_domain_model::specs::SpecAmendment {
+        id: "a1".into(), reason: "Mark every screen".into(), state: AmendmentState::Requested, files: SpecFiles::new(),
+        before: BTreeMap::new(), check: None, card: None, words: None });
+    assert!(delivery_held(&s), "stored stuck: the delivery is held");
+    any_command(&mut s);
+    let a1 = specs_of(&s).amendment("a1").cloned().unwrap();
+    assert_eq!((a1.state, a1.words.as_deref()), (AmendmentState::Rejected, Some(UNDRAFTED)));
+    assert!(!delivery_held(&s));
+    must(&mut s, node("b"), Command::RequestSpecChange { task_id: "t".into(), reason: "Mark every screen".into() });
+    assert_eq!(specs_of(&s).amendment("a2").map(|a| a.state), Some(AmendmentState::Requested));
+    let handover = s.tasks[&TaskId::from("t")].stages.handover.clone().unwrap();
+    assert_eq!((handover.to, handover.cause), (ExecutionRole::Author, HandoverCause::SpecChangeRequested { amendment: "a2".into() }));
+    assert_aggregate_rules(&s);
+}
+
+// spec: task-flow.undrafted-spec-change/request-with-its-author-waits
+#[test]
+fn a_change_whose_author_is_owed_or_at_work_keeps_holding_the_delivery() {
+    let mut s = implementing();
+    must(&mut s, node("b"), Command::RequestSpecChange { task_id: "t".into(), reason: "A refund of zero is not covered".into() });
+    any_command(&mut s);
+    assert_eq!(specs_of(&s).amendment("a1").map(|a| a.state), Some(AmendmentState::Requested), "the task hands over to its author");
+    assert!(delivery_held(&s));
+    let mut s = drafting();
+    any_command(&mut s);
+    assert_eq!(s.tasks[&TaskId::from("t")].stages.role(), Some(ExecutionRole::Author));
+    assert_eq!(specs_of(&s).amendment("a1").map(|a| a.state), Some(AmendmentState::Requested), "its author drafts it");
+    assert!(delivery_held(&s));
+}
+
+// spec: task-flow.undrafted-spec-change/own-request-without-stages-waits
+#[test]
+fn the_agent_of_a_task_without_stages_keeps_its_own_change_to_draft() {
+    let mut s = running(false);
+    must(&mut s, node("a"), proposal(&[(PARTIAL_PATH, Some(PARTIAL))]));
+    must(&mut s, Actor::System, plan_card());
+    answer(&mut s, plan_id(), Hold::APPROVE, None).unwrap();
+    must(&mut s, Actor::System, Command::RecordDecisionSettled { task_id: "t".into(), generation: 1, epoch: 7 });
+    let record = written(&s);
+    must(&mut s, Actor::System, record);
+    must(&mut s, node("a"), Command::RequestSpecChange { task_id: "t".into(), reason: "A refund of zero is not covered".into() });
+    any_command(&mut s);
+    assert_eq!(specs_of(&s).amendment("a1").map(|a| a.state), Some(AmendmentState::Requested), "the agent drafts it itself");
 }
 
 #[test]

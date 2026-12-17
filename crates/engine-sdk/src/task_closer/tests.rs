@@ -109,19 +109,13 @@ fn agent() -> Actor {
     Actor::Agent { agent_id: SESSION.into() }
 }
 
+/// Takes its revision on the writer lane: a node's owner writes on its own thread, so one read
+/// beforehand may be stale by the time the command arrives.
 fn command(domain: &DomainRuntime, actor: Actor, id: &str, command: Command) {
-    for (n, observation) in domain.state().unwrap().mergeable_observations(&command).into_iter().enumerate() {
-        let seen = domain.state().unwrap();
-        domain.execute(&Actor::System, &CommandEnvelope {
-            protocol_version: PROTOCOL_VERSION, data_epoch: seen.data_epoch.clone(), command_id: format!("{}-merge-verdict-{n}", id).into(),
-            expected_revision: seen.revision, command: observation,
-        }, None, || Ok(())).unwrap();
-    }
-    let state = domain.state().unwrap();
-    domain.execute(&actor, &CommandEnvelope {
-        protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: id.into(),
-        expected_revision: state.revision, command,
-    }, None, || Ok(())).unwrap();
+    let data_epoch = domain.state().unwrap().data_epoch.clone();
+    domain.execute_fixture(&actor, CommandEnvelope {
+        protocol_version: PROTOCOL_VERSION, data_epoch, command_id: id.into(), expected_revision: 0, command,
+    }).unwrap();
 }
 
 fn hook(event: &str) -> Value {
@@ -2003,6 +1997,27 @@ async fn cancelling_a_task_whose_worktree_git_already_removed_deletes_the_empty_
     rig.pass(T0 + MINUTE).await;
     assert!(std::fs::symlink_metadata(&link).is_err() && !moved.exists());
     assert_eq!(rig.task().worktrees[link.to_str().unwrap()].end, Some(alondra_domain_model::WorktreeEnd::Removed));
+}
+
+#[tokio::test]
+async fn a_close_that_cannot_launch_git_leaves_the_worktree_record_open_and_removes_it_on_a_later_try() {
+    let rig = Rig::new(thirty_minutes());
+    let root = crate::test_support::Directory::new();
+    let dir = alondra_engine_doubles::worktrees::testing::task_worktree(&root, "t");
+    let path = dir.to_str().unwrap().to_owned();
+    rig.domain.set_task_worktree(&"t".into(), &path).unwrap();
+    let outage = root.join(alondra_engine_doubles::worktrees::GIT_CANNOT_RUN);
+    std::fs::write(&outage, "").unwrap();
+    rig.confirm();
+    let released = rig.domain.engine().release_worktrees(&rig.task()).await;
+    assert_eq!(rig.task().worktrees[&path].end, None, "a git that did not run says nothing of whose the folder is");
+    assert!(released.is_err(), "{released:?}");
+    assert!(dir.is_dir());
+
+    std::fs::remove_file(&outage).unwrap();
+    rig.pass(T0).await;
+    assert_eq!(rig.task().worktrees[&path].end, Some(alondra_domain_model::WorktreeEnd::Removed));
+    assert!(!dir.exists());
 }
 
 #[tokio::test]

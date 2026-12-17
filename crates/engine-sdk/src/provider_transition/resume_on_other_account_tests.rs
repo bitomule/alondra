@@ -46,6 +46,15 @@ async fn advance_until_done(world: &World) -> Phase {
     panic!("the move never ended")
 }
 
+/// The starts so far, once Claude took the prompt of the start on the new account: a host records
+/// its start before the prompt that came with it.
+async fn started_on_the_new_account(world: &World) -> Vec<serde_json::Value> {
+    let model = world.hosts.model().clone();
+    let taken = alondra_core::clock::spawn_blocking_unwatched(move || model.until_prompts(std::time::Duration::from_secs(30), |prompts| prompts.iter().any(|prompt| prompt == MOVED_ON)));
+    taken.await.unwrap().unwrap_or_else(|prompts| panic!("the new account never got the task's prompt: {prompts:?}"));
+    world.starts()
+}
+
 // spec: usage-hold.move-to-another-account/restart-in-the-middle-starts-once
 #[tokio::test]
 async fn a_held_task_resumed_elsewhere_starts_once_in_its_session_after_a_restart_at_every_step() {
@@ -63,8 +72,7 @@ async fn a_held_task_resumed_elsewhere_starts_once_in_its_session_after_a_restar
         within("the settled selection", world.until(|domain| domain.read().state().tasks[&TaskId::from(TASK)].pending_selection.is_none())).await;
         room(&world);
         within("the start pass", crate::provider_transition::pass(&(world.domain.clone() as Arc<dyn alondra_engine_ports::Runtime>))).await;
-        within("the second start", world.until(|_| world.starts().len() > 1)).await;
-        let starts = world.starts();
+        let starts = started_on_the_new_account(&world).await;
         assert_eq!(starts.len(), 2, "a restart after {died:?} starts the task once on the new account: {starts:?}");
         assert_eq!(starts[1]["resume"].as_str(), Some(session.as_str()), "it resumes the session it ran in");
         assert_eq!(world.domain.state().unwrap().task_account(&TASK.into()), AccountId::default_account());
@@ -108,13 +116,14 @@ fn selection(world: &World, change: impl FnOnce(&mut alondra_core::model_selecti
 }
 
 /// The task goes on once on "default", in the session it ran in on "work", with no summary of it.
+#[cfg(not(feature = "real-hosts"))]
 async fn goes_on_on_default(world: &World, session: &str) {
     assert!(world.domain.state().unwrap().tasks[&TaskId::from(TASK)].pending_selection.is_some(), "the pass moves the task");
     assert_eq!(within("the move", advance_until_done(world)).await, Phase::Done);
     room(world);
+    world.hosts.model().take_prompts_when_awaited();
     look(world).await;
-    within("the second start", world.until(|_| world.starts().len() > 1)).await;
-    let starts = world.starts();
+    let starts = started_on_the_new_account(world).await;
     assert_eq!(starts.len(), 2, "one host starts on the new account: {starts:?}");
     assert_eq!(starts[1]["resume"].as_str(), Some(session), "it resumes the session it ran in");
     assert_eq!(world.domain.state().unwrap().task_account(&TASK.into()), AccountId::default_account(), "the task's account is the new one");
@@ -209,11 +218,32 @@ async fn with_moving_a_node_off_a_held_or_resumed_task_waits_on_its_account() {
     };
     let world = held_by(off, 0.1, Some(alondra_core::now_millis() + 3 * DAY)).await;
     stays_on_work(&world).await;
-    assert!(!crate::provider_transition::resume_elsewhere(&*world.domain, &TASK.into()), "resuming it leaves it on its account");
-    stays_on_work(&world).await;
-    world.set_moving(true);
+    // Only a turn the model plays is refused by the account's limit.
+    world.hosts.model().set_turns(alondra_claude_host_model::Turns::Played);
+    world.hosts.model().set_weekly_limit(WORK, Some(alondra_core::now_millis() + 3 * DAY));
+    let held = world.domain.state().unwrap().held_by_limit(&TASK.into()).unwrap().card;
+    pause_and_resume(&world).await;
+    within("the refusal of the resumed turn", world.until(|domain| domain.read().state().held_by_limit(&TASK.into()).is_some_and(|hold| hold.card != held))).await;
+    assert!(!crate::provider_transition::resume_elsewhere(&*world.domain, &TASK.into()), "nor does a resume that finds no host of it");
     look(&world).await;
-    assert!(world.domain.state().unwrap().tasks[&TaskId::from(TASK)].pending_selection.is_some(), "once the user turns moving on, the task goes on on the account with room");
+    let state = world.domain.state().unwrap();
+    assert!(state.tasks[&TaskId::from(TASK)].pending_selection.is_none(), "resuming it moves nothing");
+    assert_eq!(state.task_account(&TASK.into()), work());
+    assert!(state.held_by_limit(&TASK.into()).is_some(), "it waits on the limit of its account");
+    world.set_moving(true);
+    assert!(crate::provider_transition::resume_elsewhere(&*world.domain, &TASK.into()), "once the user turns moving on, resuming it takes it to the account with room");
+    assert!(world.domain.state().unwrap().tasks[&TaskId::from(TASK)].pending_selection.is_some());
+}
+
+/// The user pauses the task's node and resumes it, as the task's actions do.
+#[cfg(not(feature = "real-hosts"))]
+async fn pause_and_resume(world: &World) {
+    use alondra_engine_ports::gate::GateOf as _;
+    let (node, now) = (world.node(), alondra_core::now_millis());
+    world.domain.gate().pause_by_user(&node.0, now).unwrap();
+    assert!(world.domain.gate().resume_now(&node.0, now), "the user resumes it");
+    room(world);
+    within("the gate's look", alondra_engine_admission::admission::pass(&*world.domain, &world.home)).await.unwrap();
 }
 
 async fn no_card_asks_to_relaunch(world: &World) {
@@ -236,12 +266,106 @@ async fn a_restart_while_a_moved_task_waits_for_a_slot_keeps_it_waiting_without_
     assert_eq!(world.starts().len(), 1, "nothing starts while there is no slot");
     room(&world);
     look(&world).await;
-    within("the start on the new account", world.until(|_| world.starts().len() > 1)).await;
+    let starts = started_on_the_new_account(&world).await;
     no_card_asks_to_relaunch_after_start(&world);
-    assert_eq!(world.starts().len(), 2, "exactly one host starts for it once a slot frees");
+    assert_eq!(starts.len(), 2, "exactly one host starts for it once a slot frees");
     assert_eq!(world.domain.state().unwrap().task_account(&TASK.into()), AccountId::default_account());
 }
 
 fn no_card_asks_to_relaunch_after_start(world: &World) {
     assert!(world.domain.state().unwrap().open_start_problem(&TASK.into()).is_none(), "no card about the task");
+}
+
+/// The move of the task to "default" stopped right after it admitted its node, whose host then
+/// ended: no owner of this daemon runs the task, as the move 0.3.94 left for a cancelled task.
+async fn admitted_move(world: &World) {
+    catalogs(world);
+    crate::provider_transition::request_resume(&*world.domain, &TASK.into(), AccountKey::new(Provider::Claude, AccountId::default_account())).unwrap();
+    *world.domain.selection_changes().crash_at.lock().unwrap() = Some(Phase::ContextReady);
+    let domain = world.domain.clone() as Arc<dyn alondra_engine_ports::Runtime>;
+    let died = within("the move's context", crate::provider_transition::advance(&domain, &TASK.into())).await.unwrap_err();
+    assert_eq!(died.message, "the daemon died");
+    *world.domain.selection_changes().crash_at.lock().unwrap() = None;
+    let change = world.domain.store.lock().unwrap().provider_transition(&TASK.into()).unwrap().expect("the move");
+    let scope = alondra_store::AuthorityScope::new(world.domain.state().unwrap().data_epoch.clone()).unwrap();
+    world.domain.own(scope, |owner| owner.provider_transition_phase(&change.plan.id, Phase::ContextReady, Phase::TargetAdmitted,
+        serde_json::json!({"agent": world.node(), "instance": "sdk-ended", "generation": 9, "input": "input:ended", "context": change.facts}))).unwrap();
+    assert!(!world.domain.owns_sdk_host(&world.node()), "no host of this daemon runs the admitted node");
+}
+
+fn cancel(world: &World) {
+    run(&world.domain, &Actor::User { user_id: "ana".into() }, "cancel", Command::CancelTask { task_id: TASK.into(), reason: None }).unwrap();
+    assert!(world.domain.state().unwrap().tasks[&TaskId::from(TASK)].cancelled());
+}
+
+/// The cancelled task's node closed, as Alondra's close leaves it: cancelled, with no execution.
+fn closed(world: &World) {
+    let node = world.node();
+    run(&world.domain, &Actor::System, "node-closed", Command::RecordNodeEnd { task_id: TASK.into(), end: NodeEnd::Closed, agent_id: Some(node) }).unwrap();
+    let state = world.domain.state().unwrap();
+    assert_eq!(state.tasks[&TaskId::from(TASK)].state, TaskState::Cancelled);
+    assert!(state.lifecycle_of(&TASK.into()).unwrap().execution().is_none(), "the cancelled task has no execution");
+}
+
+fn move_steps(world: &World) -> Vec<String> {
+    let observer = rusqlite::Connection::open(&world.database).unwrap();
+    let mut statement = observer.prepare("SELECT phase FROM provider_transition_steps WHERE task_id=?1 ORDER BY sequence").unwrap();
+    statement.query_map([TASK], |row| row.get(0)).unwrap().map(Result::unwrap).collect()
+}
+
+fn taking_over(world: &World) -> bool {
+    world.domain.sdk_owners().retakes.lock().unwrap().iter().any(|(task, _)| *task == TaskId::from(TASK))
+}
+
+/// The move ended as aborted, nothing takes the task over, no host starts, and a further look
+/// commits nothing.
+async fn ended_with_its_task(world: &World, starts: usize) {
+    look(world).await;
+    assert_eq!(move_steps(world).last().map(String::as_str), Some("aborted"), "{:?}", move_steps(world));
+    assert!(!taking_over(world), "nothing takes the cancelled task over");
+    let revision = world.domain.state().unwrap().revision;
+    look(world).await;
+    assert_eq!(world.domain.state().unwrap().revision, revision, "a second look commits nothing");
+    assert!(world.domain.store.lock().unwrap().provider_transition(&TASK.into()).unwrap().is_none(), "nothing of the move is left to look at");
+    assert_eq!(world.starts().len(), starts, "no host of the task starts after the cancel");
+}
+
+#[cfg(not(feature = "real-hosts"))]
+// spec: usage-hold.cancelled-move/cancel-aborts-admitted-move
+#[tokio::test]
+async fn a_cancel_after_the_move_admitted_its_node_aborts_the_move_and_takes_nothing_over() {
+    let world = within("the held task", World::new()).await;
+    admitted_move(&world).await;
+    cancel(&world);
+    let starts = world.starts().len();
+    ended_with_its_task(&world, starts).await;
+}
+
+#[cfg(not(feature = "real-hosts"))]
+// spec: usage-hold.cancelled-move/stored-cancelled-move-aborted
+#[tokio::test]
+async fn a_move_left_admitted_for_a_cancelled_task_ends_once_alondra_starts_again() {
+    let mut world = within("the held task", World::new()).await;
+    admitted_move(&world).await;
+    cancel(&world);
+    closed(&world);
+    let starts = world.starts().len();
+    world.domain.selection_changes().die();
+    within("the restart", world.restart()).await;
+    ended_with_its_task(&world, starts).await;
+}
+
+#[cfg(not(feature = "real-hosts"))]
+// spec: usage-hold.cancelled-move/ended-task-not-taken-over
+#[tokio::test]
+async fn a_takeover_asked_for_a_cancelled_task_does_nothing() {
+    let world = within("the held task", World::new()).await;
+    world.domain.stop_sdk_host(&world.node()).unwrap();
+    cancel(&world);
+    closed(&world);
+    let (revision, starts) = (world.domain.state().unwrap().revision, world.starts().len());
+    crate::sdk_owner::retake(&*world.domain, TASK.into());
+    assert!(!taking_over(&world), "no owner is reserved for the cancelled task");
+    assert_eq!(world.domain.state().unwrap().revision, revision, "the store's revision is the one before the request");
+    assert_eq!(world.starts().len(), starts, "no host of the task starts");
 }

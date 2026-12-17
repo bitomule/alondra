@@ -513,6 +513,8 @@ pub enum LifecycleRecord {
         wake: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         text: Option<String>,
+        #[serde(default = "unheard_by_the_orchestrator")]
+        stalled: bool,
     },
     /// The intent to run `operation` on the task's SDK execution, recorded before it reaches it.
     ControlRequested { control: String, operation: ControlRecord },
@@ -777,7 +779,8 @@ fn event(task: &TaskId, record: &LifecycleRecord, lifecycle: &TaskLifecycle) -> 
             wake: wake.as_deref().map(|input| input_id(task, input)).transpose()?,
             stalled: *stalled,
         },
-        LifecycleRecord::Unfinished { unheard_card, wake, .. } => Event::Unfinished {
+        LifecycleRecord::Unfinished { unheard_card, wake, stalled, .. } => Event::Unfinished {
+            stalled: *stalled,
             unheard_card: unheard_card.clone(),
             wake: wake.as_deref().map(|input| input_id(task, input)).transpose()?,
         },
@@ -1089,7 +1092,8 @@ fn record_of(task: &TaskId, event: &Event, texts: &BTreeMap<InputId, String>, li
             text: wake.as_ref().and_then(|input| texts.get(input).cloned()),
             stalled: *stalled,
         },
-        Event::Unfinished { unheard_card, wake } => LifecycleRecord::Unfinished {
+        Event::Unfinished { unheard_card, wake, stalled } => LifecycleRecord::Unfinished {
+            stalled: *stalled,
             unheard_card: unheard_card.clone(),
             wake: wake.as_ref().map(|input| input.as_str().into()),
             text: wake.as_ref().and_then(|input| texts.get(input).cloned()),
@@ -1794,7 +1798,7 @@ impl DomainState {
             let wake = self.wake_for(task, lifecycles)?;
             let wakes = self.lifecycle(lifecycles, task)?.empty_turns() + 1;
             let text = wake.as_ref().map(|_| owed.wake_text_at(wakes));
-            self.decide(lifecycles, task, LifecycleRecord::Unfinished { unheard_card: card.clone(), text, wake })?;
+            self.decide(lifecycles, task, LifecycleRecord::Unfinished { unheard_card: card.clone(), text, wake, stalled: !self.stops_for_the_user(task) })?;
         }
         let lifecycle = self.lifecycle(lifecycles, task)?;
         if lifecycle.phase() == TaskPhase::Delivered && lifecycle.activity() == ActivityView::Resting
@@ -1853,6 +1857,7 @@ impl DomainState {
     /// clean up the node never confirmed.
     fn turn_began(&mut self, task: &TaskId) {
         let Some(t) = self.tasks.get_mut(task) else { return };
+        t.stages.returned = false;
         if let Some(work) = t.wrap_up.post_merge_work.as_mut() {
             work.turn_since = true;
         }
@@ -1902,6 +1907,40 @@ impl DomainState {
             return Some(TurnAwait::Tasks { tasks: unmet });
         }
         self.tasks.get(task)?.command_runs.iter().any(|run| run.running() > 0).then_some(TurnAwait::Commands)
+    }
+
+    /// Whether a command the node of `task` handed to Alondra runs in its worktree, or ended and the
+    /// node may not have read it yet: its output is kept in that folder.
+    pub fn commands_use_worktree(&self, task: &TaskId) -> bool {
+        self.tasks.get(task).is_some_and(|own| !own.command_runs.is_empty()
+            && (own.command_runs.iter().any(|run| run.running() > 0 || !run.told) || self.owes_more_than_its_pause(task)))
+    }
+
+    /// Whether the node of `task` has not read something it was told, beyond what the pause that
+    /// stops it told it to go on with: the first thing said after the pause.
+    fn owes_more_than_its_pause(&self, task: &TaskId) -> bool {
+        let Ok(lifecycle) = self.lifecycle_of(task) else { return false };
+        let pending = lifecycle.pending_inputs();
+        let Some(journal) = self.lifecycle_journal.get(task).filter(|_| !pending.is_empty()) else { return false };
+        let mut owed = false;
+        let mut told_by_pause = true;
+        for record in journal.iter() {
+            match record {
+                LifecycleRecord::Paused { .. } => told_by_pause = false,
+                LifecycleRecord::Told { input, .. }
+                | LifecycleRecord::HandoffSettled { resent: Some(input), .. }
+                | LifecycleRecord::HandoffResent { resent: input, .. }
+                | LifecycleRecord::DoubtResent { resent: input, .. } => {
+                    if !told_by_pause && matches!(record, LifecycleRecord::Told { .. }) {
+                        told_by_pause = true;
+                    } else {
+                        owed |= pending.iter().any(|pending| pending.as_str() == input.as_str());
+                    }
+                }
+                _ => {}
+            }
+        }
+        owed
     }
 
     /// A wait a turn ended on that ended with nothing told to the node (its question or message
@@ -2001,7 +2040,7 @@ impl DomainState {
         if !self.tasks.get(task)?.pending_user_inputs.is_empty() {
             return Some(EmptyTurn::Unexplained);
         }
-        if self.delivery_left_to_the_user(&since) {
+        if self.delivery_left_to_the_user(task, &since) {
             return None;
         }
         self.unacted_answer(task).or_else(|| {
@@ -2009,8 +2048,7 @@ impl DomainState {
             let reason = self.work_after_merge(task, lifecycle).filter(|_| ran)?;
             Some(EmptyTurn::AfterMerge { reason })
         }).or_else(|| {
-            let sent_back = self.task_handed_back(task).is_some_and(|instruction| instruction != Instruction::Reply);
-            sent_back.then(|| self.empty_turn(task))
+            self.delivery_sent_back(task).then(|| self.empty_turn(task))
         })
     }
 
@@ -2021,9 +2059,15 @@ impl DomainState {
             .collect())
     }
 
+    /// Whether the user sent the delivery of `task` back to be worked on: it is not theirs to
+    /// review until the node presents again.
+    pub fn delivery_sent_back(&self, task: &TaskId) -> bool {
+        self.task_handed_back(task).is_some_and(|instruction| instruction != Instruction::Reply)
+    }
+
     /// Whether Alondra left the case of a rest unsettled in `since`: the delivery waits for the user.
-    fn delivery_left_to_the_user(&self, since: &[&LifecycleRecord]) -> bool {
-        since.iter().any(|record| matches!(record, LifecycleRecord::Answered { card, .. } if self.left_unsettled(card)))
+    fn delivery_left_to_the_user(&self, task: &TaskId, since: &[&LifecycleRecord]) -> bool {
+        !self.delivery_sent_back(task) && since.iter().any(|record| matches!(record, LifecycleRecord::Answered { card, .. } if self.left_unsettled(card)))
     }
 
     /// Whether the node of `task`, as `lifecycle` has it, owes work on what the user sent back of
@@ -2040,7 +2084,7 @@ impl DomainState {
             && self.turn_await(task).is_none()
             && self.owes_what_was_sent_back(task)
             && (self.tasks.get(task).is_some_and(|task| !task.pending_user_inputs.is_empty())
-                || self.since_delivery(task).is_some_and(|since| !self.delivery_left_to_the_user(&since)))
+                || self.since_delivery(task).is_some_and(|since| !self.delivery_left_to_the_user(task, &since)))
     }
 
     /// The user's hand-back of the delivery of `task` still stands, or their reply has no answer.
@@ -2387,7 +2431,7 @@ impl DomainState {
         let asked = self.tasks.get(task).map(|task| asked_changes(self, task)).unwrap_or_default();
         let told = if asked.is_empty() { STRANDED_INSTRUCTION.to_owned() } else { format!("{STRANDED_INSTRUCTION}\n\n{asked}") };
         let text = wake.as_ref().map(|_| told);
-        self.decide(lifecycles, task, LifecycleRecord::Unfinished { unheard_card: card.clone(), text, wake })?;
+        self.decide(lifecycles, task, LifecycleRecord::Unfinished { unheard_card: card.clone(), text, wake, stalled: !self.stops_for_the_user(task) })?;
         if self.lifecycle(lifecycles, task)?.cards().iter().any(|(required, _)| **required == card) {
             self.open_stall(task, card, effects)?;
         }
@@ -3172,6 +3216,10 @@ pub enum RecordedWait {
     Tasks,
 }
 
+fn unheard_by_the_orchestrator() -> bool {
+    true
+}
+
 /// The card a turn end asks with. Clients name cards in view keys and action ids, whose grammar
 /// takes letters, digits, `-`, `_` and `.`: an SDK turn such as `claude-message:<uuid>` keeps its
 /// other characters, with `-` in place of the rest.
@@ -3258,7 +3306,7 @@ Go on with your task, or wait again with wait_for_tasks naming what you need.\n{
 /// What a node is told when work of its own ended and no turn took up its notice.
 pub const WORK_ENDED: &str = "Managed native work finished. Inspect its public result, preserve completed work, and continue this task through Alondra.";
 /// What a node whose turn ended while the disk had no room for one more build is told once there is room.
-pub const DISK_ROOM_AGAIN: &str = "Your last turn ended while the disk had no room for one more build, so Alondra paused you. There is room again: carry on with your task and run again what was cut.";
+pub const DISK_ROOM_AGAIN: &str = "The disk had no room for one more build; there is room again: run again what was cut.\nCarry on with your task.";
 /// What a node is told when its host ended and left it owing what the user sent back.
 pub const STRANDED_INSTRUCTION: &str = "Nothing is running for your task, and the user still waits for what they sent back on your delivery. Check where you were and go on with it, then present your result again. Whatever you ran in the background ended and will not report back: run again what you still need.";
 pub const WAKE_INSTRUCTION: &str = "Your turn ended without a result, a question or work of your own running, and your task is still open. Deliver your result with `present_result`, ask the user with `ask`, or, if you wait for something, wait on it through its Alondra tool (`wait_for_machine`, `wait_for_tasks`, or `post_merge_work` with `waits_for`) and end your turn. If your turns keep ending this way, Alondra reminds you up to 3 times in a row; after that the orchestrator tells you how to go on.";

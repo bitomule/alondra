@@ -132,11 +132,12 @@ mermaid-fixtures-record:
 	for file in $$outputs/*.error; do cp "$$file" apple/Mermaid/Fixtures/invalid/; done; \
 	chmod -R u+w apple/Mermaid/Fixtures
 
-# The Mac app's connection measurements, summarized per path and network. An iPhone's come from
-# Settings > Connection measurements > Share: `make connection-measurements MEASUREMENTS=<file>`.
+# The Mac app's connection measurements, summarized per path and network and per screen, with the
+# daemon's own view of the same screens from its log. An iPhone's come from Settings > Connection
+# measurements > Share: `make connection-measurements MEASUREMENTS=<file>`.
 MEASUREMENTS ?= $(HOME)/Library/Containers/com.bitomule.alondra.mac/Data/Library/Application Support/com.bitomule.alondra.mac/CommandJournal/connection-measurements.jsonl
 connection-measurements:
-	python3 tools/connection_measurements.py "$(MEASUREMENTS)" $(ARGS)
+	python3 tools/connection_measurements.py "$(MEASUREMENTS)" --daemon-log "$(ACTION_LOG)" $(ARGS)
 
 # How actions ended, per action and outcome, from the daemon's log: `make action-outcomes`, or
 # `make action-outcomes ACTION_LOG=<file>` for another log.

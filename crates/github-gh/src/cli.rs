@@ -27,6 +27,10 @@ pub struct GhCli {
     pause: Arc<GithubPause>,
     /// Where each `gh` the daemon starts is counted, for the hourly line of the log.
     calls: Option<&'static GithubCalls>,
+    /// Whether every `gh` carries the account's token, read once per host with `gh auth token`:
+    /// none runs without one, so GitHub never counts a call against the anonymous limit.
+    authenticated: bool,
+    tokens: Arc<std::sync::Mutex<std::collections::HashMap<String, String>>>,
 }
 
 impl Default for GhCli {
@@ -45,17 +49,24 @@ impl GhCli {
         Self {
             pause: alondra_engine_ports::github_limit::daemon_pause(),
             calls: Some(alondra_engine_ports::github_limit::daemon_calls()),
+            authenticated: true,
             ..Self::at(program)
         }
     }
     /// A `gh` at `program`, as a test scripts it, with a pause of its own.
     pub fn at(program: PathBuf) -> Self {
-        Self { program, branch_pr_limit: BRANCH_PR_LIMIT, unbounded: false, web: std::sync::OnceLock::new(), pause: Default::default(), calls: None }
+        Self { program, branch_pr_limit: BRANCH_PR_LIMIT, unbounded: false, web: std::sync::OnceLock::new(), pause: Default::default(), calls: None,
+            authenticated: false, tokens: Default::default() }
     }
     /// A `gh` no call gives up on: a test of what `gh` answers never races the time the Mac takes to
     /// start it. A test of the limits itself keeps the `gh` of [`GhCli::at`].
     pub fn without_limits(mut self) -> Self {
         self.unbounded = true;
+        self
+    }
+    /// A `gh` that carries the account's token on every call, as the daemon's does.
+    pub fn authenticated(mut self) -> Self {
+        self.authenticated = true;
         self
     }
     /// Counts each `gh` it starts in `calls`, as the daemon's `gh` counts them for the hourly line.
@@ -178,6 +189,9 @@ impl GhCli {
             self.pause.answered(Budget::of_command(args));
             return Ok(output.stdout);
         }
+        if output.status.code() == Some(4) {
+            self.forget_token(args);
+        }
         Err(self.failed(args, &output))
     }
 
@@ -201,6 +215,9 @@ impl GhCli {
         let Some(answer) = HttpAnswer::parse(&output.stdout) else {
             return Err(if output.status.success() { GhFailure::Unreadable("gh api answered without an HTTP status".into()) } else { self.failed(&args, &output) });
         };
+        if answer.status == 401 {
+            self.forget_token(&args);
+        }
         match answer.rate_limit() {
             Some(limit) => Err(GhFailure::RateLimited(self.pause.refused(limit, budget))),
             None => {
@@ -237,6 +254,11 @@ impl GhCli {
         self.starting(args)?;
         let mut command = tokio::process::Command::new(&self.program);
         command.args(args).kill_on_drop(true);
+        if self.authenticated && args.first() != Some(&"auth") {
+            let host = host_of(args);
+            let token = self.token(&host, limit).await?;
+            command.env(if host == "github.com" { "GH_TOKEN" } else { "GH_ENTERPRISE_TOKEN" }, token);
+        }
         if let Some(dir) = dir {
             command.current_dir(dir);
         }
@@ -245,6 +267,32 @@ impl GhCli {
             Ok(Err(error)) => Err(GhFailure::Launch(error.kind(), error.to_string())),
             Err(_) => Err(GhFailure::TimedOut(format!("gh {} did not finish within {} s", args.first().copied().unwrap_or_default(), limit.as_secs()))),
         }
+    }
+
+    /// The token `gh` holds for `host`; a host `gh` has no sign-in for fails as signed out, never
+    /// as a call without credentials.
+    async fn token(&self, host: &str, limit: Duration) -> Result<String, GhFailure> {
+        if let Some(token) = self.tokens.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(host) {
+            return Ok(token.clone());
+        }
+        let mut command = tokio::process::Command::new(&self.program);
+        command.args(["auth", "token", "--hostname", host]).kill_on_drop(true);
+        let signed_out = || GhFailure::Exit(Some(4), format!("gh has no sign-in for {host}"));
+        let output = match self.within(limit, command.output()).await {
+            Ok(Ok(output)) => output,
+            Ok(Err(error)) => return Err(GhFailure::Launch(error.kind(), error.to_string())),
+            Err(_) => return Err(GhFailure::TimedOut(format!("gh auth token did not finish within {} s", limit.as_secs()))),
+        };
+        let token = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        if !output.status.success() || token.is_empty() {
+            return Err(signed_out());
+        }
+        self.tokens.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(host.to_owned(), token.clone());
+        Ok(token)
+    }
+
+    fn forget_token(&self, args: &[&str]) {
+        self.tokens.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(&host_of(args));
     }
 
     /// `close` after a read of the address answered with `expected`: the card's close.
@@ -263,6 +311,13 @@ impl GhCli {
     }
 }
 
+
+/// The host a `gh` call is for: its `--hostname`, the host of a pull request address it names, or github.com.
+fn host_of(args: &[&str]) -> String {
+    let named = args.windows(2).find(|pair| pair[0] == "--hostname").map(|pair| pair[1]);
+    let address = args.iter().find_map(|arg| arg.strip_prefix("https://")?.split('/').next());
+    alondra_domain_model::normalize_pr_host(named.or(address).unwrap_or("github.com"))
+}
 
 /// The repository and number of a pull request's address, `https://host/owner/repo/pull/7`.
 fn pull_of(arg: &str) -> Option<(String, u64)> {

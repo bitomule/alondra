@@ -82,10 +82,57 @@ impl SdkNode {
     }
 
     pub fn told(prompt: &str) -> Self {
+        Self::told_in(prompt, |home| {
+            let worktree = home.join("worktree");
+            std::fs::DirBuilder::new().mode(0o700).create(&worktree).unwrap();
+            worktree
+        })
+    }
+
+    /// A node whose first turn the fake Claude holds open, in the worktree of `in_task_worktree`.
+    pub fn working_in_task_worktree() -> Self {
+        let mut node = Self::in_task_worktree("consume-and-hold");
+        while node.lifecycle().activity() != alondra_domain::ActivityView::Working {
+            node.driver.observe_written().unwrap();
+        }
+        node
+    }
+
+    /// A node told `prompt` in the worktree Alondra made and recorded for its task in a repository
+    /// of its HOME.
+    pub fn in_task_worktree(prompt: &str) -> Self {
+        let node = Self::told_in(prompt, |home| {
+            alondra_engine_doubles::worktrees::testing::task_worktree(home, &alondra_engine_ports::worktrees::slug(SDK_TASK))
+        });
+        let dir = node.worktree();
+        node.domain.store.lock().unwrap().set_task_worktree(&SDK_TASK.into(), dir.to_str().unwrap(), alondra_core::now_millis()).unwrap();
+        run(&node.domain, Actor::System, Command::RecordTaskWorktree { task_id: SDK_TASK.into(), path: dir.to_str().unwrap().into(),
+            origin: alondra_domain_model::WorktreeOrigin::Task, branch: Some(format!("worktree-{}", alondra_engine_ports::worktrees::slug(SDK_TASK))) });
+        node
+    }
+
+    /// Hands the node to an owner of the daemon, as a takeover does after its host died during a
+    /// pause: from then on its host is the daemon's to halt. Returns once it was told to go on.
+    pub async fn hand_to_daemon(&mut self) {
+        self.pause();
+        self.lose_host();
+        let mut changed = self.domain.subscribe();
+        assert!(self.domain.admission().resume_now(&*self.domain, &self.agent(), alondra_core::now_millis()));
+        self.gate_look().await;
+        self.domain.join_retakes();
+        changed.wait_for(|_| self.prompts().iter().any(|prompt| prompt.contains("resumed you"))).await.unwrap();
+        assert!(self.domain.owns_sdk_host(&AgentId(self.agent())), "an owner of the daemon took the task over");
+    }
+
+    /// The worktree of `in_task_worktree`.
+    pub fn worktree(&self) -> PathBuf {
+        self.home.join("repo/.claude/worktrees").join(alondra_engine_ports::worktrees::slug(SDK_TASK))
+    }
+
+    fn told_in(prompt: &str, worktree: impl FnOnce(&std::path::Path) -> PathBuf) -> Self {
         let home = crate::test_support::Directory::new();
         std::fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
-        let worktree = home.join("worktree");
-        std::fs::DirBuilder::new().mode(0o700).create(&worktree).unwrap();
+        let worktree = worktree(&home);
         let mut hosts = crate::engine_tests::SliceHosts::default();
         let backend = hosts.backend(&home);
         let domain = Arc::new(super::open(&home).unwrap());

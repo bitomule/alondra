@@ -396,7 +396,7 @@ Issue: #524 · Severity: S2 · Findings: F-GH-1, F-GH-7, F-GH-8, F-GH-9 · Depen
 - **Expected behaviour**: the PR watcher re-reads the domain before closing and never closes a PR that
   has a live owner again; the PR of a cancelled task is closed once and, if the user reopens it, handed
   to the user as an open PR (user decision). A merge blocked by a required review waits for that review
-  instead of handing the task back and voiding the user's acceptance. GitHub's API limit never raises a
+  instead of handing the task back and voiding the user's acceptance (unless the user's acceptance covers a review GitHub lets their account merge past). GitHub's API limit never raises a
   card (watcher and merger). The merger does not re-read GitHub on every domain commit for a PR closed
   outside Alondra or with a new head.
 - **Files**: `crates/engine-github/src/domain_github.rs`, `domain_merges.rs`, `open_pr_sweep.rs`,
@@ -836,6 +836,7 @@ terminals = ["Done", "Cancelled"]
 - **Validation**: `agrees` (`crates/domain-model/src/lifecycle.rs::agrees`) for every task "touched" in the commit (`crates/domain-rules/src/rules.rs::apply`) and on load: node/start/ending equal to the execution; phase ↔ state compatible; required cards actionable.
 - **Copies that can diverge**: `dependencies`/`waiting_for_tasks` (row) against `Progress::Dependency` (aggregate, dead) and `Await::Tasks` (aggregate, only after a turn): the dependency wait of a task no execution runs is `AwaitingTasks` in the aggregate, recorded from the row's relations by `record_start_waits` at the end of every command (F-LIFE-1, fixed). `wrap_up.post_merge_work` (row) against `post_merge` (aggregate): synchronized in `declare_post_merge`/`end_post_merge`/`adopt_declared_post_merge` (`crates/domain-model/src/lifecycle.rs::adopt_declared_post_merge`).
 - **Terminals**: `Done`/`Cancelled` only from the phase; `derive_states` does not touch terminal rows.
+- **Why a task in progress runs**: `running_reason` (`crates/domain-model/src/running_reason.rs::RunningReason`, a closed list: `working`, `commands`, `disk`, `memory`, `turn`, `usage`, `provider_api`, `tasks`, `alondra_step`, `paused`) is recorded after every derivation (`crates/domain-model/src/running_reason.rs::record_running_reasons`). A `Running` row always has one (the triggers `running_task_reason_insert` and `running_task_reason_update`, created in `crates/store-sqlite/src/repository.rs::add_running_reason_columns`, abort an insert or update that leaves a running task without it; the CHECKs on the columns only restrict the allowed values), and so does a started task in progress that rests waiting for other tasks. `turn_held` (`crates/domain-model/src/running_reason.rs::TurnHold`: `slot`, `memory`, `disk`) is what the gate last recorded (`RecordTurnHolds`) for a turn it has not given.
 
 ### M-LIFE-7 · `Situation` and `Tally`
 
@@ -865,6 +866,7 @@ variants = ["Paused", "Working", "WaitingUser", "WaitingCapacity", "WaitingTask"
 - **Kind**: derived. **Defined in**: the aggregate's `LiveState` (`crates/domain/src/lifecycle.rs::LiveState`), adjusted by `DomainState::live_state` (`crates/domain-model/src/lifecycle.rs::live_state`) and wrapped in `TaskActivity` (`crates/domain-model/src/node_machine.rs::TaskActivity`).
 - **A delivery the user sent back**: the aggregate keeps that delivery under review until the node presents again (`HandedBack` is written only when the delivery is withdrawn or replaced), so `live_state` and `obligation_of` read what the user sent back from the delivery's feedback (`task_handed_back`) and report the node's work on it as `Working`: a turn, an input on its way, or work of its own that outlived its turn (`working_on_reply`, `OwnWork`; `crates/domain-model/src/lifecycle.rs::live_state`, `crates/domain-model/src/ownership.rs::obligation_with`). A task whose node works on changes the user asked for is never `WaitingUser(delivery)` nor owed by the user, whatever its turn does; when the node presents again the new delivery waits for the user as before.
 - **Commands Alondra runs for the node**: a turn that ends while commands the node handed over with `run_command` still run awaits them (`Await::Commands`, `crates/domain-model/src/lifecycle.rs::turn_await`), so the task is `RunningCommands`, owed by Alondra (`Owed::Commands`) and shown as waiting, never as an empty turn; the end of the last one tells the node once (M-CARDS-11).
+- **The reason shown for a task in progress** (`crates/domain-model/src/running_reason.rs::running_reason`): a pause of the user or in the queue gives `paused`; work in a turn or of its own with its host open gives `working`; a turn the gate holds gives `disk`, `memory` or `turn`, never `working` with the host released; `RunningCommands` gives `commands`, a usage limit `usage`, an API failure `provider_api`, `WaitingTask` `tasks`, and a step Alondra owes `alondra_step`.
 - **Copies and derivatives**: `ReadIndex` keeps `situation`, `activity` and `live` per task side by side (`crates/domain-model/src/read_index.rs::build`). `crates/engine-ports/src/live_view.rs::from_lifecycle` translates `sdk_live` into the inherited model's `NodeState`/`NodeStatus` for the node list: every `Working(Alondra(_))` (starting, delivering, waking, waiting for the orchestrator, merging, finishing) comes out as `Working`/`Busy`, while `Situation` treats it as waiting (see H-LIFE-3).
 
 ### M-LIFE-9 · Node phase (`NodePhase`) and node pause
@@ -882,7 +884,7 @@ transitions = ["ThroughSdk -> Closed"]
 
 - **Kind**: explicit. **Defined in**: `crates/domain-model/src/node_machine.rs::NodePhase`, `node_next` (`node_next`).
 - **States**: `NodePhase ∈ {ThroughSdk, Closed}` (any old value reads as `Closed`). `Pause{reason, since, cut, turn_since, cleanup ∈ {Pending, Terminated, Done}, released}`.
-- **Events**: `SessionClosed`, `Paused`, `PauseCleanup`, `PauseReleased`, `Resumed`. The node's pause is mirrored as a `Pause` card in the aggregate (`hold_node_pause`, `hold_node_pause`); its end decides `PauseEnded` or, if the aggregate refuses or the task would be left stranded, `Resumed` with text (`end_of_pause`, `end_of_pause`).
+- **Events**: `SessionClosed`, `Paused`, `PauseCleanup`, `PauseReleased`, `Resumed`. The node's pause is mirrored as a `Pause` card in the aggregate (`hold_node_pause`, `hold_node_pause`); its end decides `PauseEnded` or, if the aggregate refuses or the task would be left stranded, `Resumed` with text (`end_of_pause`, `end_of_pause`). A disk pause of a task that rests with nothing pending and no wait but the machine's always ends as `Resumed` with the line that the disk has room again (`DISK_ROOM_AGAIN`), since nothing else would wake its host: `PauseEnded` alone would leave it resting.
 - **Terminals**: `Closed` is terminal for the node; `node_next` rejects everything except a repeated `SessionClosed`.
 
 ### M-LIFE-10 · Node closing / wrap-up
@@ -969,7 +971,7 @@ truth = ["memory"]
 ```
 
 - Models, with the real domain: deliveries, questions to the user and to the orchestrator, permissions, background work, PR, empty turns, host death and stop, late and repeated facts (deduplicated by the model's own cursor, `crates/agent-application/src/lib.rs::facts`), restarts, slots, memory, disk, usage, account move, priority, cleanup.
-- **Does not model** (0 occurrences in `lib.rs`): interrupt and `ForceStop`, `ReopenTask`, `HostReleased/Retaken`, `InputDropped`, `InputHeld`, `Unprompted` turns, compaction (since #507 only the replay of an older `Compacted` record can produce it, see M-LIFE-1), held plan review (`SettlePlanReview`), `WaitForTasks`, Codex, `RecordClaudeHold`, `DecisionAborted`, work after the merge (`DeclarePostMergeWork`), merge authorization. Nor tasks created with unstarted dependencies except `history_with_a_dependency`, which checks neither block nor counter (see F-LIFE-1). `KNOWN_GAPS` is empty (`crates/machine-model/src/tests.rs::KNOWN_GAPS`), and the doc says "no known gaps" while admitting that it reimplements the gate and the host owner.
+- **Does not model** (0 occurrences in `lib.rs`): interrupt and `ForceStop`, `ReopenTask`, `HostReleased/Retaken`, `InputDropped`, `InputHeld`, `Unprompted` turns, compaction (since #507 only the replay of an older `Compacted` record can produce it, see M-LIFE-1), held plan review (`SettlePlanReview`), Codex, `RecordClaudeHold`, `DecisionAborted`, work after the merge (`DeclarePostMergeWork`), merge authorization. Nor tasks created with unstarted dependencies except `history_with_a_dependency`, which checks neither block nor counter (see F-LIFE-1). Only `world::history_with_commands_and_waits` drives `RunCommands` and `WaitForTasks`, and only the reasons property judges it. `KNOWN_GAPS` is empty (`crates/machine-model/src/tests.rs::KNOWN_GAPS`), and the doc says "no known gaps" while admitting that it reimplements the gate and the host owner.
 - **Since #516** (at `68770a298`): the model's orchestrator ends a handled turn every ten minutes of its clock unless the usage limit holds it, and reads every reminder (`orchestrator_inbox::owed(&state, &|_| true)`, `machine-model/src/lib.rs` `turn_ended`). It never models an orchestrator that cannot end a turn handled (failing launches, an ambiguous batch), so the gap of F-ORCH-3 is outside what it checks.
 - **At G12** (`b479c4f7c`): the model now drives merge authorization (`merge_authorized`: claim, confirm, observe
   merged) and calls the pure decisions of the gate, the owners and the move (`admission::turns_to_grant`,
@@ -1097,7 +1099,9 @@ truth = ["sqlite:task_stages"]
   cause, transition, attempts, refused}>` × `approvals` (every plan the user approved: card,
   revision, generation, role; at most 32) × `runs` (every execution: generation, agent, role,
   provider, account, model; at most 64) × `trial_arm` (the arm of the implementer trial the task
-  took, M-LIFE-19; set once, never cleared).
+  took, M-LIFE-19; set once, never cleared) × `returned` (a task without stages whose delivered work
+  came back owes a new session: set by `return_to_implementer`, cleared when a turn starts,
+  `turn_began`, or by its next final result).
 - **Moves**:
 
 | From | Event [guard] | Result |
@@ -1111,6 +1115,9 @@ truth = ["sqlite:task_stages"]
 | handover with `transition` | `StageHandoverFailed` naming it | `transition = None`, `attempts + 1`; `refused` once `attempts = 3`, or at once when the start is refused for good (`REFUSED_STARTS`). A start that waits for an account (`WAITS_FOR_ACCOUNT`) records nothing: the change stays begun |
 | handover due, the task has no execution, no deferred or refused move and no open start problem | `StageHandoverFailed` with no `transition` and `refused`, with its `StageStartRefused` start problem | `attempts + 1`, `refused` |
 | handover `refused` | the user answers `retry` on its `StageStartRefused` start problem | `attempts = 0`, `refused = false` |
+| role `Implementer` or `Validator`, no handover | the user asks for changes on the delivered work, Alondra finds conflicts, or its merge fails (`return_to_implementer`) | handover to a new `Implementer` (`WorkReturned`), also when an implementer delivered it |
+| no stages | the same | `returned`; no handover |
+| `returned` | a turn starts, or the agent presents a final result | `returned = false` |
 | any handover | the task is cancelled (`DomainState::cancel`) | `handover = None`; a handover whose `transition` had started also drops the task's `pending_selection` |
 | handover due, the task continued by a live task (`DomainState::not_continued`) | `BeginStageHandover` | refused with `task_continued`: no new agent takes a task whose work its continuation holds |
 | handover not `refused` (due, or begun) | `RecordHostLost` (the closed host of the task that hands over, as when no account has room for the change) | no state changes: no stopped-session card and no pause; the change of role is what the task waits for, and `provider_transition::pass` starts it once an account has room (`DomainState::record_host_lost`) |
@@ -1122,8 +1129,12 @@ truth = ["sqlite:task_stages"]
   selection and no arm) as a `Kind::Stage` selection change (M-ENGINE-7). A `stale_trial`
   refusal is only logged: the handover stays due and the next pass picks the arm again. While the task owes a role its current execution does not play
   (`owes_role_change`), no input reaches that execution and nothing relaunches or retakes it. A
-  handover to a new validator (`ValidatorRetry`) is owed by the validator that works too
-  (`StageHandover::owed_by`).
+  handover whose cause renews the execution (`HandoverCause::renews`: `ValidatorRetry`,
+  `WorkReturned`, `HeadMoved`) is owed by an execution of the same role too
+  (`StageHandover::owed_by`), so every round starts in a new session. A task without stages that is
+  `returned` starts its next input in a new session from the task's records
+  (`session_refresh::refresh`, a `Kind::Refresh` change with `Anew::WorkReturned`), whatever its
+  provider; inside a round answers, finished waits and command outcomes reach the session that works.
 - **Roles and tools**: `ExecutionRole::allows(RoleTool)`. The author plans and never registers,
   presents or declares work after a PR; the implementer does all but `record_verdict`; the
   validator never plans, registers a PR or records a verdict. Only the implementer says its work is
@@ -1249,7 +1260,7 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
 | From | Event [guard] | Result |
 |---|---|---|
 | no open round | `ReadyForValidation` [the implementer of a staged task, no handover, no open change of specs, no approved file `unwritten` (else refused `specs_unwritten`, also when the daemon stamps it), no decision card, a commit, no repeated failure (else refused `repeated_failure`, naming each scenario and its two rounds), `unpassed` empty (else refused `suites_not_passed`, naming every suite without a pass and the command that runs and records it; the agent runs them before a validator starts), items not empty] | `Requested`; handover to `Validator` (`ReadyForValidation`). The items are what the delivery of that commit needs: what the engine lists there, then each ledger entry the branch changed that no record of the task or a task it continues backs with that fingerprint and verdict (`DomainState::unrecorded`, the guard's own filter). The branch's ledger is compared with the base that delivery compares it with (`validation_checks::ledger_base`): with an open pull request of the task, where the commit leaves the tip GitHub reports for that pull request's base branch, read before the command is stamped; until GitHub reports it, the head of the open pull request the task is stacked on when its pull request targets that task's branch, else the default branch; without a pull request, the default branch, as a worktree's delivery reads it |
-| no open round | `ReadyForValidation` [the agent of a task without stages whose specs the user approved, or that works in a project with specs: it has a round already, or Alondra read a commit of its pull request as a project with specs (`Task::validates_itself`); no approved file `unwritten` (else refused `specs_unwritten`, also when the daemon stamps it), a commit, no repeated failure (else refused `repeated_failure`), `unpassed` empty (else refused `suites_not_passed`), items not empty] | `Validating` at once, with that agent's generation: it validates its own work, and no handover follows |
+| no open round | `ReadyForValidation` [the agent of a task without stages whose specs the user approved, or that works in a project with specs: it has a round already, or Alondra read a commit of its pull request as a project with specs (`Task::validates_itself`); no approved file `unwritten` (else refused `specs_unwritten`, also when the daemon stamps it), a commit, no repeated failure (else refused `repeated_failure`), `unpassed` empty (else refused `suites_not_passed`), items not empty] | `Validating` at once, with that agent's generation: it validates its own work, and no handover follows; the answer's `notice` says so and tells the agent not to end its turn (`crates/daemon-server/src/domain_api.rs::own_round_notice`; a task in stages is told to end its turn for the validator) |
 | `Requested`, `Interrupted` | a run in the validator's role is admitted, or its host is taken over | `Validating` with its generation; incomplete items owed again |
 | `Validating` | the validator's host is lost | `Interrupted`; what it owed is `Incomplete`, what it recorded stays; the lost host's own path follows |
 | `Validating` | `EndValidation` [an item `Unmet`] | `Failed`; `failed + 1`; handover to `Implementer` (`ValidationFailed`), or at the third the `system:spec_change` card `ValidationExhausted`; a task without stages tells the same agent what is unmet instead of any handover |
@@ -1259,9 +1270,9 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
 | `Validating` | `RecordValidation` [the validator's worktree is on a commit that brought in files from the base and differs from `implemented` only by those and the ledgers, as the delivery compares them (`validation_checks::followed`)] | `head` becomes that commit, `implemented` unchanged; the fingerprint is read there and the item of the record takes it; `items` are not listed again, since that commit's ledger may already hold them; then the record applies. A commit with any change of the validator's own is never followed |
 | `Validating` | `RecordValidation` [otherwise] | `items` become what asking for validation lists on `head` as Alondra read it (ledger entries the branch changed that no record backs included), keeping the state of an item at the same fingerprint; an entry a record now backs leaves the list, as what the engine no longer lists does (`Running` otherwise), then the record applies |
 | `Validating` | `PresentResult` final by the validator [the delivery guard admits it] | `Delivered` |
-| `Delivered` | the delivery is withdrawn because its pull request moved | `Validating` on the new head, `implemented` unchanged; the validator is told to validate again what changed, or to end the round when the commit changed anything but the ledger |
+| `Delivered` | the delivery is withdrawn because its pull request moved (`validated_head_moved`) [a staged task in the validator's role, no handover] | `Validating` on the new head with no `generation`, `implemented` unchanged; handover to a new `Validator` (`HeadMoved`), which the validator that delivered owes too: the new one validates again what changed, or ends the round when the commit changed anything but the ledger. A round `Validating` with no `generation` is no validator's to record or end (`open_validation_round`) until the new validator is admitted (`validation_admitted`) |
 | no open round | Alondra delivers the task's open pull request for its node [the guard finds what no validator checked on the pull request's commit] | a new round `Requested` on that commit with those items; handover to `Validator` (`ReadyForValidation`); nothing reaches the user |
-| `Delivered` | the user asks for changes, or the PR has conflicts | handover to `Implementer` (`DeliveryReturned`) |
+| `Delivered` | the user asks for changes, the PR has conflicts, or its merge fails | handover to a new `Implementer` (`WorkReturned`, M-LIFE-15); without stages the task is `returned` |
 | a decision card | the user answers `stronger` / `change_specs` / `validate_again` / `cancel` | the implementer takes the author's selection / an amendment `Requested` for an author / a new validator / the task is cancelled; `failed = 0` |
 
 - **Readings**: what Alondra read of one commit of the task with git and the spec engine
@@ -1283,9 +1294,11 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   `PresentResult` (`crates/daemon-server/src/validation_checks.rs::read_delivery`, within the delivery
   review's git limit; when the limit passes the read keeps running and keeps the files it read in memory, so the refusal `worktree_check_timed_out` says to send the same call again, which finds most of it read); the GitHub loop reads the commits of a held
   delivery (`crates/engine-github/src/domain_github.rs::read_held`). Every open pull request of the task is
-  read; a commit Alondra cannot read in the task's worktree, a pull request of another repository
-  included, refuses a node's delivery (`worktree_unreadable`, saying that a task in stages delivers
-  pull requests of its own repository only), and for a
+  read; a pull request of another repository is read in the task's worktree of that repository
+  (`crates/engine-ports/src/spec_reading.rs::root_of`) and its reading names that repository. A node's
+  delivery is refused when the task has no such worktree (`pr_repository_unreadable`) or Alondra cannot
+  read a commit (`worktree_unreadable`). Of another repository only its suites are asked, when its commit
+  turns specs on (`suites_not_passed`), and specs the engine cannot read there refuse it. For a
   held delivery is recorded as a reading whose problem says why, a task without a worktree left
   included. A pull request GitHub does not answer for (a failed read, a rate limit, no base commit
   reported) is not read: no reading is recorded and the next GitHub round reads it again, so the
@@ -1298,6 +1311,7 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   its validation could not succeed, `validation.exhausted`; nothing is read, delivered or sent back
   to anyone until it is decided, so an unread commit or a commit Alondra could not read does not
   wake the node while the decision waits);
+  `invalid_input` on `interaction_id`, checked before every one of these, when a node's `PresentResult` carries the id of a card Alondra already stored, withdrawn or not: the daemon answers a stored delivery as already recorded without reading its commits, so the id could only end in `validation_unread` on every send (a true replay is answered by the store's receipt before the rules run);
   `validation_unread` (a commit without a reading, also for a task that is not gated once its readings or a round show it works in a project with specs: Alondra reads the commit before it delivers it);
   `validation_unread` also for a pull request's reading without `tip` or read for a base branch
   other than the pull request's current one; `pr_base_unexpected` (a pull request of a task in
@@ -1761,7 +1775,7 @@ code = ["crates/domain-model/src/model.rs::StackDependency", "crates/domain-mode
 truth = ["sqlite:stack_readiness", "sqlite:task_stacks"]
 ```
 
-- **Kind**: implicit. **Defined in**: `StackDependency{upstream_task, presentation_id, pr_id, head}` + `StackReadiness{ready}` published by the upstream node (`PublishStackReadiness`, `crates/domain-rules/src/rules.rs::apply`); `stack_ready`/`stack_ready_for_merge` block start and merge. `invalidate` turns `ready` off. A cancelled upstream: `cancelled_dependency` treats it as a cancelled dependency. No finding of its own (the identity of moved PRs belongs to the stable pull request identity work).
+- **Kind**: implicit. **Defined in**: `StackDependency{upstream_task, presentation_id, pr_id, head}` + `StackReadiness{ready}` published by the upstream node (`PublishStackReadiness`, `crates/domain-rules/src/rules.rs::apply`); `stack_ready`/`stack_ready_for_merge` block start and merge. A replay of the branch (M-GH-14) moves both `head` fields to the new one (`move_to_head`). `invalidate` turns `ready` off. A cancelled upstream: `cancelled_dependency` treats it as a cancelled dependency. No finding of its own (the identity of moved PRs belongs to the stable pull request identity work).
 
 ### M-CARDS-13 · Section of the Tasks list for a request and each task (`Bucket`, derived; added after #536)
 
@@ -1986,14 +2000,15 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
   `hold_back`, `pause_by_user`, `resume_now`, `hold_queued`/`release_queued`, `owner_ended`, `not_started`,
   `forget`.
 - **Guards**: `hold_of`, then disk, then memory (`MacState::room`), then slots, then spacing (`crates/engine-ports/src/admission.rs`,
-  `Paused`). Turns only need a slot (`turns_to_grant`, `Reason`).
+  `Paused`). A turn only needs a slot (`turns_to_grant`, `Reason`), except one whose host rested (`needs_a_host`): it goes on in a new process, so it also needs the room on the disk and in memory a start needs (`room_for_a_host`), and `turns_due` leaves it waiting, with its hold, when there is none.
 - **Essential transitions**:
 
 | From | Event [guard] | To | Effect |
 |---|---|---|---|
 | Waiting | `ask`/`pass` [head of queue, no hold] | Admitted | `last_admission`, disk `reserve_admission`; for `Resume`, `resume_locked` records the owed word, told once the lock is free (`deliver_owed`) |
 | Admitted | [`now-at ≥ IN_FLIGHT` and, for a start, its launch no longer under way] | gone | `holds_slot` (F-ENGINE-1, fixed in `e7b898c30`) |
-| Turn waiting | `grant_turns` | Granted | (`crates/engine-ports/src/admission.rs`) |
+| Turn waiting | `grant_turns` [a slot is free and, if its host rested, `room_for_a_host` finds room on the disk and in memory] | Granted | the disk a resting task's host needs is reserved (`reserve_admission`); `turns_due`, `crates/engine-admission/src/admission.rs` |
+| Turn waiting | `record_turn_holds` / `pass_at` [no slot, or no room for its host] | Turn waiting, held | `RecordTurnHolds` stores `slot`, `memory` or `disk` as the task's `turn_held` (`turn_holds`, `record_holds`), which reads as the reason `turn`, `memory` or `disk` |
 | Granted | `take_granted` | Taken | (`crates/engine-ports/src/admission.rs`) |
 | Taken | [domain stops waiting] | out | `settle_turns` (`settle_turns`) |
 | Granted, Taken | `owner_ended` | out | the owner reads as ended in the same hold of the mutex (`ends`), so a turn granted after it is the next owner's (`crates/engine-admission/src/admission.rs`) |
@@ -2012,6 +2027,7 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
   - pauses are rebuilt from the domain.
 - **Concurrency**:
   - one `RuntimeMutex<Inner>` protects the gate;
+  - `record_holds` sends `RecordTurnHolds` outside the mutex, so each map of holds carries the place of its reading, taken holding the gate (`next_hold_reading`), and one read before another already recorded is dropped (`holds_recorded`): a stale map never replaces a newer one;
   - the `run` loop is a tokio task and **waits inside `pass_at` for the whole launch** (`crates/engine-ports/src/admission.rs`), so while it
     launches there is no `grant_turns`, `to_halt` or `take_working_unowned`;
   - `may_take_turn` is called by the owner threads; `ask` is called by `auto_launch`, `domain_schedule_runner`,
@@ -2311,8 +2327,12 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   Done`. Also `Aborted`, `StartRefused` and `Uncertain`.
 - **Source of truth**: a SQLite table. The fences (`EndedHost` with its lock held) live in memory
   (`Transitions.fences`) and are rebuilt with `ensure_fence`.
-- **Rules**: any `Err` from `advance` leads to `abort()` in `pass` (`pass`). `Kind::Model` in transfer phases
-  is always rejected: transfer is disabled.
+- **Rules**: any `Err` from `advance` leads to `abort()` in `pass` (`pass`), except once the target execution
+  is admitted (`TargetAdmitted`, `TargetReady`, `Consumed`): the failure is then its host's, the change stays and
+  the next look takes the host over again (`crates/engine-sdk/src/provider_transition.rs::target_admitted`), so an
+  admitted execution is never left without a host and without a way out. Test:
+  `stage_host_failure_tests::an_implementer_whose_host_cannot_launch_is_taken_over_once_room_returns`.
+  `Kind::Model` in transfer phases is always rejected: transfer is disabled.
 - **`Kind::Refresh`**: a new session of the same account and model takes the task over from its
   records (`request_refresh`, `Anew`). Three kinds of cause request it. The prompt cache of a large
   conversation expired (M-ENGINE-25), with the conversation before it in a file. Or a launch found
@@ -2365,8 +2385,8 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   first host, by `take_host_into` for a replacement and a retake, by `adopt_of` for the takeover after a
   restart and by `launch_admitted`; a launch that carries the session on, a move to another account or a
   change of session, only makes the folder again: `keep_folder`) reads two facts before any host
-  starts: the task's folder is on disk, and Claude's transcript of the session was written from it.
-  A deleted folder is made again with `Worktrees::recreate`
+  starts: the task's folder is on disk as a worktree (`stands`), and Claude's transcript of the session was written from it.
+  A deleted folder, or one that is no longer a worktree, is made again with `Worktrees::recreate`
   (`crates/system/src/launch_worktree.rs::recreate`): `refs/heads/<branch>`, else `origin/<branch>` after a
   fetch, else a new branch from the remote's fetched default branch (the checkout's `HEAD` with no
   remote), and locked for its open task. Only what the remote answers decides that the branch is gone
@@ -2423,10 +2443,13 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   Its abort records `StageHandoverFailed` and, after the third or at once when the
   start is refused for good (`REFUSED_STARTS`), raises `StageStartRefused` for the user.
   A change whose task is ending or ended (`task_ending`: its lifecycle `Finishing`, `Completed` or `Cancelled`, or
-  the task with an `ending` or terminal) goes to `Aborted` at `Requested` or `Draining`, and a `Kind::Stage` one also
-  at `SourceFenced`, `ContextReady` and right before it starts its target: `abort_for_ended_task` releases the context
-  it prepared and its fence, records no `StageHandoverFailed` and starts no agent (the cancel already dropped the
-  task's `handover`). `pass` and `request_stage` request no change of role for a task another task continues
+  the task with an `ending` or terminal) goes to `Aborted` at `Requested`, `Draining`, `TargetAdmitted` or
+  `TargetReady`, whatever its kind, and a `Kind::Stage` one also at `SourceFenced`, `ContextReady` and right before it
+  starts its target: `abort_for_ended_task` releases the context it prepared and its fence, records no
+  `StageHandoverFailed` and starts no agent (the cancel already dropped the task's `handover`). A change admitted
+  before its task was cancelled therefore never asks for a takeover of that task (`retake`) again: before, a move at
+  `TargetAdmitted` of a cancelled task with no execution asked for one on every pass, each failure recorded a lost
+  host, and that commit woke the next pass (`usage-hold.cancelled-move`). `pass` and `request_stage` request no change of role for a task another task continues
   (`live_continuation`).
 - **Concurrency**: the `advancing` mutex serializes its own steps. It does **not** exclude retakes that were
   already running (F-ENGINE-12).
@@ -4298,6 +4321,8 @@ new): `prepare` → `TakeoverTurn`; `stale()` `stale` → `stale`, its uses `rec
 - **Why nothing excludes the two takes**:
   - `take_again` takes `TakeoverTurn` (`crates/engine-sdk/src/sdk_owner.rs::TakeoverTurn`) and looks at `holds_execution` only when the retake is
     launched (`retake_with_policy`, `retake_with_policy`; `halt`, `take_again`). It does not look again inside the turn.
+    `retake_with_policy` refuses a task that is cancelled (`Task::cancelled`) or terminal before it reserves anything
+    or starts a thread: an ended task has no host to take over, so no takeover of it fails and records a lost host.
   - `advance` in `Phase::Draining` with `Kind::Model` does not look at `being_retaken`. It only does for
     `Move|Refresh` (`crates/engine-sdk/src/provider_transition.rs::advance`). If `!owns_sdk_host(agent)`, it calls `adopt_for_transition`
     (`advance`), which goes to `take_host` without `TakeoverTurn` or `unowned()` (`crates/engine-sdk/src/sdk_owner.rs::unowned`).
@@ -5670,7 +5695,8 @@ truth = ["memory", "sqlite:branch_update"]
 
 - **Kind**: implicit, in memory. **Defined in**: `domain_merges.rs`. `due(state)` (`due`) decides which PR is next. Per
   PR it keeps `waited`, `transient` (retries 30 s x 2^n, 6 attempts), `trouble`/`merge_trouble` (plus a problem card),
-  `queued` (GitHub's merge queue), `action` (the "act on the checks" card), `pressed` and `bypass_refused`
+  `queued` (GitHub's merge queue), `action` (the "act on the checks" card), `pressed`, `bypass_refused` and
+  `replayed_at` (the head of each undecided PR that needs no more replay)
   (`crates/engine-github/src/domain_merges.rs::merge_retry_wait`).
 - **Source of truth**: the domain for "what is due"; GitHub for the real state; everything else is lost on restart.
 - **Events and steps**: every domain commit wakes the loop (`domain.subscribe()`), or the pause (`poll`=60 s, or the
@@ -5679,9 +5705,16 @@ truth = ["memory", "sqlite:branch_update"]
   checks that ask for action: card; pending/required checks: wait, or skip them if the user authorized and GitHub allows
   skipping; authorize (auto-merge) and claim; `still_due` right before `ready` and before `merge`; `merge` or
   `merge_bypassing`; `confirm` (Merged: record; otherwise `queued`).
+- **Before the due PRs** (`replay_undecided`): a delivered PR the user has not decided on, with something merged below
+  it, is replayed onto the default branch (M-GH-14) and then retargeted to it. Expired checks or approvals go back to
+  the node; a conflict, a declined replay or nothing to replay is noted in `replayed_at` and at most the base moves.
+- **Stacked PRs** (`replayed`): a due PR whose lower one merged is replayed before it is retargeted. A conflict moves
+  the base first and hands the PR back with the files and, when known, the `git rebase --onto` that keeps only its own
+  commits.
 - **Rejected**: a command the domain rejects is logged and the step stays in `Wait` (`recorded`, `ask_action`).
 - **Since G7**: Closed or Open at another head is recorded before `Settled` (F-GH-9); a required review
-  (`Status.review_required`) waits with one card (`review`, F-GH-7); GitHub's rate limit (`GhFailure::RateLimited`)
+  (`Status.review_required`) waits with one card (`review`, F-GH-7), unless GitHub lets the administrator merge past
+  it: then the card goes and the merger merges with `merge_bypassing`; GitHub's rate limit (`GhFailure::RateLimited`)
   waits and never counts toward a card or a hand-back (F-GH-8).
 - **Concurrency**: one loop only (the `Merger` in `crates/daemon-server/src/views/actions.rs::a_second_merge_while_the_checks_wait_makes_the_merger_look_at_the_pr_at_once` is test-only). `still_due` is evaluated with no
   `await` between it and `gh pr merge`; a cancellation that arrives during the `gh` call cannot be avoided.
@@ -5789,8 +5822,11 @@ truth = ["sqlite:task_stacks", "sqlite:stack_readiness"]
 - **Kind**: composite. `Task.stack {upstream_task, presentation_id, pr_id, head}` + `StackReadiness{ready}` published by
   the upstream node (`PublishStackReadiness`) + the state of the upstream PR. `stack_ready` (start/due) and
   `stack_ready_for_merge` (claim/merge: upstream PR Merged at that head and equal bases) in `crates/domain-model/src/checks.rs::stack_ready_for_merge`.
-- The merger retargets the lower PR to the default branch when the upstream one is merged (`retarget_stack`,
-  `retarget_sibling`, `move_onto`, `crates/engine-github/src/domain_merges.rs::move_onto`) and rereads the state before merging a stacked PR.
+- When the upstream PR is merged, the merger replays the PR above it onto the default branch, retargets it
+  (`retarget_stack`, `retarget_sibling`, `move_onto`, `crates/engine-github/src/domain_merges.rs::move_onto`) and
+  rereads the state before merging it. A replay that conflicts is retargeted and handed back.
+- A replayed head moves `Task.stack.head` and `StackReadiness.head` with it
+  (`crates/domain-model/src/branch_refreshes.rs::move_to_head`).
 - `invalidate_feedback` sets `ready=false`. No new findings: the guards reread GitHub and the domain at every step.
 
 ### M-GH-7 · Hourly sweep of PRs without an owner (`open_pr_sweep`)
@@ -5810,17 +5846,45 @@ truth = ["derived"]
   and `ClosePrOfCancelledTask` refuses it, so it is never closed a second time. `ClosePrOfCancelledTask` is left for
   a record still `Open` with nothing closing it, which only an older build leaves.
 
-### M-GH-8 · Worktree record of a task (`task_worktree_records`, `task_worktrees`, `worktree_storage`)
+### M-GH-8 · Worktree record of a task (`task_worktree_records`, `task_worktrees`, `task_unchecked_worktrees`, `worktree_storage`)
 
 ```toml state-machine
 id = "M-GH-8"
 code = ["crates/domain-model/src/model.rs::TaskWorktree", "crates/engine-worktrees/src/task_worktrees.rs"]
-truth = ["sqlite:task_worktree_records", "sqlite:task_worktrees", "sqlite:worktree_storage"]
+truth = ["sqlite:task_worktree_records", "sqlite:task_worktrees", "sqlite:task_unchecked_worktrees", "sqlite:worktree_storage"]
 ```
 
 - **Kind**: explicit per worktree. **Defined in**: `crates/domain-model/src/model.rs::TaskWorktree` (`TaskWorktree {origin: Task|Inherited|Subagent|Entered,
-  branch, discard, end: None|Removed|KeptByUser|UsersOwn|HandedOver}`), CHECK in `crates/store-sqlite/src/lib.rs::TASK_WORKTREE_RECORDS`.
+  branch, discard, end: None|Removed|KeptByUser|UsersOwn|HandedOver|ReleasedWhileIdle}`), CHECK in `crates/store-sqlite/src/lib.rs::TASK_WORKTREE_RECORDS`.
   Commands `RecordTaskWorktree`, `ReleaseTaskWorktree`, `ConfirmCleanup{discard}`.
+- **Released while idle**: an open task that comes to wait with no agent process, and each waiting task at the daemon's
+  start (`crates/engine-sdk/src/engine.rs::release_waiting_worktrees`, `waits_without_agent`, run by
+  `crates/engine-sdk/src/task_closer.rs::release_waiting` on each closer pass, and by `release_while_paused` in
+  `crates/engine-sdk/src/sdk_owner.rs` after a pause), gets `ReleasedWhileIdle` for each worktree with no work of its own
+  (M-GH-9) (`crates/engine-worktrees/src/idle_worktrees.rs::release`); the rules refuse it for a task that is over or
+  ending. It is refused too while a command the node handed over with `run_command` runs there, or ended and the node
+  may not have read how (`crates/domain-model/src/lifecycle.rs::commands_use_worktree`, derived from the task's
+  `command_runs`, its journal and the outbox, and asked again right before the deletion). The release stops if the
+  task's execution changes while git is read. The branch it was on is recorded first,
+  the folder goes, the branch stays, and the log names the folder, the task and the reason. What a deletion cut short
+  left is deleted by the next one. `idle_worktrees::restore` makes the folder again at the same path on that branch,
+  or from the default branch when the branch is gone (the new session is told), before a launch or an input
+  (`crates/engine-sdk/src/sdk_owner/session_recovery.rs::before_launch`, `crates/engine-sdk/src/sdk_owner.rs::restore_released`,
+  `crates/daemon-engine/src/domain_orchestrator_tools.rs::launch_guarded`), and records it again with
+  `RecordTaskWorktree` (`end` back to None). The close moves it to `Removed`. A release and a restore never
+  interleave: both hold `crates/engine-worktrees/src/idle_worktrees.rs::IDLE_WORKTREES`. The tasks already looked at are kept in memory only
+  while they wait; a restart looks at all of them again, so a release cut before its record is finished then or the
+  folder is made again before the next turn.
+- **Broken**: a folder that is there and is no worktree (a build made a released one again, or its `.git` was lost) is
+  no state of the record: it is read from the disk each time (`crates/system/src/broken_worktree.rs::is_broken`), only
+  where Alondra keeps task worktrees. `restore` and the launch check make it whole at its path, and its files are kept
+  beside it, in `.<name>.leftover`, while git makes the worktree. That folder is the only mark of a repair cut short: the
+  next launch finds it and finishes. The store keeps the open record of such a folder
+  (`crates/store-sqlite/src/repository.rs::never_a_worktree`).
+- **Reported while git cannot run**: a worktree a hook reports while `git` cannot run is kept in
+  `task_unchecked_worktrees` (task -> path) instead of being dropped, and the close checks it with git like any other
+  path of the task (`crates/store-sqlite/src/owner.rs::keep_unchecked_worktree`,
+  `crates/engine-worktrees/src/task_worktrees.rs::record_unchecked`).
 - **Source of truth**: the disk and `git worktree list`. **Copies and derivatives**: the domain record, and
   **`task_worktrees` (task -> launch folder), which is never deleted** (there is no `DELETE FROM task_worktrees` in the
   repo) and is used to relaunch in the same folder and in the sweeps of cancelled tasks. The two can diverge: the record
@@ -5844,6 +5908,9 @@ truth = ["derived"]
 - **Kind**: implicit in the file system. Folder -> `.<task>.removing` next to it (same volume) -> deleted. A cut-short
   delete resumes from the trash (`release`, `crates/system/src/worktree.rs::release`). For links from `.claude/worktrees` to another volume,
   the target is deleted only if it is a worktree of the same repo (`release_linked`).
+- **Own work of a waiting or unheld worktree** (`crates/system/src/worktree.rs::own_work`): uncommitted or untracked
+  files, or commits that neither a remote nor the default branch has, in it or in a worktree nested inside it; a detached
+  HEAD counts as one. A folder with any is not released or removed.
 - **Guards for "unsaved work"**: `unsaved` = uncommitted files (`status --porcelain --untracked-files=all`) + HEAD commits
   that no remote has, **except** if the repo has no remote (`LocalHome::NoRemote`, counts 0) or HEAD is already in the
   local default branch (`crates/system/src/worktree.rs::LocalHome`, `unsaved`). Files ignored by git do not count.
@@ -5863,7 +5930,7 @@ truth = ["derived"]
 
 ```toml state-machine
 id = "M-GH-10"
-code = ["crates/engine-worktrees/src/ended_worktrees.rs::sweep", "crates/engine-worktrees/src/ended_worktrees.rs::release_all"]
+code = ["crates/engine-worktrees/src/ended_worktrees.rs::sweep", "crates/engine-worktrees/src/ended_worktrees.rs::release_all", "crates/engine-worktrees/src/ended_worktrees.rs::remove_orphans"]
 truth = ["derived", "sqlite:pr_branches"]
 ```
 
@@ -5877,7 +5944,11 @@ truth = ["derived", "sqlite:pr_branches"]
   head) -> unlocked, then removed. Otherwise the worktree is unlocked (it is the user's now), `KeptByUser` and one card per task.
 - `settle` (every closer pass) applies each «discard» once, only while the task is over and the record is `KeptByUser`
   or missing, and releases what an archived task still holds. A recorded end stops every later pass.
-- `sweep` (daemon start only, one listing per project, none when no task ended) releases what done and cancelled tasks
+- `remove_orphans` (from `release_all` and `sweep`) removes a worktree under `.claude/worktrees/` or the worktrees
+  storage that no task holds (`held_folders`: no open task's record, launch folder or name, no card about it, not kept
+  by the user, no ended task yet to release it), when it is not the main checkout, not locked by anyone and has no own
+  work (M-GH-9). Its branch stays; no record or card is written, so a removal cut short is finished by the next start.
+- `sweep` (daemon start only, one listing per project, none when there is no task) releases what done and cancelled tasks
   still have, including records an older release marked `KeptByUser` when their session was left open (`wrap_up.node ==
   KeptByUser` and no card asked about the path). A folder a card asked about, or kept by the user, is left. A task
   reopened meanwhile keeps its folder: `in_use` is read again right before each removal.
@@ -5960,14 +6031,18 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
 - **Kind**: explicit, one record per pull request (`DomainState.branch_refreshes`, table `branch_refreshes`: `pr_id`, `from_head`,
   `to_head`, `state`). Only one record per pull request is live (`Planned` or `Pushed`); a new one replaces a terminal one.
 - **Transitions**: `RecordBranchRefresh` writes `Planned` before anything is pushed. `ObservePrState` reporting `to_head`
-  moves the delivery, the authorization to merge and the review decisions to it and makes the record `Pushed`; any other
+  moves the delivery, the authorization to merge, the review decisions, the stack dependency and its readiness to it and makes the record `Pushed`; `from_head`
+  again, while `Planned`, changes nothing, as the push may be in flight; any other
   head, or a closed or merged pull request, makes it `Dropped`. `SettleBranchRefresh` ends a `Pushed` record once what the
   new head left expired is known. `DropBranchRefresh` ends a `Planned` one whose push failed.
-- **Flow** (`bring_up_to_date`): only for a pull request that is not stacked and targets the default branch; plan, record,
-  push with a lease, read GitHub, settle. Nothing expired lets the merge go on; something expired goes back to the node with
+- **Flow** (`bring_up_to_date`, `restack_onto`): for a pull request that is not stacked and targets the default branch, or one
+  whose lower pull request merged, replayed onto it; plan, record, push with a lease, read GitHub, settle. One caller at a
+  time per pull request: the merge loop and the details loop claim it, and the other one waits for its next round. Nothing expired lets the merge go on; something expired goes back to the node with
   that list; a conflict that is not derived is handed back as before.
 - **Persistence and restart**: the record survives. A `Planned` record is resolved by reading GitHub: the head is `to_head`
   (pushed before the stop) or it is not (dropped, and a new attempt may follow). A `Pushed` one is settled. Nothing decides by time.
+  A replay writes `refs/remotes/alondra-replaced/<head>` before it pushes, so a stop in between never leaves the
+  published commits counted as unpushed work.
 
 ### Findings
 
@@ -6473,7 +6548,7 @@ truth = ["derived"]
     (`tick_with_stop`). Never from a clock: `settle_overdue` now only steps what Alondra owes the nodes (`prompt`).
   - **Domain side**: `SettleSuggestion` accepts a discard from System (`crates/domain-model/src/checks.rs::suggestion`,
     responder `alondra`); `SettleStall(Unsettled)` never cancels or delivers: a node not delivered is told
-    `UNSETTLED_INSTRUCT`, a delivery stays with the user (`crates/domain-rules/src/rules/stall.rs::settle_stall`). Past the limit no case opens:
+    `UNSETTLED_INSTRUCT`, a delivery stays with the user unless they sent it back, which counts as not delivered (`crates/domain-rules/src/rules/stall.rs::settle_stall`). Past the limit no case opens:
     the task waits for the user (M-LIFE-4).
   - **Consequence**: with no handled turn, nothing the orchestrator owes moves (see F-ORCH-3 and F-ORCH-1).
 

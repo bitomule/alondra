@@ -14,6 +14,7 @@ pub mod error;
 pub mod format;
 pub mod from_report;
 pub mod http;
+pub mod report;
 pub mod reports_cli;
 pub mod runner;
 pub mod timing;

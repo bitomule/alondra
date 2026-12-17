@@ -204,6 +204,12 @@ pub struct Task {
     /// Since when the user holds it in the queue before it starts: nothing starts it meanwhile.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paused_in_queue: Option<alondra_core::model::Millis>,
+    /// Why it reads as running; present exactly while `state` is `Running`.
+    #[serde(default)]
+    pub running_reason: Option<crate::running_reason::RunningReason>,
+    /// What the gate holds its waiting turn for.
+    #[serde(default)]
+    pub turn_held: Option<crate::running_reason::TurnHold>,
     /// How the task is ending while its state is Closing: read from its lifecycle, which holds
     /// Done or Cancelled back until every receipt of the ending is in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -394,6 +400,9 @@ pub enum WorktreeEnd {
     UsersOwn,
     /// Another task that has not ended works in it now, and it ends with that task.
     HandedOver,
+    /// Its folder was removed while the task waited with no node, with no work of its own in it;
+    /// its branch stays and the folder comes back at the same path when the task gets a node.
+    ReleasedWhileIdle,
 }
 impl Task {
     /// The ids of every PR of the task, the first one first.

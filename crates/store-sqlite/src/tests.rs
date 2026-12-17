@@ -583,6 +583,28 @@ fn older_databases_gain_an_empty_absorption_table_without_losing_tasks() {
 }
 
 #[test]
+fn older_databases_gain_an_empty_unchecked_worktree_table_without_losing_tasks() {
+    let fixture = Fixture::new();
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    seeded(&mut store);
+    let expected = store.load().unwrap();
+    store.conn.execute_batch("DROP TABLE task_unchecked_worktrees").unwrap();
+    drop(store);
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    assert_eq!(store.load().unwrap(), expected);
+    assert!(store.unchecked_worktrees(&"task-1".into()).unwrap().is_empty());
+    let origin = serde_json::to_string(&WorktreeOrigin::Subagent).unwrap();
+    store.conn.execute("INSERT INTO task_unchecked_worktrees(task_id,path,origin,branch) VALUES('task-1','/Users/ana/wt',?1,NULL)", [&origin]).unwrap();
+    drop(store);
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    assert_eq!(store.load().unwrap(), expected);
+    let unchecked = store.unchecked_worktrees(&"task-1".into()).unwrap();
+    assert_eq!(unchecked.iter().map(|noted| (noted.path.as_str(), noted.origin)).collect::<Vec<_>>(), [("/Users/ana/wt", WorktreeOrigin::Subagent)]);
+    store.forget_unchecked_worktree(&"task-1".into(), "/Users/ana/wt").unwrap();
+    assert_eq!(count(&store, "task_unchecked_worktrees"), 0);
+}
+
+#[test]
 fn absorbed_tasks_keep_their_receiver_and_pending_request_after_reopening_sqlite() {
     let fixture = Fixture::new();
     let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
@@ -2418,7 +2440,7 @@ fn the_lifecycle_journal_is_persisted_append_only_and_read_back_on_restart() {
     assert_eq!(state.tasks[&TaskId::from("task-1")].state, TaskState::Cancelled);
     let kept = count(&restarted, "lifecycle_events");
     assert_eq!(kept + 1, state.lifecycle_journal.records(&TaskId::from("task-1")) as i64);
-    restarted.conn.execute("UPDATE tasks SET state='running' WHERE id='task-1'", []).unwrap();
+    restarted.conn.execute("UPDATE tasks SET state='running', running_reason='working' WHERE id='task-1'", []).unwrap();
     drop(restarted);
 
     let error = match DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules) {

@@ -142,6 +142,10 @@ impl AdmissionGate for Gate {
         runtime.admission().waits_for_slot(runtime, state, task)
     }
 
+    fn record_turn_holds(&self, runtime: &dyn Runtime, now: Millis) {
+        runtime.admission().record_turn_holds(runtime, now);
+    }
+
     fn owner_ended(&self, runtime: &dyn Runtime, task: &TaskId, ends: &dyn Fn()) {
         runtime.admission().owner_ended(task, ends);
     }

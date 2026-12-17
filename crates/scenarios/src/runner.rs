@@ -47,7 +47,7 @@ pub struct Outcome {
 /// The Mac of a scenario: always rested, with room for everything unless a `disk` step sets its
 /// disk. It counts the samples the daemon takes of it.
 #[derive(Clone, Default)]
-pub struct CalmMac(Arc<std::sync::atomic::AtomicU64>, pub Arc<Publication>, Arc<Mutex<Option<MeasuredDisk>>>);
+pub struct CalmMac(Arc<std::sync::atomic::AtomicU64>, pub Arc<Publication>, Arc<Mutex<Option<MeasuredDisk>>>, Arc<Mutex<Option<Duration>>>);
 
 /// The disk a `disk` step set, in bytes.
 #[derive(Clone, Copy)]
@@ -59,6 +59,15 @@ struct MeasuredDisk {
 impl CalmMac {
     fn set_disk(&self, usable: u64, free: u64) {
         *self.2.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(MeasuredDisk { usable, free });
+    }
+
+    /// The first sample the daemon takes of the Mac takes `by` of real time, as on a loaded Mac.
+    pub fn slow_first_sample(&self, by: Duration) {
+        *self.3.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(by);
+    }
+
+    pub async fn wait_for_first_publication(&self) {
+        self.1.wait_for(1).await;
     }
 
     pub async fn wait_for_second_publication(&self) {
@@ -104,7 +113,10 @@ impl Publication {
 
 impl MachineProbe for CalmMac {
     fn sample(&self) -> alondra_core::Machine {
-        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let taken = self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if let Some(by) = taken.eq(&0).then(|| *self.3.lock().unwrap_or_else(std::sync::PoisonError::into_inner)).flatten() {
+            std::thread::sleep(by);
+        }
         let disk = *self.2.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let (disk_available, disk_purgeable) = disk.map_or((1 << 39, 0), |disk| (disk.free, disk.usable.saturating_sub(disk.free)));
         alondra_core::Machine {
@@ -186,6 +198,14 @@ pub fn run_with_slow_probes(scenario: &Scenario, by: Duration) -> Result<Outcome
     }
 }
 
+/// `run`, with the daemon's first sample of the Mac taking `by` of real time.
+pub fn run_with_slow_first_sample(scenario: &Scenario, by: Duration) -> Result<Outcome, ScenarioError> {
+    match run_inner(scenario, None, |_| {}, Slowness { first_sample: Some(by), ..Slowness::default() })? {
+        (outcome, None) => Ok(outcome),
+        (_, Some(failure)) => Err(failure),
+    }
+}
+
 /// `run`, with every run of a command line or a probe around the Claude hosts starting `by` after
 /// the daemon submitted the blocking job that runs it.
 pub fn run_with_late_probes(scenario: &Scenario, by: Duration) -> Result<Outcome, ScenarioError> {
@@ -202,6 +222,7 @@ struct Slowness {
     start: Option<(Duration, u64)>,
     probe: Option<Duration>,
     probe_late: Option<Duration>,
+    first_sample: Option<Duration>,
 }
 
 fn run_inner(
@@ -280,6 +301,10 @@ struct Context<'a> {
     worktrees: BTreeMap<String, PathBuf>,
     /// The bare repository the repository of each task pushes to, by task, when it has one.
     origins: BTreeMap<String, PathBuf>,
+    /// The worktree each task opened of another repository, by task and repository.
+    others: BTreeMap<(String, String), PathBuf>,
+    /// The repository of each pull request opened in another repository than the scenario's.
+    pr_repositories: BTreeMap<u64, String>,
     commands: u64,
     spent: Duration,
     budget: Duration,
@@ -361,9 +386,15 @@ async fn execute(
     };
     probe(&launcher);
     let mac = CalmMac::default();
+    if let Some(by) = slowness.first_sample {
+        mac.slow_first_sample(by);
+    }
     let user_home = user_home_of(&config.home);
     make_checkout(&user_home, &scenario.world.repository).map_err(|e| invalid(&e))?;
     github.set_repository(&scenario.world.repository);
+    if scenario.world.squash_merges {
+        github.squash_on_merge();
+    }
     let seams = seams_of(&github, &pushes, &mac, launcher, backend, &leaks, user_home, reserved.try_clone().map_err(|e| invalid(&e))?);
     alondrad::scenario_phone::prepare(&config.home).map_err(|e| invalid(&format!("{e:#}")))?;
     let domain = crate::engine::open(&config.home).map_err(|e| invalid(&format!("{e:#}")))?;
@@ -397,6 +428,8 @@ async fn execute(
         request: None,
         worktrees: BTreeMap::new(),
         origins: BTreeMap::new(),
+        others: BTreeMap::new(),
+        pr_repositories: BTreeMap::new(),
         commands: 0,
         spent: Duration::ZERO,
         budget,
@@ -620,7 +653,8 @@ impl Context<'_> {
 
     /// The id the daemon gives the scenario's PR `number`: its host, repository and number.
     fn pr_id(&self, number: u64) -> alondra_domain_model::PrId {
-        alondra_domain_model::hosted_pr_id(REPOSITORY_HOST, &self.scenario.world.repository, number)
+        let repository = self.pr_repositories.get(&number).unwrap_or(&self.scenario.world.repository);
+        alondra_domain_model::hosted_pr_id(REPOSITORY_HOST, repository, number)
     }
 
     /// The open records of pull request `number` the task holds besides the first, with their
@@ -733,7 +767,7 @@ impl Context<'_> {
             }
             Step::RegisterPr { task, number, repository } => {
                 let head = self.head(index, *number)?;
-                let repository = repository.clone().unwrap_or_else(|| self.scenario.world.repository.clone());
+                let repository = repository.clone().or_else(|| self.pr_repositories.get(number).cloned()).unwrap_or_else(|| self.scenario.world.repository.clone());
                 self.node_command(index, task, &format!("/tasks/{task}/pull-requests"), None, Command::RegisterPr {
                     task_id: task.clone().into(),
                     pr_id: alondra_domain_model::hosted_pr_id(REPOSITORY_HOST, &repository, *number),
@@ -741,7 +775,10 @@ impl Context<'_> {
                     repository,
                     number: *number,
                     head,
-                    base: self.github.base_of(*number),
+                    base: match self.pr_repositories.get(number) {
+                        Some(other) => self.github.base_in(other, *number),
+                        None => self.github.base_of(*number),
+                    },
                     allowed_methods: vec![MergeMethod::Squash, MergeMethod::Merge], branch: None,
                 }).await?;
             }
@@ -825,9 +862,17 @@ impl Context<'_> {
                 }
             }
             Step::Github(change) => match change {
-                GithubChange::OpenPr { number, head, base, draft } => {
+                GithubChange::OpenPr { number, head, base, draft, repository: None } => {
                     let commit = self.github.open_pr(*number, head, base);
                     self.github.set_draft(*number, *draft);
+                    self.heads.insert(*number, commit);
+                }
+                GithubChange::OpenPr { number, head, base, draft: _, repository: Some(repository) } => {
+                    let worktree = self.others.iter().find(|((_, held), _)| held == repository).map(|(_, path)| path.clone())
+                        .ok_or_else(|| Self::failed(index, format!("no task has a worktree of {repository}")))?;
+                    let commit = git_output(&worktree, &["rev-parse", head]).map_err(|e| Self::failed(index, e))?;
+                    self.github.open_pr_in_at(repository, *number, head, base, &commit);
+                    self.pr_repositories.insert(*number, repository.clone());
                     self.heads.insert(*number, commit);
                 }
                 GithubChange::Advance { number } => {
@@ -912,6 +957,7 @@ impl Context<'_> {
                 self.worktree(index, task, files, outside_link.as_deref(), base, *ledger, *origin)?;
                 self.write_files(index, task, images)?;
             }
+            Step::OtherRepository { task, repository, branch, base, files } => self.other_repository(index, task, repository, branch, base, files)?,
             Step::ProposeSpecs { task, level, files, refused } => {
                 let level = alondra_domain_model::SpecLevel::parse(level).ok_or_else(|| Self::failed(index, format!("{level} is not a level")))?;
                 let files = files.iter().map(|file| alondra_domain_model::SpecFile { path: file.path.clone(), text: file.text.clone(), source: file.source.clone(), mockup: None }).collect();
@@ -1095,7 +1141,12 @@ impl Context<'_> {
             Step::HistoryLost { task } => self.edge(index)?.forget_history(task).map_err(|why| Self::failed(index, why))?,
             Step::SessionUnopenable { task } => self.edge(index)?.forget_sessions(task, false).map_err(|why| Self::failed(index, why))?,
             Step::ClaudeBroken { task, broken } => self.edge(index)?.set_claude_broken(task, *broken),
-            Step::DeleteWorktree { task, branch } => self.delete_worktree(index, task, *branch)?,
+            Step::DeleteWorktree { task, branch, leaves } => {
+                self.delete_worktree(index, task, *branch)?;
+                if let Some(file) = leaves {
+                    self.leave_in_worktree(index, task, file)?;
+                }
+            }
             Step::WriteHome { files } => {
                 for file in files {
                     self.write_home(index, &file.path, &file.text)?;
@@ -1354,6 +1405,8 @@ impl Context<'_> {
         }
         // The daemon samples the Mac as it starts, and again a sampling period later: that second
         // sample comes after the accounts were checked, whenever the first one came.
+        self.mac.wait_for_first_publication().await;
+        self.settle().await?;
         while self.mac.0.load(std::sync::atomic::Ordering::SeqCst) < 2 {
             if self.spent > MACHINE_SAMPLE * 2 {
                 return Err(ScenarioError::Invalid("the daemon did not sample the Mac a second time".into()));
@@ -1373,18 +1426,28 @@ impl Context<'_> {
     fn delete_worktree(&mut self, index: usize, task: &str, branch: bool) -> Result<(), ScenarioError> {
         let failed = |why: &dyn std::fmt::Display| Self::failed(index, why);
         let top = self.worktrees.get(task).cloned().ok_or_else(|| failed(&format!("task {task} has no worktree")))?;
+        let released = !top.exists();
         if !branch {
-            return std::fs::remove_dir_all(&top).map_err(|e| failed(&format!("{}: {e}", top.display())));
+            return if released { Ok(()) } else { std::fs::remove_dir_all(&top).map_err(|e| failed(&format!("{}: {e}", top.display()))) };
         }
         let place = self.config.home.parent().ok_or_else(|| failed(&"the home has no folder"))?.join("repos").join(task);
         let folder = top.to_string_lossy().into_owned();
-        for args in [vec!["worktree", "remove", "--force", "--force", &folder], vec!["branch", "-D", &format!("worktree-{task}")]] {
+        let branch_name = format!("worktree-{task}");
+        let (remove, drop_branch) = (vec!["worktree", "remove", "--force", "--force", &folder], vec!["branch", "-D", &branch_name]);
+        for args in if released { vec![drop_branch] } else { vec![remove, drop_branch] } {
             let output = std::process::Command::new("git").current_dir(&place).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_AUTHOR_DATE", GIT_DATE).env("GIT_COMMITTER_DATE", GIT_DATE).args(&args).output().map_err(|e| failed(&e))?;
             if !output.status.success() {
                 return Err(failed(&format!("git {args:?}: {}", String::from_utf8_lossy(&output.stderr))));
             }
         }
         Ok(())
+    }
+
+    fn leave_in_worktree(&mut self, index: usize, task: &str, file: &str) -> Result<(), ScenarioError> {
+        let failed = |why: &dyn std::fmt::Display| Self::failed(index, why);
+        let path = self.worktrees.get(task).ok_or_else(|| failed(&format!("task {task} has no worktree")))?.join(file);
+        std::fs::create_dir_all(path.parent().ok_or_else(|| failed(&"the file has no folder"))?).map_err(|e| failed(&e))?;
+        std::fs::write(&path, "left behind\n").map_err(|e| failed(&format!("{}: {e}", path.display())))
     }
 
     /// Makes the worktree of `task` as Alondra does, a linked worktree of a repository of its own,
@@ -1449,6 +1512,34 @@ impl Context<'_> {
             task_id: task.to_owned().into(), path: top.display().to_string(), origin: alondra_domain_model::WorktreeOrigin::Task, branch: Some(branch),
         })?;
         self.worktrees.insert(task.to_owned(), top);
+        Ok(())
+    }
+
+    /// The worktree of `repository` the node of `task` opens, as `Step::OtherRepository` says, recorded
+    /// as the task's as EnterWorktree records it.
+    fn other_repository(&mut self, index: usize, task: &str, repository: &str, branch: &str, base: &str, files: &[crate::format::ProposedFile]) -> Result<(), ScenarioError> {
+        let failed = |why: &dyn std::fmt::Display| Self::failed(index, why);
+        let place = self.config.home.parent().ok_or_else(|| failed(&"the home has no folder"))?.join("repos").join(format!("{task}-{}", repository.replace('/', "-")));
+        let top = place.join(".claude").join("worktrees").join(branch);
+        std::fs::create_dir_all(&place).map_err(|e| failed(&e))?;
+        let git = |dir: &Path, args: &[&str]| git_output(dir, args).map_err(|e| failed(&e));
+        git(&place, &["init", "-q", "-b", base])?;
+        git(&place, &["remote", "add", "origin", &format!("https://{REPOSITORY_HOST}/{repository}.git")])?;
+        git(&place, &["commit", "-q", "--allow-empty", "-m", "Start"])?;
+        let start = git(&place, &["rev-parse", "HEAD"])?;
+        self.github.set_branch(base, &start);
+        git(&place, &["worktree", "add", "-q", "-b", branch, &top.display().to_string()])?;
+        for file in files {
+            let path = top.join(&file.path);
+            std::fs::create_dir_all(path.parent().unwrap_or(&top)).and_then(|()| std::fs::write(&path, file.text.as_deref().unwrap_or_default())).map_err(|e| failed(&e))?;
+        }
+        git(&top, &["add", "-A"])?;
+        git(&top, &["commit", "-q", "-m", "Work in the other repository"])?;
+        let top = top.canonicalize().map_err(|e| failed(&e))?;
+        self.command(index, Actor::System, Command::RecordTaskWorktree {
+            task_id: task.to_owned().into(), path: top.display().to_string(), origin: alondra_domain_model::WorktreeOrigin::Entered, branch: Some(branch.to_owned()),
+        })?;
+        self.others.insert((task.to_owned(), repository.to_owned()), top);
         Ok(())
     }
 
@@ -2589,4 +2680,16 @@ pub async fn advance_by_deadlines<E>(by: Duration, mut woken: impl AsyncFnMut() 
             return Ok(any);
         }
     }
+}
+
+/// What git prints for `args` run at `dir`, trimmed, with the scenario's author and date and no
+/// configuration of the Mac's.
+fn git_output(dir: &Path, args: &[&str]) -> Result<String, String> {
+    let output = std::process::Command::new("git").current_dir(dir).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_AUTHOR_DATE", GIT_DATE).env("GIT_COMMITTER_DATE", GIT_DATE)
+        .args(["-c", "user.name=Ana", "-c", "user.email=ana@example.com"]).args(args).output().map_err(|e| e.to_string())?;
+    if !output.status.success() {
+        return Err(format!("git {args:?}: {}", String::from_utf8_lossy(&output.stderr)));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }

@@ -125,6 +125,12 @@ pub(crate) fn delivery_refusal_with(port: &dyn SpecWorktrees, state: &DomainStat
     if task.spec_change_open() {
         return DeliveryCheck::SpecChangeOpen.refusal_to(Deliverer::of(task));
     }
+    if port.all(state, task_id).iter().any(|root| port.head(root).is_ok_and(|head| specs::read_by_probata(&*head))) {
+        return Some(DomainError::new(
+            "specs_engine_unchecked",
+            "Nothing was presented: the specs of this project are read by Probata (`engine = 'probata'` in alondra.toml), and Alondra does not check a delivery against Probata specs yet. Run `alondra spec validate` on the branch, and ask the user how to deliver it.",
+        ));
+    }
     let nothing_approved = state.allowed_specs(task).is_empty();
     let trees = port.all(state, task_id).into_iter().filter_map(|root| {
         let head = match port.head(&root) {

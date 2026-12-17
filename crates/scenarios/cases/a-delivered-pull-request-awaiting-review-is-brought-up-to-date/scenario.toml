@@ -192,3 +192,27 @@ moved = true
 check = "task_state"
 task = "t1"
 state = "for_your_review"
+
+[[step.expect]]
+check = "node_told"
+text = "it has conflicts with"
+times = 0
+
+[[step]]
+do = "press"
+presentation = "result-1"
+action = "merge"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "merged"
+
+[[step.expect]]
+check = "pr_state_in"
+repository = "demo/app"
+pr = 7
+state = "merged"

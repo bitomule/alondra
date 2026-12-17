@@ -169,6 +169,23 @@ pub struct Settings {
     pub reference: FolderSettings,
 }
 
+/// The engine that reads a project's specs: Alondra's own, or the Probata library.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Engine {
+    Alondra,
+    Probata,
+}
+
+impl Engine {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Engine::Alondra => "alondra",
+            Engine::Probata => "probata",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpecsSettings {
     pub enabled: bool,
@@ -176,6 +193,7 @@ pub struct SpecsSettings {
     pub dir: String,
     /// Patterns of the files nobody writes by hand, which no spec has to cover.
     pub ignore: Vec<String>,
+    pub engine: Engine,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

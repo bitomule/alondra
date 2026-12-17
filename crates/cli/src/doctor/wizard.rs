@@ -30,6 +30,7 @@ pub fn steps() -> Vec<Step> {
         Step { name: "", checks: &["claude.profile"], show: Show::Wizard },
         Step { name: tr!("Claude Code sign-in", "Sesión de Claude Code"), checks: &["claude.signin"], show: Show::Always },
         Step { name: tr!("Projects folder", "Carpeta de proyectos"), checks: &["projects"], show: Show::Wizard },
+        Step { name: tr!("Worktrees folder", "Carpeta de worktrees"), checks: &["worktrees"], show: Show::Always },
         Step {
             name: tr!("Background service", "Servicio en segundo plano"),
             checks: &["config", "service", "alondrad", "login-item", "state", "startup", "upgrade", "update", "hooks"],
@@ -67,6 +68,7 @@ fn summary(env: &Env, step: &Step, outcomes: &[&Outcome], touched: bool) -> Stri
         "claude.profile" => detail("claude.profile"),
         "claude.signin" => tr!("signed in", "sesión iniciada").into(),
         "projects" => detail("projects"),
+        "worktrees" => detail("worktrees"),
         "config" if env.first_run => {
             let port = env.sys.config().port;
             trf!("running on port {port}", "en marcha en el puerto {port}")

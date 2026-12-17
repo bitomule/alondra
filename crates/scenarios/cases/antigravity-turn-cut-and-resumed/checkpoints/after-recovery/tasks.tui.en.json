@@ -52,7 +52,7 @@
                 "kind": "view"
               },
               "struck": false,
-              "subtitle": "Turn interrupted. Send a message to continue.",
+              "subtitle": "Running · Turn interrupted. Send a message to continue.",
               "title": "Add the CSV export"
             }
           ],

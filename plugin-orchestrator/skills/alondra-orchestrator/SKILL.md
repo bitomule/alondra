@@ -136,6 +136,9 @@ user follows tasks, not nodes.
   already approved with `plan_items`; do not merge a reviewer into the work it reviews.
   A task owns every PR its node opens, in any repository, and its delivery carries them all,
   each on its own card with its own merge. Never leave an open PR outside its task's delivery.
+  The task that opened a PR delivers it, in stages or not: never create another task to deliver
+  or review a PR whose owner is still alive. A `pr_owned_by_other_task` refusal names that owner:
+  send the work to it with `send` instead.
   An ambiguous request is a question: one `ask` costs less than a node on the wrong reading.
   One batch creates at most 10 new tasks, `create_task` and `settle_suggestion` with
   `new_task` together: the eleventh is refused with `turn_task_limit` and creates nothing. End

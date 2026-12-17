@@ -112,6 +112,7 @@ low_opt_rust_test(
     timeout = "moderate",
     srcs = ["tests/spec_commands.rs", "//crates:test_support.rs"],
     crate_root = "tests/spec_commands.rs",
+    compile_data = ["//:Cargo.lock"],
     data = [":alondra-spec"],
     edition = "2024",
     env = {"TEST_EXECS": "$(rootpath :alondra-spec) /bin/sh /usr/bin/git"},

@@ -84,6 +84,15 @@ The passes that can be avoided come from the same few habits, each with its rule
 | `--runs_per_test`, `--nocache_test_results`, `--config=release` to "prove" a fix under load | Reproduce the load inside the test with fake clocks and injected limits |
 | Subagents building next to their session | Only the task's session runs Bazel |
 
+## How many processes a test may run
+
+The wrapper counts the processes under the test every second (`ALONDRA_TEST_PROCESS_WATCH_SECONDS`).
+Above 512 (`ALONDRA_TEST_PROCESS_CAP`) it kills all of them and the run ends with status 124, printing
+the cap, how many ran and the most frequent programs in the test log, which `run_command` returns to
+the task that launched it. The cap exists because a test that multiplies (375 copies of itself and
+1,831 `git` processes at once, 2026-12-15) takes every process slot of the Mac and stops every other
+node and app. A test that needs more than 512 is a bug in the test.
+
 ## Where a test writes
 
 A test owns everything it creates. The wrapper gives it `TMPDIR`, a short private folder it makes
@@ -114,6 +123,12 @@ exposed ones. A test that copies a binary and runs it therefore never removes or
 file a live process ran from: it starts the process through a link and moves only the link
 (`crates/alondrad/tests/relaunch.rs`), and removes the file once the processes that ran it are gone.
 A hard link does not help: it is the removed name, not the file, that the scan looks for.
+
+## The log of a failed test
+
+`.bazelrc` sets `--test_output=errors`: the log of every test that fails is printed in the run's
+own output, which `alondra spec run` and `run_command` keep. The `test.log` under `bazel-testlogs`
+is overwritten by the next run.
 
 ## Invalid cached executables
 
@@ -367,7 +382,7 @@ The slowest targets, measured in a full run on a busy machine:
 
 | Target | Seconds | Limit |
 |---|---:|---:|
-| `//apple/Testing/TriageTouch:TriageTouchUITests` | 200.0 | 600 |
+| `//apple/Testing/TriageTouch:TriageTouchUITests` | 159.6 | 600 |
 | `//apple/Testing/Snapshots:AlondraTriageSnapshotTests` | 140.3 | 300 |
 | `//apple/Testing/Snapshots:AlondraDetailSnapshotTests` | 110.1 | 300 |
 | `//apple/Testing/Snapshots:AlondraScreenSnapshotTests` | 92.1 | 300 |

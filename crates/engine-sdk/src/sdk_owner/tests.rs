@@ -2100,6 +2100,35 @@ async fn a_turn_claude_starts_while_its_task_rests_is_read_as_it_comes() {
 }
 
 
+#[cfg(not(feature = "real-hosts"))]
+// What a resting task's host says reaches its owner as it arrives, not on the owner's next timed
+// look: on a loaded Mac a host's last events come after the turn's end, and under a clock nothing
+// advances a timed look never comes.
+#[test]
+fn a_host_that_speaks_while_its_task_rests_is_read_with_no_time_passing() {
+    alondra_core::clock::VirtualRuntime::new(1_764_900_000_000).unwrap().block_on(host_that_speaks_while_its_task_rests());
+}
+
+#[cfg(not(feature = "real-hosts"))]
+async fn host_that_speaks_while_its_task_rests() {
+    let slice = Slice::new();
+    let mut driver = slice.launch_with("own-turn-later");
+    slice.settle(&mut driver);
+    let card = open_card(&slice.domain, STALLED_PREFIX).expect("the turn ended on its case").id;
+    let owner = Owner::spawn(driver);
+    let patience = std::time::Duration::from_secs(20);
+    let parked = alondra_core::clock::spawn_blocking_unwatched(move || alondra_core::clock::until_idle(patience, || true)).await.unwrap();
+    assert!(parked, "the owner of the resting task waits");
+    slice.hosts.own_turn();
+    let reader = Arc::clone(&slice.domain);
+    let read = alondra_core::clock::spawn_blocking_unwatched(move || alondra_core::clock::until_idle(patience, || reader.read().state().interactions[&card].withdrawn))
+        .await
+        .unwrap();
+    assert!(read, "the owner read what its host said with no virtual time passing");
+    drop(owner);
+}
+
+
 // Production, 25 October 07:03: the disk filled up and the daemon restarted with 953 MB free.
 // Taking over two SDK executions could not write the node's capability (No space left on device)
 // and each was given up with a card, though nothing about the task had failed. A takeover that
@@ -3242,6 +3271,10 @@ fn a_live_host_of_a_release_older_than_the_oldest_adoptable_is_replaced_as_befor
 
 #[path = "stage_tests.rs"]
 mod stage_tests;
+#[path = "stage_host_failure_tests.rs"]
+mod stage_host_failure_tests;
+#[path = "antigravity_tests.rs"]
+mod antigravity_tests;
 
 #[path = "untaken_tests.rs"]
 mod untaken;

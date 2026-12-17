@@ -64,15 +64,31 @@ pub(super) fn before_launch(domain: &Arc<dyn Runtime>, task: &TaskId, host_state
     }
 }
 
-/// Makes the folder of the task again when it is gone, and locks it while the task is open: what
+/// Makes the folder of the task again when it is gone or is no longer a worktree, and locks it while the task is open: what
 /// every launch needs, also one that carries the session on in another account. What made it again
 /// is returned when it did.
 fn ensure_folder(domain: &Arc<dyn Runtime>, task: &TaskId, directory: &std::path::Path) -> Result<Option<FreshSessionCause>, Failed> {
-    if directory.exists() {
+    let (runtime, id) = (Arc::clone(domain), task.clone());
+    let from_base = blocking(async move { runtime.engine().restore_idle_worktrees(&id).await })
+        .map_err(|error| not_restored(task, directory, error))?;
+    if stands(domain, directory) {
         lock_folder(domain, task, directory);
-        return Ok(None);
+        return Ok(from_base.map(|base| FreshSessionCause::WorktreeRecreatedFromBase { base }));
     }
-    recreate(domain, task, directory).map(Some)
+    recreate(domain, task, directory)
+}
+
+/// Whether the task's folder is there to work in: it exists and is not a worktree that broke.
+pub(super) fn stands(domain: &Arc<dyn Runtime>, directory: &std::path::Path) -> bool {
+    directory.exists() && !domain.ports().worktrees().is_broken(directory)
+}
+
+/// Why the folder released while the task waited did not come back.
+pub(super) fn not_restored(task: &TaskId, directory: &std::path::Path, error: anyhow::Error) -> Failed {
+    match error.downcast::<LaunchError>() {
+        Ok(why) => not_made(task, directory, why),
+        Err(error) => Failed::new(format!("{error:#}")),
+    }
 }
 
 /// The folder of a task whose session goes on as it is, in another account or model, made again
@@ -98,27 +114,36 @@ fn session_known(domain: &Arc<dyn Runtime>, task: &TaskId) -> Option<String> {
     session_of(&**domain, task, &conversation).ok()
 }
 
-/// Makes the task's folder again from its branch or its base. Git that cannot is the reason the
-/// task has no host, and says so on a card of its own; a full disk is waited out.
-fn recreate(domain: &Arc<dyn Runtime>, task: &TaskId, directory: &std::path::Path) -> Result<FreshSessionCause, Failed> {
+/// Makes the task's folder again from its branch or its base, or whole where it is: then nothing of
+/// it was lost and its session goes on.
+fn recreate(domain: &Arc<dyn Runtime>, task: &TaskId, directory: &std::path::Path) -> Result<Option<FreshSessionCause>, Failed> {
     let slug = alondra_engine_ports::worktrees::slug(&task.0);
     let (runtime, folder) = (Arc::clone(domain), directory.to_path_buf());
-    let made = blocking(async move { runtime.ports().worktrees().recreate(&folder, &slug).await });
+    let made = blocking(async move { runtime.ports().worktrees().recreate(&folder, &slug, None).await });
     match made {
         Ok(Recreated::FromBranch) => {
             log!("{task} had its work folder {} deleted: it was made again from its branch", directory.display());
-            Ok(FreshSessionCause::WorktreeRecreatedFromBranch)
+            Ok(Some(FreshSessionCause::WorktreeRecreatedFromBranch))
         }
         Ok(Recreated::FromBase(base)) => {
             log!("{task} had its work folder {} and its branch deleted: it was made again from {base}", directory.display());
-            Ok(FreshSessionCause::WorktreeRecreatedFromBase { base })
+            Ok(Some(FreshSessionCause::WorktreeRecreatedFromBase { base }))
         }
-        Err(LaunchError::Storage(why)) => Err(Failed::new(format!("the volume of its work folder is not available: {why}"))),
-        Err(LaunchError::Remote(why)) => Err(Failed::new(format!("its work folder was deleted and the remote could not be asked for its branch: {why}"))),
-        Err(error) if error.ran_out_of_disk() => Err(Failed { no_space: true, ..Failed::new(error.to_string()) }),
-        Err(LaunchError::Workspace(why)) => {
+        Ok(Recreated::InPlace) => Ok(None),
+        Err(error) => Err(not_made(task, directory, error)),
+    }
+}
+
+/// Git that cannot make the task's folder again is the reason the task has no host, and says so on a
+/// card of its own; a full disk is waited out.
+fn not_made(task: &TaskId, directory: &std::path::Path, error: LaunchError) -> Failed {
+    match error {
+        LaunchError::Storage(why) => Failed::new(format!("the volume of its work folder is not available: {why}")),
+        LaunchError::Remote(why) => Failed::new(format!("its work folder was deleted and the remote could not be asked for its branch: {why}")),
+        error if error.ran_out_of_disk() => Failed { no_space: true, ..Failed::new(error.to_string()) },
+        LaunchError::Workspace(why) => {
             log!("{task} had its work folder {} deleted and git could not make it again: {why}", directory.display());
-            Err(Failed { cause: Some(HostLostCause::WorktreeUnrecoverable { git: why.clone() }), ..Failed::new(format!("its work folder was deleted and git could not make it again: {why}")) })
+            Failed { cause: Some(HostLostCause::WorktreeUnrecoverable { git: why.clone() }), ..Failed::new(format!("its work folder was deleted and git could not make it again: {why}")) }
         }
     }
 }
@@ -168,7 +193,7 @@ pub(super) fn never_started(domain: &dyn Runtime, task: &TaskId, host_state: &st
 
 /// Runs `work` to its end on a runtime of its own, from a thread of its own: the caller may be a
 /// thread of the daemon's runtime that cannot drive it.
-fn blocking<T: Send + 'static>(work: impl std::future::Future<Output = T> + Send + 'static) -> T {
+pub(super) fn blocking<T: Send + 'static>(work: impl std::future::Future<Output = T> + Send + 'static) -> T {
     let run = move || tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime for the check of a launch").block_on(work);
     clock::spawn_thread(run).join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }

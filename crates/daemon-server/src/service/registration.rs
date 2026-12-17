@@ -79,13 +79,14 @@ impl Rejection {
     }
 
     pub(super) fn log(self, operation: Operation, transport: Transport) {
-        self.log_with_status(operation, transport, self.status());
+        self.log_with_status(operation, transport_label(crate::app_requests::current_route(), transport), self.status());
     }
 
-    pub(super) fn log_with_status(self, operation: Operation, transport: Transport, status: u16) {
+    pub(super) fn log_with_status(self, operation: Operation, transport: impl std::fmt::Display, status: u16) {
         let operation = operation.name();
         let reason = self.kind();
-        log!("device registration rejected: operation={operation} transport={transport:?} status={status} reason={reason}");
+
+        log!("device registration rejected: operation={operation} transport={transport} status={status} reason={reason}");
     }
 
     pub(super) fn response(self) -> Value {
@@ -123,6 +124,11 @@ impl std::fmt::Display for Rejection {
 }
 
 impl std::error::Error for Rejection {}
+
+/// The route a request really came over, or its approval transport when it did not come over one.
+pub(super) fn transport_label(route: Option<crate::app_requests::Route>, transport: Transport) -> String {
+    route.map_or_else(|| format!("{transport:?}"), |route| route.label().to_owned())
+}
 
 pub(super) fn response(error: &anyhow::Error, operation: Operation, transport: Transport) -> Result<Value> {
     let Some(rejection) = error.downcast_ref::<Rejection>() else {

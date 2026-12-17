@@ -29,7 +29,10 @@ simpool_ios_test_runner(
     device_type = "iPhone 17 Pro",
     os_version = "26.3",
     pre_action = "//apple/Testing/Simulator:uninstall_test_host",
-    visibility = ["//apple/Mermaid:__pkg__"],
+    visibility = [
+        "//apple/Mermaid:__pkg__",
+        "//apple/Testing/TriageTouch:__pkg__",
+    ],
     xcodebuild_args = [
         "-collect-test-diagnostics",
         "never",

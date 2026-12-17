@@ -1643,6 +1643,9 @@ enum Retaking {
 
 fn retake_with_policy(domain: &dyn Runtime, task: TaskId, retaking: Retaking) {
     if crate::provider_transition::holds_execution(domain,&task){return}
+    if domain.state().tasks.get(&task).is_none_or(|held| held.cancelled() || held.state.terminal()) {
+        return log!("{task} ended, so it has no host to take over");
+    }
 
     let Some((backend, runtime)) = domain.sdk() else {
         return lost(domain, &task, NO_HOST);
@@ -1757,7 +1760,34 @@ pub fn halt(domain: &dyn Runtime, task: TaskId, agent: AgentId) {
             Some(Err(failed)) => log!("the SDK host of {task} did not stop cleanly for its pause: {failed}"),
         }
         take_again(runtime, &backend, &task, Retaking::Told);
+        release_while_paused(&**runtime, &task, &agent);
     })));
+}
+
+/// The worktree of a node its pause stopped goes while it holds no work of its own: no agent runs in
+/// it until the pause ends, and it comes back at the same path before its next input.
+fn release_while_paused(runtime: &dyn Runtime, task: &TaskId, agent: &AgentId) {
+    if !runtime.state().paused_nodes().contains_key(agent) {
+        return;
+    }
+    let Ok(handle) = tokio::runtime::Handle::try_current() else {
+        return log!("the worktree of paused {task} stays: no runtime to release it on");
+    };
+    match handle.block_on(runtime.engine().release_idle_worktrees(task)) {
+        Ok((0, _)) => {}
+        Ok((_, bytes)) => log!("released the worktree of paused {task} while it waits: {} freed",
+            alondra_core::machine_incident::bytes_text(bytes, alondra_view_model::Lang::En)),
+        Err(error) => log!("could not release the worktree of paused {task}: {error:#}"),
+    }
+}
+
+/// Makes again the folder released while the task waited, or deleted or broken by anyone, before an input
+/// reaches the host that opens Claude in it.
+fn restore_released(domain: &Arc<dyn Runtime>, task: &TaskId, directory: &str) -> Result<(), Failed> {
+    let directory = std::path::Path::new(directory);
+    let (runtime, id) = (Arc::clone(domain), task.clone());
+    session_recovery::blocking(async move { runtime.engine().restore_idle_worktrees(&id).await }).map_err(|error| session_recovery::not_restored(task, directory, error))?;
+    if session_recovery::stands(domain, directory) { Ok(()) } else { session_recovery::keep_folder(domain, task, directory) }
 }
 
 /// A takeover, a halt or a close of a host, on a thread of its own. It reads as finished once its
@@ -1799,14 +1829,20 @@ pub(crate) fn being_retaken(domain: &dyn Runtime, task: &TaskId) -> bool {
 /// takeover or retake under way, or move to another account holds its execution.
 fn to_take(domain: &dyn Runtime, state: &DomainState, task: &TaskId) -> bool {
     unowned(domain, state, task) && !closing_without_folder(domain, state, task) && state.lifecycle_of(task).ok().is_none_or(|lifecycle| !lifecycle.host_released()
-        || !lifecycle.pending_inputs().is_empty() && !domain.gate().waits_for_slot(state, task))
+        || !lifecycle.pending_inputs().is_empty() && !lifecycle.held_by_pause() && !domain.gate().waits_for_slot(state, task))
 }
 
 /// A task whose node is closing and whose folder is gone: no host can start there, so none is
 /// given to it; the closer ends it.
 pub(crate) fn closing_without_folder(domain: &dyn Runtime, state: &DomainState, task: &TaskId) -> bool {
-    state.tasks.get(task).is_some_and(|task| state.in_cleanup(task) || state.node_closing(task))
+    state.tasks.get(task).is_some_and(|task| (state.in_cleanup(task) || state.node_closing(task)) && !has_released_worktree(task))
         && domain.task_worktree(task).ok().flatten().is_some_and(|dir| !std::path::Path::new(&dir).exists())
+}
+
+/// The task's folder was released while it rested: it comes back, at the same path, before the next
+/// input reaches its host, so its absence is no reason to give the task no host.
+fn has_released_worktree(task: &Task) -> bool {
+    task.worktrees.values().any(|worktree| worktree.end == Some(WorktreeEnd::ReleasedWhileIdle))
 }
 
 /// Whether a launch, a takeover or the driver of a host holds the task's execution: it ends in an
@@ -2069,6 +2105,11 @@ impl Driver {
             return Ok(());
         };
         let input = permit.input().clone();
+        if let Some(conversation) = &self.conversation
+            && let Err(failed) = restore_released(&self.domain, &self.task, &conversation.directory) {
+            self.permits.push_front(permit);
+            return Err(failed);
+        }
         if !self.new_session && let Some(conversation) = &self.conversation
             && session_refresh::refresh(&*self.domain, &self.task, self.worker.provider(), self.worker.state_directory(), conversation, self.replacement) {
             log!("input {} of {} waits for the new session that takes its conversation over", input.as_str(), self.task);
@@ -2624,12 +2665,26 @@ impl Driver {
         }
         // Claude goes on by itself while the task rests, as when a subagent hands its report back
         // after the turn ended: what its host says is read as it comes.
-        if (!self.replacement || self.untaken) && self.worker.readable(Duration::ZERO).unwrap_or(true) {
+        let reads = !self.replacement || self.untaken;
+        if reads && self.worker.readable(Duration::ZERO).unwrap_or(true) {
             return self.observe().map(drop);
         }
-        let sealed = self.domain.wait_for_seals(&self.task, &self.agent, WAKE, &|| {
-            stopped() || self.pause.lock_or_recover("the SDK pause subscription").snapshots.has_changed().unwrap_or(false)
-        });
+        let ends = std::cell::Cell::new(false);
+        let woken = || {
+            ends.set(stopped() || self.pause.lock_or_recover("the SDK pause subscription").snapshots.has_changed().unwrap_or(false));
+            ends.get()
+        };
+        // What the host says next can arrive at any time, so the wait is on its connection, with the
+        // bell for what the store issues.
+        let bell = self.bell.as_ref().filter(|_| reads);
+        let sealed = self.domain.wait_for_seals(&self.task, &self.agent, if bell.is_some() { Duration::ZERO } else { WAKE }, &woken);
+        if let Some(bell) = bell
+            && seals::empty(&sealed)
+            && !ends.get()
+        {
+            // A connection that broke is read by the next step, which says why.
+            let _ = self.worker.readable_unless_rung(WAKE, bell);
+        }
         self.receive_permits(sealed.permits);
         self.controls.extend(sealed.control_permits);
         Ok(())

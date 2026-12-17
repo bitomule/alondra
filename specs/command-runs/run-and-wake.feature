@@ -34,10 +34,10 @@ Feature: Alondra runs a command and wakes the node with its outcome
     And the message lists the three commands in the order they were given, with exit codes 0, 1 and 0
 
   @id:waiting-is-not-an-empty-turn
-  Scenario: A turn that ends with commands running is a wait, not an empty turn
-    Given a node of task "t-1" ran `run_command` with 1 command
+  Scenario: A turn that ends with commands running is work, not an empty turn
+    Given a node of task "t-1" ran `run_command` with 1 command at 10:42
     When the node ends its turn while the command runs
-    Then the task shows "Running 1 command" with the command's text and when it started
+    Then the TUI, the iOS app and the Mac app show the task as working, not waiting, with the command's text as given and "since 10:42"
     And Alondra sends no empty-turn wake and opens no stall card for the task
 
   @id:node-paused-meanwhile

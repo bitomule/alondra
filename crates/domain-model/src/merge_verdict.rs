@@ -18,6 +18,10 @@ pub enum MergeBlocker {
     CheckNeedsAction { name: String },
     /// The base requires a review the pull request has not got.
     ReviewRequired,
+    /// The base requires a review of administrators too, and the account is one.
+    ReviewRequiredOfAdmins,
+    /// A ruleset requires a review and does not let the account bypass it.
+    ReviewRequiredByRuleset { name: String },
     /// A reviewer asked for changes.
     ChangesRequested,
     /// It conflicts with its base.
@@ -34,6 +38,8 @@ pub enum MergeBlocker {
 pub enum MergeNote {
     /// The merge goes past rules the signed-in account may bypass.
     BypassingRules { names: Vec<String> },
+    /// The merge goes past the required review: the signed-in account is an administrator GitHub lets.
+    ReviewBypassed,
     /// A check failed that the base does not require.
     CheckFailingNotRequired { name: String },
     /// A check is still running that the base does not require.

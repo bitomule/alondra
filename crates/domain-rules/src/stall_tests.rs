@@ -1,7 +1,7 @@
 //! A node that stops with nothing explaining its next step is told what it lacks, never closed:
 //! its first three stops in a row go back to it at once, the next one is a case the orchestrator
 //! settles with an instruction, and past the limit its task waits for the user.
-use super::lifecycle_tests::{assert_aggregate_rules, deliver, exec, last, must, node, sdk_turn, user, world};
+use super::lifecycle_tests::{assert_aggregate_rules, deliver, delivered_through_the_sdk, exec, last, must, node, sdk_turn, user, world};
 use alondra_domain::EMPTY_TURN_WAKES;
 use super::*;
 use proptest::prelude::*;
@@ -138,6 +138,34 @@ fn the_instruction_reaches_the_node_and_its_next_stops_go_back_to_it_before_the_
 
 fn stopped_card_of(s: &DomainState) -> Option<InteractionId> {
     s.interactions.values().find(|i| is_stopped_card(i) && s.open(i)).map(|i| i.id.clone())
+}
+
+/// A delivery the user sent back is not waiting for their review: its node is told to go on when
+/// nobody settles a case, and past the limit the task waits for the user on a card.
+#[test]
+fn a_delivery_sent_back_whose_node_keeps_stopping_never_rests_unowned() {
+    let mut s = world();
+    delivered_through_the_sdk(&mut s, Some(Instruction::Changes));
+    let mut unsettled = 0;
+    for _ in 0..60 {
+        if stopped_card_of(&s).is_some() { break }
+        if open_case(&s).is_some() {
+            settle(&mut s, Actor::System, StallOutcome::Unsettled).unwrap();
+            assert!(matches!(last(&s, "t"), LifecycleRecord::Answered { text: Some(text), .. } if text == UNSETTLED_INSTRUCT), "{:?}", last(&s, "t"));
+            unsettled += 1;
+        } else if lifecycle(&s).turn().is_some() {
+            let turn = lifecycle(&s).turn().unwrap().as_str().to_owned();
+            end_empty(&mut s, &turn);
+        } else {
+            let turn = format!("turn-at-{}", s.revision);
+            start(&mut s, &turn);
+            end_empty(&mut s, &turn);
+        }
+    }
+    assert_eq!(unsettled, STALL_ATTEMPTS);
+    assert!(stopped_card_of(&s).is_some(), "{:?}", lifecycle(&s));
+    assert!(matches!(s.live_state(&"t".into()), Some(alondra_domain::LiveState::WaitingUser(_))));
+    assert_aggregate_rules(&s);
 }
 
 #[test]

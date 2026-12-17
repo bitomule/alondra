@@ -4,6 +4,7 @@ a-continuation-takes-the-open-pull-request-and-the-original-never-comes-back	1.6
 a-delivered-pull-request-awaiting-review-is-brought-up-to-date	7.00
 a-delivery-is-checked-on-its-pull-requests-commit-not-the-worktree	5.63
 a-full-build-disk-holds-its-project-and-says-which	2.50
+a-message-for-a-task-waiting-for-the-disk-reaches-it-once-there-is-room	3.60
 a-node-waiting-on-a-cancelled-task-is-told-and-goes-on	3.28
 a-presented-pull-request-whose-ledger-expired-lists-it-again	3.87
 a-presented-pull-request-whose-only-conflicts-are-ledgers-is-brought-up-to-date	5.01
@@ -92,3 +93,6 @@ session-recovery-new-session-never-starts	0.30
 session-recovery-old-retry-card	0.30
 session-recovery-resumed-session-never-starts	0.30
 session-recovery-waiting-task-with-deleted-worktree	0.30
+a-pull-request-a-task-in-stages-opens-in-another-repository-reaches-the-user	5.60
+task-close-released-folder-made-again	0.30
+an-accepted-task-whose-folder-was-released-goes-on-when-told-what-it-owes	4.61

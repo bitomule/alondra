@@ -109,7 +109,7 @@ fn record(domain: &dyn Runtime, command: Command) {
         };
         match refused.code.as_str() {
             "stale_revision" => continue,
-            "no_effect" | "no_task" | "task_not_active" | "not_found" => return,
+            "no_effect" | "no_task" | "task_not_active" => return,
             _ => {
                 log!("could not record a command Alondra ran for a node: {}", refused.message);
                 return;

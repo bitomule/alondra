@@ -252,7 +252,7 @@ fn a_ledger_entry_that_is_a_link_is_not_written_through() {
     let folder = root.join("specs/ledger/billing/scenarios/billing.refunds");
     std::fs::create_dir_all(&folder).unwrap();
     std::os::unix::fs::symlink(outside.join("kept"), folder.join("full.toml")).unwrap();
-    let record = SpecCmd::Record { subject: "billing.refunds/full".into(), kind: RecordKind::Adequate, verdict: RecordVerdict::Met, evidence: vec![] };
+    let record = SpecCmd::Record { subject: "billing.refunds/full".into(), kind: RecordKind::Adequate, verdict: RecordVerdict::Met, evidence: vec![], reasoning: None, nearest_wrong: None, method: None, by: None };
 
     let (code, out) = run(&root, &paths, record, false);
 
@@ -266,7 +266,7 @@ fn a_verdict_is_written_to_the_ledger() {
     let (root, mut paths) = checkout(&passing());
     let capture = root.join("receipt.png");
     std::fs::write(&capture, b"capture").unwrap();
-    let record = || SpecCmd::Record { subject: "billing.refunds/looks-right".into(), kind: RecordKind::Judged, verdict: RecordVerdict::Met, evidence: vec![capture.clone()] };
+    let record = || SpecCmd::Record { subject: "billing.refunds/looks-right".into(), kind: RecordKind::Judged, verdict: RecordVerdict::Met, evidence: vec![capture.clone()], reasoning: None, nearest_wrong: None, method: None, by: None };
 
     let (code, out) = run(&root, &paths, record(), false);
 
@@ -281,7 +281,7 @@ fn a_verdict_is_written_to_the_ledger() {
 #[test]
 fn a_judgment_without_its_evidence_is_refused() {
     let (root, paths) = checkout(&passing());
-    let record = SpecCmd::Record { subject: "billing.refunds/looks-right".into(), kind: RecordKind::Judged, verdict: RecordVerdict::Met, evidence: vec![] };
+    let record = SpecCmd::Record { subject: "billing.refunds/looks-right".into(), kind: RecordKind::Judged, verdict: RecordVerdict::Met, evidence: vec![], reasoning: None, nearest_wrong: None, method: None, by: None };
 
     let (code, out) = run(&root, &paths, record, false);
 
@@ -383,4 +383,59 @@ fn a_shared_command_runs_with_the_longest_time_limit_of_its_suites() {
     );
     let reversed = super::shared_runs(vec![planned("billing", "unit", &["make", "test"], 10), planned("accounts", "unit", &["make", "test"], 30)]);
     assert_eq!(reversed[0].timeout_minutes, 30);
+}
+
+/// Not a test of its own: the command of a suite that checks the whole repository, run by the tests
+/// below from the root of their checkout.
+#[test]
+#[ignore = "run as the command of a suite"]
+fn the_entry_of_billing_is_written() {
+    assert!(Path::new("specs/ledger/billing/suites/unit.toml").is_file());
+}
+
+fn needs_the_entry_of_billing() -> Vec<String> {
+    let binary = std::env::current_exe().unwrap().display().to_string();
+    vec![binary, "tests::the_entry_of_billing_is_written".into(), "--exact".into(), "--ignored".into()]
+}
+
+fn add_component(root: &Path, paths: &mut Vec<String>, id: &str, owns: &str, suite: &str, run: &[String]) {
+    let command: Vec<String> = run.iter().map(|argument| format!("{argument:?}")).collect();
+    let path = format!("specs/{id}/boundary.toml");
+    std::fs::create_dir_all(root.join(&path).parent().unwrap()).unwrap();
+    std::fs::write(root.join(&path), format!("id = {id:?}\n{owns}\n\n[[suite]]\nid = {suite:?}\nrun = [{}]\ntests = []\n", command.join(", "))).unwrap();
+    paths.push(path);
+    let path = format!("specs/{id}/boundary.feature");
+    std::fs::write(root.join(&path), format!("@spec:{id}.boundary\nFeature: What {id} may reach\n\n  @id:depends-on-nothing @boundary:dependencies\n  Scenario: No dependencies\n    Given the component\n    Then it depends on nothing\n")).unwrap();
+    paths.push(path);
+}
+
+fn run_pending(root: &Path, paths: &[String]) -> (i32, Vec<String>) {
+    let (code, out) = run(root, paths, SpecCmd::Run { component: None, suite: None, commit: false }, false);
+    (code, out.lines().map(str::to_owned).collect())
+}
+
+// spec: spec-cli.run-pending/rest-owner-runs-last
+#[test]
+fn the_component_that_owns_the_rest_runs_after_the_entries_of_the_others_are_written() {
+    let (root, mut paths) = checkout(&passing());
+    add_component(&root, &mut paths, "all", "owns_rest = true", "tests", &needs_the_entry_of_billing());
+
+    let (code, lines) = run_pending(&root, &paths);
+
+    assert_eq!(lines, ["billing/unit: met", "all/tests: met"]);
+    assert_eq!(code, CLEAN);
+    assert!(root.join("specs/ledger/all/suites/tests.toml").is_file());
+}
+
+// spec: spec-cli.run-pending/shared-command-of-the-rest-owner-runs-last
+#[test]
+fn a_command_the_owner_of_the_rest_shares_runs_last() {
+    let (root, mut paths) = checkout(&passing());
+    add_component(&root, &mut paths, "accounts", "owns = [\"crates/accounts/**\"]", "unit", &needs_the_entry_of_billing());
+    add_component(&root, &mut paths, "all", "owns_rest = true", "tests", &needs_the_entry_of_billing());
+
+    let (code, lines) = run_pending(&root, &paths);
+
+    assert_eq!(lines, ["billing/unit: met", "accounts/unit: met", "all/tests: met"]);
+    assert_eq!(code, CLEAN);
 }

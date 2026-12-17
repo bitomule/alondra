@@ -162,6 +162,11 @@ pub enum Command {
         agent_id: AgentId,
         text: String,
     },
+    /// What the admission gate's last look holds each waiting turn for; a task left out is held for
+    /// nothing.
+    RecordTurnHolds {
+        holds: BTreeMap<TaskId, crate::running_reason::TurnHold>,
+    },
     /// Whether the Mac's disk has less room than one more build needs, as the daemon measured it.
     RecordDiskRoom {
         short: bool,

@@ -131,6 +131,15 @@ prs = [8]
 body = "The JSON export is ready"
 
 [[step]]
+do = "commit"
+task = "t2"
+message = "Keep a note that stays on this Mac"
+
+[[step.files]]
+path = "notes.md"
+text = "not pushed, so the folder stays while the task waits\n"
+
+[[step]]
 do = "turn_end"
 task = "t2"
 

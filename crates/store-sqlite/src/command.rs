@@ -151,7 +151,7 @@ pub(super) fn stage(
         envelope
     };
     if let Command::RecordTaskWorktree { path, .. } = &envelope.command {
-        protected.registrable(std::path::Path::new(path)).map_err(|why| DomainError::new("invalid_input", why))?;
+        protected.registrable(std::path::Path::new(path)).map_err(|why| DomainError::new("invalid_input", why.to_string()))?;
     }
     if let Command::TellNode { task_id, from_user: true, .. } = &envelope.command
         && !state.is_scheduled_task(task_id)

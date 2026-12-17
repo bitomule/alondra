@@ -256,7 +256,7 @@ fn memory_swinging_for_an_hour_puts_no_card_in_front_of_the_user_and_admits_only
 /// The last sample at 9 % is 10 s before the swing up, so the minute after it ends 50 s in.
 const ROOM_SINCE_SWING: Millis = 50_000;
 
-pub(super) struct Home(crate::test_support::Directory);
+pub(super) struct Home(pub(super) crate::test_support::Directory);
 impl Drop for Home {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
@@ -590,7 +590,7 @@ fn end_turn(domain: &DomainRuntime, id: &str) {
 
 /// The node's turn ends on a question for the user: it rests on the card and takes no slot. A node
 /// with no turn running already rests.
-fn finish(domain: &DomainRuntime, id: &str, now: Millis) {
+pub(super) fn finish(domain: &DomainRuntime, id: &str, now: Millis) {
     let Some(turn) = domain.state().unwrap().lifecycle_of(&id.into()).unwrap().turn().map(|turn| turn.as_str().to_owned()) else { return };
     let options = vec![alondra_domain_model::QuestionOption { id: "yes".into(), label: "Yes".into(), description: None }];
     run(domain, Actor::Agent { agent_id: AgentId(format!("agent-{id}")) }, Command::AskQuestion {
