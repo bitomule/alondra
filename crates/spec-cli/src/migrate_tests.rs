@@ -261,7 +261,13 @@ fn probata_errors(files: &Memory) -> Vec<String> {
         .filter(|(path, _)| path.starts_with("specs/") && [".feature", ".toml", ".md"].iter().any(|end| path.ends_with(end)))
         .map(|(path, bytes)| (path.clone(), String::from_utf8_lossy(bytes).into_owned()))
         .collect();
-    let (_, diagnostics) = probata::analyze(&sources);
+    let root = crate::test_support::Directory::new();
+    for (path, bytes) in files.0.iter().filter(|(path, _)| path.starts_with("extensions/")) {
+        let file = root.join(path);
+        std::fs::create_dir_all(file.parent().expect("a file has a folder")).expect("folder");
+        std::fs::write(file, bytes).expect("write");
+    }
+    let (_, diagnostics) = probata::analyze_at(&sources, &root);
     diagnostics.into_iter().filter(|found| found.severity == probata::diag::Severity::Error).map(|found| format!("{} {}: {}", found.file, found.code, found.message)).collect()
 }
 
@@ -567,4 +573,46 @@ fn a_branch_with_validations_left_is_converted_and_they_stay_pending() {
     let settings = std::fs::read_to_string(root.join("alondra.toml")).expect("settings");
     assert!(settings.contains("engine = \"probata\""), "{settings}");
     assert!(!root.join("specs/ledger/billing/suites/unit.toml").exists());
+}
+
+// spec: spec-cli.migrate/suite-targets
+#[test]
+fn each_marked_test_runs_the_targets_its_suite_ran() {
+    let (migration, after) = migrated(&project());
+
+    let probata = text(&after, "specs/probata.toml");
+    assert!(probata.contains("[runner.unit]\npath = \"extensions/bazel/probata-bazel\"\ntimeout = \""), "{probata}");
+    assert!(probata.contains("  [\"crates/billing/tests/refunds.rs\", \"//crates/billing:billing_test\"],\n"), "{probata}");
+    assert!(probata.contains("  [\"crates/shop/tests/cart.rs\", \"//crates/shop:shop_test\"],\n"), "{probata}");
+    assert!(!probata.contains("tools/tests/test_suite.py"), "{probata}");
+    assert!(probata.contains("[runner.all-tests]\npath = \"extensions/all-tests/probata-all-tests\"\ntimeout = \"240min\"\n"), "{probata}");
+    assert!(migration.report.suites.iter().any(|suite| suite["suite"] == "shop/unit" && suite["targets"] == serde_json::json!(["//crates/shop:shop_test"])));
+}
+
+// spec: spec-cli.migrate/suite-targets-not-carried
+#[test]
+fn a_target_pattern_or_a_test_flag_of_a_suite_is_reported() {
+    let mut files = project();
+    let shop = text(&files, "specs/shop/boundary.toml").replace("\"//crates/shop:shop_test\"]", "\"//crates/shop/...\", \"--test_arg=cart\"]");
+    files.0.insert("specs/shop/boundary.toml".to_owned(), shop.into_bytes());
+
+    let (migration, _) = migrated(&files);
+
+    let suite = migration.report.suites.iter().find(|suite| suite["suite"] == "shop/unit").expect("the suite is reported");
+    assert_eq!(suite["patterns_not_carried"], serde_json::json!(["//crates/shop/..."]));
+    assert_eq!(suite["flags_not_carried"], serde_json::json!(["--test_arg=cart"]));
+}
+
+// spec: spec-cli.migrate/installs-extensions
+#[test]
+fn the_migration_installs_the_extensions_its_methods_use_and_keeps_the_project_s_own() {
+    let mut files = project();
+    files.0.insert("extensions/all-tests/extension.json".to_owned(), b"{}".to_vec());
+
+    let (migration, after) = migrated(&files);
+
+    assert!(text(&after, "extensions/bazel/probata-bazel").starts_with("#!"));
+    assert!(migration.executables.contains("extensions/bazel/probata-bazel"));
+    assert_eq!(text(&after, "extensions/all-tests/extension.json"), "{}");
+    assert_eq!(migration.report.installed, vec!["extensions/bazel".to_owned()]);
 }
