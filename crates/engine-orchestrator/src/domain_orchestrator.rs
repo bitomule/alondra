@@ -1715,6 +1715,8 @@ mod tests {
         fn sweep_ended<'a>(&'a self, _: &'a dyn alondra_engine_ports::Runtime) -> alondra_engine_ports::sdk::Work<'a, anyhow::Result<()>> { unimplemented!() }
         fn sweep_shells<'a>(&'a self, _: &'a dyn alondra_engine_ports::Runtime) -> alondra_engine_ports::sdk::Work<'a, anyhow::Result<usize>> { unimplemented!() }
         fn settle<'a>(&'a self, _: &'a dyn alondra_engine_ports::Runtime) -> alondra_engine_ports::sdk::Work<'a, anyhow::Result<()>> { unimplemented!() }
+        fn release_idle<'a>(&'a self, _: &'a dyn alondra_engine_ports::Runtime, _: &'a TaskId) -> alondra_engine_ports::sdk::Work<'a, anyhow::Result<(usize, u64)>> { unimplemented!() }
+        fn restore_idle<'a>(&'a self, _: &'a dyn alondra_engine_ports::Runtime, _: &'a TaskId) -> alondra_engine_ports::sdk::Work<'a, anyhow::Result<Option<String>>> { unimplemented!() }
         fn orchestrator_turn_ended(&self) {
             self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }

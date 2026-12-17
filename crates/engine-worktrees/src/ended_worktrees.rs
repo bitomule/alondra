@@ -297,6 +297,7 @@ fn held_folders(domain: &dyn Runtime, state: &DomainState) -> (HashSet<PathBuf>,
             names.insert(slug(&task.id.0));
             let launched = [domain.task_worktree(&task.id).ok().flatten(), domain.launch_plan(&task.id).map(|plan| plan.cwd)];
             paths.extend(launched.into_iter().flatten().map(|path| canonical(Path::new(&path))));
+            paths.extend(made_by_sessions(domain, task).iter().map(|path| canonical(path)));
         }
     }
     (paths, names)
@@ -374,6 +375,16 @@ fn orphan_entry(path: &Path) -> Option<String> {
     Some(format!("{ORPHAN_PREFIX}{}-{}", meta.dev(), meta.ino()))
 }
 
+/// The folders a session of the task's conversations made.
+fn made_by_sessions(domain: &dyn Runtime, task: &Task) -> Vec<PathBuf> {
+    let records = domain.store().lock_or_exit("the domain store").conversations_metadata(&task.id).unwrap_or_else(|why| {
+        log!("could not read the conversations of {}: {why}", task.id);
+        vec![]
+    });
+    let conversations = Conversations { agent: task.agent_id.as_ref().map(|agent| agent.0.as_str()), records: &records };
+    domain.ports().session_worktrees().made_by(&conversations).into_iter().map(|noted| noted.path).collect()
+}
+
 /// The folders some task holds: the ones its records have not released, the ones a session of a
 /// live task's conversations made, and the ones a live task works in.
 fn owned(domain: &dyn Runtime, state: &DomainState) -> Vec<PathBuf> {
@@ -384,12 +395,7 @@ fn owned(domain: &dyn Runtime, state: &DomainState) -> Vec<PathBuf> {
     for task in state.tasks.values().filter(|task| !task.over()) {
         owned.extend(domain.launch_plan(&task.id).map(|plan| PathBuf::from(plan.cwd)));
         owned.extend(domain.task_worktree(&task.id).ok().flatten().map(PathBuf::from));
-        let records = domain.store().lock_or_exit("the domain store").conversations_metadata(&task.id).unwrap_or_else(|why| {
-            log!("could not read the conversations of {}: {why}", task.id);
-            vec![]
-        });
-        let conversations = Conversations { agent: task.agent_id.as_ref().map(|agent| agent.0.as_str()), records: &records };
-        owned.extend(domain.ports().session_worktrees().made_by(&conversations).into_iter().map(|noted| noted.path));
+        owned.extend(made_by_sessions(domain, task));
     }
     owned.iter().map(|path| canonical(path)).collect()
 }

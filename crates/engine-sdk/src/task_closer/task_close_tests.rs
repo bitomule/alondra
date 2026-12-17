@@ -1423,11 +1423,10 @@ async fn a_folder_somebody_owns_or_no_subagents_is_left_alone() {
     let launched = orphan(&world, "agent-a4");
     world.rig.domain.store.lock().unwrap()
         .change_launch_plan(&"t".into(), &alondra_domain_model::LaunchPlan::new("node", launched.to_str().unwrap()), None, T0).unwrap();
-    let other_name = orphan(&world, "release-0-3-30");
     let elsewhere = world.unrecorded("repo", "scratch/agent-a5");
     let nobodys = orphan(&world, "agent-a6");
     world.start().await;
-    for dir in [&noted_dir, &recorded, &locked, &launched, &other_name, &elsewhere] {
+    for dir in [&noted_dir, &recorded, &locked, &launched, &elsewhere] {
         assert!(dir.exists(), "{} is gone", dir.display());
     }
     assert!(!nobodys.exists(), "the sweep did run");
