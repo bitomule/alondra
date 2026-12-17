@@ -5343,7 +5343,7 @@ truth = ["derived"]
 `crates/foundation/src/lib.rs::under_test`). Callers: `crates/engine-sdk/src/engine_tests.rs::wired`
 (`#[cfg(all(test, feature="whole-engine"))]`, `crates/engine-sdk/src/lib.rs`), `crates/daemon-server/src/engine_tests.rs::wired`
 (`#[cfg(test)]`, `crates/daemon-server/src/lib.rs`), `crates/alondrad/src/lib.rs::wired` (inside `#[cfg(test)] mod engine`),
-`crates/alondrad/tests/codex_adoption.rs::wired` (test binary). Effect: `synchronous=OFF` (`crates/store-sqlite/src/connection.rs::open_as`)
+`crates/alondrad/tests/binary_smoke.rs::wired` (test binary). Effect: `synchronous=OFF` (`crates/store-sqlite/src/connection.rs::open_as`)
 and `flush` without `sync_all`. **Confirmed: it cannot be switched on outside tests** (no caller compiles in
 production and the assertion requires `BAZEL_TEST`). `save::atomic` uses its own criterion (`BAZEL_TEST`), not this
 switch.
