@@ -914,6 +914,8 @@ pub enum RuntimeFact {
     HostEnded {
         unheard_card: InteractionId,
         resume: Option<InputId>,
+        /// Alondra ended the host (a restart of the daemon, an error of its own), not the session.
+        by_alondra: bool,
     },
     /// The execution had no host of its own and Alondra took it over with a new one. Until that
     /// host shows a fact, another takeover is refused: it would change nothing.
