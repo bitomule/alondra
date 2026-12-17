@@ -56,7 +56,7 @@ fn dragging_in_the_reader_copies_the_paragraph_without_borders_or_wrap_breaks() 
     let last = rect.y + (end - 1 - top) as u16;
     drag(&mut app, (rect.x, first), (rect.right() - 1, last));
     let copy = copied().pop().expect("the drag copied");
-    assert!(copy.contains(&why), "{copy:?}");
+    assert_eq!(copy.trim_end(), why, "the paragraph exactly as written");
     assert!(!copy.contains('│') && !copy.contains('▌') && !copy.contains('╭'), "{copy:?}");
 }
 
@@ -70,10 +70,13 @@ fn a_drag_in_the_detail_never_takes_the_list_next_to_it() {
     assert!(detail.x > list.rect.right(), "side by side");
     drag(&mut app, (detail.x, detail.y), (119, 29));
     let copy = copied().pop().expect("the drag copied");
-    let title = list.lines.iter().map(|line| line.to_string()).find(|text| text.trim().len() > 12).unwrap();
-    assert!(!copy.contains(title.trim()), "{copy:?} holds a row of the list: {title:?}");
+    let rows: Vec<String> = list.lines.iter().map(|line| line.to_string()).filter(|text| text.trim().len() > 12).collect();
+    assert!(!rows.is_empty(), "the list has rows to compare");
+    for row in &rows {
+        assert!(!copy.contains(row.trim()), "{copy:?} holds a row of the list: {row:?}");
+    }
     assert!(!copy.contains('│') && !copy.contains('╮'), "{copy:?}");
-    assert!(copy.contains("Choose") || !copy.is_empty(), "{copy:?}");
+    assert!(!copy.trim().is_empty(), "the drag copied the detail");
 }
 
 // spec: tui-copy.selection/click-copies-nothing-double-click-copies-the-path
