@@ -33,6 +33,8 @@ struct State {
     /// What happens while git next checks what a checkout holds, by its top.
     during_check: BTreeMap<PathBuf, Box<dyn FnOnce() + Send>>,
     commits: BTreeMap<PathBuf, BTreeSet<String>>,
+    /// Commits the checkout does not hold but holds a replay of: the same change under another hash.
+    replayed: BTreeMap<PathBuf, BTreeSet<String>>,
     slow: BTreeMap<PathBuf, Duration>,
     /// The branch `worktree-<name>` each worktree made in a repository leaves there, by the
     /// repository's main checkout and the worktree's name.
@@ -232,6 +234,12 @@ pub fn commit(top: &Path) -> String {
     state.commits.entry(canonical(top)).or_default().insert(id.clone());
     state.tips.insert(key(top), id.clone());
     id
+}
+
+/// The checkout at `top` holds a commit with the same change as `original`, which it no longer
+/// holds, as it does once its commits were replayed on a newer base.
+pub fn replay(top: &Path, original: &str) {
+    state().replayed.entry(canonical(top)).or_default().insert(original.to_owned());
 }
 
 /// Takes every remote from the repository whose main checkout is `repo`.
@@ -821,10 +829,12 @@ impl Port for Worktrees {
             let dir = self.node_worktree(state, session_id, task)?;
             let top = linked_top(&dir).or_else(|| main_top(&dir))?;
             let known = self.state().commits.get(&top).cloned().unwrap_or_default();
+            let replayed = self.state().replayed.get(&top).cloned().unwrap_or_default();
             for mark in checklist {
                 for evidence in mark.evidence.iter().filter(|evidence| evidence.kind == EvidenceKind::Commit) {
                     let sha = evidence.value.trim();
-                    if !known.iter().any(|commit| !sha.is_empty() && commit.starts_with(sha)) {
+                    let held = |commits: &BTreeSet<String>| commits.iter().any(|commit| !sha.is_empty() && commit.starts_with(sha));
+                    if !held(&known) && !held(&replayed) {
                         let mut error = DomainError::new("evidence_commit_not_in_work", format!(
                             "checklist: commit {sha} (point {}) is not in your work: cite a commit of your branch, pushed, or commit and push the work it stands for",
                             mark.item));

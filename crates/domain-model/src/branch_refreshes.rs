@@ -90,9 +90,19 @@ impl DomainState {
 /// `what` no longer holds there: no conflict is left, only what to validate again.
 pub fn refreshed_but_expired_text(number: u64, url: &str, base: &str, head: &str, what: &str) -> String {
     format!(
-        "Alondra brought pull request #{number} ({url}) up to date with {base} itself, taking {base}'s version of the derived files: its branch and \
+        "Alondra brought pull request #{number} ({url}) up to date with {base} itself: its branch and \
          your worktree are now at {head}, and there is nothing to resolve. {what} Validate only that again with ready_for_validation, commit the \
          ledger, and present the result again with present_result and head {head}."
+    )
+}
+
+/// What a node is told when Alondra brought its pull request up to date with `base` at `head`, ran the
+/// suite that update expired, and it did not pass: `what` says how it ended.
+pub fn refreshed_but_suite_text(number: u64, url: &str, base: &str, head: &str, what: &str) -> String {
+    format!(
+        "Alondra brought pull request #{number} ({url}) up to date with {base} itself: its branch and your worktree are now at {head}, and there is \
+         nothing to resolve. {what} Fix what the suite found, run it with alondra spec run, commit the ledger, and present the result again with \
+         present_result."
     )
 }
 

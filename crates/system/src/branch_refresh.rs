@@ -6,7 +6,7 @@ use alondra_domain_model::specs::{self, Files, SpecMode, SETTINGS_PATH};
 use alondra_domain_model::BranchUpdate;
 use alondra_engine_ports::spec_worktrees::SpecWorktrees as _;
 use alondra_engine_ports::branch_refresh::{
-    BranchRefresher, Planned, Refresh, RefreshRequest, BRANCH_MOVED, DERIVED_ATTRIBUTE, DIRTY_WORKTREE, WORKTREE_ELSEWHERE,
+    BranchRefresher, Owed, Planned, Refresh, RefreshRequest, BRANCH_MOVED, DERIVED_ATTRIBUTE, DIRTY_WORKTREE, WORKTREE_ELSEWHERE,
 };
 use std::collections::BTreeSet;
 use std::io::Read;
@@ -44,21 +44,27 @@ impl BranchRefresher for GitBranchRefresher {
         git(root, &["reset", "--quiet", "--keep", &refresh.new_head]).map(|_| ())
     }
 
-    fn expired(&self, worktree: &Path, commit: &str) -> Result<Vec<String>, String> {
+    fn expired(&self, worktree: &Path, commit: &str) -> Result<Owed, String> {
         let files = crate::spec_worktree::GitSpecWorktrees.commit(worktree, commit)?;
         match specs::mode(&*files) {
-            Ok((SpecMode::Off, _)) => return Ok(vec![]),
+            Ok((SpecMode::Off, _)) => return Ok(Owed::default()),
             Ok(_) => {}
             Err(problem) => return Err(problem.located()),
         }
         let project = specs::engine::load(&*files).map_err(|problems| {
             problems.iter().take(10).map(|p| format!("{}:{}: {}", p.path, p.line, p.message)).collect::<Vec<_>>().join("; ")
         })?;
-        let mut subjects: Vec<String> = project.report(None).items.iter()
-            .filter(|item| item.state != specs::engine::State::Valid)
-            .map(|item| item.subject.clone()).collect();
-        subjects.dedup();
-        Ok(subjects)
+        let mut owed = Owed::default();
+        for item in project.report(None).items.iter().filter(|item| item.state != specs::engine::State::Valid) {
+            let named = match item.kind {
+                specs::engine::Kind::Suite => &mut owed.suites,
+                _ => &mut owed.judgments,
+            };
+            if named.last() != Some(&item.subject) {
+                named.push(item.subject.clone());
+            }
+        }
+        Ok(owed)
     }
 }
 
@@ -74,7 +80,7 @@ fn plan(request: &RefreshRequest) -> Result<Planned, String> {
     }
     let base_tip = sha(root, &tracking)?;
     if ancestor(root, &base_tip, &request.head)? {
-        return Ok(Planned::Unavailable(format!("the branch already holds {}", request.base)));
+        return Ok(Planned::UpToDate);
     }
     let derived = Derived::at(root, &base_tip)?;
     let mut taken = BTreeSet::new();
@@ -123,7 +129,7 @@ fn rebase(root: &Path, request: &RefreshRequest, base_tip: &str, derived: &Deriv
 }
 
 /// The worktree is clean and checked out at `head`.
-fn at_head(root: &Path, head: &str) -> Result<(), String> {
+pub(crate) fn at_head(root: &Path, head: &str) -> Result<(), String> {
     let status = git(root, &["status", "--porcelain=v1", "-z", "--untracked-files=all"])?;
     if !status.is_empty() {
         return Err(DIRTY_WORKTREE.to_owned());
@@ -331,15 +337,15 @@ fn sha(root: &Path, revision: &str) -> Result<String, String> {
     Ok(line(&git(root, &["rev-parse", "--verify", "--quiet", &format!("{revision}^{{commit}}")])?))
 }
 
-fn line(bytes: &[u8]) -> String {
+pub(crate) fn line(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).trim().to_owned()
 }
 
-fn git(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
+pub(crate) fn git(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     with_env(root, args, &[])
 }
 
-fn with_env(root: &Path, args: &[&str], env: &[(&str, &str)]) -> Result<Vec<u8>, String> {
+pub(crate) fn with_env(root: &Path, args: &[&str], env: &[(&str, &str)]) -> Result<Vec<u8>, String> {
     let run = run_git(root, args, env, LOCAL_LIMIT)?;
     if run.success { Ok(run.stdout) } else { Err(failure(args.first().unwrap_or(&""), &run)) }
 }
