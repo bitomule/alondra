@@ -216,5 +216,5 @@ prs = [7]
 body = "Partial refunds work."
 scenarios = ["billing.partial/part"]
 refused = "validation_pending"
-says = ["billing.partial/part", "billing.partial/alone"]
-omits = ["billing/unit"]
+says = ["billing.partial/part"]
+omits = ["billing/unit", "billing.partial/alone"]
