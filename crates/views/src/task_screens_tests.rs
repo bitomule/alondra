@@ -1187,3 +1187,47 @@ fn an_execution_on_a_named_account_says_which() {
         assert_eq!(first_run(&one_run(provider, Some(("work", "Trabajo")))), format!("Sonnet · {name} · Trabajo"));
     }
 }
+
+// spec: task-screens.active-command/ten-hours
+// spec: task-screens.active-command/ended-command
+#[test]
+fn a_query_running_for_ten_hours_keeps_its_state_command_and_start_time() {
+    const START: &str = "2026-11-30T00:00:00Z";
+    const TEN_HOURS: i64 = 10 * 60 * 60 * 1_000;
+    let mut state = quiet();
+    node_in(&mut state, NodePhase::ThroughSdk);
+    let mut journal = sdk_turn("t-1", "a-1");
+    journal.push(alondra_domain_model::LifecycleRecord::WorkStarted { turn: "turn".into(), work: "query-process".into() });
+    journal.push(alondra_domain_model::LifecycleRecord::TurnEnded { turn: "turn".into(), unheard_card: "unheard-t-1".into(),
+        wake: None, text: None, awaits: None, stalled: false });
+    state.lifecycle_journal.insert("t-1".into(), journal);
+    let node = LiveNode { agent_id: "a-1".into(), working: true, state_since: Some(START.into()),
+        background: vec![LiveBackground { kind: "shell".into(), label: "query-status".into(), since: START.into(), state: RunState::Running }],
+        ..LiveNode::default() };
+    let mut live = LiveSnapshot { nodes: vec![node], ..LiveSnapshot::default() };
+    for now in [NOW - TEN_HOURS, NOW] {
+        live.observed_at = Some(now);
+        for client in CLIENTS {
+            for (lang, working, since) in [(Lang::En, "Working", "since 00:00"), (Lang::Es, "Trabajando", "desde las 00:00")] {
+                let view = detail(&state, &live, client, lang);
+                let said = facts(&view).remove(0).1;
+                assert!(said.starts_with(working) && said.contains(since), "{said}");
+                let command = rows_of(&view, "background")[0];
+                assert_eq!(command.title, "query-status");
+                assert!(matches!(&command.trailing, Some(Trailing::Time { at, .. }) if at == START));
+                assert!(state.lifecycle_of(&"t-1".into()).unwrap().holds_slot());
+                assert!(!state.tasks[&TaskId::from("t-1")].over());
+            }
+        }
+    }
+    live.nodes[0].background[0].state = RunState::Ended { outcome: RunOutcome::Finished, ran_secs: 36_000 };
+    for (lang, finished) in [(Lang::En, "Finished"), (Lang::Es, "Terminado")] {
+        let view = detail(&state, &live, Client::Tui, lang);
+        let row = rows_of(&view, "background-finished")[0];
+        assert_eq!(row.title, "query-status");
+        assert!(badges(row).contains(&finished), "{:?}", badges(row));
+        assert!(matches!(&row.trailing, Some(Trailing::Text { text }) if text == "10h 00m"));
+        let said = facts(&view).remove(0).1;
+        assert!(!said.contains("query-status") && !said.contains("In the background:") && !said.contains("En segundo plano:"), "{said}");
+    }
+}

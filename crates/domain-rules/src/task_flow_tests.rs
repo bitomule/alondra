@@ -4122,3 +4122,34 @@ mod merged_delivery_sequences {
         }
     }
 }
+
+// spec: task-flow.active-command/keeps-slot
+// spec: task-flow.active-command/explicit-end
+#[test]
+fn a_repeated_query_keeps_its_slot_until_its_continuation_is_handled() {
+    for work in ["query-process", "sleep-process", "unfamiliar-process"] {
+        let mut s = world();
+        sdk_turn(&mut s, "t", "a");
+        runtime(&mut s, vec![RuntimeObservation::WorkStarted { turn: "turn-1".into(), work: work.into() }]);
+        must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1,
+            turn: "turn-1".into(), failure: None, failed: None });
+        let journal = s.lifecycle_journal[&TaskId::from("t")].clone();
+        let read = alondra_domain_model::ReadIndex::build(&s);
+        assert_eq!(read.task(&"t".into()).unwrap().situation,
+            alondra_domain_model::Situation::Working(alondra_domain_model::Doing::OwnWork));
+        assert!(lifecycle(&s).holds_slot());
+        assert!(s.slots().contains(&AgentId::from("a")));
+        assert!(!s.tasks[&TaskId::from("t")].over());
+        assert!(!s.interactions.values().any(|card| card.recipient == Recipient::User && s.open(card)));
+        assert_eq!(s.lifecycle_journal[&TaskId::from("t")], journal, "a read invents no lifecycle event");
+        runtime(&mut s, vec![RuntimeObservation::WorkEnded { work: work.into(), continuation: "query-result".into() }]);
+        assert!(lifecycle(&s).holds_slot(), "the pending result still owns the slot");
+        runtime(&mut s, vec![RuntimeObservation::TurnResumed { turn: "turn-2".into(), continuation: "query-result".into() }]);
+        must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1,
+            turn: "turn-2".into(), failure: None, failed: None });
+        assert!(!lifecycle(&s).holds_slot());
+        assert!(!s.slots().contains(&AgentId::from("a")));
+        assert!(!s.tasks[&TaskId::from("t")].over());
+        assert_aggregate_rules(&s);
+    }
+}
