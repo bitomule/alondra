@@ -136,40 +136,22 @@ pub(super) fn panel(title: Line<'static>, focused: bool) -> Panel<'static> {
         .title(title.style(Style::new().fg(TEXT)))
 }
 
-/// A pane of the main screens without a box: a header row (a ▌ bar when it has the focus), a faint
-/// rule under it, and the rest of the area for the content.
+/// A boxed pane of the main screens: the border is accent-coloured when it has the focus, and `notes`
+/// sit on the bottom edge. Returns the area inside the box.
 pub(super) fn pane_frame(f: &mut Frame, area: Rect, title: Line<'static>, focused: bool, notes: Option<Line<'static>>) -> Rect {
-    if area.height < 2 || area.width == 0 {
-        return area;
-    }
-    let [head, rule, body] = Layout::vertical([Constraint::Length(1), Constraint::Length(1), Constraint::Min(0)]).areas(area);
-    let mut spans = vec![selection_bar(focused)];
-    spans.extend(title.spans);
-    let mut title = Line::from(spans);
-    if !focused {
-        title = title.style(Style::new().fg(DIM));
-    }
-    let notes_width = notes.as_ref().map_or(0, |notes| notes.width() as u16 + 1);
-    let [title_area, notes_area] = Layout::horizontal([Constraint::Min(0), Constraint::Length(notes_width)]).areas(head);
-    f.render_widget(Paragraph::new(title), title_area);
+    let mut block = panel(title, focused);
     if let Some(notes) = notes {
-        f.render_widget(Paragraph::new(notes.right_aligned()), notes_area);
+        block = block.title_bottom(notes.right_aligned());
     }
-    f.render_widget(Paragraph::new(Line::styled("─".repeat(area.width as usize), Style::new().fg(DIM))), rule);
-    body
-}
-
-/// The faint line between two columns, joined to the rules of the panes beside it.
-fn column_divider(f: &mut Frame, area: Rect) {
-    let rows = (0..area.height).map(|row| Line::styled(if row == 1 { "┼" } else { "│" }, Style::new().fg(DIM)));
-    f.render_widget(Paragraph::new(Text::from_iter(rows)), area);
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+    inner
 }
 
 /// The columns a detail leaves free at each side for a terminal of `width` columns: more on a wide one, one on a narrow one.
 pub(super) fn detail_margin(width: u16) -> u16 {
     match width {
-        120.. => 3,
-        100.. => 2,
+        120.. => 2,
         _ => 1,
     }
 }
@@ -548,10 +530,9 @@ fn draw_views_inbox(f: &mut Frame, app: &mut App, home: &alondra_view_model::Vie
             _ if !lists => (w * 2 / 5).clamp(36, 56),
             _ => (w * 3 / 5).clamp(56, 96),
         };
-        let [list, divider, detail] =
-            Layout::horizontal([Constraint::Length(lw), Constraint::Length(1), Constraint::Min(30)]).areas(area);
+        let [list, detail] =
+            Layout::horizontal([Constraint::Length(lw), Constraint::Min(30)]).areas(area);
         draw_views_inbox_list(f, app, home, list);
-        column_divider(f, divider);
         draw_views_card(f, app, detail);
     } else {
         draw_views_inbox_list(f, app, home, area);
@@ -1064,7 +1045,7 @@ fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
         let who = title[2].content.trim_end_matches(" · ").to_owned();
         title[2].content = who.into();
     }
-    let inner = Rect { y: area.y + 2, height: area.height.saturating_sub(2), ..area };
+    let inner = Rect { x: area.x + 1, y: area.y + 1, width: area.width.saturating_sub(2), height: area.height.saturating_sub(2) };
     let (doc, side) = if inner.width >= 110 {
         let [d, s] = Layout::horizontal([Constraint::Min(60), Constraint::Length(42)]).areas(inner);
         (d, Some(s))
@@ -1850,6 +1831,7 @@ fn draw_flash(f: &mut Frame, app: &App, body: Rect) {
         FlashKind::Success => ("✓ ", Color::Green),
         FlashKind::Pending => ("… ", ACCENT),
     };
+    let border = if fl.kind == FlashKind::Error { BorderType::Thick } else { BorderType::Rounded };
     let width = body.width.saturating_sub(4).clamp(10, 100);
     let inner_width = width.saturating_sub(4).max(1);
     let text = format!("{mark}{}", fl.text);
@@ -1867,8 +1849,8 @@ fn draw_flash(f: &mut Frame, app: &App, body: Rect) {
     };
     f.render_widget(Clear, area);
     let panel = Panel::bordered()
-        .border_type(BorderType::Rounded)
-        .border_style(Style::new().fg(color));
+        .border_type(border)
+        .border_style(Style::new().fg(color).bold());
     f.render_widget(
         Paragraph::new(Text::styled(text, Style::new().fg(color).bold()))
             .wrap(Wrap { trim: true })

@@ -495,7 +495,10 @@ fn push_card(out: &mut Vec<Line<'static>>, card: &Card, width: usize, mut art: O
         group_gap(out);
     }
     for warning in card.context.iter().filter(|line| line.icon == Icon::Warning) {
-        out.extend(super::md::wrap(vec![Span::styled(warning.text.clone(), Style::new().fg(Color::Yellow))], width, vec![], vec![]));
+        let bar = Span::styled("▌ ", Style::new().fg(Color::Yellow));
+        let sign = Span::styled("⚠ ", Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD));
+        let text = Span::styled(warning.text.clone(), Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD));
+        out.extend(super::md::wrap(vec![sign, text], width, vec![bar.clone()], vec![bar]));
     }
     for chip in card.blocked_by.iter().chain(&card.blocks) {
         out.push(Line::from(Span::styled(chip.label.clone(), title_text())));
