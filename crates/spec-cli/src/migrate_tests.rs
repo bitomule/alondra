@@ -504,9 +504,9 @@ fn on_disk(files: &Memory) -> (crate::test_support::Directory, Vec<String>) {
     (root, files.0.keys().cloned().collect())
 }
 
-fn migrate_command(root: &std::path::Path, paths: &[String], dry_run: bool) -> (i32, String) {
+fn migrate_command(root: &std::path::Path, paths: &[String], dry_run: bool, branch: bool) -> (i32, String) {
     let mut out = vec![];
-    let command = crate::SpecCmd::Migrate { report: None, dry_run, back: None };
+    let command = crate::SpecCmd::Migrate { report: None, dry_run, branch, back: None };
     let code = crate::run_in(root, paths.to_vec(), command, false, &mut out).expect("the command runs");
     (code, String::from_utf8(out).expect("utf-8"))
 }
@@ -516,7 +516,7 @@ fn a_dry_run_reports_the_migration_and_writes_nothing() {
     let files = project();
     let (root, paths) = on_disk(&files);
 
-    let (code, out) = migrate_command(&root, &paths, true);
+    let (code, out) = migrate_command(&root, &paths, true, false);
 
     assert_eq!(code, crate::CLEAN, "{out}");
     assert!(out.contains("probata_check: "), "{out}");
@@ -530,8 +530,22 @@ fn the_migration_waits_for_specs_with_nothing_left_to_validate() {
     let files = project();
     let (root, paths) = on_disk(&files);
 
-    let (code, out) = migrate_command(&root, &paths, false);
+    let (code, out) = migrate_command(&root, &paths, false, false);
 
     assert_eq!(code, crate::PENDING, "{out}");
     assert_eq!(std::fs::read(root.join("alondra.toml")).expect("settings"), files.0["alondra.toml"]);
+}
+
+#[test]
+fn a_branch_with_validations_left_is_converted_and_they_stay_pending() {
+    let files = project();
+    let (root, paths) = on_disk(&files);
+
+    let (code, out) = migrate_command(&root, &paths, false, true);
+
+    assert_eq!(code, crate::CLEAN, "{out}");
+    assert!(out.contains("pending_before: "), "{out}");
+    let settings = std::fs::read_to_string(root.join("alondra.toml")).expect("settings");
+    assert!(settings.contains("engine = \"probata\""), "{settings}");
+    assert!(!root.join("specs/ledger/billing/suites/unit.toml").exists());
 }

@@ -108,6 +108,8 @@ pub enum SpecCmd {
         report: Option<PathBuf>,
         #[arg(long, conflicts_with = "back", help = tr!("Compute and check the migration without writing anything, even with validations left", "Calcula y comprueba la migración sin escribir nada, aunque queden validaciones"))]
         dry_run: bool,
+        #[arg(long, conflicts_with_all = ["back", "dry_run"], help = tr!("Convert a branch made before the migration, even with validations left: they stay pending, and only valid judgments carry", "Convierte una rama anterior a la migración aunque queden validaciones: siguen pendientes y solo se trasladan los juicios vigentes"))]
+        branch: bool,
         #[arg(long, value_name = "COMMIT", help = tr!("Go back to Alondra's engine from the commit that migrated: what nobody changed since gets its bytes back, the rest is converted and listed", "Vuelve al motor de Alondra desde el commit que migró: lo que nadie cambió después recupera sus bytes, el resto se convierte y se lista"))]
         back: Option<String>,
     },
@@ -329,7 +331,7 @@ fn run_with(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out: 
             Ok(CLEAN)
         }
         SpecCmd::Packet { component } => answered(project.packet(&component), out, |packet, out| Ok(write!(out, "{packet}")?)),
-        SpecCmd::Migrate { report, dry_run, .. } => migrate_here(&checkout, &project, report.as_deref(), dry_run, json, out),
+        SpecCmd::Migrate { report, dry_run, branch, .. } => migrate_here(&checkout, &project, report.as_deref(), dry_run, branch, json, out),
     }
 }
 
@@ -858,12 +860,12 @@ mod lint_tests;
 #[cfg(test)]
 mod replay_tests;
 
-fn migrate_here(checkout: &Checkout, project: &Project, report: Option<&Path>, dry_run: bool, json: bool, out: &mut dyn Write) -> Result<i32> {
+fn migrate_here(checkout: &Checkout, project: &Project, report: Option<&Path>, dry_run: bool, branch: bool, json: bool, out: &mut dyn Write) -> Result<i32> {
     let pending = project.report(None);
     if dry_run {
         return migrate_dry(checkout, project, &pending, report, json, out);
     }
-    if pending.status != ReportStatus::Clean {
+    if pending.status != ReportStatus::Clean && !branch {
         writeln!(out, "{}", tr!("Validate everything before migrating: the migration starts from specs with nothing left to validate.", "Valida todo antes de migrar: la migración parte de specs sin nada por validar."))?;
         write!(out, "{}", rendered(&pending, &[]))?;
         return Ok(exit_code(pending.status));
@@ -881,6 +883,9 @@ fn migrate_here(checkout: &Checkout, project: &Project, report: Option<&Path>, d
         std::fs::write(&target, bytes).with_context(|| path.clone())?;
     }
     let mut summary = migration.report.to_json();
+    if branch {
+        summary["pending_before"] = serde_json::json!(pending.items.len());
+    }
     let specs = checkout.root.join(&project.settings().specs.dir);
     let workspace = probata::read(&probata::Source::Folder, &[specs], &checkout.root);
     let checked: Vec<serde_json::Value> = match &workspace {
@@ -922,6 +927,9 @@ fn migrate_here(checkout: &Checkout, project: &Project, report: Option<&Path>, d
             let count = |key: &str| summary[key].as_array().map(Vec::len).unwrap_or(0);
             writeln!(out, "{} {}", migration.writes.len(), tr!("files written", "ficheros escritos"))?;
             writeln!(out, "{} {}", migration.removes.len(), tr!("files removed", "ficheros borrados"))?;
+            if branch {
+                writeln!(out, "pending_before: {}", pending.items.len())?;
+            }
             for key in ["rules", "split", "reserved_removed", "decisions", "marks", "implements", "unmarked", "two_owners", "dropped", "untested", "probata_check"] {
                 writeln!(out, "{key}: {}", count(key))?;
             }
