@@ -3271,6 +3271,7 @@ fn a_live_host_of_a_release_older_than_the_oldest_adoptable_is_replaced_as_befor
 mod stage_tests;
 #[path = "stage_host_failure_tests.rs"]
 mod stage_host_failure_tests;
+#[cfg(feature = "antigravity")]
 #[path = "antigravity_tests.rs"]
 mod antigravity_tests;
 
