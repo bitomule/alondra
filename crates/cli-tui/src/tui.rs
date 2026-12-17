@@ -25,6 +25,7 @@ mod selection;
 mod mcp_servers;
 mod metrics;
 mod tasks;
+mod terminal_query;
 mod title;
 mod updated;
 mod usage_banner;
@@ -897,8 +898,7 @@ pub fn run() -> Result<()> {
         selection::capture(false);
         previous_hook(info);
     }));
-    let picker = ratatui_image::picker::Picker::from_query_stdio()
-        .unwrap_or_else(|_| ratatui_image::picker::Picker::halfblocks());
+    let picker = terminal_query::picker();
     let (direct, unreadable) = match alondra_client_port::transport::transport().direct_macs() {
         Ok(macs) => (macs, None),
         Err(e) => (Vec::new(), Some(e)),
