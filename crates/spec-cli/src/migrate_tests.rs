@@ -269,6 +269,7 @@ fn reported<'a>(list: &'a [Value], path: &str) -> Option<&'a Value> {
     list.iter().find(|entry| entry["path"] == path)
 }
 
+// spec: spec-cli.migrate/reads-in-probata
 #[test]
 fn the_migrated_specs_read_in_probata_without_errors() {
     let (_, after) = migrated(&project());
@@ -276,6 +277,7 @@ fn the_migrated_specs_read_in_probata_without_errors() {
     assert_eq!(probata_errors(&after), Vec::<String>::new());
 }
 
+// spec: spec-cli.migrate/two-actions-two-rules
 #[test]
 fn a_scenario_with_two_actions_becomes_two_rules_and_its_test_cites_both() {
     let (migration, after) = migrated(&project());
@@ -288,6 +290,7 @@ fn a_scenario_with_two_actions_becomes_two_rules_and_its_test_cites_both() {
     assert!(migration.report.split.iter().any(|split| split["to"] == serde_json::json!(["billing/refunds/twice", "billing/refunds/twice-2"])));
 }
 
+// spec: spec-cli.migrate/reserved-leaves
 #[test]
 fn a_reserved_scenario_leaves_the_spec_and_is_reported() {
     let (migration, after) = migrated(&project());
@@ -296,6 +299,7 @@ fn a_reserved_scenario_leaves_the_spec_and_is_reported() {
     assert_eq!(migration.report.reserved, vec!["billing.refunds/hidden-case".to_owned()]);
 }
 
+// spec: spec-cli.migrate/judged-method
 #[test]
 fn a_judged_scenario_takes_a_judgment_method_with_its_criteria() {
     let (_, after) = migrated(&project());
@@ -305,6 +309,7 @@ fn a_judged_scenario_takes_a_judgment_method_with_its_criteria() {
     assert!(text(&after, "specs/probata.toml").contains("[method.review]\njudged = \"agent\"\n"));
 }
 
+// spec: spec-cli.migrate/decision-to-most-cited
 #[test]
 fn a_decision_goes_to_the_component_that_cites_it_most_and_the_others_depend_on_it() {
     let (migration, after) = migrated(&project());
@@ -330,6 +335,7 @@ pub(crate) fn with_a_decision_named_like_a_rule() -> Memory {
     files
 }
 
+// spec: spec-cli.migrate/uncited-decision-follows-successor
 #[test]
 fn a_decision_nobody_cites_goes_with_the_decision_that_supersedes_it() {
     let mut files = project();
@@ -344,6 +350,7 @@ fn a_decision_nobody_cites_goes_with_the_decision_that_supersedes_it() {
     assert_eq!(probata_errors(&after), Vec::<String>::new());
 }
 
+// spec: spec-cli.migrate/decision-without-component
 #[test]
 fn a_decision_with_no_component_to_go_to_stays_where_it_was_and_is_reported() {
     let mut files = project();
@@ -360,6 +367,7 @@ fn a_decision_with_no_component_to_go_to_stays_where_it_was_and_is_reported() {
     assert_eq!(probata_errors(&after), Vec::<String>::new());
 }
 
+// spec: spec-cli.migrate/decision-named-like-a-rule
 #[test]
 fn a_decision_named_like_a_rule_of_its_component_is_renamed() {
     let (migration, after) = migrated(&with_a_decision_named_like_a_rule());
@@ -370,6 +378,7 @@ fn a_decision_named_like_a_rule_of_its_component_is_renamed() {
     assert_eq!(probata_errors(&after), Vec::<String>::new());
 }
 
+// spec: spec-cli.migrate/marks-name-rule-and-method
 #[test]
 fn test_marks_name_the_rule_and_the_method_of_their_suite() {
     let (_, after) = migrated(&project());
@@ -379,6 +388,7 @@ fn test_marks_name_the_rule_and_the_method_of_their_suite() {
     assert!(text(&after, "specs/legacy/all-tests.feature").contains("@id:runs-every-test @all-tests\n"));
 }
 
+// spec: spec-cli.migrate/implements-lines
 #[test]
 fn each_file_one_component_claims_says_so_and_a_shared_file_stays_with_the_rest() {
     let (migration, after) = migrated(&project());
@@ -393,6 +403,7 @@ fn each_file_one_component_claims_says_so_and_a_shared_file_stays_with_the_rest(
     assert_eq!(text(&after, "tools/release.sh"), "#!/bin/sh\necho release\n");
 }
 
+// spec: spec-cli.migrate/settings-and-ledger
 #[test]
 fn the_settings_turn_on_probata_and_the_ledger_and_boundaries_leave() {
     let (_, after) = migrated(&project());
@@ -407,6 +418,7 @@ fn the_settings_turn_on_probata_and_the_ledger_and_boundaries_leave() {
     assert!(text(&after, "specs/billing/boundary.feature").contains("    Crosses: surface/public-surface\n"));
 }
 
+// spec: spec-cli.migrate/given-as-action
 #[test]
 fn a_scenario_without_an_action_takes_its_last_given_as_the_action() {
     let (migration, after) = migrated(&project());
@@ -416,6 +428,7 @@ fn a_scenario_without_an_action_takes_its_last_given_as_the_action() {
     assert!(migration.report.edited.iter().any(|edit| edit["rule"] == "billing.oddities/no-action" && edit["edit"] == "its last Given is the action: And the order was refunded"));
 }
 
+// spec: spec-cli.migrate/check-first-own-rule
 #[test]
 fn a_check_before_the_action_is_a_rule_of_its_own() {
     let (_, after) = migrated(&project());
@@ -425,6 +438,7 @@ fn a_check_before_the_action_is_a_rule_of_its_own() {
     assert!(oddities.contains("  @id:check-first-2 @unit\n  Scenario: A check before the action (2)\n    Given a refund is planned\n    And settling the refund is refused\n    When the refund is paid\n"), "{oddities}");
 }
 
+// spec: spec-cli.migrate/unread-text-rewritten
 #[test]
 fn what_probata_does_not_read_is_rewritten_and_reported() {
     let (migration, after) = migrated(&project());
@@ -460,6 +474,7 @@ fn judged(files: &mut Memory, subject: &str, verdict: Verdict, evidence: &[Evide
     files.0.insert(entry.path, entry.bytes);
 }
 
+// spec: spec-cli.migrate/valid-capture-judgment-carries
 #[test]
 fn only_a_valid_met_judgment_of_a_capture_keeps_its_verdict() {
     let mut files = project();
@@ -478,6 +493,7 @@ fn only_a_valid_met_judgment_of_a_capture_keeps_its_verdict() {
     assert!(why("billing.refunds/looks-right").is_some_and(|why| why.contains("reads the code")));
 }
 
+// spec: spec-cli.migrate/changed-capture-not-carried
 #[test]
 fn a_judgment_whose_capture_changed_since_is_not_carried() {
     let mut files = project();
@@ -511,6 +527,7 @@ fn migrate_command(root: &std::path::Path, paths: &[String], dry_run: bool, bran
     (code, String::from_utf8(out).expect("utf-8"))
 }
 
+// spec: spec-cli.migrate/dry-run
 #[test]
 fn a_dry_run_reports_the_migration_and_writes_nothing() {
     let files = project();
@@ -525,6 +542,7 @@ fn a_dry_run_reports_the_migration_and_writes_nothing() {
     }
 }
 
+// spec: spec-cli.migrate/waits-for-clean-specs
 #[test]
 fn the_migration_waits_for_specs_with_nothing_left_to_validate() {
     let files = project();
@@ -536,6 +554,7 @@ fn the_migration_waits_for_specs_with_nothing_left_to_validate() {
     assert_eq!(std::fs::read(root.join("alondra.toml")).expect("settings"), files.0["alondra.toml"]);
 }
 
+// spec: spec-cli.migrate/branch
 #[test]
 fn a_branch_with_validations_left_is_converted_and_they_stay_pending() {
     let files = project();
