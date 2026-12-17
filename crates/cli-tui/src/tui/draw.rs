@@ -721,13 +721,7 @@ fn draw_views_card(f: &mut Frame, app: &mut App, area: Rect) {
         .card_view
         .as_ref()
         .filter(|view| selected.as_deref() == Some(view.key.as_str()));
-    let title = document
-        .and_then(super::view_render::document_kind)
-        .map_or_else(
-            || tr!(" Detail ", " Detalle ").to_owned(),
-            |kind| format!(" {kind} "),
-        );
-    let framed = pane_frame(f, area, Line::from(title.bold()), app.focus == Pane::Detail, None);
+    let framed = pane_frame(f, area, Line::from(tr!(" Detail ", " Detalle ").bold()), app.focus == Pane::Detail, None);
     let margin = detail_margin(f.area().width);
     let inner = Rect { x: framed.x + margin, width: framed.width.saturating_sub(margin * 2), ..framed };
     let Some(document) = document else {
@@ -774,19 +768,29 @@ fn draw_views_card(f: &mut Frame, app: &mut App, area: Rect) {
             lines.extend(actions);
         }
     }
-    let keys_height = (keys.len() as u16).min(inner.height.saturating_sub(4));
-    let [body, keys_area] = Layout::vertical([
-        Constraint::Min(1),
-        Constraint::Length(if keys.is_empty() { 0 } else { keys_height + 1 }),
-    ])
-    .areas(inner);
     let (mut counted, mut rows) = (0, 0);
     for place in &mut places {
-        rows += lines[counted..place.line].iter().map(|line| wrapped_rows(line, body.width)).sum::<usize>();
+        rows += lines[counted..place.line].iter().map(|line| wrapped_rows(line, inner.width)).sum::<usize>();
         counted = place.line;
         place.line = rows;
     }
-    app.detail_view.total = rows + lines[counted..].len();
+    let content_rows = rows + lines[counted..].iter().map(|line| wrapped_rows(line, inner.width)).sum::<usize>();
+    let keys_height = (keys.len() as u16).min(inner.height.saturating_sub(4));
+    let keys_rows = if keys.is_empty() { 0 } else { keys_height + 1 };
+    let fits = content_rows + usize::from(keys_rows) <= usize::from(inner.height);
+    let (body, keys_area) = if fits {
+        let [body, keys_area, _] = Layout::vertical([
+            Constraint::Length(content_rows as u16),
+            Constraint::Length(keys_rows),
+            Constraint::Min(0),
+        ])
+        .areas(inner);
+        (body, keys_area)
+    } else {
+        let [body, keys_area] = Layout::vertical([Constraint::Min(1), Constraint::Length(keys_rows)]).areas(inner);
+        (body, keys_area)
+    };
+    app.detail_view.total = content_rows;
     app.detail_view.h = body.height as usize;
     f.render_widget(
         Paragraph::new(lines)
@@ -1000,11 +1004,7 @@ fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
     let Some(r) = app.reader.as_mut() else { return };
     let review = app.reviews.get(&r.key);
     let (glyph, color) = (r.glyph, r.color);
-    let who = if r.agent.is_empty() {
-        " · ".to_owned()
-    } else {
-        format!(" · {} · ", r.agent)
-    };
+    let who = if r.agent.is_empty() { String::new() } else { format!(" · {}", r.agent) };
     let mut title = vec![
         Span::raw(" "),
         Span::styled(format!("{glyph} {}", r.kind), Style::new().fg(color).bold()),
@@ -1037,14 +1037,6 @@ fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
         trf!(" {c} unsent ", " {c} sin enviar ")
     };
     let status = Span::styled(status, Style::new().fg(if n_comments > 0 { COMMENT } else { DIM }));
-    let heading = md::one_line(&md::inline_text(&r.title));
-    let around: usize = title.iter().map(Span::width).sum();
-    if around + md::str_width(&heading) + status.width() + 3 <= area.width as usize {
-        title.insert(3, Span::styled(heading, Style::new().bold()));
-    } else {
-        let who = title[2].content.trim_end_matches(" · ").to_owned();
-        title[2].content = who.into();
-    }
     let inner = Rect { x: area.x + 1, y: area.y + 1, width: area.width.saturating_sub(2), height: area.height.saturating_sub(2) };
     let (doc, side) = if inner.width >= 110 {
         let [d, s] = Layout::horizontal([Constraint::Min(60), Constraint::Length(42)]).areas(inner);
