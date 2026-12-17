@@ -205,6 +205,10 @@ task = "t1"
 state = "running"
 
 [[step]]
+do = "ready_for_validation"
+task = "t1"
+
+[[step]]
 do = "present"
 task = "t1"
 id = "result-2"

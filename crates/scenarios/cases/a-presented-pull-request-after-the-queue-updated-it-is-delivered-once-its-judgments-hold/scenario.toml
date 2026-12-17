@@ -216,6 +216,13 @@ message = "Record the judgments"
 [[step]]
 do = "record_validation"
 task = "t1"
+subject = "billing/unit"
+check = "suite"
+verdict = "met"
+
+[[step]]
+do = "record_validation"
+task = "t1"
 subject = "billing.partial/part"
 check = "adequate"
 verdict = "met"
