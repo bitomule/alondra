@@ -2795,6 +2795,10 @@ name = "PR_POLL"
 where = "crates/engine-ports/src/github.rs"
 decides = "pace"
 [[timer]]
+name = "POLL"
+where = "crates/system/src/suite_runs.rs"
+decides = "pace"
+[[timer]]
 name = "CLEAN_CACHE_MILLIS"
 where = "crates/daemon-server/src/client_routes/pr_details.rs"
 decides = "pace"
