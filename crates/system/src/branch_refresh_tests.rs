@@ -1,4 +1,5 @@
 use super::*;
+use alondra_engine_ports::branch_refresh::Owed;
 use crate::test_support::Directory;
 use std::path::PathBuf;
 use std::process::Command;
@@ -398,11 +399,11 @@ fn what_the_spec_engine_lists_at_a_commit_is_what_expired_there() {
     let fixture = Fixture::new(&[("specs/billing/boundary.toml", Some(BOUNDARY_TOML)), ("specs/billing/partial.feature", Some(FEATURE)), ("crates/billing/tests/refunds.rs", Some(TESTS))]);
     let head = fixture.worktree_head();
     let listed = GitBranchRefresher.expired(&fixture.task, &head).expect("the commit is read");
-    assert!(listed.contains(&"billing/unit".to_owned()), "{listed:?}");
+    assert!(listed.suites.contains(&"billing/unit".to_owned()), "{listed:?}");
     let off = Fixture::new(&[]);
     change(&off.task, &[("alondra.toml", Some("format = 1\n"))]);
     let head = off.on_task("Specs off", &[]);
-    assert_eq!(GitBranchRefresher.expired(&off.task, &head), Ok(vec![]));
+    assert_eq!(GitBranchRefresher.expired(&off.task, &head), Ok(Owed::default()));
 }
 
 const BOUNDARY: &str = include_str!("../../../specs/branch-update/boundary.toml");

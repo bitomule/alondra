@@ -4,7 +4,7 @@
 //! started. The commit is built in git's objects with a private index: no reference moves and no
 //! file of the worktree changes.
 use crate::branch_refresh::{at_head, git, line, with_env};
-use alondra_domain_model::specs::engine::{Kind, Run, State};
+use alondra_domain_model::specs::engine::{Kind, Problem, Run, State};
 use alondra_domain_model::specs::{self, SpecMode};
 use alondra_engine_ports::spec_worktrees::SpecWorktrees as _;
 use alondra_engine_ports::suite_runs::{Ran, RunRequest, SuiteRuns};
@@ -13,6 +13,13 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+fn located(problem: &Problem) -> String {
+    match problem.line {
+        0 => format!("{}: {}", problem.path, problem.message),
+        line => format!("{}:{line}: {}", problem.path, problem.message),
+    }
+}
 
 /// How much of what a failed command printed goes back to the node: its end.
 const OUTPUT_TAIL_BYTES: usize = 6000;
@@ -37,7 +44,7 @@ fn run(request: &RunRequest) -> Result<Ran, String> {
     match specs::mode(&*files) {
         Ok((SpecMode::Off, _)) => return Ok(Ran::NothingToRun),
         Ok(_) => {}
-        Err(problem) => return Err(problem.located()),
+        Err(problem) => return Err(located(&problem)),
     }
     let project = specs::engine::load(&*files).map_err(|problems| {
         problems.iter().take(10).map(|p| format!("{}:{}: {}", p.path, p.line, p.message)).collect::<Vec<_>>().join("; ")
@@ -45,7 +52,7 @@ fn run(request: &RunRequest) -> Result<Ran, String> {
     let mut plan = vec![];
     for item in project.report(None).items.iter().filter(|item| item.kind == Kind::Suite && item.state != State::Valid) {
         let Some((component, suite)) = item.subject.split_once('/') else { continue };
-        plan.extend(project.plan(component, Some(suite)).map_err(|problem| problem.located())?);
+        plan.extend(project.plan(component, Some(suite)).map_err(|problem| located(&problem))?);
     }
     if plan.is_empty() {
         return Ok(Ran::NothingToRun);
@@ -63,7 +70,7 @@ fn run(request: &RunRequest) -> Result<Ran, String> {
     let mut entries = vec![];
     for subject in &suites {
         let Some((component, suite)) = subject.split_once('/') else { continue };
-        entries.push(project.suite_passed(component, suite).map_err(|problem| problem.located())?);
+        entries.push(project.suite_passed(component, suite).map_err(|problem| located(&problem))?);
     }
     let new_head = commit_entries(root, &request.head, &entries)?;
     Ok(Ran::Built { new_head, suites })
