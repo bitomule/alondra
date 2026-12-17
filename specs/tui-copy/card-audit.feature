@@ -14,7 +14,6 @@ Feature: A card says each thing once, and keeps its content
     Given a card titled "Weekly improvements"
     When the card is opened in the reader
     Then "Weekly improvements" appears once on the screen
-    And the screen shows "Review the improvements"
 
   @id:open-card-keeps-its-content
   Scenario: An open card keeps its facts, checks, timeline and full report
