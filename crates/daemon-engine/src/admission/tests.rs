@@ -2,6 +2,7 @@ use super::*;
 use crate::machine_watch::step_on;
 use crate::node_reports::{Envelope, Report};
 use alondra_core::Machine;
+use alondra_core::machine_incident::MachineResource;
 use alondra_core::domain::{Actor, AgentId, Command, CommandEnvelope, PROTOCOL_VERSION};
 
 const MIN: Millis = 60_000;
@@ -463,8 +464,9 @@ fn a_node_waiting_for_the_machine_leaves_its_slot_and_comes_back_through_the_gat
     assert_eq!(ask(&domain, "t2", now), Err(Hold::Slots { working: 1, limit: 1 }));
 
     assert!(gate.hold_back(&domain, "agent-t1", Reason::Declared { reason: "The build ran out of memory".into() }, now + MIN));
+    finish(&domain, "t1", now + MIN);
     let snapshot = gate.snapshot(&domain, now + MIN).unwrap();
-    assert_eq!(snapshot.working, 0, "its mod still reports the turn that called wait_for_machine, yet it waits");
+    assert_eq!(snapshot.working, 0, "the turn that called wait_for_machine ended and it waits");
     let resume = Waiting { key: Key::Resume("agent-t1".into()), priority: TaskPriority::Normal, resuming: true, since: now + MIN };
     assert_eq!(snapshot.queue.first().map(|head| &head.key), Some(&resume.key),
         "the measures say there is room: it is first to come back, ahead of new starts, without waiting out any minutes");
@@ -473,6 +475,106 @@ fn a_node_waiting_for_the_machine_leaves_its_slot_and_comes_back_through_the_gat
     assert_eq!((snapshot.working, snapshot.working_tasks.into_iter().collect::<Vec<_>>()), (1, vec![TaskId::from("t1")]),
         "back from its wait it takes its slot again");
     assert_eq!(ask(&domain, "t2", now + MIN), Err(Hold::Slots { working: 1, limit: 1 }));
+}
+
+/// A node waited for the CPU while bazelqueue held its builds at 4.79 load per core, and Alondra
+/// brought it back in under two minutes because only memory and disk decided.
+#[test]
+fn a_node_that_waits_for_the_cpu_stays_paused_until_the_load_leaves_the_band_bazelqueue_holds_with() {
+    let (_home, domain) = world();
+    let gate = &domain.live.gate;
+    gate.tune(Tuning { spacing: 0, limit: Some(Limit::Fixed(1)) });
+    create(&domain, "t1");
+    let now = alondra_core::now_millis();
+    assert_eq!(ask(&domain, "t1", now), Ok(()));
+    start(&domain, "t1", now);
+    let reason = "The build queue holds my build".to_owned();
+    domain.live.machine_watch.declare("agent-t1", Some(MachineResource::Cpu), &reason, 0, now + MIN);
+    assert!(gate.hold_back(&domain, "agent-t1", Reason::Declared { reason }, now + MIN));
+    finish(&domain, "t1", now + MIN);
+    let load = |per_core: f64, at: Millis| crate::machine_watch::pace(&domain, &Machine { at, memory_free_percent: Some(50), cpus: 10, load: [per_core * 10.0; 3], ..Machine::default() });
+    let returns = |at: Millis| gate.snapshot(&domain, at).unwrap().queue.iter().any(|head| head.key == Key::Resume("agent-t1".into()));
+
+    load(4.79, now + MIN);
+    assert!(!returns(now + MIN), "4.79 load per core is over what bazelqueue holds with");
+    load(3.5, now + 2 * MIN);
+    assert!(!returns(now + 2 * MIN), "bazelqueue holds until the load is under 3, not 4");
+    load(2.9, now + 3 * MIN);
+    assert!(returns(now + 3 * MIN), "under 3 the queue lets builds go and the node comes back");
+    load(3.5, now + 4 * MIN);
+    assert!(returns(now + 4 * MIN), "the load rising to 3.5 again holds nothing that was released");
+}
+
+/// 7 November: a node waited for the disk and was resumed at 8.4 GB free while bazelqueue held
+/// its builds under 10 GiB; Alondra's own line for one more build is 5 GB.
+#[test]
+fn a_node_that_waits_for_the_disk_stays_paused_while_bazelqueue_holds_builds_for_low_disk() {
+    let (_home, domain) = world();
+    let gate = &domain.live.gate;
+    gate.tune(Tuning { spacing: 0, limit: Some(Limit::Fixed(1)) });
+    create(&domain, "t1");
+    let now = alondra_core::now_millis();
+    assert_eq!(ask(&domain, "t1", now), Ok(()));
+    start(&domain, "t1", now);
+    let reason = "The build queue holds builds for low disk".to_owned();
+    domain.live.machine_watch.declare("agent-t1", Some(MachineResource::Disk), &reason, 0, now + MIN);
+    assert!(gate.hold_back(&domain, "agent-t1", Reason::Declared { reason }, now + MIN));
+    finish(&domain, "t1", now + MIN);
+    let free = |gb: u64, at: Millis| crate::machine_watch::pace(&domain, &Machine { at, memory_free_percent: Some(50), cpus: 10, load: [1.0; 3],
+        disk_total: 500 * GIB as u64, disk_available: gb * GIB as u64, ..Machine::default() });
+    let returns = |at: Millis| gate.snapshot(&domain, at).unwrap().queue.iter().any(|head| head.key == Key::Resume("agent-t1".into()));
+
+    free(8, now + MIN);
+    assert!(!returns(now + MIN), "8 GiB free is enough for Alondra but bazelqueue holds under 10 GiB");
+    free(11, now + 2 * MIN);
+    assert!(returns(now + 2 * MIN), "over 10 GiB the queue lets builds go and the node comes back");
+}
+
+/// A node answered «Noted, end your turn» to wait_for_machine(memory) and was woken as a turn that
+/// ended with nothing: the gate had resumed it while the turn that declared the wait still ran, so
+/// that turn ended with no pause to end on.
+#[test]
+fn a_declared_wait_is_not_resumed_while_the_turn_that_declared_it_still_runs() {
+    let (_home, domain) = world();
+    let gate = &domain.live.gate;
+    gate.tune(Tuning { spacing: 0, limit: Some(Limit::Fixed(1)) });
+    create(&domain, "t1");
+    let now = alondra_core::now_millis();
+    assert_eq!(ask(&domain, "t1", now), Ok(()));
+    start(&domain, "t1", now);
+    let reason = "The tests died for lack of memory".to_owned();
+    domain.live.machine_watch.declare("agent-t1", Some(MachineResource::Memory), &reason, 0, now + SAMPLE);
+    assert!(gate.hold_back(&domain, "agent-t1", Reason::Declared { reason }, now + SAMPLE));
+    let returns = |at: Millis| gate.snapshot(&domain, at).unwrap().queue.iter().any(|head| head.key == Key::Resume("agent-t1".into()));
+
+    assert!(!returns(now + 2 * SAMPLE), "its turn still runs: it has not even ended on the pause");
+    assert!(returns(now + 3 * MIN), "a turn that never reports its end does not hold it forever");
+    finish(&domain, "t1", now + 3 * SAMPLE);
+    assert!(returns(now + 3 * SAMPLE), "once the turn ended on the pause, the Mac has room and it comes back");
+}
+
+/// 8 November: nodes that waited for the build queue were woken at 01:35 and 01:44, and again from
+/// 02:32 to 03:55 with 2192 MiB available against the 4096 MiB their queued build asked for.
+#[test]
+fn a_node_that_waits_for_the_build_queue_stays_paused_while_its_build_is_still_in_it() {
+    let (_home, domain) = world();
+    let gate = &domain.live.gate;
+    gate.tune(Tuning { spacing: 0, limit: Some(Limit::Fixed(1)) });
+    create(&domain, "t1");
+    let now = alondra_core::now_millis();
+    assert_eq!(ask(&domain, "t1", now), Ok(()));
+    start(&domain, "t1", now);
+    run(&domain, Actor::System, Command::RecordTaskWorktree { task_id: "t1".into(), path: "/work/t1".into(), origin: alondra_core::domain::WorktreeOrigin::Task, branch: None });
+    let reason = "My build waits in the queue".to_owned();
+    domain.live.machine_watch.declare("agent-t1", Some(MachineResource::BuildQueue), &reason, 0, now + MIN);
+    assert!(gate.hold_back(&domain, "agent-t1", Reason::Declared { reason }, now + MIN));
+    finish(&domain, "t1", now + MIN);
+    let returns = |at: Millis| gate.snapshot(&domain, at).unwrap().queue.iter().any(|head| head.key == Key::Resume("agent-t1".into()));
+
+    domain.live.machine_watch.fix_queue_workspaces(&["/work/other", "/work/t1"]);
+    assert!(!returns(now + 2 * MIN), "its build is queued: the Mac's own measures say nothing of that");
+    domain.live.machine_watch.fix_queue_workspaces(&["/work/other"]);
+    assert!(returns(now + 3 * MIN), "only other nodes' builds are left in the queue, so its own came out");
 }
 
 #[test]

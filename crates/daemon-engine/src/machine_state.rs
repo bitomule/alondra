@@ -19,6 +19,10 @@ use alondra_core::{Machine, MemoryCompressor, MemoryPressure, Millis};
 pub(crate) const ROOM_WINDOW: Millis = 60_000;
 /// Under macOS's warning, one start every this long, so the memory of each shows before the next.
 pub(crate) const WARNING_SPACING: Millis = 3 * 60_000;
+/// What bazelqueue counts as thrashing: swap-outs per minute above this hold its builds.
+const THRASHING_BYTES_PER_MINUTE: f64 = 64.0 * MIB as f64;
+const OVERLOAD_ABOVE: f64 = 4.0;
+const OVERLOAD_BELOW: f64 = 3.0;
 const GIB: i64 = 1 << 30;
 const MIB: u64 = 1 << 20;
 /// Free memory no start may take the Mac under.
@@ -89,6 +93,12 @@ pub struct MacState {
     swap_hold: Option<NoRoom>,
     pub load: f64,
     pub cpus: usize,
+    /// Whether the load per core went over `OVERLOAD_ABOVE` and has not fallen under `OVERLOAD_BELOW`
+    /// since: the same band bazelqueue holds its queue with, so a node that waits for the CPU
+    /// returns when the queue lets builds go.
+    pub cpu_overloaded: bool,
+    /// Whether macOS reports critical memory pressure or swaps out faster than bazelqueue allows.
+    pub memory_thrashing: bool,
     /// The samples of the last `ROOM_WINDOW` and the one before them, from which the swap-outs of
     /// the whole minute are counted.
     samples: VecDeque<Sample>,
@@ -126,6 +136,9 @@ impl MacState {
         });
         self.free_percent = free.or(self.free_percent);
         self.pressure = machine.memory_pressure.or(self.pressure);
+        let swapping_out = machine.compressor.zip(self.swap_rates)
+            .is_some_and(|(compressor, (_, outs))| outs * 60.0 * compressor.page_size as f64 > THRASHING_BYTES_PER_MINUTE);
+        self.memory_thrashing = self.pressure == Some(MemoryPressure::Critical) || swapping_out;
         self.compressor = machine.compressor;
         let swapped_out = machine.compressor.map(|compressor| compressor.swapouts.saturating_mul(compressor.page_size));
         self.samples.push_back(Sample { at: now, pressure: self.pressure, free, swapped_out });
@@ -237,6 +250,12 @@ impl MacState {
         }
         self.load = machine.load[0];
         self.cpus = machine.cpus;
+        let per_core = self.load / self.cpus as f64;
+        if per_core > OVERLOAD_ABOVE {
+            self.cpu_overloaded = true;
+        } else if per_core < OVERLOAD_BELOW {
+            self.cpu_overloaded = false;
+        }
     }
 }
 

@@ -86,6 +86,9 @@ struct Record {
     swap: crate::swap_disk::SwapDisk,
     #[serde(skip)]
     swap_short: bool,
+    /// What a test says bazelqueue reports instead of asking it.
+    #[serde(skip)]
+    queue_workspaces: Option<std::collections::BTreeSet<String>>,
     /// What a node of each project takes at its peak on each other volume builds were seen to
     /// write to, by mount point; such a volume is watched like one nodes were launched on.
     #[serde(default)]
@@ -552,6 +555,33 @@ impl MachineWatch {
         let remaining = i128::from(space.free) - i128::from(builds);
         Some(format!("{swap}; container free {:.2} GB, builds reserved {:.2} GB, free less builds {:.2} GB",
             space.free as f64 / 1_000_000_000.0, builds as f64 / 1_000_000_000.0, remaining as f64 / 1_000_000_000.0))
+    }
+
+    /// The resources bazelqueue holds new builds for right now, by the rules it applies: a load per
+    /// core in its band, critical memory pressure or swapping, and less than its safety margin free
+    /// on the boot disk. A node that waits for one of them is not resumed while it holds.
+    pub(crate) fn build_queue_holds(&self) -> Vec<MachineResource> {
+        let record = self.record();
+        [(MachineResource::Cpu, record.mac.cpu_overloaded), (MachineResource::Memory, record.mac.memory_thrashing),
+            (MachineResource::Disk, record.boot_disk.is_some_and(|space| space.free < crate::disk::BUILD_QUEUE_FREE_DISK_BYTES))]
+            .into_iter().filter(|(_, held)| *held).map(|(resource, _)| resource).collect()
+    }
+
+    /// The workspaces with a build in bazelqueue that has not finished: queued behind others or
+    /// running. Asked of the queue only when a node waits for it.
+    pub(crate) fn queue_workspaces(&self) -> std::collections::BTreeSet<String> {
+        if let Some(fixed) = self.record().queue_workspaces.clone() {
+            return fixed;
+        }
+        #[cfg(test)]
+        return Default::default();
+        #[cfg(not(test))]
+        crate::build_queue::unfinished_workspaces()
+    }
+
+    #[cfg(any(test, feature = "test-hooks"))]
+    pub(crate) fn fix_queue_workspaces(&self, workspaces: &[&str]) {
+        self.record().queue_workspaces = Some(workspaces.iter().map(|workspace| (*workspace).to_owned()).collect());
     }
 
     /// Whether the fullest disk fell under its floor.

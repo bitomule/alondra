@@ -4,7 +4,9 @@
 //! `IN_FLIGHT`), and none while the disk has no room for its build
 //! on top of what the nodes at work may still take (`disk_peaks`). A paused node coming back, the user's Resume
 //! included, passes the same checks as a start. Memory only ever holds starts and
-//! resumes, never pauses a working node, and the CPU holds nothing: builds spend it, agents spend memory. The
+//! resumes, never pauses a working node, and the CPU holds no start: builds spend it, agents spend memory. A
+//! node that declared it waits for the CPU, memory, the disk or the build queue stays paused while bazelqueue
+//! holds builds for that resource, and until the turn that declared the wait ends. The
 //! limit is the user's number, or in automatic what this Mac's memory takes at the measured cost of a node. What does not
 //! fit waits in a queue ordered by priority, then resumed work before new starts, then age.
 //!
@@ -19,7 +21,7 @@ use crate::pauses::{Pauses, Paused, Reason};
 use crate::machine_state::{MacState, NoRoom, WARNING_SPACING};
 use crate::domain_store::{AutoLaunchReason, AutoLaunchState};
 use alondra_core::domain::{AgentId, Command, CommandEnvelope, DomainState, NodeEvent, NodePhase, PROTOCOL_VERSION, Pause, PauseCleanup, PauseReason, TaskId, TaskPriority, TaskState};
-use alondra_core::machine_incident::bytes_text;
+use alondra_core::machine_incident::{bytes_text, MachineResource};
 use alondra_core::views::{Lang, LiveHold, LivePacing, LivePaused, LivePauseReason, LiveQueued};
 use alondra_core::Millis;
 use alondra_core::options::{NodeLimit, NodeLimits};
@@ -43,6 +45,8 @@ const TICK: Duration = Duration::from_secs(10);
 /// How long a task stays stranded before it goes back to work: a state between two commands of the
 /// same step never reaches it.
 pub(crate) const STRANDED_AFTER: Millis = 5 * 60_000;
+/// How long a declared wait holds its resume for its own turn to end.
+const DECLARING_TURN_GRACE: Millis = 2 * 60_000;
 /// How often the log repeats why the queue waits while the reason stays the same.
 const HOLD_LOG_EVERY: Millis = 10 * 60_000;
 
@@ -557,6 +561,15 @@ fn hold_of(inner: &Inner, head: &Waiting, snapshot: &Snapshot, now: Millis) -> R
     decide(head, snapshot.working, snapshot.limit, &mac, snapshot.in_flight, inner.saved.last_admission, inner.tuning.spacing, now)
 }
 
+/// A node that declared a wait is still in the turn that declared it: resuming it now would leave
+/// no pause for that turn to end on, and it would be woken as a turn that ended with nothing. A turn
+/// that never reports its end stops holding the resume after `DECLARING_TURN_GRACE`.
+fn declaring_turn_runs(domain: &DomainRuntime, session: &str, paused: &Paused, now: Millis) -> bool {
+    matches!(paused.reason, Reason::Declared { .. })
+        && now.saturating_sub(paused.since) < DECLARING_TURN_GRACE
+        && domain.live.mods.session(session).and_then(|reported| reported.working_since).is_some_and(|since| Some(since) == paused.turn_since)
+}
+
 fn on_volume(volume: Option<&str>) -> String {
     volume.map(|volume| format!(" on {volume}")).unwrap_or_default()
 }
@@ -982,7 +995,22 @@ fn snapshot_locked(domain: &DomainRuntime, state: &DomainState, inner: &Inner, q
     let usage_clear = !domain.live.usage_pause.is_active();
     let probe = crate::api_failures::outage_probe(&inner.saved.pauses.paused, &domain.live.api_watch, now);
     let resumed = &inner.saved.pauses.resumed;
+    let declared = domain.live.machine_watch.declared();
+    let queue_holds = domain.live.machine_watch.build_queue_holds();
+    let queued_workspaces = if declared.values().any(|declared| declared.resource == Some(MachineResource::BuildQueue)) {
+        domain.live.machine_watch.queue_workspaces()
+    } else {
+        BTreeSet::new()
+    };
+    let sessions_waiting_for = |wanted: &dyn Fn(MachineResource) -> bool| -> BTreeSet<String> {
+        declared.iter().filter(|(_, declared)| declared.resource.is_some_and(wanted)).map(|(session, _)| session.clone()).collect()
+    };
+    let waits_for_queue = sessions_waiting_for(&|resource| queue_holds.contains(&resource));
+    let waits_in_queue = sessions_waiting_for(&|resource| resource == MachineResource::BuildQueue);
+    let builds_in_queue = |paused: &Paused| state.tasks.get(&paused.task).is_some_and(|task| task.worktrees.keys().any(|path| queued_workspaces.contains(path)));
     let returning = inner.saved.pauses.paused.iter()
+        .filter(|(session, paused)| paused.released || resumed.contains_key(*session) || !(matches!(paused.reason, Reason::Declared { .. }) && (waits_for_queue.contains(*session) || waits_in_queue.contains(*session) && builds_in_queue(paused))))
+        .filter(|(session, paused)| paused.released || resumed.contains_key(*session) || !declaring_turn_runs(domain, session, paused, now))
         .filter(|(_, paused)| !(paused.reason == Reason::Disk && working_tasks.contains(&paused.task)))
         .filter(|(session, _)| inner.refused.get(*session).is_none_or(|refused| lifecycle_revision(state, session) != Some(*refused)))
         .filter(|(session, paused)| resumed.contains_key(*session) || match &paused.reason {

@@ -17,6 +17,8 @@ use std::sync::OnceLock;
 /// Where a Mac keeps its writable data; `/` on any other system.
 pub const BOOT_DATA: &str = "/System/Volumes/Data";
 pub const LOW_DISK_BYTES: u64 = 5_000_000_000;
+/// Free space under which bazelqueue holds new builds (its default safety margin, 10240 MiB).
+pub const BUILD_QUEUE_FREE_DISK_BYTES: u64 = 10_240 * 1_048_576;
 pub(crate) const FLOOR_DISK_BYTES: u64 = 2_000_000_000;
 const RECOVERY_MARGIN_BYTES: u64 = 2_000_000_000;
 const FLOOR_RECOVERY_MARGIN_BYTES: u64 = 1_000_000_000;

@@ -78,6 +78,7 @@ pub mod local_actions;
 pub mod local_network_card;
 pub mod machine;
 pub mod machine_state;
+mod build_queue;
 pub mod machine_watch;
 pub mod mcp_probe;
 pub mod mcp_remove;
