@@ -45,6 +45,7 @@ tests = [
   "crates/scenarios/cases/a-presented-pull-request-whose-ledger-expired-lists-it-again/scenario.toml",
   "crates/scenarios/cases/a-presented-pull-request-with-a-real-conflict-is-refused-as-before/scenario.toml",
   "crates/scenarios/cases/a-presented-pull-request-whose-joined-ledger-still-holds-is-delivered/scenario.toml",
+  "crates/scenarios/cases/a-presented-pull-request-after-the-queue-updated-it-is-delivered-once-its-judgments-hold/scenario.toml",
   "crates/scenarios/cases/an-accepted-pull-request-whose-only-conflicts-are-ledgers-is-merged-without-the-node/scenario.toml",
   "crates/scenarios/cases/an-accepted-pull-request-whose-ledger-expired-goes-back-naming-it/scenario.toml",
   "crates/scenarios/cases/an-accepted-pull-request-with-a-real-conflict-goes-back-as-before/scenario.toml",

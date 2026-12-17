@@ -468,8 +468,14 @@ impl super::Client {
                 log!("could not tell which files {} conflicts with {} in: {reason}", pr.id, pr.base);
                 false
             }
-            Ok(Ok(Planned::UpToDate)) => false,
-            Ok(Err(_)) | Err(_) => false,
+            Ok(Ok(Planned::UpToDate)) => {
+                log!("{} conflicts with {}, yet its branch already holds it", pr.id, pr.base);
+                false
+            }
+            Ok(Err(_)) | Err(_) => {
+                log!("which files {} conflicts with {} in could not be read in time", pr.id, pr.base);
+                false
+            }
         }
     }
 

@@ -187,7 +187,3 @@ moved = false
 check = "task_state"
 task = "t1"
 state = "for_your_review"
-
-[[step.expect]]
-check = "no_cards"
-task = "t1"

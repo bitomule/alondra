@@ -1,5 +1,5 @@
 # spec: branch-update.presented-pr/expired-are-listed
-name = "a task without stages presents a pull request that conflicts with main only in the ledger entry of a suite, which main recorded for its own inputs: Alondra brings the branch up to date with main taking main's entry, and presenting again at the new head lists that suite, and only it, to validate again"
+name = "a task without stages delivered a pull request that the user accepted, and main moved on changing the tests that judge its scenarios: the merge queue brings the branch up to date and hands it back, and presenting again at the new head without judging them lists those judgments, and only them, to validate"
 max_virtual = "3h"
 
 [[step]]
@@ -153,28 +153,39 @@ task = "t1"
 moved = false
 
 [[step]]
+do = "present"
+task = "t1"
+id = "result-1"
+prs = [7]
+body = "Partial refunds work."
+scenarios = ["billing.partial/part"]
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
 do = "origin_commit"
 task = "t1"
 message = "Round amounts to cents"
 ledger = "owed"
 
 [[step.files]]
-path = "crates/billing/src/money.rs"
-text = "pub fn cents(amount: u32) -> u32 { amount * 100 }\n"
+path = "crates/billing/tests/refunds.rs"
+text = "// spec: billing.partial/part\n#[test]\nfn part() { assert_eq!(refund(30, 10), 10); assert_eq!(refund(30, 40), 30); }\n\n// spec: billing.partial/alone\n#[test]\nfn alone() { assert!(dependencies().is_empty()); }\n"
 
 [[step]]
-do = "present"
-task = "t1"
-id = "result-conflict"
-prs = [7]
-body = "Partial refunds work."
-scenarios = ["billing.partial/part"]
-refused = "pr_branch_updated"
-naming_head = 7
+do = "press"
+presentation = "result-1"
+action = "merge"
+
+[[step]]
+do = "rest"
+max = "10m"
 
 [[step]]
 do = "checkpoint"
-name = "brought-up-to-date"
+name = "handed-back"
 
 [[step.expect]]
 check = "pr_head"
@@ -182,17 +193,24 @@ pr = 7
 task = "t1"
 moved = true
 
-[[step]]
-do = "rest"
-max = "5m"
+[[step.expect]]
+check = "pr_state_in"
+repository = "demo/app"
+pr = 7
+state = "open"
+
+[[step.expect]]
+check = "task_state"
+task = "t1"
+state = "running"
 
 [[step]]
 do = "present"
 task = "t1"
-id = "result-1"
+id = "result-2"
 prs = [7]
 body = "Partial refunds work."
 scenarios = ["billing.partial/part"]
 refused = "validation_pending"
-says = ["billing/unit"]
-omits = ["billing.partial/part", "billing.partial/alone"]
+says = ["billing.partial/part", "billing.partial/alone"]
+omits = ["billing/unit"]
