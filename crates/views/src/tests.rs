@@ -10246,6 +10246,23 @@ fn a_report_that_repeats_the_description_shows_its_images_too() {
 }
 
 #[test]
+fn an_attachment_whose_content_is_an_image_is_one_whatever_its_name_says() {
+    let mut state = fixture();
+    let attachment = |id: &str, name: &str, digest: char| alondra_domain_model::AttachmentRef {
+        id: id.into(), name: name.into(), content_digest: digest.to_string().repeat(64),
+        content_reference: format!("files/domain-v2/{}", digest.to_string().repeat(64)), bytes: 10,
+    };
+    state.interactions.get_mut(&"i-1".into()).unwrap().attachments = vec![
+        attachment("unnamed", "iPhone Air, español, oscuro: progreso con Cancelar (35 %)", 'a'),
+        attachment("other", "notes without extension", 'b'),
+    ];
+    let live = LiveSnapshot { image_digests: vec!["a".repeat(64)], ..Default::default() };
+    let view = render(&state, &live, Client::Ios, Lang::En, "card:i-1", "");
+    let kinds: Vec<_> = card_of(&view).attachments.iter().map(|a| (a.id.as_str(), a.kind)).collect();
+    assert_eq!(kinds, [("unnamed", AttachmentKind::Image), ("other", AttachmentKind::Binary)]);
+}
+
+#[test]
 fn attachments_expose_typed_download_routes_without_disk_paths() {
     let mut state = fixture();
     let attachment = |id: &str, name: &str, reference: &str| alondra_domain_model::AttachmentRef {
