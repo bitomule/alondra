@@ -1,7 +1,3 @@
 [adequate]
-<<<<<<< HEAD
-inputs = "sha256:63412a49b29beb7abe514ace0f5385b0533288b97940c9e007448644aa3f1c69"
-=======
 inputs = "sha256:67ce7aa1f63e7bdbaf3c4b69c89a39ebc727fa4739d6e69a8f07c298acb0888f"
->>>>>>> de8712313157f8f03ec1fa8694dd5d02e1af1d23
 verdict = "met"
