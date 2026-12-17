@@ -438,6 +438,9 @@ pub enum LifecycleRecord {
         resume: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         text: Option<String>,
+        /// Alondra ended the host (a restart of the daemon, an error of its own), not the session.
+        #[serde(default, skip_serializing_if = "is_false")]
+        by_alondra: bool,
     },
     /// The resting execution's host and native process closed, keeping its session.
     HostReleased,
@@ -713,9 +716,10 @@ fn event(task: &TaskId, record: &LifecycleRecord, lifecycle: &TaskLifecycle) -> 
         })?,
         LifecycleRecord::Answered { card, input, .. } => Event::Answer { card: card.clone(), input: input_id(task, input)? },
         LifecycleRecord::HostStopped { unheard_card } => runtime(RuntimeFact::HostStopped { unheard_card: unheard_card.clone() })?,
-        LifecycleRecord::HostEnded { unheard_card, resume, .. } => runtime(RuntimeFact::HostEnded {
+        LifecycleRecord::HostEnded { unheard_card, resume, by_alondra, .. } => runtime(RuntimeFact::HostEnded {
             unheard_card: unheard_card.clone(),
             resume: resume.as_deref().map(|input| input_id(task, input)).transpose()?,
+            by_alondra: *by_alondra,
         })?,
         LifecycleRecord::HostReleased => Event::HostReleased,
         LifecycleRecord::HostRetaken => Event::HostRetaken,
@@ -1032,10 +1036,11 @@ fn record_of(task: &TaskId, event: &Event, texts: &BTreeMap<InputId, String>, li
         },
         Event::Pause { card, owner } => LifecycleRecord::Paused { card: card.clone(), owner: Some((*owner).into()) },
         Event::Runtime { fact: RuntimeFact::HostStopped { unheard_card }, .. } => LifecycleRecord::HostStopped { unheard_card: unheard_card.clone() },
-        Event::Runtime { fact: RuntimeFact::HostEnded { unheard_card, resume }, .. } => LifecycleRecord::HostEnded {
+        Event::Runtime { fact: RuntimeFact::HostEnded { unheard_card, resume, by_alondra }, .. } => LifecycleRecord::HostEnded {
             unheard_card: unheard_card.clone(),
             resume: resume.as_ref().map(|input| input.as_str().into()),
             text: resume.as_ref().and_then(|input| texts.get(input).cloned()),
+            by_alondra: *by_alondra,
         },
         Event::HostReleased => LifecycleRecord::HostReleased,
         Event::HostRetaken => LifecycleRecord::HostRetaken,
@@ -2383,6 +2388,7 @@ impl DomainState {
             unheard_card: card.clone(),
             text: resume.as_ref().map(|_| resumed_text.clone()),
             resume,
+            by_alondra,
         } };
         let delivered = lifecycle.phase() == TaskPhase::Delivered && after_merge.is_none();
         let cut = matches!(lifecycle.activity(), ActivityView::Working | ActivityView::OwnWork | ActivityView::Continuation);
@@ -3451,12 +3457,13 @@ fn keeps_closing<'a>(journal: impl DoubleEndedIterator<Item = &'a LifecycleRecor
 /// new host resumes it: the turn then ends on the card that says Alondra could not resume it.
 pub const RESUMES_WITHOUT_PROGRESS: usize = 10;
 
-/// The hosts of the execution that ended since a turn of it last finished, Alondra stopped its host,
-/// a takeover started it again or it was admitted.
+/// The hosts of the session that ended on their own since a turn of it last finished, Alondra stopped
+/// its host, a takeover started it again or it was admitted. A host Alondra ended itself (each
+/// restart of the daemon ends the hosts it cannot adopt) says nothing about the session.
 fn ends_without_progress<'a>(journal: impl DoubleEndedIterator<Item = &'a LifecycleRecord>) -> usize {
     journal.rev()
         .take_while(|record| !matches!(record, LifecycleRecord::TurnEnded { .. } | LifecycleRecord::HostStopped { .. } | LifecycleRecord::TakenOver | LifecycleRecord::Admitted { .. }))
-        .filter(|record| matches!(record, LifecycleRecord::HostEnded { .. }))
+        .filter(|record| matches!(record, LifecycleRecord::HostEnded { by_alondra: false, .. }))
         .count()
 }
 
@@ -3772,11 +3779,24 @@ mod resume_count_tests {
     use super::*;
 
     fn ended() -> LifecycleRecord {
-        LifecycleRecord::HostEnded { unheard_card: InteractionId("ended".into()), resume: Some("go on".into()), text: None }
+        LifecycleRecord::HostEnded { unheard_card: InteractionId("ended".into()), resume: Some("go on".into()), text: None, by_alondra: false }
+    }
+
+    fn ended_by_alondra() -> LifecycleRecord {
+        LifecycleRecord::HostEnded { unheard_card: InteractionId("restarted".into()), resume: Some("go on".into()), text: None, by_alondra: true }
     }
 
     fn finished() -> LifecycleRecord {
         LifecycleRecord::TurnEnded { turn: "turn".into(), unheard_card: InteractionId("turn".into()), wake: None, text: None, awaits: None, stalled: false }
+    }
+
+    #[test]
+    fn hosts_that_alondra_ended_are_not_deaths_of_the_session() {
+        let mut journal: Vec<LifecycleRecord> = vec![finished()];
+        journal.extend((0..RESUMES_WITHOUT_PROGRESS * 2).map(|_| ended_by_alondra()));
+        assert_eq!(ends_without_progress(journal.iter()), 0, "restarts of the daemon never run the resumes out");
+        journal.push(ended());
+        assert_eq!(ends_without_progress(journal.iter()), 1, "only the session's own end counts");
     }
 
     #[test]
