@@ -61,34 +61,62 @@ impl Report {
 /// Where every decision goes: the component that cites it most, `legacy` when none does.
 struct Homes {
     of: BTreeMap<String, String>,
+    names: BTreeMap<String, String>,
 }
 
 impl Homes {
-    fn new(project: &Project, rest: &str) -> Self {
+    fn new(project: &Project, rest: Option<&str>) -> Self {
         let mut cited: BTreeMap<&str, BTreeMap<&str, usize>> = BTreeMap::new();
         for loaded in project.specs() {
             for decision in &loaded.spec.decisions {
                 *cited.entry(decision).or_default().entry(&loaded.component).or_default() += 1;
             }
         }
-        let of = project
-            .decisions()
+        let decisions = project.decisions();
+        let most_cited = |id: &str| {
+            cited.get(id).and_then(|by| by.iter().max_by(|a, b| a.1.cmp(b.1).then(b.0.cmp(a.0))).map(|(component, _)| component.to_string()))
+        };
+        let successor = |id: &str| {
+            let mut seen = BTreeSet::new();
+            let mut current = id.to_owned();
+            loop {
+                let next = decisions.iter().find(|decision| decision.id == current).and_then(|decision| decision.superseded_by.clone()).or_else(|| {
+                    decisions.iter().find(|decision| decision.supersedes.contains(&current)).map(|decision| decision.id.clone())
+                })?;
+                if !seen.insert(next.clone()) {
+                    return None;
+                }
+                if let Some(home) = most_cited(&next) {
+                    return Some(home);
+                }
+                current = next;
+            }
+        };
+        let of: BTreeMap<String, String> = decisions
             .iter()
-            .map(|decision| {
-                let home = cited
-                    .get(decision.id.as_str())
-                    .and_then(|by| by.iter().max_by(|a, b| a.1.cmp(b.1).then(b.0.cmp(a.0))).map(|(component, _)| component.to_string()))
-                    .unwrap_or_else(|| rest.to_owned());
-                (decision.id.clone(), home)
+            .filter_map(|decision| {
+                let home = most_cited(&decision.id).or_else(|| successor(&decision.id)).or_else(|| rest.map(str::to_owned))?;
+                Some((decision.id.clone(), home))
             })
             .collect();
-        Self { of }
+        let names = of
+            .iter()
+            .map(|(id, home)| {
+                let taken = project.specs().iter().any(|loaded| loaded.component == *home && loaded.spec.id.split_once('.').map(|(_, name)| name) == Some(id.as_str()));
+                (id.clone(), if taken { format!("{id}-decision") } else { id.clone() })
+            })
+            .collect();
+        Self { of, names }
+    }
+
+    fn name<'a>(&'a self, id: &'a str) -> &'a str {
+        self.names.get(id).map(String::as_str).unwrap_or(id)
     }
 
     fn reference(&self, from: &str, id: &str) -> String {
         match self.of.get(id) {
-            Some(home) if home != from => format!("{home}/{id}"),
-            _ => id.to_owned(),
+            Some(home) if home != from => format!("{home}/{}", self.name(id)),
+            _ => self.name(id).to_owned(),
         }
     }
 }
@@ -96,8 +124,8 @@ impl Homes {
 pub(crate) fn migrate(project: &Project, files: &dyn Files) -> Migration {
     let mut migration = Migration::default();
     let components = project.components();
-    let rest = components.iter().find(|component| component.owns_rest).map(|component| component.id.clone()).unwrap_or_else(|| "legacy".to_owned());
-    let homes = Homes::new(project, &rest);
+    let rest = components.iter().find(|component| component.owns_rest).map(|component| component.id.clone());
+    let homes = Homes::new(project, rest.as_deref());
     let mut methods = Methods::new(project);
     let mut cited: BTreeMap<String, BTreeSet<&'static str>> = BTreeMap::new();
     for marker in project.markers() {
@@ -122,11 +150,13 @@ pub(crate) fn migrate(project: &Project, files: &dyn Files) -> Migration {
     }
 
     for decision in project.decisions() {
-        let home = homes.of.get(&decision.id).cloned().unwrap_or_else(|| rest.clone());
-        let Some(component) = components.iter().find(|component| component.id == home) else { continue };
+        let Some((home, component)) = homes.of.get(&decision.id).and_then(|home| Some((home.clone(), components.iter().find(|component| component.id == *home)?))) else {
+            migration.report.decisions.push(json!({ "id": decision.id, "from": decision.path, "left": "no component cites it, nor a decision that supersedes it, and no component owns the rest" }));
+            continue;
+        };
         let folder = folder_of(&component.path);
-        let target = format!("{folder}/adr/{}.md", decision.id);
-        let supersedes: Vec<String> = decision.supersedes.iter().map(|id| homes.reference(&home, id)).collect();
+        let target = format!("{folder}/adr/{}.md", homes.name(&decision.id));
+        let supersedes: Vec<String> = decision.supersedes.iter().filter(|id| homes.of.contains_key(*id)).map(|id| homes.reference(&home, id)).collect();
         for id in &decision.supersedes {
             if let Some(other) = homes.of.get(id).filter(|other| **other != home) {
                 depends.entry(home.clone()).or_default().insert(other.clone());
@@ -137,6 +167,9 @@ pub(crate) fn migrate(project: &Project, files: &dyn Files) -> Migration {
         migration.removes.insert(decision.path.clone());
         let cited_by: BTreeSet<&str> = project.specs().iter().filter(|loaded| loaded.spec.decisions.contains(&decision.id)).map(|loaded| loaded.component.as_str()).collect();
         let mut entry = json!({ "id": decision.id, "from": decision.path, "to": target, "home": home, "cited_by": cited_by });
+        if homes.name(&decision.id) != decision.id {
+            entry["renamed"] = json!(homes.name(&decision.id));
+        }
         if supersedes.len() > 1 {
             entry["supersedes_dropped"] = json!(supersedes[1..]);
         }

@@ -318,6 +318,58 @@ fn a_decision_goes_to_the_component_that_cites_it_most_and_the_others_depend_on_
     assert_eq!(migration.report.decisions[0]["home"], "billing");
 }
 
+pub(crate) fn decision(id: &str, title: &str, status: &str, supersedes: &str, superseded_by: &str) -> Vec<u8> {
+    format!("+++\nid = \"{id}\"\ntitle = \"{title}\"\nstatus = \"{status}\"\ndate = \"2026-11-01\"\nsupersedes = [{supersedes}]\nsuperseded_by = \"{superseded_by}\"\n+++\n\n## Context\n\n{title}.\n\n## Decision\n\n{title}.\n\n## Consequences\n\nNone.\n\n## Confirmation\n\nA test.\n").into_bytes()
+}
+
+pub(crate) fn with_a_decision_named_like_a_rule() -> Memory {
+    let mut files = project();
+    let cart = text(&files, "specs/shop/cart.feature").replacen("@spec:shop.cart\n", "@spec:shop.cart\n@decision:cart\n", 1);
+    files.0.insert("specs/shop/cart.feature".to_owned(), cart.into_bytes());
+    files.0.insert("docs/decisions/cart.md".to_owned(), decision("cart", "A cart holds one order", "accepted", "", ""));
+    files
+}
+
+#[test]
+fn a_decision_nobody_cites_goes_with_the_decision_that_supersedes_it() {
+    let mut files = project();
+    let hold = text(&files, "docs/decisions/hold-payments.md").replace("supersedes = []", "supersedes = [\"pay-on-order\"]");
+    files.0.insert("docs/decisions/hold-payments.md".to_owned(), hold.into_bytes());
+    files.0.insert("docs/decisions/pay-on-order.md".to_owned(), decision("pay-on-order", "Take the payment with the order", "superseded", "", "hold-payments"));
+
+    let (_, after) = migrated(&files);
+
+    assert!(text(&after, "specs/billing/adr/pay-on-order.md").contains("component = \"billing\"\n"));
+    assert!(text(&after, "specs/billing/adr/hold-payments.md").contains("supersedes = \"pay-on-order\"\n"));
+    assert_eq!(probata_errors(&after), Vec::<String>::new());
+}
+
+#[test]
+fn a_decision_with_no_component_to_go_to_stays_where_it_was_and_is_reported() {
+    let mut files = project();
+    for path in ["specs/legacy/boundary.toml", "specs/legacy/all-tests.feature", "tools/tests/test_suite.py"] {
+        files.0.remove(path);
+    }
+    files.0.insert("docs/decisions/use-cents.md".to_owned(), decision("use-cents", "Amounts are counted in cents", "accepted", "", ""));
+
+    let (migration, after) = migrated(&files);
+
+    assert!(after.0.contains_key("docs/decisions/use-cents.md"));
+    assert!(!after.0.keys().any(|path| path.ends_with("/adr/use-cents.md")));
+    assert!(migration.report.decisions.iter().any(|entry| entry["id"] == "use-cents" && entry["left"].is_string()));
+    assert_eq!(probata_errors(&after), Vec::<String>::new());
+}
+
+#[test]
+fn a_decision_named_like_a_rule_of_its_component_is_renamed() {
+    let (migration, after) = migrated(&with_a_decision_named_like_a_rule());
+
+    assert!(text(&after, "specs/shop/adr/cart-decision.md").contains("title = \"A cart holds one order\"\n"));
+    assert!(text(&after, "specs/shop/cart.feature").contains("@decision:cart-decision\n"));
+    assert!(migration.report.decisions.iter().any(|entry| entry["id"] == "cart" && entry["renamed"] == "cart-decision"));
+    assert_eq!(probata_errors(&after), Vec::<String>::new());
+}
+
 #[test]
 fn test_marks_name_the_rule_and_the_method_of_their_suite() {
     let (_, after) = migrated(&project());
