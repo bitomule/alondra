@@ -8,6 +8,21 @@ use std::collections::{BTreeMap, BTreeSet};
 use alondra_spec_engine::{Component, EvidenceKind, Files, Kind, LoadedSpec, Project, Promise, Scenario, Status, Verdict, matches, part_path};
 use serde_json::{Value, json};
 
+const BAZEL_TEST: &str = "bazel/test";
+/// The extensions the methods of a migrated project use, installed by the migration where the
+/// project has none: path, text and whether it runs.
+const BAZEL_EXTENSION: [(&str, &str, bool); 3] = [
+    ("extensions/bazel/extension.json", include_str!("../../../extensions/bazel/extension.json"), false),
+    ("extensions/bazel/probata-bazel", include_str!("../../../extensions/bazel/probata-bazel"), true),
+    ("extensions/bazel/README.md", include_str!("../../../extensions/bazel/README.md"), false),
+];
+const ALL_TESTS_EXTENSION: [(&str, &str, bool); 2] = [
+    ("extensions/all-tests/extension.json", include_str!("../../../extensions/all-tests/extension.json"), false),
+    ("extensions/all-tests/probata-all-tests", include_str!("../../../extensions/all-tests/probata-all-tests"), true),
+];
+const BAZEL_RUNNER: &str = "extensions/bazel/probata-bazel";
+const ALL_TESTS_RUN: &str = "all-tests/run";
+const ALL_TESTS_RUNNER: &str = "extensions/all-tests/probata-all-tests";
 pub(crate) const PROBATA_TOML: &str = "probata.toml";
 pub(crate) const UNIT: &str = "unit";
 pub(crate) const ALL_TESTS: &str = "all-tests";
@@ -21,6 +36,7 @@ pub(crate) const SURFACE_OPERATION: &str = "public-surface";
 #[derive(Debug, Default)]
 pub(crate) struct Migration {
     pub writes: BTreeMap<String, Vec<u8>>,
+    pub executables: BTreeSet<String>,
     pub removes: BTreeSet<String>,
     pub report: Report,
 }
@@ -38,6 +54,8 @@ pub(crate) struct Report {
     pub dropped: Vec<Value>,
     pub untested: Vec<String>,
     pub edited: Vec<Value>,
+    pub suites: Vec<Value>,
+    pub installed: Vec<String>,
 }
 
 impl Report {
@@ -54,11 +72,14 @@ impl Report {
             "dropped": self.dropped,
             "untested": self.untested,
             "edited": self.edited,
+            "suites": self.suites,
+            "installed": self.installed,
         })
     }
 }
 
-/// Where every decision goes: the component that cites it most, `legacy` when none does.
+/// Where every decision goes: the component that cites it most, else the home of the decision that
+/// supersedes it, else the component that owns the rest.
 struct Homes {
     of: BTreeMap<String, String>,
     names: BTreeMap<String, String>,
@@ -126,7 +147,7 @@ pub(crate) fn migrate(project: &Project, files: &dyn Files) -> Migration {
     let components = project.components();
     let rest = components.iter().find(|component| component.owns_rest).map(|component| component.id.clone());
     let homes = Homes::new(project, rest.as_deref());
-    let mut methods = Methods::new(project);
+    let mut methods = Methods::new(project, &mut migration.report);
     let mut cited: BTreeMap<String, BTreeSet<&'static str>> = BTreeMap::new();
     for marker in project.markers() {
         cited.entry(marker.scenario.clone()).or_default().insert(methods.of_test(&marker.path).unwrap_or(UNIT));
@@ -210,7 +231,19 @@ pub(crate) fn migrate(project: &Project, files: &dyn Files) -> Migration {
     mark_implementations(project, files, &methods, &mut migration);
 
     let specs_dir = project.settings().specs.dir.clone();
-    migration.writes.insert(format!("{specs_dir}/{PROBATA_TOML}"), probata_toml(&methods.used).into_bytes());
+    migration.writes.insert(format!("{specs_dir}/{PROBATA_TOML}"), probata_toml(&methods.used, &methods.targets(project), &methods.timeouts).into_bytes());
+    for (method, extension) in [(UNIT, &BAZEL_EXTENSION[..]), (ALL_TESTS, &ALL_TESTS_EXTENSION[..])] {
+        if !methods.timeouts.contains_key(method) || files.read(extension[0].0).is_some() {
+            continue;
+        }
+        for (path, text, runs) in extension {
+            migration.writes.insert((*path).to_owned(), text.as_bytes().to_vec());
+            if *runs {
+                migration.executables.insert((*path).to_owned());
+            }
+        }
+        migration.report.installed.push(folder_of(extension[0].0).to_owned());
+    }
     for path in files.paths() {
         if path.starts_with(&format!("{specs_dir}/ledger/")) {
             migration.removes.insert(path);
@@ -236,19 +269,57 @@ fn folder_of(path: &str) -> &str {
 /// `unit` for the tests of any other suite, a judgment method for a judged scenario.
 struct Methods {
     suites: Vec<(Vec<String>, &'static str)>,
+    labels: Vec<(Vec<String>, Vec<String>)>,
+    timeouts: BTreeMap<&'static str, u32>,
     used: BTreeSet<&'static str>,
 }
 
+fn concrete_label(argument: &str) -> bool {
+    argument.starts_with("//") && argument.contains(':') && !argument.contains("...") && !argument.ends_with(":all") && !argument.ends_with(":all-targets")
+}
+
 impl Methods {
-    fn new(project: &Project) -> Self {
+    fn new(project: &Project, report: &mut Report) -> Self {
         let mut suites = vec![];
+        let mut labels = vec![];
+        let mut timeouts: BTreeMap<&'static str, u32> = BTreeMap::new();
         for component in project.components() {
             for suite in &component.suites {
                 let method = if suite.run.iter().any(|argument| argument == "//...") { ALL_TESTS } else { UNIT };
                 suites.push((suite.tests.clone(), method));
+                let timeout = timeouts.entry(method).or_default();
+                *timeout = (*timeout).max(suite.timeout_minutes);
+                let mut entry = json!({ "suite": format!("{}/{}", component.id, suite.id), "method": method, "run": suite.run });
+                if method == UNIT {
+                    let concrete: Vec<String> = suite.run.iter().filter(|argument| concrete_label(argument)).cloned().collect();
+                    let patterns: Vec<&String> = suite.run.iter().filter(|argument| argument.starts_with("//") && !concrete_label(argument)).collect();
+                    let flags: Vec<&String> = suite.run.iter().skip(2).filter(|argument| argument.starts_with('-')).collect();
+                    if !patterns.is_empty() {
+                        entry["patterns_not_carried"] = json!(patterns);
+                    }
+                    if !flags.is_empty() {
+                        entry["flags_not_carried"] = json!(flags);
+                    }
+                    entry["targets"] = json!(concrete);
+                    labels.push((suite.tests.clone(), concrete));
+                }
+                report.suites.push(entry);
             }
         }
-        Self { suites, used: BTreeSet::new() }
+        Self { suites, labels, timeouts, used: BTreeSet::new() }
+    }
+
+    /// Each marked test file with the concrete test targets of every suite whose tests it is part of.
+    fn targets(&self, project: &Project) -> BTreeSet<(String, String)> {
+        let mut rows = BTreeSet::new();
+        for marker in project.markers() {
+            for (tests, labels) in &self.labels {
+                if tests.iter().any(|pattern| matches(pattern, &marker.path)) {
+                    rows.extend(labels.iter().map(|label| (marker.path.clone(), label.clone())));
+                }
+            }
+        }
+        rows
     }
 
     fn of_test(&self, path: &str) -> Option<&'static str> {
@@ -698,8 +769,24 @@ fn component_toml(component: &Component, components: &[Component], cited: &BTree
     out
 }
 
-fn probata_toml(used: &BTreeSet<&'static str>) -> String {
-    let mut out = format!("[method.{UNIT}]\nuses = \"bazel/test\"\n\n[method.{ALL_TESTS}]\nuses = \"all-tests/run\"\n");
+fn probata_toml(used: &BTreeSet<&'static str>, targets: &BTreeSet<(String, String)>, timeouts: &BTreeMap<&'static str, u32>) -> String {
+    let mut out = format!("[method.{UNIT}]\nuses = \"{BAZEL_TEST}\"\n\n[method.{ALL_TESTS}]\nuses = \"{ALL_TESTS_RUN}\"\n");
+    if !targets.is_empty() || timeouts.contains_key(UNIT) {
+        out.push_str(&format!("\n[runner.{UNIT}]\npath = {}\n", toml_string(BAZEL_RUNNER)));
+        if let Some(minutes) = timeouts.get(UNIT) {
+            out.push_str(&format!("timeout = \"{minutes}min\"\n"));
+        }
+        if !targets.is_empty() {
+            out.push_str("targets = [\n");
+            for (path, label) in targets {
+                out.push_str(&format!("  [{}, {}],\n", toml_string(path), toml_string(label)));
+            }
+            out.push_str("]\n");
+        }
+    }
+    if let Some(minutes) = timeouts.get(ALL_TESTS) {
+        out.push_str(&format!("\n[runner.{ALL_TESTS}]\npath = {}\ntimeout = \"{minutes}min\"\n", toml_string(ALL_TESTS_RUNNER)));
+    }
     for (method, judged) in [(REVIEW, "agent"), (LOOK, "capture"), (DEMO, "video")] {
         if used.contains(method) {
             out.push_str(&format!("\n[method.{method}]\njudged = \"{judged}\"\n"));

@@ -143,3 +143,24 @@ Feature: The specs of Alondra's engine become a Probata project
     When "alondra spec migrate --branch" runs in it
     Then it ends with 0 and prints how many validations were pending
     And "alondra.toml" turns Probata on and the ledger files are gone
+
+  @id:suite-targets
+  Scenario: Each marked test runs the targets its suite ran
+    Given the suite "unit" of "shop" runs "//crates/shop:shop_test" and claims "crates/shop/tests/*.rs"
+    When the checkout is migrated
+    Then the runner of the method "unit" in "specs/probata.toml" runs "extensions/bazel/probata-bazel" with the row "crates/shop/tests/cart.rs" to "//crates/shop:shop_test"
+    And it has the longest time limit of those suites, and the method "all-tests" the 240 minutes of the suite of "legacy"
+    And no row names a test of the suite that runs every test
+
+  @id:suite-targets-not-carried
+  Scenario: A target pattern or a test flag of a suite is reported
+    Given the suite "unit" of "shop" runs "//crates/shop/..." with "--test_arg=cart"
+    When the checkout is migrated
+    Then the report lists the suite "shop/unit" with "//crates/shop/..." as a pattern and "--test_arg=cart" as a flag it could not carry
+
+  @id:installs-extensions
+  Scenario: The migration installs the extensions its methods use and keeps the project's own
+    Given the checkout has its own "extensions/all-tests/extension.json" and no "extensions/bazel"
+    When the checkout is migrated
+    Then it writes the extension "extensions/bazel" with "probata-bazel" executable
+    And "extensions/all-tests/extension.json" keeps its bytes and the report lists only "extensions/bazel" as installed

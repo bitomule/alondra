@@ -860,6 +860,10 @@ fn migrate_here(checkout: &Checkout, project: &Project, report: Option<&Path>, d
             std::fs::create_dir_all(parent)?;
         }
         std::fs::write(&target, bytes).with_context(|| path.clone())?;
+        if migration.executables.contains(path) {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755)).with_context(|| path.clone())?;
+        }
     }
     let mut summary = migration.report.to_json();
     if branch {
@@ -986,6 +990,26 @@ fn diagnostic_json(found: &probata::diag::Diagnostic) -> serde_json::Value {
 
 /// The migration computed and read by Probata in memory: nothing is written and nothing waits for
 /// a clean validation, so a repository can be rehearsed as it is.
+/// What `analyze` gives with the extensions the migration would install beside the project's own,
+/// in a folder removed afterwards.
+#[expect(clippy::disallowed_methods, reason = "The dry run removes this private directory before it returns.")]
+fn with_extensions<T>(checkout: &Checkout, migration: &migrate::Migration, analyze: impl FnOnce(&Path) -> T) -> Result<T> {
+    let root = std::env::temp_dir().join(format!("alondra-migrate-{}", std::process::id()));
+    let written = (|| -> Result<()> {
+        let existing = checkout.paths().into_iter().filter(|path| path.starts_with("extensions/")).filter_map(|path| Some((path.clone(), checkout.read(&path)?)));
+        let installed = migration.writes.iter().filter(|(path, _)| path.starts_with("extensions/")).map(|(path, bytes)| (path.clone(), bytes.clone()));
+        for (path, bytes) in existing.chain(installed) {
+            let target = root.join(&path);
+            std::fs::create_dir_all(target.parent().unwrap_or(&root))?;
+            std::fs::write(target, bytes)?;
+        }
+        Ok(())
+    })();
+    let found = written.map(|()| analyze(&root));
+    let _ = std::fs::remove_dir_all(&root);
+    found
+}
+
 fn migrate_dry(checkout: &Checkout, project: &Project, pending: &Report, report: Option<&Path>, json: bool, out: &mut dyn Write) -> Result<i32> {
     let migration = migrate::migrate(project, checkout);
     let (carried, left) = migrate::judgments(project, &migration.report);
@@ -1002,7 +1026,10 @@ fn migrate_dry(checkout: &Checkout, project: &Project, pending: &Report, report:
         .collect();
     sources.sort();
     sources.dedup_by(|a, b| a.0 == b.0);
-    let (_, diagnostics) = probata::analyze_at(&sources, &checkout.root);
+    let diagnostics = match migration.report.installed.is_empty() {
+        true => probata::analyze_at(&sources, &checkout.root).1,
+        false => with_extensions(checkout, &migration, |root| probata::analyze_at(&sources, root).1)?,
+    };
     let checked: Vec<serde_json::Value> = diagnostics.iter().map(diagnostic_json).collect();
     let failed = checked.iter().any(|found| found["error"] == true);
     let mut summary = migration.report.to_json();
