@@ -432,13 +432,25 @@ impl DomainState {
     /// that card (a plan, a permission, a question inside its turn), or it asked one through
     /// Alondra; its delivery and a pause are no such wait.
     pub fn node_waits_on_user(&self, agent: &AgentId) -> bool {
+        self.node_waits_on_user_in(&self.fact_index(), agent)
+    }
+
+    /// Every node that waits on the user, found with one look at the tasks and cards for all of
+    /// them: asking `node_waits_on_user` of each node made the gate cost nodes × cards.
+    pub fn agents_waiting_on_user(&self) -> BTreeSet<&AgentId> {
+        let index = self.fact_index();
+        self.agents.values().map(|agent| &agent.id).filter(|agent| self.node_waits_on_user_in(&index, agent)).collect()
+    }
+
+    fn node_waits_on_user_in(&self, index: &FactIndex<'_>, agent: &AgentId) -> bool {
         use alondra_domain::LiveState;
         if self.node_phase(agent) != Some(&NodePhase::ThroughSdk) {
             return false;
         }
-        let facts = self.task_facts(agent);
-        let delivery = self.node_task(agent).and_then(|t| t.final_presentation.clone());
-        facts.card || facts.held || matches!(self.sdk_live(agent), Some(LiveState::WaitingUser(cards))
+        let facts = self.facts_in(index, agent);
+        let task = index.tasks.get(agent).map(|(_, task)| *task);
+        let delivery = task.and_then(|t| t.final_presentation.clone());
+        facts.card || facts.held || matches!(self.sdk_live_of(agent, task), Some(LiveState::WaitingUser(cards))
             if cards.iter().any(|card| !self.node_pause_card(card) && Some(card) != delivery.as_ref()))
     }
 
