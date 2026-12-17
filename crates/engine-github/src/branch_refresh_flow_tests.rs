@@ -6,7 +6,7 @@ use crate::domain_merges::{Checks, FakeGithub, MergeState, Merger};
 use crate::domain_runtime::DomainRuntime;
 use alondra_domain_model::*;
 use alondra_engine_doubles::branch_refresh::ScriptedRefresher;
-use alondra_engine_ports::branch_refresh::{BranchRefresher, Planned, Refresh};
+use alondra_engine_ports::branch_refresh::{BranchRefresher, Owed, Planned, Refresh};
 use alondra_engine_ports::spec_worktrees::SpecWorktrees;
 use std::sync::Arc;
 
@@ -104,7 +104,7 @@ async fn an_accepted_pull_request_whose_only_conflicts_are_derived_is_merged_at_
 async fn an_accepted_pull_request_with_an_expired_entry_goes_back_naming_only_that_entry() {
     let world = conflicting("expired");
     world.git.plans(builds_pushed());
-    world.git.expires(Ok(vec!["billing/unit".into()]));
+    world.git.expires(Ok(Owed { suites: vec!["billing/unit".into()], judgments: vec![] }));
     let mut merger = now();
     rounds(&world, &mut merger, 3).await;
     assert!(world.github.merged.lock().unwrap().is_empty());
@@ -154,7 +154,7 @@ async fn a_planned_update_whose_pushed_head_github_reports_is_carried_and_settle
     let pr = world.domain.state().unwrap().pull_requests[&PrId::from("pr")].clone();
     let status = world.github.status(&pr).await.unwrap();
     let outcome = crate::branch_refresh_flow::bring_up_to_date(&*world.domain, &*world.github, &pr, &status).await.unwrap();
-    assert_eq!(outcome, alondra_engine_ports::branch_refresh::Outcome::Current { head: PUSHED.into() });
+    assert_eq!(outcome, alondra_engine_ports::branch_refresh::Outcome::Settled { head: PUSHED.into(), updated: true, owed: Owed::default() });
     assert_eq!(delivered_at(&world), PUSHED);
     assert_eq!(refresh_state(&world), Some(BranchRefreshState::Settled));
     assert!(world.git.planned_requests().is_empty(), "nothing is pushed again");

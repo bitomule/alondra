@@ -44,7 +44,7 @@ fn run(request: &RunRequest) -> Result<Ran, String> {
     match specs::mode(&*files) {
         Ok((SpecMode::Off, _)) => return Ok(Ran::NothingToRun),
         Ok(_) => {}
-        Err(problem) => return Err(located(&problem)),
+        Err(problem) => return Err(problem.located()),
     }
     let project = specs::engine::load(&*files).map_err(|problems| {
         problems.iter().take(10).map(|p| format!("{}:{}: {}", p.path, p.line, p.message)).collect::<Vec<_>>().join("; ")
