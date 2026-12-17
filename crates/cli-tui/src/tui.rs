@@ -32,6 +32,7 @@ mod outbox;
 mod unsent;
 mod version_watch;
 mod view_feed;
+pub mod connection;
 mod view_render;
 mod work;
 
@@ -295,14 +296,16 @@ impl MacStatus {
         }
     }
 
-    fn direct(offline: bool, connected: bool, route: Option<alondra_client_port::transport::RouteKind>) -> Self {
+    fn direct(connection: connection::Connection, now: i64, route: Option<alondra_client_port::transport::RouteKind>) -> Self {
         use alondra_client_port::transport::RouteKind;
-        match (offline, connected, route) {
-            (true, _, _) => MacStatus::Offline,
-            (false, true, Some(RouteKind::Lan)) => MacStatus::Lan,
-            (false, true, Some(RouteKind::Tailscale)) => MacStatus::Tailscale,
-            (false, true, Some(RouteKind::Direct)) => MacStatus::Direct,
-            (false, true, Some(RouteKind::Relay)) => MacStatus::Relay,
+        if connection.notice_due(now) {
+            return MacStatus::Offline;
+        }
+        match (connection.is_online(), route) {
+            (true, Some(RouteKind::Lan)) => MacStatus::Lan,
+            (true, Some(RouteKind::Tailscale)) => MacStatus::Tailscale,
+            (true, Some(RouteKind::Direct)) => MacStatus::Direct,
+            (true, Some(RouteKind::Relay)) => MacStatus::Relay,
             _ => MacStatus::Connecting,
         }
     }
@@ -734,9 +737,9 @@ pub struct App {
     pub elicitation: Option<elicitation_form::ElicitationForm>,
     pub view_status: Option<ViewStatus>,
     pub view_data_epoch: Option<String>,
-    pub connected: bool,
+    pub connection: connection::Connection,
+    offline_drawn: bool,
     pub loaded: bool,
-    pub offline: bool,
     pub screen: Screen,
     pub schedules_open: bool,
     /// This Mac's permissions allowed always, open over the Tasks.
@@ -994,7 +997,7 @@ fn main_loop(terminal: &mut DefaultTerminal, mut macs: Vec<(App, Receiver<Msg>)>
             app.reconcile();
             draw(terminal, app)?;
             let attention: Vec<Option<usize>> =
-                macs.iter().map(|(app, _)| (!app.offline).then(|| app.attention())).collect();
+                macs.iter().map(|(app, _)| (!app.offline_shown()).then(|| app.attention())).collect();
             tab_title.show(&mut stdout(), title::text(&attention))?;
             dirty = false;
         }
@@ -1042,7 +1045,7 @@ fn main_loop(terminal: &mut DefaultTerminal, mut macs: Vec<(App, Receiver<Msg>)>
             dirty = true;
         }
         let local = &macs[0].0;
-        if !chosen && macs.len() > 1 && local.offline && !local.loaded {
+        if !chosen && macs.len() > 1 && local.connection.is_unreachable() && !local.loaded {
             active = 1;
             chosen = true;
             dirty = true;
@@ -1279,9 +1282,9 @@ impl App {
             elicitation: None,
             view_status: None,
             view_data_epoch: None,
-            connected: false,
+            connection: connection::Connection::default(),
+            offline_drawn: false,
             loaded: false,
-            offline: false,
             screen: Screen::Inbox,
             schedules_open: false,
             rules: None,
@@ -1454,7 +1457,7 @@ impl App {
             MacTarget::Local => (
                 alondra_client_port::transport::transport().relay_target()
                     .map_or_else(|| tr!("This Mac", "Este Mac").to_owned(), str::to_owned),
-                if self.offline {
+                if self.offline_shown() {
                     MacStatus::Offline
                 } else {
                     MacStatus::Here
@@ -1463,8 +1466,8 @@ impl App {
             MacTarget::Direct(connection) => (
                 connection.name().to_owned(),
                 MacStatus::direct(
-                    self.offline,
-                    self.connected,
+                    self.connection,
+                    now_millis(),
                     connection.route_kind(),
                 ),
             ),
@@ -2194,11 +2197,10 @@ impl App {
                     }
                 }
                 self.loaded = true;
-                if self.offline {
+                if self.connection.is_unreachable() {
                     self.reread_failed_settings(|_| false);
                 }
-                self.connected = true;
-                self.offline = false;
+                self.mac_answered();
                 self.reconcile();
             }
             Msg::ViewSection { section, result } => match result {
@@ -2215,8 +2217,7 @@ impl App {
                     return;
                 }
                 self.home_ticket = ticket;
-                self.connected = error.availability == crate::client::availability::Availability::Responding;
-                self.offline = !self.connected;
+                self.mac_failed(&error);
                 self.screen_view_asked = None;
                 if self.home_view.is_none() {
                     self.fail(format!("{:#}", error.error));
@@ -2292,7 +2293,7 @@ impl App {
             Msg::ViewFeed(Ok(feed)) => {
                 let pushed = feed.reset || !feed.stale.is_empty()
                     || self.view_status.as_ref().is_some_and(|status| status.version != feed.status.version);
-                if pushed || self.offline {
+                if pushed || self.connection.is_unreachable() {
                     self.reread_failed_settings(|key| feed.reset || feed.stale.iter().any(|stale| stale == key));
                 }
                 self.view_data_epoch = Some(feed.data_epoch);
@@ -2304,13 +2305,11 @@ impl App {
                     self.screen_view_asked = None;
                     self.load_screen_view();
                 }
-                self.connected = true;
-                self.offline = false;
+                self.mac_answered();
                 if self.home_view.is_none() { self.load_screen_view(); }
             }
             Msg::ViewFeed(Err(error)) => {
-                self.connected = error.availability == crate::client::availability::Availability::Responding;
-                self.offline = !self.connected;
+                self.mac_failed(&error);
                 if self.view_status.is_none() {
                     self.fail(format!("{:#}", error.error));
                 }
@@ -2324,8 +2323,7 @@ impl App {
             Msg::SyncError(error) => self.fail(error),
             Msg::Opened(text) => self.flash(text),
             Msg::Offline => {
-                self.connected = false;
-                self.offline = true;
+                self.connection.lost(now_millis());
             }
             Msg::TaskActions {
                 task,
@@ -2467,11 +2465,11 @@ impl App {
         let outcome = match result {
             Ok(ViewActionReply::Outcome(outcome)) => outcome,
             Err(Delivery::Unsent | Delivery::Unanswered) => {
-                self.optimistic.failed(command, now_millis());
+                self.optimistic.failed(command);
                 return;
             }
             Err(Delivery::Running) => {
-                self.optimistic.running(command, now_millis());
+                self.optimistic.running(command);
                 return;
             }
             Err(Delivery::Unknown(reason)) => alondra_view_model::unknown_outcome(reason, crate::i18n::lang()),
@@ -2561,6 +2559,27 @@ impl App {
             }
         }
         self.flash(text);
+    }
+
+    /// The Mac answered: whatever waited for it goes out again at once.
+    fn mac_answered(&mut self) {
+        self.connection.reached();
+        let now = now_millis();
+        self.unsent.wake(now);
+        self.optimistic.wake(now);
+    }
+
+    fn mac_failed(&mut self, failure: &crate::client::availability::ViewFailure) {
+        if failure.availability == crate::client::availability::Availability::Responding {
+            self.mac_answered();
+        } else {
+            self.connection.lost(now_millis());
+        }
+    }
+
+    /// Whether the user is told the Mac does not answer, which takes thirty seconds of silence.
+    pub fn offline_shown(&self) -> bool {
+        self.connection.notice_due(now_millis())
     }
 
     /// Sends again what is due and brings back the cards whose answer is overdue.
@@ -2729,6 +2748,8 @@ impl App {
             dirty = true;
         }
         dirty |= self.tick_answers(now);
+        let offline = self.offline_shown();
+        dirty |= std::mem::replace(&mut self.offline_drawn, offline) != offline;
         dirty |= self.tell_clock_skew();
         if matches!(self.target, MacTarget::Local)
             && let Some(notice) = alondra_client_port::transport::transport().local_notice()
