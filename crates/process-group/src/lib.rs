@@ -126,7 +126,8 @@ pub fn footprint(group: i32) -> io::Result<u64> {
     Ok(total)
 }
 
-fn process_footprint(pid: i32) -> io::Result<Option<u64>> {
+/// The bytes macOS charges the process `pid`, as [`footprint`] counts them; none once it is gone.
+pub fn process_footprint(pid: i32) -> io::Result<Option<u64>> {
     let mut usage = MaybeUninit::<libc::rusage_info_v2>::zeroed();
     clear_errno();
     // SAFETY: RUSAGE_INFO_V2 writes exactly one rusage_info_v2 into the buffer it is given.

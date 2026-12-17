@@ -851,6 +851,8 @@ pub fn pace(domain: &dyn Runtime, machine: &Machine) -> bool {
         Ok(footprints) => watch.measure_node_memory(now_millis(), footprints),
         Err(error) => watch.nodes_unavailable(&error),
     }
+    crate::runaway::watch(domain, machine.memory_total, now);
+    crate::load_log::record(domain, machine, now);
     let state = domain.state();
     watch.forget_named(&|task| state.tasks.get(task).is_none_or(|task| task.over()));
     let mac = watch.mac();

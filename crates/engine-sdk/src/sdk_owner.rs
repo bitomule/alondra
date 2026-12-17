@@ -3441,6 +3441,9 @@ pub trait SdkOwners {
 
     fn node_groups(&self) -> Vec<i32>;
 
+    /// The process group of the host of each node this daemon owns.
+    fn node_groups_by_agent(&self) -> BTreeMap<AgentId, i32>;
+
     /// Every owner goes as a crash of the daemon takes it, leaving its host running.
     fn crash_sdk_owners(&self);
 
@@ -3576,6 +3579,11 @@ impl<R: alondra_engine_ports::Runtime + ?Sized> SdkOwners for R {
     fn node_groups(&self) -> Vec<i32> {
         self.sdk_owners().held.lock_or_recover("the SDK owners").iter()
             .filter_map(|owner| owner.host().and_then(|host| host.process_group())).collect()
+    }
+
+    fn node_groups_by_agent(&self) -> BTreeMap<AgentId, i32> {
+        self.sdk_owners().held.lock_or_recover("the SDK owners").iter()
+            .filter_map(|owner| Some((owner.agent().clone(), owner.host()?.process_group()?))).collect()
     }
 
     fn retaking(&self) -> bool {
@@ -3785,6 +3793,10 @@ impl alondra_engine_ports::hosts::SdkHosts for Hosts {
 
     fn node_footprints(&self, runtime: &dyn Runtime) -> std::io::Result<BTreeMap<AgentId, u64>> {
         runtime.node_footprints()
+    }
+
+    fn node_groups(&self, runtime: &dyn Runtime) -> BTreeMap<AgentId, i32> {
+        runtime.node_groups_by_agent()
     }
 
     fn stop(&self, runtime: &dyn Runtime, agent: &AgentId) -> Result<(), Failed> {

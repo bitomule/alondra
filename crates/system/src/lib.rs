@@ -111,6 +111,20 @@ impl Processes for MacProcesses {
             unsafe { libc::kill(*pid as libc::pid_t, signal) };
         }
     }
+    fn footprints(&self, pids: &[u32]) -> std::collections::BTreeMap<u32, u64> {
+        pids.iter()
+            .filter_map(|pid| Some((*pid, alondra_process_group::process_footprint(i32::try_from(*pid).ok()?).ok().flatten()?)))
+            .collect()
+    }
+    fn busiest(&self, count: usize) -> Vec<String> {
+        static SYSTEM: std::sync::OnceLock<std::sync::Mutex<sysinfo::System>> = std::sync::OnceLock::new();
+        let mut system = alondra_foundation::locks::Poisonable::lock_or_recover(SYSTEM.get_or_init(Default::default), "the busiest programs");
+        system.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All, true, sysinfo::ProcessRefreshKind::nothing().with_cpu());
+        let mut busy: Vec<(f32, String)> = system.processes().values()
+            .map(|process| (process.cpu_usage(), process.name().to_string_lossy().into_owned())).collect();
+        busy.sort_by(|a, b| b.0.total_cmp(&a.0));
+        busy.into_iter().take(count).map(|(_, name)| name).collect()
+    }
 }
 
 pub struct MacAccounts;

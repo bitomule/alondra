@@ -7,4 +7,9 @@ pub trait Processes: Send + Sync {
     fn table(&self) -> Vec<Process>;
     /// Sends `signal` to each of `pids`.
     fn signal(&self, pids: &[u32], signal: i32);
+    /// The bytes macOS charges each of `pids` (the Memory column of Activity Monitor); a process
+    /// that is gone has none.
+    fn footprints(&self, pids: &[u32]) -> std::collections::BTreeMap<u32, u64>;
+    /// The names of the `count` programs using the most CPU right now, the busiest first.
+    fn busiest(&self, count: usize) -> Vec<String>;
 }
