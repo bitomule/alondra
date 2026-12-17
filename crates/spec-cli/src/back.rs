@@ -25,6 +25,12 @@ pub(crate) struct Back {
 /// `now` the tree to take back. `today` dates a decision written after the migration.
 pub(crate) fn back(before: &dyn Files, forward: &Migration, now: &dyn Files, specs_dir: &str, decisions_dir: &str, today: &str) -> Back {
     let mut out = Back::default();
+    let renamed: BTreeMap<String, String> = forward
+        .report
+        .decisions
+        .iter()
+        .filter_map(|entry| Some((entry["renamed"].as_str()?.to_owned(), entry["id"].as_str()?.to_owned())))
+        .collect();
     let now_paths: BTreeSet<String> = now.paths().into_iter().collect();
     for (path, written) in &forward.writes {
         match now.read(path) {
@@ -45,12 +51,13 @@ pub(crate) fn back(before: &dyn Files, forward: &Migration, now: &dyn Files, spe
                     out.converted.push(json!({ "path": path, "why": "changed since the migration: what changed after it is converted, a rule it split and someone changed stays split", "rules": kept }));
                 }
             }
-            Some(current) => convert(path, &current, before, specs_dir, decisions_dir, today, &mut out, "changed since the migration"),
+            Some(current) => convert(path, &current, before, specs_dir, decisions_dir, today, &renamed, &mut out, "changed since the migration"),
             None => out.converted.push(json!({ "path": path, "why": "removed since the migration: left as it is" })),
         }
     }
     for path in &forward.removes {
         if !now_paths.contains(path)
+            && !out.writes.contains_key(path)
             && let Some(original) = before.read(path)
         {
             out.writes.insert(path.clone(), original);
@@ -64,13 +71,42 @@ pub(crate) fn back(before: &dyn Files, forward: &Migration, now: &dyn Files, spe
         if before.read(path).as_ref() == Some(&current) {
             continue;
         }
-        convert(path, &current, before, specs_dir, decisions_dir, today, &mut out, "written after the migration");
+        convert(path, &current, before, specs_dir, decisions_dir, today, &renamed, &mut out, "written after the migration");
+    }
+    if !renamed.is_empty() {
+        for (path, bytes) in out.writes.iter_mut() {
+            if path.ends_with(".feature")
+                && let Ok(text) = std::str::from_utf8(bytes)
+            {
+                *bytes = decisions_renamed_back(text, &renamed).into_bytes();
+            }
+        }
+    }
+    out
+}
+
+fn decisions_renamed_back(text: &str, renamed: &BTreeMap<String, String>) -> String {
+    let mut out: String = text
+        .lines()
+        .map(|line| {
+            line.split(' ')
+                .map(|word| match word.strip_prefix("@decision:").and_then(|name| renamed.get(name)) {
+                    Some(id) => format!("@decision:{id}"),
+                    None => word.to_owned(),
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    if text.ends_with('\n') {
+        out.push('\n');
     }
     out
 }
 
 #[allow(clippy::too_many_arguments)]
-fn convert(path: &str, bytes: &[u8], before: &dyn Files, specs_dir: &str, decisions_dir: &str, today: &str, out: &mut Back, why: &str) {
+fn convert(path: &str, bytes: &[u8], before: &dyn Files, specs_dir: &str, decisions_dir: &str, today: &str, renamed: &BTreeMap<String, String>, out: &mut Back, why: &str) {
     let Ok(text) = std::str::from_utf8(bytes) else { return };
     let in_specs = path.starts_with(&format!("{specs_dir}/"));
     if path == crate::SETTINGS_PATH {
@@ -104,9 +140,13 @@ fn convert(path: &str, bytes: &[u8], before: &dyn Files, specs_dir: &str, decisi
         return;
     }
     if in_specs && path.contains("/adr/") && path.ends_with(".md") {
-        let id = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".md");
+        let name = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".md");
+        let id = renamed.get(name).map(String::as_str).unwrap_or(name);
         let target = format!("{decisions_dir}/{id}.md");
-        let decision = before.read(&target).unwrap_or_else(|| decision_back(id, text, today).into_bytes());
+        let decision = match before.read(&target) {
+            Some(original) => with_body(&String::from_utf8_lossy(&original), text).into_bytes(),
+            None => decision_back(id, text, today).into_bytes(),
+        };
         out.writes.insert(target, decision);
         out.removes.insert(path.to_owned());
         out.converted.push(json!({ "path": path, "why": format!("{why}: back among the decisions") }));
@@ -307,15 +347,24 @@ pub(crate) fn feature_restore(before: &str, forward: &str, now: &str) -> (String
     (out, kept)
 }
 
+fn split_header(text: &str) -> (&str, &str) {
+    for fence in ["+++", "---"] {
+        if let Some((header, body)) = text.strip_prefix(&format!("{fence}\n")).and_then(|rest| rest.split_once(&format!("\n{fence}\n"))) {
+            return (header, body);
+        }
+    }
+    ("", text)
+}
+
+/// The decision as it was before the migration, with the text its ADR has now.
+fn with_body(original: &str, adr: &str) -> String {
+    let (header, _) = split_header(original);
+    format!("+++\n{header}\n+++\n\n{}", split_header(adr).1.trim_start_matches('\n'))
+}
+
 /// A decision in the form of Alondra's engine, from an ADR written after the migration.
 fn decision_back(id: &str, text: &str, today: &str) -> String {
-    let (header, body) = match text.strip_prefix("+++\n").and_then(|rest| rest.split_once("\n+++\n")) {
-        Some((header, body)) => (header, body),
-        None => match text.strip_prefix("---\n").and_then(|rest| rest.split_once("\n---\n")) {
-            Some((header, body)) => (header, body),
-            None => ("", text),
-        },
-    };
+    let (header, body) = split_header(text);
     let field = |name: &str| {
         header.lines().find_map(|line| {
             let (key, value) = line.split_once(['=', ':'])?;

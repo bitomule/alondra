@@ -1,5 +1,5 @@
 use super::{back, marks_back};
-use crate::migrate::tests::{Memory, migrated, project, text};
+use crate::migrate::tests::{Memory, migrated, project, text, with_a_decision_named_like_a_rule};
 
 fn applied(now: &Memory, back: &super::Back) -> Memory {
     let mut files = now.0.clone();
@@ -69,4 +69,23 @@ fn marks_go_back_to_the_old_form_and_implements_lines_leave() {
     let text = "// implements: billing\n// spec: billing/refunds/twice [unit] billing/refunds/twice-2 [unit]\n# spec: legacy/all-tests/runs-every-test [all-tests]\nlet spec: Spec = x;\n";
 
     assert_eq!(marks_back(text), "// spec: billing.refunds/twice\n# spec: legacy.all-tests/runs-every-test\nlet spec: Spec = x;\n");
+}
+
+#[test]
+fn a_renamed_decision_goes_back_with_its_name_and_its_later_text() {
+    let before = with_a_decision_named_like_a_rule();
+    let (forward, mut after) = migrated(&before);
+    let cart = text(&after, "specs/shop/cart.feature");
+    after.0.insert("specs/shop/cart.feature".to_owned(), format!("{cart}\n  @id:empty @unit\n  Scenario: An empty cart\n    Given an empty cart\n    When it is paid\n    Then nothing is charged\n").into_bytes());
+    let adr = text(&after, "specs/shop/adr/cart-decision.md");
+    after.0.insert("specs/shop/adr/cart-decision.md".to_owned(), format!("{adr}\nIt was asked twice.\n").into_bytes());
+
+    let gone_back = applied(&after, &back(&before, &forward, &after, "specs", "docs/decisions", "2026-12-17"));
+
+    assert!(text(&gone_back, "specs/shop/cart.feature").starts_with("@spec:shop.cart\n@decision:cart\n"));
+    let decision = text(&gone_back, "docs/decisions/cart.md");
+    assert!(decision.starts_with("+++\nid = \"cart\"\n"), "{decision}");
+    assert!(decision.ends_with("A test.\n\nIt was asked twice.\n"), "{decision}");
+    assert!(!gone_back.0.contains_key("specs/shop/adr/cart-decision.md"));
+    assert!(!gone_back.0.contains_key("docs/decisions/cart-decision.md"));
 }
