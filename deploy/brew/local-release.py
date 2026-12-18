@@ -31,6 +31,8 @@ PREVIOUS_DOCTOR = 'previous-doctor'
 HANDOVER_CRASHES = ('planned', 'bg_stopped', 'sdk_admitted')
 SDK_REHEARSAL = {'--sandbox-tool': '//tools/sandbox:alondra-sandbox'}
 RELEASE_CONFIG = '--config=release'
+# What the release compiles goes to the remote cache, so the next one starts from it.
+UPLOAD_CONFIG = '--config=upload'
 # End-to-end tests, which no wildcard runs: a release names them. They start the real daemon or the
 # real hosts and their fake native Claude and Codex.
 RELEASE_ONLY_TESTS = ('//crates/alondrad:codex_adoption_process_test', '//crates/engine-sdk:engine_sdk_host_test')
@@ -54,15 +56,38 @@ HOST_IDENTIFIER = 'com.bitomule.alondra-host'
 HOST_ENTITLEMENTS = ROOT / 'agent-host/host-entitlements.plist'
 
 
-def run(*args, capture=False, env=None):
-    return subprocess.run(list(map(str, args)), cwd=ROOT, env=env, check=True,
+def run(*args, capture=False, env=None, check=True):
+    return subprocess.run(list(map(str, args)), cwd=ROOT, env=env, check=check,
                           text=True, stdout=subprocess.PIPE if capture else None).stdout
 
 
 def bazel(command, *args, capture=False):
     """Every Bazel call of a release, in the release configuration: compiled from scratch, never
     incrementally like the edit loop, so the tests and the shipped binaries share one build."""
-    return run('bazelisk', command, RELEASE_CONFIG, *args, capture=capture)
+    return run('bazelisk', command, RELEASE_CONFIG, UPLOAD_CONFIG, *args, capture=capture)
+
+
+def unvalidated_suites():
+    """The commands of the suites the spec ledger does not give as passed on this commit, each once.
+    Whatever the ledger lists is run as the suite declares it; nothing it already validated runs again."""
+    listing = json.loads(run('alondra', 'spec', 'validate', '--json', capture=True, check=False))
+    components = {item['component'] for item in listing['items'] if item['kind'] == 'passes' and item['state'] != 'valid'}
+    if not components:
+        return []
+    boundaries = json.loads(run('alondra', 'spec', 'list', capture=True))['components']
+    commands = []
+    for component in boundaries:
+        if component['id'] in components:
+            for suite in component['suites']:
+                if suite['run'] not in commands:
+                    commands.append(suite['run'])
+    return commands
+
+
+def release_checks():
+    for command in unvalidated_suites():
+        run(*command)
+    bazel('test', TEST_WRAPPER, '//deploy/brew/...', WRAPPER_TEST, *RELEASE_ONLY_TESTS)
 
 
 def local_guard():
@@ -325,7 +350,7 @@ def prepare(ver, source, output):
     discard_unfinished_preparation(ver, output)
     output.mkdir(parents=True, exist_ok=True)
     output.chmod(0o700)
-    bazel('test', TEST_WRAPPER, '//crates/...', '//deploy/brew/...', WRAPPER_TEST, *RELEASE_ONLY_TESTS)
+    release_checks()
     built = release_build(ver)
     for target in release.TARGETS:
         with tempfile.TemporaryDirectory(prefix='alondra-local-sign-') as temp:
