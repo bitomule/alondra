@@ -2,9 +2,13 @@
 @decision:alondra-merges-through-its-own-queue
 @decision:a-pull-request-is-brought-up-to-date-only-to-merge
 Feature: Accepted pull requests enter the default branch through Alondra's queue
-  Once the user accepts a pull request, Alondra always brings it up to date with the default
-  branch before merging it, also when it is only behind and nothing conflicts, so the commit that
-  enters the default branch is the one its ledger certifies. Two pull requests overlap when a
+  Once the user accepts a pull request, Alondra brings it up to date with the default branch
+  before merging it, also when it is only behind and nothing conflicts, so the commit that enters
+  the default branch is the one its ledger certifies. The only exception is a pull request it
+  cannot bring up to date: one stacked on another or targeting a branch other than the default
+  one, or one whose task worktree is missing, dirty or at another commit, or whose update or push
+  failed. That one is merged at the head the node pushed when nothing conflicts, and goes back to
+  the node when something does. Two pull requests overlap when a
   component one of them changes is the same as, or depends on, a component the other changes.
   Pull requests that do not overlap are merged without waiting for each other; those that
   overlap enter one after the other in the order the user accepted them, so the one that goes

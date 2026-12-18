@@ -2,14 +2,16 @@
 @decision:component-boundaries
 Feature: What the merge queue may reach
   The merge queue decides in which order accepted pull requests enter the default branch, brings
-  each one up to date through the branch update, and runs the suites that update expired. It runs
-  commands and git only in the task's own worktree and pushes only to that task's branch.
+  each one up to date through the branch update, and runs the suites that update expired. It asks
+  GitHub and reads reviews through the GitHub reads, and identifies which pull request a GitHub
+  answer is through the task close. It runs commands and git only in the task's own worktree and
+  pushes only to that task's branch.
 
   @id:depends-on-branch-update-and-spec-engine @boundary:dependencies
-  Scenario: The components it depends on are the branch update and the spec engine
+  Scenario: The components it depends on are the branch update, the spec engine, the GitHub reads and the task close
     Given the boundary of "merge-queue"
     When the components it depends on are listed
-    Then they are exactly "branch-update" and "spec-engine"
+    Then they are exactly "branch-update", "github-reads", "spec-engine" and "task-close"
 
   @id:runs-only-in-the-task-worktree
   Scenario: A suite the queue runs runs in the task's own worktree and pushes to its own branch
