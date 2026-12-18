@@ -1,0 +1,37 @@
+id = "spec-summaries"
+owns = [
+  "crates/domain-model/src/spec_summary.rs",
+  "crates/domain-model/src/spec_card.rs",
+  "crates/views/src/spec_summary.rs",
+  "crates/daemon-server/src/spec_views.rs",
+]
+inputs = [
+  "crates/cli-mcp/src/mcp.rs",
+  "plugin/skills/spec-design/SKILL.md",
+  "plugin/skills/alondra/SKILL.md",
+]
+depends_on = ["spec-engine", "task-flow"]
+
+[[suite]]
+id = "domain"
+run = ["bazelisk", "test", "//crates/domain-model:domain_model_test"]
+tests = ["crates/domain-model/src/spec_summary_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "rules"
+run = ["bazelisk", "test", "//crates/domain-rules:domain_rules_test"]
+tests = ["crates/domain-rules/src/spec_summary_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "views"
+run = ["bazelisk", "test", "//crates/views:views_test"]
+tests = ["crates/views/src/spec_summary_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "daemon"
+run = ["bazelisk", "test", "//crates/daemon-server:daemon_server_test"]
+tests = ["crates/daemon-server/src/spec_views_tests.rs"]
+timeout_minutes = 60
