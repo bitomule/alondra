@@ -44,6 +44,10 @@ body = "The CSV export is ready"
 do = "rest"
 max = "5m"
 
+[[step]]
+do = "checkpoint"
+name = "after-the-delivery"
+
 [[step.expect]]
 check = "view_shows"
 screen = "home"
