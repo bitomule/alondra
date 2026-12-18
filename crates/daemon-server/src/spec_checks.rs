@@ -6,6 +6,7 @@ use alondra_engine_ports::Runtime;
 use alondra_domain_model::specs::{self, KeptImages as _, Overlay, SpecCheck, SpecFile, SpecFiles, SpecLevel, SpecMode, MAX_MOCKUP_BYTES};
 use alondra_engine_ports::kept_images::HomeImages;
 use alondra_engine_ports::spec_worktrees::SpecWorktrees;
+use alondra_domain_model::spec_summary::{SpecSummary, SummaryBlock};
 use alondra_domain_model::{Command, Deliverer, DeliveryCheck, DomainError, DomainState, Task, TaskId};
 
 fn unreadable(error: impl std::fmt::Display) -> DomainError {
@@ -62,10 +63,43 @@ fn keep_mockups(domain: &dyn Runtime, state: &DomainState, task: &TaskId, files:
     Ok(())
 }
 
+/// Keeps the copy of each image block of a summary from the worktree file its `source` names: what
+/// the author says of the copy itself is never taken as it is.
+fn keep_summary_images(domain: &dyn Runtime, state: &DomainState, task: &TaskId, summary: &mut Option<SpecSummary>) -> Result<(), DomainError> {
+    let port = domain.ports().spec_worktrees();
+    let root = port.as_ref().and_then(|port| port.own(state, task));
+    let (Some(port), Some(root)) = (port, root) else { return Ok(()) };
+    keep_images(summary, &HomeImages::new(domain.home()), &|source| port.file(&root, source, MAX_MOCKUP_BYTES + 1))
+}
+
+/// `keep_summary_images` over whatever reads a file of the worktree.
+pub(crate) fn keep_images(summary: &mut Option<SpecSummary>, images: &dyn specs::KeptImages, read: &dyn Fn(&str) -> Result<Vec<u8>, String>) -> Result<(), DomainError> {
+    let Some(summary) = summary else { return Ok(()) };
+    for (index, block) in summary.blocks.iter_mut().enumerate() {
+        let SummaryBlock::Image { source, image, .. } = block else { continue };
+        *image = None;
+        let refused = |message: String| {
+            let mut refused = DomainError::new("summary_invalid", message);
+            refused.subject = Some(format!("summary.blocks[{index}].source"));
+            refused
+        };
+        let bytes = read(source).map_err(|why| refused(format!("Alondra could not read the image: {why}")))?;
+        if bytes.len() > MAX_MOCKUP_BYTES {
+            return Err(refused(format!("{source} is larger than {MAX_MOCKUP_BYTES} bytes")));
+        }
+        *image = Some(images.keep(&bytes).ok_or_else(|| refused(format!("{source} is not a PNG or JPEG image Alondra can read")))?);
+    }
+    Ok(())
+}
+
 /// Fills in a spec command what Alondra reads of the worktree, in place of whatever its sender
 /// put there: an agent's proposal as a device's edit.
 pub(crate) fn stamp(domain: &dyn Runtime, command: &mut Command) -> Result<(), DomainError> {
     let state = domain.state();
+    match command {
+        Command::ProposeAmendment { task_id, summary, .. } | Command::ProposeDecision { task_id, summary, .. } => keep_summary_images(domain, &state, task_id, summary)?,
+        _ => {}
+    }
     match command {
         Command::ProposeSpecs { task_id, files, .. } | Command::ProposeAmendment { task_id, files, .. } => keep_mockups(domain, &state, task_id, files, true)?,
         Command::ReviseSpecs { task_id, files, .. } => keep_mockups(domain, &state, task_id, files, false)?,
@@ -84,7 +118,7 @@ pub(crate) fn stamp(domain: &dyn Runtime, command: &mut Command) -> Result<(), D
                 Err(_) => SpecCheck::default(),
             };
         }
-        Command::ProposeDecision { task_id, decision, files, check } => {
+        Command::ProposeDecision { task_id, decision, files, check, .. } => {
             files.clear();
             *check = SpecCheck::default();
             let Some(port) = domain.ports().spec_worktrees() else { return Ok(()) };

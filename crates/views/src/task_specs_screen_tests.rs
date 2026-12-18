@@ -138,7 +138,7 @@ fn a_change_that_waits_for_the_user_is_named_above_the_approved_specs() {
     let before = sheets(&shown(&state, Lang::En, "task_specs:t-1"));
     state.tasks.get_mut(&"t-1".into()).unwrap().specs.amended(SpecAmendment {
         id: "a-1".into(), reason: "Refunds need a limit".into(), state: AmendmentState::Proposed, files: SpecFiles::new(),
-        before: SpecFiles::new(), check: None, card: Some("i-1".into()), words: None,
+        before: SpecFiles::new(), check: None, card: Some("i-1".into()), words: None, summary: None,
     });
     for (lang, text) in [(Lang::En, "A change to these specs waits for you"), (Lang::Es, "Un cambio de estas specs te espera")] {
         let view = shown(&state, lang, "task_specs:t-1");
@@ -355,7 +355,7 @@ mod from_the_map {
         task.specs.amended(SpecAmendment {
             id: "a1".into(), reason: "Refund in two steps".into(), state: AmendmentState::Proposed,
             files: [(PARTIAL_PATH.to_owned(), Some(model_specs::SpecContent::Text(now)))].into(),
-            before: [(PARTIAL_PATH.to_owned(), was)].into(), check: None, card: Some("i-2".into()), words: None,
+            before: [(PARTIAL_PATH.to_owned(), was)].into(), check: None, card: Some("i-2".into()), words: None, summary: None,
         });
         let card = state.interactions.get_mut(&"i-2".into()).unwrap();
         card.author = Author::System;
