@@ -1038,7 +1038,7 @@ mod tests {
     /// concurrent fork can keep from executing ("Text file busy").
     fn slow_status(root: &Path, seconds: u32) -> PathBuf {
         let dir = testing::task_worktree(&root.join("repositories"), "slow");
-        run(&dir, &["config", "core.fsmonitor", &format!("sleep {seconds}; exit 1 #")]);
+        run(&dir, &["config", "core.fsmonitor", &format!("/usr/bin/python3 -c 'import time; time.sleep({seconds})'; exit 1 #")]);
         dir
     }
 

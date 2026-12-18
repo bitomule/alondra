@@ -372,7 +372,7 @@ mod tests {
     /// another thread's fork still holds open for writing cannot be executed ("Text file busy"), and
     /// git then goes on without asking it.
     fn slow_status(dir: &std::path::Path, delay: std::time::Duration) {
-        let command = format!("sleep {}; exit 1 #", delay.as_secs_f64());
+        let command = format!("/usr/bin/python3 -c 'import time; time.sleep({})'; exit 1 #", delay.as_secs_f64());
         let git = std::process::Command::new("git").arg("-C").arg(dir).args(["config", "core.fsmonitor", &command]).output().unwrap();
         assert!(git.status.success());
     }
