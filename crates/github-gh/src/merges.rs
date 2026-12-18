@@ -111,6 +111,31 @@ impl PrMerger for GhCli {
     fn merge_bypassing<'a>(&'a self, pr: &'a PullRequest, _expected: &'a ProviderPrKey, head: &'a str, method: MergeMethod) -> Pending<'a, ()> {
         Box::pin(self.gh_merge(pr, head, method, true))
     }
+    fn status_over_rest<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, Option<Status>> {
+        Box::pin(async move {
+            let path = format!("repos/{}/pulls/{}", pr.repository, pr.number);
+            let Ok(answer) = self.api(&["--hostname", &alondra_domain_model::normalize_pr_host(&pr.host), &path], Duration::from_secs(30)).await else { return Ok(None) };
+            Ok(crate::rest::as_status(&answer))
+        })
+    }
+    fn merge_over_rest<'a>(&'a self, pr: &'a PullRequest, head: &'a str, method: MergeMethod) -> Pending<'a, Option<Result<(), GhFailure>>> {
+        Box::pin(async move {
+            let path = format!("repos/{}/pulls/{}/merge", pr.repository, pr.number);
+            let sha = format!("sha={head}");
+            let method = format!("merge_method={}", match method {
+                MergeMethod::Merge => "merge",
+                MergeMethod::Squash => "squash",
+                MergeMethod::Rebase => "rebase",
+            });
+            let host = alondra_domain_model::normalize_pr_host(&pr.host);
+            match self.api(&["--hostname", &host, "-X", "PUT", &path, "-f", &sha, "-f", &method], Duration::from_secs(120)).await {
+                Ok(answer) if answer.success() => Ok(Some(Ok(()))),
+                Ok(answer) => Ok(Some(Err(answer.failure()))),
+                Err(failure) if failure.rate_limited() => Ok(None),
+                Err(failure) => Ok(Some(Err(failure))),
+            }
+        })
+    }
     fn is_draft<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, bool> {
         Box::pin(async move {
             let url = pr_url(&pr.host, &pr.repository, pr.number);

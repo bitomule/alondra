@@ -79,6 +79,8 @@ struct World {
     merges_cleanly: BTreeMap<(String, String), Option<bool>>,
     /// Until when GitHub refuses every call for the account's rate limit.
     limited_until: Option<alondra_domain_model::Millis>,
+    /// Until when GitHub refuses GraphQL only: REST still answers.
+    graphql_held_until: Option<alondra_domain_model::Millis>,
     /// Every call that read pull requests, answered or refused: one per repository for a batch.
     pr_reads: u64,
 }
@@ -222,6 +224,7 @@ impl GithubWorld {
             squashes: false,
             merges_cleanly: BTreeMap::new(),
             limited_until: None,
+            graphql_held_until: None,
             pr_reads: 0,
         }))
     }
@@ -462,8 +465,20 @@ impl GithubWorld {
         self.world().pr_reads
     }
 
+    /// GitHub refuses GraphQL for `lasts` and answers REST.
+    pub fn hold_graphql(&self, lasts: std::time::Duration) {
+        self.world().graphql_held_until = Some(alondra_core::clock::now_millis() + lasts.as_millis() as alondra_domain_model::Millis);
+    }
+
+    fn rest_refused(&self) -> bool {
+        self.world().limited_until.is_some_and(|until| until > alondra_core::clock::now_millis())
+    }
+
     fn limit(&self) -> Option<RateLimit> {
-        let until = self.world().limited_until.filter(|until| *until > alondra_core::clock::now_millis())?;
+        let now = alondra_core::clock::now_millis();
+        let world = self.world();
+        let until = world.limited_until.into_iter().chain(world.graphql_held_until).filter(|until| *until > now).max()?;
+        drop(world);
         Some(RateLimit { kind: LimitKind::Primary, resumes: Some(until), message: "API rate limit already exceeded for user ID 1.".into(), budget: None })
     }
 
@@ -603,6 +618,34 @@ impl PrMerger for GithubWorld {
             passed: BTreeSet::new(), merge_state: github.merge_state, review_required: false, identity: world.identity(&pr.repository, pr.number).ok(),
         });
         Box::pin(async move { status })
+    }
+
+    fn status_over_rest<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, Option<Status>> {
+        if self.rest_refused() {
+            return Box::pin(async { Ok(None) });
+        }
+        let world = self.world();
+        let status = world.lookup(&pr.repository, pr.number).map(|(_, github)| {
+            let decided = match github.state {
+                PrState::Open => !github.draft && matches!(github.merge_state, MergeState::Clean | MergeState::Conflicting),
+                _ => true,
+            };
+            decided.then(|| Status {
+                state: github.state, head: github.head.clone(), head_ref: github.head_ref.clone(), base: github.base.clone(),
+                checks: if github.merge_state == MergeState::Clean { Checks::Passed } else { Checks::None },
+                passed: BTreeSet::new(), merge_state: github.merge_state, review_required: false, identity: world.identity(&pr.repository, pr.number).ok(),
+            })
+        });
+        Box::pin(async move { status })
+    }
+
+    fn merge_over_rest<'a>(&'a self, pr: &'a PullRequest, head: &'a str, method: MergeMethod) -> Pending<'a, Option<Result<(), GhFailure>>> {
+        if self.rest_refused() {
+            return Box::pin(async { Ok(None) });
+        }
+        let key = self.world().identity(&pr.repository, pr.number).map(|identity| identity.key);
+        let merged = key.map(|key| self.merge_as(pr, &key, head, method, false)).ok();
+        Box::pin(async move { Ok(merged) })
     }
 
     fn default_branch<'a>(&'a self, _pr: &'a PullRequest) -> Pending<'a, String> {
