@@ -186,7 +186,6 @@ impl GhCli {
     pub async fn run(&self, args: &[&str], dir: Option<&std::path::Path>, limit: Duration) -> Result<Vec<u8>, GhFailure> {
         let output = self.output(args, dir, limit).await?;
         if output.status.success() {
-            self.pause.answered(Budget::of_command(args));
             return Ok(output.stdout);
         }
         if output.status.code() == Some(4) {
@@ -220,10 +219,7 @@ impl GhCli {
         }
         match answer.rate_limit() {
             Some(limit) => Err(GhFailure::RateLimited(self.pause.refused(limit, budget))),
-            None => {
-                self.pause.answered(budget);
-                Ok(answer)
-            }
+            None => Ok(answer),
         }
     }
 

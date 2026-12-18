@@ -181,7 +181,15 @@ pub struct GithubPause(Mutex<Held>);
 #[derive(Default)]
 struct Held {
     until: BTreeMap<Hold, RateLimit>,
-    untimed_refusals: BTreeMap<Hold, u32>,
+    untimed: BTreeMap<Hold, Untimed>,
+}
+
+/// The refusals of one hold that named no time, and the wait the last one started.
+#[derive(Clone, Copy, Default)]
+struct Untimed {
+    refusals: u32,
+    ends: Millis,
+    wait: Millis,
 }
 
 impl GithubPause {
@@ -202,7 +210,7 @@ impl GithubPause {
     /// A refusal that names when calls resume holds the calls it spent until then: those of its
     /// budget for a primary limit, every call for a secondary one. One that does not, a secondary
     /// limit or one `gh` reports only in words, waits GitHub's minute, doubled each time it comes
-    /// back, at most sixteen. `budget` is the one the refused call spends, for a refusal that does
+    /// back while GitHub has not gone a whole wait without refusing, at most sixteen. `budget` is the one the refused call spends, for a refusal that does
     /// not name it.
     pub fn refused(&self, mut limit: RateLimit, budget: Budget) -> RateLimit {
         let mut held = self.held();
@@ -212,10 +220,19 @@ impl GithubPause {
         };
         let gave_a_time = limit.resumes.is_some();
         if !gave_a_time {
-            let refusals = held.untimed_refusals.entry(hold).or_default();
-            *refusals += 1;
-            let wait = UNTIMED_FIRST_WAIT.saturating_mul(2u32.saturating_pow(*refusals - 1)).min(UNTIMED_LONGEST_WAIT);
-            limit.resumes = Some(clock::now_millis() + wait.as_millis() as Millis);
+            let now = clock::now_millis();
+            let untimed = held.untimed.entry(hold).or_default();
+            if now < untimed.ends {
+                limit.resumes = Some(untimed.ends);
+            } else {
+                if now - untimed.ends > untimed.wait {
+                    untimed.refusals = 0;
+                }
+                untimed.refusals += 1;
+                let wait = UNTIMED_FIRST_WAIT.saturating_mul(2u32.saturating_pow(untimed.refusals - 1)).min(UNTIMED_LONGEST_WAIT);
+                *untimed = Untimed { ends: now + wait.as_millis() as Millis, wait: wait.as_millis() as Millis, ..*untimed };
+                limit.resumes = Some(untimed.ends);
+            }
         }
         if held.until.get(&hold).is_none_or(|until| until.resumes < limit.resumes) {
             alondra_foundation::log!("GitHub refused a call for its {}: no {} call to GitHub for {} s, {} ({})",
@@ -226,14 +243,6 @@ impl GithubPause {
             held.until.insert(hold, limit.clone());
         }
         limit
-    }
-
-    /// GitHub answered a call of `budget`: a later limit of it without a time, or a secondary
-    /// one, starts again at a minute.
-    pub fn answered(&self, budget: Budget) {
-        let mut held = self.held();
-        held.untimed_refusals.remove(&Hold::Every);
-        held.untimed_refusals.remove(&Hold::Budget(budget));
     }
 
     /// Recovers after a panic: every holder changes the pause in one assignment.
