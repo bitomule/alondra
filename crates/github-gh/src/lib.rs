@@ -16,6 +16,7 @@ mod images;
 mod limit_tests;
 mod merges;
 pub mod prs;
+mod rest;
 pub mod verdict;
 
 pub use cli::GhCli;
