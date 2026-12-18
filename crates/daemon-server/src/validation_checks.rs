@@ -907,7 +907,8 @@ mod tests {
         origins: Mutex<BTreeMap<PathBuf, String>>,
         /// The commits only the worktree of another repository has, by commit.
         homes: Mutex<BTreeMap<String, PathBuf>>,
-        /// What Probata reads of each commit.
+        /// What Probata reads of each commit against its base. Without a base, as Probata does,
+        /// every check rests on the branch and no file is left uncovered.
         probata: Mutex<BTreeMap<String, ProbataReading>>,
         /// The base each reading of Probata was compared with.
         compared: Mutex<Vec<Option<String>>>,
@@ -997,7 +998,12 @@ mod tests {
                 return Err(ProbataUnread::NotCheckedOut { head });
             }
             self.compared.lock().unwrap().push(base.map(str::to_owned));
-            self.probata.lock().unwrap().get(commit).cloned().ok_or_else(|| ProbataUnread::Failed(format!("Probata read nothing of {commit}")))
+            let mut found = self.probata.lock().unwrap().get(commit).cloned().ok_or_else(|| ProbataUnread::Failed(format!("Probata read nothing of {commit}")))?;
+            if base.is_none() {
+                found.checks.iter_mut().for_each(|check| check.of_branch = true);
+                found.uncovered.clear();
+            }
+            Ok(found)
         }
         fn probata_proposal(&self, _: &Path, changes: &SpecFiles) -> Result<Vec<alondra_engine_ports::probata_reading::ProbataProblem>, String> {
             let head = self.tree(&self.head.lock().unwrap().clone());
@@ -2551,6 +2557,7 @@ mod tests {
             assert_eq!(head, c1);
             assert_eq!(named(&items), [format!("{REVIEW} judged"), format!("{LEFT} check")]);
             assert!(items.iter().all(|item| item.inputs == format!("sha256:{}", item.subject)), "{items:?}");
+            assert_eq!(*repo.compared.lock().unwrap(), [Some(sha('0'))], "Probata tells what the branch changed only against its base");
         }
 
         // spec: task-flow.probata-delivery/the-composition-of-a-parent-is-listed
@@ -2607,6 +2614,7 @@ mod tests {
             assert_eq!(deliver(&repo, round_at(&c1, &all_valid(), &[]), &c1), Ok(()), "presented at the commit the round validated, with none after it");
         }
 
+        // spec: task-flow.probata-delivery/the-card-shows-the-rules
         #[test]
         fn the_delivery_keeps_each_rule_with_its_steps_its_test_and_what_was_judged() {
             let mut found = all_valid();
@@ -2621,7 +2629,7 @@ mod tests {
             let [rule] = &spec.scenarios[..] else { panic!("one rule is shown: {shown:?}") };
             assert_eq!((rule.title.as_str(), rule.steps.as_slice()), ("Refund what is left", &["When the rest is refunded".to_owned()][..]));
             assert_eq!(rule.states, [("check:unit".to_owned(), "valid".to_owned()), ("judged:review".to_owned(), "valid".to_owned())]);
-            assert_eq!(rule.tests[0].path, TEST_FILE);
+            assert_eq!(rule.tests.iter().map(|test| test.path.as_str()).collect::<Vec<_>>(), [TEST_FILE], "the test that proves it");
             assert_eq!(rule.verdicts.iter().map(|verdict| (verdict.kind, verdict.reasoning.as_deref())).collect::<Vec<_>>(), [(ValidationKind::Judged, Some("The refund screen shows what is left"))]);
         }
 
@@ -2646,6 +2654,7 @@ mod tests {
                 let c2 = repo.commit('2', repo.tree(&c1).with(path, text));
                 repo.read_as(&c2, found);
                 assert_refused(deliver(&repo, round_at(&c1, &all_valid(), &[]), &c2), code, &[named]);
+                assert!(repo.compared.lock().unwrap().iter().all(|base| *base == Some(sha('0'))), "the pull request is read against its base: {:?}", repo.compared.lock().unwrap());
             }
         }
 

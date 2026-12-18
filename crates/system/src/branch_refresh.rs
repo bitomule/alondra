@@ -441,17 +441,17 @@ fn git_within(root: &Path, args: &[&str], limit: Duration) -> Result<Vec<u8>, St
 }
 
 /// How a git command ended: whether it succeeded, its exit code, and what it printed.
-struct GitRun {
-    success: bool,
-    code: Option<i32>,
-    stdout: Vec<u8>,
-    stderr: Vec<u8>,
+pub(crate) struct GitRun {
+    pub(crate) success: bool,
+    pub(crate) code: Option<i32>,
+    pub(crate) stdout: Vec<u8>,
+    pub(crate) stderr: Vec<u8>,
 }
 
 /// Runs git at `dir` with `envs` added and replacement objects, grafts and the cached commit graph
 /// ignored, killed when it has not finished within `limit`; a command that ran and failed is a
 /// `GitRun`, not an error.
-fn run_git(dir: &Path, args: &[&str], envs: &[(&str, &str)], limit: Duration) -> Result<GitRun, String> {
+pub(crate) fn run_git(dir: &Path, args: &[&str], envs: &[(&str, &str)], limit: Duration) -> Result<GitRun, String> {
     let mut child = Command::new("git").arg("-C").arg(dir).args(["-c", "core.commitGraph=false"]).args(args)
         .env("GIT_NO_REPLACE_OBJECTS", "1").env("GIT_GRAFT_FILE", "/dev/null").envs(envs.iter().copied())
         .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
@@ -481,7 +481,7 @@ fn run_git(dir: &Path, args: &[&str], envs: &[(&str, &str)], limit: Duration) ->
     Ok(GitRun { success: status.success(), code: status.code(), stdout: stdout.join().unwrap_or_default(), stderr: stderr.join().unwrap_or_default() })
 }
 
-fn failure(command: &str, run: &GitRun) -> String {
+pub(crate) fn failure(command: &str, run: &GitRun) -> String {
     format!("git {command} failed: {}", String::from_utf8_lossy(&run.stderr).trim())
 }
 

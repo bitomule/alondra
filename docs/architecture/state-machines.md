@@ -1293,7 +1293,12 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   the commit of every open pull request of the task and its worktree's HEAD before each final
   `PresentResult` (`crates/daemon-server/src/validation_checks.rs::read_delivery`, within the delivery
   review's git limit; when the limit passes the read keeps running and keeps the files it read in memory, so the refusal `worktree_check_timed_out` says to send the same call again, which finds most of it read); the GitHub loop reads the commits of a held
-  delivery (`crates/engine-github/src/domain_github.rs::read_held`). Every open pull request of the task is
+  delivery (`crates/engine-github/src/domain_github.rs::read_held`). A commit of a project whose specs Probata reads is
+  read again on each of those rounds while what Probata says of it may still change without a new commit
+  (`CommitReading::may_change`: checks owed, problems, results origin lacks, or origin's ledger unread), so a result
+  recorded or shared since is seen; each call that reading makes to the remote is bounded
+  (`crates/system/src/probata_reading.rs::LEDGER_FETCH_LIMIT`), and a ledger origin did not give keeps the delivery
+  held for the next round, as an unread commit does. Every open pull request of the task is
   read; a pull request of another repository is read in the task's worktree of that repository
   (`crates/engine-ports/src/spec_reading.rs::root_of`) and its reading names that repository. A node's
   delivery is refused when the task has no such worktree (`pr_repository_unreadable`) or Alondra cannot
@@ -1394,7 +1399,8 @@ transitions = ["Running -> Met", "Running -> Unmet", "Running -> Incomplete", "I
   `Running` items `Incomplete`, and the next validator of the round owes them again (`Running`).
   `Incomplete` never counts as passed or failed. A `person` item moves only by the user's answer to
   the card the validator asked for (`AskJudgment`, `settle_judgment_card`), while the round lists it
-  at the fingerprint the card showed; `RecordValidation` of one is refused `person_judges`.
+  at the fingerprint the card showed; the task keeps the last 64 cards asked (`TaskValidation::judgment_cards`), and
+  an answer to an older card records nothing, so the validator asks again; `RecordValidation` of one is refused `person_judges`.
 - **Concurrency**: a validator's `record_validation`, like `ready_for_validation`, is answered
   within the delivery budget (`crates/daemon-server/src/delivery_review.rs::DeliveryReviews::validate`): with its outcome,
   or `validation_pending` while the work goes on without the call. The same call sent again by
@@ -2844,6 +2850,10 @@ decides = "pace"
 [[timer]]
 name = "NETWORK_LIMIT"
 where = "crates/system/src/branch_refresh.rs"
+decides = "pace"
+[[timer]]
+name = "LEDGER_FETCH_LIMIT"
+where = "crates/system/src/probata_reading.rs"
 decides = "pace"
 [[timer]]
 name = "BUILD"

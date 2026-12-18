@@ -640,7 +640,9 @@ same worktree and PR. Your mission says your role when it has one:
   `ready_for_validation` again.
   Before every `ready_for_validation`, run `alondra spec run` without a component on the commit you
   hand over: it runs every suite not validated, and a command several suites share only once. Commit
-  the ledger entries it writes: it is refused with `suites_not_passed` while a suite holds no pass on that
+  the ledger entries it writes; in a project whose specs Probata reads there is nothing to commit,
+  since the command keeps its results in `refs/probata/ledger` and shares them with origin itself.
+  `ready_for_validation` is refused with `suites_not_passed` while a suite holds no pass on that
   commit, and a suite that fails writes no entry. When a scenario clashes with a rule of the
   repository (a test that may not start a program, a layer it may not reach), or a validator found
   it unmet in two rounds, do not try another way: ask for a change of specs with

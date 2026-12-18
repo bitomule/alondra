@@ -7,11 +7,17 @@ use alondra_engine_ports::spec_worktrees::SpecWorktrees;
 use probata::{coverage, impact, ledger, rules, verify, Source, Workspace};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
+use crate::branch_refresh::{failure, run_git};
 
 /// The roles of a fingerprint's inputs whose id is the path of a file.
 const FILE_ROLES: &[&str] = &["test", "implementation", "runner-input", "runner", "package", "selector", "contract", "evidence", "code"];
 /// The diagnostic of a proposed file Probata would never read.
 const NOT_A_SPEC: &str = "W114";
+/// Probata's ledger on the remote.
+const LEDGER: &str = "refs/probata/ledger";
+/// How long each call to the remote may take: the reading runs inside the loop that watches GitHub.
+const LEDGER_FETCH_LIMIT: Duration = Duration::from_secs(30);
 
 pub(crate) fn read(root: &Path, commit: &str, base: Option<&str>) -> Result<ProbataReading, ProbataUnread> {
     read_then(root, commit, base, &|| {})
@@ -62,17 +68,13 @@ fn settings(files: &dyn Files) -> Result<engine::Settings, String> {
 
 fn of_folder(root: &Path, commit: &str, base: Option<&str>) -> Result<ProbataReading, String> {
     let settings = settings(&Commit::of(root, commit)?)?;
+    let ledger_unread = fetch_ledger(root, LEDGER_FETCH_LIMIT);
     let folder = [root.join(&settings.specs.dir)];
     let workspace = probata::read(&Source::Folder, &folder, root)?;
     let problems = problems(root, &workspace, false);
     if !problems.is_empty() {
         return Ok(ProbataReading { problems, ..ProbataReading::default() });
     }
-    let ledger_unread = match ledger::fetch(root) {
-        Ok(notes) if notes.is_empty() => None,
-        Ok(notes) => Some(notes.join("; ")),
-        Err(why) => Some(why),
-    };
     let checks = workspace.checks(root)?;
     let branch = match base {
         Some(base) => Branch::of(root, base, commit)?,
@@ -90,6 +92,47 @@ fn of_folder(root: &Path, commit: &str, base: Option<&str>) -> Result<ProbataRea
         ledger_unread,
         problems,
         checks: checks.iter().map(|check| as_check(check, branch.touches(check))).collect::<Result<_, _>>()?,
+    })
+}
+
+/// Brings the remote's ledger to the ref Probata joins with the clone's, each call to the remote
+/// within `limit`, as Probata's own fetch would; what could not be read when it was not.
+fn fetch_ledger(root: &Path, limit: Duration) -> Option<String> {
+    let remote = match ledger_remote(root, limit) {
+        Ok(Some(remote)) => remote,
+        Ok(None) => return None,
+        Err(why) => return Some(why),
+    };
+    let unread = |why: String| Some(format!("could not read the ledger of {remote}: {why}"));
+    let tracking = format!("refs/probata/remotes/{remote}/ledger");
+    let listed = match run_git(root, &["ls-remote", "--exit-code", &remote, LEDGER], &[], limit) {
+        Ok(listed) => listed,
+        Err(why) => return unread(why),
+    };
+    match listed.code {
+        Some(0) => {}
+        Some(2) => return run_git(root, &["update-ref", "-d", &tracking], &[], limit).err().and_then(unread),
+        _ => return unread(failure("ls-remote", &listed)),
+    }
+    let spec = format!("+{LEDGER}:{tracking}");
+    match run_git(root, &["fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", &remote, &spec], &[], limit) {
+        Ok(fetched) if fetched.success => None,
+        Ok(fetched) => unread(failure("fetch", &fetched)),
+        Err(why) => unread(why),
+    }
+}
+
+/// The remote Probata shares its ledger with: `origin`, else the only remote.
+fn ledger_remote(root: &Path, limit: Duration) -> Result<Option<String>, String> {
+    let listed = run_git(root, &["remote"], &[], limit)?;
+    if !listed.success {
+        return Err(failure("remote", &listed));
+    }
+    let remotes: Vec<String> = String::from_utf8_lossy(&listed.stdout).lines().map(str::to_string).collect();
+    Ok(match remotes.as_slice() {
+        _ if remotes.iter().any(|remote| remote == "origin") => Some("origin".to_string()),
+        [only] => Some(only.clone()),
+        _ => None,
     })
 }
 

@@ -580,3 +580,42 @@ fn a_branch_that_merged_its_base_is_replayed_as_one_commit_with_the_same_change(
     assert_eq!(run(&fixture.remote, &["show", "-s", "--format=%P", &new]), main);
     assert_eq!(fixture.text(&new, LIB).as_deref(), Some("fn refund() { part(currency()) }\n"));
 }
+
+const PROBATA_SETTINGS: &str = "format = 2\n\n[specs]\nenabled = true\nengine = 'probata'\n";
+const PROBATA_METHODS: &str = "[method.unit]\n\n[runner.unit]\npath = \"tools/runner.sh\"\ninputs = [\"state/\"]\n";
+const PROBATA_BILLING: &str = "Feature: Billing\n\n  @unit\n  Scenario: Refund what is left\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n";
+const PROBATA_TEST: &str = concat!("// ", "spec: billing/refund-what-is-left [unit]\nfn refunds() {}\n");
+const PROBATA_CODE: &str = concat!("// ", "implements: billing\nfn refund() {}\n");
+const PROBATA_CHECK: &str = "billing/refund-what-is-left [unit]";
+/// A runner of the methods protocol whose one check reads `src/refund.rs` and passes.
+const PROBATA_RUNNER: &str = r#"#!/bin/sh
+read -r request
+case "$request" in
+  *'"request":"run"'*) echo '{"protocol":"probata.methods/1","results":[{"id":"billing/refund-what-is-left[unit]","passed":true,"detail":"passed"}]}' ;;
+  *) echo '{"protocol":"probata.methods/1","tasks":[{"id":"all","satisfies":["billing/refund-what-is-left[unit]"],"inputs":["src/refund.rs"],"payload":{}}]}' ;;
+esac
+"#;
+
+// spec: task-flow.probata-delivery/an-update-that-reopens-checks
+#[test]
+fn bringing_in_a_base_that_changed_what_a_probata_test_reads_gives_back_that_check() {
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = Fixture::new(&[
+        ("alondra.toml", Some(PROBATA_SETTINGS)), ("specs/probata.toml", Some(PROBATA_METHODS)), ("specs/billing/billing.feature", Some(PROBATA_BILLING)),
+        ("tests/refund_test.rs", Some(PROBATA_TEST)), ("src/refund.rs", Some(PROBATA_CODE)), ("state/rates.txt", Some("1.0\n")), ("tools/runner.sh", Some(PROBATA_RUNNER)),
+    ]);
+    std::fs::set_permissions(fixture.task.join("tools/runner.sh"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let old = fixture.on_task("Refund what is left", &[("tests/refund_test.rs", Some(&format!("{PROBATA_TEST}fn more() {{}}\n")))]);
+    let workspace = probata::read(&probata::Source::Folder, &[fixture.task.join("specs")], &fixture.task).unwrap();
+    let validated = workspace.validate(&fixture.task, probata::Validation::Run { all: false, component: None, report: None }).unwrap();
+    assert!(validated.runs.iter().all(|run| run.passed), "{:?}", validated.runs.iter().map(|run| &run.detail).collect::<Vec<_>>());
+    probata::ledger::store::close(&fixture.task);
+    assert_eq!(GitBranchRefresher.expired(&fixture.task, &old), Ok(vec![]), "the branch's own test passed");
+    fixture.on_main(&[("src/refund.rs", Some(&format!("{PROBATA_CODE}fn rates() {{}}\n")))]);
+
+    let (_, planned) = fixture.refresh(BranchUpdate::Merge);
+
+    let new = ready(&planned).new_head.clone();
+    assert_eq!(fixture.worktree_head(), new);
+    assert_eq!(GitBranchRefresher.expired(&fixture.task, &new), Ok(vec![PROBATA_CHECK.to_owned()]));
+}

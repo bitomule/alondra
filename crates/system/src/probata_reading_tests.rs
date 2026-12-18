@@ -11,6 +11,11 @@ const CODE_MARK: &str = concat!("// ", "implements: billing\nfn refund() {}\n");
 const CHECK: &str = "billing/refund-what-is-left [unit]";
 const ENTRY: &str = "billing/methods/refund-what-is-left/unit.json";
 const LEDGER: &str = "refs/probata/ledger";
+/// The worktree, commit and base a reading in a process of its own reads, set only by the test
+/// that starts that process.
+const CHILD_READS: [&str; 3] = ["PROBATA_READING_TEST_ROOT", "PROBATA_READING_TEST_COMMIT", "PROBATA_READING_TEST_BASE"];
+/// The exit status of that process once its reading listed checks.
+const READ_IN_A_CHILD: i32 = 3;
 /// A runner of the methods protocol that passes the one check of the fixture.
 const RUNNER: &str = r#"#!/bin/sh
 read -r request
@@ -166,12 +171,30 @@ fn a_worktree_that_changes_while_it_is_read_is_not_taken() {
 fn reading_leaves_the_worktrees_and_every_file_as_they_were() {
     let project = Project::new();
     project.run();
+    let (home, temporary) = (project.dir.join("home"), project.dir.join("temporary"));
+    write(&home, ".alondra/config.toml", "[nodes]\n");
+    write(&temporary, "kept.txt", "kept\n");
     let (worktrees, files) = (git(&project.root, &["worktree", "list"]), tree(&project.dir));
 
-    assert!(!project.read().checks.is_empty());
+    let child = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "probata_reading::tests::reads_in_a_process_of_its_own"])
+        .env(CHILD_READS[0], &project.root).env(CHILD_READS[1], project.head()).env(CHILD_READS[2], &project.base)
+        .env("HOME", &home).env("ALONDRA_HOME", home.join(".alondra")).env("TMPDIR", &temporary)
+        .output().unwrap();
 
+    assert_eq!(child.status.code(), Some(READ_IN_A_CHILD), "{}\n{}", String::from_utf8_lossy(&child.stdout), String::from_utf8_lossy(&child.stderr));
     assert_eq!(git(&project.root, &["worktree", "list"]), worktrees);
     assert_eq!(tree(&project.dir), files);
+}
+
+/// The reading of the test above, in a process whose home, Alondra's home and temporary folder are
+/// the fixture's. Run on its own, it reads nothing.
+#[test]
+fn reads_in_a_process_of_its_own() {
+    let [Some(root), Some(commit), Some(base)] = CHILD_READS.map(std::env::var_os) else { return };
+    let reading = read(Path::new(&root), commit.to_str().unwrap(), base.to_str()).expect("the commit is read");
+    assert!(!reading.checks.is_empty());
+    std::process::exit(READ_IN_A_CHILD);
 }
 
 // spec: spec-reading.probata-commits/what-the-branch-changed
@@ -270,21 +293,45 @@ fn a_ledger_origin_does_not_give_is_said_and_the_states_are_those_of_the_clone()
     assert_eq!(found(&reading).state, ProbataState::Valid);
 }
 
+#[test]
+fn an_origin_that_does_not_answer_leaves_the_ledger_unread_once_the_limit_passes() {
+    use std::io::Read as _;
+    let project = Project::new();
+    let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("git://{}/project.git", silent.local_addr().unwrap());
+    let (connected, asked) = std::sync::mpsc::channel();
+    let listener = std::thread::spawn(move || {
+        let (mut stream, _) = silent.accept().unwrap();
+        connected.send(()).unwrap();
+        let _ = stream.read_to_end(&mut vec![]);
+    });
+    git(&project.root, &["remote", "set-url", "origin", &url]);
+
+    assert!(fetch_ledger(&project.root, Duration::from_millis(300)).is_some());
+    asked.recv().unwrap();
+    listener.join().unwrap();
+}
+
 // spec: spec-reading.probata-commits/reading-only-reads
 #[test]
 fn reading_starts_no_runner_and_moves_no_reference() {
     let project = Project::with_runner("#!/bin/sh\n: > ran.txt\n");
+    let (origin, other) = (project.dir.join("origin.git"), project.dir.join("other"));
+    git(&project.dir, &["clone", "-q", "origin.git", "other"]);
+    record(&other, "unmet");
+    git(&other, &["push", "-q", "origin", &format!("{LEDGER}:{LEDGER}")]);
+    ledger::store::close(&other);
     record(&project.root, "met");
-    git(&project.root, &["push", "-q", "origin", &format!("{LEDGER}:{LEDGER}")]);
     write(&project.root, "tests/refund_test.rs", &format!("{TEST_MARK}fn more() {{}}\n"));
     commit(&project.root, "Test more");
-    let references = |dir: PathBuf| git(&dir, &["for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", LEDGER]);
-    let before = (references(project.root.clone()), references(project.dir.join("origin.git")));
+    let references = |dir: &Path| git(dir, &["for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", LEDGER]);
+    let before = (references(project.root.as_path()), references(origin.as_path()));
+    assert_ne!(git(&project.root, &["rev-parse", LEDGER]), git(&origin, &["rev-parse", LEDGER]), "the two ledgers differ");
 
     assert_eq!(project.check().state, ProbataState::Pending);
 
     assert!(!tree(&project.dir).keys().any(|path| path.ends_with("ran.txt")));
-    assert_eq!((references(project.root.clone()), references(project.dir.join("origin.git"))), before);
+    assert_eq!((references(project.root.as_path()), references(origin.as_path())), before);
 }
 
 // spec: spec-reading.probata-commits/each-reading-sees-the-ledger-of-now
