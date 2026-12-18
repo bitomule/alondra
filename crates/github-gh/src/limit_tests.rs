@@ -328,11 +328,12 @@ fn a_held_graphql_budget_leaves_the_rest_read_of_a_pull_request_working() {
         assert!(cli.observe("github.com", "owner/site", 7).await.unwrap_err().rate_limited());
         assert_eq!(Gh::view(&cli, "https://github.com/owner/site/pull/7").await, None, "GraphQL is held");
         let pull = r#"{"id":7007,"node_id":"PR_kwDO7","html_url":"https://github.com/owner/site/pull/7","state":"open","merged":false,"title":"Fix","draft":false,
-            "head":{"sha":"0123456789abcdef0123456789abcdef01234567","ref":"fix"},"base":{"ref":"main"}}"#;
+            "head":{"sha":"0123456789abcdef0123456789abcdef01234567","ref":"fix"},"base":{"ref":"main","sha":"89abcdef0123456789abcdef0123456789abcdef"}}"#;
         gh.answer_with(&http("200 OK", &[("X-Ratelimit-Remaining", "4000".into()), ("X-Ratelimit-Resource", "core".into())], pull));
         let view = Gh::view_over_rest(&cli, "https://github.com/owner/site/pull/7").await.expect("REST answers");
         let facts = alondra_engine_ports::github::pr_facts(&view).unwrap();
         assert_eq!((facts.head.as_str(), facts.base.as_str(), facts.state), ("0123456789abcdef0123456789abcdef01234567", "main", PrState::Open));
         assert_eq!(facts.identity.map(|identity| identity.key.0), Some("7007".to_owned()));
+        assert_eq!(facts.base_head.as_deref(), Some("89abcdef0123456789abcdef0123456789abcdef"), "the commit of the base branch, which a delivery is compared with");
     });
 }
