@@ -8,7 +8,9 @@ Feature: A GitHub rate limit pauses the calls of its budget until the time GitHu
   secondary limits are shared by all of them. The daemon recognises a limit from the status and
   headers GitHub answers with. A primary limit holds the calls of its own budget until the time
   GitHub gave, and the calls of the other budgets go on; a secondary limit holds every call. A
-  refusal that gives no time holds the calls too, for GitHub's minute, doubled while it repeats.
+  refusal that gives no time holds the calls too, for GitHub's minute, doubled while it repeats; a
+  call that works in between does not start it again, only a whole wait without a refusal does. A
+  delivery is confirmed over REST while the GraphQL calls are held, since REST has a budget of its own.
   It never asks GitHub's rate limit endpoint, which can report another counter than the one that
   refused.
 
@@ -38,7 +40,7 @@ Feature: A GitHub rate limit pauses the calls of its budget until the time GitHu
     Given GitHub refuses six calls in a row for a secondary limit with no "Retry-After" and no reset
     When the daemon reads each refusal
     Then it holds every call to GitHub for 1, 2, 4, 8, 16 and 16 minutes
-    And after one call GitHub answers, the next secondary limit without a time holds them for 1 minute
+    And after GitHub goes a whole wait without refusing, the next secondary limit without a time holds them for 1 minute
 
   @id:refused-only-in-words
   Scenario: A call gh refuses only in words holds the calls of its budget for GitHub's minute, doubled while it repeats
@@ -48,6 +50,13 @@ Feature: A GitHub rate limit pauses the calls of its budget until the time GitHu
     And it counts as no failure of the pull request
     And every GraphQL call to GitHub is held for 1 minute
     And if the first call after that minute is refused the same way, every GraphQL call is held for 2 minutes, then 4, 8 and at most 16
+
+  @id:an-unrelated-answer-keeps-the-backoff
+  Scenario: A call that works does not restart the wait of a read GitHub keeps refusing
+    Given "gh repo view" exits 1 printing "GraphQL: API rate limit already exceeded for user ID 1." each time it runs
+    And another GraphQL call works at the end of every wait
+    When the daemon runs "gh repo view" again at the end of each wait, four times
+    Then every GraphQL call is held for 1, 2, 4 and 8 minutes
 
   @id:other-refusals-are-not-limits
   Scenario Outline: A refusal that is not a rate limit stays what it is
@@ -92,3 +101,12 @@ Feature: A GitHub rate limit pauses the calls of its budget until the time GitHu
     When a node presents owner/site#7 and the daemon reads it
     Then every GraphQL call to GitHub is held for 126 seconds
     And the first read of owner/site#7 after those 126 seconds starts "gh"
+
+  @id:delivery-reads-over-rest-while-graphql-is-held
+  Scenario: A node's delivery is confirmed over REST while the GraphQL calls are held
+    Given GitHub refused a GraphQL read at 15:18:11 for the primary limit, with its reset at 15:20:17
+    And GitHub's REST budget has requests left
+    When a node presents a final result with its pull request owner/site#7 at 15:18:30
+    Then the daemon reads owner/site#7 over REST: its state, head, base and which pull request it is
+    And the result is presented, with no checks or merge details of the pull request
+    And no GraphQL call starts before 15:20:17

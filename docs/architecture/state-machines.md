@@ -5762,14 +5762,15 @@ truth = ["memory"]
 - **Kind**: implicit, in memory, one per daemon (`github_limit::daemon_pause`): every `GhCli::new` shares it, because
   the Mac's one GitHub account answers all of them. A `GhCli::at` of a test has a pause of its own.
 - **States**: one hold per `Hold` (`Every`, or `Budget` of `Rest`, `Graphql`, `Search`, `Other`), each free or held
-  until its `t`, with a count of refusals without a time per hold. An answer refused for a limit (`RateLimit::of`:
+  until its `t`, with the refusals without a time per hold (their count, when the last wait ends and how long it was). An answer refused for a limit (`RateLimit::of`:
   HTTP 200 or 403/429 with `x-ratelimit-remaining: 0` and no data, a `RATE_LIMITED` error, or 403/429 with `retry-after`
   or the secondary message) holds, in `GithubPause::refused`, its own budget for a primary limit (the one
   `x-ratelimit-resource` names, else the one the call spends, `Budget::of_command`) and `Every` for a secondary one.
   A limit with no time, secondary or only in `gh`'s words (`gh pr close`), holds for 60 s doubled per repeat of that
-  hold, at most 16 min, and counts as no failure. A hold is free again once the clock passes its `t` (`holding`
-  drops it). A later refusal only moves a hold's `t` later, never earlier. An answered call (`answered`) resets the
-  counts of its own budget and of `Every`.
+  hold, at most 16 min, and counts as no failure; refusals while the hold lasts count once. A hold is free again once the clock passes its `t` (`holding`
+  drops it). A later refusal only moves a hold's `t` later, never earlier. The count of a hold starts again only when the
+  refusal comes after a whole wait without one (`GithubPause::refused`): a call that works in between, on that budget
+  or another, never resets it, so a read GitHub keeps refusing waits longer each time.
 - **Effects**: `GhCli::starting` refuses a `gh` with `RateLimited` before it starts while any budget it spends is held
   or `Every` is (`Budget::spent_by`: `gh pr diff` spends GraphQL to find the pull request and REST to read its diff,
   so either holds it); the calls of the other budgets go on. `current`, and through it `PrObserver::limited`,
@@ -5778,8 +5779,10 @@ truth = ["memory"]
   (`until_github_answers`); the merger waits (M-GH-3); the merge verdicts' loop (`domain_verdicts::run`) keeps the
   refused limit in `Rounds.held`, asks nothing while it holds, keeps every recorded verdict and owes a full round to
   the first event after `t`; the header's `Status.github_limit` line shows that `t` (no card, no push), so a REST-only
-  hold shows no line. A final delivery whose pull request read is held (`pr_details.rs` `catch_up_task`) is refused
-  with `github_unreachable` and a message naming GitHub's rate limit and the time it reads again.
+  hold shows no line. A final delivery whose pull request read is held (`pr_details.rs` `catch_up_task`) is first read
+  over REST, which has a budget of its own (`PrViewObserver::observe` asks `PrView::view_over_rest`, `GhCli::view_over_rest`
+  in `crates/github-gh/src/prs.rs`), and is refused with `github_unreachable`, naming GitHub's rate limit and the time it
+  reads again, only when that read fails too.
 - **Source of truth**: GitHub's refused answer itself, never its rate-limit endpoint (which can report another counter).
   `t` counts from GitHub's `Date`, so a Mac clock that is off does not move it.
 - **Persistence and restart**: lost on restart; the first call of each held budget after it is refused again and holds
