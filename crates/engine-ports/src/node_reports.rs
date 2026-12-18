@@ -129,6 +129,8 @@ pub struct Reported {
     pub call_shell_gone: u32,
     /// Whether the session's own process still runs, as the last look at its processes saw.
     pub session_alive: Option<bool>,
+    /// Verified successful root provider results, excluding local hooks and child results.
+    pub successful_turns: u64,
     /// What Claude Code's own job state says, when its file could be read.
     pub job: Option<crate::job_state::Job>,
     /// Where that file was found, so the folder is not searched for every look.
