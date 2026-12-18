@@ -179,6 +179,7 @@ function request(message) {
       if (env.ALONDRA_FAKE_AGY_SYSTEM_PROMPT === '0') inject('agy does not advertise appending to its system prompt');
       if (env.ALONDRA_FAKE_AGY_PROTOCOL !== undefined) inject('agy answers with another protocol version');
       if ((env.ALONDRA_FAKE_AGY_AGENT_NAME ?? 'Antigravity ACP Server') !== 'Antigravity ACP Server') inject('another agent answers in place of agy');
+      if (!/^\d+\.\d+\.\d+/.test(version)) inject('agy answers with a version nobody can read');
       const sessionCapabilities = { ...(env.ALONDRA_FAKE_AGY_NO_RESUME === '1' ? {} : { resume: {} }), ...(env.ALONDRA_FAKE_AGY_CLOSE === '0' ? {} : { close: {} }), load: {}, list: {}, additionalDirectories: {} };
       reply(id, {
         protocolVersion: Number(env.ALONDRA_FAKE_AGY_PROTOCOL ?? 1),

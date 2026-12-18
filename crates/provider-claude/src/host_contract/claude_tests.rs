@@ -81,3 +81,32 @@ fn a_claude_host_a_daemon_launches_journals_the_same_events_up_to_the_result_as_
 
     assert_eq!(contract::compare(&pinned_launch(), &launched.journaled), Ok(()));
 }
+
+/// Every event a Claude host journals while the daemon offers it a prompt the native Claude answers
+/// with one text message and a result, to the `host_state` that closes the turn.
+fn pinned_launched_turn() -> Vec<String> {
+    contract::pinned(&[
+        "1 host_state turn_open=false native=unstarted outstanding=0 offered=0 decisions=0 idle=false",
+        "2 host_state turn_open=false native=running outstanding=0 offered=0 decisions=0 idle=false",
+        "3 host_state turn_open=true native=running outstanding=1 offered=1 decisions=0 idle=false",
+        "4 sdk command_lifecycle queued",
+        "5 sdk command_lifecycle started",
+        "6 sdk system session_title_changed",
+        "7 sdk system init",
+        "8 sdk system dev_intent",
+        "9 sdk system future_subtype",
+        "10 sdk assistant -",
+        "11 host_state turn_open=true native=running outstanding=0 offered=1 decisions=0 idle=false",
+        "12 sdk result success",
+        "13 host_state turn_open=false native=running outstanding=0 offered=1 decisions=0 idle=false",
+    ])
+}
+
+// spec: legacy.host-contract/claude-turn
+#[test]
+fn a_claude_host_a_daemon_launches_journals_a_one_message_turn_to_its_closing_host_state_as_the_contract_pins() {
+    let launched = super::launch("large-context-unsized", None);
+
+    let pinned = pinned_launched_turn();
+    assert_eq!(contract::compare(&pinned, &launched.whole_journal[..pinned.len().min(launched.whole_journal.len())]), Ok(()));
+}

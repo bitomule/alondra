@@ -164,6 +164,8 @@ struct World {
     unstartable: BTreeSet<String>,
     /// The tasks whose hosts' Claude exits as soon as it starts, in any session.
     broken: BTreeSet<String>,
+    /// How many of the next hosts of a task start a Claude that exits as soon as it starts.
+    broken_next: BTreeMap<String, usize>,
     /// How many tokens each session's conversation holds, for the tasks whose answers report what
     /// their requests cost; the hosts of other tasks report nothing.
     conversations: BTreeMap<String, u64>,
@@ -535,6 +537,11 @@ impl ClaudeModel {
         }
     }
 
+    /// Claude exits as soon as each of the next `hosts` hosts of `task` starts it, and starts normally in the one after.
+    pub fn break_the_next_hosts(&self, task: &str, hosts: usize) {
+        lock(&self.0.world).broken_next.insert(task.to_owned(), hosts);
+    }
+
     pub fn set_startable(&self, task: &str, startable: bool) {
         let mut world = lock(&self.0.world);
         if startable {
@@ -888,7 +895,14 @@ impl ClaudeModel {
         state.turns = Some(lock(&self.0.world).turns);
         let session = host.session.to_lowercase();
         let history = lock(&self.0.sessions).get(&session).copied().unwrap_or_default();
-        let broken = lock(&self.0.world).broken.contains(&host.task);
+        let broken = {
+            let mut world = lock(&self.0.world);
+            world.broken.contains(&host.task) || world.broken_next.get_mut(&host.task).is_some_and(|left| {
+                let breaks = *left > 0;
+                *left = left.saturating_sub(1);
+                breaks
+            })
+        };
         if broken || (host.resumes && lock(&self.0.forgotten).contains(&session)) {
             state.native_ended = true;
             let said = if broken { "RuntimeError: Claude exited before it started\n".to_owned() } else { format!("RuntimeError: No conversation found with session ID: {session}\n") };

@@ -393,4 +393,4 @@ mod metrics_tests;
 mod opening_tests;
 #[cfg(test)]
 #[path = "wiring/provider_reads_tests.rs"]
-mod provider_reads_tests;
+pub(crate) mod provider_reads_tests;

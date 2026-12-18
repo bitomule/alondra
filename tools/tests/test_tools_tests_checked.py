@@ -13,6 +13,24 @@ REMOVED_TARGETS = {
     "//crates/alondrad:codex_adoption_process_test",
 }
 SOURCES = (".rs", ".mjs", ".ts")
+SCRIPT_TESTS = {
+    "//agent-host:antigravity_session_test": "agent-host/antigravity-session.test.mjs",
+    "//agent-host:codex_session_test": "agent-host/codex-session.test.mjs",
+    "//agent-host:persistent_main_test": "agent-host/persistent-main.test.mjs",
+}
+SERVED_ONLY_IN = {
+    "ClaudeModel": ["crates/provider-claude/model/fake_claude_host.rs"],
+    "CodexModel": ["crates/provider-codex/model/fake_codex_host.rs"],
+    "AntigravityModel": ["crates/provider-antigravity/model/fake_antigravity_host.rs"],
+    "OrchestratorModel": ["crates/provider-claude/model/fake_orchestrator.rs"],
+    "Models": [
+        "crates/engine-sdk/src/model_fixture/launch_fixture.rs",
+        "crates/engine-orchestrator/src/domain_orchestrator/tests/model.rs",
+    ],
+    "Silent": ["crates/engine-doubles/src/agent_host.rs"],
+    "Answering": ["crates/engine-doubles/src/agent_host.rs"],
+    "Stubborn": ["crates/engine-doubles/src/agent_host.rs"],
+}
 
 
 def targets(text):
@@ -27,6 +45,14 @@ def differences(tagged, listed):
 
 def strings(text):
     return re.findall(r'"([^"]*)"', text)
+
+
+def quoted(text):
+    return re.findall(r"""["']([^"']*)["']""", text)
+
+
+def code_of(text):
+    return "\n".join(line for line in text.splitlines() if not line.strip().startswith(("//", "#")))
 
 
 def boundary_of_legacy():
@@ -55,14 +81,26 @@ def test_name(name):
     return name.rsplit("::", 1)[-1].split(": ", 1)[-1]
 
 
+def path_of(label):
+    package, _, name = label.removeprefix("//").partition(":")
+    return ROOT / package / name
+
+
+def sources_of(target):
+    if target in SCRIPT_TESTS:
+        return [ROOT / SCRIPT_TESTS[target]]
+    listed = [line.strip() for line in Path(os.environ["CASE_SOURCES"]).read_text().splitlines() if line.strip()]
+    owned = {label for label in listed if label.startswith(f"//{package_of(target)}:")}
+    return [path_of(label) for label in sorted(owned) if path_of(label).suffix in SOURCES]
+
+
 def runs_in(target, name):
     wanted = test_name(name)
     spelled = [wanted, wanted.replace(" ", "_")]
-    for source in (ROOT / package_of(target)).rglob("*"):
-        if source.suffix in SOURCES and "node_modules" not in source.parts:
-            text = source.read_text()
-            if any(f"fn {spelling}(" in text or f"'{spelling}'" in text or f"console.log('{spelling}')" in text for spelling in spelled):
-                return True
+    for source in sources_of(target):
+        text = source.read_text()
+        if any(f"fn {spelling}(" in text or f"'{spelling}'" in text or f"console.log('{spelling}')" in text for spelling in spelled):
+            return True
     return False
 
 
@@ -124,8 +162,10 @@ class NoRealHostTest(unittest.TestCase):
     def test_the_release_names_no_test_of_its_own(self):
         release = (ROOT / "deploy/brew/local-release.py").read_text()
         self.assertNotIn("RELEASE_ONLY_TESTS", release)
-        tested = re.search(r"bazel\('test', (.*)\)", release).group(1)
-        self.assertEqual([target for target in strings(tested) if not target.startswith(("//crates/", "//deploy/brew/"))], [])
+        calls = re.findall(r"bazel\('test'(.*)\)", release)
+        self.assertGreater(len(calls), 0)
+        tested = [target for call in calls for target in quoted(call) if target.startswith("//")]
+        self.assertEqual(sorted(set(tested)), ["//crates/...", "//deploy/brew/..."])
 
     # spec: legacy.all-tests/sandbox-journeys-are-tools
     def test_the_sandbox_journeys_are_executables_started_with_bazelisk_run(self):
@@ -155,21 +195,22 @@ class HostContract(unittest.TestCase):
 
     # spec: legacy.host-contract/tests-use-the-faithful-fakes
     def test_only_the_models_the_contract_checks_play_a_claude_codex_or_antigravity_host(self):
-        models = {"ClaudeModel": "crates/provider-claude/model/", "CodexModel": "crates/provider-codex/model/", "AntigravityModel": "crates/provider-antigravity/model/"}
-        strangers = []
+        served = {}
         for path, text in rust_sources():
-            for kind in re.findall(r"impl (?:[\w:]+::)?Serve for (\w+)", text):
-                if kind in models and not path.startswith(models[kind]):
-                    strangers.append(f"{path}: {kind} is served outside {models[kind]}")
-                if kind not in models and kind not in {"Models", "OrchestratorModel", "Silent", "Answering", "Stubborn"}:
-                    strangers.append(f"{path}: {kind} serves a host the contract does not check")
-        self.assertEqual(strangers, [])
-        claude_contract = (ROOT / "crates/provider-claude/src/host_contract/claude_tests.rs").read_text()
+            for kind in re.findall(r"impl (?:[\w:]+::)?Serve for (\w+)", code_of(text)):
+                served.setdefault(kind, []).append(path)
+        self.assertEqual({kind: sorted(paths) for kind, paths in served.items()}, {kind: sorted(paths) for kind, paths in SERVED_ONLY_IN.items()})
+
+    # spec: legacy.host-contract/tests-use-the-faithful-fakes
+    def test_the_contract_drives_both_fake_claude_hosts_and_the_fixtures_delegate_to_the_checked_models(self):
+        claude_contract = code_of((ROOT / "crates/provider-claude/src/host_contract/claude_tests.rs").read_text())
         self.assertIn("Batches::new()", claude_contract, "the contract does not drive the orchestrator's Claude host")
         self.assertIn("super::launch(", claude_contract, "the contract does not drive the Claude host the daemon's tests start")
         for path in ["crates/engine-orchestrator/src/domain_orchestrator/tests/model.rs", "crates/engine-sdk/src/model_fixture/launch_fixture.rs"]:
-            text = (ROOT / path).read_text()
-            self.assertTrue(any(crate in text for crate in ["alondra_claude_host_model", "alondra_codex_host_model"]), path)
+            text = code_of((ROOT / path).read_text())
+            self.assertRegex(text, r"alondra_codex_host_model::plays\(", path)
+            self.assertRegex(text, r"self\.codex\.connect\(", path)
+            self.assertRegex(text, r"self\.claude\.connect\(", path)
 
 
 class NoCaseLost(unittest.TestCase):
@@ -195,7 +236,19 @@ class NoCaseLost(unittest.TestCase):
     def test_each_old_case_is_listed_once(self):
         old = [(target, name) for _, target, name, _, _ in rows()]
         self.assertEqual(len(old), len(set(old)))
-        self.assertGreater(len(old), 0)
+
+    # spec: legacy.host-contract/no-case-lost
+    def test_the_cases_listed_are_exactly_the_ones_the_removed_targets_ran(self):
+        ran = [tuple(line.split("\t")) for line in (ROOT / "tools/tests/removed_cases.tsv").read_text().splitlines() if line.strip()]
+        self.assertEqual(len(ran), 44)
+        self.assertEqual({target for target, _ in ran}, REMOVED_TARGETS)
+        listed = sorted((target, name) for _, target, name, _, _ in rows())
+        self.assertEqual(listed, sorted(ran))
+
+    # spec: legacy.host-contract/no-case-lost
+    def test_a_case_found_only_outside_the_sources_of_its_target_is_not_found(self):
+        self.assertFalse(runs_in("//agent-host:persistent_main_test", "sdk_owner::tests::stopping_the_owners_leaves_no_process_of_their_hosts"))
+        self.assertFalse(runs_in("//crates/engine-sdk:engine_sdk_codex_test", "no_such_case_in_any_source"))
 
 
 class TheRest(unittest.TestCase):

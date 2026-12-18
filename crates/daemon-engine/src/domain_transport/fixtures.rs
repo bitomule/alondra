@@ -33,11 +33,24 @@ impl Drop for Fixture {
 /// The SDK execution of `task`, admitted for `agent`, launched in a remote workspace and in
 /// its first turn.
 pub fn admitted_sdk_execution(domain: &Arc<dyn Runtime>, task: &str, agent: &str, n: usize) {
+    admitted_execution_of(domain, alondra_core::accounts::Provider::Claude, task, agent, n);
+    let task: TaskId = task.into();
+    let state = domain.state();
+    let Some(LifecycleRecord::Planned { input }) = state.lifecycle_journal.get(&task).and_then(|records| records.iter().next().cloned()) else {
+        panic!("a task's journal starts planned")
+    };
+    command(domain, Actor::System, &format!("turn-{n}"), Command::RecordRuntimeFacts { task_id: task, generation: 1, facts: vec![
+        RuntimeObservation::ResourceAvailable, RuntimeObservation::TurnStarted { turn: format!("turn-{n}").as_str().into(), input },
+    ] });
+}
+
+/// The execution of `task` admitted for `agent` and launched, run by `provider` on its own sign-in.
+pub fn admitted_execution_of(domain: &Arc<dyn Runtime>, provider: alondra_core::accounts::Provider, task: &str, agent: &str, n: usize) {
     let state = domain.state();
     let admit = CommandEnvelope {
         protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: format!("admit-{n}").as_str().into(),
         expected_revision: state.revision, command: Command::AdmitExecution {
-            provider: alondra_core::accounts::Provider::Claude, task_id: task.into(), agent_id: agent.into(),
+            provider, task_id: task.into(), agent_id: agent.into(),
             conversation: format!("conversation-{n}"), instance: format!("instance-{n}"), host: "fixture-service".into(),
             model: None, account: None, leaves_limit: None,
         },
@@ -57,13 +70,6 @@ pub fn admitted_sdk_execution(domain: &Arc<dyn Runtime>, task: &str, agent: &str
             Ok(())
         })
     }).unwrap();
-    let state = domain.state();
-    let Some(LifecycleRecord::Planned { input }) = state.lifecycle_journal.get(&task).and_then(|records| records.iter().next().cloned()) else {
-        panic!("a task's journal starts planned")
-    };
-    command(domain, Actor::System, &format!("turn-{n}"), Command::RecordRuntimeFacts { task_id: task, generation: 1, facts: vec![
-        RuntimeObservation::ResourceAvailable, RuntimeObservation::TurnStarted { turn: format!("turn-{n}").as_str().into(), input },
-    ] });
 }
 
 pub fn command(domain: &Arc<dyn Runtime>, actor: Actor, id: &str, command: Command) {

@@ -10,8 +10,14 @@ use serde_json::json;
 use std::sync::Arc;
 
 /// A provider whose every host event says the same: an answer of 42,000 tokens, the Agent SDK's
-/// start of a session on `sdk-model`, and a checkpoint that follows `native-model`.
-struct Says(Provider);
+/// message it is given, and a checkpoint that follows `native-model`.
+pub(crate) struct Says(pub(crate) Provider, pub(crate) serde_json::Value);
+
+impl Says {
+    pub(crate) fn starting_a_session(provider: Provider) -> Self {
+        Self(provider, json!({"type": "system", "subtype": "init", "model": "sdk-model"}))
+    }
+}
 
 impl AgentProvider for Says {
     fn provider(&self) -> Provider { self.0 }
@@ -28,7 +34,7 @@ impl AgentProvider for Says {
     fn native_exited(&self, _: &OrderedObservation) -> bool { false }
     fn background_left(&self, _: &[u8]) -> Vec<String> { Vec::new() }
     fn sdk_message(&self, _: &OrderedObservation) -> Option<serde_json::Value> {
-        Some(json!({"type": "system", "subtype": "init", "model": "sdk-model"}))
+        Some(self.1.clone())
     }
     fn native_message(&self, _: &OrderedObservation) -> Option<serde_json::Value> { None }
     fn context_event(&self, _: &OrderedObservation) -> Option<ContextEvent> {
@@ -43,7 +49,7 @@ impl AgentProvider for Says {
     fn blocked_policy(&self, _: &[u8]) -> Option<String> { None }
 }
 
-fn observation() -> OrderedObservation {
+pub(crate) fn observation() -> OrderedObservation {
     let execution = ExecutionStamp::new(
         "task".into(), "agent".into(), ConversationId::new("conversation").unwrap(),
         InstanceId::new("instance").unwrap(), HostId::new("alondra-sdk").unwrap(), 1,
@@ -61,7 +67,7 @@ fn home() -> crate::test_support::Directory {
 fn what_a_claude_host_said_is_read_through_the_adapter_its_root_wired() {
     let home = home();
     let runtime = open(&home).unwrap();
-    AgentProviders::add(runtime.ports(), Arc::new(Says(Provider::Claude)));
+    AgentProviders::add(runtime.ports(), Arc::new(Says::starting_a_session(Provider::Claude)));
     let (task, agent): (TaskId, AgentId) = ("task".into(), "agent".into());
     Engine.context_observed(&runtime, &task, Provider::Claude, &observation(), 10);
     assert_eq!(runtime.contexts().used(&task).map(|used| used.tokens), Some(42_000), "the size of the conversation is the one the adapter read");
@@ -73,7 +79,7 @@ fn what_a_claude_host_said_is_read_through_the_adapter_its_root_wired() {
 fn an_adopted_codex_session_follows_the_scope_its_adapter_read_from_the_checkpoint() {
     let home = home();
     let runtime = open(&home).unwrap();
-    AgentProviders::add(runtime.ports(), Arc::new(Says(Provider::Codex)));
+    AgentProviders::add(runtime.ports(), Arc::new(Says::starting_a_session(Provider::Codex)));
     let (task, agent): (TaskId, AgentId) = ("task".into(), "agent".into());
     Engine.restore_live_scope(&runtime, Provider::Codex, &task, &agent, b"a checkpoint");
     let session = runtime.reports().session(&agent.0).expect("the adopted session is followed");

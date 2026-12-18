@@ -122,6 +122,11 @@ fn options_of(card: &Interaction) -> Vec<String> {
     options.iter().map(|option| option.id.clone()).collect()
 }
 
+/// How many hosts of the task started their Claude on `session` again.
+fn hosts_resuming(slice: &Slice, session: &str) -> usize {
+    slice.hosts.model().hosts_of(TASK).iter().filter(|host| host.resumes && host.session.eq_ignore_ascii_case(session)).count()
+}
+
 fn started_a_new_session(slice: &Slice, before: &str) {
     let starts = slice.starts();
     let last = starts.last().unwrap();
@@ -213,12 +218,14 @@ async fn a_transcript_written_from_another_folder_is_not_the_tasks_transcript() 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_folder_git_cannot_make_again_stops_the_task_on_a_card_that_only_cancels() {
     let mut slice = Slice::new();
-    let directory = slice.worktree.clone();
+    let directory = task_worktree(&slice);
     resting_in(&mut slice, &directory).await;
     std::fs::remove_dir_all(&directory).unwrap();
+    alondra_engine_doubles::worktrees::testing::recreating_fails(&directory, Some("fatal: not a git repository (or any of the parent directories): .git"));
     let card = told(&slice).await.expect("the task stops on a card");
     slice.domain.stop_sdk_owners();
     assert_eq!(card.system_card, Some(SystemCard::WorktreeUnrecoverable));
+    assert_eq!(card.body, "Fatal: not a git repository (or any of the parent directories): .git", "the card says what git said");
     assert_eq!(options_of(&card), [alondra_domain_model::CANCEL_TASK]);
     assert_eq!(slice.starts().len(), 1, "no host launched after the first one that rested: {:?}", slice.starts());
 }
@@ -276,18 +283,9 @@ async fn a_try_again_and_the_owners_replacement_at_once_recreate_the_folder_and_
     let starts_before = slice.starts().len();
     let runtime: std::sync::Arc<dyn alondra_engine_ports::Runtime> = slice.domain.clone();
     let task = TaskId::from(TASK);
-    let taken_over = |launch: &(dyn Fn() -> Result<Driver, Failed> + Sync)| {
-        let _turn = TakeoverTurn::wait(&*runtime, &task);
-        if owned_now(&*runtime, &task) {
-            return;
-        }
-        if let Ok(driver) = launch() {
-            slice.domain.add_sdk_owner(Owner::spawn(driver));
-        }
-    };
     std::thread::scope(|threads| {
-        threads.spawn(|| taken_over(&|| adopt(runtime.clone(), &slice.backend, task.clone(), Some(&slice.plugin))));
-        threads.spawn(|| taken_over(&|| take_host(runtime.clone(), &slice.backend, task.clone(), Some(&slice.plugin), true, true, true).and_then(|driver| driver.ok_or_else(|| Failed::new("the ended host was not replaced".into())))));
+        threads.spawn(|| take_again(&runtime, &slice.backend, &task, Retaking::Manually));
+        threads.spawn(|| take_again(&runtime, &slice.backend, &task, Retaking::Told));
     });
     assert!(directory.join(".git").is_file(), "the folder is made again");
     finish_the_change(&slice.domain).await;
@@ -470,6 +468,8 @@ async fn while_a_change_of_session_is_under_way_no_host_resumes_the_session_that
     assert!(settled(&slice).await.is_none());
     slice.domain.stop_sdk_owners();
     assert!(slice.starts().iter().skip(1).all(|start| start["resume"].as_str() != Some(session.as_str())), "no host resumed it: {:?}", slice.starts());
+    assert_eq!(hosts_resuming(&slice, &session), 0, "not even a host that ended before its Claude started resumed it");
+    assert_eq!(fresh_session(&slice), Some(FreshSessionCause::TranscriptDeleted), "the task went on in a new session");
     started_a_new_session(&slice, &session);
 }
 
@@ -491,6 +491,7 @@ async fn after_an_aborted_new_session_the_next_launch_starts_another_with_the_ha
         assert_eq!(slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].cancelled_new_session, None, "and nothing of the cancelled one is left to ask again ({cause:?})");
         slice.domain.stop_sdk_owners();
         assert!(slice.starts().iter().skip(1).all(|start| start["resume"].as_str() != Some(session.as_str())), "no host resumed it ({cause:?}): {:?}", slice.starts());
+        assert_eq!(hosts_resuming(&slice, &session), 0, "not even a host that ended before its Claude started resumed it ({cause:?})");
         started_a_new_session(&slice, &session);
         opens_with_the_handover(slice.prompts().last().unwrap(), TOLD);
     }
@@ -564,6 +565,7 @@ async fn choosing_the_other_account_on_the_card_of_a_cancelled_new_session_start
     assert_eq!(slice.domain.state().unwrap().tasks[&task].account_key().account.to_string(), "work", "the task is on the other account");
     started_a_new_session(&slice, &session);
     assert!(slice.starts().iter().skip(1).all(|start| start["resume"].as_str() != Some(session.as_str())), "no host resumed it: {:?}", slice.starts());
+    assert_eq!(hosts_resuming(&slice, &session), 0, "not even a host that ended before its Claude started resumed it");
     let first_input = slice.prompts().last().unwrap().clone();
     let (handover, input) = first_input.split_once("Current input:\n").expect("the handover comes before the input");
     assert!(handover.starts_with("Alondra task context") && input.ends_with(TOLD), "the handover comes first: {first_input}");
@@ -587,16 +589,28 @@ async fn the_owner_gives_up_on_the_session_at_the_fourth_silent_host_in_a_row() 
 
 // spec: session-recovery.never-starts/silent-hosts-reset
 #[tokio::test(flavor = "multi_thread")]
-async fn a_host_in_which_claude_speaks_resets_the_count_of_silent_hosts() {
-    let slice = Slice::new();
-    let mut driver = slice.launch_with("consume-and-hold");
+async fn a_host_in_which_claude_speaks_resets_the_count_so_later_silent_hosts_never_start_a_new_session() {
+    let earlier_silent_hosts = alondra_domain_model::SILENT_HOSTS_IN_A_ROW - 1;
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let mut driver = first_host_told(&mut slice, &directory, "consume-and-hold");
     slice.until_working(&mut driver);
-    driver.silent_hosts = SILENT_HOSTS;
-    driver.native_session = Some("s1".into());
-    assert_eq!(driver.silent_hosts_after(), 0, "Claude spoke in this host");
-    assert!(!driver.gave_up_starting(), "no new session while Claude speaks");
-    driver.native_session = None;
-    assert_eq!(driver.silent_hosts_after(), SILENT_HOSTS + 1, "a silent host adds to the count");
+    let session = slice.starts()[0]["session"].as_str().unwrap().to_owned();
+    driver.silent_hosts = earlier_silent_hosts;
+    slice.domain.add_sdk_owner(Owner::spawn(driver));
+    let model = slice.hosts.model();
+    model.break_the_next_hosts(TASK, earlier_silent_hosts);
+    model.kill_native(model.running(TASK).expect("a host runs").process_id);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while model.hosts_of(TASK).len() < 1 + earlier_silent_hosts + 1 || !model.committed() {
+        assert!(std::time::Instant::now() < deadline, "the owner started {} hosts, the card: {:?}", model.hosts_of(TASK).len() - 1, open_card(&slice.domain, HOST_LOST_PREFIX).map(|card| card.body));
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    slice.domain.stop_sdk_owners();
+    assert_eq!(model.hosts_of(TASK).len(), 1 + earlier_silent_hosts + 1, "{earlier_silent_hosts} silent hosts and the one that follows, no more");
+    assert!(model.hosts_of(TASK).iter().skip(1).all(|host| host.resumes && host.session.eq_ignore_ascii_case(&session)), "every host after the first resumed the same session");
+    assert_eq!(fresh_session(&slice), None, "no new session is recorded");
+    assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none(), "the user has no card");
 }
 
 // spec: session-recovery.boundary/depends-on-no-component

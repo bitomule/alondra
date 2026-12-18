@@ -449,11 +449,19 @@ genquery(
     scope = ["//:tree"],
 )
 
+# The sources each target that holds a case of the removed real-host tests compiles.
+genquery(
+    name = "case_sources",
+    expression = 'labels(srcs, filter("(daemon_engine_test|daemon_server_test|engine_sdk_test|engine_sdk_codex_test|engine_sdk_engine_test)$", kind(".*_test rule", siblings(deps(//:tree)))))',
+    scope = ["//:tree", "//crates/daemon-engine:fixtures", "//crates/engine-sdk:fixtures"],
+)
+
 sh_test(
     name = "tools_tests_checked_test",
     srcs = ["tests/test_tools_tests_checked.py"],
     data = [
         ":all_tests",
+        ":case_sources",
         ":manual_tests",
         "tests/manual_tests.txt",
         "//:Makefile",
@@ -468,6 +476,7 @@ sh_test(
     env = {
         "ALL_TESTS": "$(rootpath :all_tests)",
         "MANUAL_TESTS": "$(rootpath :manual_tests)",
+        "CASE_SOURCES": "$(rootpath :case_sources)",
         "MANUAL_TESTS_LIST": "$(rootpath tests/manual_tests.txt)",
     },
     size = "small",

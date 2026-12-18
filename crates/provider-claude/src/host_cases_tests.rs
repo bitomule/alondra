@@ -126,8 +126,21 @@ struct Launched {
     sent: Vec<(u64, Vec<u8>)>,
     /// Every event the host journaled up to the result, shaped as the host contract compares it.
     journaled: Vec<String>,
+    /// Every event the host's journal holds once it ended, shaped as the host contract compares it.
+    whole_journal: Vec<String>,
     /// What the journal the host left once it ended proves to the daemon that comes after it.
     ended: Result<crate::EndedJournal, String>,
+}
+
+/// The event a journaled frame holds, as the daemon reads it from the host.
+fn observation_of(evidence: &[u8]) -> Option<Observation> {
+    let mut framed = u32::try_from(evidence.len()).unwrap().to_be_bytes().to_vec();
+    framed.extend_from_slice(evidence);
+    let frame = FramedReader::new(Cursor::new(framed)).read_received().unwrap().unwrap();
+    match &frame.frame().body {
+        Body::Event(event) => Some(event.observation.clone()),
+        _ => None,
+    }
 }
 
 /// Reads the journal of the host that ended in `state` as a daemon taking its execution over
@@ -225,13 +238,7 @@ fn launch(prompt: &str, worker: Option<WorkerProfile>) -> Launched {
     assert!(reached, "the turn reached no result");
     drop(controller);
     let events: Vec<(u64, Observation)> = received.lock().unwrap().iter().filter_map(|batch: &OrderedObservation| {
-        let mut framed = u32::try_from(batch.evidence.len()).unwrap().to_be_bytes().to_vec();
-        framed.extend_from_slice(&batch.evidence);
-        let frame = FramedReader::new(Cursor::new(framed)).read_received().unwrap().unwrap();
-        match &frame.frame().body {
-            Body::Event(event) => Some((batch.cursor, event.observation.clone())),
-            _ => None,
-        }
+        observation_of(&batch.evidence).map(|observation| (batch.cursor, observation))
     }).collect();
     let journaled = events.iter().map(|(cursor, observation)| host_contract::contract::shape(*cursor, observation)).collect();
     let events: Vec<Observation> = events.into_iter().map(|(_, observation)| observation).collect();
@@ -241,7 +248,9 @@ fn launch(prompt: &str, worker: Option<WorkerProfile>) -> Launched {
     }).collect();
     let observations = events.iter().filter_map(summary).collect();
     let sent = received.lock().unwrap().iter().map(|batch| (batch.cursor, batch.evidence.clone())).collect();
-    Launched { observations, journaled, arguments: (under.arguments)(), decisions, cwd: cwd.canonicalize().unwrap(), sent, ended: ended_journal(&state) }
+    let ended = ended_journal(&state);
+    let whole_journal = ended.as_ref().map(|journal| journal.events().iter().filter_map(|event| observation_of(&event.payload).map(|observation| host_contract::contract::shape(event.cursor, &observation))).collect()).unwrap_or_default();
+    Launched { observations, journaled, whole_journal, arguments: (under.arguments)(), decisions, cwd: cwd.canonicalize().unwrap(), sent, ended }
 }
 
 /// The real adapter, recording each batch it hands the controller and stopping its host when the

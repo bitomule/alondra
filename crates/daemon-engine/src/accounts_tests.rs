@@ -726,19 +726,25 @@ fn a_google_accounts_usage_is_read_again_in_the_round_after_a_node_ran_on_it() {
     }).count();
     let (known, before_native, before_lab) = (state.accounts.clone(), probes_of(&native), probes_of(&lab));
 
-    crate::antigravity_accounts::turn_ended(&f.home, &native, native_read + 60_000);
     crate::antigravity_accounts::turn_ended(&f.home, &lab, lab_read - 1);
-    let poll = native_read + 10 * 60_000;
-    let (statuses, found, checked) = crate::antigravity_accounts::observe(&*domain, &f.home, &config, &known, poll, true);
-    assert!(checked.is_empty(), "the poll checks no account again: both were checked today");
-    assert!(statuses.iter().all(|status| status.state == AccountState::SignedIn));
-    assert_eq!(probes_of(&native) - before_native, 1, "agy -p /usage runs for the account a node ran on after its reading");
-    let recorded: Vec<_> = found.iter().filter_map(|command| match command {
-        Command::RecordAccountUsage { account, reading, at, .. } => Some((account.clone(), reading.windows.len(), *at)),
-        _ => None,
-    }).collect();
-    assert_eq!(recorded, vec![(native.account.clone(), 2, poll)], "and its windows are recorded again, as read at the poll");
+    let runtime: Arc<dyn Runtime> = domain.clone();
+    let agent: alondra_domain_model::AgentId = "agent".into();
+    crate::domain_transport::fixtures::working_agent_without_mod(&runtime, "agent");
+    crate::domain_transport::fixtures::admitted_execution_of(&runtime, Provider::Antigravity, "task-agent", "agent", 1);
+    let ended = crate::wiring::provider_reads_tests::Says(Provider::Antigravity, serde_json::json!({"method": "alondra/promptEnded"}));
+    alondra_engine_ports::agent_workers::AgentProviders::add(domain.ports(), Arc::new(ended));
+    assert_eq!(crate::antigravity_accounts::last_turn(&f.home, &native), None, "no node ended a prompt yet");
+    std::thread::sleep(std::time::Duration::from_millis(2));
+    alondra_engine_ports::sdk::SdkEngine::feed(&crate::wiring::Engine, &*domain, Provider::Antigravity, &agent, &crate::wiring::provider_reads_tests::observation());
+    assert!(crate::antigravity_accounts::last_turn(&f.home, &native).is_some_and(|turn| turn > native_read), "the node's end of a prompt reaches the account it ran on");
+
+    assert_eq!(check_current(&*domain, &f.home), alondra_engine_ports::native_probe::Outcome::Finished);
+    assert_eq!(probes_of(&native) - before_native, 1, "agy -p /usage runs for the account a node ran on after its reading, in the poll of the accounts");
+    let state = domain.read().state().clone();
+    let read_at = |key: &AccountKey| state.account_usage.iter().find(|usage| usage.provider == key.provider && usage.account == key.account).and_then(alondra_core::usage::AccountUsage::measured_at).unwrap();
+    assert!(read_at(&native) > native_read, "and its windows are recorded again");
     assert_eq!(probes_of(&lab) - before_lab, 0, "an account no node ran on since its last reading waits for its daily check");
+    let poll = alondra_core::now_millis();
 
     let (_, again, _) = crate::antigravity_accounts::observe(&*domain, &f.home, &config, &known, poll + 10 * 60_000, true);
     assert!(again.is_empty() && probes_of(&native) - before_native == 1, "a turn already read for is not read for again");

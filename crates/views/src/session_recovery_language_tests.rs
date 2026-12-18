@@ -124,6 +124,7 @@ fn a_folder_git_cannot_recreate_has_a_card_of_its_own_in_each_language() {
 
 // spec: session-recovery.launch-check/folder-missing-recreated-from-branch
 // spec: session-recovery.launch-check/folder-missing-no-branch-uses-base
+// spec: session-recovery.launch-check/transcript-missing-new-session
 // spec: session-recovery.never-starts/resumed-never-starts-goes-anew
 #[test]
 fn a_task_that_went_on_in_a_new_session_says_why_in_each_language_for_every_new_cause() {
