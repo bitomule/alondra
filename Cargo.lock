@@ -1170,7 +1170,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-workflow-policy"
-version = "0.3.99"
+version = "0.3.100"
 dependencies = [
  "saphyr",
 ]
