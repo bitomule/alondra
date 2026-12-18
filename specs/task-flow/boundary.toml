@@ -174,7 +174,13 @@ timeout_minutes = 60
 [[suite]]
 id = "adapter"
 run = ["bazelisk", "test", "//crates/engine-github:engine_github_test"]
-tests = ["crates/engine-github/src/pr_identity_tests.rs"]
+tests = ["crates/engine-github/src/pr_identity_tests.rs", "crates/engine-github/src/branch_refresh_flow_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "branch-update"
+run = ["bazelisk", "test", "//crates/system:system_test"]
+tests = ["crates/system/src/branch_refresh_tests.rs"]
 timeout_minutes = 60
 
 [[suite]]
