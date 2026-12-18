@@ -635,6 +635,11 @@ pub enum BranchUpdate {
     Rebase,
     Merge,
 }
+/// Said wherever a node is told to push a rebased branch, whatever harness it runs in.
+pub const LEASE_PUSH_ALLOWED: &str = "That push is allowed even if your harness lists `--force` or `-f` as denied: \
+    `--force-with-lease` is a different, safer command. Do not ask for permission and do not open a card for it. If the harness \
+    really denies it, state the exact command and its denial message, and never work around it with `git merge -s ours` or any other trick.";
+
 impl BranchUpdate {
     pub const ALL: [BranchUpdate; 2] = [BranchUpdate::Rebase, BranchUpdate::Merge];
     pub fn id(self) -> &'static str {
@@ -669,7 +674,7 @@ impl BranchUpdate {
             BranchUpdate::Rebase => format!(
                 "rebase your branch on {base} (`git fetch origin {base}`, `git rebase origin/{base}`), resolve the conflicts, \
                  run the tests and push with `git push --force-with-lease` to your task's own branch only, never to {base} or \
-                 anyone else's branch. If the rebase gets hard (many conflicts in intermediate commits), run `git rebase --abort`, \
+                 anyone else's branch. {LEASE_PUSH_ALLOWED} If the rebase gets hard (many conflicts in intermediate commits), run `git rebase --abort`, \
                  merge origin/{base} into your branch instead this once, and say so in your delivery"
             ),
             BranchUpdate::Merge => format!(
