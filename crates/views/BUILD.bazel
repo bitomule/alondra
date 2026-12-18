@@ -145,7 +145,7 @@ rust_inputs_test(
     test_sources = False,
 )
 
-exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
+exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__", "//deploy/brew:__pkg__"])
 
 # The library compiles only production sources: a test file among its inputs would rebuild every
 # crate above it whenever the test changes.
