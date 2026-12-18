@@ -11,6 +11,8 @@ CLIPPY = "--@rules_rust//rust/settings:clippy_flags="
 MODIFY = "--modify_execution_info="
 SWITCH = "--//bazel/incremental="
 INCREMENTAL = re.compile(r"^-Cincremental=(.+)$")
+RUSTC_RULE = "^(Rustc|RustcLink)$"
+DROP_NO_CACHE = "-no-cache"
 STATE = re.compile(r'^INCREMENTAL_STATE = "(.+)"$', re.M)
 
 
@@ -93,15 +95,25 @@ class ReleaseConfigTests(unittest.TestCase):
     def test_third_party_crates_keep_their_cache_in_every_configuration(self):
         lists = {config: execution_info(self.rc, config) for config in ("common", "common:release", "common:ci")}
         for config, rules in lists.items():
-            for rule in rules:
-                self.assertNotRegex(rule, "Rustc|Clippy", f"{config} would drop the third-party crates' cache")
-        self.assertEqual(lists["common"], lists["common:release"])
-        self.assertEqual(lists["common"], lists["common:ci"])
+            for rule, tags in rules.items():
+                if tags != DROP_NO_CACHE:
+                    self.assertNotRegex(rule, "Rustc|Clippy", f"{config} would drop the third-party crates' cache")
+        shared = {rule: tags for rule, tags in lists["common"].items()}
+        for config in ("common:release", "common:ci"):
+            self.assertEqual({rule: tags for rule, tags in lists[config].items() if tags != DROP_NO_CACHE}, shared)
+
+    def test_a_release_and_ci_cache_the_crates_of_this_repository_and_development_does_not(self):
+        for config in ("common:release", "common:ci"):
+            self.assertEqual(execution_info(self.rc, config).get(RUSTC_RULE), DROP_NO_CACHE,
+                             f"{config} compiles from scratch, so its rlibs must reach the remote cache")
+        self.assertNotIn(RUSTC_RULE, execution_info(self.rc, "common"),
+                         "an incremental rlib must never enter a cache")
 
     def test_every_bazel_call_of_a_release_uses_the_release_config(self):
         self.assertIn("RELEASE_CONFIG = '--config=release'", self.script)
         calls = re.findall(r"run\('bazelisk'[^\n]*", self.script)
-        self.assertEqual(calls, ["run('bazelisk', command, RELEASE_CONFIG, *args, capture=capture)"])
+        self.assertEqual(calls, ["run('bazelisk', command, RELEASE_CONFIG, UPLOAD_CONFIG, *args, capture=capture)"])
+        self.assertIn("UPLOAD_CONFIG = '--config=upload'", self.script)
 
     def test_the_settings_reader_takes_the_last_value_and_an_empty_one(self):
         rc = f"build {EXTRA}-Cincremental=a\nbuild:release {EXTRA}\nbuild {EXTRA}-Cincremental=b,-Cx\n"

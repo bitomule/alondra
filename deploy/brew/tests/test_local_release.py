@@ -40,6 +40,22 @@ def rehearsed(directory, ver='0.1.2'):
     (directory / l.REHEARSAL).write_text(json.dumps(record))
 
 
+CLEAN = json.dumps({'items': [{'component': 'legacy', 'kind': 'passes', 'state': 'valid'}]})
+LISTED = json.dumps({'items': [{'component': 'legacy', 'kind': 'passes', 'state': 'valid'},
+                               {'component': 'views', 'kind': 'passes', 'state': 'stale'},
+                               {'component': 'views', 'kind': 'adequate', 'state': 'stale'}]})
+SUITES = json.dumps({'components': [
+    {'id': 'legacy', 'suites': [{'run': ['bazelisk', 'test', '//...']}]},
+    {'id': 'views', 'suites': [{'run': ['bazelisk', 'test', '//crates/views:views_test']},
+                               {'run': ['bazelisk', 'test', '//crates/views:views_test']}]}]})
+
+
+def alondra(validated):
+    def answer(*args, **kwargs):
+        return validated if args[2] == 'validate' else SUITES
+    return answer
+
+
 def bazel(args):
     """What Bazel answers about the rehearsal's SDK artifacts."""
     if args[1] == 'info':
@@ -209,6 +225,8 @@ class LocalReleaseTests(unittest.TestCase):
             calls.append(args)
             if args[:2] == ('bazelisk', 'test'):
                 raise subprocess.CalledProcessError(1, args)
+            if args[:2] == ('alondra', 'spec'):
+                return CLEAN
             if args[0] == 'security': return f'1) {l.IDENTITY} "local identity"'
             return 'x86_64'
         output = self.root / 'artifacts'
@@ -226,12 +244,33 @@ class LocalReleaseTests(unittest.TestCase):
             calls.append(args)
             if args[:2] == ('bazelisk', 'test'):
                 raise subprocess.CalledProcessError(1, args)
+            if args[:2] == ('alondra', 'spec'):
+                return CLEAN
             if args[0] == 'security':
                 return f'1) {l.IDENTITY} "local identity"'
             self.fail(f'Unexpected command before release validation: {args}')
         with patch.object(l, 'run', side_effect=fake), self.assertRaises(subprocess.CalledProcessError):
             l.prepare('0.1.2', 'source', self.root / 'artifacts')
-        self.assertEqual(calls[-1], ('bazelisk', 'test', l.RELEASE_CONFIG, l.TEST_WRAPPER, '//crates/...', '//deploy/brew/...', l.WRAPPER_TEST, *l.RELEASE_ONLY_TESTS))
+        self.assertEqual(calls[-1], ('bazelisk', 'test', l.RELEASE_CONFIG, l.UPLOAD_CONFIG, l.TEST_WRAPPER, '//deploy/brew/...', l.WRAPPER_TEST, *l.RELEASE_ONLY_TESTS))
+
+    def test_a_release_the_ledger_validated_runs_no_suite(self):
+        with patch.object(l, 'run', side_effect=alondra(CLEAN)):
+            self.assertEqual(l.unvalidated_suites(), [])
+
+    def test_a_release_runs_only_the_suites_the_ledger_lists_each_once(self):
+        with patch.object(l, 'run', side_effect=alondra(LISTED)):
+            self.assertEqual(l.unvalidated_suites(), [['bazelisk', 'test', '//crates/views:views_test']])
+
+    def test_release_checks_run_the_listed_suites_then_what_belongs_to_the_release(self):
+        calls = []
+        def fake(*args, **kwargs):
+            calls.append(args)
+            return alondra(LISTED)(*args) if args[0] == 'alondra' else ''
+        with patch.object(l, 'run', side_effect=fake):
+            l.release_checks()
+        self.assertEqual(calls[2:], [('bazelisk', 'test', '//crates/views:views_test'),
+                                     ('bazelisk', 'test', l.RELEASE_CONFIG, l.UPLOAD_CONFIG, l.TEST_WRAPPER,
+                                      '//deploy/brew/...', l.WRAPPER_TEST, *l.RELEASE_ONLY_TESTS)])
 
     def test_a_release_names_tests_that_exist_and_that_no_wildcard_runs(self):
         self.assertIn('//crates/alondrad:codex_adoption_process_test', l.RELEASE_ONLY_TESTS)
@@ -319,13 +358,15 @@ class LocalReleaseTests(unittest.TestCase):
         built = {name: execroot / 'bazel-out/release' / label.split(':')[-1] for name, label in l.RELEASE_TARGETS.items()}
         signed, archive_bytes, built_with = [], {}, []
         def fake(*args, **kwargs):
+            if args[:2] == ('alondra', 'spec'):
+                return CLEAN
             if args[0] == 'bazelisk':
-                self.assertEqual([arg for arg in args if str(arg).startswith('--config')], [l.RELEASE_CONFIG],
+                self.assertEqual([arg for arg in args if str(arg).startswith('--config')], [l.RELEASE_CONFIG, l.UPLOAD_CONFIG],
                                  'one configuration for the tests and the binaries: the release one')
             if args[:2] == ('bazelisk', 'info'):
                 return f'{execroot}\n'
-            if args[:3] == ('bazelisk', 'build', l.RELEASE_CONFIG) and args[3:] == tuple(l.RELEASE_TARGETS.values()):
-                built_with.append(args[3:])
+            if args[:4] == ('bazelisk', 'build', l.RELEASE_CONFIG, l.UPLOAD_CONFIG) and args[4:] == tuple(l.RELEASE_TARGETS.values()):
+                built_with.append(args[4:])
                 for name, path in built.items():
                     path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_bytes(name.encode())
