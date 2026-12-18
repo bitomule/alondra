@@ -362,7 +362,7 @@ fn draw_head(f: &mut Frame, app: &App, area: Rect) {
         Tab::Metrics => left.push(tab(tr!("Metrics", "Métricas").into(), true)),
         Tab::Inbox | Tab::Tasks | Tab::Schedules => {}
     }
-    if app.offline {
+    if app.offline_shown() {
         left.push(Span::raw(" "));
         left.push(Span::styled(
             if app.view_status.is_some() {
@@ -556,7 +556,7 @@ fn draw_waiting(f: &mut Frame, app: &App, area: Rect) {
     let block = panel(Line::from(list_title(app).bold()), true);
     let inner = block.inner(area);
     f.render_widget(block, area);
-    let message = if app.offline {
+    let message = if app.offline_shown() {
         tr!(
             "alondrad is not responding · retrying…",
             "alondrad no responde · reintentando…"
