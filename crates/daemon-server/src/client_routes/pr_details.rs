@@ -64,7 +64,11 @@ impl alondra_engine_ports::github::PrObserver for PrViewObserver {
     fn observe<'a>(&'a self, host: &'a str, repository: &'a str, number: u64) -> alondra_engine_ports::github::Observed<'a> {
         Box::pin(async move {
             let url = alondra_engine_ports::github::pr_url(host, repository, number);
-            let answer = self.0.view(&url).await.ok_or_else(|| match self.0.limited() {
+            let answer = match self.0.view(&url).await {
+                Some(answer) => Some(answer),
+                None => self.0.view_over_rest(&url).await,
+            };
+            let answer = answer.ok_or_else(|| match self.0.limited() {
                 Some(limit) => alondra_engine_ports::github::GhFailure::RateLimited(limit),
                 None => alondra_engine_ports::github::GhFailure::Unreadable("GitHub did not report the pull request".to_owned()),
             })?;
