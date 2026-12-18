@@ -17,8 +17,6 @@ use super::Key;
 pub const CONFIRMATION_MS: i64 = 30_000;
 /// How long one attempt waits for the Mac before it counts as unanswered and is tried again.
 pub const ATTEMPT_TIMEOUT: Duration = Duration::from_secs(10);
-/// The waits between attempts; the last one repeats.
-const RETRY_MS: [i64; 5] = [1_000, 2_000, 4_000, 8_000, 15_000];
 
 /// What the notice names when an answer does not arrive in time.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -36,6 +34,9 @@ struct Sending {
     began: i64,
     failures: usize,
     retry_at: Option<i64>,
+    /// The last attempt did not get through: it goes again when the Mac answers.
+    #[serde(default)]
+    parked: bool,
     overdue: bool,
     /// The Mac answered that it holds this answer and is still applying it.
     #[serde(default)]
@@ -128,7 +129,7 @@ impl Optimistic {
         if let Some(key) = &target {
             self.applied.remove(key);
         }
-        self.sending.insert(command, Sending { target, epoch, request, answer, began: now, failures: 0, retry_at: None, overdue: false, received: false });
+        self.sending.insert(command, Sending { target, epoch, request, answer, began: now, failures: 0, retry_at: None, parked: false, overdue: false, received: false });
     }
 
     /// The user answered the same again: its card leaves again and it is tried at once, with a new
@@ -141,21 +142,30 @@ impl Optimistic {
         }
     }
 
-    /// An attempt never reached the daemon or got no answer: it is tried again after a growing wait.
-    /// False when the command is no longer on its way.
-    pub fn failed(&mut self, command: &str, now: i64) -> bool {
+    /// An attempt never reached the daemon or got no answer: it waits for the Mac to answer, then
+    /// goes again. False when the command is no longer on its way.
+    pub fn failed(&mut self, command: &str) -> bool {
         let Some(s) = self.sending.get_mut(command) else { return false };
-        s.retry_at = Some(now + RETRY_MS[s.failures.min(RETRY_MS.len() - 1)]);
+        s.parked = true;
+        s.retry_at = None;
         s.failures += 1;
         true
     }
 
-    /// The Mac holds the answer and is still applying it: it is asked again after a growing wait,
-    /// for how it ended. False when the command is no longer on its way.
-    pub fn running(&mut self, command: &str, now: i64) -> bool {
+    /// The Mac answered: every attempt that waited for it goes again now.
+    pub fn wake(&mut self, now: i64) {
+        for s in self.sending.values_mut().filter(|s| s.parked) {
+            s.parked = false;
+            s.retry_at = Some(now);
+        }
+    }
+
+    /// The Mac holds the answer and is still applying it: it is asked again when the Mac next
+    /// answers, for how it ended. False when the command is no longer on its way.
+    pub fn running(&mut self, command: &str) -> bool {
         let Some(s) = self.sending.get_mut(command) else { return false };
         s.received = true;
-        self.failed(command, now)
+        self.failed(command)
     }
 
     /// How many answers the daemon has not confirmed yet.
@@ -313,16 +323,17 @@ mod tests {
     #[test]
     fn an_answer_the_mac_holds_keeps_its_card_out_past_thirty_seconds_and_one_it_refuses_brings_it_back() {
         let mut optimistic = sent("c1", "card");
-        assert!(optimistic.running("c1", NOW + 1_000));
+        assert!(optimistic.running("c1"));
         let overdue = optimistic.expire(NOW + CONFIRMATION_MS);
         assert_eq!(overdue, [Overdue { command: "c1".into(), target: Some(Key("card".into())), answer: answer(), received: true }]);
         assert!(optimistic.hides(&Key("card".into())), "the Mac has the answer: the card stays out");
+        optimistic.wake(NOW + 2_000);
         assert_eq!(optimistic.due(NOW + 2_000).len(), 1, "it is asked again for how it ended");
         let settled = optimistic.settle("c1", false, None, 0).unwrap();
         assert!(settled.comes_back && !settled.was_overdue, "refused, the card comes back");
 
         let mut optimistic = sent("c1", "card");
-        optimistic.running("c1", NOW + 1_000);
+        optimistic.running("c1");
         optimistic.expire(NOW + CONFIRMATION_MS);
         let settled = optimistic.settle("c1", true, Some("v1".into()), 0).unwrap();
         assert!(!settled.comes_back && !settled.was_overdue);
@@ -353,26 +364,20 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_attempt_is_tried_again_a_growing_wait_apart_with_the_same_command() {
+    fn a_failed_attempt_waits_for_the_mac_to_answer_and_then_goes_again_with_the_same_command() {
         let mut optimistic = sent("c1", "card");
-        let mut at = NOW;
-        let mut waits = vec![];
-        for _ in 0..6 {
-            assert!(optimistic.failed("c1", at));
-            let mut next = at;
-            while optimistic.due(next).is_empty() {
-                next += 500;
-                assert!(next - at <= 60_000, "never sent again");
-            }
-            waits.push(next - at);
-            at = next;
+        for round in 0..6 {
+            let at = NOW + round * 100_000;
+            assert!(optimistic.failed("c1"));
+            assert!(optimistic.due(at + 3_600_000).is_empty(), "no clock sends it again");
+            optimistic.wake(at);
+            let again = optimistic.due(at);
+            assert_eq!(again.len(), 1);
+            assert_eq!(again[0]["command_id"], "c1");
+            assert!(optimistic.due(at).is_empty(), "one attempt out at a time");
         }
-        assert_eq!(waits, [1_000, 2_000, 4_000, 8_000, 15_000, 15_000]);
-        assert!(optimistic.failed("c1", at));
-        let again = optimistic.due(at + 15_000);
-        assert_eq!(again.len(), 1);
-        assert_eq!(again[0]["command_id"], "c1");
-        assert!(optimistic.due(at + 15_000).is_empty(), "one attempt out at a time");
+        optimistic.wake(NOW);
+        assert!(optimistic.due(NOW).is_empty(), "an attempt on its way is not sent twice");
         assert!(optimistic.hides(&Key("card".into())), "a retry is silent");
     }
 
