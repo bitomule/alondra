@@ -1,3 +1,4 @@
+# spec: command-runs.slot/more-commands-than-slots
 name = "with a limit of 2, two tasks whose nodes handed Alondra a command hold both slots: a third task waits for its turn until the first one's command and the turn that reads it end"
 max_virtual = "1h"
 
