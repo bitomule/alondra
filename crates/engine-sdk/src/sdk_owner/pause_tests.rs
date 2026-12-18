@@ -48,6 +48,83 @@ fn published_pause_and_resume_are_resolved_once_by_the_driver() {
 }
 
 #[test]
+fn privacy_recovery_never_adds_input_to_a_paused_task() {
+    let slice = Slice::new();
+    super::step_fixtures::release::enable(&slice);
+    let mut driver = slice.launch_with("consume-and-hold");
+    slice.until_working(&mut driver);
+    let task = TaskId::from(super::fixtures::TASK);
+    let agent = driver.agent().clone();
+    assert!(block_recovery_allowed(slice.domain.read().state(), &task, &agent));
+    assert!(!block_recovery_allowed(slice.domain.read().state(), &task, &AgentId::from("other-node")));
+    move_node(&slice.domain, &agent, "pause-privacy-recovery", pause(1));
+    let before = slice.domain.read().state().revision;
+    assert!(!recover_blocked(&*slice.domain, task.clone(), agent.clone(),
+        alondra_process_group::Member { pid: 123, started: (1, 0), zombie: false }, "A sampled filesystem call stopped"));
+    assert_eq!(slice.domain.read().state().revision, before);
+    assert!(!block_recovery_allowed(slice.domain.read().state(), &task, &agent));
+    move_node(&slice.domain, &agent, "resume-privacy-recovery", NodeEvent::Resumed);
+    assert!(block_recovery_allowed(slice.domain.read().state(), &task, &agent));
+    driver.stop().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn privacy_recovery_replaces_only_the_sampled_host_and_delivers_its_reason() {
+    use super::fixtures::{Hosts as _, TASK};
+    let slice = Slice::new();
+    super::step_fixtures::release::enable(&slice);
+    let driver = slice.launch_working();
+    let agent = driver.agent().clone();
+    let host = driver.worker.stopper().unwrap();
+    let sampled = host.process().unwrap().unwrap();
+    let session = slice.starts().last().unwrap()["session"].as_str().unwrap().to_owned();
+    slice.domain.add_sdk_owner(Owner::spawn(driver));
+
+    let stale = alondra_process_group::Member { started: (sampled.started.0 + 1, sampled.started.1), ..sampled };
+    assert!(recover_blocked(&*slice.domain, TASK.into(), agent.clone(), stale, "Must not be delivered"));
+    slice.domain.join_retakes();
+    assert_eq!(host.process().unwrap(), Some(sampled), "a reused PID never authorizes a stop");
+    assert_eq!(slice.starts().len(), 1);
+
+    const REASON: &str = "The sampled CLI stopped in a filesystem call. Continue with an unprotected path.";
+    assert!(recover_blocked(&*slice.domain, TASK.into(), agent.clone(), sampled, REASON));
+    slice.domain.join_retakes();
+    super::tests::until_last_prompt_ends_with(&slice.domain, &slice.hosts, REASON).await;
+    assert!(host.process().unwrap().is_none(), "the sampled host ended before its reason was delivered");
+    assert_eq!(slice.starts().last().unwrap()["resume"].as_str(), Some(session.as_str()));
+    assert!(slice.prompts().iter().all(|prompt| !prompt.contains("Must not be delivered")));
+    assert_eq!(slice.prompts().iter().filter(|prompt| prompt.ends_with(REASON)).count(), 1);
+
+    let replaced = slice.starts().len();
+    recover_blocked(&*slice.domain, TASK.into(), agent, sampled, "Old sample");
+    slice.domain.join_retakes();
+    assert_eq!(slice.starts().len(), replaced, "the former host's sample cannot stop its replacement");
+    slice.domain.stop_sdk_owners();
+}
+
+#[test]
+fn privacy_recovery_respects_a_user_pause_after_the_sampled_host_stops() {
+    use super::fixtures::TASK;
+    let slice = Slice::new();
+    super::step_fixtures::release::enable(&slice);
+    let driver = slice.launch_working();
+    let agent = driver.agent().clone();
+    let host = driver.worker.stopper().unwrap();
+    let sampled = host.process().unwrap().unwrap();
+    slice.domain.add_sdk_owner(Owner::spawn(driver));
+    let paused = agent.clone();
+    assert!(recover_blocked_after(&*slice.domain, TASK.into(), agent.clone(), sampled, "Must stay pending", move |runtime| {
+        runtime.gate().pause_by_user(&paused.0, 100).unwrap();
+    }));
+    slice.domain.join_retakes();
+    assert!(host.process().unwrap().is_none());
+    assert!(slice.domain.gate().paused_by_user(&agent.0));
+    assert_eq!(slice.starts().len(), 1, "the pause keeps its execution without a replacement host");
+    assert!(slice.prompts().iter().all(|prompt| !prompt.contains("Must stay pending")));
+    slice.domain.stop_sdk_owners();
+}
+
+#[test]
 fn rebinding_a_driver_replaces_its_pause_subscription() {
     let slice = Slice::new();
     let mut driver = slice.launch_with("consume-and-hold");

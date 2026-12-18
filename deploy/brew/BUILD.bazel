@@ -61,6 +61,7 @@ sh_test(
         "tests/test_local_release.py",
         "//crates/alondrad:BUILD.bazel",
         "//crates/engine-sdk:BUILD.bazel",
+        "//crates/views:BUILD.bazel",
         "//:Cargo.lock",
         "//:Cargo.toml",
         "//agent-host:antigravity-main.ts",

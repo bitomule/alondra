@@ -515,5 +515,5 @@ reap-test-hosts:
 # An rlib that rustc's incremental state left incoherent fails to link with "Undefined symbols ... .llvm.<hash>",
 # and a rebuild keeps it because Bazel's action cache holds it: drop this checkout's outputs and state.
 clean-incremental:
-	@base=$$(bazelisk info output_base) && test -d "$$base" && bazelisk clean && rm -rf "$$base/rustc-incremental" "$$base/rustc-incremental-clippy"
+	@base=$$(bazelisk info output_base) && test -d "$$base" && bazelisk clean && rm -rf "$$base/rustc-incremental"
 

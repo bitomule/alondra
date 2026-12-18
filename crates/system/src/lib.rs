@@ -381,14 +381,13 @@ mod tests {
         });
     }
 
-    /// Every `git status` in `dir` takes `delay`: git asks a file-system monitor hook that sleeps
-    /// before it answers.
+    /// Every `git status` in `dir` takes `delay`: git asks a file-system monitor command that sleeps
+    /// before it answers. The command is a shell line, not a script written for the test: a script
+    /// another thread's fork still holds open for writing cannot be executed ("Text file busy"), and
+    /// git then goes on without asking it.
     fn slow_status(dir: &std::path::Path, delay: std::time::Duration) {
-        use std::os::unix::fs::PermissionsExt as _;
-        let hook = dir.parent().unwrap().join(format!("{}-slow-fsmonitor", dir.file_name().unwrap().to_string_lossy()));
-        std::fs::write(&hook, format!("#!/bin/sh\nsleep {}\nexit 1\n", delay.as_secs_f64())).unwrap();
-        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let git = std::process::Command::new("git").arg("-C").arg(dir).args(["config", "core.fsmonitor", hook.to_str().unwrap()]).output().unwrap();
+        let command = format!("/usr/bin/python3 -c 'import time; time.sleep({})'; exit 1 #", delay.as_secs_f64());
+        let git = std::process::Command::new("git").arg("-C").arg(dir).args(["config", "core.fsmonitor", &command]).output().unwrap();
         assert!(git.status.success());
     }
 
