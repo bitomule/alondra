@@ -1760,6 +1760,7 @@ pub async fn pass_at(domain: &dyn Runtime, home: &Path, now: Millis) -> anyhow::
     let gate = &domain.admission();
     let to_halt;
     let granted;
+    let granted_in;
     let holds;
     let reading;
     let head = {
@@ -1770,6 +1771,7 @@ pub async fn pass_at(domain: &dyn Runtime, home: &Path, now: Millis) -> anyhow::
         crate::pauses::look(domain, &state, &mut inner.saved.pauses, now);
         note_at_work(domain, &mut inner, &state);
         granted = grant_turns(domain, &state, &mut inner, queued.clone(), now);
+        granted_in = state.clone();
         let snapshot = snapshot_locked(domain, &state, &inner, queued, now);
         holds = turn_holds(domain, &state, &inner, &snapshot, &[], now);
         reading = gate.next_hold_reading();
@@ -1812,7 +1814,7 @@ pub async fn pass_at(domain: &dyn Runtime, home: &Path, now: Millis) -> anyhow::
     };
     gate.deliver_owed(domain);
     record_holds(domain, reading, holds);
-    go_on(domain, &state, &granted);
+    go_on(domain, &granted_in, &granted);
     for (session, paused) in to_halt {
         crate::pauses::hold_sdk_turn(domain, &session, &paused);
     }
