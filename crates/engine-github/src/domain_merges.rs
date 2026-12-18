@@ -10,7 +10,7 @@ use alondra_daemon_support::locks::Poisonable as _;
 use alondra_core::clock;
 use alondra_core::clock::Instant;
 use crate::branch_refresh_flow::{bring_up_to_date, hand_back_expired, hand_back_suite, observe_status, publish_recorded, recorded};
-use crate::merge_queue::{Runs, Touched, in_acceptance_order, touched};
+use crate::merge_queue::{Runs, Touched, touched};
 use alondra_engine_ports::branch_refresh::{BRANCH_MOVED, Outcome, Owed, Refresh, RefreshRequest};
 use alondra_engine_ports::suite_runs::{Ran, RunRequest};
 use crate::domain_github::{GhFailure, execute_system, pr_url};
@@ -19,7 +19,7 @@ use alondra_engine_ports::Runtime;
 use alondra_engine_ports::github_limit::{Origin, counted_as};
 use alondra_domain_model::{
     AuthorizationId, CardSpec, Command, DeliveryTarget, DomainError, DomainState, Feedback, FeedbackTarget, Instruction, InteractionId, InteractionPayload,
-    MergeAttemptState, MergeBlocker, MergeMethod, MergeVerdict, PrId, PrState, ProviderPrKey, PullRequest, Scope, clip,
+    MergeAttemptState, MergeBlocker, MergeMethod, MergeVerdict, PrId, PrState, ProviderPrKey, PullRequest, Revision, Scope, clip,
 };
 use anyhow::Result;
 use std::collections::{BTreeMap, BTreeSet};
@@ -76,6 +76,17 @@ pub fn due(state: &DomainState) -> Vec<Due> {
 }
 
 /// The delivery is still the one to merge, and Alondra's claim on it still stands.
+/// What the user accepted first goes first: by the revision of the authorization each merge holds,
+/// then by pull request. One Alondra authorizes itself for an auto-merge has no acceptance and goes
+/// after those the user accepted.
+pub fn in_acceptance_order(state: &DomainState, mut due: Vec<Due>) -> Vec<Due> {
+    let accepted_at = |item: &Due| -> Revision {
+        item.authorization.as_ref().and_then(|id| state.merge_authorizations.get(id)).map_or(Revision::MAX, |authorization| authorization.at_revision)
+    };
+    due.sort_by(|a, b| accepted_at(a).cmp(&accepted_at(b)).then_with(|| a.pr.id.cmp(&b.pr.id)));
+    due
+}
+
 fn still_due(state: &DomainState, item: &Due, authorization: &AuthorizationId) -> bool {
     let Some(task) = state.tasks.get(&item.pr.task_id).filter(|task| !task.over()) else { return false };
     let Some(p) = task.final_presentation.as_ref().filter(|p| **p == item.presentation).and_then(|p| state.interactions.get(p)) else {

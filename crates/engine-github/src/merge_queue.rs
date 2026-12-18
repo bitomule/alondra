@@ -7,10 +7,9 @@
 //! revision of each merge authorization holds, so a restart of the daemon keeps it. A suite that
 //! expired runs in the background, one command at a time on the whole machine, and its result is
 //! looked at on a later round.
-use crate::domain_merges::Due;
 use alondra_core::clock;
 use alondra_domain_model::specs::engine::{Component, Coverage, Project};
-use alondra_domain_model::{DomainState, PrId, Revision};
+use alondra_domain_model::PrId;
 use alondra_engine_ports::suite_runs::{Ran, RunRequest, SuiteRuns};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -61,17 +60,6 @@ pub fn touched(project: &Project, files: &[String]) -> Touched {
 
 fn depends_on(components: &[Component], id: &str) -> Vec<String> {
     components.iter().find(|component| component.id == id).map(|component| component.depends_on.clone()).unwrap_or_default()
-}
-
-/// What the user accepted first goes first: by the revision of the authorization each merge holds,
-/// then by pull request. One Alondra authorizes itself for an auto-merge has no acceptance and goes
-/// after those the user accepted.
-pub fn in_acceptance_order(state: &DomainState, mut due: Vec<Due>) -> Vec<Due> {
-    let accepted_at = |item: &Due| -> Revision {
-        item.authorization.as_ref().and_then(|id| state.merge_authorizations.get(id)).map_or(Revision::MAX, |authorization| authorization.at_revision)
-    };
-    due.sort_by(|a, b| accepted_at(a).cmp(&accepted_at(b)).then_with(|| a.pr.id.cmp(&b.pr.id)));
-    due
 }
 
 /// What the machine runs for the queue: one suite command at a time, whichever pull request it is for.
