@@ -5,6 +5,7 @@
 //! the rest go on, and a refusal holds them again. A sign-in is probed by the user's answer to its
 //! card, never here.
 use alondra_core::clock;
+use crate::live::LiveOf as _;
 use alondra_engine_ports::Runtime;
 use alondra_core::accounts::{AccountId, AccountKey, AccountState, AccountBilling, Provider};
 use alondra_core::usage::{AccountUsage, Share};
@@ -154,21 +155,33 @@ fn refusals(domain: &dyn Runtime, state: &DomainState, held: &[ProviderHeld]) ->
 pub async fn run(domain: Arc<dyn Runtime>) {
     let mut changes = domain.subscribe();
     let mut schedule = Schedule::default();
+    let web = reqwest::Client::builder().timeout(Duration::from_secs(10))
+        .redirect(reqwest::redirect::Policy::none()).build().expect("network probe client");
     loop {
         let now = alondra_core::now_millis();
         let read = domain.read();
         let held = read.state().claude_held();
+        for held in held.iter().filter(|held| held.hold == ProviderHold::Outage) {
+            domain.live().api_watch.network_failed(held.provider, now);
+        }
         let refused = refusals(&*domain, read.state(), &held);
         let (due, next) = schedule.due(&Facts { held: &held, state: read.state(), refused: &refused }, now);
         drop(read);
         for wait in due {
             let (provider, hold, account) = wait.clone();
+            let reservation = if hold == ProviderHold::Outage {
+                if !domain.live().api_watch.network_available(provider, now)
+                    || crate::api_connectivity::reachable(&*domain, &web, provider).await == Some(false) { continue; }
+                let Some(reservation) = domain.live().api_watch.resume_network(provider, alondra_core::now_millis()) else { continue; };
+                Some(reservation)
+            } else { None };
             let sent = if provider == Provider::Claude { probe(&*domain, hold, account) }
             else {
                 let domain=domain.clone();
                 alondra_core::clock::spawn_blocking(move || probe_for(&*domain,provider,hold,account)).await.unwrap_or_else(|_| { log!("the provider metadata probe stopped"); false })
             };
             if !sent {
+                if let Some(reservation) = reservation { domain.live().api_watch.refund_network(reservation); }
                 schedule.unanswered(&wait, alondra_core::now_millis());
             }
         }
@@ -185,6 +198,7 @@ pub async fn run(domain: Arc<dyn Runtime>) {
         }
     }
 }
+
 
 pub fn probe(domain: &dyn Runtime, hold: ProviderHold, account: Option<AccountId>) -> bool {
     probe_for(domain,Provider::Claude,hold,account)
@@ -237,6 +251,7 @@ pub(crate) fn probe_for(domain: &dyn Runtime, provider: Provider, hold: Provider
 #[cfg(test)]
 mod tests {
     use super::*;
+
 
     #[test]
     fn codex_probe_requires_fresh_positive_native_capacity_not_only_a_sign_in() {
