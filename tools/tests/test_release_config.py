@@ -14,6 +14,8 @@ INCREMENTAL = re.compile(r"^-Cincremental=(.+)$")
 RUSTC_RULE = "^(Rustc|RustcLink)$"
 CLIPPY_RULE = "^Clippy$"
 DROP_NO_CACHE = "-no-cache"
+RUSTDOC_WRITER_RULE = "^RustdocTestWriter$"
+NO_REMOTE = "+no-remote"
 STATE = re.compile(r'^INCREMENTAL_STATE = "(.+)"$', re.M)
 
 
@@ -91,6 +93,11 @@ class ReleaseConfigTests(unittest.TestCase):
         for config in ("common", "common:release", "common:ci"):
             self.assertEqual(execution_info(self.rc, config).get(CLIPPY_RULE), DROP_NO_CACHE,
                              f"{config} runs clippy without incremental state, so its result is cacheable")
+
+    def test_a_doctest_script_that_embeds_the_xcode_of_its_machine_never_enters_the_remote_cache(self):
+        for config in ("common", "common:release", "common:ci"):
+            self.assertEqual(execution_info(self.rc, config).get(RUSTDOC_WRITER_RULE), NO_REMOTE,
+                             f"{config} would share a script that holds the developer directory of the runner")
 
     def test_incremental_compiles_never_run_sandboxed(self):
         for mnemonic in ("Rustc", "Clippy"):
