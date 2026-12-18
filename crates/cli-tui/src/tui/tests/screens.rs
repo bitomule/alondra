@@ -1354,13 +1354,16 @@ fn a_direct_mac_tab_says_whether_it_answers() {
     assert_eq!(studio.mac_tab(false).name, "Studio");
     assert_eq!(studio.mac_tab(false).status, MacStatus::Connecting);
     studio.on_msg(Msg::home(Err(crate::client::availability::ViewFailure { error: anyhow::anyhow!("unreachable"), availability: crate::client::availability::Availability::Unavailable })));
+    assert_eq!(studio.mac_tab(false).status, MacStatus::Connecting, "thirty seconds of silence come first");
+    studio.connection = crate::tui::connection::Connection::Unreachable { since: 0 };
     assert_eq!(studio.mac_tab(false).status, MacStatus::Offline);
     use alondra_client_port::transport::RouteKind;
-    assert_eq!(MacStatus::direct(false, true, Some(RouteKind::Lan)), MacStatus::Lan);
-    assert_eq!(MacStatus::direct(false, true, Some(RouteKind::Tailscale)), MacStatus::Tailscale);
-    assert_eq!(MacStatus::direct(false, true, Some(RouteKind::Direct)), MacStatus::Direct);
-    assert_eq!(MacStatus::direct(false, true, Some(RouteKind::Relay)), MacStatus::Relay);
-    assert_eq!(MacStatus::direct(true, false, Some(RouteKind::Lan)), MacStatus::Offline);
+    use crate::tui::connection::{Connection, NOTICE_AFTER_MS};
+    assert_eq!(MacStatus::direct(Connection::Online, 0, Some(RouteKind::Lan)), MacStatus::Lan);
+    assert_eq!(MacStatus::direct(Connection::Online, 0, Some(RouteKind::Tailscale)), MacStatus::Tailscale);
+    assert_eq!(MacStatus::direct(Connection::Online, 0, Some(RouteKind::Direct)), MacStatus::Direct);
+    assert_eq!(MacStatus::direct(Connection::Online, 0, Some(RouteKind::Relay)), MacStatus::Relay);
+    assert_eq!(MacStatus::direct(Connection::Unreachable { since: 0 }, NOTICE_AFTER_MS, Some(RouteKind::Lan)), MacStatus::Offline);
 }
 
 fn waiting_device(id: &str, name: &str, expires_at_ms: i64) -> PendingDevice {
