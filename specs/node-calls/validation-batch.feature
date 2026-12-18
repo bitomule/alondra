@@ -63,7 +63,7 @@ Feature: Several validation results in one call
     Given the spec-validation skill and the text Alondra gives a validator when it starts
     When a validator reads them
     Then they tell it to judge every scenario of a spec or suite first and record their results in one call of record_validation with `results`
-    And they tell it to write the matching ledger entries in one shell call, not one call per scenario
+    And they tell it that record_validation writes the ledger entry of each judgment into its checkout, so it never runs alondra spec record
     And no line of them still tells it to record each result in a call of its own
 
   @id:judgments-are-written-to-the-ledger
