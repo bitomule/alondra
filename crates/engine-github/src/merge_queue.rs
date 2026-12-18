@@ -12,6 +12,7 @@ use alondra_domain_model::specs::engine::{Component, Coverage, Project};
 use alondra_domain_model::PrId;
 use alondra_engine_ports::suite_runs::{Ran, RunRequest, SuiteRuns};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// The components a pull request changes, and every component those depend on.
@@ -72,6 +73,14 @@ pub struct Runs {
 struct Running {
     head: String,
     handle: tokio::task::JoinHandle<Ran>,
+    /// Set when nobody wants the result any more: a run that has not started its command then never does.
+    abandoned: Arc<AtomicBool>,
+}
+
+impl Running {
+    fn abandon(&self) {
+        self.abandoned.store(true, Ordering::SeqCst);
+    }
 }
 
 impl Runs {
@@ -79,11 +88,18 @@ impl Runs {
     pub fn start(&mut self, pr: &PrId, runner: Arc<dyn SuiteRuns>, request: RunRequest) {
         let gate = self.gate.clone();
         let head = request.head.clone();
+        let abandoned = Arc::new(AtomicBool::new(false));
+        let wanted = abandoned.clone();
         let handle = clock::spawn_blocking(move || {
             let _one_at_a_time = gate.lock().unwrap_or_else(PoisonError::into_inner);
+            if wanted.load(Ordering::SeqCst) {
+                return Ran::NothingToRun;
+            }
             runner.run(&request)
         });
-        self.running.insert(pr.clone(), Running { head, handle });
+        if let Some(replaced) = self.running.insert(pr.clone(), Running { head, handle, abandoned }) {
+            replaced.abandon();
+        }
     }
 
     /// The head the run of `pr` started at, while it has not ended.
@@ -96,13 +112,17 @@ impl Runs {
         if !self.running.get(pr)?.handle.is_finished() {
             return None;
         }
-        let Running { head, handle } = self.running.remove(pr)?;
+        let Running { head, handle, .. } = self.running.remove(pr)?;
         let ran = handle.await.unwrap_or_else(|error| Ran::Unavailable(format!("the run did not finish: {error}")));
         Some((head, ran))
     }
 
+    /// The result of the run of `pr` is not wanted: a command that already started runs to its end, as
+    /// its program cannot be called back, but one still waiting for the machine never starts.
     pub fn forget(&mut self, pr: &PrId) {
-        self.running.remove(pr);
+        if let Some(running) = self.running.remove(pr) {
+            running.abandon();
+        }
     }
 
     pub fn pr_ids(&self) -> impl Iterator<Item = &PrId> {

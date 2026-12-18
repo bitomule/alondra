@@ -24,20 +24,22 @@ fn located(problem: &Problem) -> String {
 /// How much of what a failed command printed goes back to the node: its end.
 const OUTPUT_TAIL_BYTES: usize = 6000;
 const POLL: Duration = Duration::from_millis(25);
+const MINUTE: Duration = Duration::from_secs(60);
 
 #[derive(Default)]
 pub struct GitSuiteRuns;
 
 impl SuiteRuns for GitSuiteRuns {
     fn run(&self, request: &RunRequest) -> Ran {
-        match run(request) {
+        match run(request, MINUTE) {
             Ok(ran) => ran,
             Err(reason) => Ran::Unavailable(reason),
         }
     }
 }
 
-fn run(request: &RunRequest) -> Result<Ran, String> {
+/// `minute` is how long each minute of a suite's `timeout_minutes` lasts.
+fn run(request: &RunRequest, minute: Duration) -> Result<Ran, String> {
     let root = request.worktree.as_path();
     at_head(root, &request.head)?;
     let files = crate::spec_worktree::GitSpecWorktrees.commit(root, &request.head)?;
@@ -60,7 +62,7 @@ fn run(request: &RunRequest) -> Result<Ran, String> {
     let mut suites = vec![];
     for command in shared(plan) {
         let first = format!("{}/{}", command.suites[0].0, command.suites[0].1);
-        match execute(root, &command.arguments, Duration::from_secs(u64::from(command.timeout_minutes) * 60)) {
+        match execute(root, &command.arguments, minute * command.timeout_minutes) {
             Executed::Passed => suites.extend(command.suites.iter().map(|(component, suite)| format!("{component}/{suite}"))),
             Executed::Failed(output) => return Ok(Ran::Failed { suite: first, output }),
             Executed::TimedOut => return Ok(Ran::TimedOut { suite: first, minutes: command.timeout_minutes }),

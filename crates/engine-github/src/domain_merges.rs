@@ -1036,6 +1036,10 @@ pub struct FakeGithub {
     /// PRs a successful merge puts in GitHub's merge queue instead of merging.
     pub queue: std::sync::Mutex<BTreeMap<u64, bool>>,
     pub merged: std::sync::Mutex<Vec<(u64, String, MergeMethod)>>,
+    /// The head each merge request names, as GitHub's `--match-head-commit` receives it, whether or not it merged.
+    pub merge_requests: std::sync::Mutex<Vec<(u64, String)>>,
+    /// Runs when a merge is asked, before GitHub compares the head it names with the PR's: someone pushing then.
+    pub before_merge: std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>,
     pub reads: std::sync::atomic::AtomicUsize,
     pub on_read: std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>,
     /// PRs the queue merges between Alondra's status read and its queue check.
@@ -1067,7 +1071,7 @@ pub struct FakeGithub {
 impl FakeGithub {
     pub fn new() -> Self {
         Self { statuses: Default::default(), merges: Default::default(), queue: Default::default(),
-            merged: Default::default(), reads: Default::default(), on_read: Default::default(), merged_by_queue: Default::default(),
+            merged: Default::default(), merge_requests: Default::default(), before_merge: Default::default(), reads: Default::default(), on_read: Default::default(), merged_by_queue: Default::default(),
             drafts: Default::default(), readies: Default::default(), calls: Default::default(),
             required: Default::default(), bypassable: Default::default(), verdicts: Default::default(), refused_as: Default::default(), merged_anyway: Default::default(),
             no_access: Default::default(), default_base: std::sync::Mutex::new("main".into()),
@@ -1106,7 +1110,16 @@ impl FakeGithub {
         if let Some(mismatch) = self.mismatch(pr.number, expected) {
             return Box::pin(async move { Err(mismatch) });
         }
-        let result = self.merges.lock_or_recover("a test's fixture").get(&pr.number).cloned().unwrap_or(Ok(()));
+        self.merge_requests.lock_or_recover("a test's fixture").push((pr.number, head.to_owned()));
+        if let Some(hook) = self.before_merge.lock_or_recover("a test's fixture").take() {
+            hook();
+        }
+        let moved = self.statuses.lock_or_recover("a test's fixture").get(&pr.number).and_then(|status| status.as_ref().ok()).is_some_and(|status| status.head != head);
+        let result = if moved {
+            Err(GhFailure::Exit(Some(1), "Head branch was modified".into()))
+        } else {
+            self.merges.lock_or_recover("a test's fixture").get(&pr.number).cloned().unwrap_or(Ok(()))
+        };
         self.calls.lock_or_recover("a test's fixture").push(call);
         if result.is_err()
             && let Some(merge_state) = self.refused_as.lock_or_recover("a test's fixture").get(&pr.number)

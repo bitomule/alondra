@@ -5669,29 +5669,41 @@ transitions = ["Unclaimed -> Claimed", "Claimed -> Confirmed", "Claimed -> Faile
 
 ```toml state-machine
 id = "M-GH-3"
-code = ["crates/engine-github/src/domain_merges.rs::Merger", "crates/engine-github/src/domain_merges.rs::due", "crates/engine-github/src/domain_merges.rs::run", "crates/engine-ports/src/github.rs::MergeState"]
+code = ["crates/engine-github/src/domain_merges.rs::Merger", "crates/engine-github/src/merge_queue.rs::Runs", "crates/engine-github/src/domain_merges.rs::due", "crates/engine-github/src/domain_merges.rs::run", "crates/engine-ports/src/github.rs::MergeState"]
 truth = ["memory", "sqlite:branch_update"]
 ```
 
-- **Kind**: implicit, in memory. **Defined in**: `domain_merges.rs`. `due(state)` (`due`) decides which PR is next. Per
+- **Kind**: implicit, in memory. **Defined in**: `domain_merges.rs` and `merge_queue.rs`. `due(state)` (`due`) lists the PRs
+  the user accepted, in the order of the revision of their merge authorization (`MergeAuthorization::at_revision`), and the
+  loop looks at one only when no PR accepted before it overlaps it: two PRs overlap when a component one changes is the
+  same as, or depends on, a component the other changes (`merge_queue::Touched`, read from the boundaries and cached per
+  PR and head). A PR whose files no boundary covers overlaps every other. Per
   PR it keeps `waited`, `transient` (retries 30 s x 2^n, 6 attempts), `trouble`/`merge_trouble` (plus a problem card),
   `queued` (GitHub's merge queue), `action` (the "act on the checks" card), `pressed` and `bypass_refused`
-  (`crates/engine-github/src/domain_merges.rs::merge_retry_wait`).
-- **Source of truth**: the domain for "what is due"; GitHub for the real state; everything else is lost on restart.
+  (`crates/engine-github/src/domain_merges.rs::merge_retry_wait`), and `runs` (`merge_queue::Runs`): at most one suite job
+  per PR, started when its update expired a suite, whose result is looked at on a later round. All jobs share one machine-wide
+  lock, so only one suite command runs at a time. Forgetting a PR (merged, closed, replaced head) abandons its job: a job
+  still waiting for the lock never starts, and one whose command already started runs to its end, as its program cannot be
+  called back, and its result is dropped.
+- **Source of truth**: the domain for "what is due" and for the order of acceptance (it survives a restart); GitHub for the real state; everything else is lost on restart.
 - **Events and steps**: every domain commit wakes the loop (`domain.subscribe()`), or the pause (`poll`=60 s, or the
   nearest retry). Steps of `step` (`crates/engine-github/src/domain_merges.rs::step`): read state; Merged: record; Closed or Open with another
   head: `Settled` **without recording anything**; conflict or failed checks: `hand_back` (system `Conflicts` feedback);
   checks that ask for action: card; pending/required checks: wait, or skip them if the user authorized and GitHub allows
-  skipping; authorize (auto-merge) and claim; `still_due` right before `ready` and before `merge`; `merge` or
-  `merge_bypassing`; `confirm` (Merged: record; otherwise `queued`).
+  skipping; bring the accepted PR up to date with its base, always (M-GH-14), and then either run the suites that update
+  expired (the job above, `Wait` while it runs; a suite that failed, ran out of time or could not start goes back to the node,
+  and the commit with the ledger entries of the ones that passed is pushed with a lease) or hand the expired judgments back;
+  authorize (auto-merge) and claim; `still_due` right before `ready` and before `merge`; `merge` or
+  `merge_bypassing`, naming the head Alondra checked so GitHub refuses a head pushed after it; `confirm` (Merged: record; otherwise `queued`).
 - **Rejected**: a command the domain rejects is logged and the step stays in `Wait` (`recorded`, `ask_action`).
 - **Since G7**: Closed or Open at another head is recorded before `Settled` (F-GH-9); a required review
   (`Status.review_required`) waits with one card (`review`, F-GH-7); GitHub's rate limit (`GhFailure::RateLimited`)
   waits and never counts toward a card or a hand-back (F-GH-8).
 - **Concurrency**: one loop only (the `Merger` in `crates/daemon-server/src/views/actions.rs::a_second_merge_while_the_checks_wait_makes_the_merger_look_at_the_pr_at_once` is test-only). `still_due` is evaluated with no
   `await` between it and `gh pr merge`; a cancellation that arrives during the `gh` call cannot be avoided.
-- **Persistence and restart**: `queued` is lost. A PR already in GitHub's merge queue goes through checks and
-  `gh pr merge` again (which GitHub resolves). The retry counters are lost (6 attempts again).
+- **Persistence and restart**: `queued`, `runs` and the cached components are lost. A PR already in GitHub's merge queue goes through checks and
+  `gh pr merge` again (which GitHub resolves). The retry counters are lost (6 attempts again). A suite that was running starts
+  again at the head the PR is at; the order of acceptance is read again from the domain.
 
 ### M-GH-4 · Open PR of a closed task (`OpenPrPending`, table `task_open_prs`)
 
@@ -5968,9 +5980,13 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   moves the delivery, the authorization to merge and the review decisions to it and makes the record `Pushed`; any other
   head, or a closed or merged pull request, makes it `Dropped`. `SettleBranchRefresh` ends a `Pushed` record once what the
   new head left expired is known. `DropBranchRefresh` ends a `Planned` one whose push failed.
-- **Flow** (`bring_up_to_date`): only for a pull request that is not stacked and targets the default branch; plan, record,
-  push with a lease, read GitHub, settle. Nothing expired lets the merge go on; something expired goes back to the node with
-  that list; a conflict that is not derived is handed back as before.
+- **Flow** (`bring_up_to_date`): only for an accepted pull request (a presented one is left as the node pushed it) that is not
+  stacked and targets the default branch; plan (`Planned::UpToDate` when the branch already holds the base), record, push with a
+  lease, read GitHub, settle with `Outcome::Settled { updated, owed }`. Nothing expired lets the merge go on at that head; an
+  expired suite is run by Alondra (M-GH-3); an expired judgment goes back to the node alone; a ledger Alondra updated and cannot
+  read (`Unreadable`) goes back to the node; a conflict that is not derived is handed back as before. When the update is declined
+  (`Declined`: stacked, other base, dirty or moved worktree, planning or push failure) nothing changed and the merge loop goes on with
+  the pull request as the node pushed it.
 - **Persistence and restart**: the record survives. A `Planned` record is resolved by reading GitHub: the head is `to_head`
   (pushed before the stop) or it is not (dropped, and a new attempt may follow). A `Pushed` one is settled. Nothing decides by time.
 

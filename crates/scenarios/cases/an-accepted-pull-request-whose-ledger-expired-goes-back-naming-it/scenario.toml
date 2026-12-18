@@ -203,3 +203,8 @@ state = "open"
 check = "task_state"
 task = "t1"
 state = "running"
+
+[[step.expect]]
+check = "node_told"
+text = "need validating again: billing.partial/part. Validate"
+times = 1

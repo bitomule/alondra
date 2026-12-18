@@ -77,3 +77,54 @@ async fn a_cited_commit_whose_change_the_branch_does_not_hold_is_refused() {
     assert_eq!(refused.code, "evidence_commit_not_in_work");
     assert!(refused.message.contains(unknown) && refused.message.contains("point 1"), "{}", refused.message);
 }
+
+fn state_of_the_task_working_in(dir: &std::path::Path) -> DomainState {
+    let mut task: alondra_domain_model::Task = serde_json::from_value(serde_json::json!({
+        "id": "t1", "request_id": "r", "agent_id": "c", "title": "Refunds", "state": "running", "revision": 1,
+        "started": true, "review_prs": false, "created_revision": 0, "pending_user_inputs": [], "final_presentation": null, "pr_id": null,
+        "dependencies": [], "stack": null, "documents": {}, "archived": false, "model": null,
+    })).unwrap();
+    task.worktrees.insert(dir.to_str().unwrap().into(), alondra_domain_model::TaskWorktree {
+        origin: alondra_domain_model::WorktreeOrigin::Task, branch: None, discard: false, end: None,
+    });
+    let mut state = DomainState::new("epoch");
+    state.tasks.insert("t1".into(), task);
+    state
+}
+
+// spec: task-close.rebased-evidence/same-change-under-another-hash-counts
+// spec: task-close.rebased-evidence/change-not-in-the-branch-is-refused
+// spec: task-close.rebased-evidence/unknown-commit-is-refused
+#[tokio::test]
+async fn the_port_the_final_result_goes_through_refuses_a_cited_commit_whose_change_the_branch_lacks_and_takes_a_replayed_one() {
+    let root = crate::test_support::Directory::new();
+    let dir = worktree::testing::task_worktree(&root, "t-delivery");
+    let cited = commit_file(&dir, "src/refunds.rs", "pub fn refund() {}\n");
+    let state = state_of_the_task_working_in(&dir);
+    let task = TaskId::from("t1");
+    let worktrees = GitWorktrees { claude_home: PathBuf::new };
+    let delivered = |sha: &str| {
+        let checklist = cite(sha);
+        let (worktrees, state, task) = (&worktrees, &state, &task);
+        async move { worktrees.evidence_refusal(state, "no-session", task, &checklist, Duration::from_secs(60)).await }
+    };
+
+    assert_eq!(delivered(&cited).await, None, "the branch holds the commit");
+    let repo = root.join("repo");
+    let main = String::from_utf8(git(&repo, &["rev-parse", "--abbrev-ref", "HEAD"]).stdout).unwrap().trim().to_owned();
+    commit_file(&repo, "src/shipping.rs", "pub fn ship() {}\n");
+    assert!(git(&dir, &["rebase", "-q", &main]).status.success());
+    assert_ne!(head(&dir), cited);
+    assert_eq!(delivered(&cited).await, None, "the branch holds a commit with its change");
+
+    assert!(git(&dir, &["checkout", "-q", "-b", "elsewhere"]).status.success());
+    let foreign = commit_file(&dir, "src/invoices.rs", "pub fn invoice() {}\n");
+    assert!(git(&dir, &["checkout", "-q", "-"]).status.success());
+    let refused = delivered(&foreign).await.expect("a change the branch lacks refuses the final result");
+    assert_eq!(refused.code, "evidence_commit_not_in_work");
+    assert!(refused.message.contains(&foreign) && refused.message.contains("point 1"), "{}", refused.message);
+    let unknown = "0000000000000000000000000000000000000001";
+    let refused = delivered(unknown).await.expect("an unknown commit refuses the final result");
+    assert_eq!(refused.code, "evidence_commit_not_in_work");
+    assert!(refused.message.contains(unknown) && refused.message.contains("point 1"), "{}", refused.message);
+}

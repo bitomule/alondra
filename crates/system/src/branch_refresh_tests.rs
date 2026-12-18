@@ -196,6 +196,7 @@ fn with_the_merge_setting_a_derived_file_outside_the_ledger_takes_the_bases_vers
     assert_eq!(run(&fixture.remote, &["show", "-s", "--format=%P", &new]), format!("{old} {main}"));
     assert_eq!(fixture.text(&new, RECORD).as_deref(), Some("main\n"));
     assert_eq!(fixture.text(&new, LIB).as_deref(), Some("fn refund() { part() }\n"));
+    assert_eq!(fixture.worktree_head(), new);
     assert!(fixture.worktree_clean());
 }
 
@@ -282,12 +283,16 @@ fn with_the_merge_setting_a_ledger_entry_the_tasks_own_commits_deleted_stays_del
 #[test]
 fn with_the_rebase_setting_a_ledger_entry_a_replayed_commit_deleted_stays_deleted() {
     let fixture = Fixture::new(&[(UNIT, Some("unit base\n"))]);
-    fixture.on_task("Drop the unit record", &[(UNIT, None), (LIB, Some("fn refund() {}\n"))]);
-    fixture.on_main(&[(UNIT, Some("unit main\n"))]);
+    let old = fixture.on_task("Drop the unit record", &[(UNIT, None), (LIB, Some("fn refund() {}\n"))]);
+    let main = fixture.on_main(&[(UNIT, Some("unit main\n"))]);
 
-    fixture.refresh(BranchUpdate::Rebase);
+    let (_, planned) = fixture.refresh(BranchUpdate::Rebase);
 
     let new = fixture.remote_head("task");
+    assert_eq!(ready(&planned).new_head, new);
+    assert_ne!(new, old, "an update was built and pushed");
+    run(&fixture.remote, &["merge-base", "--is-ancestor", &main, &new]);
+    assert_eq!(fixture.worktree_head(), new);
     assert_eq!(fixture.text(&new, UNIT), None);
     assert_eq!(fixture.text(&new, LIB).as_deref(), Some("fn refund() {}\n"));
 }

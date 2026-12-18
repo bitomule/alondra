@@ -294,6 +294,18 @@ impl World {
         lock(&self.events).clone()
     }
 
+    /// The daemon stops and starts again: the store is opened anew, with the same git, suites and
+    /// worktrees wired in, and nothing of the old process is kept.
+    fn restart(self) -> World {
+        let World { _home, domain, github, git, suites, worktrees, events } = self;
+        drop(domain);
+        let domain = Arc::new(crate::unwired(&_home.0).unwrap());
+        domain.ports().provide::<dyn SpecWorktrees>(worktrees.clone());
+        domain.ports().provide::<dyn BranchRefresher>(git.clone());
+        domain.ports().provide::<dyn SuiteRuns>(suites.clone());
+        World { _home, domain, github, git, suites, worktrees, events }
+    }
+
     fn update_to(&self, task: &str, new_head: &str) {
         self.git.plans(task, Planned::Ready(Refresh { new_head: new_head.into(), base_tip: "f".repeat(40), taken: vec![] }));
     }
@@ -378,18 +390,20 @@ async fn an_accepted_pull_request_that_already_holds_the_default_branch_is_merge
 
 // spec: merge-queue.queue/merged-only-at-the-head-it-checked
 #[tokio::test]
-async fn the_merge_names_the_head_alondra_checked_and_a_head_pushed_after_it_is_not_merged() {
+async fn the_merge_request_names_the_head_alondra_checked_and_a_head_pushed_after_it_is_not_merged() {
     let world = world(None, Duration::ZERO);
     world.first(&[BILLING]);
     world.accept_first();
     world.update_to("t", UPDATED);
     let mut merger = now();
-
     rounds(&world, &mut merger, 1).await;
     assert!(world.merged().is_empty(), "brought up to date, not merged yet");
-    report(&world.github, 7, OTHER);
+    let github = world.github.clone();
+    *lock(&world.github.before_merge) = Some(Box::new(move || report(&github, 7, OTHER)));
+
     rounds(&world, &mut merger, 2).await;
 
+    assert_eq!(lock(&world.github.merge_requests)[0], (7, UPDATED.to_owned()), "the request names the head Alondra checked, not the one pushed after it");
     assert!(world.merged().is_empty(), "{:?}", world.merged());
     assert_eq!(world.github.statuses.lock().unwrap()[&7].as_ref().unwrap().state, PrState::Open);
 }
@@ -467,6 +481,7 @@ async fn after_a_restart_the_pull_request_accepted_first_is_still_merged_first()
     world.second(&[BILLING]);
     world.accept_second();
     world.accept_first();
+    let world = world.restart();
     let mut restarted = now();
 
     rounds(&world, &mut restarted, 6).await;
@@ -475,6 +490,8 @@ async fn after_a_restart_the_pull_request_accepted_first_is_still_merged_first()
 }
 
 // spec: merge-queue.expired-suites/expired-suite-runs-without-the-node
+// spec: merge-queue.expired-suites/only-expired-suites-run
+// spec: merge-queue.boundary/runs-only-in-the-task-worktree
 #[tokio::test]
 async fn an_expired_suite_is_run_without_the_node_and_the_pull_request_is_merged_at_the_commit_that_records_it() {
     let world = world(None, Duration::ZERO);
@@ -544,13 +561,17 @@ async fn an_expired_judgment_goes_back_to_the_node_after_the_suites_are_recorded
     world.first(&[BILLING]);
     world.accept_first();
     world.update_to("t", UPDATED);
-    world.git.owes("t", UPDATED, owes_suite("billing/unit"));
-    world.git.owes("t", RECORDED, Owed { suites: vec![], judgments: vec!["billing.refunds/receipt-capture".into()] });
+    let judgment = "billing.refunds/receipt-capture";
+    world.git.owes("t", UPDATED, Owed { suites: vec!["billing/unit".into()], judgments: vec![judgment.into()] });
+    world.git.owes("t", RECORDED, Owed { suites: vec![], judgments: vec![judgment.into()] });
     world.suites.ends("t", built(RECORDED, &["billing/unit"]));
     let mut merger = now();
+    rounds(&world, &mut merger, 1).await;
+    assert!(feedback(&world.domain).is_empty(), "the judgment is not handed back while a suite is still owed");
 
     until(&world, &mut merger, |world| !feedback(&world.domain).is_empty()).await;
 
+    assert_eq!(world.suites.requests().len(), 1, "the suite ran before the judgment went back");
     let publications = world.git.publications();
     assert_eq!(publications.len(), 2);
     assert_eq!(publications[1].1.new_head, RECORDED);
@@ -628,6 +649,37 @@ async fn after_a_restart_in_the_middle_of_a_run_the_suite_runs_again_and_the_mer
 
     assert!(world.suites.requests().iter().all(|request| request.head == UPDATED));
     assert_eq!(world.merged(), [(7, RECORDED.to_owned())]);
+}
+
+fn request_of(task: &str, head: &str) -> RunRequest {
+    RunRequest { worktree: worktree_of(task), head: head.into() }
+}
+
+#[tokio::test]
+async fn a_run_still_waiting_for_the_machine_never_starts_once_its_pull_request_is_forgotten() {
+    let gate = open_gate();
+    let events: Events = Arc::default();
+    let suites = Arc::new(Suites { events, script: Mutex::default(), requests: Mutex::default(), gate: Some(gate.clone()), hold: Duration::ZERO, running: AtomicUsize::new(0), peak: AtomicUsize::new(0) });
+    let mut runs = crate::merge_queue::Runs::default();
+    let (first, second, third) = (PrId::from("pr7"), PrId::from("pr8"), PrId::from("pr9"));
+    runs.start(&first, suites.clone(), request_of("t", UPDATED));
+    while suites.requests().is_empty() {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    runs.start(&second, suites.clone(), request_of("t8", SECOND_UPDATED));
+    runs.forget(&second);
+    gate.open();
+    runs.start(&third, suites.clone(), request_of("t9", OTHER));
+
+    for pr in [&first, &third] {
+        while runs.ended(pr).await.is_none() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+    tokio::time::sleep(Duration::from_millis(50)).await;
+
+    let started: Vec<String> = suites.requests().iter().map(|request| task_of(&request.worktree)).collect();
+    assert_eq!(started, ["t", "t9"], "the run of the forgotten pull request did not start");
 }
 
 const BOUNDARY: &str = include_str!("../../../specs/merge-queue/boundary.toml");

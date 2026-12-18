@@ -259,3 +259,13 @@ name = "delivered-at-the-new-head"
 check = "task_state"
 task = "t1"
 state = "for_your_review"
+
+[[step.expect]]
+check = "node_told"
+text = "need validating again: billing.partial/part. Validate"
+times = 1
+
+[[step.expect]]
+check = "node_told"
+text = "billing/unit"
+times = 0

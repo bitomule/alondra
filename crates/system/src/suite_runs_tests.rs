@@ -1,5 +1,7 @@
 use super::*;
+use crate::branch_refresh::GitBranchRefresher;
 use crate::test_support::Directory;
+use alondra_engine_ports::branch_refresh::{BranchRefresher as _, Refresh, RefreshRequest, BRANCH_MOVED};
 use std::path::PathBuf;
 
 const SETTINGS: &str = "format = 2\n\n[specs]\nenabled = true\n";
@@ -73,6 +75,11 @@ impl Worktree {
 
     fn run(&self, head: &str) -> Ran {
         GitSuiteRuns.run(&RunRequest { worktree: self.root.clone(), head: head.to_owned() })
+    }
+
+    /// Runs the suites at `head` with every minute of a suite's limit lasting `minute`.
+    fn run_in_minutes_of(&self, head: &str, minute: Duration) -> Ran {
+        run(&RunRequest { worktree: self.root.clone(), head: head.to_owned() }, minute).expect("the run is read")
     }
 
     fn changed_by(&self, from: &str, to: &str) -> Vec<String> {
@@ -152,6 +159,24 @@ fn a_failing_suite_ends_the_run_with_the_end_of_its_output_and_records_nothing()
 
 // spec: merge-queue.expired-suites/timed-out-suite-goes-back
 #[test]
+fn a_suite_that_outlives_the_limit_of_its_own_boundary_is_stopped_and_ends_the_run_naming_that_limit() {
+    let worktree = Worktree::new(&[]);
+    worktree.write("specs/billing/boundary.toml", "id = \"billing\"\nowns = [\"crates/billing/**\"]\n\n[[suite]]\nid = \"unit\"\nrun = [\"sh\", \"-c\", \"while :; do :; done\"]\ntests = [\"crates/billing/tests/*.rs\"]\ntimeout_minutes = 30\n");
+    for (path, text) in files("billing", &[]).into_iter().skip(1) {
+        worktree.write(&path, &text);
+    }
+    let head = worktree.commit("Billing");
+    let started = Instant::now();
+
+    let ran = worktree.run_in_minutes_of(&head, Duration::from_millis(10));
+
+    assert_eq!(ran, Ran::TimedOut { suite: "billing/unit".into(), minutes: 30 });
+    assert!(started.elapsed() < Duration::from_secs(20), "stopped at the 30 minutes of its boundary, not when it would have ended");
+    assert_eq!(worktree.head(), head);
+}
+
+// spec: merge-queue.expired-suites/timed-out-suite-goes-back
+#[test]
 fn a_command_that_outlives_its_limit_is_stopped_with_everything_it_started() {
     let worktree = Worktree::new(&[]);
     let started = Instant::now();
@@ -176,6 +201,36 @@ fn a_command_whose_program_is_missing_ends_the_run_naming_it() {
     let ran = worktree.run(&head);
 
     assert_eq!(ran, Ran::NotStartable { suite: "billing/unit".into(), program: "bazelisk-that-is-not-installed".into() });
+}
+
+// spec: merge-queue.expired-suites/moved-branch-is-not-overwritten
+#[test]
+fn a_branch_that_moved_while_the_suite_ran_keeps_the_commit_someone_else_pushed() {
+    let worktree = Worktree::new(&[("billing", &[("unit", "true")])]);
+    let (remote, other) = (worktree._dir.join("remote.git"), worktree._dir.join("other"));
+    std::fs::create_dir_all(&remote).unwrap();
+    in_repo(&remote, &["init", "--quiet", "--bare", "-b", "main"]);
+    in_repo(&worktree.root, &["remote", "add", "origin", remote.to_str().unwrap()]);
+    in_repo(&worktree.root, &["checkout", "--quiet", "-b", "refunds"]);
+    in_repo(&worktree.root, &["push", "--quiet", "origin", "refunds"]);
+    let head = worktree.head();
+    let (new_head, _) = built(worktree.run(&head));
+    in_repo(&worktree._dir, &["clone", "--quiet", "-b", "refunds", remote.to_str().unwrap(), other.to_str().unwrap()]);
+    in_repo(&other, &["config", "user.name", "Other"]);
+    in_repo(&other, &["config", "user.email", "other@example.com"]);
+    std::fs::write(other.join("README.md"), "pushed while the suite ran\n").unwrap();
+    in_repo(&other, &["add", "-A"]);
+    in_repo(&other, &["commit", "--quiet", "-m", "Pushed meanwhile"]);
+    in_repo(&other, &["push", "--quiet", "origin", "refunds"]);
+    let meanwhile = in_repo(&other, &["rev-parse", "HEAD"]);
+    let request = RefreshRequest { worktree: worktree.root.clone(), base: "main".into(), head_ref: "refunds".into(), head, method: alondra_domain_model::BranchUpdate::Merge };
+    let refresh = Refresh { new_head, base_tip: "f".repeat(40), taken: vec![] };
+
+    let published = GitBranchRefresher.publish(&request, &refresh);
+
+    assert_eq!(published, Err(BRANCH_MOVED.to_owned()));
+    assert_eq!(in_repo(&remote, &["rev-parse", "refs/heads/refunds"]), meanwhile);
+    assert_eq!(worktree.head(), request.head);
 }
 
 // spec: merge-queue.boundary/runs-only-in-the-task-worktree
