@@ -122,9 +122,13 @@ pub fn peer(stream: &impl AsFd) -> io::Result<Option<Member>> {
 /// Memory column of Activity Monitor): unlike the resident size it keeps counting pages compressed
 /// or swapped out. Processes that moved to a group of their own are not counted.
 pub fn footprint(group: i32) -> io::Result<u64> {
+    summed_footprint(members(group)?, process_footprint)
+}
+
+fn summed_footprint(members: Vec<Member>, read: impl Fn(i32) -> io::Result<Option<u64>>) -> io::Result<u64> {
     let mut total = 0;
-    for member in members(group)?.into_iter().filter(|member| !member.zombie) {
-        total += process_footprint(member.pid)?.unwrap_or(0);
+    for member in members.into_iter().filter(|member| !member.zombie) {
+        total += read(member.pid)?.unwrap_or(0);
     }
     Ok(total)
 }
@@ -714,13 +718,26 @@ mod tests {
 
     #[test]
     fn a_group_footprint_sums_its_live_members_and_an_empty_group_holds_nothing() {
+        let member = |pid, zombie| Member { pid, started: (0, 0), zombie };
+        let held = |pid: i32| match pid {
+            1 => Ok(Some(300)),
+            2 => Ok(Some(40)),
+            3 => Ok(None),
+            _ => Ok(Some(1_000_000)),
+        };
+        assert_eq!(summed_footprint(vec![member(1, false), member(2, false)], held).unwrap(), 340, "every live member counts");
+        assert_eq!(summed_footprint(vec![member(1, false), member(3, false)], held).unwrap(), 300, "a member gone by now holds nothing");
+        assert_eq!(summed_footprint(vec![member(1, false), member(4, true)], held).unwrap(), 300, "a zombie holds nothing");
+        assert_eq!(summed_footprint(vec![], held).unwrap(), 0);
+    }
+
+    #[test]
+    fn the_footprint_of_running_processes_is_read_from_the_kernel_and_ends_with_them() {
         let mut leader = Command::new("/bin/sleep").arg("600").process_group(0).stdin(Stdio::null()).spawn().unwrap();
         let group = i32::try_from(leader.id()).unwrap();
         let mut member = Command::new("/bin/sleep").arg("600").process_group(group).stdin(Stdio::null()).spawn().unwrap();
-        let alone = process_footprint(group).unwrap().expect("the leader runs");
-        let both = footprint(group).unwrap();
-        assert!(alone > 0, "a running process holds memory");
-        assert!(both > alone, "the second member counts too: {both} vs {alone}");
+        assert!(process_footprint(group).unwrap().expect("the leader runs") > 0, "a running process holds memory");
+        assert!(footprint(group).unwrap() > 0, "a group of running processes holds memory");
         for child in [&mut member, &mut leader] {
             kill_child(i32::try_from(child.id()).unwrap());
             child.wait().unwrap();
