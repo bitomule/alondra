@@ -49,6 +49,10 @@ pub trait SdkHosts: Send + Sync {
     fn owns(&self, runtime: &dyn Runtime, agent: &AgentId) -> bool;
     /// The bytes the processes of every host an owner runs hold, by its node.
     fn node_footprints(&self, runtime: &dyn Runtime) -> std::io::Result<BTreeMap<AgentId, u64>>;
+    /// The process group of each node host this daemon owns.
+    fn node_groups_by_agent(&self, _runtime: &dyn Runtime) -> Vec<(AgentId, i32)> { vec![] }
+    /// Stops only the sampled host and tells its node why before resuming the same task.
+    fn recover_blocked(&self, _runtime: &dyn Runtime, _task: TaskId, _agent: AgentId, _host: alondra_process_group::Member, _message: &'static str) -> bool { false }
     /// Stops `agent`'s host and waits for it.
     fn stop(&self, runtime: &dyn Runtime, agent: &AgentId) -> Result<(), Failed>;
     /// The owner of `task` gives its input back to the queue on its next step.
