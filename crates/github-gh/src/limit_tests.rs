@@ -163,9 +163,10 @@ fn a_secondary_limit_without_a_time_doubles_while_it_repeats_and_starts_again_af
         assert_eq!(held, [1, 2, 4, 8, 16, 16]);
         gh.answer_with(&http("200 OK", &[("X-Ratelimit-Remaining", "4999".into())], FOUND));
         assert!(cli.observe("github.com", "owner/site", 7).await.is_ok(), "GitHub answers one call");
+        clock::advance(Duration::from_secs(16 * 60 + 1)).await;
         gh.answer_with(&burst);
         assert!(cli.observe("github.com", "owner/site", 7).await.unwrap_err().rate_limited());
-        assert_eq!(cli.paused().as_ref().map(held_seconds), Some(60), "the next secondary limit without a time holds them for a minute");
+        assert_eq!(cli.paused().as_ref().map(held_seconds), Some(60), "after a whole wait without a refusal the next secondary limit without a time holds them for a minute");
         assert_eq!(gh.calls(), 8);
     });
 }
@@ -297,5 +298,41 @@ fn the_read_of_one_pull_request_learns_the_reset_github_gives() {
         let view = Gh::view(&cli, "https://github.com/owner/site/pull/7").await.expect("GitHub answers at the reset");
         assert_eq!(view["headRefOid"], "0123456789abcdef0123456789abcdef01234567");
         assert_eq!(gh.calls(), 2);
+    });
+}
+
+// spec: github-reads.rate-limit/an-unrelated-answer-keeps-the-backoff
+#[test]
+fn a_call_that_works_does_not_restart_the_wait_of_a_read_github_keeps_refusing() {
+    VirtualRuntime::new(EPOCH).unwrap().block_on(async {
+        let gh = ScriptedGh::new(&http("200 OK", &[("X-Ratelimit-Remaining", "4000".into())], "{}"), "GraphQL: API rate limit already exceeded for user ID 1.");
+        let cli = GhCli::at(gh.program()).without_limits();
+        let mut held = Vec::new();
+        for _ in 0..4 {
+            assert!(cli.default_branch_of("github.com", "owner/site").await.unwrap_err().rate_limited());
+            let limit = cli.paused().expect("GraphQL held");
+            held.push(held_seconds(&limit) / 60);
+            clock::advance(limit.left().unwrap()).await;
+            assert!(cli.api(&["graphql", "--hostname", "github.com"], Duration::from_secs(30)).await.is_ok(), "another GraphQL call GitHub lets through");
+        }
+        assert_eq!(held, [1, 2, 4, 8], "the refused read waits longer each time, whatever else GitHub answered");
+    });
+}
+
+// spec: github-reads.rate-limit/delivery-reads-over-rest-while-graphql-is-held
+#[test]
+fn a_held_graphql_budget_leaves_the_rest_read_of_a_pull_request_working() {
+    VirtualRuntime::new(EPOCH).unwrap().block_on(async {
+        let gh = ScriptedGh::new(&http("200 OK", &spent_headers(), SPENT_GRAPHQL), "");
+        let cli = GhCli::at(gh.program()).without_limits();
+        assert!(cli.observe("github.com", "owner/site", 7).await.unwrap_err().rate_limited());
+        assert_eq!(Gh::view(&cli, "https://github.com/owner/site/pull/7").await, None, "GraphQL is held");
+        let pull = r#"{"id":7007,"node_id":"PR_kwDO7","html_url":"https://github.com/owner/site/pull/7","state":"open","merged":false,"title":"Fix","draft":false,
+            "head":{"sha":"0123456789abcdef0123456789abcdef01234567","ref":"fix"},"base":{"ref":"main"}}"#;
+        gh.answer_with(&http("200 OK", &[("X-Ratelimit-Remaining", "4000".into()), ("X-Ratelimit-Resource", "core".into())], pull));
+        let view = Gh::view_over_rest(&cli, "https://github.com/owner/site/pull/7").await.expect("REST answers");
+        let facts = alondra_engine_ports::github::pr_facts(&view).unwrap();
+        assert_eq!((facts.head.as_str(), facts.base.as_str(), facts.state), ("0123456789abcdef0123456789abcdef01234567", "main", PrState::Open));
+        assert_eq!(facts.identity.map(|identity| identity.key.0), Some("7007".to_owned()));
     });
 }

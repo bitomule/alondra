@@ -552,6 +552,14 @@ pub trait Gh: Send + Sync {
     /// `gh pr view --json` of the PR at `url`, or nothing when GitHub does not answer.
     fn view<'a>(&'a self, url: &'a str) -> Read<'a, Option<Value>>;
 
+    /// What REST says of the PR at `url` in the shape of [`Gh::view`], for the facts a delivery
+    /// is judged on (state, head, base, which pull request it is) while GraphQL is held: REST has
+    /// a budget of its own. It carries no checks and no merge details.
+    fn view_over_rest<'a>(&'a self, url: &'a str) -> Read<'a, Option<Value>> {
+        let _ = url;
+        Box::pin(async { None })
+    }
+
     /// The rate limit GitHub holds the reads of pull requests for, while it lasts.
     fn limited(&self) -> Option<crate::github_limit::RateLimit> {
         None
@@ -602,6 +610,7 @@ impl<T: Gh> Gh for Arc<T> {
     fn diff<'a>(&'a self, url: &'a str) -> Read<'a, Result<PrDiff, DiffError>> { (**self).diff(url) }
     fn pr_graphql<'a>(&'a self, host: &'a str, owner: &'a str, name: &'a str, number: u64, query: &'a str) -> Read<'a, Result<Vec<u8>, GhFailure>> { (**self).pr_graphql(host, owner, name, number, query) }
     fn view<'a>(&'a self, url: &'a str) -> Read<'a, Option<Value>> { (**self).view(url) }
+    fn view_over_rest<'a>(&'a self, url: &'a str) -> Read<'a, Option<Value>> { (**self).view_over_rest(url) }
     fn limited(&self) -> Option<crate::github_limit::RateLimit> { (**self).limited() }
     fn search_issues<'a>(&'a self, owners: &'a [String]) -> Read<'a, Result<Value, String>> { (**self).search_issues(owners) }
     fn issue_view<'a>(&'a self, repo: &'a str, number: u64) -> Read<'a, Result<Value, String>> { (**self).issue_view(repo, number) }
@@ -616,6 +625,11 @@ pub type ViewedMany<'a> = Read<'a, Vec<(u64, Option<Value>)>>;
 /// `gh pr view --json`, behind a pointer so a test can answer for GitHub.
 pub trait PrView: Send + Sync + 'static {
     fn view<'a>(&'a self, url: &'a str) -> Viewed<'a>;
+    /// [`Gh::view_over_rest`].
+    fn view_over_rest<'a>(&'a self, url: &'a str) -> Viewed<'a> {
+        let _ = url;
+        Box::pin(async { None })
+    }
     /// The rate limit GitHub holds the reads of pull requests for, while it lasts.
     fn limited(&self) -> Option<crate::github_limit::RateLimit> {
         None
@@ -643,6 +657,9 @@ pub struct ViaGh<G: ?Sized>(pub Arc<G>);
 impl<G: Gh + Send + Sync + ?Sized + 'static> PrView for ViaGh<G> {
     fn view<'a>(&'a self, url: &'a str) -> Viewed<'a> {
         self.0.view(url)
+    }
+    fn view_over_rest<'a>(&'a self, url: &'a str) -> Viewed<'a> {
+        self.0.view_over_rest(url)
     }
     fn limited(&self) -> Option<crate::github_limit::RateLimit> {
         self.0.limited()

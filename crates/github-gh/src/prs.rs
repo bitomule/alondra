@@ -62,6 +62,15 @@ impl Gh for GhCli {
         })
     }
 
+    fn view_over_rest<'a>(&'a self, url: &'a str) -> Read<'a, Option<Value>> {
+        Box::pin(async move {
+            let (host, repository, number) = alondra_engine_ports::github::address(url)?;
+            let path = format!("repos/{repository}/pulls/{number}");
+            let answer = self.api(&["--hostname", &alondra_domain_model::normalize_pr_host(&host), &path], LIMIT).await.ok()?;
+            crate::rest::as_view(&answer)
+        })
+    }
+
     fn limited(&self) -> Option<alondra_engine_ports::github_limit::RateLimit> {
         self.paused()
     }
