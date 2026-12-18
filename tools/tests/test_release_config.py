@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Every build but a release and CI compiles the repository's libraries and binaries incrementally, never
-sandboxed, with clippy's state apart from rustc's; third-party crates keep their cache."""
+sandboxed; clippy never does and is cached everywhere; third-party crates keep their cache."""
 import os
 from pathlib import Path
 import re
@@ -12,6 +12,7 @@ MODIFY = "--modify_execution_info="
 SWITCH = "--//bazel/incremental="
 INCREMENTAL = re.compile(r"^-Cincremental=(.+)$")
 RUSTC_RULE = "^(Rustc|RustcLink)$"
+CLIPPY_RULE = "^Clippy$"
 DROP_NO_CACHE = "-no-cache"
 STATE = re.compile(r'^INCREMENTAL_STATE = "(.+)"$', re.M)
 
@@ -74,19 +75,22 @@ class ReleaseConfigTests(unittest.TestCase):
         self.rustc_state = STATE.search((root / "bazel/rules/rust.bzl").read_text()).group(1)
         self.script = (root / "deploy/brew/local-release.py").read_text()
 
-    def test_clippy_keeps_its_incremental_state_apart_from_rustc(self):
-        clippy = incremental_dirs(self.default[CLIPPY])
-        self.assertEqual(len(clippy), 1)
-        self.assertNotEqual(clippy[0], self.rustc_state, "clippy would discard rustc's state on every check")
-        self.assertTrue(self.default[CLIPPY][-1].startswith("-Cincremental="), "clippy's state must come after the crate's")
+    def test_clippy_has_no_incremental_state_and_every_configuration_shares_its_flags(self):
+        self.assertEqual(incremental_dirs(self.default[CLIPPY]), [])
+        self.assertNotIn(CLIPPY, self.release)
+        self.assertNotIn(CLIPPY, self.ci)
 
-    def test_a_release_and_ci_compile_from_scratch_with_the_same_lints(self):
+    def test_a_release_and_ci_compile_from_scratch(self):
         self.assertIsNone(switch(self.rc, "build"), "the switch defaults to incremental in its BUILD file")
         self.assertNotIn(EXTRA, self.default)
         for config, name in ((self.release, "build:release"), (self.ci, "build:ci")):
             self.assertEqual(switch(self.rc, name), "false")
             self.assertEqual(config.get(EXTRA), [])
-            self.assertEqual(config.get(CLIPPY), plain(self.default[CLIPPY]))
+
+    def test_clippy_is_cached_in_every_configuration(self):
+        for config in ("common", "common:release", "common:ci"):
+            self.assertEqual(execution_info(self.rc, config).get(CLIPPY_RULE), DROP_NO_CACHE,
+                             f"{config} runs clippy without incremental state, so its result is cacheable")
 
     def test_incremental_compiles_never_run_sandboxed(self):
         for mnemonic in ("Rustc", "Clippy"):
@@ -97,8 +101,8 @@ class ReleaseConfigTests(unittest.TestCase):
         for config, rules in lists.items():
             for rule, tags in rules.items():
                 if tags != DROP_NO_CACHE:
-                    self.assertNotRegex(rule, "Rustc|Clippy", f"{config} would drop the third-party crates' cache")
-        shared = {rule: tags for rule, tags in lists["common"].items()}
+                    self.assertNotRegex(rule, "Rustc", f"{config} would drop the third-party crates' cache")
+        shared = {rule: tags for rule, tags in lists["common"].items() if tags != DROP_NO_CACHE}
         for config in ("common:release", "common:ci"):
             self.assertEqual({rule: tags for rule, tags in lists[config].items() if tags != DROP_NO_CACHE}, shared)
 
