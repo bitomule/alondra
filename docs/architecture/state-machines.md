@@ -2639,6 +2639,11 @@ decides = "state"
 machine = "M-CARDS-11"
 triggers = "the longest time limit a node may give a command it hands over; a longer one is refused (M-CARDS-11)"
 [[timer]]
+name = "DEFAULT_POLL_INTERVAL"
+where = "crates/engine-ports/src/github_reads.rs"
+decides = "pace"
+triggers = "how long the daemon waits before asking GitHub again whether a repository changed, when GitHub names no X-Poll-Interval; a change is read when it arrives, so no state depends on the wait"
+[[timer]]
 name = "HOUR"
 where = "crates/engine-github/src/github_calls.rs"
 decides = "pace"
