@@ -3,8 +3,10 @@ mod output;
 mod overview;
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Write};
+use std::path::PathBuf;
 use std::time::Duration;
 
+use alondra_spec_cli::{RecordKind, RecordVerdict};
 use anyhow::Result;
 use serde_json::{Value, json};
 
@@ -519,7 +521,7 @@ fn node_domain_tools(user: &str) -> Vec<Value> {
         (
             "record_validation",
             "record_validation",
-            "Validator: record what your checks found, right after you run or judge them: one call per spec or suite, with all its results in results (1 to 100 items, each with the fields below), recorded whole or not at all with the commit read once; when any item is wrong nothing is recorded and the refusal names every wrong item, so fix them and send the list again. A single result may still be sent with its fields at the top level. subject is what alondra spec validate names (<component>/<suite>, <spec>/<scenario>, or a reference section id) and check is suite, adequate (the tests that declare the scenario really check it), judged (a judgment scenario holds on its evidence) or reference (a reference section is still true). verdict met, unmet, or incomplete when it could not run (a tool missing, a time limit), with why in reasoning. A suite carries the end of its output; a judgment carries its reasoning; adequate met carries nearest_wrong, the nearest wrong behaviour those tests would still accept. Alondra stamps the fingerprint itself from the commit you validate: a ledger entry no validator recorded is refused at delivery.",
+            "Validator: record what your checks found, right after you run or judge them: one call per spec or suite, with all its results in results (1 to 100 items, each with the fields below), recorded whole or not at all with the commit read once; when any item is wrong nothing is recorded and the refusal names every wrong item, so fix them and send the list again. A single result may still be sent with its fields at the top level. subject is what alondra spec validate names (<component>/<suite>, <spec>/<scenario>, or a reference section id) and check is suite, adequate (the tests that declare the scenario really check it), judged (a judgment scenario holds on its evidence) or reference (a reference section is still true). verdict met, unmet, or incomplete when it could not run (a tool missing, a time limit), with why in reasoning. A suite carries the end of its output; a judgment carries its reasoning; adequate met carries nearest_wrong, the nearest wrong behaviour those tests would still accept. Alondra stamps the fingerprint itself from the commit you validate, and writes the ledger entry of each adequate, judged or reference result (met or unmet) into your checkout: never run alondra spec record. The entry of a suite is written by alondra spec run. A ledger entry no validator recorded is refused at delivery.",
             json!({"task_id":{"type":"string"},"subject":{"type":"string"},"check":{"type":"string","enum":["suite","adequate","judged","reference"]},"verdict":{"type":"string","enum":["met","unmet","incomplete"]},"reasoning":{"type":"string","description":"At most 4000 characters"},"nearest_wrong":{"type":"string","description":"At most 4000 characters"},"output":{"type":"string","description":"The end of what the run printed"},"evidence":{"type":"array","maxItems":32,"items":{"type":"string","description":"A committed capture or video the judgment looked at, relative to the repository root"}},"results":{"type":"array","minItems":1,"maxItems":100,"description":"The results of a whole spec or suite, each with the fields of a single record","items":{"type":"object","properties":{"subject":{"type":"string"},"check":{"type":"string","enum":["suite","adequate","judged","reference"]},"verdict":{"type":"string","enum":["met","unmet","incomplete"]},"reasoning":{"type":"string","description":"At most 4000 characters"},"nearest_wrong":{"type":"string","description":"At most 4000 characters"},"output":{"type":"string","description":"The end of what the run printed"},"evidence":{"type":"array","maxItems":32,"items":{"type":"string"}}},"required":["subject","check","verdict"],"additionalProperties":false}}}),
             vec!["task_id"],
         ),
@@ -887,14 +889,54 @@ fn call_orchestrator(client: &Client, name: &str, args: &Value) -> Result<String
     }
 }
 
+/// The results of a validation call whose ledger entry records a judgment: a suite's entry comes
+/// from running it.
+fn judgments(args: &Value) -> Vec<(String, RecordKind, RecordVerdict, Vec<PathBuf>)> {
+    let items: Vec<&Value> = args.get("results").and_then(Value::as_array).map_or_else(|| vec![args], |results| results.iter().collect());
+    items.into_iter().filter_map(|item| {
+        let kind = match item.get("check")?.as_str()? {
+            "adequate" => RecordKind::Adequate,
+            "judged" => RecordKind::Judged,
+            "reference" => RecordKind::Reference,
+            _ => return None,
+        };
+        let verdict = match item.get("verdict")?.as_str()? {
+            "met" => RecordVerdict::Met,
+            "unmet" => RecordVerdict::Unmet,
+            _ => return None,
+        };
+        let evidence = item.get("evidence").and_then(Value::as_array).map(|files| files.iter().filter_map(Value::as_str).map(PathBuf::from).collect()).unwrap_or_default();
+        Some((item.get("subject")?.as_str()?.to_owned(), kind, verdict, evidence))
+    }).collect()
+}
+
+fn write_judgments_to_ledger(args: &Value) -> Result<()> {
+    let judgments = judgments(args);
+    if judgments.is_empty() {
+        return Ok(());
+    }
+    let folder = std::env::current_dir()?;
+    let mut refused = vec![];
+    for (subject, kind, verdict, evidence) in judgments {
+        let mut said = Vec::new();
+        if alondra_spec_cli::record_at(&folder, &subject, kind, verdict, &evidence, &mut said)? != 0 {
+            refused.push(format!("{subject}: {}", String::from_utf8_lossy(&said).trim()));
+        }
+    }
+    if refused.is_empty() {
+        return Ok(());
+    }
+    anyhow::bail!("Alondra recorded the validation, but its ledger entry was not written for {}. Fix what it says and send the same record_validation again: Alondra never records it twice.", refused.join("; "))
+}
+
 const HANDED_OVER: &str = "Noted. End your turn now: the next agent of this task takes it over from what Alondra writes for it.";
 
 /// What the agent reads when Alondra accepted its validation call, given what Alondra answered.
 fn validation_answer(name: &str, args: &Value, answer: String) -> String {
     match name {
         "record_validation" if let Some(results) = args.get("results").and_then(Value::as_array) => format!(
-            "{} validations recorded at the fingerprint Alondra read of the commit you validate. This does not write specs/ledger/: write each entry with `alondra spec record` (one command per line, in one shell call). Record the rest; once every validation is met and its ledger entries are written, commit only the ledger, push and deliver with present_result.", results.len()),
-        "record_validation" => "Recorded at the fingerprint Alondra read of the commit you validate. This does not write specs/ledger/: write each entry with `alondra spec record` (one command per line, in one shell call). Record the rest; once every validation is met and its ledger entries are written, commit only the ledger, push and deliver with present_result.".to_owned(),
+            "{} validations recorded at the fingerprint Alondra read of the commit you validate. The ledger entry of each judgment is written to specs/ledger/ in your checkout. Record the rest; once every validation is met, commit only the ledger, push and deliver with present_result.", results.len()),
+        "record_validation" => "Recorded at the fingerprint Alondra read of the commit you validate. The ledger entry of each judgment is written to specs/ledger/ in your checkout. Record the rest; once every validation is met, commit only the ledger, push and deliver with present_result.".to_owned(),
         "ready_for_validation" => answer,
         _ => format!("{answer}\n\n{HANDED_OVER}"),
     }
@@ -966,7 +1008,12 @@ fn execute_tool(client: &Client, name: &str, args: &Value) -> Result<String> {
             submit(client, &domain_bearer()?, name, args)?;
             HANDED_OVER.to_owned()
         }
-        "ready_for_validation" | "record_validation" => validation_answer(name, args, submit(client, &domain_bearer()?, name, args)?),
+        "ready_for_validation" => validation_answer(name, args, submit(client, &domain_bearer()?, name, args)?),
+        "record_validation" => {
+            let answer = submit(client, &domain_bearer()?, name, args)?;
+            write_judgments_to_ledger(args)?;
+            validation_answer(name, args, answer)
+        }
         "wait_for_mcp" => {
             submit(client, &domain_bearer()?, name, args)?;
             let server = args.get("server").and_then(Value::as_str).unwrap_or("the server");
@@ -3649,11 +3696,22 @@ mod card_tool_tests {
         assert!(single.starts_with("Recorded at the fingerprint"), "{single}");
     }
 
+    // spec: node-calls.validation-batch/judgments-are-written-to-the-ledger
     #[test]
-    fn a_node_is_told_recording_a_result_leaves_the_ledger_files_to_alondra_spec_record() {
-        for told in [validation_answer("record_validation", &three_results(), String::new()), validation_answer("record_validation", &suite_met(), String::new())] {
-            assert!(told.contains("does not write specs/ledger/") && told.contains("alondra spec record"), "{told}");
-        }
+    fn only_the_judgments_of_a_validation_call_are_written_to_the_ledger() {
+        let mut call = three_results();
+        call["results"][2]["evidence"] = json!(["captures/screen.png"]);
+
+        let written = judgments(&call);
+
+        let subjects: Vec<&str> = written.iter().map(|judgment| judgment.0.as_str()).collect();
+        assert_eq!(subjects, ["billing.partial/part", "billing.partial/screen"]);
+        assert!(matches!((written[0].1, written[0].2), (RecordKind::Adequate, RecordVerdict::Met)));
+        assert!(matches!((written[1].1, written[1].2), (RecordKind::Judged, RecordVerdict::Unmet)));
+        assert_eq!(written[1].3, [PathBuf::from("captures/screen.png")]);
+        assert!(judgments(&suite_met()).is_empty(), "a suite's entry comes from running it");
+        assert!(judgments(&json!({"task_id":"t-1","subject":"billing.partial/part","check":"adequate","verdict":"incomplete"})).is_empty(), "an incomplete check holds no verdict");
+        assert_eq!(judgments(&json!({"task_id":"t-1","subject":"docs/section","check":"reference","verdict":"met"})).len(), 1, "the single form is written too");
     }
 
     #[test]

@@ -65,3 +65,11 @@ Feature: Several validation results in one call
     Then they tell it to judge every scenario of a spec or suite first and record their results in one call of record_validation with `results`
     And they tell it to write the matching ledger entries in one shell call, not one call per scenario
     And no line of them still tells it to record each result in a call of its own
+
+  @id:judgments-are-written-to-the-ledger
+  Scenario: The ledger entry of each judgment is written by the same call
+    Given round 1 of a task's validation is open on commit "c1"
+    When the validator records in one call "billing/unit" (suite) met, "billing.partial/part" (adequate) met, and "billing.partial/screen" (judged) unmet
+    Then Alondra records the three results
+    And the validator's checkout holds the ledger entries of "billing.partial/part" and "billing.partial/screen" and none for "billing/unit", whose entry comes from running it
+    And the validator never runs alondra spec record
