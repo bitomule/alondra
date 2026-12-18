@@ -3102,6 +3102,15 @@ mod card_tool_tests {
     }
 
     #[test]
+    fn the_node_skill_allows_the_lease_push_without_asking_and_forbids_improvising() {
+        let skill = skill_text(Role::Node);
+        for words in ["It is allowed even if your harness lists `git push --force` or `-f` as denied", "without opening a card",
+            "state the exact command and the denial message", "no `git merge -s ours`"] {
+            assert!(skill.contains(words), "{words}");
+        }
+    }
+
+    #[test]
     fn the_orchestrator_skill_chooses_models_from_the_table_and_never_by_brand() {
         let skill = skill_text(Role::Orchestrator);
         for rule in ["Give every task `tags` on `launch` and in every launch plan", "`machine` starts with the Available models table",
