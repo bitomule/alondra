@@ -359,7 +359,7 @@ fn draw_head(f: &mut Frame, app: &App, area: Rect) {
             app.schedules_open,
         ));
     }
-    if app.offline {
+    if app.offline_shown() {
         left.push(Span::raw(" "));
         left.push(Span::styled(
             if app.view_status.is_some() {
@@ -550,7 +550,7 @@ fn list_title(app: &App) -> &'static str {
 /// Before the first answer of alondrad: connecting, or not answering.
 fn draw_waiting(f: &mut Frame, app: &App, area: Rect) {
     let inner = pane_frame(f, area, Line::from(list_title(app).bold()), true, None);
-    let message = if app.offline {
+    let message = if app.offline_shown() {
         tr!(
             "alondrad is not responding · retrying…",
             "alondrad no responde · reintentando…"
