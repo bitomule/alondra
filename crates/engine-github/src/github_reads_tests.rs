@@ -490,6 +490,7 @@ fn every_hour_the_log_says_what_github_cost_by_part_of_the_daemon_and_by_pull_re
         let gh = GhCli::at(scripted_gh(&directory, "HTTP/2.0 200 OK\r\n\r\n{\"data\":{\"repository\":{}}}", "")).without_limits().counted_in(calls);
         let site: Vec<u64> = (1..=25).collect();
         for _ in 0..60 {
+            alondra_engine_ports::github_reads::ReadChanges::invalidate(&gh, "github.com", "owner/site");
             let _ = counted_as(Origin::Watcher, gh.observe_many("github.com", "owner/site", &site)).await;
         }
         for _ in 0..2 {
@@ -785,4 +786,86 @@ fn github_reads_depend_only_on_the_task_flows_spec_reading() {
     assert_eq!(listed, [r#"["task-flow"]"#]);
     assert!(include_str!("domain_github.rs").contains("alondra_engine_ports::spec_reading::read_held"),
         "the PR watcher hands a held delivery's GitHub base to the task flow's spec reading");
+}
+
+/// GitHub's answer to "did it change?": never, with the interval it asks to wait, remembering
+/// when each repository was asked and which ones were told their reads are out of date.
+struct Signal {
+    polls: Mutex<Vec<(String, clock::Instant)>>,
+    invalidated: Mutex<Vec<String>>,
+    next_after: Duration,
+}
+
+impl Signal {
+    fn new(next_after: Duration) -> Self {
+        Self { polls: Mutex::default(), invalidated: Mutex::default(), next_after }
+    }
+
+    fn asked(&self, repository: &str) -> Vec<clock::Instant> {
+        self.polls.lock().unwrap().iter().filter(|(asked, _)| asked == repository).map(|(_, at)| *at).collect()
+    }
+}
+
+impl alondra_engine_ports::github_reads::ReadChanges for Signal {
+    fn poll<'a>(&'a self, _: &'a str, repository: &'a str) -> Pending<'a, alondra_engine_ports::github_reads::Polled> {
+        self.polls.lock().unwrap().push((repository.to_owned(), clock::instant()));
+        let next_after = self.next_after;
+        Box::pin(async move { Ok(alondra_engine_ports::github_reads::Polled { changed: false, next_after }) })
+    }
+
+    fn invalidate(&self, _: &str, repository: &str) {
+        self.invalidated.lock().unwrap().push(repository.to_owned());
+    }
+}
+
+// spec: github-reads.events/github-sets-the-pace
+#[test]
+fn each_followed_repository_is_asked_no_sooner_than_the_interval_github_gave() {
+    VirtualRuntime::new(EPOCH).unwrap().block_on(async {
+        let (_fixture, domain) = open("signal-pace");
+        registered(&domain);
+        more_prs(&domain, &[("owner/app", 41)]);
+        let (signal, github) = (Arc::new(Signal::new(Duration::from_secs(90))), Arc::new(Counting::new()));
+        let asking = tokio::spawn(crate::pr_snapshots::run(Arc::new(domain), signal.clone(), github));
+        settle().await;
+        pass(Duration::from_secs(3600)).await;
+        asking.abort();
+        for repository in ["owner/repo", "owner/app"] {
+            let asked = signal.asked(repository);
+            assert!((40..=41).contains(&asked.len()), "{repository} was asked {} times in an hour", asked.len());
+            assert!(asked.windows(2).all(|pair| pair[1].duration_since(pair[0]) >= Duration::from_secs(90)), "{repository} is never asked within 90 s of the last answer");
+        }
+    });
+}
+
+// spec: github-reads.events/no-signal-while-limited
+#[test]
+fn nothing_is_asked_of_github_while_a_limit_holds_and_every_repository_is_read_again_when_it_ends() {
+    VirtualRuntime::new(EPOCH).unwrap().block_on(async {
+        let (_fixture, domain) = open("signal-limited");
+        registered(&domain);
+        more_prs(&domain, &[("owner/app", 41)]);
+        let (signal, github) = (Arc::new(Signal::new(Duration::from_secs(60))), Arc::new(Counting::new()));
+        *github.limit.lock().unwrap() = Some(RateLimit { resumes: Some(clock::now_millis() + 600_000), ..RateLimit::primary(PRIMARY) });
+        let asking = tokio::spawn(crate::pr_snapshots::run(Arc::new(domain), signal.clone(), github));
+        settle().await;
+        pass(Duration::from_secs(599)).await;
+        assert_eq!(signal.polls.lock().unwrap().len(), 0, "no request while GitHub holds the calls");
+        assert!(signal.invalidated.lock().unwrap().is_empty());
+        pass(Duration::from_secs(2)).await;
+        asking.abort();
+        let mut invalidated = signal.invalidated.lock().unwrap().clone();
+        invalidated.sort();
+        assert_eq!(invalidated, ["owner/app", "owner/repo"], "each repository is read again once, when the limit ends");
+        assert!(!signal.polls.lock().unwrap().is_empty(), "and asked about again after it");
+    });
+}
+
+// spec: github-reads.events/hourly-line-counts-not-modified-apart
+#[test]
+fn the_hourly_line_counts_the_answers_that_cost_nothing_apart() {
+    let calls = alondra_engine_ports::github_limit::CallCount {
+        by_origin: BTreeMap::from([(Origin::Watcher, 4), (Origin::Merger, 1)]), by_pr: BTreeMap::new(), not_modified: 36 };
+    assert_eq!(crate::github_calls::hourly_line(&calls, 40),
+        "GitHub calls in the last hour: 5 (PR watcher 4, merger 1), 36 more answered 304 at no cost; 40 pull requests followed, 0.1 calls per pull request");
 }
