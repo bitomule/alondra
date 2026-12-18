@@ -741,3 +741,20 @@ fn a_command_claude_code_tracks_as_work_ends_inside_its_turn_and_the_turn_ends_w
     assert!(!node_offers(&slice.domain, driver.agent()).iter().any(|offer| offer.starts_with("interrupt:")), "nothing runs: no Interrupt");
     driver.stop().unwrap();
 }
+
+// A real host takes as long to open its socket as the machine lets it, and a loaded Mac let it take
+// longer than the I/O timeout of its start: the launch failed with "the host did not open its
+// socket before the I/O timeout". The deadline of that wait is read from the clock, so while a
+// host starts in the fixtures that clock stands still, however long the machine takes.
+#[cfg(feature = "real-hosts")]
+#[test]
+fn the_io_timeout_of_a_real_hosts_start_does_not_run_while_the_machine_is_slow() {
+    let slice = Slice::new();
+    let (before, after) = slice.opening(|| {
+        let before = alondra_core::clock::instant();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        (before, alondra_core::clock::instant())
+    });
+    assert_eq!(before, after, "no time passes for the deadline of the start");
+    assert!(alondra_core::clock::instant() > after, "the clock runs again once the host started");
+}
