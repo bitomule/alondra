@@ -66,10 +66,14 @@ fn mask_host_lost_revision(text: &str) -> String {
     masked
 }
 
-/// The folder a scenario runs in is new on every run, so the paths inside it keep only what follows it.
+/// The folder a scenario runs in is new on every run, so the paths inside it keep only what follows it;
+/// the program that plays the case, which a node's command runs again, is wherever the build put it.
 pub fn normalize(value: &mut Value, scenario_folder: &str) {
     match value {
-        Value::String(text) => *text = mask_ids(&mask_host_lost_revision(&text.replace(scenario_folder, "<scenario>"))),
+        Value::String(text) => {
+            let unrooted = text.replace(scenario_folder, "<scenario>").replace(&crate::fake_command::program(), "<runner>");
+            *text = mask_ids(&mask_host_lost_revision(&unrooted));
+        }
         Value::Object(map) => {
             for (key, inner) in map.iter_mut() {
                 if VOLATILE.contains(&key.as_str()) && inner.is_string() {
