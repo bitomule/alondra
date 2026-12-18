@@ -893,8 +893,8 @@ const HANDED_OVER: &str = "Noted. End your turn now: the next agent of this task
 fn validation_answer(name: &str, args: &Value, answer: String) -> String {
     match name {
         "record_validation" if let Some(results) = args.get("results").and_then(Value::as_array) => format!(
-            "{} validations recorded at the fingerprint Alondra read of the commit you validate. Record the rest; once every validation is met, commit only the ledger, push and deliver with present_result.", results.len()),
-        "record_validation" => "Recorded at the fingerprint Alondra read of the commit you validate. Record the rest; once every validation is met, commit only the ledger, push and deliver with present_result.".to_owned(),
+            "{} validations recorded at the fingerprint Alondra read of the commit you validate. This does not write specs/ledger/: write each entry with `alondra spec record` (one command per line, in one shell call). Record the rest; once every validation is met and its ledger entries are written, commit only the ledger, push and deliver with present_result.", results.len()),
+        "record_validation" => "Recorded at the fingerprint Alondra read of the commit you validate. This does not write specs/ledger/: write each entry with `alondra spec record` (one command per line, in one shell call). Record the rest; once every validation is met and its ledger entries are written, commit only the ledger, push and deliver with present_result.".to_owned(),
         "ready_for_validation" => answer,
         _ => format!("{answer}\n\n{HANDED_OVER}"),
     }
@@ -3647,6 +3647,13 @@ mod card_tool_tests {
         assert!(told.starts_with("3 validations recorded"), "{told}");
         let single = validation_answer("record_validation", &suite_met(), String::new());
         assert!(single.starts_with("Recorded at the fingerprint"), "{single}");
+    }
+
+    #[test]
+    fn a_node_is_told_recording_a_result_leaves_the_ledger_files_to_alondra_spec_record() {
+        for told in [validation_answer("record_validation", &three_results(), String::new()), validation_answer("record_validation", &suite_met(), String::new())] {
+            assert!(told.contains("does not write specs/ledger/") && told.contains("alondra spec record"), "{told}");
+        }
     }
 
     #[test]
