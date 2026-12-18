@@ -401,3 +401,23 @@ fn a_workflow_that_cannot_be_read_is_refused() {
         assert_problems(text, &["bad.yml: cannot be read as a workflow"]);
     }
 }
+
+// spec: legacy.workflow-policy/code-owners
+#[test]
+fn the_files_that_control_ci_and_releases_have_one_owner() {
+    let text = std::fs::read_to_string(workspace().join(".github/CODEOWNERS")).expect("CODEOWNERS is declared as test data");
+    let rules: Vec<Vec<&str>> = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(|line| line.split_whitespace().collect())
+        .collect();
+    let paths: Vec<&str> = rules.iter().map(|rule| rule[0]).collect();
+    assert_eq!(
+        paths,
+        ["/.github/", "/deploy/", "/tools/ci/", "/.bazelrc", "/.bazeliskrc", "/.bazelversion", "/MODULE.bazel"]
+    );
+    let owners: std::collections::BTreeSet<&[&str]> = rules.iter().map(|rule| &rule[1..]).collect();
+    assert_eq!(owners.len(), 1, "every rule names the same owners: {owners:?}");
+    assert_eq!(owners.iter().next().map(|owner| owner.len()), Some(1), "a single owner");
+}
