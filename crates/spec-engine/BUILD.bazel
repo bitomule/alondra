@@ -57,6 +57,7 @@ SPEC_PACKAGES = [
     "//crates/daemon-server",
     "//crates/domain-model",
     "//crates/domain-rules",
+    "//crates/engine-admission",
     "//crates/engine-live",
     "//crates/engine-ports",
     "//crates/engine-sdk",
