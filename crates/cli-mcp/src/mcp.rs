@@ -910,16 +910,18 @@ fn judgments(args: &Value) -> Vec<(String, RecordKind, RecordVerdict, Vec<PathBu
     }).collect()
 }
 
-fn write_judgments_to_ledger(args: &Value) -> Result<()> {
+/// Writes one judgment's ledger entry and says what it printed; the exit status is not zero when it was refused.
+type LedgerEntry<'a> = &'a mut dyn FnMut(&str, RecordKind, RecordVerdict, &[PathBuf], &mut dyn std::io::Write) -> Result<i32>;
+
+fn write_judgments_to_ledger(args: &Value, write_entry: LedgerEntry) -> Result<()> {
     let judgments = judgments(args);
     if judgments.is_empty() {
         return Ok(());
     }
-    let folder = std::env::current_dir()?;
     let mut refused = vec![];
     for (subject, kind, verdict, evidence) in judgments {
         let mut said = Vec::new();
-        if alondra_spec_cli::record_at(&folder, &subject, kind, verdict, &evidence, &mut said)? != 0 {
+        if write_entry(&subject, kind, verdict, &evidence, &mut said)? != 0 {
             refused.push(format!("{subject}: {}", String::from_utf8_lossy(&said).trim()));
         }
     }
@@ -940,6 +942,12 @@ fn validation_answer(name: &str, args: &Value, answer: String) -> String {
         "ready_for_validation" => answer,
         _ => format!("{answer}\n\n{HANDED_OVER}"),
     }
+}
+
+fn record_validation(client: &Client, bearer: &str, args: &Value, write_entry: LedgerEntry) -> Result<String> {
+    let answer = submit(client, bearer, "record_validation", args)?;
+    write_judgments_to_ledger(args, write_entry)?;
+    Ok(validation_answer("record_validation", args, answer))
 }
 
 fn execute_tool(client: &Client, name: &str, args: &Value) -> Result<String> {
@@ -1010,9 +1018,8 @@ fn execute_tool(client: &Client, name: &str, args: &Value) -> Result<String> {
         }
         "ready_for_validation" => validation_answer(name, args, submit(client, &domain_bearer()?, name, args)?),
         "record_validation" => {
-            let answer = submit(client, &domain_bearer()?, name, args)?;
-            write_judgments_to_ledger(args)?;
-            validation_answer(name, args, answer)
+            let folder = std::env::current_dir()?;
+            record_validation(client, &domain_bearer()?, args, &mut |subject, kind, verdict, evidence, said| alondra_spec_cli::record_at(&folder, subject, kind, verdict, evidence, said))?
         }
         "wait_for_mcp" => {
             submit(client, &domain_bearer()?, name, args)?;
@@ -3698,20 +3705,38 @@ mod card_tool_tests {
 
     // spec: node-calls.validation-batch/judgments-are-written-to-the-ledger
     #[test]
-    fn only_the_judgments_of_a_validation_call_are_written_to_the_ledger() {
+    fn a_validation_call_writes_the_ledger_entry_of_each_judgment_and_none_for_a_suite() {
+        let (base, daemon) = scripted_daemon(vec![Daemon::Answers(EPOCH), Daemon::Answers(r#"{"effect":["Validation recorded."]}"#)]);
         let mut call = three_results();
         call["results"][2]["evidence"] = json!(["captures/screen.png"]);
+        let mut written = vec![];
 
-        let written = judgments(&call);
+        let answer = record_validation(&crate::test_client(base), &"a".repeat(64), &call, &mut |subject, kind, verdict, evidence, _| {
+            written.push((subject.to_owned(), kind, verdict, evidence.to_vec()));
+            Ok(0)
+        }).unwrap();
 
-        let subjects: Vec<&str> = written.iter().map(|judgment| judgment.0.as_str()).collect();
+        daemon.join().unwrap();
+        assert!(answer.starts_with("3 validations recorded"), "{answer}");
+        let subjects: Vec<&str> = written.iter().map(|entry| entry.0.as_str()).collect();
         assert_eq!(subjects, ["billing.partial/part", "billing.partial/screen"]);
         assert!(matches!((written[0].1, written[0].2), (RecordKind::Adequate, RecordVerdict::Met)));
         assert!(matches!((written[1].1, written[1].2), (RecordKind::Judged, RecordVerdict::Unmet)));
         assert_eq!(written[1].3, [PathBuf::from("captures/screen.png")]);
+    }
+
+    #[test]
+    fn only_judgments_with_a_verdict_hold_a_ledger_entry() {
         assert!(judgments(&suite_met()).is_empty(), "a suite's entry comes from running it");
         assert!(judgments(&json!({"task_id":"t-1","subject":"billing.partial/part","check":"adequate","verdict":"incomplete"})).is_empty(), "an incomplete check holds no verdict");
         assert_eq!(judgments(&json!({"task_id":"t-1","subject":"docs/section","check":"reference","verdict":"met"})).len(), 1, "the single form is written too");
+    }
+
+    #[test]
+    fn a_refused_ledger_entry_tells_the_node_to_send_the_same_call_again() {
+        let call = json!({"task_id":"t-1","subject":"billing.partial/part","check":"adequate","verdict":"met"});
+        let error = write_judgments_to_ledger(&call, &mut |_, _, _, _, said| { said.write_all(b"unknown scenario").unwrap(); Ok(1) }).unwrap_err().to_string();
+        assert!(error.contains("billing.partial/part: unknown scenario") && error.contains("never records it twice"), "{error}");
     }
 
     #[test]
