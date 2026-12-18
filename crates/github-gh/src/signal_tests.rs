@@ -260,3 +260,25 @@ async fn a_pull_request_merged_on_github_makes_the_others_of_its_repository_be_r
     counted_as(Origin::Details, Gh::view_many(&world.gh, "github.com", "owner/site", &numbers)).await;
     assert_eq!(world.calls_to("graphql"), 2, "one read before the merge and one after, for all the pull requests");
 }
+
+// spec: github-reads.events/start-and-limit-end-read-once
+#[tokio::test]
+async fn a_started_daemon_and_the_end_of_a_limit_each_read_every_repository_once_for_all_its_parts() {
+    let world = World::new();
+    let numbers: Vec<u64> = (1..=10).collect();
+    let follow_both = || async {
+        for repository in ["owner/site", "owner/app"] {
+            counted_as(Origin::Watcher, world.gh.observe_many("github.com", repository, &numbers)).await.unwrap();
+            counted_as(Origin::Details, Gh::view_many(&world.gh, "github.com", repository, &numbers)).await;
+        }
+    };
+    follow_both().await;
+    assert_eq!(world.calls_to("graphql"), 2, "a daemon that just started reads each repository once");
+    follow_both().await;
+    assert_eq!(world.calls_to("graphql"), 2, "and keeps what it read while nothing changes");
+    for repository in ["owner/site", "owner/app"] {
+        world.gh.invalidate("github.com", repository);
+    }
+    follow_both().await;
+    assert_eq!(world.calls_to("graphql"), 4, "the end of a limit makes each repository be read once more, not once per part");
+}
