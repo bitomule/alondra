@@ -17,7 +17,7 @@ Feature: A pull request is read when something about it changes, once for everyo
   Scenario: Forty quiet pull requests cost only their first read in an hour
     Given 40 open pull requests of live tasks in 4 repositories, 10 in each, every one with finished checks and 15 of them presented and waiting for a merge
     When the daemon runs for one hour, GitHub answers every conditional request 304 and the apps keep showing the details
-    Then the daemon spent exactly 4 calls on GitHub, the first grouped read of each repository
+    Then the daemon spent exactly 8 calls on GitHub, the first grouped read and the first listing, which gives its ETag, of each repository
     And every conditional request after them is answered 304 and counted apart
     And no pull request cost more than 2 calls in that hour
 

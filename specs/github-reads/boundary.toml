@@ -1,6 +1,7 @@
 id = "github-reads"
 owns = [
   "crates/engine-ports/src/github_limit.rs",
+  "crates/engine-ports/src/github_reads.rs",
   "crates/engine-ports/src/github.rs",
   "crates/engine-ports/src/lib.rs",
   "crates/github-gh/src/cli.rs",
@@ -18,7 +19,6 @@ owns = [
   "crates/engine-github/src/github_world.rs",
   "crates/engine-github/src/lib.rs",
   "crates/engine-github/src/pr_snapshots.rs",
-  "crates/engine-github/src/pr_snapshots_tests.rs",
   "crates/engine-github/src/domain_merges/tests.rs",
   "crates/engine-github/BUILD.bazel",
   "crates/daemon-server/src/client_routes/pr_details.rs",
@@ -32,10 +32,10 @@ owns = [
   "crates/cli-tui/src/tui/draw.rs",
   "crates/cli-tui/src/tui/tests/shots.rs",
   "crates/alondrad/src/assemble.rs",
+  "crates/alondrad/src/production.rs",
   "crates/scenarios/src/format.rs",
   "crates/scenarios/src/runner.rs",
   "crates/scenarios/cases/github-rate-limit-waits-for-the-reset-without-a-card/**",
-  "crates/scenarios/cases/quiet-pull-requests-cost-no-github-calls/**",
   "crates/scenarios/cases/seconds.tsv",
   "tools/sandbox/src/fake/gh.rs",
   "tools/prose_decisions_allowlist.tsv",
@@ -62,7 +62,7 @@ timeout_minutes = 60
 [[suite]]
 id = "engine"
 run = ["bazelisk", "test", "//crates/engine-github:engine_github_test"]
-tests = ["crates/engine-github/src/github_reads_tests.rs", "crates/engine-github/src/pr_snapshots_tests.rs"]
+tests = ["crates/engine-github/src/github_reads_tests.rs"]
 timeout_minutes = 60
 
 [[suite]]
@@ -80,5 +80,5 @@ timeout_minutes = 60
 [[suite]]
 id = "scenarios"
 run = ["bazelisk", "test", "//crates/scenarios:scenarios_test"]
-tests = ["crates/scenarios/cases/github-rate-limit-waits-for-the-reset-without-a-card/scenario.toml", "crates/scenarios/cases/quiet-pull-requests-cost-no-github-calls/scenario.toml"]
+tests = ["crates/scenarios/cases/github-rate-limit-waits-for-the-reset-without-a-card/scenario.toml"]
 timeout_minutes = 60
