@@ -98,3 +98,4 @@ usage-limit-hours-later-starts-a-new-session	32.03
 user-message-survives-a-restart	1.62
 work-ended-nobody-woke	0.30
 written-answer-waiting-for-a-slot-reads-as-the-answer	0.48
+bounded-api-recovery	1.22

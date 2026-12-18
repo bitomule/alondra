@@ -20,6 +20,7 @@ pub fn as_view(answer: &HttpAnswer) -> Option<Value> {
         "headRefOid": pull["head"]["sha"],
         "headRefName": pull["head"]["ref"],
         "baseRefName": pull["base"]["ref"],
+        "baseRefOid": pull["base"]["sha"],
         "fullDatabaseId": pull["id"],
         "id": pull["node_id"],
         "url": pull["html_url"],

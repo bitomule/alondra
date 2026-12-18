@@ -1511,6 +1511,38 @@ mod tests {
         }
     }
 
+    /// Ends the watcher and waits for the jobs it had running on the blocking pool, which go on
+    /// after the task is aborted and still write into the home the test removes when it ends.
+    async fn stopped<T: ?Sized>(watcher: tokio::task::JoinHandle<()>, domain: &Arc<T>) {
+        watcher.abort();
+        let _ = watcher.await;
+        while Arc::strong_count(domain) > 1 {
+            tokio::task::yield_now().await;
+        }
+    }
+
+    #[tokio::test]
+    async fn a_stopped_watcher_leaves_nothing_running_on_the_blocking_pool() {
+        let domain = Arc::new(());
+        let (started, running) = tokio::sync::oneshot::channel::<()>();
+        let (finish, finished) = std::sync::mpsc::channel::<()>();
+        let job = domain.clone();
+        let watcher = tokio::spawn(async move {
+            let _ = alondra_core::clock::spawn_blocking(move || {
+                let _held = job;
+                started.send(()).unwrap();
+                finished.recv().unwrap();
+            }).await;
+        });
+        running.await.unwrap();
+        let mut stopping = std::pin::pin!(stopped(watcher, &domain));
+        let pending = std::future::poll_fn(|context| std::task::Poll::Ready(std::future::Future::poll(stopping.as_mut(), context).is_pending())).await;
+        assert!(pending, "the job still holds the domain");
+        finish.send(()).unwrap();
+        stopping.await;
+        assert_eq!(Arc::strong_count(&domain), 1);
+    }
+
     fn watching(domain: &Arc<dyn Runtime>, clock: &Clock, machine: impl Fn(Millis) -> Machine + Send + 'static, told: &Told) -> tokio::task::JoinHandle<()> {
         tokio::spawn(watch(domain.clone(), clock.source(machine), told.clone(), Duration::from_millis(1)))
     }
@@ -1528,7 +1560,7 @@ mod tests {
                 clock.asked.notified().await;
             }
         }).await.expect("the watcher did not look at the published sample");
-        watcher.abort();
+        stopped(watcher, &domain).await;
     }
 
     #[tokio::test]
@@ -1549,7 +1581,7 @@ mod tests {
         assert!(orchestrator_inbox(&*domain).is_empty());
         *disk.lock().unwrap() = 50 * GB;
         clock.samples(HEALTHY_SAMPLES as Millis).await;
-        watcher.abort();
+        stopped(watcher, &domain).await;
         assert!(domain.machine_watch().incident().is_none());
         assert!(domain.machine_watch().declared().is_empty());
         assert!(open_machine_cards(&*domain).is_empty());
@@ -1563,7 +1595,7 @@ mod tests {
         let clock = Clock::default();
         let watcher = watching(&domain, &clock, |at| Machine { at, load: [90.0; 3], unreliable: true, ..machine(50 * GB, 50) }, &told);
         clock.samples(10).await;
-        watcher.abort();
+        stopped(watcher, &domain).await;
         assert!(domain.machine_watch().incident().is_none());
         assert!(open_machine_cards(&*domain).is_empty());
         assert!(orchestrator_inbox(&*domain).is_empty(), "{:?}", orchestrator_inbox(&*domain));
@@ -1643,7 +1675,7 @@ mod tests {
             () = domain.machine_watch().sampled.notified() => {}
             ended = &mut watcher => panic!("the machine watch stopped: {ended:?}"),
         }
-        watcher.abort();
+        stopped(watcher, &domain).await;
         domain.machine_watch().declare("s", None, "RAM", 0, now_millis());
         assert_eq!(domain.machine_watch().declared().len(), 1);
         assert!(domain.machine_watch().mac().free_percent.is_some());
@@ -1690,7 +1722,7 @@ mod tests {
 
         under.store(false, std::sync::atomic::Ordering::SeqCst);
         clock.sample_until(62 * MIN).await;
-        watcher.abort();
+        stopped(watcher, &domain).await;
         assert!(!holds(&*domain, 62 * MIN), "the gate lets nodes start and resume once memory is back");
         assert!(orchestrator_inbox(&*domain).is_empty(), "{:?}", orchestrator_inbox(&*domain));
         let state = domain.state();
@@ -1717,7 +1749,7 @@ mod tests {
         let clock = Clock::default();
         let watcher = watching(&(domain.clone() as Arc<dyn Runtime>), &clock, |at| pressed(at, true), &told);
         clock.samples(5).await;
-        watcher.abort();
+        stopped(watcher, &domain).await;
         assert!(open_machine_cards(&*domain).is_empty(), "no new card in its place");
         assert!(told.0.lock().unwrap().is_empty());
     }
