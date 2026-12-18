@@ -411,6 +411,7 @@ dependencies = [
  "notify",
  "p256",
  "portmapper",
+ "probata",
  "reqwest",
  "ring",
  "rusqlite",

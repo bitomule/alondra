@@ -413,6 +413,10 @@ pub struct SpecAmendment {
     /// What the user wrote when deciding, word for word.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<String>,
+    /// What the change means for a person, as its author wrote it; changes stored before
+    /// summaries existed have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<crate::spec_summary::SpecSummary>,
 }
 
 /// A lasting decision proposed on a card of its own, waiting for the user.
@@ -428,6 +432,9 @@ pub struct ProposedDecision {
     #[serde(default)]
     pub dirs: SpecDirs,
     pub mode: SpecMode,
+    /// What the decision means for a person, as its author wrote it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<crate::spec_summary::SpecSummary>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

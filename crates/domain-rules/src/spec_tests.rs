@@ -29,14 +29,14 @@ pub(super) fn admit(s: &mut DomainState, agent: &str, generation: u64) {
         must(s, Actor::System, Command::AbortTaskSelection { task_id: "t".into(), selection, refused: None });
     }
 }
-fn running(stages: bool) -> DomainState {
+pub(super) fn running(stages: bool) -> DomainState {
     let mut s = world();
     task(&mut s, "t", None);
     staged(&mut s, stages);
     admit(&mut s, "a", 1);
     s
 }
-fn files(entries: &[(&str, Option<&str>)]) -> Vec<SpecFile> {
+pub(super) fn files(entries: &[(&str, Option<&str>)]) -> Vec<SpecFile> {
     entries.iter().map(|(path, text)| SpecFile::of((*path).into(), text.map(Into::into))).collect()
 }
 fn proposal(entries: &[(&str, Option<&str>)]) -> Command {
@@ -59,7 +59,7 @@ pub(super) fn answer(s: &mut DomainState, card: InteractionId, option: &str, wor
     let inputs = words.map(|words| BTreeMap::from([(ANSWER_TEXT.to_owned(), InputValue::Text(words.into()))])).unwrap_or_default();
     exec(s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card, option_id: option.into(), inputs })
 }
-fn specs_of(s: &DomainState) -> &TaskSpecs {
+pub(super) fn specs_of(s: &DomainState) -> &TaskSpecs {
     &s.tasks[&TaskId::from("t")].specs
 }
 fn pending() -> PendingTaskSelection {
@@ -215,9 +215,9 @@ fn specs_kept_in_alondra_are_approved_but_never_written_into_the_worktree() {
     begin(&mut s, "stage-1").unwrap();
 }
 
-/// `implementing`, with the implementer's change drafted by a new author and waiting for the user
-/// on its card, and the text the change gives the spec.
-fn drafted() -> (DomainState, InteractionId, String) {
+/// `implementing`, with the implementer's change requested and its author at work, and the text
+/// the change would give the spec.
+pub(super) fn ready_to_draft() -> (DomainState, String) {
     let mut s = implementing();
     assert_eq!(exec(&mut s, node("b"), proposal(&[(PARTIAL_PATH, Some(PARTIAL))])).unwrap_err().code, "role_forbids_tool", "the implementer never writes specs");
     must(&mut s, node("b"), Command::RequestSpecChange { task_id: "t".into(), reason: "A refund of zero is not covered".into() });
@@ -229,10 +229,37 @@ fn drafted() -> (DomainState, InteractionId, String) {
     admit(&mut s, "c", 3);
     assert_eq!(s.tasks[&TaskId::from("t")].stages.role(), Some(ExecutionRole::Author));
     let zero = PARTIAL.replace("    Then the customer receives 10 EUR\n", "    Then the customer receives 10 EUR\n\n  @id:zero\n  Scenario: Nothing to refund\n    Given a paid order of 30 EUR\n    When 0 EUR are refunded\n    Then the refund is refused\n");
+    (s, zero)
+}
+
+/// The author's draft of the change `ready_to_draft` leaves waiting.
+pub(super) fn amendment_of(zero: &str, summary: Option<alondra_domain_model::spec_summary::SpecSummary>) -> Command {
     let base = Mem::project().with(PARTIAL_PATH, PARTIAL);
-    let check = specs::check(&base, &changes(&[(PARTIAL_PATH, Some(&zero))]), &specs::NoImages);
+    let check = specs::check(&base, &changes(&[(PARTIAL_PATH, Some(zero))]), &specs::NoImages);
     assert!(check.clean(), "{}", check.summary());
-    must(&mut s, node("c"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: "a1".into(), files: files(&[(PARTIAL_PATH, Some(&zero))]), check });
+    Command::ProposeAmendment { task_id: "t".into(), amendment_id: "a1".into(), files: files(&[(PARTIAL_PATH, Some(zero))]), check, summary }
+}
+
+/// A lasting decision of the task `running(false)` makes, proposed with `summary`.
+pub(super) fn decision_proposal(id: &str, context: &str, summary: Option<alondra_domain_model::spec_summary::SpecSummary>) -> Command {
+    let base = Mem::project();
+    let fields = DecisionFields { id: id.into(), title: format!("Decide {id}"), context: context.into(), decision: "d".into(), consequences: "e".into(), confirmation: "f".into(), supersedes: vec![] };
+    let dirs = specs::check(&base, &SpecFiles::new(), &specs::NoImages).dirs;
+    let files = specs::decision_files(&fields, "2026-11-26", &dirs, &base).unwrap();
+    let check = specs::check(&base, &files, &specs::NoImages);
+    Command::ProposeDecision { task_id: "t".into(), decision: fields, files, check, summary }
+}
+
+/// `implementing`, with the implementer's change drafted by a new author and waiting for the user
+/// on its card, and the text the change gives the spec.
+fn drafted() -> (DomainState, InteractionId, String) {
+    drafted_with(crate::specs_tests::plain_summary())
+}
+
+/// `drafted`, with the author's summary of the change.
+pub(super) fn drafted_with(summary: Option<alondra_domain_model::spec_summary::SpecSummary>) -> (DomainState, InteractionId, String) {
+    let (mut s, zero) = ready_to_draft();
+    must(&mut s, node("c"), amendment_of(&zero, summary));
     let card = specs_of(&s).amendment("a1").and_then(|a| a.card.clone()).unwrap();
     (s, card, zero)
 }
@@ -328,7 +355,7 @@ fn a_change_an_older_release_left_without_an_author_is_dropped_by_the_next_comma
     let mut s = implementing();
     s.tasks.get_mut(&TaskId::from("t")).unwrap().specs.amended(alondra_domain_model::specs::SpecAmendment {
         id: "a1".into(), reason: "Mark every screen".into(), state: AmendmentState::Requested, files: SpecFiles::new(),
-        before: BTreeMap::new(), check: None, card: None, words: None });
+        before: BTreeMap::new(), check: None, card: None, words: None, summary: None });
     assert!(delivery_held(&s), "stored stuck: the delivery is held");
     any_command(&mut s);
     let a1 = specs_of(&s).amendment("a1").cloned().unwrap();
@@ -391,9 +418,9 @@ fn a_lasting_decision_waits_on_its_own_card_and_is_kept_with_the_users_words() {
     let dirs = specs::check(&base, &SpecFiles::new(), &specs::NoImages).dirs;
     let files = specs::decision_files(&fields, "2026-11-26", &dirs, &base).unwrap();
     let check = specs::check(&base, &files, &specs::NoImages);
-    must(&mut s, node("a"), Command::ProposeDecision { task_id: "t".into(), decision: fields.clone(), files: files.clone(), check: check.clone() });
+    must(&mut s, node("a"), Command::ProposeDecision { task_id: "t".into(), decision: fields.clone(), files: files.clone(), check: check.clone(), summary: crate::specs_tests::plain_summary() });
     let card = specs_of(&s).proposed_decisions[0].card.clone();
-    assert_eq!(exec(&mut s, node("a"), Command::ProposeDecision { task_id: "t".into(), decision: fields, files, check }).unwrap_err().code, "decision_pending");
+    assert_eq!(exec(&mut s, node("a"), Command::ProposeDecision { task_id: "t".into(), decision: fields, files, check, summary: crate::specs_tests::plain_summary() }).unwrap_err().code, "decision_pending");
     answer(&mut s, card.clone(), APPROVE, Some("Yes, for every new project")).unwrap();
     let specs = specs_of(&s);
     assert!(specs.proposed_decisions.is_empty());
@@ -412,13 +439,13 @@ fn a_rejected_lasting_decision_writes_nothing() {
     let dirs = specs::check(&base, &SpecFiles::new(), &specs::NoImages).dirs;
     let files = specs::decision_files(&fields, "2026-11-26", &dirs, &base).unwrap();
     let check = specs::check(&base, &files, &specs::NoImages);
-    must(&mut s, node("a"), Command::ProposeDecision { task_id: "t".into(), decision: fields, files, check });
+    must(&mut s, node("a"), Command::ProposeDecision { task_id: "t".into(), decision: fields, files, check, summary: crate::specs_tests::plain_summary() });
     let card = specs_of(&s).proposed_decisions[0].card.clone();
     answer(&mut s, card, REJECT, None).unwrap();
     assert_eq!(specs_of(&s).approved, None);
     assert_eq!(specs_of(&s).decisions[0].verdict, DecisionVerdict::Rejected);
     let mut off = running(false);
-    let refused = exec(&mut off, node("a"), Command::ProposeDecision { task_id: "t".into(), decision: DecisionFields::default(), files: SpecFiles::new(), check: SpecCheck::default() });
+    let refused = exec(&mut off, node("a"), Command::ProposeDecision { task_id: "t".into(), decision: DecisionFields::default(), files: SpecFiles::new(), check: SpecCheck::default(), summary: None });
     assert_eq!(refused.unwrap_err().code, "specs_disabled");
 }
 
@@ -437,7 +464,7 @@ fn the_author_may_find_no_change_is_needed_and_the_implementer_carries_on() {
     begin(&mut s, "stage-2").unwrap();
     must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 2, resumes: false, ended_work: vec![], by_alondra: true });
     admit(&mut s, "c", 3);
-    must(&mut s, node("c"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: "a1".into(), files: vec![], check: SpecCheck::default() });
+    must(&mut s, node("c"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: "a1".into(), files: vec![], check: SpecCheck::default(), summary: None });
     assert_eq!(specs_of(&s).amendment("a1").unwrap().state, AmendmentState::Rejected, "the request is settled, so a new one can be made");
     assert_eq!(s.tasks[&TaskId::from("t")].stages.handover.as_ref().map(|h| h.to), Some(ExecutionRole::Implementer));
     assert!(told(&s).iter().any(|text| text.contains("already cover")));
