@@ -1531,6 +1531,7 @@ mod tests {
             }
         }).await.expect("the watcher did not look at the published sample");
         watcher.abort();
+        let _ = watcher.await;
     }
 
     #[tokio::test]
