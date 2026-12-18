@@ -62,6 +62,9 @@ binary of the root (`//tools/layers:crate_layers_test` fails on it): it would re
 the daemon. The tests that start the real daemon several times are `manual` targets of the root
 that the release's tests name (`RELEASE_ONLY_TESTS` in `deploy/brew/local-release.py`);
 `bazelisk test //crates/alondrad:codex_adoption_process_test` runs them on request.
+A test that needs the local Mac's hardware (`//crates/views:views_budget_test` counts CPU instructions,
+which a GitHub runner does not allow) is `manual`, tagged `release_only` and named there too: no wildcard
+and no CI runs it.
 
 ## Iterating without blocking the queue
 
