@@ -17,6 +17,9 @@ mod limit_tests;
 mod merges;
 pub mod prs;
 mod rest;
+mod signal;
+#[cfg(test)]
+mod signal_tests;
 pub mod verdict;
 
 pub use cli::GhCli;
