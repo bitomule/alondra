@@ -198,14 +198,20 @@ or in the private repository that keeps it, never here.
   Alondra's included, as an additional check that stops broken code entering `main`. It does not
   replace local validation with specs and Bazel, and does not change Alondra's merge behavior.
   Whether the check is required is a branch-protection setting the maintainer decides.
-- CI has no secrets, distribution signing or publishing, and never uses `pull_request_target`.
-  Keep token permissions read-only, pin actions by full commit SHA and preserve GitHub's manual
-  approval for first-time fork contributors. Ad hoc signatures for test executables are allowed.
-- Releases run on the maintainer's Mac. Check workflows may exist; the publisher refuses to run
-  inside GitHub Actions.
+- CI signs and notarizes only from `main` or a version tag, with secrets held by the `release`
+  environment, which waits for the maintainer's approval on every run. A secret belongs to an
+  environment, never to the repository, and only `release` and `cache-warm` exist.
+  `//tools/ci:workflow_policy_test` reads every workflow and refuses a secret outside those
+  environments, `pull_request_target`, `workflow_run`, an action not pinned by full commit SHA and a
+  token that writes outside `release`. Keep token permissions read-only and approve every
+  contributor's first run by hand. Ad hoc signatures for test executables are allowed.
+- `.github/CODEOWNERS` gives the files that control CI and releases one owner, so a pull request
+  that changes them waits for that owner and is never merged automatically.
+- Never export signing keys or copy them anywhere but the `release` environment.
+- Until another phase changes it, releases run on the maintainer's Mac. Check workflows may exist;
+  the publisher refuses to run inside GitHub Actions.
 - A maintainer may manually dispatch the same read-only checks to probe runners and timings.
 - Tags are never moved and published bytes are never rebuilt or replaced; release a new version.
-- Never export signing keys or copy signing credentials anywhere.
 
 ## Pull requests
 

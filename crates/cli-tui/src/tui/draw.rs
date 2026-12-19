@@ -775,19 +775,7 @@ fn draw_views_card(f: &mut Frame, app: &mut App, area: Rect) {
     let content_rows = rows + lines[counted..].iter().map(|line| wrapped_rows(line, inner.width)).sum::<usize>();
     let keys_height = (keys.len() as u16).min(inner.height.saturating_sub(4));
     let keys_rows = if keys.is_empty() { 0 } else { keys_height + 1 };
-    let fits = content_rows + usize::from(keys_rows) <= usize::from(inner.height);
-    let (body, keys_area) = if fits {
-        let [body, keys_area, _] = Layout::vertical([
-            Constraint::Length(content_rows as u16),
-            Constraint::Length(keys_rows),
-            Constraint::Min(0),
-        ])
-        .areas(inner);
-        (body, keys_area)
-    } else {
-        let [body, keys_area] = Layout::vertical([Constraint::Min(1), Constraint::Length(keys_rows)]).areas(inner);
-        (body, keys_area)
-    };
+    let [body, keys_area] = Layout::vertical([Constraint::Min(1), Constraint::Length(keys_rows)]).areas(inner);
     app.detail_view.total = content_rows;
     app.detail_view.h = body.height as usize;
     app.mouse.regions.push(Region {

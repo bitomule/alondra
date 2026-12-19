@@ -31,6 +31,19 @@ That command runs no test and writes nothing: it passes only when every suite an
 list is recorded as valid for the tree. Nothing of musts is downloaded or run. The job reads the
 repository and nothing else: no secret, no publication.
 
+## What a workflow may do
+<!-- section: legacy.workflow-policy-overview explains: legacy.workflow-policy, decision:ci-secrets-live-in-protected-environments -->
+
+A test reads every workflow and composite action of the repository and refuses the ones that could
+leak a secret. A job uses a secret only when it names the environment `release` or `cache-warm`,
+which GitHub gives only to the branches and tags each accepts. The triggers `pull_request_target`
+and `workflow_run` are refused, because they run with the repository's rights on somebody else's
+code. Every action is pinned to a full commit. Every workflow declares read-only permissions, and
+only a job in `release` may add a write permission, by name.
+
+The workflows, the release scripts, the CI tools and the files that choose Bazel and its
+dependencies have a code owner in `.github/CODEOWNERS`.
+
 ## Pinned developer tools
 <!-- section: legacy.pinned-tools-overview explains: legacy.pinned-tools, decision:pinned-tools-live-in-one-mac-cache -->
 
