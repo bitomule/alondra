@@ -139,8 +139,10 @@ fn a_change_to_approved_specs_reads_as_its_summary() {
     let (card, buttons) = card_text(summary.clone(), Lang::En);
     assert_eq!(card.effective_title(), "Alondra reads GitHub more often when many pull requests are open");
     assert_eq!(card.need, "Approve or answer the change to the specs of “GitHub reads”");
-    let body = card.content.expect("the card has its summary").body;
-    let at = |needle: &str| body.find(needle).unwrap_or_else(|| panic!("{needle:?} is not in {body}"));
+    let content = card.content.expect("the card has its summary");
+    assert_eq!(content.summary.as_deref(), Some("What changes and why"));
+    let body = content.body;
+    let at =|needle: &str| body.find(needle).unwrap_or_else(|| panic!("{needle:?} is not in {body}"));
     let table = at("| Case | Before | After |\n| --- | --- | --- |\n| 40 quiet pull requests | 4 calls an hour | 8 calls an hour |");
     let diagram = at("```mermaid\nflowchart LR\n  push --> read\n```");
     let why = at(&format!("**Why**\n\n{}", summary.why));

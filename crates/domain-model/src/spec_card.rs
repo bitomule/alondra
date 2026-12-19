@@ -102,8 +102,8 @@ impl SpecCard {
                 let why = why(t!(lang, "Its implementer found something the approved specs do not cover. Until you decide, it carries on with what does not depend on it.",
                     "Su implementador encontró algo que las specs aprobadas no cubren. Mientras decides, sigue con lo que no depende de ello.").to_owned());
                 match amendment.and_then(|amendment| amendment.summary.as_ref()) {
-                    Some(summary) => CardSpec::new(CardKind::Decide, clip(summary.headline.trim(), CardSpec::TITLE_MAX))
-                        .needing(need).why(why).content(ContentKind::Document, summary.markdown(lang)),
+                    Some(summary) => summarized(CardSpec::new(CardKind::Decide, clip(summary.headline.trim(), CardSpec::TITLE_MAX))
+                        .needing(need).why(why).content(ContentKind::Document, summary.markdown(lang)), t!(lang, "What changes and why", "Qué cambia y por qué")),
                     None => {
                         let dirs = amendment.and_then(|a| a.check.as_deref().map(|check| check.dirs.clone())).or_else(|| specs.approved.as_ref().map(|a| a.dirs.clone())).unwrap_or_default();
                         let reason = amendment.map(|a| a.reason.as_str()).unwrap_or_default();
@@ -124,8 +124,8 @@ impl SpecCard {
                 let why = why(tf!(lang, "The author of “{title}” proposes it as a lasting decision of the project: specs may rest on it once you accept it.",
                     "El autor de «{title}» la propone como decisión duradera del proyecto: las specs pueden apoyarse en ella cuando la aceptes."));
                 match proposed.and_then(|decision| decision.summary.as_ref()) {
-                    Some(summary) => CardSpec::new(CardKind::Decide, clip(summary.headline.trim(), CardSpec::TITLE_MAX))
-                        .needing(need).why(why).content(ContentKind::Document, summary.markdown(lang)),
+                    Some(summary) => summarized(CardSpec::new(CardKind::Decide, clip(summary.headline.trim(), CardSpec::TITLE_MAX))
+                        .needing(need).why(why).content(ContentKind::Document, summary.markdown(lang)), t!(lang, "What it decides and why", "Qué decide y por qué")),
                     None => {
                         let decision = proposed.and_then(|d| d.files.iter().find_map(|(path, content)| match (d.dirs.kind(path), content) {
                             (Some(SpecFileKind::Decision), Some(SpecContent::Text(text))) => Some(specs::decision_fields(text).decision),
@@ -186,6 +186,13 @@ pub fn kind_name(kind: crate::validation::ValidationKind, lang: Lang) -> &'stati
 }
 
 /// The line that names the specs `files` change by their titles, when any of them is a spec.
+fn summarized(mut card: CardSpec, label: &str) -> CardSpec {
+    if let Some(content) = card.content.as_mut() {
+        content.summary = Some(label.to_owned());
+    }
+    card
+}
+
 fn touched_specs(files: &SpecFiles, dirs: &SpecDirs, lang: Lang) -> Option<String> {
     let titles: Vec<String> = files.iter()
         .filter(|(path, _)| dirs.kind(path) == Some(SpecFileKind::Spec))
