@@ -165,6 +165,7 @@ dependencies = [
  "alondra-client-transport",
  "alondra-core",
  "alondra-domain-model",
+ "alondra-spec-cli",
  "anyhow",
  "libc",
  "serde_json",

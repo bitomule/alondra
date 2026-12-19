@@ -169,6 +169,16 @@ fn standalone_command() -> clap::Command {
     translated(Standalone::command())
 }
 
+/// Writes the ledger entry of one judgment into the checkout that holds `folder`, as
+/// `alondra spec record` does; evidence paths are relative to the checkout's root.
+pub fn record_at(folder: &Path, subject: &str, kind: RecordKind, verdict: RecordVerdict, evidence: &[PathBuf], out: &mut dyn Write) -> Result<i32> {
+    let root = repository_root(folder)?;
+    let paths = listed(&root)?;
+    let evidence = evidence.iter().map(|path| root.join(path)).collect();
+    let command = SpecCmd::Record { subject: subject.to_owned(), kind, verdict, evidence, reasoning: None, nearest_wrong: None, method: None, by: None };
+    run_in(&root, paths, command, false, out)
+}
+
 pub fn run(command: SpecCmd, json: bool) -> Result<()> {
     let code = match command {
         SpecCmd::MergeLedger { ours, theirs, path, .. } => merge_ledger(&std::env::current_dir()?, &ours, &theirs, &path, &mut std::io::stdout())?,
