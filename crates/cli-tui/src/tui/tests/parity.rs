@@ -1013,6 +1013,7 @@ fn reader_header_names_the_real_kind_and_the_agent() {
         shown.contains("? decide · Restore the native review experience") && shown.matches("Choose the welcome copy").count() == 1,
         "{shown}"
     );
+    assert_eq!(shown.matches("Choose the welcome copy").count(), 1, "{shown}");
     assert!(!shown.contains("item"), "{shown}");
 }
 

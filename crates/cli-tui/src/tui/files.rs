@@ -84,8 +84,8 @@ pub fn not_read(kind: Option<AttachmentKind>, bytes: Option<u64>) -> String {
     let kind = kind_name(kind.unwrap_or(AttachmentKind::Binary));
     let size = bytes.map(|b| format!(" · {}", size(b as usize))).unwrap_or_default();
     trf!(
-        "{kind}{size} · v downloads it and opens it with its app",
-        "{kind}{size} · v lo baja y lo abre con su aplicación"
+        "{kind}{size} · o downloads it and opens it with its app",
+        "{kind}{size} · o lo baja y lo abre con su aplicación"
     )
 }
 
@@ -96,8 +96,8 @@ pub fn not_text(body: &FileBody, bytes: Option<u64>) -> String {
         FileBody::Binary { bytes } => {
             let s = size(*bytes);
             trf!(
-                "Binary file, {s} · v opens it with its app",
-                "Fichero binario, {s} · v lo abre con su aplicación"
+                "Binary file, {s} · o opens it with its app",
+                "Fichero binario, {s} · o lo abre con su aplicación"
             )
         }
         FileBody::Text(_) => String::new(),
@@ -108,8 +108,8 @@ pub fn not_text(body: &FileBody, bytes: Option<u64>) -> String {
 pub fn image_caption((w, h): (u32, u32), bytes: Option<u64>) -> String {
     let size = bytes.map(|b| format!(" · {}", size(b as usize))).unwrap_or_default();
     trf!(
-        "Image {w}×{h}{size} · v opens it in Preview",
-        "Imagen {w}×{h}{size} · v la abre en Vista Previa"
+        "Image {w}×{h}{size} · o opens it in Preview",
+        "Imagen {w}×{h}{size} · o la abre en Vista Previa"
     )
 }
 

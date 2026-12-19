@@ -493,12 +493,14 @@ fn task_actions_have_unique_keys_and_hide_what_does_not_apply() {
         assert_eq!(keys.iter().collect::<BTreeSet<_>>().len(), keys.len(), "{task}: {keys:?}");
         let mut app = task_screen(&domain, &live, request, task);
         let footer = draw::footer_keys(&app);
+        let listed: Vec<String> = app.bindings().0.iter().map(|binding| binding.hint.clone()).collect();
         for key in &keys {
             assert!(
-                footer.iter().any(|(shown, _)| *shown == if key.chars().all(|c| c.is_ascii_uppercase()) { format!("Shift+{key}") } else { key.to_string() }),
-                "{task}: {key} missing from {footer:?}"
+                listed.contains(&if key.chars().all(|c| c.is_ascii_uppercase()) { format!("Shift+{key}") } else { key.to_string() }),
+                "{task}: {key} is under neither the bar nor ?: {listed:?}"
             );
         }
+        assert!(footer.len() <= 8, "{task}: the bar keeps to what is used most: {footer:?}");
         if task == "t-0" {
             dump("task actions (finished task)", &rendered(&mut app, 130, 30));
         }
@@ -622,7 +624,7 @@ fn a_working_tasks_footer_names_its_real_keys() {
     dump("working task detail", &rendered(&mut app, 120, 30));
 }
 
-fn press(app: &mut App, code: KeyCode) {
+pub(super) fn press(app: &mut App, code: KeyCode) {
     app.on_key(KeyEvent::new(code, KeyModifiers::NONE));
 }
 
@@ -642,11 +644,11 @@ pub(super) fn card_screen(card: views::View, lang: crate::i18n::Lang) -> App {
     app
 }
 
-fn english(card: views::View) -> App {
+pub(super) fn english(card: views::View) -> App {
     card_screen(card, crate::i18n::Lang::En)
 }
 
-fn edited(name: &str, change: impl FnOnce(&mut serde_json::Value)) -> views::View {
+pub(super) fn edited(name: &str, change: impl FnOnce(&mut serde_json::Value)) -> views::View {
     let mut value = super::parity::view_fixture(name);
     change(&mut value["sections"][0]["items"][0]);
     serde_json::from_value(value).unwrap()
@@ -1566,7 +1568,7 @@ fn a_terminal_with_a_graphics_protocol_draws_the_cards_image_under_its_caption()
     let mut app = reader_with_attachments(ratatui_image::picker::ProtocolType::Kitty);
     let screen = rendered(&mut app, 120, 40);
     assert!(screen.contains("\x1b_G"), "the image goes out as Kitty graphics: {screen:?}");
-    assert!(screen.contains("Imagen 64×32 · 340 KB · v la abre en Vista Previa"), "{screen}");
+    assert!(screen.contains("Imagen 64×32 · 340 KB · o la abre en Vista Previa"), "{screen}");
     let reader = app.reader.as_ref().unwrap();
     assert!(reader.blocks.iter().any(|block| matches!(block.kind, md::Kind::Image { .. }) && block.targets.iter().any(|t| t.url == SHOT)));
 }
@@ -1580,7 +1582,7 @@ fn a_terminal_without_a_graphics_protocol_shows_the_image_as_a_line_that_opens_i
     assert!(reader.blocks.iter().any(|block| block.plain() == "📷 shot.png"));
     assert!(!reader.blocks.iter().any(|block| matches!(block.kind, md::Kind::Image { shown: md::Shown::Sized { .. }, .. })));
     let line = reader.blocks.iter().find(|block| block.targets.iter().any(|t| t.url == SHOT)).unwrap();
-    assert_eq!(line.plain(), "Imagen 64×32 · 340 KB · v la abre en Vista Previa");
+    assert_eq!(line.plain(), "Imagen 64×32 · 340 KB · o la abre en Vista Previa");
 }
 
 #[test]
@@ -1593,7 +1595,7 @@ fn a_video_is_one_line_with_its_kind_and_size_and_is_only_downloaded_when_opened
     let reader = app.reader.as_mut().unwrap();
     assert!(reader.blocks.iter().any(|block| block.plain() == "🎬 clip.mp4"));
     let at = reader.blocks.iter().position(|block| block.targets.iter().any(|t| t.url == CLIP)).unwrap();
-    assert_eq!(reader.blocks[at].plain(), "Vídeo · 12.4 MB · v lo baja y lo abre con su aplicación");
+    assert_eq!(reader.blocks[at].plain(), "Vídeo · 12.4 MB · o lo baja y lo abre con su aplicación");
     reader.cursor = at;
     let spawned = app.spawned.borrow().len();
     app.on_key(crossterm::event::KeyEvent::from(crossterm::event::KeyCode::Char('v')));
