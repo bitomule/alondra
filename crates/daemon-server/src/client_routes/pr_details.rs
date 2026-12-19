@@ -560,8 +560,25 @@ impl super::Client {
         let Some(task) = state.tasks.get(task) else { return heads };
         for pr in state.open_prs(task) {
             let url = alondra_engine_ports::github::pr_url(&pr.host, &pr.repository, pr.number);
-            let Some(facts) = view.view(&url).await.and_then(|answer| alondra_engine_ports::github::pr_facts(&answer).ok()) else { continue };
-            let (Some(tip), Ok(default_branch)) = (facts.base_head, merger.default_branch(pr).await) else { continue };
+            let answer = match view.view(&url).await {
+                Some(answer) => Some(answer),
+                None => view.view_over_rest(&url).await,
+            };
+            let Some(facts) = answer.and_then(|answer| alondra_engine_ports::github::pr_facts(&answer).ok()) else {
+                log!("GitHub did not report {}, so its base branch is not read", pr.id);
+                continue;
+            };
+            let Some(tip) = facts.base_head else {
+                log!("GitHub did not report the commit of the base branch of {}", pr.id);
+                continue;
+            };
+            let default_branch = match merger.default_branch(pr).await {
+                Ok(default_branch) => default_branch,
+                Err(error) => {
+                    log!("GitHub did not report the default branch of {}: {error}", pr.repository);
+                    continue;
+                }
+            };
             heads.insert(pr.id.clone(), alondra_engine_ports::spec_reading::GitHubBase { branch: facts.base, tip, default_branch });
         }
         heads
@@ -1056,6 +1073,46 @@ mod tests {
         fn required_checks<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest, base: &'a str) -> alondra_engine_ports::github::Pending<'a, Vec<String>> { alondra_engine_doubles::github::Offline.required_checks(pr, base) }
         fn bypassable_checks<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest, base: &'a str) -> alondra_engine_ports::github::Pending<'a, Vec<String>> { alondra_engine_doubles::github::Offline.bypassable_checks(pr, base) }
         fn can_merge<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest) -> alondra_engine_ports::github::Pending<'a, bool> { alondra_engine_doubles::github::Offline.can_merge(pr) }
+    }
+
+    /// GraphQL held: only REST answers, as GitHub does while its GraphQL budget is spent.
+    struct RestOnly(serde_json::Value);
+    impl super::PrView for RestOnly {
+        fn view<'a>(&'a self, _url: &'a str) -> super::Viewed<'a> { Box::pin(async { None }) }
+        fn view_over_rest<'a>(&'a self, _url: &'a str) -> super::Viewed<'a> {
+            let view = self.0.clone();
+            Box::pin(async move { Some(view) })
+        }
+    }
+
+    /// A merger that knows only the repository's default branch.
+    struct DefaultsToMain;
+    impl alondra_engine_ports::github::PrMerger for DefaultsToMain {
+        fn default_branch<'a>(&'a self, _pr: &'a alondra_domain_model::PullRequest) -> alondra_engine_ports::github::Pending<'a, String> { Box::pin(async { Ok("main".to_owned()) }) }
+        fn status<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest) -> alondra_engine_ports::github::Pending<'a, alondra_engine_ports::github::Status> { alondra_engine_doubles::github::Offline.status(pr) }
+        fn retarget<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest, key: &'a alondra_domain_model::ProviderPrKey, base: &'a str) -> alondra_engine_ports::github::Pending<'a, ()> { alondra_engine_doubles::github::Offline.retarget(pr, key, base) }
+        fn merge<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest, key: &'a alondra_domain_model::ProviderPrKey, head: &'a str, method: MergeMethod) -> alondra_engine_ports::github::Pending<'a, ()> { alondra_engine_doubles::github::Offline.merge(pr, key, head, method) }
+        fn merge_bypassing<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest, key: &'a alondra_domain_model::ProviderPrKey, head: &'a str, method: MergeMethod) -> alondra_engine_ports::github::Pending<'a, ()> { alondra_engine_doubles::github::Offline.merge_bypassing(pr, key, head, method) }
+        fn in_queue<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest) -> alondra_engine_ports::github::Pending<'a, bool> { alondra_engine_doubles::github::Offline.in_queue(pr) }
+        fn is_draft<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest) -> alondra_engine_ports::github::Pending<'a, bool> { alondra_engine_doubles::github::Offline.is_draft(pr) }
+        fn ready<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest, key: &'a alondra_domain_model::ProviderPrKey) -> alondra_engine_ports::github::Pending<'a, ()> { alondra_engine_doubles::github::Offline.ready(pr, key) }
+        fn required_checks<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest, base: &'a str) -> alondra_engine_ports::github::Pending<'a, Vec<String>> { alondra_engine_doubles::github::Offline.required_checks(pr, base) }
+        fn bypassable_checks<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest, base: &'a str) -> alondra_engine_ports::github::Pending<'a, Vec<String>> { alondra_engine_doubles::github::Offline.bypassable_checks(pr, base) }
+        fn can_merge<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest) -> alondra_engine_ports::github::Pending<'a, bool> { alondra_engine_doubles::github::Offline.can_merge(pr) }
+        fn verdict<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest) -> alondra_engine_ports::github::Pending<'a, alondra_domain_model::MergeVerdict> { alondra_engine_doubles::github::Offline.verdict(pr) }
+    }
+
+    #[tokio::test]
+    async fn the_base_of_a_delivered_pr_is_read_over_rest_while_graphql_is_held() {
+        let (_home, client, pr) = foreground_fixture();
+        let base = "b".repeat(40);
+        client.use_pr_view(std::sync::Arc::new(RestOnly(json!({
+            "state": "OPEN", "headRefOid": pr.head, "baseRefName": "main", "baseRefOid": base, "statusCheckRollup": [],
+        }))));
+        client.use_pr_merger(std::sync::Arc::new(DefaultsToMain));
+        let heads = client.base_heads(&pr.task_id).await;
+        let read = heads.get(&pr.id).expect("the base branch is read over REST");
+        assert_eq!((read.branch.as_str(), read.tip.as_str(), read.default_branch.as_str()), ("main", base.as_str(), "main"));
     }
 
     #[tokio::test]
