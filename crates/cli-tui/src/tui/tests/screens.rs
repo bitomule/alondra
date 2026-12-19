@@ -717,7 +717,8 @@ fn inbox_lists_one_row_per_card_with_its_kind_glyph_and_meta_on_the_right() {
     assert!(screen.contains("TO READ 2"), "a card that is only read is listed apart: {screen}");
     let welcome = lines_with(&screen, "Choose the welcome copy");
     assert!(welcome[0].contains("▌? Choose the welcome copy"), "{welcome:?}");
-    assert!(screen.contains("▌  Restore the native review experience · De…"), "meta that does not fit beside goes whole below: {screen}");
+    assert!(screen.contains("▌  Restore the native review experience"), "meta that does not fit beside goes below: {screen}");
+    assert!(!screen.contains("· De…"), "a field that does not fit goes whole, never cut in half: {screen}");
     assert!(screen.contains("◎ Review the beta candidate"), "{screen}");
     assert!(screen.contains("· The simulator pass is clean"), "{screen}");
     assert!(!screen.contains("Merge") && !screen.contains("Reply"), "the list has no buttons: {screen}");
@@ -1496,7 +1497,7 @@ fn an_inbox_row_is_two_lines_the_title_cut_with_an_ellipsis_and_the_age_on_the_r
 
 #[test]
 fn an_inbox_rows_source_is_cut_before_its_age_is() {
-    let card = first_card("Choose the welcome copy", Some("A very long project name · and the node that sent it"));
+    let card = first_card("Choose the welcome copy", Some("A very long project name and the node that sent it"));
     let age = age_of(&card);
     let rows = view_render::card_row_lines(&card, 36, false).iter().map(text).collect::<Vec<_>>();
     assert_eq!(rows.len(), 2, "{rows:?}");
@@ -1731,6 +1732,107 @@ fn what_the_agent_said_last_is_quoted_with_a_bar_and_a_detail_heading_is_a_dim_l
     assert!(!text(other).contains('▎'), "{other:?}");
     let heading = lines.iter().find(|line| text(line) == "WHAT IT SAID LAST").expect("heading in capitals");
     assert_eq!(heading.spans[0].style.fg, Some(ratatui::style::Color::DarkGray));
+}
+
+fn highlighted_tabs(app: &mut App, width: u16) -> Vec<String> {
+    let backend = ratatui::backend::TestBackend::new(width, 24);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal.draw(|frame| draw::draw(frame, app)).unwrap();
+    let buffer = terminal.backend().buffer();
+    let mut tabs: Vec<String> = Vec::new();
+    let mut inside = false;
+    for x in 0..buffer.area.width {
+        let cell = &buffer[(x, 0)];
+        let lit = cell.modifier.contains(ratatui::style::Modifier::REVERSED);
+        if lit && !inside {
+            tabs.push(String::new());
+        }
+        if lit {
+            tabs.last_mut().unwrap().push_str(cell.symbol());
+        }
+        inside = lit;
+    }
+    tabs.into_iter().map(|tab| tab.trim().to_owned()).collect()
+}
+
+#[test]
+fn the_header_lights_the_tab_of_the_screen_in_view() {
+    let (domain, live) = busy();
+    let mut app = app_on(Screen::Inbox, build(&domain, &live, "home"));
+    assert_eq!(highlighted_tabs(&mut app, 120).len(), 1);
+    assert!(highlighted_tabs(&mut app, 120)[0].starts_with("Bandeja"));
+    press(&mut app, KeyCode::Tab);
+    assert!(highlighted_tabs(&mut app, 120)[0].starts_with("Tareas"));
+    press(&mut app, KeyCode::Char(','));
+    assert!(app.mcp_servers.is_some(), "the comma opens Settings");
+    let settings = highlighted_tabs(&mut app, 120);
+    assert_eq!(settings, ["Ajustes"], "Settings lights its own tab and not the one under it");
+    app.mcp_servers = None;
+    press(&mut app, KeyCode::Char('M'));
+    assert!(app.metrics.is_some(), "Shift+M opens Metrics");
+    assert_eq!(highlighted_tabs(&mut app, 120), ["Métricas"]);
+}
+
+#[test]
+fn an_empty_inbox_has_no_detail_panel_asking_to_pick_an_item() {
+    let domain = DomainState::new("screens");
+    let live = LiveSnapshot::default();
+    for (width, height) in [(140, 40), (90, 30)] {
+        let mut app = app_on(Screen::Inbox, build(&domain, &live, "home"));
+        let screen = rendered(&mut app, width, height);
+        assert!(screen.contains("Todo al día"), "{screen}");
+        assert!(!screen.contains("Elige un elemento") && !screen.contains("Detalle"), "{width}: {screen}");
+        assert!(!app.detail_view.shown);
+    }
+}
+
+fn pr_card() -> views::Card {
+    let view = fixture_view("card-pr.json");
+    view_render::typed_card(&view).expect("the PR card").clone()
+}
+
+#[test]
+fn a_pr_row_keeps_whole_fields_by_priority_and_never_cuts_one_in_half() {
+    let card = pr_card();
+    let meta = card.meta.clone().expect("a PR card says where it comes from");
+    let fields: Vec<&str> = meta.split(" · ").collect();
+    for width in [40, 60, 90] {
+        let lines = view_render::card_row_lines(&card, width, false);
+        for line in &lines {
+            let text = text(line);
+            assert!(!text.contains('…'), "{width}: {text}");
+            for piece in text.split(" · ").skip(1) {
+                let piece = piece.trim();
+                assert!(piece.is_empty() || fields.contains(&piece) || piece.len() < 12, "{width}: «{piece}» in {text}");
+            }
+        }
+        let shown = lines.iter().map(|line| text(line)).collect::<String>();
+        assert!(shown.contains(fields[0]), "the repository stays at {width}: {shown}");
+    }
+}
+
+#[test]
+fn a_pr_detail_breaks_its_line_of_data_between_fields() {
+    let card = pr_card();
+    let meta = card.meta.clone().expect("meta");
+    let fields: Vec<&str> = meta.split(" · ").collect();
+    let lines: Vec<String> = view_render::card_lines(&card, 44).iter().map(text).collect();
+    for field in fields {
+        assert!(lines.iter().any(|line| line.contains(field)), "«{field}» is whole on one line: {lines:#?}");
+    }
+}
+
+#[test]
+fn the_help_continues_a_long_line_on_the_next_one_instead_of_cutting_it() {
+    let (domain, live) = busy();
+    let mut app = app_on(Screen::Inbox, build(&domain, &live, "home"));
+    app.help = true;
+    let words = |lines: &[ratatui::text::Line]| lines.iter().flat_map(|line| text(line).split_whitespace().map(str::to_owned).collect::<Vec<_>>()).collect::<Vec<_>>();
+    let help = draw::help_lines(&app, 60);
+    let wrapped: Vec<_> = help.iter().cloned().flat_map(|line| draw::wrap_hanging(line, 60)).collect();
+    assert!(wrapped.len() > help.len(), "some line is longer than 60 columns");
+    assert!(wrapped.iter().all(|line| line.width() <= 60), "{wrapped:?}");
+    assert_eq!(words(&wrapped), words(&help), "no word is lost");
 }
 
 fn cell_of(app: &mut App, width: u16, height: u16, symbol: &str) -> (ratatui::buffer::Cell, usize) {

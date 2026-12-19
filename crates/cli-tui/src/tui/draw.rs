@@ -275,6 +275,32 @@ pub fn kind_glyph(kind: &str) -> (&'static str, &'static str, Color) {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Tab {
+    Inbox,
+    Tasks,
+    Schedules,
+    Settings,
+    Metrics,
+}
+
+/// The header tab of the screen being drawn, decided in the order `draw` picks the screen.
+fn current_tab(app: &App) -> Tab {
+    if app.crash_report.is_none() && app.reader.is_none() && app.rules.is_none() {
+        if app.metrics.is_some() {
+            return Tab::Metrics;
+        }
+        if app.mcp_servers.is_some() {
+            return Tab::Settings;
+        }
+    }
+    match app.screen {
+        Screen::Inbox => Tab::Inbox,
+        Screen::Tasks if app.schedules_open => Tab::Schedules,
+        Screen::Tasks => Tab::Tasks,
+    }
+}
+
 fn draw_head(f: &mut Frame, app: &App, area: Rect) {
     let tab = |label: String, active: bool| {
         if active {
@@ -325,19 +351,16 @@ fn draw_head(f: &mut Frame, app: &App, area: Rect) {
             .map_or(fallback, |c| c.value as usize)
     };
     let (inbox, tasks) = (app.attention(), count("tasks", 0));
-    left.push(tab(
-        trf!("Inbox {inbox}", "Bandeja {inbox}"),
-        app.screen == Screen::Inbox,
-    ));
-    left.push(tab(
-        trf!("Tasks {tasks}", "Tareas {tasks}"),
-        app.screen == Screen::Tasks && !app.schedules_open,
-    ));
-    if app.screen == Screen::Tasks {
-        left.push(tab(
-            tr!("Scheduled [s]", "Programadas [s]").into(),
-            app.schedules_open,
-        ));
+    let current = current_tab(app);
+    left.push(tab(trf!("Inbox {inbox}", "Bandeja {inbox}"), current == Tab::Inbox));
+    left.push(tab(trf!("Tasks {tasks}", "Tareas {tasks}"), current == Tab::Tasks));
+    if matches!(current, Tab::Tasks | Tab::Schedules) {
+        left.push(tab(tr!("Scheduled [s]", "Programadas [s]").into(), current == Tab::Schedules));
+    }
+    match current {
+        Tab::Settings => left.push(tab(tr!("Settings", "Ajustes").into(), true)),
+        Tab::Metrics => left.push(tab(tr!("Metrics", "Métricas").into(), true)),
+        Tab::Inbox | Tab::Tasks | Tab::Schedules => {}
     }
     if app.offline_shown() {
         left.push(Span::raw(" "));
@@ -503,7 +526,8 @@ fn draw_views_inbox(f: &mut Frame, app: &mut App, home: &alondra_view_model::Vie
     }
     let w = area.width;
     let lists = app.screen != Screen::Inbox && !app.schedules_open;
-    app.detail_view.shown = w >= if lists { 100 } else { 84 };
+    let nothing_to_show = super::view_render::sections(home).next().is_none();
+    app.detail_view.shown = !nothing_to_show && w >= if lists { 100 } else { 84 };
     if app.detail_view.shown {
         let lw = match app.screen {
             _ if !lists && w >= 170 => 50,
@@ -2017,10 +2041,34 @@ pub(super) fn help_lines(app: &App, width: usize) -> Vec<Line<'static>> {
     lines
 }
 
+/// A help line that does not fit goes on as many lines as it takes, each under the text it
+/// continues: under the description of a key row, under the words of an indented line.
+pub(super) fn wrap_hanging(line: Line<'static>, width: usize) -> Vec<Line<'static>> {
+    if line.width() <= width {
+        return vec![line];
+    }
+    let mut spans = line.spans.into_iter();
+    let Some(head) = spans.next() else { return vec![Line::default()] };
+    let rest: Vec<Span<'static>> = spans.collect();
+    let (prefix, body) = if rest.is_empty() {
+        let text = head.content.trim_start();
+        let lead = head.content.len() - text.len();
+        (Span::styled(" ".repeat(lead), head.style), vec![Span::styled(text.to_owned(), head.style)])
+    } else {
+        (head, rest)
+    };
+    let hang = vec![Span::raw(" ".repeat(prefix.width()))];
+    super::md::wrap(body, width, vec![prefix], hang)
+}
+
 fn draw_help(f: &mut Frame, app: &mut App) {
     let area = f.area();
     let w = HELP_WIDTH.min(area.width.saturating_sub(2));
-    let lines = help_lines(app, w.saturating_sub(2) as usize);
+    let inner = w.saturating_sub(2) as usize;
+    let lines: Vec<Line<'static>> = help_lines(app, inner)
+        .into_iter()
+        .flat_map(|line| wrap_hanging(line, inner))
+        .collect();
     let h = (lines.len() as u16 + 2).min(area.height.saturating_sub(2));
     let r = Rect {
         x: area.x + (area.width - w) / 2,

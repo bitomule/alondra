@@ -231,12 +231,13 @@ fn row_lines_at(row: &Row, width: usize, selected: bool, nested: bool, now: i64)
         ),
     ];
     let mut seen = std::collections::HashSet::new();
-    let mut meta: Vec<Span<'static>> = Vec::new();
+    let mut meta: Vec<Field> = Vec::new();
     let mut parts: Vec<(String, Style)> = row
         .badges
         .iter()
         .map(|badge| (label_text_at(badge, now), label_style(badge)))
         .collect();
+    let trailing_rank = parts.len();
     match &row.trailing {
         Some(alondra_view_model::Trailing::Count { value }) if *value > 0 => {
             parts.push((value.to_string(), Style::new().fg(DIM)))
@@ -249,21 +250,19 @@ fn row_lines_at(row: &Row, width: usize, selected: bool, nested: bool, now: i64)
             parts.push((text.clone(), Style::new().fg(DIM)))
         }
     }
-    for (text, style) in parts {
+    for (index, (text, style)) in parts.into_iter().enumerate() {
         if text.is_empty() || !seen.insert(text.clone()) {
             continue;
         }
-        if !meta.is_empty() {
-            meta.push(Span::styled(" · ", Style::new().fg(DIM)));
-        }
-        meta.push(Span::styled(text, style));
+        let rank = if index == trailing_rank { 0 } else { index + 1 };
+        meta.push(Field { text, style, rank, shrinks: false });
     }
     let subtitle = row
         .subtitle
         .as_ref()
         .filter(|subtitle| !subtitle.is_empty() && !seen.contains(*subtitle));
     let lead_width: usize = first.iter().map(Span::width).sum();
-    let meta_width: usize = meta.iter().map(Span::width).sum();
+    let meta_width = fields_width(&meta);
     let title = super::md::inline(&row.title, title_style);
     let title_width: usize = title.iter().map(Span::width).sum();
     let under = if nested { format!("{indent}    ") } else { "  ".to_owned() };
@@ -274,7 +273,7 @@ fn row_lines_at(row: &Row, width: usize, selected: bool, nested: bool, now: i64)
             first.push(Span::raw(
                 " ".repeat(width - lead_width - title_width - meta_width),
             ));
-            first.extend(meta);
+            first.extend(fit_fields(&meta, width));
         }
         lines.push(fit(first, width));
     } else {
@@ -285,7 +284,8 @@ fn row_lines_at(row: &Row, width: usize, selected: bool, nested: bool, now: i64)
                 .map(|line| fit(line.spans, width)),
         );
         let mut second = vec![bar.clone(), Span::raw(under.clone())];
-        second.extend(meta);
+        let taken = second.iter().map(Span::width).sum::<usize>();
+        second.extend(fit_fields(&meta, width.saturating_sub(taken)));
         lines.push(fit(second, width));
     }
     if let Some(subtitle) = subtitle {
@@ -375,15 +375,12 @@ pub fn card_row_lines(card: &Card, width: usize, selected: bool) -> Vec<Line<'st
     let age_room = if age.is_empty() { 0 } else { age_width + 2 };
     let mut source = vec![];
     if let Some(state) = pr_state(card) {
-        source.push(Span::styled(state.text.clone(), label_style(state)));
-        if card.meta.as_ref().is_some_and(|meta| !meta.is_empty()) {
-            source.push(Span::styled(" · ", Style::new().fg(DIM)));
-        }
+        source.push(Field { text: state.text.clone(), style: label_style(state), rank: 0, shrinks: false });
     }
-    if let Some(meta) = card.meta.as_ref().filter(|meta| !meta.is_empty()) {
-        source.push(Span::styled(meta.clone(), Style::new().fg(DIM)));
+    if let Some(meta) = &card.meta {
+        source.extend(meta_fields(meta, Style::new().fg(DIM), 1, 1));
     }
-    let source = fit(source, width.saturating_sub(under_width + age_room));
+    let source = Line::from(fit_fields(&source, width.saturating_sub(under_width + age_room)));
     let mut second = under;
     let source_width = source.width();
     second.extend(source.spans);
@@ -470,25 +467,29 @@ fn push_card(out: &mut Vec<Line<'static>>, card: &Card, width: usize, mut art: O
     if let Some(why) = card.why.as_ref().or(card.subtitle.as_ref()) {
         markdown(out, why, width, art.as_deref_mut(), Some(TEXT));
     }
-    let mut metadata = vec![];
+    let mut metadata = Vec::new();
     if let Some(kind) = card.eyebrow.as_ref() {
         let (glyph, color) = card_glyph(card);
-        metadata.push(Span::styled(format!("{glyph} {}", kind.text), Style::new().fg(color).add_modifier(Modifier::BOLD)));
+        metadata.push(Field {
+            text: format!("{glyph} {}", kind.text),
+            style: Style::new().fg(color).add_modifier(Modifier::BOLD),
+            rank: 0,
+            shrinks: false,
+        });
     }
     if let Some(state) = pr_state(card) {
-        if !metadata.is_empty() { metadata.push(Span::styled(" · ", Style::new().fg(DIM))); }
-        metadata.push(Span::styled(state.text.clone(), label_style(state)));
+        metadata.push(Field { text: state.text.clone(), style: label_style(state), rank: 0, shrinks: false });
     }
-    for part in [card.meta.clone(), card_age(card)].into_iter().flatten() {
-        if !metadata.is_empty() { metadata.push(Span::styled(" · ", Style::new().fg(DIM))); }
-        metadata.push(Span::styled(part, Style::new().fg(DIM)));
+    if let Some(meta) = &card.meta {
+        metadata.extend(meta_fields(meta, Style::new().fg(DIM), 2, 2));
     }
-    if !metadata.is_empty() {
-        out.extend(super::md::wrap(metadata, width, vec![], vec![]));
+    if let Some(age) = card_age(card).filter(|age| !age.is_empty()) {
+        metadata.push(Field { text: age, style: Style::new().fg(DIM), rank: 1, shrinks: false });
     }
     for warning in card.context.iter().filter(|line| line.icon == Icon::Warning) {
         out.extend(super::md::wrap(vec![Span::styled(warning.text.clone(), Style::new().fg(Color::Yellow))], width, vec![], vec![]));
     }
+    out.extend(pack_fields(&metadata, width));
     for chip in card.blocked_by.iter().chain(&card.blocks) {
         out.push(Line::from(Span::styled(chip.label.clone(), title_text())));
     }
@@ -1391,6 +1392,91 @@ fn check_state(state: alondra_view_model::CheckState) -> &'static str {
         alondra_view_model::CheckState::Fail => "✗",
         alondra_view_model::CheckState::Pending => "…",
     }
+}
+
+/// One datum of a line of data: a state, a repository, a branch, an age. A lower `rank` is kept
+/// longer when the line is narrow.
+#[derive(Clone)]
+pub struct Field {
+    pub text: String,
+    pub style: Style,
+    pub rank: usize,
+    /// Shortened with `…` when it is the next to go, instead of going: a source says more cut than missing.
+    pub shrinks: bool,
+}
+
+const FIELD_SEPARATOR: &str = " · ";
+const SHORTEST_FIELD: usize = 5;
+
+/// A card's `meta` is its fields joined by ` · `; each stays whole when the line is cut. The first
+/// (where it comes from) outranks the rest, which go from the end.
+fn meta_fields(meta: &str, style: Style, first_rank: usize, rest_rank: usize) -> Vec<Field> {
+    meta.split(FIELD_SEPARATOR)
+        .filter(|part| !part.is_empty())
+        .enumerate()
+        .map(|(index, part)| Field {
+            text: part.to_owned(),
+            style,
+            rank: if index == 0 { first_rank } else { rest_rank + index },
+            shrinks: index == 0,
+        })
+        .collect()
+}
+
+fn fields_width(fields: &[Field]) -> usize {
+    fields.iter().map(|field| super::md::str_width(&field.text)).sum::<usize>()
+        + super::md::str_width(FIELD_SEPARATOR) * fields.len().saturating_sub(1)
+}
+
+fn field_spans(fields: &[Field]) -> Vec<Span<'static>> {
+    let mut spans = Vec::new();
+    for field in fields {
+        if !spans.is_empty() {
+            spans.push(Span::styled(FIELD_SEPARATOR, Style::new().fg(DIM)));
+        }
+        spans.push(Span::styled(field.text.clone(), field.style));
+    }
+    spans
+}
+
+/// The line of data that fits `width`: the fields of the highest rank go first, whole, and the
+/// rest keep their order. A field that shrinks is shortened instead of going; a lone field wider
+/// than the line is shortened too.
+pub fn fit_fields(fields: &[Field], width: usize) -> Vec<Span<'static>> {
+    let mut kept = fields.to_vec();
+    while kept.len() > 1 && fields_width(&kept) > width {
+        let next = (0..kept.len()).max_by_key(|&index| (kept[index].rank, index)).unwrap_or(0);
+        let room = width.saturating_sub(fields_width(&kept) - super::md::str_width(&kept[next].text));
+        if kept[next].shrinks && room >= SHORTEST_FIELD {
+            kept[next].text = super::md::truncate(&kept[next].text, room);
+            break;
+        }
+        kept.remove(next);
+    }
+    if let [only] = kept.as_mut_slice() {
+        only.text = super::md::truncate(&only.text, width);
+    }
+    field_spans(&kept)
+}
+
+/// Fields on as many lines as it takes, a field never split between two of them.
+fn pack_fields(fields: &[Field], width: usize) -> Vec<Line<'static>> {
+    let mut lines = Vec::new();
+    let mut row: Vec<Field> = Vec::new();
+    for field in fields {
+        row.push(field.clone());
+        if row.len() > 1 && fields_width(&row) > width {
+            let carried = row.pop();
+            lines.push(Line::from(field_spans(&row)));
+            row = carried.into_iter().collect();
+        }
+    }
+    if fields_width(&row) > width {
+        lines.extend(super::md::wrap(field_spans(&row), width, vec![], vec![]));
+    } else if !row.is_empty() {
+        lines.push(Line::from(field_spans(&row)));
+    }
+    lines
 }
 
 fn fit(spans: Vec<Span<'static>>, width: usize) -> Line<'static> {
