@@ -171,7 +171,9 @@ fn a_suite_that_outlives_the_limit_of_its_own_boundary_is_stopped_and_ends_the_r
     let ran = worktree.run_in_minutes_of(&head, Duration::from_millis(10));
 
     assert_eq!(ran, Ran::TimedOut { suite: "billing/unit".into(), minutes: 30 });
-    assert!(started.elapsed() < Duration::from_secs(20), "stopped at the 30 minutes of its boundary, not when it would have ended");
+    let stopped_after = started.elapsed();
+    assert!(stopped_after >= Duration::from_millis(300), "not stopped before the 30 minutes of its boundary: {stopped_after:?}");
+    assert!(stopped_after < Duration::from_secs(20), "stopped at the 30 minutes of its boundary, not when it would have ended");
     assert_eq!(worktree.head(), head);
 }
 
@@ -184,8 +186,10 @@ fn a_command_that_outlives_its_limit_is_stopped_with_everything_it_started() {
 
     let executed = execute(&worktree.root, &arguments, Duration::from_millis(300));
 
+    let stopped_after = started.elapsed();
     assert!(matches!(executed, Executed::TimedOut));
-    assert!(started.elapsed() < Duration::from_secs(20), "stopped at its limit, not when it would have ended");
+    assert!(stopped_after >= Duration::from_millis(300), "not stopped before its limit: {stopped_after:?}");
+    assert!(stopped_after < Duration::from_secs(20), "stopped at its limit, not when it would have ended");
 }
 
 // spec: merge-queue.expired-suites/unstartable-suite-goes-back
