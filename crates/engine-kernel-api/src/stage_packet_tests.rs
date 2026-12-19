@@ -187,7 +187,7 @@ fn change(s: &mut DomainState, generation: u64, id: &str, reason: &str, text: &s
     let author = format!("a{}", generation + 1);
     hand_over(s, "t-refund", &author, generation + 1);
     let check = SpecCheck { mode: SpecMode::Committed, ..Default::default() };
-    must(s, node(&author), Command::ProposeAmendment { task_id: "t-refund".into(), amendment_id: id.into(), files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(text.into()))], check });
+    must(s, node(&author), Command::ProposeAmendment { task_id: "t-refund".into(), amendment_id: id.into(), files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(text.into()))], check, summary: serde_json::from_value(serde_json::json!({ "headline": "Refunds give back what is left", "why": "A refund never gives back more than the order cost", "language": "en", "blocks": [{ "kind": "text", "text": "A refund can be partial" }] })).ok() });
     hand_over(s, "t-refund", &format!("i{}", generation + 2), generation + 2);
     if let Some(option) = option {
         let inputs = BTreeMap::from([(ANSWER_TEXT.to_owned(), InputValue::Text(words.into()))]);

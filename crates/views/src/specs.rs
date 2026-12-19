@@ -14,7 +14,7 @@ use super::{
 use alondra_domain_model::specs::{self, AmendmentState, ApprovedSpecs, SpecContent, SpecDirs, SpecDraft, SpecFileKind, SpecFiles, SpecLevel, SpecMode};
 use std::collections::{BTreeMap, BTreeSet};
 use alondra_domain_model::spec_card::SpecCard;
-use alondra_domain_model::{Author, Hold, Interaction, InteractionPayload, Scope, SystemCard, Task, TaskId};
+use alondra_domain_model::{Hold, Interaction, InteractionPayload, Scope, Task, TaskId};
 use alondra_domain_model::specs::engine;
 use serde_json::json;
 
@@ -238,37 +238,6 @@ impl<'a> Changes<'a> {
         }
         items
     }
-}
-
-/// What the card of a change to the approved specs, or of a lasting decision, draws: each file as
-/// its sheet, with what it held before.
-pub(super) fn change_section(interaction: &Interaction, context: &RenderContext<'_>) -> Option<Section> {
-    let card = change_card(interaction)?;
-    let Scope::Task { task_id } = &interaction.scope else { return None };
-    let task = context.domain.tasks.get(task_id)?;
-    let none = BTreeMap::new();
-    let approved_dirs = task.specs.approved.as_ref().map(|approved| approved.dirs.clone()).unwrap_or_default();
-    let items = match &card {
-        SpecCard::Amendment { id, .. } => {
-            let amendment = task.specs.amendment(id)?;
-            let (parts, dirs) = amendment.check.as_deref().map_or((&none, &approved_dirs), |check| (&check.parts, &check.dirs));
-            let titles = amendment.check.as_deref().map(|check| check.decisions.clone()).unwrap_or_default();
-            Changes::new(&amendment.files, &amendment.before, parts, dirs, &titles).items(None, context.lang)
-        }
-        SpecCard::Decision { id, .. } => {
-            let proposed = task.specs.proposed_decisions.iter().find(|proposed| proposed.id == *id)?;
-            Changes::new(&proposed.files, &proposed.before, &none, &proposed.dirs, &BTreeMap::new()).items(None, context.lang)
-        }
-        SpecCard::ValidationExhausted { .. } | SpecCard::ValidationStuck { .. } => return None,
-    };
-    Some(common::section("specs", Some("Specs".into()), items))
-}
-
-/// Alondra's card of a change to the specs or of a lasting decision, if the card is one.
-pub(super) fn change_card(interaction: &Interaction) -> Option<SpecCard> {
-    (interaction.author == Author::System && matches!(interaction.system_card, Some(SystemCard::SpecChange)))
-        .then(|| SpecCard::from_body(&interaction.body))
-        .flatten()
 }
 
 /// A boundary as data: what it owns, what is regenerated and its suites.
@@ -601,7 +570,7 @@ pub(super) fn tabs(interaction: &Interaction, context: &RenderContext<'_>, secti
             Some((delivery_map(task, approved, delivered, context), "result", t!(lang, "Result", "Resultado")))
         }))
         .or_else(|| {
-            let card = change_card(interaction)?;
+            let card = super::spec_summary::change_card(interaction)?;
             let Scope::Task { task_id } = &interaction.scope else { return None };
             let task = context.domain.tasks.get(task_id)?;
             Some((change_map(task, &card, context)?, "change", t!(lang, "Change", "Cambio")))

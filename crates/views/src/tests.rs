@@ -29,6 +29,8 @@ mod merge_message_tests;
 mod delivery_card_tests;
 #[path = "spec_view_tests.rs"]
 mod spec_view_tests;
+#[path = "spec_summary_tests.rs"]
+mod spec_summary_tests;
 #[path = "task_flow_tests.rs"]
 mod task_flow_tests;
 #[path = "account_usage_tests.rs"]

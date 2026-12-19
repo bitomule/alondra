@@ -441,7 +441,7 @@ fn markdown(out: &mut Vec<Line<'static>>, text: &str, width: usize, art: Option<
     let rendered = match art {
         Some(art) => {
             art.pictures.arrange(&mut blocks, width.saturating_sub(1), super::pictures::Host::Detail);
-            let rendered = super::md::render(&blocks, width);
+            let rendered = super::md::render(&blocks, width.saturating_sub(1));
             art.places.extend(super::md::places(&blocks, &rendered.ranges).into_iter().map(|mut place| {
                 place.line += at;
                 place
@@ -1425,6 +1425,20 @@ mod tests {
         assert_eq!(format(-(5 * 3_600 + 30 * 60), TimeFormat::Absolute), "2026-10-01 18:25");
         assert_eq!(format(0, TimeFormat::Time), "23:55");
         assert_eq!(format_time("not-a-date", TimeFormat::Absolute), "not-a-date");
+    }
+
+    #[test]
+    fn a_table_drawn_with_images_leaves_the_column_the_card_pane_keeps_free() {
+        let table = "| Case | Before | After |\n|---|---|---|\n| 40 quiet pull requests | 4 calls an hour | 8 calls an hour |\n| A pull request just merged | Takes up to 15 minutes to leave the inbox | Takes up to 7 minutes |\n";
+        let widest = |width: usize| {
+            let mut pictures = super::super::pictures::Pictures::new(None);
+            let mut art = Art::new(&mut pictures);
+            let mut lines = vec![];
+            markdown(&mut lines, table, width, Some(&mut art), None);
+            lines.iter().map(|line| super::super::md::str_width(&line.to_string())).max().unwrap_or(0)
+        };
+        let natural = widest(500);
+        assert!(widest(natural) < natural, "a table as wide as the pane is cut at its last column");
     }
 
     #[test]
