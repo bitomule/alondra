@@ -5,6 +5,7 @@ owns = [
   "crates/views/src/task_node.rs",
   "crates/views/src/status.rs",
   "crates/views/src/common.rs",
+  "crates/views/src/sidebar.rs",
 ]
 depends_on = []
 
