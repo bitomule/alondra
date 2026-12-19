@@ -182,9 +182,9 @@ fn the_components_the_screens_depend_on_are_the_spec_engine_and_the_summaries_of
 // ---- The map: editing it and the cards that open on it ----
 
 mod from_the_map {
-    use super::super::spec_map_tests::{delivery, node, planned, the_map, with_map, PARTIAL_PATH};
+    use super::super::spec_map_tests::{delivery, node, planned, the_map, with_map, DECISION_PATH, PARTIAL_PATH};
     use super::*;
-    use alondra_domain_model::specs::{self as model_specs, SpecEdit};
+    use alondra_domain_model::specs::{self as model_specs, SpecContent, SpecEdit};
 
     fn action<'a>(map: &'a SpecMap, id: &str, key: &str) -> &'a Action {
         node(map, id).actions.iter().find(|action| action.key.as_deref() == Some(key)).unwrap_or_else(|| panic!("{id} has no action {key}: {:?}", node(map, id).actions))
@@ -203,6 +203,28 @@ mod from_the_map {
 
     fn handle_after<'a>(key: &'a str, marker: &str) -> &'a str {
         key.split_once(marker).unwrap_or_else(|| panic!("{key} has no {marker}")).1
+    }
+
+    fn opened_form(action: &Action) -> String {
+        match &action.link {
+            Some(Link::View { key }) => key.clone(),
+            other => panic!("{:?} does not open a form: {other:?}", action.label),
+        }
+    }
+
+    fn form_of(state: &DomainState, key: &str) -> FormShown {
+        let view = shown(state, Lang::En, key);
+        let Some(Item::Form(form)) = view.sections.iter().flat_map(|section| &section.items).find(|item| matches!(item, Item::Form(_))).cloned() else { panic!("{key} shows no form: {view:?}") };
+        FormShown { title: view.title.clone(), fields: form.fields }
+    }
+
+    struct FormShown {
+        title: Option<String>,
+        fields: Vec<alondra_view_model::Field>,
+    }
+
+    fn field_value(form: &FormShown, id: &str) -> serde_json::Value {
+        form.fields.iter().find(|field| field.id == id).unwrap_or_else(|| panic!("the form has no field {id}")).value.clone()
     }
 
     fn plan_map() -> SpecMap {
@@ -227,9 +249,43 @@ mod from_the_map {
         let all = [spec_links.clone(), scenario_links.clone()].concat();
         assert_eq!(all.iter().collect::<std::collections::BTreeSet<_>>().len(), all.len(), "each option opens its own form: {all:?}");
         let plain = action(&map, "scenario:billing.partial/at-once", "e");
-        assert!(plain.options.is_empty() && matches!(&plain.link, Some(Link::View { key }) if key.contains(":scenario:")), "{plain:?}");
+        assert!(plain.options.is_empty(), "{plain:?}");
+        let at_once_key = opened_form(plain);
+        let at_once_handle = handle_after(&at_once_key, "task_specs:t-1:scenario:");
+        assert!(at_once_handle != scenario_handle && !at_once_handle.starts_with("new-"), "{at_once_key}: the form of its own scenario, not of another or a blank one");
+        let at_once = form_of(&planned(), &at_once_key);
+        assert_eq!(at_once.title.as_deref(), Some("Two refunds at the same time"));
+        assert_eq!(field_value(&at_once, "id"), "at-once");
+        assert_eq!(field_value(&at_once, "title"), "Two refunds at the same time");
+        assert_eq!(field_value(&at_once, "steps"), "Given an order with 20 EUR left\nWhen two refunds of 20 EUR arrive together\nThen only one is paid");
+        assert_eq!(field_value(&at_once, "judged"), false, "it carries no judgment");
+        let mut judged = planned();
+        let draft = judged.tasks.get_mut(&"t-1".into()).unwrap().specs.draft.as_mut().unwrap();
+        let Some(SpecContent::Text(feature)) = draft.files.get_mut(PARTIAL_PATH).unwrap() else { panic!("the feature is text") };
+        *feature = feature.replace("  @id:at-once\n", "  @id:at-once @judged\n");
+        assert_eq!(field_value(&form_of(&judged, &at_once_key), "judged"), true, "the form says it is judged");
+        let part_form = form_of(&planned(), &scenario_links[0]);
+        assert_eq!(field_value(&part_form, "id"), "part");
+        assert_eq!(field_value(&part_form, "title"), "Part of an order");
         let decision = action(&map, "decision:refund-what-is-left", "e");
-        assert!(matches!(&decision.link, Some(Link::View { key }) if key.contains(":decision:")), "{decision:?}");
+        assert!(decision.options.is_empty(), "{decision:?}");
+        let decision_key = opened_form(decision);
+        let decision_handle = handle_after(&decision_key, "task_specs:t-1:decision:");
+        assert!(decision_handle != "new" && !all.contains(&decision_key.as_str()), "{decision_key}: the form of its own decision, not a blank one");
+        let mut superseding = planned();
+        let draft = superseding.tasks.get_mut(&"t-1".into()).unwrap().specs.draft.as_mut().unwrap();
+        let decision_fields = alondra_domain_model::DecisionFields {
+            id: "refund-what-is-left".into(), title: "A refund never exceeds what is left of its order".into(), context: "Why".into(),
+            decision: "What".into(), consequences: "Then".into(), confirmation: "A test".into(), supersedes: vec!["refund-whatever".into()],
+        };
+        draft.files.insert(DECISION_PATH.into(), Some(SpecContent::Text(model_specs::decision_text(&decision_fields, "proposed", "2026-11-30"))));
+        let decision_form = form_of(&superseding, &decision_key);
+        assert_eq!(decision_form.title.as_deref(), Some("A refund never exceeds what is left of its order"));
+        let sections: Vec<_> = ["id", "title", "context", "decision", "consequences", "confirmation", "supersedes"].iter().map(|id| (*id, field_value(&decision_form, id))).collect();
+        assert_eq!(sections, [
+            ("id", "refund-what-is-left".into()), ("title", "A refund never exceeds what is left of its order".into()), ("context", "Why".into()),
+            ("decision", "What".into()), ("consequences", "Then".into()), ("confirmation", "A test".into()), ("supersedes", "refund-whatever".into()),
+        ]);
         let spanish = the_map(&with_map(&planned(), Lang::Es, "task_specs:t-1"));
         assert_eq!(action(&spanish, "spec:billing.partial", "e").label, "Editar");
         assert_eq!(action(&spanish, "scenario:billing.partial/part", "e").label, "Editar");
