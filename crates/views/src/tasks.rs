@@ -3,7 +3,7 @@ use super::{
     BuildError, Confirm, Fact, FactKind, Facts, Icon, Item, Markdown, Notice, RenderContext,
     Style, Tone, Trailing, View, action_id::Verb, common, text::{t, t as tr, tf},
 };
-use alondra_domain_model::{DomainState, NodeEnd, Request, RequestId, Tally, Task, TaskId, TaskState};
+use alondra_domain_model::{DomainState, NodeEnd, PullRequest, Request, RequestId, Tally, Task, TaskId, TaskState};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A task's own screen says its state with the fact that explains it, unless what it does now has its own lines.
@@ -1034,10 +1034,12 @@ pub(super) fn detail(id: &str, context: &RenderContext<'_>) -> Result<View, Buil
         section.collapsed = true;
         view.sections.push(section);
     }
-    let prs: Vec<_> = merge_order(context, task).into_iter()
+    let (own_prs, related_prs): (Vec<_>, Vec<_>) = merge_order(context, task).into_iter()
         .flat_map(|owner| context.index.prs_of_task(&owner.id).iter().filter_map(|id| context.domain.pull_requests.get(id)).filter(|pr| pr.is_tracked())
             .map(move |pr| (owner, pr)))
-        .map(|(owner, pr)| {
+        .partition(|(owner, _)| owner.id == task.id);
+    let pull_request_rows = |prs: Vec<(&Task, &PullRequest)>| -> Vec<Item> {
+        prs.into_iter().map(|(owner, pr)| {
             let details = context.live.pull_requests.iter().find(|details| details.id == pr.id.0);
             let number = tf!(context.lang, "PR #{number}", "PR #{number}", number = pr.number);
             let title = match details.and_then(|details| details.title.as_deref()) {
@@ -1048,14 +1050,23 @@ pub(super) fn detail(id: &str, context: &RenderContext<'_>) -> Result<View, Buil
                 (owner.id != task.id).then(|| owner.title.clone()));
             row.badges.push(super::pr_status::label(super::pr_status::status(pr, details, context.domain.merge_verdicts.get(&pr.id)), context.lang));
             Item::Row(row)
-        })
-        .collect();
-    if !prs.is_empty() {
+        }).collect()
+    };
+    if !own_prs.is_empty() {
         view.sections.push(common::section(
             "pull_requests",
             Some(t!(context.lang, "Pull requests", "Solicitudes de cambios").into()),
-            prs,
+            pull_request_rows(own_prs),
         ));
+    }
+    if !related_prs.is_empty() {
+        let mut section = common::section(
+            "pull_requests_related",
+            Some(t!(context.lang, "Related pull requests", "Solicitudes de cambios relacionadas").into()),
+            pull_request_rows(related_prs),
+        );
+        section.collapsed = true;
+        view.sections.push(section);
     }
     let mut listed_dependencies = std::collections::BTreeSet::new();
     let deps: Vec<_> = task
