@@ -10,7 +10,7 @@ Some files are records derived from the rest of the repository, like the spec le
 ## What a node sees when it presents
 <!-- section: branch-update.presented-pr-overview explains: branch-update.presented-pr, decision:a-pull-request-is-brought-up-to-date-only-to-merge -->
 
-A node that presents a pull request that is only behind its base, or whose only conflicts with its base are derived files, delivers it at the head it pushed: nothing is brought up to date until you accept it and it is about to be merged. When the merge queue sends a pull request back after bringing it up to date, the node presents it again at that new head; it is delivered if nothing expired there, and refused naming what expired otherwise. A conflict in any other file is refused with `pr_conflicts`, as before.
+A node that presents a pull request that is only behind its base, or whose only conflicts with its base are derived files, delivers it at the head it pushed: nothing is brought up to date until you accept it and it is about to be merged. When the merge queue sends a pull request back for a judgment after bringing it up to date, the node records only the judgments it was told, in a commit of ledger entries on top of the head the queue made, and presents at that commit; it is delivered if nothing else is listed there, and refused naming what is listed otherwise. A conflict in any other file is refused with `pr_conflicts`, as before.
 
 ## A pull request already in your hands
 <!-- section: branch-update.delivered-pr-overview explains: branch-update.delivered-pr, decision:a-branch-update-is-recorded-before-it-is-pushed -->

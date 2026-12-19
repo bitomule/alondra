@@ -7,9 +7,10 @@ Feature: Alondra runs the suites that bringing a pull request up to date expired
   that entry, pushes it to the task's branch and merges the pull request at that commit. It runs
   only the suites that expired, never the whole test suite of the repository, and it never
   creates a task. A judgment that expired (whether a test really checks its scenario, a capture)
-  still goes back to the node, because someone has to judge it. A suite that fails or runs out of
-  time goes back to the node with its output. Alondra runs one suite command at a time, as the
-  machine's build queue runs one build at a time anyway.
+  still goes back to the node, because someone has to judge it. A suite that fails goes back to
+  the node with the end of its output; one that runs out of time goes back naming its limit; one
+  that cannot be started goes back naming the program. Alondra runs one suite command at a time,
+  as the machine's build queue runs one build at a time anyway.
 
   Background:
     Given task "t1" delivered pull request 7 from branch "refunds" in its own clean worktree, and the user accepted it

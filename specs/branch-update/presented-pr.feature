@@ -5,8 +5,10 @@ Feature: A presented pull request is delivered without being brought up to date
   base only when it is about to merge it. A node that presents a pull request whose only
   conflicts with its base are derived files, or that is only behind its base, delivers it at the
   head it pushed: the spec engine validates that head, and the merge queue brings it up to date
-  once, after the user accepts it. A node that presents again at a head the merge queue made
-  is delivered when nothing expired there, and is told what expired otherwise. A conflict in any
+  once, after the user accepts it. When the merge queue sends a pull request back for a judgment
+  after bringing it up to date, the node records only the judgments it was told, in a commit of
+  ledger entries on top of the head the queue made, and presents at that commit: it is delivered
+  when nothing else is listed there, and is told what is listed otherwise. A conflict in any
   other file is refused as before and the branch is left as the node pushed it. Some scenario
   identifiers keep the names they had before this decision, because identifiers never change.
 
@@ -31,20 +33,30 @@ Feature: A presented pull request is delivered without being brought up to date
     And no branch update is recorded for pull request 7
 
   @id:presenting-again-is-delivered
-  Scenario: Presenting again at a head the merge queue made is delivered when nothing expired
-    Given the merge queue brought pull request 7 up to date with "main" at a new head and sent it back to the node for a judgment
-    And the ledger on the new head holds the current fingerprint of every suite and judgment
-    When the node presents pull request 7 at that head as its final result
-    Then the task is for the user's review with pull request 7 at that head
+  Scenario: Presenting again after recording the judgment the merge queue asked for is delivered
+    Given the merge queue brought pull request 7 up to date with "main" at head "Q" and sent it back to the node to judge the scenario "billing.refunds/receipt-capture" again
+    And the node recorded only that judgment, in a commit on top of "Q" that changes only ledger entries, and pushed it as head "R"
+    When the node presents pull request 7 at "R" as its final result
+    Then the task is for the user's review with pull request 7 at "R"
+
+  @id:recorded-judgment-with-more-listed-refused
+  Scenario: Presenting after the asked judgment is refused while anything else is listed
+    Given the merge queue brought pull request 7 up to date with "main" at head "Q" and sent it back to the node to judge the scenario "billing.refunds/receipt-capture" again
+    And the node recorded only that judgment, in a commit on top of "Q" that changes only ledger entries, and pushed it as head "R"
+    And the suite "billing/unit" holds no pass at its current fingerprint at "R"
+    When the node presents pull request 7 at "R" as its final result
+    Then the presentation is refused with "validation_pending" naming exactly the suite "billing/unit"
 
   @id:joined-entry-that-holds-is-delivered
   Scenario: A joined entry that still holds the branch's fingerprint is not listed again
-    Given "main" on the remote recorded the ledger entry of the suite "billing/unit" at a fingerprint of its own
-    And the merge queue brought pull request 7 up to date with "main" at a new head whose entry joins both versions
-    And the entry the node recorded on "refunds" holds the fingerprint of the suite's inputs on that head
-    When the node presents pull request 7 at that head as its final result
-    Then the task is for the user's review with pull request 7 at that head
-    And the node was not asked to validate the suite "billing/unit" again
+    Given "main" on the remote changed the tests of the judged scenario "billing.refunds/receipt-capture" and recorded the ledger entry of the suite "billing/unit" at a fingerprint of its own
+    And the merge queue brought pull request 7 up to date with "main" at head "Q", whose entry of "billing/unit" joins both versions
+    And the entry the node recorded on "refunds" holds the fingerprint of the suite's inputs at "Q"
+    And the merge queue sent pull request 7 back to the node to judge only the scenario "billing.refunds/receipt-capture" again
+    And the node recorded only that judgment, in a commit on top of "Q" that changes only ledger entries, and pushed it as head "R"
+    When the node presents pull request 7 at "R" as its final result
+    Then the task is for the user's review with pull request 7 at "R"
+    And the node was never told to validate the suite "billing/unit" again, and it is not listed at "R"
 
   @id:expired-are-listed
   Scenario: An entry whose current fingerprint neither side holds is listed for validation
