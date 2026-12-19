@@ -339,21 +339,56 @@ fn a_pull_request_not_read_yet_is_named_by_its_number() {
     assert_eq!((rows[0].title.as_str(), badges(rows[0])), ("PR #693", vec!["Mergeado"]));
 }
 
-// spec: task-screens.pull-request-rows/other-task-in-the-stack
-#[test]
-fn a_pull_request_of_another_task_of_the_stack_names_that_task() {
+/// "Split the parser" (#690) <- "Fix the crash on launch" (#693) <- "Add the formatter" (#695).
+fn stack_around_the_middle_task() -> (DomainState, LiveSnapshot) {
     let mut state = quiet();
     add_task(&mut state, "t-split", "Split the parser", TaskState::Running);
+    add_task(&mut state, "t-format", "Add the formatter", TaskState::Running);
     let task = state.tasks.get_mut(&"t-1".into()).unwrap();
     task.title = "Fix the crash on launch".into();
     task.dependencies = ["t-split".into()].into();
+    state.tasks.get_mut(&"t-format".into()).unwrap().dependencies = ["t-1".into()].into();
     with_pr(&mut state, "t-split", 690, PrState::Open);
     with_pr(&mut state, "t-1", 693, PrState::Open);
+    with_pr(&mut state, "t-format", 695, PrState::Open);
     let live = LiveSnapshot { pull_requests: vec![LivePullRequest { id: "pr-690".into(), title: Some("Move the lexer".into()), ..LivePullRequest::default() }],
         ..LiveSnapshot::default() };
+    (state, live)
+}
+
+fn titles_and_subtitles(view: &View, section: &str) -> Vec<(String, Option<String>)> {
+    rows_of(view, section).iter().map(|row| (row.title.clone(), row.subtitle.clone())).collect()
+}
+
+// spec: task-screens.pull-request-rows/only-its-own-pull-requests
+#[test]
+fn the_pull_requests_section_lists_only_the_pull_requests_of_the_task() {
+    let (state, live) = stack_around_the_middle_task();
     let view = detail(&state, &live, Client::Tui, Lang::Es);
-    let rows: Vec<_> = rows_of(&view, "pull_requests").iter().map(|row| (row.title.clone(), row.subtitle.clone())).collect();
-    assert_eq!(rows, [("PR #690 · Move the lexer".into(), Some("Split the parser".into())), ("PR #693".into(), None)]);
+    assert_eq!(titles_and_subtitles(&view, "pull_requests"), [("PR #693".to_string(), None)]);
+}
+
+// spec: task-screens.pull-request-rows/other-task-in-the-stack
+#[test]
+fn the_pull_requests_of_the_stack_are_in_a_collapsed_section_naming_their_task() {
+    let (state, live) = stack_around_the_middle_task();
+    let view = detail(&state, &live, Client::Tui, Lang::Es);
+    let section = view.sections.iter().find(|section| section.id == "pull_requests_related").expect("related section");
+    assert!(section.collapsed);
+    assert_eq!(section.title.as_deref(), Some("Solicitudes de cambios relacionadas"));
+    assert_eq!(titles_and_subtitles(&view, "pull_requests_related"), [
+        ("PR #690 · Move the lexer".to_string(), Some("Split the parser".to_string())),
+        ("PR #695".to_string(), Some("Add the formatter".to_string())),
+    ]);
+}
+
+// spec: task-screens.pull-request-rows/no-related-section-without-neighbours
+#[test]
+fn a_task_stacked_with_no_other_pull_request_has_no_related_section() {
+    let mut state = quiet();
+    with_pr(&mut state, "t-1", 693, PrState::Open);
+    let view = detail(&state, &LiveSnapshot::default(), Client::Tui, Lang::Es);
+    assert!(view.sections.iter().all(|section| section.id != "pull_requests_related"));
 }
 
 fn launched(model: &str) -> Option<TaskModel> {
