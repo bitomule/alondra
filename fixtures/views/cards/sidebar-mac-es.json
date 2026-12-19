@@ -4,11 +4,11 @@
   "view": "sidebar",
   "key": "sidebar",
   "client": "mac",
-  "version": "v9537054764c0af8b",
+  "version": "vd5c38d6812016a07",
   "cursor": "cursor-1",
   "status": {
-    "version": "vf5538759c49e3dce",
-    "summary": "5 pendientes · 0 en marcha",
+    "version": "v2372235bc87526f1",
+    "summary": "1 en bandeja · 0 trabajando · 0 en cola",
     "summary_parts": [
       {
         "id": "questions",
@@ -48,17 +48,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],
@@ -286,11 +281,11 @@
       "view": "card",
       "key": "card:a98d034b-249e-4487-a89b-57de38c26372",
       "client": "mac",
-      "version": "vb015f507fa71facb",
+      "version": "vd99a58c08b210556",
       "cursor": "cursor-1",
       "title": "Choose the welcome copy",
       "status": {
-        "version": "v959c14ee1b52c030",
+        "version": "vdf605cd37542c318",
         "summary": "2 preguntas · 3 por leer · 0 tareas trabajando",
         "summary_parts": [
           {
@@ -331,17 +326,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -526,11 +516,11 @@
       "view": "card",
       "key": "card:8fa4034b-249e-4487-a89b-57de38c26372",
       "client": "mac",
-      "version": "v0a4d4cc9149a030f",
+      "version": "v250ec384e8864ed2",
       "cursor": "cursor-1",
       "title": "Ship the compact schedule editor with this beta?",
       "status": {
-        "version": "v959c14ee1b52c030",
+        "version": "vdf605cd37542c318",
         "summary": "2 preguntas · 3 por leer · 0 tareas trabajando",
         "summary_parts": [
           {
@@ -571,17 +561,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -736,11 +721,11 @@
       "view": "card",
       "key": "card:hf-weekly-2026-09-30",
       "client": "mac",
-      "version": "v2e5262853da39669",
+      "version": "vcce3fd2d283f3ee8",
       "cursor": "cursor-1",
       "title": "Review the beta candidate",
       "status": {
-        "version": "v959c14ee1b52c030",
+        "version": "vdf605cd37542c318",
         "summary": "2 preguntas · 3 por leer · 0 tareas trabajando",
         "summary_parts": [
           {
@@ -781,17 +766,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],

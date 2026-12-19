@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:result-2",
   "client": "mac",
-  "version": "vdcadf05e92aa4b2e",
+  "version": "v82b861ee89ae5c18",
   "cursor": "cursor-1",
   "title": "Read why Redraft does not need a widget",
   "status": {
-    "version": "v59477369d15f9dc7",
+    "version": "v6b2aa61a08a33689",
     "summary": "1 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -43,17 +43,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],

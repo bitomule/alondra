@@ -222,7 +222,8 @@ fn the_row_of_a_queued_task_says_it_waits_for_its_turn() {
     add_task(&mut state, "t-turn", "Waits for its turn", TaskState::Running);
     state.tasks.get_mut(&"t-turn".into()).unwrap().running_reason = Some(alondra_domain_model::RunningReason::Turn);
     let live = pacing_live(vec![queued("t-turn", 1, LiveHold::Slots { working: 1, limit: 1 })], vec![], Some(1));
-    assert_eq!(subtitle_of(&state, &live, "t-turn").as_deref(), Some("En cola · espera su turno"));
+    let line = subtitle_of(&state, &live, "t-turn").unwrap_or_default();
+    assert!(line.starts_with("En cola · espera su turno"), "{line}");
     let (block, row) = active_row(&state, &live, Client::Tui, Lang::Es, "t-work-0");
     assert_eq!((block.as_str(), row.badges[0].text.as_str()), ("block:working", "Trabajando"));
 }

@@ -4,11 +4,11 @@
   "view": "task",
   "key": "task:t-651c38484cd2f34e74d5107ba05f7f15",
   "client": "ios",
-  "version": "v63eeafa9308abe0f",
+  "version": "v903b5fb1c0006e21",
   "cursor": "cursor-1",
   "title": "Restore the native review experience",
   "status": {
-    "version": "vbddfb8ba238723e9",
+    "version": "vf1d89eae8891bcaa",
     "summary": "0 tasks working",
     "summary_parts": [
       {
@@ -37,17 +37,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 1
       }
     ],

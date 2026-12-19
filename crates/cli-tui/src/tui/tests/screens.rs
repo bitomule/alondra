@@ -265,7 +265,7 @@ fn split_group_navigation_reaches_waiting_in_both_directions() {
         assert_eq!(keys.len(), titles.len());
         drop(shown);
         let first = rendered(&mut app, 120, 45);
-        assert!(!first.contains("EN ESPERA"), "the list must exceed the viewport: {first}");
+        assert!(!first.contains("EN COLA"), "the list must exceed the viewport: {first}");
         for index in (0..keys.len()).chain((0..keys.len() - 1).rev()) {
             if index != 0 || app.sel_idx != 0 {
                 let direction = if index > app.sel_idx { down } else { up };
@@ -391,21 +391,22 @@ fn tasks_list_one_row_per_single_task_request_with_people_times() {
 }
 
 #[test]
-fn the_tasks_list_is_three_blocks_with_waiting_for_another_in_waiting_and_leaves_requests_still_being_prepared_to_the_new_request_form() {
+fn the_tasks_list_is_three_blocks_with_waiting_for_another_in_queued_and_leaves_requests_still_being_prepared_to_the_new_request_form() {
     let mut app = app_on(Screen::Tasks, fixture_view("tasks-tui.json"));
     let screen = rendered(&mut app, 120, 44);
     dump("tasks (blocks)", &screen);
     let lines: Vec<&str> = screen.lines().collect();
     let at = |needle: &str| lines.iter().position(|line| line.contains(needle)).unwrap_or_else(|| panic!("{needle}: {screen}"));
-    let blocks = ["WAITING FOR YOU 1", "WORKING 2", "PAUSED 1", "WAITING 5"];
+    let blocks = ["INBOX 1", "WORKING 2", "QUEUED 6"];
     assert!(blocks.windows(2).all(|pair| at(pair[0]) < at(pair[1])), "{screen}");
     assert!(!screen.contains("IN PROGRESS"), "only what works is called by that name: {screen}");
-    assert!(lines[0].contains("2 working · 1 waiting for you · 1 paused · 5 waiting"), "the header says the same as the blocks: {screen}");
+    assert!(lines[0].contains("1 in inbox · 2 working · 6 queued"), "the header says the same as the blocks: {screen}");
+    assert!(!screen.contains("PAUSED") && !screen.contains("WAITING"), "{screen}");
     assert!(!screen.contains("ACTIVE"), "the blocks replace the Active title: {screen}");
-    assert_eq!(at("New starts wait: the Mac is short of memory"), at("WAITING 5") + 1, "said once, under the header: {screen}");
+    assert_eq!(at("New starts wait: the Mac is short of memory"), at("QUEUED 6") + 1, "said once, under the header: {screen}");
     assert!(!screen.contains("% free") && screen.matches("memory").count() == 1, "{screen}");
     let waiting = at("Decrement the badge on retraction");
-    assert!(waiting > at("WAITING 5"), "{screen}");
+    assert!(waiting > at("QUEUED 6"), "{screen}");
     assert!(lines[waiting..waiting + 2].iter().any(|line| line.contains("Waits for")), "it says what it waits for: {screen}");
     assert!(!screen.contains("waiting for this") && !screen.contains("from: "), "{screen}");
     for loose in ["Review the schedule editor", "Write the release notes"] {
@@ -428,7 +429,7 @@ fn a_task_in_review_without_a_card_is_not_for_you_in_tasks() {
     let mut tasks = app_on(Screen::Tasks, build(&domain, &live, "tasks"));
     let screen = rendered(&mut tasks, 120, 30);
     dump("tasks (in review, no card)", &screen);
-    assert!(!screen.contains("ESPERANDO POR TI"), "{screen}");
+    assert!(!screen.contains("BANDEJA"), "{screen}");
     assert!(screen.contains(ODD_STATE) && screen.contains("Entregada"), "{screen}");
 }
 

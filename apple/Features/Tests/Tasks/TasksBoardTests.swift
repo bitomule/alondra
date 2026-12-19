@@ -94,7 +94,7 @@ final class TasksBoardTests: XCTestCase {
 
     func testAScheduledRunInProgressIsAnActiveRequestMarkedScheduled() throws {
         let board = TasksBoard(document: try Fixtures.document("tasks-ios"))
-        XCTAssertEqual(board.active.blocks.map(\.id), ["block:inbox", "block:working", "block:queued", "block:queued"])
+        XCTAssertEqual(board.active.blocks.map(\.id), ["block:inbox", "block:working", "block:queued"])
         let request = try XCTUnwrap(board.active.requests.first { $0.id == "t-scheduled-lumo" })
         let task = try XCTUnwrap(request.tasks.first)
 

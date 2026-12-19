@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:i-3",
   "client": "mac",
-  "version": "v889a850bde594f11",
+  "version": "va52fdb284a7ad0e0",
   "cursor": "cursor-1",
   "title": "Refund part of an order",
   "status": {
-    "version": "v7780f04c92dd9d5e",
+    "version": "vd67e0ea9b36d3c78",
     "summary": "1 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -43,17 +43,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 1
       }
     ],
