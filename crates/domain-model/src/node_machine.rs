@@ -373,13 +373,27 @@ impl DomainState {
     /// Whether the node of `task` takes a slot of the gate, given the one situation its task reads:
     /// it works, or Alondra starts it, hands it an input or wakes it; its task is not ending; no
     /// pause holds its node; and its lifecycle says its execution holds a slot.
+    /// A command of its own that Alondra started and that has not ended takes the task's slot too,
+    /// whatever its node does, paused included.
     pub fn takes_slot(&self, task: &Task, situation: super::situation::Situation) -> bool {
         use super::situation::{AlondraStep, Situation, WaitsFor};
         let closing = task.state.terminal() || task.state == TaskState::Closing || task.wrap_up.asked_at.is_some();
-        matches!(situation, Situation::Working(_) | Situation::Waiting(WaitsFor::Step(AlondraStep::Starting | AlondraStep::Delivering | AlondraStep::Waking)))
-            && !closing
-            && task.agent_id.as_ref().is_none_or(|agent| self.node_pause(agent).is_none())
-            && self.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.holds_slot())
+        if closing {
+            return false;
+        }
+        runs_commands(task)
+            || matches!(situation, Situation::Working(_) | Situation::Waiting(WaitsFor::Step(AlondraStep::Starting | AlondraStep::Delivering | AlondraStep::Waking)))
+                && task.agent_id.as_ref().is_none_or(|agent| self.node_pause(agent).is_none())
+                && self.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.holds_slot())
+    }
+
+    /// A command `task` handed Alondra waits to start, and nothing of the task holds a slot it could
+    /// start with: no command of it runs and its node is in no turn. It waits for a slot of the gate
+    /// as a turn does.
+    pub fn commands_wait_for_slot(&self, task: &Task) -> bool {
+        task.command_runs.iter().any(|run| run.commands.iter().any(super::command_runs::RunCommand::waits_to_start))
+            && !runs_commands(task)
+            && !self.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.holds_slot())
     }
 
     #[doc(hidden)]
@@ -419,13 +433,18 @@ impl DomainState {
     pub fn tasks_waiting_for_turn(&self) -> Vec<&Task> {
         let index = self.fact_index();
         self.tasks.values()
-            .filter(|t| self.passes_gate_in(&index, t) && self.lifecycle_of(&t.id).is_ok_and(|lifecycle| lifecycle.waits_for_slot()))
+            .filter(|t| self.passes_gate_in(&index, t) && self.waits_for_slot_in(t))
             .collect()
     }
 
-    /// `task`'s node has an input or an answer that waits for a slot of the gate.
+    /// `task`'s node has an input or an answer that waits for a slot of the gate, or a command of it
+    /// waits to start.
     pub fn waits_for_turn(&self, task: &TaskId) -> bool {
-        self.turn_passes_gate(task) && self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.waits_for_slot())
+        self.turn_passes_gate(task) && self.tasks.get(task).is_some_and(|t| self.waits_for_slot_in(t))
+    }
+
+    fn waits_for_slot_in(&self, task: &Task) -> bool {
+        self.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.waits_for_slot()) || self.commands_wait_for_slot(task)
     }
 
     /// A node waits on the user: a card of its task is in front of them. Its task's lifecycle holds
@@ -602,4 +621,9 @@ impl<'a> NodeTasks<'a> {
     pub fn current(&self, agent: &AgentId) -> Option<&'a Task> {
         current_of(self.of(agent))
     }
+}
+
+/// A command `task` handed Alondra runs: Alondra started it and it has not ended.
+pub fn runs_commands(task: &Task) -> bool {
+    task.command_runs.iter().any(|run| run.commands.iter().any(super::command_runs::RunCommand::started_and_running))
 }
