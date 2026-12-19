@@ -96,6 +96,9 @@ pub async fn run(domain: Arc<dyn Runtime>, sessions: Arc<dyn Sessions>, timing: 
     if let Err(error) = domain.engine().sweep_worktree_shells().await {
         log!("could not delete what ended tasks left of their worktrees: {error:#}");
     }
+    if let Err(error) = clock::real_time(domain.engine().sweep_orphan_worktrees()).await {
+        log!("could not clean the subagent folders no task holds: {error:#}");
+    }
     match blocking(|| crate::host_folders::sweep(&*domain, &|agent| domain.owns_sdk_host(agent))) {
         0 => {}
         removed => log!("deleted the folders of {removed} hosts that nothing needs any more"),
@@ -212,6 +215,9 @@ fn millis(duration: Duration) -> i64 {
 pub async fn pass(domain: &dyn Runtime, sessions: &dyn Sessions, timing: &Timing, now: i64) -> Result<()> {
     if let Err(error) = domain.engine().settle_worktrees().await {
         log!("could not delete the worktrees the user chose to delete: {error:#}");
+    }
+    if let Err(error) = domain.engine().sweep_orphan_worktrees_after_turn().await {
+        log!("could not clean the subagent folders no task holds: {error:#}");
     }
     let state = domain.state();
     let due_tasks: Vec<(TaskId, Due)> = state.tasks.values().filter_map(|task| due(&state, task).map(|kind| (task.id.clone(), kind))).collect();

@@ -278,6 +278,14 @@ impl<'a> Engine<'a> {
         self.worktrees().sweep_ended(self.runtime).await
     }
 
+    pub async fn sweep_orphan_worktrees(&self) -> anyhow::Result<()> {
+        self.worktrees().sweep_orphans(self.runtime).await
+    }
+
+    pub async fn sweep_orphan_worktrees_after_turn(&self) -> anyhow::Result<()> {
+        self.worktrees().sweep_orphans_after_turn(self.runtime).await
+    }
+
     pub async fn sweep_worktree_shells(&self) -> anyhow::Result<usize> {
         self.worktrees().sweep_shells(self.runtime).await
     }
