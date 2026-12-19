@@ -415,6 +415,27 @@ async fn an_accepted_pr_is_not_closing_until_github_says_it_is_merged() {
     assert_eq!(task(&domain), TaskState::Closing, "GitHub confirmed the merge");
 }
 
+// spec: github-reads.rate-limit/accepted-merge-goes-through-rest-while-graphql-is-held
+#[tokio::test]
+async fn an_accepted_merge_goes_through_rest_while_graphql_is_held() {
+    let (_home, domain, github) = presented("held-graphql", false);
+    github.open(7, HEAD, Checks::Passed);
+    let held = GhFailure::RateLimited(alondra_engine_ports::github_limit::RateLimit::primary("API rate limit exceeded for user ID 1."));
+    github.statuses.lock().unwrap().insert(7, Err(held));
+    let rest = Status { state: PrState::Open, head: HEAD.into(), head_ref: String::new(), base: "main".into(), checks: Checks::Passed,
+        passed: BTreeSet::new(), merge_state: MergeState::Clean, review_required: false, identity: None };
+    accept(&domain);
+    let mut merger = now();
+    merger.merge_due(&*domain, &github).await.unwrap();
+    assert!(github.merged.lock().unwrap().is_empty(), "REST cannot be asked: the order waits and nothing is handed back");
+    assert!(accepted(&domain) && feedback(&domain).is_empty());
+    github.rest_statuses.lock().unwrap().insert(7, rest);
+    merger.merge_due(&*domain, &github).await.unwrap();
+    assert_eq!(github.calls.lock().unwrap().as_slice(), ["merge 7 over REST"]);
+    assert_eq!(github.merged.lock().unwrap().iter().map(|(number, head, _)| (*number, head.as_str())).collect::<Vec<_>>(), [(7, HEAD)], "merged with the head the user accepted");
+    assert_eq!(task(&domain), TaskState::Closing, "GitHub confirmed the merge over REST");
+}
+
 /// The #778 case: accepted while it conflicted with #772, with no checks run and the base's
 /// branch protection unreadable (403).
 #[tokio::test]

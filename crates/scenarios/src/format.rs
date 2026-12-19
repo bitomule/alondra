@@ -504,6 +504,8 @@ pub enum GithubChange {
     Resolve { number: u64 },
     /// The account spends GitHub's rate limit: GitHub refuses every call for `lasts`, a duration.
     RateLimit { lasts: String },
+    /// GitHub refuses GraphQL for `lasts`, a duration, and answers REST.
+    HoldGraphql { lasts: String },
 }
 
 #[derive(Debug, Deserialize)]
@@ -627,7 +629,7 @@ impl Scenario {
         for step in &scenario.steps {
             match step {
                 Step::Advance { by } | Step::WeeklyLimit { resets_in: by, .. } => drop(parse_duration(by)?),
-                Step::Github(GithubChange::RateLimit { lasts }) => drop(parse_duration(lasts)?),
+                Step::Github(GithubChange::RateLimit { lasts } | GithubChange::HoldGraphql { lasts }) => drop(parse_duration(lasts)?),
                 Step::Rest { max } => drop(parse_duration(max)?),
                 _ => {}
             }

@@ -110,3 +110,14 @@ Feature: A GitHub rate limit pauses the calls of its budget until the time GitHu
     Then the daemon reads owner/site#7 over REST: its state, head, base and which pull request it is
     And the result is presented, with no checks or merge details of the pull request
     And no GraphQL call starts before 15:20:17
+
+  @id:accepted-merge-goes-through-rest-while-graphql-is-held
+  Scenario: A merge the user accepted is done over REST while the GraphQL calls are held
+    Given the user accepted the merge of owner/site#7 and GitHub's GraphQL calls are held for two hours
+    And GitHub's REST budget has requests left
+    And owner/site#7 is clean and not a draft over REST
+    When the merger looks at the accepted merge
+    Then owner/site#7 is read and merged over REST with the head the user accepted
+    And the task is closing once REST reports it merged
+    And no card is raised and the delivery is not handed back
+    But a pull request REST does not report as clean, or REST failing too, leaves the order waiting for GitHub
