@@ -3,7 +3,7 @@ use super::spec_view_tests::{amended_plan, texts};
 use super::*;
 use alondra_domain_model::spec_card::SpecCard;
 use alondra_domain_model::spec_summary::SpecSummary;
-use alondra_domain_model::{AmendmentState, Author, SpecAmendment, SystemCard};
+use alondra_domain_model::{AmendmentState, Author, CardSpec, SpecAmendment, SystemCard};
 use alondra_view_model::ClientCapabilities;
 
 fn summary() -> SpecSummary {
@@ -24,10 +24,12 @@ fn change_card() -> DomainState {
         check: Some(Box::new(draft.check)), card: Some("i-1".into()), words: None, summary: Some(summary()),
     });
     state.holds.remove(&"i-1".into());
+    let spec_card = SpecCard::Amendment { task: "t-1".into(), id: "a1".into() };
+    let own = CardSpec { system: Some(SystemCard::SpecChange), ..spec_card.card(&state.tasks[&"t-1".into()], Lang::En) };
     let card = state.interactions.get_mut(&"i-1".into()).unwrap();
     card.author = Author::System;
     card.system_card = Some(SystemCard::SpecChange);
-    let spec_card = SpecCard::Amendment { task: "t-1".into(), id: "a1".into() };
+    card.card = own;
     card.payload = InteractionPayload::Question { options: spec_card.options(Lang::En), answer: None };
     card.body = spec_card.to_body();
     state
