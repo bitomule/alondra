@@ -19,7 +19,7 @@ use alondra_engine_ports::Runtime;
 use alondra_engine_ports::github_limit::{Origin, counted_as};
 use alondra_domain_model::{
     AuthorizationId, CardSpec, Command, DeliveryTarget, DomainError, DomainState, Feedback, FeedbackTarget, Instruction, InteractionId, InteractionPayload,
-    MergeAttemptState, MergeBlocker, MergeMethod, MergeVerdict, PrId, PrState, ProviderPrKey, PullRequest, Revision, Scope, clip,
+    MergeAttemptState, MergeBlocker, MergeMethod, MergeVerdict, PrId, PrState, ProviderPrKey, PullRequest, Revision, Scope, ValidationItem, clip,
 };
 use anyhow::Result;
 use std::collections::{BTreeMap, BTreeSet};
@@ -656,7 +656,7 @@ impl Merger {
     }
 
     /// Records and pushes the commit with the ledger entries of the suites that passed, and goes on at it.
-    async fn record_suites(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, status: &Status, new_head: String, suites: &[String]) -> Result<Option<Step>> {
+    async fn record_suites(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, status: &Status, new_head: String, suites: &[ValidationItem]) -> Result<Option<Step>> {
         let pr = &item.pr;
         let state = domain.state();
         let (Some(refresher), Some(worktree)) = (domain.ports().branch_refresher(), domain.ports().spec_worktrees().and_then(|port| port.own(&state, &pr.task_id))) else {
@@ -665,14 +665,16 @@ impl Merger {
         };
         let request = RefreshRequest { worktree, base: pr.base.clone(), head_ref: status.head_ref.clone(), head: item.head.clone(), method: state.branch_update };
         let refresh = Refresh { new_head, base_tip: String::new(), taken: vec![] };
-        log!("recording the suites {} of {} in the ledger at {}", suites.join(", "), pr.id, refresh.new_head);
+        let names = suites.iter().map(|suite| suite.subject.as_str()).collect::<Vec<_>>().join(", ");
+        log!("recording the suites {names} of {} in the ledger at {}", pr.id, refresh.new_head);
+        recorded(execute_system(domain, Command::RecordSuiteRuns { task_id: pr.task_id.clone(), suites: suites.to_vec() }))?;
         match publish_recorded(domain, github, pr, &refresher, request, refresh).await? {
             Outcome::Declined(reason) if reason == BRANCH_MOVED => {
                 log!("{} moved while its suites ran: nothing is overwritten", pr.id);
                 Ok(Some(Step::Settled))
             }
             Outcome::Declined(reason) => {
-                hand_back_suite(domain, &pr.id, &item.head, &format!("The suites {} passed, but Alondra could not push their ledger entries: {reason}.", suites.join(", ")))?;
+                hand_back_suite(domain, &pr.id, &item.head, &format!("The suites {} passed, but Alondra could not push their ledger entries: {reason}.", names))?;
                 Ok(Some(Step::Settled))
             }
             Outcome::Pending => Ok(Some(Step::Wait)),

@@ -1259,6 +1259,7 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::RecordValidations { task_id, .. }
         | Command::EndValidation { task_id, .. }
         | Command::RecordDeliveredValidation { task_id, .. }
+        | Command::RecordSuiteRuns { task_id, .. }
         | Command::RecordCommitReading { task_id, .. }
         | Command::RequestTaskSelection { task_id, .. }
         | Command::MoveTask { task_id, .. }

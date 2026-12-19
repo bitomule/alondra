@@ -1332,6 +1332,7 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   validator (a task without stages is told the refusal instead, and no round or handover follows); code after `implemented`, spec files changed without approval, a commit already on
   its base and a commit Alondra could not read go back to the implementer; an open round goes to a new validator; an open change of the specs already waits for its author or the user. No timer
   decides any of it. `specs_differ` comes first, from M-LIFE-16.
+- **Suites the merge queue ran** (`RecordSuiteRuns`, system only): a suite Alondra ran itself after bringing an accepted pull request up to date counts as validated at its fingerprint, so a node that presents again after a hand-back for a judgment is not refused with `ledger_unrecorded` for the entry the queue wrote. No guard reads it besides the one that compares the ledger with the records.
 - **Delivery evidence** (`delivered`, what the delivery's card shows of its specs): derived from
   the delivered commit and the saved records, at most one entry per delivery
   (`RecordDeliveredValidation`, system only, replacing that delivery's entry). No guard and no

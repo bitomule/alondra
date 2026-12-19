@@ -390,6 +390,28 @@ pub(crate) fn record_delivered_validation(domain: &mut DomainState, actor: &Acto
     Ok(())
 }
 
+/// What the merge queue ran for a task's accepted pull request: each suite that passed counts as
+/// validated at its fingerprint.
+pub(crate) fn record_suite_runs(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, suites: &[ValidationItem]) -> Result<()> {
+    system(actor)?;
+    domain.task(task_id)?;
+    if suites.iter().any(|item| item.kind != ValidationKind::Suite || item.subject.trim().is_empty() || item.inputs.trim().is_empty()) {
+        return refuse("invalid_input", "suites", "A suite run records only suites, each with its name and its fingerprint");
+    }
+    let revision = domain.revision + 1;
+    let validation = &mut domain.tasks.get_mut(task_id).expect("checked above").validation;
+    let (round, generation) = validation.current().map(|round| (round.number, round.generation.unwrap_or_default())).unwrap_or_default();
+    for item in suites {
+        validation.push_record(ValidationRecord {
+            subject: item.subject.clone(), kind: ValidationKind::Suite, inputs: item.inputs.clone(), verdict: ValidationVerdict::Met, round, generation,
+            reasoning: None, nearest_wrong: None, output: Some(QUEUE_RUN_OUTPUT.to_owned()), evidence: vec![], revision,
+        });
+    }
+    Ok(())
+}
+
+const QUEUE_RUN_OUTPUT: &str = "Run by Alondra when it brought the pull request up to date before merging it";
+
 /// The validator delivered: its round is over.
 pub(crate) fn validator_delivered(domain: &mut DomainState, task_id: &TaskId) {
     let Some(task) = domain.tasks.get_mut(task_id) else { return };

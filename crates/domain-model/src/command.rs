@@ -1063,6 +1063,13 @@ pub enum Command {
         task_id: TaskId,
         validation: crate::DeliveredValidation,
     },
+    /// The merge queue ran these suites of a task's accepted pull request and they passed: each
+    /// counts as validated at its fingerprint, as if a validator had recorded it, so a delivery
+    /// that carries the ledger entries the queue wrote is not refused for them.
+    RecordSuiteRuns {
+        task_id: TaskId,
+        suites: Vec<crate::ValidationItem>,
+    },
     /// The change of role `transition` could not start the next execution: `refused` when the
     /// same start is refused however often it is tried, which waits for the user. No `transition`
     /// names a change that could not even start.

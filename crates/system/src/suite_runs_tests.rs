@@ -89,7 +89,7 @@ impl Worktree {
 
 fn built(ran: Ran) -> (String, Vec<String>) {
     match ran {
-        Ran::Built { new_head, suites } => (new_head, suites),
+        Ran::Built { new_head, suites } => (new_head, suites.into_iter().map(|item| item.subject).collect()),
         other => panic!("every suite passed, yet {other:?}"),
     }
 }

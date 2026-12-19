@@ -341,7 +341,9 @@ fn open_gate() -> Arc<Gate> {
 }
 
 fn built(head: &str, suites: &[&str]) -> Ran {
-    Ran::Built { new_head: head.into(), suites: suites.iter().map(|suite| (*suite).to_owned()).collect() }
+    Ran::Built { new_head: head.into(), suites: suites.iter().map(|suite| alondra_domain_model::ValidationItem {
+        subject: (*suite).to_owned(), kind: alondra_domain_model::ValidationKind::Suite, inputs: format!("sha256:{suite}"),
+    }).collect() }
 }
 
 fn owes_suite(suite: &str) -> Owed {
@@ -513,6 +515,9 @@ async fn an_expired_suite_is_run_without_the_node_and_the_pull_request_is_merged
     assert!(feedback(&world.domain).is_empty() && problems(&world.domain).is_empty() && told(&world.domain).iter().all(|message| !message.contains("brought up to date")));
     assert_eq!(world.domain.state().unwrap().tasks.len(), tasks, "no task was created");
     assert!(accepted(&world.domain));
+    let state = world.domain.state().unwrap();
+    let recorded = state.validation_record(&"t".into(), "billing/unit", alondra_domain_model::ValidationKind::Suite, "sha256:billing/unit");
+    assert!(recorded.is_some_and(|record| record.verdict == alondra_domain_model::ValidationVerdict::Met), "the suite the queue ran counts as validated at its fingerprint");
 }
 
 async fn back_to_the_node(ran: Ran) -> (World, String) {

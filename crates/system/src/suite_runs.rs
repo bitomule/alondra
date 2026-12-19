@@ -6,6 +6,7 @@
 use crate::branch_refresh::{at_head, git, line, with_env};
 use alondra_domain_model::specs::engine::{Kind, Problem, Run, State};
 use alondra_domain_model::specs::{self, SpecMode};
+use alondra_domain_model::{ValidationItem, ValidationKind};
 use alondra_engine_ports::spec_worktrees::SpecWorktrees as _;
 use alondra_engine_ports::suite_runs::{Ran, RunRequest, SuiteRuns};
 use std::io::Read;
@@ -70,12 +71,15 @@ fn run(request: &RunRequest, minute: Duration) -> Result<Ran, String> {
         }
     }
     let mut entries = vec![];
+    let mut passed = vec![];
     for subject in &suites {
         let Some((component, suite)) = subject.split_once('/') else { continue };
         entries.push(project.suite_passed(component, suite).map_err(|problem| located(&problem))?);
+        let inputs = project.fingerprint(subject, Kind::Suite).ok_or_else(|| format!("the suite {subject} has no fingerprint at {}", request.head))?;
+        passed.push(ValidationItem { subject: subject.clone(), kind: ValidationKind::Suite, inputs });
     }
     let new_head = commit_entries(root, &request.head, &entries)?;
-    Ok(Ran::Built { new_head, suites })
+    Ok(Ran::Built { new_head, suites: passed })
 }
 
 /// One command and the suites that share it, exactly.

@@ -16,8 +16,9 @@ pub struct RunRequest {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ran {
-    /// Every expired suite passed; `new_head` holds only their ledger entries on top of `head`.
-    Built { new_head: String, suites: Vec<String> },
+    /// Every expired suite passed, each at the fingerprint its ledger entry holds; `new_head` holds
+    /// only their ledger entries on top of `head`.
+    Built { new_head: String, suites: Vec<alondra_domain_model::ValidationItem> },
     /// No suite expired at `head`.
     NothingToRun,
     /// The command of `suite` failed; `output` is the end of what it printed.

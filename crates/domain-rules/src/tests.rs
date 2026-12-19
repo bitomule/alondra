@@ -3307,9 +3307,10 @@ fn variant_index(c: &Command) -> usize {
         Command::RecordCommandStarted { .. } => 172,
         Command::RecordCommandEnded { .. } => 173,
         Command::RecordCancelledNewSession { .. } => 174,
+        Command::RecordSuiteRuns { .. } => 175,
     }
 }
-const COMMAND_KINDS: usize = 175;
+const COMMAND_KINDS: usize = 176;
 /// Every command kind naming the given ids. The flag marks commands that only
 /// create a fresh entity and therefore may succeed with an unknown id.
 fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
@@ -3465,6 +3466,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
             reasoning: None, nearest_wrong: None, output: None, evidence: vec![], inputs: "sha256:0".into() }], listed: None, head: None }, false),
         (Command::EndValidation { task_id: ids.task.into(), findings: "It fails".into() }, false),
         (Command::RecordDeliveredValidation { task_id: ids.task.into(), validation: Default::default() }, false),
+        (Command::RecordSuiteRuns { task_id: ids.task.into(), suites: vec![] }, false),
         (Command::RecordCommitReading { task_id: ids.task.into(), reading: crate::CommitReading { commit: "a".repeat(40), worktree: false, specs: true, owed: vec![], problems: vec![],
             ledger: vec![], stray: vec![], since: None, changed: vec![], base: Some("b".repeat(40)), tip: Some("b".repeat(40)), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0 } }, false),
         (Command::BeginStageHandover { task_id: ids.task.into(), expected_selection: "fixture".into(), transition: "stage".into(), pending: alondra_core::model_selection::PendingTaskSelection {
