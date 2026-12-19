@@ -35,7 +35,7 @@ For each component with a suite listed (`<component>/<suite>`, kind `suite`):
    one command after another, and suites whose commands are exactly the same share one run. It
    prints one line per suite (`met` or `unmet`) and, once per failing command, its output. Never loop over components yourself, and do
    not run `alondra spec validate` again to see what is left: that line per suite is the answer.
-   `alondra spec run <component>` (or `--suite <id>`) runs one component when you need only it.
+   A suite already validated is skipped (`already validated`). Never run `alondra spec run legacy` or a list of components by hand: the run without a component covers them once.
    A suite that passes gets its ledger entry; the public surface is compared by a suite too.
 2. Record every suite it printed together, in one call of `record_validation` with your `task_id`
    and `results`: one item per suite, with `subject` `<component>/<suite>`, `check` `suite`,

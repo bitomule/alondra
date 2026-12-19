@@ -111,7 +111,7 @@ fn validating_in_words_names_each_missing_validation() {
 fn a_suite_that_ends_well_is_recorded() {
     let (root, mut paths) = checkout(&passing());
 
-    let (code, _) = run(&root, &paths, SpecCmd::Run { component: Some("billing".into()), suite: None, commit: false }, false);
+    let (code, _) = run(&root, &paths, SpecCmd::Run { component: Some("billing".into()), suite: None, commit: false, force: false }, false);
 
     assert_eq!(code, CLEAN);
     let entry = "specs/ledger/billing/suites/unit.toml";
@@ -126,7 +126,7 @@ fn a_suite_that_ends_well_is_recorded() {
 fn a_suite_that_fails_records_nothing() {
     let (root, paths) = checkout(&failing());
 
-    let (code, _) = run(&root, &paths, SpecCmd::Run { component: Some("billing".into()), suite: None, commit: false }, false);
+    let (code, _) = run(&root, &paths, SpecCmd::Run { component: Some("billing".into()), suite: None, commit: false, force: false }, false);
 
     assert_eq!(code, PENDING);
     assert!(!root.join("specs/ledger").exists(), "a failed suite was recorded");
@@ -136,7 +136,7 @@ fn a_suite_that_fails_records_nothing() {
 fn a_command_that_cannot_start_is_not_runnable() {
     let (root, paths) = checkout(&["no-such-program-in-this-checkout".to_owned()]);
 
-    let (code, _) = run(&root, &paths, SpecCmd::Run { component: Some("billing".into()), suite: None, commit: false }, false);
+    let (code, _) = run(&root, &paths, SpecCmd::Run { component: Some("billing".into()), suite: None, commit: false, force: false }, false);
 
     assert_eq!(code, UNREADABLE);
     assert!(!root.join("specs/ledger").exists());
@@ -146,7 +146,7 @@ fn a_command_that_cannot_start_is_not_runnable() {
 fn an_unknown_component_is_not_runnable() {
     let (root, paths) = checkout(&passing());
 
-    let (code, out) = run(&root, &paths, SpecCmd::Run { component: Some("ledger".into()), suite: None, commit: false }, false);
+    let (code, out) = run(&root, &paths, SpecCmd::Run { component: Some("ledger".into()), suite: None, commit: false, force: false }, false);
 
     assert_eq!(code, UNREADABLE);
     assert_eq!(out.split(':').next(), Some("unknown_component"));
@@ -236,7 +236,7 @@ fn a_ledger_folder_that_is_a_link_is_not_written_through() {
     std::fs::create_dir_all(&*outside).unwrap();
     std::os::unix::fs::symlink(&*outside, root.join("specs/ledger")).unwrap();
 
-    let (code, out) = run(&root, &paths, SpecCmd::Run { component: Some("billing".into()), suite: None, commit: false }, false);
+    let (code, out) = run(&root, &paths, SpecCmd::Run { component: Some("billing".into()), suite: None, commit: false, force: false }, false);
 
     assert_eq!(code, UNREADABLE);
     assert!(out.lines().any(|line| line.starts_with("path_outside_repository: specs/ledger/billing/suites/unit.toml")), "{out}");
@@ -329,7 +329,7 @@ fn the_packet_of_a_component_opens_with_the_rule() {
 #[test]
 fn test_results_are_read_from_a_junit_file() {
     let (root, mut paths) = checkout(&passing());
-    run(&root, &paths, SpecCmd::Run { component: Some("billing".into()), suite: None, commit: false }, false);
+    run(&root, &paths, SpecCmd::Run { component: Some("billing".into()), suite: None, commit: false, force: false }, false);
     paths.push("specs/ledger/billing/suites/unit.toml".to_owned());
     let results = root.join("results.xml");
     std::fs::write(&results, "<testsuites><testsuite><testcase name=\"refunds_in_full\"><failure/></testcase></testsuite></testsuites>").unwrap();
@@ -410,7 +410,7 @@ fn add_component(root: &Path, paths: &mut Vec<String>, id: &str, owns: &str, sui
 }
 
 fn run_pending(root: &Path, paths: &[String]) -> (i32, Vec<String>) {
-    let (code, out) = run(root, paths, SpecCmd::Run { component: None, suite: None, commit: false }, false);
+    let (code, out) = run(root, paths, SpecCmd::Run { component: None, suite: None, commit: false, force: false }, false);
     (code, out.lines().map(str::to_owned).collect())
 }
 
@@ -438,4 +438,73 @@ fn a_command_the_owner_of_the_rest_shares_runs_last() {
 
     assert_eq!(lines, ["billing/unit: met", "accounts/unit: met", "all/tests: met"]);
     assert_eq!(code, CLEAN);
+}
+
+fn run_billing(root: &Path, paths: &[String], suite: Option<&str>, force: bool) -> (i32, Vec<String>) {
+    let (code, out) = run(root, paths, SpecCmd::Run { component: Some("billing".into()), suite: suite.map(str::to_owned), commit: false, force }, false);
+    (code, out.lines().map(str::to_owned).collect())
+}
+
+/// A checkout whose suite "billing/unit" is recorded, and the paths git would list with its entry.
+fn recorded_unit() -> (Directory, Vec<String>) {
+    let (root, mut paths) = checkout(&passing());
+    run_billing(&root, &paths, None, false);
+    paths.push("specs/ledger/billing/suites/unit.toml".to_owned());
+    (root, paths)
+}
+
+fn add_contract_suite(root: &Path) {
+    let command: Vec<String> = passing().iter().map(|argument| format!("{argument:?}")).collect();
+    let mut boundary = std::fs::read_to_string(root.join("specs/billing/boundary.toml")).unwrap();
+    boundary.push_str(&format!("\n[[suite]]\nid = \"contract\"\nrun = [{}]\ntests = []\n", command.join(", ")));
+    std::fs::write(root.join("specs/billing/boundary.toml"), boundary).unwrap();
+}
+
+// spec: spec-cli.run-component/validated-suite-is-skipped
+#[test]
+fn a_suite_already_validated_does_not_run_again() {
+    let (root, paths) = recorded_unit();
+    add_contract_suite(&root);
+
+    let (code, lines) = run_billing(&root, &paths, None, false);
+
+    assert_eq!(code, CLEAN);
+    assert!(lines.contains(&"billing/unit: already validated".to_owned()), "{lines:?}");
+    assert!(lines.contains(&"billing/contract: recorded".to_owned()), "{lines:?}");
+    assert!(!lines.iter().any(|line| line.starts_with("billing/unit: ") && line.ends_with("--list")), "{lines:?}");
+}
+
+// spec: spec-cli.run-component/all-validated-runs-nothing
+#[test]
+fn a_component_with_every_suite_validated_runs_nothing() {
+    let (root, paths) = recorded_unit();
+
+    let (code, lines) = run_billing(&root, &paths, None, false);
+
+    assert_eq!(code, CLEAN);
+    assert_eq!(lines, ["billing/unit: already validated"]);
+}
+
+// spec: spec-cli.run-component/one-validated-suite-is-skipped
+#[test]
+fn naming_one_suite_already_validated_runs_nothing() {
+    let (root, paths) = recorded_unit();
+
+    let (code, lines) = run_billing(&root, &paths, Some("unit"), false);
+
+    assert_eq!(code, CLEAN);
+    assert_eq!(lines, ["billing/unit: already validated"]);
+}
+
+// spec: spec-cli.run-component/force-runs-again
+#[test]
+fn force_runs_a_validated_suite_again_and_records_it() {
+    let (root, paths) = recorded_unit();
+
+    let (code, lines) = run_billing(&root, &paths, None, true);
+
+    assert_eq!(code, CLEAN);
+    assert!(lines[0].starts_with("billing/unit: ") && lines[0].ends_with("--list"), "{lines:?}");
+    assert_eq!(lines.last().map(String::as_str), Some("billing/unit: recorded"));
+    assert!(!lines.contains(&"billing/unit: already validated".to_owned()), "{lines:?}");
 }

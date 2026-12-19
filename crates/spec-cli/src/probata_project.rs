@@ -19,7 +19,7 @@ pub(crate) fn run(root: &Path, settings: &Settings, command: SpecCmd, json: bool
     let refused = |name: &str| (name.to_owned(), json);
     let (name, json) = match command {
         SpecCmd::Validate { junit: None, .. } => return validate(root, settings, json, out),
-        SpecCmd::Run { component, suite: None, commit } => return run_pending(root, settings, component.as_deref(), commit, out),
+        SpecCmd::Run { component, suite: None, commit, .. } => return run_pending(root, settings, component.as_deref(), commit, out),
         SpecCmd::Record { evidence, .. } if !evidence.is_empty() => {
             writeln!(out, "evidence_from_the_rule: Probata takes the evidence of a judgment from the rule's `Evidence:` patterns; record it without --evidence")?;
             return Ok(UNREADABLE);
