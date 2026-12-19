@@ -253,6 +253,7 @@ fn the_daemons_gh_counts_every_call_for_the_part_of_the_daemon_that_made_it() {
         let daemon = alondra_engine_ports::github_limit::daemon_calls();
         daemon.take();
         counted_as(Origin::Watcher, cli.observe_many("github.com", "owner/site", &[7])).await.unwrap();
+        alondra_engine_ports::github_reads::ReadChanges::invalidate(&cli, "github.com", "owner/site");
         counted_as(Origin::Merger, cli.observe_many("github.com", "owner/site", &[7])).await.unwrap();
         let counted = daemon.take();
         assert_eq!(counted.by_origin.into_iter().collect::<Vec<_>>(), [(Origin::Watcher, 1), (Origin::Merger, 1)]);

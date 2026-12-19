@@ -40,6 +40,7 @@ pub mod github_calls;
 pub mod github_world;
 pub mod open_pr_sweep;
 pub mod pr_identity;
+pub mod pr_snapshots;
 #[cfg(test)]
 mod github_reads_tests;
 pub use alondra_engine_ports::pr_images;
