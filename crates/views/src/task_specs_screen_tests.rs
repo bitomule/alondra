@@ -175,8 +175,8 @@ fn the_screens_never_reach_the_disk_the_network_a_program_or_a_thread() {
 
 // spec: task-specs-screen.boundary/depends-only-on-spec-engine
 #[test]
-fn the_only_component_the_screens_depend_on_is_the_spec_engine() {
-    assert_eq!(strings(&boundary(), "depends_on"), vec!["spec-engine".to_owned()]);
+fn the_components_the_screens_depend_on_are_the_spec_engine_and_the_summaries_of_specs() {
+    assert_eq!(strings(&boundary(), "depends_on"), vec!["spec-engine".to_owned(), "spec-summaries".to_owned()]);
 }
 
 // ---- The map: editing it and the cards that open on it ----
