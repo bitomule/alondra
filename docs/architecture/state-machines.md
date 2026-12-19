@@ -2257,8 +2257,11 @@ truth = ["memory"]
     `None` outside a recovered session). The 4th silent host of the new session ends in `lost()` with the card of a
     session that never starts.
 - **Replacing ends by facts since phase 3 of the provider adapters work**: `host_to_replace` asks the domain
-  `DomainState::resumes_left`, which counts the `HostEnded` records since the last `TurnEnded`, `HostStopped`,
-  `TakenOver` or `Admitted` in the durable journal (`domain-model/src/lifecycle.rs`, `ends_without_progress`). At
+  `DomainState::resumes_left`, which counts the `HostEnded` records of the session's own ends (`by_alondra` false)
+  since the last `TurnEnded`, `HostStopped`, `TakenOver` or `Admitted` in the durable journal
+  (`domain-model/src/lifecycle.rs`, `ends_without_progress`). A host Alondra ended itself (`by_alondra` true, each
+  restart of the daemon ends the hosts it cannot adopt) says nothing about the session and is never counted; the
+  field defaults to false when an old journal is read (`crates/store/src/codec.rs::FactRecord`). At
   `RESUMES_WITHOUT_PROGRESS` = 10 ends no new host is put in place and the owner ends in `lost()`: the task holds on
   the card that its session could not be resumed. A restart of the daemon counts on from the journal; a takeover the
   user asks for starts the count again. Which hosts are replaced again is the adapter's declaration, not a provider
