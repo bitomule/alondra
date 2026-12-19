@@ -14,7 +14,7 @@ use super::{
 use alondra_domain_model::specs::{self, AmendmentState, ApprovedSpecs, SpecContent, SpecDirs, SpecDraft, SpecFileKind, SpecFiles, SpecLevel, SpecMode};
 use std::collections::{BTreeMap, BTreeSet};
 use alondra_domain_model::spec_card::SpecCard;
-use alondra_domain_model::{Author, Hold, Interaction, InteractionPayload, Scope, SystemCard, Task, TaskId};
+use alondra_domain_model::{Hold, Interaction, InteractionPayload, Scope, Task, TaskId};
 use alondra_domain_model::specs::engine;
 use serde_json::json;
 

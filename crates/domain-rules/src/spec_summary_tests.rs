@@ -146,8 +146,8 @@ fn a_change_to_approved_specs_reads_as_its_summary() {
     let why = at(&format!("**Why**\n\n{}", summary.why));
     let note = at("Technical note: It also adjusts which files the spec covers");
     assert!(table < diagram && diagram < why && why < note, "{body}");
-    for path in ["specs/", ".feature", "boundary.toml", "crates/github"] {
-        assert!(!body.contains(path), "{path} is in {body}");
+    for file_only in ["specs/", ".feature", "boundary.toml", "crates/github", "@id:", "Scenario", "Given a paid order of 30 EUR", "When 10 EUR are refunded", "Then the customer receives 10 EUR", "When 0 EUR are refunded", "Then the refund is refused"] {
+        assert!(!body.contains(file_only), "{file_only} is in {body}");
     }
     assert_eq!(buttons, ["Approve the change", "Keep the approved specs"]);
 }
@@ -179,7 +179,7 @@ fn a_lasting_decision_reads_as_its_summary() {
     assert_eq!(shown.effective_title(), "A refund never gives back more than what is left of the order");
     let body = shown.content.unwrap().body;
     assert!(body.contains("The second refund is cut to what is left") && body.contains("**Why**\n\nPartial refunds"), "{body}");
-    for file_only in ["CONTEXT-ONLY-IN-THE-FILE", "Consequences", "Context"] {
+    for file_only in ["CONTEXT-ONLY-IN-THE-FILE", "CONSEQUENCES-ONLY-IN-THE-FILE", "CONFIRMATION-ONLY-IN-THE-FILE", "Consequences", "Confirmation", "Context"] {
         assert!(!body.contains(file_only), "{file_only} is in {body}");
     }
     let labels: Vec<_> = spec_card.options(Lang::En).into_iter().map(|option| (option.id, option.label)).collect();

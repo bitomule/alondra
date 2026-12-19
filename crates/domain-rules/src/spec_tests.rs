@@ -243,7 +243,7 @@ pub(super) fn amendment_of(zero: &str, summary: Option<alondra_domain_model::spe
 /// A lasting decision of the task `running(false)` makes, proposed with `summary`.
 pub(super) fn decision_proposal(id: &str, context: &str, summary: Option<alondra_domain_model::spec_summary::SpecSummary>) -> Command {
     let base = Mem::project();
-    let fields = DecisionFields { id: id.into(), title: format!("Decide {id}"), context: context.into(), decision: "d".into(), consequences: "e".into(), confirmation: "f".into(), supersedes: vec![] };
+    let fields = DecisionFields { id: id.into(), title: format!("Decide {id}"), context: context.into(), decision: "d".into(), consequences: "CONSEQUENCES-ONLY-IN-THE-FILE".into(), confirmation: "CONFIRMATION-ONLY-IN-THE-FILE".into(), supersedes: vec![] };
     let dirs = specs::check(&base, &SpecFiles::new(), &specs::NoImages).dirs;
     let files = specs::decision_files(&fields, "2026-11-26", &dirs, &base).unwrap();
     let check = specs::check(&base, &files, &specs::NoImages);
