@@ -18,15 +18,15 @@ deadlines that each say why they exist, and tests that prove no task is left sta
 
 ## The seven visible states
 
-| State | When | Block of the Tasks list |
-|---|---|---|
-| Working | A turn runs, work of the node's own runs in the background, or the work it declared for after the merge runs | In progress |
-| Waiting | It goes on by itself: a slot of the gate (with its place), memory, disk, the provider's usage limit (with its reset time), the provider's API, another task or pull request, or a short step of Alondra's own | Waiting |
-| Needs you | A card of yours is open that is not its delivery, and the inbox lists it | For you |
-| Paused | You paused it, or interrupted its turn | Waiting |
-| Delivered | Its result is presented: for your review, held behind another task, or accepted and closing | For you / In progress |
-| Finished | Completed | — |
-| Cancelled | Cancelled by you, or closed by Alondra with the reason | — |
+| State | When |
+|---|---|
+| Working | A turn runs, work of the node's own runs in the background, or the work it declared for after the merge runs |
+| Waiting | It goes on by itself: a slot of the gate (with its place), memory, disk, the provider's usage limit (with its reset time), the provider's API, another task or pull request, or a short step of Alondra's own |
+| Needs you | A card of yours is open that is not its delivery, and the inbox lists it |
+| Paused | You paused it, or interrupted its turn |
+| Delivered | Its result is presented: for your review, held behind another task, or accepted and closing |
+| Finished | Completed |
+| Cancelled | Cancelled by you, or closed by Alondra with the reason |
 
 Precedence, first match wins (`situation_with` in `crates/domain-model/src/situation.rs`):
 ended; a card of yours the inbox lists; a closed node, which reads as waiting for a slot before
@@ -35,6 +35,22 @@ while its last turn runs; a live turn or work; your pause; a card of yours the i
 yet, which reads as a step of Alondra's; a standing delivery; a cancellation still winding down,
 which already reads as cancelled; waiting, with its reason. `Waiting` without a reason cannot be
 built.
+
+## Three groups: inbox, working and queued
+
+Every open task is counted in exactly one of three groups (`Tally`, decided by `TaskReading::tally`
+in `crates/domain-model/src/read_index.rs` and never stored), and the Tasks list, the header, the Mac
+window, the TUI, `alondra status` and the Live Activity all read it:
+
+| Group | When | Block of the Tasks list |
+|---|---|---|
+| Working | It holds a slot of the working limit: a turn, a step Alondra takes for it, or commands that still run | Trabajando / Working |
+| Inbox | It holds no slot and waits for you: a card to answer, act on or test, or its result or plan to review | Bandeja / Inbox |
+| Queued | Any other open task: it waits for a slot, memory, disk, a usage limit, the provider, another task or a step, or you paused it | En cola / Queued |
+
+Holding a slot wins over a card, so the working count is always the number of slots in use
+(`ReadIndex::slots`); a task that ended is in none. The row of each task still says what it waits
+for. The decision is `docs/decisions/three-task-counts.md`.
 
 Every task that has not ended is in exactly one block of the Tasks list, and it never depends on its
 request: `task_bucket` in `crates/views/src/tasks.rs` puts an open task in the active list whether its
@@ -46,8 +62,8 @@ every request flag.
 `Situation` (`crates/domain-model/src/situation.rs`) is that state, computed once per task in the
 `ReadIndex` from the lifecycle, the task's row (a closed node, a cancellation winding down) and the
 cards the inbox lists. Labels, icons, detail lines, blocks, counters, the Live Activity and the
-gate's slots all read it (`classify` in `crates/views/src/task_state.rs`, `Tally` for blocks and
-counts); clients never compute a state.
+gate's slots all read it (`classify` in `crates/views/src/task_state.rs`, and `Tally` with the slot
+for blocks and counts); clients never compute a state.
 
 A step of Alondra's own (starting a session, handing an input or an answer, waking a node) holds a
 slot of the gate and is not work: the header says how many tasks work, the queue says how many

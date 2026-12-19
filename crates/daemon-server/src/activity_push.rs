@@ -253,8 +253,6 @@ fn payload(counts: ActivityCounts, mac_name: &str, measured_at_ms: u64, seq: u64
         "needs_you": counts.needs_you,
         "working": counts.working,
         "queued": counts.queued,
-        "paused": counts.paused,
-        "other_waiting": counts.waiting,
         "mac_name": mac_name,
         "measured_at_ms": measured_at_ms,
         "seq": seq,
@@ -583,6 +581,17 @@ mod tests {
         assert_eq!(opened, json!({"push_binding": binding, "payload": body}));
         let other = SecretKey::from_slice(&[0x63; 32]).unwrap();
         assert!(envelope.open(mac_signing.verifying_key(), &other, "mac-1", "phone-1", "mac-1", envelope.expires_at_ms).is_err(), "only that phone opens it");
+    }
+
+    /// The Live Activity says what the header counts: the tasks in the inbox, working and queued, under the
+    /// keys the installed apps already read, and no count the header no longer has.
+    #[test]
+    fn the_live_activity_carries_the_three_counts_of_the_header() {
+        let counts = ActivityCounts { inbox: 5, needs_you: 2, working: 3, queued: 4 };
+        let body = payload(counts, "Mac mini", 1, 2);
+        assert_eq!((body["inbox"].clone(), body["waiting"].clone(), body["needs_you"].clone(), body["working"].clone(), body["queued"].clone()),
+            (json!(5), json!(2), json!(2), json!(3), json!(4)));
+        assert!(body.get("paused").is_none() && body.get("other_waiting").is_none(), "{body}");
     }
 
     const ACTIVITY_PUSH_FIXTURE: &str = "fixtures/push/activity.json";

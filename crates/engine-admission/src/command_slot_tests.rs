@@ -135,6 +135,35 @@ fn a_task_whose_node_ended_its_turn_on_a_command_keeps_its_slot() {
     assert_eq!(working_tasks(&*domain, &domain.state().unwrap()), BTreeSet::from([TaskId::from("t-a")]));
 }
 
+/// With the limit at 3 and 9 open tasks, the header counts as working exactly the 3 the gate gives a
+/// slot: two turns and a task whose command runs while it asks the user something.
+#[test]
+fn with_three_slots_and_nine_open_tasks_the_header_counts_three_working() {
+    let (_home, domain) = world();
+    limit(&domain, 3);
+    for n in 0..9 {
+        create(&domain, &format!("t-{n}"), TaskPriority::Normal);
+    }
+    for id in ["t-3", "t-4", "t-5"] {
+        waits_for_its_turn(&domain, id);
+    }
+    for id in ["t-6", "t-7"] {
+        start(&domain, id, BASE);
+        finish(&domain, id, BASE);
+    }
+    start(&domain, "t-0", BASE);
+    start(&domain, "t-1", BASE);
+    start(&domain, "t-2", BASE);
+    hand_commands(&domain, "t-2", "call-1", 1);
+    command_starts(&domain, "t-2", "call-1", 0);
+    finish(&domain, "t-2", BASE);
+
+    assert_eq!(working(&domain), 3, "the gate gives 3 of 3 slots");
+    let activity = ReadIndex::build(&domain.state().unwrap()).activity();
+    assert_eq!((activity.needs_you, activity.working, activity.queued), (2, 3, 4),
+        "the header counts the 3 tasks with a slot as working, t-2 too while it asks: {activity:?}");
+}
+
 // spec: command-runs.slot/several-commands-one-slot
 #[test]
 fn a_task_with_a_turn_and_four_commands_running_takes_one_slot() {

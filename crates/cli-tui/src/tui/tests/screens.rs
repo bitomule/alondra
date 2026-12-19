@@ -66,7 +66,7 @@ pub(super) fn minutes_ago(minutes: i64) -> String {
     iso(alondra_core::now_millis() - minutes * 60_000)
 }
 
-fn task(id: &str, request: &str, agent: Option<&str>, title: &str, state: TaskState) -> Task {
+pub(super) fn task(id: &str, request: &str, agent: Option<&str>, title: &str, state: TaskState) -> Task {
     Task {
         id: id.into(),
         request_id: request.into(),
@@ -282,7 +282,7 @@ fn split_group_navigation_reaches_waiting_in_both_directions() {
                 "one contiguous selected row at {index}: {screen}");
             assert!(selected[0].1.contains(&titles[index]), "selected row at {index}: {screen}");
             if index == keys.len() - 1 {
-                assert!(screen.contains("EN ESPERA") && screen.contains("t-waiting"), "{screen}");
+                assert!(screen.contains("EN COLA") && screen.contains("t-waiting"), "{screen}");
                 assert!(app.list_scroll > 0);
             }
             let selected = app.sel.clone();

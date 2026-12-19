@@ -1466,13 +1466,10 @@ fn the_mac_sidebar_lists_the_tasks_in_progress_by_project() {
     assert_eq!(row.badges[0], Label { text: "Needs you".into(), tone: Tone::Warning, elapsed: None }, "its task's state");
     assert_eq!(row.badges.len(), 1, "nothing that changes inside a turn, as what runs in its background");
     assert!(row.children.is_empty());
-    assert!(view.status.summary.ends_with(" · 1 in progress"), "{}", view.status.summary);
+    assert_eq!(view.status.summary, "1 in inbox · 0 working · 0 queued");
 }
 
-const TASK_TALLIES: [(&str, &str); 4] = [
-    ("needs_you", "block:for-you"), ("working", "block:working"), ("paused", "block:paused"),
-    ("other_waiting", "block:waiting"),
-];
+const TASK_TALLIES: [(&str, &str); 3] = [("needs_you", "block:inbox"), ("working", "block:working"), ("queued", "block:queued")];
 
 fn tally(view: &View, id: &str) -> u32 {
     view.status.counts.iter().find(|count| count.id == id).unwrap_or_else(|| panic!("count {id}")).value
@@ -2017,11 +2014,11 @@ fn a_task_that_has_not_started_says_what_refused_its_launch() {
     live.launch_refusals.insert("t-1".into(), LiveLaunchRefusal { reason: "launch_failed".into(), detail: Some("claude exited".into()) });
     assert_eq!(task_line(&state, &live, Lang::Es), "En espera · Reintento a las 14:05 · Su lanzamiento falló");
     assert_eq!(task_line(&state, &live, Lang::En), "Waiting · Trying again at 14:05 · Its launch failed");
-    assert_eq!(active_row(&state, &live, Client::Mac, Lang::Es, "t-1").0, "block:waiting", "it tries again by itself");
+    assert_eq!(active_row(&state, &live, Client::Mac, Lang::Es, "t-1").0, "block:queued", "it tries again by itself");
     live.launch_refusals.clear();
     live.start_waits.insert("t-1".into(), LiveStartWait::Room);
     assert_eq!(task_line(&state, &live, Lang::Es), "En espera · Arranca cuando haya sitio", "with a plan it is queued, not «Arrancando»");
-    assert_eq!(active_row(&state, &live, Client::Mac, Lang::Es, "t-1").0, "block:waiting");
+    assert_eq!(active_row(&state, &live, Client::Mac, Lang::Es, "t-1").0, "block:queued");
     live.start_waits.clear();
     let mut base = state.tasks[&"t-1".into()].clone();
     base.id = "t-base".into();
@@ -2038,7 +2035,7 @@ fn a_task_that_has_not_started_says_what_refused_its_launch() {
     });
     assert_eq!(task_line(&state, &live, Lang::Es), "En espera · Claude Code no confía en su carpeta");
     assert_eq!(task_line(&state, &live, Lang::En), "Waiting · Claude Code doesn't trust its folder");
-    assert_eq!(active_row(&state, &live, Client::Mac, Lang::Es, "t-1").0, "block:waiting", "no card asks for it, so it is not «Para ti»");
+    assert_eq!(active_row(&state, &live, Client::Mac, Lang::Es, "t-1").0, "block:queued", "no card asks for it, so it is not «Para ti»");
     live.launch_refusals.insert("t-1".into(), LiveLaunchRefusal { reason: "usage_exhausted".into(), detail: None });
     assert_eq!(task_line(&state, &live, Lang::Es), "En espera · Límite de uso alcanzado");
     live.launch_refusals.insert("t-1".into(), LiveLaunchRefusal {
@@ -2061,7 +2058,7 @@ fn worktrees_root_unavailable_explains_waiting_in_both_languages_without_a_user_
     live.launch_refusals.insert("t-1".into(), LiveLaunchRefusal { reason: "worktrees_unavailable".into(), detail: None });
     assert_eq!(task_line(&state, &live, Lang::Es), "En espera · Carpeta de worktrees no disponible");
     assert_eq!(task_line(&state, &live, Lang::En), "Waiting · Worktree folder unavailable");
-    assert_eq!(active_row(&state, &live, Client::Tui, Lang::Es, "t-1").0, "block:waiting");
+    assert_eq!(active_row(&state, &live, Client::Tui, Lang::Es, "t-1").0, "block:queued");
 }
 
 /// 14 October: t-holepunch-iroh-prototype ended its turn with no card and said «Sin actividad» on
@@ -2096,7 +2093,7 @@ fn a_running_task_whose_node_session_closed_says_it_stopped_never_working_nor_no
     assert_eq!(task_state_text(&state, &live, Lang::Es), "En espera");
     assert_eq!(task_state_text(&state, &live, Lang::En), "Waiting");
     let (block, row) = active_row(&state, &live, Client::Mac, Lang::Es, "t-1");
-    assert_eq!((block.as_str(), row.subtitle.as_deref()), ("block:waiting", Some("Su sesión terminó sin que entregara")));
+    assert_eq!((block.as_str(), row.subtitle.as_deref()), ("block:queued", Some("Su sesión terminó sin que entregara")));
 }
 
 /// 15 October: a task reopened after its node closed said «Detenida · Su sesión se cerró sin que
@@ -2115,7 +2112,7 @@ fn a_reopened_task_waiting_in_the_queue_says_its_place_and_why_never_that_it_sto
         let shown = serde_json::to_string(&row).unwrap();
         assert!(shown.contains("Arranca cuando haya sitio") && !shown.contains("2.º de 5"), "{client:?}: {shown}");
         assert!(!shown.contains("Detenida") && !shown.contains("sin que entregara"), "{client:?}: {shown}");
-        assert_eq!(block, "block:waiting", "{client:?}");
+        assert_eq!(block, "block:queued", "{client:?}");
         let detail = detail_state_text(&state, &live, client, Lang::Es);
         assert!(detail.contains("2.º de 5 · 4 de 4 huecos ocupados"), "{client:?}: {detail}");
     }
@@ -2223,7 +2220,7 @@ fn a_task_whose_node_the_machine_paused_never_says_it_works_on_any_screen() {
     ] {
         assert_eq!(task_state_text(&state, &live, Lang::Es), "En espera");
         let (block, row) = active_row(&state, &live, Client::Mac, Lang::Es, "t-1");
-        assert_eq!((block.as_str(), row.subtitle.as_deref()), ("block:waiting", Some(fact)));
+        assert_eq!((block.as_str(), row.subtitle.as_deref()), ("block:queued", Some(fact)));
         for (screen, text) in every_screen(&state, &live) {
             assert!(!text.contains("Trabajando"), "{screen} says the task works: {text}");
         }
@@ -2264,7 +2261,7 @@ fn a_paused_task_the_gate_queues_reads_waiting_for_a_slot_in_icon_label_and_deta
     let queued = LiveQueued { node: Some("a-1".into()), pausable: true, task_id: "t-1".into(), position: 1, of: 1, hold: LiveHold::Slots { working: 6, limit: 6 } };
     let live = pacing_live(vec![queued], vec![], None);
     let (block, row) = active_row(&state, &live, Client::Mac, Lang::En, "t-1");
-    assert_eq!((block.as_str(), row.icon), ("block:waiting", Icon::Task));
+    assert_eq!((block.as_str(), row.icon), ("block:queued", Icon::Task));
     assert_eq!(row.badges.first().map(|badge| badge.text.as_str()), Some("Waiting"));
     let detail = detail_state_text(&state, &live, Client::Mac, Lang::En);
     assert!(!detail.contains("Paused"), "{detail}");
@@ -3475,7 +3472,7 @@ fn a_task_that_waits_for_another_is_in_waiting_saying_what_it_waits_for() {
     state.requests.get_mut(&"r-1".into()).unwrap().title = Some("Two steps".into());
     for client in [Client::Ios, Client::Mac, Client::Tui] {
         let (block, waiting) = active_row(&state, &LiveSnapshot::default(), client, Lang::En, "t-2");
-        assert_eq!((block.as_str(), fact_of(&waiting)), ("block:waiting", Some("Waits for “Build a feature”")), "{client:?}");
+        assert_eq!((block.as_str(), fact_of(&waiting)), ("block:queued", Some("Waits for “Build a feature”")), "{client:?}");
         let rows = rows_of(&state, client, Lang::En);
         assert!(rows.iter().all(|row| !row.id.starts_with("chain:")), "{client:?}: nothing folds under the task it waits for");
         assert_eq!(occurrences(&rows, "group:r-1"), 0, "{client:?}: its two tasks are in different blocks, so neither needs a header");
@@ -3520,7 +3517,7 @@ fn a_task_that_waits_for_another_requests_task_is_in_waiting_once() {
     for client in [Client::Ios, Client::Mac, Client::Tui] {
         let (block, waiting) = active_row(&state, &LiveSnapshot::default(), client, Lang::En, "t-4");
         assert_eq!((block.as_str(), waiting.title.as_str(), fact_of(&waiting)),
-            ("block:waiting", "Decrement the badge", Some("Waits for “Build a feature”")), "{client:?}");
+            ("block:queued", "Decrement the badge", Some("Waits for “Build a feature”")), "{client:?}");
         let rows = rows_of(&state, client, Lang::En);
         assert_eq!(occurrences(&rows, "t-4"), 1, "{client:?}");
         assert!(rows.iter().all(|row| !row.id.starts_with("waits:") && row.id != "from"), "{client:?}: no «waits for» or «from» rows");
@@ -3634,7 +3631,7 @@ fn the_blocks_of_the_active_list_add_up_to_its_count() {
     let rows = active_rows(&state, &live, Client::Ios, Lang::En);
     for id in ["t-2b", "t-4", "t-5", "t-6", "t-7", "t-8", "t-9"] {
         let places: Vec<&str> = rows.iter().filter(|(_, row)| row.id == id).map(|(block, _)| block.as_str()).collect();
-        assert_eq!(places, ["block:waiting"], "{id} is listed once, in Waiting");
+        assert_eq!(places, ["block:queued"], "{id} is listed once, in Waiting");
     }
     let spanish = active_rows(&state, &live, Client::Ios, Lang::Es);
     let fact = |id: &str| spanish.iter().find(|(_, row)| row.id == id).and_then(|(_, row)| fact_of(row)).map(str::to_owned);
@@ -3659,7 +3656,7 @@ fn free_memory_that_does_not_change_admission_does_not_change_the_tasks_list() {
             let twelve = render(&state, &with_free(12), client, lang, "tasks", "");
             assert_eq!(twelve.version, render(&state, &with_free(9), client, lang, "tasks", "").version, "{client:?} {lang:?}");
             let blocks = active_blocks(&state, &with_free(12), client, lang);
-            let waiting = find(&blocks, "block:waiting");
+            let waiting = find(&blocks, "block:queued");
             let line = if lang == Lang::Es { "Los arranques nuevos esperan: el Mac va justo de memoria" } else { "New starts wait: the Mac is short of memory" };
             assert_eq!(waiting.subtitle.as_deref(), Some(line), "{client:?} {lang:?}: said once, in the header");
             for queued in ["t-queued-next", "t-queued-later"] {
@@ -3671,7 +3668,7 @@ fn free_memory_that_does_not_change_admission_does_not_change_the_tasks_list() {
     let mut slots = live.clone();
     slots.pacing.as_mut().unwrap().queued.iter_mut().for_each(|queued| queued.hold = LiveHold::Slots { working: 6, limit: 6 });
     let blocks = active_blocks(&state, &slots, Client::Ios, Lang::Es);
-    assert_eq!(find(&blocks, "block:waiting").subtitle, None, "the Mac lets them start: nothing to say about it");
+    assert_eq!(find(&blocks, "block:queued").subtitle, None, "the Mac lets them start: nothing to say about it");
 }
 
 fn orchestrator_waiting(can_retry: bool) -> LiveSnapshot {
@@ -7545,22 +7542,22 @@ fn the_active_list_is_for_you_then_in_progress_then_waiting_each_in_its_own_orde
         queued: ["t-q1", "t-q2"].iter().enumerate().map(|(index, id)| LiveQueued {
             node: None, pausable: true, task_id: (*id).into(), position: index + 1, of: 2, hold: LiveHold::Slots { working: 2, limit: 2 } }).collect() });
     assert_eq!(block_ids(&state, &live), [
-        ("block:for-you".to_owned(), vec!["t-old".to_owned(), "t-new".to_owned()]),
+        ("block:inbox".to_owned(), vec!["t-old".to_owned(), "t-new".to_owned()]),
         ("block:working".to_owned(), vec!["t-busy".to_owned(), "t-run2".to_owned()]),
-        ("block:waiting".to_owned(), vec!["t-q1".to_owned(), "t-q2".to_owned()]),
+        ("block:queued".to_owned(), vec!["t-q1".to_owned(), "t-q2".to_owned()]),
     ], "longest waiting first, the latest to start working first, the queue by its place");
     let blocks = active_blocks(&state, &live, Client::Ios, Lang::Es);
     assert_eq!(blocks.iter().map(|block| (block.title.as_str(), block.trailing.clone())).collect::<Vec<_>>(), [
-        ("Esperando por ti", Some(Trailing::Text { text: "2".into() })),
+        ("Bandeja", Some(Trailing::Text { text: "2".into() })),
         ("Trabajando", Some(Trailing::Text { text: "2".into() })),
-        ("En espera", Some(Trailing::Text { text: "2".into() })),
+        ("En cola", Some(Trailing::Text { text: "2".into() })),
     ]);
     let (_, queued) = active_row(&state, &live, Client::Mac, Lang::Es, "t-q2");
     assert_eq!((queued.badges[0].text.as_str(), queued.subtitle.as_deref()), ("En espera", Some("Arranca cuando haya sitio")));
     live.pacing.as_mut().unwrap().queued[0].hold = LiveHold::Next;
     assert_eq!(active_row(&state, &live, Client::Mac, Lang::Es, "t-q1").1.subtitle.as_deref(), Some("Arranca cuando haya sitio"));
     state.tasks.retain(|id, _| id.0.starts_with("t-q"));
-    assert_eq!(block_ids(&state, &live).iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["block:waiting"], "an empty block is not shown");
+    assert_eq!(block_ids(&state, &live).iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["block:queued"], "an empty block is not shown");
 }
 
 #[test]
@@ -7625,7 +7622,7 @@ fn a_task_that_needs_you_says_its_question_never_its_own_title() {
     let live = LiveSnapshot::default();
     let (block, ios) = active_row(&state, &live, Client::Ios, Lang::Es, "t-1");
     let fact = ios.children.iter().find(|child| child.id == "activity").map(|line| line.title.clone()).unwrap();
-    assert_eq!(block, "block:for-you");
+    assert_eq!(block, "block:inbox");
     assert!(!fact.contains(&state.tasks[&"t-1".into()].title), "{fact}");
     if pending > 1 {
         assert_eq!(fact, format!("{pending} preguntas abiertas"));
@@ -7811,7 +7808,7 @@ fn the_golden_tasks_list_lists_the_tasks_that_wait_for_another_in_waiting() {
         let waiting: Vec<_> = rows.iter().filter(|(_, row)| fact_of(row).is_some_and(|fact| fact.starts_with("Waits for"))).collect();
         assert!(!waiting.is_empty(), "{name}: the golden has tasks that wait for another");
         for (parents, row) in waiting {
-            assert_eq!(parents.first().map(String::as_str), Some("block:waiting"), "{name}: {} is in Waiting", row.id);
+            assert_eq!(parents.first().map(String::as_str), Some("block:queued"), "{name}: {} is in Waiting", row.id);
         }
     }
 }
@@ -7874,7 +7871,7 @@ struct Said {
 fn said(state: &DomainState, client: Client, lang: Lang) -> Said {
     let live = LiveSnapshot::default();
     let blocks = active_blocks(state, &live, client, lang);
-    let for_you_block = blocks.iter().find(|block| block.id == "block:for-you");
+    let for_you_block = blocks.iter().find(|block| block.id == "block:inbox");
     let for_you = for_you_block.map(|block| block.children.iter().map(|row| row.id.clone()).collect()).unwrap_or_default();
     let for_you_count = for_you_block.and_then(|block| match &block.trailing {
         Some(Trailing::Text { text }) => Some(text.clone()),
@@ -10646,10 +10643,10 @@ const SEVEN_STATES: [(&str, &str); 7] = [
 /// What each state of `live_states()` reads, in the order of that list: the state and the block of the Tasks list.
 const LIVE_STATES_READ: [(usize, &str); 18] = [
     (0, "block:working"), (0, "block:working"), (0, "block:working"),
-    (1, "block:waiting"), (1, "block:waiting"), (1, "block:waiting"), (1, "block:waiting"),
-    (4, "block:waiting"), (4, "block:waiting"),
-    (4, "block:waiting"), (2, "block:for-you"), (3, "block:paused"),
-    (1, "block:waiting"), (1, "block:waiting"), (1, "block:waiting"), (1, "block:waiting"), (1, "block:waiting"), (1, "block:waiting"),
+    (1, "block:working"), (1, "block:working"), (1, "block:working"), (1, "block:queued"),
+    (4, "block:queued"), (4, "block:queued"),
+    (4, "block:queued"), (2, "block:inbox"), (3, "block:queued"),
+    (1, "block:queued"), (1, "block:queued"), (1, "block:queued"), (1, "block:queued"), (1, "block:queued"), (1, "block:queued"),
 ];
 
 fn listed_t1(state: &DomainState, in_state: Option<&alondra_domain::LiveState>, client: Client, lang: Lang) -> (String, Row) {

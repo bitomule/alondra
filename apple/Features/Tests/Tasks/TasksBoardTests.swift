@@ -94,7 +94,7 @@ final class TasksBoardTests: XCTestCase {
 
     func testAScheduledRunInProgressIsAnActiveRequestMarkedScheduled() throws {
         let board = TasksBoard(document: try Fixtures.document("tasks-ios"))
-        XCTAssertEqual(board.active.blocks.map(\.id), ["block:for-you", "block:working", "block:paused", "block:waiting"])
+        XCTAssertEqual(board.active.blocks.map(\.id), ["block:inbox", "block:working", "block:queued", "block:queued"])
         let request = try XCTUnwrap(board.active.requests.first { $0.id == "t-scheduled-lumo" })
         let task = try XCTUnwrap(request.tasks.first)
 
@@ -125,7 +125,7 @@ final class TasksBoardTests: XCTestCase {
 
     func testATaskThatWaitsForAnotherIsInWaitingSayingWhatItWaitsFor() throws {
         let board = TasksBoard(document: try Fixtures.document("tasks-ios"))
-        let waiting = try XCTUnwrap(board.active.blocks.first { $0.id == "block:waiting" })
+        let waiting = try XCTUnwrap(board.active.blocks.first { $0.id == "block:queued" })
         let task = try XCTUnwrap(waiting.requests.flatMap(\.tasks).first { $0.id == "t-badge-decrement" })
 
         XCTAssertEqual(task.activity, "Waits for “Restore the native review experience” · Badge accuracy")

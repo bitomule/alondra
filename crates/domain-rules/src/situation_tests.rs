@@ -178,20 +178,32 @@ proptest! {
         })?;
     }
 
+    /// Every open task is counted in exactly one of inbox, working and queued, a task that ended in
+    /// none, and the working count is the slots the gate counts in use.
     #[test]
-    fn the_header_the_live_activity_and_the_slots_count_the_same_tasks(history in histories()) {
+    fn every_open_task_is_counted_once_and_working_is_the_slots_in_use(history in histories()) {
         each_state(&history, |s, index| {
-            let working = s.tasks.values().filter(|task| matches!(situation(index, &task.id), Situation::Working(_))).count() as u32;
-            if index.activity().working != working {
-                return Err(format!("the header counts {} working, the tasks say {working}", index.activity().working));
+            let counts = index.activity();
+            let holds = |task: &Task| index.task(&task.id).is_some_and(|reading| reading.holds_slot);
+            let ending = |task: &Task| matches!(situation(index, &task.id), Situation::Finished | Situation::Cancelled);
+            let open = s.tasks.values().filter(|task| !task.state.terminal() && (holds(task) || !ending(task))).count() as u32;
+            if counts.tasks() != open {
+                return Err(format!("the header counts {} tasks ({counts:?}), {open} are open", counts.tasks()));
             }
-            let for_you = s.tasks.values().filter(|task| match situation(index, &task.id) {
-                Situation::NeedsYou => true,
-                Situation::Delivered(crate::Delivery::ForReview) => index.task(&task.id).is_some_and(|reading| reading.for_you()),
-                Situation::Working(_) | Situation::Waiting(_) | Situation::Paused | Situation::Delivered(_) | Situation::Finished | Situation::Cancelled => false,
-            }).count() as u32;
-            if index.activity().needs_you != for_you {
-                return Err(format!("the header counts {} waiting for you, {for_you} tasks need the user or have their delivery in front of them", index.activity().needs_you));
+            let holding: Vec<&Task> = s.tasks.values().filter(|task| holds(task)).collect();
+            if counts.working != holding.len() as u32 {
+                return Err(format!("the header counts {} working, {} tasks hold a slot", counts.working, holding.len()));
+            }
+            let waits_for_its_turn = |task: &Task| !alondra_domain_model::runs_commands(task) && s.waits_for_turn(&task.id);
+            for task in s.tasks.values().filter(|task| !task.state.terminal()) {
+                let in_gate = task.agent_id.as_ref().is_some_and(|agent| index.holds_slot(agent));
+                if holds(task) != (in_gate && !waits_for_its_turn(task)) {
+                    return Err(format!("{} holds a slot: {}, the gate counts its node: {in_gate}, it waits for its turn: {}", task.id, holds(task), waits_for_its_turn(task)));
+                }
+            }
+            let for_you = s.tasks.values().filter(|task| !holds(task) && index.task(&task.id).is_some_and(TaskReading::for_you)).count() as u32;
+            if counts.needs_you != for_you {
+                return Err(format!("the header counts {} in the inbox, {for_you} tasks without a slot wait for the user", counts.needs_you));
             }
             Ok(())
         })?;
@@ -295,35 +307,34 @@ fn a_paused_task_the_gate_queues_waits_for_a_slot_and_nothing_else_changes() {
     }
 }
 
-/// What the header, the Live Activity and the Tasks list count a task as comes from its situation alone, and a
-/// task that ended counts as nothing.
+/// A task is working while it holds a slot, even with a card open; without one it is in the inbox when
+/// it waits for the user and queued otherwise; once it ended it counts as nothing.
 #[test]
-fn a_situation_counts_as_exactly_one_category() {
+fn a_task_counts_in_exactly_one_group() {
     use super::Tally::*;
+    let index = ReadIndex::build(&three_tasks());
+    let base = index.task(&SDK.into()).expect("the SDK task has a reading").clone();
+    let read = |situation, holds_slot| TaskReading { situation, holds_slot, ..base.clone() };
     let waits = |waits| Situation::Waiting(waits);
     let cases = [
-        (Situation::NeedsYou, Some(NeedsYou)),
-        (Situation::Working(Doing::Turn), Some(Working)),
-        (Situation::Working(Doing::OwnWork), Some(Working)),
-        (Situation::Working(Doing::AfterMerge), Some(Working)),
-        (Situation::Working(Doing::Commands), Some(Working)),
-        (waits(WaitsFor::Slot), Some(Queued)),
-        (waits(WaitsFor::Machine), Some(Queued)),
-        (waits(WaitsFor::Disk), Some(Queued)),
-        (waits(WaitsFor::Usage), Some(Queued)),
-        (waits(WaitsFor::ProviderApi), Some(Queued)),
-        (Situation::Paused, Some(Paused)),
-        (waits(WaitsFor::Tasks), Some(Waiting)),
-        (waits(WaitsFor::PlanReview), Some(Waiting)),
-        (waits(WaitsFor::Step(AlondraStep::Starting)), Some(Waiting)),
-        (Situation::Delivered(Delivery::ForReview), Some(Waiting)),
-        (Situation::Delivered(Delivery::Blocked), Some(Waiting)),
-        (Situation::Delivered(Delivery::Closing), Some(Waiting)),
-        (Situation::Finished, None),
-        (Situation::Cancelled, None),
+        (read(Situation::NeedsYou, false), Some(Inbox)),
+        (read(Situation::NeedsYou, true), Some(Working)),
+        (read(Situation::Working(Doing::Turn), true), Some(Working)),
+        (read(Situation::Working(Doing::Commands), true), Some(Working)),
+        (read(Situation::Working(Doing::Turn), false), Some(Queued)),
+        (read(waits(WaitsFor::Slot), false), Some(Queued)),
+        (read(waits(WaitsFor::Disk), false), Some(Queued)),
+        (read(waits(WaitsFor::Tasks), false), Some(Queued)),
+        (read(waits(WaitsFor::PlanReview), false), Some(Queued)),
+        (read(waits(WaitsFor::Step(AlondraStep::Starting)), true), Some(Working)),
+        (read(Situation::Paused, false), Some(Queued)),
+        (read(Situation::Delivered(Delivery::Closing), false), Some(Queued)),
+        (read(Situation::Cancelled, true), Some(Working)),
+        (read(Situation::Finished, false), None),
+        (read(Situation::Cancelled, false), None),
     ];
-    for (situation, tally) in cases {
-        assert_eq!(situation.tally(), tally, "{situation:?}");
+    for (reading, tally) in cases {
+        assert_eq!(reading.tally(), tally, "{:?} holding a slot: {}", reading.situation, reading.holds_slot);
     }
 }
 
@@ -366,8 +377,8 @@ fn an_answer_to_a_card_of_a_replaced_node_reaches_the_new_node() {
         matches!(record, LifecycleRecord::Told { answers: Some(card), .. } if card.0 == "question-0")));
 }
 
-/// A task created to wait for another one is waiting for that task, not for a slot: it is counted
-/// with the tasks that wait, never in the queue, until what it waits for lands.
+/// A task created to wait for another one is waiting for that task, not for a slot, and is queued
+/// until what it waits for lands.
 #[test]
 fn an_unstarted_task_that_waits_for_another_waits_for_tasks_not_for_a_slot() {
     let mut s = DomainState::new("epoch");
@@ -383,7 +394,7 @@ fn an_unstarted_task_that_waits_for_another_waits_for_tasks_not_for_a_slot() {
     assert_eq!(s.tasks[&second].state, TaskState::WaitingDependency);
     let index = ReadIndex::build(&s);
     assert_eq!(situation(&index, &second), Situation::Waiting(WaitsFor::Tasks));
-    assert_eq!(situation(&index, &second).tally(), Some(Tally::Waiting));
+    assert_eq!(index.task(&second).and_then(TaskReading::tally), Some(Tally::Queued));
     assert_eq!(situation(&index, &"first".into()), Situation::Waiting(WaitsFor::Slot), "the task it waits for is the one in the queue");
     let owed = s.obligation_of(&second).expect("a live task owes something");
     assert_eq!((owed.party, owed.owed), (Party::Tasks, alondra_domain::Owed::Tasks));

@@ -84,17 +84,9 @@ pub fn wire(registry: &alondra_engine_ports::Registry) {
 pub fn inbox_badge(index: &alondra_domain_model::ReadIndex) -> u32 {
     index.cards().iter().filter(|item| home::asks(item)).count() as u32
 }
-/// The counts the status header and the phone's Live Activity show, so they never differ: the index's, with a paused
-/// task the gate queues counted as queued, as the list says it.
+/// The counts the status header and the phone's Live Activity show, so they never differ: the index's.
 pub fn activity_counts(context: &RenderContext<'_>) -> alondra_domain_model::ActivityCounts {
-    let mut counts = context.index.activity();
-    let queued = context.domain.tasks.values()
-        .filter(|task| task_state::tally(task, context) == Some(alondra_domain_model::Tally::Queued)
-            && context.reading(&task.id).and_then(alondra_domain_model::TaskReading::tally) == Some(alondra_domain_model::Tally::Paused))
-        .count() as u32;
-    counts.paused -= queued;
-    counts.queued += queued;
-    counts
+    context.index.activity()
 }
 /// The cards of the Waiting for You queue, by the id a push names them with (`alondra.card`).
 pub fn waiting_cards(index: &alondra_domain_model::ReadIndex) -> Vec<String> {
