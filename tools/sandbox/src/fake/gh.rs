@@ -102,6 +102,7 @@ pub fn run(fakes: &Fakes, args: &[String]) -> Result<i32> {
         return super::github_api::api(fakes, method, path, rest == ["--input", "-"]);
     }
     let answer = match words.as_slice() {
+        ["auth", "token", "--hostname", host] => token(host),
         ["pr", "view", url, "--json", fields, rest @ ..] if url.starts_with("https://") => view(fakes, url, fields, rest),
         ["pr", "view", "--json", fields, ..] => view_branch(fakes, fields),
         ["pr", "merge", url, method, "--match-head-commit", head] => merge(fakes, url, method, head),
@@ -125,6 +126,15 @@ pub fn run(fakes: &Fakes, args: &[String]) -> Result<i32> {
             eprintln!("{error}");
             Ok(1)
         }
+    }
+}
+
+/// What `gh auth token` prints: the daemon reads it before every GitHub call, and the fake `gh`
+/// is signed in to github.com only, as a Mac with one account is.
+fn token(host: &str) -> Result<String, String> {
+    match host {
+        "github.com" => Ok("sandbox-token".into()),
+        _ => Err(format!("no oauth token found for {host}")),
     }
 }
 
@@ -400,4 +410,22 @@ pub fn open(fakes: &Fakes, worktree: &std::path::Path, number: u64, draft: bool,
     let stored = pr.clone();
     fakes.update_pr(number, move |slot| *slot = Some(stored))?;
     Ok(pr)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn gh(fakes: &Fakes, words: &[&str]) -> i32 {
+        run(fakes, &words.iter().map(|word| word.to_string()).collect::<Vec<_>>()).unwrap()
+    }
+
+    #[test]
+    fn the_fake_gh_is_signed_in_to_github_com_and_to_no_other_host() {
+        let sandbox = tempfile::tempdir().unwrap();
+        std::fs::create_dir(sandbox.path().join("fakes")).unwrap();
+        let fakes = Fakes::open(sandbox.path()).unwrap();
+        assert_eq!(gh(&fakes, &["auth", "token", "--hostname", "github.com"]), 0);
+        assert_eq!(gh(&fakes, &["auth", "token", "--hostname", "git.example.com"]), 1);
+    }
 }
