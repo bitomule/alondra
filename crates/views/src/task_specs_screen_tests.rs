@@ -280,21 +280,33 @@ mod from_the_map {
             let view = with_map(&planned(), lang, "task_specs:t-1");
             assert!(view.sections.iter().all(|section| section.title.as_deref() != Some(title)), "{:?}", view.sections.iter().map(|s| &s.id).collect::<Vec<_>>());
             assert!(!serde_json::to_string(&view).unwrap().contains(title));
+            let ids: Vec<&str> = view.sections.iter().map(|section| section.id.as_str()).collect();
+            assert_eq!(ids, ["spec_map"], "{lang:?}: the map is the only place that lists the files");
         }
     }
 
     // spec: task-specs-screen.from-cards/plan-card
     #[test]
     fn a_plan_card_opens_on_the_map_of_its_proposal() {
+        let mut state = planned();
+        state.interactions.get_mut(&"i-1".into()).unwrap().body = "Refund what is left of an order\n\n- [ ] Refund the rest of an order".into();
         for (lang, tabs) in [(Lang::En, ["Specs", "Plan"]), (Lang::Es, ["Specs", "Plan"])] {
-            let view = with_map(&planned(), lang, "card:i-1");
+            let view = with_map(&state, lang, "card:i-1");
             assert_eq!(view.tabs.iter().map(|tab| tab.title.as_str()).collect::<Vec<_>>(), tabs);
             let map_section = view.sections.iter().find(|section| section.items.iter().any(|item| matches!(item, Item::SpecMap(_)))).unwrap();
             assert_eq!(map_section.tab.as_deref(), Some("specs"));
             assert_eq!(the_map(&view).selected, "summary");
             let card = view.sections.iter().find(|section| section.id == "card").unwrap();
             assert_eq!(card.tab, None, "the buttons belong to the card, on both tabs");
-            assert!(view.sections.iter().filter(|section| section.id != "card" && section.id != map_section.id).all(|section| section.tab.as_deref() == Some("plan")));
+            let before = shown(&state, lang, "card:i-1");
+            for held in before.sections.iter().filter(|section| !["card", "specs", "spec_map"].contains(&section.id.as_str())) {
+                let now = view.sections.iter().find(|section| section.id == held.id).unwrap_or_else(|| panic!("{} is gone", held.id));
+                assert_eq!(now.tab.as_deref(), Some("plan"), "{}", held.id);
+                assert_eq!(serde_json::to_string(&now.items).unwrap(), serde_json::to_string(&held.items).unwrap(), "{}", held.id);
+            }
+            let text = serde_json::to_string(&view.sections.iter().filter(|section| section.tab.is_none() || section.tab.as_deref() == Some("plan")).collect::<Vec<_>>()).unwrap();
+            assert!(text.contains("Refund what is left of an order") && text.contains("Refund the rest of an order"), "{text}");
+            assert!(view.sections.iter().all(|section| section.id == "card" || section.tab.is_some()), "{lang:?}");
         }
     }
 
@@ -385,6 +397,9 @@ mod from_the_map {
             assert!(view.tabs.is_empty());
             let json = serde_json::to_string(&view).unwrap();
             assert!(!json.contains("spec_map") && !json.contains(r#""title":"Specs""#), "{key}: {json}");
+            let before = shown(&state, Lang::En, key);
+            assert_eq!(serde_json::to_string(&view.sections).unwrap(), serde_json::to_string(&before.sections).unwrap(), "{key}");
+            assert!(view.sections.iter().all(|section| section.id != "specs" && section.tab.is_none()), "{key}");
         }
     }
 
@@ -415,7 +430,13 @@ mod from_the_map {
         ClientCapabilities::default().adapt_view(&mut view, Lang::En);
         assert!(view.tabs.is_empty() && view.sections.iter().all(|section| section.tab.is_none()));
         let specs = view.sections.iter().find(|section| section.id == "specs").unwrap();
-        assert!(specs.items.iter().any(|item| matches!(item, Item::SpecSheet(_))));
+        let sheet = |item: &&Item| matches!(item, Item::SpecSheet(_) | Item::DecisionSheet(_));
+        let state = planned();
+        let draft = state.tasks[&"t-1".into()].specs.draft.clone().unwrap();
+        let held = specs::Changes::of_draft(&draft).items(None, Lang::En);
+        let drawn: Vec<&Item> = specs.items.iter().filter(sheet).collect();
+        assert!(drawn.iter().any(|item| matches!(item, Item::SpecSheet(_))) && drawn.iter().any(|item| matches!(item, Item::DecisionSheet(_))), "{drawn:?}");
+        assert_eq!(serde_json::to_string(&drawn).unwrap(), serde_json::to_string(&held.iter().filter(sheet).collect::<Vec<_>>()).unwrap());
         assert!(!serde_json::to_string(&view).unwrap().contains("spec_map"));
     }
 
