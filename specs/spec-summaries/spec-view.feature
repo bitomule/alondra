@@ -23,9 +23,9 @@ Feature: An author reads the views of a change before summarizing it
 
   @id:problems
   Scenario: A draft the engine cannot read comes back as its problems
-    Given a draft of "specs/github-reads/polling.feature" whose line 12 is "Scenari: Quiet"
+    Given a draft of "specs/github-reads/polling.feature" whose last line, the 12th, is "Scenari: Quiet"
     When the author calls "spec_view" with it
-    Then the answer holds no views and lists the problem with the file "specs/github-reads/polling.feature" and the line 12
+    Then the answer holds no views and lists the problem with the file "specs/github-reads/polling.feature" and the line where the engine stopped reading the draft, the 13th, the end of the file
 
   @id:changes-nothing
   Scenario: Calling it changes no state
