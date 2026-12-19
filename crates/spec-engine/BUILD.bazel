@@ -58,6 +58,7 @@ SPEC_PACKAGES = [
     "//crates/domain-model",
     "//crates/domain-rules",
     "//crates/engine-admission",
+    "//crates/engine-doubles",
     "//crates/engine-live",
     "//crates/engine-orchestrator",
     "//crates/engine-ports",
