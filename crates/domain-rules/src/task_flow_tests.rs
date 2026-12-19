@@ -1093,6 +1093,17 @@ fn the_refusal_of_a_validators_own_changes_names_the_exit() {
     assert_eq!(the(&s, "t").final_presentation, None);
 }
 
+#[test]
+fn a_validators_delivery_is_not_refused_for_changes_after_its_pull_request_merged() {
+    let mut s = staged_validating();
+    meet_all(&mut s, "c");
+    pushed(&mut s, C2);
+    must(&mut s, Actor::System, pr_reading(C2, vec![], vec![LIB.into()]));
+    s.pull_requests.get_mut(&"pr".into()).unwrap().state = PrState::Merged;
+    let delivery = exec(&mut s, node("c"), present_pr("result-1", C2));
+    assert_ne!(delivery.err().map(|refused| refused.code), Some("changed_after_validation".into()));
+}
+
 // ---- Cancelling or closing a task ends it ----
 
 const PR_HEAD: &str = "2222222222222222222222222222222222222222";
