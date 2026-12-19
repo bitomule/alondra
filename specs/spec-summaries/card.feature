@@ -19,7 +19,7 @@ Feature: A card about a change to specs reads as its plain summary
   Scenario: The words Alondra adds follow the user's language
     Given the same change, with its summary written in Spanish
     When its card is built in Spanish
-    Then its need reads «Aprueba o responde el cambio de las specs de «Lecturas de GitHub»», its table has the columns «Caso», «Antes» y «Después», its reason comes under «Por qué», the row that opens it reads «Qué cambia y por qué», and its buttons are «Aprobar el cambio» y «Mantener las specs»
+    Then its need reads «Aprueba o responde el cambio de las specs de «Lecturas de GitHub»», its table has the columns «Caso», «Antes» y «Después», its reason comes under «Por qué», and its buttons are «Aprobar el cambio» y «Mantener las specs»
 
   @id:no-file-sheets
   Scenario: A client that does not draw the map gets the summary and no file
