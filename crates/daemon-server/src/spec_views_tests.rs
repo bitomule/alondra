@@ -79,13 +79,13 @@ fn a_reference_narrows_the_views_to_one_component() {
 #[test]
 fn a_draft_the_engine_cannot_read_comes_back_as_its_problems() {
     let broken = "@spec:github-reads.polling\nFeature: Polling\n  Polling reads the pull requests of a repository.\n\n  @id:quiet-prs\n  Scenario: Quiet pull requests\n    Given 40 pull requests with no activity\n    When Alondra reads GitHub\n    Then it makes 8 calls an hour\n    And it keeps its cache warm\n    And it logs nothing\nScenari: Quiet\n";
-    assert_eq!(broken.lines().nth(11), Some("Scenari: Quiet"));
+    assert_eq!(broken.lines().count(), 12);
+    assert_eq!(broken.lines().last(), Some("Scenari: Quiet"));
     let answer = views(&Mem::project(), &draft(POLLING_PATH, broken), None, "0123456789abcdef").unwrap();
     assert_eq!(answer["views"], json!([]));
     let problems = answer["problems"].as_array().unwrap();
-    let lines = broken.lines().count() as u64;
     assert!(
-        problems.iter().any(|problem| problem["file"] == POLLING_PATH && problem["line"].as_u64().is_some_and(|line| (12..=lines + 1).contains(&line))),
+        problems.iter().any(|problem| problem["file"] == POLLING_PATH && problem["line"] == 13),
         "{answer}"
     );
 }
