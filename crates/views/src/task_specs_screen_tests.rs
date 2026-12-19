@@ -194,8 +194,15 @@ mod from_the_map {
         action.options.iter().map(|option| option.label.as_str()).collect()
     }
 
-    fn opens(action: &Action, part: &str) -> bool {
-        action.options.iter().all(|option| matches!(&option.link, Some(Link::View { key }) if key.starts_with("task_specs:t-1:") && key.contains(part)))
+    fn links(action: &Action) -> Vec<&str> {
+        action.options.iter().map(|option| match &option.link {
+            Some(Link::View { key }) => key.as_str(),
+            other => panic!("{:?} does not open a form: {other:?}", option.label),
+        }).collect()
+    }
+
+    fn handle_after<'a>(key: &'a str, marker: &str) -> &'a str {
+        key.split_once(marker).unwrap_or_else(|| panic!("{key} has no {marker}")).1
     }
 
     fn plan_map() -> SpecMap {
@@ -208,34 +215,56 @@ mod from_the_map {
         let map = plan_map();
         let spec = action(&map, "spec:billing.partial", "e");
         assert_eq!((spec.label.as_str(), choices(spec)), ("Edit", vec!["The spec", "Diagram “Refund flow”"]));
-        assert!(opens(spec, "task_specs:t-1:"));
+        let spec_links = links(spec);
+        let spec_handle = handle_after(spec_links[0], "task_specs:t-1:spec:");
+        assert_eq!(spec_links[1].split_once(":part:diagram:s").map(|(editor, _)| editor), Some("task_specs:t-1"), "{spec_links:?}");
+        assert!(spec_links[1].contains(&format!(":part:diagram:s{spec_handle}:")), "{spec_links:?}");
         let scenario = action(&map, "scenario:billing.partial/part", "e");
         assert_eq!(choices(scenario), ["The scenario", "Mockup “Refund sheet”"]);
+        let scenario_links = links(scenario);
+        let scenario_handle = handle_after(scenario_links[0], "task_specs:t-1:scenario:");
+        assert!(scenario_links[1].starts_with(&format!("task_specs:t-1:part:mockup:c{scenario_handle}:")), "{scenario_links:?}");
+        let all = [spec_links.clone(), scenario_links.clone()].concat();
+        assert_eq!(all.iter().collect::<std::collections::BTreeSet<_>>().len(), all.len(), "each option opens its own form: {all:?}");
         let plain = action(&map, "scenario:billing.partial/at-once", "e");
         assert!(plain.options.is_empty() && matches!(&plain.link, Some(Link::View { key }) if key.contains(":scenario:")), "{plain:?}");
         let decision = action(&map, "decision:refund-what-is-left", "e");
         assert!(matches!(&decision.link, Some(Link::View { key }) if key.contains(":decision:")), "{decision:?}");
         let spanish = the_map(&with_map(&planned(), Lang::Es, "task_specs:t-1"));
         assert_eq!(action(&spanish, "spec:billing.partial", "e").label, "Editar");
+        assert_eq!(action(&spanish, "scenario:billing.partial/part", "e").label, "Editar");
     }
 
     // spec: task-specs-screen.editing/add-inside
     #[test]
     fn the_action_add_adds_inside_the_node() {
         let map = plan_map();
-        for (id, wanted) in [
-            ("component:billing", vec!["A spec"]),
-            ("spec:billing.partial", vec!["A scenario", "A diagram", "A mockup"]),
-            ("scenario:billing.partial/at-once", vec!["A diagram", "A mockup"]),
-            ("decisions", vec!["A decision"]),
-            ("components", vec!["A spec in a new component"]),
-        ] {
+        let spec_handle = handle_after(links(action(&map, "spec:billing.partial", "e"))[0], "task_specs:t-1:spec:").to_owned();
+        let scenario_handle = match &action(&map, "scenario:billing.partial/at-once", "e").link {
+            Some(Link::View { key }) => handle_after(key, "task_specs:t-1:scenario:").to_owned(),
+            other => panic!("{other:?}"),
+        };
+        let nodes: [(&str, Vec<&str>, Vec<String>); 5] = [
+            ("component:billing", vec!["A spec"], vec!["task_specs:t-1:spec:new".into()]),
+            ("spec:billing.partial", vec!["A scenario", "A diagram", "A mockup"], vec![
+                format!("task_specs:t-1:scenario:new-{spec_handle}"),
+                format!("task_specs:t-1:part:diagram:s{spec_handle}:new"),
+                format!("task_specs:t-1:part:mockup:s{spec_handle}:new"),
+            ]),
+            ("scenario:billing.partial/at-once", vec!["A diagram", "A mockup"], vec![
+                format!("task_specs:t-1:part:diagram:c{scenario_handle}:new"),
+                format!("task_specs:t-1:part:mockup:c{scenario_handle}:new"),
+            ]),
+            ("decisions", vec!["A decision"], vec!["task_specs:t-1:decision:new".into()]),
+            ("components", vec!["A spec in a new component"], vec!["task_specs:t-1:spec:new".into()]),
+        ];
+        let spanish = the_map(&with_map(&planned(), Lang::Es, "task_specs:t-1"));
+        for (id, wanted, opens) in nodes {
             let add = action(&map, id, "a");
             assert_eq!((add.label.as_str(), choices(add)), ("Add", wanted), "{id}");
-            assert!(opens(add, "task_specs:t-1") || opens(add, ":"), "{id}");
+            assert_eq!(links(add), opens, "{id}");
+            assert_eq!(action(&spanish, id, "a").label, "Añadir", "{id}");
         }
-        let spanish = the_map(&with_map(&planned(), Lang::Es, "task_specs:t-1"));
-        assert_eq!(action(&spanish, "component:billing", "a").label, "Añadir");
     }
 
     // spec: task-specs-screen.editing/take-out
