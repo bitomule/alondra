@@ -23,6 +23,18 @@ pub trait SpecWorktrees: Send + Sync {
     fn origin(&self, _root: &Path) -> Option<String> {
         None
     }
+    /// The branch checked out at `root`, `None` when HEAD is detached or git cannot say.
+    fn checked_out_branch(&self, _root: &Path) -> Option<String> {
+        None
+    }
+    /// The folder at `path` as the disk names it, links and `.` resolved.
+    fn top_of(&self, path: &Path) -> Result<PathBuf, String> {
+        path.canonicalize().map_err(|error| error.to_string())
+    }
+    /// Whether `root` is the main checkout of its repository rather than one of its linked worktrees.
+    fn is_main_checkout(&self, _root: &Path) -> Result<bool, String> {
+        Ok(false)
+    }
     /// The files of the commit checked out at `root`, read from git's objects, never from the disk.
     fn head(&self, root: &Path) -> Result<SpecSource, String>;
     /// The files of the commit where the branch at `root` leaves its base branch.

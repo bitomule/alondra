@@ -141,7 +141,7 @@ fn a_cancelled_task_whose_pull_request_merged_says_what_landed() {
     for (pr, number) in [("pr-9", 9), ("pr-10", 10)] {
         must(&mut s, node("b"), Command::RegisterPr {
             task_id: "b".into(), pr_id: pr.into(), host: "github.com".into(), repository: "example/repo".into(), number,
-            head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+            head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
         });
     }
     must(&mut s, Actor::System, Command::ObservePrState {

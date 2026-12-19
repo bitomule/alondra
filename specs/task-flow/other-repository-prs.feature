@@ -9,6 +9,12 @@ Feature: A task delivers the pull requests it opens in other repositories
   repository; if it does not, nothing more is asked. Ownership of a pull request still moves
   between live tasks only through a continuation.
 
+  The node names its worktree of that repository when it registers the pull request, wherever the
+  node made it: Alondra takes it as the task's only when git lists it as a worktree (never the
+  main checkout of its repository), it pushes to the pull request's repository, it has the pull
+  request's branch checked out, and no other task holds it. From then on it is the task's like
+  any other: the delivery reads the commit there and closing the task removes it.
+
   Background:
     Given task "t1" of repository "owner/app" goes in stages and has approved specs
     And "t1" has a worktree of "owner/app" and a worktree of "owner/lib"
@@ -50,7 +56,36 @@ Feature: A task delivers the pull requests it opens in other repositories
     Given "t1" has no worktree of "owner/lib" any more
     When "t1" presents its final result with the targets "owner/app#5" and "owner/lib#2"
     Then the result is refused with "pr_repository_unreadable" naming "owner/lib#2" and saying the task needs a worktree of "owner/lib"
+    And the refusal says to register "owner/lib#2" again with the path of that worktree in "worktree"
     And no card is created
+
+  @id:worktree-named-at-registration
+  Scenario: A worktree of the other repository the node made itself is taken when it registers the pull request
+    Given "t1" has no worktree of "owner/lib" recorded
+    And the node of "t1" made a worktree of "owner/lib" on the branch "parse-config" outside any worktree Alondra recorded
+    When "t1" registers "owner/lib#2" from the branch "parse-config" with that worktree's path in "worktree"
+    Then "owner/lib#2" belongs to "t1"
+    And that worktree is recorded as a worktree of "t1"
+    When "t1" presents its final result with the target "owner/lib#2"
+    Then the result is accepted
+    And the user has one card for "owner/lib#2"
+
+  @id:named-worktree-refused
+  Scenario Outline: A worktree that is not the pull request's is refused and nothing changes
+    Given "t1" has no worktree of "owner/lib" recorded
+    And the path given in "worktree" is <what>
+    When "t1" registers "owner/lib#2" from the branch "parse-config" with that path in "worktree"
+    Then it is refused with "pr_worktree_refused" and a message saying <why>
+    And "owner/lib#2" stays as it was and no worktree of "owner/lib" is recorded for "t1"
+
+    Examples:
+      | what                                                   | why                                                   |
+      | a worktree of "owner/other"                            | it pushes to "owner/other", not to "owner/lib"        |
+      | a worktree of "owner/lib" on the branch "main"         | it has "main" checked out, not "parse-config"         |
+      | the main checkout of "owner/lib"                       | it is the main checkout of its repository             |
+      | a worktree of "owner/lib" that task "t2" holds         | task "t2" holds it                                    |
+      | a folder git does not list as a worktree               | git does not list it as a worktree                    |
+      | a worktree of "owner/lib" given without a branch       | the branch of the pull request is needed to check it  |
 
   @id:own-repository-unchanged
   Scenario: The pull request of the task's own repository is read as before

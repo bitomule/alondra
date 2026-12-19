@@ -449,6 +449,18 @@ impl SpecWorktrees for GitSpecWorktrees {
         alondra_core::issues::repo_of_remote(String::from_utf8_lossy(&url).trim())
     }
 
+    fn checked_out_branch(&self, root: &Path) -> Option<String> {
+        let name = git(root, &["symbolic-ref", "--quiet", "--short", "HEAD"]).ok()?;
+        Some(String::from_utf8_lossy(&name).trim().to_owned()).filter(|name| !name.is_empty())
+    }
+
+    fn is_main_checkout(&self, root: &Path) -> Result<bool, String> {
+        let dirs = git(root, &["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"])?;
+        let dirs = String::from_utf8_lossy(&dirs);
+        let mut lines = dirs.lines().map(|dir| Path::new(dir.trim()).canonicalize().ok());
+        Ok(lines.next().flatten() == lines.next().flatten())
+    }
+
     fn head(&self, root: &Path) -> Result<SpecSource, String> {
         Ok(Box::new(Commit::of(root, "HEAD")?))
     }
