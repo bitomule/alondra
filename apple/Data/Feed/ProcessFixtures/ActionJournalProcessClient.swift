@@ -46,7 +46,8 @@ private final class ClientInput: Sendable {
         let api = setup.api
         let sender = ViewActionSender(transport: api, intents: store,
             retryPolicy: config.measure == true ? .live
-                : ActionRetryPolicy(delay: { _ in .milliseconds(50) }, sleep: { try await Task.sleep(for: $0) }))
+                : ActionRetryPolicy(delay: { _ in .milliseconds(50) }, sleep: { try await Task.sleep(for: $0) }),
+            retirementBatch: config.measure == true ? 16 : 1)
         try emit(.init(event: "ready", pid: ProcessInfo.processInfo.processIdentifier,
             pendingIDs: store.restored.map(\.request.commandId), pendingPhases: store.restored.map { $0.phase.rawValue },
             undelivered: sender.undelivered.current.sorted()))
