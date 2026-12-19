@@ -291,6 +291,7 @@ pub enum Origin {
     Details,
     Merger,
     Verdicts,
+    Signal,
     Deliveries,
     Sweep,
     Other,
@@ -303,6 +304,7 @@ impl Origin {
             Self::Details => "PR details",
             Self::Merger => "merger",
             Self::Verdicts => "merge verdicts",
+            Self::Signal => "change signal",
             Self::Deliveries => "deliveries",
             Self::Sweep => "open PR sweep",
             Self::Other => "other",
@@ -329,6 +331,8 @@ pub fn counted_as<F: std::future::Future>(origin: Origin, work: F) -> impl std::
 pub struct CallCount {
     pub by_origin: BTreeMap<Origin, u64>,
     pub by_pr: BTreeMap<(String, u64), u64>,
+    /// Conditional requests GitHub answered 304: they cost no rate limit and are not in `by_origin`.
+    pub not_modified: u64,
 }
 
 /// The calls to GitHub since the last time they were taken.
@@ -339,6 +343,16 @@ impl GithubCalls {
     /// One more call, for the part of the daemon the current work runs for.
     pub fn count(&self) {
         *self.counts().by_origin.entry(current_origin()).or_default() += 1;
+    }
+
+    /// The call just counted was answered 304: GitHub did not charge it, so it moves out of the
+    /// calls spent into those that cost nothing.
+    pub fn not_modified(&self) {
+        let mut counts = self.counts();
+        if let Some(spent) = counts.by_origin.get_mut(&current_origin()) {
+            *spent = spent.saturating_sub(1);
+        }
+        counts.not_modified += 1;
     }
 
     /// The call just counted names the pull requests `numbers` of `repository`.
