@@ -966,7 +966,7 @@ impl Context<'_> {
                 self.node_command(index, task, &format!("/tasks/{task}/validation-end"), None, Command::EndValidation { task_id: task.clone().into(), findings: findings.clone() }).await?;
                 self.settle().await?;
             }
-            Step::SpecLedger { task, message } => self.spec_ledger(index, task, message)?,
+            Step::SpecLedger { task, message, only } => self.spec_ledger(index, task, message, only)?,
             Step::SpecRun { task, message } => self.spec_run(index, task, message)?,
             Step::Commit { task, files, message } => self.commit(index, task, files, message)?,
             Step::Push { task, number } => {
@@ -1410,7 +1410,7 @@ impl Context<'_> {
             std::fs::create_dir_all(path.parent().unwrap_or(&place)).and_then(|()| std::fs::write(&path, &file.text)).map_err(|e| failed(&e))?;
         }
         if ledger {
-            for file in owed_ledger(&place, Owed::Everything).map_err(|e| failed(&e))? {
+            for file in owed_ledger(&place, Owed::Everything, &[]).map_err(|e| failed(&e))? {
                 let path = place.join(&file.path);
                 std::fs::create_dir_all(path.parent().unwrap_or(&place)).and_then(|()| std::fs::write(&path, file.bytes().unwrap_or_default())).map_err(|e| failed(&e))?;
             }
@@ -1454,15 +1454,15 @@ impl Context<'_> {
 
     /// The node of `task` writes the ledger entries the spec engine owes in its worktree, met, and
     /// commits them.
-    fn spec_ledger(&mut self, index: usize, task: &str, message: &str) -> Result<(), ScenarioError> {
+    fn spec_ledger(&mut self, index: usize, task: &str, message: &str, only: &[String]) -> Result<(), ScenarioError> {
         let top = self.worktrees.get(task).cloned().ok_or_else(|| Self::failed(index, format!("task {task} has no worktree")))?;
-        let files = owed_ledger(&top, Owed::Everything).map_err(|e| Self::failed(index, e))?;
+        let files = owed_ledger(&top, Owed::Everything, only).map_err(|e| Self::failed(index, e))?;
         self.commit(index, task, &files, message)
     }
 
     fn spec_run(&mut self, index: usize, task: &str, message: &str) -> Result<(), ScenarioError> {
         let top = self.worktrees.get(task).cloned().ok_or_else(|| Self::failed(index, format!("task {task} has no worktree")))?;
-        let files = owed_ledger(&top, Owed::Suites).map_err(|e| Self::failed(index, e))?;
+        let files = owed_ledger(&top, Owed::Suites, &[]).map_err(|e| Self::failed(index, e))?;
         if files.is_empty() {
             return Ok(());
         }
@@ -1502,7 +1502,7 @@ impl Context<'_> {
         }
         let entries = match ledger {
             None => Vec::new(),
-            Some(MainLedger::Owed) => owed_ledger(&top, Owed::Everything).map_err(|e| failed(&e))?,
+            Some(MainLedger::Owed) => owed_ledger(&top, Owed::Everything, &[]).map_err(|e| failed(&e))?,
             Some(kind @ (MainLedger::Task | MainLedger::Own)) => {
                 let worktree = self.worktrees.get(task).ok_or_else(|| failed(&format!("task {task} has no worktree")))?;
                 let (theirs, ours) = (WorkingTree::of(worktree).map_err(|e| failed(&e))?, WorkingTree::of(&top).map_err(|e| failed(&e))?);
@@ -2493,7 +2493,8 @@ fn recorded_on_main(kind: crate::format::MainLedger, entry: &str) -> String {
 }
 
 /// The ledger entries, met, that the spec engine owes for the files under `top`, as
-/// `alondra spec run` and `alondra spec record` write them.
+/// `alondra spec run` and `alondra spec record` write them; with `only` not empty, just those of
+/// the subjects it names.
 /// Which of the entries the spec engine owes a worktree are written.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Owed {
@@ -2501,12 +2502,12 @@ enum Owed {
     Suites,
 }
 
-fn owed_ledger(top: &Path, owed: Owed) -> Result<Vec<crate::format::ProposedFile>, String> {
+fn owed_ledger(top: &Path, owed: Owed, only: &[String]) -> Result<Vec<crate::format::ProposedFile>, String> {
     use alondra_domain_model::specs::engine;
     let tree = WorkingTree::of(top).map_err(|e| e.to_string())?;
     let project = engine::load(&tree).map_err(|problems| format!("{problems:?}"))?;
     let mut files = vec![];
-    for item in project.report(None).items.iter().filter(|item| item.state != engine::State::Valid) {
+    for item in project.report(None).items.iter().filter(|item| item.state != engine::State::Valid && (only.is_empty() || only.contains(&item.subject))) {
         let entry = match item.kind {
             engine::Kind::Suite => project.suite_passed(&item.component, item.subject.rsplit('/').next().unwrap_or_default()),
             engine::Kind::Passes => continue,

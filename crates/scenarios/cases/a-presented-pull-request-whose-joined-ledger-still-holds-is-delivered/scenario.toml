@@ -1,5 +1,5 @@
 # spec: branch-update.presented-pr/joined-entry-that-holds-is-delivered
-name = "a task without stages delivered a pull request that the user accepted, and main recorded the ledger entry of its suite at a fingerprint of its own while changing the tests that judge its scenarios: the merge queue joins both versions and hands the pull request back for the judgments, and presenting again at the new head is delivered without the node validating the suite again"
+name = "a task without stages delivered a pull request that the user accepted, and main recorded the ledger entry of its suite at a fingerprint of its own while changing the tests that judge its scenarios: the merge queue joins both versions and hands the pull request back for the judgments, the node records only that judgment on top of the head the queue made, and presenting at that commit is delivered without the suite being listed"
 max_virtual = "3h"
 
 [[step]]
@@ -211,26 +211,13 @@ task = "t1"
 [[step]]
 do = "spec_ledger"
 task = "t1"
-message = "Record the judgments"
-
-[[step]]
-do = "record_validation"
-task = "t1"
-subject = "billing/unit"
-check = "suite"
-verdict = "met"
+message = "Record the judgment the merge queue asked for"
+only = ["billing.partial/part"]
 
 [[step]]
 do = "record_validation"
 task = "t1"
 subject = "billing.partial/part"
-check = "adequate"
-verdict = "met"
-
-[[step]]
-do = "record_validation"
-task = "t1"
-subject = "billing.partial/alone"
 check = "adequate"
 verdict = "met"
 
@@ -254,6 +241,12 @@ max = "5m"
 [[step]]
 do = "checkpoint"
 name = "delivered-at-the-new-head"
+
+[[step.expect]]
+check = "pr_head"
+pr = 7
+task = "t1"
+moved = false
 
 [[step.expect]]
 check = "task_state"

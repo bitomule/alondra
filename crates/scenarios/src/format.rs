@@ -402,8 +402,9 @@ pub enum Step {
     EndValidation { task: String, findings: String },
     /// The node of `task` writes, for everything the spec engine lists as not validated in its
     /// worktree, the ledger entry `alondra spec run` and `alondra spec record` would write with
-    /// verdict met, and commits it with `message`.
-    SpecLedger { task: String, message: String },
+    /// verdict met, and commits it with `message`. With `only`, it writes just the entries of those
+    /// subjects, as a node does that records what it was told to validate and nothing else.
+    SpecLedger { task: String, message: String, #[serde(default)] only: Vec<String> },
     /// The node of `task` runs `alondra spec run` for every suite the spec engine lists as not
     /// passed in its worktree, each passing: it writes the entry each run writes and commits them
     /// with `message`. With every suite passed it writes and commits nothing.
