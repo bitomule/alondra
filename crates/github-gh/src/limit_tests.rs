@@ -359,7 +359,7 @@ fn a_held_graphql_budget_leaves_the_status_and_the_merge_of_a_clean_pull_request
         gh.answer_with(&ok(r#"{"merged":true}"#.into()));
         assert_eq!(PrMerger::merge_over_rest(&cli, &pr, &pr.head, MergeMethod::Squash).await, Ok(Some(Ok(()))));
         let calls = std::fs::read_to_string(gh.directory.join("calls")).unwrap();
-        assert!(calls.lines().last().unwrap().contains("-X PUT repos/owner/site/pulls/7/merge -f sha=") && calls.contains("merge_method=squash"), "{calls}");
+        assert!(calls.lines().last().unwrap().contains(&format!("-X PUT repos/owner/site/pulls/7/merge -f sha={} ", pr.head)) && calls.contains("merge_method=squash"), "{calls}");
         gh.answer_with(&http("405 Method Not Allowed", &[], r#"{"message":"Pull Request is not mergeable"}"#));
         assert!(matches!(PrMerger::merge_over_rest(&cli, &pr, &pr.head, MergeMethod::Squash).await, Ok(Some(Err(GhFailure::Http(405, _))))));
     });

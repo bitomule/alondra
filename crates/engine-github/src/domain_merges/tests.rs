@@ -432,6 +432,7 @@ async fn an_accepted_merge_goes_through_rest_while_graphql_is_held() {
     github.rest_statuses.lock().unwrap().insert(7, rest);
     merger.merge_due(&*domain, &github).await.unwrap();
     assert_eq!(github.calls.lock().unwrap().as_slice(), ["merge 7 over REST"]);
+    assert_eq!(github.merged.lock().unwrap().iter().map(|(number, head, _)| (*number, head.as_str())).collect::<Vec<_>>(), [(7, HEAD)], "merged with the head the user accepted");
     assert_eq!(task(&domain), TaskState::Closing, "GitHub confirmed the merge over REST");
 }
 
