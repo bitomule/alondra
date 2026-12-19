@@ -59,6 +59,9 @@ impl DomainState {
             return RunningReason::Working;
         }
         let held = |otherwise| task.turn_held.map_or(otherwise, RunningReason::from);
+        if self.commands_wait_for_slot(task) && self.turn_passes_gate(&task.id) {
+            return held(RunningReason::Turn);
+        }
         match self.live_state(&task.id) {
             None => RunningReason::AlondraStep,
             Some(LiveState::Paused) => RunningReason::Paused,
@@ -128,5 +131,6 @@ impl DomainState {
     pub fn turn_may_be_held(&self, task: &TaskId) -> bool {
         self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.waits_for_slot() || self.paused_by_the_user(&lifecycle)
             || matches!(lifecycle.live(), Some(LiveState::WaitingCapacity(Capacity::Gate | Capacity::Machine))))
+            || self.tasks.get(task).is_some_and(|t| self.commands_wait_for_slot(t))
     }
 }

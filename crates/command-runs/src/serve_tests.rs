@@ -12,7 +12,7 @@ async fn the_commands_wake_at_the_time_limit_of_a_command_and_stop_it_with_nothi
     let (_changes, unchanged) = tokio::sync::watch::channel(0_u64);
     let (sender, mut recorded) = tokio::sync::mpsc::unbounded_channel();
     let started = clock::instant();
-    let serving = tokio::spawn(serve(unchanged, Arc::new(move || state.clone()), Arc::new(move |command| {
+    let serving = tokio::spawn(serve(unchanged, None, Arc::new(runs::Open), Arc::new(move || state.clone()), Arc::new(move |command| {
         let _ = sender.send(command);
     })));
 

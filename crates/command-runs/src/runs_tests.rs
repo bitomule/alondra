@@ -212,3 +212,46 @@ fn an_end_the_domain_never_recorded_is_recorded_again_by_the_next_pass() {
 
     assert_eq!(recorded, [lost], "the command is not left running in the domain for good");
 }
+
+/// A gate that gives a slot only once told to, and keeps the tasks whose commands ended by themselves.
+#[derive(Default)]
+struct Gate {
+    open: std::sync::atomic::AtomicBool,
+    asked: std::sync::Mutex<Vec<TaskId>>,
+    handed_over: std::sync::Mutex<Vec<TaskId>>,
+}
+
+impl Slots for Gate {
+    fn may_start(&self, task: &TaskId) -> bool {
+        self.asked.lock().unwrap().push(task.clone());
+        self.open.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    fn ended(&self, task: &TaskId) {
+        self.handed_over.lock().unwrap().push(task.clone());
+    }
+}
+
+// spec: command-runs.slot/command-waits-for-a-slot
+#[test]
+fn a_command_starts_only_once_its_task_holds_a_slot_and_hands_the_slot_over_when_it_ends() {
+    let dir = fixture();
+    let (sender, ended) = mpsc::channel();
+    let gate = Arc::new(Gate::default());
+    let mut runs = Runs::new("boot-1", sender).gated(gate.clone());
+    let state = state_with(&dir, &[helper("prints_and_passes"), helper("prints_and_passes")], None);
+
+    assert!(runs.reconcile(&state, 1_000).is_empty(), "with no slot, neither command starts");
+    assert_eq!(runs.running().count(), 0);
+    assert_eq!(*gate.asked.lock().unwrap(), [TaskId::from("t-1")], "the gate is asked once for the task, however many commands wait");
+
+    gate.open.store(true, std::sync::atomic::Ordering::SeqCst);
+    let recorded = runs.reconcile(&state, 2_000);
+
+    assert_eq!(recorded.len(), 2, "once the task holds a slot, both start: {recorded:?}");
+    let end = ended.recv().unwrap();
+    runs.ended(end);
+    assert_eq!(*gate.handed_over.lock().unwrap(), [TaskId::from("t-1")], "a command that ended by itself hands its slot to the turn that reads it");
+    runs.ended(Ended { key: Key { task: "t-1".into(), run: "t-1-run-1".into(), index: 1 }, end: CommandEnd::Cut });
+    assert_eq!(gate.handed_over.lock().unwrap().len(), 1, "a command cut short hands nothing over");
+    let _ = ended.recv();
+}
