@@ -206,7 +206,7 @@ fn prs_of(domain: &DomainRuntime, task: &str, agent: &str, prs: &[(&str, u64)]) 
     for (repository, number) in prs {
         command(domain, Actor::Agent { agent_id: agent.into() }, &format!("pr-{repository}-{number}"), Command::RegisterPr {
             task_id: task.into(), pr_id: format!("pr-{number}").into(), host: "github.com".into(), repository: (*repository).into(),
-            number: *number, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+            number: *number, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
         });
     }
 }

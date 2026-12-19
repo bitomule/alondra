@@ -61,7 +61,7 @@ fn id(repository: &str, number: u64) -> PrId {
 fn register(s: &mut DomainState, repository: &str, number: u64, head: &str) -> Result<CommandOutcome, DomainError> {
     exec(s, node(), Command::RegisterPr {
         task_id: TASK.into(), pr_id: id(repository, number), host: "github.com".into(), repository: repository.into(),
-        number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     })
 }
 
@@ -512,7 +512,7 @@ fn registering_a_pull_request_again_replaces_its_unresolvable_record() {
 fn register_from(s: &mut DomainState, head: &str, branch: Option<&str>) -> Result<CommandOutcome, DomainError> {
     exec(s, node(), Command::RegisterPr {
         task_id: TASK.into(), pr_id: id(OLD, 42), host: "github.com".into(), repository: OLD.into(),
-        number: 42, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: branch.map(str::to_owned),
+        number: 42, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: branch.map(str::to_owned), worktree: None
     })
 }
 
