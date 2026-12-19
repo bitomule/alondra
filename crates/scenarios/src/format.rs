@@ -316,6 +316,12 @@ pub enum Step {
     WaitForDisk { task: String, path: String },
     /// The node of `task` says it waits for the MCP server `server`, as `wait_for_mcp` does.
     WaitForMcp { task: String, server: String },
+    /// The node of `task` hands Alondra one command in the call `call`, as `run_command` does: a
+    /// command of the runner's own, which runs until `command_ends` names the call.
+    RunCommand { task: String, call: String },
+    /// The command of the call `call` of `task` ends with exit 0, and the step ends once the daemon
+    /// recorded its end.
+    CommandEnds { task: String, call: String },
     /// The user presses Connect on the card of the tasks that wait for an MCP server, whose id
     /// starts with `card`, as the apps do: the daemon must answer at once with a page to sign in
     /// at, `opens` when the case names it.

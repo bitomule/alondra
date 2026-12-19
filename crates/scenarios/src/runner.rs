@@ -1120,6 +1120,37 @@ impl Context<'_> {
                 }).await?;
                 self.settle().await?;
             }
+            Step::RunCommand { task, call } => {
+                let commands = vec![alondra_domain_model::command_runs::CommandToRun {
+                    arguments: crate::fake_command::arguments(&self.command_go(call)), time_limit_minutes: None,
+                }];
+                self.node_command_with(index, task, "POST", &format!("/tasks/{task}/command-runs"), None, Command::RunCommands {
+                    task_id: task.clone().into(), interaction_id: call.clone(), commands,
+                }).await?;
+                self.settle().await?;
+            }
+            Step::CommandEnds { task, call } => {
+                std::fs::write(self.command_go(call), "").map_err(|e| Self::failed(index, e))?;
+                let domain = self.daemon().domain.clone();
+                let (task_id, run) = (alondra_domain_model::TaskId::from(task.as_str()), call.clone());
+                let ended = move || domain.state().ok().and_then(|state| state.tasks.get(&task_id)
+                    .and_then(|own| own.command_runs.iter().find(|kept| kept.id == run).map(|kept| kept.running() == 0))).unwrap_or(false);
+                let patience = patience();
+                let recorded = alondra_core::clock::spawn_blocking_unwatched(move || {
+                    let started = Instant::now();
+                    while !ended() {
+                        if started.elapsed() > patience {
+                            return false;
+                        }
+                        std::thread::sleep(Duration::from_millis(20));
+                    }
+                    true
+                }).await.unwrap_or(false);
+                if !recorded {
+                    return Err(Self::failed(index, format!("the command of call {call} of {task} ended, and the daemon did not record it")));
+                }
+                self.settle().await?;
+            }
             Step::McpConnect { card, opens } => {
                 let answer = self.mcp_sign_in(index, card, "connect").await?;
                 if let Some(url) = opens
@@ -1472,6 +1503,11 @@ impl Context<'_> {
     /// Makes the worktree of `task` as Alondra does, a linked worktree of a repository of its own,
     /// and records it as the task's.
     #[allow(clippy::too_many_arguments)]
+    /// The file whose writing ends the command of the call `call`.
+    fn command_go(&self, call: &str) -> PathBuf {
+        self.config.home.join(format!("command-{call}.go"))
+    }
+
     fn worktree(&mut self, index: usize, task: &str, files: &[String], outside_link: Option<&str>, base: &[crate::format::HomeFile], ledger: bool, origin: bool) -> Result<(), ScenarioError> {
         let failed = |why: &dyn std::fmt::Display| Self::failed(index, why);
         let place = self.config.home.parent().ok_or_else(|| failed(&"the home has no folder"))?.join("repos").join(task);

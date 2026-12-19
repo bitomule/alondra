@@ -639,7 +639,7 @@ same worktree and PR. Your mission says your role when it has one:
   the validator sends the work back, your context says what failed: fix it and call
   `ready_for_validation` again.
   Before every `ready_for_validation`, run `alondra spec run` without a component on the commit you
-  hand over: it runs every suite not validated, and a command several suites share only once. Commit
+  hand over, once, handed to Alondra with `run_command`: it runs every suite not validated (skipping the validated ones), the suite of the component that owns the rest of the repository last, and a command several suites share only once. Never run `alondra spec run legacy` or a list of components by hand before it. Commit
   the ledger entries it writes: it is refused with `suites_not_passed` while a suite holds no pass on that
   commit, and a suite that fails writes no entry. When a scenario clashes with a rule of the
   repository (a test that may not start a program, a layer it may not reach), or a validator found
