@@ -2249,6 +2249,15 @@ mod tests {
         assert_eq!(changed_after_validation(&repo, &handed_over, &merged, &moved), ["crates/billing/src/lib.rs"]);
     }
 
+    #[test]
+    fn a_commit_the_branch_was_rebased_away_from_does_not_count_as_changed_after_validation() {
+        let repo = Repo::new(base());
+        let (handed_over, moved) = base_moved_on(&repo);
+        let rebased = repo.commit('6', repo.tree(&moved).with("crates/billing/src/lib.rs", "pub fn refund(paid: u32, _: u32) -> u32 { paid }\n"));
+        repo.forks.lock().unwrap().insert((rebased.clone(), handed_over.clone()), sha('0'));
+        assert_eq!(changed_after_validation(&repo, &handed_over, &rebased, &moved), Vec::<String>::new());
+    }
+
     const MONEY: &str = "crates/billing/src/money.rs";
 
     /// Main moved from the base commit to `b2`, which changed the billing crate and with it the
