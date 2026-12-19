@@ -2362,5 +2362,5 @@ fn a_card_says_in_the_terminal_why_its_merge_waits() {
     let view = serde_json::from_value(card).unwrap();
     let card = crate::tui::view_render::typed_card(&view).unwrap();
     let lines = text_of(&crate::tui::view_render::card_lines(card, 100));
-    assert!(lines.iter().any(|line| line == "PR #12 can't merge yet: it needs a review on GitHub."), "{lines:#?}");
+    assert!(lines.iter().any(|line| line == "▌ ⚠ PR #12 can't merge yet: it needs a review on GitHub."), "{lines:#?}");
 }

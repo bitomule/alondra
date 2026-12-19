@@ -136,6 +136,26 @@ pub(super) fn panel(title: Line<'static>, focused: bool) -> Panel<'static> {
         .title(title.style(Style::new().fg(TEXT)))
 }
 
+/// A boxed pane of the main screens: the border is accent-coloured when it has the focus, and `notes`
+/// sit on the bottom edge. Returns the area inside the box.
+pub(super) fn pane_frame(f: &mut Frame, area: Rect, title: Line<'static>, focused: bool, notes: Option<Line<'static>>) -> Rect {
+    let mut block = panel(title, focused);
+    if let Some(notes) = notes {
+        block = block.title_bottom(notes.right_aligned());
+    }
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+    inner
+}
+
+/// The columns a detail leaves free at each side for a terminal of `width` columns: more on a wide one, one on a narrow one.
+pub(super) fn detail_margin(width: u16) -> u16 {
+    match width {
+        120.. => 2,
+        _ => 1,
+    }
+}
+
 fn keycap(k: &str) -> Span<'static> {
     Span::styled(
         format!(" {k} "),
@@ -529,9 +549,7 @@ fn list_title(app: &App) -> &'static str {
 
 /// Before the first answer of alondrad: connecting, or not answering.
 fn draw_waiting(f: &mut Frame, app: &App, area: Rect) {
-    let block = panel(Line::from(list_title(app).bold()), true);
-    let inner = block.inner(area);
-    f.render_widget(block, area);
+    let inner = pane_frame(f, area, Line::from(list_title(app).bold()), true, None);
     let message = if app.offline_shown() {
         tr!(
             "alondrad is not responding · retrying…",
@@ -597,9 +615,7 @@ fn draw_views_inbox_list(
     area: Rect,
 ) {
     let focused = app.focus == Pane::List || !app.detail_view.shown;
-    let block = panel(Line::from(list_title(app).bold()), focused);
-    let inner = block.inner(area);
-    f.render_widget(block, area);
+    let inner = pane_frame(f, area, Line::from(list_title(app).bold()), focused, None);
     let mut lines: Vec<Line> = Vec::new();
     let mut selected_range = None;
     for section in super::view_render::sections(home) {
@@ -705,9 +721,9 @@ fn draw_views_card(f: &mut Frame, app: &mut App, area: Rect) {
         .card_view
         .as_ref()
         .filter(|view| selected.as_deref() == Some(view.key.as_str()));
-    let block = panel(Line::from(tr!(" Detail ", " Detalle ").bold()), app.focus == Pane::Detail);
-    let inner = block.inner(area);
-    f.render_widget(block, area);
+    let framed = pane_frame(f, area, Line::from(tr!(" Detail ", " Detalle ").bold()), app.focus == Pane::Detail, None);
+    let margin = detail_margin(f.area().width);
+    let inner = Rect { x: framed.x + margin, width: framed.width.saturating_sub(margin * 2), ..framed };
     let Some(document) = document else {
         if let Some(menu) = &app.card_menu {
             f.render_widget(Paragraph::new(super::view_render::menu_lines(menu, inner.height as usize)), inner);
@@ -1008,14 +1024,8 @@ fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
         let c = i18n::comments(n_comments);
         trf!(" {c} unsent ", " {c} sin enviar ")
     };
-    let mut block = panel(Line::from(title), true).title_bottom(
-        Line::from(Span::styled(
-            status,
-            Style::new().fg(if n_comments > 0 { COMMENT } else { DIM }),
-        ))
-        .right_aligned(),
-    );
-    let inner = block.clone().inner(area);
+    let status = Span::styled(status, Style::new().fg(if n_comments > 0 { COMMENT } else { DIM }));
+    let inner = Rect { x: area.x + 1, y: area.y + 1, width: area.width.saturating_sub(2), height: area.height.saturating_sub(2) };
     let (doc, side) = if inner.width >= 110 {
         let [d, s] = Layout::horizontal([Constraint::Min(60), Constraint::Length(42)]).areas(inner);
         (d, Some(s))
@@ -1080,10 +1090,11 @@ fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
         keep_visible(&mut r.scroll, range, h, total);
     }
     r.ranges = rendered.ranges;
+    let mut notes = vec![status];
     if let Some(hint) = more_hint(r.scroll, h, total) {
-        block = block.title_bottom(hint.left_aligned());
+        notes.extend(hint.spans);
     }
-    f.render_widget(block, area);
+    pane_frame(f, area, Line::from(title), true, Some(Line::from(notes)));
     let numbers: HashMap<usize, usize> = review
         .map(|rv| {
             rv.comments
@@ -1800,6 +1811,7 @@ fn draw_flash(f: &mut Frame, app: &App, body: Rect) {
         FlashKind::Success => ("✓ ", Color::Green),
         FlashKind::Pending => ("… ", ACCENT),
     };
+    let border = if fl.kind == FlashKind::Error { BorderType::Thick } else { BorderType::Rounded };
     let width = body.width.saturating_sub(4).clamp(10, 100);
     let inner_width = width.saturating_sub(4).max(1);
     let text = format!("{mark}{}", fl.text);
@@ -1817,8 +1829,8 @@ fn draw_flash(f: &mut Frame, app: &App, body: Rect) {
     };
     f.render_widget(Clear, area);
     let panel = Panel::bordered()
-        .border_type(BorderType::Rounded)
-        .border_style(Style::new().fg(color));
+        .border_type(border)
+        .border_style(Style::new().fg(color).bold());
     f.render_widget(
         Paragraph::new(Text::styled(text, Style::new().fg(color).bold()))
             .wrap(Wrap { trim: true })

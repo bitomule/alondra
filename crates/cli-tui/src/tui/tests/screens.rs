@@ -1419,7 +1419,7 @@ fn a_blocked_task_action_says_why_instead_of_asking_first() {
     assert!(app.modal.is_none(), "no question about something that cannot run");
     assert!(app.posted.borrow().is_empty());
     let screen = rendered(&mut app, 130, 30);
-    assert!(screen.contains("The task is already closing"), "the detail says why: {screen}");
+    assert!(joined(&screen).contains("The task is already closing"), "the detail says why: {screen}");
 }
 
 #[test]
@@ -1731,6 +1731,75 @@ fn what_the_agent_said_last_is_quoted_with_a_bar_and_a_detail_heading_is_a_dim_l
     assert!(!text(other).contains('▎'), "{other:?}");
     let heading = lines.iter().find(|line| text(line) == "WHAT IT SAID LAST").expect("heading in capitals");
     assert_eq!(heading.spans[0].style.fg, Some(ratatui::style::Color::DarkGray));
+}
+
+fn row_text(buffer: &ratatui::buffer::Buffer, y: u16) -> String {
+    (0..buffer.area.width).map(|x| buffer[(x, y)].symbol()).collect()
+}
+
+fn box_corners(buffer: &ratatui::buffer::Buffer) -> usize {
+    (0..buffer.area.height).map(|y| row_text(buffer, y).chars().filter(|c| "╭╮╰╯".contains(*c)).count()).sum()
+}
+
+fn inbox_with_the_detail_open() -> App {
+    let mut app = english(fixture_view("card-question.json"));
+    app.view_navigation.clear();
+    app.card_view = None;
+    app.sel = Some(Key("a98d034b-249e-4487-a89b-57de38c26372".into()));
+    app
+}
+
+#[test]
+fn the_list_and_the_detail_are_boxed_and_the_focused_box_has_the_accent_border() {
+    for (width, height) in [(140, 40), (90, 30)] {
+        let mut app = inbox_with_the_detail_open();
+        let buffer = drawn(&mut app, width, height);
+        assert!(box_corners(&buffer) >= 8, "{width}x{height}: the list and the detail are boxed");
+    }
+}
+
+#[test]
+fn an_overlapping_window_keeps_its_border() {
+    let mut app = inbox_with_the_detail_open();
+    app.help = true;
+    let buffer = drawn(&mut app, 140, 40);
+    assert!(box_corners(&buffer) >= 4, "the help window is boxed");
+}
+
+#[test]
+fn the_detail_keeps_a_margin_that_shrinks_on_a_narrow_terminal() {
+    let margin_at = |width: u16| {
+        let mut app = english(markdown_card());
+        let buffer = drawn(&mut app, width, 40);
+        let body = (0..buffer.area.height).map(|y| row_text(&buffer, y)).find(|row| row.contains("What changed")).unwrap();
+        let before: Vec<char> = body.chars().take_while(|_| true).collect();
+        let at = body.find("What changed").map(|byte| body[..byte].chars().count()).unwrap();
+        let border = before[..at].iter().rposition(|c| *c == '│').unwrap();
+        before[border + 1..at].iter().take_while(|c| **c == ' ').count()
+    };
+    assert!(margin_at(140) >= 2, "{}", margin_at(140));
+    assert_eq!(margin_at(90), 1);
+}
+
+#[test]
+fn the_groups_of_a_card_are_separated_by_a_blank_line() {
+    let mut app = english(markdown_card());
+    let buffer = drawn(&mut app, 140, 40);
+    let rows: Vec<String> = (0..buffer.area.height).map(|y| row_text(&buffer, y)).collect();
+    let after = |needle: &str| {
+        let at = rows.iter().position(|row| row.contains(needle)).unwrap_or_else(|| panic!("{needle}: {rows:#?}"));
+        rows[at + 1].split('│').next_back().unwrap_or_default().trim().is_empty()
+    };
+    assert!(after("Choose the welcome copy"), "a blank line under the title: {rows:#?}");
+}
+
+#[test]
+fn a_card_warning_is_marked_with_a_bar_and_a_sign_in_bold() {
+    let mut app = english(edited("card-question.json", |card| {
+        card["context"] = serde_json::json!([{ "icon": "warning", "text": "The branch is behind main" }]);
+    }));
+    let screen = rendered(&mut app, 140, 40);
+    assert!(screen.contains("▌ ⚠ The branch is behind main"), "{screen}");
 }
 
 fn cell_of(app: &mut App, width: u16, height: u16, symbol: &str) -> (ratatui::buffer::Cell, usize) {
