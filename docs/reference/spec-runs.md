@@ -14,3 +14,6 @@ run_command. That one run covers every suite not validated, the suite of the com
 the rest of the repository included, last. Naming that component or a list of components by hand
 only repeats work the run already does: each repeat is another pass through the machine's single
 Bazel queue.
+
+A suite that fails or is stopped by its time limit is not recorded, so the next run of the same
+component runs it again while the suites that passed stay skipped.
