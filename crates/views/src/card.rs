@@ -852,7 +852,8 @@ fn content_row(item: &InboxItem, interaction: Option<&Interaction>, context: &Re
     let shown = front_content(interaction);
     let (kind, summary_text, others) = match shown.as_deref() {
         Some(content) => {
-            let agent = content.summary.as_deref().map(str::trim).filter(|text| !text.is_empty()).map(|text| clip(text, 60));
+            let worded = spec_change_card(interaction, domain, lang).and_then(|card| card.content).and_then(|own| own.summary).or_else(|| content.summary.clone());
+            let agent = worded.as_deref().map(str::trim).filter(|text| !text.is_empty()).map(|text| clip(text, 60));
             let derived = match content.kind {
                 DomainContent::Diff if pr.is_some() => return None,
                 DomainContent::Document if reviewed_revision(interaction).is_some() => {

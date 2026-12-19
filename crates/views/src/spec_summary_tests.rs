@@ -50,6 +50,19 @@ fn a_client_that_does_not_draw_the_map_gets_the_summary_and_no_file() {
     assert!(shown.contains("Approve the change") && shown.contains("Keep the approved specs"), "{shown}");
 }
 
+// spec: spec-summaries.card/spanish-words
+#[test]
+fn the_row_that_opens_the_summary_is_labelled_in_the_users_language() {
+    let state = change_card();
+    let row = |lang| {
+        let view = render(&state, &LiveSnapshot::default(), Client::Tui, lang, "card:i-1", "");
+        let card = view.sections.iter().flat_map(|section| &section.items).find_map(|item| if let Item::Card(card) = item { Some(card.clone()) } else { None });
+        card.expect("the view draws the card").content_row.expect("the card has its row").summary
+    };
+    assert_eq!(row(Lang::En), "What changes and why");
+    assert_eq!(row(Lang::Es), "Qué cambia y por qué");
+}
+
 // spec: spec-summaries.card/change-tab
 #[test]
 fn a_client_that_draws_the_map_keeps_its_tabs_with_the_summary_in_change() {
