@@ -50,7 +50,9 @@ or «Claude sin margen, vuelve en 2 d: va en Codex 1».
 
 Each pull request is a row «PR #693 · title» with a badge that holds the state its own view
 shows (Mergeado, Cerrado, Borrador, Listo para merge…). Before its title is read from its host, the
-row reads «PR #693». A pull request of another task in the stack names that task as its subtitle.
+row reads «PR #693». The section «Solicitudes de cambios» lists only the pull requests of the task
+itself. The pull requests of the tasks it is stacked with, in merge order, are in a separate collapsed
+section «Solicitudes de cambios relacionadas», and each row names the task that owns it as its subtitle.
 
 ## Past times
 <!-- section: task-screens.pause-time-overview explains: task-screens.pause-time -->
