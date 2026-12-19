@@ -49,6 +49,8 @@ pub trait SdkHosts: Send + Sync {
     fn owns(&self, runtime: &dyn Runtime, agent: &AgentId) -> bool;
     /// The bytes the processes of every host an owner runs hold, by its node.
     fn node_footprints(&self, runtime: &dyn Runtime) -> std::io::Result<BTreeMap<AgentId, u64>>;
+    /// The process group of the host of every node an owner runs, by its node.
+    fn node_groups(&self, runtime: &dyn Runtime) -> BTreeMap<AgentId, i32>;
     /// The process group of each node host this daemon owns.
     fn node_groups_by_agent(&self, _runtime: &dyn Runtime) -> Vec<(AgentId, i32)> { vec![] }
     /// Stops only the sampled host and tells its node why before resuming the same task.

@@ -24,7 +24,9 @@ mod engine;
 pub mod machine_hooks;
 pub mod machine_state;
 pub mod machine_watch;
+pub mod load_log;
 pub mod pauses;
+pub mod runaway;
 pub mod swap_disk;
 
 use admission::{Admission, Hold, Key, Waiting};
@@ -228,7 +230,7 @@ mod wiring {
         if let Some(disks) = disks {
             domain.ports().provide::<dyn alondra_engine_ports::disk::Disk>(disks);
         }
-        domain.ports().provide::<dyn alondra_engine_ports::hosts::SdkHosts>(Arc::new(alondra_engine_doubles::hosts::NoHosts));
+        domain.ports().provide::<dyn alondra_engine_ports::hosts::SdkHosts>(Arc::new(alondra_engine_doubles::hosts::NoHosts::default()));
         Engine::wire(domain.ports());
         crate::for_tests(&domain);
         Ok(domain)

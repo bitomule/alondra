@@ -67,7 +67,7 @@ fn engine_alone(home: &Path, database: &Path, files: &dyn JournalFiles) -> Resul
     let runtime = open_engine_at(home, database, files)?;
     alondra_engine_doubles::machine::wire(runtime.ports(), alondra_daemon_support::watcher::claude_home);
     runtime.ports().provide::<dyn alondra_engine_ports::admission::AdmissionGate>(Arc::new(alondra_engine_doubles::gate::OpenGate::default()));
-    runtime.ports().provide::<dyn crate::hosts::SdkHosts>(Arc::new(alondra_engine_doubles::hosts::NoHosts));
+    runtime.ports().provide::<dyn crate::hosts::SdkHosts>(Arc::new(alondra_engine_doubles::hosts::NoHosts::default()));
     alondra_agent_runtime::wire(runtime.ports(), Default::default());
     alondra_provider_claude::wire(runtime.ports());
     alondra_provider_codex::wire(runtime.ports());

@@ -39,6 +39,10 @@ impl Hosts<'_> {
         self.port.node_footprints(self.runtime)
     }
 
+    pub fn node_groups(&self) -> std::collections::BTreeMap<AgentId, i32> {
+        self.port.node_groups(self.runtime)
+    }
+
     pub fn halt(&self, task: TaskId, agent: AgentId) {
         self.port.halt(self.runtime, task, agent);
     }
