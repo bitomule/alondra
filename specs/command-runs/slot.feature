@@ -7,7 +7,7 @@ Feature: A task whose commands run holds its working slot
   from the node's turn to its commands and back to the turn that reads their outcome without going
   through the queue again, so a task never waits for its own work and never counts twice. A command
   of a task that holds no slot waits for its turn in the same queue as any other turn, with the
-  state that already exists ("Running · waits for its turn"), and starts when the task gets a slot.
+  state every queued task already has ("Queued · waits for its turn"), and starts when the task gets a slot.
   With the same priority, the waiting work of a task already started goes before the start of a new
   task. Nothing running is cut when the slots are full or the limit is lowered.
 
@@ -33,7 +33,7 @@ Feature: A task whose commands run holds its working slot
     And task "t-c" with a message waiting for its node
     When the admission gate decides on "t-c"
     Then "t-c" gets no slot while the commands of "t-a" and "t-b" run
-    And the task list line of "t-c" says "Running · waits for its turn"
+    And the task list line of "t-c" says "Queued · waits for its turn"
     When the command of "t-a" ends and the node of "t-a" ends the turn that reads its outcome with nothing running
     Then "t-c" gets the slot of "t-a" and its node takes its turn
 
@@ -52,7 +52,7 @@ Feature: A task whose commands run holds its working slot
     And task "t-c" holds no slot
     When a run_command call of "t-c" with the command "bazelisk build //crates/core" is accepted
     Then that command does not start
-    And the task list line of "t-c" says "Running · waits for its turn"
+    And the task list line of "t-c" says "Queued · waits for its turn"
     When "t-a" ends its work with nothing running
     Then the command of "t-c" starts and "t-c" takes the freed slot
 
