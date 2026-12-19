@@ -1749,29 +1749,24 @@ fn row_of(screen: &str, needle: &str) -> usize {
 }
 
 #[test]
-fn the_answers_follow_the_content_when_it_fits_and_stay_at_the_bottom_when_it_overflows() {
+fn the_answers_stay_fixed_at_the_bottom_apart_from_the_content_even_when_it_is_short() {
     let mut app = english(fixture_view("card-question.json"));
     let tall = rendered(&mut app, 120, 40);
-    let after_content = row_of(&tall, "CONTEXT");
-    let first_answer = row_of(&tall, " 1  ★ Ship the concise copy");
-    assert!(first_answer <= after_content + 4, "the answers sit right below the content: {tall}");
-    assert!(row_of(&tall, " r  Reply") + 1 < 39, "no empty pane between them and the border: {tall}");
-    let short = rendered(&mut app, 120, 13);
-    assert_eq!(row_of(&short, " r  Reply") + 1, row_of(&short, "╰"), "the answers stay fixed at the bottom: {short}");
-    assert!(short.contains(" 1  ★ Ship the concise copy"), "{short}");
+    assert_eq!(row_of(&tall, " r  Reply") + 1, row_of(&tall, "╰"), "the answers sit on the pane's last row: {tall}");
+    assert!(row_of(&tall, " 1  ★ Ship the concise copy") > row_of(&tall, "CONTEXT") + 4, "the answers are apart from the content: {tall}");
 }
 
 #[test]
-fn an_answers_digit_is_bold_in_its_roles_colour_without_a_key_background() {
+fn an_answers_key_is_drawn_as_a_button_with_a_background_in_its_roles_colour() {
     use ratatui::style::{Color, Modifier};
     let mut app = english(fixture_view("card-question.json"));
     let (cell, _) = cell_of(&mut app, 120, 40, "1");
-    assert_eq!(cell.fg, Color::Green, "the recommended answer's digit takes its role's colour");
+    assert_eq!(cell.bg, Color::Green, "the recommended answer's key is a green button");
+    assert_eq!(cell.fg, Color::Black);
     assert!(cell.modifier.contains(Modifier::BOLD));
-    assert_eq!(cell.bg, Color::Reset, "no key background");
     let risk = edited("card-question.json", |card| card["actions"][0]["role"] = serde_json::json!("risk"));
     let (cell, _) = cell_of(&mut english(risk), 120, 40, "1");
-    assert_eq!(cell.fg, Color::LightRed, "the destructive answer's digit is red");
+    assert_eq!(cell.bg, Color::LightRed, "the destructive answer's key is a red button");
 }
 
 #[test]
