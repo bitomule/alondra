@@ -262,3 +262,4 @@ crates/views/src/card.rs	if let Some(wanted) = option.id.strip_prefix(alondra_do
 crates/views/src/card.rs	let name = option.label.strip_prefix("Move to “").and_then(|name| name.strip_suffix('”')).unwrap_or(wanted);	display	the account name inside the label of the move-to option, shown in the user's language
 crates/cli/src/rollback/system.rs	said.contains(&format!("TeamIdentifier={TEAM}")) && said.contains("Authority=Developer ID Application:")	security-parse	reads the documented fields of codesign --display that name the signing team, to refuse an archive not signed by it
 crates/engine-ports/src/github_reads.rs	(alondra_domain_model::normalize_pr_host(host), repository.to_ascii_lowercase())	format	GitHub repository names compare without case
+crates/domain-model/src/spec_summary.rs	!text.contains(['\n', '\r'])	format	a card headline is one line: the check reads the line breaks of the author's own summary, never what it says
