@@ -4,7 +4,7 @@ owns = [
   "crates/views/src/spec_map.rs",
   "crates/view-model/src/spec_map.rs",
 ]
-depends_on = ["spec-engine"]
+depends_on = ["spec-engine", "spec-summaries"]
 
 [[suite]]
 id = "views"
