@@ -3,6 +3,7 @@ use crate::branch_refresh::GitBranchRefresher;
 use crate::test_support::Directory;
 use alondra_engine_ports::branch_refresh::{BranchRefresher as _, Refresh, RefreshRequest, BRANCH_MOVED};
 use std::path::PathBuf;
+use std::time::Instant;
 
 const SETTINGS: &str = "format = 2\n\n[specs]\nenabled = true\n";
 
@@ -155,6 +156,32 @@ fn a_failing_suite_ends_the_run_with_the_end_of_its_output_and_records_nothing()
     assert_eq!(ran, Ran::Failed { suite: "billing/unit".into(), output: "test refunds::partial failed".into() });
     assert_eq!(worktree.head(), head);
     assert!(in_repo(&worktree.root, &["status", "--porcelain"]).is_empty());
+}
+
+// spec: merge-queue.expired-suites/failed-suite-goes-back
+#[test]
+fn a_failing_command_that_printed_more_than_a_node_is_told_keeps_the_end_of_its_output_and_drops_the_start() {
+    let worktree = Worktree::new(&[]);
+    let script = "i=0; while [ $i -lt 2000 ]; do echo \"early line $i of the output\"; i=$((i+1)); done; echo test refunds::partial failed; exit 1";
+    let arguments = ["sh", "-c", script].map(String::from);
+
+    let Executed::Failed(output) = execute(&worktree.root, &arguments, Duration::from_secs(60)) else { panic!("the command failed") };
+
+    assert!(output.ends_with("test refunds::partial failed"), "the end of the output is kept: {output:?}");
+    assert!(!output.contains("early line 0 "), "the start of the output is dropped");
+    assert!(output.len() <= OUTPUT_TAIL_BYTES, "no more than {OUTPUT_TAIL_BYTES} bytes: {}", output.len());
+    assert!(output.len() > OUTPUT_TAIL_BYTES / 2, "the tail fills what a node is told: {}", output.len());
+    assert!(output.lines().next().is_some_and(|first| first.starts_with("early line ")), "it starts at a whole line: {:?}", output.lines().next());
+}
+
+// spec: merge-queue.expired-suites/failed-suite-goes-back
+#[test]
+fn the_tail_of_what_a_command_printed_is_its_end_in_whole_lines() {
+    assert_eq!(tail(b"one\ntwo\n"), "one\ntwo");
+    let long = format!("{}\nlast line\n", "x".repeat(OUTPUT_TAIL_BYTES * 2));
+    assert_eq!(tail(long.as_bytes()), "last line");
+    let accented = format!("{}\nend\n", "é".repeat(OUTPUT_TAIL_BYTES));
+    assert_eq!(tail(accented.as_bytes()), "end");
 }
 
 // spec: merge-queue.expired-suites/timed-out-suite-goes-back

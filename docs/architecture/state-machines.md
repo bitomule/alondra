@@ -2800,6 +2800,12 @@ name = "POLL"
 where = "crates/system/src/suite_runs.rs"
 decides = "pace"
 [[timer]]
+name = "SUITE_MINUTE"
+where = "crates/system/src/suite_runs.rs"
+decides = "state"
+machine = "M-GH-3"
+triggers = "how long each minute of a suite's time limit lasts: a suite command still running at its limit is stopped and the pull request goes back to the node naming the limit (M-GH-3)"
+[[timer]]
 name = "CLEAN_CACHE_MILLIS"
 where = "crates/daemon-server/src/client_routes/pr_details.rs"
 decides = "pace"
@@ -5682,8 +5688,8 @@ truth = ["memory", "sqlite:branch_update"]
   PR it keeps `waited`, `transient` (retries 30 s x 2^n, 6 attempts), `trouble`/`merge_trouble` (plus a problem card),
   `queued` (GitHub's merge queue), `action` (the "act on the checks" card), `pressed` and `bypass_refused`
   (`crates/engine-github/src/domain_merges.rs::merge_retry_wait`), and `runs` (`merge_queue::Runs`): at most one suite job
-  per PR, started when its update expired a suite, whose result is looked at on a later round. All jobs share one machine-wide
-  lock, so only one suite command runs at a time. Forgetting a PR (merged, closed, replaced head) abandons its job: a job
+  per PR, started when its update expired a suite, whose result is looked at on a later round. All jobs of the daemon share one lock (a `Mutex` of the
+  `Merger`), so only one suite command runs at a time. Forgetting a PR (merged, closed, replaced head) abandons its job: a job
   still waiting for the lock never starts, and one whose command already started runs to its end, as its program cannot be
   called back, and its result is dropped.
 - **Source of truth**: the domain for "what is due" and for the order of acceptance (it survives a restart); GitHub for the real state; everything else is lost on restart.

@@ -29,7 +29,7 @@ text = "format = 2\n\n[specs]\nenabled = true\n"
 
 [[step.base]]
 path = "specs/billing/boundary.toml"
-text = "id = \"billing\"\nowns = [\"crates/billing/**\"]\n\n[[suite]]\nid = \"unit\"\nrun = [\"true\"]\ntests = [\"crates/billing/tests/*.rs\"]\n"
+text = "id = \"billing\"\nowns = [\"crates/billing/**\"]\n\n[[suite]]\nid = \"unit\"\nrun = [\"false\"]\ntests = [\"crates/billing/tests/*.rs\"]\n\n[[suite]]\nid = \"acceptance\"\nrun = [\"true\"]\ntests = [\"tests/billing/*.rs\"]\n"
 
 [[step.base]]
 path = "specs/billing/partial.feature"
@@ -38,6 +38,10 @@ text = "@spec:billing.partial\nFeature: Partial refunds\n  Any amount up to what
 [[step.base]]
 path = "crates/billing/tests/refunds.rs"
 text = "// spec: billing.partial/part\n#[test]\nfn part() { assert_eq!(refund(30, 10), 10); }\n\n// spec: billing.partial/alone\n#[test]\nfn alone() { assert!(dependencies().is_empty()); }\n"
+
+[[step.base]]
+path = "tests/billing/acceptance.rs"
+text = "// spec: billing.partial/part\n#[test]\nfn part_accepted() { assert_eq!(refund(30, 10), 10); }\n"
 
 [[step.base]]
 path = "crates/billing/src/lib.rs"
@@ -129,6 +133,13 @@ verdict = "met"
 [[step]]
 do = "record_validation"
 task = "t1"
+subject = "billing/acceptance"
+check = "suite"
+verdict = "met"
+
+[[step]]
+do = "record_validation"
+task = "t1"
 subject = "billing.partial/part"
 check = "adequate"
 verdict = "met"
@@ -171,8 +182,8 @@ message = "Round amounts to cents"
 ledger = "own"
 
 [[step.files]]
-path = "crates/billing/tests/refunds.rs"
-text = "// spec: billing.partial/part\n#[test]\nfn part() { assert_eq!(refund(30, 10), 10); assert_eq!(refund(30, 40), 30); }\n\n// spec: billing.partial/alone\n#[test]\nfn alone() { assert!(dependencies().is_empty()); }\n"
+path = "tests/billing/acceptance.rs"
+text = "// spec: billing.partial/part\n#[test]\nfn part_accepted() { assert_eq!(refund(30, 10), 10); assert_eq!(refund(30, 40), 30); }\n"
 
 [[step]]
 do = "press"

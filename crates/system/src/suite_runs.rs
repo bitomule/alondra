@@ -9,11 +9,12 @@ use alondra_domain_model::specs::{self, SpecMode};
 use alondra_domain_model::{ValidationItem, ValidationKind};
 use alondra_engine_ports::spec_worktrees::SpecWorktrees as _;
 use alondra_engine_ports::suite_runs::{Ran, RunRequest, SuiteRuns};
+use alondra_foundation::clock;
 use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 fn located(problem: &Problem) -> String {
     match problem.line {
@@ -25,14 +26,15 @@ fn located(problem: &Problem) -> String {
 /// How much of what a failed command printed goes back to the node: its end.
 const OUTPUT_TAIL_BYTES: usize = 6000;
 const POLL: Duration = Duration::from_millis(25);
-const SECONDS_PER_MINUTE: u64 = 60;
+/// How long each minute of a suite's `timeout_minutes` lasts.
+const SUITE_MINUTE: Duration = Duration::from_secs(60);
 
 #[derive(Default)]
 pub struct GitSuiteRuns;
 
 impl SuiteRuns for GitSuiteRuns {
     fn run(&self, request: &RunRequest) -> Ran {
-        match run(request, Duration::from_secs(SECONDS_PER_MINUTE)) {
+        match run(request, SUITE_MINUTE) {
             Ok(ran) => ran,
             Err(reason) => Ran::Unavailable(reason),
         }
@@ -124,12 +126,12 @@ fn execute(root: &Path, arguments: &[String], limit: Duration) -> Executed {
     let printed = Arc::new(Mutex::new(Vec::<u8>::new()));
     let readers: Vec<_> = [child.stdout.take().map(|pipe| Box::new(pipe) as Box<dyn Read + Send>), child.stderr.take().map(|pipe| Box::new(pipe) as Box<dyn Read + Send>)]
         .into_iter().flatten().map(|pipe| keep_printed(pipe, printed.clone())).collect();
-    let started = Instant::now();
+    let started = clock::instant();
     let executed = loop {
         match child.try_wait() {
             Ok(Some(status)) if status.success() => break Executed::Passed,
             Ok(Some(_)) => break Executed::Failed(String::new()),
-            Ok(None) if started.elapsed() < limit => std::thread::sleep(POLL),
+            Ok(None) if clock::since(started) < limit => clock::blocking_sleep(POLL),
             _ => {
                 if group > 0 {
                     unsafe { libc::killpg(group, libc::SIGKILL) };
