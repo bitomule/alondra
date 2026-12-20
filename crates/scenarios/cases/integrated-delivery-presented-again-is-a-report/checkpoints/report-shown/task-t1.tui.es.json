@@ -14,8 +14,8 @@
             {
               "kind": "state",
               "label": "Estado",
-              "tone": "accent",
-              "value": "Trabajando · Turno en marcha desde las 09:01"
+              "tone": "success",
+              "value": "Entregada · Limpiando antes de cerrar"
             }
           ],
           "type": "facts"

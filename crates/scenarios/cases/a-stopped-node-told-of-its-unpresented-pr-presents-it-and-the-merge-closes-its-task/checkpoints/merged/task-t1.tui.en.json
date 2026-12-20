@@ -14,8 +14,8 @@
             {
               "kind": "state",
               "label": "State",
-              "tone": "accent",
-              "value": "Working · Turn running since 09:02"
+              "tone": "success",
+              "value": "Delivered · Cleaning up before closing"
             }
           ],
           "type": "facts"
