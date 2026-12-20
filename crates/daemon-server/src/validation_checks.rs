@@ -2177,9 +2177,23 @@ mod tests {
         let refused = crate::spec_checks::delivery_refusal_with(&repo, &state, &"t".into()).map(|refused| refused.message);
         assert_eq!(refused, None, "neither the boundary owner/lib lacks nor owner/lib's own spec counts");
 
-        repo.commit('2', repo.tree(&sha('1')).with("specs/billing/partial.feature", &FEATURE.replace("10 EUR are refunded", "12 EUR are refunded")));
-        let refused = crate::spec_checks::delivery_refusal_with(&repo, &state, &"t".into()).expect("the own worktree is still compared");
+        let unapproved = |repo: &Repo, name: char| {
+            let tree = repo.tree(&sha('1')).with("specs/billing/partial.feature", &FEATURE.replace("10 EUR are refunded", "12 EUR are refunded"));
+            repo.commits.lock().unwrap().insert(sha(name), tree);
+            sha(name)
+        };
+        let subagent = PathBuf::from("/subagent");
+        repo.origins.lock().unwrap().insert(subagent.clone(), "owner/app".into());
+        repo.checkouts.lock().unwrap().insert(subagent.clone(), (unapproved(&repo, '2'), sha('0')));
+        let refused = crate::spec_checks::delivery_refusal_with(&repo, &state, &"t".into()).expect("another worktree of owner/app is still compared");
         assert_eq!(refused.code, "specs_differ");
+        assert!(refused.message.contains("specs/billing/partial.feature") && !refused.message.contains("grammar"), "{}", refused.message);
+
+        repo.checkouts.lock().unwrap().remove(&subagent);
+        repo.origins.lock().unwrap().remove(&subagent);
+        let own = unapproved(&repo, '3');
+        repo.check_out(&own);
+        let refused = crate::spec_checks::delivery_refusal_with(&repo, &state, &"t".into()).expect("the own worktree is still compared");
         assert!(refused.message.contains("specs/billing/partial.feature") && !refused.message.contains("grammar"), "{}", refused.message);
     }
 
