@@ -1267,11 +1267,13 @@ mod validation_calls {
         fixture.validating(git.clone()).await;
         fixture.answering_within(WAITS);
         git.hold(true);
-        let impatient = reqwest::Client::builder().timeout(ANSWER_WITHIN).build().unwrap();
         let first = fixture.record("billing/unit", "suite");
 
-        let cut = fixture.post_with(&impatient, &fixture.agent, &first).await;
-        assert!(cut.as_ref().is_err_and(reqwest::Error::is_timeout), "the node stopped waiting: {cut:?}");
+        tokio::select! {
+            answer = fixture.post(&fixture.agent, &first) => panic!("git is held, so nothing answers yet: {answer:?}"),
+            () = fixture.until("Alondra waits on git for the record", |fixture| fixture.daemon.delivery_reviews().listening() == 1) => {}
+        }
+        fixture.until("Alondra stopped waiting for the node that gave up", |fixture| fixture.daemon.delivery_reviews().listening() == 0).await;
         git.hold(false);
         fixture.until("the cut record is stored", |fixture| !fixture.records("billing/unit", ValidationKind::Suite).is_empty()).await;
 
