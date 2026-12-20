@@ -110,6 +110,7 @@ pub fn run(fakes: &Fakes, args: &[String]) -> Result<i32> {
         ["pr", "diff", url] => diff(fakes, url),
         ["pr", "ready", url] => change(fakes, url, |pr| pr.draft = false),
         ["pr", "close", url, ..] => change(fakes, url, |pr| pr.state = "CLOSED".into()),
+        ["auth", "token", "--hostname", _] => Ok("sandbox-token".into()),
         ["repo", "view", _, "--json", "defaultBranchRef"] => Ok(json!({"defaultBranchRef": {"name": "main"}}).to_string()),
         ["repo", "view", _, "--json", _] => Ok(json!({"mergeCommitAllowed": false, "squashMergeAllowed": true, "rebaseMergeAllowed": false}).to_string()),
         ["api", "graphql", ..] => Ok("false".into()),
