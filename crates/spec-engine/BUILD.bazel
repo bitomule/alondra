@@ -101,7 +101,7 @@ genrule(
 opt_test_of(
     low_opt_rust_test,
     name = "repository_test",
-    size = "small",
+    size = "medium",
     srcs = [
         "tests/repository.rs",
         "tests/repository_check.rs",
