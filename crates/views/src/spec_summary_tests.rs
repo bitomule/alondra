@@ -52,7 +52,6 @@ fn a_client_that_does_not_draw_the_map_gets_the_summary_and_no_file() {
     assert!(shown.contains("Approve the change") && shown.contains("Keep the approved specs"), "{shown}");
 }
 
-// spec: spec-summaries.card/spanish-words
 #[test]
 fn the_row_that_opens_the_summary_is_labelled_in_the_users_language() {
     let state = change_card();
