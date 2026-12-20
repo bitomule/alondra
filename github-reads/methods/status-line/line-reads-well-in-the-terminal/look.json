@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "b228782cf953b4fd539e76d83ede4675",
+      "verdict": "met",
+      "evidence": [
+        "docs/captures/github-reads/terminal-en.png 4e8d1063eb9a25b64ce3aab7fee36225",
+        "docs/captures/github-reads/terminal-es.png 1c5a7e162bac4323df5d3c46849be82c",
+        "docs/captures/github-reads/terminal-light-en.png 4768117d1cbeb60d689760a66bea0740",
+        "docs/captures/github-reads/terminal-light-es.png c245ebfb6f3298f99da619c472151f4b"
+      ],
+      "inputs": [
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "565c175b205d6dc8c84f827641507c7d"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/github-reads/terminal-en.png",
+          "digest": "4e8d1063eb9a25b64ce3aab7fee36225"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/github-reads/terminal-es.png",
+          "digest": "1c5a7e162bac4323df5d3c46849be82c"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/github-reads/terminal-light-en.png",
+          "digest": "4768117d1cbeb60d689760a66bea0740"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/github-reads/terminal-light-es.png",
+          "digest": "c245ebfb6f3298f99da619c472151f4b"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "6473735df53ab4e1e972b6e779cc8349"
+        },
+        {
+          "role": "method",
+          "id": "look",
+          "digest": "86b979895a4a9d2a26788ffb069ff845"
+        }
+      ]
+    }
+  ]
+}
