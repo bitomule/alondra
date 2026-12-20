@@ -53,7 +53,7 @@ Feature: A card about a change to specs reads as its plain summary
     When its card is built in English
     Then it lists "Quiet pull requests", in “Polling”: "fails", and the identifier "github-reads.polling/quiet-prs" is not in its body
 
-  @id:reads-well @judged:capture @evidence:specs/spec-summaries/captures/*.png
+  @id:reads-well @judged:capture @evidence:docs/captures/spec-summaries/*.png
   Scenario: The change card reads well in the terminal, the iPhone and the Mac
     Given the change card of "GitHub reads" with a before and after block, a Mermaid diagram and a technical note, before and after this change
     When it is captured in the terminal, on the iPhone and on the Mac, in Spanish and English, light and dark
