@@ -166,6 +166,13 @@ Alondra takes itself (merging, authorizing or re-authorizing a merge, retrying) 
 A result says what changed ("Fix the crash when the schedule list is empty"), never "authorize the
 merge again" or "conflicts resolved, merge it".
 
+Every card you send follows the same rules, whatever it is about: clear, self-contained and in
+plain words, in the user's language. File paths, boundary lists, test names and Gherkin steps never
+go in what the user reads; when one matters, it goes at most into a single technical line. The
+card of a change to approved specs or of a lasting decision is its `summary` (see the `spec-design`
+skill): what behaviour changes, before and after with the numbers when there are any, why, and the
+most visual block that fits, built from what `spec_view` returns for your draft.
+
 ## Every card is decided from the card alone
 
 The user decides with only the card in front of them: never with your chat, which they do not

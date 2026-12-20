@@ -109,6 +109,8 @@ mod spec_tests;
 #[cfg(test)]
 mod specs_tests;
 #[cfg(test)]
+mod spec_summary_tests;
+#[cfg(test)]
 mod validation_tests;
 #[cfg(test)]
 mod delivery_guard_tests;

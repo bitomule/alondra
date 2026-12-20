@@ -92,6 +92,7 @@ filegroup(
         "//crates/domain-model:disk_gate_files",
         "//crates/cli-mcp:disk_gate_files",
         "plugin/skills/alondra/SKILL.md",
+        "plugin/skills/spec-design/SKILL.md",
         "//crates/system:disk_gate_files",
         "//crates/engine-doubles:disk_gate_files",
         "//crates/engine-ports:disk_gate_files",
@@ -226,7 +227,7 @@ exports_files(
 )
 
 exports_files(
-    ["specs/task-specs-screen/boundary.toml", "specs/problem-cards/boundary.toml", "specs/view-protocol/boundary.toml"],
+    ["specs/task-specs-screen/boundary.toml", "specs/problem-cards/boundary.toml", "specs/view-protocol/boundary.toml", "specs/spec-summaries/boundary.toml"],
     visibility = ["//crates/views:__pkg__"],
 )
 

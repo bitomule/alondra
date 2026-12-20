@@ -46,6 +46,40 @@ fn instructions(role: Role, user: &str) -> String {
 }
 
 
+const SPEC_VIEW_DESCRIPTION: &str = "Read, without changing anything, what the spec engine's views say about the specs of your task's worktree with your draft files laid over them: each behaviour and case marked new, changed (with what it held before under was) or removed against the worktree's commit. Pass the same files you will give propose_amendment, whole. A draft the engine cannot read comes back as problems with file and line. Write the summary of a change from these views, at the level of a behaviour and its cases, in the user's language and plain words, instead of from the raw files; draw it with the most visual block that fits (a before and after, a table, a Mermaid diagram or an image). Paths, boundary lists, test names and Gherkin steps stay out of it.";
+
+fn spec_view_files() -> Value {
+    json!({"type":"array","maxItems":64,"items":{"type":"object","properties":{"path":{"type":"string","description":"Relative to the repository root, e.g. specs/billing/refunds.feature"},"text":{"type":"string","description":"The whole new text of the file; leave it out to remove the file"}},"required":["path"],"additionalProperties":false}})
+}
+
+/// What an author sends with a change to specs or a decision for the user to read.
+fn summary_schema() -> Value {
+    json!({
+        "type":"object",
+        "description":"What the change means for a person, in the user's language and plain words. Alondra checks its shape and limits and never reads its words.",
+        "properties":{
+            "headline":{"type":"string","maxLength":120,"description":"One line of what changes, e.g. Alondra reads GitHub more often when many pull requests are open"},
+            "why":{"type":"string","maxLength":400,"description":"Why, in one or two sentences"},
+            "technical":{"type":"string","maxLength":160,"description":"Optional, one line: only what is technical"},
+            "language":{"type":"string","enum":["en","es"],"description":"The language you wrote it in: the user's"},
+            "blocks":{"type":"array","minItems":1,"maxItems":6,"description":"What shows the change, in reading order","items":{"type":"object","properties":{
+                "kind":{"type":"string","enum":["before_after","table","mermaid","image","text"]},
+                "rows":{"type":"array","description":"before_after: 1 to 8 objects {case, before, after}; table: up to 12 arrays with one cell per column","anyOf":[
+                    {"type":"array","items":{"type":"object","properties":{"case":{"type":"string"},"before":{"type":"string"},"after":{"type":"string"}},"required":["case","before","after"],"additionalProperties":false}},
+                    {"type":"array","items":{"type":"array","items":{"type":"string"}}}
+                ]},
+                "columns":{"type":"array","description":"table: 2 to 4 column names","items":{"type":"string"}},
+                "mermaid":{"type":"string","description":"mermaid: up to 4000 characters, a flowchart, graph, sequenceDiagram, stateDiagram, stateDiagram-v2 or classDiagram"},
+                "source":{"type":"string","description":"image: a PNG or JPEG of at most 2 MB in your worktree, relative to its root, that Alondra keeps"},
+                "alt":{"type":"string","description":"image: what it shows, in a few words"},
+                "text":{"type":"string","maxLength":600,"description":"text: a short paragraph"}
+            },"required":["kind"],"additionalProperties":false}}
+        },
+        "required":["headline","why","language","blocks"],
+        "additionalProperties":false
+    })
+}
+
 fn tools(role: Role, user: &str) -> Value {
     let mut list = match role {
         Role::Node => node_domain_tools(user),
@@ -57,6 +91,7 @@ fn tools(role: Role, user: &str) -> Value {
     list.push(domain_tool("read_skill", "Read the installed instructions for your Alondra role. Follow next_line when the skill has another page.", json!({"name":{"type":"string","enum":if role == Role::Node { vec!["alondra", "spec-design"] } else { vec!["alondra-orchestrator"] }},"start_line":{"type":"integer","minimum":1,"maximum":1000000}}), &["name"]));
     if role == Role::Node {
         list.push(domain_tool("task_context", "Read a page of your task's retained public conversation. When next is non-null, pass the last entry reference as after. Missing older content and omitted bytes are explicit; private reasoning is never returned.", json!({"task_id":{"type":"string"},"after":{"type":"object","properties":{"task":{"type":"string"},"sequence":{"type":"integer","minimum":1},"generation":{"type":"integer","minimum":1},"cursor":{"type":"integer","minimum":0}},"required":["task","sequence","generation","cursor"],"additionalProperties":false},"limit":{"type":"integer","minimum":1,"maximum":128}}), &["task_id"]));
+        list.push(domain_tool("spec_view", SPEC_VIEW_DESCRIPTION, json!({"task_id":{"type":"string"},"files":spec_view_files(),"ref":{"type":"string","description":"A component, spec or scenario to narrow the views to, e.g. github-reads"}}), &["task_id"]));
     } else {
         list.push(domain_tool("batch_outcomes","Read durable domain and physical tool outcome references from an earlier batch. Set list_runs=true to discover every retained batch when prompt references are omitted; follow next with after, then read each run_id. Without list_runs, omitted run_id means this batch. Uncertain is never proof of success; read current state before continuing goals.",json!({"list_runs":{"type":"boolean","default":false},"run_id":{"type":"string","description":"Omit for this batch; omit when list_runs is true"},"after":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":32}}),&[]));
         list.push(domain_tool("read_file", "Read a bounded page of a UTF-8 file inside the configured projects root. Symbolic links and parent traversal are refused.", json!({"path":{"type":"string"},"start_line":{"type":"integer","minimum":1,"maximum":1000000},"max_lines":{"type":"integer","minimum":1,"maximum":400}}), &["path"]));
@@ -500,16 +535,16 @@ fn node_domain_tools(user: &str) -> Vec<Value> {
         (
             "propose_amendment",
             "propose_amendment",
-            "Author: draft the change of specs the implementer asked for (amendment_id from your context), as the whole new text of each file it changes, or a file without text to remove it; no files at all when the approved specs already cover what was asked, and the implementer is told so. Alondra checks it with the spec engine, sends the user a card with what each file held and what it would hold, and hands the task back to the implementer at once. End your turn after it.",
-            json!({"task_id":{"type":"string"},"amendment_id":{"type":"string"},"files":json!({"type":"array","maxItems":64,"items":{"type":"object","properties":{"path":{"type":"string","description":"Relative to the repository root, e.g. specs/billing/refunds.feature"},"text":{"type":"string","description":"The whole new text of the file; leave it and source out to remove the file"},"source":{"type":"string","description":"Only for a mockup (.png, .jpg or .jpeg), instead of text: a PNG or JPEG of at most 2 MB in your worktree, relative to its root, that Alondra reads and keeps. It need not be at the mockup's path nor committed"}},"required":["path"],"additionalProperties":false}})}),
+            "Author: draft the change of specs the implementer asked for (amendment_id from your context), as the whole new text of each file it changes, or a file without text to remove it; no files at all when the approved specs already cover what was asked, and the implementer is told so. Alondra checks it with the spec engine, sends the user a card that shows your summary and hands the task back to the implementer at once. End your turn after it. A change that alters a file needs summary, in the user's language and plain words: what behaviour changes, before and after with the numbers when there are any, why, and the most visual block that fits, built from what spec_view returns for your draft. File paths, boundary lists, test names and Gherkin steps stay out of it; they go at most into its one-line technical note. The user reads only that summary and its buttons.",
+            json!({"task_id":{"type":"string"},"amendment_id":{"type":"string"},"summary":summary_schema(),"files":json!({"type":"array","maxItems":64,"items":{"type":"object","properties":{"path":{"type":"string","description":"Relative to the repository root, e.g. specs/billing/refunds.feature"},"text":{"type":"string","description":"The whole new text of the file; leave it and source out to remove the file"},"source":{"type":"string","description":"Only for a mockup (.png, .jpg or .jpeg), instead of text: a PNG or JPEG of at most 2 MB in your worktree, relative to its root, that Alondra reads and keeps. It need not be at the mockup's path nor committed"}},"required":["path"],"additionalProperties":false}})}),
             vec!["task_id", "amendment_id", "files"],
         ),
         (
             "propose_decision",
             "propose_decision",
-            "Author, in a project that keeps decisions: propose a lasting decision on a card of its own, when the user's answer to a design question should bind future work (an architecture choice, a format, a rule specs rest on). Write it in the repository's language. Alondra writes it as the project's decision file once the user accepts it, and marks each decision it supersedes as superseded by it; the user's own words stay in Alondra. Decisions that go with your plan go in propose_specs instead, as files with status proposed.",
-            json!({"task_id":{"type":"string"},"decision":{"type":"object","properties":{"id":{"type":"string","description":"Lowercase letters, digits, dots and hyphens: its file name"},"title":{"type":"string"},"context":{"type":"string"},"decision":{"type":"string"},"consequences":{"type":"string"},"confirmation":{"type":"string","description":"How anyone can check it holds: a test, a check, a review"},"supersedes":{"type":"array","items":{"type":"string"}}},"required":["id","title","context","decision","consequences","confirmation"],"additionalProperties":false}}),
-            vec!["task_id", "decision"],
+            "Author, in a project that keeps decisions: propose a lasting decision on a card of its own, when the user's answer to a design question should bind future work (an architecture choice, a format, a rule specs rest on). Write it in the repository's language. Alondra writes it as the project's decision file once the user accepts it, and marks each decision it supersedes as superseded by it; the user's own words stay in Alondra. Decisions that go with your plan go in propose_specs instead, as files with status proposed. The user reads only your summary of it, in their language and plain words: what behaviour the decision fixes, before and after with the numbers when there are any, why, and the most visual block that fits. File paths, test names and Gherkin steps stay out of it; they go at most into its one-line technical note.",
+            json!({"task_id":{"type":"string"},"summary":summary_schema(),"decision":{"type":"object","properties":{"id":{"type":"string","description":"Lowercase letters, digits, dots and hyphens: its file name"},"title":{"type":"string"},"context":{"type":"string"},"decision":{"type":"string"},"consequences":{"type":"string"},"confirmation":{"type":"string","description":"How anyone can check it holds: a test, a check, a review"},"supersedes":{"type":"array","items":{"type":"string"}}},"required":["id","title","context","decision","consequences","confirmation"],"additionalProperties":false}}),
+            vec!["task_id", "decision", "summary"],
         ),
         (
             "ready_for_validation",
@@ -747,7 +782,7 @@ fn call_node(client: &Client, name: &str, args: &Value) -> Result<String> {
         "answer_clarification" if args.get("text").is_some() => {
             anyhow::bail!("forbidden: {} Settle a clarification with replacement, the corrected card.", alondra_domain_model::NODES_DO_NOT_NOTIFY)
         }
-        "read_skill" | "task_context" => execute_tool(client, name, args),
+        "read_skill" | "task_context" | "spec_view" => execute_tool(client, name, args),
         "start_task"
         | "ask"
         | "request_action"
@@ -964,6 +999,7 @@ fn execute_tool(client: &Client, name: &str, args: &Value) -> Result<String> {
         "read_file" | "glob_files" | "search_files" => serde_json::to_string_pretty(&client.domain_post("/orchestrator/read", &domain_bearer()?, &json!({"operation":name,"arguments":args}))?)?,
         "read_skill" => serde_json::to_string_pretty(&client.domain_post("/tools/read-skill", &domain_bearer()?, args)?)?,
         "task_context" => serde_json::to_string_pretty(&client.domain_post("/agents/context", &domain_bearer()?, args)?)?,
+        "spec_view" => serde_json::to_string_pretty(&client.domain_post("/agents/spec-views", &domain_bearer()?, args)?)?,
         "batch_outcomes" => serde_json::to_string_pretty(&client.domain_post("/orchestrator/outcomes", &domain_bearer()?, args)?)?,
         "answer_clarification" => answer_clarification(client, args)?,
         "ask"

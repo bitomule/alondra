@@ -315,7 +315,7 @@ fn a_change_to_the_approved_specs_of_a_task_without_stages_is_drafted_by_its_own
     let text = refunds().replace("receives 40 EUR", "receives 45 EUR");
     let entries = [(REFUNDS_PATH, Some(text.as_str()))];
     let check = specs::check(&Mem::project(), &changes(&entries), &specs::NoImages);
-    must(&mut s, node("a"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: "a1".into(), files: vec![SpecFile::of(REFUNDS_PATH.into(), Some(text.as_str().into()))], check });
+    must(&mut s, node("a"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: "a1".into(), files: vec![SpecFile::of(REFUNDS_PATH.into(), Some(text.as_str().into()))], check, summary: crate::specs_tests::plain_summary() });
     let card = InteractionId(format!("{AMENDMENT_PREFIX}t-a1"));
     assert!(s.interactions.get(&card).is_some_and(|card| s.open(card)), "the user decides it on the change's card");
     assert_eq!((the(&s, "t").stages.handover, runs(&s)), (None, 1));
@@ -354,7 +354,7 @@ fn drafted_change() -> (DomainState, InteractionId) {
     must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 2, resumes: false, ended_work: vec![], by_alondra: true });
     admit(&mut s, "c", 3);
     let (zero, check) = with_zero(&s);
-    must(&mut s, node("c"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: "a1".into(), files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(zero.as_str().into()))], check });
+    must(&mut s, node("c"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: "a1".into(), files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(zero.as_str().into()))], check, summary: crate::specs_tests::plain_summary() });
     (s, InteractionId(format!("{AMENDMENT_PREFIX}t-a1")))
 }
 /// The change of role back to the implementer starts: the author's execution ends, and the new
@@ -458,7 +458,7 @@ fn a_lasting_decision_accepted_once_a_change_of_role_started_reaches_the_new_imp
     let dirs = specs::check(&base, &SpecFiles::new(), &specs::NoImages).dirs;
     let files = specs::decision_files(&fields, "2026-12-01", &dirs, &base).unwrap();
     let check = specs::check(&base, &files, &specs::NoImages);
-    must(&mut s, node("c"), Command::ProposeDecision { task_id: "t".into(), decision: fields, files, check });
+    must(&mut s, node("c"), Command::ProposeDecision { task_id: "t".into(), decision: fields, files, check, summary: crate::specs_tests::plain_summary() });
     let card = the(&s, "t").specs.proposed_decisions[0].card.clone();
     handover_started(&mut s);
     let before = told(&s).len();
@@ -2053,7 +2053,7 @@ fn page_approved_again(s: &mut DomainState, id: &str, text: &str, base: &str) {
     must(s, node("a"), Command::RequestSpecChange { task_id: "t".into(), reason: "The base branch changed the page".into() });
     let entries = [(PAGE, Some(text))];
     let check = specs::check(&repository(base), &changes(&entries), &specs::NoImages);
-    must(s, node("a"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: id.into(), files: vec![SpecFile::of(PAGE.into(), Some(text.into()))], check });
+    must(s, node("a"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: id.into(), files: vec![SpecFile::of(PAGE.into(), Some(text.into()))], check, summary: crate::specs_tests::plain_summary() });
     answer(s, InteractionId(format!("{AMENDMENT_PREFIX}t-{id}")), Hold::APPROVE, None).unwrap();
 }
 
@@ -2259,7 +2259,7 @@ fn amend(s: &mut DomainState) {
     must(s, node("a"), Command::RequestSpecChange { task_id: "t".into(), reason: "A full refund also returns the shipping".into() });
     let text = refunds().replace("receives 40 EUR", "receives 45 EUR");
     let check = specs::check(&Mem::project(), &changes(&[(REFUNDS_PATH, Some(text.as_str()))]), &specs::NoImages);
-    must(s, node("a"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: "a1".into(), files: vec![SpecFile::of(REFUNDS_PATH.into(), Some(text.as_str().into()))], check });
+    must(s, node("a"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: "a1".into(), files: vec![SpecFile::of(REFUNDS_PATH.into(), Some(text.as_str().into()))], check, summary: crate::specs_tests::plain_summary() });
 }
 /// `amending`, whose agent's turn ended waiting for the change's card.
 fn waiting() -> DomainState {
@@ -2283,7 +2283,7 @@ fn draft(s: &mut DomainState) {
     let approved = crate::specs_tests::text(&the(s, "t").specs.approved.unwrap().files, PARTIAL_PATH).unwrap().to_owned();
     let zero = format!("{approved}\n  @id:zero\n  Scenario: Nothing to refund\n    Given a paid order of 30 EUR\n    When 0 EUR are refunded\n    Then the refund is refused\n");
     let check = specs::check(&Mem::project().with(PARTIAL_PATH, &approved), &changes(&[(PARTIAL_PATH, Some(&zero))]), &specs::NoImages);
-    must(s, node("c"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: "a1".into(), files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(zero.as_str().into()))], check });
+    must(s, node("c"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: "a1".into(), files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(zero.as_str().into()))], check, summary: crate::specs_tests::plain_summary() });
 }
 fn stall_cases(s: &DomainState) -> Vec<InteractionId> {
     s.interactions.values().filter(|i| is_stall_case(i)).map(|i| i.id.clone()).collect()
@@ -2360,7 +2360,7 @@ fn the_agent_that_ends_its_turn_after_proposing_a_decision_waits_for_the_user() 
     let dirs = specs::check(&base, &SpecFiles::new(), &specs::NoImages).dirs;
     let files = specs::decision_files(&fields, "2026-12-01", &dirs, &base).unwrap();
     let check = specs::check(&base, &files, &specs::NoImages);
-    must(&mut s, node("a"), Command::ProposeDecision { task_id: "t".into(), decision: fields, files, check });
+    must(&mut s, node("a"), Command::ProposeDecision { task_id: "t".into(), decision: fields, files, check, summary: crate::specs_tests::plain_summary() });
     let card = the(&s, "t").specs.proposed_decisions[0].card.clone();
     let ended = turn(&mut s, 1, "turn-1");
     waits_for(&s, &ended, &card);
@@ -2691,7 +2691,7 @@ fn decided_change(option: &str) -> DomainState {
     next_stage(&mut s, "a3", 7);
     let (zero, check) = with_zero(&s);
     let id = the(&s, "t").specs.amendments.last().expect("asked above").id.clone();
-    must(&mut s, node("a3"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: id.clone(), files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(zero.as_str().into()))], check });
+    must(&mut s, node("a3"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: id.clone(), files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(zero.as_str().into()))], check, summary: crate::specs_tests::plain_summary() });
     next_stage(&mut s, "i4", 8);
     let card = the(&s, "t").specs.amendment(&id).and_then(|amendment| amendment.card.clone()).expect("the change waits on its card");
     answer(&mut s, card, option, None).unwrap();
