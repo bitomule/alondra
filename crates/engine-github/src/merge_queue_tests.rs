@@ -691,7 +691,7 @@ const BOUNDARY: &str = include_str!("../../../specs/merge-queue/boundary.toml");
 
 // spec: merge-queue.boundary/depends-on-branch-update-and-spec-engine
 #[test]
-fn the_components_the_merge_queue_depends_on_are_the_branch_update_the_spec_engine_the_github_reads_and_the_task_close() {
+fn the_components_the_merge_queue_depends_on_are_the_branch_update_the_spec_engine_the_spec_reading_the_github_reads_and_the_task_close() {
     let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, ["[\"branch-update\", \"github-reads\", \"spec-engine\", \"task-close\"]"]);
+    assert_eq!(listed, ["[\"branch-update\", \"github-reads\", \"spec-engine\", \"spec-reading\", \"task-close\"]"]);
 }
