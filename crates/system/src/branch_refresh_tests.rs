@@ -349,7 +349,7 @@ fn a_worktree_with_uncommitted_changes_is_left_alone() {
 
     let (_, planned) = fixture.refresh(BranchUpdate::Merge);
 
-    assert_eq!(planned, Planned::Unavailable(DIRTY_WORKTREE.to_owned()));
+    assert_eq!(planned, Planned::Unavailable("the worktree has uncommitted changes".to_owned()));
     assert_eq!(fixture.remote_head("task"), old);
     assert_eq!(std::fs::read_to_string(fixture.task.join("README.md")).unwrap(), "Billing, in progress\n");
 }
@@ -367,7 +367,7 @@ fn a_worktree_at_another_commit_than_the_pull_requests_head_is_left_alone() {
     let request = RefreshRequest { head: old.clone(), ..fixture.request(BranchUpdate::Merge) };
     let planned = GitBranchRefresher.plan(&request);
 
-    assert_eq!(planned, Planned::Unavailable(WORKTREE_ELSEWHERE.to_owned()));
+    assert_eq!(planned, Planned::Unavailable("the worktree is not at the pull request's head".to_owned()));
     assert_eq!(fixture.remote_head("task"), old);
     assert_eq!(fixture.worktree_head(), local);
 }
@@ -390,7 +390,7 @@ fn a_remote_branch_that_moved_meanwhile_is_never_overwritten() {
 
     let published = GitBranchRefresher.publish(&request, ready(&planned));
 
-    assert_eq!(published, Err(BRANCH_MOVED.to_owned()));
+    assert_eq!(published, Err("the branch moved on the remote".to_owned()));
     assert_eq!(fixture.remote_head("task"), meanwhile);
     assert_eq!(fixture.worktree_head(), old);
 }

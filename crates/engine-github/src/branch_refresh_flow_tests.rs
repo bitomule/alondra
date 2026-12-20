@@ -124,8 +124,25 @@ async fn an_accepted_pull_request_with_a_conflict_outside_derived_files_goes_bac
     rounds(&world, &mut merger, 1).await;
     let handed_back = feedback(&world.domain);
     assert_eq!(handed_back.len(), 1, "{handed_back:?}");
-    assert!(handed_back[0].contains("conflicts with main"), "{}", handed_back[0]);
+    assert!(handed_back[0].contains(": it has conflicts with main: rebase its branch on main and resolve them."), "{}", handed_back[0]);
     assert!(world.git.publications().is_empty() && refresh_state(&world).is_none());
+    assert!(world.github.merged.lock().unwrap().is_empty());
+}
+
+// spec: branch-update.delivered-pr/awaiting-review-is-brought-up-to-date
+#[tokio::test]
+async fn a_delivered_pull_request_the_user_has_not_decided_on_is_left_alone_and_the_node_is_told_nothing() {
+    let (_home, domain, github) = presented("undecided", false);
+    let world = World { _home, domain, github: Arc::new(github), git: Arc::new(ScriptedRefresher::default()) };
+    world.domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree));
+    world.domain.ports().provide::<dyn BranchRefresher>(world.git.clone());
+    world.git.plans(builds_pushed());
+    report(&world.github, HEAD, MergeState::Conflicting);
+    let mut merger = now();
+    rounds(&world, &mut merger, 3).await;
+    assert!(world.git.planned_requests().is_empty() && world.git.publications().is_empty());
+    assert_eq!(refresh_state(&world), None, "no branch update is recorded");
+    assert!(feedback(&world.domain).is_empty() && told(&world.domain).is_empty(), "{:?}", told(&world.domain));
     assert!(world.github.merged.lock().unwrap().is_empty());
 }
 
@@ -192,7 +209,7 @@ async fn a_pull_request_stacked_on_another_goes_back_as_before() {
     assert!(git.planned_requests().is_empty() && github.merged.lock().unwrap().is_empty());
     assert!(domain.state().unwrap().branch_refreshes.is_empty());
     let InteractionPayload::Delivery { feedback, .. } = &domain.state().unwrap().interactions[&InteractionId::from("d-down")].payload else { panic!("a delivery") };
-    assert!(feedback.iter().any(|f| f.body.contains("conflicts with")), "{feedback:?}");
+    assert!(feedback.iter().any(|f| f.body.contains(": it has conflicts with main:")), "{feedback:?}");
 }
 
 // spec: branch-update.delivered-pr/other-base-goes-back-as-before
@@ -210,5 +227,5 @@ async fn a_pull_request_that_does_not_target_the_default_branch_goes_back_as_bef
     assert!(world.git.planned_requests().is_empty() && refresh_state(&world).is_none());
     let handed_back = feedback(&world.domain);
     assert_eq!(handed_back.len(), 1, "{handed_back:?}");
-    assert!(handed_back[0].contains("conflicts with release"), "{}", handed_back[0]);
+    assert!(handed_back[0].contains(": it has conflicts with release: "), "{}", handed_back[0]);
 }

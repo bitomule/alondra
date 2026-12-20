@@ -192,3 +192,13 @@ moved = false
 check = "task_state"
 task = "t1"
 state = "for_your_review"
+
+[[step.expect]]
+check = "node_told"
+text = "Alondra could not merge pull request"
+times = 0
+
+[[step.expect]]
+check = "node_told"
+text = "conflicts with main"
+times = 0
