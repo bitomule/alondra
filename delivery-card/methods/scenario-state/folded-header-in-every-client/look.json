@@ -1,0 +1,100 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "22b4ffea9cd74ea5348c243b5a39f875",
+      "verdict": "met",
+      "evidence": [
+        "specs/delivery-card/captures/iphone-en-dark.png cdb5654091ec13ba49ed23902b398a5d",
+        "specs/delivery-card/captures/iphone-en-light.png 7ba169e25d5c63dd66268ed52b2129f7",
+        "specs/delivery-card/captures/iphone-es-dark.png 0c4ade9bbe1d0be32e1e64a5127394b8",
+        "specs/delivery-card/captures/iphone-es-light.png ffa79a14103bdf95dea86b52b73c086c",
+        "specs/delivery-card/captures/mac-en-dark.png 0a1295187b1ae1bccbbe6e0bf58c0c5b",
+        "specs/delivery-card/captures/mac-en-light.png 7d89d7b98fbeb5dc3c51daf2490c9b0b",
+        "specs/delivery-card/captures/mac-es-dark.png e106cf0ec27ae6c7ee72ef2eefad9be8",
+        "specs/delivery-card/captures/mac-es-light.png 8dcb3666fbd380e80b2ea51a9a191521",
+        "specs/delivery-card/captures/tui-en-dark.png 72938e40bd9563333c7e59fea9cb5256",
+        "specs/delivery-card/captures/tui-en-light.png 75ff072f234526a7e14b94080dc1aa3a",
+        "specs/delivery-card/captures/tui-es-dark.png 68beca1c6381eeee374d3f061bdf023c",
+        "specs/delivery-card/captures/tui-es-light.png 4c6fa22b6a5b4d14959d28ec42ab92e3"
+      ],
+      "inputs": [
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "a5290d53736cdb4c75a25a1203585c76"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/iphone-en-dark.png",
+          "digest": "cdb5654091ec13ba49ed23902b398a5d"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/iphone-en-light.png",
+          "digest": "7ba169e25d5c63dd66268ed52b2129f7"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/iphone-es-dark.png",
+          "digest": "0c4ade9bbe1d0be32e1e64a5127394b8"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/iphone-es-light.png",
+          "digest": "ffa79a14103bdf95dea86b52b73c086c"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/mac-en-dark.png",
+          "digest": "0a1295187b1ae1bccbbe6e0bf58c0c5b"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/mac-en-light.png",
+          "digest": "7d89d7b98fbeb5dc3c51daf2490c9b0b"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/mac-es-dark.png",
+          "digest": "e106cf0ec27ae6c7ee72ef2eefad9be8"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/mac-es-light.png",
+          "digest": "8dcb3666fbd380e80b2ea51a9a191521"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/tui-en-dark.png",
+          "digest": "72938e40bd9563333c7e59fea9cb5256"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/tui-en-light.png",
+          "digest": "75ff072f234526a7e14b94080dc1aa3a"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/tui-es-dark.png",
+          "digest": "68beca1c6381eeee374d3f061bdf023c"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/tui-es-light.png",
+          "digest": "4c6fa22b6a5b4d14959d28ec42ab92e3"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "a0a0b7292a20de9e2069aab477badfdb"
+        },
+        {
+          "role": "method",
+          "id": "look",
+          "digest": "86b979895a4a9d2a26788ffb069ff845"
+        }
+      ]
+    }
+  ]
+}
