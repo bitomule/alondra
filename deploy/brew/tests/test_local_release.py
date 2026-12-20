@@ -413,7 +413,7 @@ class LocalReleaseTests(unittest.TestCase):
                         item.size = len(data)
                         archive.addfile(item, io.BytesIO(data))
             return ''
-        def sign(binary, identifier, entitlements=None):
+        def sign(binary, identifier, entitlements=None, signing=None):
             signed.append((binary.name, identifier, entitlements))
             binary.write_bytes(binary.read_bytes() + b':signed')
         def smoke(ver, arch, archive):
@@ -520,6 +520,37 @@ class LocalReleaseTests(unittest.TestCase):
         self.prepare.assert_not_called()
         self.publish.assert_called_once_with('0.1.2', 'source', output, retry=False)
         self.assertEqual(before, self.snapshot(output))
+
+    # spec: legacy.release-from-ci/old-manifest-reads
+    def test_a_manifest_written_before_notarization_existed_still_reads(self):
+        output = self.prepared_directory()
+        saved = json.loads((output / l.MANIFEST).read_text())
+        del saved['notarized']
+        (output / l.MANIFEST).write_text(json.dumps(saved))
+        l.verify_prepared('0.1.2', 'source', output)
+        with patch.dict(os.environ, {'ALONDRA_RELEASE_DIR': str(output)}), \
+             patch.object(sys, 'argv', ['local-release.py', '0.1.2', '--retry-publish']), \
+             patch.object(l, 'preflight', return_value='source'), patch.object(l, 'tag_state'), \
+             patch.object(l, 'prepare') as prepare, patch.object(l, 'publish') as publish:
+            l.main()
+        prepare.assert_not_called()
+        publish.assert_called_once_with('0.1.2', 'source', output, retry=True)
+        saved['notarized'] = 'yes'
+        (output / l.MANIFEST).write_text(json.dumps(saved))
+        with self.assertRaisesRegex(RuntimeError, 'manifest'):
+            l.verify_prepared('0.1.2', 'source', output)
+
+    # spec: legacy.release-from-ci/ci-never-publishes
+    def test_the_publisher_refuses_inside_github_actions_before_any_request(self):
+        message = 'Releases must run locally, never inside GitHub Actions'
+        with patch.dict(os.environ, {'GITHUB_ACTIONS': 'true'}), patch.object(l.release, 'gh') as requests:
+            for arguments in (['publish', '0.1.2'], ['publish', '0.1.2', str(self.root)]):
+                with patch.object(sys, 'argv', ['release.py', *arguments]), self.assertRaisesRegex(RuntimeError, message):
+                    l.release.main()
+            result = subprocess.run(['bash', str(SCRIPT.with_name('release.sh')), '0.1.2'], capture_output=True, text=True)
+        requests.assert_not_called()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(message, result.stderr)
 
     def test_a_retry_never_replaces_a_preparation_of_another_source_or_a_corrupt_one(self):
         output = self.prepared_directory(source='other source')

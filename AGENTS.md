@@ -208,8 +208,13 @@ or in the private repository that keeps it, never here.
 - `.github/CODEOWNERS` gives the files that control CI and releases one owner, so a pull request
   that changes them waits for that owner and is never merged automatically.
 - Never export signing keys or copy them anywhere but the `release` environment.
-- Until another phase changes it, releases run on the maintainer's Mac. Check workflows may exist;
-  the publisher refuses to run inside GitHub Actions.
+- The workflow `Release` (`.github/workflows/release.yml`, `deploy/brew/ci-release.py`) builds, signs
+  and notarizes in the `release` environment and leaves a draft in the tap; the maintainer's Mac then
+  runs `deploy/brew/release.sh <version> --from-draft`, which tags and publishes those bytes. The
+  publisher still refuses to run inside GitHub Actions: tag, public release and formula never come
+  from there. `docs/releasing.md` has the flow, the secrets and their rotation.
+- `ci-release.py --dry-run` goes through every step but the upload and reports its seconds; a pull
+  request that changes the release files runs it with no secret.
 - A maintainer may manually dispatch the same read-only checks to probe runners and timings.
 - Tags are never moved and published bytes are never rebuilt or replaced; release a new version.
 

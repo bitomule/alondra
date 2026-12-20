@@ -9,11 +9,14 @@ import pathlib
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 from urllib.parse import urlencode
 
 REPO = 'bitomule/homebrew-tap'
+# What a draft left by GitHub Actions holds beside the archives: their checksums and source commit.
+MANIFEST = 'manifest.json'
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 TARGETS = ('aarch64-apple-darwin',)
 # The Agent SDK host: Node, the SDK and the host in one signed executable, and what it was built from.
@@ -246,9 +249,57 @@ def download_asset(asset_id, destination):
         raise RuntimeError(result.stderr.decode(errors='replace').strip())
 
 
-def publish(ver, directory):
+def create_draft(tag, ver):
+    release = api(f'repos/{REPO}/releases', {
+        'tag_name': tag, 'draft': True, 'name': f'Alondra {ver}',
+        'body': 'Signed macOS CLI, TUI, daemon and Claude integration. Install: brew install bitomule/tap/alondra',
+    }, method='POST')
+    if release.get('tag_name') != tag or release.get('draft') is not True:
+        raise RuntimeError('Release creation did not return the expected draft')
+    return release
+
+
+def sync_assets(release_id, assets, paths):
+    """Uploads what the release lacks and proves every asset holds exactly the bytes of its file."""
+    with tempfile.TemporaryDirectory() as temp:
+        for path in paths:
+            existing = path.name in assets
+            asset = assets[path.name] if existing else upload_asset(release_id, path)
+            if asset.get('state') != 'uploaded':
+                raise ValueError('Existing release asset is incomplete; inspect manually')
+            downloaded = pathlib.Path(temp) / path.name
+            download_asset(asset['id'], downloaded)
+            if sha(downloaded) != sha(path):
+                raise ValueError(f'Immutable asset differs: {path.name}. Reuse the original signed archives.')
+            assets[path.name] = asset
+
+
+def upload_draft(ver, directory):
+    """Leaves the archives and their manifest in a draft release: never public, never tagged, no formula."""
+    tag = f'alondra-v{ver}'
+    archives = [directory / f'alondra-{ver}-{target}.tar.gz' for target in TARGETS]
+    for path in archives:
+        validate_archive(path)
+    release = lookup_release(tag)
+    if release is not None and not release['draft']:
+        raise ValueError('Published release is immutable; release a new version')
+    if release is None:
+        release = create_draft(tag, ver)
+    release_id = identifier(release.get('id'))
+    assets = release_assets(release_id)
+    files = [*archives, directory / MANIFEST]
+    if set(assets) - {path.name for path in files}:
+        raise ValueError('Unexpected existing release assets; inspect manually')
+    sync_assets(release_id, assets, files)
+
+
+def refuse_in_actions():
     if os.environ.get('GITHUB_ACTIONS') == 'true':
         raise RuntimeError('Releases must run locally, never inside GitHub Actions')
+
+
+def publish(ver, directory):
+    refuse_in_actions()
     formula = render(ver, directory)  # fail closed before any external mutation
     tag = f'alondra-v{ver}'
     formula_endpoint = f'repos/{REPO}/contents/Formula/alondra.rb'
@@ -264,35 +315,20 @@ def publish(ver, directory):
         if match[1] == ver and old != formula:
             raise ValueError('Same version already has different formula; issue a new version')
     if release is None:
-        release = api(f'repos/{REPO}/releases', {
-            'tag_name': tag, 'draft': True, 'name': f'Alondra {ver}',
-            'body': 'Signed macOS CLI, TUI, daemon and Claude integration. Install: brew install bitomule/tap/alondra',
-        }, method='POST')
-        if release.get('tag_name') != tag or release.get('draft') is not True:
-            raise RuntimeError('Release creation did not return the expected draft')
+        release = create_draft(tag, ver)
     release_id = identifier(release.get('id'))
     assets = release_assets(release_id)
     names = set(assets)
     archives = [directory / f'alondra-{ver}-{target}.tar.gz' for target in TARGETS]
     expected = {p.name for p in archives}
-    if names - expected:
+    if names - expected - {MANIFEST}:
         raise ValueError('Unexpected existing release assets; inspect manually')
-    if not release['draft'] and names != expected:
+    if not release['draft'] and names - {MANIFEST} != expected:
         raise ValueError('Published release is incomplete; do not mutate it')
-    with tempfile.TemporaryDirectory() as temp:
-        for path in archives:
-            existing = path.name in assets
-            asset = assets[path.name] if existing else upload_asset(release_id, path)
-            if asset.get('state') != 'uploaded':
-                raise ValueError('Existing release asset is incomplete; inspect manually')
-            downloaded = pathlib.Path(temp) / path.name
-            download_asset(asset['id'], downloaded)
-            if sha(downloaded) != sha(path):
-                raise ValueError(f'Immutable asset differs: {path.name}. Reuse the original signed archives.')
-            assets[path.name] = asset
+    sync_assets(release_id, assets, archives)
     # Catch unexpected concurrent uploads before making the release public.
     latest = release_assets(release_id)
-    if set(latest) != expected or any(latest[name]['id'] != assets[name]['id'] for name in expected):
+    if set(latest) - {MANIFEST} != expected or any(latest[name]['id'] != assets[name]['id'] for name in expected):
         raise ValueError('Release assets changed during verification')
     if release['draft']:
         published = api(f'repos/{REPO}/releases/{release_id}',
@@ -312,11 +348,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mode', choices=('validate', 'render', 'publish', 'stage-assets', *STAGE_HOST_MODES))
     parser.add_argument('version')
-    parser.add_argument('path', type=pathlib.Path)
+    parser.add_argument('path', type=pathlib.Path, nargs='?')
     parser.add_argument('--host', type=pathlib.Path)
     parser.add_argument('--host-manifest', type=pathlib.Path)
     args = parser.parse_args()
     version(args.version)
+    if args.mode == 'publish':
+        refuse_in_actions()
+    if args.path is None:
+        parser.error('the following arguments are required: path')
     if args.mode == 'stage-assets':
         stage_assets(ROOT, args.path)
     elif args.mode in STAGE_HOST_MODES:
@@ -330,4 +370,8 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except (RuntimeError, ValueError) as error:
+        print(f'Release publisher stopped: {error}', file=sys.stderr)
+        sys.exit(1)

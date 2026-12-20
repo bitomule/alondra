@@ -57,3 +57,25 @@ when its SHA-256 is the pinned one. The launcher Bazel installs into `~/.local/b
 inside a repository that pins the tool it runs the prepared copy at once, or ends with one line
 that says to run `make tools`, and it never falls back to a copy on PATH there. Outside such a
 repository it runs the next copy on PATH.
+
+## How a release goes from GitHub Actions to the Mac
+<!-- section: legacy.release-from-ci-overview explains: legacy.release-from-ci, decision:ci-signs-and-the-mac-publishes -->
+
+A release starts in GitHub Actions and ends on the maintainer's Mac. The maintainer dispatches the
+workflow `Release` on `main` with a version; its job waits for the maintainer's approval of the
+`release` environment. It refuses a commit the spec ledger does not validate, or whose Cargo version
+is not the one asked for, without running the suites again. It builds what a release ships, signs
+it from a keychain created for that job alone, sends the signed binaries of each target to Apple's
+notary service with an App Store Connect API key, and uploads the archives and `manifest.json` (the
+source commit, each archive's sha256, whether it was notarized) to a draft release of the tap. A
+draft is not public. The job never tags, never publishes and never writes the formula.
+
+On the Mac, `deploy/brew/release.sh <version> --from-draft` downloads the draft's archives, checks
+them against its manifest and the commit the clean checkout is at, runs the end-to-end tests and the
+upgrade rehearsal on them, tags that commit and publishes the draft and the formula. It never signs
+or builds what it publishes. A release prepared only on the Mac, as before, still works, and is
+notarized when the API key is present.
+
+`--dry-run` goes through every step but the upload and reports the seconds of each. A pull request
+that changes the release runs it without secrets, with an ad hoc signature; a dispatch on `main`
+runs it with the real identity and the notary service.
