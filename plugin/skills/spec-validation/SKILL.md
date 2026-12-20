@@ -20,7 +20,7 @@ formats.
   validate and the commit you deliver only the ledgers may change: the specs' ledger
   (`<specs dir>/ledger/`) and the done-check's (`.musts/ledger/`, step 4). The delivery is refused
   otherwise (`changed_after_validation`).
-- Write a ledger file by hand. Only `alondra spec run` and `alondra spec record` write it, and each
+- Write a ledger file by hand. Only `alondra spec run` and `record_validation` write it, and each
   entry must match one you recorded in Alondra (`ledger_unrecorded`).
 - Fix what you find. When something fails, the implementer fixes it.
 - Plan, open or register a pull request, ask for a change of specs, or review another task.
@@ -56,8 +56,9 @@ recorded and its refusal names every wrong item by position and subject, so fix 
 the whole list again. What you did not record does not count, and an unmet check sends the work
 back only once it is recorded: record every result, met or not, before you end your turn.
 
-Write the ledger entries the same way: every `alondra spec record` of the spec or suite in one
-shell call, one command per line, never one shell call per scenario.
+`record_validation` also writes the ledger entry of every `adequate`, `judged` and `reference`
+item, met or unmet, into your checkout: never run `alondra spec record`. The entry of a suite is
+written by `alondra spec run`.
 
 ## 2. Judge every judgment it lists
 
@@ -71,20 +72,19 @@ behaviour the scenario states were broken.
 - A test whose assertions were loosened, that checks nothing the scenario says, or that only
   checks a negative an empty implementation satisfies, is `unmet`.
 - Its item in `results` (`subject` `<spec>/<scenario>`, `check` `adequate`) carries `reasoning` (what you read and why it holds or not) and `nearest_wrong`;
-  then `alondra spec record <spec>/<scenario> --kind adequate --verdict met|unmet`.
+  `record_validation` writes its ledger entry.
 
 For each scenario listed as `judged`: look at its evidence (the committed captures its
 `@evidence` names, or run what it describes) and judge whether it shows what the scenario says.
 Its item has `check` `judged`, `reasoning` and the paths you looked at in `evidence` (the delivery shows
 the user the PNG and JPEG captures the delivered commit holds at those paths, so a capture that
-is not committed reads as not available), then
-`alondra spec record <spec>/<scenario> --kind judged --verdict met|unmet [--evidence <file>]...`.
+is not committed reads as not available); `record_validation` writes its ledger entry.
 
 For each section listed as `reference`: read it and what it explains; its item says whether it is
-still true (`check` `reference`), then `alondra spec record <section> --kind reference --verdict met|unmet`.
+still true (`check` `reference`).
 
 Once you judged every scenario of a spec, record all its items in one call of `record_validation`
-with `results` and write its ledger entries in one shell call. Every judgment is labelled a
+with `results`. Every judgment is labelled a
 judgment wherever the user sees it: say what you checked, plainly.
 
 ## 3. Look at the scope
