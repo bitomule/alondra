@@ -204,6 +204,9 @@ impl Disk for Disks {
     fn links(&self, folder: &Path) -> Vec<PathBuf> {
         disk::links(folder)
     }
+    fn unmounted(&self, path: &Path) -> Option<PathBuf> {
+        disk::unmounted(path)
+    }
 }
 
 pub struct GitWorktrees {

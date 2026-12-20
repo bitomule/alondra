@@ -205,6 +205,22 @@ fn a_node_comes_back_only_once_the_volume_of_the_path_it_named_has_room() {
     assert_eq!(comes_back(&domain, "echo", 4 * SAMPLE), Ok(()));
 }
 
+// spec: disk-gate.build-volumes/named-path-keeps-the-node-waiting
+#[test]
+fn a_node_that_named_a_path_of_a_volume_that_is_not_mounted_keeps_waiting_until_it_is_back() {
+    let (_home, domain, disks) = world();
+    disks.unmount("/Volumes/External");
+    echo(&domain, "/code/app");
+    node_waits_naming(&domain, "echo", "/Volumes/External/bazel/0123");
+    read_the_mac(&domain, 3 * SAMPLE);
+    let absent = Hold::BuildDisk { free: 0, needed: 5 * GB, name: "External".into(), via: "/Volumes/External/bazel/0123".into() };
+    assert_eq!(comes_back(&domain, "echo", 3 * SAMPLE), Err(absent), "the Mac's own disk has room, the absent volume none");
+    disks.set_volume("/Volumes/External", space(200 * GB));
+    disks.mount("/Volumes/External");
+    read_the_mac(&domain, 4 * SAMPLE);
+    assert_eq!(comes_back(&domain, "echo", 4 * SAMPLE), Ok(()));
+}
+
 // spec: disk-gate.build-volumes/named-path-lasts-as-its-task
 #[test]
 fn the_path_a_node_named_is_watched_until_its_task_ends_also_after_a_restart() {
