@@ -787,12 +787,14 @@ mod tests {
         branches: Mutex<BTreeMap<PathBuf, String>>,
         /// The folders that are the main checkout of their repository.
         mains: Mutex<BTreeSet<PathBuf>>,
+        /// The commit checked out in a worktree other than the task's own, and its base, by folder.
+        checkouts: Mutex<BTreeMap<PathBuf, (String, String)>>,
     }
     impl Repo {
         fn new(base: Tree) -> Repo {
             Repo { commits: Mutex::new(BTreeMap::from([(sha('0'), base)])), head: Mutex::new(sha('0')), dirty: Mutex::new(vec![]), gone: Mutex::new(false), no_base: Mutex::new(false), own_base: Mutex::new(false),
                 reads: Mutex::default(), failing: Mutex::default(), entered: Mutex::default(), gate: Mutex::default(), forks: Mutex::default(),
-                origins: Mutex::default(), homes: Mutex::default(), branches: Mutex::default(), mains: Mutex::default() }
+                origins: Mutex::default(), homes: Mutex::default(), branches: Mutex::default(), mains: Mutex::default(), checkouts: Mutex::default() }
         }
         fn reads(&self, commit: &str) -> usize {
             self.reads.lock().unwrap().get(commit).copied().unwrap_or(0)
@@ -824,8 +826,14 @@ mod tests {
         fn checked_out_branch(&self, root: &Path) -> Option<String> { self.branches.lock().unwrap().get(root).cloned() }
         fn is_main_checkout(&self, root: &Path) -> Result<bool, String> { Ok(self.mains.lock().unwrap().contains(root)) }
         fn top_of(&self, path: &Path) -> Result<PathBuf, String> { Ok(path.components().collect()) }
-        fn head(&self, _: &Path) -> Result<SpecSource, String> { Ok(Box::new(self.tree(&self.head.lock().unwrap().clone()))) }
-        fn base(&self, _: &Path) -> Result<SpecSource, String> { Ok(Box::new(self.tree(&sha('0')))) }
+        fn head(&self, root: &Path) -> Result<SpecSource, String> {
+            let checked_out = self.checkouts.lock().unwrap().get(root).map(|(head, _)| head.clone());
+            Ok(Box::new(self.tree(&checked_out.unwrap_or_else(|| self.head.lock().unwrap().clone()))))
+        }
+        fn base(&self, root: &Path) -> Result<SpecSource, String> {
+            let checked_out = self.checkouts.lock().unwrap().get(root).map(|(_, base)| base.clone());
+            Ok(Box::new(self.tree(&checked_out.unwrap_or_else(|| sha('0')))))
+        }
         fn head_commit(&self, _: &Path) -> Result<String, String> { Ok(self.head.lock().unwrap().clone()) }
         fn commit(&self, root: &Path, commit: &str) -> Result<SpecSource, String> {
             if self.homes.lock().unwrap().get(commit).is_some_and(|home| home != root) {
@@ -2095,6 +2103,99 @@ mod tests {
         assert_eq!(check(&repo, state), Ok(DeliveryCheck::NotGated), "nothing more is asked of a repository without specs");
     }
 
+    const APPROVED_OWNS: &str = "owns = [\"crates/billing/**\", \"crates/refunds/**\"]\n";
+    const MAIN_TESTS: &str = "tests = [\"crates/billing/tests/*.rs\", \"crates/billing/tests/more/*.rs\"]\n";
+    const BOUNDARY_PATH: &str = "specs/billing/boundary.toml";
+
+    fn boundary(owns: Option<&str>, tests: Option<&str>) -> String {
+        let mut text = BOUNDARY.to_owned();
+        if let Some(owns) = owns { text = text.replace("owns = [\"crates/billing/**\"]\n", owns) }
+        if let Some(tests) = tests { text = text.replace("tests = [\"crates/billing/tests/*.rs\"]\n", tests) }
+        text
+    }
+
+    /// A task whose approved specs add a line to the owns list of the billing boundary, from what
+    /// the base branch held when it was proposed.
+    fn approving_boundary() -> DomainState {
+        let mut task = task(ExecutionRole::Implementer);
+        let text = |text: String| Some(alondra_domain_model::specs::SpecContent::Text(text));
+        let files = SpecFiles::from([(BOUNDARY_PATH.to_owned(), text(boundary(Some(APPROVED_OWNS), None)))]);
+        let check = alondra_domain_model::SpecCheck { mode: alondra_domain_model::SpecMode::Committed, before: SpecFiles::from([(BOUNDARY_PATH.to_owned(), text(BOUNDARY.to_owned()))]), ..Default::default() };
+        task.specs.approve(&InteractionId("plan-t".into()), 1, alondra_domain_model::SpecLevel::Light, &files, &check);
+        state_with(task)
+    }
+
+    /// What Alondra reads of the pull request's commit holding `tree`, merged with main at `moved`,
+    /// a commit where main added a line to the tests list of the billing boundary.
+    fn read_merged(tree: impl Fn(&Repo, &str) -> Tree) -> Vec<alondra_domain_model::SpecFileChange> {
+        let repo = Repo::new(base());
+        let moved = repo.commit('5', repo.tree(&sha('0')).with(BOUNDARY_PATH, &boundary(None, Some(MAIN_TESTS))));
+        let merged = repo.commit('6', tree(&repo, &moved));
+        repo.forks.lock().unwrap().insert((merged.clone(), moved.clone()), moved.clone());
+        let state = approving_boundary();
+        let task = &state.tasks[&TaskId::from("t")];
+        spec_reading::read_commit(&repo, Path::new("/worktree"), task, &merged, Some(&github_base("main", moved)), &state.allowed_specs(task), &state.allowed_before(task))
+            .unwrap().spec_changes
+    }
+
+    // spec: task-flow.approved-reference-sections/pull-request-merged-main-cleanly
+    #[test]
+    fn a_pull_request_that_merged_main_cleanly_holds_the_approved_boundary_as_approved() {
+        let changes = read_merged(|repo, moved| repo.tree(moved).with(BOUNDARY_PATH, &boundary(Some(APPROVED_OWNS), Some(MAIN_TESTS))));
+        assert_eq!(changes, [], "main's line with the approved one over it is what the approval allows");
+    }
+
+    // spec: task-flow.approved-reference-sections/pull-request-edited-after-merge
+    // spec: task-flow.approved-reference-sections/unapproved-change-by-the-task
+    #[test]
+    fn a_pull_request_that_edits_the_approved_boundary_after_merging_main_or_another_spec_is_read_with_them_changed() {
+        let edited = "owns = [\"crates/billing/**\", \"crates/refunds/**\", \"crates/credits/**\"]\n";
+        let changes = read_merged(|repo, moved| repo.tree(moved).with(BOUNDARY_PATH, &boundary(Some(edited), Some(MAIN_TESTS)))
+            .with("specs/billing/partial.feature", &FEATURE.replace("10 EUR are refunded", "12 EUR are refunded")));
+        let found: Vec<(&str, bool)> = changes.iter().map(|change| (change.path.as_str(), change.approved)).collect();
+        assert_eq!(found, [(BOUNDARY_PATH, true), ("specs/billing/partial.feature", false)]);
+    }
+
+    /// The task's own worktree holding the approved boundary as approved, and a worktree of
+    /// `owner/lib` with specs of its own, changed from its base and without the billing boundary.
+    fn with_lib_worktree() -> (Repo, DomainState) {
+        let repo = Repo::new(base());
+        let lib_base = Tree(BTreeMap::new()).with("alondra.toml", SETTINGS).with("specs/parser/grammar.feature", "Feature: Grammar\n");
+        repo.commits.lock().unwrap().insert(sha('k'), lib_base.clone());
+        repo.commits.lock().unwrap().insert(sha('l'), lib_base.with("specs/parser/grammar.feature", "Feature: Grammar of the config\n"));
+        repo.checkouts.lock().unwrap().insert(PathBuf::from("/lib"), (sha('l'), sha('k')));
+        repo.origins.lock().unwrap().insert(PathBuf::from("/worktree"), "owner/app".into());
+        repo.origins.lock().unwrap().insert(PathBuf::from("/lib"), "owner/lib".into());
+        repo.commit('1', repo.tree(&sha('0')).with(BOUNDARY_PATH, &boundary(Some(APPROVED_OWNS), None)));
+        (repo, approving_boundary())
+    }
+
+    // spec: task-flow.other-repository-prs/approved-specs-only-in-own-repository
+    #[test]
+    fn the_approved_specs_are_compared_only_with_the_worktrees_of_the_tasks_own_repository() {
+        let (repo, state) = with_lib_worktree();
+        let refused = crate::spec_checks::delivery_refusal_with(&repo, &state, &"t".into()).map(|refused| refused.message);
+        assert_eq!(refused, None, "neither the boundary owner/lib lacks nor owner/lib's own spec counts");
+
+        repo.commit('2', repo.tree(&sha('1')).with("specs/billing/partial.feature", &FEATURE.replace("10 EUR are refunded", "12 EUR are refunded")));
+        let refused = crate::spec_checks::delivery_refusal_with(&repo, &state, &"t".into()).expect("the own worktree is still compared");
+        assert_eq!(refused.code, "specs_differ");
+        assert!(refused.message.contains("specs/billing/partial.feature") && !refused.message.contains("grammar"), "{}", refused.message);
+    }
+
+    // spec: task-flow.other-repository-prs/closed-pull-request-worktree-not-read
+    #[test]
+    fn the_worktree_of_a_pull_request_of_another_repository_closed_without_merging_is_not_read() {
+        let (repo, state) = with_lib_worktree();
+        let mut state = with_pr(with_pr(state, "owner/app", 5, &sha('1')), "owner/lib", 2, &sha('l'));
+        state.pull_requests.get_mut(&alondra_domain_model::PrId("github.com/owner/lib#2".into())).unwrap().state = alondra_domain_model::PrState::Closed;
+
+        assert_eq!(crate::spec_checks::delivery_refusal_with(&repo, &state, &"t".into()).map(|refused| refused.message), None);
+        let readings = read_as_delivered(&repo, &state).unwrap_or_else(|refused| panic!("refused with {}: {}", refused.code, refused.message));
+        assert!(readings.iter().all(|reading| reading.repository.is_none() && reading.commit != sha('l')), "{readings:?}");
+        assert_eq!(repo.reads(&sha('l')), 0, "its commit is never read");
+    }
+
     // spec: task-flow.other-repository-prs/no-worktree-of-that-repository
     #[test]
     fn a_pull_request_of_a_repository_the_task_has_no_worktree_of_is_refused_naming_what_it_needs() {
@@ -2218,7 +2319,7 @@ mod tests {
     fn changed_after_validation(repo: &Repo, handed_over: &str, commit: &str, tip: &str) -> Vec<String> {
         let state = validated(repo, handed_over, true);
         let task = &state.tasks[&TaskId::from("t")];
-        let reading = spec_reading::read_commit(repo, Path::new("/worktree"), task, commit, Some(&github_base("main", tip.to_owned())), &state.allowed_specs(task)).unwrap();
+        let reading = spec_reading::read_commit(repo, Path::new("/worktree"), task, commit, Some(&github_base("main", tip.to_owned())), &state.allowed_specs(task), &state.allowed_before(task)).unwrap();
         reading.changed
     }
 

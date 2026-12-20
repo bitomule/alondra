@@ -153,20 +153,22 @@ pub(crate) fn delivery_refusal(domain: &dyn Runtime, state: &DomainState, task_i
 /// its specs still waits, which the domain says first; or, in any worktree of the task, the
 /// settings cannot be read, the branch changed a spec, boundary or decision the user never
 /// approved, or holds an approved one otherwise than approved. A worktree git cannot read is
-/// refused too, unless what it committed shows a project without specs.
+/// refused too, unless what it committed shows a project without specs. Only the worktrees of the
+/// task's own repository are read: a worktree of another one holds that repository's specs.
 pub(crate) fn delivery_refusal_with(port: &dyn SpecWorktrees, state: &DomainState, task_id: &TaskId) -> Option<DomainError> {
     let task = state.tasks.get(task_id)?;
     if task.spec_change_open() {
         return DeliveryCheck::SpecChangeOpen.refusal_to(Deliverer::of(task));
     }
-    if port.all(state, task_id).iter().any(|root| port.head(root).is_ok_and(|head| specs::read_by_probata(&*head))) {
+    let roots = own_repository_worktrees(port, state, task_id);
+    if roots.iter().any(|root| port.head(root).is_ok_and(|head| specs::read_by_probata(&*head))) {
         return Some(DomainError::new(
             "specs_engine_unchecked",
             "Nothing was presented: the specs of this project are read by Probata (`engine = 'probata'` in alondra.toml), and Alondra does not check a delivery against Probata specs yet. Run `alondra spec validate` on the branch, and ask the user how to deliver it.",
         ));
     }
     let nothing_approved = state.allowed_specs(task).is_empty();
-    let trees = port.all(state, task_id).into_iter().filter_map(|root| {
+    let trees = roots.into_iter().filter_map(|root| {
         let head = match port.head(&root) {
             Ok(head) => head,
             Err(error) => return Some(Err(unreadable(error))),
@@ -178,4 +180,17 @@ pub(crate) fn delivery_refusal_with(port: &dyn SpecWorktrees, state: &DomainStat
         }
     });
     state.specs_delivery_refusal(task, trees)
+}
+
+/// The worktrees of `task` in the repository of its own worktree, all of them while either origin
+/// is unknown.
+fn own_repository_worktrees(port: &dyn SpecWorktrees, state: &DomainState, task: &TaskId) -> Vec<std::path::PathBuf> {
+    let normalized = |origin: String| alondra_domain_model::normalize_pr_repository(&origin);
+    let home = port.own(state, task).and_then(|own| port.origin(&own)).map(normalized);
+    port.all(state, task).into_iter()
+        .filter(|root| match (&home, port.origin(root).map(normalized)) {
+            (Some(home), Some(origin)) => *home == origin,
+            _ => true,
+        })
+        .collect()
 }
