@@ -1,0 +1,100 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "ef628c651f7e0243557e6edf3ebac559",
+      "verdict": "met",
+      "evidence": [
+        "docs/captures/tui-inline-images/after-detail-en-dark.png b262a04bdc994f8f0706c9ca11aec2eb",
+        "docs/captures/tui-inline-images/after-detail-en-light.png 2fa0698c9240b21c4111a0d9391eec07",
+        "docs/captures/tui-inline-images/after-detail-es-dark.png 41c2167bd12d6a6200c4ca2b83397f78",
+        "docs/captures/tui-inline-images/after-detail-es-light.png 4d5329b57d01f5ae8886475dc58a6f31",
+        "docs/captures/tui-inline-images/after-reader-en-dark.png 5f63d75fe9dc258030924f54a709d514",
+        "docs/captures/tui-inline-images/after-reader-en-light.png eed6a083f39294731f7efb3928df860c",
+        "docs/captures/tui-inline-images/after-reader-es-dark.png 9fc2110f17daa5669c34217047144b86",
+        "docs/captures/tui-inline-images/after-reader-es-light.png a8ba53776e43c57acb58a34b10c3e052",
+        "docs/captures/tui-inline-images/before-detail-en-dark.png e1b272f4b569c26120470cf583b474bf",
+        "docs/captures/tui-inline-images/before-detail-en-light.png df84b8ffb513e502ac1f907c12e324e5",
+        "docs/captures/tui-inline-images/before-detail-es-dark.png e982d53ac6bdd5f33a52a30b17c922d3",
+        "docs/captures/tui-inline-images/before-detail-es-light.png 276be51d9784566f30da56fefedeb92e"
+      ],
+      "inputs": [
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "d0decb4872e3d88cff680994ccdbc204"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-inline-images/after-detail-en-dark.png",
+          "digest": "b262a04bdc994f8f0706c9ca11aec2eb"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-inline-images/after-detail-en-light.png",
+          "digest": "2fa0698c9240b21c4111a0d9391eec07"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-inline-images/after-detail-es-dark.png",
+          "digest": "41c2167bd12d6a6200c4ca2b83397f78"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-inline-images/after-detail-es-light.png",
+          "digest": "4d5329b57d01f5ae8886475dc58a6f31"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-inline-images/after-reader-en-dark.png",
+          "digest": "5f63d75fe9dc258030924f54a709d514"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-inline-images/after-reader-en-light.png",
+          "digest": "eed6a083f39294731f7efb3928df860c"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-inline-images/after-reader-es-dark.png",
+          "digest": "9fc2110f17daa5669c34217047144b86"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-inline-images/after-reader-es-light.png",
+          "digest": "a8ba53776e43c57acb58a34b10c3e052"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-inline-images/before-detail-en-dark.png",
+          "digest": "e1b272f4b569c26120470cf583b474bf"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-inline-images/before-detail-en-light.png",
+          "digest": "df84b8ffb513e502ac1f907c12e324e5"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-inline-images/before-detail-es-dark.png",
+          "digest": "e982d53ac6bdd5f33a52a30b17c922d3"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-inline-images/before-detail-es-light.png",
+          "digest": "276be51d9784566f30da56fefedeb92e"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "3582573ab6dfc7aaa92537fbb7d5c968"
+        },
+        {
+          "role": "method",
+          "id": "look",
+          "digest": "86b979895a4a9d2a26788ffb069ff845"
+        }
+      ]
+    }
+  ]
+}
