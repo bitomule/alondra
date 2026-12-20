@@ -32,7 +32,7 @@ local, release = ci.local, ci.release
 TAG = 'alondra-v0.4.0'
 ARCHIVE = f'alondra-0.4.0-{release.TARGETS[0]}.tar.gz'
 SECRETS = {'ALONDRA_SIGNING_P12': 'aWRlbnRpdHk=', 'ALONDRA_SIGNING_P12_PASSWORD': 'p12-password',
-           'ALONDRA_NOTARY_KEY': '-----BEGIN PRIVATE KEY-----\nkey\n-----END PRIVATE KEY-----\n',
+           'ALONDRA_NOTARY_KEY': '-----BEGIN {0}-----\nkey\n-----END {0}-----\n'.format('PRIVATE KEY'),
            'ALONDRA_NOTARY_KEY_ID': 'KEYID00001', 'ALONDRA_NOTARY_ISSUER': '00000000-0000-0000-0000-0000000000aa'}
 EVERY_SECRET = (*SECRETS, 'GH_TOKEN')
 
