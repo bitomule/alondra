@@ -63,6 +63,7 @@ Signing = collections.namedtuple('Signing', 'identity keychain', defaults=(None,
 DEVELOPER_ID = Signing(IDENTITY)
 AD_HOC = Signing('-')
 # An App Store Connect API key notarizes what is signed; without one a release only signs.
+PACKAGE_AD_HOC = 'ALONDRA_PACKAGE_AD_HOC'
 NOTARY_KEY, NOTARY_KEY_ID, NOTARY_ISSUER = 'ALONDRA_NOTARY_KEY', 'ALONDRA_NOTARY_KEY_ID', 'ALONDRA_NOTARY_ISSUER'
 ACCEPTED = 'Accepted'
 SIGNED_HOSTS = {'alondra-host': HOST_IDENTIFIER, 'alondra-codex-host': CODEX_HOST_IDENTIFIER,
@@ -434,7 +435,8 @@ def package_targets(ver, built, output, signing, credentials, step=quiet):
                 run('bash', 'deploy/brew/package-cli.sh', ver, target, payload / 'alondra', payload / 'alondrad',
                     payload / 'alondrad-launcher', payload / 'alondra-spec', payload / 'alondra-host', built['alondra-host.json'],
                     payload / 'alondra-codex-host', built['alondra-codex-host.json'],
-                    payload / 'alondra-antigravity-host', built['alondra-antigravity-host.json'], output)
+                    payload / 'alondra-antigravity-host', built['alondra-antigravity-host.json'], output,
+                    env={**os.environ, PACKAGE_AD_HOC: '1'} if signing == AD_HOC else None)
         with step('smoke'):
             smoke(ver, target, output / f'alondra-{ver}-{target}.tar.gz')
 

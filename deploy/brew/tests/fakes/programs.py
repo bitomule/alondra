@@ -147,9 +147,10 @@ class World:
     def commands(self, program):
         return [call for call in self.calls if call[0] == program]
 
-    def run(self, argv, check=False, text=False, capture_output=False, input=None, stdout=None, stderr=None, **kwargs):
+    def run(self, argv, check=False, text=False, capture_output=False, input=None, stdout=None, stderr=None, env=None, **kwargs):
         argv = [str(part) for part in argv]
         self.calls.append(tuple(argv))
+        self.environment = env
         out, err, code = self.dispatch(argv, input, stdout)
         if check and code:
             raise subprocess.CalledProcessError(code, argv, out, err)
@@ -219,6 +220,11 @@ class World:
 
     def package(self, args):
         ver, target = args[0], args[1]
+        ad_hoc_accepted = bool((self.environment or {}).get(self.local.PACKAGE_AD_HOC))
+        for path in (args[2:6] + [args[6], args[8], args[10]]):
+            entry = next(item for item in reversed(self.signed) if item['binary'] == pathlib.Path(path).name)
+            if (entry['identity'] == '-') != ad_hoc_accepted:
+                return '', f'executable has the wrong kind of signature: {path}\n', 2
         output = pathlib.Path(args[-1])
         payload = pathlib.Path(args[2]).parent
         self.packaged.append(sorted(path.name for path in payload.iterdir()))
