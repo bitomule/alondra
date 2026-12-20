@@ -1,3 +1,4 @@
+// implements: github-reads
 //! The `gh` calls Alondra makes, answered from `fakes/github/prs.json`. A PR's head is its branch's tip
 //! in the sandbox's bare remote, so a push changes it as it does on GitHub.
 use std::collections::BTreeMap;

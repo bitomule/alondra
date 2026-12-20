@@ -1,3 +1,4 @@
+// implements: task-close
 //! The task worktrees Alondra makes, reopens and deletes with git, as the engine asks for them,
 //! and the values that travel with them.
 use alondra_core::options::WorktreesRoot;

@@ -2,7 +2,7 @@ use alondra_spec_engine::{Code, Kind, read_spec};
 
 use crate::support::{REFUNDS_PATH, billing, codes, line_of, problem, project, record_everything, sorted_kinds};
 
-// spec: spec-engine.scenario-ids/title-change-keeps-id
+// spec: spec-engine/scenario-ids/title-change-keeps-id [unit]
 #[test]
 fn rewording_a_title_keeps_the_scenario_and_its_record() {
     let mut tree = billing();
@@ -20,7 +20,7 @@ fn rewording_a_title_keeps_the_scenario_and_its_record() {
     assert!(report.leftover.is_empty(), "{:#?}", report.leftover);
 }
 
-// spec: spec-engine.scenario-ids/duplicate-scenario-id-is-a-problem
+// spec: spec-engine/scenario-ids/duplicate-scenario-id-is-a-problem [unit]
 #[test]
 fn two_scenarios_with_one_identifier_are_refused_at_the_second() {
     let text = "@spec:billing.refunds
@@ -42,7 +42,7 @@ Feature: Refunds
     assert_eq!(problems[0].code.as_str(), "duplicate_scenario_id");
 }
 
-// spec: spec-engine.scenario-ids/duplicate-spec-id-is-a-problem
+// spec: spec-engine/scenario-ids/duplicate-spec-id-is-a-problem [unit]
 #[test]
 fn two_files_with_one_spec_identifier_are_refused_at_the_second() {
     let tree = billing().with(

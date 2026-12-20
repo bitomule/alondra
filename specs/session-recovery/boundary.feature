@@ -6,7 +6,7 @@ Feature: What session recovery may reach
   decision and its causes are domain records; reading the disk and running git is done by the
   caller through the ports it already has.
 
-  @id:depends-on-no-component @boundary:dependencies
+  @id:depends-on-no-component @unit
   Scenario: Session recovery depends on no other component
     Given the boundary of "session-recovery"
     When the components it depends on are listed

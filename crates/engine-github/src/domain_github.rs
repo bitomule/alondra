@@ -1,3 +1,4 @@
+// implements: github-reads
 //! GitHub facts for domain v2 pull requests, read with `gh`. An observation records remote
 //! reality; a merged PR settles the final delivery that presented it. Merging is
 //! `domain_merges`'s, with the same `gh`.

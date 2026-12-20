@@ -316,8 +316,8 @@ mod held_turns {
         assert_eq!(pending(slice), 0, "nothing waits to be handed");
     }
 
-    // spec: task-flow.held-input/no-host-while-held
-    // spec: task-flow.held-input/held-message-handed-on-turn
+    // spec: task-flow/held-input/no-host-while-held [unit]
+    // spec: task-flow/held-input/held-message-handed-on-turn [unit]
     #[tokio::test(flavor = "multi_thread")]
     async fn a_message_for_a_task_memory_holds_starts_no_host_and_is_handed_once_on_its_turn() {
         let slice = Slice::new();
@@ -344,7 +344,7 @@ mod held_turns {
         slice.domain.stop_sdk_owners();
     }
 
-    // spec: task-flow.held-input/unhanded-input-keeps-the-host
+    // spec: task-flow/held-input/unhanded-input-keeps-the-host [unit]
     #[test]
     fn a_host_holding_a_message_it_has_not_handed_is_not_closed() {
         let slice = Slice::new();
@@ -359,7 +359,7 @@ mod held_turns {
         driver.stop().unwrap();
     }
 
-    // spec: task-flow.held-input/message-during-release
+    // spec: task-flow/held-input/message-during-release [unit]
     #[tokio::test(flavor = "multi_thread")]
     async fn a_message_told_while_the_host_closes_is_handed_once_by_the_next_host() {
         let slice = Slice::new();
@@ -383,8 +383,8 @@ mod held_turns {
         replacement.stop().unwrap();
     }
 
-    // spec: disk-gate.room-wakes/resting-task-wakes-on-room
-    // spec: disk-gate.room-wakes/no-room-no-host
+    // spec: disk-gate/room-wakes/resting-task-wakes-on-room [unit]
+    // spec: disk-gate/room-wakes/no-room-no-host [unit]
     #[tokio::test(flavor = "multi_thread")]
     async fn a_task_resting_on_the_disk_gets_a_host_only_when_a_reading_finds_room() {
         let slice = Slice::new();
@@ -407,7 +407,7 @@ mod held_turns {
         slice.domain.stop_sdk_owners();
     }
 
-    // spec: disk-gate.room-wakes/restart-keeps-the-disk-wait
+    // spec: disk-gate/room-wakes/restart-keeps-the-disk-wait [unit]
     #[tokio::test(flavor = "multi_thread")]
     async fn a_restart_keeps_the_wait_for_the_disk() {
         let slice = Slice::new();
@@ -433,8 +433,8 @@ mod held_turns {
     }
 }
 
-// spec: task-flow.stall/no-room-on-disk-pauses
-// spec: task-flow.stall/room-on-disk-resumes
+// spec: task-flow/stall/no-room-on-disk-pauses [unit]
+// spec: task-flow/stall/room-on-disk-resumes [unit]
 #[test]
 fn a_turn_that_ends_without_room_for_a_build_pauses_the_node_and_the_same_node_resumes_once_there_is_room() {
     let slice = Slice::new();

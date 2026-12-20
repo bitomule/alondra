@@ -1,3 +1,4 @@
+// implements: github-reads
 //! What Alondra reads from GitHub with `gh` about a pull request, an issue or a branch.
 use crate::cli::GhCli;
 pub use alondra_engine_ports::github::Gh;

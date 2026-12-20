@@ -1,3 +1,4 @@
+// implements: spec-summaries
 //! Alondra's cards about a change to the specs or a lasting decision. Their body is the author's
 //! plain summary, so the card draws no spec file: the map holds those for a client that draws it.
 use alondra_domain_model::spec_card::SpecCard;

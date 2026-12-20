@@ -146,7 +146,7 @@ fn literal_directory(pattern: &str) -> String {
 mod tests {
     use super::*;
 
-    // spec: node-veto.refusals/same-answers
+    // spec: node-veto/refusals/same-answers [unit]
     #[test]
     fn the_daemon_answers_every_shared_case_as_the_host_does() {
         let cases: Vec<Value> = serde_json::from_str(include_str!("../fixtures/node-veto-cases.json")).unwrap();
@@ -157,7 +157,7 @@ mod tests {
         }
     }
 
-    // spec: node-veto.boundary/depends-on-no-component
+    // spec: node-veto/boundary/depends-on-no-component [unit]
     #[test]
     fn the_node_veto_depends_on_no_other_component() {
         let boundary = include_str!("../../../specs/node-veto/boundary.toml");

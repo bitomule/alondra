@@ -1,3 +1,4 @@
+// implements: github-reads
 use crate::domain_runtime::DomainRuntime;
 use alondra_store_sqlite::AsSqlite as _;
 use super::*;

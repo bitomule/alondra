@@ -34,7 +34,7 @@ fn shows_title(shown: &str, whole: &str) -> bool {
     shown == whole || (after_name(shown) == after_name(whole) && whole.starts_with(shown.split('…').next().unwrap_or_default()))
 }
 
-// spec: session-recovery.never-starts/new-session-never-starts-card
+// spec: session-recovery/never-starts/new-session-never-starts-card [unit]
 #[test]
 fn a_session_that_never_starts_says_so_and_offers_another_account_or_to_cancel_in_each_language() {
     let (mut state, id) = stopped(HostLostCause::SessionNeverStarts { account: "Work".into() }, both_accounts());
@@ -54,7 +54,7 @@ fn a_session_that_never_starts_says_so_and_offers_another_account_or_to_cancel_i
     }
 }
 
-// spec: session-recovery.never-starts/card-without-other-account
+// spec: session-recovery/never-starts/card-without-other-account [unit]
 #[test]
 fn without_another_signed_in_account_the_card_offers_only_to_cancel_and_says_how_to_get_one() {
     let (mut state, id) = stopped(HostLostCause::SessionNeverStarts { account: "Work".into() }, vec![account("default", "Work", AccountState::SignedIn), account("personal", "Personal", AccountState::SignedOut)]);
@@ -67,7 +67,7 @@ fn without_another_signed_in_account_the_card_offers_only_to_cancel_and_says_how
     assert!(card_of(&english).why.as_deref().unwrap().ends_with("Sign in to another Claude account to be able to move it to it."), "{:?}", card_of(&english).why);
 }
 
-// spec: session-recovery.never-starts/new-session-cancelled-card
+// spec: session-recovery/never-starts/new-session-cancelled-card [unit]
 #[test]
 fn a_cancelled_new_session_says_so_with_its_cause_and_offers_another_account_or_to_cancel_in_each_language() {
     let mut state = presented_pr();
@@ -91,7 +91,7 @@ fn a_cancelled_new_session_says_so_with_its_cause_and_offers_another_account_or_
     }
 }
 
-// spec: session-recovery.never-starts/new-session-cancelled-without-other-account
+// spec: session-recovery/never-starts/new-session-cancelled-without-other-account [unit]
 #[test]
 fn without_another_signed_in_account_the_card_of_a_cancelled_new_session_offers_only_to_cancel_and_says_how_to_get_one() {
     let (mut state, id) = stopped(HostLostCause::NewSessionCancelled, vec![account("default", "Work", AccountState::SignedIn)]);
@@ -104,7 +104,7 @@ fn without_another_signed_in_account_the_card_of_a_cancelled_new_session_offers_
     assert!(card_of(&english).why.as_deref().unwrap().ends_with("Sign in to another Claude account to be able to move it to it."), "{:?}", card_of(&english).why);
 }
 
-// spec: session-recovery.never-starts/folder-cannot-be-recreated-card
+// spec: session-recovery/never-starts/folder-cannot-be-recreated-card [unit]
 #[test]
 fn a_folder_git_cannot_recreate_has_a_card_of_its_own_in_each_language() {
     let (mut state, id) = stopped(HostLostCause::WorktreeUnrecoverable { git: "fatal: invalid reference: worktree-t".into() }, both_accounts());
@@ -122,9 +122,9 @@ fn a_folder_git_cannot_recreate_has_a_card_of_its_own_in_each_language() {
     }
 }
 
-// spec: session-recovery.launch-check/folder-missing-recreated-from-branch
-// spec: session-recovery.launch-check/folder-missing-no-branch-uses-base
-// spec: session-recovery.never-starts/resumed-never-starts-goes-anew
+// spec: session-recovery/launch-check/folder-missing-recreated-from-branch [unit]
+// spec: session-recovery/launch-check/folder-missing-no-branch-uses-base [unit]
+// spec: session-recovery/never-starts/resumed-never-starts-goes-anew [unit]
 #[test]
 fn a_task_that_went_on_in_a_new_session_says_why_in_each_language_for_every_new_cause() {
     for (cause, english, spanish) in [

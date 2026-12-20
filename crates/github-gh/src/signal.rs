@@ -1,3 +1,4 @@
+// implements: github-reads
 //! Asking GitHub whether a repository's pull requests changed, without reading them: conditional
 //! requests carry the ETag GitHub gave last time, and an answer 304 costs no rate limit
 //! (docs.github.com, "Best practices for using the REST API").

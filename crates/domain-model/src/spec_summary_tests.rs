@@ -4,7 +4,7 @@ use crate::specs::SpecAmendment;
 use crate::AmendmentState;
 use serde_json::json;
 
-// spec: spec-summaries.summary/old-changes-read
+// spec: spec-summaries/summary/old-changes-read [unit]
 #[test]
 fn a_change_stored_before_summaries_existed_reads_with_its_reason_and_no_summary() {
     let stored = json!({ "id": "a1", "reason": "The scenario misses the retry", "state": "proposed",

@@ -1,3 +1,4 @@
+// implements: task-flow
 //! The one guard between a task in stages, or a task without stages whose specs the user approved,
 //! and its delivery. Alondra reads each commit a delivery
 //! carries with git and the spec engine and records what it read as a [`CommitReading`]: facts,

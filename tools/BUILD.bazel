@@ -240,6 +240,7 @@ sh_test(
         "clock_guard.py",
         "mac_inventory.py",
         "mac_inventory_exempt.tsv",
+        "mac_inventory_inputs.txt",
         "state_inventory.py",
         "//:tree",
     ],

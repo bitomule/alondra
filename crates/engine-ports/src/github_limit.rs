@@ -1,3 +1,4 @@
+// implements: github-reads
 //! GitHub's rate limits (docs.github.com, "Rate limits for the REST API" and "Rate limits and
 //! query limits for the GraphQL API"): which answers are a limit, until when GitHub refuses, and
 //! the pause every call of the daemon keeps until then. The time comes from the refused answer

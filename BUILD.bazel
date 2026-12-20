@@ -1,3 +1,4 @@
+# implements: github-reads
 load("//bazel/rules:tree.bzl", "repo_tree")
 exports_files(["Cargo.toml", "Cargo.lock", "clippy.toml"])
 

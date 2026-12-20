@@ -1,18 +1,1 @@
-id = "high-load-log"
-owns = ["crates/engine-admission/src/load_log.rs"]
-inputs = [
-  "BUILD.bazel",
-  "crates/engine-admission/BUILD.bazel",
-  "crates/engine-admission/src/lib.rs",
-  "crates/engine-admission/src/machine_watch.rs",
-  "crates/engine-doubles/src/processes.rs",
-  "crates/engine-ports/src/processes.rs",
-  "crates/system/src/lib.rs",
-]
-depends_on = []
-
-[[suite]]
-id = "log"
-run = ["bazelisk", "test", "//crates/engine-admission:engine_admission_test"]
-tests = ["crates/engine-admission/src/load_log_tests.rs"]
-timeout_minutes = 60
+depends = ["spec-engine"]

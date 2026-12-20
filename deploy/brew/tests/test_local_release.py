@@ -521,7 +521,7 @@ class LocalReleaseTests(unittest.TestCase):
         self.publish.assert_called_once_with('0.1.2', 'source', output, retry=False)
         self.assertEqual(before, self.snapshot(output))
 
-    # spec: legacy.release-from-ci/old-manifest-reads
+    # spec: legacy/release-from-ci/old-manifest-reads [all-tests]
     def test_a_manifest_written_before_notarization_existed_still_reads(self):
         output = self.prepared_directory()
         saved = json.loads((output / l.MANIFEST).read_text())
@@ -540,7 +540,7 @@ class LocalReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'manifest'):
             l.verify_prepared('0.1.2', 'source', output)
 
-    # spec: legacy.release-from-ci/ci-never-publishes
+    # spec: legacy/release-from-ci/ci-never-publishes [all-tests]
     def test_the_publisher_refuses_inside_github_actions_before_any_request(self):
         message = 'Releases must run locally, never inside GitHub Actions'
         with patch.dict(os.environ, {'GITHUB_ACTIONS': 'true'}), patch.object(l.release, 'gh') as requests:

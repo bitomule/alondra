@@ -1,3 +1,4 @@
+// implements: github-reads
 use super::{Gauge, Notice};
 use alondra_core::{
     issues::Issue,

@@ -1,3 +1,4 @@
+// implements: spec-engine
 //! The reader of format 1 of the specs ledger, exactly as the engine had it before format 2
 //! existed: `crates/spec-engine/src/ledger.rs` at the parent of df17271ea, its constants (lines 7
 //! to 10) and lines 12 to 131. A branch made before format 2 reads its ledger with this code, so a

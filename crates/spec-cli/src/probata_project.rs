@@ -1,3 +1,4 @@
+// implements: spec-cli
 //! The spec commands on a project whose specs the Probata library reads (`engine = 'probata'`).
 
 use std::io::Write;

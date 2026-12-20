@@ -6,8 +6,8 @@ pub(super) fn git(dir: &std::path::Path, args: &[&str]) -> std::process::Output 
     std::process::Command::new("git").arg("-C").arg(dir).args(args).output().unwrap()
 }
 
-// spec: task-close.worktree-removal/squash-merged-branch-is-saved
-// spec: task-close.worktree-removal/every-end-removes
+// spec: task-close/worktree-removal/squash-merged-branch-is-saved [unit]
+// spec: task-close/worktree-removal/every-end-removes [unit]
 #[test]
 fn the_macs_git_counts_a_commit_a_merged_head_names_as_saved_and_stops_listing_a_removed_worktree() {
     alondra_engine_doubles::contract::squash_merged_and_removed(&GitWorktrees { claude_home: PathBuf::new }, &alondra_engine_doubles::contract::Squashing {
@@ -36,9 +36,9 @@ pub(super) fn fresh_worktree(root: &std::path::Path, slug: &str) -> PathBuf {
     dir
 }
 
-// spec: task-close.idle-worktree-release/own-work-kept
-// spec: task-close.idle-worktree-release/clean-released-when-back-in-queue
-// spec: task-close.idle-worktree-release/relaunch-recreates-and-resumes
+// spec: task-close/idle-worktree-release/own-work-kept [unit]
+// spec: task-close/idle-worktree-release/clean-released-when-back-in-queue [unit]
+// spec: task-close/idle-worktree-release/relaunch-recreates-and-resumes [unit]
 #[test]
 fn the_macs_git_tells_work_of_its_own_and_brings_a_released_worktree_back_at_its_path() {
     alondra_engine_doubles::contract::idle_release(&GitWorktrees { claude_home: PathBuf::new }, &alondra_engine_doubles::contract::Idling {
@@ -52,7 +52,7 @@ fn the_macs_git_tells_work_of_its_own_and_brings_a_released_worktree_back_at_its
     });
 }
 
-// spec: task-close.idle-worktree-release/published-commits-released
+// spec: task-close/idle-worktree-release/published-commits-released [unit]
 #[tokio::test]
 async fn releasing_a_worktree_leaves_its_branch_at_the_commit_it_pushed() {
     use alondra_engine_ports::worktrees::Worktrees as _;
@@ -70,9 +70,9 @@ async fn releasing_a_worktree_leaves_its_branch_at_the_commit_it_pushed() {
     assert_eq!(tip(), pushed);
 }
 
-// spec: task-close.idle-worktree-release/recreated-on-the-branch-it-had
-// spec: task-close.idle-worktree-release/relaunch-recreates-and-resumes
-// spec: task-close.idle-worktree-release/vanished-folder-recreated
+// spec: task-close/idle-worktree-release/recreated-on-the-branch-it-had [unit]
+// spec: task-close/idle-worktree-release/relaunch-recreates-and-resumes [unit]
+// spec: task-close/idle-worktree-release/vanished-folder-recreated [unit]
 #[tokio::test]
 async fn a_folder_made_again_is_on_the_branch_it_had_at_the_commit_it_had() {
     use alondra_engine_ports::worktrees::Worktrees as _;
@@ -97,7 +97,7 @@ async fn a_folder_made_again_is_on_the_branch_it_had_at_the_commit_it_had() {
     }
 }
 
-// spec: task-close.idle-worktree-release/own-work-kept
+// spec: task-close/idle-worktree-release/own-work-kept [unit]
 #[tokio::test]
 async fn the_macs_git_counts_a_detached_head_and_a_nested_worktree_with_work_as_work_of_its_own() {
     let root = crate::test_support::Directory::new();

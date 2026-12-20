@@ -6,7 +6,7 @@ Feature: The detail of a task names things by their title
   task a reason names is shown by its title. The branch and the commit stay in the view of the pull
   request. It is the same on every client, because the detail is built once for all of them.
 
-  @id:no-folder
+  @id:no-folder @unit
   Scenario Outline: The detail shows no folder
     Given a task working in the folder "t-fix-crash" of the project "app"
     When its detail is shown on <client> in Spanish
@@ -19,7 +19,7 @@ Feature: The detail of a task names things by their title
       | iPhone |
       | Mac    |
 
-  @id:no-line-for-a-node-that-closed
+  @id:no-line-for-a-node-that-closed @unit
   Scenario Outline: A task that ended says how its node ended only when the user chose it
     Given a task that ended <ending> and whose node <node>
     When its detail is shown in Spanish
@@ -31,7 +31,7 @@ Feature: The detail of a task names things by their title
       | cancelled | was already closed   |                                 |
       | done      | was kept by the user | nodo abierto: elegiste dejarlo  |
 
-  @id:other-task-by-title
+  @id:other-task-by-title @unit
   Scenario Outline: A task named in a reason is shown by its title
     Given the task "t-new" titled "Fix the crash on launch"
     And a task cancelled with the reason "<reason>"
@@ -44,14 +44,14 @@ Feature: The detail of a task names things by their title
       | continues in t-new    | English  | continues in “Fix the crash on launch”   |
       | continúa en t-missing | Spanish  | continúa en t-missing                    |
 
-  @id:commit-without-its-hash
+  @id:commit-without-its-hash @unit
   Scenario: A commit given as evidence is named without its hash
     Given a delivery waiting for the user whose plan point 1 has the commit "0123456789abcdef0123" as evidence
     When the task's detail is shown in Spanish
     Then the evidence of point 1 reads "Commit"
     And no text of the detail contains "0123456"
 
-  @id:branch-stays-in-the-pull-request
+  @id:branch-stays-in-the-pull-request @unit
   Scenario: The branch is shown in the pull request's own view
     Given a task with the pull request #693 from the branch "fix-crash" into "main"
     When the pull request's view is shown in Spanish

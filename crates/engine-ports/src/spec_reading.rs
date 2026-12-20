@@ -1,3 +1,4 @@
+// implements: task-flow
 //! What Alondra reads of a commit of a task with git and the spec engine, for the guard of its
 //! delivery: facts only. The domain decides with them (`alondra_domain_model::delivery_validation`).
 use crate::spec_worktrees::SpecWorktrees;

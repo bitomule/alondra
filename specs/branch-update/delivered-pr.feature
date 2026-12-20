@@ -19,7 +19,7 @@ Feature: A delivered or accepted pull request that conflicts only in derived fil
     And the repository's "alondra.toml" has "format = 2"
     And "main" on the remote changed the ledger entry of the suite "billing/unit" that the branch changed too
 
-  @id:accepted-merges-without-the-node
+  @id:accepted-merges-without-the-node @unit
   Scenario: An accepted pull request whose only conflicts are ledgers is merged at its new head without the node
     Given the user accepted the delivery and authorized its merge
     And the ledger entry on the updated branch holds the fingerprint of the suite's inputs there
@@ -28,7 +28,7 @@ Feature: A delivered or accepted pull request that conflicts only in derived fil
     And pull request 7 is merged at that new head
     And the node got no message and the user got no card
 
-  @id:accepted-joined-entry-merges-without-the-node
+  @id:accepted-joined-entry-merges-without-the-node @unit
   Scenario: An accepted pull request whose own fingerprint survives the join is merged without the node
     Given the user accepted the delivery and authorized its merge
     And "main" recorded the ledger entry of the suite "billing/unit" at a fingerprint of its own
@@ -37,7 +37,7 @@ Feature: A delivered or accepted pull request that conflicts only in derived fil
     Then pull request 7 is merged at the new head, whose entry holds the branch's fingerprint first and then that of "main"
     And the node got no message and the user got no card
 
-  @id:accepted-with-expired-goes-back-listing-them
+  @id:accepted-with-expired-goes-back-listing-them @unit
   Scenario: An accepted pull request with an expired entry goes back to the node naming only that entry
     Given the user accepted the delivery and authorized its merge
     And neither version of the ledger entry of the suite "billing/unit" holds the fingerprint of the suite's inputs on the updated branch
@@ -45,7 +45,7 @@ Feature: A delivered or accepted pull request that conflicts only in derived fil
     Then pull request 7 is not merged
     And the node is told to validate exactly the suite "billing/unit" again and has no conflict to resolve
 
-  @id:real-conflict-goes-back-as-before
+  @id:real-conflict-goes-back-as-before @unit
   Scenario: An accepted pull request with a conflict in a file that is not derived goes back as before
     Given the user accepted the delivery and authorized its merge
     And "main" and the branch each changed "crates/billing/src/lib.rs" in a different way
@@ -53,7 +53,7 @@ Feature: A delivered or accepted pull request that conflicts only in derived fil
     Then the node is told that the pull request conflicts with "main" and how to update the branch
     And the remote branch and the node's worktree stay at the head the node pushed
 
-  @id:awaiting-review-is-brought-up-to-date
+  @id:awaiting-review-is-brought-up-to-date @unit
   Scenario: A delivered pull request the user has not decided on is brought up to date and stays on their screen
     Given the user has not decided on the delivery
     And the ledger entry on the updated branch holds the fingerprint of the suite's inputs there
@@ -62,7 +62,7 @@ Feature: A delivered or accepted pull request that conflicts only in derived fil
     And the node got no message
     And the user still has the delivery to decide on
 
-  @id:restart-after-the-push
+  @id:restart-after-the-push @unit
   Scenario: A restart between the push and Alondra recording it carries the delivery to the new head
     Given the user accepted the delivery and authorized its merge
     And Alondra recorded the update and pushed it, and the daemon stopped before recording that the branch moved
@@ -70,7 +70,7 @@ Feature: A delivered or accepted pull request that conflicts only in derived fil
     Then the delivery, the acceptance and the authorization are at the pushed head
     And the update is settled and pull request 7 is merged at that head
 
-  @id:restart-before-the-push
+  @id:restart-before-the-push @unit
   Scenario: A restart before the push leaves nothing half done
     Given the user accepted the delivery and authorized its merge
     And Alondra recorded the update and the daemon stopped before pushing it
@@ -78,7 +78,7 @@ Feature: A delivered or accepted pull request that conflicts only in derived fil
     Then the update is dropped
     And the pull request is brought up to date again or goes back to the node as before
 
-  @id:stacked-goes-back-as-before
+  @id:stacked-goes-back-as-before @unit
   Scenario: A pull request stacked on one still open is not brought up to date
     Given task "t1" is stacked on another task's pull request, which is still open
     And pull request 7 conflicts with the branch of that pull request
@@ -87,7 +87,7 @@ Feature: A delivered or accepted pull request that conflicts only in derived fil
     Then the node is told that the pull request conflicts with its base
     And no update is recorded and the remote branch is where the node pushed it
 
-  @id:other-base-goes-back-as-before
+  @id:other-base-goes-back-as-before @unit
   Scenario: A pull request that does not target the default branch goes back as before
     Given pull request 7 targets the branch "release" and not the default branch "main"
     And pull request 7 stacks on no other pull request

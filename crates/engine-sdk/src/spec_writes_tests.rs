@@ -120,7 +120,7 @@ fn raw_prompts(slice: &Slice) -> Vec<String> {
     slice.hosts.prompts()
 }
 
-// spec: spec-writes.writes/no-write-during-a-turn
+// spec: spec-writes/writes/no-write-during-a-turn [unit]
 #[test]
 fn nothing_is_written_while_the_agents_turn_runs() {
     let (slice, worktree, mut driver, card) = presenting(false);
@@ -131,7 +131,7 @@ fn nothing_is_written_while_the_agents_turn_runs() {
     driver.stop().unwrap();
 }
 
-// spec: spec-writes.writes/written-before-the-reminder
+// spec: spec-writes/writes/written-before-the-reminder [unit] spec-writes/writes/written-before-the-reminder-2 [unit]
 #[test]
 fn the_approved_specs_are_written_before_the_reminder_of_the_turns_end_reaches_the_agent() {
     let (slice, worktree, mut driver, card) = presenting(false);
@@ -148,7 +148,7 @@ fn the_approved_specs_are_written_before_the_reminder_of_the_turns_end_reaches_t
     driver.stop().unwrap();
 }
 
-// spec: spec-writes.writes/failed-write-lets-messages-through
+// spec: spec-writes/writes/failed-write-lets-messages-through [unit]
 #[test]
 fn a_failed_write_lets_the_reminder_through() {
     let (slice, worktree, mut driver, card) = presenting(true);
@@ -166,7 +166,7 @@ fn a_failed_write_lets_the_reminder_through() {
 
 const BOUNDARY: &str = include_str!("../../../specs/spec-writes/boundary.toml");
 
-// spec: spec-writes.boundary/depends-only-on-task-flow
+// spec: spec-writes/boundary/depends-only-on-task-flow [unit]
 #[test]
 fn the_only_component_the_spec_writer_depends_on_is_the_task_flow() {
     let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();

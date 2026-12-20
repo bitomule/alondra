@@ -1,3 +1,4 @@
+# implements: spec-engine
 [[adequate]]
 inputs = "sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
 verdict = "unmet"

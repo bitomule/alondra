@@ -161,7 +161,7 @@ fn a_session_that_is_running_is_not_reoffered() {
 // Claude's background command ended and Claude opened no turn to take up its notice: nothing woke
 // the node. Claude saying it is idle with the notice untaken is the fact: Alondra tells the node at
 // once, as it tells Codex, with no clock, and the turn that takes it up ends the wait.
-// spec: task-flow.lost-signal/claude-wakes-on-idle
+// spec: task-flow/lost-signal/claude-wakes-on-idle [unit]
 #[test]
 fn finished_work_wakes_a_claude_node_once_claude_says_it_is_idle() {
     let slice = Slice::new();

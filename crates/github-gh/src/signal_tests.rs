@@ -117,7 +117,7 @@ fn total(count: &CallCount) -> u64 {
     count.by_origin.values().sum()
 }
 
-// spec: github-reads.events/quiet-pull-requests-cost-nothing
+// spec: github-reads/events/quiet-pull-requests-cost-nothing [unit]
 #[tokio::test]
 async fn forty_quiet_pull_requests_cost_only_their_first_reads_and_listings_in_an_hour() {
     let world = World::new();
@@ -138,7 +138,7 @@ async fn forty_quiet_pull_requests_cost_only_their_first_reads_and_listings_in_a
     assert_eq!(spent.not_modified, 4 * 59, "every later request is answered 304 and counted apart");
 }
 
-// spec: github-reads.events/a-change-reads-its-repository-once
+// spec: github-reads/events/a-change-reads-its-repository-once [unit]
 #[tokio::test]
 async fn a_change_makes_the_next_read_one_grouped_call_that_every_part_of_the_daemon_shares() {
     let world = World::new();
@@ -154,7 +154,7 @@ async fn a_change_makes_the_next_read_one_grouped_call_that_every_part_of_the_da
     assert_eq!(world.calls_to("graphql"), 2, "one read before the change and one after it, for all four parts");
 }
 
-// spec: github-reads.events/running-checks-are-followed-until-they-finish
+// spec: github-reads/events/running-checks-are-followed-until-they-finish [unit]
 #[tokio::test]
 async fn only_a_commit_whose_checks_are_running_has_its_check_runs_asked_about() {
     let world = World::new();
@@ -173,7 +173,7 @@ async fn only_a_commit_whose_checks_are_running_has_its_check_runs_asked_about()
     assert_eq!(world.calls_to("check-runs"), asked, "no commit is running any more");
 }
 
-// spec: github-reads.events/github-sets-the-pace
+// spec: github-reads/events/github-sets-the-pace [unit]
 #[tokio::test]
 async fn the_next_request_waits_the_interval_github_asked_for_or_a_minute() {
     let world = World::new();
@@ -184,7 +184,7 @@ async fn the_next_request_waits_the_interval_github_asked_for_or_a_minute() {
     assert_eq!(world.gh.poll("github.com", "owner/site").await.unwrap().next_after, DEFAULT_POLL_INTERVAL, "GitHub named no interval");
 }
 
-// spec: github-reads.events/a-failed-signal-is-not-a-change
+// spec: github-reads/events/a-failed-signal-is-not-a-change [unit]
 #[tokio::test]
 async fn a_request_github_fails_changes_nothing_and_the_pull_requests_are_not_read_again() {
     let world = World::new();
@@ -197,7 +197,7 @@ async fn a_request_github_fails_changes_nothing_and_the_pull_requests_are_not_re
     assert_eq!(world.calls_to("graphql"), 1, "nothing was read again");
 }
 
-// spec: github-reads.events/the-merger-uses-the-snapshot
+// spec: github-reads/events/the-merger-uses-the-snapshot [unit]
 #[tokio::test]
 async fn the_merger_looks_at_a_pull_request_twenty_times_and_asks_github_once() {
     let world = World::new();
@@ -210,7 +210,7 @@ async fn the_merger_looks_at_a_pull_request_twenty_times_and_asks_github_once() 
     assert_eq!(world.spent().by_origin.get(&Origin::Merger), Some(&1));
 }
 
-// spec: github-reads.events/repository-rules-are-asked-once
+// spec: github-reads/events/repository-rules-are-asked-once [unit]
 #[tokio::test]
 async fn the_rules_of_a_branch_are_asked_once_however_often_the_merger_looks() {
     let world = World::new();
@@ -241,7 +241,7 @@ async fn a_delivery_never_gets_what_was_read_before_it() {
     assert_eq!(world.calls_to("graphql"), 2);
 }
 
-// spec: github-reads.events/a-merge-rereads-the-siblings-once
+// spec: github-reads/events/a-merge-rereads-the-siblings-once [unit]
 #[tokio::test]
 async fn a_pull_request_merged_on_github_makes_the_others_of_its_repository_be_read_once_together() {
     let world = World::new();
@@ -261,7 +261,7 @@ async fn a_pull_request_merged_on_github_makes_the_others_of_its_repository_be_r
     assert_eq!(world.calls_to("graphql"), 2, "one read before the merge and one after, for all the pull requests");
 }
 
-// spec: github-reads.events/start-and-limit-end-read-once
+// spec: github-reads/events/start-and-limit-end-read-once [unit]
 #[tokio::test]
 async fn a_started_daemon_and_the_end_of_a_limit_each_read_every_repository_once_for_all_its_parts() {
     let world = World::new();

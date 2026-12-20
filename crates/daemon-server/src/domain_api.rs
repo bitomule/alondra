@@ -1,3 +1,4 @@
+// implements: node-calls
 //! Resource-oriented domain API. Both local HTTP and encrypted transport call the
 //! same runtime through `DomainHost`.
 use alondra_engine_ports::journal::IntoDomainError as _;

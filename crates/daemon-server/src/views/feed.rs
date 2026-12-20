@@ -1,3 +1,4 @@
+// implements: github-reads
 #[cfg(test)]
 use alondra_daemon_engine::live::LiveOf as _;
 use alondra_core::clock;

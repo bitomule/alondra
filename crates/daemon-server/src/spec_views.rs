@@ -1,3 +1,4 @@
+// implements: spec-summaries
 //! What the spec engine's views say about the specs of a task's worktree with the author's draft
 //! laid over them, marked against what the worktree's commit holds. Nothing is written: the draft
 //! and the commit are read from the request and from git's objects.

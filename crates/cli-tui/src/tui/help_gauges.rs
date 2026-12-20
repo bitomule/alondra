@@ -1,3 +1,4 @@
+// implements: tui-help-gauges
 //! The Mac's bars in the help: the header draws them only in a wide terminal, sometimes without
 //! their names, so the help shows each with its name, its bar, what it reads now and what it
 //! measures.

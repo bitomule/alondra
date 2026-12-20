@@ -1,10 +1,10 @@
 @spec:account-usage.boundary
-@decision:component-boundaries
+@decision:spec-engine/component-boundaries
 Feature: What the account usage readouts may reach
   The readouts only word and draw what Alondra already measured. They take no part in
   choosing an account, starting work or raising a card.
 
-  @id:depends-on-no-component @boundary:dependencies
+  @id:depends-on-no-component @unit
   Scenario: The account usage readouts depend on no other component
     Given the boundary of "account-usage"
     When the components it depends on are listed

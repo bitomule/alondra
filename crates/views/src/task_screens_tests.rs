@@ -60,7 +60,7 @@ fn rows_of<'a>(view: &'a View, section: &str) -> Vec<&'a Row> {
     node_work_rows(view, section)
 }
 
-// spec: task-screens.waiting-group/one-group
+// spec: task-screens/waiting-group/one-group [unit]
 #[test]
 fn tasks_that_wait_for_room_or_for_something_else_share_one_group() {
     let mut state = quiet();
@@ -78,7 +78,7 @@ fn tasks_that_wait_for_room_or_for_something_else_share_one_group() {
     }
 }
 
-// spec: task-screens.waiting-group/group-title-per-language
+// spec: task-screens/waiting-group/group-title-per-language [unit]
 #[test]
 fn the_waiting_group_has_one_name_in_each_language() {
     let mut state = quiet();
@@ -90,7 +90,7 @@ fn the_waiting_group_has_one_name_in_each_language() {
     }
 }
 
-// spec: task-screens.waiting-group/row-says-what-it-waits-for
+// spec: task-screens/waiting-group/row-says-what-it-waits-for [unit]
 #[test]
 fn a_row_that_waits_for_the_disk_says_so_in_the_waiting_group() {
     let mut state = quiet();
@@ -104,7 +104,7 @@ fn a_row_that_waits_for_the_disk_says_so_in_the_waiting_group() {
     assert_eq!(block.children[0].subtitle.as_deref(), Some("Espacio en disco · se reanuda sola"));
 }
 
-// spec: task-screens.waiting-group/held-starts-said-on-the-group
+// spec: task-screens/waiting-group/held-starts-said-on-the-group [unit]
 #[test]
 fn the_waiting_group_says_why_new_starts_are_held() {
     let mut state = quiet();
@@ -115,7 +115,7 @@ fn the_waiting_group_says_why_new_starts_are_held() {
         ("En espera", Some("Los arranques nuevos esperan: el Mac va justo de memoria")));
 }
 
-// spec: task-screens.waiting-group/resumed-task-that-waits-for-room
+// spec: task-screens/waiting-group/resumed-task-that-waits-for-room [unit]
 #[test]
 fn a_resumed_task_that_waits_for_a_slot_is_in_the_waiting_group() {
     let mut state = quiet();
@@ -127,7 +127,7 @@ fn a_resumed_task_that_waits_for_a_slot_is_in_the_waiting_group() {
     assert!(row_ids(&blocks).iter().any(|id| id == "t-1"));
 }
 
-// spec: task-screens.waiting-group/header-counts-once
+// spec: task-screens/waiting-group/header-counts-once [unit]
 #[test]
 fn the_header_counts_every_waiting_task_once() {
     let mut state = quiet();
@@ -156,7 +156,7 @@ fn ended(done: usize, cancelled: usize) -> DomainState {
     state
 }
 
-// spec: task-screens.request-groups/counts-by-ending
+// spec: task-screens/request-groups/counts-by-ending [unit]
 #[test]
 fn a_group_that_ended_counts_its_tasks_by_how_they_ended() {
     for (done, cancelled, lang, badge) in [
@@ -172,7 +172,7 @@ fn a_group_that_ended_counts_its_tasks_by_how_they_ended() {
     }
 }
 
-// spec: task-screens.request-groups/group-opens-no-detail
+// spec: task-screens/request-groups/group-opens-no-detail [unit]
 #[test]
 fn a_groups_row_has_no_link_and_each_task_under_it_has_its_own() {
     let mut state = quiet();
@@ -199,7 +199,7 @@ fn a_groups_row_has_no_link_and_each_task_under_it_has_its_own() {
     }
 }
 
-// spec: task-screens.detail-without-internal-ids/no-folder
+// spec: task-screens/detail-without-internal-ids/no-folder [unit]
 #[test]
 fn the_detail_shows_no_folder_on_any_client() {
     let mut state = quiet();
@@ -217,7 +217,7 @@ fn the_detail_shows_no_folder_on_any_client() {
     }
 }
 
-// spec: task-screens.detail-without-internal-ids/no-line-for-a-node-that-closed
+// spec: task-screens/detail-without-internal-ids/no-line-for-a-node-that-closed [unit]
 #[test]
 fn an_ended_task_says_how_its_node_ended_only_when_the_user_chose_it() {
     use alondra_domain_model::NodeEnd;
@@ -235,7 +235,7 @@ fn an_ended_task_says_how_its_node_ended_only_when_the_user_chose_it() {
     }
 }
 
-// spec: task-screens.detail-without-internal-ids/other-task-by-title
+// spec: task-screens/detail-without-internal-ids/other-task-by-title [unit]
 #[test]
 fn a_task_a_cancel_reason_names_is_shown_by_its_title() {
     for (reason, lang, shown) in [
@@ -252,7 +252,7 @@ fn a_task_a_cancel_reason_names_is_shown_by_its_title() {
     }
 }
 
-// spec: task-screens.detail-without-internal-ids/commit-without-its-hash
+// spec: task-screens/detail-without-internal-ids/commit-without-its-hash [unit]
 #[test]
 fn a_commit_given_as_evidence_is_named_without_its_hash() {
     use alondra_domain_model::{Checklist, ChecklistItem, ChecklistMark, Evidence, EvidenceKind};
@@ -302,7 +302,7 @@ fn with_pr(state: &mut DomainState, task: &str, number: u64, pr_state: PrState) 
     state.pull_requests.insert(pr.id.clone(), pr);
 }
 
-// spec: task-screens.detail-without-internal-ids/branch-stays-in-the-pull-request
+// spec: task-screens/detail-without-internal-ids/branch-stays-in-the-pull-request [unit]
 #[test]
 fn the_pull_requests_own_view_shows_its_branch() {
     let mut state = quiet();
@@ -313,7 +313,7 @@ fn the_pull_requests_own_view_shows_its_branch() {
     assert_eq!(branch, ["fix-crash"], "{:?}", facts(&view));
 }
 
-// spec: task-screens.pull-request-rows/title-and-state
+// spec: task-screens/pull-request-rows/title-and-state [unit]
 #[test]
 fn a_pull_requests_row_shows_its_title_and_its_state() {
     for (pr_state, draft, badge) in [(PrState::Merged, false, "Mergeado"), (PrState::Closed, false, "Cerrado"), (PrState::Open, true, "Borrador")] {
@@ -329,7 +329,7 @@ fn a_pull_requests_row_shows_its_title_and_its_state() {
     }
 }
 
-// spec: task-screens.pull-request-rows/title-not-read-yet
+// spec: task-screens/pull-request-rows/title-not-read-yet [unit]
 #[test]
 fn a_pull_request_not_read_yet_is_named_by_its_number() {
     let mut state = quiet();
@@ -360,7 +360,7 @@ fn titles_and_subtitles(view: &View, section: &str) -> Vec<(String, Option<Strin
     rows_of(view, section).iter().map(|row| (row.title.clone(), row.subtitle.clone())).collect()
 }
 
-// spec: task-screens.pull-request-rows/only-its-own-pull-requests
+// spec: task-screens/pull-request-rows/only-its-own-pull-requests [unit]
 #[test]
 fn the_pull_requests_section_lists_only_the_pull_requests_of_the_task() {
     let (state, live) = stack_around_the_middle_task();
@@ -368,7 +368,7 @@ fn the_pull_requests_section_lists_only_the_pull_requests_of_the_task() {
     assert_eq!(titles_and_subtitles(&view, "pull_requests"), [("PR #693".to_string(), None)]);
 }
 
-// spec: task-screens.pull-request-rows/other-task-in-the-stack
+// spec: task-screens/pull-request-rows/other-task-in-the-stack [unit]
 #[test]
 fn the_pull_requests_of_the_stack_are_in_a_collapsed_section_naming_their_task() {
     let (state, live) = stack_around_the_middle_task();
@@ -382,7 +382,7 @@ fn the_pull_requests_of_the_stack_are_in_a_collapsed_section_naming_their_task()
     ]);
 }
 
-// spec: task-screens.pull-request-rows/no-related-section-without-neighbours
+// spec: task-screens/pull-request-rows/no-related-section-without-neighbours [unit]
 #[test]
 fn a_task_stacked_with_no_other_pull_request_has_no_related_section() {
     let mut state = quiet();
@@ -412,21 +412,21 @@ fn model_lines(view: &View, label: &str) -> Vec<String> {
     options.into_iter().filter(|(name, _)| name == label).map(|(_, value)| value).collect()
 }
 
-// spec: task-screens.model-line/one-line
+// spec: task-screens/model-line/one-line [unit]
 #[test]
 fn the_detail_has_one_model_line_with_the_model_in_use_and_its_effort() {
     let (state, live) = running_opus();
     assert_eq!(model_lines(&detail(&state, &live, Client::Tui, Lang::Es), "Modelo"), ["Opus · alto"]);
 }
 
-// spec: task-screens.model-line/english
+// spec: task-screens/model-line/english [unit]
 #[test]
 fn the_model_line_reads_in_english() {
     let (state, live) = running_opus();
     assert_eq!(model_lines(&detail(&state, &live, Client::Tui, Lang::En), "Model"), ["Opus · high"]);
 }
 
-// spec: task-screens.model-line/before-it-runs
+// spec: task-screens/model-line/before-it-runs [unit]
 #[test]
 fn a_task_that_has_not_run_shows_the_model_it_was_launched_with() {
     let mut state = quiet();
@@ -477,7 +477,7 @@ fn model_and_reason(view: &View, labels: [&str; 2]) -> Vec<(String, String)> {
     section_facts(view, "options").into_iter().filter(|(name, _)| labels.contains(&name.as_str())).collect()
 }
 
-// spec: task-screens.model-line/requested-provider-could-not-take-it
+// spec: task-screens/model-line/requested-provider-could-not-take-it [unit]
 #[test]
 fn a_task_its_requested_provider_could_not_take_keeps_the_reason_beside_the_model_line() {
     const NEUTRAL: &str = "Requested model on the first compatible account";
@@ -510,7 +510,7 @@ fn a_task_its_requested_provider_could_not_take_keeps_the_reason_beside_the_mode
     }
 }
 
-// spec: task-screens.model-line/requested-provider-could-not-take-it
+// spec: task-screens/model-line/requested-provider-could-not-take-it [unit]
 #[test]
 fn a_reason_for_a_task_on_the_only_default_account_names_its_provider_never_the_model_id() {
     let (state, live) = routed_with(CODEX_COULD_NOT, "claude-opus-5-5",
@@ -520,7 +520,7 @@ fn a_reason_for_a_task_on_the_only_default_account_names_its_provider_never_the_
     assert!(said.len() == 2 && said[1].1.ends_with(": va en Claude"), "{said:?}");
 }
 
-// spec: task-screens.model-line/no-reason-for-other-changes
+// spec: task-screens/model-line/no-reason-for-other-changes [unit]
 #[test]
 fn a_model_changed_for_any_other_reason_shows_no_reason_line() {
     let (state, live) = routed_with("needs a stronger model", "claude-opus-5-5", on_claude_2());
@@ -537,7 +537,7 @@ fn at_now(paused: LivePaused) -> LiveSnapshot {
     LiveSnapshot { observed_at: Some(NOW), ..pacing_live(vec![], vec![paused], None) }
 }
 
-// spec: task-screens.pause-time/paused-at
+// spec: task-screens/pause-time/paused-at [unit]
 #[test]
 fn the_time_a_task_was_paused_reads_as_a_day_the_reader_knows() {
     let mut state = quiet();
@@ -557,7 +557,7 @@ fn the_time_a_task_was_paused_reads_as_a_day_the_reader_knows() {
     }
 }
 
-// spec: task-screens.pause-time/service-down-since
+// spec: task-screens/pause-time/service-down-since [unit]
 #[test]
 fn the_time_the_service_went_down_reads_as_a_day_the_reader_knows() {
     let mut state = quiet();
@@ -571,7 +571,7 @@ fn the_time_the_service_went_down_reads_as_a_day_the_reader_knows() {
     }
 }
 
-// spec: task-screens.background-words/command-kind
+// spec: task-screens/background-words/command-kind [unit]
 #[test]
 fn a_command_in_the_background_is_named_in_the_readers_language() {
     let mut state = quiet();
@@ -588,7 +588,7 @@ fn a_command_in_the_background_is_named_in_the_readers_language() {
     }
 }
 
-// spec: task-screens.background-words/badge-counts
+// spec: task-screens/background-words/badge-counts [unit]
 #[test]
 fn the_badge_counts_subagents_and_commands_in_the_readers_language() {
     let mut state = quiet();
@@ -604,7 +604,7 @@ fn the_badge_counts_subagents_and_commands_in_the_readers_language() {
     }
 }
 
-// spec: task-screens.background-words/subagent-without-its-kind
+// spec: task-screens/background-words/subagent-without-its-kind [unit]
 #[test]
 fn a_subagent_shows_its_description_and_model_not_its_kind() {
     let mut state = quiet();
@@ -622,7 +622,7 @@ fn a_subagent_shows_its_description_and_model_not_its_kind() {
 
 const BOUNDARY: &str = include_str!("../../../specs/task-screens/boundary.toml");
 
-// spec: task-screens.boundary/depends-on-no-component
+// spec: task-screens/boundary/depends-on-no-component [unit]
 #[test]
 fn the_task_screens_depend_on_no_other_component() {
     let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
@@ -642,7 +642,7 @@ fn worktrees_of(state: &DomainState, live: &LiveSnapshot, client: Client, task: 
     find(&active_blocks(state, live, client, Lang::En), task).unwrap_or_else(|| panic!("{task} is in the active list"))
 }
 
-// spec: task-screens.task-worktrees/every-origin
+// spec: task-screens/task-worktrees/every-origin [unit]
 #[test]
 fn a_live_task_lists_its_worktrees_whatever_made_them() {
     use alondra_domain_model::WorktreeOrigin::{Entered, Inherited, Subagent, Task};
@@ -656,7 +656,7 @@ fn a_live_task_lists_its_worktrees_whatever_made_them() {
     }
 }
 
-// spec: task-screens.task-worktrees/paused-or-waiting-task
+// spec: task-screens/task-worktrees/paused-or-waiting-task [unit]
 #[test]
 fn a_paused_task_and_a_waiting_task_still_list_their_worktrees() {
     use alondra_domain_model::WorktreeOrigin::Task;
@@ -670,7 +670,7 @@ fn a_paused_task_and_a_waiting_task_still_list_their_worktrees() {
     assert_eq!(worktrees_of(&state, &live, Client::Tui, "t-after"), ["/w/waiting"]);
 }
 
-// spec: task-screens.task-worktrees/ended-worktree-not-listed
+// spec: task-screens/task-worktrees/ended-worktree-not-listed [unit]
 #[test]
 fn a_worktree_that_has_ended_is_not_listed() {
     use alondra_domain_model::{WorktreeEnd, WorktreeOrigin::{Subagent, Task}};
@@ -681,7 +681,7 @@ fn a_worktree_that_has_ended_is_not_listed() {
     assert_eq!(worktrees_of(&state, &LiveSnapshot::default(), Client::Tui, "t-1"), ["/w/open"]);
 }
 
-// spec: task-screens.task-worktrees/ended-task-lists-none
+// spec: task-screens/task-worktrees/ended-task-lists-none [unit]
 #[test]
 fn a_task_that_has_ended_lists_no_worktree() {
     use alondra_domain_model::WorktreeOrigin::Task;
@@ -696,7 +696,7 @@ fn a_task_that_has_ended_lists_no_worktree() {
     }
 }
 
-// spec: task-screens.task-worktrees/status-json-carries-them
+// spec: task-screens/task-worktrees/status-json-carries-them [unit]
 #[test]
 fn the_row_a_status_json_task_entry_is_made_of_carries_the_worktrees() {
     use alondra_domain_model::WorktreeOrigin::Task;
@@ -733,7 +733,7 @@ fn first_run(state: &DomainState) -> String {
     }).expect("the first execution is listed")
 }
 
-// spec: task-screens.run-list/names-the-provider
+// spec: task-screens/run-list/names-the-provider [unit]
 #[test]
 fn an_execution_with_no_recorded_account_still_names_its_provider() {
     for (provider, name) in [(Provider::Claude, "Claude"), (Provider::Codex, "Codex"), (Provider::Antigravity, "Antigravity")] {
@@ -741,7 +741,7 @@ fn an_execution_with_no_recorded_account_still_names_its_provider() {
     }
 }
 
-// spec: task-screens.run-list/names-the-account
+// spec: task-screens/run-list/names-the-account [unit]
 #[test]
 fn an_execution_on_a_named_account_says_which() {
     for (provider, name) in [(Provider::Claude, "Claude"), (Provider::Codex, "Codex"), (Provider::Antigravity, "Antigravity")] {

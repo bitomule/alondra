@@ -1,3 +1,4 @@
+// implements: github-reads
 //! `gh` itself: running it, reading what it answers, and observing a pull request with it.
 use alondra_core::clock;
 use alondra_domain_model::{MergeMethod, ProviderLocator, ProviderPrKey};

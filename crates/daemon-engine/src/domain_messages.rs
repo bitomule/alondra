@@ -453,10 +453,10 @@ mod tests {
         serde_json::from_value(value).unwrap()
     }
 
-    // spec: task-flow.held-input/send-names-the-disk
-    // spec: task-flow.held-input/send-names-memory
-    // spec: task-flow.held-input/send-names-usage
-    // spec: task-flow.held-input/send-asks-only-when-paused-by-user
+    // spec: task-flow/held-input/send-names-the-disk [unit]
+    // spec: task-flow/held-input/send-names-memory [unit]
+    // spec: task-flow/held-input/send-names-usage [unit]
+    // spec: task-flow/held-input/send-asks-only-when-paused-by-user [unit]
     #[test]
     fn a_message_for_a_waiting_task_is_answered_with_the_wait_it_is_kept_for() {
         use alondra_domain_model::*;

@@ -69,7 +69,7 @@ fn assert_one_button(state: &DomainState, lang: Lang, label: &str) {
     assert!(json.contains(r#""key":"task_specs:t-1""#), "{json}");
 }
 
-// spec: task-specs-screen.from-task-detail/one-button-per-state
+// spec: task-specs-screen/from-task-detail/one-button-per-state [unit]
 #[test]
 fn the_detail_of_a_task_has_one_button_to_its_specs_named_by_what_it_allows() {
     for (lang, edit, see) in [(Lang::En, "Edit the specs", "See the specs"), (Lang::Es, "Editar las specs", "Ver las specs")] {
@@ -86,7 +86,7 @@ fn the_detail_of_a_task_has_one_button_to_its_specs_named_by_what_it_allows() {
     }
 }
 
-// spec: task-specs-screen.from-task-detail/approved-specs-read-only
+// spec: task-specs-screen/from-task-detail/approved-specs-read-only [unit]
 #[test]
 fn after_approval_the_screen_shows_the_approved_specs_as_rules_read_only() {
     let state = approved();
@@ -106,7 +106,7 @@ fn after_approval_the_screen_shows_the_approved_specs_as_rules_read_only() {
     }
 }
 
-// spec: task-specs-screen.from-task-detail/finished-task-keeps-its-specs
+// spec: task-specs-screen/from-task-detail/finished-task-keeps-its-specs [unit]
 #[test]
 fn a_finished_task_keeps_its_specs_visible_without_its_worktree() {
     use super::spec_map_tests::{node, planned, proposal, the_map, with_map};
@@ -131,7 +131,7 @@ fn a_finished_task_keeps_its_specs_visible_without_its_worktree() {
     }
 }
 
-// spec: task-specs-screen.from-task-detail/pending-change-notice
+// spec: task-specs-screen/from-task-detail/pending-change-notice [unit]
 #[test]
 fn a_change_that_waits_for_the_user_is_named_above_the_approved_specs() {
     let mut state = approved();
@@ -161,7 +161,7 @@ fn strings(table: &toml::Table, key: &str) -> Vec<String> {
     table[key].as_array().unwrap().iter().map(|value| value.as_str().unwrap().to_owned()).collect()
 }
 
-// spec: task-specs-screen.boundary/reaches-nothing-outside
+// spec: task-specs-screen/boundary/reaches-nothing-outside [unit]
 #[test]
 fn the_screens_never_reach_the_disk_the_network_a_program_or_a_thread() {
     let owned: Vec<String> = OWNED.iter().map(|(path, _)| (*path).to_owned()).collect();
@@ -173,7 +173,7 @@ fn the_screens_never_reach_the_disk_the_network_a_program_or_a_thread() {
     }
 }
 
-// spec: task-specs-screen.boundary/depends-only-on-spec-engine
+// spec: task-specs-screen/boundary/depends-only-on-spec-engine [unit]
 #[test]
 fn the_components_the_screens_depend_on_are_the_spec_engine_and_the_summaries_of_specs() {
     assert_eq!(strings(&boundary(), "depends_on"), vec!["spec-engine".to_owned(), "spec-summaries".to_owned()]);
@@ -231,7 +231,7 @@ mod from_the_map {
         the_map(&with_map(&planned(), Lang::En, "task_specs:t-1"))
     }
 
-    // spec: task-specs-screen.editing/edit-selected
+    // spec: task-specs-screen/editing/edit-selected [unit]
     #[test]
     fn the_action_edit_opens_the_form_of_the_node_or_of_one_of_its_parts() {
         let map = plan_map();
@@ -291,7 +291,7 @@ mod from_the_map {
         assert_eq!(action(&spanish, "scenario:billing.partial/part", "e").label, "Editar");
     }
 
-    // spec: task-specs-screen.editing/add-inside
+    // spec: task-specs-screen/editing/add-inside [unit]
     #[test]
     fn the_action_add_adds_inside_the_node() {
         let map = plan_map();
@@ -323,7 +323,7 @@ mod from_the_map {
         }
     }
 
-    // spec: task-specs-screen.editing/take-out
+    // spec: task-specs-screen/editing/take-out [unit] task-specs-screen/editing/take-out-2 [unit]
     #[test]
     fn taking_a_node_out_of_the_plan_asks_first() {
         let map = plan_map();
@@ -346,7 +346,7 @@ mod from_the_map {
         assert_eq!(node(&after, "spec:billing.partial").note.as_deref(), Some("2 scenarios"));
     }
 
-    // spec: task-specs-screen.editing/change-level
+    // spec: task-specs-screen/editing/change-level [unit]
     #[test]
     fn the_level_changes_from_the_summary() {
         let map = plan_map();
@@ -358,7 +358,7 @@ mod from_the_map {
         assert_eq!(action(&spanish, "summary", "N").label, "Cambiar el nivel");
     }
 
-    // spec: task-specs-screen.editing/no-separate-list
+    // spec: task-specs-screen/editing/no-separate-list [unit]
     #[test]
     fn there_is_no_separate_list_of_what_to_edit() {
         for (lang, title) in [(Lang::En, "Choose what to edit"), (Lang::Es, "Elegir qué editar")] {
@@ -370,7 +370,7 @@ mod from_the_map {
         }
     }
 
-    // spec: task-specs-screen.from-cards/plan-card
+    // spec: task-specs-screen/from-cards/plan-card [unit]
     #[test]
     fn a_plan_card_opens_on_the_map_of_its_proposal() {
         let mut state = planned();
@@ -395,7 +395,7 @@ mod from_the_map {
         }
     }
 
-    // spec: task-specs-screen.from-cards/delivery-card
+    // spec: task-specs-screen/from-cards/delivery-card [unit]
     #[test]
     fn a_final_delivery_opens_on_the_map_of_what_it_validated() {
         let mut state = delivery();
@@ -436,7 +436,7 @@ mod from_the_map {
         }
     }
 
-    // spec: task-specs-screen.from-cards/change-card
+    // spec: task-specs-screen/from-cards/change-card [unit]
     #[test]
     fn a_change_to_approved_specs_opens_on_the_map_of_the_change() {
         use alondra_domain_model::spec_card::SpecCard;
@@ -472,7 +472,7 @@ mod from_the_map {
         }
     }
 
-    // spec: task-specs-screen.from-cards/project-without-specs
+    // spec: task-specs-screen/from-cards/project-without-specs [unit]
     #[test]
     fn in_a_project_without_specs_a_card_holds_no_tab_and_nothing_about_specs() {
         let mut state = fixture();
@@ -488,7 +488,7 @@ mod from_the_map {
         }
     }
 
-    // spec: task-specs-screen.from-cards/plan-without-spec-changes
+    // spec: task-specs-screen/from-cards/plan-without-spec-changes [unit]
     #[test]
     fn a_plan_that_changes_no_spec_holds_no_tab() {
         let state = planned_empty();
@@ -508,7 +508,7 @@ mod from_the_map {
         state
     }
 
-    // spec: task-specs-screen.from-cards/client-without-map
+    // spec: task-specs-screen/from-cards/client-without-map [unit]
     #[test]
     fn a_client_without_the_map_gets_the_card_as_before() {
         let mut view = render(&planned(), &LiveSnapshot::default(), Client::Tui, Lang::En, "card:i-1", "");
@@ -525,7 +525,7 @@ mod from_the_map {
         assert!(!serde_json::to_string(&view).unwrap().contains("spec_map"));
     }
 
-    // spec: task-specs-screen.from-task-detail/approved-specs-read-only
+    // spec: task-specs-screen/from-task-detail/approved-specs-read-only [unit]
     #[test]
     fn after_approval_the_map_allows_nothing() {
         let map = the_map(&with_map(&approved(), Lang::En, "task_specs:t-1"));

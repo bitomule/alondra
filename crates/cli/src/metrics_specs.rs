@@ -1,3 +1,4 @@
+// implements: sdd-record
 //! `alondra metrics specs`: what each ended task of spec-driven work cost and how it went, with
 //! tasks compared by their specs and by the model that implemented them.
 use std::time::Duration;

@@ -1,3 +1,4 @@
+// implements: github-reads
 //! The ports through which the pieces of the engine call each other without depending on each
 //! other, the values they speak in, and the registry that holds one implementation of each. Each
 //! piece that implements a port gives it to the registry in its `wire`; the root calls every

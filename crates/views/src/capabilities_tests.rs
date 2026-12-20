@@ -99,7 +99,7 @@ fn protocol_list(key: &str) -> Vec<String> {
     protocol_boundary()[key].as_array().unwrap().iter().map(|value| value.as_str().unwrap().to_owned()).collect()
 }
 
-// spec: view-protocol.boundary/reaches-nothing-outside
+// spec: view-protocol/boundary/reaches-nothing-outside [unit]
 #[test]
 fn the_protocol_never_reaches_the_disk_the_network_a_program_or_a_thread() {
     let owned: Vec<String> = PROTOCOL_OWNED.iter().map(|(path, _)| (*path).to_owned()).collect();
@@ -111,7 +111,7 @@ fn the_protocol_never_reaches_the_disk_the_network_a_program_or_a_thread() {
     }
 }
 
-// spec: view-protocol.boundary/depends-on-no-component
+// spec: view-protocol/boundary/depends-on-no-component [unit]
 #[test]
 fn the_protocol_depends_on_no_other_component() {
     assert!(protocol_list("depends_on").is_empty());

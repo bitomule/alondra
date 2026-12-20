@@ -1,3 +1,4 @@
+// implements: task-close
 //! What the engine asks of the worktrees each task's nodes work in, which `engine-worktrees`
 //! provides: whether one is ready for a node, the ones a node's tools made, who inherits one, and
 //! their release once the task ends or is cancelled.

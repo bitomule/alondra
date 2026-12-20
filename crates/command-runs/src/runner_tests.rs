@@ -65,7 +65,7 @@ fn starts_a_child_and_waits() {
     std::thread::sleep(Duration::from_secs(600));
 }
 
-// spec: command-runs.run-and-wake/command-passes
+// spec: command-runs/run-and-wake/command-passes [unit]
 #[test]
 fn a_command_that_ends_well_reports_exit_0_the_end_of_its_output_and_where_the_rest_is() {
     let dir = fixture();
@@ -79,7 +79,7 @@ fn a_command_that_ends_well_reports_exit_0_the_end_of_its_output_and_where_the_r
     assert!(fs::read_to_string(dir.join(&output)).unwrap().contains("every test passed"));
 }
 
-// spec: command-runs.run-and-wake/command-fails
+// spec: command-runs/run-and-wake/command-fails [unit]
 #[test]
 fn a_command_that_fails_reports_its_code_its_last_200_lines_and_keeps_its_whole_output() {
     let dir = fixture();
@@ -107,7 +107,7 @@ fn the_end_of_an_output_longer_than_16_kb_is_cut_to_its_last_16_kb() {
     assert!(kept.ends_with("x\nlast line"), "{}", &kept[kept.len() - 20..]);
 }
 
-// spec: command-runs.run-and-wake/time-limit
+// spec: command-runs/run-and-wake/time-limit [unit]
 #[test]
 fn a_command_still_running_at_its_time_limit_is_stopped_with_every_process_it_started() {
     let dir = fixture();
@@ -128,7 +128,7 @@ fn a_command_still_running_at_its_time_limit_is_stopped_with_every_process_it_st
     assert!(!is_running(child), "the process the command started still runs");
 }
 
-// spec: command-runs.run-and-wake/cannot-start
+// spec: command-runs/run-and-wake/cannot-start [unit]
 #[test]
 fn a_program_that_does_not_exist_cannot_start_and_says_why() {
     let dir = fixture();
@@ -141,7 +141,7 @@ fn a_program_that_does_not_exist_cannot_start_and_says_why() {
     assert!(reason.contains("No such file"), "{reason}");
 }
 
-// spec: command-runs.run-and-wake/task-closed-stops-commands
+// spec: command-runs/run-and-wake/task-closed-stops-commands [unit]
 #[test]
 fn stopping_a_command_stops_every_process_it_started() {
     let dir = fixture();
@@ -156,7 +156,7 @@ fn stopping_a_command_stops_every_process_it_started() {
     assert!(!is_running(child), "the process the command started still runs");
 }
 
-// spec: command-runs.run-and-wake/alondra-restarts
+// spec: command-runs/run-and-wake/alondra-restarts [unit]
 #[test]
 fn a_later_run_of_alondra_stops_what_an_earlier_one_recorded() {
     let dir = fixture();
@@ -185,7 +185,7 @@ pub(crate) fn wait_for_child(dir: &Directory) -> i32 {
     written.recv_timeout(Duration::from_secs(120)).expect("the command never started its child")
 }
 
-// spec: command-runs.boundary/depends-only-on-task-flow
+// spec: command-runs/boundary/depends-only-on-task-flow [unit]
 #[test]
 fn command_runs_depend_only_on_the_task_flow() {
     const BOUNDARY: &str = include_str!("../../../specs/command-runs/boundary.toml");

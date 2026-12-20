@@ -1,3 +1,4 @@
+// implements: github-reads
 //! Carries a scenario out: assembles the daemon over fake edges on a virtual clock, runs the
 //! steps, and reads the checkpoints.
 

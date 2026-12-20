@@ -1,5 +1,5 @@
-# spec: session-recovery.never-starts/resumed-never-starts-goes-anew
-# spec: session-recovery.never-starts/delivered-resting-task
+# spec: session-recovery/never-starts/resumed-never-starts-goes-anew [unit]
+# spec: session-recovery/never-starts/delivered-resting-task [unit]
 name = "a delivered task resting with its host closed, whose session Claude never starts in, goes on in a new session when the user writes to it, with no card"
 max_virtual = "2h"
 

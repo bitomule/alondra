@@ -1,3 +1,4 @@
+// implements: spec-engine
 //! Reads specs, boundaries, decisions and reference prose from the files its caller hands it, and
 //! says what is validated and what is missing. It never touches the disk, the network, the clock
 //! or another program (`docs/architecture/specs.md`).

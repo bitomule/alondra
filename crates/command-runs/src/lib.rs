@@ -1,3 +1,4 @@
+// implements: command-runs
 //! The commands a node hands Alondra with `run_command`: Alondra runs them in the task's worktree
 //! while the node spends no turn, and the task flow wakes the node once, when the last one ends.
 //! It reads the task flow's state and records in it; it knows nothing of nodes or providers.

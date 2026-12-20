@@ -104,7 +104,7 @@ fn with_plan(state: &mut DomainState) {
         evidence: vec![alondra_domain_model::Evidence { kind: alondra_domain_model::EvidenceKind::Scenario, value: "billing.refunds/s0".into(), detail: None }] }]);
 }
 
-// spec: delivery-card.order/summary-before-specs
+// spec: delivery-card/order/summary-before-specs [unit]
 #[test]
 fn the_summary_of_a_delivery_comes_before_its_specs_and_its_specs_before_its_plan() {
     let body = "## Qué cambia para ti\n\nPuedes reembolsar una parte de un pedido.";
@@ -136,7 +136,7 @@ fn the_summary_of_a_delivery_comes_before_its_specs_and_its_specs_before_its_pla
     }
 }
 
-// spec: delivery-card.scenario-state/every-scenario-folded
+// spec: delivery-card/scenario-state/every-scenario-folded [unit]
 #[test]
 fn every_scenario_of_a_delivery_is_drawn_folded_with_its_title_and_its_state() {
     let scenarios = (0..26).map(|n| if n < 3 { not_validated(&format!("s{n}")) } else { validated(&format!("s{n}")) }).collect();
@@ -152,7 +152,7 @@ fn every_scenario_of_a_delivery_is_drawn_folded_with_its_title_and_its_state() {
     }
 }
 
-// spec: delivery-card.scenario-state/state-words
+// spec: delivery-card/scenario-state/state-words [unit]
 #[test]
 fn the_state_of_a_scenario_is_said_in_plain_words_in_each_language() {
     let capture_not_kept = DeliveredScenario {
@@ -179,7 +179,7 @@ fn the_state_of_a_scenario_is_said_in_plain_words_in_each_language() {
     }
 }
 
-// spec: delivery-card.scenario-state/not-validated-first
+// spec: delivery-card/scenario-state/not-validated-first [unit]
 #[test]
 fn what_is_not_validated_comes_first_then_what_rests_on_a_judgment() {
     let state = delivered("Summary", vec![validated("a"), not_validated("b"), by_judgment("c"), not_validated("d")], 0, vec![]);
@@ -190,7 +190,7 @@ fn what_is_not_validated_comes_first_then_what_rests_on_a_judgment() {
     assert_eq!(ids, ["b", "d", "c", "a"]);
 }
 
-// spec: delivery-card.ignored-files/ignored-total
+// spec: delivery-card/ignored-files/ignored-total [unit]
 #[test]
 fn the_specs_section_ends_with_one_grey_line_that_counts_the_files_the_specs_ignore() {
     for (count, lang, line) in [
@@ -207,7 +207,7 @@ fn the_specs_section_ends_with_one_grey_line_that_counts_the_files_the_specs_ign
     }
 }
 
-// spec: delivery-card.ignored-files/nothing-ignored
+// spec: delivery-card/ignored-files/nothing-ignored [unit]
 #[test]
 fn a_delivery_that_changed_no_ignored_file_holds_no_line_about_them() {
     for lang in [Lang::Es, Lang::En] {
@@ -218,7 +218,7 @@ fn a_delivery_that_changed_no_ignored_file_holds_no_line_about_them() {
     }
 }
 
-// spec: delivery-card.ignored-files/older-delivery-kept
+// spec: delivery-card/ignored-files/older-delivery-kept [unit]
 #[test]
 fn a_delivery_recorded_with_files_outside_the_components_shows_them_as_it_recorded_them() {
     let outside = (0..200).map(|n| format!("tools/file-{n:03}.py")).collect();
@@ -253,7 +253,7 @@ fn listed(key: &str) -> Vec<&'static str> {
     after.split_once(']').unwrap().0.split('"').skip(1).step_by(2).collect()
 }
 
-// spec: delivery-card.boundary/draws-from-state-only
+// spec: delivery-card/boundary/draws-from-state-only [unit]
 #[test]
 fn the_cards_rust_code_never_reaches_the_disk_the_network_a_program_or_a_thread() {
     let owned: Vec<&str> = listed("owns").into_iter().filter(|path| path.ends_with(".rs")).collect();
@@ -266,7 +266,7 @@ fn the_cards_rust_code_never_reaches_the_disk_the_network_a_program_or_a_thread(
     }
 }
 
-// spec: delivery-card.boundary/depends-only-on-task-flow
+// spec: delivery-card/boundary/depends-only-on-task-flow [unit]
 #[test]
 fn the_only_component_the_card_depends_on_is_the_task_flow() {
     assert_eq!(listed("depends_on"), ["task-flow"]);
@@ -326,8 +326,8 @@ fn captured_view(key: &str, spanish: bool, client: Client) -> View {
     }).unwrap()
 }
 
-// spec: delivery-card.order/summary-before-specs
-// spec: delivery-card.scenario-state/not-validated-first
+// spec: delivery-card/order/summary-before-specs [unit]
+// spec: delivery-card/scenario-state/not-validated-first [unit]
 #[test]
 fn the_delivery_card_the_captures_show_matches_its_golden() {
     macro_rules! golden {
@@ -369,7 +369,7 @@ fn everything_said(view: &View) -> String {
     serde_json::to_string(view).unwrap()
 }
 
-// spec: delivery-card.whole-card/own-summary-not-pr-description
+// spec: delivery-card/whole-card/own-summary-not-pr-description [unit]
 #[test]
 fn the_pull_request_description_stays_out_of_the_card() {
     let state = delivery_with_pull_request("## Qué cambia para ti\n\nPuedes reembolsar.");
@@ -380,7 +380,7 @@ fn the_pull_request_description_stays_out_of_the_card() {
     assert!(!said.contains("Texto largo del pull request"), "{said}");
 }
 
-// spec: delivery-card.whole-card/summary-never-cut
+// spec: delivery-card/whole-card/summary-never-cut [unit]
 #[test]
 fn a_summary_of_600_kib_arrives_whole_in_every_client_without_a_notice_of_cutting() {
     let summary = format!("## Qué cambia\n\n{}\nFIN-DEL-RESUMEN", "Un párrafo de la entrega.\n".repeat(25_000));
@@ -419,7 +419,7 @@ fn delivered_specs(specs: Vec<DeliveredSpec>) -> DomainState {
     state
 }
 
-// spec: delivery-card.whole-card/spec-row-counts-only
+// spec: delivery-card/whole-card/spec-row-counts-only [unit]
 #[test]
 fn each_spec_of_a_delivery_is_one_row_with_its_counts_that_opens_the_spec() {
     let scenarios = vec![validated("a"), validated("b"), by_judgment("c"), not_validated("d"), not_validated("e")];
@@ -447,7 +447,7 @@ fn big_delivery() -> DomainState {
     delivered_specs(specs)
 }
 
-// spec: delivery-card.whole-card/six-hundred-scenarios
+// spec: delivery-card/whole-card/six-hundred-scenarios [unit]
 #[test]
 fn a_delivery_of_640_scenarios_still_fits_the_card_whole() {
     let state = big_delivery();
@@ -460,7 +460,7 @@ fn a_delivery_of_640_scenarios_still_fits_the_card_whole() {
     }
 }
 
-// spec: delivery-card.whole-card/spec-opens-on-demand
+// spec: delivery-card/whole-card/spec-opens-on-demand [unit]
 #[test]
 fn opening_a_spec_brings_all_its_scenarios_with_their_tests() {
     let state = big_delivery();
@@ -473,7 +473,7 @@ fn opening_a_spec_brings_all_its_scenarios_with_their_tests() {
     }
 }
 
-// spec: delivery-card.whole-card/spec-view-refuses-unknown
+// spec: delivery-card/whole-card/spec-view-refuses-unknown [unit]
 #[test]
 fn a_spec_the_delivery_does_not_show_and_a_card_that_is_no_final_delivery_are_not_found() {
     let state = delivered_specs(vec![spec_of("task-flow.stalls", vec![validated("a")])]);

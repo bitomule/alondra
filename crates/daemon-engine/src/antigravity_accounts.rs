@@ -1,3 +1,4 @@
+// implements: antigravity
 //! Antigravity accounts as the daemon checks them. Each check starts the account's `agy` (never a
 //! prompt): when the account is added, when its key or access changes, when the user asks for it,
 //! and once a day; in between, what the last check saw stands, so no `agy` starts every round.

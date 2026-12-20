@@ -1,3 +1,4 @@
+// implements: github-reads
 use std::collections::HashMap;
 use std::time::Instant;
 

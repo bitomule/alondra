@@ -1,3 +1,4 @@
+// implements: github-reads
 //! What following pull requests costs: every hour the daemon log says how many calls GitHub got,
 //! from which part of the daemon, how many per pull request it follows, and which pull requests
 //! the calls named most.

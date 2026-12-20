@@ -20,7 +20,7 @@ Feature: A task delivers the pull requests it opens in other repositories
     And "t1" has a worktree of "owner/app" and a worktree of "owner/lib"
     And "t1" registered pull request "owner/app#5" and pull request "owner/lib#2"
 
-  @id:blocked-train-is-delivered
+  @id:blocked-train-is-delivered @unit
   Scenario: The pull request another task cannot take is delivered by the task that owns it
     Given task "t2" of repository "owner/lib" titled "Review the parser stack"
     And registering "owner/lib#2" for "t2" is refused with "pr_owned_by_other_task"
@@ -29,21 +29,21 @@ Feature: A task delivers the pull requests it opens in other repositories
     Then the result is accepted
     And the user has one card for "owner/app#5" and one card for "owner/lib#2"
 
-  @id:refusal-names-the-owner
+  @id:refusal-names-the-owner @unit
   Scenario: Registering a pull request a live task owns names that task
     Given task "t1" is titled "Replace specs with Probata"
     When task "t2" registers "owner/lib#2"
     Then it is refused with "pr_owned_by_other_task" and a message naming the task "Replace specs with Probata" as the one that delivers it
     And "owner/lib#2" still belongs to "t1"
 
-  @id:other-repository-with-specs-passes
+  @id:other-repository-with-specs-passes @unit
   Scenario: A pull request of another repository with specs is delivered when its suites passed
     Given the commit of "owner/lib#2" has an "alondra.toml" that turns specs on
     And its ledger holds a pass of the suite "lib/unit" at the fingerprint of that commit
     When "t1" presents its final result with the targets "owner/app#5" and "owner/lib#2"
     Then the result is accepted
 
-  @id:other-repository-with-specs-not-passed
+  @id:other-repository-with-specs-not-passed @unit
   Scenario: A pull request of another repository whose suites did not pass is refused
     Given the commit of "owner/lib#2" has an "alondra.toml" that turns specs on
     And its ledger holds no pass of the suite "lib/unit" at the fingerprint of that commit
@@ -51,7 +51,7 @@ Feature: A task delivers the pull requests it opens in other repositories
     Then the result is refused with "suites_not_passed" naming "owner/lib#2" and the suite "lib/unit"
     And no card is created
 
-  @id:no-worktree-of-that-repository
+  @id:no-worktree-of-that-repository @unit
   Scenario: A pull request of a repository the task has no worktree of is refused with the way out
     Given "t1" has no worktree of "owner/lib" any more
     When "t1" presents its final result with the targets "owner/app#5" and "owner/lib#2"
@@ -59,18 +59,26 @@ Feature: A task delivers the pull requests it opens in other repositories
     And the refusal says to register "owner/lib#2" again with the path of that worktree in "worktree"
     And no card is created
 
-  @id:worktree-named-at-registration
+  @id:worktree-named-at-registration @unit
   Scenario: A worktree of the other repository the node made itself is taken when it registers the pull request
     Given "t1" has no worktree of "owner/lib" recorded
     And the node of "t1" made a worktree of "owner/lib" on the branch "parse-config" outside any worktree Alondra recorded
     When "t1" registers "owner/lib#2" from the branch "parse-config" with that worktree's path in "worktree"
     Then "owner/lib#2" belongs to "t1"
     And that worktree is recorded as a worktree of "t1"
+
+  @id:worktree-named-at-registration-2 @unit
+  Scenario: A worktree of the other repository the node made itself is taken when it registers the pull request (2)
+    Given "t1" has no worktree of "owner/lib" recorded
+    And the node of "t1" made a worktree of "owner/lib" on the branch "parse-config" outside any worktree Alondra recorded
+    And "t1" registers "owner/lib#2" from the branch "parse-config" with that worktree's path in "worktree"
+    And "owner/lib#2" belongs to "t1"
+    And that worktree is recorded as a worktree of "t1"
     When "t1" presents its final result with the target "owner/lib#2"
     Then the result is accepted
     And the user has one card for "owner/lib#2"
 
-  @id:named-worktree-refused
+  @id:named-worktree-refused @unit
   Scenario Outline: A worktree that is not the pull request's is refused and nothing changes
     Given "t1" has no worktree of "owner/lib" recorded
     And the path given in "worktree" is <what>
@@ -87,7 +95,7 @@ Feature: A task delivers the pull requests it opens in other repositories
       | a folder git does not list as a worktree               | git does not list it as a worktree                    |
       | a worktree of "owner/lib" given without a branch       | the branch of the pull request is needed to check it  |
 
-  @id:own-repository-unchanged
+  @id:own-repository-unchanged @unit
   Scenario: The pull request of the task's own repository is read as before
     Given the commit of "owner/lib#2" has no "alondra.toml" that turns specs on
     And the commit of "owner/app#5" holds no pass of a suite its specs list

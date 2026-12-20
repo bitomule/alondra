@@ -1,3 +1,4 @@
+// implements: antigravity
 // A fake `agy` for the Antigravity host's tests, run by the test's own Node. It speaks ACP over
 // stdio and records what it receives under ALONDRA_FAKE_AGY_RECORD. Each prompt follows the
 // steps of ALONDRA_FAKE_AGY_SCRIPT (a JSON array with one array of steps per prompt); every wait

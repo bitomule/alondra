@@ -1,3 +1,4 @@
+// implements: antigravity
 //! The Antigravity of a scenario. `agy acp` is started by the Antigravity host, which speaks to the
 //! daemon in the same protocol as the other hosts and passes agy's `session/update` notifications
 //! on as the payload of its events, beside its own `alondra/*` notices of the session and of each

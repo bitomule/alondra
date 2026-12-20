@@ -1,3 +1,4 @@
+# implements: disk-gate
 load("//tools/layers:crates.bzl", "adapter_out_crate")
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("//bazel/rules:rust_inputs_test.bzl", "rust_inputs_test")

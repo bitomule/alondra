@@ -1,3 +1,4 @@
+// implements: spec-summaries
 //! Alondra's cards about a task's specs: a change to the approved specs, and a lasting decision
 //! proposed on its own. Their body names what they are about, so every client words them in its
 //! own language from the task's record.
