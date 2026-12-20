@@ -27,6 +27,7 @@ pub fn declared(command: &Command) -> Option<Lang> {
         | Command::RequestAction { card, .. }
         | Command::PresentResult { card, .. } => card.language,
         Command::AskQuestions { language, .. } => *language,
+        Command::ProposeAmendment { summary, .. } | Command::ProposeDecision { summary, .. } => summary.as_ref().map(|summary| summary.language),
         _ => None,
     }
 }

@@ -4383,11 +4383,11 @@ pub(crate) fn apply(
         Command::RequestSpecChange { task_id, reason } => {
             request_spec_change(domain, actor, task_id, reason, lifecycles)?;
         }
-        Command::ProposeAmendment { task_id, amendment_id, files, check } => {
-            propose_amendment(domain, actor, task_id, amendment_id, files, check, effects, created, lifecycles)?;
+        Command::ProposeAmendment { task_id, amendment_id, files, check, summary } => {
+            propose_amendment(domain, actor, task_id, amendment_id, files, check, summary.as_ref(), effects, created, lifecycles)?;
         }
-        Command::ProposeDecision { task_id, decision, files, check } => {
-            propose_decision(domain, actor, task_id, decision, files, check, effects, created)?;
+        Command::ProposeDecision { task_id, decision, files, check, summary } => {
+            propose_decision(domain, actor, task_id, decision, files, check, summary.as_ref(), effects, created)?;
         }
         Command::ReadyForValidation { task_id, head, items, scope, unpassed } => {
             ready_for_validation(domain, actor, task_id, head, items, scope, unpassed, lifecycles)?;

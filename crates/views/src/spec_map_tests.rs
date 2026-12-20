@@ -13,7 +13,7 @@ pub(super) const BALANCES_PATH: &str = "specs/payments/balances.feature";
 pub(super) const BOUNDARY_PATH: &str = "specs/billing/boundary.toml";
 const DIAGRAM_PATH: &str = "specs/billing/refund-flow.mmd";
 const MOCKUP_PATH: &str = "specs/billing/refund-sheet.png";
-const DECISION_PATH: &str = "docs/decisions/refund-what-is-left.md";
+pub(super) const DECISION_PATH: &str = "docs/decisions/refund-what-is-left.md";
 const REFERENCE_PATH: &str = "docs/reference/billing.md";
 const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
 
