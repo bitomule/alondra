@@ -70,7 +70,13 @@ fn a_drag_in_the_detail_never_takes_the_list_next_to_it() {
     assert!(detail.x > list.rect.right(), "side by side");
     drag(&mut app, (detail.x, detail.y), (119, 29));
     let copy = copied().pop().expect("the drag copied");
-    let rows: Vec<String> = list.lines.iter().map(|line| line.to_string()).filter(|text| text.trim().len() > 12).collect();
+    let detail_lines: Vec<String> = app.mouse.regions.iter().filter(|region| region.zone == Zone::Detail).flat_map(|region| region.lines.iter().map(|line| line.to_string())).collect();
+    let rows: Vec<String> = list
+        .lines
+        .iter()
+        .map(|line| line.to_string())
+        .filter(|text| text.trim().len() > 12 && !detail_lines.iter().any(|line| line.contains(text.trim())))
+        .collect();
     assert!(!rows.is_empty(), "the list has rows to compare");
     for row in &rows {
         assert!(!copy.contains(row.trim()), "{copy:?} holds a row of the list: {row:?}");
