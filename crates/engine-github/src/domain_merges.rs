@@ -452,16 +452,26 @@ impl Merger {
 
     async fn step(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due) -> Result<Step> {
         let started = read_start();
-        let status = match github.status(&item.pr).await {
+        let (status, over_rest) = match github.status(&item.pr).await {
             Ok(status) => {
                 self.recovered(domain, &item.pr);
-                status
+                (status, false)
             }
-            Err(reason) => {
-                identify(domain, &item.pr, &item.pr.repository, started, Err(&reason))?;
-                self.troubled(domain, &item.pr, &reason);
-                return Ok(Step::Wait);
-            }
+            Err(reason) => match reason.rate_limited().then(|| github.status_over_rest(&item.pr)) {
+                Some(read) => match read.await.ok().flatten() {
+                    Some(status) => (status, true),
+                    None => {
+                        identify(domain, &item.pr, &item.pr.repository, started, Err(&reason))?;
+                        self.troubled(domain, &item.pr, &reason);
+                        return Ok(Step::Wait);
+                    }
+                },
+                None => {
+                    identify(domain, &item.pr, &item.pr.repository, started, Err(&reason))?;
+                    self.troubled(domain, &item.pr, &reason);
+                    return Ok(Step::Wait);
+                }
+            },
         };
         let Some((checked, key)) = identify(domain, &item.pr, &item.pr.repository, started, Ok((status.identity.as_ref(), &status.head)))? else {
             log!("{} did not answer as the pull request Alondra was asked to merge: nothing is changed on it", item.pr.id);
@@ -510,6 +520,11 @@ impl Merger {
                     }
                 },
                 Err(reason) => {
+                    if reason.rate_limited() && let Some(now) = github.status_over_rest(pr).await.ok().flatten().filter(|now| now.state == PrState::Merged) {
+                        record_merged(domain, pr, &now)?;
+                        self.forget(domain, &pr.id);
+                        return Ok(Step::Settled);
+                    }
                     self.troubled(domain, pr, &reason);
                     Ok(Step::Wait)
                 }
@@ -615,9 +630,12 @@ impl Merger {
         if !still_due(&*domain.state(), item, &authorization) {
             return Ok(Step::Settled);
         }
-        let marked = match github.is_draft(pr).await {
-            Ok(false) => Ok(()),
-            Ok(true) | Err(_) => github.ready(pr, key).await,
+        let marked = match over_rest {
+            true => Ok(()),
+            false => match github.is_draft(pr).await {
+                Ok(false) => Ok(()),
+                Ok(true) | Err(_) => github.ready(pr, key).await,
+            },
         };
         if let Err(failure) = marked {
             return self.not_ready(domain, item, &failure);
@@ -639,6 +657,9 @@ impl Merger {
         if !still_due(&*domain.state(), item, &authorization) { return Ok(Step::Settled); }
         let merged = if bypass {
             github.merge_bypassing(pr, key, &item.head, item.method).await
+        } else if over_rest {
+            let Some(merged) = github.merge_over_rest(pr, &item.head, item.method).await.ok().flatten() else { return Ok(Step::Wait) };
+            merged
         } else {
             github.merge(pr, key, &item.head, item.method).await
         };
@@ -806,7 +827,11 @@ impl Merger {
     /// After `gh pr merge`, only GitHub saying MERGED records the merge; otherwise the PR waits
     /// in GitHub's merge queue.
     async fn confirm(&mut self, domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest) -> Result<Step> {
-        match github.status(pr).await {
+        let status = match github.status(pr).await {
+            Err(reason) if reason.rate_limited() => github.status_over_rest(pr).await.ok().flatten().ok_or(reason),
+            read => read,
+        };
+        match status {
             Ok(status) if status.state == PrState::Merged => {
                 record_merged(domain, pr, &status)?;
                 Ok(Step::Settled)
@@ -1062,6 +1087,8 @@ pub struct FakeGithub {
     pub after_retarget: std::sync::Mutex<BTreeMap<u64, Status>>,
     pub on_draft: std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>,
     pub on_default: std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// What REST says of a PR while GraphQL is held; unlisted PRs cannot be read over REST.
+    pub rest_statuses: std::sync::Mutex<BTreeMap<u64, Status>>,
 }
 
 impl FakeGithub {
@@ -1071,7 +1098,7 @@ impl FakeGithub {
             drafts: Default::default(), readies: Default::default(), calls: Default::default(),
             required: Default::default(), bypassable: Default::default(), verdicts: Default::default(), refused_as: Default::default(), merged_anyway: Default::default(),
             no_access: Default::default(), default_base: std::sync::Mutex::new("main".into()),
-            retargets: Default::default(), after_retarget: Default::default(), on_draft: Default::default(), on_default: Default::default() }
+            retargets: Default::default(), after_retarget: Default::default(), on_draft: Default::default(), on_default: Default::default(), rest_statuses: Default::default() }
     }
     pub fn open(&self, number: u64, head: &str, checks: Checks) {
         self.statuses.lock_or_recover("a test's fixture").insert(number, Ok(Status { state: PrState::Open, head: head.into(), head_ref: String::new(), base: "main".into(), checks,
@@ -1163,6 +1190,24 @@ impl PrMerger for FakeGithub {
                 status
             });
         Box::pin(async move { status })
+    }
+    fn status_over_rest<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, Option<Status>> {
+        let status = self.rest_statuses.lock_or_recover("a test's fixture").get(&pr.number).cloned().map(|mut status| {
+            status.identity.get_or_insert_with(|| crate::domain_github::ReadIdentity { key: fake_key(pr.number),
+                locator: alondra_domain_model::ProviderLocator(format!("PR_{}", pr.number)), repository: pr.repository.clone(), head_ref: status.head_ref.clone() });
+            status
+        });
+        Box::pin(async move { Ok(status) })
+    }
+    fn merge_over_rest<'a>(&'a self, pr: &'a PullRequest, head: &'a str, method: MergeMethod) -> Pending<'a, Option<Result<(), GhFailure>>> {
+        let mut rest = self.rest_statuses.lock_or_recover("a test's fixture");
+        let merged = rest.get_mut(&pr.number).map(|status| {
+            status.state = PrState::Merged;
+            self.merged.lock_or_recover("a test's fixture").push((pr.number, head.to_owned(), method));
+            self.calls.lock_or_recover("a test's fixture").push(format!("merge {} over REST", pr.number));
+            Ok(())
+        });
+        Box::pin(async move { Ok(merged) })
     }
     fn merge<'a>(&'a self, pr: &'a PullRequest, expected: &'a ProviderPrKey, head: &'a str, method: MergeMethod) -> Pending<'a, ()> {
         self.fake_merge(pr, expected, head, method, format!("merge {}", pr.number))

@@ -56,7 +56,7 @@ fn work_one_task(runtime: &alondra_engine_kernel::domain_runtime::DomainRuntime,
     });
     step(&node_actor, "pr", Command::RegisterPr {
         task_id: task.clone(), pr_id: pr.clone(), host: "github.com".into(), repository: "owner/repo".into(), number: 10_000 + n as u64, head: HEAD.into(),
-        base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     let reading: CommitReading = serde_json::from_value(serde_json::json!({
         "commit": HEAD, "specs": true, "base": BASE, "tip": BASE, "pr_base": "main", "default_branch": "main",

@@ -959,7 +959,7 @@ fn read(slice: &Slice, commit: &str, ledger: Vec<alondra_domain_model::LedgerEnt
 fn register_pr(slice: &Slice, head: &str) {
     slice.run(&assigned(slice), "register", Command::RegisterPr {
         task_id: TASK.into(), pr_id: "pr-notes".into(), host: "github.com".into(), repository: "example/notes".into(),
-        number: 7, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        number: 7, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
 }
 

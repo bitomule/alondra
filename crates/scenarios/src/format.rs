@@ -206,8 +206,9 @@ pub enum Step {
     /// daemon must turn it down with that code.
     OrchestratorAssign { task: String, #[serde(default)] refused: Option<String> },
     /// The node of `task` registers a pull request it opened, by the scenario's repository or by
-    /// `repository` when it names it at another address.
-    RegisterPr { task: String, number: u64, #[serde(default)] repository: Option<String> },
+    /// `repository` when it names it at another address. With `worktree`, it names its worktree of
+    /// that repository and the branch checked out there, as `register_pr`'s `worktree` does.
+    RegisterPr { task: String, number: u64, #[serde(default)] repository: Option<String>, #[serde(default)] worktree: bool },
     /// The node of `task` presents the pull requests as its result, and `text` when it says what it
     /// delivers in words. With `refused`, the daemon must turn the delivery down with that code, and
     /// nothing is presented.
@@ -403,8 +404,9 @@ pub enum Step {
     /// The node of `task` opens a worktree of `repository`, another repository than the scenario's,
     /// as EnterWorktree does from a checkout of it: a new repository whose `origin` is `repository`
     /// on GitHub and whose `base` branch GitHub reports at its first commit, with `files` committed
-    /// on the branch `branch` the worktree is on.
-    OtherRepository { task: String, repository: String, branch: String, base: String, files: Vec<ProposedFile> },
+    /// on the branch `branch` the worktree is on. With `made_by_node`, the node made it itself with
+    /// `git worktree add` and Alondra records nothing of it.
+    OtherRepository { task: String, repository: String, branch: String, base: String, files: Vec<ProposedFile>, #[serde(default)] made_by_node: bool },
     /// The node of `task` proposes the specs of its plan, as `propose_specs` does. With `refused`,
     /// the daemon must turn it down with that code.
     ProposeSpecs { task: String, level: String, files: Vec<ProposedFile>, #[serde(default)] refused: Option<String> },
@@ -504,6 +506,8 @@ pub enum GithubChange {
     Resolve { number: u64 },
     /// The account spends GitHub's rate limit: GitHub refuses every call for `lasts`, a duration.
     RateLimit { lasts: String },
+    /// GitHub refuses GraphQL for `lasts`, a duration, and answers REST.
+    HoldGraphql { lasts: String },
 }
 
 #[derive(Debug, Deserialize)]
@@ -627,7 +631,7 @@ impl Scenario {
         for step in &scenario.steps {
             match step {
                 Step::Advance { by } | Step::WeeklyLimit { resets_in: by, .. } => drop(parse_duration(by)?),
-                Step::Github(GithubChange::RateLimit { lasts }) => drop(parse_duration(lasts)?),
+                Step::Github(GithubChange::RateLimit { lasts } | GithubChange::HoldGraphql { lasts }) => drop(parse_duration(lasts)?),
                 Step::Rest { max } => drop(parse_duration(max)?),
                 _ => {}
             }

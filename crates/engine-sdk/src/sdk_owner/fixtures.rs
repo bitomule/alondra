@@ -161,10 +161,6 @@ impl SdkLaunches {
 /// or a model in the test's own process. The crate that compiles these fixtures names its own in
 /// `crate::engine_tests::SliceHosts`.
 pub trait Hosts: Default {
-    /// Whether the hosts are processes whose start takes real time, however loaded the machine is.
-    fn start_takes_real_time(&self) -> bool {
-        false
-    }
     /// The backend launches start, its native Claude kept under `home`.
     fn backend(&mut self, home: &Path) -> SdkBackend;
     /// Gives `domain`, which the slice just opened, these hosts and the ones it left running.
@@ -284,10 +280,6 @@ impl ProcessHosts {
 }
 
 impl Hosts for ProcessHosts {
-    fn start_takes_real_time(&self) -> bool {
-        true
-    }
-
     fn backend(&mut self, home: &Path) -> SdkBackend {
         let (backend, capture) = fixture_backend(home, &self.root);
         self.capture = capture;
@@ -607,7 +599,7 @@ impl<H: Hosts> Slice<H> {
     }
 
     pub fn launch_with_backend(&self, backend: &SdkBackend, prompt: &str, capabilities: BTreeSet<Capability>) -> Driver {
-        self.opening(|| start_bound(self.domain.clone(), backend, Launch {
+        start_bound(self.domain.clone(), backend, Launch {
             task: TASK.into(),
             name: "Release notes".into(),
             directory: self.worktree.to_str().unwrap().into(),
@@ -616,19 +608,8 @@ impl<H: Hosts> Slice<H> {
             options: LaunchOptions::default(),
             model: None,
             account: AccountId::default_account(),
-        }, capabilities, None, None))
+        }, capabilities, None, None)
         .unwrap()
-    }
-
-    /// Runs `open`, which starts a host, on a clock that stands still: a real host takes as long
-    /// as the machine lets it, so the I/O timeout of its start must not run in real time.
-    pub fn opening<T>(&self, open: impl FnOnce() -> T) -> T {
-        if !self.hosts.start_takes_real_time() {
-            return open();
-        }
-        let clock = alondra_core::clock::VirtualRuntime::new(1_764_900_000_000).unwrap();
-        let _standing_still = clock.enter();
-        open()
     }
 
     /// Launches a turn that the fake Claude holds open, and reads the host until it runs.
@@ -1014,10 +995,10 @@ pub fn assert_cancelled_from_its_card<H: Hosts>(slice: &Slice<H>, reply: &serde_
 impl<H: Hosts> Slice<H> {
     /// Launches task `task` of the request told `prompt`, and reads its host until `done`.
     pub fn launch_until(&self, task: &str, prompt: &str, done: impl Fn(&DomainState, &AgentId) -> bool) -> Driver {
-        let mut driver = self.opening(|| start_bound(self.domain.clone(), &self.backend, Launch {
+        let mut driver = start_bound(self.domain.clone(), &self.backend, Launch {
             task: task.into(), name: format!("Work on {task}"), directory: self.worktree.to_str().unwrap().into(), prompt: prompt.into(),
             plugin: self.plugin.clone(), options: LaunchOptions::default(), model: None, account: AccountId::default_account(),
-        }, capabilities(), None, None)).unwrap();
+        }, capabilities(), None, None).unwrap();
         while !done(&self.domain.state().unwrap(), driver.agent()) {
             assert!(driver.pending_controls() > 0 || driver.pending_permits() > 0 || driver.waits_for_host(),
                 "{task} has nothing left to run: {:?}", self.domain.state().unwrap().node_phase(driver.agent()));

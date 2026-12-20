@@ -93,7 +93,7 @@ fn feedback_targets_roundtrip_and_older_databases_default_to_the_whole_delivery(
     let head = "1".repeat(40);
     execute(&mut store, &agent(), "register", Command::RegisterPr {
         task_id: "task-1".into(), pr_id: pr.clone(), host: "github.com".into(), repository: "acme/widgets".into(), number: 7,
-        head: head.clone(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None,
+        head: head.clone(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None, worktree: None
     });
     let targets = vec![DeliveryTarget::PullRequest { pr_id: pr.clone(), head: head.clone() }];
     execute(&mut store, &agent(), "present", Command::PresentResult {
@@ -139,7 +139,7 @@ fn a_pr_noted_from_a_commands_output_is_dropped_once_and_the_real_pr_is_delivere
     let head = "1".repeat(40);
     execute(&mut store, &agent(), "register", Command::RegisterPr {
         task_id: "task-1".into(), pr_id: pr.clone(), host: "github.com".into(), repository: "acme/widgets".into(), number: 7,
-        head: head.clone(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None,
+        head: head.clone(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None, worktree: None
     });
     execute(&mut store, &Actor::System, "fixture-pr", Command::NotePrOpened {
         task_id: "task-1".into(), host: "github.com".into(), repository: "acme/app".into(), number: 12,
@@ -410,7 +410,7 @@ fn lifetime_pr_sql_constraints_reject_a_repeated_pr_reparent_delete_and_bad_targ
             number: 1,
             head: "aaa".into(),
             base: "main".into(),
-            allowed_methods: vec![MergeMethod::Squash], branch: None,
+            allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
         },
     );
     store
@@ -1063,7 +1063,7 @@ fn restart_preserves_decisions_documents_and_relations() {
             number: 1,
             head: "aaa".into(),
             base: "main".into(),
-            allowed_methods: vec![MergeMethod::Squash], branch: None,
+            allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
         },
     );
     execute(
@@ -1352,7 +1352,7 @@ fn a_cleared_request_its_ended_task_takes_back_loads_open_after_a_restart() {
     let (pr, head) = ("github.com/acme/widgets#7".to_owned(), "a".repeat(40));
     execute(&mut store, &agent(), "register", Command::RegisterPr {
         task_id: "task-1".into(), pr_id: pr.as_str().into(), host: "github.com".into(), repository: "acme/widgets".into(), number: 7,
-        head: head.clone(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None,
+        head: head.clone(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None, worktree: None
     });
     execute(&mut store, &user(), "cancel", Command::CancelTask { task_id: "task-1".into(), reason: None });
     execute(&mut store, &user(), "close", Command::CloseRequest { covered_by: vec![], outcome: None, request_id: "request-1".into(), answer: None, withdrawn: false, title: None, headline: None, folded_into: None });
@@ -1410,7 +1410,7 @@ fn document_package(store: &mut DomainStore, pr: bool) -> Vec<DeliveryTarget> {
                 number: 1,
                 head: "aaa".into(),
                 base: "main".into(),
-                allowed_methods: vec![MergeMethod::Squash, MergeMethod::Rebase], branch: None,
+                allowed_methods: vec![MergeMethod::Squash, MergeMethod::Rebase], branch: None, worktree: None
             },
         );
         targets.push(DeliveryTarget::PullRequest {
@@ -2902,7 +2902,7 @@ fn reply_windows_roundtrip_and_legacy_rows_keep_the_last_reply_only() {
         execute(&mut store, &agent(), &format!("register-{index}"), Command::RegisterPr {
             task_id: "task-1".into(), pr_id: pr.clone(), host: "github.com".into(), repository: "acme/widgets".into(),
             number: 7 + index as u64, head: head.clone(), base: "main".into(),
-            allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None,
+            allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None, worktree: None
         });
     }
     execute(&mut store, &agent(), "present", Command::PresentResult {

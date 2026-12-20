@@ -1297,7 +1297,11 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   read; a pull request of another repository is read in the task's worktree of that repository
   (`crates/engine-ports/src/spec_reading.rs::root_of`) and its reading names that repository. A node's
   delivery is refused when the task has no such worktree (`pr_repository_unreadable`) or Alondra cannot
-  read a commit (`worktree_unreadable`). Of another repository only its suites are asked, when its commit
+  read a commit (`worktree_unreadable`). A node names a worktree of another repository it made itself
+  in `register_pr`'s `worktree`: the daemon checks it with git
+  (`crates/daemon-server/src/validation_checks.rs::stamp_named_worktree`: a linked worktree, never the
+  main checkout, pushing to the pull request's repository, on its branch) and the domain records it as
+  the task's in the same command, unless another task holds it (`pr_worktree_refused`). Of another repository only its suites are asked, when its commit
   turns specs on (`suites_not_passed`), and specs the engine cannot read there refuse it. For a
   held delivery is recorded as a reading whose problem says why, a task without a worktree left
   included. A pull request GitHub does not answer for (a failed read, a rate limit, no base commit
@@ -2253,8 +2257,11 @@ truth = ["memory"]
     `None` outside a recovered session). The 4th silent host of the new session ends in `lost()` with the card of a
     session that never starts.
 - **Replacing ends by facts since phase 3 of the provider adapters work**: `host_to_replace` asks the domain
-  `DomainState::resumes_left`, which counts the `HostEnded` records since the last `TurnEnded`, `HostStopped`,
-  `TakenOver` or `Admitted` in the durable journal (`domain-model/src/lifecycle.rs`, `ends_without_progress`). At
+  `DomainState::resumes_left`, which counts the `HostEnded` records of the session's own ends (`by_alondra` false)
+  since the last `TurnEnded`, `HostStopped`, `TakenOver` or `Admitted` in the durable journal
+  (`domain-model/src/lifecycle.rs`, `ends_without_progress`). A host Alondra ended itself (`by_alondra` true, each
+  restart of the daemon ends the hosts it cannot adopt) says nothing about the session and is never counted; the
+  field defaults to false when an old journal is read (`crates/store/src/codec.rs::FactRecord`). At
   `RESUMES_WITHOUT_PROGRESS` = 10 ends no new host is put in place and the owner ends in `lost()`: the task holds on
   the card that its session could not be resumed. A restart of the daemon counts on from the journal; a takeover the
   user asks for starts the count again. Which hosts are replaced again is the adapter's declaration, not a provider
@@ -2635,6 +2642,11 @@ decides = "state"
 machine = "M-CARDS-11"
 triggers = "the longest time limit a node may give a command it hands over; a longer one is refused (M-CARDS-11)"
 [[timer]]
+name = "DEFAULT_POLL_INTERVAL"
+where = "crates/engine-ports/src/github_reads.rs"
+decides = "pace"
+triggers = "how long the daemon waits before asking GitHub again whether a repository changed, when GitHub names no X-Poll-Interval; a change is read when it arrives, so no state depends on the wait"
+[[timer]]
 name = "HOUR"
 where = "crates/engine-github/src/github_calls.rs"
 decides = "pace"
@@ -2692,6 +2704,22 @@ decides = "pace"
 [[timer]]
 name = "WARNING_SPACING"
 where = "crates/engine-admission/src/machine_state.rs"
+decides = "pace"
+[[timer]]
+name = "KILL_AFTER"
+where = "crates/engine-admission/src/runaway.rs"
+decides = "pace"
+[[timer]]
+name = "NOTING_ONLY"
+where = "crates/engine-admission/src/runaway.rs"
+decides = "pace"
+[[timer]]
+name = "EVERY"
+where = "crates/engine-admission/src/load_log.rs"
+decides = "pace"
+[[timer]]
+name = "KEEP_DAYS"
+where = "crates/engine-admission/src/load_log.rs"
 decides = "pace"
 [[timer]]
 name = "HORIZON"

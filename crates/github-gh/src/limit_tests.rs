@@ -253,6 +253,7 @@ fn the_daemons_gh_counts_every_call_for_the_part_of_the_daemon_that_made_it() {
         let daemon = alondra_engine_ports::github_limit::daemon_calls();
         daemon.take();
         counted_as(Origin::Watcher, cli.observe_many("github.com", "owner/site", &[7])).await.unwrap();
+        alondra_engine_ports::github_reads::ReadChanges::invalidate(&cli, "github.com", "owner/site");
         counted_as(Origin::Merger, cli.observe_many("github.com", "owner/site", &[7])).await.unwrap();
         let counted = daemon.take();
         assert_eq!(counted.by_origin.into_iter().collect::<Vec<_>>(), [(Origin::Watcher, 1), (Origin::Merger, 1)]);
@@ -335,5 +336,32 @@ fn a_held_graphql_budget_leaves_the_rest_read_of_a_pull_request_working() {
         assert_eq!((facts.head.as_str(), facts.base.as_str(), facts.state), ("0123456789abcdef0123456789abcdef01234567", "main", PrState::Open));
         assert_eq!(facts.identity.map(|identity| identity.key.0), Some("7007".to_owned()));
         assert_eq!(facts.base_head.as_deref(), Some("89abcdef0123456789abcdef0123456789abcdef"), "the commit of the base branch, which a delivery is compared with");
+    });
+}
+
+// spec: github-reads.rate-limit/accepted-merge-goes-through-rest-while-graphql-is-held
+#[test]
+fn a_held_graphql_budget_leaves_the_status_and_the_merge_of_a_clean_pull_request_working_over_rest() {
+    VirtualRuntime::new(EPOCH).unwrap().block_on(async {
+        let gh = ScriptedGh::new(&http("200 OK", &spent_headers(), SPENT_GRAPHQL), "GraphQL: API rate limit already exceeded for user ID 1.");
+        let cli = GhCli::at(gh.program()).without_limits();
+        let pr = held_pr();
+        assert!(matches!(PrMerger::status(&cli, &pr).await, Err(GhFailure::RateLimited(_))), "GraphQL is held");
+        let rest = |mergeable_state: &str| format!(r#"{{"id":7007,"node_id":"PR_kwDO7","html_url":"https://github.com/owner/site/pull/7","state":"open","merged":false,"title":"Fix",
+            "draft":false,"mergeable_state":"{mergeable_state}","head":{{"sha":"{head}","ref":"fix"}},"base":{{"ref":"main"}}}}"#, head = pr.head);
+        let ok = |body: String| http("200 OK", &[("X-Ratelimit-Remaining", "4000".into()), ("X-Ratelimit-Resource", "core".into())], &body);
+        gh.answer_with(&ok(rest("clean")));
+        let status = PrMerger::status_over_rest(&cli, &pr).await.unwrap().expect("REST says it is clean");
+        assert_eq!((status.merge_state, status.head.as_str()), (alondra_engine_ports::github::MergeState::Clean, pr.head.as_str()));
+        gh.answer_with(&ok(rest("blocked")));
+        assert!(PrMerger::status_over_rest(&cli, &pr).await.unwrap().is_none(), "REST does not tell what a blocked merge waits for");
+        gh.answer_with(&ok(rest("dirty")));
+        assert_eq!(PrMerger::status_over_rest(&cli, &pr).await.unwrap().map(|status| status.merge_state), Some(alondra_engine_ports::github::MergeState::Conflicting));
+        gh.answer_with(&ok(r#"{"merged":true}"#.into()));
+        assert_eq!(PrMerger::merge_over_rest(&cli, &pr, &pr.head, MergeMethod::Squash).await, Ok(Some(Ok(()))));
+        let calls = std::fs::read_to_string(gh.directory.join("calls")).unwrap();
+        assert!(calls.lines().last().unwrap().contains(&format!("-X PUT repos/owner/site/pulls/7/merge -f sha={} ", pr.head)) && calls.contains("merge_method=squash"), "{calls}");
+        gh.answer_with(&http("405 Method Not Allowed", &[], r#"{"message":"Pull Request is not mergeable"}"#));
+        assert!(matches!(PrMerger::merge_over_rest(&cli, &pr, &pr.head, MergeMethod::Squash).await, Ok(Some(Err(GhFailure::Http(405, _))))));
     });
 }

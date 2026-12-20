@@ -358,7 +358,7 @@ fn train(tag: &str, top: u64) -> (Home, Arc<DomainRuntime>, Arc<FakeGithub>, Arc
             let pr_id = PrId(format!("pr{number}"));
             command(&domain, Actor::Agent { agent_id: "a".into() }, &format!("register-{number}"), Command::RegisterPr {
                 task_id: "t".into(), pr_id: pr_id.clone(), host: "github.com".into(), repository: "owner/repo".into(),
-                number, head: head.clone(), base: format!("b{}", number - 1), allowed_methods: vec![MergeMethod::Squash], branch: None,
+                number, head: head.clone(), base: format!("b{}", number - 1), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
             });
             targets.push(DeliveryTarget::PullRequest { pr_id, head: head.clone() });
         }

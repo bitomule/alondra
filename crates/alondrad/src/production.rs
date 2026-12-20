@@ -14,7 +14,7 @@ pub trait Production {
 impl Production for GithubSeams {
     /// The real GitHub, through `gh`.
     fn production() -> Self {
-        GithubSeams::of(Arc::new(alondra_github_gh::GhCli::new()))
+        GithubSeams::following(Arc::new(alondra_github_gh::GhCli::new()))
     }
 }
 

@@ -256,7 +256,7 @@ exports_files(
 )
 
 exports_files(
-    ["specs/disk-gate/boundary.toml"],
+    ["specs/disk-gate/boundary.toml", "specs/high-load-log/boundary.toml", "specs/memory-guard/boundary.toml"],
     visibility = ["//crates/engine-admission:__pkg__"],
 )
 
