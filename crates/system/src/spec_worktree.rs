@@ -22,15 +22,27 @@ fn worktrees(state: &DomainState, task: &TaskId) -> Vec<PathBuf> {
     open.into_iter().filter_map(|(path, _)| PathBuf::from(path).canonicalize().ok()).collect()
 }
 
-/// The worktree of the task's own repository: the one Alondra made for it, or the one its node took
-/// over. A worktree the node entered or a subagent made may belong to another repository, so
-/// neither holds the task's specs.
+/// The repository a folder belongs to, as the git directory its worktrees share.
+fn repository_identity(folder: &Path) -> Option<PathBuf> {
+    let dir = git(folder, &["rev-parse", "--path-format=absolute", "--git-common-dir"]).ok()?;
+    PathBuf::from(String::from_utf8_lossy(&dir).trim()).canonicalize().ok()
+}
+
+/// The worktree of the task's own repository: the one Alondra made for it, or else one its node
+/// took over, entered or had a subagent make, when it belongs to the repository of the one Alondra
+/// made. A worktree of another repository the node reached never holds the task's specs.
 fn own_worktree(state: &DomainState, task: &TaskId) -> Option<PathBuf> {
-    let task = state.tasks.get(task)?;
-    let mut open: Vec<_> = task.open_worktrees()
-        .filter(|(_, worktree)| matches!(worktree.origin, WorktreeOrigin::Task | WorktreeOrigin::Inherited)).collect();
+    let held = state.tasks.get(task)?;
+    let mut open: Vec<_> = held.open_worktrees().collect();
     open.sort_by_key(|(_, worktree)| worktree.origin != WorktreeOrigin::Task);
-    open.into_iter().find_map(|(path, _)| PathBuf::from(path).canonicalize().ok())
+    let mut found = open.into_iter().filter_map(|(path, worktree)| Some((PathBuf::from(path).canonicalize().ok()?, worktree.origin)));
+    let (first, origin) = found.next()?;
+    if origin == WorktreeOrigin::Task {
+        return Some(first);
+    }
+    let home = repository_of_removed(state, task).and_then(|folder| repository_identity(&folder));
+    std::iter::once((first, origin)).chain(found).map(|(path, _)| path)
+        .find(|path| home.is_none() || repository_identity(path) == home)
 }
 
 /// The nearest folder still on disk above a worktree the task had, when it is in a repository.
@@ -691,21 +703,35 @@ mod tests {
     fn the_specs_of_a_task_never_go_to_a_worktree_of_another_repository_it_entered() {
         let dir = Directory::new();
         std::fs::create_dir_all(&*dir).unwrap();
-        let entered = dir.join("other-repository");
-        std::fs::create_dir_all(&entered).unwrap();
-        let missing = dir.join("own-worktree-gone");
+        let root = dir.canonicalize().unwrap();
+        let init = |name: &str| {
+            let repository = root.join(name);
+            std::fs::create_dir_all(&repository).unwrap();
+            run(&repository, &["init", "-q", "-b", "main"]);
+            std::fs::write(repository.join(".gitignore"), "worktrees/\n").unwrap();
+            run(&repository, &["add", "-A"]);
+            run(&repository, &["commit", "-q", "-m", "Start"]);
+            repository
+        };
+        let (app, other) = (init("app"), init("other"));
+        let made = app.join("worktrees/made");
+        let kept = app.join("worktrees/kept");
+        run(&app, &["worktree", "add", "-q", "-b", "kept", kept.to_str().unwrap()]);
         let mut task: alondra_domain_model::Task = serde_json::from_value(serde_json::json!({
             "id": "t", "request_id": "r", "agent_id": "c", "title": "Specs", "state": "running", "revision": 1,
             "started": true, "review_prs": false, "created_revision": 0, "pending_user_inputs": [], "final_presentation": null, "pr_id": null,
             "dependencies": [], "stack": null, "documents": {}, "archived": false, "model": null,
         })).unwrap();
         let held = |origin| alondra_domain_model::TaskWorktree { origin, branch: None, discard: false, end: None };
-        task.worktrees.insert(missing.to_str().unwrap().into(), held(WorktreeOrigin::Task));
-        task.worktrees.insert(entered.to_str().unwrap().into(), held(WorktreeOrigin::Entered));
+        task.worktrees.insert(made.to_str().unwrap().into(), held(WorktreeOrigin::Task));
+        task.worktrees.insert(other.to_str().unwrap().into(), held(WorktreeOrigin::Entered));
         let mut state = DomainState::new("epoch");
         state.tasks.insert("t".into(), task);
 
-        assert_eq!(GitSpecWorktrees.own(&state, &"t".into()), None, "the entered worktree is not where the task's specs live");
+        assert_eq!(GitSpecWorktrees.own(&state, &"t".into()), None, "the entered worktree of another repository is not where the task's specs live");
+
+        state.tasks.get_mut(&"t".into()).unwrap().worktrees.insert(kept.to_str().unwrap().into(), held(WorktreeOrigin::Entered));
+        assert_eq!(GitSpecWorktrees.own(&state, &"t".into()), Some(kept.canonicalize().unwrap()), "one entered in the task's own repository still is");
     }
 
     #[test]
