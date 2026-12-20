@@ -16,7 +16,7 @@ inputs = [
   "crates/scenarios/src/format.rs",
   "crates/scenarios/src/runner.rs",
 ]
-depends_on = ["branch-update", "github-reads", "spec-engine", "task-close"]
+depends_on = ["branch-update", "github-reads", "spec-engine", "spec-reading", "task-close"]
 
 [[suite]]
 id = "queue"
