@@ -602,7 +602,8 @@ scenario has no test and is no judgment, and `spec_change_pending` while a chang
 
 A new execution in the validator's role starts from what Alondra writes for it: the round's commit
 and items, and the `spec-validation` skill. It runs each suite (`alondra spec run`), judges each
-judgment (`alondra spec record`) and records each result with `record_validation`: subject, check
+judgment and records each result with `record_validation`, which also writes the ledger entry of
+each judgment into the validator's checkout: subject, check
 (`suite`, `adequate`, `judged`, `reference`), verdict (`met`, `unmet`, `incomplete`), the end of a
 run's output, a judgment's reasoning and, for `adequate`, the nearest wrong behaviour the tests
 would still accept. Only the validator records; Alondra fills the fingerprint itself.
