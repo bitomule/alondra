@@ -1,0 +1,268 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "f4025833977cef9b687a5215dba33479",
+      "verdict": "met",
+      "evidence": [
+        "docs/captures/task-specs-from-detail/after-ios-change-model-es-light.png 7fb3ead1f5e418e45d87ae2ba4ecdf7f",
+        "docs/captures/task-specs-from-detail/after-ios-detail-en-dark.png fec82e669bfb35e7059a5f36a6fbadda",
+        "docs/captures/task-specs-from-detail/after-ios-detail-en-light.png c15263469aeef263f757daa3ce0ffea7",
+        "docs/captures/task-specs-from-detail/after-ios-detail-es-dark.png d3d56bff135bd01f8ce6890b3f96928e",
+        "docs/captures/task-specs-from-detail/after-ios-detail-es-light.png 05801686e194bf6c718cf6fc1483481d",
+        "docs/captures/task-specs-from-detail/after-ios-notice-card-en-dark.png 0f6ea7c7feb484a7eebd706713adfb3a",
+        "docs/captures/task-specs-from-detail/after-ios-notice-card-en-light.png e11e0419346a93e99fe0b9fc05faca11",
+        "docs/captures/task-specs-from-detail/after-ios-notice-card-es-dark.png a8122a4d51f1a224d6dd55ee04844d36",
+        "docs/captures/task-specs-from-detail/after-ios-notice-card-es-light.png ee943eb9229fee29b728eb43008d54ae",
+        "docs/captures/task-specs-from-detail/after-ios-notice-en-dark.png 5d0fdde8eded65736b8e63c2feff9152",
+        "docs/captures/task-specs-from-detail/after-ios-notice-en-light.png d9eb2e6990fba2bee194d79366895045",
+        "docs/captures/task-specs-from-detail/after-ios-notice-es-dark.png 3fe105d6801110981e0bdf97cbfd6c27",
+        "docs/captures/task-specs-from-detail/after-ios-notice-es-light.png 306f402a035d37ed7b409ad8232b5e28",
+        "docs/captures/task-specs-from-detail/after-ios-specs-en-dark.png ab5e81bd4dfef2683df9f3e6673f68be",
+        "docs/captures/task-specs-from-detail/after-ios-specs-en-light.png bcccf690b86dc613047be71919073578",
+        "docs/captures/task-specs-from-detail/after-ios-specs-es-dark.png a9aa0a2d91e539434bd89e125fbdd811",
+        "docs/captures/task-specs-from-detail/after-ios-specs-es-light.png d7e4ce4ebc55c17e8c6ceebe8219ddd9",
+        "docs/captures/task-specs-from-detail/after-mac-detail-en-dark.png 2f4cf9f354486349c755147554ad2c3a",
+        "docs/captures/task-specs-from-detail/after-mac-detail-en-light.png fd4e563ae3cae46fcff9e34a0fda9036",
+        "docs/captures/task-specs-from-detail/after-mac-detail-es-dark.png 72bf7e1124cce5e086517742cfa2eb89",
+        "docs/captures/task-specs-from-detail/after-mac-detail-es-light.png e0d08b216a25b4c34b86b24acd02e53e",
+        "docs/captures/task-specs-from-detail/after-mac-specs-en-dark.png 95835c6b60edb1cc2e7f6c04991245aa",
+        "docs/captures/task-specs-from-detail/after-mac-specs-en-light.png 6c64b35b7ee4e137184ca4db75308104",
+        "docs/captures/task-specs-from-detail/after-mac-specs-es-dark.png d9831e9b202d40d2fbb58433f965bf20",
+        "docs/captures/task-specs-from-detail/after-mac-specs-es-light.png 030b6a46dd3e00412aadd5fd61cba9c0",
+        "docs/captures/task-specs-from-detail/after-tui-detail-en.png 1ed60f6fdd35ba155146907aa9ef14e7",
+        "docs/captures/task-specs-from-detail/after-tui-detail-es.png 7966132028b3bea33b9cd4de749d8245",
+        "docs/captures/task-specs-from-detail/after-tui-specs-en.png 5a85ccc7b9e7ea89d6f60998c7304645",
+        "docs/captures/task-specs-from-detail/after-tui-specs-es.png b9db8bdf96f82acbad8a6ffabc040e31",
+        "docs/captures/task-specs-from-detail/before-ios-change-model-es-light.png 270f8147b4c2253999643a688e4d72bb",
+        "docs/captures/task-specs-from-detail/before-ios-detail-en-dark.png 7896bf024b8302ed7c20f7293dcd4d87",
+        "docs/captures/task-specs-from-detail/before-ios-detail-en-light.png 8a7feabc96bb80b1f09aecb755a23dee",
+        "docs/captures/task-specs-from-detail/before-ios-detail-es-dark.png 37eebce2e278d9660851ea0a5d1f93f7",
+        "docs/captures/task-specs-from-detail/before-ios-detail-es-light.png e0db401cd2c430c2990d359ef614ca13",
+        "docs/captures/task-specs-from-detail/before-mac-detail-en-dark.png 11e4ba4aecd6ee4c508bebdf405f4c5c",
+        "docs/captures/task-specs-from-detail/before-mac-detail-en-light.png dbaec561fd30312ff8c7ec9e34939635",
+        "docs/captures/task-specs-from-detail/before-mac-detail-es-dark.png 16ca6c7399f9f5eca6bd98abc660b20e",
+        "docs/captures/task-specs-from-detail/before-mac-detail-es-light.png 7fd6767dc34acfa5ece05370547612a3",
+        "docs/captures/task-specs-from-detail/before-tui-detail-en.png 59a374635ac37de1378ef39a78b2f1b8",
+        "docs/captures/task-specs-from-detail/before-tui-detail-es.png 58a9241117e6ea4fbac6bee9bfb08761"
+      ],
+      "inputs": [
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "fc2e00c352aa524352807655ae9cfdd4"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/after-ios-change-model-es-light.png",
+          "digest": "7fb3ead1f5e418e45d87ae2ba4ecdf7f"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/after-ios-detail-en-dark.png",
+          "digest": "fec82e669bfb35e7059a5f36a6fbadda"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/after-ios-detail-en-light.png",
+          "digest": "c15263469aeef263f757daa3ce0ffea7"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/after-ios-detail-es-dark.png",
+          "digest": "d3d56bff135bd01f8ce6890b3f96928e"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/after-ios-detail-es-light.png",
+          "digest": "05801686e194bf6c718cf6fc1483481d"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/after-ios-notice-card-en-dark.png",
+          "digest": "0f6ea7c7feb484a7eebd706713adfb3a"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/after-ios-notice-card-en-light.png",
+          "digest": "e11e0419346a93e99fe0b9fc05faca11"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/after-ios-notice-card-es-dark.png",
+          "digest": "a8122a4d51f1a224d6dd55ee04844d36"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/after-ios-notice-card-es-light.png",
+          "digest": "ee943eb9229fee29b728eb43008d54ae"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/after-ios-notice-en-dark.png",
+          "digest": "5d0fdde8eded65736b8e63c2feff9152"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/after-ios-notice-en-light.png",
+          "digest": "d9eb2e6990fba2bee194d79366895045"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/after-ios-notice-es-dark.png",
+          "digest": "3fe105d6801110981e0bdf97cbfd6c27"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/after-ios-notice-es-light.png",
+          "digest": "306f402a035d37ed7b409ad8232b5e28"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/after-ios-specs-en-dark.png",
+          "digest": "ab5e81bd4dfef2683df9f3e6673f68be"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/after-ios-specs-en-light.png",
+          "digest": "bcccf690b86dc613047be71919073578"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/after-ios-specs-es-dark.png",
+          "digest": "a9aa0a2d91e539434bd89e125fbdd811"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/after-ios-specs-es-light.png",
+          "digest": "d7e4ce4ebc55c17e8c6ceebe8219ddd9"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/after-mac-detail-en-dark.png",
+          "digest": "2f4cf9f354486349c755147554ad2c3a"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/after-mac-detail-en-light.png",
+          "digest": "fd4e563ae3cae46fcff9e34a0fda9036"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/after-mac-detail-es-dark.png",
+          "digest": "72bf7e1124cce5e086517742cfa2eb89"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/after-mac-detail-es-light.png",
+          "digest": "e0d08b216a25b4c34b86b24acd02e53e"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/after-mac-specs-en-dark.png",
+          "digest": "95835c6b60edb1cc2e7f6c04991245aa"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/after-mac-specs-en-light.png",
+          "digest": "6c64b35b7ee4e137184ca4db75308104"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/after-mac-specs-es-dark.png",
+          "digest": "d9831e9b202d40d2fbb58433f965bf20"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/after-mac-specs-es-light.png",
+          "digest": "030b6a46dd3e00412aadd5fd61cba9c0"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/after-tui-detail-en.png",
+          "digest": "1ed60f6fdd35ba155146907aa9ef14e7"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/after-tui-detail-es.png",
+          "digest": "7966132028b3bea33b9cd4de749d8245"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/after-tui-specs-en.png",
+          "digest": "5a85ccc7b9e7ea89d6f60998c7304645"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/after-tui-specs-es.png",
+          "digest": "b9db8bdf96f82acbad8a6ffabc040e31"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/before-ios-change-model-es-light.png",
+          "digest": "270f8147b4c2253999643a688e4d72bb"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/before-ios-detail-en-dark.png",
+          "digest": "7896bf024b8302ed7c20f7293dcd4d87"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/before-ios-detail-en-light.png",
+          "digest": "8a7feabc96bb80b1f09aecb755a23dee"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/before-ios-detail-es-dark.png",
+          "digest": "37eebce2e278d9660851ea0a5d1f93f7"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/before-ios-detail-es-light.png",
+          "digest": "e0db401cd2c430c2990d359ef614ca13"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/before-mac-detail-en-dark.png",
+          "digest": "11e4ba4aecd6ee4c508bebdf405f4c5c"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/before-mac-detail-en-light.png",
+          "digest": "dbaec561fd30312ff8c7ec9e34939635"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/before-mac-detail-es-dark.png",
+          "digest": "16ca6c7399f9f5eca6bd98abc660b20e"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/before-mac-detail-es-light.png",
+          "digest": "7fd6767dc34acfa5ece05370547612a3"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/before-tui-detail-en.png",
+          "digest": "59a374635ac37de1378ef39a78b2f1b8"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/task-specs-from-detail/before-tui-detail-es.png",
+          "digest": "58a9241117e6ea4fbac6bee9bfb08761"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "17b0fc9b2bd8ac576b98129c3725c48e"
+        },
+        {
+          "role": "method",
+          "id": "look",
+          "digest": "86b979895a4a9d2a26788ffb069ff845"
+        }
+      ]
+    }
+  ]
+}
