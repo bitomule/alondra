@@ -95,3 +95,4 @@ a-presented-pull-request-that-is-only-behind-is-delivered-as-is	4.00
 a-presented-pull-request-whose-only-conflicts-are-ledgers-is-delivered-as-is	4.00
 merge-queue-an-accepted-pull-request-that-is-only-behind-is-merged-at-its-new-head	5.00
 a-presented-pull-request-after-the-queue-updated-it-is-delivered-once-its-judgments-hold	8.00
+a-presented-pull-request-recorded-after-a-hand-back-with-another-suite-listed-is-refused	11.66
