@@ -552,6 +552,26 @@ fn a_dry_run_reports_the_migration_and_writes_nothing() {
     }
 }
 
+// spec: spec-cli.migrate/dry-run
+#[test]
+fn a_dry_run_prints_each_error_probata_finds_in_the_migrated_specs() {
+    let mut files = project();
+    files.0.insert("specs/billing/adr/stray.md".to_owned(), b"A note with no header.\n".to_vec());
+    let (_, after) = migrated(&files);
+    let expected = probata_errors(&after);
+    assert!(!expected.is_empty(), "the stray decision must be an error for Probata");
+    let (root, paths) = on_disk(&files);
+
+    let (code, out) = migrate_command(&root, &paths, true, false);
+
+    assert_eq!(code, crate::PENDING, "{out}");
+    assert!(out.contains(&format!("probata_check: {}\n", expected.len())), "{out}");
+    assert!(out.contains("specs/billing/adr/stray.md:"), "{out}");
+    for (path, bytes) in &files.0 {
+        assert_eq!(&std::fs::read(root.join(path)).expect("still there"), bytes, "{path}");
+    }
+}
+
 // spec: spec-cli.migrate/waits-for-clean-specs
 #[test]
 fn the_migration_waits_for_specs_with_nothing_left_to_validate() {
@@ -568,12 +588,14 @@ fn the_migration_waits_for_specs_with_nothing_left_to_validate() {
 #[test]
 fn a_branch_with_validations_left_is_converted_and_they_stay_pending() {
     let files = project();
+    let pending = load(&files).unwrap_or_else(|problems| panic!("the fixture must load: {problems:?}")).report(None).items.len();
+    assert!(pending > 0, "the fixture must have validations left");
     let (root, paths) = on_disk(&files);
 
     let (code, out) = migrate_command(&root, &paths, false, true);
 
     assert_eq!(code, crate::CLEAN, "{out}");
-    assert!(out.contains("pending_before: "), "{out}");
+    assert!(out.contains(&format!("pending_before: {pending}\n")), "{out}");
     let settings = std::fs::read_to_string(root.join("alondra.toml")).expect("settings");
     assert!(settings.contains("engine = \"probata\""), "{settings}");
     assert!(!root.join("specs/ledger/billing/suites/unit.toml").exists());
