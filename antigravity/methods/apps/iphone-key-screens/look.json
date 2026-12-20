@@ -1,0 +1,88 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "b3de2351a7237791324c6b4aa48f507b",
+      "verdict": "met",
+      "evidence": [
+        "apple/Testing/Snapshots/Tests/__Snapshots__/ClaudeAccountsSnapshotTests/test_antigravityKeySaved_checkResult.light.png 2a1edaeef1c1565dfc1418f86c796d3a",
+        "apple/Testing/Snapshots/Tests/__Snapshots__/ClaudeAccountsSnapshotTests/test_antigravityKeySaved_checkResult_spanish.light_es.png 7cba27faacd7f2538f702d2830637df0",
+        "apple/Testing/Snapshots/Tests/__Snapshots__/ClaudeAccountsSnapshotTests/test_antigravityKeySet.dark.png 0124b4318f3e07f65a3a115dac10a7ac",
+        "apple/Testing/Snapshots/Tests/__Snapshots__/ClaudeAccountsSnapshotTests/test_antigravityKeySet.light.png e2e0a8f69fc0d1f4421af1c86e399659",
+        "apple/Testing/Snapshots/Tests/__Snapshots__/ClaudeAccountsSnapshotTests/test_antigravityKey_spanish.dark_es.png 9761e1581255b083b6732ee6e8419012",
+        "apple/Testing/Snapshots/Tests/__Snapshots__/ClaudeAccountsSnapshotTests/test_antigravityKey_spanish.light_es.png 42cbdb5461b4a65b566075d4a1d07832",
+        "apple/Testing/Snapshots/Tests/__Snapshots__/ClaudeAccountsSnapshotTests/test_antigravityNoKey.dark.png d5eb8d44a5ecc189d446ec00d79bc62b",
+        "apple/Testing/Snapshots/Tests/__Snapshots__/ClaudeAccountsSnapshotTests/test_antigravityNoKey.light.png ae8d87eeafb5aba24a610fa6718196b1",
+        "apple/Testing/Snapshots/Tests/__Snapshots__/ClaudeAccountsSnapshotTests/test_antigravityNoKey_spanish.dark_es.png 12588727166941854266a9519589fedb",
+        "apple/Testing/Snapshots/Tests/__Snapshots__/ClaudeAccountsSnapshotTests/test_antigravityNoKey_spanish.light_es.png ac8e59c226a13f4cd953adcf170e7e07"
+      ],
+      "inputs": [
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "6aa740d622fa4cf3787ea335d0699dc4"
+        },
+        {
+          "role": "evidence",
+          "id": "apple/Testing/Snapshots/Tests/__Snapshots__/ClaudeAccountsSnapshotTests/test_antigravityKeySaved_checkResult.light.png",
+          "digest": "2a1edaeef1c1565dfc1418f86c796d3a"
+        },
+        {
+          "role": "evidence",
+          "id": "apple/Testing/Snapshots/Tests/__Snapshots__/ClaudeAccountsSnapshotTests/test_antigravityKeySaved_checkResult_spanish.light_es.png",
+          "digest": "7cba27faacd7f2538f702d2830637df0"
+        },
+        {
+          "role": "evidence",
+          "id": "apple/Testing/Snapshots/Tests/__Snapshots__/ClaudeAccountsSnapshotTests/test_antigravityKeySet.dark.png",
+          "digest": "0124b4318f3e07f65a3a115dac10a7ac"
+        },
+        {
+          "role": "evidence",
+          "id": "apple/Testing/Snapshots/Tests/__Snapshots__/ClaudeAccountsSnapshotTests/test_antigravityKeySet.light.png",
+          "digest": "e2e0a8f69fc0d1f4421af1c86e399659"
+        },
+        {
+          "role": "evidence",
+          "id": "apple/Testing/Snapshots/Tests/__Snapshots__/ClaudeAccountsSnapshotTests/test_antigravityKey_spanish.dark_es.png",
+          "digest": "9761e1581255b083b6732ee6e8419012"
+        },
+        {
+          "role": "evidence",
+          "id": "apple/Testing/Snapshots/Tests/__Snapshots__/ClaudeAccountsSnapshotTests/test_antigravityKey_spanish.light_es.png",
+          "digest": "42cbdb5461b4a65b566075d4a1d07832"
+        },
+        {
+          "role": "evidence",
+          "id": "apple/Testing/Snapshots/Tests/__Snapshots__/ClaudeAccountsSnapshotTests/test_antigravityNoKey.dark.png",
+          "digest": "d5eb8d44a5ecc189d446ec00d79bc62b"
+        },
+        {
+          "role": "evidence",
+          "id": "apple/Testing/Snapshots/Tests/__Snapshots__/ClaudeAccountsSnapshotTests/test_antigravityNoKey.light.png",
+          "digest": "ae8d87eeafb5aba24a610fa6718196b1"
+        },
+        {
+          "role": "evidence",
+          "id": "apple/Testing/Snapshots/Tests/__Snapshots__/ClaudeAccountsSnapshotTests/test_antigravityNoKey_spanish.dark_es.png",
+          "digest": "12588727166941854266a9519589fedb"
+        },
+        {
+          "role": "evidence",
+          "id": "apple/Testing/Snapshots/Tests/__Snapshots__/ClaudeAccountsSnapshotTests/test_antigravityNoKey_spanish.light_es.png",
+          "digest": "ac8e59c226a13f4cd953adcf170e7e07"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "3415e0c686af9ebe1a530abf13bedb69"
+        },
+        {
+          "role": "method",
+          "id": "look",
+          "digest": "86b979895a4a9d2a26788ffb069ff845"
+        }
+      ]
+    }
+  ]
+}
