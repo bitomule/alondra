@@ -7,17 +7,17 @@
 │                                      ││? Decide · Parcel · weekly review                         │
 │                                      ││The next report stays readable.                           │
 │                                      ││                                                          │
+│                                      ││                                                          │
+│                                      ││                                                          │
+│                                      ││                                                          │
+│                                      ││                                                          │
+│                                      ││                                                          │
+│                                      ││                                                          │
+│                                      ││                                                          │
+│                                      ││                                                          │
 │                                      ││ 1  ★ Ship the concise copy                               │
 │                                      ││ 2  Keep the warmer copy                                  │
 │                                      ││ r  Reply                                                 │
-│                                      ││                                                          │
-│                                      ││                                                          │
-│                                      ││                                                          │
-│                                      ││                                                          │
-│                                      ││                                                          │
-│                                      ││                                                          │
-│                                      ││                                                          │
-│                                      ││                                                          │
 ╰──────────────────────────────────────╯╰──────────────────────────────────────────────────────────╯
 ✓ Marked as seen.
  1 ★ Ship the concise copy   2 Keep the warmer copy   r reply   l detail   ⏎/o open   Tab tasks
