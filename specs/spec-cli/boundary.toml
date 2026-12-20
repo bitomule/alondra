@@ -1,1 +1,1 @@
-depends = ["legacy", "spec-engine"]
+depends = ["ci", "spec-engine"]

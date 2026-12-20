@@ -1,7 +1,7 @@
 # Releasing
 
 A release is prepared in GitHub Actions and published from the maintainer's Mac
-([the decision](decisions/ci-signs-and-the-mac-publishes.md), [how it reads](reference/legacy.md)).
+([the decision](decisions/ci-signs-and-the-mac-publishes.md), [how it reads](reference/ci.md)).
 The tag, the public release and the formula never come out of Actions: `release.py publish` and
 `release.sh` refuse to run there.
 

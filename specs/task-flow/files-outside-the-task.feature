@@ -1,5 +1,5 @@
 @spec:task-flow.files-outside-the-task
-@decision:legacy/one-component-owns-the-rest
+@decision:spec-engine/one-component-owns-the-rest
 Feature: The validator is told which changed files lie outside the task
   Once the work of a task is handed over for validation, the validator is told which files the
   branch changed outside the components of the task, so it says in the delivery whether each

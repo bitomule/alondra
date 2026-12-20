@@ -1,1 +1,1 @@
-depends = ["spec-cli", "spec-engine", "task-flow"]
+depends = ["spec-cli"]

@@ -1,4 +1,4 @@
-depends = ["legacy", "spec-cli"]
+depends = ["spec-cli"]
 
 [boundary.surface]
 title = "The public surface of spec-engine"

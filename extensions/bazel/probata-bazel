@@ -18,6 +18,8 @@ LABEL = re.compile(r"(?:@@?[\w.+~-]+)?//[^:\s]*:[^:\s*]+")
 # How long Bazel may take to exit after it reported its end, and to stop after an interrupt.
 FINISH_GRACE = 60
 STOP_GRACE = 10
+RECORDS = Path(".probata/runs/bazel-targets.json")
+GLOBAL_INPUTS = ("MODULE.bazel", "MODULE.bazel.lock", ".bazelrc", ".bazelversion")
 
 
 def texts(value, field):
@@ -160,6 +162,83 @@ def resolve(req):
     return [{"id": f"bazel-{method}", "satisfies": sorted(by_check), "inputs": [], "payload": payload}]
 
 
+def digest(*parts):
+    h = hashlib.sha256()
+    for part in parts:
+        data = part if isinstance(part, bytes) else part.encode()
+        h.update(len(data).to_bytes(8, "big") + data)
+    return h.hexdigest()
+
+
+def file_digest(label):
+    """Bytes of a source file of this workspace. Other repositories are pinned by the lock file."""
+    if not label.startswith("//"):
+        return digest(label)
+    package, name = label[2:].split(":", 1)
+    path = Path(f"{package}/{name}" if package else name)
+    try:
+        return digest(label, path.read_bytes())
+    except OSError:
+        return digest(label, "missing")
+
+
+def fingerprints(command, targets, flags):
+    """Per test target: its rule, its sources and the fingerprints of everything it depends on."""
+    query = command + ["query", "--output=xml", "--noimplicit_deps",
+                       "deps(set(" + " ".join(targets) + "))"]
+    result = subprocess.run(query, stdin=subprocess.DEVNULL, capture_output=True)
+    if result.returncode:
+        reason = result.stderr[-2048:].decode(errors="replace").strip()
+        raise ValueError(f"Bazel query exited {result.returncode}: {reason}")
+    try:
+        root = ET.fromstring(result.stdout)
+    except ET.ParseError as exc:
+        raise ValueError(f"invalid Bazel query XML: {exc}") from exc
+    if root.tag != "query":
+        raise ValueError("expected Bazel query XML")
+    rules = {rule.attrib["name"]: rule for rule in root.findall("rule")}
+    produced = {node.attrib["name"]: node.attrib.get("generating-rule")
+                for node in root.findall("generated-file")}
+    shared = digest(" ".join(flags), *(
+        digest(name, Path(name).read_bytes() if Path(name).is_file() else b"") for name in GLOBAL_INPUTS))
+    memo = {}
+
+    def of(label, stack=()):
+        label = produced.get(label) or label
+        if label not in rules:
+            return file_digest(label)
+        if label in memo:
+            return memo[label]
+        if label in stack:
+            raise ValueError(f"cyclic Bazel dependency {label}")
+        rule = rules[label]
+        for node in rule.iter():
+            node.attrib.pop("location", None)
+        inputs = sorted(node.attrib["name"] for node in rule.findall("rule-input"))
+        memo[label] = digest(shared, ET.tostring(rule), *(of(i, stack + (label,)) for i in inputs))
+        return memo[label]
+
+    missing = [t for t in targets if t not in rules]
+    if missing:
+        raise ValueError(f"Bazel does not know the test targets: {', '.join(missing)}")
+    return {t: of(t) for t in targets}
+
+
+def load_records():
+    try:
+        records = json.loads(RECORDS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return records if isinstance(records, dict) else {}
+
+
+def save_records(records):
+    RECORDS.parent.mkdir(parents=True, exist_ok=True)
+    scratch = RECORDS.with_name(f"{RECORDS.name}.{os.getpid()}")
+    scratch.write_text(json.dumps(records, sort_keys=True), encoding="utf-8")
+    scratch.replace(RECORDS)
+
+
 def summaries(path, code):
     """A missing summary cannot prove anything, even when Bazel returned 0. A target Bazel
     skipped has no summary; its reason is kept as its status."""
@@ -250,10 +329,14 @@ def run(task, raw=False, limit=None, pass_dir=None, popen=subprocess.Popen, cloc
     payload = task["payload"]
     by_check = payload["targets"]
     targets = sorted({target for labels in by_check.values() for target in labels})
+    current = fingerprints(payload["command"], targets, payload["test"])
+    records = load_records()
+    reused = [t for t in targets if records.get(t) == current[t]]
+    pending = [t for t in targets if t not in reused]
     cache_path, cache = known(task, pass_dir)
     done = cache.get("targets", {})
-    wanted = [t for t in targets if t not in done]
-    statuses, cached = dict(done), []
+    wanted = [t for t in pending if t not in done]
+    statuses, cached = {t: done[t] for t in pending if t in done}, []
     code = 0
     if wanted:
         with tempfile.TemporaryDirectory(prefix="probata-bazel-") as tmp:
@@ -275,19 +358,29 @@ def run(task, raw=False, limit=None, pass_dir=None, popen=subprocess.Popen, cloc
             if code not in (0, 3) or not report.is_file():
                 raise ValueError(f"Bazel exited {code} without usable test results: a failure of the build or of Bazel, nothing recorded")
             ran, cached = summaries(report, code)
-        mine = {t: v for t, v in ran.items() if t in targets}
-        statuses.update(mine)
+        statuses.update({t: v for t, v in ran.items() if t in targets})
         if cache_path:
             cache_path.parent.mkdir(parents=True, exist_ok=True)
             cache_path.write_text(json.dumps({"targets": {**cache.get("targets", {}), **ran}}))
-    observed = {"exit": code, "summaries": {t: statuses[t] for t in targets if t in statuses}, "cached": cached}
-    return observed if raw else assess(task, observed)
+    passed = [t for t in pending if statuses.get(t) and all(s == "PASSED" for s in statuses[t])]
+    statuses.update({t: ["PASSED"] for t in reused})
+    observed = {"exit": code, "summaries": {t: statuses[t] for t in targets if t in statuses}, "cached": cached,
+                "fingerprints": current, "reused": reused}
+    results = assess(task, observed)
+    if pending:
+        records = {t: f for t, f in records.items() if t not in pending}
+        records.update({t: current[t] for t in passed})
+        save_records(records)
+    return observed if raw else results
 
 
 def assess(task, observed):
     by_check = task["payload"]["targets"]
     targets = sorted({target for labels in by_check.values() for target in labels})
     code, statuses = observed["exit"], observed["summaries"]
+    if not isinstance(observed.get("fingerprints"), dict) or any(
+            not isinstance(observed["fingerprints"].get(t), str) for t in targets):
+        raise ValueError("invalid test evidence: every target needs its fingerprint")
     if code not in (0, 3) or not isinstance(statuses, dict) or any(
         not isinstance(v, list) or not v or not all(isinstance(s, str) for s in v)
         for v in statuses.values()):

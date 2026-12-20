@@ -12,7 +12,7 @@ That repeated, slowly and on macOS runners, what the local validation had alread
 builds `alondra-spec` from the pull request's own tree and runs `alondra-spec validate`: green when
 every suite and judgment the specs list is recorded for exactly those files, red naming the ones
 that are missing or stale ([the decision](decisions/ci-builds-the-spec-validator-from-the-pull-request.md),
-[what the check does](reference/legacy.md)).
+[what the check does](reference/ci.md)).
 
 The evidence is the specs' ledger under `specs/ledger/`, committed with the change. Editing a file
 a suite or a judgment reads invalidates its entry, so a green `CI` means the author recorded

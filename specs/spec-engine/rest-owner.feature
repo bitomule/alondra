@@ -1,5 +1,5 @@
 @spec:spec-engine.rest-owner
-@decision:legacy/one-component-owns-the-rest
+@decision:spec-engine/one-component-owns-the-rest
 @decision:component-boundaries
 Feature: One component may own every file no other component owns
   A repository that adopts specs piece by piece needs every file to have an

@@ -448,8 +448,6 @@ sh_test(
     data = [
         ":manual_tests",
         "tests/manual_tests.txt",
-        "//:alondra.toml",
-        "//:specs/legacy/boundary.toml",
     ],
     env = {
         "MANUAL_TESTS": "$(rootpath :manual_tests)",

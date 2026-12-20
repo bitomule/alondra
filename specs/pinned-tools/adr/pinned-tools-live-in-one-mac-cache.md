@@ -1,6 +1,6 @@
 +++
 title = "Pinned developer tools are prepared once per version for the whole Mac, and launching one never builds"
-component = "legacy"
+component = "pinned-tools"
 +++
 
 ## Context

@@ -20,18 +20,18 @@ def ci_job():
 
 
 class WorkflowContract(unittest.TestCase):
-    # spec: legacy/pull-request-check/one-job-named-ci [all-tests]
+    # spec: ci/pull-request-check/one-job-named-ci [unit]
     def test_one_stable_job_named_ci_is_the_only_job(self):
         workflow = json.loads(workflow_text())
         self.assertEqual(set(workflow["jobs"]), {"CI"})
         self.assertEqual(workflow["jobs"]["CI"]["name"], "CI")
 
-    # spec: legacy/pull-request-check/one-job-named-ci [all-tests]
+    # spec: ci/pull-request-check/one-job-named-ci [unit]
     def test_only_pull_requests_or_explicit_manual_runs_can_reserve_a_runner(self):
         workflow = json.loads(workflow_text())
         self.assertEqual(workflow["on"], {"pull_request": {"branches": ["main"]}, "workflow_dispatch": {}})
 
-    # spec: legacy/pull-request-check/builds-the-validator-from-the-pull-request [all-tests]
+    # spec: ci/pull-request-check/builds-the-validator-from-the-pull-request [unit]
     def test_the_validator_is_built_from_the_checked_out_tree_and_run_last(self):
         steps = ci_job()["steps"]
         self.assertEqual(steps[0]["uses"].split("@")[0], "actions/checkout")
@@ -50,7 +50,7 @@ class WorkflowContract(unittest.TestCase):
         self.assertIn("common --symlink_prefix=.bazel-links/bazel-", (ROOT / ".bazelrc").read_text().splitlines())
         self.assertGreater(len(steps) - 1, builds[0])
 
-    # spec: legacy/pull-request-check/pinned-rust [all-tests]
+    # spec: ci/pull-request-check/pinned-rust [unit]
     def test_the_rust_version_comes_from_the_bazel_configuration_and_not_from_the_workflow(self):
         text = workflow_text()
         self.assertNotIn("rustup", text)
@@ -59,11 +59,11 @@ class WorkflowContract(unittest.TestCase):
         self.assertEqual(len(toolchains), 1)
         self.assertRegex(toolchains[0], r'(?m)^    versions = \["\d+\.\d+\.\d+"\],$')
 
-    # spec: legacy/pull-request-check/no-musts [all-tests]
+    # spec: ci/pull-request-check/no-musts [unit]
     def test_nothing_of_musts_is_left_in_the_workflow(self):
         self.assertNotIn("musts", workflow_text().lower())
 
-    # spec: legacy/pull-request-check/holds-no-privilege [all-tests]
+    # spec: ci/pull-request-check/holds-no-privilege [unit]
     def test_workflow_uses_read_only_permissions_pinned_actions_and_no_secrets_or_publication(self):
         text = workflow_text()
         workflow = json.loads(text)

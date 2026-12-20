@@ -170,6 +170,7 @@ build the plan and validate it yourself with the `spec-validation` skill. A chan
 goes through `request_spec_change`, and you draft it yourself with `propose_amendment`.
 
 ## 5. Write the summary the user reads
+<!-- implements: spec-summaries/summary/guidance -->
 
 A change to approved specs (`propose_amendment`, unless it changes no file) and a lasting decision
 (`propose_decision`) carry a `summary`; without it the call is refused with `summary_required`. The

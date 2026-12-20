@@ -1,1 +1,2 @@
+# implements: spec-reading/boundary/depends-only-on-the-spec-engine
 depends = ["spec-engine"]

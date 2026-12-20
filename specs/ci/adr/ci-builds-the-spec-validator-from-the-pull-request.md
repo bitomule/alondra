@@ -1,6 +1,6 @@
 +++
 title = "The pull request check builds the spec validator from the pull request's own tree"
-component = "legacy"
+component = "ci"
 +++
 
 ## Context

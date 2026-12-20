@@ -1,6 +1,6 @@
 +++
 title = "GitHub Actions signs and notarizes into a draft; the maintainer's Mac publishes it"
-component = "legacy"
+component = "ci"
 +++
 
 ## Context

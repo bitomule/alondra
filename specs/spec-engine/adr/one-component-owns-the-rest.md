@@ -1,6 +1,6 @@
 +++
 title = "One component may own every file no other component owns"
-component = "legacy"
+component = "spec-engine"
 +++
 
 ## Context

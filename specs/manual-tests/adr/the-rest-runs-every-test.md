@@ -1,6 +1,6 @@
 +++
 title = "The rest owner's suite runs every test of the repository, and only a tag leaves one out"
-component = "legacy"
+component = "manual-tests"
 +++
 
 ## Context

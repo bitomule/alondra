@@ -1,6 +1,6 @@
 +++
 title = "A CI secret lives only in a protected environment"
-component = "legacy"
+component = "ci"
 +++
 
 ## Context
