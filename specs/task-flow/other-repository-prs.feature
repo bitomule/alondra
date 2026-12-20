@@ -6,7 +6,11 @@ Feature: A task delivers the pull requests it opens in other repositories
   not: there is never an open pull request that its owner cannot deliver. Alondra reads the
   commit of a pull request of another repository in the task's worktree of that repository.
   If that commit turns specs on, its suites must pass there, as they must in the task's own
-  repository; if it does not, nothing more is asked. Ownership of a pull request still moves
+  repository; if it does not, nothing more is asked. The specs the task approved are of its own
+  repository: they are compared only with its worktrees of that repository, and the spec files of
+  another repository are that repository's own. A pull request of another repository closed
+  without merging is no longer read: its worktree stays the task's, read by no check, until the
+  task closes and removes it with the others. Ownership of a pull request still moves
   between live tasks only through a continuation.
 
   The node names its worktree of that repository when it registers the pull request, wherever the
@@ -93,3 +97,22 @@ Feature: A task delivers the pull requests it opens in other repositories
     And the commit of "owner/app#5" holds no pass of a suite its specs list
     When "t1" presents its final result with the targets "owner/app#5" and "owner/lib#2"
     Then the result is refused with "suites_not_passed" naming "owner/app#5"
+
+  @id:approved-specs-only-in-own-repository
+  Scenario: The approved specs are compared only with the worktrees of the task's own repository
+    Given the approved specs of "t1" add the line "crates/billing/src/refunds.rs" to "specs/billing/boundary.toml" of "owner/app"
+    And the worktree of "owner/app" holds that file exactly as approved
+    And the worktree of "owner/lib" holds no "specs/billing/boundary.toml" and holds "specs/parser/grammar.feature" changed from the base branch of "owner/lib"
+    And the commit of "owner/lib#2" has no "alondra.toml" that turns specs on
+    When "t1" presents its final result with the targets "owner/app#5" and "owner/lib#2"
+    Then the result is accepted
+    And the user has one card for "owner/app#5" and one card for "owner/lib#2"
+
+  @id:closed-pull-request-worktree-not-read
+  Scenario: The worktree of a pull request of another repository closed without merging is not read
+    Given "owner/lib#2" was closed without merging
+    And the worktree of "owner/lib" holds "specs/parser/grammar.feature" changed from the base branch of "owner/lib"
+    And the commit the worktree of "owner/lib" is at turns specs on and holds no pass of a suite its specs list
+    When "t1" presents its final result with the target "owner/app#5"
+    Then the result is accepted
+    And the worktree of "owner/lib" is still recorded as a worktree of "t1"

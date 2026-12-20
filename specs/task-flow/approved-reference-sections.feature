@@ -11,7 +11,8 @@ Feature: An approved spec file is compared by the change the task makes to it
   A clash, the base branch having changed the approved lines to something else, is refused and
   asks the user again with a change of specs. A delivered file that differs from the merge's
   result holds a change nobody approved and is refused. The rule is the same for every kind of
-  spec file: feature files, boundaries, decisions, settings and reference pages.
+  spec file: feature files, boundaries, decisions, settings and reference pages, and for every
+  commit the delivery reads: the worktree's and the commit of each of the task's pull requests.
 
   @id:other-lines-from-main
   Scenario: The base branch changed other lines of an approved boundary
@@ -119,3 +120,22 @@ Feature: An approved spec file is compared by the change the task makes to it
     Then the delivery is refused with "specs_differ"
     And the refusal names "docs/reference/billing.md" and the lines of "billing.refunds-overview" that clash
     And the refusal says the base branch changed those lines since they were approved and that a change of specs approves them again
+
+  @id:pull-request-merged-main-cleanly
+  Scenario: The pull request's commit brought the base branch in with a clean merge
+    Given a task whose approved specs add the line "crates/billing/src/refunds.rs" to the owns list of "specs/billing/boundary.toml"
+    And the base branch has since added the line "docs/billing.md" to the inputs list of that file
+    And the task merged the base branch into the branch of its pull request without conflicts and changed nothing else in that file
+    When the task presents that pull request as its final result
+    Then the result is not refused with "specs_differ"
+    And no change of specs is asked of the user
+
+  @id:pull-request-edited-after-merge
+  Scenario: The pull request's commit edits an approved file after a clean merge
+    Given a task whose approved specs add the line "crates/billing/src/refunds.rs" to the owns list of "specs/billing/boundary.toml"
+    And the base branch has since added the line "docs/billing.md" to the inputs list of that file
+    And the task merged the base branch into the branch of its pull request without conflicts
+    And a later commit of that branch adds the line "crates/billing/src/credits.rs" to that file
+    When the task presents that pull request as its final result
+    Then the result is refused with "specs_differ"
+    And the refusal names "specs/billing/boundary.toml"

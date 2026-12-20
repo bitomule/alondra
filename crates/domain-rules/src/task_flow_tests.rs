@@ -3026,6 +3026,25 @@ fn registering_a_pull_request_with_the_worktree_the_node_made_records_it_as_the_
     assert_eq!(pr_cards(&s).iter().filter(|pr| **pr == lib_pr()).count(), 1, "one card for owner/lib#2");
 }
 
+// spec: task-flow.other-repository-prs/closed-pull-request-worktree-not-read
+#[test]
+fn a_worktree_of_another_repository_whose_pull_request_closed_stays_the_tasks_and_the_delivery_goes_on_without_it() {
+    let mut s = train();
+    register_lib_with_worktree(&mut s, LIB_WORKTREE).unwrap_or_else(|refused| panic!("refused with {}: {}", refused.code, refused.message));
+    must(&mut s, Actor::System, Command::ObservePrState { pr_id: lib_pr(), head: LIB_HEAD.into(), base: "main".into(), state: PrState::Closed, merged_head: None });
+    must(&mut s, Actor::System, train_reading(APP_HEAD, None, true, vec![]));
+
+    let targets = vec![DeliveryTarget::PullRequest { pr_id: app_pr(), head: APP_HEAD.into() }];
+    exec(&mut s, node("b"), Command::PresentResult {
+        attachments: vec![], task_id: "t".into(), interaction_id: "app-only".into(), body: "The caller".into(),
+        card: CardSpec::delivery("Review the result", &targets, true), targets, is_final: true, nothing_to_review: false,
+        checklist: vec![ChecklistMark { item: "1".into(), evidence: vec![Evidence { kind: EvidenceKind::Scenario, value: "billing.partial/part".into(), detail: None }] }],
+    }).unwrap_or_else(|refused| panic!("refused with {}: {}", refused.code, refused.message));
+
+    assert_eq!(the(&s, "t").final_presentation, Some("app-only".into()));
+    assert!(the(&s, "t").open_worktrees().any(|(path, _)| path == LIB_WORKTREE), "it stays the task's until the task closes");
+}
+
 // spec: task-flow.other-repository-prs/named-worktree-refused
 #[test]
 fn a_named_worktree_another_task_holds_is_refused_and_nothing_changes() {
