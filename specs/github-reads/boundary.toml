@@ -1,6 +1,7 @@
 id = "github-reads"
 owns = [
   "crates/engine-ports/src/github_limit.rs",
+  "crates/engine-ports/src/github_reads.rs",
   "crates/engine-ports/src/github.rs",
   "crates/engine-ports/src/lib.rs",
   "crates/github-gh/src/cli.rs",
@@ -9,11 +10,15 @@ owns = [
   "crates/github-gh/src/lib.rs",
   "crates/github-gh/src/prs.rs",
   "crates/github-gh/src/merges.rs",
+  "crates/github-gh/src/signal.rs",
+  "crates/github-gh/src/signal_tests.rs",
+  "crates/github-gh/BUILD.bazel",
   "crates/engine-github/src/domain_github.rs",
   "crates/engine-github/src/domain_verdicts.rs",
   "crates/engine-github/src/github_calls.rs",
   "crates/engine-github/src/github_world.rs",
   "crates/engine-github/src/lib.rs",
+  "crates/engine-github/src/pr_snapshots.rs",
   "crates/engine-github/src/domain_merges/tests.rs",
   "crates/engine-github/BUILD.bazel",
   "crates/daemon-server/src/client_routes/pr_details.rs",
@@ -27,6 +32,7 @@ owns = [
   "crates/cli-tui/src/tui/draw.rs",
   "crates/cli-tui/src/tui/tests/shots.rs",
   "crates/alondrad/src/assemble.rs",
+  "crates/alondrad/src/production.rs",
   "crates/scenarios/src/format.rs",
   "crates/scenarios/src/runner.rs",
   "crates/scenarios/cases/github-rate-limit-waits-for-the-reset-without-a-card/**",
@@ -50,7 +56,7 @@ depends_on = ["task-flow"]
 [[suite]]
 id = "adapter"
 run = ["bazelisk", "test", "//crates/github-gh:github_gh_test"]
-tests = ["crates/github-gh/src/limit_tests.rs", "crates/github-gh/src/batch_tests.rs"]
+tests = ["crates/github-gh/src/limit_tests.rs", "crates/github-gh/src/batch_tests.rs", "crates/github-gh/src/signal_tests.rs"]
 timeout_minutes = 60
 
 [[suite]]

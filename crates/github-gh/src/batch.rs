@@ -18,10 +18,28 @@ pub fn query(numbers: &[u64]) -> String {
 
 /// What one batch read answered: the repository's merge settings, and each pull request asked for
 /// in the shape `gh pr view --json` gives it, or why GitHub did not report it.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Batch {
     pub repository: Value,
     pub prs: Vec<(u64, Result<Value, GhFailure>)>,
+}
+
+impl Batch {
+    /// The pull requests `numbers` of this read, in that order, when it holds every one of them.
+    pub fn of(&self, numbers: &[u64]) -> Option<Batch> {
+        let prs = numbers.iter().map(|number| self.prs.iter().find(|(read, _)| read == number).cloned()).collect::<Option<Vec<_>>>()?;
+        Some(Batch { repository: self.repository.clone(), prs })
+    }
+
+    /// The commits whose checks are still running, of the open pull requests of this read.
+    pub fn running(&self) -> Vec<String> {
+        self.prs.iter().filter_map(|(_, view)| view.as_ref().ok()).filter(|view| view["state"].as_str() == Some("OPEN"))
+            .filter(|view| view["statusCheckRollup"].as_array().into_iter().flatten().any(|check| {
+                check["status"].as_str().is_some_and(|status| status != "COMPLETED")
+                    || check["state"].as_str().is_some_and(|state| matches!(state, "PENDING" | "EXPECTED"))
+            }))
+            .filter_map(|view| view["headRefOid"].as_str().map(str::to_owned)).collect()
+    }
 }
 
 /// Reads GitHub's answer to [`query`]. A pull request GitHub has nothing for is `NotFound` on its

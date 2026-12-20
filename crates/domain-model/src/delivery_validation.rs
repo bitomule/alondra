@@ -7,7 +7,7 @@
 //! fingerprint Alondra read.
 use crate::specs::{drift_by_lines, Files, LineDrift};
 use crate::validation::{RoundState, ValidationItem, ValidationRound, ValidationKind, ValidationState, ValidationVerdict, MAX_ROUND_ITEMS, MAX_SCOPE_FILES};
-use crate::{AmendmentState, DeliveryTarget, DomainError, DomainState, ExecutionRole, Task, TaskId};
+use crate::{AmendmentState, DeliveryTarget, DomainError, DomainState, ExecutionRole, PrState, Task, TaskId};
 use serde::{Deserialize, Serialize};
 
 /// The most commits whose reading a task keeps; the oldest go first.
@@ -547,7 +547,8 @@ impl DomainState {
                 if reading.since.as_deref() != Some(round.implemented.as_str()) {
                     return DeliveryCheck::Unread(vec![reading.commit.clone()]);
                 }
-                if !reading.changed.is_empty() {
+                let already_merged = self.task_prs(task).any(|pr| pr.state == PrState::Merged);
+                if !reading.changed.is_empty() && !already_merged {
                     return DeliveryCheck::ChangedAfterValidation { since: round.implemented.clone(), paths: reading.changed.clone() };
                 }
             }

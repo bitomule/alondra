@@ -1297,7 +1297,11 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   read; a pull request of another repository is read in the task's worktree of that repository
   (`crates/engine-ports/src/spec_reading.rs::root_of`) and its reading names that repository. A node's
   delivery is refused when the task has no such worktree (`pr_repository_unreadable`) or Alondra cannot
-  read a commit (`worktree_unreadable`). Of another repository only its suites are asked, when its commit
+  read a commit (`worktree_unreadable`). A node names a worktree of another repository it made itself
+  in `register_pr`'s `worktree`: the daemon checks it with git
+  (`crates/daemon-server/src/validation_checks.rs::stamp_named_worktree`: a linked worktree, never the
+  main checkout, pushing to the pull request's repository, on its branch) and the domain records it as
+  the task's in the same command, unless another task holds it (`pr_worktree_refused`). Of another repository only its suites are asked, when its commit
   turns specs on (`suites_not_passed`), and specs the engine cannot read there refuse it. For a
   held delivery is recorded as a reading whose problem says why, a task without a worktree left
   included. A pull request GitHub does not answer for (a failed read, a rate limit, no base commit
@@ -1976,8 +1980,11 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
 - **Kind**: composite, implicit. **Defined in**: `crates/engine-admission/src/admission.rs::Inner` (`Inner`),
   `Saved` (`Saved`), `crates/engine-ports/src/admission.rs::Pauses` (`Pauses`).
 - **Source of truth, split over four places**:
-  - in memory: `admitted: Vec<(Key, Millis)>`, `asking`, `at_work`, `turns`, `taken`, `refused`, `told`,
+  - in memory: `admitted: Vec<(Key, Millis)>`, `asking`, `at_work`, `turns`, `taken`, `handover` (the tasks whose
+    commands ended by themselves and whose node has not taken the turn that reads how), `refused`, `told`,
     `telling` (the sessions whose owed word to carry on a caller is telling now, outside the lock);
+  - the domain's `command_runs`: a command Alondra started and that has not ended holds its task's slot
+    (`crates/domain-model/src/node_machine.rs::runs_commands`, read by `DomainState::takes_slot`), whatever its node does;
   - `admission.json`: `last_admission`, `pauses.{owed, held, resumed}`, `turn_waits`;
   - the domain (SQLite): node pauses (`DomainState::paused_nodes`), which `lock_with` rereads on every lock
     (`crates/engine-ports/src/admission.rs`). `pauses.paused` is `skip_serializing`, so it is only read from old files;
@@ -1990,10 +1997,11 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
 |---|---|
 | Out | no entry in `asking`/queue/`turn_waits` |
 | Waiting (start) | `asking[key]`, or a `launch_queue` row, or a pause that `returns()` |
-| Waiting (turn) | `waits_for_turn` in the domain + `turn_waits[task]`; a task held on its host-lost card never waits for a turn (`DomainState::held_on_lost_host`, checked by `passes_gate_in`) |
+| Waiting (turn) | `waits_for_turn` in the domain + `turn_waits[task]`, also when a command of the task waits to start and nothing of it holds a slot (`DomainState::commands_wait_for_slot`); a task held on its host-lost card never waits for a turn (`DomainState::held_on_lost_host`, checked by `passes_gate_in`) |
 | Admitted (start/return) | `admitted` contains `(key, at)` and `now-at < IN_FLIGHT` |
 | Turn granted | `turns ∋ task` |
-| Turn taken | `taken[task] ⊇ slot_waiters` |
+| Turn taken | `taken[task] ⊇ slot_waiters` (a command that waits to start is a waiter, `command:<run>:<index>`) |
+| Handed over | `handover ∋ task`: counted as working (`snapshot_locked`) until its node's turn carries the slot |
 | At work | `at_work ∋ key` (return), or the task is in `working_tasks` |
 
 - **Events**: `ask`, `may_take_turn`, `pass_at` (every `TICK` = 10 s, on `poke`, or on any domain change),
@@ -2010,6 +2018,10 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
 | Turn waiting | `grant_turns` [a slot is free and, if its host rested, `room_for_a_host` finds room on the disk and in memory] | Granted | the disk a resting task's host needs is reserved (`reserve_admission`); `turns_due`, `crates/engine-admission/src/admission.rs` |
 | Turn waiting | `record_turn_holds` / `pass_at` [no slot, or no room for its host] | Turn waiting, held | `RecordTurnHolds` stores `slot`, `memory` or `disk` as the task's `turn_held` (`turn_holds`, `record_holds`), which reads as the reason `turn`, `memory` or `disk` |
 | Granted | `take_granted` | Taken | (`crates/engine-ports/src/admission.rs`) |
+| Turn waiting | `grant_turns` / `may_take_turn` [`carries_its_slot`: a command of the task runs, or `handover ∋ task`] | Granted | `carry_slot`, without the queue and without counting the task twice |
+| Granted (command) | `may_run_commands` → `take_granted` | Taken | the command starts (`crates/command-runs/src/runs.rs::Runs::reconcile`); `go_on` bumps the `turn` watch, which wakes the command loop |
+| (command runs) | `commands_ended` [it ended by itself, not cut] | Handed over | `crates/command-runs/src/runs.rs::Runs::ended` |
+| Handed over | `settle_turns` [the task no longer passes the gate, or its node is at work] | out | |
 | Taken | [domain stops waiting] | out | `settle_turns` (`settle_turns`) |
 | Granted, Taken | `owner_ended` | out | the owner reads as ended in the same hold of the mutex (`ends`), so a turn granted after it is the next owner's (`crates/engine-admission/src/admission.rs`) |
 | Return admitted | `carries_slot_over` [≤ `IN_FLIGHT`] | Taken | (`crates/engine-ports/src/admission.rs`) |
@@ -2022,7 +2034,8 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
   - assumed: "one slot per task", "a reservation has no timer" (doc) and "the age lives in `admission.json`".
     The last two do not hold (F-ENGINE-1, F-ENGINE-4).
 - **Persistence and restart**:
-  - lost: `admitted`, `turns`, `taken`, `asking`, `at_work`, `refused`, `telling`;
+  - lost: `admitted`, `turns`, `taken`, `handover`, `asking`, `at_work`, `refused`, `telling` (without `handover`, the
+    turn that reads its commands were cut queues like any other);
   - survive: `turn_waits`, `held`, `resumed`, `owed`;
   - pauses are rebuilt from the domain.
 - **Concurrency**:
@@ -2244,8 +2257,11 @@ truth = ["memory"]
     `None` outside a recovered session). The 4th silent host of the new session ends in `lost()` with the card of a
     session that never starts.
 - **Replacing ends by facts since phase 3 of the provider adapters work**: `host_to_replace` asks the domain
-  `DomainState::resumes_left`, which counts the `HostEnded` records since the last `TurnEnded`, `HostStopped`,
-  `TakenOver` or `Admitted` in the durable journal (`domain-model/src/lifecycle.rs`, `ends_without_progress`). At
+  `DomainState::resumes_left`, which counts the `HostEnded` records of the session's own ends (`by_alondra` false)
+  since the last `TurnEnded`, `HostStopped`, `TakenOver` or `Admitted` in the durable journal
+  (`domain-model/src/lifecycle.rs`, `ends_without_progress`). A host Alondra ended itself (`by_alondra` true, each
+  restart of the daemon ends the hosts it cannot adopt) says nothing about the session and is never counted; the
+  field defaults to false when an old journal is read (`crates/store/src/codec.rs::FactRecord`). At
   `RESUMES_WITHOUT_PROGRESS` = 10 ends no new host is put in place and the owner ends in `lost()`: the task holds on
   the card that its session could not be resumed. A restart of the daemon counts on from the journal; a takeover the
   user asks for starts the count again. Which hosts are replaced again is the adapter's declaration, not a provider
@@ -2626,6 +2642,11 @@ decides = "state"
 machine = "M-CARDS-11"
 triggers = "the longest time limit a node may give a command it hands over; a longer one is refused (M-CARDS-11)"
 [[timer]]
+name = "DEFAULT_POLL_INTERVAL"
+where = "crates/engine-ports/src/github_reads.rs"
+decides = "pace"
+triggers = "how long the daemon waits before asking GitHub again whether a repository changed, when GitHub names no X-Poll-Interval; a change is read when it arrives, so no state depends on the wait"
+[[timer]]
 name = "HOUR"
 where = "crates/engine-github/src/github_calls.rs"
 decides = "pace"
@@ -2683,6 +2704,22 @@ decides = "pace"
 [[timer]]
 name = "WARNING_SPACING"
 where = "crates/engine-admission/src/machine_state.rs"
+decides = "pace"
+[[timer]]
+name = "KILL_AFTER"
+where = "crates/engine-admission/src/runaway.rs"
+decides = "pace"
+[[timer]]
+name = "NOTING_ONLY"
+where = "crates/engine-admission/src/runaway.rs"
+decides = "pace"
+[[timer]]
+name = "EVERY"
+where = "crates/engine-admission/src/load_log.rs"
+decides = "pace"
+[[timer]]
+name = "KEEP_DAYS"
+where = "crates/engine-admission/src/load_log.rs"
 decides = "pace"
 [[timer]]
 name = "HORIZON"

@@ -1,9 +1,10 @@
 @spec:task-screens.pull-request-rows
 @decision:task-screens-name-things-by-title
 Feature: A pull request in the detail shows its title and its state
-  Each pull request in the detail of a task is one row with its number and title, and a badge with
-  the same state its own view shows. Its branches are not on the row. Rows go in merge order, and a
-  pull request of another task in the same stack names that task by its title.
+  Each pull request of a task in the detail is one row with its number and title, and a badge with
+  the same state its own view shows. Its branches are not on the row. The section "Pull requests"
+  lists only the pull requests of the task itself. The pull requests of the tasks it is stacked with,
+  in merge order, go in a separate collapsed section that names the task that owns each one.
 
   @id:title-and-state
   Scenario Outline: The row shows the title and the state of the pull request
@@ -26,10 +27,27 @@ Feature: A pull request in the detail shows its title and its state
     Then its row reads "PR #693"
     And the row has the badge "Mergeado"
 
-  @id:other-task-in-the-stack
-  Scenario: A pull request of another task in the stack names that task
+  @id:only-its-own-pull-requests
+  Scenario: The pull requests section lists only the pull requests of the task
     Given the task "Split the parser" has the pull request #690 titled "Move the lexer"
     And the task "Fix the crash on launch" stacks on it and has the pull request #693
+    And the task "Add the formatter" stacks on "Fix the crash on launch" and has the pull request #695
     When the detail of "Fix the crash on launch" is shown in Spanish
-    Then its rows in "Solicitudes de cambios" are, in order, "PR #690 · Move the lexer" and "PR #693"
+    Then its rows in "Solicitudes de cambios" are only "PR #693"
+
+  @id:other-task-in-the-stack
+  Scenario: The pull requests of the stack are in their own collapsed section naming their task
+    Given the task "Split the parser" has the pull request #690 titled "Move the lexer"
+    And the task "Fix the crash on launch" stacks on it and has the pull request #693
+    And the task "Add the formatter" stacks on "Fix the crash on launch" and has the pull request #695
+    When the detail of "Fix the crash on launch" is shown in Spanish
+    Then the section "Solicitudes de cambios relacionadas" is collapsed
+    And its rows are, in merge order, "PR #690 · Move the lexer" and "PR #695"
     And the row of #690 has the subtitle "Split the parser"
+    And the row of #695 has the subtitle "Add the formatter"
+
+  @id:no-related-section-without-neighbours
+  Scenario: A task with no pull requests in its stack has no related section
+    Given a task with the pull request #693 that is stacked with no other task
+    When its detail is shown in Spanish
+    Then the detail has no section "Solicitudes de cambios relacionadas"

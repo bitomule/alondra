@@ -54,9 +54,15 @@ fn commands_running() -> DomainState {
     let mut s = working();
     must(&mut s, node("a"), Command::RunCommands { task_id: "t".into(), interaction_id: "t-run-1".into(),
         commands: vec![CommandToRun { arguments: vec!["make".into(), "test".into()], time_limit_minutes: None }] });
+    started(&mut s, 0);
     end_turn(&mut s);
     rest(&mut s);
     s
+}
+
+/// Alondra started command `index` of the call the node made.
+fn started(s: &mut DomainState, index: usize) {
+    must(s, Actor::System, Command::RecordCommandStarted { task_id: "t".into(), run: "t-run-1".into(), index, boot: "boot-1".into(), at_ms: 1 });
 }
 
 // spec: task-flow.declared-wait/working
@@ -80,6 +86,8 @@ fn a_task_whose_host_rested_while_two_commands_run_keeps_the_reason_until_the_la
     let commands = [["bazelisk", "build", "//crates/core"], ["bazelisk", "test", "//crates/core:core_test"]]
         .map(|arguments| CommandToRun { arguments: arguments.map(str::to_owned).to_vec(), time_limit_minutes: None }).to_vec();
     must(&mut s, node("a"), Command::RunCommands { task_id: "t".into(), interaction_id: "t-run-1".into(), commands });
+    started(&mut s, 0);
+    started(&mut s, 1);
     end_turn(&mut s);
     rest(&mut s);
     assert_eq!(t(&s).running_reason, Some(RunningReason::Commands));

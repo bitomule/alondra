@@ -35,7 +35,7 @@ fn registered_from(tag: &str, head: &str, branch: Option<&str>) -> (Fixture, Dom
     let pr_id = alondra_domain_model::hosted_pr_id("github.com", OLD, 42);
     command(&domain, Actor::Agent { agent_id: "a".into() }, "pr", Command::RegisterPr {
         task_id: "t".into(), pr_id: pr_id.clone(), host: "github.com".into(), repository: OLD.into(), number: 42,
-        head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: branch.map(str::to_owned),
+        head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: branch.map(str::to_owned), worktree: None
     });
     (fixture, domain, pr_id)
 }

@@ -13,6 +13,7 @@ a-presented-pull-request-whose-ledger-expired-lists-it-again	3.87
 a-presented-pull-request-whose-only-conflicts-are-ledgers-is-brought-up-to-date	5.01
 a-presented-pull-request-with-a-real-conflict-is-refused-as-before	4.06
 a-pull-request-a-task-in-stages-opens-in-another-repository-reaches-the-user	5.60
+a-pull-request-of-another-repository-whose-worktree-the-node-made-is-delivered	5.60
 a-record-alondra-could-not-check-leaves-once-it-adds-the-open-pull-request	3.30
 a-stopped-node-told-of-its-unpresented-pr-presents-it-and-the-merge-closes-its-task	2.92
 a-task-that-ended-is-reopened-after-a-restart-and-goes-on-where-it-stopped	4.25
@@ -21,6 +22,7 @@ a-task-without-stages-proposes-its-specs-on-its-plan-and-validates-them-itself	4
 a-validator-hands-a-conflicting-pull-request-to-the-implementer	5.88
 a-validator-that-merges-main-delivers-the-merged-commit	6.00
 adopted-host-has-no-turn	1.35
+an-accepted-merge-goes-through-rest-while-github-holds-graphql	1.20
 an-accepted-pull-request-whose-joined-ledger-still-holds-is-merged-without-the-node	4.52
 an-accepted-pull-request-whose-ledger-expired-goes-back-naming-it	7.00
 an-accepted-pull-request-whose-only-conflicts-are-ledgers-is-merged-without-the-node	7.00
@@ -88,6 +90,7 @@ staged-task-hands-the-approved-plan-to-a-new-implementer	2.00
 staged-task-restarted-after-the-approval-starts-one-implementer	2.03
 task-close-paused-merged	5.0
 task-close-released-folder-made-again	0.30
+tasks-running-commands-fill-the-working-slots	2.00
 three-contradictions-open-a-case	0.27
 transferred-repository-keeps-one-card	1.92
 turn-end-refused-by-domain	0.19

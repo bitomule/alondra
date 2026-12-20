@@ -84,6 +84,7 @@ The passes that can be avoided come from the same few habits, each with its rule
 | A second copy of a command after the first was killed while still queued, or started while it waits | One copy at a time, handed to Alondra with `run_command` (outside Alondra, in the background with the longest limit) |
 | Turns of `sleep`, `until`, `tail` or status checks while a command waits in the queue | `run_command`, then end the turn: Alondra wakes the node once, when the command ends |
 | `--runs_per_test`, `--nocache_test_results`, `--config=release` to "prove" a fix under load | Reproduce the load inside the test with fake clocks and injected limits |
+| `alondra spec run legacy` or `alondra spec run <component>` by hand, one after another, before handing work over | `alondra spec run` without a component, once, on the commit handed over, through `run_command`: it runs every suite not validated, the one that owns the rest of the repository last, and skips what is validated (`--force` runs it again) |
 | Subagents building next to their session | Only the task's session runs Bazel |
 
 ## How many processes a test may run

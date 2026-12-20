@@ -765,9 +765,17 @@ impl Context<'_> {
                 self.refusable(index, orchestrator(), refused.as_deref(), Command::AssignTask { task_id: task.clone().into(), agent_id: agent.into(), model: None })?;
                 self.settle().await?;
             }
-            Step::RegisterPr { task, number, repository } => {
+            Step::RegisterPr { task, number, repository, worktree } => {
                 let head = self.head(index, *number)?;
                 let repository = repository.clone().or_else(|| self.pr_repositories.get(number).cloned()).unwrap_or_else(|| self.scenario.world.repository.clone());
+                let (branch, worktree) = if *worktree {
+                    let top = self.others.get(&(task.clone(), repository.clone())).cloned()
+                        .ok_or_else(|| Self::failed(index, format!("task {task} made no worktree of {repository}")))?;
+                    let branch = git_output(&top, &["symbolic-ref", "--short", "HEAD"]).map_err(|e| Self::failed(index, e))?;
+                    (Some(branch), Some(top.display().to_string()))
+                } else {
+                    (None, None)
+                };
                 self.node_command(index, task, &format!("/tasks/{task}/pull-requests"), None, Command::RegisterPr {
                     task_id: task.clone().into(),
                     pr_id: alondra_domain_model::hosted_pr_id(REPOSITORY_HOST, &repository, *number),
@@ -779,7 +787,7 @@ impl Context<'_> {
                         Some(other) => self.github.base_in(other, *number),
                         None => self.github.base_of(*number),
                     },
-                    allowed_methods: vec![MergeMethod::Squash, MergeMethod::Merge], branch: None,
+                    allowed_methods: vec![MergeMethod::Squash, MergeMethod::Merge], branch, worktree,
                 }).await?;
             }
             Step::Present { task, id, prs, text, body, refused, scenarios, links, says, omits, naming_head } => {
@@ -900,6 +908,7 @@ impl Context<'_> {
                 GithubChange::Conflict { number } => self.github.set_merge_state(*number, alondra_engine_ports::github::MergeState::Conflicting),
                 GithubChange::Resolve { number } => self.github.set_merge_state(*number, alondra_engine_ports::github::MergeState::Clean),
                 GithubChange::RateLimit { lasts } => self.github.rate_limit(parse_duration(lasts)?),
+                GithubChange::HoldGraphql { lasts } => self.github.hold_graphql(parse_duration(lasts)?),
             },
             Step::Press { presentation, action, text, screen } => self.press(index, presentation, action, text.as_deref(), screen.as_deref().unwrap_or("home")).await?,
             Step::Answer { card, option, text } => self.answer(index, card, option, text.as_deref()).await?,
@@ -957,7 +966,7 @@ impl Context<'_> {
                 self.worktree(index, task, files, outside_link.as_deref(), base, *ledger, *origin)?;
                 self.write_files(index, task, images)?;
             }
-            Step::OtherRepository { task, repository, branch, base, files } => self.other_repository(index, task, repository, branch, base, files)?,
+            Step::OtherRepository { task, repository, branch, base, files, made_by_node } => self.other_repository(index, task, repository, branch, base, files, !made_by_node)?,
             Step::ProposeSpecs { task, level, files, refused } => {
                 let level = alondra_domain_model::SpecLevel::parse(level).ok_or_else(|| Self::failed(index, format!("{level} is not a level")))?;
                 let files = files.iter().map(|file| alondra_domain_model::SpecFile { path: file.path.clone(), text: file.text.clone(), source: file.source.clone(), mockup: None }).collect();
@@ -1118,6 +1127,37 @@ impl Context<'_> {
                 self.node_command_with(index, task, "PUT", &format!("/tasks/{task}/mcp-wait"), None, Command::WaitForMcp {
                     task_id: task.clone().into(), server: server.clone(),
                 }).await?;
+                self.settle().await?;
+            }
+            Step::RunCommand { task, call } => {
+                let commands = vec![alondra_domain_model::command_runs::CommandToRun {
+                    arguments: crate::fake_command::arguments(&self.command_go(call)), time_limit_minutes: None,
+                }];
+                self.node_command_with(index, task, "POST", &format!("/tasks/{task}/command-runs"), None, Command::RunCommands {
+                    task_id: task.clone().into(), interaction_id: call.clone(), commands,
+                }).await?;
+                self.settle().await?;
+            }
+            Step::CommandEnds { task, call } => {
+                std::fs::write(self.command_go(call), "").map_err(|e| Self::failed(index, e))?;
+                let domain = self.daemon().domain.clone();
+                let (task_id, run) = (alondra_domain_model::TaskId::from(task.as_str()), call.clone());
+                let ended = move || domain.state().ok().and_then(|state| state.tasks.get(&task_id)
+                    .and_then(|own| own.command_runs.iter().find(|kept| kept.id == run).map(|kept| kept.running() == 0))).unwrap_or(false);
+                let patience = patience();
+                let recorded = alondra_core::clock::spawn_blocking_unwatched(move || {
+                    let started = Instant::now();
+                    while !ended() {
+                        if started.elapsed() > patience {
+                            return false;
+                        }
+                        std::thread::sleep(Duration::from_millis(20));
+                    }
+                    true
+                }).await.unwrap_or(false);
+                if !recorded {
+                    return Err(Self::failed(index, format!("the command of call {call} of {task} ended, and the daemon did not record it")));
+                }
                 self.settle().await?;
             }
             Step::McpConnect { card, opens } => {
@@ -1472,6 +1512,11 @@ impl Context<'_> {
     /// Makes the worktree of `task` as Alondra does, a linked worktree of a repository of its own,
     /// and records it as the task's.
     #[allow(clippy::too_many_arguments)]
+    /// The file whose writing ends the command of the call `call`.
+    fn command_go(&self, call: &str) -> PathBuf {
+        self.config.home.join(format!("command-{call}.go"))
+    }
+
     fn worktree(&mut self, index: usize, task: &str, files: &[String], outside_link: Option<&str>, base: &[crate::format::HomeFile], ledger: bool, origin: bool) -> Result<(), ScenarioError> {
         let failed = |why: &dyn std::fmt::Display| Self::failed(index, why);
         let place = self.config.home.parent().ok_or_else(|| failed(&"the home has no folder"))?.join("repos").join(task);
@@ -1535,8 +1580,9 @@ impl Context<'_> {
     }
 
     /// The worktree of `repository` the node of `task` opens, as `Step::OtherRepository` says, recorded
-    /// as the task's as EnterWorktree records it.
-    fn other_repository(&mut self, index: usize, task: &str, repository: &str, branch: &str, base: &str, files: &[crate::format::ProposedFile]) -> Result<(), ScenarioError> {
+    /// as the task's as EnterWorktree records it when `recorded`.
+    #[allow(clippy::too_many_arguments)]
+    fn other_repository(&mut self, index: usize, task: &str, repository: &str, branch: &str, base: &str, files: &[crate::format::ProposedFile], recorded: bool) -> Result<(), ScenarioError> {
         let failed = |why: &dyn std::fmt::Display| Self::failed(index, why);
         let place = self.config.home.parent().ok_or_else(|| failed(&"the home has no folder"))?.join("repos").join(format!("{task}-{}", repository.replace('/', "-")));
         let top = place.join(".claude").join("worktrees").join(branch);
@@ -1555,9 +1601,11 @@ impl Context<'_> {
         git(&top, &["add", "-A"])?;
         git(&top, &["commit", "-q", "-m", "Work in the other repository"])?;
         let top = top.canonicalize().map_err(|e| failed(&e))?;
-        self.command(index, Actor::System, Command::RecordTaskWorktree {
-            task_id: task.to_owned().into(), path: top.display().to_string(), origin: alondra_domain_model::WorktreeOrigin::Entered, branch: Some(branch.to_owned()),
-        })?;
+        if recorded {
+            self.command(index, Actor::System, Command::RecordTaskWorktree {
+                task_id: task.to_owned().into(), path: top.display().to_string(), origin: alondra_domain_model::WorktreeOrigin::Entered, branch: Some(branch.to_owned()),
+            })?;
+        }
         self.others.insert((task.to_owned(), repository.to_owned()), top);
         Ok(())
     }

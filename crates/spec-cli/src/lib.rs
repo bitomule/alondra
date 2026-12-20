@@ -69,7 +69,7 @@ pub enum SpecCmd {
         max_shared_inputs: usize,
     },
     #[command(about = tr!("Run the suites of a component, or every suite not validated, and record the ones that end well", "Ejecuta las suites de un componente, o todas las que faltan por validar, y registra las que terminan bien"),
-        long_about = tr!("Run the suites of a component and record the ones that end well. Without a component, run every suite whose ledger entry is missing or stale, one command after another: suites whose commands are exactly the same share one run, with the longest time limit of them, and each takes its verdict. The commands of the component that owns the rest of the repository run after the others. It prints one line per suite and, once per command, the output of the ones that failed. It exits with 0 when every suite it ran is recorded, 1 when one failed and 2 when one cannot be run.", "Ejecuta las suites de un componente y registra las que terminan bien. Sin componente, ejecuta cada suite cuya entrada del ledger falta o caducó, un comando tras otro: las suites con exactamente el mismo comando comparten una ejecución, con el mayor de sus tiempos límite, y cada una toma su veredicto. Los comandos del componente que se queda el resto del repositorio se ejecutan después de los demás. Imprime una línea por suite y, una vez por comando, la salida de las que fallaron. Sale con 0 si registró cada suite que ejecutó, con 1 si alguna falló y con 2 si alguna no se puede ejecutar."))]
+        long_about = tr!("Run the suites of a component and record the ones that end well; a suite already validated at its current fingerprint is not run again unless --force asks for it. Without a component, run every suite whose ledger entry is missing or stale, one command after another: suites whose commands are exactly the same share one run, with the longest time limit of them, and each takes its verdict. The commands of the component that owns the rest of the repository run after the others. It prints one line per suite and, once per command, the output of the ones that failed. It exits with 0 when every suite it ran is recorded, 1 when one failed and 2 when one cannot be run.", "Ejecuta las suites de un componente y registra las que terminan bien; una suite ya validada con su huella actual no se ejecuta otra vez salvo que --force lo pida. Sin componente, ejecuta cada suite cuya entrada del ledger falta o caducó, un comando tras otro: las suites con exactamente el mismo comando comparten una ejecución, con el mayor de sus tiempos límite, y cada una toma su veredicto. Los comandos del componente que se queda el resto del repositorio se ejecutan después de los demás. Imprime una línea por suite y, una vez por comando, la salida de las que fallaron. Sale con 0 si registró cada suite que ejecutó, con 1 si alguna falló y con 2 si alguna no se puede ejecutar."))]
     Run {
         #[arg(help = tr!("The id of the component; without it, every suite not validated", "El identificador del componente; sin él, cada suite que falta por validar"))]
         component: Option<String>,
@@ -77,6 +77,8 @@ pub enum SpecCmd {
         suite: Option<String>,
         #[arg(long, help = tr!("Commit the ledger entries it wrote, and only them, and push them when the branch has an upstream of its own name", "Hace commit de las entradas del ledger que escribió, y solo de ellas, y las sube si la rama tiene un upstream con su mismo nombre"))]
         commit: bool,
+        #[arg(long, help = tr!("Run and record the suites already validated again", "Ejecuta y registra de nuevo las suites que ya están validadas"))]
+        force: bool,
     },
     #[command(about = tr!("Record the verdict of a judgment", "Registra el veredicto de un juicio"))]
     Record {
@@ -287,10 +289,10 @@ fn run_with(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out: 
     };
     match command {
         SpecCmd::Validate { .. } | SpecCmd::Replay { .. } | SpecCmd::MergeLedger { .. } | SpecCmd::RegisterMergeDriver { .. } => Ok(CLEAN),
-        SpecCmd::Run { component, suite, commit } => {
+        SpecCmd::Run { component, suite, commit, force } => {
             let mut written = vec![];
             let code = match component {
-                Some(component) => run_suites(&checkout.root, &project, &component, suite.as_deref(), &mut written, out)?,
+                Some(component) => run_suites(&checkout.root, &project, &component, suite.as_deref(), force, &mut written, out)?,
                 None => run_pending(&checkout.root, &project, &mut written, out)?,
             };
             match commit && !written.is_empty() {
@@ -517,15 +519,24 @@ impl Copied<'_> {
     }
 }
 
-fn run_suites(root: &Path, project: &Project, component: &str, suite: Option<&str>, written: &mut Vec<String>, out: &mut dyn Write) -> Result<i32> {
+fn run_suites(root: &Path, project: &Project, component: &str, suite: Option<&str>, force: bool, written: &mut Vec<String>, out: &mut dyn Write) -> Result<i32> {
     let plan = match project.plan(component, suite) {
         Ok(plan) => plan,
         Err(problem) => return answered(Err::<(), _>(problem), out, |(), _| Ok(())),
     };
+    let validated: Vec<String> = match force {
+        true => vec![],
+        false => project.report(None).items.into_iter().filter(|item| item.kind == Kind::Suite && item.state == State::Valid).map(|item| item.subject).collect(),
+    };
     let mut failed = false;
     let _stops_with_us = StopsWithUs::new();
     for step in plan {
-        let (suite, command) = (&step.suite, step.arguments.join(" "));
+        let suite = format!("{}/{}", step.component, step.suite);
+        if validated.contains(&suite) {
+            writeln!(out, "{}", trf!("{suite}: already validated", "{suite}: ya validada"))?;
+            continue;
+        }
+        let command = step.arguments.join(" ");
         writeln!(out, "{suite}: {command}")?;
         out.flush()?;
         let limits = Limits { time: Duration::from_secs(u64::from(step.timeout_minutes) * 60), output: OUTPUT_LIMIT };

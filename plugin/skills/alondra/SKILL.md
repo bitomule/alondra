@@ -513,9 +513,12 @@ card) is a delivery guarantee Alondra handles; this section is about their conte
 - A PR you open in another repository is yours to deliver too, with or without stages, and nobody
   else can: another task cannot register a PR a live task owns (`pr_owned_by_other_task` names the
   task that delivers it). Alondra reads its commit in your task's worktree of that repository, so
-  open that repository's work in a worktree of it (EnterWorktree from a checkout of it, or a
-  subagent with an isolated worktree there) and keep it until you deliver: without one the
-  delivery is refused with `pr_repository_unreadable`. When that commit turns specs on, its suites
+  do that repository's work in a worktree of it and keep it until you deliver. EnterWorktree only
+  opens worktrees of your own repository: make one with `git worktree add` in a checkout of the
+  other repository, on the PR's branch, and give its absolute path in `worktree` (with the PR's
+  branch in `branch`) when you call `register_pr`; Alondra checks it and records it as your task's,
+  and removes it when the task closes. A PR you already registered is registered again the same
+  way. Without one the delivery is refused with `pr_repository_unreadable`. When that commit turns specs on, its suites
   must have passed there (`alondra spec run` in that worktree, the ledger committed and pushed);
   otherwise nothing more is asked of it.
 - Keep the work on one PR. A second one is for what the same result needs elsewhere, such as the
@@ -639,7 +642,7 @@ same worktree and PR. Your mission says your role when it has one:
   the validator sends the work back, your context says what failed: fix it and call
   `ready_for_validation` again.
   Before every `ready_for_validation`, run `alondra spec run` without a component on the commit you
-  hand over: it runs every suite not validated, and a command several suites share only once. Commit
+  hand over, once, handed to Alondra with `run_command`: it runs every suite not validated (skipping the validated ones), the suite of the component that owns the rest of the repository last, and a command several suites share only once. Never run `alondra spec run legacy` or a list of components by hand before it. Commit
   the ledger entries it writes: it is refused with `suites_not_passed` while a suite holds no pass on that
   commit, and a suite that fails writes no entry. When a scenario clashes with a rule of the
   repository (a test that may not start a program, a layer it may not reach), or a validator found

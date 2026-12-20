@@ -1504,6 +1504,31 @@ pub(crate) fn transition(domain: &DomainState, actor: &Actor, envelope: &Command
     crate::invariants::assert_declared(domain, &next, &envelope.command);
     Ok((next, outcome))
 }
+/// Records `path`, the worktree of another repository a node names when it registers a pull
+/// request, as the task's: the daemon already checked it with git before the command came here.
+fn take_named_worktree(domain: &mut DomainState, task_id: &TaskId, path: &str, branch: Option<&str>) -> Result<()> {
+    let refused = |why: String| refuse("pr_worktree_refused", "worktree", &format!(
+        "Nothing was registered: {path} cannot be this task's worktree of the pull request's repository: {why}. \
+         Give the path of the worktree you made of that repository, on the pull request's branch."));
+    if !path.starts_with('/') {
+        return refused("it is not an absolute path".into());
+    }
+    if branch.is_none() {
+        return refused("the branch of the pull request is needed to check it: send it in branch".into());
+    }
+    if let Some(holder) = domain.worktree_held_by_other(path, task_id) {
+        return refused(format!("task {} holds it", holder.0));
+    }
+    domain.task(task_id)?;
+    let worktrees = &mut domain.tasks.get_mut(task_id).unwrap().worktrees;
+    match worktrees.get_mut(path) {
+        Some(known) if known.end.is_none() => known.branch = branch.map(str::to_owned),
+        _ => {
+            worktrees.insert(path.to_owned(), TaskWorktree { origin: WorktreeOrigin::Entered, branch: branch.map(str::to_owned), discard: false, end: None });
+        }
+    }
+    Ok(())
+}
 pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: &CommandEnvelope) -> Result<(DomainState, CommandOutcome)> {
     domain.admit(actor, envelope)?;
     let mut next = domain.clone();
@@ -3281,9 +3306,13 @@ pub(crate) fn apply(
             base,
             allowed_methods,
             branch,
+            worktree,
         } => {
             let branch = &branch.clone().filter(|branch| !branch.is_empty());
             role_allows(domain, actor, task_id, RoleTool::RegisterPr)?;
+            if let Some(path) = worktree {
+                take_named_worktree(domain, task_id, path, branch.as_deref())?;
+            }
             if !domain.assigned(actor, task_id)?.blocks.is_empty() {
                 return refuse(
                     "invalid_input",

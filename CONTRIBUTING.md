@@ -60,8 +60,11 @@ build from a clean Mac is in [`docs/building-from-source.md`](docs/building-from
    judgment your change leaves without a record for its files; record them as `AGENTS.md` says
    (`## Specs`) until it lists nothing.
 3. Open the pull request with the template filled in.
-4. A maintainer reviews it. Nothing under `.github/workflows` is ever added: releases run on the
-   maintainer's Mac, not on hosted runners.
+4. A maintainer reviews it. A change to `.github`, `deploy`, `tools/ci` or the files that choose
+   Bazel and its dependencies (`.bazelrc`, `.bazeliskrc`, `.bazelversion`, `MODULE.bazel`) waits
+   for its code owner, and a maintainer approves the first run of every new contributor's checks.
+   A workflow may not use secrets outside the `release` and `cache-warm` environments:
+   `//tools/ci:workflow_policy_test` checks it. Releases still run on the maintainer's Mac.
 
 ## Conduct
 
