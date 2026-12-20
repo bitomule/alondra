@@ -2,8 +2,8 @@
 ╭ Inbox ───────────────────────────────╮╭ Detail ──────────────────────────────────────────────────╮
 │ WAITING FOR YOU 1                    ││Next report                                               │
 │▌? Next report                        ││Review the improvements                                   │
-│▌  Parcel · weekly review             ││The new empty state is ready; the beta ships with the copy│
-│                                      ││you pick.                                                 │
+│▌  Parcel · weekly review             ││The new empty state is ready; the beta ships with the     │
+│                                      ││copy you pick.                                            │
 │                                      ││? Decide · Parcel · weekly review                         │
 │                                      ││The next report stays readable.                           │
 │                                      ││                                                          │
