@@ -142,7 +142,7 @@ fn record(root: &Path, settings: &Settings, judgment: Judgment, out: &mut dyn Wr
         RecordJudge::Agent => "agent".to_owned(),
         RecordJudge::Person => "person".to_owned(),
     });
-    let args = JudgeArgs { reference: subject, kind: kind.to_owned(), verdict: verdict.to_owned(), reasoning, nearest_wrong, method, by };
+    let args = JudgeArgs { reference: subject, kind: kind.to_owned(), verdict: verdict.to_owned(), reasoning, nearest_wrong, method, by, ..Default::default() };
     match workspace.judge(root, &args) {
         Ok(judged) => match judged.recorded {
             Some(entry) => {

@@ -913,6 +913,7 @@ fn migrate_here(checkout: &Checkout, project: &Project, report: Option<&Path>, d
                 nearest_wrong: None,
                 method: Some(judgment.method.to_owned()),
                 by: Some("agent".to_owned()),
+                ..Default::default()
             };
             moved.push(match workspace.judge(&checkout.root, &args) {
                 Ok(judged) => serde_json::json!({ "from": judgment.from, "to": judgment.to, "old": judgment.old, "new": judged.fingerprint, "recorded": judged.recorded }),

@@ -42,7 +42,6 @@ filegroup(
         ".gitattributes",
         "BUILD.bazel",
         "specs/**",
-        "docs/decisions/**",
         "docs/reference/**",
         "docs/captures/task-specs-from-detail/*.png",
         "docs/captures/tui-inline-images/*",
