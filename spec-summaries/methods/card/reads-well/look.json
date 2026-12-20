@@ -1,0 +1,190 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "cbffb0cc9e131525edd67db8e4cb941d",
+      "verdict": "met",
+      "evidence": [
+        "docs/captures/spec-summaries/ios-card-en-dark-bottom.png c8f04d05719f1f84e75fbe2e986abc29",
+        "docs/captures/spec-summaries/ios-card-en-dark-diagram.png b7916009feba797f5fe8734a46592f7f",
+        "docs/captures/spec-summaries/ios-card-en-dark-middle.png ee58b52316ad31b73831c73cfa41cd9f",
+        "docs/captures/spec-summaries/ios-card-en-dark-top.png cc71661c9412b5198460910098a4fe6d",
+        "docs/captures/spec-summaries/ios-card-en-light-bottom.png 24a8b38297a920dd96e634f4b818f299",
+        "docs/captures/spec-summaries/ios-card-en-light-diagram.png aa9179dd5d84f5d4e2a0b9d9ec0cfac4",
+        "docs/captures/spec-summaries/ios-card-en-light-middle.png fbfe7a7147226eb216bc5483ceb58a6c",
+        "docs/captures/spec-summaries/ios-card-en-light-top.png bee9d4490baf9f8b1cc56de496751a41",
+        "docs/captures/spec-summaries/ios-card-es-dark-bottom.png 4476f158d58d0d671610ef9fb6fe0b8e",
+        "docs/captures/spec-summaries/ios-card-es-dark-middle.png a9ba36986cf017da6d85fbea43c3d372",
+        "docs/captures/spec-summaries/ios-card-es-dark-top.png 9424e5bf4566619eeeb6a10619b4d086",
+        "docs/captures/spec-summaries/ios-card-es-light-bottom.png 0fa75e8593589ca519b148b3ee50abee",
+        "docs/captures/spec-summaries/ios-card-es-light-diagram.png 4e8574ed64513f96604b127fadbd8771",
+        "docs/captures/spec-summaries/ios-card-es-light-middle.png d8e9091a1426851f892de22a38168a04",
+        "docs/captures/spec-summaries/ios-card-es-light-top.png a1ed0c5d2dc15ffb75201877480093b0",
+        "docs/captures/spec-summaries/ios-queue-en-dark.png 346972cb008c36e718bd159770ac5a22",
+        "docs/captures/spec-summaries/ios-queue-en-light.png 6b8f1d5c1b998cf966857e096332b6e0",
+        "docs/captures/spec-summaries/ios-queue-es-dark.png 0e3bb5ffb72f1439e5a9479052e0caea",
+        "docs/captures/spec-summaries/ios-queue-es-light.png 9225425436751c92b6da4561426253e7",
+        "docs/captures/spec-summaries/mac-en-dark.png 341b2ada73ab6ecc8471bb2e89ca6dd3",
+        "docs/captures/spec-summaries/mac-en-light.png 7888f2799cb3aaaf485128dbad045bd8",
+        "docs/captures/spec-summaries/mac-es-dark.png 522c730aeb8e5803a9ea940a65038e76",
+        "docs/captures/spec-summaries/mac-es-light.png 7e1bbc64fe79b6630544f73f401d6d7a",
+        "docs/captures/spec-summaries/tui-en-dark.png 6989d73f834e662dbddd442dc588fd1a",
+        "docs/captures/spec-summaries/tui-en-light.png f6f2e483df861faccd65b297e58737ce",
+        "docs/captures/spec-summaries/tui-es-dark.png cf9f8209525c6f4f0e023642fe7e2b2b",
+        "docs/captures/spec-summaries/tui-es-light.png a0ae1de7118670730fbd0c3e456b8972"
+      ],
+      "inputs": [
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "720473d9ba53b54a2aab1e2f1447ad0f"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-summaries/ios-card-en-dark-bottom.png",
+          "digest": "c8f04d05719f1f84e75fbe2e986abc29"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-summaries/ios-card-en-dark-diagram.png",
+          "digest": "b7916009feba797f5fe8734a46592f7f"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-summaries/ios-card-en-dark-middle.png",
+          "digest": "ee58b52316ad31b73831c73cfa41cd9f"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-summaries/ios-card-en-dark-top.png",
+          "digest": "cc71661c9412b5198460910098a4fe6d"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-summaries/ios-card-en-light-bottom.png",
+          "digest": "24a8b38297a920dd96e634f4b818f299"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-summaries/ios-card-en-light-diagram.png",
+          "digest": "aa9179dd5d84f5d4e2a0b9d9ec0cfac4"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-summaries/ios-card-en-light-middle.png",
+          "digest": "fbfe7a7147226eb216bc5483ceb58a6c"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-summaries/ios-card-en-light-top.png",
+          "digest": "bee9d4490baf9f8b1cc56de496751a41"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-summaries/ios-card-es-dark-bottom.png",
+          "digest": "4476f158d58d0d671610ef9fb6fe0b8e"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-summaries/ios-card-es-dark-middle.png",
+          "digest": "a9ba36986cf017da6d85fbea43c3d372"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-summaries/ios-card-es-dark-top.png",
+          "digest": "9424e5bf4566619eeeb6a10619b4d086"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-summaries/ios-card-es-light-bottom.png",
+          "digest": "0fa75e8593589ca519b148b3ee50abee"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-summaries/ios-card-es-light-diagram.png",
+          "digest": "4e8574ed64513f96604b127fadbd8771"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-summaries/ios-card-es-light-middle.png",
+          "digest": "d8e9091a1426851f892de22a38168a04"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-summaries/ios-card-es-light-top.png",
+          "digest": "a1ed0c5d2dc15ffb75201877480093b0"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-summaries/ios-queue-en-dark.png",
+          "digest": "346972cb008c36e718bd159770ac5a22"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-summaries/ios-queue-en-light.png",
+          "digest": "6b8f1d5c1b998cf966857e096332b6e0"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-summaries/ios-queue-es-dark.png",
+          "digest": "0e3bb5ffb72f1439e5a9479052e0caea"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-summaries/ios-queue-es-light.png",
+          "digest": "9225425436751c92b6da4561426253e7"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-summaries/mac-en-dark.png",
+          "digest": "341b2ada73ab6ecc8471bb2e89ca6dd3"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-summaries/mac-en-light.png",
+          "digest": "7888f2799cb3aaaf485128dbad045bd8"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-summaries/mac-es-dark.png",
+          "digest": "522c730aeb8e5803a9ea940a65038e76"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-summaries/mac-es-light.png",
+          "digest": "7e1bbc64fe79b6630544f73f401d6d7a"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-summaries/tui-en-dark.png",
+          "digest": "6989d73f834e662dbddd442dc588fd1a"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-summaries/tui-en-light.png",
+          "digest": "f6f2e483df861faccd65b297e58737ce"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-summaries/tui-es-dark.png",
+          "digest": "cf9f8209525c6f4f0e023642fe7e2b2b"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-summaries/tui-es-light.png",
+          "digest": "a0ae1de7118670730fbd0c3e456b8972"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "087f68d8e91c25382109191ed6a23897"
+        },
+        {
+          "role": "method",
+          "id": "look",
+          "digest": "86b979895a4a9d2a26788ffb069ff845"
+        }
+      ]
+    }
+  ]
+}
