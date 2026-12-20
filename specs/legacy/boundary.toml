@@ -10,5 +10,7 @@ tests = [
   "tools/tests/test_ci.py",
   "tools/tests/test_bazel_env.py",
   "tools/ci/workflow_policy.rs",
+  "deploy/brew/tests/test_ci_release.py",
+  "deploy/brew/tests/test_local_release.py",
 ]
 timeout_minutes = 240
