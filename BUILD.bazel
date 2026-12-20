@@ -119,6 +119,7 @@ filegroup(
         "//crates/views:delivery_card_files",
         "//crates/cli-tui:settings_screen_files",
         "//crates/cli-tui:tui_help_gauges_files",
+        "//crates/cli-tui:tui_copy_files",
         "//crates/cli-tui:tui_images_files",
         "//crates/cli-tui:tui_quit_files",
         "//crates/view-model:metrics_report_files",
@@ -339,6 +340,7 @@ exports_files(
         "specs/new-request-composer/boundary.toml",
         "specs/task-screens/boundary.toml",
         "specs/tui-commands/boundary.toml",
+        "specs/tui-copy/boundary.toml",
     ],
     visibility = ["//crates/cli-tui:__pkg__", "//crates/views:__pkg__"],
 )

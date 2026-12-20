@@ -18,8 +18,8 @@ Tabla
     de un proveedor; nuestro suggest.js
     lee el autocompletado real de la
     tienda (lo medido en
-    reference_aso_keyword_verification_a
-    utocomplete) y store-signals.sh lee
+    reference_aso_keyword_verification_
+    autocomplete) y store-signals.sh lee
     las keywords que Apple indexa hoy
     por locale. No hay dato mejor
     delante, así que no se toca

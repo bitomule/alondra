@@ -206,6 +206,7 @@ fn reader_on(parts: Vec<Part>, block_with: usize) -> App {
         total: 0,
         find: None,
         picking: false,
+        copying: false,
         show_from: None,
         folds: Default::default(),
     });
@@ -426,11 +427,11 @@ fn v_offers_and_opens_only_what_the_selected_block_opens() {
     opened();
     let mut app = readme(0);
     let _ = draw_text(&mut app);
-    assert!(!draw::footer_keys(&app).iter().any(|(hint, _)| hint == "v"));
+    assert!(!draw::footer_keys(&app).iter().any(|(hint, _)| hint == "o"));
 
     let mut app = readme(1);
     let _ = draw_text(&mut app);
-    assert!(draw::footer_keys(&app).contains(&("v".into(), "abrir".into())));
+    assert!(draw::footer_keys(&app).contains(&("o".into(), "abrir".into())));
     app.on_key(plain(KeyCode::Char('v')));
     assert_eq!(opened(), vec!["https://x.y/guide"]);
 
