@@ -1,0 +1,88 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "e9c28b4b9988feb94d392fd4695e62cf",
+      "verdict": "met",
+      "evidence": [
+        "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_settings_antigravityKey_fresh.dark.png 2d1ed40d82e3c0ed6cc2b1ea23f499bf",
+        "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_settings_antigravityKey_fresh.dark_es.png b94ce7cc7a307297f6db2700f104b234",
+        "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_settings_antigravityKey_fresh.light.png 4f3889e9b1f3cf5a2703d8076a097c18",
+        "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_settings_antigravityKey_fresh.light_es.png e5b6b0739ae74dad60546c02fcd40415",
+        "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_settings_antigravityKey_studio.dark.png 702b01ccf338798835ae5333b70822a3",
+        "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_settings_antigravityKey_studio.dark_es.png ec027d6a3d7b08931326de439a1fdc54",
+        "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_settings_antigravityKey_studio.light.png 250080b6c97dcf46f5aac2f7f3dc16e2",
+        "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_settings_antigravityKey_studio.light_es.png de02cf0af464961f922a5f8d6248d7eb",
+        "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_settings_antigravityKey_studio_checked.light.png d9e2c693a927c95b320b5924ebbaae7d",
+        "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_settings_antigravityKey_studio_checked.light_es.png 295a5b106a0f3e0fd21da0954d7467ec"
+      ],
+      "inputs": [
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "6aa740d622fa4cf3787ea335d0699dc4"
+        },
+        {
+          "role": "evidence",
+          "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_settings_antigravityKey_fresh.dark.png",
+          "digest": "2d1ed40d82e3c0ed6cc2b1ea23f499bf"
+        },
+        {
+          "role": "evidence",
+          "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_settings_antigravityKey_fresh.dark_es.png",
+          "digest": "b94ce7cc7a307297f6db2700f104b234"
+        },
+        {
+          "role": "evidence",
+          "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_settings_antigravityKey_fresh.light.png",
+          "digest": "4f3889e9b1f3cf5a2703d8076a097c18"
+        },
+        {
+          "role": "evidence",
+          "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_settings_antigravityKey_fresh.light_es.png",
+          "digest": "e5b6b0739ae74dad60546c02fcd40415"
+        },
+        {
+          "role": "evidence",
+          "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_settings_antigravityKey_studio.dark.png",
+          "digest": "702b01ccf338798835ae5333b70822a3"
+        },
+        {
+          "role": "evidence",
+          "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_settings_antigravityKey_studio.dark_es.png",
+          "digest": "ec027d6a3d7b08931326de439a1fdc54"
+        },
+        {
+          "role": "evidence",
+          "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_settings_antigravityKey_studio.light.png",
+          "digest": "250080b6c97dcf46f5aac2f7f3dc16e2"
+        },
+        {
+          "role": "evidence",
+          "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_settings_antigravityKey_studio.light_es.png",
+          "digest": "de02cf0af464961f922a5f8d6248d7eb"
+        },
+        {
+          "role": "evidence",
+          "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_settings_antigravityKey_studio_checked.light.png",
+          "digest": "d9e2c693a927c95b320b5924ebbaae7d"
+        },
+        {
+          "role": "evidence",
+          "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_settings_antigravityKey_studio_checked.light_es.png",
+          "digest": "295a5b106a0f3e0fd21da0954d7467ec"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "cadcff912a6f7df2fc55f6dad0361e08"
+        },
+        {
+          "role": "method",
+          "id": "look",
+          "digest": "86b979895a4a9d2a26788ffb069ff845"
+        }
+      ]
+    }
+  ]
+}
