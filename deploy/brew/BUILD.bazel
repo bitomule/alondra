@@ -94,6 +94,25 @@ sh_test(
     tags = ["no-sandbox"],
 )
 
+sh_test(
+    name = "ci_release_test",
+    size = "small",
+    env_inherit = ["PATH"],
+    srcs = ["tests/run-release-tests.sh"],
+    args = ["$(rootpath tests/test_ci_release.py)"],
+    data = [
+        "alondra.rb.in",
+        "ci-release.py",
+        "local-release.py",
+        "release.py",
+        "tests/fakes/programs.py",
+        "tests/test_ci_release.py",
+        "//.github:tree",
+        "//agent-host:host-entitlements.plist",
+    ],
+    tags = ["no-sandbox"],
+)
+
 # Read by the guard that keeps every Bazel call of a release in the release configuration.
 exports_files(["local-release.py"], visibility = ["//tools:__pkg__"])
 
