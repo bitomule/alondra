@@ -2,7 +2,7 @@
 //! the daemon's restarts, the Mac and the clock did before the machine rested.
 use super::world::{self, History, Host, MINUTE, history, history_with_a_dependency};
 use super::*;
-use alondra_domain_model::{AlondraStep, Delivery, Doing, Situation, WaitsFor};
+use alondra_domain_model::{AlondraStep, Delivery, Doing, Situation, Tally, WaitsFor};
 use alondra_domain::Party;
 use proptest::prelude::*;
 
@@ -156,15 +156,19 @@ fn working_without_a_run(machine: &Machine, state: &DomainState, index: &ReadInd
     })
 }
 
-/// The header and the Live Activity count the tasks that read working; the gate counts the tasks
-/// whose node holds a slot, which are the slots the domain gives.
+/// The header and the Live Activity count as working the tasks that hold a slot, and the gate
+/// counts each of them on a slot it gives.
 fn counts_differ(state: &DomainState, index: &ReadIndex) -> Option<String> {
     let header = index.activity().working as usize;
-    let working: BTreeSet<TaskId> = state.tasks.keys().filter(|task| matches!(situation(index, task), Situation::Working(_))).cloned().collect();
+    let working: BTreeSet<TaskId> = state.tasks.keys()
+        .filter(|task| index.task(task).and_then(|reading| reading.tally()) == Some(Tally::Working)).cloned().collect();
     if header != working.len() {
-        return Some(format!("the header counts {header} working, the tasks that read working are {working:?}"));
+        return Some(format!("the header counts {header} working, the tasks counted as working are {working:?}"));
     }
     let gate = admission::slot_tasks(state, index);
+    if !working.is_subset(&gate) {
+        return Some(format!("the tasks counted as working are {working:?}, the gate counts {gate:?} on a slot"));
+    }
     let shown = tasks_shown_on_a_slot(state, index);
     (gate != shown).then(|| format!("the gate counts {gate:?} on a slot, the tasks every screen reads on one are {shown:?}"))
 }

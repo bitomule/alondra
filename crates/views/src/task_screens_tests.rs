@@ -228,6 +228,23 @@ fn the_row_of_a_queued_task_says_it_waits_for_its_turn() {
     assert_eq!((block.as_str(), row.badges[0].text.as_str()), ("block:working", "Trabajando"));
 }
 
+// spec: task-screens.waiting-group/cleanup-turn-is-closing
+#[test]
+fn a_task_whose_node_cleans_up_before_closing_is_queued_and_its_row_says_it_is_closing() {
+    let mut state = mix(1, 0, 0);
+    add_task(&mut state, "t-clean", "Cleans up", TaskState::Running);
+    let task = state.tasks.get_mut(&"t-clean".into()).unwrap();
+    task.agent_id = Some("a-clean".into());
+    task.running_reason = Some(alondra_domain_model::RunningReason::Turn);
+    task.wrap_up.asked_at = Some(5);
+    let live = pacing_live(vec![], vec![], Some(3));
+    let (block, row) = active_row(&state, &live, Client::Tui, Lang::Es, "t-clean");
+    assert_eq!(block, "block:queued");
+    assert!(row.badges.iter().all(|badge| badge.text != "Trabajando"), "{:?}", row.badges);
+    let line = subtitle_of(&state, &live, "t-clean").unwrap_or_default();
+    assert!(line.contains("Limpiando antes de cerrar"), "{line}");
+}
+
 // spec: task-screens.waiting-group/commands-are-working
 #[test]
 fn a_task_whose_commands_still_run_is_working() {

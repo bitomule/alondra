@@ -85,6 +85,14 @@ Feature: Every open task is in the inbox, working or queued
     Then the row of the waiting task reads "En cola · espera su turno"
     And the row of the task that holds the slot reads "Trabajando"
 
+  @id:cleanup-turn-is-closing
+  Scenario: A task whose node cleans up before closing is queued and its row says it is closing
+    Given the user accepted a task's result
+    And the task's node runs the turn in which it cleans up before Alondra closes it
+    When the task list is shown in Spanish
+    Then the task is in the group "En cola"
+    And its row says "Limpiando antes de cerrar", not "Trabajando"
+
   @id:commands-are-working
   Scenario: A task whose commands still run is working
     Given the working limit is 2

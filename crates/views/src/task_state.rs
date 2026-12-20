@@ -183,6 +183,7 @@ fn classify(task: &Task, situation: Situation, context: &RenderContext<'_>) -> P
                 .unwrap_or_else(|| t!(lang, "Waiting for your answer", "Espera tu respuesta").into())), Tone::Warning, Block::ForYou, lang),
         Situation::Paused => Presentation::new(StateFact::Paused(paused_fact(task, context)), Tone::Neutral, Block::Waiting, lang),
         Situation::Delivered(delivery) => delivered(task, delivery, context),
+        Situation::Working(doing) if doing != Doing::AfterMerge && context.domain.in_cleanup(task) => delivered(task, Delivery::Closing, context),
         Situation::Working(doing) => failed_merge(task, working(task, doing, context), context),
         Situation::Waiting(waits) => failed_merge(task, waiting(task, waits, context), context),
     }
