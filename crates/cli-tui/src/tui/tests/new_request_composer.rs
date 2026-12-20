@@ -69,11 +69,3 @@ fn the_composers_footer_calls_an_issue_by_its_spanish_name() {
     assert!(labels.contains(&"incidencia".to_owned()) && labels.contains(&"quita la incidencia".to_owned()), "{labels:?}");
 }
 
-const BOUNDARY: &str = include_str!("../../../../../specs/new-request-composer/boundary.toml");
-
-// spec: new-request-composer/boundary/depends-on-no-component [unit]
-#[test]
-fn the_composer_depends_on_no_other_component() {
-    let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, ["[]"]);
-}

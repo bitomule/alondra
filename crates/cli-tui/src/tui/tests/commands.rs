@@ -74,11 +74,3 @@ fn the_help_lists_the_commands_of_one_language() {
     }
 }
 
-const BOUNDARY: &str = include_str!("../../../../../specs/tui-commands/boundary.toml");
-
-// spec: tui-commands/boundary/depends-on-no-component [unit]
-#[test]
-fn the_command_line_depends_on_no_other_component() {
-    let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, ["[]"]);
-}

@@ -130,7 +130,8 @@ fn a_restart_stops_what_the_earlier_run_started_and_reports_it_cut_short() {
     assert_eq!(after.running().count(), 0, "a command cut short is not started again by itself");
 }
 
-// spec: command-runs/run-and-wake/node-paused-meanwhile [unit] command-runs/run-and-wake/node-paused-meanwhile-2 [unit]
+// spec: command-runs/run-and-wake/node-paused-meanwhile [unit]
+// spec: command-runs/run-and-wake/node-paused-meanwhile-2 [unit]
 #[test]
 fn a_command_keeps_running_while_its_node_is_paused_and_its_end_waits_for_the_node() {
     let dir = fixture();
@@ -231,7 +232,8 @@ impl Slots for Gate {
     }
 }
 
-// spec: command-runs/slot/command-waits-for-a-slot [unit] command-runs/slot/command-waits-for-a-slot-2 [unit]
+// spec: command-runs/slot/command-waits-for-a-slot [unit]
+// spec: command-runs/slot/command-waits-for-a-slot-2 [unit]
 #[test]
 fn a_command_starts_only_once_its_task_holds_a_slot_and_hands_the_slot_over_when_it_ends() {
     let dir = fixture();

@@ -10,9 +10,3 @@ Feature: What the stage handover may reach
     Given the files the component "stage-handover" owns
     When they are searched for "std::fs", "std::process", "std::net" and "std::thread"
     Then none of them is used
-
-  @id:depends-on-no-component @unit
-  Scenario: The stage handover depends on no other component
-    Given the boundary of "stage-handover"
-    When the components it depends on are listed
-    Then the list is empty

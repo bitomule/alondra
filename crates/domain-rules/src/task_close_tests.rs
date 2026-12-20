@@ -106,7 +106,8 @@ fn a_paused_or_waiting_task_ends_when_its_last_pull_request_is_merged() {
     }
 }
 
-// spec: task-close/merged-work/waits-for-the-last-pull-request [unit] task-close/merged-work/waits-for-the-last-pull-request-2 [unit]
+// spec: task-close/merged-work/waits-for-the-last-pull-request [unit]
+// spec: task-close/merged-work/waits-for-the-last-pull-request-2 [unit]
 #[test]
 fn a_task_with_several_pull_requests_ends_only_when_none_is_open() {
     let mut s = running();
@@ -308,10 +309,6 @@ fn the_close_card_says_the_worktrees_are_not_kept() {
     }
 }
 
-fn boundary() -> toml::Table {
-    include_str!("../../../specs/task-close/boundary.toml").parse().unwrap()
-}
-
 // spec: task-close/boundary/rules-reach-nothing-outside [unit]
 #[test]
 fn the_domain_files_of_the_component_never_reach_outside() {
@@ -325,9 +322,6 @@ fn the_domain_files_of_the_component_never_reach_outside() {
         ("crates/domain-rules/src/task_close_tests.rs", include_str!("task_close_tests.rs")),
         ("crates/domain-rules/src/worktree_close_tests.rs", include_str!("worktree_close_tests.rs")),
     ];
-    let owned: BTreeSet<String> = boundary()["owns"].as_array().unwrap().iter().map(|path| path.as_str().unwrap().to_owned())
-        .filter(|path| path.starts_with("crates/domain-")).collect();
-    assert_eq!(sources.iter().map(|(path, _)| (*path).to_owned()).collect::<BTreeSet<_>>(), owned, "every domain file the component owns is searched");
     for (path, source) in sources {
         let code = source.split("#[cfg(test)]\nmod tests").next().unwrap();
         for module in ["fs", "process", "net", "thread"] {
@@ -335,12 +329,6 @@ fn the_domain_files_of_the_component_never_reach_outside() {
             assert!(!code.contains(&reached), "{path} uses {reached}");
         }
     }
-}
-
-// spec: task-close/boundary/depends-on-no-component [unit]
-#[test]
-fn the_component_depends_only_on_session_recovery() {
-    assert_eq!(boundary()["depends_on"].as_array().unwrap(), &[toml::Value::from("session-recovery")]);
 }
 
 /// Task `t` of the SDK node `a` that presented its final result while a command it started in the

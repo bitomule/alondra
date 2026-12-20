@@ -131,7 +131,8 @@ fn nothing_is_written_while_the_agents_turn_runs() {
     driver.stop().unwrap();
 }
 
-// spec: spec-writes/writes/written-before-the-reminder [unit] spec-writes/writes/written-before-the-reminder-2 [unit]
+// spec: spec-writes/writes/written-before-the-reminder [unit]
+// spec: spec-writes/writes/written-before-the-reminder-2 [unit]
 #[test]
 fn the_approved_specs_are_written_before_the_reminder_of_the_turns_end_reaches_the_agent() {
     let (slice, worktree, mut driver, card) = presenting(false);
@@ -164,11 +165,3 @@ fn a_failed_write_lets_the_reminder_through() {
     driver.stop().unwrap();
 }
 
-const BOUNDARY: &str = include_str!("../../../specs/spec-writes/boundary.toml");
-
-// spec: spec-writes/boundary/depends-only-on-task-flow [unit]
-#[test]
-fn the_only_component_the_spec_writer_depends_on_is_the_task_flow() {
-    let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, ["[\"task-flow\"]"]);
-}

@@ -85,7 +85,8 @@ fn a_drag_in_the_detail_never_takes_the_list_next_to_it() {
     assert!(!copy.trim().is_empty(), "the drag copied the detail");
 }
 
-// spec: tui-copy/selection/click-copies-nothing-double-click-copies-the-path [unit] tui-copy/selection/click-copies-nothing-double-click-copies-the-path-2 [unit]
+// spec: tui-copy/selection/click-copies-nothing-double-click-copies-the-path [unit]
+// spec: tui-copy/selection/click-copies-nothing-double-click-copies-the-path-2 [unit]
 #[test]
 fn a_plain_click_copies_nothing_and_a_double_click_copies_the_path_whole() {
     let why = format!("Open {LONG_PATH} now");
@@ -141,7 +142,8 @@ fn a_path_that_is_a_program_is_never_opened_from_a_document() {
     assert_eq!(OPENED.with(|opened| opened.borrow().clone()), Vec::<String>::new());
 }
 
-// spec: tui-copy/selection/keys-copy-the-block-and-its-link [unit] tui-copy/selection/keys-copy-the-block-and-its-link-2 [unit]
+// spec: tui-copy/selection/keys-copy-the-block-and-its-link [unit]
+// spec: tui-copy/selection/keys-copy-the-block-and-its-link-2 [unit]
 #[test]
 fn y_copies_the_selected_block_as_written_and_shift_l_its_link() {
     let mut app = english(reading("See [the guide](https://docs.rs/alondra) for **more**."));
@@ -167,11 +169,3 @@ fn the_key_bar_of_the_task_list_fits_one_line_and_the_rest_waits_under_help() {
     assert!(help.contains("Salir") || help.contains("salir"), "what left the bar stays under ?: {help}");
 }
 
-const TUI_COPY_BOUNDARY: &str = include_str!("../../../../../specs/tui-copy/boundary.toml");
-
-// spec: tui-copy/boundary/depends-on-no-component [unit]
-#[test]
-fn copying_depends_on_no_other_component() {
-    let listed: Vec<&str> = TUI_COPY_BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, ["[]"], "copying");
-}

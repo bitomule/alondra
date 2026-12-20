@@ -197,78 +197,8 @@ exports_files(
 )
 
 exports_files(
-    ["specs/delivery-card/boundary.toml"],
-    visibility = ["//crates/views:__pkg__"],
-)
-
-exports_files(
     ["specs/stage-handover/boundary.toml"],
     visibility = ["//crates/engine-kernel-api:__pkg__"],
-)
-
-exports_files(
-    ["specs/spec-writes/boundary.toml"],
-    visibility = ["//crates/engine-sdk:__pkg__"],
-)
-
-exports_files(
-    ["specs/account-usage/boundary.toml"],
-    visibility = ["//crates/views:__pkg__"],
-)
-
-exports_files(
-    ["specs/daemon-memory/boundary.toml"],
-    visibility = ["//crates/memory-budget:__pkg__"],
-)
-
-exports_files(
-    ["specs/task-specs-screen/boundary.toml", "specs/problem-cards/boundary.toml", "specs/view-protocol/boundary.toml", "specs/spec-summaries/boundary.toml"],
-    visibility = ["//crates/views:__pkg__"],
-)
-
-exports_files(
-    ["specs/github-reads/boundary.toml"],
-    visibility = ["//crates/engine-github:__pkg__"],
-)
-
-exports_files(
-    ["specs/command-runs/boundary.toml"],
-    visibility = ["//crates/command-runs:__pkg__"],
-)
-
-exports_files(
-    ["specs/usage-hold/boundary.toml"],
-    visibility = ["//crates/daemon-engine:__pkg__"],
-)
-
-exports_files(
-    ["specs/sdd-record/boundary.toml"],
-    visibility = ["//crates/store-sqlite:__pkg__"],
-)
-
-exports_files(
-    ["specs/node-veto/boundary.toml"],
-    visibility = ["//crates/core:__pkg__"],
-)
-
-exports_files(
-    ["specs/disk-gate/boundary.toml", "specs/high-load-log/boundary.toml", "specs/memory-guard/boundary.toml"],
-    visibility = ["//crates/engine-admission:__pkg__"],
-)
-
-exports_files(
-    ["specs/branch-update/boundary.toml"],
-    visibility = ["//crates/system:__pkg__"],
-)
-
-exports_files(
-    ["specs/metrics-report/boundary.toml", "specs/settings-screen/boundary.toml"],
-    visibility = ["//crates/views:__pkg__"],
-)
-
-exports_files(
-    ["specs/tui-quit/boundary.toml", "specs/tui-help-gauges/boundary.toml", "specs/tui-images/boundary.toml"],
-    visibility = ["//crates/cli-tui:__pkg__"],
 )
 
 exports_files(
@@ -330,22 +260,3 @@ exports_files(
 repo_tree()
 
 # The boundaries the TUI's and the task screens' tests read.
-exports_files(
-    [
-        "specs/new-request-composer/boundary.toml",
-        "specs/task-screens/boundary.toml",
-        "specs/tui-commands/boundary.toml",
-        "specs/tui-copy/boundary.toml",
-    ],
-    visibility = ["//crates/cli-tui:__pkg__", "//crates/views:__pkg__"],
-)
-
-exports_files(
-    ["specs/rollback/boundary.toml"],
-    visibility = ["//crates/cli:__pkg__"],
-)
-
-exports_files(
-    ["specs/node-calls/boundary.toml"],
-    visibility = ["//crates/daemon-server:__pkg__"],
-)

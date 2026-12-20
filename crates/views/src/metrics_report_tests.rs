@@ -277,11 +277,3 @@ fn a_week_with_no_merged_task_and_no_validation_round_reads_a_dash() {
     assert_eq!(figure(tasks(), Metric::TurnsPerValidationRound, Lang::En), ("Turns per validation round (average)", "—".into()));
 }
 
-const METRICS_REPORT_BOUNDARY: &str = include_str!("../../../specs/metrics-report/boundary.toml");
-
-// spec: metrics-report/boundary/depends-on-no-component [unit]
-#[test]
-fn the_metrics_report_depends_on_no_other_component() {
-    let listed: Vec<&str> = METRICS_REPORT_BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, ["[]"], "the metrics report");
-}

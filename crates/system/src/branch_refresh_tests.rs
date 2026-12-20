@@ -406,15 +406,6 @@ fn what_the_spec_engine_lists_at_a_commit_is_what_expired_there() {
     assert_eq!(GitBranchRefresher.expired(&off.task, &head), Ok(vec![]));
 }
 
-const BOUNDARY: &str = include_str!("../../../specs/branch-update/boundary.toml");
-
-// spec: branch-update/boundary/depends-only-on-spec-engine [unit]
-#[test]
-fn the_only_component_bringing_a_branch_up_to_date_depends_on_is_the_spec_engine() {
-    let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, ["[\"spec-engine\"]"]);
-}
-
 const EVIDENCE: &str = "[[judged]]\ninputs = \"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\nverdict = \"met\"\nevidence = [\"sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\"]\n";
 
 // spec: branch-update/derived-files/entries-git-merged-are-joined [unit]

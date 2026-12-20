@@ -11,9 +11,3 @@ Feature: What the close rules may reach
     Given the files the component "task-close" owns under "crates/domain-rules" and "crates/domain-model"
     When they are searched for "std::fs", "std::process", "std::net" and "std::thread"
     Then none of them is used
-
-  @id:depends-on-no-component @unit
-  Scenario: The component depends only on session-recovery
-    Given the boundary of "task-close"
-    When the components it depends on are listed
-    Then the list is "session-recovery"

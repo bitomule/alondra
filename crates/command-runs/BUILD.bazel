@@ -32,7 +32,7 @@ low_opt_rust_test(
     name = "command_runs_test",
     size = "small",
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
-    compile_data = ["//:specs/command-runs/boundary.toml", "BUILD.bazel"],
+    compile_data = ["BUILD.bazel"],
     crate_name = "alondra_command_runs",
     crate_root = "src/lib.rs",
     edition = "2024",

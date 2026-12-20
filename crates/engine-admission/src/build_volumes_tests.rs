@@ -149,7 +149,8 @@ fn wants_another_turn(domain: &DomainRuntime, id: &str) {
     run(domain, Actor::System, Command::TellNode { task_id: id.into(), text: "Go on".into(), from_user: false, answers: None });
 }
 
-// spec: disk-gate/build-volumes/recovery-needs-margin [unit] disk-gate/build-volumes/recovery-needs-margin-2 [unit]
+// spec: disk-gate/build-volumes/recovery-needs-margin [unit]
+// spec: disk-gate/build-volumes/recovery-needs-margin-2 [unit]
 #[test]
 fn a_volume_that_was_low_needs_margin_to_count_as_having_room() {
     let (_home, domain, disks) = world();
@@ -187,7 +188,8 @@ fn comes_back(domain: &DomainRuntime, id: &str, now: Millis) -> Result<(), Hold>
     domain.admission().ask(domain, Waiting { key: Key::Resume(format!("agent-{id}")), priority: TaskPriority::Normal, resuming: true, since: 2 * SAMPLE }, now)
 }
 
-// spec: disk-gate/build-volumes/named-path-keeps-the-node-waiting [unit] disk-gate/build-volumes/named-path-keeps-the-node-waiting-2 [unit]
+// spec: disk-gate/build-volumes/named-path-keeps-the-node-waiting [unit]
+// spec: disk-gate/build-volumes/named-path-keeps-the-node-waiting-2 [unit]
 #[test]
 fn a_node_comes_back_only_once_the_volume_of_the_path_it_named_has_room() {
     let (_home, domain, disks) = world();
@@ -205,7 +207,8 @@ fn a_node_comes_back_only_once_the_volume_of_the_path_it_named_has_room() {
     assert_eq!(comes_back(&domain, "echo", 4 * SAMPLE), Ok(()));
 }
 
-// spec: disk-gate/build-volumes/named-path-keeps-the-node-waiting [unit] disk-gate/build-volumes/named-path-keeps-the-node-waiting-2 [unit]
+// spec: disk-gate/build-volumes/named-path-keeps-the-node-waiting [unit]
+// spec: disk-gate/build-volumes/named-path-keeps-the-node-waiting-2 [unit]
 #[test]
 fn a_node_that_named_a_path_of_a_volume_that_is_not_mounted_keeps_waiting_until_it_is_back() {
     let (_home, domain, disks) = world();
@@ -221,7 +224,8 @@ fn a_node_that_named_a_path_of_a_volume_that_is_not_mounted_keeps_waiting_until_
     assert_eq!(comes_back(&domain, "echo", 4 * SAMPLE), Ok(()));
 }
 
-// spec: disk-gate/build-volumes/named-path-lasts-as-its-task [unit] disk-gate/build-volumes/named-path-lasts-as-its-task-2 [unit]
+// spec: disk-gate/build-volumes/named-path-lasts-as-its-task [unit]
+// spec: disk-gate/build-volumes/named-path-lasts-as-its-task-2 [unit]
 #[test]
 fn the_path_a_node_named_is_watched_until_its_task_ends_also_after_a_restart() {
     let (home, domain, _disks) = world();
@@ -252,7 +256,8 @@ fn a_launch_into_a_folder_with_a_low_build_volume_is_refused_by_name() {
         Some("The disk “Build” is nearly full (32 MB free, reached through /code/app/output): Alondra starts no node that writes there until there is space again"));
 }
 
-// spec: disk-gate/build-volumes/reads-each-folder-once-per-reading [unit] disk-gate/build-volumes/reads-each-folder-once-per-reading-2 [unit]
+// spec: disk-gate/build-volumes/reads-each-folder-once-per-reading [unit]
+// spec: disk-gate/build-volumes/reads-each-folder-once-per-reading-2 [unit]
 #[test]
 fn the_links_of_each_folder_are_read_once_between_two_readings_of_the_mac() {
     let (_home, domain, disks) = world();

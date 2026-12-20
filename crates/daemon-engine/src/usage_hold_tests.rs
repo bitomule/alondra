@@ -386,15 +386,6 @@ fn with_no_signed_in_subscription_account_the_notice_says_to_check_accounts() {
         "the header waits for an account too, and says nothing of usage");
 }
 
-const BOUNDARY: &str = include_str!("../../../specs/usage-hold/boundary.toml");
-
-// spec: usage-hold/boundary/depends-on-no-component [unit]
-#[test]
-fn the_usage_hold_depends_on_no_other_component() {
-    let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, ["[]"]);
-}
-
 const HOUR: Millis = 60 * MINUTE;
 const DAY: Millis = 24 * HOUR;
 

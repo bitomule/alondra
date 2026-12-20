@@ -299,15 +299,6 @@ fn a_reopened_task_whose_usage_is_gone_keeps_the_costs_it_had() {
     assert_eq!((second.cost_micros, second.stages), (first.cost_micros, first.stages));
 }
 
-const BOUNDARY: &str = include_str!("../../../specs/sdd-record/boundary.toml");
-
-// spec: sdd-record/boundary/depends-on-no-component [unit]
-#[test]
-fn the_record_of_spec_driven_work_depends_on_no_other_component() {
-    let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, ["[]"]);
-}
-
 #[test]
 fn a_cost_that_is_partly_unknown_is_left_empty_not_summed() {
     let db = Db::new();

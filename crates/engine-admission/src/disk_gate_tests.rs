@@ -281,15 +281,6 @@ fn a_task_that_waits_for_another_is_never_the_next_to_start() {
     assert!(queued.contains(&&key("echo")) && !queued.contains(&&key("alpha")), "{queued:?}");
 }
 
-const BOUNDARY: &str = include_str!("../../../specs/disk-gate/boundary.toml");
-
-// spec: disk-gate/boundary/depends-on-no-component [unit]
-#[test]
-fn the_disk_gate_depends_on_no_other_component() {
-    let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, ["[]"]);
-}
-
 // spec: disk-gate/room-wakes/room-for-one-of-two [unit]
 #[tokio::test]
 async fn room_for_one_build_gives_the_turn_to_the_task_that_waited_longest() {

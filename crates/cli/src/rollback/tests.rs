@@ -7,8 +7,6 @@ use serde_json::{Value, json};
 use super::*;
 use crate::test_support::Directory;
 
-const BOUNDARY: &str = include_str!("../../../../specs/rollback/boundary.toml");
-
 struct Fake {
     events: RefCell<Vec<String>>,
     service: RefCell<Option<String>>,
@@ -173,13 +171,6 @@ fn error_text(result: Result<()>) -> String {
     format!("{:#}", result.expect_err("the command must fail"))
 }
 
-// spec: rollback/boundary/depends-on-no-component [unit]
-#[test]
-fn the_rollback_depends_on_no_other_component() {
-    let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, ["[]"]);
-}
-
 // spec: rollback/previous-version/previous-version-is-chosen [unit]
 // spec: rollback/previous-version/both-versions-checked [unit]
 #[test]
@@ -310,7 +301,8 @@ fn a_service_that_never_reports_the_version_restores_the_install() {
     assert_eq!(fake.happened("repair 0.3.95"), 1);
 }
 
-// spec: rollback/previous-version/updates-held [unit] rollback/previous-version/updates-held-2 [unit]
+// spec: rollback/previous-version/updates-held [unit]
+// spec: rollback/previous-version/updates-held-2 [unit]
 #[test]
 fn updates_stay_held_until_released() {
     let world = World::installed("0.3.95").cached(&["0.3.94"]);

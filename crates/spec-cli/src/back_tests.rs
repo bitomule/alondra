@@ -70,7 +70,7 @@ fn a_decision_written_after_the_migration_goes_back_among_the_decisions() {
 // spec: spec-cli/migrate-back/marks-back [unit]
 #[test]
 fn marks_go_back_to_the_old_form_and_implements_lines_leave() {
-    let text = "// implements: billing\n// spec: billing/refunds/twice [unit] billing/refunds/twice-2 [unit]\n# spec: legacy/all-tests/runs-every-test [all-tests]\nlet spec: Spec = x;\n";
+    let text = "// implements: billing\n// spec: billing/refunds/twice [unit]\n// spec: billing/refunds/twice-2 [unit]\n# spec: legacy/all-tests/runs-every-test [all-tests]\nlet spec: Spec = x;\n";
 
     assert_eq!(marks_back(text), "// spec: billing.refunds/twice\n# spec: legacy.all-tests/runs-every-test\nlet spec: Spec = x;\n");
 }

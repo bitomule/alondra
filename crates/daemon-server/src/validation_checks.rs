@@ -1757,7 +1757,8 @@ mod tests {
         assert_eq!(refused.code, "files_without_spec", "a file no component owns still holds it: {}", refused.message);
     }
 
-    // spec: task-flow/spec-decision-wait/no-delivery-while-waiting [unit] task-flow/spec-decision-wait/no-delivery-while-waiting-2 [unit]
+    // spec: task-flow/spec-decision-wait/no-delivery-while-waiting [unit]
+    // spec: task-flow/spec-decision-wait/no-delivery-while-waiting-2 [unit]
     #[test]
     fn a_delivery_whose_branch_holds_the_drafted_change_waits_for_the_users_decision() {
         let repo = Repo::new(base());
@@ -2131,7 +2132,8 @@ mod tests {
         refused.message
     }
 
-    // spec: task-flow/other-repository-prs/worktree-named-at-registration [unit] task-flow/other-repository-prs/worktree-named-at-registration-2 [unit]
+    // spec: task-flow/other-repository-prs/worktree-named-at-registration [unit]
+    // spec: task-flow/other-repository-prs/worktree-named-at-registration-2 [unit]
     #[test]
     fn a_worktree_of_the_pull_requests_repository_on_its_branch_is_taken_with_its_canonical_path() {
         let (top, repo, mut command) = named_worktree();

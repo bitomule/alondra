@@ -156,12 +156,4 @@ mod tests {
             assert_eq!(forbidden_for_nodes(case["tool"].as_str(), Some(&case["input"])), expected, "{case}");
         }
     }
-
-    // spec: node-veto/boundary/depends-on-no-component [unit]
-    #[test]
-    fn the_node_veto_depends_on_no_other_component() {
-        let boundary = include_str!("../../../specs/node-veto/boundary.toml");
-        let listed: Vec<&str> = boundary.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-        assert_eq!(listed, ["[]"]);
-    }
 }

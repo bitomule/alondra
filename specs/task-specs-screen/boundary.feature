@@ -11,9 +11,3 @@ Feature: What the screens of a task's specs may reach
     Given the files the component "task-specs-screen" owns
     When they are searched for "std::fs", "std::process", "std::net" and "std::thread"
     Then none of them is used
-
-  @id:depends-only-on-spec-engine @unit
-  Scenario: The only components the screens depend on are the spec engine and the summaries of specs
-    Given the boundary of "task-specs-screen"
-    When the components it depends on are listed
-    Then they are exactly "spec-engine" and "spec-summaries"

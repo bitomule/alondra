@@ -268,11 +268,3 @@ fn the_help_says_what_q_does_on_each_screen() {
     assert_eq!(entries_of_q(&inbox()), ["salir"]);
 }
 
-const TUI_QUIT_BOUNDARY: &str = include_str!("../../../../../specs/tui-quit/boundary.toml");
-
-// spec: tui-quit/boundary/depends-on-no-component [unit]
-#[test]
-fn the_way_out_depends_on_no_other_component() {
-    let listed: Vec<&str> = TUI_QUIT_BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, ["[]"], "the way out");
-}

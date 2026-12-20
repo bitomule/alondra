@@ -217,7 +217,8 @@ fn a_task_ended_less_than_thirty_days_ago_or_running_keeps_its_events() {
     assert_eq!((events_of(&home, "running-0"), summary_of(&home, "running-0")), (running, None));
 }
 
-// spec: daemon-memory/history-summary/days-count-from-the-last-end [unit] daemon-memory/history-summary/days-count-from-the-last-end-2 [unit]
+// spec: daemon-memory/history-summary/days-count-from-the-last-end [unit]
+// spec: daemon-memory/history-summary/days-count-from-the-last-end-2 [unit]
 #[test]
 fn the_thirty_days_count_from_the_last_time_the_task_ended() {
     let home = home_with_echo(20);

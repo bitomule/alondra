@@ -157,7 +157,8 @@ fn a_cancelled_task_whose_pull_request_merged_says_what_landed() {
     assert!(!message.contains("Nothing of it landed"), "{message}");
 }
 
-// spec: task-flow/task-wait/other-waits-remain [unit] task-flow/task-wait/other-waits-remain-2 [unit]
+// spec: task-flow/task-wait/other-waits-remain [unit]
+// spec: task-flow/task-wait/other-waits-remain-2 [unit]
 #[test]
 fn a_cancelled_task_among_several_is_told_with_the_last_one() {
     let mut s = world();
@@ -179,7 +180,8 @@ fn a_cancelled_task_among_several_is_told_with_the_last_one() {
     not_woken(&mut s);
 }
 
-// spec: task-flow/task-wait/continuation-takes-the-wait [unit] task-flow/task-wait/continuation-takes-the-wait-2 [unit]
+// spec: task-flow/task-wait/continuation-takes-the-wait [unit]
+// spec: task-flow/task-wait/continuation-takes-the-wait-2 [unit]
 #[test]
 fn the_wait_moves_to_the_task_that_continues_the_cancelled_one() {
     let mut s = waiting_for_fix_b(true, true);

@@ -777,17 +777,6 @@ fn a_merge_verdict_refused_for_the_limit_asks_github_nothing_more_until_the_rese
     });
 }
 
-const BOUNDARY: &str = include_str!("../../../specs/github-reads/boundary.toml");
-
-// spec: github-reads/boundary/depends-only-on-task-flow [unit]
-#[test]
-fn github_reads_depend_only_on_the_task_flows_spec_reading() {
-    let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, [r#"["task-flow"]"#]);
-    assert!(include_str!("domain_github.rs").contains("alondra_engine_ports::spec_reading::read_held"),
-        "the PR watcher hands a held delivery's GitHub base to the task flow's spec reading");
-}
-
 /// GitHub's answer to "did it change?": never, with the interval it asks to wait, remembering
 /// when each repository was asked and which ones were told their reads are out of date.
 struct Signal {

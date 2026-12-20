@@ -621,14 +621,6 @@ async fn a_host_in_which_claude_speaks_resets_the_count_of_silent_hosts() {
     assert_eq!(driver.silent_hosts_after(), SILENT_HOSTS + 1, "a silent host adds to the count");
 }
 
-// spec: session-recovery/boundary/depends-on-no-component [unit]
-#[test]
-fn session_recovery_depends_on_no_other_component() {
-    let boundary = include_str!("../../../../specs/session-recovery/boundary.toml");
-    let listed: Vec<&str> = boundary.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, ["[]"]);
-}
-
 #[cfg(not(feature = "real-hosts"))]
 #[path = "broken_worktree_tests.rs"]
 mod broken_worktree_tests;

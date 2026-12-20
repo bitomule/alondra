@@ -129,7 +129,8 @@ fn a_turn_that_ends_with_commands_running_waits_for_them_and_is_not_empty() {
     assert!(told(&review).is_empty(), "the wait holds while the command runs");
 }
 
-// spec: command-runs/run-and-wake/node-paused-meanwhile [unit] command-runs/run-and-wake/node-paused-meanwhile-2 [unit]
+// spec: command-runs/run-and-wake/node-paused-meanwhile [unit]
+// spec: command-runs/run-and-wake/node-paused-meanwhile-2 [unit]
 #[test]
 fn a_command_that_ends_while_its_node_is_paused_waits_for_the_node_and_comes_first_when_it_resumes() {
     let mut s = world();

@@ -35,7 +35,7 @@ Feature: Going back to Alondra's engine after a migration
 
   @id:marks-back @unit
   Scenario: Marks go back to the old form and implements lines leave
-    Given a file carries "// implements: billing" and "// spec: billing/refunds/twice [unit] billing/refunds/twice-2 [unit]"
+    Given a file carries "// implements: billing" and "// spec: billing/refunds/twice [unit]" and "// spec: billing/refunds/twice-2 [unit]"
     When its marks are taken back
     Then it carries "// spec: billing.refunds/twice" and no "implements:" line
 

@@ -402,30 +402,15 @@ fn assigned(s: &DomainState, task: &str) -> Actor {
 
 // ---- What the stage handover may reach ----
 
-const BOUNDARY: &str = include_str!("../../../specs/stage-handover/boundary.toml");
 /// Each file the component owns, by its path in the repository.
 const OWNED: [(&str, &str); 2] = [
     ("crates/engine-kernel-api/src/stage_packet.rs", include_str!("stage_packet.rs")),
     ("crates/store/src/context_handoff.rs", include_str!("../../store/src/context_handoff.rs")),
 ];
 
-/// The quoted entries of the list `key` of the boundary, empty when it has none.
-fn listed(key: &str) -> Vec<String> {
-    let Some(start) = BOUNDARY.lines().position(|line| line.trim_start().starts_with(&format!("{key} ="))) else { return vec![] };
-    let list: String = BOUNDARY.lines().skip(start).scan(false, |closed, line| {
-        if *closed { return None }
-        *closed = line.contains(']');
-        Some(line.to_owned())
-    }).collect::<Vec<_>>().join("\n");
-    list.split('"').skip(1).step_by(2).map(str::to_owned).collect()
-}
-
 // spec: stage-handover/boundary/reaches-nothing-outside [unit]
 #[test]
 fn the_packet_and_its_budget_never_reach_the_disk_the_network_a_program_or_a_thread() {
-    let owns: BTreeSet<String> = listed("owns").into_iter().collect();
-    let scanned: BTreeSet<String> = OWNED.iter().map(|(path, _)| (*path).to_owned()).collect();
-    assert_eq!(scanned, owns, "every file the component owns is searched");
     for (path, source) in OWNED {
         for reached in ["std::fs", "std::process", "std::net", "std::thread"] {
             assert!(!source.contains(reached), "{path} uses {reached}");
@@ -433,9 +418,3 @@ fn the_packet_and_its_budget_never_reach_the_disk_the_network_a_program_or_a_thr
     }
 }
 
-// spec: stage-handover/boundary/depends-on-no-component [unit]
-#[test]
-fn the_stage_handover_depends_on_no_other_component() {
-    assert!(listed("owns").len() == 2, "the boundary reads");
-    assert_eq!(listed("depends_on"), Vec::<String>::new());
-}

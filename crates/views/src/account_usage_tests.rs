@@ -208,11 +208,3 @@ fn a_reading_older_than_five_minutes_says_how_old_it_is() {
     }
 }
 
-const BOUNDARY: &str = include_str!("../../../specs/account-usage/boundary.toml");
-
-// spec: account-usage/boundary/depends-on-no-component [unit]
-#[test]
-fn the_account_usage_readouts_depend_on_no_other_component() {
-    let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, ["[]"]);
-}

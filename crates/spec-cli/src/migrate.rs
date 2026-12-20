@@ -840,11 +840,12 @@ fn rewrite_marks(project: &Project, files: &dyn Files, methods: &Methods, splits
                 (false, Some(parts)) => parts.clone(),
                 (false, None) => vec![rule_reference(spec, scenario)],
             };
-            let replacement = match targets.is_empty() {
-                true => String::from("(reserved scenario removed)"),
-                false => targets.iter().map(|target| format!("{target} [{method}]")).collect::<Vec<_>>().join(" "),
-            };
             if let Some(start) = line.find(&marker.scenario) {
+                let one_mark_per_line = format!("\n{}", &line[..start]);
+                let replacement = match targets.is_empty() {
+                    true => String::from("(reserved scenario removed)"),
+                    false => targets.iter().map(|target| format!("{target} [{method}]")).collect::<Vec<_>>().join(&one_mark_per_line),
+                };
                 line.replace_range(start..start + marker.scenario.len(), &replacement);
             }
             migration.report.marks.push(json!({ "path": path, "line": marker.line, "from": marker.scenario, "to": targets, "method": method }));

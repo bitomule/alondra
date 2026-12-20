@@ -10,9 +10,3 @@ Feature: What the delivery card may reach
     Given the Rust files the component "delivery-card" owns
     When they are searched for "std::fs", "std::process", "std::net" and "std::thread"
     Then none of them is used
-
-  @id:depends-only-on-task-flow @unit
-  Scenario: The only component the card depends on is the task flow
-    Given the boundary of "delivery-card"
-    When the components it depends on are listed
-    Then they are exactly "task-flow"

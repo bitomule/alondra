@@ -292,7 +292,7 @@ fn a_scenario_with_two_actions_becomes_two_rules_and_its_test_cites_both() {
     assert!(refunds.contains("@id:twice @unit\n  Scenario: A second refund of the same order is refused\n"), "{refunds}");
     assert!(refunds.contains("@id:twice-2 @unit\n  Scenario: A second refund of the same order is refused (2)\n    Given a paid order of 30 EUR\n    And the order is refunded\n    And the customer receives 30 EUR\n    When the order is refunded again\n"), "{refunds}");
     let tests = text(&after, "crates/billing/tests/refunds.rs");
-    assert!(tests.contains("// spec: billing/refunds/twice [unit] billing/refunds/twice-2 [unit]\n"), "{tests}");
+    assert!(tests.contains("// spec: billing/refunds/twice [unit]\n// spec: billing/refunds/twice-2 [unit]\n"), "{tests}");
     assert!(migration.report.split.iter().any(|split| split["to"] == serde_json::json!(["billing/refunds/twice", "billing/refunds/twice-2"])));
 }
 

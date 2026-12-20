@@ -222,7 +222,8 @@ fn the_turn_that_reads_a_commands_outcome_takes_its_slot_without_queueing() {
     assert!(!may_take_turn(&domain, "t-c", BASE + 2 * MIN));
 }
 
-// spec: command-runs/slot/command-waits-for-a-slot [unit] command-runs/slot/command-waits-for-a-slot-2 [unit]
+// spec: command-runs/slot/command-waits-for-a-slot [unit]
+// spec: command-runs/slot/command-waits-for-a-slot-2 [unit]
 #[test]
 fn a_command_of_a_task_that_holds_no_slot_waits_for_its_turn() {
     let (_home, domain) = world();

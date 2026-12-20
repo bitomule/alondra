@@ -89,7 +89,9 @@ fn without_an_update_a_new_head_takes_them_away_as_before() {
     assert_eq!(state_of(&s), None);
 }
 
-// spec: branch-update/refresh-record/settled-only-after-the-push [unit] branch-update/refresh-record/settled-only-after-the-push-2 [unit] branch-update/refresh-record/settled-only-after-the-push-3 [unit]
+// spec: branch-update/refresh-record/settled-only-after-the-push [unit]
+// spec: branch-update/refresh-record/settled-only-after-the-push-2 [unit]
+// spec: branch-update/refresh-record/settled-only-after-the-push-3 [unit]
 #[test]
 fn an_update_settles_only_once_pushed_and_drops_only_while_planned() {
     let mut s = accepted();

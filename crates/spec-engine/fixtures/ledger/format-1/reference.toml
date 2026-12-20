@@ -1,4 +1,3 @@
-# implements: spec-engine
 [reference]
 inputs = "sha256:13579bdf02468ace13579bdf02468ace13579bdf02468ace13579bdf02468ace"
 verdict = "met"

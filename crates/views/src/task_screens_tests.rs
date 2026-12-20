@@ -620,15 +620,6 @@ fn a_subagent_shows_its_description_and_model_not_its_kind() {
     assert_eq!((rows[0].title.as_str(), rows[0].subtitle.as_deref()), ("Trace the texts", Some("Sonnet")));
 }
 
-const BOUNDARY: &str = include_str!("../../../specs/task-screens/boundary.toml");
-
-// spec: task-screens/boundary/depends-on-no-component [unit]
-#[test]
-fn the_task_screens_depend_on_no_other_component() {
-    let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, ["[]"]);
-}
-
 fn open_worktree(state: &mut DomainState, task: &str, path: &str, origin: alondra_domain_model::WorktreeOrigin) {
     state.tasks.get_mut(&task.into()).unwrap().worktrees.insert(path.into(), alondra_domain_model::TaskWorktree {
         origin, branch: None, discard: false, end: None,

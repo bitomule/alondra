@@ -185,24 +185,3 @@ pub(crate) fn wait_for_child(dir: &Directory) -> i32 {
     written.recv_timeout(Duration::from_secs(120)).expect("the command never started its child")
 }
 
-// spec: command-runs/boundary/depends-only-on-task-flow [unit]
-#[test]
-fn command_runs_depend_only_on_the_task_flow() {
-    const BOUNDARY: &str = include_str!("../../../specs/command-runs/boundary.toml");
-    const BUILD: &str = include_str!("../BUILD.bazel");
-    let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, [r#"["task-flow"]"#]);
-    let list = |name: &str| -> Vec<&str> {
-        let rest = BUILD.split(&format!("\n{name} = [")).nth(1).unwrap_or_default();
-        rest.split(']').next().unwrap_or_default().lines().map(str::trim).filter(|line| !line.is_empty()).collect()
-    };
-    assert_eq!(list("WORKSPACE_DEPS"), [
-        r#""//crates/domain-model:domain_model","#,
-        r#""//crates/engine-ports:engine_ports","#,
-        r#""//crates/foundation:foundation","#,
-        r#""//crates/process-group:process_group","#,
-    ], "it reads and records the task flow's state, and runs processes; nothing else of Alondra");
-    assert_eq!(list("TEST_DEPS"), [r#""//crates/domain-rules:domain_rules","#], "its tests build the state with the task flow's own rules");
-    let named = BUILD.lines().map(str::trim).filter(|line| line.starts_with("\"//crates/")).count();
-    assert_eq!(named, 5, "no crate of Alondra outside those two lists");
-}

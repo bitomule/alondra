@@ -181,6 +181,7 @@ pub(crate) fn marks_back(text: &str) -> String {
         };
         let (head, rest) = line.split_at(at + "spec:".len());
         let mut refs = vec![];
+        let mut only_numbered = false;
         let mut words = rest.split_whitespace().peekable();
         let mut tail = String::new();
         while let Some(word) = words.next() {
@@ -191,6 +192,7 @@ pub(crate) fn marks_back(text: &str) -> String {
                 if !numbered {
                     refs.push(format!("{}.{}/{id}", parts[0], parts[1]));
                 }
+                only_numbered = numbered;
                 while words.peek().is_some_and(|next| next.starts_with('[')) {
                     let method = words.next().unwrap_or_default();
                     if method.ends_with(']') {
@@ -208,7 +210,9 @@ pub(crate) fn marks_back(text: &str) -> String {
             }
         }
         if refs.is_empty() {
-            out.push_str(line);
+            if !only_numbered {
+                out.push_str(line);
+            }
             continue;
         }
         let ending = if line.ends_with('\n') { "\n" } else { "" };

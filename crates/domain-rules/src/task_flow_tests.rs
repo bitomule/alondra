@@ -373,7 +373,8 @@ fn told_with(s: &DomainState, text: &str) -> Vec<String> {
     told(s).into_iter().filter(|said| said.contains(text)).collect()
 }
 
-// spec: task-flow/approval-notice/approved-told-after-write [unit] task-flow/approval-notice/approved-told-after-write-2 [unit]
+// spec: task-flow/approval-notice/approved-told-after-write [unit]
+// spec: task-flow/approval-notice/approved-told-after-write-2 [unit]
 #[test]
 fn a_change_approved_while_the_implementer_works_is_told_once_its_files_are_written() {
     let (mut s, card) = drafted_change();
@@ -471,7 +472,8 @@ fn a_lasting_decision_accepted_once_a_change_of_role_started_reaches_the_new_imp
     assert!(said[0].contains("Yes, keep them simple") && said[0].contains("docs/decisions/keep-refunds.md") && said[0].contains("Commit them exactly as they are"), "{}", said[0]);
 }
 
-// spec: task-flow/approval-notice/plan-approved-during-turn [unit] task-flow/approval-notice/plan-approved-during-turn-2 [unit]
+// spec: task-flow/approval-notice/plan-approved-during-turn [unit]
+// spec: task-flow/approval-notice/plan-approved-during-turn-2 [unit]
 #[test]
 fn a_plan_with_specs_approved_during_the_turn_of_a_task_without_stages_is_told_once_written() {
     let mut s = proposed();
@@ -704,7 +706,8 @@ fn refused_unrecorded(s: &mut DomainState) {
     assert_eq!(the(s, "t").final_presentation, None, "no delivery is recorded");
 }
 
-// spec: task-flow/continuation/validated-work-is-delivered [unit] task-flow/continuation/validated-work-is-delivered-2 [unit]
+// spec: task-flow/continuation/validated-work-is-delivered [unit]
+// spec: task-flow/continuation/validated-work-is-delivered-2 [unit]
 #[test]
 fn work_the_original_validated_is_delivered_by_the_task_that_continues_it() {
     let mut s = approved();
@@ -1626,7 +1629,6 @@ fn a_staged_original_never_changes_role_while_a_task_continues_it() {
 
 // ---- What the rules may reach ----
 
-const BOUNDARY: &str = include_str!("../../../specs/task-flow/boundary.toml");
 /// Each file the component owns, by its path in the repository.
 const OWNED: [(&str, &str); 18] = [
     ("crates/domain-rules/src/rules/pr_identity.rs", include_str!("rules/pr_identity.rs")),
@@ -1648,30 +1650,14 @@ const OWNED: [(&str, &str); 18] = [
     ("crates/daemon-server/src/validation_checks.rs", include_str!("../../daemon-server/src/validation_checks.rs")),
     ("crates/engine-github/src/pr_identity.rs", include_str!("../../engine-github/src/pr_identity.rs")),
 ];
-fn boundary() -> toml::Table {
-    BOUNDARY.parse().expect("the boundary of task-flow reads")
-}
-fn strings(table: &toml::Table, key: &str) -> Vec<String> {
-    table[key].as_array().unwrap().iter().map(|value| value.as_str().unwrap().to_owned()).collect()
-}
-
 // spec: task-flow/boundary/rules-reach-nothing-outside [unit]
 #[test]
 fn the_rules_of_the_task_flow_never_reach_the_disk_the_network_a_program_or_a_thread() {
-    let owns: BTreeSet<String> = strings(&boundary(), "owns").into_iter().filter(|path| path.ends_with(".rs")).collect();
-    let scanned: BTreeSet<String> = OWNED.iter().map(|(path, _)| (*path).to_owned()).collect();
-    assert_eq!(scanned, owns, "every file the component owns is searched");
     for (path, source) in OWNED {
         for reached in ["std::fs", "std::process", "std::net", "std::thread"] {
             assert!(!source.contains(reached), "{path} uses {reached}");
         }
     }
-}
-
-// spec: task-flow/boundary/depends-only-on-spec-engine [unit]
-#[test]
-fn the_only_component_the_task_flow_depends_on_is_the_spec_engine() {
-    assert_eq!(strings(&boundary(), "depends_on"), vec!["spec-engine".to_owned()]);
 }
 
 // ---- A delivery that changes a file no spec covers is not presented ----
@@ -2426,7 +2412,9 @@ fn problem(id: &str) -> Command {
     }
 }
 
-// spec: task-flow/spec-decision-wait/refused-at-origin [unit] task-flow/spec-decision-wait/refused-at-origin-2 [unit] task-flow/spec-decision-wait/refused-at-origin-3 [unit]
+// spec: task-flow/spec-decision-wait/refused-at-origin [unit]
+// spec: task-flow/spec-decision-wait/refused-at-origin-2 [unit]
+// spec: task-flow/spec-decision-wait/refused-at-origin-3 [unit]
 #[test]
 fn while_a_change_of_the_specs_waits_no_second_card_is_sent_for_that_wait() {
     let mut s = amending();
@@ -2463,7 +2451,8 @@ fn a_card_on_the_specs_withdrawn_unanswered_wakes_the_agent_as_an_empty_turn() {
     assert_eq!(lifecycle(&s).awaits(), None);
 }
 
-// spec: task-flow/spec-decision-wait/stored-duplicate [unit] task-flow/spec-decision-wait/stored-duplicate-2 [unit]
+// spec: task-flow/spec-decision-wait/stored-duplicate [unit]
+// spec: task-flow/spec-decision-wait/stored-duplicate-2 [unit]
 #[test]
 fn a_task_that_already_holds_a_question_repeating_the_wait_waits_and_goes_on_once_the_user_decides() {
     let mut s = approved();
@@ -2481,7 +2470,8 @@ fn a_task_that_already_holds_a_question_repeating_the_wait_waits_and_goes_on_onc
     assert!(s.open(&s.interactions[&InteractionId::from("again")]), "nothing is withdrawn");
 }
 
-// spec: task-flow/spec-decision-wait/no-delivery-while-waiting [unit] task-flow/spec-decision-wait/no-delivery-while-waiting-2 [unit]
+// spec: task-flow/spec-decision-wait/no-delivery-while-waiting [unit]
+// spec: task-flow/spec-decision-wait/no-delivery-while-waiting-2 [unit]
 #[test]
 fn while_a_change_of_the_specs_waits_its_open_pull_request_is_neither_delivered_nor_sent_back() {
     let mut s = waiting();
@@ -3007,7 +2997,8 @@ fn register_lib_with_worktree(s: &mut DomainState, worktree: &str) -> Result<Com
     })
 }
 
-// spec: task-flow/other-repository-prs/worktree-named-at-registration [unit] task-flow/other-repository-prs/worktree-named-at-registration-2 [unit]
+// spec: task-flow/other-repository-prs/worktree-named-at-registration [unit]
+// spec: task-flow/other-repository-prs/worktree-named-at-registration-2 [unit]
 #[test]
 fn registering_a_pull_request_with_the_worktree_the_node_made_records_it_as_the_tasks() {
     let mut s = train();

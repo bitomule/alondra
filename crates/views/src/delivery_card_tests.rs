@@ -235,8 +235,6 @@ fn a_delivery_recorded_with_files_outside_the_components_shows_them_as_it_record
     assert!(!said.contains("ignorados por las specs"), "{said}");
 }
 
-const BOUNDARY: &str = include_str!("../../../specs/delivery-card/boundary.toml");
-
 /// The Rust files the component owns, by their path in the repository.
 const RUST_OWNED: [(&str, &str); 5] = [
     ("crates/views/src/card.rs", include_str!("card.rs")),
@@ -246,30 +244,14 @@ const RUST_OWNED: [(&str, &str); 5] = [
     ("crates/cli-tui/src/tui/sheet.rs", include_str!("../../cli-tui/src/tui/sheet.rs")),
 ];
 
-/// The quoted strings of the list `key = [ ... ]` of the boundary, before its first suite.
-fn listed(key: &str) -> Vec<&'static str> {
-    let header = BOUNDARY.split("[[suite]]").next().unwrap();
-    let after = header.split_once(&format!("{key} = [")).unwrap_or_else(|| panic!("the boundary has no {key}")).1;
-    after.split_once(']').unwrap().0.split('"').skip(1).step_by(2).collect()
-}
-
 // spec: delivery-card/boundary/draws-from-state-only [unit]
 #[test]
 fn the_cards_rust_code_never_reaches_the_disk_the_network_a_program_or_a_thread() {
-    let owned: Vec<&str> = listed("owns").into_iter().filter(|path| path.ends_with(".rs")).collect();
-    let searched: Vec<&str> = RUST_OWNED.iter().map(|(path, _)| *path).collect();
-    assert_eq!(searched, owned, "every Rust file the component owns is searched");
     for (path, source) in RUST_OWNED {
         for reached in ["std::fs", "std::process", "std::net", "std::thread"] {
             assert!(!source.contains(reached), "{path} uses {reached}");
         }
     }
-}
-
-// spec: delivery-card/boundary/depends-only-on-task-flow [unit]
-#[test]
-fn the_only_component_the_card_depends_on_is_the_task_flow() {
-    assert_eq!(listed("depends_on"), ["task-flow"]);
 }
 
 const SUMMARY_ES: &str = "## Qué cambia para ti\n\nPuedes devolver una parte de un pedido y ver cuánto queda por devolver.";

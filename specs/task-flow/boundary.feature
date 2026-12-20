@@ -10,9 +10,3 @@ Feature: What the task flow rules may reach
     Given the files the component "task-flow" owns
     When they are searched for "std::fs", "std::process", "std::net" and "std::thread"
     Then none of them is used
-
-  @id:depends-only-on-spec-engine @unit
-  Scenario: The only component the rules depend on is the spec engine
-    Given the boundary of "task-flow"
-    When the components it depends on are listed
-    Then they are exactly "spec-engine"

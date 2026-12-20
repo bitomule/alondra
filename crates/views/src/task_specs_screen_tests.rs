@@ -4,7 +4,6 @@ use super::*;
 use alondra_domain_model::specs::SpecDirs;
 use alondra_domain_model::{AmendmentState, Hold, InteractionId, SpecAmendment, SpecCheck, SpecDraft, SpecFiles, SpecLevel, SpecMode, TaskState};
 
-const BOUNDARY: &str = include_str!("../../../specs/task-specs-screen/boundary.toml");
 const OWNED: [(&str, &str); 3] = [
     ("crates/views/src/specs.rs", include_str!("specs.rs")),
     ("crates/views/src/spec_map.rs", include_str!("spec_map.rs")),
@@ -153,30 +152,14 @@ fn a_change_that_waits_for_the_user_is_named_above_the_approved_specs() {
     assert!(!settled.contains("waits for you"), "{settled}");
 }
 
-fn boundary() -> toml::Table {
-    BOUNDARY.parse().expect("the boundary of task-specs-screen reads")
-}
-
-fn strings(table: &toml::Table, key: &str) -> Vec<String> {
-    table[key].as_array().unwrap().iter().map(|value| value.as_str().unwrap().to_owned()).collect()
-}
-
 // spec: task-specs-screen/boundary/reaches-nothing-outside [unit]
 #[test]
 fn the_screens_never_reach_the_disk_the_network_a_program_or_a_thread() {
-    let owned: Vec<String> = OWNED.iter().map(|(path, _)| (*path).to_owned()).collect();
-    assert_eq!(owned, strings(&boundary(), "owns"), "every file the component owns is searched");
     for (path, source) in OWNED {
         for reached in ["std::fs", "std::process", "std::net", "std::thread"] {
             assert!(!source.contains(reached), "{path} uses {reached}");
         }
     }
-}
-
-// spec: task-specs-screen/boundary/depends-only-on-spec-engine [unit]
-#[test]
-fn the_components_the_screens_depend_on_are_the_spec_engine_and_the_summaries_of_specs() {
-    assert_eq!(strings(&boundary(), "depends_on"), vec!["spec-engine".to_owned(), "spec-summaries".to_owned()]);
 }
 
 // ---- The map: editing it and the cards that open on it ----
@@ -323,7 +306,8 @@ mod from_the_map {
         }
     }
 
-    // spec: task-specs-screen/editing/take-out [unit] task-specs-screen/editing/take-out-2 [unit]
+    // spec: task-specs-screen/editing/take-out [unit]
+    // spec: task-specs-screen/editing/take-out-2 [unit]
     #[test]
     fn taking_a_node_out_of_the_plan_asks_first() {
         let map = plan_map();

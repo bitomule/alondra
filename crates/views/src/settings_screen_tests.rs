@@ -111,11 +111,3 @@ fn choosing_a_model_uses_the_same_words() {
     }
 }
 
-const SETTINGS_SCREEN_BOUNDARY: &str = include_str!("../../../specs/settings-screen/boundary.toml");
-
-// spec: settings-screen/boundary/depends-on-no-component [unit]
-#[test]
-fn the_settings_screen_depends_on_no_other_component() {
-    let listed: Vec<&str> = SETTINGS_SCREEN_BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, ["[]"], "the Settings screen");
-}

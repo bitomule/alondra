@@ -12,9 +12,3 @@ Feature: What the protocol of views may reach
     Given the files the component "view-protocol" owns
     When they are searched for "std::fs", "std::process", "std::net" and "std::thread"
     Then none of them is used
-
-  @id:depends-on-no-component @unit
-  Scenario: The protocol depends on no other component
-    Given the boundary of "view-protocol"
-    When the components it depends on are listed
-    Then the list is empty

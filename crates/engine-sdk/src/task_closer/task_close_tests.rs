@@ -731,7 +731,8 @@ fn waiting_lines(log: &alondra_foundation::log::RunLog) -> Vec<String> {
     log.lines().into_iter().filter(|line| line.contains("waiting task")).collect()
 }
 
-// spec: task-close/idle-worktree-release/never-started-released-at-start [unit] task-close/idle-worktree-release/never-started-released-at-start-2 [unit]
+// spec: task-close/idle-worktree-release/never-started-released-at-start [unit]
+// spec: task-close/idle-worktree-release/never-started-released-at-start-2 [unit]
 // spec: task-close/idle-worktree-release/clean-released-when-back-in-queue [unit]
 #[test]
 fn the_start_releases_once_the_clean_worktrees_of_waiting_tasks() {
@@ -852,7 +853,8 @@ fn launched_end(f: &crate::engine_fixtures::orchestrator_tools::Fixture, dir: &P
     f.domain.state().unwrap().tasks[&TaskId::from("t")].worktrees.get(dir.to_str().unwrap()).map(|worktree| worktree.end)
 }
 
-// spec: task-close/idle-worktree-release/made-when-node-starts [unit] task-close/idle-worktree-release/made-when-node-starts-2 [unit]
+// spec: task-close/idle-worktree-release/made-when-node-starts [unit]
+// spec: task-close/idle-worktree-release/made-when-node-starts-2 [unit]
 #[tokio::test]
 async fn a_launch_with_no_free_slot_makes_no_worktree_until_the_task_is_admitted() {
     use alondra_engine_admission::AdmissionOf as _;
