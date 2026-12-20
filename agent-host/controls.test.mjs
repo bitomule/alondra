@@ -30,6 +30,9 @@ try {
     assert.deepEqual((await owner.command({ type: 'mcp_status' })).outcome, { status: 'rejected', code: 'session_absent', message: 'No Claude session is running on this host' }, 'a control before the launch is refused');
     assert.deepEqual(controls(host), [], 'and never reaches Claude');
 
+    assert.deepEqual((await owner.command({ type: 'interrupt' })).outcome, { status: 'rejected', code: 'session_absent', message: 'No Claude session is running on this host' }, 'an interrupt that reaches a host whose session never opened has no turn to stop and never ends the host');
+    assert.deepEqual(controls(host), [], 'and never reaches Claude either');
+
     const launch = await owner.command({ type: 'start', cwd: host.config.native.cwd, input_id: input(1), prompt: 'first prompt' });
     assert.deepEqual(launch.outcome, { status: 'accepted', phase: 'offered' }, host.stderr());
     await sdk(owner, 'result');
