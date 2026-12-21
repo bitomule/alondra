@@ -1,0 +1,63 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "c81424ce18a898b26e0278fafb9156ef",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "branch-update/delivered-pr/accepted-joined-entry-merges-without-the-node",
+          "digest": "53036c0743c121dae79ff6cc40f058a1d8167b4d0d90f5d32e8c37cec606724a"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/delivered-pr/accepted-merges-without-the-node",
+          "digest": "50e357d90f2778343a205ae3833ac4c1b0af4070077e5d1b30479f3fff38b8b7"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/delivered-pr/accepted-with-expired-goes-back-listing-them",
+          "digest": "0198af22c40645aef55e592bd623a5f39866301c48b03823dc27b50e849ac6b8"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/delivered-pr/awaiting-review-is-brought-up-to-date",
+          "digest": "99c76b5120b80edfe7c1de5fea43cba52847ff74bdaa48160e1907f07c15307d"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/delivered-pr/other-base-goes-back-as-before",
+          "digest": "51f6e3dbe5694b4a7a255c764bc61feb06a33d72615c39a528ec359aabda80da"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/delivered-pr/real-conflict-goes-back-as-before",
+          "digest": "cd37204b7b998729aeba0e6eab459b86978d0d3b640455ee745f4ae1fe095421"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/delivered-pr/restart-after-the-push",
+          "digest": "4abd0d2375ef55efbb04d70a10ea3270ccd67d07390225437c08654c93af8a41"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/delivered-pr/restart-before-the-push",
+          "digest": "6dec3cbaed247c7ced66df0092ab9c24bf4c05a4164e7aea5137579a789d9218"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/delivered-pr/stacked-goes-back-as-before",
+          "digest": "df08af4d15c35a0c1f6e34e74b2f179dcf0babfd3cc45c4275ef937a7eeced64"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "be96a37c4022250d13d571d6240d543f9242c9312799b25c760dc6eee5b6955b"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
