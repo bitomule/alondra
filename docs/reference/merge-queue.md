@@ -16,4 +16,4 @@ When bringing a pull request up to date leaves a suite whose current fingerprint
 ## What the queue may reach
 <!-- section: merge-queue.boundary-overview explains: merge-queue.boundary, boundary:merge-queue -->
 
-The queue runs commands and git only in the task's own worktree, pushes only to that task's branch, and depends on the branch update, the spec engine, the spec reading (how it opens the task's worktree to read its specs), the GitHub reads (how it asks GitHub and reads reviews) and the task close (which pull request a GitHub answer is).
+The queue runs commands and git only in the task's own worktree, pushes only to that task's branch, and depends on the branch update, the spec engine, the spec reading (how it opens the task's worktree to read its specs), the GitHub reads (how it asks GitHub and reads reviews), the task close (which pull request a GitHub answer is) and the task flow (the specs it reads and the validation items it lists).
