@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "2f4bb64260d9040b3f946f821ce2239f",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/changes-requested/leaves-review",
+          "digest": "86ba76720a364835c0086938097d67df5874dc15bf6afe69658ca92ba9f62a1d"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/changes-requested/presents-again-returns-to-review",
+          "digest": "03cc8332735e12585e9c50166a258f5d9004474ab3e9fd18f19248775cfe9928"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/changes-requested/works-behind-its-own-command",
+          "digest": "0d3641c160582dfefab3ca7f258af7434fac0a2c40677d8dd605cb898c1a7803"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
