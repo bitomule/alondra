@@ -303,21 +303,38 @@ fn held_folders(domain: &dyn Runtime, state: &DomainState) -> (HashSet<PathBuf>,
     (paths, names)
 }
 
-/// Removes each listed worktree under a worktrees folder that no task holds, unlocked and with no
-/// work of its own. Its branch stays.
+/// The folders an ended task recorded as its own, whatever their record says now.
+fn recorded_by_ended(state: &DomainState) -> HashSet<PathBuf> {
+    state.tasks.values().filter(|task| task.over())
+        .flat_map(|task| task.worktrees.keys().map(|path| canonical(Path::new(path))))
+        .collect()
+}
+
+/// Removes each listed worktree under a worktrees folder that an ended task recorded and no task
+/// still holds, unlocked and with no work of its own; its branch stays. A worktree no task ever
+/// recorded is never removed: it is written down for `alondra doctor` to list.
 async fn remove_orphans(domain: &dyn Runtime, listing: &[Listed]) {
     let state = domain.state();
     let (held, names) = held_folders(domain, &state);
+    let ended = recorded_by_ended(&state);
+    let recorded: HashSet<PathBuf> = state.tasks.values().flat_map(|task| task.worktrees.keys().map(|path| canonical(Path::new(path)))).collect();
     drop(state);
     let worktrees = domain.ports().worktrees();
-    for listed in listing.iter().filter(|listed| !listed.main && !listed.locked) {
+    let mut unrecorded = vec![];
+    for listed in listing.iter().filter(|listed| !listed.main) {
         let dir = listed.path.as_path();
         let managed = dir.parent().is_some_and(|parent| parent.ends_with(".claude/worktrees")) || worktrees.stored(dir).is_some();
         let own = canonical(dir);
         let named = dir.file_name().and_then(|name| name.to_str())
             .is_some_and(|name| names.iter().any(|task| name == task || name.starts_with(&format!("{task}-reopened-"))));
-        if !managed || named || held.iter().any(|path| path.starts_with(&own)) || !worktrees.exists(dir)
-            || crate::task_worktrees::may_handle(domain, &dir.to_string_lossy()).is_err() {
+        if !managed || named || held.iter().any(|path| path.starts_with(&own)) || !worktrees.exists(dir) {
+            continue;
+        }
+        if !recorded.contains(&own) {
+            unrecorded.push(listed.path.clone());
+            continue;
+        }
+        if listed.locked || !ended.contains(&own) || crate::task_worktrees::may_handle(domain, &dir.to_string_lossy()).is_err() {
             continue;
         }
         match worktrees.own_work(dir).await {
@@ -329,11 +346,16 @@ async fn remove_orphans(domain: &dyn Runtime, listing: &[Listed]) {
             }
         }
         match worktrees.remove_linked(dir).await {
-            Ok(TaskWorktree::Removed { freed }) => log!("removed the worktree {}, which no task holds: {} freed", dir.display(),
+            Ok(TaskWorktree::Removed { freed }) => log!("removed the worktree {} of an ended task: {} freed", dir.display(),
                 alondra_core::machine_incident::bytes_text(freed, Lang::En)),
             Ok(_) => {}
-            Err(why) => log!("could not remove the worktree {}, which no task holds: {why}", dir.display()),
+            Err(why) => log!("could not remove the worktree {} of an ended task: {why}", dir.display()),
         }
+    }
+    unrecorded.sort();
+    unrecorded.dedup();
+    if let Err(why) = alondra_core::unrecorded_worktrees::write(domain.home(), &unrecorded) {
+        log!("could not write down the worktrees no task recorded: {why}");
     }
 }
 
