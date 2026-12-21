@@ -1,0 +1,93 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "47974b17fdb21cf5537f071f2de72c15",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "antigravity/sessions/a-session-agy-forgot-starts-with-the-handoff",
+          "digest": "f3659f9b7e954dfc27baf92f94441a082afcda56c5f0093fdb1cbda26dafe435"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/sessions/agy-dies-mid-turn",
+          "digest": "30d61676c621a4fc373e385cb54f018c4e0ddec1c64b7a472de27b5cc2a712b9"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/sessions/close-is-orderly",
+          "digest": "e95ed98294645e07e5f7de1a8a329f5b51d4d767afe5a2ac928f67aae0b59cad"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/sessions/force-stop-ends-agys-group",
+          "digest": "58c2e1d6cb4252917308392d815d299fe2520a185344e8d4ac066e55d922f685"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/sessions/force-stop-kills-agy",
+          "digest": "44831616c0d90afa97e62dfc707ceb9b7859fcde4242a5cdca837759fa5c2f75"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/sessions/interrupt-cancels-the-turn",
+          "digest": "7496ea1ae80a428986a325e3a27dbacb8b99a2e3757eaa22f9185d68cba75b12"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/sessions/kept-once-instructions-sent",
+          "digest": "43495ae3963f7ba4dcfeacc11afa273f3ceedaa1cf23ad47437329991ae4ef74"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/sessions/later-host-resumes",
+          "digest": "309e6242c626c2cf25e115fbe709e76871b679b992caf72b84628521752b0441"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/sessions/not-resumed-elsewhere",
+          "digest": "9ab7fb7a7f62625d3a4af463c699961bff4aa49029f910d2412220b6b908e37f"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/sessions/one-prompt-at-a-time",
+          "digest": "1e72b91c8cc2e6048d866062a5e040fa0a67df3e700a7648a438676ded2de9c6"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/sessions/prompt-error-keeps-no-text",
+          "digest": "9ba70c60f75c5161b8e0c10bb4dbb8a5ce7c4b85aa87269bf54895179d1d49b1"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/sessions/prompt-turn-sequence",
+          "digest": "cbf1598291428f7651afa6f9da705c5ee9bd66cf43ec32bb25dd4640a19bbeea"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/sessions/session-stored-privately",
+          "digest": "0cbba2eaa70aad6d9a8f940bc8933dc49611536786f34421413d1a1c12afa0b3"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/sessions/signed-out-resume-refused",
+          "digest": "8ffc6b489345762382b43fda0d8ffff9dac55e7ce3469560bf8cca476bf23fa2"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/sessions/stored-file-must-be-private",
+          "digest": "f564d372cbafb71ea0c7c83ec991918e0ac2453e36397d03fc78615b4ec9406f"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
