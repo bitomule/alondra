@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "7dd8d240b0d6d7bee2b1253a40ae9e1b",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "usage-hold/held-state/card-names-the-provider",
+          "digest": "3dc6df3a2af9928446e6a911c2bc092d4a0c5cd30c91d003a7a0db244b9111dd"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/held-state/card-says-what-it-waits-for",
+          "digest": "747b0dea15afceea9b15206df5e4c6362a0769325c29cccc4e691d75b5d906d8"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/held-state/state-after-reset-passed",
+          "digest": "4585cb3968107d1c493f73d983cb73c674f9ae52c91d53a1c0ae972e6ec0967f"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/held-state/state-names-the-account",
+          "digest": "a2eb9186a3882e2e7de9c7130a24a44df35782a03f97a4334ee32fc27b0a5675"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/held-state/state-names-the-account-of-another-provider",
+          "digest": "63f21b6e8b28bac348d48013bc81f35c56014e285e1fab511b5dec786c500f3b"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/held-state/state-names-the-provider",
+          "digest": "44feea97ee37d71ad7427944a9a0e1cabbca31d7102c0fc27bc8adac6a5c1b4c"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/held-state/state-with-reset-ahead",
+          "digest": "5eacfca49d119957718a6bc3d6ef3e516763ed88c9d5b6c39afb68f1d9cbaedd"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/held-state/state-without-reset",
+          "digest": "71ab5be3c11979ccdab9b02bf642ca317c269a76cca234c28fcf136225fe20b1"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
