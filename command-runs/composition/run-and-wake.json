@@ -1,0 +1,83 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "c53395381e2de4e170cdcd561e922c3b",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "command-runs/run-and-wake/alondra-restarts",
+          "digest": "c598b63eb4a60c1e84df9f09a117dff369723f47d313a121fae1ed39c27d30a2"
+        },
+        {
+          "role": "child",
+          "id": "command-runs/run-and-wake/cannot-start",
+          "digest": "d2994d19304bb15c3d5aceb0832e861f2e58bbb5784876102fb63d3916ba7410"
+        },
+        {
+          "role": "child",
+          "id": "command-runs/run-and-wake/command-fails",
+          "digest": "356be8288cd800b2bdd85ad3263d22b452521c0f6b7ae350f3e4f310569c8186"
+        },
+        {
+          "role": "child",
+          "id": "command-runs/run-and-wake/command-passes",
+          "digest": "03c1cfc8923c572dfbba88958a0f1ceca551da726486c8842a586641c3654bd8"
+        },
+        {
+          "role": "child",
+          "id": "command-runs/run-and-wake/guide-hands-waits-to-alondra",
+          "digest": "96eb1ab83caad59fabab379ccf25fd3943fb25e58caa6852306976a8a23670d5"
+        },
+        {
+          "role": "child",
+          "id": "command-runs/run-and-wake/limits",
+          "digest": "da1d0b3ee945907aa7c47deffbd3bbb7dd7ddb4feabb805e1fd42e5992c83ccc"
+        },
+        {
+          "role": "child",
+          "id": "command-runs/run-and-wake/node-paused-meanwhile",
+          "digest": "253533e7c111295f82df80e407c86d03dce43673190b80753e0ae2679b3a49f3"
+        },
+        {
+          "role": "child",
+          "id": "command-runs/run-and-wake/node-paused-meanwhile-2",
+          "digest": "e388dfd2715f08cb4e8abf5deee63197c1ce1e7a960c0cfc16660b8c81a42ab1"
+        },
+        {
+          "role": "child",
+          "id": "command-runs/run-and-wake/sent-twice-runs-once",
+          "digest": "9c395dc3f59ebb4c0b268d9fdcf16bc5a389f6df35c78c77ee954f408ed3017a"
+        },
+        {
+          "role": "child",
+          "id": "command-runs/run-and-wake/several-wake-once",
+          "digest": "d02de59d6a847acfdf01fdbc0239bb2759fd4ee147a418d100bdc19a0c9e3e1c"
+        },
+        {
+          "role": "child",
+          "id": "command-runs/run-and-wake/task-closed-stops-commands",
+          "digest": "2e62a16f88a554ed433f9224b23033f6f74e5e57c3ab17ee1c37abef147bc1b6"
+        },
+        {
+          "role": "child",
+          "id": "command-runs/run-and-wake/time-limit",
+          "digest": "035b96cc578d7a266c1bc27900e534954e8203f5ce0d817bc7a6c01d28bae967"
+        },
+        {
+          "role": "child",
+          "id": "command-runs/run-and-wake/waiting-is-not-an-empty-turn",
+          "digest": "f1dfc56ee595819783f01c96b25bfa2dd795a7e8521a9f7d0d94ea24772c2bf6"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
