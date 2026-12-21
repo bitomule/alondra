@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "8b866589acd1a2b28821eeb6ad32314d",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "account-usage/quota-line/measured-windows",
+          "digest": "b250a3b6a56d73a3f6972a9ba7e8803e827bc45a6402c29522286cb27bcf9be9"
+        },
+        {
+          "role": "child",
+          "id": "account-usage/quota-line/never-measured",
+          "digest": "ea8b31f099e655a11a7bec6ff0ec0e11c83d4bf300b5f19940cffaee041bf095"
+        },
+        {
+          "role": "child",
+          "id": "account-usage/quota-line/old-reading-says-its-age",
+          "digest": "60949fd1ccc1651cdc9cd22867ee6a5ecf952bd0abab536169d38468b73b9053"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
