@@ -1,0 +1,63 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "6e599a6cd1757127e787f35be37d550f",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "account-usage/unavailable-provider/can-work-again",
+          "digest": "243619a337a13fe5d244d9b06e7d13ef2917721e5d020598aecd2b95285cb0f1"
+        },
+        {
+          "role": "child",
+          "id": "account-usage/unavailable-provider/disabled-never-comes-back",
+          "digest": "98ea3848d368f532c90106c08d6d2f91f0511a726ed77a7831919a46ed69a6c2"
+        },
+        {
+          "role": "child",
+          "id": "account-usage/unavailable-provider/first-choice-records-nothing",
+          "digest": "702215f848bbcd97952a2d63d750d4101699f1c01d464fd314cd5575f60bfc43"
+        },
+        {
+          "role": "child",
+          "id": "account-usage/unavailable-provider/no-record-no-reason",
+          "digest": "4fd40a2115e07d008fa91f5195a5cf0a92513e9809264947d6892c944b6600dd"
+        },
+        {
+          "role": "child",
+          "id": "account-usage/unavailable-provider/older-sentences-still-read",
+          "digest": "0d48996150ec197a73a6eb81232c4344240c048cdd491f04f2374719440a5c89"
+        },
+        {
+          "role": "child",
+          "id": "account-usage/unavailable-provider/provider-is-read-from-the-record",
+          "digest": "1db2b385cbf00126147fd64f2f415b7eacfc69bef809d2c7b22755e181af073e"
+        },
+        {
+          "role": "child",
+          "id": "account-usage/unavailable-provider/record-survives-a-restart",
+          "digest": "bbf4fbc90d36ef3645b42ab51781fd81f4a89ab3c178caed4fb20c79e2e5a424"
+        },
+        {
+          "role": "child",
+          "id": "account-usage/unavailable-provider/routing-records-the-provider",
+          "digest": "801aeac852e479375415eba5e60a2e37d327d04c1f7999ad35b8f8718a297077"
+        },
+        {
+          "role": "child",
+          "id": "account-usage/unavailable-provider/says-the-accounts-state",
+          "digest": "71c755da425a3e0c477d0005493b52f07512335d61c061254f0cf1dfeef3e950"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
