@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "b17d0b682523c3d190e1acbc5b21bb9c",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "node-veto/hook/auto-approved-refused",
+          "digest": "fa77fdafb56fcacf758b3850ce5a1322a5730eaa0248e0c231b1770cd148869e"
+        },
+        {
+          "role": "child",
+          "id": "node-veto/hook/failed-check-goes-on",
+          "digest": "90b6a88f187a5c05bab33cf222dff5c605cdd2582e93d0d8f6b74d7b0cd8bf68"
+        },
+        {
+          "role": "child",
+          "id": "node-veto/hook/no-self-wake-tools",
+          "digest": "d841fea72dff5d9ab9d91f94f133c821abd605508270b0e47d450cc61f41348b"
+        },
+        {
+          "role": "child",
+          "id": "node-veto/hook/orchestrator-refused",
+          "digest": "a043639cb65cb7b161d9323124f61791e71aac26221ddf69408ac5e03322f04d"
+        },
+        {
+          "role": "child",
+          "id": "node-veto/hook/ordinary-call-goes-on",
+          "digest": "8738a60509b237eb5fcfa2007218575cb01e3e88b2d02925e53a95e2c297045f"
+        },
+        {
+          "role": "child",
+          "id": "node-veto/hook/subagent-refused",
+          "digest": "058c9befd7e650d6af6c64fb127adbda800211f0e4d8f020f49f8df9ba3de7e4"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
