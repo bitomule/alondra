@@ -215,6 +215,10 @@ fn check_result(record: &Recorded<'_>) -> std::result::Result<Checked, Problem> 
     if record.kind.judgment() && record.verdict != ValidationVerdict::Incomplete && reasoning.is_none() {
         return Err(Problem::new("invalid_input", "reasoning", "A judgment carries its reasoning: what you looked at and why it holds or does not"));
     }
+    if record.kind == ValidationKind::Composition && record.verdict != ValidationVerdict::Incomplete && nearest_wrong.is_none() {
+        return Err(Problem::new("invalid_input", "nearest_wrong",
+            "Name in nearest_wrong a possible gap in the composition: what the rules under the parent would still accept that the parent does not allow"));
+    }
     if record.kind == ValidationKind::Adequate && record.verdict == ValidationVerdict::Met && nearest_wrong.is_none() {
         return Err(Problem::new("invalid_input", "nearest_wrong",
             "Name in nearest_wrong the nearest wrong behaviour these tests would still accept: it shows how far the tests reach"));

@@ -187,14 +187,43 @@ fn standalone_command() -> clap::Command {
     translated(Standalone::command())
 }
 
+/// One judgment a validator recorded, whose ledger entry the checkout holds.
+pub struct RecordedJudgment {
+    /// `<spec>/<scenario>` or a section id; in a project Probata reads, `<component>/<rule>` with ` [<method>]` for a judgment of a method.
+    pub subject: String,
+    pub kind: RecordKind,
+    pub verdict: RecordVerdict,
+    pub evidence: Vec<PathBuf>,
+    pub reasoning: Option<String>,
+    pub nearest_wrong: Option<String>,
+}
+
 /// Writes the ledger entry of one judgment into the checkout that holds `folder`, as
-/// `alondra spec record` does; evidence paths are relative to the checkout's root.
-pub fn record_at(folder: &Path, subject: &str, kind: RecordKind, verdict: RecordVerdict, evidence: &[PathBuf], out: &mut dyn Write) -> Result<i32> {
+/// `alondra spec record` does; evidence paths are relative to the checkout's root. In a project
+/// Probata reads the subject names its method, the evidence comes from the rule and the judge is
+/// an agent, with the reasoning the validator gave.
+pub fn record_at(folder: &Path, judgment: &RecordedJudgment, out: &mut dyn Write) -> Result<i32> {
     let root = repository_root(folder)?;
     let paths = listed(&root)?;
-    let evidence = evidence.iter().map(|path| root.join(path)).collect();
-    let command = SpecCmd::Record { subject: subject.to_owned(), kind, verdict, evidence, reasoning: None, nearest_wrong: None, method: None, by: None, model: None };
+    let by_probata = matches!(settings_at(&root), Ok(Ok(settings)) if settings.specs.engine == Engine::Probata);
+    let RecordedJudgment { subject, kind, verdict, evidence, reasoning, nearest_wrong } = judgment;
+    let command = match by_probata {
+        true => {
+            let (subject, method) = split_method(subject);
+            let by = method.is_some().then_some(RecordJudge::Agent);
+            SpecCmd::Record { subject, kind: *kind, verdict: *verdict, evidence: vec![], reasoning: reasoning.clone(), nearest_wrong: nearest_wrong.clone(), method, by, model: None }
+        }
+        false => SpecCmd::Record { subject: subject.clone(), kind: *kind, verdict: *verdict, evidence: evidence.iter().map(|path| root.join(path)).collect(), reasoning: None, nearest_wrong: None, method: None, by: None, model: None },
+    };
     run_in(&root, paths, command, false, out)
+}
+
+/// `billing/refund [review]` as the rule and its method.
+fn split_method(subject: &str) -> (String, Option<String>) {
+    match subject.trim().rsplit_once(" [").and_then(|(rule, method)| Some((rule, method.strip_suffix(']')?))) {
+        Some((rule, method)) => (rule.trim().to_owned(), Some(method.to_owned())),
+        None => (subject.trim().to_owned(), None),
+    }
 }
 
 pub fn run(command: SpecCmd, json: bool) -> Result<()> {

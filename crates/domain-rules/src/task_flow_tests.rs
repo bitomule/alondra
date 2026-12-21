@@ -3209,7 +3209,15 @@ fn the_composition_of_a_parent_rule_reaches_the_round_and_is_recorded() {
     next_stage(&mut s, "c", 3);
     assert_eq!(state_of(&s, PARENT), ValidationState::Running);
 
-    must(&mut s, node("c"), judged(PARENT, ValidationKind::Composition, ValidationVerdict::Met));
+    let Command::RecordValidation { nearest_wrong, .. } = judged(PARENT, ValidationKind::Composition, ValidationVerdict::Met) else { unreachable!() };
+    assert_eq!(nearest_wrong, None);
+    let composition = |nearest_wrong: Option<&str>| {
+        let Command::RecordValidation { task_id, subject, check, verdict, reasoning, output, evidence, inputs, listed, head, .. } = judged(PARENT, ValidationKind::Composition, ValidationVerdict::Met) else { unreachable!() };
+        Command::RecordValidation { task_id, subject, check, verdict, reasoning, nearest_wrong: nearest_wrong.map(Into::into), output, evidence, inputs, listed, head }
+    };
+    let refused = exec(&mut s, node("c"), composition(None)).unwrap_err();
+    assert_eq!((refused.code.as_str(), state_of(&s, PARENT)), ("invalid_input", ValidationState::Running), "{}", refused.message);
+    must(&mut s, node("c"), composition(Some("Refunding twice")));
 
     assert_eq!(state_of(&s, PARENT), ValidationState::Met);
     let record = validation(&s).record(PARENT, ValidationKind::Composition, &item(PARENT, ValidationKind::Composition).inputs).expect("the judgment is recorded");

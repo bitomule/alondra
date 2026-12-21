@@ -1066,6 +1066,31 @@ fn recording_the_composition_of_a_probata_parent_rule_cleans_it() {
     assert!(!probata_items(&report).iter().any(|(_, subject, _)| subject == "billing/refunds"), "{report}");
 }
 
+// spec: node-calls/validation-batch/judgments-are-written-to-the-ledger [unit]
+#[test]
+fn a_validators_judgments_reach_the_ledger_of_a_probata_project_with_their_method_and_reasoning() {
+    use alondra_spec_cli::{RecordKind, RecordVerdict, RecordedJudgment, record_at};
+    let judgment = |subject: &str, kind| RecordedJudgment { subject: subject.into(), kind, verdict: RecordVerdict::Met, evidence: vec![], reasoning: Some("The scenarios add up".into()), nearest_wrong: Some("Refunding twice".into()) };
+    let root = probata_repository_with("ok", PROBATA_METHODS, &format!("{BILLING_FEATURE}{REFUNDS_PARENT}"), &["refund-what-is-left", "refunds/refund-what-is-left", "refunds/refund-in-full"]);
+    assert_eq!(inside(&root, &["run", "billing"]).0, 0);
+    let mut said = vec![];
+
+    let code = record_at(&root, &judgment("billing/refunds", RecordKind::Composition), &mut said).unwrap();
+
+    assert_eq!(code, 0, "{}", String::from_utf8_lossy(&said));
+    assert_eq!(verdict(&root, "billing/composition/refunds.json"), "met");
+
+    let reviewed = repository_reviewed_by("agent");
+    assert_eq!(inside(&reviewed, &["run", "billing"]).0, 0);
+    let mut said = vec![];
+    let evidence_is_the_rules = RecordedJudgment { evidence: vec!["notes.png".into()], ..judgment("billing/refund-what-is-left [review]", RecordKind::Judged) };
+
+    let code = record_at(&reviewed, &evidence_is_the_rules, &mut said).unwrap();
+
+    assert_eq!(code, 0, "{}", String::from_utf8_lossy(&said));
+    assert_eq!(verdict(&reviewed, PROBATA_REVIEW_ENTRY), "met");
+}
+
 // spec: spec-cli/probata-projects/record-a-judged-method [unit]
 #[test]
 fn recording_the_judgment_of_a_method_an_agent_or_a_person_judges() {
