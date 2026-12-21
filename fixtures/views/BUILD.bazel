@@ -27,6 +27,14 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
+# Every Done, Problem and Permission card as each client is served it, in English and Spanish:
+# the gallery draws them and the card-reading check reads them.
+filegroup(
+    name = "card_catalog",
+    srcs = glob(["card-catalog/*.json"], allow_empty = True),
+    visibility = ["//visibility:public"],
+)
+
 # Views as a daemon newer than the client sends them: kinds and values the client does not know.
 filegroup(
     name = "newer_daemon",
