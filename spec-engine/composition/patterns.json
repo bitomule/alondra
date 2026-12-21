@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "2f2ef38c8487790a789c6c34b2a54928",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-engine/patterns/double-star-crosses-segments",
+          "digest": "9e8838b80da96786f61fe708f5cbc8ef86c517641a4f1d06657d027726b4f5b2"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/patterns/literal-pattern-is-compared-whole",
+          "digest": "f54b0185db47d0d012b0a4bfa0368b7064bf65877a3062829b5a2a058c8e4287"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/patterns/literal-pattern-matches-itself",
+          "digest": "5a4786d76c82f9a760de935ef4174ea2c468aec173033c28ad70c52b69ff1314"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/patterns/matching-is-case-sensitive",
+          "digest": "ea879ca4eb39b4ba5d7a7a7e53ab531c89c7d9d529359cfe3240e050d78a74b5"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/patterns/repeated-double-stars-are-one",
+          "digest": "8c18c62232d8c8b4ec99bf234bd234682b694d64eee06d1ac635a14f8e788db1"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/patterns/star-stays-in-one-segment",
+          "digest": "0f17452064c69def492ae638cc5d6f07ad128792ede9351d34e549be1c6bf427"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/patterns/trailing-double-star-takes-everything-below",
+          "digest": "d8f670dd2d3694c1b892ee048678ec7fedad9ffac4b863a62fe446957383472f"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
