@@ -35,4 +35,4 @@ A merge you or a node run with git on this Mac joins ledger entries only when th
 ## What the update may reach
 <!-- section: branch-update.boundary-overview explains: branch-update.boundary -->
 
-The update runs git only in the task's own worktree and pushes only to that task's branch. It depends on the spec engine (which files are derived and how ledger entries join), the spec reading (the task's specs in its worktree), the task flow (the specs and validation items it reads) and the GitHub reads (the pull request and the commands it runs against GitHub), and on no other component.
+The update runs git only in the task's own worktree and pushes only to that task's branch. It depends on the spec engine (which files are derived and how ledger entries join), the spec reading (the task's specs in its worktree), the task flow (the specs and validation items it reads), the task close (the ports and the reading of the spec worktrees, through which it reads the specs of a commit) and the GitHub reads (the pull request and the commands it runs against GitHub), and on no other component.

@@ -25,7 +25,7 @@ inputs = [
   "crates/system/src/lib.rs",
   "crates/system/src/spec_worktree.rs",
 ]
-depends_on = ["github-reads", "spec-engine", "spec-reading", "task-flow"]
+depends_on = ["github-reads", "spec-engine", "spec-reading", "task-close", "task-flow"]
 
 [[suite]]
 id = "git"
