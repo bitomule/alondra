@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "52537109fbdbdb6bd22c4ca7106fc773",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "metrics-report/figures/average-or-median",
+          "digest": "d658501cbd7eaaf51456d68d99f30d72f03e589e6086a669f40e4baac6322a31"
+        },
+        {
+          "role": "child",
+          "id": "metrics-report/figures/group-row-says-average",
+          "digest": "00b70bee0ccb677357446615bada6b2f43ea07507374fb044f7e1e3799eb66b5"
+        },
+        {
+          "role": "child",
+          "id": "metrics-report/figures/other-units-move-in-percent",
+          "digest": "0a3b7764ba22b7597de340de94ea632898bc802df20d3388dccfb63152ee4dfa"
+        },
+        {
+          "role": "child",
+          "id": "metrics-report/figures/share-moves-in-points",
+          "digest": "fa8e6ccbadd47a99016a728fe2052eeb3a46443ecda50c40f9ea7396f4d80a53"
+        },
+        {
+          "role": "child",
+          "id": "metrics-report/figures/tokens-in-millions",
+          "digest": "402f7c88a088488accda2f2f77119ad71a24ef956abe57694672e5c0ea4a35ad"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
