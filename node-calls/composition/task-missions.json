@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "454116dd9a0ca710e6af3f6d20952e6e",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "node-calls/task-missions/legacy-plans",
+          "digest": "67823cea3efbefb1177b33d6617c68c6f2b11b9d48a03a08bc6a7585a277cb1a"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/task-missions/mission-shape",
+          "digest": "b1b2461bc9de5265d962ef8f12416950807f8aa998d7912d75f8d4545fcc7068"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/task-missions/mission-shape-2",
+          "digest": "4ea100266889b2a6cdbae0e0eb3d530bb55814b197050dcef864a92348bf2c41"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/task-missions/suggestion-mission",
+          "digest": "c68f02eebdae0f227751698d38bc46c6793fbea13631b5b66017a4f3177d21e9"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/task-missions/suggestion-mission-2",
+          "digest": "9ef8654866dba3c94487d0c077eff6cc47ef115f6f67075f78f6c094f2323149"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
