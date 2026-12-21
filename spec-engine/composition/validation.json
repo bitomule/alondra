@@ -1,0 +1,108 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "b5bb5fba7cce456f48cf3763b1e0589b",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-engine/validation/changed-inputs-are-stale",
+          "digest": "83a1a4d82ae316ff641369267acec5c66c4891c63b6ea16be6300963beab244b"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/validation/clean-project",
+          "digest": "996dc695cdf2c237bf93a1c0c404e0749dd0cf2300901644411166766779ea1d"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/validation/items-of-a-scenario",
+          "digest": "4aa3f528b9267d584716ef9618a0c36041d07cfce37342c4927dbcf4028e360e"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/validation/kinds-of-suite-are-all-the-same",
+          "digest": "8af19c657fb7b379a2469a0f027f82ea393fcc45a83fcdad4f9e8f4cabdfa4d0"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/validation/never-validated-is-missing",
+          "digest": "93e373584c082551298cbf5e1304a9e3b6f0b10bc0a8e893c82548caabd4be3b"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/validation/oversized-results-are-a-problem",
+          "digest": "0b5193980a7854ed9a638ab10aea7329e5cc6f7487ccd99b6ff6717312e8785b"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/validation/problem-as-json",
+          "digest": "305d8e8bb59967cde8201282269a027b4c15c90e9fbb53e40dc2be1f1b34fc01"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/validation/problems-make-it-unreadable",
+          "digest": "8579b66cbb13e842fbc29da111d4c433ac7e57b5764b2f150a9be6402f42f5f5"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/validation/reads-each-file-at-most-once",
+          "digest": "62ee2163a3efbc4ab767b36a77d404f184c337d575ae54a2f55c443e6cabc67e"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/validation/reads-junit-results",
+          "digest": "81185962b71aac540f7814ee985cdeae683d5dce49326c9748b48fbc2b332e2e"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/validation/report-as-json",
+          "digest": "352d9c9a2f2ba368cc1546ea322fd9b7a2f367ce5d7655197ecf2afc5ee474e7"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/validation/results-need-a-test-name",
+          "digest": "da073bccea0d20236966004d59fc2b554c070502cfd23537b7e951de15745854"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/validation/results-require-the-declared-test",
+          "digest": "ebfd32f914b715fc7d27d85208904a4dd5f1a3fc3b8b361d340e11f48ef9064c"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/validation/scenario-passes-with-all-its-suites",
+          "digest": "e552ef4dad6d00034b38b6ad915a05095e0dabbbd97fa5852ca555e6aba2648c"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/validation/uncovered-scenario-is-reported",
+          "digest": "4a0d85edb525eecf23ba95470d7caef0592b35d0323c39b8b28525e36af86c2a"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/validation/unmet-verdict-is-reported",
+          "digest": "7a231765a009ca5b9d634a0025e2aa1f6bed2ebabbbe3009bd5d28e13df797fc"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/validation/unreadable-listed-file-is-a-problem",
+          "digest": "aeb54942ecf224f610bbf0254b384b1be1de20095e32470c6ee730142e6de4a8"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/validation/unreadable-results-are-a-problem",
+          "digest": "a181fc127bd5d0096439f873122a7d2f14f64e76b631bf22404f5ec61cb29523"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
