@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "df6632b6f3aa2640010717843c634fba",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "tui-copy/card-audit/header-and-list-count-the-same",
+          "digest": "b6b69feb1aa5f4b7b3112ec98eeb7f68264fe683e1ce4b568feb996dd63e009e"
+        },
+        {
+          "role": "child",
+          "id": "tui-copy/card-audit/open-card-keeps-its-content",
+          "digest": "b8491cd3640e413d2ddc7f103ebcff98f4a55f573d61e8c44981df330e650e74"
+        },
+        {
+          "role": "child",
+          "id": "tui-copy/card-audit/project-once-in-the-row",
+          "digest": "e395bf95b9c159d351b02d17bb183a90d5b9f2a51af5bb207035bcb35f550bcc"
+        },
+        {
+          "role": "child",
+          "id": "tui-copy/card-audit/seen-notice-does-not-cover-the-next-card",
+          "digest": "6d57e33fef6f4894fbe96f935920ee5b34d4bd7645346add67fb5117e8b1a49a"
+        },
+        {
+          "role": "child",
+          "id": "tui-copy/card-audit/title-once-when-open",
+          "digest": "7f75d585dd05e35698c8f50205c4505c7ede93a4e91750bacc0acf965d9c8ef9"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
