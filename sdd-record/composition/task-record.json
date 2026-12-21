@@ -1,0 +1,63 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "e23373e37da3b04892e0a701948a9077",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "sdd-record/task-record/amendments-and-rejections",
+          "digest": "0ca96bf01cd9ee426c25b4d729324415849e58df9ae5702653d364474560ef7e"
+        },
+        {
+          "role": "child",
+          "id": "sdd-record/task-record/backfill",
+          "digest": "21a8ad131db0d571ceacbdfff98f6442d91a812a29a53f8ba2f6a7e3f035e830"
+        },
+        {
+          "role": "child",
+          "id": "sdd-record/task-record/kept-after-metrics-prune",
+          "digest": "71dd2530432635be966a94ac471049f729597968668238fa1d4828165a6c1986"
+        },
+        {
+          "role": "child",
+          "id": "sdd-record/task-record/never-delivered",
+          "digest": "ebe2f9d8d6ffa55b3964afbc8ff3e7339e893bcb5cec488782d6196076fbde18"
+        },
+        {
+          "role": "child",
+          "id": "sdd-record/task-record/reopened-updates",
+          "digest": "0bf550e99e31639e720f2c825a6cf72f4a5bb38e53c282c938ec897b2634cbbd"
+        },
+        {
+          "role": "child",
+          "id": "sdd-record/task-record/spec-level",
+          "digest": "98fcbab83fb599992b45e229e825235307230cfb9232ae9a8963b65afa0af5af"
+        },
+        {
+          "role": "child",
+          "id": "sdd-record/task-record/times",
+          "digest": "47773dbd5ea89beca75604ba1f766ad4b20a2b6554107205feaef6150a959ace"
+        },
+        {
+          "role": "child",
+          "id": "sdd-record/task-record/validation-and-caught",
+          "digest": "ab6512d2253003b5e8f090f47c6772e6e92dba4beda9b4e3c28908eaa5af72d9"
+        },
+        {
+          "role": "child",
+          "id": "sdd-record/task-record/written-once",
+          "digest": "37c78cd4de1622d06d0f8eff0a03d4b474715ebe58f3501aa774013e00871e5e"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
