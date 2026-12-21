@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "444f2ec18bcd9bcac13d30f7c5722f3c",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "new-request-composer/labels/empty-field-agrees",
+          "digest": "06937224f80a646e15fbef87a00dad1158a8a63bfcfa8731804bf4210e55b1e0"
+        },
+        {
+          "role": "child",
+          "id": "new-request-composer/labels/pr-handling",
+          "digest": "e67953654ba9fef9de7b06a5042d1704114556bca310f8540fd12be3260bdcae"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
