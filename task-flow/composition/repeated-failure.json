@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "3eda1dc8600ab8199c81d3a3978ded03",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/repeated-failure/answer-before-the-second-failure-does-not-count",
+          "digest": "b9037a96344c62a6259140caa371541cb6eb6bc1cd7389e39e7cabc97e2d9018"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/repeated-failure/answered-question-lets-it-through",
+          "digest": "46edb21ab14b3eeea4face06e9557d57d77e23fac5e7a42340936685c6f055d7"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/repeated-failure/decided-spec-change-lets-it-through",
+          "digest": "a3961e62eea3ca165ca87293783664ce87cc6c8ed035b47e66f6c24ae07f7052"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/repeated-failure/different-scenarios-do-not-add-up",
+          "digest": "82af04a97715f94809cae3511d29be54f5d7772413b76e5a495104907f46c756"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/repeated-failure/refused-after-two-failed-rounds",
+          "digest": "5e7e33537ecd1fab0e704881fc404142cdbe6c2d200005260b675462400c48c5"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/repeated-failure/rounds-saved-before-count",
+          "digest": "4f3fbb7a88c49ce2f140eccf1dd21eec600298b161b2766de510f77052414ae0"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/repeated-failure/unanswered-question-holds",
+          "digest": "9f0bef16a50309eb494c51730b85eac06d7be0dacbf8b3a92c64887e1caf65ae"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
