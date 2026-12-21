@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "ab44dbca985e91dd0c3556054beadf4b",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "tui-quit/keys/colon-q-is-q",
+          "digest": "fae608488423c7e9510bea5a4b095d876b9631a56ebde47f1fdce9a5f1369108"
+        },
+        {
+          "role": "child",
+          "id": "tui-quit/keys/goes-back",
+          "digest": "37e079bff69813006916491b3d8ad7c9d6b909674b11078c8398a5fd9f6c6cf8"
+        },
+        {
+          "role": "child",
+          "id": "tui-quit/keys/help-says-what-q-does",
+          "digest": "f50a68ffa299f932a8943668f02aa6dbc1f5af157ecbb7b8ca0699b08ec36cb2"
+        },
+        {
+          "role": "child",
+          "id": "tui-quit/keys/letter-when-typing",
+          "digest": "06a8a39ee191c100c723511d15b26691570fc5185843173e6b71ca5ecb5fd896"
+        },
+        {
+          "role": "child",
+          "id": "tui-quit/keys/quit-from-anywhere",
+          "digest": "2eb523726b4fa2e7f2ce4ddfa67b662a7ee86af450350dc5172dae3febc5ccde"
+        },
+        {
+          "role": "child",
+          "id": "tui-quit/keys/quits-from-the-lists",
+          "digest": "896ceebe645d4f45b5309d91b5ba47781c79cbbeea5370df37b9e1fdb7e0f1b0"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
