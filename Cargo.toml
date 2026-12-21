@@ -13,7 +13,7 @@ alondra-agent-protocol = { path = "crates/agent-protocol" }
 alondra-foundation = { path = "crates/foundation" }
 alondra-spec-engine = { path = "crates/spec-engine" }
 alondra-spec-cli = { path = "crates/spec-cli" }
-probata = { git = "https://github.com/bitomule/probata", tag = "v0.8.0", default-features = false }
+probata = { git = "https://github.com/bitomule/probata", tag = "v0.8.1", default-features = false }
 alondra-domain = { path = "crates/domain" }
 alondra-store = { path = "crates/store" }
 alondra-provider-contract = { path = "crates/provider-contract" }

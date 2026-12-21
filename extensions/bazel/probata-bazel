@@ -283,6 +283,15 @@ def cut(proc, clock, sleep):
             return
 
 
+def ends_the_build(line):
+    """Whether this report line is the event that ends the build, not a mention of it: the first
+    event lists `buildFinished` among the events to come."""
+    try:
+        return "buildFinished" in json.loads(line).get("id", {})
+    except (ValueError, AttributeError):
+        return False
+
+
 def supervise(proc, report, limit, clock=time.monotonic, sleep=time.sleep):
     """Waits for Bazel and returns its exit code. A queued invocation writes no event, so the
     execution clock starts at the first event of the report; the queue wait never counts."""
@@ -297,10 +306,12 @@ def supervise(proc, report, limit, clock=time.monotonic, sleep=time.sleep):
                 started = now
             if size > seen:
                 with report.open("rb") as f:
-                    f.seek(max(0, seen - 32))
-                    if finished is None and b'"buildFinished"' in f.read():
-                        finished = now
-                seen = size
+                    f.seek(seen)
+                    chunk = f.read()
+                complete = chunk[: chunk.rfind(b"\n") + 1]
+                seen += len(complete)
+                if finished is None and any(ends_the_build(line) for line in complete.splitlines()):
+                    finished = now
         if code is not None:
             return code
         if finished is not None and now - finished > FINISH_GRACE:
