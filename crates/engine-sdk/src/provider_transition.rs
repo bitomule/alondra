@@ -524,6 +524,7 @@ fn fresh_reason(cause:&alondra_domain_model::FreshSessionCause)->&'static str{
     match cause{
         Cause::WorktreeRecreatedFromBranch|Cause::WorktreeRecreatedFromBase{..}=>"The task's work folder was deleted and Alondra made it again, so the earlier session cannot go on there",
         Cause::ResumedSessionNeverStarted=>"Claude did not start in the earlier session",
+        Cause::HostLaunchRefused{..}=>"Alondra refused to launch the host of the earlier session: its startup data cannot be handed to a host",
         _=>"Claude could not resume the earlier session, whose history is gone",
     }
 }

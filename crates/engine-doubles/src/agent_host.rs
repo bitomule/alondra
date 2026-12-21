@@ -3,7 +3,7 @@
 //! provider's protocol and pass the contract the real hosts pass (`contract::agent_host`).
 use alondra_engine_ports::Registry;
 use alondra_engine_ports::agent_host::{
-    AdoptedEndpoint, AgentHost, DiagnosticCode, EndedHost, HostFolder, HostLaunch, HostStop, LaunchIdentity, LaunchedHost, ProbeOutput, ProbeRun, Retained, StopHandle,
+    AdoptedEndpoint, AgentHost, DiagnosticCode, EndedHost, HostFolder, HostLaunch, HostStop, LaunchIdentity, LaunchRefusal, LaunchedHost, ProbeOutput, ProbeRun, Retained, StopHandle,
 };
 use alondra_process_group::Member;
 use std::collections::{BTreeMap, BTreeSet};
@@ -328,7 +328,12 @@ struct Shared {
     probed: Mutex<Vec<Probed>>,
     descendants: Arc<Descendants>,
     launches_blocked: AtomicBool,
+    startup_data: Mutex<Option<(LaunchRefusal, Arc<Refuses>)>>,
 }
+
+/// Which startup data a test makes a launch refuse, as the real launch refuses data that is empty
+/// or over its limit.
+type Refuses = dyn Fn(&[u8]) -> bool + Send + Sync;
 impl Shared {
     fn folders(&self) -> MutexGuard<'_, BTreeMap<PathBuf, Folder>> {
         self.folders.lock().unwrap_or_else(PoisonError::into_inner)
@@ -391,7 +396,7 @@ pub struct InProcessHosts(Arc<Shared>);
 
 impl Default for InProcessHosts {
     fn default() -> Self {
-        Self(Arc::new(Shared { folders: Mutex::default(), serve: Mutex::new(Arc::new(Silent)), probe: Mutex::default(), probed: Mutex::default(), descendants: Arc::default(), launches_blocked: AtomicBool::new(false) }))
+        Self(Arc::new(Shared { folders: Mutex::default(), serve: Mutex::new(Arc::new(Silent)), probe: Mutex::default(), probed: Mutex::default(), descendants: Arc::default(), launches_blocked: AtomicBool::new(false), startup_data: Mutex::default() }))
     }
 }
 
@@ -419,9 +424,17 @@ impl InProcessHosts {
         *self.0.serve.lock().unwrap_or_else(PoisonError::into_inner) = Arc::new(serve);
     }
 
-    /// Whether every launch is refused for lack of room for its bootstrap, until it is allowed again.
+    /// Whether every launch fails before its host starts, until it is allowed again, for a cause
+    /// that can pass: nothing in the error says it would fail the same way again.
     pub fn block_launches(&self, blocked: bool) {
         self.0.launches_blocked.store(blocked, Ordering::SeqCst);
+    }
+
+    /// From now on, a launch whose startup data `which` picks is refused with `refusal` once that
+    /// data is built, before any host starts, as the real launch refuses data that is empty or
+    /// over 64 KiB. `None` lets every launch start again.
+    pub fn refuse_startup_data(&self, refused: Option<(LaunchRefusal, Box<dyn Fn(&[u8]) -> bool + Send + Sync>)>) {
+        *self.0.startup_data.lock().unwrap_or_else(PoisonError::into_inner) = refused.map(|(refusal, which)| (refusal, Arc::from(which)));
     }
 
     /// What a provider's command line answers from now on. It is never run.
@@ -489,7 +502,7 @@ impl AgentHost for InProcessHosts {
     fn launch(&self, launch: HostLaunch<'_>, build: &mut dyn FnMut(&LaunchIdentity) -> io::Result<Vec<u8>>) -> io::Result<Box<dyn LaunchedHost>> {
         private_directory(launch.state_dir)?;
         if self.0.launches_blocked.load(Ordering::SeqCst) {
-            return Err(refused("private bootstrap capacity"));
+            return Err(refused("the doubled launches are blocked"));
         }
         let retained = self.0.host(launch.state_dir);
         {
@@ -505,7 +518,11 @@ impl AgentHost for InProcessHosts {
             folder.launching = true;
         }
         let identity = LaunchIdentity::new(HostFolder::at(launch.state_dir.to_path_buf()), launch.artifact);
-        let built = build(&identity).and_then(|bootstrap| retain(identity.folder(), bootstrap));
+        let refuses = self.0.startup_data.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let built = build(&identity).and_then(|bootstrap| match refuses {
+            Some((refusal, which)) if which(bootstrap.as_slice()) => Err(refusal.error()),
+            _ => retain(identity.folder(), bootstrap),
+        });
         let mut folders = self.0.folders();
         let folder = folders.entry(launch.state_dir.to_path_buf()).or_default();
         folder.launching = false;
@@ -575,8 +592,11 @@ impl AgentHost for InProcessHosts {
 /// Writes the bootstrap where a host keeps it, so the folder holds what the real one's holds when
 /// it is read or retired.
 fn retain(folder: &HostFolder, bootstrap: Vec<u8>) -> io::Result<Vec<u8>> {
-    if bootstrap.is_empty() || bootstrap.len() > BOOTSTRAP_LIMIT {
-        return Err(refused("private bootstrap capacity"));
+    if bootstrap.is_empty() {
+        return Err(LaunchRefusal::StartupDataEmpty.error());
+    }
+    if bootstrap.len() > BOOTSTRAP_LIMIT {
+        return Err(LaunchRefusal::StartupDataTooLarge.error());
     }
     let mut file = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(folder.ownership_path())?;
     io::Write::write_all(&mut file, &bootstrap)?;

@@ -927,7 +927,7 @@ fn move_action(task: &Task, context: &RenderContext<'_>) -> Option<super::Action
         || matches!(read.situation, alondra_domain_model::Situation::Waiting(alondra_domain_model::WaitsFor::Usage | alondra_domain_model::WaitsFor::ProviderApi))
         || read.waiting.iter().filter_map(|id| context.domain.interactions.get(id)).any(|card| {
             card.author == alondra_domain_model::Author::System && matches!(card.system_card,
-                Some(alondra_domain_model::SystemCard::HostLost { .. } | alondra_domain_model::SystemCard::SessionNeverStarts { .. } | alondra_domain_model::SystemCard::WorktreeUnrecoverable | alondra_domain_model::SystemCard::NewSessionCancelled | alondra_domain_model::SystemCard::SessionEnded
+                Some(alondra_domain_model::SystemCard::HostLost { .. } | alondra_domain_model::SystemCard::SessionNeverStarts { .. } | alondra_domain_model::SystemCard::WorktreeUnrecoverable | alondra_domain_model::SystemCard::NewSessionCancelled | alondra_domain_model::SystemCard::LaunchRefusedAnew { .. } | alondra_domain_model::SystemCard::SessionEnded
                     | alondra_domain_model::SystemCard::StartProblem | alondra_domain_model::SystemCard::Stalled
                     | alondra_domain_model::SystemCard::ClaudeUsage { .. } | alondra_domain_model::SystemCard::ClaudeSignedOut
                     | alondra_domain_model::SystemCard::ClaudeOutage { .. }))
@@ -1274,5 +1274,6 @@ fn fresh_session(cause: &alondra_domain_model::FreshSessionCause, lang: super::L
         Cause::WorktreeRecreatedFromBranch => t!(lang, "New session: its work folder was deleted and Alondra recreated it from its branch", "Sesión nueva: su carpeta de trabajo se borró y Alondra la recreó desde su rama").into(),
         Cause::WorktreeRecreatedFromBase { base } => tf!(lang, "New session: its work folder and its branch were deleted; Alondra recreated it from {base}", "Sesión nueva: su carpeta de trabajo y su rama se borraron; Alondra la recreó desde {base}"),
         Cause::ResumedSessionNeverStarted => t!(lang, "New session: Claude did not start in the earlier one", "Sesión nueva: Claude no arrancaba en la anterior").into(),
+        Cause::HostLaunchRefused { .. } => t!(lang, "New session: its host could not start with the earlier one", "Sesión nueva: su host no podía arrancar con la anterior").into(),
     }
 }

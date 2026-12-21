@@ -11,6 +11,10 @@ use std::process::ExitStatus;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+/// Why a launch was refused before its host process started: `AgentHost::launch` fails with
+/// `LaunchRefusal::error`, and callers read it back with `LaunchRefusal::of`, never from its text.
+pub use alondra_provider_contract::LaunchRefusal;
+
 pub trait AgentHost: Send + Sync {
     /// Starts a host in `launch.state_dir` with the bootstrap `build` writes for it. `build` is
     /// called at most once.

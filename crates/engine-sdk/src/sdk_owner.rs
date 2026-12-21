@@ -971,7 +971,12 @@ pub(crate) fn launch_admitted(domain: Arc<dyn Runtime>, backend: &SdkBackend, ta
     domain.own(scope.clone(),|owner|owner.require_native_identity(grant.binding(),identity.as_ref().map(|identity| identity as &dyn crate::domain_store::KnownIdentity))).map_err(failed("Alondra cannot resume this session"))?;
     let (adapter_state, _) = domain.own(scope.clone(), |owner| owner.adapter_state(&grant)).map_err(failed("reading the provider state"))?;
     domain.take_seals(&task, &agent);
-    worker.install_owner(grant, adapter_state).map_err(adapter("starting the SDK host"))?;
+    if let Err(error) = worker.install_owner(grant, adapter_state) {
+        return Err(match error {
+            AdapterError::LaunchRefused(refusal) => session_recovery::launch_refused(&*domain, &task, &backend.state_root.join(&instance), refusal),
+            error => adapter("starting the SDK host")(error),
+        });
+    }
     unadmitted.admitted();
     let mut driver = Driver::new(domain, worker, scope, task.clone(), agent);
     driver.conversation = Some(session_refresh::Conversation { native_environment: backend.native_environment.clone(), directory: adoption.directory.clone() });
@@ -1287,7 +1292,19 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
     let unadmitted = Unadmitted { domain: Some(Arc::clone(&domain)), agent: agent.clone() };
     let environment = node_environment(domain.home(), &agent, capability.expose_for_child_environment());
     domain.own(scope.clone(),|owner|owner.require_native_identity(grant.binding(),identity.as_ref().map(|identity| identity as &dyn crate::domain_store::KnownIdentity))).map_err(failed("Alondra cannot resume this session"))?;
-    worker.relaunch(grant, adapter_state, base, resume, retaken, environment).map_err(|error| Failed::new(format!("its new host could not start ({error})")))?;
+    if let Err(error) = worker.relaunch(grant, adapter_state, base, resume, retaken, environment) {
+        return Err(match error {
+            AdapterError::LaunchRefused(refusal) => {
+                // The ended host's folder was retired before the launch: the new session the
+                // refusal asks for reads the launch's options from the folder it leaves.
+                if let Err(failed) = options.save(worker.state_directory()) {
+                    log!("the launch options of {task} were not kept for its new session: {failed}");
+                }
+                session_recovery::launch_refused(&*domain, &task, &backend.state_root.join(stamp.instance().as_str()), refusal)
+            }
+            error => Failed::new(format!("its new host could not start ({error})")),
+        });
+    }
     domain.engine().context_launched(&task, if resume { StartKind::Resumed } else { StartKind::New });
     if retaken && adoption.receipt_candidates.is_empty() && let Some(archive) = worker.retired_host() && let Err(error) = std::fs::remove_dir_all(&archive) {
         log!("could not remove the folder of the released host of {task} ({}): {error}", archive.display());
@@ -1449,8 +1466,8 @@ fn give_up(domain: &dyn Runtime, task: &TaskId, why: &str, signed_out: bool, of:
         log!("{task} is paused: a host that resumes its session takes it over when the pause ends");
         return;
     }
-    if matches!(cause, Some(HostLostCause::SessionNeverStarts { .. })) && let Err(error) = crate::provider_transition::abort(domain, task, why, false, false) {
-        log!("the new session of {task}, in which Claude never started, could not be given up: {}", error.message);
+    if matches!(cause, Some(HostLostCause::SessionNeverStarts { .. } | HostLostCause::LaunchRefusedAnew { .. })) && let Err(error) = crate::provider_transition::abort(domain, task, why, false, false) {
+        log!("the new session of {task}, in which no host starts, could not be given up: {}", error.message);
     }
     let quiet = !domain.sdk_owners().host_losses_told.lock_or_recover("the tasks told of a lost host").insert(task.clone());
     let envelope = CommandEnvelope {
@@ -3828,7 +3845,7 @@ impl crate::domain_runtime::CommitObserver for Retakes {
 fn move_after_card(domain: &dyn Runtime, command: &Command, state: &DomainState) {
     let Command::AnswerQuestion { interaction_id, option_id, .. } = command else { return };
     let Some(wanted) = option_id.strip_prefix(alondra_domain_model::MOVE_TO_PREFIX) else { return };
-    let Some(card) = state.interactions.get(interaction_id).filter(|card| matches!(card.system_card, Some(SystemCard::SessionNeverStarts { .. } | SystemCard::NewSessionCancelled))) else { return };
+    let Some(card) = state.interactions.get(interaction_id).filter(|card| matches!(card.system_card, Some(SystemCard::SessionNeverStarts { .. } | SystemCard::NewSessionCancelled | SystemCard::LaunchRefusedAnew { .. }))) else { return };
     let Scope::Task { task_id } = &card.scope else { return };
     let (Ok(account), Some(stamp), Some((_, runtime))) = (alondra_core::accounts::AccountKey::parse_wire(wanted), state.task_selection_stamp(task_id), domain.sdk()) else {
         return log!("the answer to the card of {task_id} names an account it cannot move to: {wanted}");

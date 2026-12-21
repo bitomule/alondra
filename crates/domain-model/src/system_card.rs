@@ -46,6 +46,8 @@ pub enum SystemCard {
     WorktreeUnrecoverable,
     /// The new session asked for because the task's session cannot open was cancelled before any host started.
     NewSessionCancelled,
+    /// Alondra refused to launch the host of the task's new session too, for `cause`.
+    LaunchRefusedAnew { cause: crate::RefusedLaunchCause },
     TurnEnded,
     Stalled,
     SessionEnded,

@@ -1,5 +1,5 @@
 use alondra_engine_ports::agent_host::{AdoptedEndpoint, AgentHost, HostLaunch, LaunchedHost, StopHandle};
-pub use alondra_engine_ports::agent_host::{DiagnosticCode, EndedHost, HostFolder, HostStop, LaunchIdentity, ProbeOutput, ProbeRun, Retained, VerifiedArtifact};
+pub use alondra_engine_ports::agent_host::{DiagnosticCode, EndedHost, HostFolder, HostStop, LaunchIdentity, LaunchRefusal, ProbeOutput, ProbeRun, Retained, VerifiedArtifact};
 use alondra_store::OwnerGrant;
 use std::collections::{BTreeMap, VecDeque};
 use std::fs::{self, File, OpenOptions};
@@ -245,8 +245,8 @@ impl<O> OwnedHost<O> {
         let rollback = file.try_clone()?;
         let prepared = (|| -> io::Result<Self> {
             let bootstrap = build(&owner, &identity)?;
-            if bootstrap.is_empty() || bootstrap.len() > BOOTSTRAP_LIMIT {
-                return Err(refused("private bootstrap capacity"));
+            if let Some(refusal) = startup_data_refusal(&bootstrap) {
+                return Err(refusal.error());
             }
             file.set_len(0)?;
             file.seek(SeekFrom::Start(0))?;
@@ -1043,6 +1043,17 @@ impl<O> Drop for OwnedHost<O> {
         for drain in &mut self.drains {
             drain.stop();
         }
+    }
+}
+/// Why a host may not start with `bootstrap` as its startup data: a cause every launch with the same
+/// data meets again, so it is told by its type, never by its text.
+fn startup_data_refusal(bootstrap: &[u8]) -> Option<LaunchRefusal> {
+    if bootstrap.is_empty() {
+        Some(LaunchRefusal::StartupDataEmpty)
+    } else if bootstrap.len() > BOOTSTRAP_LIMIT {
+        Some(LaunchRefusal::StartupDataTooLarge)
+    } else {
+        None
     }
 }
 fn refused(message: &str) -> io::Error {
