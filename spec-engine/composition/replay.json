@@ -1,0 +1,88 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "ac265580f168d0159ef0c072299ec5d8",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-engine/replay/dependency-is-collateral",
+          "digest": "777ec9b705ebadac56b9b97998f7432c1bbd6cbba89fc9a92aea55c05149209c"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/replay/evidence-is-direct",
+          "digest": "e0c4b82ae91919d4da44a9edd8a94892786d0e98311f4a8872846cd4c2d1e848"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/replay/judgment-without-evidence-is-collateral",
+          "digest": "7836743d68ed0cf89e2061dad2e84f13c1f565b2c1a40a74318ec313d6dc644e"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/replay/merge-against-each-side",
+          "digest": "c429a899d61e0b1494a5464a8b7bab5d58f7437fd664ff2f1ad15c5b9648976a"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/replay/nothing-missed",
+          "digest": "262c53a8aca2fd3137b2d83386773060727b5f0911c92c0f040d918c12be5d75"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/replay/owned-file-is-collateral",
+          "digest": "b9c6caac7c83515c4dee7d58c65d43cda1be86164cff9a85f858bcdd5cab75fc"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/replay/passes-follow-their-suites",
+          "digest": "6bcbafd62f1efb986897e97c425d42e2122ea93f55a77ec2847381141ccd7749"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/replay/scenario-text-is-direct",
+          "digest": "b3f62b794b860ecc880ab98127550beae7ce3feefd1077fe4201bfb096378add"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/replay/section-is-direct",
+          "digest": "f05ce47f0b14df584c8f72a27af9f094e7e9182c5d8bf11da0d1724e6820a51a"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/replay/spec-title-is-collateral",
+          "digest": "75a3aaadb2b4ea9ece0871479d63a43638cef1f08244bd972a0e479be6d4404c"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/replay/suite-test-file-is-direct",
+          "digest": "8e728a45a208826992785311592c1c381142b8310debccc34e10001268a40310"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/replay/test-function-is-direct",
+          "digest": "bab9eeff195487ad8b80a76ac4e738f3c4ef155d132af7f4e3ee314bef737eb8"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/replay/unnamed-test-file-is-direct",
+          "digest": "807e08c0877ecd18d3e352833f049c6d61761f33b7237d9821af90f3de29d311"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/replay/why-names-the-input",
+          "digest": "0460b7733a6cf03bfba362e3be7c817555abc507d74956c5b808ba8c817152e7"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
