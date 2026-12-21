@@ -1,0 +1,78 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "606dbea6471f4e92ad3b80b172df773c",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "rollback/previous-version/both-versions-checked",
+          "digest": "84e2993edea86ce830179bfa7515558b367e9f31c015eabe060940698a3af2f7"
+        },
+        {
+          "role": "child",
+          "id": "rollback/previous-version/explicit-version",
+          "digest": "61b2903fd381ee06f27d29913369d7394517459ddc02ded7d40e76e4e9f8857a"
+        },
+        {
+          "role": "child",
+          "id": "rollback/previous-version/failed-service-restores",
+          "digest": "593e6a5013f4925decc7f0d111416db8965d4fc18216e9f6d249f9654062f294"
+        },
+        {
+          "role": "child",
+          "id": "rollback/previous-version/no-daemon-no-network",
+          "digest": "c18022529448be9afa439af147edeb9771dd989b79b3b78a857f4f558349cae0"
+        },
+        {
+          "role": "child",
+          "id": "rollback/previous-version/no-older-version",
+          "digest": "3e565b016f5cb02b694bb483d3f57a0e0dd00f8c46d9183b032412935b2a748c"
+        },
+        {
+          "role": "child",
+          "id": "rollback/previous-version/preflight-refusal-keeps-install",
+          "digest": "0e3b0ce51701452c6452b93c969b0f7855acabf8fe9a35b6033fa54aebc6399d"
+        },
+        {
+          "role": "child",
+          "id": "rollback/previous-version/previous-version-is-chosen",
+          "digest": "4a14837038cdd7a59c586084225944153387890527cd51e05b75a824845a215a"
+        },
+        {
+          "role": "child",
+          "id": "rollback/previous-version/service-restarted-under-launchd",
+          "digest": "1c4796122580b8164c97c4dd7280933339a0db623acd92e1bdced05a8a7df6a9"
+        },
+        {
+          "role": "child",
+          "id": "rollback/previous-version/signature-verified",
+          "digest": "17747373ae540fedb8ef83d058754f514fa43c89cbcc26dc3764f89db85142de"
+        },
+        {
+          "role": "child",
+          "id": "rollback/previous-version/tampered-archive-refused",
+          "digest": "56eeee59ace460ee05664ce2ed49d8c4c514d386939854d76e254112b2c03afc"
+        },
+        {
+          "role": "child",
+          "id": "rollback/previous-version/updates-held",
+          "digest": "93c8594de4257d06f937b514479880cc7981f19e8cc3034bda05e2511d6d3980"
+        },
+        {
+          "role": "child",
+          "id": "rollback/previous-version/updates-held-2",
+          "digest": "a2fc1aa6e467732ff933256ed611e8e8cf5f39c55ebebb503151adc694bd6231"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
