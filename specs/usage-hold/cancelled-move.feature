@@ -5,9 +5,7 @@ Feature: A move to another account ends with its task, and an ended task is neve
   next time Alondra looks at it: no host starts or is taken over for the task, and nothing of the
   move is left to look at again. A move an older version left under way for a task already
   cancelled ends the same way after Alondra starts. A takeover asked for a task that already ended
-  does nothing and records nothing: an ended task has no host to take over. A takeover that cannot
-  run never asks again by itself, so no failure of a cancelled task repeats on a timer or on the
-  state change its own failure made.
+  does nothing and records nothing: an ended task has no host to take over.
 
   @id:cancel-aborts-admitted-move @unit
   Scenario: A cancel after the move admitted its node aborts the move

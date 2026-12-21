@@ -4,8 +4,8 @@ Feature: What a node reserves on the disk
   Before a node starts, the gate reserves on the Mac's own disk what a node of its project
   takes on average at its peak, measured from the nodes of that project that ran before. It is
   a minimum, not the worst case: most nodes take little, and the disk's floor still holds the
-  next turns of the nodes at work when the estimates fall short. A node at work reserves that
-  estimate less what it already took, and one task never reserves more than one estimate.
+  next turns of the nodes at work when the estimates fall short. One task never reserves more
+  than one estimate.
 
   @id:average-of-its-project @unit
   Scenario: A project measured three times or more reserves the average of its peaks

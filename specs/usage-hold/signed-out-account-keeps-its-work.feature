@@ -5,13 +5,13 @@ Feature: Work that falls on a signed-out account waits for its sign-in instead o
   the prompt cache of its conversations. So a signed-out account keeps its work: nothing that
   would run on it starts on another account by itself while it is signed out. A task whose
   conversation runs on it, a new start (a new task, a reopened task, a change of role) and the
-  orchestrator all wait for its sign-in, and the status header tells the user to sign in. The user's distribution between
+  orchestrator all wait for its sign-in. The user's distribution between
   accounts still decides where new work goes: it counts the signed-out account by its last usage
   reading, and only the work it gives to that account waits; the work it gives to another account
   with room starts there. A signed-out account Alondra never measured on this Mac, or whose last
   reading shows its session or week used up, holds no work: the distribution chooses among the
-  others. The wait ends on an event, never on a clock of its own: the account check or an answer
-  of Claude sees the account signed in again, and the waiting work starts on it.
+  others. The wait ends on an event, never on a clock of its own: once the account is signed
+  in again, the waiting work starts on it.
   In every scenario the Mac has the Claude accounts "Personal" and "Work", both on and paid by
   subscription, and the distribution between accounts gives new work to the account with the most
   room left, unless the scenario says otherwise.

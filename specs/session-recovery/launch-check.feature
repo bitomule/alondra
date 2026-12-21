@@ -10,8 +10,7 @@ Feature: A session is resumed only when its folder and its transcript are there
   approved plan, the branch, the open pull requests and the file of the task's records, which
   holds the mission, as a new session after a lost history already does. The check runs on every
   launch: the first one, a retake, a replacement of an ended host and the takeover after a
-  restart. Moving the task to another account also recreates a missing folder, but goes on in
-  the same session: the accounts share Claude's history, so its transcript is still there. No
+  restart. No
   card reaches the user for any of this.
 
   @id:both-present-resumes @unit

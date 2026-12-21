@@ -7,7 +7,7 @@ Feature: Checking an Antigravity account
   learns whether agy is installed and recent enough, whether it is
   Antigravity, whether the account is signed in, and which models it offers.
   A check is reused until it is due again, so a stable account starts no
-  agy; a new key, a change of settings or a request to check runs it again.
+  agy; a new key or a request to check runs it again.
 
   @id:no-prompt-no-sign-in @unit
   Scenario: A signed-in Google account is checked without a prompt or a sign-in
