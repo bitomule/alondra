@@ -373,6 +373,9 @@ pub enum Step {
     /// records it. With `branch`, git forgets the record and the task's branch is deleted too. With
     /// `leaves`, a program that was still writing then makes the folder again with only that file.
     DeleteWorktree { task: String, #[serde(default)] branch: bool, #[serde(default)] leaves: Option<String> },
+    /// Another program adds the linked worktree `name` to the repository of the worktree of `task`,
+    /// in its `.claude/worktrees`, on a new branch at `main`, as a release does: no task records it.
+    UnrecordedWorktree { task: String, name: String },
     /// The user presses the option `option` of the card the daemon shows for `task` whose id starts
     /// with `card`, as the app does it from the view.
     Answer { card: String, option: String, #[serde(default)] text: Option<String> },
@@ -592,6 +595,9 @@ pub enum Expect {
     /// The file `path` of the worktree of `task` holds `text`, or, without `text`, does not exist.
     /// The folder of the worktree of `task` is gone from disk.
     WorktreeRemoved { task: String },
+    /// The worktree `name` no task recorded is still on disk, and the home lists it for
+    /// `alondra doctor`.
+    UnrecordedWorktreeKept { name: String },
     WorktreeFile { task: String, path: String, #[serde(default)] text: Option<String>, #[serde(default)] png: Option<[u32; 2]> },
     /// The worktree of `task` has the local branch `branch` checked out. With `at`, that branch is
     /// at the commit the ref `at` names in the worktree's repository.
