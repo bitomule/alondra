@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "3f1d9acb6b27c87891d96bc154219f35",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "node-calls/validation-calls/another-record-runs-on-its-own",
+          "digest": "311deae40632685418075c6f7ad420ae8a88cdca1a0982b70b414967037b32ac"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/validation-calls/cut-record-is-recorded-once",
+          "digest": "46a10adde1c45502303a57b0bce820f9075a160404dffd2ddb9eab3ab75ec091"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/validation-calls/cut-record-is-recorded-once-2",
+          "digest": "eed5c8a0c124fa18c701481ac2e3457ec5db800313a03810fd2cdfecd3355d9b"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/validation-calls/own-round-answer",
+          "digest": "f8a08271ddf5e378cc3fed3a97fb0f9a607c13a938de6ae3b682abe32935e04c"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/validation-calls/reading-holds-back-no-other-call",
+          "digest": "7e713a74826cda6844e7f1ac758a92d6f7cb7d89810f917cfc948fdc964cad5d"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/validation-calls/ready-sent-again-joins",
+          "digest": "1e931fc5d40b5931b36af7e0069e468ee0a42bee7ed5d9bb8ca07b6bb103b802"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/validation-calls/resend-joins-the-reading",
+          "digest": "d65fa547bbb752bd8ec91ba5e04f57c6a17a7d519fb8321cbd6e1ae299d009d3"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/validation-calls/slow-record-answers-pending",
+          "digest": "adab795ceb2649c49ea33d3b7585e029441ab1714cb30aeca65b5bdeae7334d7"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
