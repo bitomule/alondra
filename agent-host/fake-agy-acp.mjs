@@ -62,8 +62,10 @@ const defaultTurn = [{ message: 'Hello from Antigravity' }, { end: 'end_turn' }]
 const state = { model: 'gemini-4-carbon', level: 'medium', mode: 'default', session: env.ALONDRA_FAKE_AGY_SESSION_ID ?? 'fixture-acp-session-1', prompts: 0, requests: 0, tools: 0, ignoringTerm: false };
 const MODELS = { 'gemini-4-carbon': 'Gemini 4 Carbon', 'gemini-4-neon': 'Gemini 4 Neon', 'fixture-model-extra': 'Fixture Extra' };
 const LEVELS = { 'gemini-4-carbon': ['low', 'medium', 'high'], 'gemini-4-neon': ['low', 'medium', 'high', 'xhigh'], 'fixture-model-extra': ['low', 'medium', 'extra'] };
-// agy 1.5.17 offers the modes `default`, `accept-edits` and `plan`, as measured; a test may add `auto`.
+// agy 1.6.1 offers the modes `default`, `accept-edits` and `plan` over ACP and refuses `auto`, as
+// measured; a test may take `accept-edits` out.
 const MODES = (env.ALONDRA_FAKE_AGY_MODES ?? 'default,accept-edits,plan').split(',');
+if (!MODES.includes('accept-edits')) inject('agy offers no `accept-edits` mode');
 const configOptions = () => {
   if (state.model === 'fixture-model-extra') assume("agy offers a model whose thinking levels include one with the value `extra`.");
   return [
@@ -72,7 +74,6 @@ const configOptions = () => {
   ];
 };
 const opened = () => ({
-  ...(MODES.includes('auto') ? (assume("agy offers an `auto` mode."), {}) : {}),
   sessionId: state.session,
   // agy lists each model once per thinking level, as measured; the host reads its config options instead.
   // The `extra` level a test model offers is listed only where that model is selected, in its config options.
@@ -87,19 +88,42 @@ let current;
 function answerRequest(id) {
   return new Promise((resolve) => waiting.set(String(id), resolve));
 }
-function executeCall(command) {
-  assume("agy reports a command's tool call with `kind` `execute`, names it `run_command` with its `CommandLine`, and titles it with the command line.");
-  const toolCallId = `call_${++state.tools}`;
-  return { sessionUpdate: 'tool_call', toolCallId, name: 'run_command', args: { CommandLine: command }, status: 'pending', kind: 'execute', title: command, rawInput: { CommandLine: command } };
+// agy names a command `run_command`, gives it `kind` `execute` and titles it with its command line;
+// its arguments, in `args` and again in `rawInput`, hold the command line, whether it leaves the
+// sandbox and the summary the model gives it, as measured on agy 1.6.1.
+function executeCall(command, { bypass, summary } = {}) {
+  const args = { ...(bypass === undefined ? {} : { BypassSandbox: bypass }), CommandLine: command, ...(summary ? { toolSummary: summary } : {}) };
+  return { sessionUpdate: 'tool_call', toolCallId: `call_${++state.tools}`, name: 'run_command', args, status: 'in_progress', kind: 'execute', title: command, rawInput: args };
 }
-// https://antigravity.google/docs/hooks/ names the file tools `read_file`, `write_file` and
-// `edit_file`, each with its `Path`, and calls `view_file` and `write_to_file` retired names.
+// agy calls a tool of an MCP server through its own tool `call_mcp_tool`, titled with the tool's name, as measured.
+function mcpCall(server, tool) {
+  const args = { ...(server === undefined ? {} : { ServerName: server }), ToolName: tool, Arguments: {} };
+  return { sessionUpdate: 'tool_call', toolCallId: `call_${++state.tools}`, name: 'call_mcp_tool', args, status: 'in_progress', kind: 'other', title: `MCP Tool ${tool}`, rawInput: args };
+}
+// agy's `write_file` names its file in `Path` and in its locations, as measured. The other file tools
+// take the names https://antigravity.google/docs/hooks/ gives, and `view_file` and `write_to_file` are retired.
 function fileCall({ name, key, path }) {
-  assume("agy asks permission for a call that reads or writes a file with the tool's name, its path in `rawInput` and again in `args` (`Path` for `read_file`, `write_file` and `edit_file`, `AbsolutePath` for the retired `view_file` and `TargetFile` for the retired `write_to_file`), the `kind` `read` or `edit`, and a title made of the name and the path.");
-  const toolCallId = `call_${++state.tools}`;
-  const kind = name === 'read_file' || name === 'view_file' ? 'read' : 'edit';
-  return { sessionUpdate: 'tool_call', toolCallId, name, args: { [key]: path }, status: 'pending', kind, title: `${name} ${path}`, rawInput: { [key]: path } };
+  if (name !== undefined) {
+    assume("agy asks permission for a call that reads or edits a file with its path under `Path` for `read_file` and `edit_file`, `AbsolutePath` for the retired `view_file` and `TargetFile` for the retired `write_to_file`.");
+    const args = { [key]: path };
+    return { sessionUpdate: 'tool_call', toolCallId: `call_${++state.tools}`, name, args, status: 'in_progress', kind: name === 'read_file' || name === 'view_file' ? 'read' : 'edit', title: `File ${path}`, locations: [{ path }], rawInput: args };
+  }
+  const args = { Content: '*\n', Overwrite: true, Path: path };
+  return { sessionUpdate: 'tool_call', toolCallId: `call_${++state.tools}`, name: 'write_file', args, status: 'in_progress', kind: 'edit', title: `File ${path}`, locations: [{ path }], rawInput: args, content: [{ type: 'diff', path, newText: '*\n' }] };
 }
+/** agy's log of the session, `conversations/<session>.db` in its folder, as measured. */
+function logStep(type, payload) {
+  const folder = join(env.GEMINI_HOME ?? join(env.HOME, '.gemini'), 'antigravity-cli', 'conversations');
+  mkdirSync(folder, { recursive: true });
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
+  const database = new DatabaseSync(join(folder, `${state.session}.db`));
+  try {
+    database.exec('CREATE TABLE IF NOT EXISTS steps (idx integer PRIMARY KEY, step_type integer NOT NULL DEFAULT 0, status integer NOT NULL DEFAULT 0, step_payload blob)');
+    const next = database.prepare('SELECT coalesce(max(idx), -1) + 1 AS idx FROM steps').get().idx;
+    database.prepare('INSERT INTO steps (idx, step_type, status, step_payload) VALUES (?, ?, 3, ?)').run(next, type, Buffer.from(payload ?? ''));
+  } finally { database.close(); }
+}
+const USAGE = { inputTokens: 12505, outputTokens: 205, cachedReadTokens: 0, cachedWriteTokens: 0, thoughtTokens: 162, totalTokens: 12710 };
 async function runPrompt(id) {
   const turn = script[state.prompts] ?? defaultTurn;
   state.prompts += 1;
@@ -108,25 +132,48 @@ async function runPrompt(id) {
   current = { id, cancelled: false, cancel: new Promise((resolve) => { cancel = resolve; }) };
   current.onCancel = () => { current.cancelled = true; cancel(); };
   const mine = current;
+  if (env.ALONDRA_FAKE_AGY_LOG === '1') logStep(14, 'user input');
   const finish = (stopReason) => {
     if (current === mine) current = undefined;
-    // agy reports its usage just before it answers a prompt that ends with `end_turn`, as measured.
+    // agy reports the turn's usage of the model just before it answers a prompt that ends with
+    // `end_turn`, and answers it with that usage, as measured.
     if (stopReason !== 'end_turn') assume("agy reports its usage with `usage_update` before it answers a prompt that does not end with `end_turn`.");
-    update({ sessionUpdate: 'usage_update', used: 162, size: 1048576 });
-    reply(id, { stopReason });
+    update({ sessionUpdate: 'usage_update', used: USAGE.totalTokens, size: 1048576, _meta: { antigravity: { turnUsage: USAGE } } });
+    reply(id, stopReason === 'end_turn' ? { stopReason, usage: USAGE } : { stopReason });
   };
   for (const step of turn) {
+    // agy reports a step's reasoning as `agent_thought_chunk` updates before its answer, as measured.
     if (step.thought) {
-      assume("agy reports a step's reasoning as `agent_thought_chunk` updates before its answer.");
       update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: step.thought } });
     }
     if (step.message) update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: step.message } });
+    // A command agy runs without asking is reported `in_progress`, then `completed` with its output
+    // and exit code in `rawOutput` and the output again as text content, as measured.
     if (step.tool) {
-      const call = executeCall(step.tool);
-      assume("agy reports a command it runs as `pending`, then `in_progress`, then `completed` with the output and exit code in `rawOutput` and the output again as text content.");
+      const call = executeCall(step.tool, { bypass: false });
       update(call);
-      update({ sessionUpdate: 'tool_call_update', toolCallId: call.toolCallId, status: 'in_progress' });
-      update({ sessionUpdate: 'tool_call_update', toolCallId: call.toolCallId, status: 'completed', rawOutput: { output: 'Command output:\nhi\n', exit_code: 0 }, content: [{ type: 'content', content: { type: 'text', text: 'Command output:\nhi\n' } }] });
+      update({ ...call, sessionUpdate: 'tool_call_update', status: 'completed', rawOutput: { output: 'Command output:\nhi\n', exit_code: 0 }, content: [{ type: 'content', content: { type: 'text', text: 'Command output:\nhi\n' } }] });
+    }
+    // agy keeps the turn's steps with its own tool `update_steps`, as measured.
+    if (step.steps) {
+      const args = { steps: step.steps };
+      const call = { sessionUpdate: 'tool_call', toolCallId: `call_${++state.tools}`, name: 'update_steps', args, status: 'in_progress', kind: 'other', title: 'Run update_steps', rawInput: args };
+      update(call);
+      update({ ...call, sessionUpdate: 'tool_call_update', status: 'completed' });
+    }
+    // An error step a test logs in a turn that goes on: agy logs Google's errors as such steps, as measured.
+    if (step.logError) logStep(17, JSON.stringify({ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'QUOTA_EXHAUSTED', metadata: { quotaResetTimeStamp: step.logError.resetAt } }));
+    // A used-up quota: agy says so as the turn's text, logs Google's error and answers the prompt
+    // `end_turn` without any usage, as measured on agy 1.6.1.
+    if (step.quota) {
+      update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '\n⚠ Quota pool exhausted. Contact your administrator to enable overages. Resets in 1h36m2s.\n' } });
+      if (step.quota.logged !== false) {
+        const info = { '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: step.quota.reason ?? 'QUOTA_EXHAUSTED', domain: 'businessaicode.googleapis.com', metadata: { model: 'gemini-4-neon', quotaResetTimeStamp: step.quota.resetAt } };
+        logStep(17, `RESOURCE_EXHAUSTED (code 429): Quota pool exhausted.\n${JSON.stringify({ error: { code: 429, details: [info], status: 'RESOURCE_EXHAUSTED' } }, null, 2)}*${JSON.stringify(info)}`);
+      }
+      if (current === mine) current = undefined;
+      reply(id, { stopReason: 'end_turn' });
+      return;
     }
     // A process of agy's own, as a tool or an MCP server it starts, in agy's process group: it
     // ignores SIGTERM and records its PID under ALONDRA_FAKE_AGY_RECORD before the next step.
@@ -139,24 +186,34 @@ async function runPrompt(id) {
     }
     // Ignoring SIGTERM, the fake stays alive until SIGKILL even once stdin closes.
     if (step.ignoreTerm) { inject('agy ignores SIGTERM and stays alive after its input closes'); state.ignoringTerm = true; process.on('SIGTERM', () => {}); setInterval(() => {}, 1 << 30); }
+    // agy reports a call it must ask for `in_progress`, then `pending` while it asks with
+    // `session/request_permission` (carrying the tool call and the options it offers, `allow` and
+    // `deny`), then `in_progress` once answered and `completed`, or `failed` with its output as text
+    // when denied, as measured.
     if (step.permission) {
       const request = String(++state.requests);
-      const options = step.permission.options ?? [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'deny', name: 'Deny', kind: 'reject_once' }];
-      assume("agy asks a permission with `session/request_permission`, carrying the tool call and the options it offers, and goes on with the turn once it is answered.");
-      if (step.permission.name) assume("agy names a tool of Alondra's MCP server `mcp_alondra_<tool>` and titles its call with that name.");
-      const call = step.permission.file ? fileCall(step.permission.file) : { ...executeCall(step.permission.command ?? 'make test'), ...(step.permission.name ? { name: step.permission.name, title: step.permission.name } : {}) };
+      const asked = step.permission;
+      if (asked.options) assume("agy offers options other than `allow` and `deny` for a permission.");
+      const options = asked.options ?? [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'deny', name: 'Deny', kind: 'reject_once' }];
+      const call = asked.mcp ? mcpCall(asked.mcp.server, asked.mcp.tool) : asked.file ? fileCall(asked.file) : executeCall(asked.command ?? 'make test', { bypass: asked.bypass, summary: asked.summary });
+      if (asked.unnamed) { assume("agy asks permission for a tool call that has no name."); delete call.name; }
       update(call);
+      const pending = { ...call, sessionUpdate: 'tool_call_update', status: 'pending' };
+      update(pending);
       const answered = answerRequest(request);
-      send({ id: request, method: 'session/request_permission', params: { sessionId: state.session, toolCall: call, options } });
-      if (step.permission.wait === false) continue;
-      await answered;
+      send({ id: request, method: 'session/request_permission', params: { sessionId: state.session, toolCall: pending, options } });
+      if (asked.wait === false) continue;
+      const answer = await answered;
       if (step.permission.repeat) {
         assume("agy asks again for a permission with the same id and question, and takes the answer it gets.");
         const again = answerRequest(request);
-        send({ id: request, method: 'session/request_permission', params: { sessionId: state.session, toolCall: call, options } });
+        send({ id: request, method: 'session/request_permission', params: { sessionId: state.session, toolCall: pending, options } });
         await again;
       }
       if (mine.cancelled) { assume("agy ends a prompt with the stop reason `cancelled` once it receives `session/cancel`."); finish('cancelled'); return; }
+      const allowed = options.find((option) => option.optionId === answer?.result?.outcome?.optionId)?.kind?.startsWith('allow');
+      update({ ...call, sessionUpdate: 'tool_call_update', status: 'in_progress' });
+      update(allowed ? { ...call, sessionUpdate: 'tool_call_update', status: 'completed', rawOutput: { output: 'Command output:\nok\n', exit_code: 0 } } : { ...call, sessionUpdate: 'tool_call_update', status: 'failed', rawOutput: `permission check failed for ${call.name}` });
     }
     if (step.hold) {
       await mine.cancel;
@@ -250,7 +307,7 @@ function request(message) {
       reply(id, { configOptions: configOptions() });
       return;
     case 'session/set_mode':
-      assume("agy accepts `session/set_mode` for a mode it offers, and refuses another with -32602.");
+      // agy accepts `session/set_mode` for a mode it offers and refuses `auto` with -32602, as measured on agy 1.6.1.
       if (!MODES.includes(params.modeId)) { refuse(id, -32602, 'Invalid params'); return; }
       state.mode = params.modeId;
       reply(id, {});

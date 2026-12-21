@@ -31,6 +31,7 @@ low_opt_rust_test(
     crate_name = "alondra_provider_antigravity",
     edition = "2024",
     version = "0.1.0",
+    compile_data = glob(["recordings/*"]),
     deps = _DEPS + ["//crates/provider-conformance:provider_conformance"] + all_crate_deps(normal_dev = True),
     env = {"HOME": "."},
 )

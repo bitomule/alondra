@@ -2,9 +2,9 @@
 // implements: antigravity/boundary/reaches-google-only-through-agy
 import { createHash } from 'node:crypto';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { closeSync, constants, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, isAbsolute, join } from 'node:path';
+import { closeSync, constants, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { antigravityRefusal } from './antigravity-veto.js';
 import { framingProblem, jsonEvidence, MAX_DECISION_BYTES, type Decision, type DecisionKind } from './frame.js';
@@ -36,8 +36,16 @@ const AUTHENTICATION_REQUIRED = -32000;
 const AUTHENTICATES_ITSELF: ReadonlySet<Access> = new Set(['google', 'enterprise']);
 const ACCESS_METHODS = { google: 'oauth-personal', enterprise: 'oauth-business', api_key: 'gemini-api-key', cloud_project: 'agent-platform' } as const;
 type Access = keyof typeof ACCESS_METHODS;
-/** How a tool of Alondra's MCP server is named: `mcp_<server>_<tool>`. */
-const ALONDRA_TOOL_PREFIX = 'mcp_alondra_';
+/** The name of Alondra's MCP server, which agy's `call_mcp_tool` names as its `ServerName`. */
+const ALONDRA_SERVER = 'alondra';
+/** The tool kinds of ACP that touch only the files their `locations` name. */
+const FILE_KINDS: ReadonlySet<string> = new Set(['read', 'edit', 'delete', 'move']);
+/** agy's step types and the most of a step read from its session log (`conversations/<session>.db`). */
+const USER_INPUT_STEP = 14;
+const ERROR_STEP = 17;
+const MAX_STEP_BYTES = 65_536;
+const QUOTA_EXHAUSTED = 'QUOTA_EXHAUSTED';
+const ERROR_INFO = 'type.googleapis.com/google.rpc.ErrorInfo';
 const NEVER_CHOSEN = new Set(['allow_always', 'reject_always']);
 const EFFORT_LEVELS: Record<string, readonly string[]> = { low: ['low'], medium: ['medium'], high: ['high'], xhigh: ['xhigh', 'extra'], max: ['max'] };
 /** Credentials, and where agy keeps a sign-in, that agy would otherwise inherit: a node only ever runs on its own account's. The daemon's `CREDENTIAL_VARIABLES`. */
@@ -51,7 +59,8 @@ type RequestId = string | number;
 type Pending = { method: string; resolve: (value: Json) => void; reject: (error: Error) => void };
 type Option = { optionId: string; name: string; kind: string };
 type Asked = { id: RequestId; epoch: number; kind: DecisionKind; payload: Json; tool: string; options: Option[]; identity: string };
-type Turn = { id: string; inputId: string; cancelled: boolean };
+/** A prompt, `used` once agy reported the model's usage for it. */
+type Turn = { id: string; inputId: string; cancelled: boolean; used: boolean };
 type Mapping = { acpSessionId: string; account: unknown; access: unknown };
 const object = (value: unknown): Json => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Json : {};
 const isObject = (value: unknown): value is Json => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -207,9 +216,145 @@ function optionValues(option: Json | undefined): string[] {
   visit(option?.options);
   return values;
 }
-/** The tool's own name, never its title: agy titles a command with its command line, which the model writes. */
-function namesAlondra(toolCall: Json): boolean {
-  return typeof toolCall.name === 'string' && toolCall.name.startsWith(ALONDRA_TOOL_PREFIX);
+/** The arguments agy gives a tool call: `args`, which agy repeats as `rawInput`. */
+const argumentsOf = (toolCall: Json): Json => isObject(toolCall.args) ? toolCall.args : object(toolCall.rawInput);
+
+/**
+ * `path` with its links resolved: the real path of its deepest existing folder, followed by the
+ * part that does not exist yet. `undefined` when it is not absolute.
+ */
+function realPath(path: unknown): string | undefined {
+  if (typeof path !== 'string' || !isAbsolute(path) || path.includes('\0')) return undefined;
+  let existing = resolve(path);
+  const rest: string[] = [];
+  for (;;) {
+    try { return join(realpathSync(existing), ...rest); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return undefined;
+      const parent = dirname(existing);
+      if (parent === existing) return undefined;
+      rest.unshift(basename(existing));
+      existing = parent;
+    }
+  }
+}
+const inside = (path: string, root: string): boolean => path === root || path.startsWith(root.endsWith(sep) ? root : root + sep);
+
+/**
+ * Whether agy's sandbox already confines the tool call, decided on its typed fields, never on its
+ * title or command line: a command agy runs in its sandbox, a file tool whose every location lies in
+ * the working folder, or a tool of Alondra's own MCP server.
+ */
+export function confinedBySandbox(toolCall: Json, root: string | undefined): boolean {
+  const args = argumentsOf(toolCall);
+  if (toolCall.name === 'run_command') return args.BypassSandbox === false;
+  if (toolCall.name === 'call_mcp_tool') return args.ServerName === ALONDRA_SERVER;
+  if (!root || typeof toolCall.kind !== 'string' || !FILE_KINDS.has(toolCall.kind)) return false;
+  const locations = Array.isArray(toolCall.locations) ? toolCall.locations : [];
+  return locations.length > 0 && locations.every((location) => {
+    const real = realPath(object(location).path);
+    return real !== undefined && inside(real, root);
+  });
+}
+
+/**
+ * What a card reads of a tool call, where it reads it for every provider: the command and the
+ * summary agy gives it, or the file it touches and the content it writes.
+ */
+export function readableInput(toolCall: Json): Json {
+  const args = argumentsOf(toolCall);
+  const firstLocation = Array.isArray(toolCall.locations) ? text(object(toolCall.locations[0]).path) : undefined;
+  const command = text(args.CommandLine);
+  const file = command ? undefined : text(args.Path) ?? text(args.AbsolutePath) ?? text(args.TargetFile) ?? firstLocation;
+  return {
+    ...(command ? { command } : {}),
+    ...(text(args.toolSummary) ? { description: args.toolSummary } : {}),
+    ...(file ? { file_path: file } : {}),
+    ...(file && typeof args.Content === 'string' ? { content: args.Content } : {}),
+  };
+}
+
+/** The path of the log agy keeps of a session: `conversations/<session>.db` in its application folder. */
+export function sessionLogPath(geminiDirectory: string, session: string): string | undefined {
+  if (!/^[0-9A-Za-z_-]{1,128}$/.test(session)) return undefined;
+  return join(geminiDirectory, 'antigravity-cli', 'conversations', `${session}.db`);
+}
+
+/** Opens a session log only when every folder on its way and the file are no link, and the file is a regular file of the user's. */
+function openLog(path: string): { prepare(sql: string): { get(...values: unknown[]): unknown; all(...values: unknown[]): unknown[] }; close(): void } | undefined {
+  let current = dirname(dirname(dirname(path)));
+  for (const part of path.slice(current.length + 1).split(sep)) {
+    current = join(current, part);
+    let meta;
+    try { meta = lstatSync(current); } catch { return undefined; }
+    if (meta.isSymbolicLink() || meta.uid !== process.getuid?.()) return undefined;
+    if (current === path ? !meta.isFile() : !meta.isDirectory()) return undefined;
+  }
+  // node:sqlite is loaded only to read a log, and never by a session that does not need one.
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite') as typeof import('node:sqlite');
+  const database = new DatabaseSync(path, { readOnly: true });
+  try { database.exec('PRAGMA busy_timeout = 100'); }
+  catch (error) { database.close(); throw error; }
+  return database;
+}
+
+/** Every JSON object written in `bytes`, as Google's errors are inside a step's payload. */
+function embeddedObjects(bytes: string): Json[] {
+  const found: Json[] = [];
+  for (let start = bytes.indexOf('{'); start >= 0 && found.length < 64; start = bytes.indexOf('{', start + 1)) {
+    let depth = 0; let quoted = false; let escaped = false;
+    for (let at = start; at < bytes.length; at++) {
+      const char = bytes[at];
+      if (quoted) { if (escaped) escaped = false; else if (char === '\\') escaped = true; else if (char === '"') quoted = false; continue; }
+      if (char === '"') quoted = true;
+      else if (char === '{') depth++;
+      else if (char === '}' && --depth === 0) {
+        try { const value: unknown = JSON.parse(bytes.slice(start, at + 1)); if (isObject(value)) found.push(value); } catch { /* not JSON */ }
+        break;
+      }
+    }
+  }
+  return found;
+}
+/** The `quotaResetTimeStamp` of a `google.rpc.ErrorInfo` whose reason is `QUOTA_EXHAUSTED`, in seconds since the epoch, anywhere in `value`. */
+function quotaReset(value: unknown): number | null | undefined {
+  if (Array.isArray(value)) {
+    for (const each of value) { const reset = quotaReset(each); if (reset !== undefined) return reset; }
+    return undefined;
+  }
+  if (!isObject(value)) return undefined;
+  if (value['@type'] === ERROR_INFO && value.reason === QUOTA_EXHAUSTED) {
+    const stamp = object(value.metadata).quotaResetTimeStamp;
+    const at = typeof stamp === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(stamp) ? Date.parse(stamp) : NaN;
+    return Number.isFinite(at) ? Math.floor(at / 1000) : null;
+  }
+  for (const each of Object.values(value)) { const reset = quotaReset(each); if (reset !== undefined) return reset; }
+  return undefined;
+}
+
+/**
+ * What the error steps of the last prompt, those after the last input step, say of the quota:
+ * `{ resetsAt }` for a used-up quota (`null` when its reset is unreadable), `{}` for none;
+ * `undefined` when the log cannot be read.
+ */
+export function loggedQuota(path: string | undefined): { resetsAt?: number | null } | undefined {
+  if (!path) return undefined;
+  try {
+    const database = openLog(path);
+    if (!database) return undefined;
+    try {
+      const input = object(database.prepare('SELECT max(idx) AS idx FROM steps WHERE step_type = ?').get(USER_INPUT_STEP)).idx;
+      if (typeof input !== 'number') return {};
+      const rows = database.prepare('SELECT substr(step_payload, 1, ?) AS payload FROM steps WHERE idx > ? AND step_type = ? ORDER BY idx').all(MAX_STEP_BYTES, input, ERROR_STEP);
+      for (const row of rows) {
+        const payload = object(row).payload;
+        if (!(payload instanceof Uint8Array)) continue;
+        const reset = quotaReset(embeddedObjects(Buffer.from(payload).toString('latin1')));
+        if (reset !== undefined) return { resetsAt: reset };
+      }
+      return {};
+    } finally { database.close(); }
+  } catch { return undefined; }
 }
 
 export type Launcher = { argvPrefix?: readonly string[] };
@@ -256,6 +401,9 @@ export class AntigravitySession implements HostSession {
   private mapping?: string;
   private temporary?: string;
   private argvPrefix: string[];
+  private geminiDirectory?: string;
+  /** The working folder with its links resolved: the folder agy's file tools may touch without a card. */
+  private root?: string;
 
   constructor(private config: HostConfiguration, launcher: Launcher = {}) {
     if (!config.sessionId || !/^[0-9a-f-]{36}$/.test(config.sessionId)) throw new Error('Antigravity conversation identity absent');
@@ -415,7 +563,10 @@ export class AntigravitySession implements HostSession {
     const identified = typeof id === 'string' || typeof id === 'number';
     if (typeof message.method === 'string') {
       if (identified) this.request(message);
-      else if (message.method === 'session/update') this.config.observe({ type: 'sdk', kind: 'message', native: this.turn ? { turn_id: this.turn.id } : {}, payload: message, failures: [] });
+      else if (message.method === 'session/update') {
+        if (this.turn && object(object(object(object(message.params).update)._meta).antigravity).turnUsage !== undefined && object(object(message.params).update).sessionUpdate === 'usage_update') this.turn.used = true;
+        this.config.observe({ type: 'sdk', kind: 'message', native: this.turn ? { turn_id: this.turn.id } : {}, payload: message, failures: [] });
+      }
       return;
     }
     if (!identified) throw new Error('Invalid native message');
@@ -435,7 +586,10 @@ export class AntigravitySession implements HostSession {
     const env = antigravityEnvironment(this.config, this.temporary!);
     const folder = absolutePath(settings.account_folder);
     if (this.closing) throw new Error('Antigravity session closed');
-    this.spawnNative(env, folder ? ['acp', '--gemini-dir', folder] : ['acp']);
+    // agy always runs in its own sandbox; `--dangerously-skip-permissions` would run what leaves it unasked.
+    this.spawnNative(env, folder ? ['acp', '--gemini-dir', folder, '--sandbox'] : ['acp', '--sandbox']);
+    this.geminiDirectory = folder ?? join(text(this.config.env.HOME) ?? homedir(), '.gemini');
+    try { this.root = realpathSync(this.config.cwd); } catch { this.root = undefined; }
     this.opening = 'initialize';
     const initialized = await this.rpc('initialize', {
       protocolVersion: ACP_PROTOCOL,
@@ -555,7 +709,7 @@ export class AntigravitySession implements HostSession {
     if (chosen && level.currentValue !== chosen) await this.setOption('thought_level', chosen);
   }
   private acpModeFor(mode: Mode): string {
-    return mode === 'plan' ? 'plan' : mode === 'default' && this.modes.includes('auto') ? 'auto' : 'default';
+    return mode === 'plan' ? 'plan' : this.modes.includes('accept-edits') ? 'accept-edits' : 'default';
   }
   private async applyMode(): Promise<void> {
     if (!this.offersModes) return;
@@ -615,7 +769,7 @@ export class AntigravitySession implements HostSession {
       const prompt = this.preamble ? `${this.preamble}\n\n${input.prompt}` : input.prompt;
       this.preamble = undefined;
       const id = `alondra:${++this.sequence}`;
-      const turn: Turn = { id, inputId: input.id, cancelled: false };
+      const turn: Turn = { id, inputId: input.id, cancelled: false, used: false };
       this.turn = turn;
       this.pending.set(requestKey(id), {
         method: 'session/prompt',
@@ -642,8 +796,22 @@ export class AntigravitySession implements HostSession {
       this.release();
     } finally { this.pumping = false; }
   }
+  private logPath(): string | undefined {
+    return this.geminiDirectory && this.native ? sessionLogPath(this.geminiDirectory, this.native) : undefined;
+  }
+  /**
+   * A turn agy ended `end_turn` without any usage of the model is one Google refused: the steps it
+   * added to the session's log say whether the quota ran out and when it resets.
+   */
   private promptEnded(turn: Turn, result: Json): void {
-    this.emit('alondra/promptEnded', { sessionId: this.native, inputId: turn.inputId, turnId: turn.id, stopReason: typeof result.stopReason === 'string' ? result.stopReason : null }, 'message', turn);
+    const stopReason = typeof result.stopReason === 'string' ? result.stopReason : null;
+    const used = turn.used || isObject(result.usage);
+    const quota = stopReason === 'end_turn' && !used ? loggedQuota(this.logPath()) : undefined;
+    this.emit('alondra/promptEnded', {
+      sessionId: this.native, inputId: turn.inputId, turnId: turn.id, stopReason,
+      ...(stopReason === 'end_turn' ? { modelUsed: used } : {}),
+      ...(quota?.resetsAt !== undefined ? { quotaExhausted: true, ...(quota.resetsAt !== null ? { quotaResetsAt: quota.resetsAt } : {}) } : {}),
+    }, 'message', turn);
     this.endTurn(turn);
   }
   private promptFailed(turn: Turn, error: RpcRefused): void {
@@ -693,16 +861,17 @@ export class AntigravitySession implements HostSession {
       this.reply(id, select(first('reject_once')));
       return;
     }
-    if (namesAlondra(toolCall) && first('allow_once') && this.mode !== 'plan') { this.reply(id, select(first('allow_once'))); return; }
+    if (this.mode !== 'plan' && first('allow_once') && confinedBySandbox(toolCall, this.root)) { this.reply(id, select(first('allow_once'))); return; }
     if (this.mode === 'dontAsk') { this.reply(id, select(first('reject_once'))); return; }
     const tool = text(toolCall.toolCallId);
     if (!tool || options.length === 0) { this.reply(id, cancelled); return; }
     if (this.asked.size >= MAX_PENDING) { this.fail('native_decision_capacity'); return; }
     const kind: DecisionKind = first('allow_once') || first('reject_once') ? 'permission' : 'question';
     const title = text(toolCall.title) ?? text(toolCall.kind) ?? 'tool';
+    const name = text(toolCall.name) ?? title;
     // A question is asked as the cards ask one: its answer is the name of the option it chose.
     const questions = kind === 'question' ? { questions: [{ question: title, options: options.filter((option) => !NEVER_CHOSEN.has(option.kind)).map((option) => ({ label: option.name })) }] } : {};
-    const asked = { provider: 'antigravity', method: 'session/request_permission', native: params, tool: title, input: { ...questions, options, toolCall: params.toolCall } };
+    const asked = { provider: 'antigravity', method: 'session/request_permission', native: params, tool: name, cwd: this.config.cwd, input: { ...questions, ...readableInput(toolCall), options, toolCall: params.toolCall } };
     // A card holds the request twice, as asked and as answered: one too large for that is refused here.
     const { bytes, sha256 } = jsonEvidence(asked);
     const problem = bytes === null || bytes > MAX_DECISION_BYTES ? 'size' : framingProblem({ body: { action: { decision: { updated_input: asked } } } });

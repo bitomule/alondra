@@ -90,7 +90,10 @@ pub fn permission_title(tool: Option<&str>, input: &Value, summary: Option<&str>
     }
 }
 
-pub fn permission_detail(input: &Value, summary: Option<&str>) -> Option<String> {
+/// agy's tool that writes a whole file, whose card shows the file and the content it writes.
+const AGY_WRITE_FILE: &str = "write_file";
+
+pub fn permission_detail(tool: Option<&str>, input: &Value, summary: Option<&str>) -> Option<String> {
     if let Some(command) = str_field(input, "command") {
         let risks = risks(&command);
         if risks.is_empty() {
@@ -98,6 +101,11 @@ pub fn permission_detail(input: &Value, summary: Option<&str>) -> Option<String>
         }
         let lines = risks.iter().map(|r| format!("- {r}")).collect::<Vec<_>>().join("\n");
         return Some(format!("{lines}\n\n```\n{command}\n```"));
+    }
+    if tool == Some(AGY_WRITE_FILE) {
+        if let (Some(path), Some(content)) = (str_field(input, "file_path"), str_field(input, "content")) {
+            return Some(format!("{path}\n\n```\n{}\n```", content.trim_end_matches('\n')));
+        }
     }
     summary.map(str::to_string).or_else(|| (!input.is_null()).then(|| input.to_string()))
 }
@@ -206,8 +214,25 @@ mod tests {
         for c in cases {
             let summary = tool_summary(Some(c.tool), Some(&c.input));
             assert_eq!(permission_title(Some(c.tool), &c.input, summary.as_deref()), c.title, "{}", c.what);
-            assert_eq!(permission_detail(&c.input, summary.as_deref()), c.detail, "{}", c.what);
+            assert_eq!(permission_detail(Some(c.tool), &c.input, summary.as_deref()), c.detail, "{}", c.what);
         }
+    }
+
+    // spec: antigravity/sandbox/leaving-the-sandbox-asks-the-user [unit]
+    // spec: antigravity/sandbox/file-outside-asks-with-its-path [unit]
+    #[test]
+    fn an_antigravity_card_names_agy_s_tool_with_its_summary_or_its_file() {
+        let command = json!({"command": "gh pr create --fill", "description": "Open the pull request"});
+        let summary = tool_summary(Some("run_command"), Some(&command));
+        assert_eq!(permission_title(Some("run_command"), &command, summary.as_deref()), "run_command: Open the pull request");
+        assert_eq!(permission_detail(Some("run_command"), &command, summary.as_deref()).as_deref(), Some("```\ngh pr create --fill\n```"));
+        let file = json!({"file_path": "/Users/ana/notes/todo.md"});
+        let summary = tool_summary(Some("write_file"), Some(&file));
+        assert_eq!(permission_title(Some("write_file"), &file, summary.as_deref()), "write_file: /Users/ana/notes/todo.md");
+        assert_eq!(permission_detail(Some("write_file"), &file, summary.as_deref()).as_deref(), Some("/Users/ana/notes/todo.md"));
+        let written = json!({"file_path": "/Users/ana/a.md", "content": "*\n"});
+        assert_eq!(permission_detail(Some("write_file"), &written, Some("/Users/ana/a.md")).as_deref(), Some("/Users/ana/a.md\n\n```\n*\n```"));
+        assert_eq!(permission_detail(Some("Write"), &written, Some("/Users/ana/a.md")).as_deref(), Some("/Users/ana/a.md"), "a Claude card is unchanged");
     }
 
     #[test]

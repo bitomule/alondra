@@ -360,9 +360,13 @@ impl<'connection> OwnerTransaction<'connection> {
                         }
                         _=>false,
                     };
+                    // An Antigravity refusal with no reset holds its task, which tries again later, but not its
+                    // account: no reading would ever lift that hold.
+                    let provider_of_turn=alondra_core::accounts::Provider::from_driver(binding.driver());
                     if let TurnOutcome::ApiFailed(failure)=outcome
                         && account_fresh
-                        && limits_hold(alondra_core::accounts::Provider::from_driver(binding.driver()))
+                        && limits_hold(provider_of_turn)
+                        && (provider_of_turn!=Some(alondra_core::accounts::Provider::Antigravity) || failure.resets_at.is_some())
                         && alondra_domain_model::classify_sdk(&failure.error,failure.status)==Some(alondra_domain_model::SdkFailureKind::Usage)
                     {
                         let account=self.draft.state.tasks.get(&task_id).ok_or_else(||DomainError::new("not_found","Task missing"))?.account_key();
