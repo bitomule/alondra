@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "3c925bfac4ba1419567b2c2ba97c9e61",
+      "verdict": "met",
+      "evidence": [
+        "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_usageRows_drawOnlyMeasuredBars.dark.png 03b5f740467cbfbc36f7b379f9e5c097",
+        "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_usageRows_drawOnlyMeasuredBars.light.png 5994b3db09d21ae108c3858915b66827",
+        "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_usageRows_drawOnlyMeasuredBars_es.dark_es.png 5dc9bc4ae233cf8a469637f379ad5fcd",
+        "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_usageRows_drawOnlyMeasuredBars_es.light_es.png a0c83a7e113b0eb4fb0a76d8deba28a2"
+      ],
+      "inputs": [
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "856aae3679667eb3fe2a6237d515e102"
+        },
+        {
+          "role": "evidence",
+          "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_usageRows_drawOnlyMeasuredBars.dark.png",
+          "digest": "03b5f740467cbfbc36f7b379f9e5c097"
+        },
+        {
+          "role": "evidence",
+          "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_usageRows_drawOnlyMeasuredBars.light.png",
+          "digest": "5994b3db09d21ae108c3858915b66827"
+        },
+        {
+          "role": "evidence",
+          "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_usageRows_drawOnlyMeasuredBars_es.dark_es.png",
+          "digest": "5dc9bc4ae233cf8a469637f379ad5fcd"
+        },
+        {
+          "role": "evidence",
+          "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_usageRows_drawOnlyMeasuredBars_es.light_es.png",
+          "digest": "a0c83a7e113b0eb4fb0a76d8deba28a2"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "cc2740a1bdac8db5134da8b64ef8d61f"
+        },
+        {
+          "role": "method",
+          "id": "look",
+          "digest": "86b979895a4a9d2a26788ffb069ff845"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
