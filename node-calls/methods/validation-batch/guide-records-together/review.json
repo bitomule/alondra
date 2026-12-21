@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d7cb0c9df84e992e7bf1f2a546338877",
+      "fingerprint": "9f72be11d8f089a807e3339ea66ffc94",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,17 +14,17 @@
         {
           "role": "code",
           "id": "crates/daemon-server/src/domain_api.rs",
-          "digest": "f6d17286c88c5615c1c1650fb291b1aa"
+          "digest": "38f4ee3c493bc93377d5832e382cebec"
         },
         {
           "role": "code",
           "id": "crates/domain-model/src/delivery_validation.rs",
-          "digest": "78fb022149a31316cfb41adf5f1774ec"
+          "digest": "4961e857a335857134a077f14b309b02"
         },
         {
           "role": "code",
-          "id": "plugin/skills/spec-validation/SKILL.md",
-          "digest": "006bb6638a0c4ad120830265dc6b1a02"
+          "id": "plugin/skills/spec-validation/SKILL.md#Validating a task against its specs > How to record: together, in one call",
+          "digest": "03d0c75ca42fb85128190f5333e929d3"
         },
         {
           "role": "criteria",
@@ -41,7 +41,13 @@
           "id": "review",
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
-      ]
+      ],
+      "model": "claude-sonnet-5-5"
+    },
+    {
+      "fingerprint": "d7cb0c9df84e992e7bf1f2a546338877",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
