@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "5ce1835cdc964d53e1c199f8c0bacc37",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "sdd-record/query/by-implementer-model",
+          "digest": "2c96f90f831ebc3e4daab2972020090f4fb19405b9f3de4dc228231080abb4f5"
+        },
+        {
+          "role": "child",
+          "id": "sdd-record/query/empty",
+          "digest": "f68762691553e56488dc48dc420e3b066119059544ab36757e5c4fb764d9a762"
+        },
+        {
+          "role": "child",
+          "id": "sdd-record/query/enough",
+          "digest": "83c47aa651b6f512ea7352c5e26ed31df3764a33db31e764196338bf560f122f"
+        },
+        {
+          "role": "child",
+          "id": "sdd-record/query/group-figures",
+          "digest": "ae1d5482906186d8324fe961bcb6c1d51effaa6cba73a976299ae0bfdc4c2e22"
+        },
+        {
+          "role": "child",
+          "id": "sdd-record/query/json-shape",
+          "digest": "e109ead8c1513a3211025f6a8df0f20d37f4f3fda361aaf2432e45175d75259f"
+        },
+        {
+          "role": "child",
+          "id": "sdd-record/query/readable-text",
+          "digest": "aa025c7da06f9e43578c745d67427e9f4a1f348e269fb4b453611c6a3a00d521"
+        },
+        {
+          "role": "child",
+          "id": "sdd-record/query/shares",
+          "digest": "92dea984319f2b5f07aed470cc9a4990a53b2460cee0addcd6acd8f0f18a317d"
+        },
+        {
+          "role": "child",
+          "id": "sdd-record/query/unknown-cost-left-out",
+          "digest": "cb38d2080a6c1d09a206858ce98a863e10d91ee87500e39e1b6c1292a9f4e71f"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
