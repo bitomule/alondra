@@ -1,0 +1,68 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "bd383c14bf948801c8052f3e05d768c7",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "stage-handover/packet/blocked-findings-whole",
+          "digest": "de6fac93ee74d4a9892ec8eb5fb89b0fa39fa535f262b8f9a731e0ae4f4a8c35"
+        },
+        {
+          "role": "child",
+          "id": "stage-handover/packet/every-change-of-specs",
+          "digest": "c078dedbdd183b950ce571736502a0a0a25133d25fa60c41f2e5690714b2a29f"
+        },
+        {
+          "role": "child",
+          "id": "stage-handover/packet/failed-validations-whole",
+          "digest": "622ed5dbda4b2dd26de50d08ceb9f8b963989050cd572e2c5763c836f1f7254f"
+        },
+        {
+          "role": "child",
+          "id": "stage-handover/packet/large-task-hands-over",
+          "digest": "271a85a63f1c1ab9c7dd927c711199bb0b843ccd449ac4c61ecfd78e9966e82e"
+        },
+        {
+          "role": "child",
+          "id": "stage-handover/packet/phase-points-stay-inline",
+          "digest": "f270db050e032ab8d6cce46b6b27dd0d69d53b28b2b70a4ffa32bef4c275fc1e"
+        },
+        {
+          "role": "child",
+          "id": "stage-handover/packet/plan-by-path",
+          "digest": "f06a529eae876a15682d8da9634b6ffe511aa10223e4250378106de6a641b12e"
+        },
+        {
+          "role": "child",
+          "id": "stage-handover/packet/record-by-path",
+          "digest": "9e6a74e1e2cec47d59d04e851084406ca8a951a8f12ebbdcbe691deefe743cbf"
+        },
+        {
+          "role": "child",
+          "id": "stage-handover/packet/retry-after-size-refusal",
+          "digest": "3b3e6385ae7ca22a49a35b4a4b9f6a0576670bb47c8f06b782ff9db67e4e5fce"
+        },
+        {
+          "role": "child",
+          "id": "stage-handover/packet/specs-by-path",
+          "digest": "e4e529612011cad806eeb91b8446ebf8586466e718c1290c18a145e8561ce375"
+        },
+        {
+          "role": "child",
+          "id": "stage-handover/packet/uncommitted-specs-in-task-folder",
+          "digest": "a9a7910f8a2920b45df7179c97b025a0e36700ed6bd2fc734c07f3f059ab40e3"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
