@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "545a32d0036bf0761f31b055174054d2",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-specs-screen/from-task-detail/approved-specs-read-only",
+          "digest": "d8c72a215e7c48054ef542e7d9a66bc7e403005477c984056024ed9155189b44"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/from-task-detail/every-client-shows-it",
+          "digest": "4fd903d83bb76d2e92826dc06ae1e48c30e3fa5f47114a974c98559215bb16b1"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/from-task-detail/finished-task-keeps-its-specs",
+          "digest": "e014fe31ef061dd017c473fbb96162198054fd076828a93bc049f15d5af6a778"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/from-task-detail/one-button-per-state",
+          "digest": "71d04cfba0ebdb571c0e7b289d155d101194e95f3f8968576dc837c3d55475ce"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/from-task-detail/pending-change-notice",
+          "digest": "f8a048bc3604eb409a83914860f77858d6a56964e5afeb486552290f4ff2c932"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
