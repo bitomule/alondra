@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "0758c8be507ac86644b8bc9f6c0dd0b9",
+      "verdict": "unmet",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-engine/repository-check/leftover-fails",
+          "digest": "4d4fb8a825139cf9b83ff75ef6d2d4f884c6d001ccaeb98be8682c482423c759"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/repository-check/line-reference-fails",
+          "digest": "11d9a2f8bfaee3da31f48577fd0830f3067f07c050037015cb7f599276f07ecc"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/repository-check/missing-judgment-passes",
+          "digest": "48a5d148843cb74b13d65521b0de3a09430bdda9b8cf933adecfebc3e90cdbe3"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/repository-check/stale-suite-fails",
+          "digest": "390c9cd680d38cfc55aa8b11fd58e3b71a4a068f1026e7667c5d0385d1b0a5a8"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/repository-check/unmet-judgment-fails",
+          "digest": "b0f1479f2f4b44db4490798da75ff13b110b733dd28dd02dbf986b47e69ba1fe"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/repository-check/unreadable-ledger-fails",
+          "digest": "0c2682e6f86aab5f0e6bd92c12629022bfde72b3075f6c4df721d3046e99bc04"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
