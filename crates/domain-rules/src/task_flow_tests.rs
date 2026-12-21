@@ -3199,6 +3199,34 @@ fn a_checklist_cites_the_rules_probata_names() {
     assert_eq!(refusal("billing/refund-twice"), "evidence_unknown_scenario");
 }
 
+const PARENT: &str = "billing/refunds";
+
+// spec: task-flow/probata-delivery/the-composition-of-a-parent-is-listed [unit]
+#[test]
+fn the_composition_of_a_parent_rule_reaches_the_round_and_is_recorded() {
+    let mut s = implementing();
+    must(&mut s, node("b"), ready_with(C1, vec![item(LEFT, ValidationKind::Check), item(PARENT, ValidationKind::Composition)], &[]));
+    next_stage(&mut s, "c", 3);
+    assert_eq!(state_of(&s, PARENT), ValidationState::Running);
+
+    must(&mut s, node("c"), judged(PARENT, ValidationKind::Composition, ValidationVerdict::Met));
+
+    assert_eq!(state_of(&s, PARENT), ValidationState::Met);
+    let record = validation(&s).record(PARENT, ValidationKind::Composition, &item(PARENT, ValidationKind::Composition).inputs).expect("the judgment is recorded");
+    assert_eq!(record.verdict, ValidationVerdict::Met);
+}
+
+#[test]
+fn a_validation_the_engine_lists_without_a_fingerprint_is_refused_by_name() {
+    let mut s = implementing();
+    let screen = ValidationItem { inputs: String::new(), ..item(LOOK, ValidationKind::Judged) };
+    let refused = exec(&mut s, node("b"), ready_with(C1, vec![item(PARENT, ValidationKind::Composition), screen], &[])).unwrap_err();
+    assert_eq!(refused.code, "invalid_input");
+    assert!(refused.message.contains(&format!("- {LOOK} (judged)")), "{}", refused.message);
+    assert!(!refused.message.contains(&format!("- {PARENT}")), "what can be recorded is not named: {}", refused.message);
+    assert!(validation(&s).current().is_none(), "no round opens");
+}
+
 // spec: task-flow/person-judgment/an-agent-cannot-judge-it [unit]
 #[test]
 fn the_verdict_of_an_agent_is_refused_for_what_a_person_judges() {

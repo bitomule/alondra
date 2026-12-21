@@ -1,6 +1,7 @@
 use super::*;
 use crate::test_support::Directory;
 use std::process::Command;
+use alondra_domain_model::ValidationKind;
 
 const SETTINGS: &str = "format = 2\n\n[specs]\nenabled = true\nengine = 'probata'\nignore = ['Cargo.lock']\n";
 const METHODS: &str = "[method.unit]\n\n[runner.unit]\npath = \"tools/runner.sh\"\ninputs = [\"state/\"]\n";
@@ -393,4 +394,29 @@ fn an_updated_branch_gives_back_the_checks_the_base_reopened() {
     write(&project.root, "src/refund.rs", &format!("{CODE_MARK}fn rates() {{}}\n"));
     commit(&project.root, "What the base changed");
     assert_eq!(expired(), [CHECK]);
+}
+
+const REFUNDS: &str = "@spec:billing.refunds\nFeature: Refunds\n\n  @id:in-full @unit\n  Scenario: Refund in full\n    When the order is refunded\n    Then nothing is left\n\n  @id:in-part @unit\n  Scenario: Refund in part\n    When 10 EUR are refunded\n    Then the rest is left\n\n  @id:screen @look\n  Scenario: The refund screen\n    Evidence: shots/*.png\n    Criteria: the amount refunded is shown\n    When the refund screen opens\n    Then the amount refunded is shown\n";
+
+#[test]
+fn the_engine_lists_every_kind_and_only_a_judgment_without_its_evidence_has_no_fingerprint() {
+    let project = Project::new();
+    write(&project.root, "specs/probata.toml", &format!("{METHODS}\n[method.look]\njudged = \"capture\"\n"));
+    write(&project.root, "specs/billing/refunds.feature", REFUNDS);
+    write(&project.root, "tests/refunds_test.rs", concat!("// ", "spec: billing/refunds/in-full [unit]\n// ", "spec: billing/refunds/in-part [unit]\nfn refunds() {}\n"));
+    commit(&project.root, "Refunds");
+    let recordable = |project: &Project| -> BTreeMap<String, (ValidationKind, bool)> {
+        let reading = read(&project.root, &project.head(), Some(&project.base)).unwrap();
+        assert_eq!(reading.problems, []);
+        reading.owed().into_iter().map(|item| { let recordable = !item.unrecordable(); (item.subject, (item.kind, recordable)) }).collect()
+    };
+
+    let before = recordable(&project);
+
+    assert_eq!(before["billing/refunds"], (ValidationKind::Composition, true), "the composition of a parent rule has its fingerprint");
+    assert_eq!(before["billing/refunds/in-full [unit]"], (ValidationKind::Check, true));
+    assert_eq!(before["billing/refunds/screen [look]"], (ValidationKind::Judged, false), "evidence that matches no file leaves nothing to record at");
+    write(&project.root, "shots/refund.png", "png");
+    commit(&project.root, "The refund screen");
+    assert_eq!(recordable(&project)["billing/refunds/screen [look]"], (ValidationKind::Judged, true));
 }

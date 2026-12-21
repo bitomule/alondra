@@ -95,8 +95,18 @@ pub(crate) fn ready_for_validation(domain: &mut DomainState, actor: &Actor, task
         return refuse("nothing_to_validate", "task_id", &format!(
             "The spec engine lists nothing to validate on {head}: every scenario, suite and section is valid there. Deliver with present_result as usual"));
     }
-    if items.len() > MAX_ROUND_ITEMS || items.iter().any(|item| item.subject.trim().is_empty() || item.inputs.trim().is_empty()) {
-        return refuse("invalid_input", "items", "Alondra could not read what the spec engine lists for this commit");
+    if items.len() > MAX_ROUND_ITEMS {
+        return refuse("invalid_input", "items", &format!("The spec engine lists {} validations on this commit and a round holds at most {MAX_ROUND_ITEMS}", items.len()));
+    }
+    if items.iter().any(|item| item.subject.trim().is_empty()) {
+        return refuse("invalid_input", "items", "The spec engine listed a validation with no subject on this commit, which Alondra cannot name or record");
+    }
+    let unrecordable: Vec<String> = items.iter().filter(|item| item.inputs.trim().is_empty()).map(|item| format!("- {} ({})", item.subject.trim(), item.kind.as_str())).collect();
+    if !unrecordable.is_empty() {
+        return refuse("invalid_input", "items", &format!(
+            "The spec engine lists these validations on {head} with no fingerprint, so nothing can be recorded for them: a judgment whose evidence matches no file, or whose code or assets are missing, \
+             has none until they exist in the commit. Run `alondra spec validate` to see what each one reads, commit what is missing and call ready_for_validation again.\n{}",
+            unrecordable.join("\n")));
     }
     let number = task.validation.rounds.last().map_or(1, |round| round.number + 1);
     let round = ValidationRound {
