@@ -1,0 +1,68 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "f71da91e8edd994e1053050b485320f2",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/approval-notice/approved-after-handover-started",
+          "digest": "e752c12333e4842f75d6bc2eae9281b9ee47a2ca1f2ecaf8e88335876e1c4c5c"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/approval-notice/approved-before-handover-started",
+          "digest": "0eca70e6a94fce5c6e645d08811b7c19eb7126b6239c8f0089697a501fa533c0"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/approval-notice/approved-told-after-write",
+          "digest": "e0383449234b24b1b49acbaa931cca2fe1029e7f3ac0b66da7cd5f9e19fd5fe6"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/approval-notice/approved-told-after-write-2",
+          "digest": "0adc6cee6be3c5692c2c5b8877926947a470e55594de51a3101e35896cc8acdb"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/approval-notice/decision-after-handover-started",
+          "digest": "ad74c0981d83e13857b10729f3b7e8ede39da66ec7a0563e2e48092a78cab45e"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/approval-notice/plan-approved-during-turn",
+          "digest": "0d4a59e4271e341122648c637b04b0d8b003c14a043a91d6f92a82cfff05443b"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/approval-notice/plan-approved-during-turn-2",
+          "digest": "47b3a6f11980b06c53b46a10dfa2bd42948bdb8e946b37ace52a6857c8d9ece0"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/approval-notice/refused-while-unwritten",
+          "digest": "cd28ee920a2f4c20ca65d13301557db8f6d78b1d218148b6175709338d32aa9e"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/approval-notice/rejected-after-handover-started",
+          "digest": "17de3ddf5ec6bd02dda1306b6445d5d731c14989b148328f9b3edcf33033c832"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/approval-notice/rejected-told-once",
+          "digest": "90593439bb2d05c17c894de10a935917b49758a4d24e134c69e68d4b5495b45c"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
