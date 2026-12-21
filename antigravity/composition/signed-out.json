@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "9ed5bb1a9a2599748721fae0dd41565c",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "antigravity/signed-out/no-other-host-while-signed-out",
+          "digest": "c69307478cf4d91d8bef360d5601b28aa9b0db6afcd939423b3b299dcc143c79"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/signed-out/refusal-signs-the-account-out",
+          "digest": "17bc851d453004ec2936f18bee295f114147ec41413becb81fd480600dd97871"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
