@@ -1,0 +1,103 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "bf88831a6335a3175b24a61d6fb9dda4",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/continuation/cancel-by-orchestrator",
+          "digest": "d4424f0edc6121888414b3c5356f12117e5ecbcd224840a3f507d5c356679126"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/continuation/cancel-by-user",
+          "digest": "691af2b142fc4c997d2142e04ba785530a97982eb94b3e6523ad4b92d0356e2c"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/continuation/carried-entry-must-match",
+          "digest": "52d54c59335e8e94d343d7452197983019cc91821f375a4f99b40293e2cf1c06"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/continuation/delivery-open-is-settled-first",
+          "digest": "76cb92e6d00b185e44df6c336c4b77ecc96fe4224efdfba375e68a0de5f29a41"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/continuation/never-starts-again",
+          "digest": "26a9f02935869977e26ca1f8dd52eacd162e172549b759d8feffb264152255f3"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/continuation/no-change-of-role-while-continued",
+          "digest": "9eac751ff056fce496e85cfedcd21d06f6f1b13f04dad42f81831d1fd1169e46"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/continuation/older-continuation-moves-on-cancel",
+          "digest": "a42e2039567bb9b7bc5115c5dc2885ae9e5153a5ace6ebdc4f289f32a74bd99c"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/continuation/pr-registered-after-continuation-moves-on-cancel",
+          "digest": "633e055f1ebcbce6e5b39c8d66cee72e25ec3378051890eebd2b1b426624bfdd"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/continuation/refused-moves-nothing",
+          "digest": "9469b94305aacea404da4131bd6191e792710494dfc6f4cbe323c964c5e5e48e"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/continuation/running-original-cannot-take-it-back",
+          "digest": "a31a86d2ff0a679f56d37bfb3d8189eccf772821de54b2261e95b867f61530ed"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/continuation/stored-continuation-delivers",
+          "digest": "0c96c3cc4fbe6f8e7bcdc6ddb60d7918c418d4f5b11ac69f46d0d5db96e74ba1"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/continuation/sweep-sees-the-continuation",
+          "digest": "527ae955ebedb28e538efb30964a6717cff2ff70552ee601264abba3acf719ca"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/continuation/takes-open-prs",
+          "digest": "b4187486492b2e74f83f7952bde4f89ee3b85ed1bd91d5b044edf5c5266cb6ae"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/continuation/unrelated-records-do-not-count",
+          "digest": "1e8ae882339c222193adcaf247a4cb494c37cb4e54873a871cd55935f44c8d33"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/continuation/validated-work-is-delivered",
+          "digest": "bb8b096eeb7f59f8c419dd7919791ca72b0c7a2f43f975f53c0d812757145345"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/continuation/validated-work-is-delivered-2",
+          "digest": "679490e2efc6289f72f033e389f309f03548c742ac03db3b5bacc86d5aff72cb"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/continuation/whole-chain-counts",
+          "digest": "d35284a15648b15d9d3b1636bc7ede9aadf8ee5a8bbb79329284eeec426855ad"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
