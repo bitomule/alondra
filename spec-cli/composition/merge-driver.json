@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "4e9a8bb328e9625ccb203aae5dea5820",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-cli/merge-driver/doctor-warns-of-a-driver-that-does-not-exist",
+          "digest": "bb9067dafb1308df2e69857171fc1d9cb2b5a1dbde9669dac2a7fe73a2befc82"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/merge-driver/driver-leaves-an-unreadable-side",
+          "digest": "1adc6a3a6d0de3103a0379ff286db3c404280ebf4865fefe5490e9f0187c433d"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/merge-driver/driver-writes-the-joined-entry",
+          "digest": "9757ce1d70e630fa026180076e5fb3ea5040bebcbf0bcac0454760a222662f35"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/merge-driver/git-merge-does-not-stop-on-the-ledger",
+          "digest": "1c463d386601f4eba489b4657fb4d7826f78b9f1777088e3a5e3dd1e1ce9c681"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/merge-driver/register-refuses-a-program-that-does-not-exist",
+          "digest": "0a50ad502ada738ab347f32a0874e29693eba1f83ca4b297c3137b48a352bb38"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/merge-driver/register-refuses-a-program-without-merge-ledger",
+          "digest": "828533a75de5d8598a9c70afa3517f5d6bfd13a52c3e20e28603b8478d88682e"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/merge-driver/register-writes-the-program-it-was-given",
+          "digest": "7d28ec76cd58926a3dce584b6bf3fc8d79bfab1b2fd118f996338d66162eb52d"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/merge-driver/same-from-both-commands",
+          "digest": "9be9e0098aca29368d897d24d624999c1ec4eeb062a3d54568c26b04c6f58983"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
