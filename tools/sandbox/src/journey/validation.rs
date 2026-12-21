@@ -74,7 +74,7 @@ fn ledger() -> Result<Vec<(String, String)>> {
     Ok(entries)
 }
 
-fn git(dir: &std::path::Path, args: &[&str]) -> Result<()> {
+pub(super) fn git(dir: &std::path::Path, args: &[&str]) -> Result<()> {
     let output = std::process::Command::new("git").current_dir(dir).args(["-c", "user.name=Ana", "-c", "user.email=ana@example.com"]).args(args).output()?;
     if !output.status.success() {
         bail!("git {args:?}: {}", String::from_utf8_lossy(&output.stderr));
@@ -94,17 +94,17 @@ fn project(fakes: &Fakes) -> Result<()> {
     git(&repo, &["push", "-q", "origin", "HEAD"])
 }
 
-/// The node of the task once a session other than `before` runs it.
-fn next_node(report: &mut Report, fakes: &Fakes, before: &str, what: &str) -> Result<native::Session> {
+/// The node of `task` once a session other than `before` runs it.
+pub(super) fn next_node(report: &mut Report, fakes: &Fakes, task: &str, before: &str, what: &str) -> Result<native::Session> {
     wait(report, what, || {
-        let session = fakes.session_of(TASK)?;
+        let session = fakes.session_of(task)?;
         let seen = format!("{:?}", session.as_ref().map(|session| session.short.clone()));
         let took = |session: &native::Session| fakes.received(&session.short).is_ok_and(|inputs| !inputs.is_empty());
         Ok((session.filter(|session| session.short != before && session.running() && session.capability().is_some() && took(session)), seen))
     })
 }
 
-fn turn(report: &mut Report, fakes: &Fakes, session: &native::Session, what: &str, steps: Vec<Step>) -> Result<()> {
+pub(super) fn turn(report: &mut Report, fakes: &Fakes, session: &native::Session, what: &str, steps: Vec<Step>) -> Result<()> {
     report.step(what, || {
         for outcome in native::order(fakes, session, &Order { steps: steps.clone(), end_turn: true })? {
             if !outcome.ok {
@@ -154,7 +154,7 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
             })
         })?;
         act(report, fakes, &author, "the author's turn ends", &[Step::EndOwnTurn])?;
-        let implementer = next_node(report, fakes, &author.short, "a new implementer takes the task")?;
+        let implementer = next_node(report, fakes, TASK, &author.short, "a new implementer takes the task")?;
         turn(report, fakes, &implementer, "the implementer changes the code, opens its pull request and says it is ready", vec![
             Step::Commit { file: "src/billing/lib.rs".into(), text: AFTER.into() },
             Step::Commit { file: "README.md".into(), text: README.into() },
@@ -162,7 +162,7 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
             Step::Push, Step::OpenPr { number: 61, draft: false, checks: Default::default() }, Step::RegisterPr { number: 61 },
             Step::Call { tool: "ready_for_validation".into(), arguments: json!({"task_id": TASK}) },
         ])?;
-        let validator = next_node(report, fakes, &implementer.short, "a new validator takes the task")?;
+        let validator = next_node(report, fakes, TASK, &implementer.short, "a new validator takes the task")?;
         let mut steps = vec![
             record("billing/unit", "suite", "", None),
             record("billing.partial/part", "adequate", "The test refunds 10 of 30 EUR and checks both what comes back and the 20 EUR left.", Some("Refunding the amount without lowering what is left")),

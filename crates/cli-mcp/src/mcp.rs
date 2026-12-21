@@ -182,7 +182,7 @@ fn domain_tool(name: &str, description: &str, mut fields: Value, required: &[&st
     let description = if card { format!("{description} {}", card_contract()) } else { description.to_owned() };
     let mut tool = json!({"name":name,"description":description,"inputSchema":{"type":"object","properties":fields,"required":required,"additionalProperties":false}});
     if name == "ask" {
-        tool["inputSchema"]["anyOf"] = json!([{"type":"object","additionalProperties":true,"required":["title","need"]},{"type":"object","additionalProperties":true,"required":["questions"]}]);
+        tool["inputSchema"]["anyOf"] = json!([{"type":"object","additionalProperties":true,"required":["title","need"]},{"type":"object","additionalProperties":true,"required":["questions"]},{"type":"object","additionalProperties":true,"required":["judges"]}]);
     }
     if name == "record_validation" {
         tool["inputSchema"]["anyOf"] = json!([
@@ -295,6 +295,14 @@ fn place<'a>(interaction: &Value, extra: Value, required: &[&'a str]) -> (Value,
     (Value::Object(fields), needed)
 }
 
+/// A node can also ask the user to judge what its validation leaves to a person.
+fn ask_fields(mut fields: Value, node: bool) -> Value {
+    if node {
+        fields["judges"] = json!({"type":"string","description":"Validator of a project whose specs Probata reads: the check of your round only a person judges, as <component>/<rule> [<method>]. Send no title, need, options or content with it: Alondra writes the card from the rule and its evidence, and the answer is its record"});
+    }
+    fields
+}
+
 /// The tools that put a card in front of someone, one per kind of card.
 fn card_tools(user: &str, interaction: &Value, node: bool) -> Vec<Value> {
     let attachments = interaction["attachments"].clone();
@@ -312,9 +320,9 @@ fn card_tools(user: &str, interaction: &Value, node: bool) -> Vec<Value> {
     };
     add(
         "ask",
-        format!("Ask {user} or the orchestrator for a real decision: 2–8 options that change what you do next, Prefer a recommendation: set recommended to its option id; do not mark the label. Options are buttons; the user can also write. Never add Other. For text or files use request_input; for an outside action use request_action. Reports go through present_result; plans through native plan mode. After asking, end your turn. A node holds one blocking ask: replace an open one with replaces. For 2–4 related questions use questions instead of options: each {{title, question, options, recommended, why}} becomes a separate card, answered together after the last. Each must stand alone. Long text goes in content, never in why. Never ask about waiting for subscription usage: Alondra handles it. {rule}"),
-        json!({"need":need_schema(),"why":why_schema(),"options":interaction["options"],"recommended":{"type":"string","description":"The id of the option you recommend"},
-            "questions":questions_schema(&interaction["options"]),"blocking":blocking,"blocks":blocks_schema(),"replaces":replaces_schema(),"content":content_schema(),"files":files_schema(),"attachments":attachments}),
+        format!("Ask {user} or the orchestrator for a real decision: 2–8 options that change what you do next, Prefer a recommendation: set recommended to its option id; do not mark the label. Options are buttons; the user can also write. Never add Other. For text or files use request_input; for an outside action use request_action. Reports go through present_result; plans through native plan mode. After asking, end your turn. A node holds one blocking ask: replace an open one with replaces. For 2–4 related questions use questions instead of options: each {{title, question, options, recommended, why}} becomes a separate card, answered together after the last. Each must stand alone. Long text goes in content, never in why. Never ask about waiting for subscription usage: Alondra handles it. {rule}{judges}", judges = if node { " For a check a person judges, send judges and why." } else { "" }),
+        ask_fields(json!({"need":need_schema(),"why":why_schema(),"options":interaction["options"],"recommended":{"type":"string","description":"The id of the option you recommend"},
+            "questions":questions_schema(&interaction["options"]),"blocking":blocking,"blocks":blocks_schema(),"replaces":replaces_schema(),"content":content_schema(),"files":files_schema(),"attachments":attachments}), node),
         &["why", "blocking"],
     );
     add(
@@ -557,8 +565,8 @@ fn node_domain_tools(user: &str) -> Vec<Value> {
         (
             "record_validation",
             "record_validation",
-            "Validator: record what your checks found, right after you run or judge them: one call per spec or suite, with all its results in results (1 to 100 items, each with the fields below), recorded whole or not at all with the commit read once; when any item is wrong nothing is recorded and the refusal names every wrong item, so fix them and send the list again. A single result may still be sent with its fields at the top level. subject is what alondra spec validate names (<component>/<suite>, <spec>/<scenario>, or a reference section id) and check is suite, adequate (the tests that declare the scenario really check it), judged (a judgment scenario holds on its evidence) or reference (a reference section is still true). verdict met, unmet, or incomplete when it could not run (a tool missing, a time limit), with why in reasoning. A suite carries the end of its output; a judgment carries its reasoning; adequate met carries nearest_wrong, the nearest wrong behaviour those tests would still accept. Alondra stamps the fingerprint itself from the commit you validate, and writes the ledger entry of each adequate, judged or reference result (met or unmet) into your checkout: never run alondra spec record. The entry of a suite is written by alondra spec run. A ledger entry no validator recorded is refused at delivery.",
-            json!({"task_id":{"type":"string"},"subject":{"type":"string"},"check":{"type":"string","enum":["suite","adequate","judged","reference"]},"verdict":{"type":"string","enum":["met","unmet","incomplete"]},"reasoning":{"type":"string","description":"At most 4000 characters"},"nearest_wrong":{"type":"string","description":"At most 4000 characters"},"output":{"type":"string","description":"The end of what the run printed"},"evidence":{"type":"array","maxItems":32,"items":{"type":"string","description":"A committed capture or video the judgment looked at, relative to the repository root"}},"results":{"type":"array","minItems":1,"maxItems":100,"description":"The results of a whole spec or suite, each with the fields of a single record","items":{"type":"object","properties":{"subject":{"type":"string"},"check":{"type":"string","enum":["suite","adequate","judged","reference"]},"verdict":{"type":"string","enum":["met","unmet","incomplete"]},"reasoning":{"type":"string","description":"At most 4000 characters"},"nearest_wrong":{"type":"string","description":"At most 4000 characters"},"output":{"type":"string","description":"The end of what the run printed"},"evidence":{"type":"array","maxItems":32,"items":{"type":"string"}}},"required":["subject","check","verdict"],"additionalProperties":false}}}),
+            "Validator: record what your checks found, right after you run or judge them: one call per spec or suite, with all its results in results (1 to 100 items, each with the fields below), recorded whole or not at all with the commit read once; when any item is wrong nothing is recorded and the refusal names every wrong item, so fix them and send the list again. A single result may still be sent with its fields at the top level. subject is what alondra spec validate names (<component>/<suite>, <spec>/<scenario>, or a reference section id) and check is suite, adequate (the tests that declare the scenario really check it), judged (a judgment scenario holds on its evidence) or reference (a reference section is still true). In a project whose specs Probata reads, subject is <component>/<rule> [<method>] and check is check (its test passed), judged (a judgment of yours) or composition (the rules under a parent add up to it; subject without a method); what a person judges is never recorded here: ask the user with ask and judges. verdict met, unmet, or incomplete when it could not run (a tool missing, a time limit), with why in reasoning. A suite carries the end of its output; a judgment carries its reasoning; adequate met carries nearest_wrong, the nearest wrong behaviour those tests would still accept. Alondra stamps the fingerprint itself from the commit you validate, and writes the ledger entry of each adequate, judged or reference result (met or unmet) into your checkout: never run alondra spec record. The entry of a suite is written by alondra spec run. A ledger entry no validator recorded is refused at delivery.",
+            json!({"task_id":{"type":"string"},"subject":{"type":"string"},"check":{"type":"string","enum":["suite","adequate","judged","reference","check","composition"]},"verdict":{"type":"string","enum":["met","unmet","incomplete"]},"reasoning":{"type":"string","description":"At most 4000 characters"},"nearest_wrong":{"type":"string","description":"At most 4000 characters"},"output":{"type":"string","description":"The end of what the run printed"},"evidence":{"type":"array","maxItems":32,"items":{"type":"string","description":"A committed capture or video the judgment looked at, relative to the repository root"}},"results":{"type":"array","minItems":1,"maxItems":100,"description":"The results of a whole spec or suite, each with the fields of a single record","items":{"type":"object","properties":{"subject":{"type":"string"},"check":{"type":"string","enum":["suite","adequate","judged","reference","check","composition"]},"verdict":{"type":"string","enum":["met","unmet","incomplete"]},"reasoning":{"type":"string","description":"At most 4000 characters"},"nearest_wrong":{"type":"string","description":"At most 4000 characters"},"output":{"type":"string","description":"The end of what the run printed"},"evidence":{"type":"array","maxItems":32,"items":{"type":"string"}}},"required":["subject","check","verdict"],"additionalProperties":false}}}),
             vec!["task_id"],
         ),
         (
@@ -973,8 +981,8 @@ const HANDED_OVER: &str = "Noted. End your turn now: the next agent of this task
 fn validation_answer(name: &str, args: &Value, answer: String) -> String {
     match name {
         "record_validation" if let Some(results) = args.get("results").and_then(Value::as_array) => format!(
-            "{} validations recorded at the fingerprint Alondra read of the commit you validate. The ledger entry of each judgment is written to specs/ledger/ in your checkout. Record the rest; once every validation is met, commit only the ledger, push and deliver with present_result.", results.len()),
-        "record_validation" => "Recorded at the fingerprint Alondra read of the commit you validate. The ledger entry of each judgment is written to specs/ledger/ in your checkout. Record the rest; once every validation is met, commit only the ledger, push and deliver with present_result.".to_owned(),
+            "{} validations recorded at the fingerprint Alondra read of the commit you validate. Where the repository keeps its ledger in specs/ledger/, the entry of each judgment is written there in your checkout. Record the rest; once every validation is met, commit only the ledger, when the repository keeps it, push and deliver with present_result.", results.len()),
+        "record_validation" => "Recorded at the fingerprint Alondra read of the commit you validate. Where the repository keeps its ledger in specs/ledger/, the entry of each judgment is written there in your checkout. Record the rest; once every validation is met, commit only the ledger, when the repository keeps it, push and deliver with present_result.".to_owned(),
         "ready_for_validation" => answer,
         _ => format!("{answer}\n\n{HANDED_OVER}"),
     }
@@ -1460,6 +1468,7 @@ fn answer_clarification(client: &Client, args: &Value) -> Result<String> {
 
 fn domain_envelope(name: &str, args: &Value, data_epoch: &str, command_id: &str) -> Result<Value> {
     let kind = match name {
+        "ask" if args.get("judges").is_some() => "ask_judgment",
         "ask" if asks_together(args) => "ask_questions",
         "ask" | "request_input" | "request_test" | "suggest" => "ask_question",
         "request_action" => "request_action",
@@ -1703,12 +1712,31 @@ fn fold_questions(command: &mut serde_json::Map<String, Value>) -> Result<bool> 
     Ok(true)
 }
 
+/// An `ask` that names a check for the user to judge: Alondra writes the card, so nothing else of
+/// one goes with it.
+fn only_a_judgment(command: &mut serde_json::Map<String, Value>) -> Result<()> {
+    if command.get("recipient").is_some_and(|to| to["kind"] != "user") {
+        anyhow::bail!("invalid_input: recipient: only the user judges what asks for a person");
+    }
+    for key in ["title", "need", "options", "recommended", "questions", "content", "files", "blocks", "attachments"] {
+        if command.get(key).is_some_and(|value| !value.is_null()) {
+            anyhow::bail!("invalid_input: {key} does not go with judges: Alondra writes the card from the rule, its evidence and the two answers it takes");
+        }
+        command.remove(key);
+    }
+    command.remove("recipient");
+    Ok(())
+}
+
 /// The card a card tool describes, from the flat fields the node sent. Missing words stay empty
 /// so alondrad refuses them with the field and the fix, and counts the refusal.
 fn attach_card(name: &str, command: &mut serde_json::Map<String, Value>) -> Result<()> {
     let Some(kind) = card_kind(name, command) else { return Ok(()) };
     if command.contains_key("card") {
         anyhow::bail!("invalid_input: {name} has no field card: title, need, why and content go at the top level of its arguments");
+    }
+    if name == "ask" && command.contains_key("judges") {
+        return only_a_judgment(command);
     }
     if name == "ask" && fold_questions(command)? {
         return Ok(());
@@ -3263,6 +3291,22 @@ mod card_tool_tests {
         let parsed: alondra_domain_model::CommandEnvelope = serde_json::from_value(envelope).unwrap();
         let alondra_domain_model::Command::AskQuestions { questions, blocking, .. } = parsed.command else { panic!("ask questions") };
         assert_eq!((questions.len(), blocking), (2, true));
+    }
+
+    #[test]
+    fn an_ask_that_names_a_check_of_a_person_carries_no_card_of_the_agent() {
+        const LOOK: &str = "billing/refund-screen [look]";
+        let mut args = with(json!({"judges":LOOK,"why":"The capture changed","blocking":true}));
+        args.as_object_mut().unwrap().remove("title");
+        let envelope = domain_envelope("ask", &args, "epoch", "id").unwrap();
+        assert_eq!(resource_target("ask", &args).unwrap(), ("POST", "/questions".to_owned()));
+        let parsed: alondra_domain_model::CommandEnvelope = serde_json::from_value(envelope).unwrap();
+        let alondra_domain_model::Command::AskJudgment { judges, why, blocking, asked, .. } = parsed.command else { panic!("ask a judgment") };
+        assert_eq!((judges.as_str(), why.as_str(), blocking, asked), (LOOK, "The capture changed", true, None));
+        let refused = domain_envelope("ask", &with(json!({"judges":LOOK,"title":"Does it look right?","options":options()})), "epoch", "id").unwrap_err().to_string();
+        assert!(refused.contains("does not go with judges"), "{refused}");
+        assert!(tool(Role::Node, "ask")["inputSchema"]["properties"].get("judges").is_some());
+        assert!(tool(Role::Orchestrator, "ask")["inputSchema"]["properties"].get("judges").is_none(), "only a validator asks for it");
     }
 
     #[test]

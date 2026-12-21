@@ -508,3 +508,19 @@ fn force_runs_a_validated_suite_again_and_records_it() {
     assert_eq!(lines.last().map(String::as_str), Some("billing/unit: recorded"));
     assert!(!lines.contains(&"billing/unit: already validated".to_owned()), "{lines:?}");
 }
+
+// spec: spec-cli/migrate/dry-run [unit]
+#[test]
+fn a_dry_run_reads_its_extensions_while_another_dry_run_ends() {
+    let checkout = super::Checkout { root: Directory::new().to_path_buf(), paths: vec![], remembered: Default::default() };
+    let mut migration = crate::migrate::Migration::default();
+    migration.writes.insert("extensions/bazel/probata-bazel".into(), b"#!/bin/sh\n".to_vec());
+
+    let seen = super::with_extensions(&checkout, &migration, |root| {
+        super::with_extensions(&checkout, &migration, |_| ()).expect("the other dry run");
+        root.join("extensions/bazel/probata-bazel").is_file()
+    })
+    .expect("the dry run");
+
+    assert!(seen, "the extension a dry run installs is still there after another dry run ends");
+}

@@ -8,7 +8,8 @@ Feature: Alondra registers the ledger merge driver in a repository with specs
   that works is left as it is, such as a development build registered with
   "make ledger-merge-driver". The configuration is the repository's, shared by all its worktrees.
   A registration that fails never stops the task: the worktree is made, the node starts, and the
-  next worktree made in that repository tries again.
+  next worktree made in that repository tries again. A project whose specs Probata reads has no
+  ledger files in its branches, so it needs no driver and none is registered.
 
   @id:registers-a-missing-driver @unit
   Scenario: A repository with specs and no driver gets the installed CLI registered
@@ -36,6 +37,14 @@ Feature: Alondra registers the ledger merge driver in a repository with specs
     Given a repository with no "alondra.toml" and no driver in its git configuration
     When Alondra makes the worktree of a task in that repository
     Then its git configuration has no key under "merge.alondra-ledger"
+
+  @id:probata-project-no-driver @unit
+  Scenario: A repository whose specs Probata reads is not touched
+    Given a repository whose "alondra.toml" has "engine = 'probata'" in "[specs]" and no driver in its git configuration
+    And the installed CLI "/opt/alondra/bin/alondra" answers "spec merge-ledger"
+    When Alondra makes the worktree of a task in that repository
+    Then its git configuration has no key under "merge.alondra-ledger"
+    And the worktree is made on the task's branch and Alondra logs no failed registration
 
   @id:failed-registration-does-not-stop-the-task @unit
   Scenario: A registration that fails leaves the task starting without the driver

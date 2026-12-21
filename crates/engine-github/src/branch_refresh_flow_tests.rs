@@ -115,6 +115,26 @@ async fn an_accepted_pull_request_with_an_expired_entry_goes_back_naming_only_th
     assert_eq!(refresh_state(&world), Some(BranchRefreshState::Settled));
 }
 
+// spec: task-flow/probata-delivery/an-update-that-reopens-checks [unit]
+#[tokio::test]
+async fn a_probata_task_whose_update_reopened_a_check_goes_back_naming_it_with_nothing_to_commit() {
+    let world = conflicting("probata-expired");
+    let reading = CommitReading { commit: HEAD.into(), worktree: false, specs: true, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
+        base: Some("b".repeat(40)), tip: Some("b".repeat(40)), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0,
+        repository: None, shared_ledger: Some(alondra_domain_model::delivery_validation::SharedLedger::default()) };
+    command(&world.domain, Actor::System, "probata-reading", Command::RecordCommitReading { task_id: "t".into(), reading });
+    world.git.plans(builds_pushed());
+    world.git.expires(Ok(vec!["billing/refund-what-is-left [unit]".into()]));
+    let mut merger = now();
+    rounds(&world, &mut merger, 3).await;
+    assert!(world.github.merged.lock().unwrap().is_empty());
+    let handed_back = feedback(&world.domain);
+    assert_eq!(handed_back.len(), 1, "{handed_back:?}");
+    assert!(handed_back[0].contains("billing/refund-what-is-left [unit]") && handed_back[0].contains(PUSHED), "{}", handed_back[0]);
+    assert!(handed_back[0].contains("`alondra spec run`") && handed_back[0].contains("there is nothing to commit"), "{}", handed_back[0]);
+    assert!(!handed_back[0].contains("commit the ledger"), "{}", handed_back[0]);
+}
+
 // spec: branch-update/delivered-pr/real-conflict-goes-back-as-before [unit]
 #[tokio::test]
 async fn an_accepted_pull_request_with_a_conflict_outside_derived_files_goes_back_as_before() {

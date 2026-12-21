@@ -96,6 +96,27 @@ Your context lists files the branch changed outside the components of its specs.
 your delivery whether it belongs to the work. Behaviour the work adds that no scenario describes is
 a finding: the specs must say it, so send the work back.
 
+## In a project Probata reads
+
+When `alondra.toml` sets `engine = 'probata'`, the steps are the same and these things change:
+
+- **Names.** A check is a rule and its method, `billing/refund-what-is-left [unit]`; the composition
+  of a parent rule is the rule alone, `billing/refunds`. Record a test that passed with `check`
+  `check`, a judgment of yours with `judged` and a composition (whether the rules under the parent
+  add up to it) with `composition`. Adequacy is not listed: never record it.
+- **Tests.** `alondra spec run` runs every test without a pass and shares the results.
+- **Judgments.** `alondra spec record <rule> --kind judged --method <method> --by agent --verdict met|unmet --reasoning "<why>"`,
+  or `--kind composition` without a method, writes a judgment to the ledger.
+- **What a person judges** (kind `person`) is never yours. Call `ask` with `judges` and the check,
+  `why` and `blocking`, and nothing else of a card: Alondra shows the user the rule and its
+  evidence, and their answer is the record. Then run the `alondra spec record … --by person`
+  command Alondra gives you with the answer.
+- **The ledger is in git outside every branch**, so there is nothing of it to commit: deliver the
+  commit you validated. The delivery asks that the results reached `origin` (`ledger_not_shared`:
+  run `alondra spec run`, which shares them again; ask the user when GitHub gives no permission).
+- **Keep your worktree at that commit with nothing left to commit**: Alondra reads it there when you
+  record and when you deliver (`uncommitted_work`, `commit_not_checked_out`).
+
 ## Validating your own work
 
 In a task without stages whose specs the user approved, you did the work and you validate it: call

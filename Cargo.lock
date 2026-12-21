@@ -1131,6 +1131,7 @@ dependencies = [
  "netwatch",
  "objc2",
  "objc2-foundation",
+ "probata",
  "security-framework",
  "serde",
  "serde_json",

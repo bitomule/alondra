@@ -187,7 +187,9 @@ async fn expired_at(domain: &dyn Runtime, state: &DomainState, pr_id: &PrId, hea
 pub fn hand_back_expired(domain: &dyn Runtime, pr_id: &PrId, head: &str, what: &str) -> Result<()> {
     let state = domain.state();
     let Some(pr) = state.pull_requests.get(pr_id) else { return Ok(()) };
-    let Some(presentation) = state.tasks.get(&pr.task_id).and_then(|task| task.final_presentation.clone()) else {
+    let task = state.tasks.get(&pr.task_id);
+    let shared_ledger = task.is_some_and(|task| task.validation.by_probata());
+    let Some(presentation) = task.and_then(|task| task.final_presentation.clone()) else {
         log!("{} was brought up to date, but its task has no delivery to hand back", pr.id);
         return Ok(());
     };
@@ -197,7 +199,7 @@ pub fn hand_back_expired(domain: &dyn Runtime, pr_id: &PrId, head: &str, what: &
     recorded(execute_system(domain, Command::SubmitFeedback {
         attachments: vec![], presentation_id: presentation,
         targets: vec![DeliveryTarget::PullRequest { pr_id: pr.id.clone(), head: head.to_owned() }],
-        body: alondra_domain_model::refreshed_but_expired_text(pr.number, &url, &pr.base, head, what), instruction: Instruction::Conflicts,
+        body: alondra_domain_model::refreshed_but_expired_text(pr.number, &url, &pr.base, head, what, shared_ledger), instruction: Instruction::Conflicts,
         merge_failure: Some(MergeFailure { number: pr.number, reason: reason.trim().trim_end_matches('.').to_owned() }),
     })).map(|_| ())
 }

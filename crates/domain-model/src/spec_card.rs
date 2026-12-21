@@ -183,6 +183,9 @@ pub fn kind_name(kind: crate::validation::ValidationKind, lang: Lang) -> &'stati
         ValidationKind::Adequate => t!(lang, "its test checks it · judgment", "su test lo comprueba · juicio"),
         ValidationKind::Judged => t!(lang, "judgment on its evidence", "juicio sobre su evidencia"),
         ValidationKind::Reference => t!(lang, "reference still true · judgment", "referencia vigente · juicio"),
+        ValidationKind::Check => t!(lang, "test", "test"),
+        ValidationKind::Composition => t!(lang, "its rules add up to it · judgment", "sus reglas la completan · juicio"),
+        ValidationKind::Person => t!(lang, "your judgment", "tu juicio"),
     }
 }
 

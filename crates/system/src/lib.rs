@@ -23,6 +23,7 @@ pub mod ledger_driver;
 pub mod local_network;
 pub mod machine;
 pub mod plugins;
+mod probata_reading;
 pub mod rehearsal;
 #[cfg(target_os = "macos")]
 pub mod schedule_clock;

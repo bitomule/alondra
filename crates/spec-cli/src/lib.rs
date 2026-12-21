@@ -23,7 +23,7 @@ use std::io::{Read, Write};
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TryRecvError, sync_channel};
 use std::time::{Duration, Instant};
 
@@ -1018,7 +1018,8 @@ fn diagnostic_json(found: &probata::diag::Diagnostic) -> serde_json::Value {
 /// in a folder removed afterwards.
 #[expect(clippy::disallowed_methods, reason = "The dry run removes this private directory before it returns.")]
 fn with_extensions<T>(checkout: &Checkout, migration: &migrate::Migration, analyze: impl FnOnce(&Path) -> T) -> Result<T> {
-    let root = std::env::temp_dir().join(format!("alondra-migrate-{}", std::process::id()));
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let root = std::env::temp_dir().join(format!("alondra-migrate-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
     let written = (|| -> Result<()> {
         let existing = checkout.paths().into_iter().filter(|path| path.starts_with("extensions/")).filter_map(|path| Some((path.clone(), checkout.read(&path)?)));
         let installed = migration.writes.iter().filter(|(path, _)| path.starts_with("extensions/")).map(|(path, bytes)| (path.clone(), bytes.clone()));

@@ -276,7 +276,7 @@ async fn read_held(domain: &dyn Runtime, observer: &impl PrObserver, reads: &Rea
     let state = domain.state();
     for task in state.tasks.values().filter(|task| matches!(task.open_pr, Some(OpenPrPending::Deliver { .. }))) {
         let mut tips = std::collections::BTreeMap::new();
-        for pr in state.open_prs(task).filter(|pr| task.validation.reading_of(&pr.head, false).is_none()) {
+        for pr in state.open_prs(task).filter(|pr| task.validation.awaits_reading(&pr.head)) {
             let Ok(facts) = read_of(observer, reads, pr).await else { continue };
             let (Some(tip), Ok(default_branch)) = (facts.base_head, observer.default_branch_of(&pr.host, &pr.repository).await) else { continue };
             tips.insert(pr.id.clone(), alondra_engine_ports::spec_reading::GitHubBase { branch: facts.base, tip, default_branch });
