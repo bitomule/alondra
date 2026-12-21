@@ -1,3 +1,4 @@
+# spec: task-flow/merged-delivery/idle-turn-with-unproven-points-keeps-post-merge-work [unit]
 name = "a node whose delivery was accepted and merged with a point of its plan left for after the merge stops in the turn Alondra gave it to run that work, and again each time it is woken: its work after the merge is still owed and the node is woken again, instead of the task resting delivered with no card"
 max_virtual = "2h"
 

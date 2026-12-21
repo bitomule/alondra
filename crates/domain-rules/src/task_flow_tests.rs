@@ -3789,7 +3789,7 @@ fn end_empty(s: &mut DomainState, generation: u64) {
 }
 const UNPRESENTED_SECOND: &str = "Your pull request example/repo#8 is open and not presented: present it with present_result, or ask the user with ask.";
 
-// spec: task-flow.merged-delivery/new-pr-after-merge-goes-back-to-work
+// spec: task-flow/merged-delivery/new-pr-after-merge-goes-back-to-work [unit]
 #[test]
 fn a_pull_request_registered_after_the_delivery_merged_takes_the_task_back_to_work() {
     let mut s = merged_delivery();
@@ -3801,7 +3801,7 @@ fn a_pull_request_registered_after_the_delivery_merged_takes_the_task_back_to_wo
     assert_eq!(shown_deliveries(&s), Vec::<InteractionId>::new());
 }
 
-// spec: task-flow.merged-delivery/new-pr-after-merge-wakes
+// spec: task-flow/merged-delivery/new-pr-after-merge-wakes [unit]
 #[test]
 fn a_node_that_stops_without_presenting_the_pull_request_it_registered_after_the_merge_is_woken() {
     let mut s = merged_delivery();
@@ -3811,7 +3811,7 @@ fn a_node_that_stops_without_presenting_the_pull_request_it_registered_after_the
     assert!(!s.interactions.values().any(is_stall_case), "no stall case is opened");
 }
 
-// spec: task-flow.merged-delivery/new-pr-after-merge-presented
+// spec: task-flow/merged-delivery/new-pr-after-merge-presented [unit]
 #[test]
 fn the_pull_request_registered_after_the_merge_once_presented_reaches_the_user() {
     let mut s = merged_delivery();
@@ -3862,7 +3862,7 @@ fn own_round_delivered(post_merge: bool) -> DomainState {
     s
 }
 
-// spec: task-flow.merged-delivery/real-case-own-round-after-merge
+// spec: task-flow/merged-delivery/real-case-own-round-after-merge [unit]
 #[test]
 fn a_node_that_registered_a_pull_request_after_the_merge_and_left_its_own_round_open_is_told_to_finish_it() {
     let mut s = own_round_delivered(true);
@@ -3878,7 +3878,7 @@ fn a_node_that_registered_a_pull_request_after_the_merge_and_left_its_own_round_
     assert!(wake_text(&s).contains("You validate round 2 of task t and have recorded no result: record each one with record_validation, then deliver or send the work back with end_validation."), "{}", wake_text(&s));
 }
 
-// spec: task-flow.stall/wake-names-own-missing-validation
+// spec: task-flow/stall/wake-names-own-missing-validation [unit]
 #[test]
 fn the_agent_of_a_task_without_stages_that_stopped_before_recording_its_own_round_is_told_to_record_it() {
     let mut s = approved();
@@ -3930,7 +3930,7 @@ fn daemon_starts(s: &mut DomainState) {
     let _ = exec(s, Actor::System, Command::ReviewWaits);
 }
 
-// spec: task-flow.merged-delivery/stuck-unpresented-pr-at-start
+// spec: task-flow/merged-delivery/stuck-unpresented-pr-at-start [unit]
 #[test]
 fn a_task_an_older_version_left_in_review_with_an_unpresented_pull_request_is_set_right_at_start() {
     let mut s = as_0_3_90_left_it(delivered_and_resting(true));
@@ -3942,7 +3942,7 @@ fn a_task_an_older_version_left_in_review_with_an_unpresented_pull_request_is_se
     assert_eq!(s.lifecycle_of(&"t".into()).unwrap().pending_inputs().len(), 1, "the node is woken");
 }
 
-// spec: task-flow.merged-delivery/stuck-own-round-at-start
+// spec: task-flow/merged-delivery/stuck-own-round-at-start [unit]
 #[test]
 fn a_task_an_older_version_left_in_review_with_its_own_round_open_is_set_right_at_start() {
     let mut s = own_round_delivered(false);
@@ -3957,7 +3957,7 @@ fn a_task_an_older_version_left_in_review_with_its_own_round_open_is_set_right_a
     assert!(matches!(said.as_slice(), [Some(text)] if text.contains("You validate round 2 of task t and have recorded no result: record each one with record_validation, then deliver or send the work back with end_validation.")), "{said:?}");
 }
 
-// spec: task-flow.merged-delivery/two-starts-wake-once
+// spec: task-flow/merged-delivery/two-starts-wake-once [unit]
 #[test]
 fn two_starts_in_a_row_wake_the_node_once() {
     let mut s = as_0_3_90_left_it(delivered_and_resting(true));
@@ -3967,7 +3967,7 @@ fn two_starts_in_a_row_wake_the_node_once() {
     assert_eq!(s.lifecycle_of(&"t".into()).unwrap().pending_inputs().len(), 1, "exactly one wake is queued");
 }
 
-// spec: task-flow.merged-delivery/woken-at-start-stops-again
+// spec: task-flow/merged-delivery/woken-at-start-stops-again [unit]
 #[test]
 fn a_node_woken_at_start_that_stops_again_is_handled_like_any_other_stop() {
     let mut s = as_0_3_90_left_it(delivered_and_resting(true));
@@ -3978,7 +3978,7 @@ fn a_node_woken_at_start_that_stops_again_is_handled_like_any_other_stop() {
     assert_eq!(the(&s, "t").state, TaskState::Running);
 }
 
-// spec: task-flow.merged-delivery/merged-delivery-at-start-untouched
+// spec: task-flow/merged-delivery/merged-delivery-at-start-untouched [unit]
 #[test]
 fn a_task_in_review_whose_delivery_card_the_inbox_shows_is_not_touched_at_start() {
     let mut s = delivered_and_resting(false);
@@ -4065,7 +4065,7 @@ mod merged_delivery_sequences {
     proptest! {
         #![proptest_config(ProptestConfig { cases: 256, failure_persistence: None, ..ProptestConfig::default() })]
 
-        // spec: task-flow.merged-delivery/in-review-has-a-card-the-inbox-shows
+        // spec: task-flow/merged-delivery/in-review-has-a-card-the-inbox-shows [unit]
         #[test]
         fn every_task_in_review_has_a_delivery_card_the_inbox_shows(steps in prop::collection::vec(step(), 1..=12)) {
             let mut s = world();
@@ -4079,7 +4079,7 @@ mod merged_delivery_sequences {
             }
         }
 
-        // spec: task-flow.merged-delivery/merged-delivery-has-a-way-out
+        // spec: task-flow/merged-delivery/merged-delivery-has-a-way-out [unit]
         #[test]
         fn a_task_whose_delivered_pull_requests_are_all_merged_is_done_or_waits_visibly(steps in prop::collection::vec(step(), 1..=12)) {
             let mut s = world();
