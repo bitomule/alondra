@@ -421,6 +421,12 @@ fn ready_with_probata(commit: &str, found: &ProbataReading) -> Result<(), Domain
             "No test proves these rules with the method they ask for: {}. Mark the test that proves each with a `spec: <component>/<rule> [<method>]` comment, \
              and declare the method's runner in probata.toml if it has none, before asking for validation.", untested.join(", "))));
     }
+    let unrecordable = found.unrecordable();
+    if !unrecordable.is_empty() {
+        return Err(DomainError::new("check_unrecordable", format!(
+            "No round of validation opened: nothing can be recorded for these checks because a file they read is missing or unreadable (an evidence file that matches nothing, a missing asset or code): {}. \
+             Restore what they read, commit, and call ready_for_validation again.", unrecordable.join(", "))));
+    }
     let left = found.not_passed();
     if !left.is_empty() {
         return Err(DomainError::new("suites_not_passed", format!(
@@ -2863,6 +2869,15 @@ mod tests {
             let refused = refused_ready(of(vec![left(ProbataState::Pending), review(ProbataState::Pending)]));
 
             assert_refused(Err(refused), "suites_not_passed", &[LEFT, "`alondra spec run`", "shares the results", "nothing to commit"]);
+        }
+
+        // spec: task-flow/probata-delivery/a-check-without-fingerprint [unit]
+        #[test]
+        fn a_judgment_that_reads_something_missing_holds_the_round_back_by_name() {
+            let unfingerprinted = ProbataCheck { fingerprint: None, shared: None, ..review(ProbataState::Pending) };
+            let refused = refused_ready(of(vec![left(ProbataState::Valid), unfingerprinted]));
+
+            assert_refused(Err(refused), "check_unrecordable", &[REVIEW, "is missing or unreadable", "call ready_for_validation again"]);
         }
 
         // spec: task-flow/probata-delivery/a-rule-without-its-test [unit]
