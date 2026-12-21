@@ -174,6 +174,7 @@ targets = [
   ["crates/scenarios/cases/an-accepted-pull-request-whose-only-conflicts-are-ledgers-is-merged-without-the-node/scenario.toml", "//crates/scenarios:scenarios_test"],
   ["crates/scenarios/cases/an-accepted-pull-request-with-a-real-conflict-goes-back-as-before/scenario.toml", "//crates/scenarios:scenarios_test"],
   ["crates/scenarios/cases/antigravity-forgotten-session-handoff/scenario.toml", "//crates/scenarios:scenarios_test"],
+  ["crates/scenarios/cases/antigravity-quota-waits-and-readable-permission/scenario.toml", "//crates/scenarios:scenarios_test"],
   ["crates/scenarios/cases/antigravity-signed-out-holds-its-task/scenario.toml", "//crates/scenarios:scenarios_test"],
   ["crates/scenarios/cases/antigravity-turn-cut-and-resumed/scenario.toml", "//crates/scenarios:scenarios_test"],
   ["crates/scenarios/cases/claude-result-dropped-turn-closes/scenario.toml", "//crates/scenarios:scenarios_test"],

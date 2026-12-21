@@ -1079,6 +1079,35 @@ fn a_codex_turn_the_usage_limit_ended_holds_its_task_even_when_its_account_is_no
     assert!(state.state().claude_held().iter().any(|held|held.task==task() && held.hold==ProviderHold::Usage),"the limit holds the task until the provider's reset");
 }
 
+/// Whether the Antigravity account `default`, of `access`, still takes new nodes at `now` after
+/// one of its turns ended because the quota ran out until 2100-01-01.
+fn antigravity_takes_nodes_after_a_used_up_quota(access:alondra_core::antigravity_account::Access,now:alondra_core::Millis)->bool{
+    use alondra_core::accounts::{AccountId,AccountState,AccountStatus,AntigravityStatus,Provider};
+    use alondra_provider_contract::{ApiFailure,TurnOutcome};
+    let native=ProviderBinding::new("composite-binding".into(),"antigravity-acp".into(),"fixture-instance".into(),"fixture-config".into(),1,1,BTreeSet::from([Capability::OfferInput]),"default".into(),1).unwrap();
+    let (fixture,store,execution)=running_with(&native);let runtime=runtime(&fixture,store);
+    let account=AccountStatus{antigravity:Some(AntigravityStatus{access,project:None,location:None,key_set:true,unavailable:None}),provider:Provider::Antigravity,id:AccountId::default_account(),name:"Antigravity".into(),state:AccountState::SignedIn,native_identity:None,email:None,plan:None,billing:access.default_billing(),sign_ins:0,profile:None};
+    let state=runtime.read();
+    runtime.execute_as_system(envelope(state.state(),"antigravity-account",Command::RecordAccounts{accounts:vec![account],reserve:alondra_core::usage::default_reserve()})).unwrap();
+    drop(state);
+    let input=runtime.read().state().lifecycle_of(&task()).unwrap().pending_inputs()[0].clone();let turn=TurnId::new("antigravity-quota-turn").unwrap();
+    let observe=|cursor:u64,facts:Vec<Observation>|{let state=Arc::clone(runtime.read().state());runtime.own(scope_of(&state),|owner|owner.stage_observation(&native,1,&batch(&execution,cursor),&Normalizer::Facts(facts),no_home(),false)).unwrap();};
+    observe(1,vec![Observation::Available,Observation::TurnStarted{input,turn:turn.clone()}]);
+    observe(2,vec![Observation::TurnEnded{turn,outcome:TurnOutcome::ApiFailed(ApiFailure {error:"rate_limit".into(),status:Some(429),resets_at:Some(4_102_444_800), ..Default::default() }), disposition: alondra_provider_contract::TurnDisposition::Reusable }]);
+    let state=runtime.read();
+    !state.state().account_usage.iter().any(|usage|usage.provider==Provider::Antigravity && usage.account.is_default() && usage.plan_exhausted(now))
+}
+
+// spec: antigravity/quota/billed-per-use-is-never-held [unit]
+#[test]
+fn an_antigravity_account_billed_per_use_is_never_held_for_a_used_up_quota(){
+    use alondra_core::antigravity_account::Access;
+    let now=alondra_core::now_millis();
+    assert!(antigravity_takes_nodes_after_a_used_up_quota(Access::ApiKey,now),"an api_key account takes new nodes");
+    assert!(antigravity_takes_nodes_after_a_used_up_quota(Access::CloudProject,now),"a cloud_project account takes new nodes");
+    assert!(!antigravity_takes_nodes_after_a_used_up_quota(Access::Enterprise,now),"a Gemini Enterprise account is held until the reset");
+}
+
 #[test]
 fn a_live_native_cell_continuation_is_one_durable_input_without_retiring_own_work() {
     let (fixture,mut store,execution)=running();let input=pending_input(&mut store);let runtime=runtime(&fixture,store);let work=WorkId::new("owned-code-cell").unwrap();let turn=TurnId::new("cell-origin").unwrap();
