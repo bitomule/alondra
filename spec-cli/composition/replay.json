@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "6968f953ae525710c1c0bd06a5252ce6",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-cli/replay/replay-a-merge",
+          "digest": "5bf2ed4bc634b538d58a362bbd5a4c9769df3efb5801dbd976cf89c35167ba9b"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/replay/replay-counts-each-commit",
+          "digest": "9b5ffa83ebf8771a424df8ef6ad1556192bca1b44ebd5154781c0eae003adf36"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/replay/why-names-the-change",
+          "digest": "8863dabd899585e27e4885d15a371ba41a6ec65d266a691ba0d25a49f0531879"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/replay/why-without-a-recorded-state",
+          "digest": "f815cb86fae731e850f17320bc0cfd2b288a2f37ef652ed4b4db99ad00f0d6d7"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
