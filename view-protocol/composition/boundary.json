@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "c3279eab9c2a83931dfa829998bfc4ae",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "view-protocol/boundary/reaches-nothing-outside",
+          "digest": "cbb8faf1c4824b8adbb6e77593686f3a55259ed631673d7c6ba70c61312968f8"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
