@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "c7d3f59cc91ea25187d01ce7792d3088",
+      "fingerprint": "24d00bcfc4de58a32fd8691229915ae7",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "code",
           "id": "crates/cli-mcp/src/mcp.rs",
-          "digest": "bcf65a9ab775ad5062bbda15ed95bbbf"
+          "digest": "dee6d59412adea325425732b1fcdfd99"
         },
         {
           "role": "code",
@@ -56,7 +56,12 @@
           "id": "review",
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "c7d3f59cc91ea25187d01ce7792d3088",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     },
     {
