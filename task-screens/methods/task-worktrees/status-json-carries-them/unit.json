@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "dd8ac381f5a62100a81b0c0706d5ea41",
+      "fingerprint": "4bce51b577d8b223e24b48607a217cae",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -10,6 +10,11 @@
           "role": "implementation",
           "id": "crates/views/src/common.rs",
           "digest": "b0764afc4201b761a3253ff9e5d29f72"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/sidebar.rs",
+          "digest": "0111d74a1433309866401136809f5048"
         },
         {
           "role": "implementation",
@@ -24,7 +29,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "d431f62ff5dd5a7df4d060c6d7486257"
+          "digest": "cd6a5c38c357289277008904c6a8a77c"
         },
         {
           "role": "runner",
@@ -34,14 +39,19 @@
         {
           "role": "test",
           "id": "crates/alondra/tests/cli_api.rs",
-          "digest": "21e6f098d436c2ea933b6ca106b359fd"
+          "digest": "5ac1f741fb662cc2cabb5c3253a6136e"
         },
         {
           "role": "test",
           "id": "crates/views/src/task_screens_tests.rs",
-          "digest": "fd8ccbd3c239991038373dac447c468f"
+          "digest": "c85fe6ba1fadfc4a4a78fdb1377da854"
         }
       ]
+    },
+    {
+      "fingerprint": "dd8ac381f5a62100a81b0c0706d5ea41",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a3020d7bc6ea7d5fe15cd7c531a7236a",

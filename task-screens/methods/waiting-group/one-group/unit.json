@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3d6c5804fadb912020c2cd054efcf666",
+      "fingerprint": "12c45c1da80daf54217b5de1359981f1",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -13,18 +13,23 @@
         },
         {
           "role": "implementation",
+          "id": "crates/views/src/sidebar.rs",
+          "digest": "0111d74a1433309866401136809f5048"
+        },
+        {
+          "role": "implementation",
           "id": "crates/views/src/task_node.rs",
           "digest": "429b2574afe40adc2b2561fcf0ae81b5"
         },
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "ae30a7d2a6f494cf8e89d70608a03484"
+          "digest": "4702bcd750e945bb8d521354cf5989a5"
         },
         {
           "role": "method",
           "id": "unit",
-          "digest": "d431f62ff5dd5a7df4d060c6d7486257"
+          "digest": "cd6a5c38c357289277008904c6a8a77c"
         },
         {
           "role": "runner",
@@ -34,9 +39,14 @@
         {
           "role": "test",
           "id": "crates/views/src/task_screens_tests.rs",
-          "digest": "fd8ccbd3c239991038373dac447c468f"
+          "digest": "c85fe6ba1fadfc4a4a78fdb1377da854"
         }
       ]
+    },
+    {
+      "fingerprint": "3d6c5804fadb912020c2cd054efcf666",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "cc9a4af38cad4853b3b679772aba53b0",
