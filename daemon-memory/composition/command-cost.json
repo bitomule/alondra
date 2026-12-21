@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "a1dee3c7c37dc3f79bd43c8132638f38",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "daemon-memory/command-cost/breaking-an-invariant-still-refused",
+          "digest": "821029742e658c7357d2ef775995265b4c03d13ec73fe86104637b42116f45c6"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/command-cost/command-cost-independent-of-domain-size",
+          "digest": "b8c68893ddb97bc1182b6bb27366cc164c346d4bcec2980c26d8c378ac06d027"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/command-cost/every-invariant-still-checked",
+          "digest": "037d8e19e6d86670e32360f03db340b1dfcd80bafa4055d46ced345c354fce3b"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/command-cost/no-copy-outlives-commands",
+          "digest": "de12f17042a4f4e77945eae359233ab1619a0aeaa7673de4dcd53c6dddf0589a"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/command-cost/question-time-independent-of-domain-size",
+          "digest": "be0f6cfa19d7826fd276252a38727a2d3ad363fba16a21930559431ae9698e2a"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/command-cost/tell-time-independent-of-domain-size",
+          "digest": "9c75da6312c2ab42c6b099e6842938b4c653e8a272852b87c865e028985eb479"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
