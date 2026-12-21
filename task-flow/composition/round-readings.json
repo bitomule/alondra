@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "af047e8f2b337d991757c5f213d7c9c6",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/round-readings/failed-reading-is-tried-again",
+          "digest": "bc2f653ae28adbab1199b56e9fd1ff5a865d834935abc55a88557c42e2249133"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/round-readings/kept-readings-are-bounded",
+          "digest": "661e4b111bd4b0374d0fa84c7ee8f550f7ffe770dd027ca8fc4a41e6e4a67724"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/round-readings/one-reading-per-round",
+          "digest": "d805879e5efa2ea5b86ac9b7637cde6c1d158f4bb2e1cbfda71ec0b5e95ef1e6"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/round-readings/simultaneous-calls-share-a-reading",
+          "digest": "4fbf1d5e45170698c66d290ac78c63700a5e966bc023636e8fb8f37376ba56af"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
