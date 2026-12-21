@@ -1,0 +1,98 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "5ee79872685d37b8fd6f29d54e04685c",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-engine/rest-owner/any-component-changes-the-rest",
+          "digest": "a0532d899fbb9c5eddf4f9c58ec934bc636d05c991548944db341baab3fbccf9"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/rest-owner/carving-out-a-component",
+          "digest": "8743cefe7ad47daa9ac0c3dcebad7d136bdbc481a572c76009173eca9414a190"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/rest-owner/depending-on-the-rest-is-a-cycle",
+          "digest": "7b7212573a95c656b4363720653c33f5e2e566598cf0640796b2603b23d2c4d5"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/rest-owner/ignored-stays-ignored",
+          "digest": "89e5ee1349378617261ef536ba70524fee9545799e7d88cd1f312ad1ebc9dd6f"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/rest-owner/named-but-not-owned-is-rest",
+          "digest": "d5ddab798b0835665415e51c969bbbdae6757fee013a78388cd0fd2b6d4b959e"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/rest-owner/neither-owns-nor-rest-is-a-problem",
+          "digest": "390bbb2966acb9201de065f5a683ac3829599b3af44d267afaf630927cd51b3d"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/rest-owner/new-file-changes-the-rest",
+          "digest": "b5f1d9feae97ae2c7738b7eda644bbabe576f148a8f3a33ed5e51477736df48d"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/rest-owner/owns-rest-is-a-boolean",
+          "digest": "2c0de9f0136118482a6ddc82eb158638d7ae644237e51fe4f7d9857efabe2690"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/rest-owner/recording-keeps-the-rest-valid",
+          "digest": "8f111c1b01f61ab5e470bdf6ffa1bfb555ef3d001a268aa6f74110433ecc68bb"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/rest-owner/rest-file-changes-only-the-rest",
+          "digest": "058c580aba91cadff68d5146a04bfbd43c4c4323c7382bd4267a78d4e0a218ee"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/rest-owner/rest-file-is-covered-by-it",
+          "digest": "afc76e4350a5037fa1babc03ed097fd0b00a8da96cb0591988c449dda1853010"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/rest-owner/rest-owner-with-no-patterns",
+          "digest": "cbacaea798bb56ac23f9b0841ad6ad2d59c794d49a7d0047d60c8d429935b7a5"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/rest-owner/rest-reads-each-file-once",
+          "digest": "48b88dc058455471465b886d6aca509a6a3e4e867a28f767606bcabb9345cf93"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/rest-owner/rest-regenerates-only-its-patterns",
+          "digest": "e65997612c083d73e0eafc628ec112704054965f9522cb91e5198c9a0787df94"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/rest-owner/second-rest-owner-is-a-problem",
+          "digest": "8092f533451b4b0dd7bb069c073c90608ce031dd0b8c091e6db62d6d559a263e"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/rest-owner/spec-files-are-never-rest",
+          "digest": "a88b12d0524dde0f875591b550b05de43456f5c3406f4bc903af8f918b964981"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
