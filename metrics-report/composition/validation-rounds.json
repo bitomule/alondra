@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "5dd3010e9913c84e6e7d8dd0b7fd7730",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "metrics-report/validation-rounds/nothing-sent-back",
+          "digest": "7c27a3e23494cd9c7647889f4383b9189d2436a9534a7007ccb27d29df592084"
+        },
+        {
+          "role": "child",
+          "id": "metrics-report/validation-rounds/scenarios-failed-twice",
+          "digest": "415a24cac411d87ecae82e08121782a02a571cfedcfa339bd22e017301ade754"
+        },
+        {
+          "role": "child",
+          "id": "metrics-report/validation-rounds/sent-back-per-task",
+          "digest": "0b8656102eda717dbee10e7f8e15ec59b7a0a8deb4aff57a5eb817e83fc7f4f3"
+        },
+        {
+          "role": "child",
+          "id": "metrics-report/validation-rounds/share-with-a-failing-suite",
+          "digest": "3d7e2196d44589c3dfde68423a9a4307f5872368186b43e7267cdb3c1f5496f2"
+        },
+        {
+          "role": "child",
+          "id": "metrics-report/validation-rounds/weeks-saved-before",
+          "digest": "1c84eba47072a55333a4391e264608af1f69c4cb70cb657ac6fe0d6e4d7e1f23"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
