@@ -75,12 +75,14 @@ the files found in the folder are put back. A file that differs from the branch'
 `alondra-recovered/`, where git shows it as untracked and the node decides what to do with it. The
 user is asked nothing. A restart halfway goes on from where it stopped.
 
-## Worktrees no task holds
-<!-- section: task-close.orphan-worktrees-overview explains: task-close.orphan-worktrees, decision:a-worktree-no-task-holds-is-removed -->
+## Worktrees no task recorded
+<!-- section: task-close.orphan-worktrees-overview explains: task-close.orphan-worktrees, decision:only-an-ended-tasks-worktree-is-removed -->
 
-At each start of the daemon and when a task ends, a worktree under `.claude/worktrees/` of a
-known project that no open task holds is removed when it is unlocked, clean and every commit is
-in the default branch or on a remote. Its branch stays.
+At each start of the daemon and when a task ends, a worktree that a done or cancelled task
+recorded as its own is removed when it is unlocked, clean and every commit is in the default
+branch or on a remote. Its branch stays. A worktree no task ever recorded, such as the folder of
+a release or of a session started by hand, is never removed however clean it is; "alondra
+doctor" lists it with its path. The release script locks its worktree while it runs.
 
 ## A task cancelled while it is taken over
 <!-- section: task-close.cancelled-task-overview explains: task-close.cancelled-task -->
@@ -96,8 +98,8 @@ still offered, because its report still explains something.
 
 The domain rules of the component decide from the domain's state alone; only the closer and
 the worktree code run git and touch the disk. The lifecycle reads from session recovery the causes of a lost
-host, how many silent hosts in a row count, and the option that moves a task to another
-account; that is the only component it depends on.
+host, how many silent hosts in a row count, the outcomes of a host's end, and the option that
+moves a task to another account; that is the only component it depends on.
 
 ## A task that closes while it changes session
 <!-- section: task-close.session-change-overview explains: task-close.session-change -->
