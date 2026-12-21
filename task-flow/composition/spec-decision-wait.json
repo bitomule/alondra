@@ -1,0 +1,78 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "ca71a0407fff03c54cf9cf8533decff7",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/spec-decision-wait/author-hands-over",
+          "digest": "97009da91c782071b7400b485d505678c7011363b88ead64f0690321fce53495"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/spec-decision-wait/decided-goes-on",
+          "digest": "720abab0ae1d8a9a21f5ec8b9850be42a30c2b916edcb6cfc23cdef8ebf08b78"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/spec-decision-wait/no-delivery-while-waiting",
+          "digest": "d3bf78f91597d95afaf44e9027d21a50c00d265e05850bdab103226b145fb378"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/spec-decision-wait/no-delivery-while-waiting-2",
+          "digest": "56dc7c8e139c8937752da0906f61fb432e004e94c32d346d7e149ce125761d0e"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/spec-decision-wait/refused-at-origin",
+          "digest": "3600cf69383188be9bd7dabf2f5c96eaf73950a90d2ab3d6f864c8303a365e70"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/spec-decision-wait/refused-at-origin-2",
+          "digest": "b67f1d25d05929ad21a2f09af47e5554c13c17da3e4770662f3944ba8e7155e6"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/spec-decision-wait/refused-at-origin-3",
+          "digest": "d1dcf11a71141db2b554f7d891dbab0a006fc62e586d9d6dcdb2fcf5667b6b3d"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/spec-decision-wait/rules-never-ask-to-record-the-wait",
+          "digest": "b7c9f0ec4cfd00068c4f650ab5be9323cad045b56f2b160c08fc648043d3df0c"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/spec-decision-wait/stored-duplicate",
+          "digest": "ab57df7e9e6f79b8a21f8e4d025bc02fcbe0ecec7cbdfe8a80c154b0f5a348c8"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/spec-decision-wait/stored-duplicate-2",
+          "digest": "616a8f383e2d0f1ef3cc731f329004b52f6b6b922d755fcf09e6813233b7f5df"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/spec-decision-wait/waits-for-the-user",
+          "digest": "da222227b1c51a940a979f50f545f378f7d2f543a317cc225a32d23958445823"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/spec-decision-wait/withdrawn-lapses",
+          "digest": "3053b97313f0d8ce90909b2b4329bcf4f33857a7aab63d545f1aaa6060119662"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
