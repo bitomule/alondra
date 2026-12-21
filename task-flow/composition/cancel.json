@@ -1,0 +1,83 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "5ea00ce298bf12113abc5ca9684b62d3",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/cancel/admitted-agent-stopped",
+          "digest": "3b9a94a6f0bdbab9bdd951249687e251b332639d499148ddb4be47e152ad7171"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/cancel/alondra-closes-past-limit",
+          "digest": "60c1a57ee418797421fdef58cc044bfd871940f886927fb5ec8e345515f2eab0"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/cancel/cancel-in-validation",
+          "digest": "1131eaeb9cca15395715b7686e14a4139a359ce70740932f9d91677c6e0a0dde"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/cancel/delivered-pr-refused",
+          "digest": "3ef1486949151f100ab2ecb7ebb4c4cf6a9cb7073fc68e5388976ced30426ef9"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/cancel/owed-change-dropped",
+          "digest": "98904e0ced03644e7ef7fd697a531caf622d3ae6b4819baba5fa6df6b7c4f208"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/cancel/restart-keeps-cancel",
+          "digest": "5333a2a78bc14f592dcdd15e8e575f5c737cb3e6ef013e0606b7419d992a24ad"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/cancel/second-cancel-refused",
+          "digest": "e5fcca2d954e2bb2de9d71a19214e965df352e37dffc7925a38d9c1ec2f46c40"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/cancel/stall-close-after-delivery",
+          "digest": "4b869ecc7f02e2c9c8c76b9d53a7aee9c389610482642971fd73162bedd8b52f"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/cancel/stall-close-in-validation",
+          "digest": "780d60e12324e24dac27aeb99126f1c54624198a5e3efe06a3beb7f556c165da"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/cancel/started-change-aborted",
+          "digest": "9c98bc34eb188a325684d141191a8e0dec5d2ff790d2122fd63a876fe079dd1e"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/cancel/stored-delivery-cancelled",
+          "digest": "10810ad7d1dad7225d1e686eaea777f1ecb1811fd27e4e8d39d8ec2f2d3cb94b"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/cancel/unanswered-user-message-refused",
+          "digest": "e0ed498c64f17bfe03a48a6912fd874be65d9720c8868121b0217d8424afdd09"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/cancel/validated-pr-closed",
+          "digest": "e7d920b5c17e787195a729a8e48187a4457bff72193d2b53ef71da4eb0f25b6d"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
