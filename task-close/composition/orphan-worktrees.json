@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "84ccf0168f3733887692613c65497e30",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-close/orphan-worktrees/clean-orphan-removed",
+          "digest": "9bf41078f42a3f3bc9d0d005c99022f8ed628697587f5193568688f52d0994be"
+        },
+        {
+          "role": "child",
+          "id": "task-close/orphan-worktrees/held-by-open-task-kept",
+          "digest": "5a9faa3c3c43845b9ea22e369f73e936155ddf405e5cbb1f1509dfa6403dba28"
+        },
+        {
+          "role": "child",
+          "id": "task-close/orphan-worktrees/outside-worktrees-folder-untouched",
+          "digest": "0a276849083c41b415c2db719262ef9d7eb6e3a8a120bfaf4b7232ad1b4a6e1b"
+        },
+        {
+          "role": "child",
+          "id": "task-close/orphan-worktrees/unsafe-orphan-kept",
+          "digest": "6d2f81831c3e9150e00539118f07a3a3cc5a53b569f23a6fbe06441a70a6ffa0"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
