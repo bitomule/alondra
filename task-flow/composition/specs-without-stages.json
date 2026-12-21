@@ -1,0 +1,103 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "3dfee62c860d8ba83f50844100b8c92d",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/specs-without-stages/change-drafted-by-itself",
+          "digest": "d91e83b22242487723ffbc3e6b90863434177bfee36f108f8064d668ca935612"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/specs-without-stages/delivery-says-same-agent",
+          "digest": "24d98c8f59543983c9c47374ba0078fb9715ec35897fb5ba2c7e7d2060c21e18"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/specs-without-stages/delivery-says-separate-agent",
+          "digest": "0c60761e8d40ab2f880ac39572e1a04599237370218993c2d60f04e90e16b39e"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/specs-without-stages/delivery-waits-for-validation",
+          "digest": "cd2574a29b416227d2d608546411a72afe5da3e0e167b4b5c5ae74e863ee6f3d"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/specs-without-stages/no-specs-delivered-as-before",
+          "digest": "b000a041de1631b788650602253c7f25e04c52daee76837d14ada0bb3ec4f163"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/specs-without-stages/nothing-added-without-specs",
+          "digest": "40c83c7c75df82d1cdd54cc5c9717c0fec98078f085e7c653000b2230c8c5f96"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/specs-without-stages/old-tasks-still-read",
+          "digest": "b829b4027024f29740ad10c93cccfb36e6d730900579e64cc45662586fbba65b"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/specs-without-stages/project-without-specs-unchanged",
+          "digest": "fdc0ac25f16501aee2f4cd1e38460622531a01996a6875aaa2b88eb9b8cd98be"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/specs-without-stages/proposes-what-it-wrote",
+          "digest": "b04efdbcb6658a1456789cb992d63aa3dddb4c6520f9f34c4428fc67778411a0"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/specs-without-stages/proposes-without-stages",
+          "digest": "fe5cfc6e33c31554fdf7dd9c42070ee3f34c74d9756d15bc1282809acd7f625a"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/specs-without-stages/refusal-names-the-way-out",
+          "digest": "ca25989db0b58d4f63065ab8c48563e8a06157d8527c9db6da9cc9cf912a69e6"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/specs-without-stages/same-agent-goes-on",
+          "digest": "a9cb604bebb7cea47bda215ae9f2599b488306186ba9001897024ce9c343091a"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/specs-without-stages/told-at-start",
+          "digest": "49aa36d57fbb35d46f40efb2d9f24b69a09c83290dca3844946095775083b875"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/specs-without-stages/unmet-comes-back-to-itself",
+          "digest": "e285134fdd501ce4e9f6523ded8d097453ac18e83ec5795f019e305e62478e85"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/specs-without-stages/unvalidated-legacy-refused",
+          "digest": "458b566d3a42e406a46a416559acaf04df2e186535a15496039183784d49a530"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/specs-without-stages/validates-itself",
+          "digest": "726c11c4f419e9fc51ae98b3243bcdee032501062cfcb208618d0b0504aa7eab"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/specs-without-stages/validates-without-approved-specs",
+          "digest": "06505f368d1c5506c08733c52d8aeb747e90c82326c456f40d91528ef50df5ed"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
