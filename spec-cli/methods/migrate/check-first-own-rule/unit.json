@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "1c2f1eed4800d6c3c55fbd5f4fc258c1",
-      "verdict": "unmet",
+      "fingerprint": "63acc5a697f1d4a76cb4fe7614b2b4c8",
+      "verdict": "met",
       "evidence": [],
       "inputs": [
         {
@@ -834,9 +834,14 @@
         {
           "role": "test",
           "id": "crates/spec-cli/src/migrate_tests.rs",
-          "digest": "c880efbebe941d690b56632bd68e4e90"
+          "digest": "897002c93c22946e95e449f37a88c465"
         }
       ]
+    },
+    {
+      "fingerprint": "1c2f1eed4800d6c3c55fbd5f4fc258c1",
+      "verdict": "unmet",
+      "evidence": []
     },
     {
       "fingerprint": "eba65045aea5382c8ab19d45ce16e95b",
