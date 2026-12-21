@@ -1,0 +1,163 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "87b57f7af23749dc88bef44a2031c1a9",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-engine/feature-format/canonical-text-is-stable",
+          "digest": "5feda61c9c545b6add265aba80cb258471647e68b26383cfe1d077e846e5b2e5"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/feature-format/description-may-hold-a-colon",
+          "digest": "4f35e004fb8b256915ebceab058734a6270f965f5b84bf198467fd280c50bbd9"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/feature-format/doc-string-escapes-delimiter-lines",
+          "digest": "3fbc8640686f2007d89b670e8e92aed4b1ade1dfc1703eb29f75d1e7e2fc53b0"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/feature-format/evidence-pattern-needs-captures",
+          "digest": "23e3d355f25adbd484a51afa86938b48b330a58bbbab752c4cd85144a2efb55d"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/feature-format/ignores-comments-and-blank-lines",
+          "digest": "538ea6743e96547b7fe5c6dc4f75629f27a0089f907a6c14cee6ba801945620d"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/feature-format/keeps-description",
+          "digest": "7ab25242fe5a0c1ed3ad094248b129102495164502d95fdb184261c6ac386258"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/feature-format/reads-background",
+          "digest": "6bb80d4d65c4f6ef8f116befa52bc22b5c6c1ee9a16aca807af9c13fa75949e0"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/feature-format/reads-boundary-promise-tag",
+          "digest": "4867b1278db58d9274b97184aca4602f05887b029987692149d5b3c1217a582e"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/feature-format/reads-decision-tags",
+          "digest": "f7513debe927ab4b669fb803b491afa3ebad14de6c43d4cbea0c3748e987ef51"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/feature-format/reads-doc-string-and-table",
+          "digest": "290ee061cd114088d2bd67202a5d346b6c5aafc364d1be8026f36e0b050374c0"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/feature-format/reads-feature-and-scenarios",
+          "digest": "7ad4be42d0201ed0513a7ced7783b9f53a6fe41fdb4f8aa2575d1ed17470a5bd"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/feature-format/reads-judgment-tags",
+          "digest": "54c2b4bea66af5d3695607b043a61bdb4197ca99a3fa0eccf85a36389d44a371"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/feature-format/reads-outline-with-examples",
+          "digest": "0f1adae7e5d7f880f065b2e3350c2a6c5c026a44e2eb03dffa6f62d8cfca3cbd"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/feature-format/reads-reserved-tag",
+          "digest": "de02eacbe057f601a92c1518542fdda12dd0ad3358697d80b17acf2d312710a3"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/feature-format/rejects-invalid-identifier",
+          "digest": "993156fd55081e15bd35218b3058c4cfa12d4249bbb7984e3b1e83d898070d33"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/feature-format/rejects-invalid-utf8",
+          "digest": "c1e841668b8eef347f1b17b9023444932a795126e22a694557a4999bc3963944"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/feature-format/rejects-missing-spec-tag",
+          "digest": "80c336f14b1f2f64fdc3c1e9a6353af2ea5c03ab965edc6606dce25a04795481"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/feature-format/rejects-oversized-input",
+          "digest": "e7351a495cd395f29c33f15d93e880c2a151b62e94e82f2dc7cefeea1b49193e"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/feature-format/rejects-scenario-without-id",
+          "digest": "f6ed4eb74645947ee3942980d9919576ed2f2083d1992aa1d718f1fe219b13b0"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/feature-format/rejects-step-without-keyword",
+          "digest": "59a9ff0a63bd66c917482bd0a52e74b41a923b9a055fd8ff48eb8487bf908d50"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/feature-format/rejects-unknown-boundary-promise",
+          "digest": "35d6724d351e21f26d40306a3a48366908f51c505c406128b3e37db6bb4f4c3e"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/feature-format/rejects-unknown-evidence-kind",
+          "digest": "abbd4cd2aa9f6431774711a4234298811372af7cdbc4e2bf62f503d964f38b49"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/feature-format/rejects-unknown-tag",
+          "digest": "4d874b0a2cc8e29979a5a340f6e3dbe95577767de3794d9ee0bdff5d01fb6214"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/feature-format/rejects-unsupported-keyword",
+          "digest": "bd8fa7f3e049d87b8cf3cdaa95b6cd880c874322457cfe67789a90c86cc16c53"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/feature-format/reports-every-problem",
+          "digest": "86f7901c11d58f63463eb5656d3b3cba5a8e897fe11c603806b3cb5676f415e2"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/feature-format/round-trips-any-spec",
+          "digest": "0ad5dc6cf1875e7b725391f2aeb459dd26cf1ad69628c16262a1345d38324681"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/feature-format/scenario-limit-counts-scenarios",
+          "digest": "e61ccb96f0d294bf4cf1e562ca326e24eb1f3b2b103738efc557510ba437dd5a"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/feature-format/table-cells-escape-pipes-and-backslashes",
+          "digest": "cd878449c9406fcd0921ef0f2d3a647339fbcf4a14135d8addbc0e89881f501d"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/feature-format/writes-canonical-form",
+          "digest": "59dc4140e0b7c09797fa8c686aae523c0977b8efcc48b8fe175b3e3a89b2d1df"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
