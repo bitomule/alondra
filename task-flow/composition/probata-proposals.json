@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "2c8c7aa7962811251616fd597da1b69a",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/probata-proposals/a-proposal-probata-reads",
+          "digest": "6d4b88d464e06c926508c07d9a4c029dac6cf121b04d3c358e61a7ac9e967139"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-proposals/a-proposal-with-errors",
+          "digest": "924e76437419da16073af2005eca454cb77813743eac42e1eda38680e0899276"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-proposals/approved-files-are-delivered-as-approved",
+          "digest": "53b92b1f3d9695b94f9a1e1510e4c52f93ad056a605785cd1012905da7227c17"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-proposals/read-over-the-commit",
+          "digest": "2ff0df584e464e0b405e97ea504641cc21317eee703e6316325a6aa0f40e3c0d"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-proposals/the-card-shows-the-text",
+          "digest": "c33e08ab38ccbdbff658f81261a1749c4bb8f1cfffc8d574235bc2723c95b3f2"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "49c029304d9ad5d43df60a99d405afa9e391c82279fe1a669bea4a8740638945"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
