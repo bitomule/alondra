@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0141d8400948922826241cddaa58b9a1",
+      "fingerprint": "f8c13ba306196ae6a1f78fc29ab1d286",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -30,6 +30,11 @@
           "role": "child",
           "id": "task-flow/other-repository-prs/no-worktree-of-that-repository",
           "digest": "a835cf27e191c44476bb4e81c289d4616481f53b26baf42a6c3b86633e620c1f"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/other-repository-prs/other-repository-with-specs-judgment-owed",
+          "digest": "d5eb69f21435d9f1fa73ca137595103c0442b7ade09208add0a823cba749e447"
         },
         {
           "role": "child",
@@ -67,6 +72,12 @@
           "digest": "a12f90cef514ab9ae457a3a14326a19dada9d1eba824a82ceca39e9c5b24886c"
         }
       ],
+      "model": "claude-sonnet-5-5"
+    },
+    {
+      "fingerprint": "0141d8400948922826241cddaa58b9a1",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
