@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "888093d6740a45455eff8a9f4650fd2d",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-close/broken-worktree/found-files-are-kept",
+          "digest": "6c44354d6f57f435b320054398914f79d1a31bba22d10eb14a1a7716f11ec982"
+        },
+        {
+          "role": "child",
+          "id": "task-close/broken-worktree/lost-git-file",
+          "digest": "7f5cee5eaac5b183326849f277d5856e94b7a77924621751822b4c39a6400cd4"
+        },
+        {
+          "role": "child",
+          "id": "task-close/broken-worktree/open-record-starts-anew",
+          "digest": "053310f7582571f61e3eccb1608ecad6fbe9b8e330417b7d77625894242a55a8"
+        },
+        {
+          "role": "child",
+          "id": "task-close/broken-worktree/other-folders-untouched",
+          "digest": "13d0af8263681906026a880b29d669e015bf46348d4faf7fa2578ca39cba8418"
+        },
+        {
+          "role": "child",
+          "id": "task-close/broken-worktree/released-folder-full-disk-waits",
+          "digest": "152774cea4c11595d9e5235841a236fef585e743abce009d5a39613910c1b887"
+        },
+        {
+          "role": "child",
+          "id": "task-close/broken-worktree/released-folder-made-again-by-a-program",
+          "digest": "eeef4c28d8c49812314595a7b93507431be7f2c44d4ebf0f2a05ee41439160e6"
+        },
+        {
+          "role": "child",
+          "id": "task-close/broken-worktree/restart-mid-repair",
+          "digest": "17f4c6d6100b7faeb5a2f1f30d11a8c78ee1539085ac83b6cba95dbf29e2259d"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
