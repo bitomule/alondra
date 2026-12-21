@@ -1,0 +1,128 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "a30759e42f49a9ed5fa5abace7c55dba",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-engine/ledger/entry-of-nothing-is-ignored",
+          "digest": "65a8860339ba7c84f9816e961d009830ace588b4283815b06d7b5468e95e8f8f"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger/evidence-kinds-by-extension",
+          "digest": "6fc148eab38048a676f49e4ab07db4b60e2fd1996581b248e3c4343d5808259b"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger/format-1-entry-recorded-again",
+          "digest": "63ee222dc3eedebb337ee7c40814922029d1cdf6829396245330f5b6a6830cd7"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger/judged-entry-needs-its-evidence",
+          "digest": "b5c193ba4eaa524b9ad2b3197d1697211c0275f8c11f0dc10c47dcd96963cdef"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger/judgment-needs-its-evidence",
+          "digest": "5f991080817c77a2c5f427d249767740846db88d00f1dd13f349b726cca7b0bf"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger/judgment-of-plain-scenario-is-a-problem",
+          "digest": "1f623011916707855ab45a48c3d45c50ad6076f9a4fdf4fa18879f66b1d87962"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger/ninth-fingerprint-drops-the-oldest",
+          "digest": "17ba4523f375e648610550a833676b2945f310c6c753b31debad1d4a79d40499"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger/oversized-entry-is-a-problem",
+          "digest": "34a55f46af7046eb09b2007bdd1cc68125c96604c96382f6154ad8881a1efc90"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger/reads-entries-written-by-format-1",
+          "digest": "1ce0b4f0ce44223a60d6d14ef0189035e5d65125c1f3cff85d6eadabacb42bdb"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger/reads-entries-written-by-format-2",
+          "digest": "75b8b3b5c323668f528528d80d605fb28515756fb2e9c12bc99223d83d013ba5"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger/recording-unknown-subject-is-a-problem",
+          "digest": "fa44b572674be98616b5704e9d8150aa263a12994f45bee5e56dd1ceacfb2b83"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger/reference-entry",
+          "digest": "5e0966de2c3a79d63210adb031dc954d89ba22c1365e645601ed4627bca3fdbc"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger/same-fingerprint-moves-first",
+          "digest": "f6568259e3bf58419c2b3c9e31e18953998098ba7d97793d3a9118b342ca96bc"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger/scenario-entry",
+          "digest": "1ddb214eff5f270483bdc22e0e150e2efea2cb79077f40acfa81b1a804ec7e6b"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger/second-verdict-keeps-the-first",
+          "digest": "ca8e9f20b3e515bc88ecf78c645e63548addf96eab4446c1405e00498de03f47"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger/suite-entry",
+          "digest": "6d544324127960b378f5accb00ee0060b414b4db267fab0e976dd383395e16d2"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger/suite-entry-keeps-earlier-fingerprints",
+          "digest": "3e74f43bbb4b395db9131fbf36c677aa54e0b306e45df6beeeb2c16886d58b28"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger/unmet-verdict-is-recorded",
+          "digest": "d88db348f90acf4a5164070628a4e614f026f870f201762bea1a6ad87da4eca8"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger/unreadable-entry-is-a-problem",
+          "digest": "6f252c14c90250262381b154025e35a8ffaa017fe696644bfc07c3a04fc7ba58"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger/valid-when-current-fingerprint-is-held",
+          "digest": "50f88035d96e590f054a7d69de6ab56b2cf099247574569e9070aedf57d71f67"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger/verdict-at-the-current-fingerprint-decides",
+          "digest": "631222761c6a0c837bf514036bb5f52fe67017315be82359be7281d23c02c416"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger/verdict-belongs-to-its-fingerprint",
+          "digest": "78f1a06c7ccf2fc38dd3f2398634fb39e1921c62bf2f21190c671872a0b432fa"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
