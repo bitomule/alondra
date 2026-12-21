@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "2449a98778294172208202c165097646",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "session-recovery/old-cards/old-retry-recovers-deleted-folder",
+          "digest": "31e2f800664b40117ca6b93bcac2468d71404cc0180e63860f435a791101c6de"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/old-cards/waiting-task-with-deleted-folder-starts",
+          "digest": "33be1a4cf80d1543318ac1c3e33fb777702438a0ecf80a47449051ff1af05563"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
