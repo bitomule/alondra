@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "63a725b46f20fe004f7c3d8393e2bb0c",
+      "fingerprint": "4370bb51816c6cd255b370fedee9d4f3",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -74,7 +74,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/worktrees.rs",
-          "digest": "624ee4fa01a7e5faf51fd0abffa4ef70"
+          "digest": "d8c067cda82b7e5d65f5ea3936333d4f"
         },
         {
           "role": "implementation",
@@ -89,7 +89,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-worktrees/src/ended_worktrees.rs",
-          "digest": "f0e21ec925bba07efe0972d22f3aefa7"
+          "digest": "738942f32750e2e3c0c2732b15dc51b7"
         },
         {
           "role": "implementation",
@@ -134,12 +134,12 @@
         {
           "role": "implementation",
           "id": "crates/system/src/worktree.rs",
-          "digest": "fc3408900c51cab56eb005f4c815ec55"
+          "digest": "23a4fa6de9361d23bc6eaeb0e6ddf4fa"
         },
         {
           "role": "implementation",
           "id": "docs/architecture/task-states.md",
-          "digest": "078b60fd3fb0759c777b96e50de0ee51"
+          "digest": "14cc4dc71ac6422837a89eae1b61fd64"
         },
         {
           "role": "implementation",
@@ -167,6 +167,11 @@
           "digest": "a50fa35684dda289f1270519b2ed8ddb"
         }
       ]
+    },
+    {
+      "fingerprint": "63a725b46f20fe004f7c3d8393e2bb0c",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "bb789642681e0f0d9499cf4a5db67f82",
