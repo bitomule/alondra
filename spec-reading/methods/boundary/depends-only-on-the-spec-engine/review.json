@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "f2044219934631589487926fae463058",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "code",
+          "id": "specs/spec-reading/boundary.toml",
+          "digest": "5c841392d4f28ad122ad2155e531260d"
+        },
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "af39ad548c806f94f525db5cdd82f4b5"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "2abc286594cd93ff30df13b8b2e42c65"
+        },
+        {
+          "role": "method",
+          "id": "review",
+          "digest": "acac82d068cfb51b3e6329a315acdc1d"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
