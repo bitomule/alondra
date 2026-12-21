@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "51925a55fdfe1fbbd0ce05823e013a5f",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "memory-guard/ends-a-runaway-process/ends-a-runaway-process",
+          "digest": "f0a5e34bbe5a2e08f4ed2deb874e86f2d2c3bd51a9ecf3d7f864ccbf3b301852"
+        },
+        {
+          "role": "child",
+          "id": "memory-guard/ends-a-runaway-process/ends-a-runaway-process-2",
+          "digest": "407dc3dead75b436aba5e73a2ba832bd9627667ca72d703f2531a3fc1a6a52c5"
+        },
+        {
+          "role": "child",
+          "id": "memory-guard/ends-a-runaway-process/leaves-the-rest-alone",
+          "digest": "c81d1d3509aef86951d2ea95cd92a6e46a3fe41ca1994c9f99d6814d0b85e446"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
