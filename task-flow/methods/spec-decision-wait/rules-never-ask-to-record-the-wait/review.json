@@ -1,0 +1,132 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "1ae716f1b4e4953ceb700e57da8e9cd7",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "code",
+          "id": "crates/domain-model/BUILD.bazel",
+          "digest": "a0fc5579bd6979184c03cab1135a3189"
+        },
+        {
+          "role": "code",
+          "id": "crates/domain-model/src/checks/contradiction.rs",
+          "digest": "1768a14e26a32c0cb14a0fb94b580d9d"
+        },
+        {
+          "role": "code",
+          "id": "crates/domain-model/src/checks/open_pr.rs",
+          "digest": "80ea116f2bcd0eceaaff23be598f9ccc"
+        },
+        {
+          "role": "code",
+          "id": "crates/domain-model/src/checks/spec_rules.rs",
+          "digest": "384d2c0e809e36a69bfe3166ca11ee82"
+        },
+        {
+          "role": "code",
+          "id": "crates/domain-model/src/checks/stall.rs",
+          "digest": "8e37d1eeff492f175f21149d8475ae29"
+        },
+        {
+          "role": "code",
+          "id": "crates/domain-model/src/delivery_validation.rs",
+          "digest": "78fb022149a31316cfb41adf5f1774ec"
+        },
+        {
+          "role": "code",
+          "id": "crates/domain-model/src/specs.rs",
+          "digest": "0b88176c232aad741b46bf475081f882"
+        },
+        {
+          "role": "code",
+          "id": "crates/domain-model/src/stages.rs",
+          "digest": "81b7777d50ad357432b0fba4ef0cb504"
+        },
+        {
+          "role": "code",
+          "id": "crates/domain-model/src/validation.rs",
+          "digest": "5a2752d213620f91856a7f177792ad76"
+        },
+        {
+          "role": "code",
+          "id": "crates/domain-rules/BUILD.bazel",
+          "digest": "48edc42556dde594455984d33de93ba6"
+        },
+        {
+          "role": "code",
+          "id": "crates/domain-rules/src/rules/continuation_rules.rs",
+          "digest": "cbfa4e029ac96cf32f2563484a195ce4"
+        },
+        {
+          "role": "code",
+          "id": "crates/domain-rules/src/rules/open_pr.rs",
+          "digest": "2766d3758980ab812f5d5c992f23dd02"
+        },
+        {
+          "role": "code",
+          "id": "crates/domain-rules/src/rules/pr_identity.rs",
+          "digest": "c3db4aecd98bff8d41573a9b932290ca"
+        },
+        {
+          "role": "code",
+          "id": "crates/domain-rules/src/rules/spec_rules.rs",
+          "digest": "ba954c026ac07c431dcb66aab7e2414d"
+        },
+        {
+          "role": "code",
+          "id": "crates/domain-rules/src/rules/stall.rs",
+          "digest": "5af479cc945390828f2c469e5cbcaba3"
+        },
+        {
+          "role": "code",
+          "id": "crates/domain-rules/src/rules/validation_rules.rs",
+          "digest": "6d5f69f96a532d29e530f9a48f4ecde0"
+        },
+        {
+          "role": "code",
+          "id": "crates/domain-rules/src/stage_rules.rs",
+          "digest": "e7fb2f19d60996b6ea1440400a4d5035"
+        },
+        {
+          "role": "code",
+          "id": "crates/engine-ports/src/spec_reading.rs",
+          "digest": "11afb763ecc4a8f8dcb29c4cfc279cf1"
+        },
+        {
+          "role": "code",
+          "id": "docs/architecture/specs.md",
+          "digest": "8770a6f91566a88067a4e0a81a7c7121"
+        },
+        {
+          "role": "code",
+          "id": "plugin-orchestrator/skills/alondra-orchestrator/SKILL.md",
+          "digest": "1527521ec7b0d6fb1ab0ab3250c15088"
+        },
+        {
+          "role": "code",
+          "id": "plugin/skills/alondra/SKILL.md",
+          "digest": "46ea2ff4ccb272a35bfa84a5d1a9989e"
+        },
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "ceecab0ff45461283e095253e924cc1c"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "a67863c31144e6887d10067e7c776903"
+        },
+        {
+          "role": "method",
+          "id": "review",
+          "digest": "acac82d068cfb51b3e6329a315acdc1d"
+        }
+      ]
+    }
+  ]
+}
