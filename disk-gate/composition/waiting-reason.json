@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "14edd123c2f7f0b9b4be47c11491ab9c",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "disk-gate/waiting-reason/line-names-three",
+          "digest": "808e1d440a38ecaed6e6cc5ddc0c736915f11dfdd22e8fc92d4ff5ed4acda5e0"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/waiting-reason/line-names-three-spanish",
+          "digest": "651c5b7439e94b973bffe3e1a9b73fa74802c420a075a0b63bbe983b2d9ecb82"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/waiting-reason/log-gets-every-one",
+          "digest": "6ffdc3acd791412ac7f5007f838a127cb6d565e022118d23864a5c010051789d"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/waiting-reason/nothing-else-reserves",
+          "digest": "6604ea5820e0f15528d3c8ecc04355bcb4f9ea080e72b643378ced0b2bb0dd4a"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/waiting-reason/orchestrator-gets-every-one",
+          "digest": "138bcaecdebfb672694f3f47646d4ecc0114c94059e2905190f28c6b84f72277"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "f4da9fbab1e430a20ab6e62ee4d4604df0aec077bf6575375e4a0ea75a1e5fa4"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
