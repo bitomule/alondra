@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "741cd048371928fc5664239712bb3529",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-screens/detail-without-internal-ids/branch-stays-in-the-pull-request",
+          "digest": "283a1dae7a8b0a5e51ea7842c5823f100cd4cb2a0b6b83233da64e602a08d18d"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/detail-without-internal-ids/commit-without-its-hash",
+          "digest": "58fb2f5c65d64bf6f3cdd5b4210b9109f8c2ada870bafd26345e528f928763d3"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/detail-without-internal-ids/no-folder",
+          "digest": "49ccf19973ac540904e03ae550f56461e1c3fe1701f9432fc5f8f7f3e44cdcff"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/detail-without-internal-ids/no-line-for-a-node-that-closed",
+          "digest": "d6d156982ee40ea40b450d1e2b49ff020c38b384c666b9a6e0b6c9d652e11eed"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/detail-without-internal-ids/other-task-by-title",
+          "digest": "666f9efb98b83566db4983abdf606f6bbafe05782080feb0a79fbd2177b6943d"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
