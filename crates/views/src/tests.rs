@@ -29,6 +29,8 @@ mod merge_message_tests;
 mod delivery_card_tests;
 #[path = "spec_view_tests.rs"]
 mod spec_view_tests;
+#[path = "spec_summary_tests.rs"]
+mod spec_summary_tests;
 #[path = "task_flow_tests.rs"]
 mod task_flow_tests;
 #[path = "account_usage_tests.rs"]
@@ -5858,7 +5860,7 @@ fn presented_pr() -> DomainState {
     for (actor, command) in [
         (agent.clone(), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(),
             repository: "owner/repo".into(), number: 1, head: "head1".into(), base: "main".into(),
-            allowed_methods: vec![MergeMethod::Squash], branch: None }),
+            allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None }),
         (agent, Command::PresentResult { checklist: Vec::new(), attachments: vec![], task_id: "t".into(), interaction_id: "d".into(),
             body: "Ready".into(), targets: vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: "head1".into() }],
             is_final: true, nothing_to_review: false, card: alondra_domain_model::CardSpec::delivery("Review the result", &[], true) }),
@@ -11029,7 +11031,7 @@ fn a_running_task_waiting_for_the_user_under_a_closed_request_is_listed_as_worki
     }
 }
 
-// spec: antigravity.apps/accounts-show-access-key-and-sign-in
+// spec: antigravity/apps/accounts-show-access-key-and-sign-in [unit]
 #[test]
 fn antigravity_accounts_show_their_access_key_and_sign_in_and_never_the_key() {
     use alondra_core::accounts::{AccountBilling, AccountId, AccountState, AccountStatus, AntigravityStatus, Provider};
@@ -11096,7 +11098,7 @@ fn antigravity_accounts_show_their_access_key_and_sign_in_and_never_the_key() {
 
 /// The key field of the account settings in the apps: an API key account with a key and one without, and a
 /// Cloud project account without one.
-// spec: antigravity.apps/key-views-match-goldens
+// spec: antigravity/apps/key-views-match-goldens [unit]
 #[test]
 fn antigravity_key_views_match_goldens() {
     use alondra_core::accounts::{AccountId, AccountKey, AccountState, AccountStatus, AntigravityStatus, Provider};

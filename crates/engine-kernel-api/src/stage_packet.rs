@@ -1,3 +1,4 @@
+// implements: stage-handover
 //! What a new execution of a task in stages starts from: a short packet for its role that names
 //! the files holding the approved plan, the task's record and, for a project that keeps its specs
 //! out of the repository, the approved specs. The packet is worked out from the domain's state and

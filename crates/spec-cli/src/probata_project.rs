@@ -1,3 +1,4 @@
+// implements: spec-cli
 //! The spec commands on a project whose specs the Probata library reads (`engine = 'probata'`).
 
 use std::io::Write;
@@ -12,14 +13,14 @@ use serde_json::{Value, json};
 use crate::{CLEAN, PENDING, RecordJudge, RecordKind, RecordVerdict, SETTINGS_PATH, SpecCmd, UNREADABLE};
 
 /// The release of Probata this build links, as `Cargo.lock` pins it.
-pub const PROBATA_VERSION: &str = "0.5.1";
+pub const PROBATA_VERSION: &str = "0.8.1";
 const NOT_AVAILABLE: &str = "not_available_for_engine";
 
 pub(crate) fn run(root: &Path, settings: &Settings, command: SpecCmd, json: bool, out: &mut dyn Write) -> Result<i32> {
     let refused = |name: &str| (name.to_owned(), json);
     let (name, json) = match command {
         SpecCmd::Validate { junit: None, .. } => return validate(root, settings, json, out),
-        SpecCmd::Run { component, suite: None, commit } => return run_pending(root, settings, component.as_deref(), commit, out),
+        SpecCmd::Run { component, suite: None, commit, .. } => return run_pending(root, settings, component.as_deref(), commit, out),
         SpecCmd::Record { evidence, .. } if !evidence.is_empty() => {
             writeln!(out, "evidence_from_the_rule: Probata takes the evidence of a judgment from the rule's `Evidence:` patterns; record it without --evidence")?;
             return Ok(UNREADABLE);
@@ -39,6 +40,7 @@ pub(crate) fn run(root: &Path, settings: &Settings, command: SpecCmd, json: bool
         SpecCmd::Replay { .. } => refused("replay"),
         SpecCmd::Packet { .. } => refused("packet"),
         SpecCmd::List => refused("list"),
+        SpecCmd::Migrate { .. } => refused("migrate"),
         SpecCmd::MergeLedger { .. } => refused("merge-ledger"),
         SpecCmd::RegisterMergeDriver { .. } => refused("register-merge-driver"),
     };
@@ -140,7 +142,7 @@ fn record(root: &Path, settings: &Settings, judgment: Judgment, out: &mut dyn Wr
         RecordJudge::Agent => "agent".to_owned(),
         RecordJudge::Person => "person".to_owned(),
     });
-    let args = JudgeArgs { reference: subject, kind: kind.to_owned(), verdict: verdict.to_owned(), reasoning, nearest_wrong, method, by };
+    let args = JudgeArgs { reference: subject, kind: kind.to_owned(), verdict: verdict.to_owned(), reasoning, nearest_wrong, method, by, ..Default::default() };
     match workspace.judge(root, &args) {
         Ok(judged) => match judged.recorded {
             Some(entry) => {

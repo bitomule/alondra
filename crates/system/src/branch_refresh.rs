@@ -1,3 +1,4 @@
+// implements: branch-update
 //! Brings a task's branch up to date with its base with git's own merge machinery when every file
 //! in conflict is derived. The update is built in git's objects with a private index; no reference
 //! moves and no file of the worktree changes until it is pushed with a lease on the head read.

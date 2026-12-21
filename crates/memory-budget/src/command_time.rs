@@ -147,7 +147,7 @@ fn report(times: &[(f64, f64)], commands_per_round: usize) -> String {
     times.iter().map(|(small, large)| format!("{:.2} ms against {:.2} ms", small * 1000.0 / commands_per_round as f64, large * 1000.0 / commands_per_round as f64)).collect::<Vec<_>>().join("; ")
 }
 
-// spec: daemon-memory.command-cost/tell-time-independent-of-domain-size
+// spec: daemon-memory/command-cost/tell-time-independent-of-domain-size [unit]
 #[test]
 fn telling_a_running_node_allocates_at_most_2_5_kb_more_per_extra_task_on_the_realistic_home() {
     let (mut small, mut large) = (Opened::new(&SMALL), Opened::new(&REALISTIC));
@@ -170,7 +170,7 @@ fn telling_a_running_node_allocates_at_most_2_5_kb_more_per_extra_task_on_the_re
     );
 }
 
-// spec: daemon-memory.command-cost/question-time-independent-of-domain-size
+// spec: daemon-memory/command-cost/question-time-independent-of-domain-size [unit]
 #[test]
 fn asking_and_answering_a_question_costs_at_most_eight_times_more_on_the_realistic_home() {
     let (mut small, mut large) = (Opened::new(&SMALL), Opened::new(&REALISTIC));
@@ -181,7 +181,7 @@ fn asking_and_answering_a_question_costs_at_most_eight_times_more_on_the_realist
     assert!(ratio <= MOST_TIMES, "asking and answering costs {ratio:.1} times more on 2,300 tasks than on 100; per command, small against realistic: {}", report(&times, 20));
 }
 
-// spec: daemon-memory.command-cost/every-invariant-still-checked
+// spec: daemon-memory/command-cost/every-invariant-still-checked [unit]
 #[test]
 fn every_command_on_the_realistic_home_leaves_a_domain_that_passes_the_whole_check() {
     let opened = Opened::new(&REALISTIC);
@@ -232,7 +232,7 @@ fn cancel_running_7(state: &mut DomainState) {
     state.tasks.get_mut(&running(7)).unwrap().state = TaskState::Cancelled;
 }
 
-// spec: daemon-memory.command-cost/breaking-an-invariant-still-refused
+// spec: daemon-memory/command-cost/breaking-an-invariant-still-refused [unit]
 #[test]
 fn a_change_that_breaks_an_invariant_is_refused_on_the_realistic_home() {
     static RULES: Breaking = Breaking(std::sync::Mutex::new(None));

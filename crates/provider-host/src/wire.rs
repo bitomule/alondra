@@ -657,7 +657,7 @@ fn timed_out(error: &std::io::Error) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    // spec: antigravity.turns/event-cursors-are-contiguous
+    // spec: antigravity/turns/event-cursors-are-contiguous [unit]
     #[test]
     fn lane_replay_precedes_durable_commit_without_skipping_wire_evidence() {
         let mut cursor = LaneCursor {
@@ -682,7 +682,7 @@ mod tests {
     }
     // While a command waits for its receipt, two large tool results and many small events
     // arriving meanwhile are queued, up to what the host itself holds without acknowledgement.
-    // spec: antigravity.turns/events-queued-behind-a-receipt
+    // spec: antigravity/turns/events-queued-behind-a-receipt [unit]
     #[test]
     fn events_queued_behind_a_receipt_hold_two_large_results() {
         let large = 900_000;
@@ -720,7 +720,7 @@ mod tests {
             })));
         })
     }
-    // spec: antigravity.turns/events-queued-behind-a-receipt
+    // spec: antigravity/turns/events-queued-behind-a-receipt [unit]
     #[test]
     fn events_that_arrive_while_an_input_waits_for_its_receipt_are_kept_and_handed_out_in_order() {
         let owner = FixtureOwner("epoch-test".into());
@@ -737,7 +737,7 @@ mod tests {
         assert_eq!(handed.iter().map(|(cursor, _)| *cursor).collect::<Vec<_>>(), (1..=1_002).collect::<Vec<_>>(), "every event behind the receipt is handed out, in order");
         assert!(handed[..2].iter().all(|(_, size)| *size > 900_000), "both large tool results are kept whole");
     }
-    // spec: antigravity.turns/events-queued-behind-a-receipt
+    // spec: antigravity/turns/events-queued-behind-a-receipt [unit]
     #[test]
     fn an_event_past_the_host_queue_limit_fails_the_wait_for_a_receipt() {
         let owner = FixtureOwner("epoch-test".into());
@@ -850,7 +850,7 @@ mod tests {
     // A host of an earlier release announces the capabilities it was built with. An action it did
     // not announce is refused before any offer, and not a byte of it reaches the host, which might
     // not even read it.
-    // spec: antigravity.turns/host-lane-refuses-what-the-host-did-not-announce
+    // spec: antigravity/turns/host-lane-refuses-what-the-host-did-not-announce [unit]
     #[test]
     fn an_action_the_host_did_not_announce_is_refused_without_reaching_it() {
         let owner = FixtureOwner("epoch-test".into());
@@ -862,7 +862,7 @@ mod tests {
     }
     // An input waits for its receipt as long as the host lives, and the host that ends answers
     // that wait at once: the input is in doubt, and nothing waited on a clock to know it.
-    // spec: antigravity.turns/host-that-ends-before-its-receipt
+    // spec: antigravity/turns/host-that-ends-before-its-receipt [unit]
     #[test]
     fn a_host_that_ends_before_its_receipt_ends_the_wait_for_it() {
         let owner = FixtureOwner("epoch-test".into());
@@ -875,7 +875,7 @@ mod tests {
         assert!(answer.is_err(), "{answer:?}");
         host.join().unwrap();
     }
-    // spec: antigravity.turns/task-host-needs-decisions-and-no-orchestrator-host
+    // spec: antigravity/turns/task-host-needs-decisions-and-no-orchestrator-host [unit]
     #[test]
     fn a_provider_that_runs_no_orchestrator_refuses_its_hosts_whatever_they_declare() {
         let orchestrator = Execution::Orchestrator(alondra_agent_protocol::OrchestratorExecution {
@@ -888,7 +888,7 @@ mod tests {
         assert_eq!(required_capabilities(&without, &orchestrator), None);
         assert!(required_capabilities(&crate::provider::TEST_HOST, &orchestrator).is_some());
     }
-    // spec: antigravity.turns/task-host-needs-decisions-and-no-orchestrator-host
+    // spec: antigravity/turns/task-host-needs-decisions-and-no-orchestrator-host [unit]
     #[test]
     fn a_task_host_that_does_not_announce_decisions_is_not_attached() {
         let owner = FixtureOwner("epoch-test".into());
@@ -934,7 +934,7 @@ mod tests {
             })
         }
     }
-    // spec: antigravity.turns/task-host-needs-decisions-and-no-orchestrator-host
+    // spec: antigravity/turns/task-host-needs-decisions-and-no-orchestrator-host [unit]
     #[test]
     fn an_orchestrator_is_never_attached_to_a_host_of_a_provider_that_runs_none() {
         let owner = OrchestratorOwner("epoch-test".into());
@@ -993,7 +993,7 @@ mod tests {
     }
     // A host that ends right after its last frames, such as the interrupted result of a close, leaves
     // them in the socket for a daemon that reads them later.
-    // spec: antigravity.turns/host-output-before-close-is-read
+    // spec: antigravity/turns/host-output-before-close-is-read [unit]
     #[test]
     fn what_a_host_wrote_before_it_closed_its_end_is_still_read() {
         let (mut daemon, mut host) = UnixStream::pair().unwrap();
@@ -1004,7 +1004,7 @@ mod tests {
         assert_eq!(read_bounded(&mut daemon, &mut bytes, deadline, Instant::now).unwrap(), 6);
         assert_eq!(read_bounded(&mut daemon, &mut bytes, deadline, Instant::now).unwrap(), 0, "then the end of the host");
     }
-    // spec: antigravity.turns/deadlines-are-absolute
+    // spec: antigravity/turns/deadlines-are-absolute [unit]
     #[test]
     fn fragmented_frame_progress_cannot_reset_absolute_deadline() {
         let now = Instant::now();
@@ -1063,7 +1063,7 @@ mod tests {
             self.bytes.read(bytes)
         }
     }
-    // spec: antigravity.turns/deadlines-are-absolute
+    // spec: antigravity/turns/deadlines-are-absolute [unit]
     #[test]
     fn a_socket_timeout_in_real_time_waits_while_the_daemon_clock_allows() {
         let now = Instant::now();
@@ -1099,7 +1099,7 @@ mod tests {
             Ok(())
         }
     }
-    // spec: antigravity.turns/deadlines-are-absolute
+    // spec: antigravity/turns/deadlines-are-absolute [unit]
     #[test]
     fn a_write_timeout_in_real_time_waits_while_the_daemon_clock_allows() {
         let now = Instant::now();
@@ -1108,7 +1108,7 @@ mod tests {
         write_bounded(&mut writer, b"command", deadline, || now).unwrap();
         assert_eq!(writer.written, b"command");
     }
-    // spec: antigravity.turns/deadlines-are-absolute
+    // spec: antigravity/turns/deadlines-are-absolute [unit]
     #[test]
     fn fragmented_command_write_cannot_reset_absolute_deadline() {
         let now = Instant::now();

@@ -1,3 +1,4 @@
+// implements: github-reads
 #[cfg(test)]
 use alondra_daemon_engine::domain_runtime::RuntimeRecords as _;
 #[cfg(test)]
@@ -1556,7 +1557,7 @@ mod cache_tests {
             execute(&*domain, Actor::Agent { agent_id: "pr-agent".into() }, "register-pr", Command::RegisterPr {
                 task_id: "pr-task".into(), pr_id: "pr".into(), host: "github.com".into(),
                 repository: "demo/reports".into(), number: 7, head: "export-report".into(),
-                base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None,
+                base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None, worktree: None
             });
             let read = domain.read();
             let state = read.state();

@@ -1,3 +1,4 @@
+// implements: delivery-card
 //! The section «Specs» of a delivery: each scenario the delivered work is about with the engine's
 //! state of its validations, the test that declares it, the suite that ran it and its result, and
 //! what the validator judged, always labelled a judgment; then the files the branch changed outside

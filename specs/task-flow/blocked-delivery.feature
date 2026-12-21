@@ -14,7 +14,7 @@ Feature: A validator hands back validated work it cannot deliver
   engine finds not valid, and every ledger entry the branch changed that no validator recorded
   in Alondra with that fingerprint and verdict.
 
-  @id:met-round-hands-back
+  @id:met-round-hands-back @unit
   Scenario: A validator whose round is all met hands the work back
     Given a task in stages whose validator recorded "billing.partial/part" and "billing/unit" of round 1 as met
     When the validator calls "end_validation" with findings "The pull request conflicts with main in crates/billing/src/lib.rs"
@@ -24,14 +24,14 @@ Feature: A validator hands back validated work it cannot deliver
     And the task hands over to a new implementer
     And the task's count of failed rounds is 0
 
-  @id:answer-twice
+  @id:answer-twice @unit
   Scenario: A second end of the same round is refused
     Given a task in stages whose validator ended round 1 as blocked
     When "end_validation" is called again for that task
     Then it is refused with "no_validation"
     And the task holds exactly one handover, to its implementer
 
-  @id:delivers-without-new-validator
+  @id:delivers-without-new-validator @unit
   Scenario: Work whose validations still hold after the update is delivered by the implementer
     Given a task in stages whose validator recorded every validation of round 1 as met and ended it as blocked
     And its implementer pushed commit "c2" on which the spec engine lists nothing to validate and whose ledger holds the entries of round 1 with the same fingerprints and verdicts
@@ -39,7 +39,7 @@ Feature: A validator hands back validated work it cannot deliver
     Then the delivery is accepted
     And the task still has exactly one round of validation
 
-  @id:validates-only-what-changed
+  @id:validates-only-what-changed @unit
   Scenario: After the update only what the spec engine lists is validated again
     Given a task in stages whose validator recorded "billing.partial/part" and "billing/unit" of round 1 as met and ended it as blocked
     And its implementer pushed commit "c2" on which the spec engine lists only "billing/unit", whose fingerprint changed
@@ -47,7 +47,7 @@ Feature: A validator hands back validated work it cannot deliver
     Then round 2 opens on "c2" with exactly the item "billing/unit"
     And the task hands over to a new validator
 
-  @id:blocked-not-counted
+  @id:blocked-not-counted @unit
   Scenario: Blocked rounds do not count toward the limit of failed rounds
     Given a task in stages whose validators ended rounds 1, 2 and 3 as blocked
     And the validator of round 4 recorded "billing.partial/part" as unmet
@@ -56,7 +56,7 @@ Feature: A validator hands back validated work it cannot deliver
     And the task's count of failed rounds is 1
     And the task hands over to a new implementer with no card asking the user how the task goes on
 
-  @id:without-stages
+  @id:without-stages @unit
   Scenario: The agent of a task without stages fixes what blocks its own delivery
     Given a task without stages whose own agent recorded every validation of its round as met
     When the agent calls "end_validation" with findings "The pull request conflicts with main"
@@ -64,7 +64,7 @@ Feature: A validator hands back validated work it cannot deliver
     And the same agent is told to fix what blocks the delivery, commit and push, then call "ready_for_validation", and to deliver with "present_result" when it answers "nothing_to_validate"
     And the task has no handover
 
-  @id:conflict-refusal-names-the-exit
+  @id:conflict-refusal-names-the-exit @unit
   Scenario: The refusal of a validator's conflicting pull request names the exit
     Given a task in stages whose validator recorded every validation of its round as met
     When the validator presents its pull request and the pull request conflicts with its base branch
@@ -72,7 +72,7 @@ Feature: A validator hands back validated work it cannot deliver
     And the refusal tells the validator to end its round with "end_validation", saying what blocks the delivery
     And the refusal says that what the validator recorded stays recorded and that an implementer resolves the conflicts
 
-  @id:changed-refusal-names-the-exit
+  @id:changed-refusal-names-the-exit @unit
   Scenario: The refusal of a validator's own changes names the exit
     Given a task in stages whose validator committed a change to "crates/billing/src/lib.rs" after the commit "c1" the implementer handed over
     When the validator presents its result
@@ -80,7 +80,7 @@ Feature: A validator hands back validated work it cannot deliver
     And the refusal tells the validator to take that change out, so that only the ledger differs from "c1"
     And the refusal tells the validator to end its round with "end_validation" when what blocks the delivery lies outside its specs
 
-  @id:open-round-refusal-names-the-exit
+  @id:open-round-refusal-names-the-exit @unit
   Scenario: The agent of a task without stages that changed its work during its round is told the way out
     Given a task without stages whose own agent opened its round on commit "c1" and recorded every validation of it as met
     And the agent committed "c2", which changes "crates/billing/src/lib.rs" to fix the build
@@ -89,7 +89,7 @@ Feature: A validator hands back validated work it cannot deliver
     And the refusal tells the agent that work it changed after the commit its round validates, for a reason outside its specs, ends the round with "end_validation" saying what changed and why
     And the refusal tells the agent to call "ready_for_validation" on its new commit after that
 
-  @id:lists-unrecorded-ledger-entries
+  @id:lists-unrecorded-ledger-entries @unit
   Scenario: Asking for validation lists the ledger entries no validator recorded
     Given a task whose round 1 on commit "c1" ended as blocked with "billing.partial/part" and "billing/unit" recorded as met
     And commit "c2" of the task holds the ledger entry "billing/unit" (suite) met at fingerprint "sha256:unit-c2", which no validator recorded in Alondra
@@ -97,7 +97,7 @@ Feature: A validator hands back validated work it cannot deliver
     When "ready_for_validation" is called on "c2"
     Then round 2 opens on "c2" with exactly the item "billing/unit" (suite) at fingerprint "sha256:unit-c2"
 
-  @id:round-and-delivery-agree
+  @id:round-and-delivery-agree @unit
   Scenario: Recording what a round lists lets its delivery through
     Given round 2 of a task without stages opened on commit "c2" with exactly the item "billing/unit" (suite) at fingerprint "sha256:unit-c2", a ledger entry no validator had recorded
     When the agent records "billing/unit" (suite) as met
@@ -105,7 +105,7 @@ Feature: A validator hands back validated work it cannot deliver
     Then the delivery is accepted
     And the ledger of "c2" is the one it held before the round: no entry was removed
 
-  @id:unrecorded-refusal-names-the-exit
+  @id:unrecorded-refusal-names-the-exit @unit
   Scenario: The refusal of an unrecorded ledger entry names the way out when no round is open
     Given a task without stages whose round 1 ended as blocked
     And its commit "c2" holds the ledger entry "billing/unit" (suite) met at fingerprint "sha256:unit-c2", which no validator recorded in Alondra
@@ -113,7 +113,7 @@ Feature: A validator hands back validated work it cannot deliver
     Then it is refused with "ledger_unrecorded" naming "billing/unit (suite)"
     And the refusal tells the agent to call "ready_for_validation", which lists that entry to validate and record, without removing it from the ledger
 
-  @id:base-missing-is-refused
+  @id:base-missing-is-refused @unit
   Scenario: Asking for validation on a base the worktree lacks is refused
     Given a task whose pull request targets "main", where GitHub reports a tip of "main" that its worktree does not hold and cannot fetch
     When the agent calls "ready_for_validation"

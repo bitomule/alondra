@@ -1,4 +1,4 @@
-# spec: task-flow.host-state/unapplied-evidence-asks-the-host
+# spec: task-flow/host-state/unapplied-evidence-asks-the-host [unit]
 name = "a turn end Alondra could not apply has the host asked for its state, and the node woken, with no card"
 max_virtual = "30m"
 

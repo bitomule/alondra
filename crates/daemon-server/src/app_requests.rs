@@ -123,7 +123,7 @@ pub(crate) fn what(method: &str, path: &str) -> String {
     match first {
         "views" => {
             let key = segments.next().unwrap_or("");
-            let screen = key.split(':').next().unwrap_or("");
+            let screen = key.split([':', '%']).next().unwrap_or("");
             if plain(screen) { format!("view:{screen}") } else { "view".to_owned() }
         }
         "actions" => "action".to_owned(),
@@ -196,6 +196,9 @@ mod tests {
     fn names_the_view_or_action_and_nothing_that_identifies_it() {
         assert_eq!(what("GET", "/views/home?protocol=1&client=ios"), "view:home");
         assert_eq!(what("GET", "/views/card:i-123?protocol=1"), "view:card");
+        assert_eq!(what("GET", "/views/card%3Ai-123?protocol=1"), "view:card");
+        assert_eq!(what("GET", "/views/pull_request%3Apr-1?protocol=1"), "view:pull_request");
+        assert_eq!(what("GET", "/views/home%3Ffocus%3Di-1"), "view:home");
         assert_eq!(what("POST", "/actions"), "action");
         assert_eq!(what("GET", "/v1/changes?wait=25"), "changes");
         assert_eq!(what("GET", "/views/Weird Key"), "view");

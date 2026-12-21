@@ -6,7 +6,7 @@ Feature: A task that ends releases its reservation at once
   waiting for the next reading of the disk. A task held in the queue never waits for space
   reserved for work that no longer runs.
 
-  @id:ended-task-releases
+  @id:ended-task-releases @unit
   Scenario Outline: A task that ends stops reserving at the gate's next decision
     Given the project "app" kept peaks of 1 GB, 2 GB and 6 GB
     And the tasks "A" and "B" of "app" work and reserve 3.0 GB each
@@ -20,7 +20,7 @@ Feature: A task that ends releases its reservation at once
       | done                                    |
       | closing after its delivery was accepted |
 
-  @id:held-command-task-starts
+  @id:held-command-task-starts @unit
   Scenario: A task that only runs a command is not held by the reservations of a cancelled task
     Given the project "app" kept peaks of 1 GB, 2 GB and 6 GB
     And the disk has 25.6 GB usable and 21.8 GB free

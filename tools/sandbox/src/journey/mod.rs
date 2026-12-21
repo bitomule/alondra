@@ -10,6 +10,7 @@ mod report;
 mod sdk;
 pub mod demo;
 pub mod seed;
+pub mod spec_change;
 mod session;
 mod specs;
 mod steps;

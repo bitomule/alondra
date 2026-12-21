@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! What a launch checks before any host starts for a task that has a session. A host that
 //! resumes a session whose work folder or transcript is gone ends before Claude says anything,
 //! and trying it again fails the same way, so the launch reads two facts first: the task's folder

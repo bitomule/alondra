@@ -1,3 +1,4 @@
+// implements: branch-update
 //! Bringing a pull request that is already in the user's hands up to date with its base when only
 //! derived files conflict (machine M-GH-14). The update is recorded before it is pushed, the reading
 //! of GitHub that reports the pushed head carries the delivery and the authorization to merge to it,

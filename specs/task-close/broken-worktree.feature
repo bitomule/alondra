@@ -11,7 +11,7 @@ Feature: A folder that is no longer a worktree is made whole before the task's n
   differs goes to "alondra-recovered/" in the worktree, where git lists it as untracked and the
   node decides. A folder that is not where Alondra keeps task worktrees is never touched.
 
-  @id:released-folder-made-again-by-a-program
+  @id:released-folder-made-again-by-a-program @unit
   Scenario: A released folder another program made again comes back whole and resumes the same session
     Given open task "t1" with session "s1", whose worktree "repo/.claude/worktrees/t1" was released while idle on branch "worktree-t1" at commit "c2"
     And a program then wrote ".bazel-links/bazel-bin" in "repo/.claude/worktrees/t1"
@@ -21,7 +21,7 @@ Feature: A folder that is no longer a worktree is made whole before the task's n
     And the agent resumes session "s1" in that folder
     And the user has no new card
 
-  @id:open-record-starts-anew
+  @id:open-record-starts-anew @unit
   Scenario: A broken folder Alondra never released is made whole and no card reaches the user
     Given open task "t1" with session "s1" and branch "worktree-t1" at commit "c2", whose worktree was not released
     And its folder "repo/.claude/worktrees/t1" holds only ".bazel-links/bazel-bin" and git has no record of it
@@ -30,7 +30,7 @@ Feature: A folder that is no longer a worktree is made whole before the task's n
     And the host starts a session other than "s1" in that folder, as for a deleted folder
     And the user has no new card
 
-  @id:found-files-are-kept
+  @id:found-files-are-kept @unit
   Scenario Outline: Every file found in a folder that git no longer knows is kept
     Given the folder "repo/.claude/worktrees/t1" of open task "t1" is not a worktree and git has no record of it
     And branch "worktree-t1" has "src/a.rs" with the text "committed"
@@ -45,7 +45,7 @@ Feature: A folder that is no longer a worktree is made whole before the task's n
       | "src/a.rs" with the text "edited"    | "alondra-recovered/src/a.rs" reads "edited" and git lists it as untracked |
       | "src/a.rs" with the text "committed" | git lists no changed and no untracked file                                |
 
-  @id:lost-git-file
+  @id:lost-git-file @unit
   Scenario: A worktree that only lost its ".git" file keeps its uncommitted changes
     Given the worktree "repo/.claude/worktrees/t1" of open task "t1" with "src/a.rs" edited and not committed
     And its ".git" file and its tracked file "src/b.rs" were deleted, and git still has its record of the worktree
@@ -54,7 +54,7 @@ Feature: A folder that is no longer a worktree is made whole before the task's n
     And "src/a.rs" holds the edit and "src/b.rs" is there again
     And the folder "alondra-recovered" does not exist
 
-  @id:restart-mid-repair
+  @id:restart-mid-repair @unit
   Scenario Outline: A daemon that stops halfway goes on where it stopped
     Given the folder of open task "t1" was not a worktree, held "notes.md", and Alondra had set what it held aside
     And the daemon stopped <moment>
@@ -67,7 +67,7 @@ Feature: A folder that is no longer a worktree is made whole before the task's n
       | before the worktree was made again       |
       | after it, before the files were put back |
 
-  @id:other-folders-untouched
+  @id:other-folders-untouched @unit
   Scenario Outline: A folder that is not where Alondra keeps task worktrees is left as it is
     Given task "t1" works in <folder>
     When Alondra looks at the folder before a launch
@@ -78,7 +78,7 @@ Feature: A folder that is no longer a worktree is made whole before the task's n
       | the main checkout of a repository |
       | a folder that is in no repository |
 
-  @id:released-folder-full-disk-waits
+  @id:released-folder-full-disk-waits @unit
   Scenario: A released worktree that cannot be made again because the disk is full waits without a card
     Given open task "t1" whose worktree was released while idle and whose disk is full
     When the next input of "t1" is delivered

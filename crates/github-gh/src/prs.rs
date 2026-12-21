@@ -1,3 +1,4 @@
+// implements: github-reads
 //! What Alondra reads from GitHub with `gh` about a pull request, an issue or a branch.
 use crate::cli::GhCli;
 pub use alondra_engine_ports::github::Gh;
@@ -59,6 +60,15 @@ impl Gh for GhCli {
             };
             let batch = self.read_prs(&host, &repository, &[number]).await.ok()?;
             batch.prs.into_iter().next().and_then(|(_, view)| view.ok())
+        })
+    }
+
+    fn view_over_rest<'a>(&'a self, url: &'a str) -> Read<'a, Option<Value>> {
+        Box::pin(async move {
+            let (host, repository, number) = alondra_engine_ports::github::address(url)?;
+            let path = format!("repos/{repository}/pulls/{number}");
+            let answer = self.api(&["--hostname", &alondra_domain_model::normalize_pr_host(&host), &path], LIMIT).await.ok()?;
+            crate::rest::as_view(&answer)
         })
     }
 

@@ -26,7 +26,7 @@ pub(super) fn running_a_command() -> DomainState {
     state
 }
 
-// spec: command-runs.run-and-wake/waiting-is-not-an-empty-turn
+// spec: command-runs/run-and-wake/waiting-is-not-an-empty-turn [unit]
 #[test]
 fn a_task_whose_turn_ended_with_a_command_running_is_working_and_shows_the_command_and_when_it_started() {
     let state = running_a_command();

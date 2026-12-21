@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! Why a task goes on in a new session instead of resuming the one it had, and how a launch
 //! decides it. The decision and its causes are records; reading the disk and running git is the
 //! caller's.

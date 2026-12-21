@@ -115,7 +115,7 @@ fn a_turn_end_is_recorded_once_whatever_the_state() {
     }
 }
 
-// spec: task-flow.stall/orchestrator-instructs
+// spec: task-flow/stall/orchestrator-instructs [unit]
 #[test]
 fn the_instruction_reaches_the_node_and_its_next_stops_go_back_to_it_before_the_next_case() {
     let mut s = first_case();
@@ -195,7 +195,7 @@ fn after_three_instructions_the_next_stop_waits_for_the_user_and_cancels_nothing
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow.stall/stored-close-option
+// spec: task-flow/stall/stored-close-option [unit]
 #[test]
 fn a_case_stored_with_the_option_to_close_still_reads_and_closing_it_is_refused() {
     let mut s = first_case();

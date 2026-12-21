@@ -48,6 +48,83 @@ fn published_pause_and_resume_are_resolved_once_by_the_driver() {
 }
 
 #[test]
+fn privacy_recovery_never_adds_input_to_a_paused_task() {
+    let slice = Slice::new();
+    super::step_fixtures::release::enable(&slice);
+    let mut driver = slice.launch_with("consume-and-hold");
+    slice.until_working(&mut driver);
+    let task = TaskId::from(super::fixtures::TASK);
+    let agent = driver.agent().clone();
+    assert!(block_recovery_allowed(slice.domain.read().state(), &task, &agent));
+    assert!(!block_recovery_allowed(slice.domain.read().state(), &task, &AgentId::from("other-node")));
+    move_node(&slice.domain, &agent, "pause-privacy-recovery", pause(1));
+    let before = slice.domain.read().state().revision;
+    assert!(!recover_blocked(&*slice.domain, task.clone(), agent.clone(),
+        alondra_process_group::Member { pid: 123, started: (1, 0), zombie: false }, "A sampled filesystem call stopped"));
+    assert_eq!(slice.domain.read().state().revision, before);
+    assert!(!block_recovery_allowed(slice.domain.read().state(), &task, &agent));
+    move_node(&slice.domain, &agent, "resume-privacy-recovery", NodeEvent::Resumed);
+    assert!(block_recovery_allowed(slice.domain.read().state(), &task, &agent));
+    driver.stop().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn privacy_recovery_replaces_only_the_sampled_host_and_delivers_its_reason() {
+    use super::fixtures::{Hosts as _, TASK};
+    let slice = Slice::new();
+    super::step_fixtures::release::enable(&slice);
+    let driver = slice.launch_working();
+    let agent = driver.agent().clone();
+    let host = driver.worker.stopper().unwrap();
+    let sampled = host.process().unwrap().unwrap();
+    let session = slice.starts().last().unwrap()["session"].as_str().unwrap().to_owned();
+    slice.domain.add_sdk_owner(Owner::spawn(driver));
+
+    let stale = alondra_process_group::Member { started: (sampled.started.0 + 1, sampled.started.1), ..sampled };
+    assert!(recover_blocked(&*slice.domain, TASK.into(), agent.clone(), stale, "Must not be delivered"));
+    slice.domain.join_retakes();
+    assert_eq!(host.process().unwrap(), Some(sampled), "a reused PID never authorizes a stop");
+    assert_eq!(slice.starts().len(), 1);
+
+    const REASON: &str = "The sampled CLI stopped in a filesystem call. Continue with an unprotected path.";
+    assert!(recover_blocked(&*slice.domain, TASK.into(), agent.clone(), sampled, REASON));
+    slice.domain.join_retakes();
+    super::tests::until_last_prompt_ends_with(&slice.domain, &slice.hosts, REASON).await;
+    assert!(host.process().unwrap().is_none(), "the sampled host ended before its reason was delivered");
+    assert_eq!(slice.starts().last().unwrap()["resume"].as_str(), Some(session.as_str()));
+    assert!(slice.prompts().iter().all(|prompt| !prompt.contains("Must not be delivered")));
+    assert_eq!(slice.prompts().iter().filter(|prompt| prompt.ends_with(REASON)).count(), 1);
+
+    let replaced = slice.starts().len();
+    recover_blocked(&*slice.domain, TASK.into(), agent, sampled, "Old sample");
+    slice.domain.join_retakes();
+    assert_eq!(slice.starts().len(), replaced, "the former host's sample cannot stop its replacement");
+    slice.domain.stop_sdk_owners();
+}
+
+#[test]
+fn privacy_recovery_respects_a_user_pause_after_the_sampled_host_stops() {
+    use super::fixtures::TASK;
+    let slice = Slice::new();
+    super::step_fixtures::release::enable(&slice);
+    let driver = slice.launch_working();
+    let agent = driver.agent().clone();
+    let host = driver.worker.stopper().unwrap();
+    let sampled = host.process().unwrap().unwrap();
+    slice.domain.add_sdk_owner(Owner::spawn(driver));
+    let paused = agent.clone();
+    assert!(recover_blocked_after(&*slice.domain, TASK.into(), agent.clone(), sampled, "Must stay pending", move |runtime| {
+        runtime.gate().pause_by_user(&paused.0, 100).unwrap();
+    }));
+    slice.domain.join_retakes();
+    assert!(host.process().unwrap().is_none());
+    assert!(slice.domain.gate().paused_by_user(&agent.0));
+    assert_eq!(slice.starts().len(), 1, "the pause keeps its execution without a replacement host");
+    assert!(slice.prompts().iter().all(|prompt| !prompt.contains("Must stay pending")));
+    slice.domain.stop_sdk_owners();
+}
+
+#[test]
 fn rebinding_a_driver_replaces_its_pause_subscription() {
     let slice = Slice::new();
     let mut driver = slice.launch_with("consume-and-hold");
@@ -239,8 +316,8 @@ mod held_turns {
         assert_eq!(pending(slice), 0, "nothing waits to be handed");
     }
 
-    // spec: task-flow.held-input/no-host-while-held
-    // spec: task-flow.held-input/held-message-handed-on-turn
+    // spec: task-flow/held-input/no-host-while-held [unit]
+    // spec: task-flow/held-input/held-message-handed-on-turn [unit]
     #[tokio::test(flavor = "multi_thread")]
     async fn a_message_for_a_task_memory_holds_starts_no_host_and_is_handed_once_on_its_turn() {
         let slice = Slice::new();
@@ -267,7 +344,7 @@ mod held_turns {
         slice.domain.stop_sdk_owners();
     }
 
-    // spec: task-flow.held-input/unhanded-input-keeps-the-host
+    // spec: task-flow/held-input/unhanded-input-keeps-the-host [unit]
     #[test]
     fn a_host_holding_a_message_it_has_not_handed_is_not_closed() {
         let slice = Slice::new();
@@ -282,7 +359,7 @@ mod held_turns {
         driver.stop().unwrap();
     }
 
-    // spec: task-flow.held-input/message-during-release
+    // spec: task-flow/held-input/message-during-release [unit]
     #[tokio::test(flavor = "multi_thread")]
     async fn a_message_told_while_the_host_closes_is_handed_once_by_the_next_host() {
         let slice = Slice::new();
@@ -306,8 +383,8 @@ mod held_turns {
         replacement.stop().unwrap();
     }
 
-    // spec: disk-gate.room-wakes/resting-task-wakes-on-room
-    // spec: disk-gate.room-wakes/no-room-no-host
+    // spec: disk-gate/room-wakes/resting-task-wakes-on-room [unit]
+    // spec: disk-gate/room-wakes/no-room-no-host [unit]
     #[tokio::test(flavor = "multi_thread")]
     async fn a_task_resting_on_the_disk_gets_a_host_only_when_a_reading_finds_room() {
         let slice = Slice::new();
@@ -330,7 +407,7 @@ mod held_turns {
         slice.domain.stop_sdk_owners();
     }
 
-    // spec: disk-gate.room-wakes/restart-keeps-the-disk-wait
+    // spec: disk-gate/room-wakes/restart-keeps-the-disk-wait [unit]
     #[tokio::test(flavor = "multi_thread")]
     async fn a_restart_keeps_the_wait_for_the_disk() {
         let slice = Slice::new();
@@ -356,8 +433,8 @@ mod held_turns {
     }
 }
 
-// spec: task-flow.stall/no-room-on-disk-pauses
-// spec: task-flow.stall/room-on-disk-resumes
+// spec: task-flow/stall/no-room-on-disk-pauses [unit]
+// spec: task-flow/stall/room-on-disk-resumes [unit]
 #[test]
 fn a_turn_that_ends_without_room_for_a_build_pauses_the_node_and_the_same_node_resumes_once_there_is_room() {
     let slice = Slice::new();

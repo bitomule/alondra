@@ -12,7 +12,7 @@ That repeated, slowly and on macOS runners, what the local validation had alread
 builds `alondra-spec` from the pull request's own tree and runs `alondra-spec validate`: green when
 every suite and judgment the specs list is recorded for exactly those files, red naming the ones
 that are missing or stale ([the decision](decisions/ci-builds-the-spec-validator-from-the-pull-request.md),
-[what the check does](reference/legacy.md)).
+[what the check does](reference/ci.md)).
 
 The evidence is the specs' ledger under `specs/ledger/`, committed with the change. Editing a file
 a suite or a judgment reads invalidates its entry, so a green `CI` means the author recorded
@@ -53,8 +53,12 @@ First-time fork contributors still need a maintainer to inspect the changes and 
 workflow; see [approving runs from forks](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/approve-runs-from-forks).
 A fork's ledger is its own claim, so review its diff before trusting a green `CI`.
 
-Releases remain local. `deploy/brew/release.sh`, the local release entry points and the underlying
-publisher refuse execution when `GITHUB_ACTIONS=true`.
+Releases are published from the maintainer's Mac. `deploy/brew/release.sh`, the local release entry
+points and the underlying publisher refuse execution when `GITHUB_ACTIONS=true`. The workflow
+`.github/workflows/release.yml` only prepares them: its dispatch job runs in the `release`
+environment, the only place the signing identity, the notary key and the tap token exist, and leaves a
+draft in the tap; a pull request that changes the release files runs its dry run with no secret at all.
+See [releasing](releasing.md).
 
 ## Cost
 

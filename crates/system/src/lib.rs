@@ -112,6 +112,20 @@ impl Processes for MacProcesses {
             unsafe { libc::kill(*pid as libc::pid_t, signal) };
         }
     }
+    fn footprints(&self, pids: &[u32]) -> std::collections::BTreeMap<u32, u64> {
+        pids.iter()
+            .filter_map(|pid| Some((*pid, alondra_process_group::process_footprint(i32::try_from(*pid).ok()?).ok().flatten()?)))
+            .collect()
+    }
+    fn busiest(&self, count: usize) -> Vec<String> {
+        static SYSTEM: std::sync::OnceLock<std::sync::Mutex<sysinfo::System>> = std::sync::OnceLock::new();
+        let mut system = alondra_foundation::locks::Poisonable::lock_or_recover(SYSTEM.get_or_init(Default::default), "the busiest programs");
+        system.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All, true, sysinfo::ProcessRefreshKind::nothing().with_cpu());
+        let mut busy: Vec<(f32, String)> = system.processes().values()
+            .map(|process| (process.cpu_usage(), process.name().to_string_lossy().into_owned())).collect();
+        busy.sort_by(|a, b| b.0.total_cmp(&a.0));
+        busy.into_iter().take(count).map(|(_, name)| name).collect()
+    }
 }
 
 pub struct MacAccounts;
@@ -190,6 +204,9 @@ impl Disk for Disks {
     }
     fn links(&self, folder: &Path) -> Vec<PathBuf> {
         disk::links(folder)
+    }
+    fn unmounted(&self, path: &Path) -> Option<PathBuf> {
+        disk::unmounted(path)
     }
 }
 
@@ -316,8 +333,8 @@ mod tests {
         CLAUDE_HOME.get().cloned().unwrap_or_default()
     }
 
-    // spec: antigravity.key-file/one-rule-for-daemon-and-host
-    // spec: antigravity.key-file/refused-file-reads-as-no-key
+    // spec: antigravity/key-file/one-rule-for-daemon-and-host [unit]
+    // spec: antigravity/key-file/refused-file-reads-as-no-key [unit]
     #[test]
     fn the_macs_accounts_keep_the_contract_the_doubles_keep() {
         let scratch = crate::test_support::Directory::new();
@@ -368,14 +385,13 @@ mod tests {
         });
     }
 
-    /// Every `git status` in `dir` takes `delay`: git asks a file-system monitor hook that sleeps
-    /// before it answers.
+    /// Every `git status` in `dir` takes `delay`: git asks a file-system monitor command that sleeps
+    /// before it answers. The command is a shell line, not a script written for the test: a script
+    /// another thread's fork still holds open for writing cannot be executed ("Text file busy"), and
+    /// git then goes on without asking it.
     fn slow_status(dir: &std::path::Path, delay: std::time::Duration) {
-        use std::os::unix::fs::PermissionsExt as _;
-        let hook = dir.parent().unwrap().join(format!("{}-slow-fsmonitor", dir.file_name().unwrap().to_string_lossy()));
-        std::fs::write(&hook, format!("#!/bin/sh\nsleep {}\nexit 1\n", delay.as_secs_f64())).unwrap();
-        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let git = std::process::Command::new("git").arg("-C").arg(dir).args(["config", "core.fsmonitor", hook.to_str().unwrap()]).output().unwrap();
+        let command = format!("/usr/bin/python3 -c 'import time; time.sleep({})'; exit 1 #", delay.as_secs_f64());
+        let git = std::process::Command::new("git").arg("-C").arg(dir).args(["config", "core.fsmonitor", &command]).output().unwrap();
         assert!(git.status.success());
     }
 

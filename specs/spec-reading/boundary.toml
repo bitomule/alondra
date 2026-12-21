@@ -1,15 +1,2 @@
-id = "spec-reading"
-owns = [
-  "crates/system/src/spec_worktree.rs",
-  "crates/system/src/probata_reading.rs",
-]
-depends_on = ["spec-engine"]
-
-[[suite]]
-id = "unit"
-run = ["bazelisk", "test", "//crates/system:system_test"]
-tests = [
-  "crates/system/src/spec_hashes_tests.rs",
-  "crates/system/src/probata_reading_tests.rs",
-]
-timeout_minutes = 60
+# implements: spec-reading/boundary/depends-only-on-the-spec-engine
+depends = ["spec-engine"]

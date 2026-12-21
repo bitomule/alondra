@@ -109,7 +109,7 @@ fn assert_same(root: &Path, code: i32) {
     assert_eq!(alone.1, inside.1);
 }
 
-// spec: spec-cli.same-commands/validate-gives-the-same-report
+// spec: spec-cli/same-commands/validate-gives-the-same-report [unit]
 #[test]
 fn both_commands_print_the_same_report_and_end_with_the_same_code_when_everything_is_valid() {
     let root = repository(&boundary(""));
@@ -121,7 +121,7 @@ fn both_commands_print_the_same_report_and_end_with_the_same_code_when_everythin
     assert_same(&root, 0);
 }
 
-// spec: spec-cli.same-commands/validate-gives-the-same-report
+// spec: spec-cli/same-commands/validate-gives-the-same-report [unit]
 #[test]
 fn both_commands_print_the_same_report_and_end_with_the_same_code_when_a_suite_is_not_recorded() {
     let root = repository(&boundary(""));
@@ -129,7 +129,7 @@ fn both_commands_print_the_same_report_and_end_with_the_same_code_when_a_suite_i
     assert_same(&root, 1);
 }
 
-// spec: spec-cli.same-commands/validate-gives-the-same-report
+// spec: spec-cli/same-commands/validate-gives-the-same-report [unit]
 #[test]
 fn both_commands_print_the_same_report_and_end_with_the_same_code_when_a_boundary_has_an_unknown_key() {
     let root = repository(&boundary("surprise = true\n"));
@@ -175,7 +175,7 @@ fn merge_ledger(run: fn(&Path, &[&str]) -> (i32, String), folder: &Path, [common
     run(folder, &["merge-ledger", common, ours, theirs, LEDGER_ENTRY])
 }
 
-// spec: spec-cli.merge-driver/driver-writes-the-joined-entry
+// spec: spec-cli/merge-driver/driver-writes-the-joined-entry [unit]
 #[test]
 fn the_driver_writes_the_joined_entry_over_our_version() {
     let (folder, files) = versions(&suite_line(&['c']));
@@ -186,7 +186,7 @@ fn the_driver_writes_the_joined_entry_over_our_version() {
     assert_eq!(std::fs::read_to_string(&files[1]).unwrap(), suite_line(&['b', 'c']));
 }
 
-// spec: spec-cli.merge-driver/driver-leaves-an-unreadable-side
+// spec: spec-cli/merge-driver/driver-leaves-an-unreadable-side [unit]
 #[test]
 fn the_driver_refuses_a_side_it_cannot_read_and_leaves_our_version_as_it_was() {
     let (folder, files) = versions("inputs = [\n");
@@ -198,7 +198,7 @@ fn the_driver_refuses_a_side_it_cannot_read_and_leaves_our_version_as_it_was() {
     assert_eq!(std::fs::read_to_string(&files[1]).unwrap(), suite_line(&['b']));
 }
 
-// spec: spec-cli.merge-driver/same-from-both-commands
+// spec: spec-cli/merge-driver/same-from-both-commands [unit]
 #[test]
 fn both_commands_join_the_same_way() {
     let (folder, alone_files) = versions(&suite_line(&['c', 'a']));
@@ -237,7 +237,7 @@ fn committed(root: &Path, files: &[(&str, String)], message: &str) {
     git(root, &["commit", "--quiet", "-m", message]);
 }
 
-// spec: spec-cli.merge-driver/git-merge-does-not-stop-on-the-ledger
+// spec: spec-cli/merge-driver/git-merge-does-not-stop-on-the-ledger [unit]
 #[test]
 fn two_branches_that_each_recorded_the_same_suite_merge_without_a_conflict() {
     let driver = spec_binary_path();
@@ -282,7 +282,7 @@ fn configured(root: &Path) -> String {
     String::from_utf8_lossy(&output.stdout).trim().to_owned()
 }
 
-// spec: spec-cli.merge-driver/register-writes-the-program-it-was-given
+// spec: spec-cli/merge-driver/register-writes-the-program-it-was-given [unit]
 #[test]
 fn registering_writes_the_program_it_was_given_into_the_clone_configuration() {
     // The test's own executable is the one program a test may run; its `--help` ends with 0 like `spec merge-ledger --help` does.
@@ -295,7 +295,7 @@ fn registering_writes_the_program_it_was_given_into_the_clone_configuration() {
     assert_eq!(configured(&root), format!("{} spec merge-ledger %O %A %B %P", alondra.display()));
 }
 
-// spec: spec-cli.merge-driver/register-refuses-a-program-that-does-not-exist
+// spec: spec-cli/merge-driver/register-refuses-a-program-that-does-not-exist [unit]
 #[test]
 fn registering_refuses_a_program_that_does_not_exist_and_keeps_the_registered_driver() {
     let root = clone_with_git();
@@ -308,7 +308,7 @@ fn registering_refuses_a_program_that_does_not_exist_and_keeps_the_registered_dr
     assert_eq!(configured(&root), "/usr/bin/true spec merge-ledger %O %A %B %P");
 }
 
-// spec: spec-cli.merge-driver/register-refuses-a-program-without-merge-ledger
+// spec: spec-cli/merge-driver/register-refuses-a-program-without-merge-ledger [unit]
 #[test]
 fn registering_refuses_a_program_that_cannot_join_ledger_entries() {
     let root = clone_with_git();
@@ -321,7 +321,7 @@ fn registering_refuses_a_program_that_cannot_join_ledger_entries() {
     assert_eq!(configured(&root), "");
 }
 
-// spec: spec-cli.merge-driver/doctor-warns-of-a-driver-that-does-not-exist
+// spec: spec-cli/merge-driver/doctor-warns-of-a-driver-that-does-not-exist [unit]
 #[test]
 fn a_registered_ledger_driver_whose_program_does_not_exist_is_a_warning_with_its_repair() {
     let driver = "/nonexistent/alondra spec merge-ledger %O %A %B %P";
@@ -335,14 +335,14 @@ fn a_registered_ledger_driver_whose_program_does_not_exist_is_a_warning_with_its
     assert!(quoted.detail.contains("/Users/ana/my tools/alondra"), "{}", quoted.detail);
 }
 
-// spec: spec-cli.merge-driver/doctor-warns-of-a-driver-that-does-not-exist
+// spec: spec-cli/merge-driver/doctor-warns-of-a-driver-that-does-not-exist [unit]
 #[test]
 fn the_ledger_driver_check_is_absent_without_a_driver_or_when_its_program_exists() {
     assert!(ledger_driver_check(None, |_| false).is_none());
     assert!(ledger_driver_check(Some("/opt/alondra spec merge-ledger %O %A %B %P"), |_| true).is_none());
 }
 
-// spec: spec-cli.merge-driver/doctor-warns-of-a-driver-that-does-not-exist
+// spec: spec-cli/merge-driver/doctor-warns-of-a-driver-that-does-not-exist [unit]
 #[test]
 fn doctor_reads_the_driver_of_the_clone_it_runs_in() {
     let missing = clone_with_git();
@@ -394,7 +394,7 @@ fn read_by_format_1(root: &Path) -> Vec<(String, alondra_spec_format_1_reader::R
         .collect()
 }
 
-// spec: spec-cli.declared-format/run-on-a-checkout-of-format-1
+// spec: spec-cli/declared-format/run-on-a-checkout-of-format-1 [unit]
 #[test]
 fn a_suite_run_on_a_branch_made_before_format_2_writes_format_1() {
     let root = checkout_of_format_1();
@@ -410,7 +410,7 @@ fn a_suite_run_on_a_branch_made_before_format_2_writes_format_1() {
     assert_eq!(reported(&root, "billing/unit", "suite"), "valid");
 }
 
-// spec: spec-cli.declared-format/record-on-a-checkout-of-format-1
+// spec: spec-cli/declared-format/record-on-a-checkout-of-format-1 [unit]
 #[test]
 fn a_judgment_recorded_on_a_branch_made_before_format_2_writes_one_table() {
     let root = checkout_of_format_1();
@@ -428,7 +428,7 @@ fn a_judgment_recorded_on_a_branch_made_before_format_2_writes_one_table() {
     assert_eq!(reported(&root, "billing.refunds/full", "adequate"), "valid");
 }
 
-// spec: spec-cli.declared-format/merge-driver-on-a-checkout-of-format-1
+// spec: spec-cli/declared-format/merge-driver-on-a-checkout-of-format-1 [unit]
 #[test]
 fn the_merge_driver_in_a_checkout_of_format_1_keeps_our_fingerprint() {
     let one = |value: char| format!("inputs = \"{}\"\n", fingerprint(value));
@@ -493,7 +493,7 @@ fn ledger_entry(root: &Path, component: &str, suite: &str) -> String {
     std::fs::read_to_string(root.join(format!("specs/ledger/{component}/suites/{suite}.toml"))).unwrap_or_else(|_| panic!("no entry for {component}/{suite}"))
 }
 
-// spec: spec-cli.run-pending/same-command-runs-once
+// spec: spec-cli/run-pending/same-command-runs-once [unit]
 #[test]
 fn suites_with_exactly_the_same_command_share_one_run() {
     let root = two_components((&["shared"], 30), &["shared", "contract"], (&["shared"], 30));
@@ -511,7 +511,7 @@ fn suites_with_exactly_the_same_command_share_one_run() {
     assert_ne!(ledger_entry(&root, "accounts", "unit"), ledger_entry(&root, "billing", "unit"), "each suite keeps its own fingerprint");
 }
 
-// spec: spec-cli.run-pending/shared-command-failure-printed-once
+// spec: spec-cli/run-pending/shared-command-failure-printed-once [unit]
 #[test]
 fn a_shared_command_that_fails_is_reported_for_each_suite_and_printed_once() {
     let root = two_components((&["fail-shared"], 30), &["contract"], (&["fail-shared"], 30));
@@ -526,7 +526,7 @@ fn a_shared_command_that_fails_is_reported_for_each_suite_and_printed_once() {
     assert!(!ledger_of(&root, "unit").exists());
 }
 
-// spec: spec-cli.run-pending/runs-only-what-is-not-validated
+// spec: spec-cli/run-pending/runs-only-what-is-not-validated [unit]
 #[test]
 fn only_the_suites_not_validated_run() {
     let root = repository(&suites_boundary(&[("unit", &["unit"]), ("contract", &["contract"])]));
@@ -542,7 +542,7 @@ fn only_the_suites_not_validated_run() {
     assert_eq!(reported(&root, "billing/contract", "suite"), "valid");
 }
 
-// spec: spec-cli.run-pending/each-suite-runs-its-own-command
+// spec: spec-cli/run-pending/each-suite-runs-its-own-command [unit]
 #[test]
 fn every_suite_not_validated_runs_its_own_command_one_after_another() {
     let root = repository(&suites_boundary(&[("one", &["a"]), ("two", &["fail-b"])]));
@@ -568,7 +568,7 @@ fn checkout_with_a_pending_suite() -> test_support::Directory {
     root
 }
 
-// spec: spec-cli.run-pending/commit-holds-only-the-ledger
+// spec: spec-cli/run-pending/commit-holds-only-the-ledger [unit]
 #[test]
 fn committing_holds_only_the_ledger_entries_it_wrote() {
     let root = checkout_with_a_pending_suite();
@@ -592,7 +592,7 @@ fn with_origin(root: &Path, upstream: &str) -> std::path::PathBuf {
     origin
 }
 
-// spec: spec-cli.run-pending/commit-pushes-to-the-same-branch
+// spec: spec-cli/run-pending/commit-pushes-to-the-same-branch [unit]
 #[test]
 fn the_commit_is_pushed_to_an_upstream_of_the_same_name() {
     let root = checkout_with_a_pending_suite();
@@ -608,7 +608,7 @@ fn the_commit_is_pushed_to_an_upstream_of_the_same_name() {
     assert_eq!(git(&origin, &["log", "-1", "--format=%s", "work"]).trim(), "Record a suite in the specs ledger");
 }
 
-// spec: spec-cli.run-pending/commit-pushes-to-the-same-branch
+// spec: spec-cli/run-pending/commit-pushes-to-the-same-branch [unit]
 #[test]
 fn the_commit_is_not_pushed_to_an_upstream_of_another_name() {
     let root = checkout_with_a_pending_suite();
@@ -695,7 +695,7 @@ fn object_of(folder: &Path, path: &str) -> String {
     git(folder, &["rev-parse", &format!("HEAD:{path}")]).trim().to_owned()
 }
 
-// spec: spec-cli.digest-cache/unchanged-file-takes-the-remembered-digest
+// spec: spec-cli/digest-cache/unchanged-file-takes-the-remembered-digest [unit]
 #[test]
 fn a_file_git_holds_unchanged_takes_the_remembered_digest_without_being_read() {
     let clone = clone_with_a_judgment();
@@ -713,7 +713,7 @@ fn a_file_git_holds_unchanged_takes_the_remembered_digest_without_being_read() {
     assert_eq!(judged_state(&linked), "stale");
 }
 
-// spec: spec-cli.digest-cache/changed-file-is-read
+// spec: spec-cli/digest-cache/changed-file-is-read [unit]
 #[test]
 fn a_file_changed_since_git_stored_it_is_read_from_the_disk() {
     let clone = clone_with_a_judgment();
@@ -728,7 +728,7 @@ fn a_file_changed_since_git_stored_it_is_read_from_the_disk() {
     assert_eq!(code, 0, "{out}");
 }
 
-// spec: spec-cli.digest-cache/hashed-objects-are-remembered
+// spec: spec-cli/digest-cache/hashed-objects-are-remembered [unit]
 #[test]
 fn a_command_remembers_the_digest_of_each_unchanged_file_it_hashed() {
     let clone = clone_with_a_judgment();
@@ -740,7 +740,7 @@ fn a_command_remembers_the_digest_of_each_unchanged_file_it_hashed() {
     assert!(text.lines().any(|remembered| remembered == line), "{text}");
 }
 
-// spec: spec-cli.digest-cache/record-runs-no-bazel
+// spec: spec-cli/digest-cache/record-runs-no-bazel [unit]
 #[test]
 fn recording_a_verdict_needs_no_bazel_on_path() {
     let clone = clone_with_a_judgment();
@@ -886,7 +886,7 @@ fn verdict(root: &Path, entry: &str) -> String {
     entry["entries"][0]["verdict"].as_str().unwrap().to_owned()
 }
 
-// spec: spec-cli.probata-projects/validate-lists-what-is-left
+// spec: spec-cli/probata-projects/validate-lists-what-is-left [unit]
 #[test]
 fn validate_lists_what_is_left_of_a_probata_project() {
     let root = probata_repository("ok");
@@ -901,7 +901,7 @@ fn validate_lists_what_is_left_of_a_probata_project() {
     assert!(items.iter().any(|(kind, subject, state)| (kind.as_str(), subject.as_str(), state.as_str()) == ("test", "billing/refund-what-is-left", "missing")), "{report}");
 }
 
-// spec: spec-cli.probata-projects/run-records-a-pass
+// spec: spec-cli/probata-projects/run-records-a-pass [unit]
 #[test]
 fn run_records_the_pass_of_a_probata_check() {
     let root = probata_repository("ok");
@@ -940,7 +940,7 @@ fn probata_repository_with_shipping(label: &str) -> test_support::Directory {
     root
 }
 
-// spec: spec-cli.probata-projects/run-one-component-runs-only-it
+// spec: spec-cli/probata-projects/run-one-component-runs-only-it [unit]
 #[test]
 fn running_one_probata_component_runs_only_that_component() {
     let root = probata_repository_with_shipping("ok");
@@ -956,7 +956,7 @@ fn running_one_probata_component_runs_only_that_component() {
     assert!(!items.iter().any(|(kind, subject, _)| (kind.as_str(), subject.as_str()) == ("test", "billing/refund-what-is-left")), "{report}");
 }
 
-// spec: spec-cli.probata-projects/run-one-component-ends-with-its-own-result
+// spec: spec-cli/probata-projects/run-one-component-ends-with-its-own-result [unit]
 #[test]
 fn another_probata_component_that_fails_does_not_change_the_exit_code() {
     let root = probata_repository_with_shipping("broken");
@@ -967,7 +967,7 @@ fn another_probata_component_that_fails_does_not_change_the_exit_code() {
     assert_eq!(probata_ledger(&root), [PROBATA_UNIT_ENTRY], "{out}");
 }
 
-// spec: spec-cli.probata-projects/failed-run-is-recorded-unmet
+// spec: spec-cli/probata-projects/failed-run-is-recorded-unmet [unit]
 #[test]
 fn a_failed_probata_run_is_recorded_unmet() {
     let root = probata_repository("broken");
@@ -986,7 +986,7 @@ fn judge_adequacy(root: &Path, verdict: &str) -> (i32, String) {
     inside(root, &["record", "billing/refund-what-is-left", "--kind", "adequate", "--verdict", verdict, "--reasoning", "The test refunds 12 of 12 EUR left", "--nearest-wrong", "Refunding 13 EUR"])
 }
 
-// spec: spec-cli.probata-projects/adequacy-is-answered-not-recorded
+// spec: spec-cli/probata-projects/adequacy-is-answered-not-recorded [unit]
 #[test]
 fn the_adequacy_of_a_probata_rule_is_answered_and_not_recorded() {
     let root = probata_repository("ok");
@@ -1004,7 +1004,7 @@ fn the_adequacy_of_a_probata_rule_is_answered_and_not_recorded() {
     assert_eq!((code, report["status"].as_str()), (0, Some("clean")), "{report}");
 }
 
-// spec: spec-cli.probata-projects/run-shares-the-ledger
+// spec: spec-cli/probata-projects/run-shares-the-ledger [unit]
 #[test]
 fn running_shares_the_pass_with_the_remote_and_leaves_the_branch_alone() {
     let remote = test_support::Directory::new();
@@ -1048,7 +1048,7 @@ fn record_review(root: &Path, by: &str) -> (i32, String) {
     inside(root, &["record", "billing/refund-what-is-left", "--kind", "judged", "--method", "review", "--by", by, "--verdict", "met", "--reasoning", "The refund screen shows what is left"])
 }
 
-// spec: spec-cli.probata-projects/record-composition-cleans-the-parent
+// spec: spec-cli/probata-projects/record-composition-cleans-the-parent [unit]
 #[test]
 fn recording_the_composition_of_a_probata_parent_rule_cleans_it() {
     let root = probata_repository_with("ok", PROBATA_METHODS, &format!("{BILLING_FEATURE}{REFUNDS_PARENT}"), &["refund-what-is-left", "refunds/refund-what-is-left", "refunds/refund-in-full"]);
@@ -1066,7 +1066,7 @@ fn recording_the_composition_of_a_probata_parent_rule_cleans_it() {
     assert!(!probata_items(&report).iter().any(|(_, subject, _)| subject == "billing/refunds"), "{report}");
 }
 
-// spec: spec-cli.probata-projects/record-a-judged-method
+// spec: spec-cli/probata-projects/record-a-judged-method [unit]
 #[test]
 fn recording_the_judgment_of_a_method_an_agent_or_a_person_judges() {
     for by in ["agent", "person"] {
@@ -1085,7 +1085,7 @@ fn recording_the_judgment_of_a_method_an_agent_or_a_person_judges() {
     }
 }
 
-// spec: spec-cli.probata-projects/record-refuses-the-wrong-judge
+// spec: spec-cli/probata-projects/record-refuses-the-wrong-judge [unit]
 #[test]
 fn recording_a_judged_method_with_another_judge_is_refused() {
     let root = repository_reviewed_by("agent");
@@ -1097,7 +1097,7 @@ fn recording_a_judged_method_with_another_judge_is_refused() {
     assert!(probata_ledger(&root).is_empty(), "{out}");
 }
 
-// spec: spec-cli.probata-projects/record-refuses-hand-written-evidence
+// spec: spec-cli/probata-projects/record-refuses-hand-written-evidence [unit]
 #[test]
 fn recording_with_evidence_given_by_hand_is_refused_on_a_probata_project() {
     let root = probata_repository("ok");
@@ -1109,7 +1109,7 @@ fn recording_with_evidence_given_by_hand_is_refused_on_a_probata_project() {
     assert!(probata_ledger(&root).is_empty(), "{out}");
 }
 
-// spec: spec-cli.probata-projects/run-commit-has-nothing-to-commit
+// spec: spec-cli/probata-projects/run-commit-has-nothing-to-commit [unit]
 #[test]
 fn run_commit_on_a_probata_project_records_and_commits_nothing() {
     let root = probata_repository("ok");
@@ -1125,7 +1125,7 @@ fn run_commit_on_a_probata_project_records_and_commits_nothing() {
     assert_eq!(git(&root, &["status", "--porcelain"]).trim(), "M notes.txt");
 }
 
-// spec: spec-cli.probata-projects/unreadable-spec
+// spec: spec-cli/probata-projects/unreadable-spec [unit]
 #[test]
 fn a_probata_spec_that_does_not_read_is_unreadable() {
     let root = probata_repository("ok");
@@ -1140,7 +1140,7 @@ fn a_probata_spec_that_does_not_read_is_unreadable() {
     assert_eq!(problem["line"], BILLING_FEATURE.lines().count() + 2, "{report}");
 }
 
-// spec: spec-cli.probata-projects/built-in-only-commands-say-so
+// spec: spec-cli/probata-projects/built-in-only-commands-say-so [unit]
 #[test]
 fn the_commands_of_the_built_in_engine_say_so_on_a_probata_project() {
     let root = probata_repository("ok");

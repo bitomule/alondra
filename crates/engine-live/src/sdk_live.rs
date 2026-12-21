@@ -145,6 +145,9 @@ pub fn observe(session: &mut Reported, message: &Value, now: Millis) -> Option<S
         }
         (Some("user"), _) => answered(session, &mut readings, message, parent, now),
         (Some("result"), _) => {
+            if parent.is_none() && message["subtype"] == "success" && message["is_error"] == false {
+                session.successful_turns = session.successful_turns.saturating_add(1);
+            }
             let answer = message["result"].as_str().filter(|answer| !answer.trim().is_empty()).map(str::to_owned)
                 .or_else(|| readings.said.take())
                 .unwrap_or_default();
@@ -480,6 +483,21 @@ mod tests {
     }
 
     const MINUTE: Millis = 60_000;
+
+    #[test]
+    fn only_successful_root_results_reset_network_recovery() {
+        let reports = Reports::default();
+        for message in [
+            json!({"type":"result", "subtype":"success", "is_error":false, "parent_tool_use_id":"child"}),
+            json!({"type":"result", "subtype":"error_during_execution", "is_error":true}),
+            json!({"type":"system", "subtype":"api_retry", "error_status":null}),
+        ] {
+            reports.apply_sdk("sdk-a", &message, 1);
+            assert_eq!(reports.session("sdk-a").unwrap().successful_turns, 0);
+        }
+        reports.apply_sdk("sdk-a", &json!({"type":"result", "subtype":"success", "is_error":false}), 1);
+        assert_eq!(reports.session("sdk-a").unwrap().successful_turns, 1);
+    }
 
     fn reports(messages: &[(Value, Millis)]) -> Reports {
         let reports = Reports::default();

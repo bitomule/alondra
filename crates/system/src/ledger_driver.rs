@@ -1,3 +1,4 @@
+// implements: branch-update
 //! Registers the installed CLI as the merge driver of the spec ledger in a repository with specs,
 //! so a merge git runs on this Mac joins the entries both sides changed. The configuration is the
 //! repository's, shared by all its worktrees; a registration that fails never stops a task.

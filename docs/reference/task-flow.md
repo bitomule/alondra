@@ -295,3 +295,9 @@ written over a version that is gone: the delivery is refused naming the file and
 a change of the specs lets the user approve it again with the default branch's change in view.
 Approving it again keeps what the base branch held at that moment as the file's earlier text. A
 reference page the task never proposed is still reviewed with the delivery rather than compared.
+
+Every commit the delivery reads is compared this way: the one the task's worktree is at and the
+commit of each of its pull requests, so a pull request whose branch brought the default branch in
+with a clean merge is accepted too. Only the worktrees of the task's own repository are compared
+with its approved specs: a worktree of another repository holds that repository's files, never
+the task's approved ones, and once its pull request closes without merging no check reads it.

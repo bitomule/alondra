@@ -43,8 +43,9 @@ pub(crate) fn delivery_not_read(unread: &spec_reading::DeliveryUnread) -> Domain
     };
     let mut error = DomainError::new("pr_repository_unreadable", format!(
         "Nothing was presented: pull request {pr} is of the repository {repository}, and the task needs a worktree of {repository} to deliver it: Alondra reads \
-         its commit there, and asks its suites to pass when that commit turns specs on. Open a worktree of {repository} for this task at the pull request's branch \
-         (EnterWorktree from a checkout of {repository}, or a subagent with an isolated worktree there), then present the result again."));
+         its commit there, and asks its suites to pass when that commit turns specs on. If you made a worktree of {repository} yourself, at the pull request's branch, \
+         register {pr} again with register_pr and that worktree's absolute path in worktree (and the pull request's branch in branch); \
+         otherwise open one (a subagent with an isolated worktree in a checkout of {repository}). Then present the result again."));
     error.subject = Some("is_final".into());
     error
 }
@@ -127,6 +128,13 @@ fn outside(project: &engine::Project, task: &Task, changed: &[String]) -> Vec<St
 /// `tips` are the base branches GitHub reports for the task's open pull requests, as a delivery
 /// reads them; without them the ledger is compared with the repository's own references.
 pub(crate) fn stamp(domain: &dyn Runtime, readings: &CommitReadings, command: &mut Command, tips: &Tips) -> Result<(), DomainError> {
+    if names_a_worktree(command) {
+        use crate::locks::Poisonable as _;
+        let Some(port) = domain.ports().spec_worktrees() else { return Ok(()) };
+        let rules = domain.store().lock_or_exit("the domain store").protected().clone();
+        let registrable = |path: &std::path::Path| rules.registrable(path).map_err(|why| why.to_string());
+        return stamp_named_worktree(&*port, &registrable, &domain.state(), command);
+    }
     if !matches!(command, Command::ReadyForValidation { .. } | Command::RecordValidation { .. } | Command::RecordValidations { .. } | Command::AskJudgment { .. }) {
         return Ok(());
     }
@@ -175,6 +183,64 @@ fn judged_rule(found: &ProbataReading, files: &dyn Files, images: &dyn KeptImage
 /// The first `most` files of a judgment's evidence, each with the copy Alondra keeps of its image.
 fn captures(evidence: &[String], files: &dyn Files, images: &dyn KeptImages, most: usize) -> Vec<DeliveredCapture> {
     evidence.iter().take(most).map(|path| DeliveredCapture { path: path.clone(), image: files.read(path).and_then(|bytes| images.keep(&bytes)) }).collect()
+}
+
+/// Whether `command` registers a pull request naming the task's worktree of its repository.
+pub(crate) fn names_a_worktree(command: &Command) -> bool {
+    matches!(command, Command::RegisterPr { worktree: Some(_), .. })
+}
+
+fn worktree_refused(path: &str, why: &str) -> DomainError {
+    let mut error = DomainError::new("pr_worktree_refused", format!(
+        "Nothing was registered: {path} cannot be this task's worktree of the pull request's repository: {why}. \
+         Give the path of the worktree you made of that repository, with the pull request's branch checked out, and its branch in branch."));
+    error.subject = Some("worktree".into());
+    error
+}
+
+/// Checks with git the worktree a node names when it registers a pull request, and puts its
+/// canonical path in the command: git lists it as a linked worktree, it pushes to the pull
+/// request's repository and it has the pull request's branch checked out. Whether another task
+/// holds it is the domain's to say.
+pub(crate) fn stamp_named_worktree(port: &dyn SpecWorktrees, registrable: &dyn Fn(&std::path::Path) -> Result<(), String>, state: &DomainState, command: &mut Command) -> Result<(), DomainError> {
+    let Command::RegisterPr { repository, branch, worktree: Some(path), task_id, .. } = command else { return Ok(()) };
+    let given = path.clone();
+    let refused = |why: &str| Err(worktree_refused(&given, why));
+    let Some(branch) = branch.as_deref().filter(|branch| !branch.is_empty()) else {
+        return refused("the branch of the pull request is needed to check it: send it in branch");
+    };
+    if !given.starts_with('/') {
+        return refused("it is not an absolute path");
+    }
+    if let Err(why) = registrable(std::path::Path::new(&given)) {
+        return refused(&format!("git does not list it as a worktree ({why})"));
+    }
+    let canonical = match port.top_of(std::path::Path::new(&given)) {
+        Ok(top) => top,
+        Err(why) => return refused(&format!("it cannot be read ({why})")),
+    };
+    match port.is_main_checkout(&canonical) {
+        Ok(false) => {}
+        Ok(true) => return refused("it is the main checkout of its repository, never a task's worktree"),
+        Err(why) => return refused(&format!("git cannot read it ({why})")),
+    }
+    let wanted = alondra_domain_model::normalize_pr_repository(repository);
+    match port.origin(&canonical).map(|origin| alondra_domain_model::normalize_pr_repository(&origin)) {
+        Some(origin) if origin == wanted => {}
+        Some(origin) => return refused(&format!("it pushes to {origin}, not to {wanted}")),
+        None => return refused(&format!("it has no origin that pushes to {wanted}")),
+    }
+    match port.checked_out_branch(&canonical) {
+        Some(checked) if checked == branch => {}
+        Some(checked) => return refused(&format!("it has {checked} checked out, not {branch}")),
+        None => return refused(&format!("it has no branch checked out, not {branch}")),
+    }
+    let canonical = canonical.display().to_string();
+    if let Some(holder) = state.worktree_held_by_other(&canonical, task_id) {
+        return refused(&format!("task {} holds it", holder.0));
+    }
+    *path = canonical;
+    Ok(())
 }
 
 pub(crate) type Tips = std::collections::BTreeMap<alondra_domain_model::PrId, spec_reading::GitHubBase>;
@@ -914,13 +980,20 @@ mod tests {
         compared: Mutex<Vec<Option<String>>>,
         /// What Probata finds wrong in a proposal over the commit checked out.
         proposal: Mutex<Option<ReadProposal>>,
+        /// The branch each worktree has checked out, by its folder.
+        branches: Mutex<BTreeMap<PathBuf, String>>,
+        /// The folders that are the main checkout of their repository.
+        mains: Mutex<BTreeSet<PathBuf>>,
+        /// The commit checked out in a worktree other than the task's own, and its base, by folder.
+        checkouts: Mutex<BTreeMap<PathBuf, (String, String)>>,
     }
     type ReadProposal = fn(&Tree, &SpecFiles) -> Vec<alondra_engine_ports::probata_reading::ProbataProblem>;
     impl Repo {
         fn new(base: Tree) -> Repo {
             Repo { commits: Mutex::new(BTreeMap::from([(sha('0'), base)])), head: Mutex::new(sha('0')), dirty: Mutex::new(vec![]), gone: Mutex::new(false), no_base: Mutex::new(false), own_base: Mutex::new(false),
                 reads: Mutex::default(), failing: Mutex::default(), entered: Mutex::default(), gate: Mutex::default(), forks: Mutex::default(),
-                origins: Mutex::default(), homes: Mutex::default(), probata: Mutex::default(), compared: Mutex::default(), proposal: Mutex::default() }
+                origins: Mutex::default(), homes: Mutex::default(), probata: Mutex::default(), compared: Mutex::default(), proposal: Mutex::default(),
+                branches: Mutex::default(), mains: Mutex::default(), checkouts: Mutex::default() }
         }
         fn read_as(&self, commit: &str, found: ProbataReading) {
             self.probata.lock().unwrap().insert(commit.to_owned(), found);
@@ -952,8 +1025,17 @@ mod tests {
             all
         }
         fn origin(&self, root: &Path) -> Option<String> { self.origins.lock().unwrap().get(root).cloned() }
-        fn head(&self, _: &Path) -> Result<SpecSource, String> { Ok(Box::new(self.tree(&self.head.lock().unwrap().clone()))) }
-        fn base(&self, _: &Path) -> Result<SpecSource, String> { Ok(Box::new(self.tree(&sha('0')))) }
+        fn checked_out_branch(&self, root: &Path) -> Option<String> { self.branches.lock().unwrap().get(root).cloned() }
+        fn is_main_checkout(&self, root: &Path) -> Result<bool, String> { Ok(self.mains.lock().unwrap().contains(root)) }
+        fn top_of(&self, path: &Path) -> Result<PathBuf, String> { Ok(path.components().collect()) }
+        fn head(&self, root: &Path) -> Result<SpecSource, String> {
+            let checked_out = self.checkouts.lock().unwrap().get(root).map(|(head, _)| head.clone());
+            Ok(Box::new(self.tree(&checked_out.unwrap_or_else(|| self.head.lock().unwrap().clone()))))
+        }
+        fn base(&self, root: &Path) -> Result<SpecSource, String> {
+            let checked_out = self.checkouts.lock().unwrap().get(root).map(|(_, base)| base.clone());
+            Ok(Box::new(self.tree(&checked_out.unwrap_or_else(|| sha('0')))))
+        }
         fn head_commit(&self, _: &Path) -> Result<String, String> { Ok(self.head.lock().unwrap().clone()) }
         fn commit(&self, root: &Path, commit: &str) -> Result<SpecSource, String> {
             if self.homes.lock().unwrap().get(commit).is_some_and(|home| home != root) {
@@ -1089,7 +1171,7 @@ mod tests {
         state
     }
 
-    // spec: task-flow.delivery-evidence/every-deliverer
+    // spec: task-flow/delivery-evidence/every-deliverer [unit]
     #[test]
     fn whoever_presents_a_validated_delivery_its_card_keeps_what_was_validated() {
         let repo = Repo::new(base());
@@ -1115,7 +1197,7 @@ mod tests {
         assert!(recover_pass(&repo, &NoImages, &by_alondra, false, &mut tried).is_empty(), "each is tried once while Alondra runs");
     }
 
-    // spec: task-flow.delivery-evidence/recovered-from-saved-validations
+    // spec: task-flow/delivery-evidence/recovered-from-saved-validations [unit]
     #[test]
     fn a_delivery_stored_without_its_evidence_gets_it_back_once_its_worktree_is_gone() {
         let repo = Repo::new(base());
@@ -1182,7 +1264,7 @@ mod tests {
 
     const NOTES: &str = "@spec:billing.notes\nFeature: Refund notes\n\n  @id:noted\n  Scenario: A refund is noted\n    Then the note names the amount\n";
 
-    // spec: task-flow.delivery-evidence/kept-once
+    // spec: task-flow/delivery-evidence/kept-once [unit]
     #[test]
     fn a_delivery_whose_evidence_is_kept_is_never_read_again() {
         let repo = Repo::new(base());
@@ -1199,7 +1281,7 @@ mod tests {
         assert!(recover_pass(&repo, &NoImages, &on_disk, true, &mut BTreeSet::new()).is_empty(), "the kept evidence of a task whose details are on disk only is not read again");
     }
 
-    // spec: task-flow.delivery-evidence/unreadable-delivery
+    // spec: task-flow/delivery-evidence/unreadable-delivery [unit]
     #[test]
     fn a_commit_that_cannot_be_read_says_which_delivery_and_why_and_keeps_nothing() {
         let repo = Repo::new(base());
@@ -1225,7 +1307,7 @@ mod tests {
         assert!(said.starts_with("result-1 of t: ") && said.ends_with("the database cannot be read"), "{said}");
     }
 
-    // spec: task-flow.specs-without-stages/refusal-names-the-way-out
+    // spec: task-flow/specs-without-stages/refusal-names-the-way-out [unit]
     #[test]
     fn the_delivery_of_a_task_without_stages_that_changed_a_spec_is_refused_with_the_way_out() {
         const REFUNDS: &str = "specs/billing/refunds.feature";
@@ -1369,7 +1451,7 @@ mod tests {
         paths.iter().map(|path| (*path, "# changed\n".to_owned())).collect()
     }
 
-    // spec: task-flow.files-outside-the-task/rest-file-inside-when-the-rest-is-the-tasks
+    // spec: task-flow/files-outside-the-task/rest-file-inside-when-the-rest-is-the-tasks [unit]
     #[test]
     fn a_file_of_the_rest_is_inside_a_task_of_the_rest_owner() {
         let repo = with_a_rest_owner("");
@@ -1379,7 +1461,7 @@ mod tests {
         assert_eq!(told, ["crates/billing/src/lib.rs"]);
     }
 
-    // spec: task-flow.files-outside-the-task/rest-file-outside-for-another-component
+    // spec: task-flow/files-outside-the-task/rest-file-outside-for-another-component [unit]
     #[test]
     fn a_file_of_the_rest_is_outside_a_task_of_another_component() {
         let repo = with_a_rest_owner("");
@@ -1393,7 +1475,7 @@ mod tests {
         assert_eq!(told, ["tools/report.py"]);
     }
 
-    // spec: task-flow.files-outside-the-task/input-of-the-task-is-inside
+    // spec: task-flow/files-outside-the-task/input-of-the-task-is-inside [unit]
     #[test]
     fn a_file_a_component_of_the_task_names_as_an_input_is_inside() {
         let named = with_a_rest_owner("\"Cargo.toml\"");
@@ -1403,7 +1485,7 @@ mod tests {
         assert_eq!(told_outside(&unnamed, validating(&["billing/unit"]), &edited(&["Cargo.toml"])), ["Cargo.toml"], "only naming it puts it inside");
     }
 
-    // spec: task-flow.files-outside-the-task/spec-files-are-inside
+    // spec: task-flow/files-outside-the-task/spec-files-are-inside [unit]
     #[test]
     fn the_files_of_the_specs_are_inside_every_task() {
         let repo = with_a_rest_owner("");
@@ -1457,7 +1539,7 @@ mod tests {
         repo.commit(name, tree.with_bytes(&entry.path, entry.bytes))
     }
 
-    // spec: task-flow.suites-before-validation/refused-while-a-suite-has-no-pass
+    // spec: task-flow/suites-before-validation/refused-while-a-suite-has-no-pass [unit]
     #[test]
     fn a_commit_without_a_pass_of_a_suite_is_stamped_with_that_suite() {
         let repo = Repo::new(base());
@@ -1468,7 +1550,7 @@ mod tests {
         assert_eq!(unpassed, ["billing/unit"]);
     }
 
-    // spec: task-flow.suites-before-validation/every-suite-named-at-once
+    // spec: task-flow/suites-before-validation/every-suite-named-at-once [unit]
     #[test]
     fn a_commit_is_stamped_with_every_suite_without_a_pass_at_once() {
         let two_suites = format!("{BOUNDARY}\n[[suite]]\nid = \"wide\"\nrun = [\"true\"]\ntests = [\"crates/billing/wide/*.rs\"]\n");
@@ -1480,7 +1562,7 @@ mod tests {
         assert_eq!(stamped(&repo).0, ["billing/wide"]);
     }
 
-    // spec: task-flow.suites-before-validation/stale-run-is-refused
+    // spec: task-flow/suites-before-validation/stale-run-is-refused [unit]
     #[test]
     fn a_pass_recorded_before_a_file_of_the_suite_changed_does_not_count() {
         let repo = Repo::new(base());
@@ -1495,7 +1577,7 @@ mod tests {
         assert_eq!(unpassed, ["billing/unit"]);
     }
 
-    // spec: task-flow.suites-before-validation/accepted-with-every-suite-passed
+    // spec: task-flow/suites-before-validation/accepted-with-every-suite-passed [unit]
     #[test]
     fn a_commit_with_every_suite_passed_is_stamped_without_one_and_still_lists_the_suite_to_validate() {
         let repo = Repo::new(base());
@@ -1509,7 +1591,7 @@ mod tests {
         assert!(items.contains(&("billing/unit".to_owned(), ValidationKind::Suite)), "the validator runs the suite again: {items:?}");
     }
 
-    // spec: task-flow.approval-notice/refused-while-unwritten
+    // spec: task-flow/approval-notice/refused-while-unwritten [unit]
     #[test]
     fn ready_for_validation_waits_until_the_approved_files_are_written() {
         let repo = Repo::new(base());
@@ -1542,7 +1624,7 @@ mod tests {
             output: None, evidence: vec![], inputs: command_inputs.into(), listed: None, head: None }
     }
 
-    // spec: task-flow.blocked-delivery/lists-unrecorded-ledger-entries
+    // spec: task-flow/blocked-delivery/lists-unrecorded-ledger-entries [unit]
     #[test]
     fn ready_for_validation_lists_the_ledger_entries_no_validator_recorded_as_the_delivery_refuses_them() {
         let repo = Repo::new(base());
@@ -1612,7 +1694,7 @@ mod tests {
         assert!(listed(&repo, &targeting_upstream, &Tips::new()).is_empty(), "its pull request targets the upstream's branch: before GitHub reports that branch's tip, it compares with the upstream's head");
     }
 
-    // spec: task-flow.blocked-delivery/base-missing-is-refused
+    // spec: task-flow/blocked-delivery/base-missing-is-refused [unit]
     #[test]
     fn a_tip_of_the_base_the_worktree_lacks_is_refused_instead_of_listing_the_whole_ledger() {
         let repo = Repo::new(base());
@@ -1651,7 +1733,7 @@ mod tests {
         repo
     }
 
-    // spec: task-flow.other-repository/validation-ignores-another-repository
+    // spec: task-flow/other-repository/validation-ignores-another-repository [unit]
     #[test]
     fn a_pull_request_of_another_repository_never_gives_the_base() {
         let repo = in_app();
@@ -1662,7 +1744,7 @@ mod tests {
         assert_eq!(listed(&repo, &other, &Tips::from([(id, github_base("main", sha('9')))])), alone);
     }
 
-    // spec: task-flow.other-repository/own-pull-request-gives-the-base
+    // spec: task-flow/other-repository/own-pull-request-gives-the-base [unit]
     #[test]
     fn the_base_comes_from_the_pull_request_of_the_tasks_own_repository() {
         let repo = in_app();
@@ -1676,7 +1758,7 @@ mod tests {
         assert!(refused.message.contains(&sha('8')) && !refused.message.contains(&sha('9')), "{}", refused.message);
     }
 
-    // spec: task-flow.blocked-delivery/round-and-delivery-agree
+    // spec: task-flow/blocked-delivery/round-and-delivery-agree [unit]
     #[test]
     fn recording_what_the_round_lists_lets_its_delivery_through() {
         let repo = Repo::new(base());
@@ -1713,7 +1795,7 @@ mod tests {
         inputs
     }
 
-    // spec: task-flow.round-readings/one-reading-per-round
+    // spec: task-flow/round-readings/one-reading-per-round [unit]
     #[test]
     fn a_round_reads_its_commit_and_its_base_once_however_many_validations_it_records() {
         let repo = Repo::new(base());
@@ -1733,7 +1815,7 @@ mod tests {
         assert_eq!((repo.reads(&head), repo.reads(&sha('0'))), (1, 1), "the round's commit and its base are each read once");
     }
 
-    // spec: task-flow.round-readings/simultaneous-calls-share-a-reading
+    // spec: task-flow/round-readings/simultaneous-calls-share-a-reading [unit]
     #[tokio::test(flavor = "multi_thread")]
     async fn two_records_that_need_the_rounds_commit_at_once_share_one_reading() {
         let repo = std::sync::Arc::new(Repo::new(base()));
@@ -1762,7 +1844,7 @@ mod tests {
         assert_eq!(repo.reads(&head), 1, "the second record waited for the first one's reading");
     }
 
-    // spec: task-flow.round-readings/failed-reading-is-tried-again
+    // spec: task-flow/round-readings/failed-reading-is-tried-again [unit]
     #[test]
     fn a_reading_git_could_not_finish_is_tried_again_by_the_next_call() {
         let repo = Repo::new(base());
@@ -1779,7 +1861,7 @@ mod tests {
         assert_eq!(repo.reads(&head), 2, "git read it again");
     }
 
-    // spec: task-flow.round-readings/kept-readings-are-bounded
+    // spec: task-flow/round-readings/kept-readings-are-bounded [unit]
     #[test]
     fn the_readings_of_the_last_eight_commits_are_kept() {
         let repo = Repo::new(base());
@@ -1832,8 +1914,8 @@ mod tests {
         (path.to_owned(), "x\n")
     }
 
-    // spec: task-flow.uncovered-files/uncovered-refused
-    // spec: task-flow.uncovered-files/every-task-of-the-project
+    // spec: task-flow/uncovered-files/uncovered-refused [unit]
+    // spec: task-flow/uncovered-files/every-task-of-the-project [unit]
     #[test]
     fn a_commit_that_changes_a_file_no_component_names_is_read_with_it_uncovered_in_every_kind_of_task() {
         for staged in [true, false] {
@@ -1870,7 +1952,7 @@ mod tests {
             .fold(tree, |tree, entry| tree.with_bytes(&entry.path, entry.bytes))
     }
 
-    // spec: task-flow.uncovered-files/covered-by-another-component
+    // spec: task-flow/uncovered-files/covered-by-another-component [unit]
     #[test]
     fn a_file_another_component_owns_is_covered() {
         let accounts = |text: &str| text.replace("billing", "accounts");
@@ -1893,7 +1975,8 @@ mod tests {
         assert_eq!(refused.code, "files_without_spec", "a file no component owns still holds it: {}", refused.message);
     }
 
-    // spec: task-flow.spec-decision-wait/no-delivery-while-waiting
+    // spec: task-flow/spec-decision-wait/no-delivery-while-waiting [unit]
+    // spec: task-flow/spec-decision-wait/no-delivery-while-waiting-2 [unit]
     #[test]
     fn a_delivery_whose_branch_holds_the_drafted_change_waits_for_the_users_decision() {
         let repo = Repo::new(base());
@@ -1904,7 +1987,7 @@ mod tests {
             task.stages.runs.clear();
             task.specs.approved = Some(serde_json::from_value(serde_json::json!({ "card": "plan", "revision": 1, "level": "light", "mode": "committed", "files": {} })).expect("approved specs as stored"));
             task.specs.amendments.push(alondra_domain_model::SpecAmendment { id: "a1".into(), reason: "Refund in two steps".into(), state,
-                files: SpecFiles::from([(REFUNDS.to_owned(), Some(alondra_domain_model::specs::SpecContent::Text(REFUNDS_FEATURE.to_owned())))]), before: BTreeMap::new(), check: None, card: None, words: None });
+                files: SpecFiles::from([(REFUNDS.to_owned(), Some(alondra_domain_model::specs::SpecContent::Text(REFUNDS_FEATURE.to_owned())))]), before: BTreeMap::new(), check: None, card: None, words: None, summary: None });
             with_pr(state_with(task), "ana/app", 7, &head)
         };
 
@@ -1914,7 +1997,7 @@ mod tests {
         assert_eq!(presenting(&repo, waiting(AmendmentState::Rejected)).unwrap_err().code, "specs_differ", "once rejected, its files are a change nobody approved");
     }
 
-    // spec: task-flow.uncovered-files/ignored-files-pass-and-count
+    // spec: task-flow/uncovered-files/ignored-files-pass-and-count [unit]
     #[test]
     fn files_the_settings_ignore_pass_and_are_counted_without_being_named() {
         let ignoring = base().with("alondra.toml", &format!("{SETTINGS}ignore = [\".musts/**\"]\n"));
@@ -1932,8 +2015,8 @@ mod tests {
         assert_eq!((shown.ignored, shown.outside), (530, vec![]));
     }
 
-    // spec: task-flow.uncovered-files/project-without-specs
-    // spec: task-flow.specs-without-stages/project-without-specs-unchanged
+    // spec: task-flow/uncovered-files/project-without-specs [unit]
+    // spec: task-flow/specs-without-stages/project-without-specs-unchanged [unit]
     #[test]
     fn a_project_without_settings_has_no_file_without_a_spec() {
         let (repo, state) = changing(Tree(BTreeMap::new()).with("README.md", "x\n"), &[file("tools/report.py")], false);
@@ -1945,7 +2028,7 @@ mod tests {
         assert_eq!(check(&repo, state), Ok(DeliveryCheck::NotGated));
     }
 
-    // spec: task-flow.specs-without-stages/unvalidated-legacy-refused
+    // spec: task-flow/specs-without-stages/unvalidated-legacy-refused [unit]
     #[test]
     fn a_pull_request_commit_alondra_cannot_read_refuses_a_task_that_already_reads_as_a_project_with_specs() {
         let (repo, mut state) = changing(base(), &[file("crates/billing/src/lib.rs")], false);
@@ -1961,7 +2044,7 @@ mod tests {
         assert!(refused.contains("cannot be read"), "{refused}");
     }
 
-    // spec: task-flow.uncovered-files/many-uncovered
+    // spec: task-flow/uncovered-files/many-uncovered [unit]
     #[test]
     fn many_uncovered_files_are_kept_by_count_and_named_twenty_at_a_time() {
         let files: Vec<(String, &str)> = (0..45).map(|n| file(&format!("tools/file-{n:02}.py"))).collect();
@@ -2107,7 +2190,7 @@ mod tests {
         let unchanged = Repo::new(ledger_for(&Repo::new(base()), &sha('0')));
         let mut task = task(ExecutionRole::Implementer);
         task.specs.amendments.push(alondra_domain_model::SpecAmendment { id: "a1".into(), reason: "Refund in two steps".into(), state: alondra_domain_model::AmendmentState::Requested,
-            files: SpecFiles::new(), before: BTreeMap::new(), check: None, card: None, words: None });
+            files: SpecFiles::new(), before: BTreeMap::new(), check: None, card: None, words: None, summary: None });
         assert_eq!(check(&unchanged, state_with(task)), Ok(DeliveryCheck::SpecChangeOpen));
     }
 
@@ -2130,7 +2213,7 @@ mod tests {
         assert_eq!(owed.refusal(Some(ExecutionRole::Implementer)).unwrap().code, "suites_not_passed", "checking out main does not hide the pull request");
     }
 
-    // spec: task-flow.uncovered-files/ignoring-needs-approval
+    // spec: task-flow/uncovered-files/ignoring-needs-approval [unit]
     #[test]
     fn a_branch_that_adds_an_ignore_pattern_is_refused_as_a_change_of_specs() {
         let repo = Repo::new(base());
@@ -2159,7 +2242,7 @@ mod tests {
         assert_eq!(refused.refusal(Some(ExecutionRole::Implementer)).unwrap().code, "specs_differ");
     }
 
-    // spec: task-flow.uncovered-files/ignoring-needs-approval
+    // spec: task-flow/uncovered-files/ignoring-needs-approval [unit]
     #[test]
     fn a_branch_that_adds_an_ignore_pattern_the_user_never_approved_is_refused_as_a_change_of_specs() {
         let repo = Repo::new(base());
@@ -2221,7 +2304,7 @@ mod tests {
         spec_reading::read_delivery(repo, state, &"t".into(), &tips).map_err(|unread| delivery_not_read(&unread))
     }
 
-    // spec: task-flow.other-repository-prs/blocked-train-is-delivered
+    // spec: task-flow/other-repository-prs/blocked-train-is-delivered [unit]
     #[test]
     fn a_task_in_stages_delivers_its_pull_request_of_another_repository_read_in_its_worktree_of_it() {
         let (repo, state) = other_repository(Tree(BTreeMap::new()).with("src/parser.rs", "pub fn parse() {}\n"), true);
@@ -2231,17 +2314,194 @@ mod tests {
         assert_eq!(check(&repo, state), Ok(DeliveryCheck::NotGated), "nothing more is asked of a repository without specs");
     }
 
-    // spec: task-flow.other-repository-prs/no-worktree-of-that-repository
+    const APPROVED_OWNS: &str = "owns = [\"crates/billing/**\", \"crates/refunds/**\"]\n";
+    const MAIN_TESTS: &str = "tests = [\"crates/billing/tests/*.rs\", \"crates/billing/tests/more/*.rs\"]\n";
+    const BOUNDARY_PATH: &str = "specs/billing/boundary.toml";
+
+    fn boundary(owns: Option<&str>, tests: Option<&str>) -> String {
+        let mut text = BOUNDARY.to_owned();
+        if let Some(owns) = owns { text = text.replace("owns = [\"crates/billing/**\"]\n", owns) }
+        if let Some(tests) = tests { text = text.replace("tests = [\"crates/billing/tests/*.rs\"]\n", tests) }
+        text
+    }
+
+    /// A task whose approved specs add a line to the owns list of the billing boundary, from what
+    /// the base branch held when it was proposed.
+    fn approving_boundary() -> DomainState {
+        let mut task = task(ExecutionRole::Implementer);
+        let text = |text: String| Some(alondra_domain_model::specs::SpecContent::Text(text));
+        let files = SpecFiles::from([(BOUNDARY_PATH.to_owned(), text(boundary(Some(APPROVED_OWNS), None)))]);
+        let check = alondra_domain_model::SpecCheck { mode: alondra_domain_model::SpecMode::Committed, before: SpecFiles::from([(BOUNDARY_PATH.to_owned(), text(BOUNDARY.to_owned()))]), ..Default::default() };
+        task.specs.approve(&InteractionId("plan-t".into()), 1, alondra_domain_model::SpecLevel::Light, &files, &check);
+        state_with(task)
+    }
+
+    /// What Alondra reads of the pull request's commit holding `tree`, merged with main at `moved`,
+    /// a commit where main added a line to the tests list of the billing boundary.
+    fn read_merged(tree: impl Fn(&Repo, &str) -> Tree) -> Vec<alondra_domain_model::SpecFileChange> {
+        let repo = Repo::new(base());
+        let moved = repo.commit('5', repo.tree(&sha('0')).with(BOUNDARY_PATH, &boundary(None, Some(MAIN_TESTS))));
+        let merged = repo.commit('6', tree(&repo, &moved));
+        repo.forks.lock().unwrap().insert((merged.clone(), moved.clone()), moved.clone());
+        let state = approving_boundary();
+        let task = &state.tasks[&TaskId::from("t")];
+        spec_reading::read_commit(&repo, Path::new("/worktree"), task, &merged, Some(&github_base("main", moved)), &state.allowed_specs(task), &state.allowed_before(task))
+            .unwrap().spec_changes
+    }
+
+    // spec: task-flow/approved-reference-sections/pull-request-merged-main-cleanly [unit]
+    #[test]
+    fn a_pull_request_that_merged_main_cleanly_holds_the_approved_boundary_as_approved() {
+        let changes = read_merged(|repo, moved| repo.tree(moved).with(BOUNDARY_PATH, &boundary(Some(APPROVED_OWNS), Some(MAIN_TESTS))));
+        assert_eq!(changes, [], "main's line with the approved one over it is what the approval allows");
+    }
+
+    // spec: task-flow/approved-reference-sections/pull-request-edited-after-merge [unit]
+    // spec: task-flow/approved-reference-sections/unapproved-change-by-the-task [unit]
+    #[test]
+    fn a_pull_request_that_edits_the_approved_boundary_after_merging_main_or_another_spec_is_read_with_them_changed() {
+        let edited = "owns = [\"crates/billing/**\", \"crates/refunds/**\", \"crates/credits/**\"]\n";
+        let changes = read_merged(|repo, moved| repo.tree(moved).with(BOUNDARY_PATH, &boundary(Some(edited), Some(MAIN_TESTS)))
+            .with("specs/billing/partial.feature", &FEATURE.replace("10 EUR are refunded", "12 EUR are refunded")));
+        let found: Vec<(&str, bool)> = changes.iter().map(|change| (change.path.as_str(), change.approved)).collect();
+        assert_eq!(found, [(BOUNDARY_PATH, true), ("specs/billing/partial.feature", false)]);
+    }
+
+    /// The task's own worktree holding the approved boundary as approved, and a worktree of
+    /// `owner/lib` with specs of its own, changed from its base and without the billing boundary.
+    fn with_lib_worktree() -> (Repo, DomainState) {
+        let repo = Repo::new(base());
+        let lib_base = Tree(BTreeMap::new()).with("alondra.toml", SETTINGS).with("specs/parser/grammar.feature", "Feature: Grammar\n");
+        repo.commits.lock().unwrap().insert(sha('k'), lib_base.clone());
+        repo.commits.lock().unwrap().insert(sha('l'), lib_base.with("specs/parser/grammar.feature", "Feature: Grammar of the config\n"));
+        repo.checkouts.lock().unwrap().insert(PathBuf::from("/lib"), (sha('l'), sha('k')));
+        repo.origins.lock().unwrap().insert(PathBuf::from("/worktree"), "owner/app".into());
+        repo.origins.lock().unwrap().insert(PathBuf::from("/lib"), "owner/lib".into());
+        repo.commit('1', repo.tree(&sha('0')).with(BOUNDARY_PATH, &boundary(Some(APPROVED_OWNS), None)));
+        (repo, approving_boundary())
+    }
+
+    // spec: task-flow/other-repository-prs/approved-specs-only-in-own-repository [unit]
+    #[test]
+    fn the_approved_specs_are_compared_only_with_the_worktrees_of_the_tasks_own_repository() {
+        let (repo, state) = with_lib_worktree();
+        let refused = crate::spec_checks::delivery_refusal_with(&repo, &state, &"t".into()).map(|refused| refused.message);
+        assert_eq!(refused, None, "neither the boundary owner/lib lacks nor owner/lib's own spec counts");
+
+        let unapproved = |repo: &Repo, name: char| {
+            let tree = repo.tree(&sha('1')).with("specs/billing/partial.feature", &FEATURE.replace("10 EUR are refunded", "12 EUR are refunded"));
+            repo.commits.lock().unwrap().insert(sha(name), tree);
+            sha(name)
+        };
+        let subagent = PathBuf::from("/subagent");
+        repo.origins.lock().unwrap().insert(subagent.clone(), "owner/app".into());
+        repo.checkouts.lock().unwrap().insert(subagent.clone(), (unapproved(&repo, '2'), sha('0')));
+        let refused = crate::spec_checks::delivery_refusal_with(&repo, &state, &"t".into()).expect("another worktree of owner/app is still compared");
+        assert_eq!(refused.code, "specs_differ");
+        assert!(refused.message.contains("specs/billing/partial.feature") && !refused.message.contains("grammar"), "{}", refused.message);
+
+        repo.checkouts.lock().unwrap().remove(&subagent);
+        repo.origins.lock().unwrap().remove(&subagent);
+        let own = unapproved(&repo, '3');
+        repo.check_out(&own);
+        let refused = crate::spec_checks::delivery_refusal_with(&repo, &state, &"t".into()).expect("the own worktree is still compared");
+        assert!(refused.message.contains("specs/billing/partial.feature") && !refused.message.contains("grammar"), "{}", refused.message);
+    }
+
+    // spec: task-flow/other-repository-prs/closed-pull-request-worktree-not-read [unit]
+    #[test]
+    fn the_worktree_of_a_pull_request_of_another_repository_closed_without_merging_is_not_read() {
+        let (repo, state) = with_lib_worktree();
+        let mut state = with_pr(with_pr(state, "owner/app", 5, &sha('1')), "owner/lib", 2, &sha('l'));
+        state.pull_requests.get_mut(&alondra_domain_model::PrId("github.com/owner/lib#2".into())).unwrap().state = alondra_domain_model::PrState::Closed;
+
+        assert_eq!(crate::spec_checks::delivery_refusal_with(&repo, &state, &"t".into()).map(|refused| refused.message), None);
+        let readings = read_as_delivered(&repo, &state).unwrap_or_else(|refused| panic!("refused with {}: {}", refused.code, refused.message));
+        assert!(readings.iter().all(|reading| reading.repository.is_none() && reading.commit != sha('l')), "{readings:?}");
+        assert_eq!(repo.reads(&sha('l')), 0, "its commit is never read");
+    }
+
+    // spec: task-flow/other-repository-prs/no-worktree-of-that-repository [unit]
     #[test]
     fn a_pull_request_of_a_repository_the_task_has_no_worktree_of_is_refused_naming_what_it_needs() {
         let (repo, state) = other_repository(Tree(BTreeMap::new()).with("src/parser.rs", "pub fn parse() {}\n"), false);
         let refused = read_as_delivered(&repo, &state).unwrap_err();
         assert_eq!(refused.code, "pr_repository_unreadable");
         assert!(refused.message.contains("owner/lib#2") && refused.message.contains("needs a worktree of owner/lib"), "{}", refused.message);
+        assert!(refused.message.contains("register owner/lib#2 again with register_pr and that worktree's absolute path in worktree"), "{}", refused.message);
         assert_eq!(repo.reads(&sha('a')), 0, "its commit is never read in the task's own worktree");
     }
 
-    // spec: task-flow.other-repository-prs/other-repository-with-specs-not-passed
+    /// A worktree of `owner/lib` on `parse-config` in a folder of its own, and the command that
+    /// registers `owner/lib#2` for the task naming it.
+    fn named_worktree() -> (PathBuf, Repo, Command) {
+        let top = PathBuf::from("/worktrees/lib/t");
+        let repo = Repo::new(base());
+        repo.origins.lock().unwrap().insert(top.clone(), "owner/lib".into());
+        repo.branches.lock().unwrap().insert(top.clone(), "parse-config".into());
+        let command = Command::RegisterPr {
+            task_id: "t".into(), pr_id: alondra_domain_model::PrId("github.com/owner/lib#2".into()), host: "github.com".into(), repository: "owner/lib".into(),
+            number: 2, head: sha('a'), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash],
+            branch: Some("parse-config".into()), worktree: Some("/worktrees/lib/t/.".into()),
+        };
+        (top, repo, command)
+    }
+
+    fn git_lists(_: &Path) -> Result<(), String> { Ok(()) }
+
+    fn named_refusal(repo: &Repo, state: &DomainState, registrable: &dyn Fn(&Path) -> Result<(), String>, mut command: Command) -> String {
+        let before = command.clone();
+        let refused = stamp_named_worktree(repo, registrable, state, &mut command).expect_err("the worktree is refused");
+        assert_eq!((refused.code.as_str(), refused.subject.as_deref()), ("pr_worktree_refused", Some("worktree")));
+        assert_eq!(command, before, "a refused command is left as it was");
+        refused.message
+    }
+
+    // spec: task-flow/other-repository-prs/worktree-named-at-registration [unit]
+    // spec: task-flow/other-repository-prs/worktree-named-at-registration-2 [unit]
+    #[test]
+    fn a_worktree_of_the_pull_requests_repository_on_its_branch_is_taken_with_its_canonical_path() {
+        let (top, repo, mut command) = named_worktree();
+        stamp_named_worktree(&repo, &git_lists, &state_with(task(ExecutionRole::Implementer)), &mut command).unwrap();
+        let Command::RegisterPr { worktree, .. } = command else { unreachable!() };
+        assert_eq!(worktree.as_deref(), Some(top.display().to_string().as_str()));
+    }
+
+    // spec: task-flow/other-repository-prs/named-worktree-refused [unit]
+    #[test]
+    fn a_worktree_that_is_not_the_pull_requests_is_refused_saying_why() {
+        let state = state_with(task(ExecutionRole::Implementer));
+        let (top, repo, command) = named_worktree();
+        repo.origins.lock().unwrap().insert(top.clone(), "owner/other".into());
+        assert!(named_refusal(&repo, &state, &git_lists, command).contains("it pushes to owner/other, not to owner/lib"));
+
+        let (top, repo, command) = named_worktree();
+        repo.branches.lock().unwrap().insert(top.clone(), "main".into());
+        assert!(named_refusal(&repo, &state, &git_lists, command).contains("it has main checked out, not parse-config"));
+
+        let (top, repo, command) = named_worktree();
+        repo.mains.lock().unwrap().insert(top.clone());
+        assert!(named_refusal(&repo, &state, &git_lists, command).contains("it is the main checkout of its repository"));
+
+        let (top, repo, command) = named_worktree();
+        let mut held = state.clone();
+        let mut other = task(ExecutionRole::Implementer);
+        other.id = "t2".into();
+        other.worktrees.insert(top.display().to_string(), alondra_domain_model::TaskWorktree {
+            origin: alondra_domain_model::WorktreeOrigin::Entered, branch: None, discard: false, end: None });
+        held.tasks.insert("t2".into(), other);
+        assert!(named_refusal(&repo, &held, &git_lists, command).contains("task t2 holds it"));
+
+        let (_, repo, command) = named_worktree();
+        let unlisted = |_: &Path| Err("git does not list it among the worktrees of its repository".to_owned());
+        assert!(named_refusal(&repo, &state, &unlisted, command).contains("git does not list it as a worktree"));
+
+        let (_, repo, mut command) = named_worktree();
+        if let Command::RegisterPr { branch, .. } = &mut command { *branch = None }
+        assert!(named_refusal(&repo, &state, &git_lists, command).contains("the branch of the pull request is needed to check it"));
+    }
+
+    // spec: task-flow/other-repository-prs/other-repository-with-specs-not-passed [unit]
     #[test]
     fn a_pull_request_of_another_repository_with_specs_is_refused_until_its_suites_passed() {
         let (repo, state) = other_repository(base(), true);
@@ -2249,7 +2509,7 @@ mod tests {
             "only its suite is asked, never its scenarios");
     }
 
-    // spec: task-flow.other-repository-prs/other-repository-with-specs-passes
+    // spec: task-flow/other-repository-prs/other-repository-with-specs-passes [unit]
     #[test]
     fn a_pull_request_of_another_repository_with_specs_is_delivered_once_its_suites_passed() {
         let (repo, state) = other_repository(base(), true);
@@ -2285,11 +2545,11 @@ mod tests {
     fn changed_after_validation(repo: &Repo, handed_over: &str, commit: &str, tip: &str) -> Vec<String> {
         let state = validated(repo, handed_over, true);
         let task = &state.tasks[&TaskId::from("t")];
-        let reading = spec_reading::read_commit(repo, Path::new("/worktree"), task, commit, Some(&github_base("main", tip.to_owned())), &state.allowed_specs(task)).unwrap();
+        let reading = spec_reading::read_commit(repo, Path::new("/worktree"), task, commit, Some(&github_base("main", tip.to_owned())), &state.allowed_specs(task), &state.allowed_before(task)).unwrap();
         reading.changed
     }
 
-    // spec: task-flow.changes-from-the-base/base-files-do-not-count
+    // spec: task-flow/changes-from-the-base/base-files-do-not-count [unit]
     #[test]
     fn a_file_brought_in_from_the_base_does_not_count_as_changed_after_validation() {
         let repo = Repo::new(base());
@@ -2298,7 +2558,7 @@ mod tests {
         assert_eq!(changed_after_validation(&repo, &handed_over, &merged, &moved), Vec::<String>::new());
     }
 
-    // spec: task-flow.changes-from-the-base/own-changes-still-count
+    // spec: task-flow/changes-from-the-base/own-changes-still-count [unit]
     #[test]
     fn a_base_file_the_task_then_changes_still_counts_as_changed_after_validation() {
         let repo = Repo::new(base());
@@ -2307,13 +2567,22 @@ mod tests {
         assert_eq!(changed_after_validation(&repo, &handed_over, &merged, &moved), [CATALOG]);
     }
 
-    // spec: task-flow.changes-from-the-base/reverting-to-the-base-still-counts
+    // spec: task-flow/changes-from-the-base/reverting-to-the-base-still-counts [unit]
     #[test]
     fn a_task_file_set_back_to_the_bases_text_still_counts_as_changed_after_validation() {
         let repo = Repo::new(base());
         let (handed_over, moved) = base_moved_on(&repo);
         let merged = repo.commit('6', repo.tree(&moved));
         assert_eq!(changed_after_validation(&repo, &handed_over, &merged, &moved), ["crates/billing/src/lib.rs"]);
+    }
+
+    #[test]
+    fn a_commit_the_branch_was_rebased_away_from_does_not_count_as_changed_after_validation() {
+        let repo = Repo::new(base());
+        let (handed_over, moved) = base_moved_on(&repo);
+        let rebased = repo.commit('6', repo.tree(&moved).with("crates/billing/src/lib.rs", "pub fn refund(paid: u32, _: u32) -> u32 { paid }\n"));
+        repo.forks.lock().unwrap().insert((rebased.clone(), handed_over.clone()), sha('0'));
+        assert_eq!(changed_after_validation(&repo, &handed_over, &rebased, &moved), Vec::<String>::new());
     }
 
     const MONEY: &str = "crates/billing/src/money.rs";
@@ -2339,7 +2608,7 @@ mod tests {
         (inputs, head)
     }
 
-    // spec: task-flow.validation-ways-out/follows-a-merge-of-the-base
+    // spec: task-flow/validation-ways-out/follows-a-merge-of-the-base [unit]
     #[test]
     fn a_record_follows_the_worktree_to_a_commit_that_only_brings_in_its_base() {
         let repo = Repo::new(base());
@@ -2350,7 +2619,7 @@ mod tests {
         assert_eq!(recorded_at(&repo, &state, &tips), (suite_inputs(&repo, &merged), Some(merged)));
     }
 
-    // spec: task-flow.validation-ways-out/own-change-is-not-followed
+    // spec: task-flow/validation-ways-out/own-change-is-not-followed [unit]
     #[test]
     fn a_record_keeps_the_rounds_commit_when_the_worktree_changed_code_of_its_own() {
         let repo = Repo::new(base());
@@ -2998,7 +3267,7 @@ mod approval_packet {
         must(s, Actor::System, Command::RecordDecisionSettled { task_id: TASK.into(), generation: 1, epoch: 7 });
     }
 
-    // spec: task-flow.approval-notice/approved-before-handover-started
+    // spec: task-flow/approval-notice/approved-before-handover-started [unit]
     #[test]
     fn a_change_approved_before_its_change_of_role_starts_is_told_by_the_new_implementers_packet() {
         let mut s = implementing();
@@ -3006,7 +3275,8 @@ mod approval_packet {
         hand_over(&mut s, "a3", 3);
         let zero = format!("{PARTIAL}\n  @id:zero\n  Scenario: Nothing to refund\n    Given a paid order of 30 EUR\n    When 0 EUR are refunded\n    Then the refund is refused\n");
         must(&mut s, node("a3"), Command::ProposeAmendment { task_id: TASK.into(), amendment_id: "a1".into(),
-            files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(zero.as_str().into()))], check: SpecCheck { mode: SpecMode::Committed, ..Default::default() } });
+            files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(zero.as_str().into()))], check: SpecCheck { mode: SpecMode::Committed, ..Default::default() },
+            summary: serde_json::from_value(serde_json::json!({ "headline": "Refunds give back what is left", "why": "A refund never gives back more than the order cost", "language": "en", "blocks": [{ "kind": "text", "text": "A refund can be partial" }] })).ok() });
         assert!(s.tasks[&TaskId::from(TASK)].stages.handover.as_ref().is_some_and(|handover| handover.to == ExecutionRole::Implementer && handover.transition.is_none()),
             "the change of role to the implementer has not started");
         let before = told(&s);

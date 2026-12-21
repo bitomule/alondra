@@ -1,3 +1,4 @@
+// implements: task-flow
 //! What Alondra reads of a commit of a task with git and the spec engine, for the guard of its
 //! delivery: facts only. The domain decides with them (`alondra_domain_model::delivery_validation`).
 use crate::probata_reading::{ProbataReading, ProbataUnread};
@@ -106,12 +107,13 @@ pub fn unreadable(commit: &str, why: &str) -> CommitReading {
 }
 
 /// What Alondra reads of `commit` in the repository at `root` for `task`, whose branch may hold
-/// `allowed` otherwise than its base. A commit whose base cannot be read is not read: what it says
+/// `allowed` otherwise than its base: each approved file compared by the change from what it held
+/// before the proposal (`before`), the way the worktree's is. A commit whose base cannot be read is not read: what it says
 /// of specs is never taken without comparing it with its base. A pull request's commit is compared
 /// with where it leaves `tip`, the commit GitHub reports its base branch at, never with what the
 /// repository's own references say; the worktree's, read for a delivery without a pull request,
 /// with the repository's default branch.
-pub fn read_commit(port: &dyn SpecWorktrees, root: &Path, task: &Task, commit: &str, github: Option<&GitHubBase>, allowed: &SpecFiles) -> Result<CommitReading, DeliveryUnread> {
+pub fn read_commit(port: &dyn SpecWorktrees, root: &Path, task: &Task, commit: &str, github: Option<&GitHubBase>, allowed: &SpecFiles, before: &SpecFiles) -> Result<CommitReading, DeliveryUnread> {
     let mut reading = empty(commit, github.is_none());
     let files = port.commit(root, commit)?;
     let mut tip = None;
@@ -127,8 +129,8 @@ pub fn read_commit(port: &dyn SpecWorktrees, root: &Path, task: &Task, commit: &
     };
     let base = port.commit(root, &base_commit)?;
     reading.base = Some(base_commit.clone());
-    match specs::drift(&*files, &*base, allowed) {
-        Ok(found) => reading.spec_changes = found.into_iter().take(MAX_SCOPE_FILES).map(|drift| SpecFileChange { path: drift.path, approved: drift.approved }).collect(),
+    match specs::drift_by_lines(&*files, &*base, allowed, before) {
+        Ok((found, _)) => reading.spec_changes = found.into_iter().take(MAX_SCOPE_FILES).map(|drift| SpecFileChange { path: drift.path, approved: drift.approved }).collect(),
         Err(problem) => reading.problems.push(format!("alondra.toml cannot be read: {}", problem.located())),
     }
     if uses_probata(&*files) {
@@ -187,6 +189,10 @@ fn hold(reading: &mut CommitReading, found: &ProbataReading, owed: Vec<Validatio
 fn since_handed(port: &dyn SpecWorktrees, root: &Path, task: &Task, reading: &mut CommitReading, github: Option<(&GitHubBase, &dyn Files)>, files: &dyn Files, ledgers: &[String]) -> Result<(), String> {
     let Some(round) = task.validation.current() else { return Ok(()) };
     reading.since = Some(round.implemented.clone());
+    let handed_over_is_in_history = port.merge_base(root, &reading.commit, &round.implemented).is_ok_and(|fork| fork == round.implemented);
+    if !handed_over_is_in_history {
+        return Ok(());
+    }
     let changed = outside_ledgers(port.changed(root, &round.implemented, &reading.commit)?, ledgers);
     let changed = match github {
         Some((github, tip)) => not_from_base(port, root, &round.implemented, (&github.tip, tip), files, changed)?,
@@ -344,11 +350,12 @@ pub fn read_delivery(port: &dyn SpecWorktrees, state: &DomainState, task_id: &Ta
         return if !gated || state.open_prs(task).next().is_none() { Ok(vec![]) } else { Err(DeliveryUnread::Commit("the task's worktree is gone, so its pull request cannot be read".into())) };
     };
     let allowed = state.allowed_specs(task);
+    let before = state.allowed_before(task);
     let mut readings = vec![];
     for pr in state.open_prs(task) {
         let read = root_of(port, state, task_id, &root, pr).and_then(|(at, other)| {
             let tip = tips.get(&pr.id).ok_or_else(|| format!("GitHub did not report the base branch of pull request {}#{}, so its commit cannot be compared with it", pr.repository, pr.number));
-            let read = tip.map_err(DeliveryUnread::Commit).and_then(|tip| if other { read_other(port, &at, &pr.head, tip, &pr.repository) } else { read_commit(port, &at, task, &pr.head, Some(tip), &allowed) });
+            let read = tip.map_err(DeliveryUnread::Commit).and_then(|tip| if other { read_other(port, &at, &pr.head, tip, &pr.repository) } else { read_commit(port, &at, task, &pr.head, Some(tip), &allowed, &before) });
             read.map_err(|unread| unread.at(|why| format!("the commit {} of pull request {}#{} cannot be read in the task's worktree of {} ({why})", pr.head, pr.repository, pr.number, pr.repository)))
         });
         match read {
@@ -358,7 +365,7 @@ pub fn read_delivery(port: &dyn SpecWorktrees, state: &DomainState, task_id: &Ta
         }
     }
     if gated {
-        readings.push(read_commit(port, &root, task, &port.head_commit(&root).map_err(DeliveryUnread::Commit)?, None, &allowed)?);
+        readings.push(read_commit(port, &root, task, &port.head_commit(&root).map_err(DeliveryUnread::Commit)?, None, &allowed, &before)?);
     }
     Ok(readings)
 }
@@ -372,12 +379,13 @@ pub fn read_held(port: &dyn SpecWorktrees, state: &DomainState, task_id: &TaskId
     let Some(task) = state.tasks.get(task_id) else { return vec![] };
     let root = port.own(state, task_id);
     let allowed = state.allowed_specs(task);
+    let before = state.allowed_before(task);
     state.open_prs(task).filter(|pr| task.validation.awaits_reading(&pr.head)).filter_map(|pr| {
         let tip = tips.get(&pr.id)?;
         let Some(root) = &root else { return Some(unreadable(&pr.head, "the task has no worktree left to read it in")) };
         let read = match root_of(port, state, task_id, root, pr) {
             Ok((at, true)) => read_other(port, &at, &pr.head, tip, &pr.repository),
-            Ok((at, false)) => read_commit(port, &at, task, &pr.head, Some(tip), &allowed),
+            Ok((at, false)) => read_commit(port, &at, task, &pr.head, Some(tip), &allowed, &before),
             Err(why) => Err(why),
         };
         Some(read.unwrap_or_else(|unread| {

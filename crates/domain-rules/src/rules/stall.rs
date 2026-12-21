@@ -1,3 +1,4 @@
+// implements: task-flow
 //! A node that stops with nothing explaining its next step is told what it lacks, never closed:
 //! Alondra hands it back its turn up to `EMPTY_TURN_WAKES` times in a row, and the next stop is a
 //! case for the orchestrator, which settles it with an instruction. Cases are counted since the

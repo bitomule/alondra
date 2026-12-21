@@ -2836,10 +2836,10 @@ for line in sys.stdin:
         assert_eq!(applied(Verb::Reply, Lang::En, "Reply sent", 7, 200, json!({"delivery_state": "handed"}))["stamp"], "Reply sent");
     }
 
-    // spec: task-flow.held-input/send-names-the-disk
-    // spec: task-flow.held-input/send-names-memory
-    // spec: task-flow.held-input/send-names-usage
-    // spec: task-flow.held-input/send-asks-only-when-paused-by-user
+    // spec: task-flow/held-input/send-names-the-disk [unit]
+    // spec: task-flow/held-input/send-names-memory [unit]
+    // spec: task-flow/held-input/send-names-usage [unit]
+    // spec: task-flow/held-input/send-asks-only-when-paused-by-user [unit]
     #[test]
     fn a_kept_message_names_the_wait_of_its_task() {
         for (reaches, lang, stamp) in [
@@ -3771,7 +3771,7 @@ for line in sys.stdin:
         });
         apply_seed_command(domain, agent.clone(), "register-pr", Command::RegisterPr {
             task_id: "task".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "me/app".into(),
-            number: 7, head: "0123456789abcdef".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+            number: 7, head: "0123456789abcdef".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
         });
         apply_seed_command(domain, agent, "present", Command::PresentResult {
             checklist: Vec::new(),
@@ -4043,7 +4043,7 @@ for line in sys.stdin:
         for (id, repository, number, head) in [("app", "me/app", 7, "0123456789abcdef"), ("site", "me/site", 6, "fedcba9876543210")] {
             apply_seed_command(domain, agent.clone(), id, Command::RegisterPr {
                 task_id: "task".into(), pr_id: alondra_domain_model::hosted_pr_id("github.com", repository, number), host: "github.com".into(), repository: repository.into(),
-                number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+                number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
             });
         }
         let site = alondra_domain_model::hosted_pr_id("github.com", "me/site", 6);
@@ -4101,7 +4101,7 @@ for line in sys.stdin:
         let agent = Actor::Agent { agent_id: "agent-a".into() };
         apply_seed_command(&*domain, agent.clone(), "docs", Command::RegisterPr {
             task_id: "task".into(), pr_id: docs.clone(), host: "github.com".into(), repository: "me/docs".into(),
-            number: 3, head: "abcdefabcdefabcd".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+            number: 3, head: "abcdefabcdefabcd".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
         });
         apply_seed_command(&*domain, agent, "present-again", Command::PresentResult {
             checklist: Vec::new(), attachments: vec![], task_id: "task".into(), interaction_id: "result-2".into(), body: "Ready".into(),
@@ -4166,7 +4166,7 @@ for line in sys.stdin:
         for (pr, repository, number) in prs {
             commands.push((agent.clone(), Command::RegisterPr {
                 task_id: "task".into(), pr_id: (*pr).clone(), host: "github.com".into(), repository: (*repository).into(),
-                number: *number, head: "0123456789abcdef".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None }));
+                number: *number, head: "0123456789abcdef".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None }));
         }
         commands.push((agent, Command::PresentResult {
             checklist: Vec::new(), attachments: vec![], task_id: "task".into(), interaction_id: "result".into(), body: "Ready".into(),
@@ -4584,10 +4584,10 @@ for line in sys.stdin:
     /// (Alondra's home with its journal and logs, the user's home, the hosts' state) and the
     /// accounts screen hold no trace of it. One that comes through the relay waits, as a local one
     /// does, for the account settings another change holds. Removing it removes the file.
-    // spec: antigravity.apps/route-saves-the-key-to-its-file-only
-    // spec: antigravity.apps/route-removes-the-key
-    // spec: antigravity.apps/route-refuses-a-key-for-the-default-account
-    // spec: antigravity.key-file/key-reaches-only-its-agy
+    // spec: antigravity/apps/route-saves-the-key-to-its-file-only [unit]
+    // spec: antigravity/apps/route-removes-the-key [unit]
+    // spec: antigravity/apps/route-refuses-a-key-for-the-default-account [unit]
+    // spec: antigravity/key-file/key-reaches-only-its-agy [unit]
     #[tokio::test]
     async fn an_antigravity_key_goes_to_its_file_and_its_own_agy_only() {
         use std::os::unix::fs::PermissionsExt as _;
@@ -4904,7 +4904,7 @@ async fn replaying_changes_from_an_older_pr_card_applies_once_to_the_current_del
     let head = "1".repeat(40);
     apply_seed_command(&*domain, node.clone(), "register-pr", Command::RegisterPr {
         task_id: "task".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "acme/widgets".into(),
-        number: 7, head: head.clone(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        number: 7, head: head.clone(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     let present = |interaction: &str, text: &str| Command::PresentResult {
         checklist: vec![], attachments: vec![], task_id: "task".into(), interaction_id: interaction.into(), body: text.into(),

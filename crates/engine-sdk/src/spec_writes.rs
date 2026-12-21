@@ -1,3 +1,4 @@
+// implements: spec-writes
 //! Alondra writes the spec files the user approved into a task's worktree, and only while no agent
 //! of the task works: it has no execution, or its execution rests with no turn, no work of its
 //! own, no decision it waits on and no input handed to it. Inputs queued for it wait meanwhile, so

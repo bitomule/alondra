@@ -260,7 +260,7 @@ mod tests {
         "r".repeat((tokens * 3 - header) as usize)
     }
 
-    // spec: stage-handover.budget/unknown-window-holds-100000
+    // spec: stage-handover/budget/unknown-window-holds-100000 [unit]
     #[test]
     fn a_model_with_no_known_window_takes_a_context_of_up_to_100000_tokens() {
         let records = records_of(99_000);
@@ -271,7 +271,7 @@ mod tests {
         assert!(!prepared.destination_window_known);
     }
 
-    // spec: stage-handover.budget/unknown-window-refuses-beyond
+    // spec: stage-handover/budget/unknown-window-refuses-beyond [unit]
     #[test]
     fn a_context_beyond_100000_tokens_does_not_fit_a_model_with_no_known_window() {
         let records = records_of(100_001);

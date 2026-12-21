@@ -1,3 +1,4 @@
+<!-- implements: task-close -->
 # Task states
 
 What a task shows, who owes its next step, and what keeps it from standing still. This is the

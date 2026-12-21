@@ -1,3 +1,4 @@
+// implements: github-reads
 //! Shared live-view fields with independently memoized content hashes.
 use super::observation::{Metric, Observation, Serialization};
 use super::node_components::Nodes;

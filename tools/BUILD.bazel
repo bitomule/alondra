@@ -240,6 +240,7 @@ sh_test(
         "clock_guard.py",
         "mac_inventory.py",
         "mac_inventory_exempt.tsv",
+        "mac_inventory_inputs.txt",
         "state_inventory.py",
         "//:tree",
     ],
@@ -447,8 +448,6 @@ sh_test(
     data = [
         ":manual_tests",
         "tests/manual_tests.txt",
-        "//:alondra.toml",
-        "//:specs/legacy/boundary.toml",
     ],
     env = {
         "MANUAL_TESTS": "$(rootpath :manual_tests)",

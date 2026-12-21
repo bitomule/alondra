@@ -590,7 +590,7 @@ async fn an_author_that_rested_before_its_change_of_role_started_hands_the_imple
     slice.domain.stop_sdk_owners();
 }
 
-// spec: stage-handover.packet/record-by-path
+// spec: stage-handover/packet/record-by-path [unit]
 #[tokio::test]
 async fn the_implementer_starts_from_the_tasks_record_without_a_word_of_the_authors_conversation() {
     let slice = Slice::new();
@@ -661,8 +661,8 @@ async fn handed_over_nth(slice: &Slice, nth: usize) {
     changes.until("the publication of the change of role's end", || slice.domain.read().state().revision >= ended).await;
 }
 
-// spec: stage-handover.packet/large-task-hands-over
-// spec: stage-handover.packet/uncommitted-specs-in-task-folder
+// spec: stage-handover/packet/large-task-hands-over [unit]
+// spec: stage-handover/packet/uncommitted-specs-in-task-folder [unit]
 #[tokio::test]
 async fn a_task_whose_plan_and_specs_outgrew_the_old_packet_hands_over_to_its_implementer() {
     let slice = Slice::new();
@@ -723,7 +723,7 @@ async fn a_task_whose_plan_and_specs_outgrew_the_old_packet_hands_over_to_its_im
     slice.domain.stop_sdk_owners();
 }
 
-// spec: stage-handover.packet/retry-after-size-refusal
+// spec: stage-handover/packet/retry-after-size-refusal [unit]
 #[tokio::test]
 async fn trying_again_a_handover_refused_for_its_size_starts_the_implementer() {
     let slice = Slice::new();
@@ -770,7 +770,7 @@ fn untouched_while_continued(slice: &Slice, steps: &[String]) {
     assert_eq!(stage_steps(slice), steps, "no step of a change of role ran");
 }
 
-// spec: task-flow.continuation/no-change-of-role-while-continued
+// spec: task-flow/continuation/no-change-of-role-while-continued [unit]
 #[tokio::test]
 async fn the_look_for_owed_changes_of_role_skips_a_continued_original() {
     let slice = Slice::new();
@@ -819,7 +819,7 @@ async fn died_after(slice: &Slice, died: Phase) {
     *slice.domain.selection_changes().crash_at.lock().unwrap() = None;
 }
 
-// spec: task-flow.cancel/started-change-aborted
+// spec: task-flow/cancel/started-change-aborted [unit]
 #[tokio::test]
 async fn a_cancel_aborts_a_change_of_role_in_any_phase_before_the_new_agent_is_admitted() {
     for reached in [Phase::Requested, Phase::Draining, Phase::SourceFenced, Phase::ContextReady] {
@@ -857,7 +857,7 @@ async fn a_cancel_aborts_a_change_of_role_in_any_phase_before_the_new_agent_is_a
     }
 }
 
-// spec: task-flow.cancel/admitted-agent-stopped
+// spec: task-flow/cancel/admitted-agent-stopped [unit]
 #[tokio::test]
 async fn a_cancel_after_the_new_agent_was_admitted_closes_the_new_agent() {
     let slice = Slice::new();
@@ -880,7 +880,7 @@ async fn a_cancel_after_the_new_agent_was_admitted_closes_the_new_agent() {
     slice.domain.stop_sdk_owners();
 }
 
-// spec: task-flow.cancel/restart-keeps-cancel
+// spec: task-flow/cancel/restart-keeps-cancel [unit]
 #[tokio::test]
 async fn a_cancel_before_a_restart_still_aborts_the_change_of_role_once_alondra_resumes_it() {
     let slice = Slice::new();
@@ -959,11 +959,11 @@ fn read(slice: &Slice, commit: &str, ledger: Vec<alondra_domain_model::LedgerEnt
 fn register_pr(slice: &Slice, head: &str) {
     slice.run(&assigned(slice), "register", Command::RegisterPr {
         task_id: TASK.into(), pr_id: "pr-notes".into(), host: "github.com".into(), repository: "example/notes".into(),
-        number: 7, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        number: 7, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
 }
 
-// spec: stage-handover.fresh-session/sent-back-new-implementer
+// spec: stage-handover/fresh-session/sent-back-new-implementer [unit]
 #[tokio::test]
 async fn work_a_validator_sent_back_starts_a_new_implementer_session_with_the_failed_validations_whole() {
     let slice = Slice::new();
@@ -991,7 +991,7 @@ async fn work_a_validator_sent_back_starts_a_new_implementer_session_with_the_fa
     slice.domain.stop_sdk_owners();
 }
 
-// spec: stage-handover.fresh-session/returned-after-delivery-new-implementer
+// spec: stage-handover/fresh-session/returned-after-delivery-new-implementer [unit]
 #[tokio::test]
 async fn work_that_comes_back_after_its_implementer_delivered_it_starts_a_new_implementer_session() {
     let back = "Name the release in the title";
@@ -1020,7 +1020,7 @@ async fn work_that_comes_back_after_its_implementer_delivered_it_starts_a_new_im
     }
 }
 
-// spec: stage-handover.fresh-session/moved-head-new-validator
+// spec: stage-handover/fresh-session/moved-head-new-validator [unit]
 #[tokio::test]
 async fn a_validator_whose_delivered_pull_request_moved_is_replaced_by_a_new_session_on_the_new_commit() {
     let slice = Slice::new();
@@ -1050,7 +1050,7 @@ async fn a_validator_whose_delivered_pull_request_moved_is_replaced_by_a_new_ses
     slice.domain.stop_sdk_owners();
 }
 
-// spec: stage-handover.fresh-session/unstaged-returned-new-session
+// spec: stage-handover/fresh-session/unstaged-returned-new-session [unit]
 #[tokio::test(flavor = "multi_thread")]
 async fn delivered_work_that_comes_back_to_a_task_without_stages_starts_a_new_session_from_its_records() {
     use crate::sdk_owner::step_fixtures::release::{enable, tell};
@@ -1124,7 +1124,7 @@ async fn deliver(slice: &Slice, id: &str, message: &str) {
     crate::sdk_owner::step_fixtures::release::gate_look(slice).await;
 }
 
-// spec: stage-handover.fresh-session/same-round-same-session
+// spec: stage-handover/fresh-session/same-round-same-session [unit]
 #[tokio::test(flavor = "multi_thread")]
 async fn inside_a_round_answers_messages_and_a_resume_after_a_pause_reach_the_same_session() {
     use crate::sdk_owner::step_fixtures::release::{close_resting_hosts, tell};

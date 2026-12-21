@@ -33,7 +33,7 @@ fn section<'a>(packet: &'a str, heading: &str) -> &'a str {
     &packet[start..end]
 }
 
-// spec: spec-engine.packet/states-that-specs-win
+// spec: spec-engine/packet/states-that-specs-win [unit]
 #[test]
 fn the_second_paragraph_says_that_specs_win() {
     let text = packet(&billing());
@@ -45,7 +45,7 @@ fn the_second_paragraph_says_that_specs_win() {
     );
 }
 
-// spec: spec-engine.packet/says-what-may-be-written
+// spec: spec-engine/packet/says-what-may-be-written [unit]
 #[test]
 fn says_which_files_may_be_written_and_which_must_not_change() {
     let mut tree = billing();
@@ -62,7 +62,7 @@ fn says_which_files_may_be_written_and_which_must_not_change() {
     assert!(must_not.contains("refunds.feature") || must_not.contains("*.feature"), "no specs in:\n{must_not}");
 }
 
-// spec: spec-engine.packet/carries-the-specs-in-canonical-form
+// spec: spec-engine/packet/carries-the-specs-in-canonical-form [unit]
 #[test]
 fn the_specs_section_holds_each_spec_in_canonical_form_in_id_order() {
     let audit = "@spec:billing.audit\nFeature: Every refund is audited\n\n  @id:logged\n  Scenario: A refund is logged\n    Given a refund\n    Then it is logged\n";
@@ -77,7 +77,7 @@ fn the_specs_section_holds_each_spec_in_canonical_form_in_id_order() {
     assert!(audit_at < refunds_at);
 }
 
-// spec: spec-engine.packet/leaves-reserved-scenarios-out
+// spec: spec-engine/packet/leaves-reserved-scenarios-out [unit]
 #[test]
 fn a_reserved_scenario_never_reaches_the_packet() {
     let mut tree = billing();
@@ -97,7 +97,7 @@ fn a_reserved_scenario_never_reaches_the_packet() {
     }
 }
 
-// spec: spec-engine.packet/carries-the-parts
+// spec: spec-engine/packet/carries-the-parts [unit]
 #[test]
 fn carries_the_text_of_each_diagram_and_the_path_of_each_mockup() {
     let mut tree = billing();
@@ -126,7 +126,7 @@ fn carries_the_text_of_each_diagram_and_the_path_of_each_mockup() {
     assert!(section(&text, "What you must not change").contains("*.feature and the diagrams and mockups they cite"));
 }
 
-// spec: spec-engine.packet/carries-the-boundary
+// spec: spec-engine/packet/carries-the-boundary [unit]
 #[test]
 fn the_boundary_section_lists_every_value_and_each_suite_with_its_command() {
     let text = packet(&promised());
@@ -145,7 +145,7 @@ fn the_boundary_section_lists_every_value_and_each_suite_with_its_command() {
     }
 }
 
-// spec: spec-engine.packet/carries-cited-decisions
+// spec: spec-engine/packet/carries-cited-decisions [unit]
 #[test]
 fn the_decisions_section_holds_only_the_decisions_the_specs_cite() {
     let tree = rich().with(&decision_path("drop-cache"), &decision_file("drop-cache", "Drop the cache", "accepted", &[], ""));
@@ -158,7 +158,7 @@ fn the_decisions_section_holds_only_the_decisions_the_specs_cite() {
     assert!(!text.contains(&section_text("drop-cache", "Decision")), "{text}");
 }
 
-// spec: spec-engine.packet/marks-reference-as-context
+// spec: spec-engine/packet/marks-reference-as-context [unit]
 #[test]
 fn reference_comes_last_and_is_labelled_as_context() {
     let mut tree = rich();
@@ -171,7 +171,7 @@ fn reference_comes_last_and_is_labelled_as_context() {
     assert!(reference.contains("A refund returns what the customer paid."), "{reference}");
 }
 
-// spec: spec-engine.packet/unknown-component
+// spec: spec-engine/packet/unknown-component [unit]
 #[test]
 fn the_packet_of_a_missing_component_is_refused() {
     let refused = project(&billing()).packet("ledger").unwrap_err();
@@ -187,7 +187,7 @@ proptest! {
         ..ProptestConfig::default()
     })]
 
-    // spec: spec-engine.packet/packet-is-deterministic
+    // spec: spec-engine/packet/packet-is-deterministic [unit]
     #[test]
     fn the_packet_does_not_depend_on_the_listing_order(
         names in prop::collection::btree_set("[a-z]{1,6}", 0..5),

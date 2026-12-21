@@ -60,7 +60,7 @@ checksum = "683d7910e743518b0e34f1186f92494becacb047c7b6bf616c96772180fef923"
 
 [[package]]
 name = "alondra"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-cli",
  "alondra-cli-mcp",
@@ -80,7 +80,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-agent-application"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-domain",
  "alondra-foundation",
@@ -93,7 +93,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-agent-protocol"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-foundation",
  "hmac 0.12.1",
@@ -104,7 +104,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-agent-runtime"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-domain",
  "alondra-engine-ports",
@@ -121,7 +121,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-cli"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-client-port",
  "alondra-client-transport",
@@ -159,12 +159,13 @@ dependencies = [
 
 [[package]]
 name = "alondra-cli-mcp"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-client-port",
  "alondra-client-transport",
  "alondra-core",
  "alondra-domain-model",
+ "alondra-spec-cli",
  "anyhow",
  "libc",
  "serde_json",
@@ -174,7 +175,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-cli-report"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-client-port",
  "alondra-core",
@@ -199,7 +200,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-cli-tui"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-client-port",
  "alondra-client-transport",
@@ -210,6 +211,7 @@ dependencies = [
  "alondra-view-model",
  "alondra-views",
  "anyhow",
+ "base64 0.23.1",
  "crossterm",
  "image",
  "libc",
@@ -226,7 +228,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-client-port"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-core",
  "alondra-domain-model",
@@ -244,7 +246,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-client-transport"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-client-port",
  "alondra-core",
@@ -270,7 +272,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-command-runs"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-domain-model",
  "alondra-domain-rules",
@@ -285,7 +287,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-core"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-domain",
  "alondra-foundation",
@@ -302,7 +304,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-daemon-engine"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-agent-application",
  "alondra-agent-protocol",
@@ -350,7 +352,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-daemon-engine-model"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-core",
  "alondra-domain-model",
@@ -369,7 +371,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-daemon-server"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-agent-application",
  "alondra-agent-runtime",
@@ -411,6 +413,7 @@ dependencies = [
  "notify",
  "p256",
  "portmapper",
+ "probata",
  "reqwest",
  "ring",
  "rusqlite",
@@ -425,7 +428,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-daemon-support"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-core",
  "alondra-domain-model",
@@ -441,7 +444,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-domain"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-foundation",
  "proptest",
@@ -451,7 +454,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-domain-model"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-core",
  "alondra-domain",
@@ -469,7 +472,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-domain-rules"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-core",
  "alondra-domain",
@@ -488,7 +491,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-e2e"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "base64 0.23.1",
  "hkdf 0.12.4",
@@ -502,7 +505,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-engine-admission"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-core",
  "alondra-daemon-engine-model",
@@ -529,7 +532,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-engine-doubles"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-core",
  "alondra-domain",
@@ -549,7 +552,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-engine-github"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-core",
  "alondra-daemon-engine-model",
@@ -575,7 +578,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-engine-kernel"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-agent-application",
  "alondra-core",
@@ -608,7 +611,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-engine-kernel-api"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-core",
  "alondra-daemon-engine-model",
@@ -632,7 +635,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-engine-live"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-core",
  "alondra-daemon-support",
@@ -652,7 +655,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-engine-mcp"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-core",
  "alondra-daemon-support",
@@ -675,7 +678,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-engine-orchestrator"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-agent-protocol",
  "alondra-agent-runtime",
@@ -710,7 +713,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-engine-ports"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-agent-application",
  "alondra-core",
@@ -733,7 +736,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-engine-sdk"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-agent-application",
  "alondra-agent-protocol",
@@ -783,7 +786,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-engine-worktrees"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-core",
  "alondra-daemon-support",
@@ -801,7 +804,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-foundation"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "libc",
  "rustix 1.1.5",
@@ -814,7 +817,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-github-gh"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-core",
  "alondra-domain-model",
@@ -829,7 +832,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-host"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-foundation",
  "libc",
@@ -840,7 +843,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-memory-budget"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-daemon-engine",
  "alondra-domain",
@@ -862,17 +865,18 @@ dependencies = [
 
 [[package]]
 name = "alondra-process-group"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-foundation",
  "libc",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
 name = "alondra-provider-antigravity"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-agent-application",
  "alondra-agent-protocol",
@@ -891,7 +895,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-provider-claude"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-agent-application",
  "alondra-agent-protocol",
@@ -915,7 +919,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-provider-codex"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-agent-application",
  "alondra-agent-protocol",
@@ -939,7 +943,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-provider-conformance"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-agent-application",
  "alondra-domain",
@@ -953,14 +957,14 @@ dependencies = [
 
 [[package]]
 name = "alondra-provider-contract"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-foundation",
 ]
 
 [[package]]
 name = "alondra-provider-host"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-agent-application",
  "alondra-agent-protocol",
@@ -979,7 +983,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-relay"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-e2e",
  "anyhow",
@@ -999,7 +1003,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-scenarios"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra",
  "alondra-agent-protocol",
@@ -1035,7 +1039,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-scenarios-transcript"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "serde",
  "serde_json",
@@ -1044,7 +1048,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-spec-cli"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-spec-engine",
  "anyhow",
@@ -1057,7 +1061,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-spec-engine"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "proptest",
  "quick-xml",
@@ -1069,7 +1073,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-store"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-domain",
  "alondra-foundation",
@@ -1083,7 +1087,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-store-sqlite"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-agent-application",
  "alondra-core",
@@ -1110,7 +1114,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-system"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-core",
  "alondra-domain-model",
@@ -1127,7 +1131,6 @@ dependencies = [
  "netwatch",
  "objc2",
  "objc2-foundation",
- "probata",
  "security-framework",
  "serde",
  "serde_json",
@@ -1139,7 +1142,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-view-model"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-core",
  "alondra-domain-model",
@@ -1151,7 +1154,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-views"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-core",
  "alondra-domain",
@@ -1169,8 +1172,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "alondra-workflow-policy"
+version = "0.3.102"
+dependencies = [
+ "saphyr",
+]
+
+[[package]]
 name = "alondrad"
-version = "0.3.98"
+version = "0.3.102"
 dependencies = [
  "alondra-agent-runtime",
  "alondra-command-runs",
@@ -1319,6 +1329,12 @@ checksum = "33ca55ee147b1926dbea904f50fe4902494e97bc742205abbbf10c709e43815f"
 dependencies = [
  "triomphe",
 ]
+
+[[package]]
+name = "arraydeque"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7d902e3d592a523def97af8f317b08ce16b7ab854c1985a0c671e6f15cebc236"
 
 [[package]]
 name = "arrayvec"
@@ -1867,6 +1883,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "773648b94d0e5d620f64f280777445740e61fe701025087ec8b57f45c791888b"
 
 [[package]]
+name = "core_detect"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
+
+[[package]]
 name = "cpubits"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2317,6 +2339,20 @@ name = "encode_unicode"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "34aa73646ffb006b8f5147f3dc182bd4bcb190227ce861fc4a4844bf8e3cb2c0"
+
+[[package]]
+name = "encoding_rs"
+version = "0.8.44"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "89253175e704ab869b04f9db224d38630e0211a53841a79181deae0889e169f5"
+dependencies = [
+ "cfg-if",
+ "core_detect",
+ "multiversion_no_op",
+ "rustversion",
+ "scopeguard",
+ "simdutf8",
+]
 
 [[package]]
 name = "enum-assoc"
@@ -3864,6 +3900,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "multiversion_no_op"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
+
+[[package]]
 name = "n0-dns-resolver"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4951,8 +4993,8 @@ dependencies = [
 
 [[package]]
 name = "probata"
-version = "0.5.1"
-source = "git+https://github.com/bitomule/probata?tag=v0.5.1#75a70704533538e888d575f3067b7294e79dcc19"
+version = "0.8.1"
+source = "git+https://github.com/bitomule/probata?tag=v0.8.1#55477e921fec61d796d7fd9cae83e0e2f0fae026"
 dependencies = [
  "blake3",
  "gherkin",
@@ -5604,6 +5646,29 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
+]
+
+[[package]]
+name = "saphyr"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0f11167c67bce89a26f450f8621bcc6faff72d463a717db7c4f30d9c94a23b55"
+dependencies = [
+ "encoding_rs",
+ "hashlink",
+ "ordered-float 5.5.0",
+ "saphyr-parser",
+ "thiserror 2.0.20",
+]
+
+[[package]]
+name = "saphyr-parser"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8af5472a0fd13242ab1e30a2ae6290d5b875a095dd17b21c26d01d556cf766bd"
+dependencies = [
+ "arraydeque",
+ "thiserror 2.0.20",
 ]
 
 [[package]]

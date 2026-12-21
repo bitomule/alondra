@@ -60,6 +60,9 @@ pub use implementer_trial::TrialState;
 pub mod specs;
 mod spec_parts;
 pub mod spec_card;
+pub mod spec_summary;
+#[cfg(test)]
+mod spec_summary_tests;
 pub mod validation;
 pub mod person_judgment;
 pub mod delivery_validation;

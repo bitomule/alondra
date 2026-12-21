@@ -1,3 +1,4 @@
+// implements: task-close
 //! Closing the node of a task that is finished or cancelled: Alondra asks the node to clean up,
 //! waits for it to say so (or, while it is idle, for the configured wait to run out), closes its
 //! session with `claude rm` and records what became of it, which is what makes a closing task done.
