@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "a5bcc35109d4e13ab945119f10aecba7",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "pinned-tools/pinned-tools/bazel-commands-prepare-first",
+          "digest": "a37aca5ea38daceba16f467baba9ddf12a8e7f5de454a9a0aa1d62681e12d581"
+        },
+        {
+          "role": "child",
+          "id": "pinned-tools/pinned-tools/new-version-prepared-once",
+          "digest": "9de7f4ad4c149299904d11973b45e3eb72d956fd01cae5ea99823a9e9c3197ae"
+        },
+        {
+          "role": "child",
+          "id": "pinned-tools/pinned-tools/outside-a-pinning-repo-uses-path",
+          "digest": "554b00ce568cb3e997808869bce104a5b16b2c3b414e6f7c1dd6f6379cd389b2"
+        },
+        {
+          "role": "child",
+          "id": "pinned-tools/pinned-tools/prepared-copy-matches-the-pin",
+          "digest": "5e4b332f2373a24420a3a48b08bec0d28956041f1d9928161d3cb9819de060fb"
+        },
+        {
+          "role": "child",
+          "id": "pinned-tools/pinned-tools/prepared-version-starts-without-bazel",
+          "digest": "681701a67e4e5f5ff1fcb443eaa299594cb36160718d57c18c6ecc4e1c504923"
+        },
+        {
+          "role": "child",
+          "id": "pinned-tools/pinned-tools/unprepared-version-fails-fast",
+          "digest": "3a911d16577e1f70ff89b624c52dd4cd320619eb66d9a5bf1ff0385de7e8f933"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
