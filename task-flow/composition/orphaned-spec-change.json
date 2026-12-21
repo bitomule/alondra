@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "c3592195febb5da06da4abdcecc7bf6a",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/orphaned-spec-change/a-live-card-still-blocks",
+          "digest": "71be4a63b75792e3f6375db622e1ec325627a03f92b3a1364e0a1f70081ee457"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/orphaned-spec-change/asking-again-drops-the-orphan",
+          "digest": "9701a46b947f0d0c14b0d0e6ef327d0e8e402d8a4c9a1dc1d54538c97ebb0273"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
