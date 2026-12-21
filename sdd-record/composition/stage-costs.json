@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "65d1ca9b575d42b7cc518f096a5ff796",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "sdd-record/stage-costs/mixed-models-in-a-role",
+          "digest": "e5fa290684c362c9afdc9a9191e4cf55360242a04762a7508d50173471607d1a"
+        },
+        {
+          "role": "child",
+          "id": "sdd-record/stage-costs/one-entry-per-role",
+          "digest": "e53d7906b3203ce28363ce4b7bf471a0fd19b21131160df6f47c847fdc14e554"
+        },
+        {
+          "role": "child",
+          "id": "sdd-record/stage-costs/same-model-stays-apart",
+          "digest": "ed76641afb67c789931b2d2c0c1d9efe7b1bdc9045f4d81b08983f23889d871f"
+        },
+        {
+          "role": "child",
+          "id": "sdd-record/stage-costs/single-role",
+          "digest": "07cb7dfd71f96c2dea834e76d975414c724881f7b440424d168cf564a0f554e6"
+        },
+        {
+          "role": "child",
+          "id": "sdd-record/stage-costs/tokens",
+          "digest": "91cb94b2537d986460d2c944696b49f19f37292117649b5f5513c42732b5dab5"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
