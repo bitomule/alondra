@@ -265,7 +265,7 @@ exports_files(
 
 exports_files(
     ["specs/merge-queue/boundary.toml"],
-    visibility = ["//crates/engine-github:__pkg__"],
+    visibility = ["//crates/engine-github:__pkg__", "//crates/system:__pkg__"],
 )
 
 exports_files(

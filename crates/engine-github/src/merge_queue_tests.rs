@@ -350,6 +350,12 @@ fn owes_suite(suite: &str) -> Owed {
     Owed { suites: vec![suite.into()], judgments: vec![] }
 }
 
+/// The only thing the node hears is that its task closed after the merge, never that its branch was updated or a suite ran.
+fn assert_only_told_to_clean_up(world: &World) {
+    let told = told(&world.domain);
+    assert!(told.len() == 1 && told[0].contains("is finished and is closing"), "{told:?}");
+}
+
 const BILLING: &str = "crates/billing/src/lib.rs";
 const SHIPPING: &str = "crates/shipping/src/lib.rs";
 const INVOICES: &str = "crates/invoices/src/lib.rs";
@@ -370,7 +376,7 @@ async fn an_accepted_pull_request_that_is_only_behind_is_brought_up_to_date_and_
     assert_eq!((publications[0].0.head.as_str(), publications[0].1.new_head.as_str()), (HEAD, UPDATED));
     assert_eq!(world.merged(), [(7, UPDATED.to_owned())]);
     assert!(world.suites.requests().is_empty(), "no suite ran");
-    assert!(told(&world.domain).iter().all(|message| !message.contains("brought up to date")), "{:?}", told(&world.domain));
+    assert_only_told_to_clean_up(&world);
     assert!(feedback(&world.domain).is_empty() && problems(&world.domain).is_empty());
 }
 
@@ -420,13 +426,17 @@ async fn pull_requests_that_do_not_overlap_are_merged_while_the_suite_of_another
     world.accept_first();
     world.accept_second();
     world.update_to("t", UPDATED);
+    world.update_to("t8", SECOND_UPDATED);
     world.git.owes("t", UPDATED, owes_suite("billing/unit"));
     world.suites.ends("t", built(RECORDED, &["billing/unit"]));
     let mut merger = now();
 
-    until(&world, &mut merger, |world| world.merged().contains(&(8, SECOND.to_owned())) && !world.suites.requests().is_empty()).await;
+    until(&world, &mut merger, |world| world.merged().contains(&(8, SECOND_UPDATED.to_owned())) && !world.suites.requests().is_empty()).await;
 
-    assert_eq!(world.merged(), [(8, SECOND.to_owned())], "the pull request of billing is still waiting for its suite");
+    assert_eq!(world.merged(), [(8, SECOND_UPDATED.to_owned())], "the pull request of billing is still waiting for its suite");
+    let second: Vec<_> = world.git.publications().into_iter().filter(|(request, _)| request.worktree == worktree_of("t8")).collect();
+    assert_eq!(second.len(), 1, "pull request 8 was brought up to date");
+    assert_eq!((second[0].0.head_ref.as_str(), second[0].1.new_head.as_str()), ("shipping-fix", SECOND_UPDATED));
     gate.open();
     until(&world, &mut merger, |world| world.merged().len() == 2).await;
     assert_eq!(world.merged()[1], (7, RECORDED.to_owned()));
@@ -503,6 +513,7 @@ async fn an_expired_suite_is_run_without_the_node_and_the_pull_request_is_merged
     world.git.owes("t", UPDATED, owes_suite("billing/unit"));
     world.suites.ends("t", built(RECORDED, &["billing/unit"]));
     let tasks = world.domain.state().unwrap().tasks.len();
+    let cards = world.domain.state().unwrap().interactions.len();
     let mut merger = now();
 
     until(&world, &mut merger, |world| !world.merged().is_empty()).await;
@@ -510,9 +521,12 @@ async fn an_expired_suite_is_run_without_the_node_and_the_pull_request_is_merged
     assert_eq!(world.suites.requests(), [RunRequest { worktree: worktree_of("t"), head: UPDATED.into() }]);
     let publications = world.git.publications();
     assert_eq!(publications.len(), 2);
+    assert_eq!((publications[0].0.head_ref.as_str(), publications[0].1.new_head.as_str()), ("refunds", UPDATED), "the branch update goes to the task's branch");
     assert_eq!((publications[1].0.head.as_str(), publications[1].0.head_ref.as_str(), publications[1].1.new_head.as_str()), (UPDATED, "refunds", RECORDED));
     assert_eq!(world.merged(), [(7, RECORDED.to_owned())]);
-    assert!(feedback(&world.domain).is_empty() && problems(&world.domain).is_empty() && told(&world.domain).iter().all(|message| !message.contains("brought up to date")));
+    assert!(feedback(&world.domain).is_empty());
+    assert_only_told_to_clean_up(&world);
+    assert_eq!(world.domain.state().unwrap().interactions.len(), cards, "the user got no card");
     assert_eq!(world.domain.state().unwrap().tasks.len(), tasks, "no task was created");
     assert!(accepted(&world.domain));
     let state = world.domain.state().unwrap();
@@ -607,7 +621,7 @@ async fn the_suites_of_two_pull_requests_run_one_after_the_other() {
     assert_eq!(world.suites.peak.load(Ordering::SeqCst), 1);
     let runs: Vec<String> = world.events().into_iter().filter(|event| event.starts_with("start") || event.starts_with("end")).collect();
     assert_eq!(runs.len(), 4, "{runs:?}");
-    assert!(runs[0].starts_with("start") && runs[1].starts_with("end") && runs[2].starts_with("start") && runs[3].starts_with("end"), "{runs:?}");
+    assert_eq!(runs, ["start t", "end t", "start t8", "end t8"], "billing/unit, accepted first, runs before shipping/unit");
 }
 
 // spec: merge-queue.expired-suites/moved-branch-is-not-overwritten
@@ -688,10 +702,41 @@ async fn a_run_still_waiting_for_the_machine_never_starts_once_its_pull_request_
 }
 
 const BOUNDARY: &str = include_str!("../../../specs/merge-queue/boundary.toml");
+const OWN_SOURCES: [&str; 2] = [include_str!("domain_merges.rs"), include_str!("merge_queue.rs")];
+
+/// The files the merge queue reaches that another component owns, and which component owns them.
+const REACHED: [(&str, &str); 6] = [
+    ("crate::branch_refresh_flow", "branch-update"),
+    ("crate::domain_github", "github-reads"),
+    ("crate::domain_verdicts", "github-reads"),
+    ("crate::pr_identity", "task-close"),
+    ("alondra_domain_model::specs", "task-flow"),
+    ("ValidationItem", "task-flow"),
+];
+
+fn declared_dependencies() -> Vec<&'static str> {
+    let listed = BOUNDARY.lines().find_map(|line| line.strip_prefix("depends_on")).expect("the boundary lists what it depends on");
+    listed.split('"').skip(1).step_by(2).collect()
+}
 
 // spec: merge-queue.boundary/depends-on-branch-update-and-spec-engine
 #[test]
-fn the_components_the_merge_queue_depends_on_are_the_branch_update_the_spec_engine_the_spec_reading_the_github_reads_and_the_task_close() {
-    let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, ["[\"branch-update\", \"github-reads\", \"spec-engine\", \"spec-reading\", \"task-close\"]"]);
+fn the_components_the_merge_queue_depends_on_are_the_branch_update_the_spec_engine_the_spec_reading_the_github_reads_the_task_close_and_the_task_flow() {
+    assert_eq!(declared_dependencies(), ["branch-update", "github-reads", "spec-engine", "spec-reading", "task-close", "task-flow"]);
+}
+
+// spec: merge-queue.boundary/depends-on-branch-update-and-spec-engine
+#[test]
+fn every_file_of_another_component_the_merge_queue_source_reaches_belongs_to_a_declared_dependency() {
+    let declared = declared_dependencies();
+    for source in OWN_SOURCES {
+        for (reached, owner) in REACHED {
+            assert!(!source.contains(reached) || declared.contains(&owner), "{reached} belongs to {owner}, which the boundary does not declare");
+        }
+        let modules: BTreeSet<&str> = source.split("crate::").skip(1).filter_map(|rest| rest.split(|c: char| !(c.is_alphanumeric() || c == '_')).next()).collect();
+        for module in modules {
+            let known = module == "merge_queue" || REACHED.iter().any(|(reached, _)| reached.ends_with(&format!("::{module}")));
+            assert!(known, "crate::{module} is reached and no component is recorded as owning it");
+        }
+    }
 }

@@ -113,6 +113,30 @@ fn an_expired_suite_that_passes_is_run_once_and_recorded_in_a_commit_that_change
     assert_eq!(worktree.logged(), ["billing"], "nothing ran again");
 }
 
+// spec: merge-queue.expired-suites/expired-suite-runs-without-the-node
+#[test]
+fn the_entry_the_queue_records_holds_the_new_fingerprint_before_the_older_versions() {
+    let worktree = Worktree::new(&[("billing", &[("unit", "echo billing >> {log}")])]);
+    let entry = "specs/ledger/billing/suites/unit.toml";
+    let (older, _) = built(worktree.run(&worktree.head()));
+    in_repo(&worktree.root, &["checkout", "--quiet", &older]);
+    let before = fingerprints(&in_repo(&worktree.root, &["show", &format!("{older}:{entry}")]));
+    worktree.write("crates/billing/tests/refunds.rs", "// spec: billing.partial/part\n#[test]\nfn part() { assert!(true); }\n\n// spec: billing.partial/alone\n#[test]\nfn alone() {}\n");
+    let head = worktree.commit("Billing changes");
+
+    let (new_head, _) = built(worktree.run(&head));
+
+    let after = fingerprints(&in_repo(&worktree.root, &["show", &format!("{new_head}:{entry}")]));
+    assert_eq!(before.len(), 1);
+    assert_eq!(after.len(), 2, "{after:?}");
+    assert_ne!(after[0], before[0], "the fingerprint at the new head comes first");
+    assert_eq!(after[1], before[0], "the older version follows it");
+}
+
+fn fingerprints(entry: &str) -> Vec<String> {
+    entry.split('"').filter(|part| part.starts_with("sha256:")).map(str::to_owned).collect()
+}
+
 // spec: merge-queue.expired-suites/only-expired-suites-run
 #[test]
 fn only_the_suite_whose_inputs_changed_is_run_again() {
@@ -277,4 +301,29 @@ fn a_suite_runs_with_the_task_worktree_as_its_directory_and_no_reference_moves()
     assert_eq!(printed.len(), 1);
     assert_eq!(std::fs::canonicalize(&printed[0]).unwrap(), std::fs::canonicalize(&worktree.root).unwrap());
     assert_eq!(in_repo(&worktree.root, &["for-each-ref"]), references);
+}
+
+const SOURCE: &str = include_str!("suite_runs.rs");
+const BOUNDARY: &str = include_str!("../../../specs/merge-queue/boundary.toml");
+
+/// The files the suite runner reaches that another component owns, and which component owns them.
+const REACHED: [(&str, &str); 4] = [
+    ("crate::branch_refresh", "branch-update"),
+    ("crate::spec_worktree", "spec-reading"),
+    ("alondra_domain_model::specs", "task-flow"),
+    ("ValidationItem", "task-flow"),
+];
+
+// spec: merge-queue.boundary/depends-on-branch-update-and-spec-engine
+#[test]
+fn every_file_of_another_component_the_suite_runner_reaches_belongs_to_a_declared_dependency() {
+    let listed = BOUNDARY.lines().find_map(|line| line.strip_prefix("depends_on")).expect("the boundary lists what it depends on");
+    let declared: Vec<&str> = listed.split('"').skip(1).step_by(2).collect();
+    for (reached, owner) in REACHED {
+        assert!(!SOURCE.contains(reached) || declared.contains(&owner), "{reached} belongs to {owner}, which the boundary does not declare");
+    }
+    let modules: std::collections::BTreeSet<&str> = SOURCE.split("crate::").skip(1).filter_map(|rest| rest.split(|c: char| !(c.is_alphanumeric() || c == '_')).next()).collect();
+    for module in modules {
+        assert!(REACHED.iter().any(|(reached, _)| reached.ends_with(&format!("::{module}"))), "crate::{module} is reached and no component is recorded as owning it");
+    }
 }

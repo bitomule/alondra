@@ -201,3 +201,8 @@ state = "merged"
 [[step.expect]]
 check = "no_cards"
 task = "t1"
+
+[[step.expect]]
+check = "node_told"
+text = "brought up to date"
+times = 0
