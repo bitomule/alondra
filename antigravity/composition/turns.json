@@ -1,0 +1,133 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "60b312473c5c3bfc71c490a28f8c6961",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "antigravity/turns/a-session-that-never-opened-names-its-step",
+          "digest": "2dfcbb88b6a5abf18c49bd303eb16781105f216a4aae61ec9eb1f7ac71d18982"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/turns/api-failure-before-any-update-is-a-failed-turn",
+          "digest": "551e6a56af6ad473bd67327a9847dcdc6681ad25a93e6d92f796c0340cc78c56"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/turns/deadlines-are-absolute",
+          "digest": "2191491fdbc6239b7d0aae42d25e0a3570ff86dd202156a7706b82fb22dd9b12"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/turns/error-before-any-update-drops-the-input",
+          "digest": "68b955f53e652230ef86f5bbc01808d118396ae585ee9d8c79115c02e82ccb7b"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/turns/errors-by-their-structured-data",
+          "digest": "1e3151c6200d2f7f2ad7cf5c52a7b45c9555e6f66170369de379cc5aee6f4615"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/turns/event-cursors-are-contiguous",
+          "digest": "ffa96c4e5cab917ee7268d927c191d5c349caf8c0628d6f9ae7f289fb87ea99d"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/turns/events-queued-behind-a-receipt",
+          "digest": "30dd192b8c5c53fa86af72b711300bbd6b34badd6f2bc9f3000b5e6cc76e8fc2"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/turns/every-code-has-its-message",
+          "digest": "bb903594722d6449fddae760a4b9fe1dddd363094b40f195340bdfa46ef5b327"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/turns/host-lane-refuses-what-the-host-did-not-announce",
+          "digest": "e29ac5c4511fe706ecacf3a68fd6e2c17d35ea8d1df4499116bb85566fbd9cea"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/turns/host-output-before-close-is-read",
+          "digest": "27b244058cbd5f8d0d7578fc68681eefbf41a9240ee261fbfc7718604ecb5308"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/turns/host-that-ends-before-its-receipt",
+          "digest": "cae8e82884ed33ad973fe24e4bc6eda2d2b2e347a5fe8136f4c2277268e2cd2c"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/turns/late-update-after-a-prompt-ended-opens-no-turn",
+          "digest": "2ec040c7d7b97d98c9fb43efa3c9fda807108d966a365433b89a24f799aa8d5e"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/turns/only-a-refused-sign-in-asks-to-sign-in",
+          "digest": "c473ccec8c6b506e89b3d89ed256a39f8393d522b8d7c212bef3434f6b1e75ca"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/turns/prompt-of-a-dead-process",
+          "digest": "96d0f22677e6fc5dc4c3f5e735f0a30e83464d1c0704edb9683ef8d40bb1a1a8"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/turns/prompt-without-stop-reason-fails-its-turn",
+          "digest": "754b4e8da67dc368e1a2e285bdc5c818ac4f9a32aed8b3c9b99d927e5a73c30b"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/turns/pull-requests-only-from-a-successful-close",
+          "digest": "c21ec967a7f90361a75c5af1517a8816c78ad8b18d949fbaf9ffc43ab56e9ce6"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/turns/reconciled-work-is-antigravitys",
+          "digest": "b8c2d141b0753b121cfd4d9d928be6ebc0d154d01687e2e0a80a0962c214168a"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/turns/refusal-holds-only-before-agy-took-the-input",
+          "digest": "4275b5ba033fd4f79f4c0d328c8808667f6c72c467de80a1de6b62e462373012"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/turns/session-updates-open-no-turn",
+          "digest": "2d3dad71db4656010ebf994f5731c1a075fc088f013ae319e15eab6f7518057e"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/turns/stop-reasons",
+          "digest": "2c283304171775a5ce76474d2815d5b33b66eb98c630a63c76cbf49dccd00b61"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/turns/task-host-needs-decisions-and-no-orchestrator-host",
+          "digest": "f42d14861927c7f929e4cc89dd3544448d5d3ed7f672b67b5f965103defd4ee3"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/turns/turn-agy-opens-by-itself",
+          "digest": "216b451d9f6520e0a2ec2dd7b26aa34a88cb43020be699ab28f11c2f80f66c8c"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/turns/updates-of-another-session-ignored",
+          "digest": "8c16869d49102af64f8f12e72e8543ca6a42ca07aad7439393de3c35ef368364"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
