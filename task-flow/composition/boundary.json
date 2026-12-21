@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "74ebfe4fd23d659ed45136c8a9934b44",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/boundary/rules-reach-nothing-outside",
+          "digest": "d314e13c688bafa02ff91f2d147d6c33ffdb5e138a0df2e057104d5b0daaddef"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
