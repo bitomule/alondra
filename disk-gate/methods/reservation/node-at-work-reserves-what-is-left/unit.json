@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "5f07c8d62b55da03e04ca205fb69b955",
-      "verdict": "unmet",
+      "fingerprint": "e05bcabebe19645dbc87a41c53571928",
+      "verdict": "met",
       "evidence": [],
       "inputs": [
         {
@@ -94,9 +94,14 @@
         {
           "role": "test",
           "id": "crates/engine-admission/src/disk_gate_tests.rs",
-          "digest": "9bab7bf9e985a583edd0476412fa1982"
+          "digest": "3e86848b8481282c7a64b5faed8a3f6e"
         }
       ]
+    },
+    {
+      "fingerprint": "5f07c8d62b55da03e04ca205fb69b955",
+      "verdict": "unmet",
+      "evidence": []
     }
   ]
 }
