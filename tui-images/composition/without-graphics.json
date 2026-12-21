@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "58ca981a40d83d54567a7ca20ecefb85",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "tui-images/without-graphics/detail-line",
+          "digest": "92a52e6bf5422fd9eb3b76921109e48760cf5ed5828c3d653a9ce2d0f191c798"
+        },
+        {
+          "role": "child",
+          "id": "tui-images/without-graphics/reader-line-opens-it",
+          "digest": "f104f580e7a16b71c604711c777bf187f4d149df01f24ea1d650b6bf56ac0bb0"
+        },
+        {
+          "role": "child",
+          "id": "tui-images/without-graphics/table-opens-each-image",
+          "digest": "793ee125ca6630726f5fe3d14f3f1ccbd5d99eb81f35a693e21928ac560078bb"
+        },
+        {
+          "role": "child",
+          "id": "tui-images/without-graphics/unnamed-image",
+          "digest": "7de115b485aa114c249a68d7dde32d18c7166cc4fa5b3c50bfc0f57e457e5320"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
