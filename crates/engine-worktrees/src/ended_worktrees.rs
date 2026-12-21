@@ -166,6 +166,10 @@ async fn release_one(domain: &dyn Runtime, task: &Task, path: &str, source: Sour
         log!("leaving {path} of {} as it is: {why}", task.id);
         return Ok(if source == Source::Launched { Released::Left } else { Released::Ended(WorktreeEnd::UsersOwn) });
     }
+    if worktrees.locked_by_another(dir) {
+        log!("leaving {path} of {} as it is: another program locked it", task.id);
+        return Ok(Released::Left);
+    }
     if crate::task_worktrees::heir(domain, task, path)?.is_some() {
         return Ok(if matches!(source, Source::Recorded { .. }) { Released::Ended(WorktreeEnd::HandedOver) } else { Released::Left });
     }
@@ -281,19 +285,20 @@ pub async fn release_all(domain: &dyn Runtime, task: &Task) -> Result<()> {
     add_copies(domain, task, &mut listing).await;
     let paths = candidates(domain, &domain.state(), task, &listing)?;
     release_paths(domain, task, paths, false).await?;
-    remove_orphans(domain, &listing).await;
+    remove_orphans(domain, &listing, Some(&task.id)).await;
     Ok(())
 }
 
 /// The folders some task still has a say on: an open task's, one a card asked about or the user
-/// keeps, and one an ended task has yet to release.
-fn held_folders(domain: &dyn Runtime, state: &DomainState) -> (HashSet<PathBuf>, HashSet<String>) {
+/// keeps, and one an ended task has yet to release. `ending` is the task whose end releases them.
+fn held_folders(domain: &dyn Runtime, state: &DomainState, ending: Option<&TaskId>) -> (HashSet<PathBuf>, HashSet<String>) {
     let mut paths: HashSet<PathBuf> = asked_paths(state).iter().map(|path| canonical(Path::new(path))).collect();
     paths.extend(kept_by_user(state).into_iter().map(|path| canonical(Path::new(path))));
     let mut names = HashSet::new();
     for task in state.tasks.values() {
         let open = !task.over();
-        paths.extend(task.worktrees.iter().filter(|(_, worktree)| open || worktree.end.is_none())
+        let says = open && Some(&task.id) != ending;
+        paths.extend(task.worktrees.iter().filter(|(_, worktree)| says || worktree.end.is_none())
             .map(|(path, _)| canonical(Path::new(path))));
         if open {
             names.insert(slug(&task.id.0));
@@ -304,9 +309,9 @@ fn held_folders(domain: &dyn Runtime, state: &DomainState) -> (HashSet<PathBuf>,
     (paths, names)
 }
 
-/// The folders an ended task recorded as its own, whatever their record says now.
-fn recorded_by_ended(state: &DomainState) -> HashSet<PathBuf> {
-    state.tasks.values().filter(|task| task.over())
+/// The folders an ended task, or the one ending now, recorded as its own, whatever their record says now.
+fn recorded_by_ended(state: &DomainState, ending: Option<&TaskId>) -> HashSet<PathBuf> {
+    state.tasks.values().filter(|task| task.over() || Some(&task.id) == ending)
         .flat_map(|task| task.worktrees.keys().map(|path| canonical(Path::new(path))))
         .collect()
 }
@@ -314,10 +319,10 @@ fn recorded_by_ended(state: &DomainState) -> HashSet<PathBuf> {
 /// Removes each listed worktree under a worktrees folder that an ended task recorded and no task
 /// still holds, unlocked and with no work of its own; its branch stays. A worktree no task ever
 /// recorded is never removed: it is written down for `alondra doctor` to list.
-async fn remove_orphans(domain: &dyn Runtime, listing: &[Listed]) {
+async fn remove_orphans(domain: &dyn Runtime, listing: &[Listed], ending: Option<&TaskId>) {
     let state = domain.state();
-    let (held, names) = held_folders(domain, &state);
-    let ended = recorded_by_ended(&state);
+    let (held, names) = held_folders(domain, &state, ending);
+    let ended = recorded_by_ended(&state, ending);
     let recorded: HashSet<PathBuf> = state.tasks.values().flat_map(|task| task.worktrees.keys().map(|path| canonical(Path::new(path)))).collect();
     drop(state);
     let worktrees = domain.ports().worktrees();
@@ -379,7 +384,7 @@ pub async fn sweep(domain: &dyn Runtime) -> Result<()> {
             log!("could not release the worktrees of {id}: {error:#}");
         }
     }
-    remove_orphans(domain, &listing).await;
+    remove_orphans(domain, &listing, None).await;
     Ok(())
 }
 

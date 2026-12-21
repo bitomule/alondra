@@ -341,6 +341,10 @@ pub trait Worktrees: Send + Sync {
     fn unlock<'a>(&'a self, _dir: &'a Path) -> Git<'a, ()> {
         Box::pin(async {})
     }
+    /// Whether something other than Alondra locked the worktree at `dir`: it stays while it is.
+    fn locked_by_another(&self, _dir: &Path) -> bool {
+        false
+    }
     /// Deletes the linked worktree at `top`, wherever it is and as it is: never a main checkout.
     fn remove_linked<'a>(&'a self, top: &'a Path) -> Git<'a, Result<TaskWorktree, String>>;
     /// Where a node launched in `cwd` works.
