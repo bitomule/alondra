@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e9a97fe131452a22a8d2e5fde083ffa8",
+      "fingerprint": "20bc76271a259b85a65e2d1c56e30ad7",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -32,9 +32,759 @@
           "digest": "b284c684024e0bb6b80444e3d43b785e"
         },
         {
+          "role": "package",
+          "id": "extensions/bazel/extension.json",
+          "digest": "3b4f8d6e2347d50b60385f39998bd75c"
+        },
+        {
+          "role": "package",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
           "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "selector",
+          "id": ".bazelignore",
+          "digest": "2514ae58fd10067fa8550f6589eb8dfc"
+        },
+        {
+          "role": "selector",
+          "id": ".bazeliskrc",
+          "digest": "1ef980a1234a4c236dda2640bb7700ba"
+        },
+        {
+          "role": "selector",
+          "id": ".bazelrc",
+          "digest": "5ef766445aa369b49a7c21d108feb8b2"
+        },
+        {
+          "role": "selector",
+          "id": ".bazelversion",
+          "digest": "026b821205f90f97817ce58292c3b4ef"
+        },
+        {
+          "role": "selector",
+          "id": ".github/BUILD.bazel",
+          "digest": "db21c813a111c271c40aabc87f920736"
+        },
+        {
+          "role": "selector",
+          "id": ".github/workflows/BUILD.bazel",
+          "digest": "cba3e03faec14e018ec5b094dfc7b06d"
+        },
+        {
+          "role": "selector",
+          "id": "BUILD.bazel",
+          "digest": "d5b9eefc197a94e843bfb79c31e56592"
+        },
+        {
+          "role": "selector",
+          "id": "MODULE.bazel",
+          "digest": "0135b0f08d8e7bce57667c264e32ebcd"
+        },
+        {
+          "role": "selector",
+          "id": "MODULE.bazel.lock",
+          "digest": "05c0308acdca19cdd29016740b2ba0cf"
+        },
+        {
+          "role": "selector",
+          "id": "agent-host/BUILD.bazel",
+          "digest": "69c0504a53ed5a0873e48a80124757a5"
+        },
+        {
+          "role": "selector",
+          "id": "agent-host/toolchain.bzl",
+          "digest": "b76eeb2ceaaffd01801ec5632cd76b49"
+        },
+        {
+          "role": "selector",
+          "id": "apple/BUILD.bazel",
+          "digest": "e397561328b61ca0f40ccc0d441c8adb"
+        },
+        {
+          "role": "selector",
+          "id": "apple/Contract/BUILD.bazel",
+          "digest": "2ed3e205c5aa990e54f9f2e8f395623c"
+        },
+        {
+          "role": "selector",
+          "id": "apple/Data/Account/BUILD.bazel",
+          "digest": "eba411c9b3b22cd68dbf7ed636fec47a"
+        },
+        {
+          "role": "selector",
+          "id": "apple/Data/Attachments/BUILD.bazel",
+          "digest": "251e71cc630732e10092c93c0937f441"
+        },
+        {
+          "role": "selector",
+          "id": "apple/Data/Feed/BUILD.bazel",
+          "digest": "bc919f551a117e3dccd52cc479de0455"
+        },
+        {
+          "role": "selector",
+          "id": "apple/Data/Iroh/BUILD.bazel",
+          "digest": "be7bec2e54fba9bd91d147f97e5fee9b"
+        },
+        {
+          "role": "selector",
+          "id": "apple/Data/LiveActivity/BUILD.bazel",
+          "digest": "e1671a27275fb2d0bc7b455bf4f64fd5"
+        },
+        {
+          "role": "selector",
+          "id": "apple/Data/Notifications/BUILD.bazel",
+          "digest": "48b73cedc73738b938396b14a37c7fc1"
+        },
+        {
+          "role": "selector",
+          "id": "apple/Data/Pairing/BUILD.bazel",
+          "digest": "58b93999d6eac15ba82d8313bf652126"
+        },
+        {
+          "role": "selector",
+          "id": "apple/Data/Sync/BUILD.bazel",
+          "digest": "ed9b681c17fafe4bc72a3d0d88790786"
+        },
+        {
+          "role": "selector",
+          "id": "apple/Data/Transport/BUILD.bazel",
+          "digest": "96ee0f964c54cc7e535079f9283990e9"
+        },
+        {
+          "role": "selector",
+          "id": "apple/Demo/BUILD.bazel",
+          "digest": "f50a8245e295018b4126bc9d550a6a62"
+        },
+        {
+          "role": "selector",
+          "id": "apple/Design/BUILD.bazel",
+          "digest": "2f66094824b0fe132227c67190463f43"
+        },
+        {
+          "role": "selector",
+          "id": "apple/Features/BUILD.bazel",
+          "digest": "ed0b3720871455f42ab647e0cc97626f"
+        },
+        {
+          "role": "selector",
+          "id": "apple/Mermaid/BUILD.bazel",
+          "digest": "ed19087ecb26bd80e2796e7bb13b50bb"
+        },
+        {
+          "role": "selector",
+          "id": "apple/NativeHarness/BUILD.bazel",
+          "digest": "f2928cf1ab9f0c436e026fa3043c8348"
+        },
+        {
+          "role": "selector",
+          "id": "apple/Testing/BUILD.bazel",
+          "digest": "194677f54881184e165b88852ca97540"
+        },
+        {
+          "role": "selector",
+          "id": "apple/Testing/Entitlements/BUILD.bazel",
+          "digest": "c86cd703be9c3c6808d8165127fff00d"
+        },
+        {
+          "role": "selector",
+          "id": "apple/Testing/Fixtures/BUILD.bazel",
+          "digest": "e0b8fb1322d7f2c7b5c1268c5899f45f"
+        },
+        {
+          "role": "selector",
+          "id": "apple/Testing/MacSnapshots/BUILD.bazel",
+          "digest": "806f3a4774a68d6b89bad01e889b0b75"
+        },
+        {
+          "role": "selector",
+          "id": "apple/Testing/Quality/BUILD.bazel",
+          "digest": "3c5aabf69690042fb9df686fa11af97d"
+        },
+        {
+          "role": "selector",
+          "id": "apple/Testing/Samples/BUILD.bazel",
+          "digest": "55d2e372b56df37851e02ed30b844e42"
+        },
+        {
+          "role": "selector",
+          "id": "apple/Testing/Simulator/BUILD.bazel",
+          "digest": "34972c78ab080d452475e6fb07826c23"
+        },
+        {
+          "role": "selector",
+          "id": "apple/Testing/Simulator/config.bzl",
+          "digest": "f8a4ea4693f74413aa1678b6715eced9"
+        },
+        {
+          "role": "selector",
+          "id": "apple/Testing/Snapshots/BUILD.bazel",
+          "digest": "71395ee9d50f2ff155db3085bd4c518e"
+        },
+        {
+          "role": "selector",
+          "id": "apple/Testing/TriageTouch/BUILD.bazel",
+          "digest": "d46ce72bc84f84b50e4ab83013206b04"
+        },
+        {
+          "role": "selector",
+          "id": "apple/Version/BUILD.bazel",
+          "digest": "a19fc5b2428196dd404d0c386d8141d3"
+        },
+        {
+          "role": "selector",
+          "id": "apple/entitlements.bzl",
+          "digest": "e3a10e6193fcbd6f9b62685d233cb607"
+        },
+        {
+          "role": "selector",
+          "id": "apple/iOS/UI/BUILD.bazel",
+          "digest": "9d03942c89f4ba5aead551e04498ba5a"
+        },
+        {
+          "role": "selector",
+          "id": "apple/swift.bzl",
+          "digest": "23c0df6b03daadc7d31bc9ed31f2c86e"
+        },
+        {
+          "role": "selector",
+          "id": "bazel/env/BUILD.bazel",
+          "digest": "f52d5e601f5dd48067da1110f09b5258"
+        },
+        {
+          "role": "selector",
+          "id": "bazel/env/tools.bzl",
+          "digest": "70d62675764b9057276d0866950f9b66"
+        },
+        {
+          "role": "selector",
+          "id": "bazel/incremental/BUILD.bazel",
+          "digest": "840f4272fa2e9c1bc0b29547ae3acd55"
+        },
+        {
+          "role": "selector",
+          "id": "bazel/incremental/tests/BUILD.bazel",
+          "digest": "f5f8e99593f9e4dc164091d437e78cd9"
+        },
+        {
+          "role": "selector",
+          "id": "bazel/incremental/tests/rust_incremental_test.bzl",
+          "digest": "f968957b9d9e841ce874f622e021b121"
+        },
+        {
+          "role": "selector",
+          "id": "bazel/rules/BUILD.bazel",
+          "digest": "a6b3ef4ca4e20d5c3198031e54b7b0c2"
+        },
+        {
+          "role": "selector",
+          "id": "bazel/rules/opt_test.bzl",
+          "digest": "f1e2b1949b18464c07dc94cf4b5eee3d"
+        },
+        {
+          "role": "selector",
+          "id": "bazel/rules/rust.bzl",
+          "digest": "67f3f581e68034e9554070aa6a3c71a9"
+        },
+        {
+          "role": "selector",
+          "id": "bazel/rules/rust_inputs_test.bzl",
+          "digest": "f22222693ed110f3df53de21850f6751"
+        },
+        {
+          "role": "selector",
+          "id": "bazel/rules/rust_link_test.bzl",
+          "digest": "778d176684fa2559bfd4fb75f5dd54d4"
+        },
+        {
+          "role": "selector",
+          "id": "bazel/rules/rust_sources.bzl",
+          "digest": "2b73eed8d31e9b258a08260aaa422b29"
+        },
+        {
+          "role": "selector",
+          "id": "bazel/rules/rust_test.bzl",
+          "digest": "41eae2454134e7605d06ea093aa7047f"
+        },
+        {
+          "role": "selector",
+          "id": "bazel/rules/tree.bzl",
+          "digest": "caf2377dd48f9ebf9e74ba2656c2a4b0"
+        },
+        {
+          "role": "selector",
+          "id": "crates/BUILD.bazel",
+          "digest": "5e53d63acb16a81f317a4bad35aad483"
+        },
+        {
+          "role": "selector",
+          "id": "crates/agent-application/BUILD.bazel",
+          "digest": "627cb4bf8cd95523a24b1fe134c4a10d"
+        },
+        {
+          "role": "selector",
+          "id": "crates/agent-protocol/BUILD.bazel",
+          "digest": "66b6cf098727eefa174638df04d034d1"
+        },
+        {
+          "role": "selector",
+          "id": "crates/agent-runtime/BUILD.bazel",
+          "digest": "4383eb19fcb53bbbff3811beda2bc087"
+        },
+        {
+          "role": "selector",
+          "id": "crates/alondra/BUILD.bazel",
+          "digest": "a93659b09246954aa93ac01249db2671"
+        },
+        {
+          "role": "selector",
+          "id": "crates/alondra/catalog.bzl",
+          "digest": "783088bb6a6dcd75d2dd0f2ddb9cc805"
+        },
+        {
+          "role": "selector",
+          "id": "crates/alondrad/BUILD.bazel",
+          "digest": "9aaec3df50d1093a45fb4e4602612e26"
+        },
+        {
+          "role": "selector",
+          "id": "crates/cli-mcp/BUILD.bazel",
+          "digest": "bcbdf2c4b927ab6ffcec9a97e3c0d521"
+        },
+        {
+          "role": "selector",
+          "id": "crates/cli-report/BUILD.bazel",
+          "digest": "1e8abb1d663d2bd2b32560bc2a6ee250"
+        },
+        {
+          "role": "selector",
+          "id": "crates/cli-tui/BUILD.bazel",
+          "digest": "26f193595c6d1df682d912f85fc3ddb9"
+        },
+        {
+          "role": "selector",
+          "id": "crates/cli/BUILD.bazel",
+          "digest": "f5b88b6622a87e97d7ae12b9dd690ad2"
+        },
+        {
+          "role": "selector",
+          "id": "crates/client-port/BUILD.bazel",
+          "digest": "28d7227100e0badf2bf53ca11c074089"
+        },
+        {
+          "role": "selector",
+          "id": "crates/client-transport/BUILD.bazel",
+          "digest": "575a2797ab2830afd3e53e1fde8f26b3"
+        },
+        {
+          "role": "selector",
+          "id": "crates/command-runs/BUILD.bazel",
+          "digest": "e3c027d865c691b267e153fd7e5cd61d"
+        },
+        {
+          "role": "selector",
+          "id": "crates/core/BUILD.bazel",
+          "digest": "c9bcf598bcad03fb9fc0d8af6344e3f8"
+        },
+        {
+          "role": "selector",
+          "id": "crates/daemon-engine-model/BUILD.bazel",
+          "digest": "68e67f54af26d7648ed7f660f79bdb86"
+        },
+        {
+          "role": "selector",
+          "id": "crates/daemon-engine/BUILD.bazel",
+          "digest": "9a1e35687e96904c7fbb82bfe46c694f"
+        },
+        {
+          "role": "selector",
+          "id": "crates/daemon-server/BUILD.bazel",
+          "digest": "24f69411c1a4fbf1faf1b8e80fca7a74"
+        },
+        {
+          "role": "selector",
+          "id": "crates/daemon-support/BUILD.bazel",
+          "digest": "de1405a7894170f6c01bb0d99327ce61"
+        },
+        {
+          "role": "selector",
+          "id": "crates/domain-model/BUILD.bazel",
+          "digest": "a0fc5579bd6979184c03cab1135a3189"
+        },
+        {
+          "role": "selector",
+          "id": "crates/domain-rules/BUILD.bazel",
+          "digest": "48edc42556dde594455984d33de93ba6"
+        },
+        {
+          "role": "selector",
+          "id": "crates/domain-store-schema/BUILD.bazel",
+          "digest": "0e8af650a3f27c19d0b911dd8001b0a5"
+        },
+        {
+          "role": "selector",
+          "id": "crates/domain/BUILD.bazel",
+          "digest": "e3b06ac50c8f08c6612506517e60650c"
+        },
+        {
+          "role": "selector",
+          "id": "crates/e2e/BUILD.bazel",
+          "digest": "183220effc9d34fdcb351f357d3cba45"
+        },
+        {
+          "role": "selector",
+          "id": "crates/engine-admission/BUILD.bazel",
+          "digest": "6c64ecf9f3bbae7a864cc7d1be6b8b14"
+        },
+        {
+          "role": "selector",
+          "id": "crates/engine-doubles/BUILD.bazel",
+          "digest": "b6de2ec35639fa6ef8b9f7476d81210b"
+        },
+        {
+          "role": "selector",
+          "id": "crates/engine-github/BUILD.bazel",
+          "digest": "f343f58d2f8bffcaa26555d0a0cb2b4c"
+        },
+        {
+          "role": "selector",
+          "id": "crates/engine-kernel-api/BUILD.bazel",
+          "digest": "4c0d79968ea9a398e8142e3789efca34"
+        },
+        {
+          "role": "selector",
+          "id": "crates/engine-kernel/BUILD.bazel",
+          "digest": "9ef845b2124c1c4f31b31b9d6e88ca40"
+        },
+        {
+          "role": "selector",
+          "id": "crates/engine-live/BUILD.bazel",
+          "digest": "fc963e859c7456fab1938439a5519371"
+        },
+        {
+          "role": "selector",
+          "id": "crates/engine-mcp/BUILD.bazel",
+          "digest": "bb9738c72b8e95f40b6fda686fb26eb6"
+        },
+        {
+          "role": "selector",
+          "id": "crates/engine-orchestrator/BUILD.bazel",
+          "digest": "a3691f3323be9be8e87eef495392d62e"
+        },
+        {
+          "role": "selector",
+          "id": "crates/engine-ports/BUILD.bazel",
+          "digest": "b65e952edc595679dffd41b2a9ad6525"
+        },
+        {
+          "role": "selector",
+          "id": "crates/engine-sdk/BUILD.bazel",
+          "digest": "a5d913763a98246a37fb9d4847d40846"
+        },
+        {
+          "role": "selector",
+          "id": "crates/engine-worktrees/BUILD.bazel",
+          "digest": "f0159337fb7391ea5bb79b225a66c716"
+        },
+        {
+          "role": "selector",
+          "id": "crates/foundation/BUILD.bazel",
+          "digest": "5f603038df3e7250691ce5308c3a935c"
+        },
+        {
+          "role": "selector",
+          "id": "crates/github-gh/BUILD.bazel",
+          "digest": "f41fa1f6a6fc4a7f9f1444f96a26ed79"
+        },
+        {
+          "role": "selector",
+          "id": "crates/host/BUILD.bazel",
+          "digest": "4becb27659f1d44b7828ae7197c34273"
+        },
+        {
+          "role": "selector",
+          "id": "crates/machine-model/BUILD.bazel",
+          "digest": "0fd0e8701cf600a9d93d4f59ba000298"
+        },
+        {
+          "role": "selector",
+          "id": "crates/memory-budget/BUILD.bazel",
+          "digest": "1cfe61989db3b0d98f249a04f293f07a"
+        },
+        {
+          "role": "selector",
+          "id": "crates/process-group/BUILD.bazel",
+          "digest": "99d4d7b45d8df641f98ee95af94f1b54"
+        },
+        {
+          "role": "selector",
+          "id": "crates/provider-antigravity/BUILD.bazel",
+          "digest": "ba769e73da8b32e0a2dea5301cc88e54"
+        },
+        {
+          "role": "selector",
+          "id": "crates/provider-claude/BUILD.bazel",
+          "digest": "e4a72142e3167704b62f7d514fcced8b"
+        },
+        {
+          "role": "selector",
+          "id": "crates/provider-claude/build_inputs_test.bzl",
+          "digest": "0d13bedadb2b78d309fb326c3ac8a34c"
+        },
+        {
+          "role": "selector",
+          "id": "crates/provider-codex/BUILD.bazel",
+          "digest": "14bf344647fb8a4188099bbf74b4b3c5"
+        },
+        {
+          "role": "selector",
+          "id": "crates/provider-conformance/BUILD.bazel",
+          "digest": "bb2ff160ce49cbd936e3bbf6055a8623"
+        },
+        {
+          "role": "selector",
+          "id": "crates/provider-contract/BUILD.bazel",
+          "digest": "5977ff93062f2ef122b6ba0fbe3b0903"
+        },
+        {
+          "role": "selector",
+          "id": "crates/provider-host/BUILD.bazel",
+          "digest": "703a0bb64c3b621174c7d40f025b350e"
+        },
+        {
+          "role": "selector",
+          "id": "crates/relay/BUILD.bazel",
+          "digest": "734a33c41f31d8863d4b38b1e069a8aa"
+        },
+        {
+          "role": "selector",
+          "id": "crates/scenarios-transcript/BUILD.bazel",
+          "digest": "49796fda73747eb0da9f83727f33a747"
+        },
+        {
+          "role": "selector",
+          "id": "crates/scenarios/BUILD.bazel",
+          "digest": "0958aad6af52ee4f588c9add64f34468"
+        },
+        {
+          "role": "selector",
+          "id": "crates/spec-cli/BUILD.bazel",
+          "digest": "f3aa5d66d868df9288f75a559ea29a58"
+        },
+        {
+          "role": "selector",
+          "id": "crates/spec-engine/BUILD.bazel",
+          "digest": "6afc5712aa8b502f91ad8e137655383b"
+        },
+        {
+          "role": "selector",
+          "id": "crates/store-sqlite/BUILD.bazel",
+          "digest": "c783c5bcdcbbfad4ee67d00e7b6fa2a9"
+        },
+        {
+          "role": "selector",
+          "id": "crates/store/BUILD.bazel",
+          "digest": "74aa8e5297dc8946e446deabaa250bdc"
+        },
+        {
+          "role": "selector",
+          "id": "crates/system/BUILD.bazel",
+          "digest": "9886939cc54f75816d11463c48214654"
+        },
+        {
+          "role": "selector",
+          "id": "crates/view-model/BUILD.bazel",
+          "digest": "3af5d4ee834884a5273142c60b4a6cce"
+        },
+        {
+          "role": "selector",
+          "id": "crates/views/BUILD.bazel",
+          "digest": "5b7aa2f758a9eaf61e4e54f396534034"
+        },
+        {
+          "role": "selector",
+          "id": "deploy/apple/BUILD.bazel",
+          "digest": "a0c69f083ba4bda423d4bf44a24eb4db"
+        },
+        {
+          "role": "selector",
+          "id": "deploy/brew/BUILD.bazel",
+          "digest": "9e92d946be9c6ac5900fd604b5ba0e86"
+        },
+        {
+          "role": "selector",
+          "id": "extensions/all-tests/BUILD.bazel",
+          "digest": "b1e5412f2f4ddac0e2992cbc8898eaa6"
+        },
+        {
+          "role": "selector",
+          "id": "extensions/bazel/BUILD.bazel",
+          "digest": "f754c86145f2036fc247e1fcfe07bef5"
+        },
+        {
+          "role": "selector",
+          "id": "fixtures/accounts/BUILD.bazel",
+          "digest": "bc575d317059a563508ed65773b1b07e"
+        },
+        {
+          "role": "selector",
+          "id": "fixtures/cli/BUILD.bazel",
+          "digest": "035761047332e48daf3418c0e28ce44d"
+        },
+        {
+          "role": "selector",
+          "id": "fixtures/client-v2/BUILD.bazel",
+          "digest": "f5e82e98109a0732cf160c303422a180"
+        },
+        {
+          "role": "selector",
+          "id": "fixtures/domain-v2/BUILD.bazel",
+          "digest": "bc575d317059a563508ed65773b1b07e"
+        },
+        {
+          "role": "selector",
+          "id": "fixtures/markdown/BUILD.bazel",
+          "digest": "71da3bf9195cb3132d5baff311d70764"
+        },
+        {
+          "role": "selector",
+          "id": "fixtures/push/BUILD.bazel",
+          "digest": "544897df422c67f2170809134469d841"
+        },
+        {
+          "role": "selector",
+          "id": "fixtures/report/BUILD.bazel",
+          "digest": "1941af90d6fa8375858a97ec0c380db9"
+        },
+        {
+          "role": "selector",
+          "id": "fixtures/transcripts/BUILD.bazel",
+          "digest": "1b9506be078c1c9565c16d9df066d6a2"
+        },
+        {
+          "role": "selector",
+          "id": "fixtures/views/BUILD.bazel",
+          "digest": "a0693ee43e70bf19c9e0d31a021e122c"
+        },
+        {
+          "role": "selector",
+          "id": "fixtures/workflow/BUILD.bazel",
+          "digest": "9562d10dd094272af129e6210add4a45"
+        },
+        {
+          "role": "selector",
+          "id": "launchd/BUILD.bazel",
+          "digest": "3b4136b841d7f49a3b5db70398c12eb3"
+        },
+        {
+          "role": "selector",
+          "id": "signing/BUILD.bazel",
+          "digest": "8154ab3c71f422b313fd2efa252958af"
+        },
+        {
+          "role": "selector",
+          "id": "signing/profiles.bzl",
+          "digest": "5f583e143b2a7190f5efe381b0d95ac1"
+        },
+        {
+          "role": "selector",
+          "id": "signing/profiles_test.bzl",
+          "digest": "87fb4b63814e48a5a565adac01b830da"
+        },
+        {
+          "role": "selector",
+          "id": "signing/repo.bzl",
+          "digest": "cdd76ee1a27d61f5325a0e0e68bf37f4"
+        },
+        {
+          "role": "selector",
+          "id": "signing/signing.example.bzl",
+          "digest": "18414a5a21f4e64056921797c0324c58"
+        },
+        {
+          "role": "selector",
+          "id": "tests/native/claude/BUILD.bazel",
+          "digest": "5a87c20473ef26fb23ef5ddca7244f87"
+        },
+        {
+          "role": "selector",
+          "id": "tests/native/claude/artifact.bzl",
+          "digest": "d4bdbe1582f1c5e8850a0b25cb0da140"
+        },
+        {
+          "role": "selector",
+          "id": "tests/sandbox/BUILD.bazel",
+          "digest": "92d882e3f2b57a5c120b6b1e6085ffe0"
+        },
+        {
+          "role": "selector",
+          "id": "tests/system/macos/BUILD.bazel",
+          "digest": "24b81d329deb2f919a9311fa88f6bc00"
+        },
+        {
+          "role": "selector",
+          "id": "tools/BUILD.bazel",
+          "digest": "e75369897c44cdbd3f037e1b9ea9bea7"
+        },
+        {
+          "role": "selector",
+          "id": "tools/ci/BUILD.bazel",
+          "digest": "5fc911d5ec87353e444bad7fb0d726d4"
+        },
+        {
+          "role": "selector",
+          "id": "tools/layers/BUILD.bazel",
+          "digest": "8acf4c05f956e536139f8c11de0260e6"
+        },
+        {
+          "role": "selector",
+          "id": "tools/layers/crate_layers.bzl",
+          "digest": "c538339341df0212ee34c0e9848e3827"
+        },
+        {
+          "role": "selector",
+          "id": "tools/layers/crates.bzl",
+          "digest": "598df06d224242dbcb958b793afce235"
+        },
+        {
+          "role": "selector",
+          "id": "tools/private_literals.bzl",
+          "digest": "0a0762e4dd8d3384a5505c13f3c518df"
+        },
+        {
+          "role": "selector",
+          "id": "tools/private_literals_source.bzl",
+          "digest": "5ea1561d7f4353bf72a53d9b21b72ab0"
+        },
+        {
+          "role": "selector",
+          "id": "tools/private_literals_source_test.bzl",
+          "digest": "687d057fa4cbd33119cdcc78624e4f3f"
+        },
+        {
+          "role": "selector",
+          "id": "tools/sandbox/BUILD.bazel",
+          "digest": "b14c8aec43c3aa339bd89773022f58e0"
+        },
+        {
+          "role": "selector",
+          "id": "tools/shared.bzl",
+          "digest": "cd4403d02e15fe11bf5aadc4835950b1"
+        },
+        {
+          "role": "selector",
+          "id": "tools/worktree_setup_test/BUILD.bazel",
+          "digest": "bce416cd29ace5fc7a86ac5f0e694709"
+        },
+        {
+          "role": "selector",
+          "id": "version.bzl",
+          "digest": "e700fcb8d8cabf82feee8ea693235555"
         },
         {
           "role": "test",
@@ -42,6 +792,11 @@
           "digest": "ededa1c181b18afc315750cb61bb0c57"
         }
       ]
+    },
+    {
+      "fingerprint": "e9a97fe131452a22a8d2e5fde083ffa8",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
