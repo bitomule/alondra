@@ -1,0 +1,83 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "090806f9d8cf4f40431b17a00541e77d",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/blocked-delivery/answer-twice",
+          "digest": "e79ec63aa7a870a4006957590cbf3b9be5ff6ba6dcfa3467d11dcb4f3e19a12d"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/blocked-delivery/base-missing-is-refused",
+          "digest": "2d788b4ae831896a7fca0dcf9a92c9c86bafea1a7970c2512892ff963df71b77"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/blocked-delivery/blocked-not-counted",
+          "digest": "c8c3d8b4d15032e98f7bb4d84131b616753b4c67c01b9be9555dd368e0933705"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/blocked-delivery/changed-refusal-names-the-exit",
+          "digest": "9bcbdc9ef0b361a19da0f9549c845711185772b73a59769a9b003bd347ca21b8"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/blocked-delivery/conflict-refusal-names-the-exit",
+          "digest": "cabd10d275a1ba012705c174f562a8db32576e91bd1c2479a9aa4811e21bf268"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/blocked-delivery/delivers-without-new-validator",
+          "digest": "3290fee0242939890329240e2952ca6f48566b5fb40313aa943639e068215233"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/blocked-delivery/lists-unrecorded-ledger-entries",
+          "digest": "7064f2f36a403ae41cd26d26cbc74878e58b4b25c67fbc44e74733949e10fe1b"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/blocked-delivery/met-round-hands-back",
+          "digest": "88abb66928495e617985119ccb15a3c4ad7ebf4e049f8de8853234420f9ff18b"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/blocked-delivery/open-round-refusal-names-the-exit",
+          "digest": "79a896dd574fb06a60cc1e7b9f622245aa016a2a4d901ed582547752130e4ce3"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/blocked-delivery/round-and-delivery-agree",
+          "digest": "2846dadbeab294db3df688131d3c22aea5b08b8f607ab93de855748f2d791802"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/blocked-delivery/unrecorded-refusal-names-the-exit",
+          "digest": "42a1a501c5c32e81c65213d96e5dbc13864685907043964587711a9182783e27"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/blocked-delivery/validates-only-what-changed",
+          "digest": "1a6f00eaefd5a93a2bb1d84cc2f0b3725b46eb5f772bc83641eb4eac63bec3ce"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/blocked-delivery/without-stages",
+          "digest": "47f1baf90c81077a4c77ffd4dd1af5d2399fd934450732bb81fa679baed026cd"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
