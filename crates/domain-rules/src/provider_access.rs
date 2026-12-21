@@ -1,3 +1,4 @@
+// implements: usage-hold
 //! Whether Claude can work for the tasks that run through the Agent SDK. A turn a Claude API error
 //! ended holds its task on a pause of its lifecycle, on a card of its own as every wait is, until
 //! something outside the task changes: the user signs in to Claude again, the API answers, or the

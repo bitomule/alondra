@@ -1,3 +1,4 @@
+// implements: github-reads
 //! Merging a pull request with `gh`, and what GitHub's rules and checks say about merging it.
 use crate::cli::GhCli;
 use crate::verdict::{ReviewRule, ReviewRuleset, CheckKind, classify, derive, explains_with_rules, gate};

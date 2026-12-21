@@ -1,3 +1,4 @@
+// implements: github-reads
 //! One GitHub for the whole daemon: merging, observing, reading and the images of a description
 //! all see the same pull requests, so a scenario changes GitHub once and every part of the daemon
 //! finds it changed. It lets happen what GitHub lets happen: a PR merges into whatever base it

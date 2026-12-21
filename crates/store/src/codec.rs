@@ -1672,9 +1672,9 @@ mod tests {
         let decoded: EventRecord = serde_json::from_slice(&encoded).unwrap();
         assert_eq!(decoded.decode(current).unwrap(), event);
     }
-    // spec: task-flow.contradiction/records-read-back
-    // spec: task-flow.host-state/records-read-back
-    // spec: task-flow.lost-signal/records-read-back
+    // spec: task-flow/contradiction/records-read-back [unit]
+    // spec: task-flow/host-state/records-read-back [unit]
+    // spec: task-flow/lost-signal/records-read-back [unit]
     #[test]
     fn contradiction_events_read_back_from_the_journal_as_written() {
         let current = aggregate();

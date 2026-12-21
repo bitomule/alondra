@@ -1,3 +1,4 @@
+// implements: task-close
 //! What each command changes in the domain's state, the passes every command runs after it, and
 //! the cards they raise. The guards that decide whether a command may run, and every read, live in
 //! the model (`alondra_domain_model`), which the screens share.
@@ -2767,6 +2768,10 @@ pub(crate) fn apply(
                 }
             }
         }
+        Command::AskJudgment { interaction_id, scope, judges, blocking, why, language, replaces, asked, head } => {
+            let question = JudgmentQuestion { card: interaction_id, scope, judges, blocking: *blocking, why, lang: *language, replaces: replaces.as_ref(), asked: asked.as_ref(), head: head.as_deref() };
+            ask_judgment(domain, actor, question, effects, created)?;
+        }
         Command::HoldQuestions { interaction_id, task_id, agent_id, questions } => {
             if !matches!(actor, Actor::System) {
                 return fail("forbidden", "Only Alondra holds a hook");
@@ -3086,6 +3091,7 @@ pub(crate) fn apply(
             settle_start_problem(domain, actor, interaction_id, option_id, effects, lifecycles)?;
             settle_spec_card(domain, interaction_id, option_id, written.as_deref(), lifecycles)?;
             settle_validation_card(domain, actor, interaction_id, option_id, written.as_deref(), effects, lifecycles)?;
+            settle_judgment_card(domain, interaction_id, option_id, written.as_deref());
             settle_post_merge_problem(domain, interaction_id, option_id, lifecycles)?;
             settle_merged_unproven(domain, interaction_id, option_id, effects, lifecycles)?;
             settle_plan_review_problem(domain, interaction_id, option_id, lifecycles)?;
@@ -4383,11 +4389,11 @@ pub(crate) fn apply(
         Command::RequestSpecChange { task_id, reason } => {
             request_spec_change(domain, actor, task_id, reason, lifecycles)?;
         }
-        Command::ProposeAmendment { task_id, amendment_id, files, check } => {
-            propose_amendment(domain, actor, task_id, amendment_id, files, check, effects, created, lifecycles)?;
+        Command::ProposeAmendment { task_id, amendment_id, files, check, summary } => {
+            propose_amendment(domain, actor, task_id, amendment_id, files, check, summary.as_ref(), effects, created, lifecycles)?;
         }
-        Command::ProposeDecision { task_id, decision, files, check } => {
-            propose_decision(domain, actor, task_id, decision, files, check, effects, created)?;
+        Command::ProposeDecision { task_id, decision, files, check, summary } => {
+            propose_decision(domain, actor, task_id, decision, files, check, summary.as_ref(), effects, created)?;
         }
         Command::ReadyForValidation { task_id, head, items, scope, unpassed } => {
             ready_for_validation(domain, actor, task_id, head, items, scope, unpassed, lifecycles)?;

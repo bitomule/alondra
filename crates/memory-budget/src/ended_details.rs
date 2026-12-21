@@ -118,7 +118,7 @@ fn assert_echo_holds_nothing(state: &DomainState) {
     assert!(validation.is_default() && specs.is_default() && stages.is_default(), "Echo keeps its validation, specs or stages in memory");
 }
 
-// spec: daemon-memory.ended-details/ended-details-hold-no-memory
+// spec: daemon-memory/ended-details/ended-details-hold-no-memory [unit]
 #[test]
 fn ended_tasks_cards_validations_specs_and_stages_take_no_memory_once_loaded() {
     let realistic = Home::realistic();
@@ -131,7 +131,7 @@ fn ended_tasks_cards_validations_specs_and_stages_take_no_memory_once_loaded() {
     assert!(kept <= kept_cut + 2 * 1024 * 1024, "the realistic HOME keeps {kept} bytes, the one without the details of its ended tasks {kept_cut}");
 }
 
-// spec: daemon-memory.ended-details/task-ending-releases-details
+// spec: daemon-memory/ended-details/task-ending-releases-details [unit]
 #[test]
 fn a_task_that_ends_releases_its_details() {
     let with = home_with_echo();
@@ -151,7 +151,7 @@ fn a_task_that_ends_releases_its_details() {
     assert!(held - after >= weight * 9 / 10, "ending Echo freed {} of the {weight} bytes its details took", held - after);
 }
 
-// spec: daemon-memory.ended-details/waiting-card-stays
+// spec: daemon-memory/ended-details/waiting-card-stays [unit]
 #[test]
 fn a_card_of_an_ended_task_that_still_waits_stays_in_memory_and_in_the_inbox() {
     let home = home_with_echo();
@@ -190,7 +190,7 @@ fn screen(state: &DomainState, index: &ReadIndex, key: &str) -> serde_json::Valu
 
 const SCREENS: [&str; 3] = ["task:running-0", "task_specs:running-0", "card:result"];
 
-// spec: daemon-memory.ended-details/screens-read-disk
+// spec: daemon-memory/ended-details/screens-read-disk [unit]
 #[test]
 fn the_screens_of_an_ended_task_show_what_they_showed_with_it_in_memory() {
     let (home, in_memory_echo) = ended_echo(12);
@@ -209,7 +209,7 @@ fn the_screens_of_an_ended_task_show_what_they_showed_with_it_in_memory() {
     assert!(kept <= 64 * 1024, "building the screens left {kept} bytes allocated");
 }
 
-// spec: daemon-memory.ended-details/command-on-ended-card
+// spec: daemon-memory/ended-details/command-on-ended-card [unit]
 #[test]
 fn a_command_that_names_a_card_of_an_ended_task_gets_the_outcome_it_got_with_the_card_in_memory() {
     let home = home_with_echo();
@@ -263,7 +263,7 @@ fn assert_holds(state: &DomainState, ended: &(Vec<Interaction>, TaskValidation, 
     assert_eq!((&validation, &specs, &stages), (&ended.1, &ended.2, &ended.3));
 }
 
-// spec: daemon-memory.ended-details/reopened-task-has-its-details
+// spec: daemon-memory/ended-details/reopened-task-has-its-details [unit]
 #[test]
 fn a_reopened_task_goes_on_with_all_its_details() {
     let (home, kept) = ended_echo(30);
@@ -280,7 +280,7 @@ fn a_reopened_task_goes_on_with_all_its_details() {
     assert_echo_holds_nothing(&runtime.state().unwrap());
 }
 
-// spec: daemon-memory.ended-details/restart-keeps-details-on-disk
+// spec: daemon-memory/ended-details/restart-keeps-details-on-disk [unit]
 #[test]
 fn after_a_restart_an_ended_tasks_details_stay_on_disk_and_still_reopen() {
     let (home, kept) = ended_echo(30);
@@ -321,7 +321,7 @@ fn foxtrot_delivers() -> Command {
     }
 }
 
-// spec: daemon-memory.ended-details/related-tasks-read-ended-details
+// spec: daemon-memory/ended-details/related-tasks-read-ended-details [unit]
 #[test]
 fn a_task_that_builds_on_an_ended_one_reads_its_validation_and_final_result_from_disk() {
     let home = home_with_echo();
@@ -356,7 +356,7 @@ fn a_task_that_builds_on_an_ended_one_reads_its_validation_and_final_result_from
     assert!(context.contains(LANDED), "Golf starts from {context:?}");
 }
 
-// spec: daemon-memory.ended-details/ended-cards-keep-their-text
+// spec: daemon-memory/ended-details/ended-cards-keep-their-text [unit]
 #[test]
 fn a_card_of_an_ended_task_keeps_its_whole_text() {
     let home = home_with_echo();

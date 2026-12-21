@@ -1,3 +1,4 @@
+// implements: github-reads
 //! What GitHub says about each open pull request that the domain does not keep: its
 //! title, checks and whether it merges cleanly. Refreshed in the background and read from
 //! memory, so a client's poll never waits on `gh`.

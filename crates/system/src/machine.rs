@@ -1,3 +1,4 @@
+// implements: disk-gate
 //! The gauges of the Mac the daemon runs on: its memory from the kernel, its load and cores, and its
 //! own disk read through the `Disk` port.
 use alondra_core::{Machine, MemoryCompressor, MemoryHolders, MemoryPressure, now_millis};

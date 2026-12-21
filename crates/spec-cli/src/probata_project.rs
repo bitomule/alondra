@@ -1,3 +1,4 @@
+// implements: spec-cli
 //! The spec commands on a project whose specs the Probata library reads (`engine = 'probata'`).
 
 use std::io::Write;
@@ -12,7 +13,7 @@ use serde_json::{Value, json};
 use crate::{CLEAN, PENDING, RecordJudge, RecordKind, RecordVerdict, SETTINGS_PATH, SpecCmd, UNREADABLE};
 
 /// The release of Probata this build links, as `Cargo.lock` pins it.
-pub const PROBATA_VERSION: &str = "0.5.0";
+pub const PROBATA_VERSION: &str = "0.8.1";
 const NOT_AVAILABLE: &str = "not_available_for_engine";
 
 pub(crate) fn run(root: &Path, settings: &Settings, command: SpecCmd, json: bool, out: &mut dyn Write) -> Result<i32> {
@@ -24,14 +25,14 @@ pub(crate) fn run(root: &Path, settings: &Settings, command: SpecCmd, json: bool
             writeln!(out, "evidence_from_the_rule: Probata takes the evidence of a judgment from the rule's `Evidence:` patterns; record it without --evidence")?;
             return Ok(UNREADABLE);
         }
-        SpecCmd::Record { subject, kind, verdict, reasoning, nearest_wrong, method, by, .. } => {
+        SpecCmd::Record { subject, kind, verdict, reasoning, nearest_wrong, method, by, model, .. } => {
             let kind = match kind {
                 RecordKind::Adequate => "adequate",
                 RecordKind::Composition => "composition",
                 RecordKind::Judged => "judgment",
                 RecordKind::Reference => return not_available("record --kind reference", json, out),
             };
-            return record(root, settings, Judgment { subject, kind, verdict, reasoning, nearest_wrong, method, by }, out);
+            return record(root, settings, Judgment { subject, kind, verdict, reasoning, nearest_wrong, method, by, model }, out);
         }
         SpecCmd::Validate { .. } => refused("validate --junit"),
         SpecCmd::Run { .. } => refused("run --suite"),
@@ -39,6 +40,7 @@ pub(crate) fn run(root: &Path, settings: &Settings, command: SpecCmd, json: bool
         SpecCmd::Replay { .. } => refused("replay"),
         SpecCmd::Packet { .. } => refused("packet"),
         SpecCmd::List => refused("list"),
+        SpecCmd::Migrate { .. } => refused("migrate"),
         SpecCmd::MergeLedger { .. } => refused("merge-ledger"),
         SpecCmd::RegisterMergeDriver { .. } => refused("register-merge-driver"),
     };
@@ -120,6 +122,7 @@ struct Judgment {
     nearest_wrong: Option<String>,
     method: Option<String>,
     by: Option<RecordJudge>,
+    model: Option<String>,
 }
 
 fn record(root: &Path, settings: &Settings, judgment: Judgment, out: &mut dyn Write) -> Result<i32> {
@@ -127,7 +130,7 @@ fn record(root: &Path, settings: &Settings, judgment: Judgment, out: &mut dyn Wr
         Ok(workspace) => workspace,
         Err(problems) => return unreadable(false, problems, out),
     };
-    let Judgment { subject, kind, verdict, reasoning, nearest_wrong, method, by } = judgment;
+    let Judgment { subject, kind, verdict, reasoning, nearest_wrong, method, by, model } = judgment;
     let Some(reasoning) = reasoning else {
         writeln!(out, "A judgment on a probata project needs --reasoning")?;
         return Ok(UNREADABLE);
@@ -140,7 +143,7 @@ fn record(root: &Path, settings: &Settings, judgment: Judgment, out: &mut dyn Wr
         RecordJudge::Agent => "agent".to_owned(),
         RecordJudge::Person => "person".to_owned(),
     });
-    let args = JudgeArgs { reference: subject, kind: kind.to_owned(), verdict: verdict.to_owned(), reasoning, nearest_wrong, method, by };
+    let args = JudgeArgs { reference: subject, kind: kind.to_owned(), verdict: verdict.to_owned(), reasoning, nearest_wrong, method, by, model, ..Default::default() };
     match workspace.judge(root, &args) {
         Ok(judged) => match judged.recorded {
             Some(entry) => {

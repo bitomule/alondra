@@ -1,4 +1,4 @@
-# spec: branch-update.delivered-pr/awaiting-review-is-brought-up-to-date
+# spec: branch-update/delivered-pr/awaiting-review-is-brought-up-to-date [unit]
 name = "a task without stages delivered a pull request the user has not decided on, and main moved on changing only the ledger entry of a suite that the branch changed too: Alondra brings the branch up to date and the delivery stays on their screen for review"
 max_virtual = "3h"
 

@@ -403,7 +403,7 @@ async fn without_choices_the_orchestrators_model_and_effort_apply_and_the_prompt
     assert!(prompt.starts_with("Only the dark theme\n"), "{prompt}");
 }
 
-// spec: task-flow.specs-without-stages/told-at-start
+// spec: task-flow/specs-without-stages/told-at-start [unit]
 #[tokio::test]
 async fn the_first_agent_of_a_task_without_stages_in_a_project_with_specs_is_told_the_rule_when_it_starts() {
     super::wired();
@@ -545,7 +545,7 @@ async fn a_node_on_a_task_takes_no_other_but_still_gets_plain_messages() {
 }
 
 
-// spec: task-flow.interrupt/mod-session
+// spec: task-flow/interrupt/mod-session [unit]
 #[tokio::test]
 async fn an_interrupt_is_a_line_for_the_connected_agent() {
     super::wired();
@@ -557,7 +557,7 @@ async fn an_interrupt_is_a_line_for_the_connected_agent() {
     assert_eq!(node.interrupts(), 1);
 }
 
-// spec: task-flow.interrupt/mod-disconnected
+// spec: task-flow/interrupt/mod-disconnected [unit]
 #[tokio::test]
 async fn an_interrupt_is_refused_for_a_claude_code_session_without_its_mod() {
     super::wired();
@@ -597,7 +597,7 @@ fn interrupt_of(node: &AgentId) -> NodeBody {
     serde_json::from_value(json!({"node": node.0})).unwrap()
 }
 
-// spec: task-flow.interrupt/sdk-agent
+// spec: task-flow/interrupt/sdk-agent [unit]
 #[tokio::test]
 async fn the_validator_of_a_staged_task_is_interrupted_through_alondra() {
     super::wired();
@@ -611,7 +611,7 @@ async fn the_validator_of_a_staged_task_is_interrupted_through_alondra() {
         "the running turn is interrupted: {:?}", state.lifecycle_journal[&TaskId::from("t")].last());
 }
 
-// spec: task-flow.interrupt/sdk-agent-resting
+// spec: task-flow/interrupt/sdk-agent-resting [unit]
 #[tokio::test]
 async fn an_agent_of_the_agent_sdk_with_no_turn_running_has_nothing_to_interrupt() {
     super::wired();
@@ -635,7 +635,7 @@ async fn an_agent_of_the_agent_sdk_with_no_turn_running_has_nothing_to_interrupt
     assert_eq!((refused.code.as_str(), refused.refusal), ("conflict", Some(alondra_domain_model::Refusal::NothingToInterrupt)), "{}", refused.message);
 }
 
-// spec: task-flow.interrupt/ended-stage-agent
+// spec: task-flow/interrupt/ended-stage-agent [unit]
 #[tokio::test]
 async fn an_agent_whose_stage_ended_is_refused_naming_the_agent_the_task_runs_now() {
     super::wired();

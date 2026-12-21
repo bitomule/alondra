@@ -1,3 +1,4 @@
+// implements: github-reads
 //! Every followed pull request of one repository in one GraphQL call, with the repository's merge
 //! settings: one call a round instead of a `gh pr view` and a `gh repo view` per pull request.
 use alondra_engine_ports::github::{GhFailure, HttpAnswer};

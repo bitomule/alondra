@@ -1,3 +1,4 @@
+// implements: command-runs
 //! One command a node handed Alondra: run without a shell in a process group of its own, its whole
 //! output in a file, stopped with everything it started at its time limit or when Alondra stops it.
 use alondra_domain_model::command_runs::{CommandEnd, TAIL_BYTES, tail};

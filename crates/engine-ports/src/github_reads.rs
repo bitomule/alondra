@@ -1,3 +1,4 @@
+// implements: github-reads
 //! What the daemon already knows of each repository's pull requests, and when that stops being
 //! true. Every read of GitHub is kept until something changes in its repository: a generation per
 //! repository goes up when GitHub says something changed or when the daemon changed something

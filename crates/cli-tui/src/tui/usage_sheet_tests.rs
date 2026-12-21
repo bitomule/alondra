@@ -16,7 +16,7 @@ fn cells(lines: &[Line<'static>], label: &str) -> (usize, usize, Option<Color>, 
     (row.spans[2].content.chars().count(), row.spans[3].content.chars().count(), row.spans[0].style.fg, row.spans[3].style.fg)
 }
 
-// spec: account-usage.account-row/terminal-bar
+// spec: account-usage/account-row/terminal-bar [unit]
 #[test]
 fn in_the_terminal_a_bar_with_no_figure_is_empty_and_grey() {
     let lines = usage_sheet_lines(&gauge(vec![part("None", 0.0, true), part("Measured", 0.7, false)]));
@@ -25,7 +25,7 @@ fn in_the_terminal_a_bar_with_no_figure_is_empty_and_grey() {
     assert_eq!(cells(&lines, "Measured"), (3, 1, Some(Color::Green), Some(DIM)));
 }
 
-// spec: account-usage.account-row/terminal-legend
+// spec: account-usage/account-row/terminal-legend [unit]
 #[test]
 fn the_terminals_legend_explains_every_colour() {
     for (lang, texts) in [
@@ -43,7 +43,7 @@ fn the_terminals_legend_explains_every_colour() {
     }
 }
 
-// spec: account-usage.account-row/older-daemon
+// spec: account-usage/account-row/older-daemon [unit]
 #[test]
 fn a_reading_that_does_not_mark_missing_figures_is_drawn_as_before() {
     let older: Gauge = serde_json::from_str(r#"{"id":"usage","label":"Claude","value":0.7,"text":"with room","level":"calm","parts":[{"label":"Measured","value":0.7,"text":"with room","level":"calm","group":"Claude"}]}"#).unwrap();

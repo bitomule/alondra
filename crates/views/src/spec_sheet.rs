@@ -1,3 +1,4 @@
+// implements: delivery-card
 //! Builds the sheet of a spec or of a decision from the files Alondra keeps: what it holds now,
 //! what the project had before, and the diagrams and mockups of each.
 use super::{

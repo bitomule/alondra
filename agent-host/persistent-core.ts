@@ -237,10 +237,13 @@ export class PersistentHost {
           }
           this.receipt(record, { status: 'accepted', phase: 'applied' }); break;
         }
-        case 'interrupt':
-          if (!this.session) throw new Error('Session absent');
+        case 'interrupt': {
+          if (!this.session) {
+            this.receipt(record, { status: 'rejected', code: 'session_absent', message: 'No Claude session is running on this host' }); break;
+          }
           this.current(lane); await this.session.interrupt();
           this.receipt(record, { status: 'accepted', phase: 'applied' }); break;
+        }
         case 'force_stop': {
           const session = this.controlled(record, lane); if (!session) break;
           this.current(lane); await session.forceStop();

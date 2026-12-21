@@ -1,3 +1,4 @@
+// implements: disk-gate
 use serde::{Deserialize, Serialize};
 
 pub use alondra_foundation::Millis;

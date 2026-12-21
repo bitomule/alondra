@@ -9,7 +9,7 @@ Feature: Every open task is in the inbox, working or queued
   memory, disk, a usage limit, the provider's service, another task or a step, or the user paused
   it. A task that ended is in none. Each row still says what it waits for.
 
-  @id:one-group
+  @id:one-group @unit
   Scenario: With every slot taken, only the tasks that hold one are working
     Given the working limit is 3
     And 3 tasks hold a slot
@@ -19,7 +19,7 @@ Feature: Every open task is in the inbox, working or queued
     Then its groups are exactly "Bandeja", "Trabajando" and "En cola", in that order
     And "Bandeja" holds 2 tasks, "Trabajando" holds 3 and "En cola" holds 4
 
-  @id:header-counts-once
+  @id:header-counts-once @unit
   Scenario: The header counts every open task once, in one of three counts
     Given the working limit is 3
     And 3 tasks hold a slot
@@ -28,7 +28,7 @@ Feature: Every open task is in the inbox, working or queued
     When the header is shown in Spanish
     Then its task counts are exactly "2 en bandeja", "3 trabajando" and "4 en cola"
 
-  @id:group-title-per-language
+  @id:group-title-per-language @unit
   Scenario Outline: The groups have one name in each language
     Given a task waits for the user, a task holds a slot and a task waits for a free slot
     When the task list is shown in <language>
@@ -39,14 +39,14 @@ Feature: Every open task is in the inbox, working or queued
       | Spanish  | Bandeja | Trabajando | En cola |
       | English  | Inbox   | Working    | Queued  |
 
-  @id:reviews-are-in-the-inbox
+  @id:reviews-are-in-the-inbox @unit
   Scenario: A result or a plan that waits for the user's review is in the inbox
     Given a task delivered a result the user has not accepted
     And a task presented a plan the user has not approved
     When the task list is shown in Spanish
     Then the group "Bandeja" holds both tasks
 
-  @id:resumed-task-that-waits-for-room
+  @id:resumed-task-that-waits-for-room @unit
   Scenario: A task the user paused, or resumed while it waits for a slot, is queued
     Given the user paused a task
     And a task the user paused was resumed and waits for a free slot
@@ -54,7 +54,7 @@ Feature: Every open task is in the inbox, working or queued
     Then the group "En cola" holds both tasks
     And the row of the paused task reads "la pausaste"
 
-  @id:row-says-what-it-waits-for
+  @id:row-says-what-it-waits-for @unit
   Scenario: A task that waits for room to start is queued and its row says for what
     Given a task waits for memory
     And a task waits for disk space
@@ -64,20 +64,20 @@ Feature: Every open task is in the inbox, working or queued
     Then the group "En cola" holds the four tasks
     And the row of the task that waits for disk space reads "Espacio en disco · se reanuda sola"
 
-  @id:other-tasks-is-queued
+  @id:other-tasks-is-queued @unit
   Scenario: A task that waits for another task is queued
     Given a task waits for another task to end
     When the task list is shown in Spanish
     Then the task is in the group "En cola"
 
-  @id:held-starts-said-on-the-group
+  @id:held-starts-said-on-the-group @unit
   Scenario: The queued group says why new starts are held
     Given the Mac is short of memory and new starts are held
     And a task waits for memory
     When the task list is shown in Spanish
     Then the group "En cola" has the subtitle "Los arranques nuevos esperan: el Mac va justo de memoria"
 
-  @id:queued-row-never-says-working
+  @id:queued-row-never-says-working @unit
   Scenario: The row of a queued task says it waits for its turn
     Given the working limit is 1 and 1 task holds the slot
     And a task waits for a free slot
@@ -85,7 +85,7 @@ Feature: Every open task is in the inbox, working or queued
     Then the row of the waiting task reads "En cola · espera su turno"
     And the row of the task that holds the slot reads "Trabajando"
 
-  @id:cleanup-turn-is-closing
+  @id:cleanup-turn-is-closing @unit
   Scenario: A task whose node cleans up before closing is queued and its row says it is closing
     Given the user accepted a task's result
     And the task's node runs the turn in which it cleans up before Alondra closes it
@@ -93,7 +93,7 @@ Feature: Every open task is in the inbox, working or queued
     Then the task is in the group "En cola"
     And its row says "Limpiando antes de cerrar", not "Trabajando"
 
-  @id:commands-are-working
+  @id:commands-are-working @unit
   Scenario: A task whose commands still run is working
     Given the working limit is 2
     And a task's node ended its turn while 2 of its commands still run
@@ -101,27 +101,27 @@ Feature: Every open task is in the inbox, working or queued
     Then the task is in the group "Trabajando"
     And the header has the count "1 trabajando"
 
-  @id:every-open-task-once
+  @id:every-open-task-once @unit
   Scenario: Every open task is counted once and an ended task is not counted
     Given any set of tasks in any state the domain can reach
     When the header is shown
     Then the three task counts add up to the number of open tasks
     And the "trabajando" count equals the number of tasks that hold a slot
 
-  @id:mac-subtitle
+  @id:mac-subtitle @unit
   Scenario: The Mac window says the same three counts
     Given 2 tasks wait for the user, 3 tasks hold a slot and 4 tasks wait for a free slot
     When the Mac window is shown in Spanish
     Then its subtitle reads "2 en bandeja · 3 trabajando · 4 en cola"
 
-  @id:tui-header
+  @id:tui-header @unit
   Scenario: The TUI header shows the same three counts
     Given 2 tasks wait for the user, 3 tasks hold a slot and 4 tasks wait for a free slot
     When the TUI header is drawn in Spanish
     Then it shows "2 en bandeja", "3 trabajando" and "4 en cola"
     And it shows no count "en espera" or "en pausa"
 
-  @id:status-command
+  @id:status-command @unit
   Scenario: alondra status prints the same three counts
     Given 2 tasks wait for the user, 3 tasks hold a slot and 4 tasks wait for a free slot
     When `alondra status --json` runs

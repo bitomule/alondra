@@ -1,3 +1,4 @@
+// implements: task-flow
 //! A task never ends with its pull request open and nobody to answer for it. Whoever cancels it,
 //! the user, the orchestrator or Alondra closing a stall case, Alondra closes the PR on GitHub with
 //! the reason, unless the task already delivered it: that PR waits for the user, who alone accepts

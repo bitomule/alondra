@@ -1,3 +1,4 @@
+// implements: github-reads
 //! The daemon is put together here from its edges: everything outside the process (GitHub, the
 //! push relay, the Mac, the SDK host's process, the network) comes in through [`Seams`], and
 //! everything inside is the production code. The daemon in production assembles with

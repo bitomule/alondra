@@ -1,3 +1,4 @@
+// implements: view-protocol
 #[cfg(test)]
 #[path = "../../test_support.rs"]
 mod test_support;
@@ -263,4 +264,5 @@ fn push_text(input: &Input) -> (bool, Option<String>) {
 pub mod model_controls;
 pub mod specs;
 mod spec_delivery;
+mod spec_summary;
 mod spec_map;

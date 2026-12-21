@@ -1,3 +1,4 @@
+// implements: task-flow
 //! A node that stops with nothing explaining its next step is told what it lacks, never closed:
 //! Alondra hands it back its turn up to `EMPTY_TURN_WAKES` times in a row, and the next stop is a
 //! case for the orchestrator, which settles it with an instruction. Cases are counted since the
@@ -43,6 +44,7 @@ pub(crate) fn count_progress(domain: &mut DomainState, actor: &Actor, command: &
         (Actor::Agent { .. }, Command::PresentResult { task_id, .. }) => Some(task_id.clone()),
         (Actor::Agent { .. }, Command::AskQuestion { scope: Scope::Task { task_id }, recipient: Recipient::User, .. }
             | Command::AskQuestions { scope: Scope::Task { task_id }, recipient: Recipient::User, .. }
+            | Command::AskJudgment { scope: Scope::Task { task_id }, .. }
             | Command::RequestAction { scope: Scope::Task { task_id }, recipient: Recipient::User, .. }) => Some(task_id.clone()),
         (Actor::System, Command::TellNode { task_id, from_user: true, .. }) | (Actor::User { .. }, Command::ReopenTask { task_id }) => Some(task_id.clone()),
         (Actor::User { .. }, Command::AnswerQuestion { interaction_id, .. }

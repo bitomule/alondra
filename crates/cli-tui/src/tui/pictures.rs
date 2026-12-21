@@ -1,3 +1,4 @@
+// implements: tui-images
 //! Every image the TUI shows: fetched once when a card on screen asks for it, shrunk away from the
 //! drawing, kept up to a limit, sized in cells from the terminal's font and drawn whole in the rows
 //! the text reserved for it.

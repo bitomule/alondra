@@ -827,7 +827,7 @@ public actor FeedSession {
 
     /// Opening a new view after an ended/failed feed starts a fresh poll for the current union.
     public func reconnect() {
-        if !setCapabilities([]) { restartRecovery(); restartFeed() }
+        if !setCapabilities([]) { restartRecovery(); resetLoads(); restartFeed() }
         guard active else { return }
         for continuation in reconnectionSubscribers.values { continuation.yield() }
     }

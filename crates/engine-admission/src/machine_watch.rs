@@ -1,3 +1,4 @@
+// implements: disk-gate
 //! Machine pressure is recorded as samples, incidents and admission state. No incident creates
 //! a user card or a fallback push. The admission gate resumes waiting nodes after recovery.
 //! Disk incidents retain hysteresis; memory only paces new starts and never stops running work.

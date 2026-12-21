@@ -1,3 +1,4 @@
+// implements: github-reads
 //! The `gh` calls Alondra makes, answered from `fakes/github/prs.json`. A PR's head is its branch's tip
 //! in the sandbox's bare remote, so a push changes it as it does on GitHub.
 use std::collections::BTreeMap;
@@ -110,8 +111,10 @@ pub fn run(fakes: &Fakes, args: &[String]) -> Result<i32> {
         ["pr", "diff", url] => diff(fakes, url),
         ["pr", "ready", url] => change(fakes, url, |pr| pr.draft = false),
         ["pr", "close", url, ..] => change(fakes, url, |pr| pr.state = "CLOSED".into()),
+        ["auth", "token", "--hostname", _] => Ok("sandbox-token".into()),
         ["repo", "view", _, "--json", "defaultBranchRef"] => Ok(json!({"defaultBranchRef": {"name": "main"}}).to_string()),
         ["repo", "view", _, "--json", _] => Ok(json!({"mergeCommitAllowed": false, "squashMergeAllowed": true, "rebaseMergeAllowed": false}).to_string()),
+        ["auth", "token", "--hostname", _] => Ok("sandbox".into()),
         ["api", "graphql", ..] => Ok("false".into()),
         ["api", "--hostname", _, "-H", accept, endpoint] => return api(fakes, accept, endpoint),
         ["api", "--include", "--hostname", _, endpoint] => return branch_rules(endpoint),

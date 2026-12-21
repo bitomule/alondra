@@ -1,4 +1,4 @@
-# spec: task-flow.lost-signal/work-ended-nobody-woke
+# spec: task-flow/lost-signal/work-ended-nobody-woke [unit]
 name = "background work whose notice no turn took up wakes the node as soon as claude says it is idle, with no card and no deadline"
 max_virtual = "30m"
 

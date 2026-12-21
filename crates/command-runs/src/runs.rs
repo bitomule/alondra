@@ -1,3 +1,4 @@
+// implements: command-runs
 //! The commands of every task, kept in line with the domain: a command a node handed Alondra
 //! starts once its task holds a slot of the admission gate, a command of a task that ended stops
 //! without a word to its node, and a command an earlier run of Alondra started is stopped and

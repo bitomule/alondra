@@ -1,0 +1,15 @@
+load("//bazel/rules:tree.bzl", "repo_tree")
+
+exports_files(
+    ["extension.json", "probata-all-tests"],
+    visibility = ["//crates/spec-cli:__pkg__"],
+)
+
+sh_test(
+    name = "all_tests_extension_test",
+    size = "small",
+    srcs = ["test_all_tests.py"],
+    data = ["probata-all-tests"],
+)
+
+repo_tree()

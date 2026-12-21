@@ -319,6 +319,25 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         language: Option<alondra_foundation::Lang>,
     },
+    /// The validator asks the user for a judgment only a person can give: `judges` names the check
+    /// of its round. Alondra writes the card from the rule and its evidence, and fills `asked` and
+    /// `head` from its own reading of the commit; whatever the agent sends there is replaced.
+    AskJudgment {
+        interaction_id: InteractionId,
+        scope: Scope,
+        judges: String,
+        blocking: bool,
+        #[serde(default)]
+        why: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        language: Option<alondra_foundation::Lang>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        replaces: Option<InteractionId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        asked: Option<crate::person_judgment::JudgedRule>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        head: Option<String>,
+    },
     /// The same for a Claude Code AskUserQuestion with several questions, held for its answers.
     HoldQuestions {
         interaction_id: InteractionId,
@@ -991,6 +1010,9 @@ pub enum Command {
         files: Vec<crate::SpecFile>,
         #[serde(default)]
         check: crate::SpecCheck,
+        /// What the change means for a person; a change that alters a file needs it.
+        #[serde(default)]
+        summary: Option<crate::spec_summary::SpecSummary>,
     },
     /// The author proposes a lasting decision on a card of its own. Alondra fills `files` (the
     /// decision and those it supersedes) and `check`.
@@ -1001,6 +1023,8 @@ pub enum Command {
         files: crate::SpecFiles,
         #[serde(default)]
         check: crate::SpecCheck,
+        #[serde(default)]
+        summary: Option<crate::spec_summary::SpecSummary>,
     },
     /// The implementer of a task in stages says its work is ready to validate. Alondra fills
     /// `head` (the commit of its worktree), `items` (what the spec engine lists as not validated on

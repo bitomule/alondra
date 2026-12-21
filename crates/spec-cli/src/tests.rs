@@ -252,7 +252,7 @@ fn a_ledger_entry_that_is_a_link_is_not_written_through() {
     let folder = root.join("specs/ledger/billing/scenarios/billing.refunds");
     std::fs::create_dir_all(&folder).unwrap();
     std::os::unix::fs::symlink(outside.join("kept"), folder.join("full.toml")).unwrap();
-    let record = SpecCmd::Record { subject: "billing.refunds/full".into(), kind: RecordKind::Adequate, verdict: RecordVerdict::Met, evidence: vec![], reasoning: None, nearest_wrong: None, method: None, by: None };
+    let record = SpecCmd::Record { subject: "billing.refunds/full".into(), kind: RecordKind::Adequate, verdict: RecordVerdict::Met, evidence: vec![], reasoning: None, nearest_wrong: None, method: None, by: None, model: None };
 
     let (code, out) = run(&root, &paths, record, false);
 
@@ -266,7 +266,7 @@ fn a_verdict_is_written_to_the_ledger() {
     let (root, mut paths) = checkout(&passing());
     let capture = root.join("receipt.png");
     std::fs::write(&capture, b"capture").unwrap();
-    let record = || SpecCmd::Record { subject: "billing.refunds/looks-right".into(), kind: RecordKind::Judged, verdict: RecordVerdict::Met, evidence: vec![capture.clone()], reasoning: None, nearest_wrong: None, method: None, by: None };
+    let record = || SpecCmd::Record { subject: "billing.refunds/looks-right".into(), kind: RecordKind::Judged, verdict: RecordVerdict::Met, evidence: vec![capture.clone()], reasoning: None, nearest_wrong: None, method: None, by: None, model: None };
 
     let (code, out) = run(&root, &paths, record(), false);
 
@@ -281,7 +281,7 @@ fn a_verdict_is_written_to_the_ledger() {
 #[test]
 fn a_judgment_without_its_evidence_is_refused() {
     let (root, paths) = checkout(&passing());
-    let record = SpecCmd::Record { subject: "billing.refunds/looks-right".into(), kind: RecordKind::Judged, verdict: RecordVerdict::Met, evidence: vec![], reasoning: None, nearest_wrong: None, method: None, by: None };
+    let record = SpecCmd::Record { subject: "billing.refunds/looks-right".into(), kind: RecordKind::Judged, verdict: RecordVerdict::Met, evidence: vec![], reasoning: None, nearest_wrong: None, method: None, by: None, model: None };
 
     let (code, out) = run(&root, &paths, record, false);
 
@@ -362,7 +362,7 @@ fn planned(component: &str, suite: &str, arguments: &[&str], timeout_minutes: u3
     alondra_spec_engine::Run { component: component.to_owned(), suite: suite.to_owned(), arguments: arguments.iter().map(|word| (*word).to_owned()).collect(), timeout_minutes }
 }
 
-// spec: spec-cli.run-pending/shared-command-takes-the-longest-limit
+// spec: spec-cli/run-pending/shared-command-takes-the-longest-limit [unit]
 #[test]
 fn a_shared_command_runs_with_the_longest_time_limit_of_its_suites() {
     let runs = vec![
@@ -414,7 +414,7 @@ fn run_pending(root: &Path, paths: &[String]) -> (i32, Vec<String>) {
     (code, out.lines().map(str::to_owned).collect())
 }
 
-// spec: spec-cli.run-pending/rest-owner-runs-last
+// spec: spec-cli/run-pending/rest-owner-runs-last [unit]
 #[test]
 fn the_component_that_owns_the_rest_runs_after_the_entries_of_the_others_are_written() {
     let (root, mut paths) = checkout(&passing());
@@ -427,7 +427,7 @@ fn the_component_that_owns_the_rest_runs_after_the_entries_of_the_others_are_wri
     assert!(root.join("specs/ledger/all/suites/tests.toml").is_file());
 }
 
-// spec: spec-cli.run-pending/shared-command-of-the-rest-owner-runs-last
+// spec: spec-cli/run-pending/shared-command-of-the-rest-owner-runs-last [unit]
 #[test]
 fn a_command_the_owner_of_the_rest_shares_runs_last() {
     let (root, mut paths) = checkout(&passing());
@@ -460,7 +460,7 @@ fn add_contract_suite(root: &Path) {
     std::fs::write(root.join("specs/billing/boundary.toml"), boundary).unwrap();
 }
 
-// spec: spec-cli.run-component/validated-suite-is-skipped
+// spec: spec-cli/run-component/validated-suite-is-skipped [unit]
 #[test]
 fn a_suite_already_validated_does_not_run_again() {
     let (root, paths) = recorded_unit();
@@ -474,7 +474,7 @@ fn a_suite_already_validated_does_not_run_again() {
     assert!(!lines.iter().any(|line| line.starts_with("billing/unit: ") && line.ends_with("--list")), "{lines:?}");
 }
 
-// spec: spec-cli.run-component/all-validated-runs-nothing
+// spec: spec-cli/run-component/all-validated-runs-nothing [unit]
 #[test]
 fn a_component_with_every_suite_validated_runs_nothing() {
     let (root, paths) = recorded_unit();
@@ -485,7 +485,7 @@ fn a_component_with_every_suite_validated_runs_nothing() {
     assert_eq!(lines, ["billing/unit: already validated"]);
 }
 
-// spec: spec-cli.run-component/one-validated-suite-is-skipped
+// spec: spec-cli/run-component/one-validated-suite-is-skipped [unit]
 #[test]
 fn naming_one_suite_already_validated_runs_nothing() {
     let (root, paths) = recorded_unit();
@@ -496,7 +496,7 @@ fn naming_one_suite_already_validated_runs_nothing() {
     assert_eq!(lines, ["billing/unit: already validated"]);
 }
 
-// spec: spec-cli.run-component/force-runs-again
+// spec: spec-cli/run-component/force-runs-again [unit]
 #[test]
 fn force_runs_a_validated_suite_again_and_records_it() {
     let (root, paths) = recorded_unit();
@@ -507,4 +507,20 @@ fn force_runs_a_validated_suite_again_and_records_it() {
     assert!(lines[0].starts_with("billing/unit: ") && lines[0].ends_with("--list"), "{lines:?}");
     assert_eq!(lines.last().map(String::as_str), Some("billing/unit: recorded"));
     assert!(!lines.contains(&"billing/unit: already validated".to_owned()), "{lines:?}");
+}
+
+// spec: spec-cli/migrate/dry-run [unit]
+#[test]
+fn a_dry_run_reads_its_extensions_while_another_dry_run_ends() {
+    let checkout = super::Checkout { root: Directory::new().to_path_buf(), paths: vec![], remembered: Default::default() };
+    let mut migration = crate::migrate::Migration::default();
+    migration.writes.insert("extensions/bazel/probata-bazel".into(), b"#!/bin/sh\n".to_vec());
+
+    let seen = super::with_extensions(&checkout, &migration, |root| {
+        super::with_extensions(&checkout, &migration, |_| ()).expect("the other dry run");
+        root.join("extensions/bazel/probata-bazel").is_file()
+    })
+    .expect("the dry run");
+
+    assert!(seen, "the extension a dry run installs is still there after another dry run ends");
 }

@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! A conversation resumed after its prompt cache expired is written whole to the cache again by its
 //! first request, at twice the price of its input: four nodes coming back from a usage limit wrote
 //! two million tokens in one burst. A large one starts instead as a new session of the same model

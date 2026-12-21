@@ -1,3 +1,4 @@
+// implements: task-close
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
 #[path = "account_login.rs"]
@@ -1807,6 +1808,7 @@ impl DomainState {
             Command::PublishInformation { scope, .. }
             | Command::AskQuestion { scope, .. }
             | Command::AskQuestions { scope, .. }
+            | Command::AskJudgment { scope, .. }
             | Command::RequestAction { scope, .. }
             | Command::RaiseProblem { scope, .. } => match scope {
                 Scope::Task { task_id } => task(task_id),

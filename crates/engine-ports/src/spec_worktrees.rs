@@ -1,6 +1,8 @@
+// implements: task-close
 //! What Alondra reads and writes of the spec files in a task's worktrees. The rules about them are
 //! the domain's (`alondra_domain_model::specs`); this port only hands it the files.
-use alondra_domain_model::specs::Files;
+use crate::probata_reading::{ProbataProblem, ProbataReading, ProbataUnread};
+use alondra_domain_model::specs::{Files, SpecFiles};
 use alondra_domain_model::{DomainState, TaskId};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -55,6 +57,16 @@ pub trait SpecWorktrees: Send + Sync {
     /// The paths of the worktree at `root` a commit of the whole tree would change: modified,
     /// added, removed, and new files git does not ignore.
     fn uncommitted(&self, root: &Path) -> Result<Vec<String>, String>;
+    /// What the Probata library reads of `commit` in the worktree at `root`, which has to be at it
+    /// with nothing left to commit, compared with the commit `base`.
+    fn probata(&self, _root: &Path, _commit: &str, _base: Option<&str>) -> Result<ProbataReading, ProbataUnread> {
+        Err(ProbataUnread::Failed("nothing here reads Probata specs".into()))
+    }
+    /// Every error Probata finds in the specs of the commit checked out at `root` with `changes`
+    /// over them. Nothing is written.
+    fn probata_proposal(&self, _root: &Path, _changes: &SpecFiles) -> Result<Vec<ProbataProblem>, String> {
+        Err("nothing here reads Probata specs".into())
+    }
     /// The bytes of the settings file at `root`, `None` when it has none.
     fn settings(&self, root: &Path) -> Result<Option<Vec<u8>>, String>;
     /// The bytes of the file at `path` of the worktree at `root` as it is on disk, at most `limit`

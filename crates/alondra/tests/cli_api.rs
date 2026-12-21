@@ -375,7 +375,7 @@ fn send_to_a_task_with_no_node_submits_the_task_action_and_prints_its_receipt() 
     assert_eq!(submitted[0]["input"]["fields"]["from_cli"], true);
 }
 
-// spec: task-screens.task-worktrees/status-json-carries-them
+// spec: task-screens/task-worktrees/status-json-carries-them [unit]
 #[cfg(target_os = "macos")]
 #[test]
 fn status_json_lists_each_card_once_and_keeps_grouped_task_ids() {
@@ -493,7 +493,7 @@ fn status_json_lists_each_card_once_and_keeps_grouped_task_ids() {
     }
 }
 
-// spec: task-screens.waiting-group/status-command
+// spec: task-screens/waiting-group/status-command [unit]
 #[cfg(target_os = "macos")]
 #[test]
 fn status_prints_the_three_task_counts_of_the_header() {

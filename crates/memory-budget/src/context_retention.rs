@@ -37,7 +37,7 @@ fn with_outputs(home: Home) -> Home {
     home
 }
 
-// spec: daemon-memory.context-retention/kept-for-seven-days
+// spec: daemon-memory/context-retention/kept-for-seven-days [unit]
 #[test]
 fn saved_outputs_stay_during_the_week_after_the_task_ends() {
     let home = with_outputs(an_ended_and_a_running_task());
@@ -47,7 +47,7 @@ fn saved_outputs_stay_during_the_week_after_the_task_ends() {
     assert_eq!(outputs_of(&home, "ended-0"), 200);
 }
 
-// spec: daemon-memory.context-retention/deleted-after-seven-days
+// spec: daemon-memory/context-retention/deleted-after-seven-days [unit]
 #[test]
 fn saved_outputs_go_once_the_task_has_been_ended_for_seven_days() {
     let home = with_outputs(an_ended_and_a_running_task());
@@ -58,7 +58,7 @@ fn saved_outputs_go_once_the_task_has_been_ended_for_seven_days() {
     assert_eq!(outputs_of(&home, "running-0"), 50);
 }
 
-// spec: daemon-memory.context-retention/reopened-task-keeps-its-outputs
+// spec: daemon-memory/context-retention/reopened-task-keeps-its-outputs [unit]
 #[test]
 fn a_task_reopened_within_the_week_keeps_its_outputs_while_it_runs() {
     let home = with_outputs(an_ended_and_a_running_task());
@@ -72,7 +72,7 @@ fn a_task_reopened_within_the_week_keeps_its_outputs_while_it_runs() {
     assert_eq!(outputs_of(&home, "ended-0"), 200);
 }
 
-// spec: daemon-memory.context-retention/week-counts-from-the-last-end
+// spec: daemon-memory/context-retention/week-counts-from-the-last-end [unit]
 #[test]
 fn the_week_counts_from_the_last_time_the_task_ended() {
     let home = with_outputs(an_ended_and_a_running_task());
@@ -94,7 +94,7 @@ fn size_of_files(home: &Home) -> u64 {
     }).sum()
 }
 
-// spec: daemon-memory.context-retention/space-given-back
+// spec: daemon-memory/context-retention/space-given-back [unit]
 #[test]
 fn the_space_of_deleted_outputs_is_given_back_to_the_disk() {
     let home = an_ended_and_a_running_task();

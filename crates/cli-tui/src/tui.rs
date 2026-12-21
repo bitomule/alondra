@@ -1,6 +1,7 @@
 mod agents;
 mod bindings;
 mod commands;
+mod clipboard;
 mod crash_report;
 mod draw;
 mod dropped;
@@ -20,6 +21,7 @@ mod palette;
 mod restore;
 mod rules;
 mod sheet;
+mod selection;
 mod mcp_servers;
 mod metrics;
 mod tasks;
@@ -39,6 +41,9 @@ mod work;
 #[cfg(test)]
 #[path = "tui/tests/help_gauges.rs"]
 mod help_gauges_tests;
+#[cfg(test)]
+#[path = "tui/tests/copy.rs"]
+mod copy_tests;
 #[cfg(test)]
 #[path = "tui/tests/keyhints.rs"]
 mod keyhints;
@@ -78,6 +83,9 @@ mod commands_tests;
 #[cfg(test)]
 #[path = "tui/tests/unsent.rs"]
 mod unsent_tests;
+#[cfg(test)]
+#[path = "tui/tests/card_audit.rs"]
+mod card_audit;
 #[cfg(test)]
 mod views_tests;
 
@@ -401,6 +409,8 @@ pub struct Reader {
     pub find: Option<Find>,
     /// The numbered list of what the selected block opens, when it opens more than one thing.
     pub picking: bool,
+    /// What the numbered list is for: copying the target instead of opening it.
+    pub copying: bool,
     /// The block the next frame scrolls to the top.
     pub show_from: Option<usize>,
     /// What the reader folded or unfolded in the sheets, from how the daemon sent them.
@@ -832,6 +842,8 @@ pub struct App {
     history_asked: HashSet<(TaskId, Revision)>,
     activity_told: Option<Instant>,
     pub flash: Option<Flash>,
+    /// The text the mouse selects, in the panels the last frame drew.
+    pub mouse: selection::Mouse,
     pub help: bool,
     pub help_scroll: usize,
     pub help_view: View,
@@ -883,6 +895,12 @@ pub fn run() -> Result<()> {
     crate::pty::reset_terminal_modes();
     let mut terminal = ratatui::init();
     let _ = execute!(stdout(), EnableBracketedPaste);
+    selection::capture(true);
+    let previous_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        selection::capture(false);
+        previous_hook(info);
+    }));
     let picker = terminal_query::picker();
     let (direct, unreadable) = match alondra_client_port::transport::transport().direct_macs() {
         Ok(macs) => (macs, None),
@@ -915,6 +933,7 @@ pub fn run() -> Result<()> {
     }
     let res = main_loop(&mut terminal, macs);
     title::clear(&mut stdout());
+    selection::capture(false);
     let _ = execute!(stdout(), DisableBracketedPaste);
     ratatui::restore();
     crate::pty::reset_terminal_modes();
@@ -1021,6 +1040,8 @@ fn main_loop(terminal: &mut DefaultTerminal, mut macs: Vec<(App, Receiver<Msg>)>
                         Flow::Go => {}
                     },
                     Event::Paste(s) => app.on_paste(&s),
+                    Event::Mouse(mouse) => app.on_mouse(mouse),
+                    Event::Resize(..) => app.mouse.clear(),
                     _ => {}
                 }
                 dirty = true;
@@ -1129,6 +1150,7 @@ fn restart(terminal: &mut DefaultTerminal, macs: &mut [(App, Receiver<Msg>)]) ->
     let _ = std::fs::remove_file(&file);
     *terminal = ratatui::init();
     let _ = execute!(stdout(), EnableBracketedPaste);
+    selection::capture(true);
     app.exec_failed(state, &error);
     repaint(terminal, app)
 }
@@ -1242,10 +1264,39 @@ fn open_with_mac(target: &str) {
         .spawn();
 }
 
+enum PathProblem {
+    Missing,
+    Runs,
+}
+
+/// Extensions of what the Mac runs or installs when it is opened.
+const RUNNABLE: &[&str] = &[
+    "app", "command", "tool", "sh", "zsh", "bash", "terminal", "workflow", "action", "scpt", "scptd",
+    "pkg", "mpkg", "dmg", "jar", "exe", "bat", "webloc", "inetloc", "fileloc", "prefpane", "saver",
+];
+
+/// A path written in a document, when it is something to look at and not something to run.
+fn local_path(path: &str) -> Result<std::path::PathBuf, PathProblem> {
+    use std::os::unix::fs::PermissionsExt;
+    let resolved = match path.strip_prefix("~/") {
+        Some(rest) => std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(rest),
+        None => std::path::PathBuf::from(path),
+    };
+    let meta = std::fs::metadata(&resolved).map_err(|_| PathProblem::Missing)?;
+    let runnable = resolved
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| RUNNABLE.contains(&e.to_ascii_lowercase().as_str()));
+    if runnable || (meta.is_file() && meta.permissions().mode() & 0o111 != 0) {
+        return Err(PathProblem::Runs);
+    }
+    Ok(resolved)
+}
+
 /// A stored file handed to the Mac's app for it: always a private local copy, never a path of
 /// the daemon's, so a remote destination and the local Mac read the same bytes.
 #[expect(clippy::disallowed_methods, reason = "User-opened attachments must outlive the CLI process.")]
-fn open_stored(target: &MacTarget, name: &str, route: &str) -> Result<()> {
+fn open_stored(target: &MacTarget, name: &str, route: &str, how: Opening) -> Result<()> {
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
     let bytes = Client::for_target(target, Duration::from_secs(120)).content(route)?;
     let suffix: String = crate::client::random::<16>()?
@@ -1265,8 +1316,34 @@ fn open_stored(target: &MacTarget, name: &str, route: &str) -> Result<()> {
         .mode(0o600)
         .open(&local)?;
     std::io::Write::write_all(&mut file, &bytes)?;
-    open_with_mac(&local.to_string_lossy());
+    match how {
+        Opening::App => open_with_mac(&local.to_string_lossy()),
+        Opening::QuickLook => quick_look(&local.to_string_lossy()),
+    }
     Ok(())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Opening {
+    App,
+    QuickLook,
+}
+
+/// Shows a file in Quick Look until the user closes it. Tests and the sandbox record it like `open`.
+fn quick_look(path: &str) {
+    #[cfg(test)]
+    OPENED.with(|opened| opened.borrow_mut().push(format!("quicklook:{path}")));
+    if cfg!(test) {
+        return;
+    }
+    if std::env::var("ALONDRA_SANDBOX").as_deref() == Ok("1") {
+        return open_with_mac(&format!("quicklook:{path}"));
+    }
+    let _ = std::process::Command::new("/usr/bin/qlmanage")
+        .args(["-p", path])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
 }
 
 impl App {
@@ -1348,6 +1425,7 @@ impl App {
             history_asked: HashSet::new(),
             activity_told: None,
             flash: None,
+            mouse: selection::Mouse::default(),
             help: false,
             help_scroll: 0,
             help_view: View::default(),
@@ -2835,6 +2913,17 @@ impl App {
 
     fn on_key_pressed(&mut self, k: KeyEvent) -> Flow {
         self.pressed = k.code;
+        if let Some(text) = self.mouse.selected_text() {
+            self.mouse.clear();
+            match k.code {
+                KeyCode::Char('y') if k.modifiers.is_empty() => {
+                    self.copy_text(&text);
+                    return Flow::Go;
+                }
+                KeyCode::Esc => return Flow::Go,
+                _ => {}
+            }
+        }
         if k.modifiers.contains(KeyModifiers::CONTROL) && k.code == KeyCode::Char('c') {
             return Flow::Quit;
         }
@@ -3245,7 +3334,8 @@ impl App {
             .filter(|view| self.selected_view_key().as_deref() == Some(view.key.as_str()))
             .cloned()
         {
-            let title = view.title.clone().unwrap_or_else(|| view.key.clone());
+            let title = view_render::typed_card(&view).map(|card| card.title.clone())
+                .or_else(|| view.title.clone()).unwrap_or_else(|| view.key.clone());
             let mut text = format!("# {title}");
             let mut parts = Vec::new();
             let mut read = Vec::new();
@@ -3254,7 +3344,7 @@ impl App {
                     match item {
                         alondra_view_model::Item::Markdown(markdown) => {
                             if !markdown.text.is_empty() {
-                                text.push_str(&format!("\n\n{}", markdown.text));
+                                text.push_str(&format!("\n\n{}", view_render::report_body(&markdown.text, &title)));
                             }
                         }
                         alondra_view_model::Item::ContentRef(content)
@@ -3275,10 +3365,12 @@ impl App {
                                 text.push_str(&format!("\n\n{why}"));
                             }
                             for context in &card.context {
-                                text.push_str(&format!("\n\n{}", context.text));
+                                if context.text != card.title {
+                                    text.push_str(&format!("\n\n{}", context.text));
+                                }
                             }
                             if let Some(body) = &card.body {
-                                text.push_str(&format!("\n\n{}", body.text));
+                                text.push_str(&format!("\n\n{}", view_render::report_body(&body.text, &card.title)));
                             }
                             parts.extend(card.attachments.iter().map(Part::attachment));
                         }
@@ -3286,6 +3378,28 @@ impl App {
                         item @ (alondra_view_model::Item::SpecSheet(_) | alondra_view_model::Item::DecisionSheet(_)) => {
                             read.push(Part::Text(std::mem::take(&mut text)));
                             read.push(Part::Sheet(Box::new(item.clone())));
+                        }
+                        alondra_view_model::Item::Facts(facts) => {
+                            for fact in &facts.items {
+                                let separator = if fact.label.ends_with('.') { " " } else { ": " };
+                                text.push_str(&format!("\n\n{}{separator}{}", fact.label, fact.value));
+                            }
+                        }
+                        alondra_view_model::Item::Checks(checks) => {
+                            if let Some(summary) = &checks.summary {
+                                text.push_str(&format!("\n\n{}", summary.text));
+                            }
+                            for check in &checks.items {
+                                text.push_str(&format!("\n\n{} {}", view_render::check_state(check.state), check.name));
+                            }
+                        }
+                        alondra_view_model::Item::Timeline(timeline) => {
+                            for entry in &timeline.entries {
+                                text.push_str(&format!("\n\n{} — {}", view_render::format_time(&entry.at, alondra_view_model::TimeFormat::Absolute), entry.title));
+                                if let Some(body) = &entry.text {
+                                    text.push_str(&format!("\n\n{body}"));
+                                }
+                            }
                         }
                         _ => {}
                     }
@@ -3343,6 +3457,7 @@ impl App {
                 total: 0,
                 find: None,
                 picking: false,
+                copying: false,
                 show_from: None,
                 folds: BTreeSet::new(),
             });
@@ -3402,6 +3517,7 @@ impl App {
                 total: 0,
                 find: None,
                 picking: false,
+                copying: false,
                 show_from: None,
                 folds: BTreeSet::new(),
             });
@@ -3450,6 +3566,7 @@ impl App {
                 }
             }
         }
+        md::add_path_targets(&mut blocks);
         r.blocks = blocks;
         r.settle_cursor();
     }
@@ -3557,6 +3674,14 @@ impl App {
     }
 
     fn open_block(&mut self) {
+        self.pick_target_or(false);
+    }
+
+    fn copy_link(&mut self) {
+        self.pick_target_or(true);
+    }
+
+    fn pick_target_or(&mut self, copying: bool) {
         let Some(r) = self.reader.as_mut() else {
             return;
         };
@@ -3567,10 +3692,11 @@ impl App {
             [] => {}
             [target] => {
                 let target = target.clone();
-                self.open_target(&target);
+                self.use_target(&target, copying);
             }
             _ => {
                 r.picking = true;
+                r.copying = copying;
                 self.flash = None;
             }
         }
@@ -3581,6 +3707,7 @@ impl App {
             return;
         };
         r.picking = false;
+        let copying = r.copying;
         let KeyCode::Char(c @ '1'..='9') = key.code else {
             return;
         };
@@ -3590,11 +3717,142 @@ impl App {
             .and_then(|b| b.targets.get(c as usize - '1' as usize))
             .cloned();
         if let Some(target) = target {
-            self.open_target(&target);
+            self.use_target(&target, copying);
         }
     }
 
+    fn use_target(&mut self, target: &md::Target, copying: bool) {
+        if !copying {
+            self.open_target(target);
+            return;
+        }
+        let text = if target.stored().is_some() { target.label.clone() } else { target.url.clone() };
+        self.copy_text(&text);
+    }
+
+    /// The mouse: a drag selects text inside the panel where it began and copies it when it ends,
+    /// and the wheel scrolls the panel under the pointer.
+    fn on_mouse(&mut self, event: crossterm::event::MouseEvent) {
+        use crossterm::event::{MouseButton, MouseEventKind};
+        self.note_activity();
+        let (x, y) = (event.column, event.row);
+        match event.kind {
+            MouseEventKind::Down(MouseButton::Left) => self.mouse.down(x, y, now_millis()),
+            MouseEventKind::Drag(MouseButton::Left) => {
+                if let Some((zone, edge)) = self.mouse.drag(x, y) {
+                    self.scroll_zone(zone, if edge == selection::Edge::Above { -1 } else { 1 });
+                }
+            }
+            MouseEventKind::Up(MouseButton::Left) => {
+                if let Some(text) = self.mouse.up() {
+                    self.copy_text(&text);
+                }
+            }
+            MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
+                let delta = if event.kind == MouseEventKind::ScrollUp { -3 } else { 3 };
+                if let Some(zone) = self.mouse.region_at(x, y).map(|region| region.zone) {
+                    self.scroll_zone(zone, delta);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Scrolls the panel of a zone by lines; the list moves its selection instead.
+    fn scroll_zone(&mut self, zone: selection::Zone, lines: isize) {
+        match zone {
+            selection::Zone::Reader => {
+                if let Some(r) = self.reader.as_mut() {
+                    r.scroll_by(lines);
+                }
+            }
+            selection::Zone::Detail => {
+                let max = self.detail_view.total.saturating_sub(self.detail_view.h);
+                self.detail_scroll = self.detail_scroll.saturating_add_signed(lines).min(max);
+            }
+            selection::Zone::List => {
+                let motion = if lines < 0 { keys::Motion::Up } else { keys::Motion::Down };
+                self.inbox_cmd(Cmd::Move(motion));
+            }
+            selection::Zone::Help => {
+                let max = self.help_view.total.saturating_sub(self.help_view.h);
+                self.help_scroll = self.help_scroll.saturating_add_signed(lines).min(max);
+            }
+            selection::Zone::Comments => {}
+        }
+    }
+
+    fn copy_block(&mut self) {
+        let text = self.reader.as_ref().and_then(|r| r.blocks.get(r.cursor)).map(Block::source);
+        if let Some(text) = text {
+            self.copy_text(&text);
+        }
+    }
+
+    fn copy_reader(&mut self) {
+        let Some(r) = self.reader.as_ref() else { return };
+        let mut text = String::new();
+        let mut before: Option<&Block> = None;
+        for block in &r.blocks {
+            let source = block.source();
+            if source.is_empty() {
+                continue;
+            }
+            if before.is_some() {
+                text.push_str("\n\n");
+            }
+            text.push_str(&source);
+            before = Some(block);
+        }
+        self.copy_text(&text);
+    }
+
+    fn copy_card(&mut self) {
+        let text = self.current_view().and_then(view_render::detail_card).map(view_render::card_source);
+        if let Some(text) = text {
+            self.copy_text(&text);
+        }
+    }
+
+    fn copy_card_link(&mut self) {
+        let link = self.current_view().and_then(view_render::detail_card).and_then(view_render::card_link);
+        if let Some(link) = link {
+            self.copy_text(&link);
+        }
+    }
+
+    fn copy_text(&mut self, text: &str) {
+        if text.trim().is_empty() {
+            return;
+        }
+        if !clipboard::copy(text) {
+            self.fail(tr!(
+                "Could not copy: this terminal gives no access to the clipboard",
+                "No he podido copiar: este terminal no da acceso al portapapeles"
+            ));
+            return;
+        }
+        let what = md::truncate(&md::one_line(text), 40);
+        self.flash(trf!("Copied: {what}", "Copiado: {what}"));
+    }
+
     fn open_target(&mut self, target: &md::Target) {
+        self.use_stored_or_link(target, Opening::App);
+    }
+
+    fn preview_block(&mut self) {
+        let target = self
+            .reader
+            .as_ref()
+            .and_then(|r| r.blocks.get(r.cursor))
+            .and_then(|b| b.targets.iter().find(|t| t.stored().is_some()))
+            .cloned();
+        if let Some(target) = target {
+            self.use_stored_or_link(&target, Opening::QuickLook);
+        }
+    }
+
+    fn use_stored_or_link(&mut self, target: &md::Target, how: Opening) {
         let label = md::one_line(&target.label);
         if let Some(route) = target.stored() {
             let name = match crate::doc_images::stored_image(route) {
@@ -3604,7 +3862,7 @@ impl App {
             let route = route.to_owned();
             self.pending(trf!("Downloading “{label}”…", "Bajando «{label}»…"));
             self.spawn(move |tx, mac| {
-                let _ = tx.send(match open_stored(mac, &name, &route) {
+                let _ = tx.send(match open_stored(mac, &name, &route, how) {
                     Ok(()) => Msg::Opened(trf!("Opened “{label}”", "Abierto «{label}»")),
                     Err(e) => Msg::SyncError(trf!(
                         "Could not open {name}: {e}",
@@ -3612,6 +3870,8 @@ impl App {
                     )),
                 });
             });
+        } else if target.kind == md::TargetKind::Path {
+            self.open_path(&target.url);
         } else if target.openable() {
             open_with_mac(&target.url);
             self.flash(trf!("Opened “{label}”", "Abierto «{label}»"));
@@ -3626,6 +3886,31 @@ impl App {
                 "Only web and mail links open from a document: {url}",
                 "Desde un documento solo se abren enlaces web y de correo: {url}"
             ));
+        }
+    }
+
+    fn open_path(&mut self, path: &str) {
+        let label = md::one_line(path);
+        if !self.target.is_local() {
+            self.fail(trf!(
+                "{label} is on the Mac that runs Alondra, not on this one: copy it with Shift+L",
+                "{label} está en el Mac donde corre Alondra, no en este: cópiala con Shift+L"
+            ));
+            return;
+        }
+        match local_path(path) {
+            Ok(path) => {
+                open_with_mac(&path.to_string_lossy());
+                self.flash(trf!("Opened “{label}”", "Abierto «{label}»"));
+            }
+            Err(PathProblem::Missing) => self.fail(trf!(
+                "{label} does not exist on this Mac",
+                "{label} no existe en este Mac"
+            )),
+            Err(PathProblem::Runs) => self.fail(trf!(
+                "{label} is a program: it is not opened from a document",
+                "{label} es un programa: no se abre desde un documento"
+            )),
         }
     }
 

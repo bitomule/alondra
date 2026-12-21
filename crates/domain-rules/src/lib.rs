@@ -1,3 +1,4 @@
+// implements: sdd-record
 //! The domain's rules: what each command changes in the state the model (`alondra_domain_model`)
 //! defines, and the passes every command runs after it. Only the roots and the tests that apply
 //! commands link this crate; everything else reads the model and reaches the rules through the
@@ -108,6 +109,8 @@ mod situation_tests;
 mod spec_tests;
 #[cfg(test)]
 mod specs_tests;
+#[cfg(test)]
+mod spec_summary_tests;
 #[cfg(test)]
 mod validation_tests;
 #[cfg(test)]

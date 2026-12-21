@@ -171,7 +171,7 @@ fn a_change_of_role_that_keeps_failing_waits_for_the_user_who_can_try_again() {
     assert!(stages(&s).handover.as_ref().is_some_and(StageHandover::due), "trying again makes the change due once more");
 }
 
-// spec: problem-cards.one-card/answer-covers-both
+// spec: problem-cards/one-card/answer-covers-both [unit]
 #[test]
 fn trying_again_on_the_one_card_makes_the_next_agent_start_due_once_more() {
     let mut s = running(Some(true));
@@ -293,7 +293,7 @@ fn open_problem_cards(s: &DomainState) -> Vec<(Option<SystemCard>, CardKind)> {
         .map(|card| (card.system_card.clone(), card.card.kind)).collect()
 }
 
-// spec: problem-cards.one-card/start-problem-replaces-stopped-card
+// spec: problem-cards/one-card/start-problem-replaces-stopped-card [unit]
 #[test]
 fn a_task_that_stopped_and_cannot_start_leaves_one_card() {
     let mut s = running(Some(true));
@@ -307,7 +307,7 @@ fn a_task_that_stopped_and_cannot_start_leaves_one_card() {
     assert_aggregate_rules(&s);
 }
 
-// spec: problem-cards.one-card/stopped-card-after-start-problem
+// spec: problem-cards/one-card/stopped-card-after-start-problem [unit]
 #[test]
 fn a_host_that_ends_while_a_start_problem_is_open_adds_no_second_card() {
     let mut s = running(Some(true));

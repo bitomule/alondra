@@ -125,6 +125,11 @@ pub trait Disk: Send + Sync {
     /// The links of `folder` that lead to a folder: at its root and one level inside its hidden
     /// folders other than `.git`.
     fn links(&self, folder: &Path) -> Vec<PathBuf>;
+    /// The mount point of the external volume `path` is on, when that volume is not mounted: a
+    /// folder of an unmounted volume has no room, however much its nearest existing folder has.
+    fn unmounted(&self, _path: &Path) -> Option<PathBuf> {
+        None
+    }
 }
 
 #[cfg(test)]

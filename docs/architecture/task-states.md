@@ -1,3 +1,4 @@
+<!-- implements: task-close -->
 # Task states
 
 What a task shows, who owes its next step, and what keeps it from standing still. This is the
@@ -50,7 +51,7 @@ window, the TUI, `alondra status` and the Live Activity all read it:
 
 Holding a slot wins over a card, so the working count is always the number of slots in use
 (`ReadIndex::slots`); a task that ended is in none. The row of each task still says what it waits
-for. The decision is `docs/decisions/three-task-counts.md`.
+for. The decision is `specs/task-screens/adr/three-task-counts.md`.
 
 Every task that has not ended is in exactly one block of the Tasks list, and it never depends on its
 request: `task_bucket` in `crates/views/src/tasks.rs` puts an open task in the active list whether its
