@@ -1,0 +1,108 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "8531d42cf4d77249785cd99361f2aacf",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "antigravity/apps/accounts-show-access-key-and-sign-in",
+          "digest": "5427b461728d72d87fdb7dc27e4a4c3de94c2dda99fd358445e8956af5a3ec76"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/apps/daemon-says-whether-a-key-is-set",
+          "digest": "6e69bc6c0b16baa728fb854e5ff015b0bd4b93db38b96ff8b2fb3de39c16a326"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/apps/field-starts-empty",
+          "digest": "5d42cc2d2e52dbd7ff7ab2ac1d57efb9223af5cf94f438b82d81835314681588"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/apps/iphone-key-screens",
+          "digest": "78a77eae87584d3c4105bf31371ecee56ad1392d2c390a6c12d8b1eba2a28e62"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/apps/key-sent-once-and-forgotten",
+          "digest": "a6245886b2eed0fa027d075443e033c13fe693840d64acebfbdadbbf693b1c67"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/apps/key-views-match-goldens",
+          "digest": "60917d027f85471586880116acccaaa79e2e73d11e4ea0fb32a831d7e294b335"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/apps/mac-key-screens",
+          "digest": "5c35e92e6fb55726d516f4d401fad1cfc5ebd10676b8db44ed8f2b5339db023c"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/apps/no-key-field-sends-nothing",
+          "digest": "e42381b94fa947c32bf33b8a53499a4be500d1f271eb5ab56f990b069baf7ba6"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/apps/older-daemon-has-no-key-field",
+          "digest": "2347351b37932bd1c99a7834df45b1e3996924755d3a4e263fbcafadeac45f00"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/apps/outbox-keeps-the-key-encrypted",
+          "digest": "5f9c085d5b4a59fa40505c0dc94d35a70fe66d7871ccab5cd9c545a78d37a868"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/apps/printing-an-action-hides-its-text",
+          "digest": "758ed98e7bbeab957931e8a8cf5d148b0177afc6e579ef4e85effa1e0df8b58e"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/apps/provider-reads-from-the-wire",
+          "digest": "4de0deb24baa2a0d059d165d45731ebdca8e495519ef372e82650eef4ac3201e"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/apps/refused-key-shows-the-reason",
+          "digest": "417f856b1283727862a8f7f9e69878394b6dd2542ddffd4236697bbd3306f8dc"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/apps/relay-sees-only-the-sealed-envelope",
+          "digest": "ee5205f512780adf971b23703ddd8c61fcbf149a8d07c17746d167c1a472c7c8"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/apps/remove-sends-clear-without-a-key",
+          "digest": "a59e5b6db530ea1c355a7cb73e1f9f9e772864af4c980a3b0002cc6284cfce0e"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/apps/route-refuses-a-key-for-the-default-account",
+          "digest": "0cb3ae7e2a344a6684aeaa9b049524df3246a138e063faba78f5441372697a60"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/apps/route-removes-the-key",
+          "digest": "787d2f8c4a6f5d54c1d072cc6ac1ac8095bc477176c3d0746126dc5fbe3bc94f"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/apps/route-saves-the-key-to-its-file-only",
+          "digest": "d4d26e20f832fd7e9f8ba90216fff5e230978c071dd940df444909857a47cc5b"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
