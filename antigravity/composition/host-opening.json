@@ -1,0 +1,148 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "3d48bd0313a14f223dafb96b84b7e0f4",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "antigravity/host-opening/alondra-mcp-server-given",
+          "digest": "fa315678f8e21dd7281264da46a1baa97331e7f9f528f6bdbe3b12f5bc3ef737"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/host-opening/announces-itself",
+          "digest": "b59e3cbf9ed4982799dd38b032e7d1254d65c8befe7ea81e773b4bca901ee2ac"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/host-opening/another-agent-is-incompatible",
+          "digest": "7ff50fc6c29e3c92a30396db06589c12493e0651aa13f8db9a0c1cb78b73077b"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/host-opening/api-key-reaches-only-agy",
+          "digest": "9cda3be39aba80fd342d9cce79c0876a62d24cc4c265d78c516d751dddbab0b7"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/host-opening/cloud-project-signs-in-with-project-location-and-credentials",
+          "digest": "0bfae81292e629dd33027aec60d5230c13b05f6199e651f70c317890729ae1b9"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/host-opening/environment-always-set",
+          "digest": "ec440fa6e34fe64cb319041b21b3f9512a0baffc5006c8fc85a11a4d812f1430"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/host-opening/environment-of-each-access",
+          "digest": "88a59f7f81e743e965856f4d4fa2f190317fee58ea1494b8fc8815ae725ff92b"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/host-opening/host-reads-the-key-file",
+          "digest": "0931df2438351e0291c0e2098e15f4567ce198c3595e9e2781cc404c645ffdf3"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/host-opening/instructions-placement",
+          "digest": "6032dd086fb9565184c4506666ec68dfcdd65932dab2a2a0c81720ed6f26803c"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/host-opening/minimum-version",
+          "digest": "7596a7f5d831702535da6f9c1dc3ddbaff2a0d47a49428df3fe21a10782046b0"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/host-opening/missing-key-refused-before-agy-starts",
+          "digest": "5e1b7369421c1a4af351716563f3c276d9dafb7cd60a6ef39b091c5aeedceb11"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/host-opening/model-then-thinking-level",
+          "digest": "9adb4d09e6c99c043d0faeb2a0d9aad488d8a2f769cc29fe79db2a58c8e8f070"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/host-opening/named-account-runs-on-its-folder",
+          "digest": "5148f318f21c252efacc3f52e340263bdaa2dee88f4c543c7dac5ac8128267d3"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/host-opening/no-mcp-controls",
+          "digest": "29c42dfd061beeab015e98a51cc5446fc8fd683e49bbef6bd41a30f645d1f33b"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/host-opening/no-mcp-server-no-session",
+          "digest": "664c644450e737114d56145d2304251b079701399b4174f44b5e97f90d6c3b3a"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/host-opening/nodes-only",
+          "digest": "942e8ba0b1882c9c2ecfabe04fa6500d099065fefe37360cb835b78479860548"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/host-opening/opening-timeout-names-step",
+          "digest": "26e347ffffb3141c8d5e7736e59adef6bd817fd91b4271badbe5485886beb7ee"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/host-opening/private-tmpdir",
+          "digest": "2da1ab8b4c4fa7f58cbe93f1845eb69ec5cf065ce730f33697b8723626056ed1"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/host-opening/refused-option-fails-opening",
+          "digest": "4473fbf2a1064f0c95df3d5e3e9c25a08fa5bc6c0ca05841c5bab263ccb21c10"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/host-opening/refused-version-sends-nothing-else",
+          "digest": "6cf077a8dfaa3f89a3fa3db325fedb88a35cbf28db06a7774c4479718643f240"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/host-opening/role-environment-never-orchestrator",
+          "digest": "be2cce56a95a7977e52628c2d710e571fe4b4a6fe9e330deeaec83ecab3403d1"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/host-opening/session-ready-says-what-opened",
+          "digest": "3c9bedab8aea2b2783e5da38f5250140e3351259012ab3a24f7c7d17bf26187f"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/host-opening/signed-out-account-blocks",
+          "digest": "f1c3d4c1a4199d3519000bed65a4ef29716128c015a53c6275dcd72b426e0cc1"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/host-opening/starts-agy-acp-and-initializes",
+          "digest": "d751f6625da461780cc61017ad72dc954875633b21d6ac020c739d574d803900"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/host-opening/tmpdir-left-behind-is-not-fatal",
+          "digest": "a20b2673a803c288d23423b072a83cfc3e8591fc6af421e51d3a91e8ee39dc47"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/host-opening/versions-read-from-initialize",
+          "digest": "306abd17c22b546b96ccee3a2cc008a33413a7abe854b113a5f0d10695318033"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
