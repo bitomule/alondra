@@ -1,0 +1,68 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "7d79f601272cbd48746cef6913281fb3",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "antigravity/usage/account-stops-when-every-pool-ran-out",
+          "digest": "3f6a5d9164069d466bf4b36f4a56549eca773ecd4e4cfb64d73501e015e2e830"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/usage/account-with-room-keeps-the-mac-working",
+          "digest": "aa31cf45ab9a877bfe348681c9d20a59ffbd8fbabdf983441d9126a1b97bab6c"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/usage/checked-account-records-its-usage",
+          "digest": "d71d3ac285d038121cc39a1baef2912debb4ca4102f0d04ad34216b9b41bd67d"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/usage/colliding-pool-names",
+          "digest": "56dc23546fd3e5ae3bb95837bcec46ca675ed820c2e65f062025087477815967"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/usage/one-window-per-pool",
+          "digest": "7c1d3cac95bcfbd219bef4bc8aa23d1efb4f37f65be3208a2a6f24a28abe2460"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/usage/reset-passed-has-room",
+          "digest": "7933c0d2bd988155d59edb746516662029f2e56705461b26d98936cd909c44a9"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/usage/usage-gauge-shows-antigravity",
+          "digest": "c5327c21981de0cc4a3bc89e9b50517f4465307ebb657a709570e847b34eeaa2"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/usage/usage-read-through-agy",
+          "digest": "cb508be6ff6c9a33e542a9059873ef984e6436f0385eb2b04d444bdc2ff54090"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/usage/usage-read-while-nodes-run",
+          "digest": "79c1b244f2212f0c966ead30d19ec7f7ee8fed64f8d19a95eaa86bd177d278d9"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/usage/utc-times",
+          "digest": "25ab016e8df31cb780632267555cb166ab07a73f8b68992928dd4cb6e9c363fc"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
