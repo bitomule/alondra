@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "922d2b3cf672f2a3f093a25fc0f7fa9c",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "github-reads/no-card/delivery-refused-names-the-reset",
+          "digest": "545004c3a69b8ddbd3eda97f4082acc652e17ff1ac373fc9fc3cb0c420438482"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/no-card/merge-after-the-reset",
+          "digest": "38401070639fa7014d7e3c294b2bce8f2d973bc7a15b14de4701187886259d9f"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/no-card/no-card-while-limited",
+          "digest": "f70d54c7a2c81f02f79117fb4e4cdff6c9e579674a49b4964fe2818a5db95d40"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/no-card/open-card-closes-on-a-read",
+          "digest": "24863bb10e6e63674089a25a9d00dc12fd8b15e666767cfac9e5bf4db5cae03b"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/no-card/real-failures-still-count",
+          "digest": "4fdf4092003dcae3749559452b9645e4ac0d6efb93380dade238bf0a521d3bac"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
