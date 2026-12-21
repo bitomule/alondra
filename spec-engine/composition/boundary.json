@@ -1,0 +1,98 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "03e699380817269a5786f49c63f127a3",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-engine/boundary/dependency-cycle-is-a-problem",
+          "digest": "f74e7c515db6274e3713c120acfd7f77f978fff4bf037c8360f8c6d0d6412838"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/boundary/duplicate-suite-is-a-problem",
+          "digest": "f2b071082aca56a2fdf4f2946a58af6066ba0d10e92011c00baf104d99d212e4"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/boundary/folder-and-id-must-agree",
+          "digest": "dc36b14ebab972261f4793dfa7d339c3aa4b506b8105bea2962b53914be470b0"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/boundary/ledger-inside-component-is-a-problem",
+          "digest": "f4d5692715e9379be09d1d5344d6cbbfc79abade9e9abd34a68baebcaf4353e7"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/boundary/ledger-reach-is-read-from-the-pattern",
+          "digest": "bb092e2fd7d1fefc2fda70eed7951e9d75ecd63be0af2ec8465ebff858ea8bb3"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/boundary/oversized-boundary-is-a-problem",
+          "digest": "84616048a1e90e76459c244c63af07eabb707627a227244bb462505cacf1c191"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/boundary/pattern-outside-repository-is-a-problem",
+          "digest": "733acf92597971137afb3b89c390c0259bb6f27eb6440ff8217692ed7782e8bb"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/boundary/promise-with-scenario-loads",
+          "digest": "c521187b51dbfe0f8545f3539e3e599dc106f392feb802e1516c67411d6b9921"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/boundary/promise-without-scenario-is-a-problem",
+          "digest": "5b822391f81228f01ad1356433b1c4f7e89cc0928f9b1a70508845b9481e1ca2"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/boundary/reads-boundary",
+          "digest": "a41e1c0856cb147051f7f89783b4432b4dd71e1a2a98dfef3ef2f60833497880"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/boundary/regenerated-files-must-be-owned",
+          "digest": "67dd213f17c0c5e330fe4241744ad640b4266ca0637bcc692dee4ae50f021e6e"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/boundary/spec-belongs-to-the-component-of-its-folder",
+          "digest": "ce0f9af60aefc6115e7267b04f790a10a320f1f21559d88fb3504709a9648204"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/boundary/spec-without-component-is-a-problem",
+          "digest": "e019036ac49a7a411b8dc9ba0a178ed6d790b61edacdab974c32acf0539d97f0"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/boundary/suite-needs-a-command",
+          "digest": "68c6ee1a6809a7b2f12266c19d762dbe185ff250701ef2aa2dded57b9a3ba35c"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/boundary/unknown-dependency-is-a-problem",
+          "digest": "7b0afc0809a8e68e1a3853ce64a88b75cceeab80ae6fc5c6bb3c431043c2b148"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/boundary/unknown-key-is-a-problem",
+          "digest": "576b2ffaf03742bc41573e50a61df2b26937ffe99a550b4bcb068e50e182ef9c"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
