@@ -5331,7 +5331,8 @@ fn nodes_rebase_by_default_only_the_user_changes_it_and_old_state_reads_as_rebas
 fn a_rebase_pushes_with_lease_to_the_tasks_own_branch_and_can_fall_back_to_a_merge() {
     let rebase = BranchUpdate::Rebase.instruction("main");
     for words in ["git rebase origin/main", "git push --force-with-lease", "your task's own branch only, never to main",
-        "git rebase --abort", "say so in your delivery"] {
+        "git rebase --abort", "say so in your delivery", "allowed even if your harness lists `--force` or `-f` as denied",
+        "do not open a card", "exact command and its denial message", "git merge -s ours"] {
         assert!(rebase.contains(words), "{words:?} in {rebase}");
     }
     let merge = BranchUpdate::Merge.instruction("main");
