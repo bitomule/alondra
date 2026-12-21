@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "469ebbfa98cb4bafdc884efee7c96d1d",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/uncovered-files/covered-by-another-component",
+          "digest": "3aeaf7d9c373f03c6e6c0cce4a7a5db05830ca5f1a0e62910f76252ae6365ce6"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/uncovered-files/every-task-of-the-project",
+          "digest": "992d0f31a153359b77f313b8ac8bf78d8adaf3eb0b4a383c46337fe1f0d63619"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/uncovered-files/ignored-files-pass-and-count",
+          "digest": "ea967e239a9d31b0c2d81aca6ae1114dde82ede359373e392c8c098dbf66599d"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/uncovered-files/ignoring-needs-approval",
+          "digest": "c4f4f75b8f501be1b2ed88c26d0cdd019d660c0b01582f7dacfe2153ef231fc8"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/uncovered-files/many-uncovered",
+          "digest": "a9298541d61d13532a610bccde1596259d45a29164e6b14a7b7ff4b920d07a0e"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/uncovered-files/project-without-specs",
+          "digest": "523f09ef3af214a3799468b2474c4a35f210e93c54f3af37002cb8364429d784"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/uncovered-files/uncovered-refused",
+          "digest": "99a86d5de7572bea2c4cfe7cc0208461e04dfafae917f287b407cc9f9eae3a9b"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
