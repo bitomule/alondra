@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "9105e9cca5b82e4ba0285a9c53f48128",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "tools/mac_inventory.py",
+          "digest": "06060d177f68f376dc95b7985f4b8e84"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "7ff1e851b4fc9c297dbcfc70f8f8db0a"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "b284c684024e0bb6b80444e3d43b785e"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "tools/tests/test_mac_inventory.py",
+          "digest": "40be8848002608857b8d9f435e1a39c1"
+        }
+      ]
+    }
+  ]
+}

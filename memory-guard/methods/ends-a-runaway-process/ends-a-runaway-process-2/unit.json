@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "ca48532cc878a187b6b32724ebe00b7b",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/engine-admission/src/runaway.rs",
+          "digest": "4bbc3bc01bf52527e763f90761968d7f"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "f91c76c0ab4d88fd11b78cf85bf30c44"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "b284c684024e0bb6b80444e3d43b785e"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "crates/engine-admission/src/runaway_tests.rs",
+          "digest": "b71da46d55d7310a95772567a0837789"
+        }
+      ]
+    }
+  ]
+}

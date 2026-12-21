@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "e9c7bcf423a5490ef77a126d13d19c55",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/mcp_servers.rs",
+          "digest": "695f95145d07bce0a2d93728b9c1346d"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/model_controls.rs",
+          "digest": "fddf741412a9fd2befc73bb377da2f4c"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "4a1c3f900f1f579b34aaa25562a6667c"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "b284c684024e0bb6b80444e3d43b785e"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "crates/views/src/settings_screen_tests.rs",
+          "digest": "38f6b5401cf0704d531e72a4d2642718"
+        }
+      ]
+    }
+  ]
+}

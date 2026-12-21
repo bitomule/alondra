@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "cd18dcbe2eccb196e2e872e4abf8b3a3",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "apple/macOS/Workspace/MacGaugeParts.swift",
+          "digest": "3091e29ddf8d9ffe3963577709be4eb7"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/usage_sheet.rs",
+          "digest": "931b7b476356067008c5c860ba063499"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/views/usage_gauge.rs",
+          "digest": "595614266339862b5714cc25d62b3c6c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/view-model/src/accounts.rs",
+          "digest": "0e31485c699f5cdbc76eab8987fb83db"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/accounts.rs",
+          "digest": "12115d36b222768c9951ac9e990d543e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/misc.rs",
+          "digest": "020953f0decb7c11264c85d8ed28f00f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/provider_unavailable.rs",
+          "digest": "9a733bec69e5c79fcec3b58d6fdad2fd"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "549552214b461eba31b896a06d0df78b"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "b284c684024e0bb6b80444e3d43b785e"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-server/src/views/usage_gauge_tests.rs",
+          "digest": "f1d88d9edb1e5c2d8d807ccfe4a79428"
+        }
+      ]
+    }
+  ]
+}

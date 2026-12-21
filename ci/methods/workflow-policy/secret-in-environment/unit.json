@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "1399bfc9f21ce9a4e3fdefb9b46e4182",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "e75cdc3217090d88735693a7f5cccd33"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "b284c684024e0bb6b80444e3d43b785e"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "tools/ci/workflow_policy.rs",
+          "digest": "c00d0379f0ccddadb0ae15f7319aa13a"
+        }
+      ]
+    }
+  ]
+}

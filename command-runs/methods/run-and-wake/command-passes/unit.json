@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "2efa28595db0cc7c0902ca189719d434",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/command-runs/BUILD.bazel",
+          "digest": "e3c027d865c691b267e153fd7e5cd61d"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/command-runs/Cargo.toml",
+          "digest": "d90ff56105108e6889474b6c13438e60"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/command-runs/src/lib.rs",
+          "digest": "75ed97836504a3dd8b3591f11a1b9874"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/command-runs/src/runner.rs",
+          "digest": "16199dbec58a5b6bcdb9ffecfda32c9a"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/command-runs/src/runs.rs",
+          "digest": "df2c91ee7ca24a60ceef5365231b7e7e"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "78c94ad3a4468eb06810125ec58d730d"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "b284c684024e0bb6b80444e3d43b785e"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "crates/command-runs/src/runner_tests.rs",
+          "digest": "7289daf637ee29df855509fe82aef5a6"
+        },
+        {
+          "role": "test",
+          "id": "crates/domain-rules/src/command_run_tests.rs",
+          "digest": "536bf00c7c4246e5fa47a9e20c1ccebf"
+        }
+      ]
+    }
+  ]
+}

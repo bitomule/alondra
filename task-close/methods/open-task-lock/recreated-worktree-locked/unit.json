@@ -1,0 +1,172 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "60a75f5a5500638412644af9da712c16",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "boundary",
+          "id": "spec-engine/surface",
+          "digest": "700f694eb2391fc02a9eedb6a8d7a67b"
+        },
+        {
+          "role": "contract",
+          "id": "specs/spec-engine/surface.txt",
+          "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/checks.rs",
+          "digest": "bd677b9fefdaa7bedcf2867db566c205"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/close_problem.rs",
+          "digest": "acef076f1b47604be83cdfe6cce28180"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/discard_worktrees.rs",
+          "digest": "825ce1b63c8af274a83a1382a3cd2c83"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/lifecycle.rs",
+          "digest": "4fa2228b35096890249182e182765d14"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-rules/src/rules.rs",
+          "digest": "3eb09fc995271cd70608ee981979b385"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-rules/src/rules/merged_work.rs",
+          "digest": "e350da030d3168c926d31117094ccbaf"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-rules/src/worktree_close_tests.rs",
+          "digest": "bad4b7f458145fe604ca383811f248e9"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain/src/lifecycle.rs",
+          "digest": "03ff8f6fbe8a63dac0479d3b46f779ef"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain/src/lifecycle/commands.rs",
+          "digest": "2b91c32c01d970c7a25acb7ab95f2976"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-ports/src/spec_worktrees.rs",
+          "digest": "902a674aed6821a37ce1afa9130bc4d0"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-ports/src/task_worktrees.rs",
+          "digest": "69b5fdb9c93cf1673c6d07a2ac9e417f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-ports/src/worktrees.rs",
+          "digest": "624ee4fa01a7e5faf51fd0abffa4ef70"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/task_closer.rs",
+          "digest": "4dd84f8d18afcd36827d4ee9a3ac0155"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/task_closer/tests.rs",
+          "digest": "ee1361f19d3925cd8856982efd6fbe99"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-worktrees/src/ended_worktrees.rs",
+          "digest": "f0e21ec925bba07efe0972d22f3aefa7"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-worktrees/src/home_renames.rs",
+          "digest": "35d0cf0d73f7e8a6f710ba8d0bd38462"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-worktrees/src/idle_worktrees.rs",
+          "digest": "3409fe94e13fe7b371f98cf970d8ae48"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-worktrees/src/lib.rs",
+          "digest": "e19e243a8cf9448b82d01812922539bc"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-worktrees/src/port.rs",
+          "digest": "4cd934173803bb076d947e7094c63d83"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-worktrees/src/task_worktrees.rs",
+          "digest": "b8ca837007d39f23832886ee70e4fd1a"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/task-close-paused-merged/scenario.toml",
+          "digest": "e8d02fdc9510863ee51594db919368d2"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/task-close-released-folder-made-again/scenario.toml",
+          "digest": "912bf7e081e5d530dbfc7548701aaaef"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/broken_worktree.rs",
+          "digest": "d09c32f65cd3859e2eaa63efb11f4081"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/worktree.rs",
+          "digest": "fc3408900c51cab56eb005f4c815ec55"
+        },
+        {
+          "role": "implementation",
+          "id": "docs/architecture/task-states.md",
+          "digest": "14cc4dc71ac6422837a89eae1b61fd64"
+        },
+        {
+          "role": "implementation",
+          "id": "docs/architecture/worktrees.md",
+          "digest": "7d00ba4767ca8583ffbbf0019f4d6330"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "ca785bb5aba522746d6bf270bbad639f"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "b284c684024e0bb6b80444e3d43b785e"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "crates/system/src/worktree_lock_tests.rs",
+          "digest": "a50fa35684dda289f1270519b2ed8ddb"
+        }
+      ]
+    }
+  ]
+}

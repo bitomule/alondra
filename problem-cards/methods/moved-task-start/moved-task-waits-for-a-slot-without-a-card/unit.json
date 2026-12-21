@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "6825003072e4a7aa48b1350947982869",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/problem_card.rs",
+          "digest": "aff14c629050afafda68e5c3b551876d"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/start_problem.rs",
+          "digest": "92ec46fb6e084fb82f94adbd1564c482"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "03502dbae549e376ebfa695ecbe6a1f1"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "b284c684024e0bb6b80444e3d43b785e"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "crates/domain-model/src/moved_task_start_tests.rs",
+          "digest": "bea82c5f7e526c8be50309723a6e64db"
+        },
+        {
+          "role": "test",
+          "id": "crates/scenarios/cases/moved-task-starts-without-a-relaunch-card/scenario.toml",
+          "digest": "2bc03431600e7fb03e87ba194f7700c4"
+        }
+      ]
+    }
+  ]
+}

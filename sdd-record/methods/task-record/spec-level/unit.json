@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "de86bd7549be34e96c392311dc091197",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/cli/src/metrics_specs.rs",
+          "digest": "d7c4c2e2eae986d2251feb90edcb08f8"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/core/src/metrics/sdd.rs",
+          "digest": "a8bb77c4a1f17b122eed782eefcceb23"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/implementer_trial.rs",
+          "digest": "0fed781324d13901750529d67f43f2e0"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-rules/src/lib.rs",
+          "digest": "f3fe3bcc01bfde9f5e49d43ad15ed073"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-rules/src/tests.rs",
+          "digest": "f0480b70bc26e2485da50e71c143ec62"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/src/sdd_record.rs",
+          "digest": "699dd5f8a717ef79abdf771cca000fe3"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/src/sdd_record.sql",
+          "digest": "c794bfcfb0eb0ae69f819448d7c95813"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "587f6177b8895f880828216be1e2faf3"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "b284c684024e0bb6b80444e3d43b785e"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "crates/store-sqlite/src/sdd_record_tests.rs",
+          "digest": "a3530dddff9c096239cbe6f7674040de"
+        }
+      ]
+    }
+  ]
+}

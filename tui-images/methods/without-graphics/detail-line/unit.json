@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "045b9657db1fb27daaed1d4e6f4503d9",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/pictures.rs",
+          "digest": "2623c7a7df3843208a2b1d04f95bc6eb"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/sandbox/src/journey/seed.rs",
+          "digest": "cb6b989c7c0d7751a767c491b107c35b"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/tui-sandbox.sh",
+          "digest": "40ef3179b6d33a5bc5d2c1f0963bf57a"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "f5337505cbbace004d6430c5a4c41360"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "b284c684024e0bb6b80444e3d43b785e"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "crates/cli-tui/src/tui/tests/images.rs",
+          "digest": "410e3633d36806f3fee6fab4f4c7f1d2"
+        }
+      ]
+    }
+  ]
+}

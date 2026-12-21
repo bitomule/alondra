@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "5efe4ac8a26e07c16a019b19da9807dc",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/cli/src/rollback/mod.rs",
+          "digest": "ff4d05eb97ecfd3fb313d565b5c1459b"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli/src/rollback/system.rs",
+          "digest": "fda80694b06a588276f5522cf5eb9ebf"
+        },
+        {
+          "role": "implementation",
+          "id": "docs/rollback.md",
+          "digest": "09e120fafcad21545deb4c3e0eda06b9"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "e314c3c20e58539eb2ad393f98bf0a7a"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "b284c684024e0bb6b80444e3d43b785e"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "crates/cli/src/rollback/tests.rs",
+          "digest": "8be75e8063cfe543d527a71c1a99bac1"
+        }
+      ]
+    }
+  ]
+}

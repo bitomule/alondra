@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "9ab09c724b42bc0ddad3102deef232f5",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "tools/state_inventory.py",
+          "digest": "8320f46e842c4eabb2349f2f6e232708"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "1f50b76d0a9f3e9e4da5d18a019dea91"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "b284c684024e0bb6b80444e3d43b785e"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "tools/tests/test_state_inventory.py",
+          "digest": "74a30586f8b3d11b666aa93bf5aa059b"
+        }
+      ]
+    }
+  ]
+}

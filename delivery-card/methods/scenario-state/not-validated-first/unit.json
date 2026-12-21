@@ -1,0 +1,77 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "000ad47af0dbabc21a21dd557bde4044",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "boundary",
+          "id": "spec-engine/surface",
+          "digest": "700f694eb2391fc02a9eedb6a8d7a67b"
+        },
+        {
+          "role": "contract",
+          "id": "specs/spec-engine/surface.txt",
+          "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Design/Sources/Specs/SheetScenarioView.swift",
+          "digest": "e5ad9b2e25994b75f525084143973958"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/Fixtures/SpecSheetFixtures.swift",
+          "digest": "49f09b1c512e5f3509738c509d78b7b5"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/sheet.rs",
+          "digest": "a34bacc206ceace032b2237dab6a8442"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/view-model/src/spec_sheet.rs",
+          "digest": "409500033563e40afe3e9d5fbf2c2ba1"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/card.rs",
+          "digest": "1b4e624eb37ee9e6ecaf860c6bf17f35"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/spec_delivery.rs",
+          "digest": "66caf0f334cf4f979679c67ccd288013"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/spec_sheet.rs",
+          "digest": "ea492c748e48b65dd1d26d5f93a5769f"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "28db7b1ef14ce7cc2b506c6ce9a13c65"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "b284c684024e0bb6b80444e3d43b785e"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "crates/views/src/delivery_card_tests.rs",
+          "digest": "8a49ac4c04857a05df973e390faf7158"
+        }
+      ]
+    }
+  ]
+}

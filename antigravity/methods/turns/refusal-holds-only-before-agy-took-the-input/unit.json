@@ -1,0 +1,87 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "54ae2e999e86c2d9b2ccb3cb8ccd900c",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "agent-host/antigravity-main.ts",
+          "digest": "d850fae950a6bb1e077e71832ccc0ff9"
+        },
+        {
+          "role": "implementation",
+          "id": "agent-host/antigravity-session.ts",
+          "digest": "9c3dbad5d80106bae95e39ae9939310d"
+        },
+        {
+          "role": "implementation",
+          "id": "agent-host/fake-agy-acp.mjs",
+          "digest": "76fc7c6793436c32bd7d53f2f07fd0c9"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/core/src/antigravity_account.rs",
+          "digest": "f8a00b4cdd8cf0855203c89010016f65"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-engine/src/antigravity_accounts.rs",
+          "digest": "fd59770583183a2a3ddd74bfcc77a208"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-live/src/antigravity_live.rs",
+          "digest": "b859d6e0d20eabfd7143623d4ac48b8b"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_owner/antigravity_fixtures.rs",
+          "digest": "51e3191546e0cae43a95cf5b03971ed7"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-antigravity/BUILD.bazel",
+          "digest": "ba769e73da8b32e0a2dea5301cc88e54"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-antigravity/Cargo.toml",
+          "digest": "2917fa500d8a2c35d213095243f7c0aa"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/src/antigravity_peer.rs",
+          "digest": "2790c893510990ab53b772cd82eb20aa"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/antigravity_account.rs",
+          "digest": "c03f3cea94d2059c61e2990b0c3c0deb"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "d4b297798016a799f100a7b904f2fc4a"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "b284c684024e0bb6b80444e3d43b785e"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "crates/provider-antigravity/src/context.rs",
+          "digest": "c4c2b2c2adeff95fd10095670f50da2d"
+        }
+      ]
+    }
+  ]
+}

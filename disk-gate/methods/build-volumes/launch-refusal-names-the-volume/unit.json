@@ -1,0 +1,102 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "446ce0d9efff61a4402f74952a878c8e",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/core/src/machine_incident.rs",
+          "digest": "5a8343045de1ee0e8333e252f4717715"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/core/src/model.rs",
+          "digest": "9668333de39dbd418ed2df037d8c857c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-admission/src/admission.rs",
+          "digest": "d0fe063cd7228566afe6a05e3e4e5a63"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-admission/src/build_volumes.rs",
+          "digest": "c2b0abd9e678acc27375027edd4ad20c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-admission/src/disk_peaks.rs",
+          "digest": "4d768a22f6d63bd2638ff664364fdd1a"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-admission/src/machine_watch.rs",
+          "digest": "7c1117bc93b4e210e244b0b4cae5f90e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-doubles/BUILD.bazel",
+          "digest": "b6de2ec35639fa6ef8b9f7476d81210b"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-ports/BUILD.bazel",
+          "digest": "b65e952edc595679dffd41b2a9ad6525"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/BUILD.bazel",
+          "digest": "0958aad6af52ee4f588c9add64f34468"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/a-full-build-disk-holds-its-project-and-says-which/scenario.toml",
+          "digest": "71d99e646dd1e9e16f0d43f124faf0cf"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/BUILD.bazel",
+          "digest": "9886939cc54f75816d11463c48214654"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/machine.rs",
+          "digest": "6c8a425b24ef3e461aa7bc8bb93c02a2"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/BUILD.bazel",
+          "digest": "5b7aa2f758a9eaf61e4e54f396534034"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/client_language_tests.rs",
+          "digest": "3bf57d13dbba1300ff0487114740ed85"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "a70d5e92c923490885767d7977b6b42a"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "b284c684024e0bb6b80444e3d43b785e"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "crates/engine-admission/src/build_volumes_tests.rs",
+          "digest": "43820650b4e13746643668d53fca6648"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,207 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "1fb78198712f54bb95b14dff7ff02bc3",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "BUILD.bazel",
+          "digest": "d5b9eefc197a94e843bfb79c31e56592"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/iOS/UI/Sources/Triage/TriageView.swift",
+          "digest": "5f05cdb464a1e183c1c328dc01ce9805"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/alondrad/src/assemble.rs",
+          "digest": "45e33d398e9f4087cae2517db242a963"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/alondrad/src/production.rs",
+          "digest": "43d867d492fcc08db96b7867b2616433"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/draw.rs",
+          "digest": "275562029e18914dc19cce0d16f40784"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/tests/shots.rs",
+          "digest": "e426e825cadc99171067fa26045dab8d"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/client_routes.rs",
+          "digest": "e3268a7df584005008e0090d655437e8"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/client_routes/pr_details.rs",
+          "digest": "debe4ebff62b6119e3b6bc309ac1a25d"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/views/components.rs",
+          "digest": "6a32bd5f72822a1d0b9d0b7ba9014706"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/views/feed.rs",
+          "digest": "7e5a69f164945309705566ebfb3ef2a3"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/views/live.rs",
+          "digest": "0f7133116917f53abd49a7fa7b996125"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/BUILD.bazel",
+          "digest": "f343f58d2f8bffcaa26555d0a0cb2b4c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/domain_github.rs",
+          "digest": "58c588ebb38c63163f44a6a0a83e196c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/domain_merges/tests.rs",
+          "digest": "432e1630aef8262d1963c31ee02e1479"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/domain_verdicts.rs",
+          "digest": "21a0bab769dfb0c03d2d34d01bc8a064"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/github_calls.rs",
+          "digest": "95b1ecf7bb542d13be7ba45d9738da09"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/github_world.rs",
+          "digest": "ef8a9637b65bc14e00205d23473f52de"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/lib.rs",
+          "digest": "aade88be3f72f3b7ac0002c14b7ef3aa"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/pr_snapshots.rs",
+          "digest": "4ee68113fbeaef6ce0c112515ed45eea"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-ports/src/github.rs",
+          "digest": "dc46cb0cb793b01ce13470577fed7cc3"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-ports/src/github_limit.rs",
+          "digest": "1f0c29a954cd327181df9e3ae37cacef"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-ports/src/github_reads.rs",
+          "digest": "75114e992205d8e104fdfd5c9739127c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-ports/src/lib.rs",
+          "digest": "0e6a3e69d1aaf456ce4998c340dab7a3"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/github-gh/BUILD.bazel",
+          "digest": "f41fa1f6a6fc4a7f9f1444f96a26ed79"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/github-gh/src/batch.rs",
+          "digest": "13536d8dcd8ad475505c2bb25e1821fc"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/github-gh/src/cli.rs",
+          "digest": "86c549565c1bf56e81a8c32ac953995d"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/github-gh/src/cli_tests.rs",
+          "digest": "13ede24db0712648e0c0bf3c8dd9c09c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/github-gh/src/lib.rs",
+          "digest": "53f91e39a02e4e81753db6d0b8b2248f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/github-gh/src/merges.rs",
+          "digest": "735349b709e67b7e9987dbccf5c9ad00"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/github-gh/src/prs.rs",
+          "digest": "9ded90a672cd0288f4ab4bc96ac772ff"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/github-gh/src/signal.rs",
+          "digest": "eb4374161837cb275776ea5ee44a8648"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/src/format.rs",
+          "digest": "757b0f9ffa762c15942993e7cc1a5f5c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/src/runner.rs",
+          "digest": "2894dc3a915adfe3aa9ce6bda01c7c1c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/view-model/src/live.rs",
+          "digest": "4a85b48f5974fe6256d31518e7e62d0e"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/sandbox/src/fake/gh.rs",
+          "digest": "77e2ff74007dabe2008d46e237034794"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "909c7e9a8789cd3a7d54c3a51af69af7"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "b284c684024e0bb6b80444e3d43b785e"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "crates/engine-github/src/github_reads_tests.rs",
+          "digest": "ea3d3be88d721869c4cd87ce448c1a5e"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "ad72fa631bc4a29330f6250f60d2d6f5",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/session_recovery.rs",
+          "digest": "e2b90b250806a6fec545bccb2a06b6cb"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_owner/session_recovery.rs",
+          "digest": "77dc4dd70c737d7ace8380c221dc7cf0"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_owner/session_refresh.rs",
+          "digest": "181fd2bdf76ccd8c8b192a56b2da4308"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "dd9317429883366e0f8cbeddb8c3f5fc"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "b284c684024e0bb6b80444e3d43b785e"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "crates/domain-rules/src/session_recovery_tests.rs",
+          "digest": "679ebf38a11dd21a5d658d223dacb3fc"
+        },
+        {
+          "role": "test",
+          "id": "crates/scenarios/cases/session-recovery-waiting-task-with-deleted-worktree/scenario.toml",
+          "digest": "ab8e37023b68a542eeae87886e687090"
+        },
+        {
+          "role": "test",
+          "id": "crates/views/src/session_recovery_language_tests.rs",
+          "digest": "3ce42edaa32a7d23830e0e0385e3ece6"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "c55d9f8f08b2774de22c65dab5a6f9fb",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/branch_refreshes.rs",
+          "digest": "6241a109b540227e4c61e769a954cfe8"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-rules/src/rules/branch_refresh_rules.rs",
+          "digest": "af680ea479990ac2a188ef73ffc21e80"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-doubles/src/branch_refresh.rs",
+          "digest": "76b1bde4628388b65362711cd8a27766"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/branch_refresh_flow.rs",
+          "digest": "316559c84f917e5f03fd490e006a2236"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-ports/src/branch_refresh.rs",
+          "digest": "f18bcdeed5a35fd12cd50a0ce84ad919"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/branch_refresh.rs",
+          "digest": "9eec45d4be6e49f032495f3085f22d51"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/ledger_driver.rs",
+          "digest": "df38899563f0ccc112f3ce25f3ec2cd8"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "044a37935721c44c575be167cef6b262"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "b284c684024e0bb6b80444e3d43b785e"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "crates/scenarios/cases/a-presented-pull-request-whose-only-conflicts-are-ledgers-is-brought-up-to-date/scenario.toml",
+          "digest": "34d604c87b17cc4be8c32ab1cad7da5a"
+        }
+      ]
+    }
+  ]
+}

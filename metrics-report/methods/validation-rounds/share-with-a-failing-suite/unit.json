@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "1f0f38a3e036e9cf7d2a1a62b9d02660",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/view-model/src/metrics.rs",
+          "digest": "868bddf84948e86ed5802bdc03f748bd"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/metrics.rs",
+          "digest": "e2ab589a32bf5ba6a01fee42ed0e9761"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "3838264b571932d001816b47532bf0b7"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "b284c684024e0bb6b80444e3d43b785e"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "crates/core/src/metrics/fold_tests.rs",
+          "digest": "f5ff10998c9e5998d6612fbcc43b1a99"
+        },
+        {
+          "role": "test",
+          "id": "crates/core/src/metrics/report_tests.rs",
+          "digest": "cf944bbe2edfc23cbf5ab1d6807bfd29"
+        },
+        {
+          "role": "test",
+          "id": "crates/views/src/metrics_report_tests.rs",
+          "digest": "e8a87417763780f8e75b981a537817e1"
+        }
+      ]
+    }
+  ]
+}

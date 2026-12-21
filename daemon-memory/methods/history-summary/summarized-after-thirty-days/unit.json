@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "20cf0467d76aa2af8ed0b9e48bad300d",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/alondrad/src/measure_memory.rs",
+          "digest": "f21db5ab138e532d020eee5c1be07d3c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/memory-budget/BUILD.bazel",
+          "digest": "1cfe61989db3b0d98f249a04f293f07a"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/memory-budget/Cargo.toml",
+          "digest": "1e6b26a8969bef4cd8ec1a84f0bcda52"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "8f5d968ad856f40f77e353ae4efaf76c"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "b284c684024e0bb6b80444e3d43b785e"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "crates/memory-budget/src/history_summary.rs",
+          "digest": "8abc7cb6e74f3c7cd755764cf0c2a9d7"
+        }
+      ]
+    }
+  ]
+}

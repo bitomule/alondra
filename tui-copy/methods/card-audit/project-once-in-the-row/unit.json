@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "865267bc32651b8e5a45ef47284b7137",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/clipboard.rs",
+          "digest": "4771c482b0ab7e0091e84b4f1150be0d"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/selection.rs",
+          "digest": "f29c7bc575a8ac2addecf51777177758"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "1ffbc2135893695862cf4ac5cd5b6e25"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "b284c684024e0bb6b80444e3d43b785e"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "crates/cli-tui/src/tui/tests/card_audit.rs",
+          "digest": "803314f3c231b65e4309c51d0dc1cc16"
+        }
+      ]
+    }
+  ]
+}
