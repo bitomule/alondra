@@ -2,15 +2,10 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ceffb1f69b0f29000baa69f23586610c",
+      "fingerprint": "518b86fd1101a6cd262088d62a3c3990",
       "verdict": "met",
       "evidence": [],
       "inputs": [
-        {
-          "role": "child",
-          "id": "task-flow/probata-delivery/a-check-without-fingerprint",
-          "digest": "1fe7cfdddecc2b7cd4a036a0f092c149ef92532e76c343353c5073ff6c29b916"
-        },
         {
           "role": "child",
           "id": "task-flow/probata-delivery/a-judgment-nobody-recorded",
@@ -94,7 +89,7 @@
         {
           "role": "child",
           "id": "task-flow/probata-delivery/the-skill-says-it",
-          "digest": "1387872a1cc073e1c12d9b01e5947ec355a1c6cb9367a0036acb3d49bd36158c"
+          "digest": "d5ae456b82931c79e855f38b04c6f2f4e2cccd33f8208f8ac5082a033e8b8940"
         },
         {
           "role": "child",
@@ -107,6 +102,11 @@
           "digest": "476cab625e5d8a238f6e4521f97c7a1edcd75db67a33fbe11bf43ccabea2c5d4"
         }
       ]
+    },
+    {
+      "fingerprint": "ceffb1f69b0f29000baa69f23586610c",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "fab74de4b1a179a83d3eaede241a3116",
