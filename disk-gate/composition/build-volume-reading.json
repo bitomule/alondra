@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "a7ce0293d6042c246b5bfb12556d6391",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "disk-gate/build-volume-reading/broken-link-is-nothing",
+          "digest": "d5f3b57515d110f490b5b1439d2964525b477930e0568a2a0d74b3a5478c4fde"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/build-volume-reading/links-at-the-root-and-in-hidden-folders",
+          "digest": "94320f64fca455d5b9c27cf5ab6a54328305f46b4f41a793c4e72f0fb451fb02"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/build-volume-reading/missing-path-takes-its-nearest-folder",
+          "digest": "f027045ad55d6d90cc3abd00b4506e0eb1c50f1aa10e0f155b8766ee54efac13"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/build-volume-reading/only-local-writable-volumes",
+          "digest": "894d860c089c36031e3de18dace6f00c0d12521e1fc301647060305188dafcf7"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
