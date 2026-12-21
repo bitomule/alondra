@@ -1,0 +1,63 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "be0dd6c0c86e2787fc8e6141019e4d66",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-cli/run-pending/commit-holds-only-the-ledger",
+          "digest": "3a013fcdea8f40a8d0472d3403351fe20e582471dc8d6e19f275c376bf637602"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/run-pending/commit-pushes-to-the-same-branch",
+          "digest": "b0dfcb1f9a93e3aa1bf4eea4ea02b3c53c505eeaf7cbf8b6103a3f45d190703a"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/run-pending/each-suite-runs-its-own-command",
+          "digest": "846d29f89d71782a23523a8e61d01730e1b25124ed9bb1382336be1db118a200"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/run-pending/rest-owner-runs-last",
+          "digest": "208b2063f86759e75c1693ed9150861137afe91f351bdf47f260dfe35bff5ab1"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/run-pending/runs-only-what-is-not-validated",
+          "digest": "80c6daff25ea38f079b3b2f422c655be4c20ef9e92b76fb09b3c12785ff8e739"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/run-pending/same-command-runs-once",
+          "digest": "5c1f1c04720282d5bc4ed787654c8b19e8a0f944600e438156c5d119ef599b68"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/run-pending/shared-command-failure-printed-once",
+          "digest": "5990a6a631c7ea211fb58fc9d1f244688b49577fb1f89d6f8016e292fb45c9c0"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/run-pending/shared-command-of-the-rest-owner-runs-last",
+          "digest": "880823432f8bee2c11c1c0ba7ecfb91187d0b66b860a139f74d9fb69011e6584"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/run-pending/shared-command-takes-the-longest-limit",
+          "digest": "7be8f6b7fd19168d5af99fffaf4fc966cf49c9d1bba5ccc087970ae6736e03c5"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
