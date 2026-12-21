@@ -1,0 +1,78 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "ba093d075c011545909b69dda2dd45de",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/declared-wait/held-for-memory",
+          "digest": "3a5d1cc903daf0b7e0a8487d440649a11c870df150b26ec9fc6a44c5453b84e7"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/declared-wait/held-for-the-disk",
+          "digest": "e2ab91a0b899d2ede928a191112a92be67eeaddb56935304e085d9e857e06a99"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/declared-wait/never-running-without-a-reason",
+          "digest": "21c20d8a981f3aebcb4a6fce37226c733bf8db3a68fcc425e86559b0de828173"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/declared-wait/paused-by-the-user",
+          "digest": "c6b689dba810f4830714976428e8ec16df7576ee7b811d1cb51d804d5546d287"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/declared-wait/reason-reaches-every-screen",
+          "digest": "09b4e3e4efbc962ea949956940944a060b4bee993d1b85909f420a4afe2ff7d3"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/declared-wait/rests-on-its-commands",
+          "digest": "9e076a62859b04517516167964d1bcd064eb8b7b13fd40b1968ffa6f40f6d028"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/declared-wait/rests-on-other-tasks",
+          "digest": "7c00c6c73ac576e670951489f29346057af885f895e3e87e3ccb70b32f004dea"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/declared-wait/rests-on-usage-limit",
+          "digest": "c500de349c83d4eab1d211cf62331da6fc71bc51a9db30cd07c882438d90f7f6"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/declared-wait/runs-several-commands",
+          "digest": "fe14e954231c062e4c32a2e031cdaef4ab3877cbb05ee3a66d6a8bb8862986a1"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/declared-wait/stored-before-reasons",
+          "digest": "675740d98811fff12ad1602d6c744feb49cb127da258299a7fd14d325c668c5b"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/declared-wait/waits-for-its-turn",
+          "digest": "deaa429d70284e067d1a5f2dcf186e61958b87be5e506ea918f7c19256dca033"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/declared-wait/working",
+          "digest": "cc40498187ce1223dc6d34a8b366fbcbde7bef025a5984657d4a302e9e91da06"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
