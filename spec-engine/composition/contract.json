@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "7c440945f13d4cdb3f54cdcb2cbd4b23",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-engine/contract/public-surface-matches-snapshot",
+          "digest": "c895d07f9f6d1a6d61dcd2ed882e4b16b71cf594fabb3a27c0c86bf10884e3fe"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/contract/reads-only-through-its-caller",
+          "digest": "e89de9d86dc17ecbdcafa539255bcf31acbb63358cf5483d5b25515eb018c6cb"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/contract/uses-no-other-crate-of-the-workspace",
+          "digest": "a1ec95353e18a727ee6d31dd37a82add5d87bdf8c9ca59cea94ff590c19bab63"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
