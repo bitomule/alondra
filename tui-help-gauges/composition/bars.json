@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "758f8e51363923b17cc70e1807e435b4",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "tui-help-gauges/bars/follows-the-status",
+          "digest": "e31827b6980c05bca81a201a94a4b60c8e72eb8fd2b2bf4571330fd795be0ff6"
+        },
+        {
+          "role": "child",
+          "id": "tui-help-gauges/bars/name-bar-and-reading",
+          "digest": "198a1e07f8fea5fe1074527ead7342d38aee09b0c78f73b9ddf09cd536688e32"
+        },
+        {
+          "role": "child",
+          "id": "tui-help-gauges/bars/no-readings",
+          "digest": "df527735f747f30cf61dc38acea50ce7d3b8e6c3d719c1dd87c4425a6dad30d9"
+        },
+        {
+          "role": "child",
+          "id": "tui-help-gauges/bars/says-when-the-header-shows-them",
+          "digest": "0da003530343085621882472a132338028d8344699f0afb0427cbeb4ec032c09"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
