@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "49773d011436bad761ec73345c9458b1",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "disk-gate/memory-hold/card-closes-when-admitting",
+          "digest": "7a61508dac1bdbd29adccc626efd7a1cade557323bd3a8f00db85b170f7f57f2"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/memory-hold/card-names-who-holds-memory",
+          "digest": "a00592227cef323a043c61c5c5a815f07d28d33a1f4f7e1d03357225254dc9d2"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/memory-hold/next-is-not-blocked-by-dependencies",
+          "digest": "1dbe3f4e822aa8e63b1568965593945469d36fa117b2bb6adce12cbee8b9841a"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/memory-hold/no-card-while-a-node-works",
+          "digest": "779634dce2369f859ed3178ce42a5d826ee9b015e56211520bcef30bea316a9d"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/memory-hold/one-card-while-held",
+          "digest": "3aad0b266d8b7f6b79a25df0f5eb540e83fb62c78af214798849c17f20090e00"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "4df77d06e3ecd3a90168fa6e0109d3714f6dad0480940f2bfda7dcc1a8c79e0a"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
