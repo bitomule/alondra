@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e1c4e2c2b21878352c2c1e853690f79f",
+      "fingerprint": "6d5e58cc344b88e12bab4a6d0dae6fb4",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -15,6 +15,11 @@
           "role": "contract",
           "id": "specs/spec-engine/surface.txt",
           "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/probata_reading.rs",
+          "digest": "fede9afec60f2cd948d4e8f2d9bf081e"
         },
         {
           "role": "meaning",
@@ -37,6 +42,11 @@
           "digest": "949b5f1ffda998d0d054830dec652810"
         }
       ]
+    },
+    {
+      "fingerprint": "e1c4e2c2b21878352c2c1e853690f79f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "13505e79279db65fc1967073864cc007",
