@@ -373,6 +373,8 @@ struct Context<'a> {
     origins: BTreeMap<String, PathBuf>,
     /// The worktree each task opened of another repository, by task and repository.
     others: BTreeMap<(String, String), PathBuf>,
+    /// The worktrees another program added that no task records, by name.
+    unrecorded: BTreeMap<String, PathBuf>,
     /// The repository of each pull request opened in another repository than the scenario's.
     pr_repositories: BTreeMap<u64, String>,
     commands: u64,
@@ -500,6 +502,7 @@ async fn execute(
         worktrees: BTreeMap::new(),
         origins: BTreeMap::new(),
         others: BTreeMap::new(),
+        unrecorded: BTreeMap::new(),
         pr_repositories: BTreeMap::new(),
         commands: 0,
         spent: Duration::ZERO,
@@ -1273,6 +1276,7 @@ impl Context<'_> {
             Step::ClaudeBroken { task, broken } => self.edge(index)?.set_claude_broken(task, *broken),
             Step::LaunchRefused { task, refused } => self.edge(index)?.set_launch_refused(task, *refused),
             Step::NewSessionUnstartable { task, unstartable } => self.edge(index)?.set_new_session_unstartable(task, *unstartable),
+            Step::UnrecordedWorktree { task, name } => self.unrecorded_worktree(index, task, name)?,
             Step::DeleteWorktree { task, branch, leaves } => {
                 self.delete_worktree(index, task, *branch)?;
                 if let Some(file) = leaves {
@@ -1649,6 +1653,18 @@ impl Context<'_> {
             task_id: task.to_owned().into(), path: top.display().to_string(), origin: alondra_domain_model::WorktreeOrigin::Task, branch: Some(branch),
         })?;
         self.worktrees.insert(task.to_owned(), top);
+        Ok(())
+    }
+
+    /// The worktree `name` another program adds to the repository of `task`, as
+    /// `Step::UnrecordedWorktree` says.
+    fn unrecorded_worktree(&mut self, index: usize, task: &str, name: &str) -> Result<(), ScenarioError> {
+        let failed = |why: &dyn std::fmt::Display| Self::failed(index, why);
+        let place = self.config.home.parent().ok_or_else(|| failed(&"the home has no folder"))?.join("repos").join(task);
+        let top = place.join(".claude").join("worktrees").join(name);
+        git_output(&place, &["worktree", "add", "-q", "-b", name, &top.display().to_string(), "main"]).map_err(|e| failed(&e))?;
+        let top = top.canonicalize().map_err(|e| failed(&e))?;
+        self.unrecorded.insert(name.to_owned(), top);
         Ok(())
     }
 
@@ -2478,6 +2494,16 @@ impl Context<'_> {
                 let top = self.worktrees.get(task).ok_or_else(|| ScenarioError::Invalid(format!("task {task} has no worktree")))?;
                 if top.exists() {
                     return Err(failed(format!("the worktree of {task} is removed"), format!("{} is on disk", top.display())));
+                }
+            }
+            Expect::UnrecordedWorktreeKept { name } => {
+                let top = self.unrecorded.get(name).ok_or_else(|| ScenarioError::Invalid(format!("no worktree {name} was added")))?;
+                if !top.is_dir() {
+                    return Err(failed(format!("the worktree {name} no task recorded is on disk"), format!("{} is gone", top.display())));
+                }
+                let listed: Vec<PathBuf> = alondra_core::unrecorded_worktrees::read(&self.config.home).into_iter().map(|path| path.canonicalize().unwrap_or(path)).collect();
+                if !listed.contains(top) {
+                    return Err(failed(format!("the home lists {} for doctor", top.display()), format!("{listed:?}")));
                 }
             }
             Expect::WorktreeFile { task, path, text, png } => {
