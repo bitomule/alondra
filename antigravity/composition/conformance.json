@@ -1,0 +1,78 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "336495ee15f451cd89cd7d1d5e37270d",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "antigravity/conformance/consumed-input-named-by-provider",
+          "digest": "527515039726585bc7a503712ae3e3f67f4febf896ed12a60448c18a947c7146"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/conformance/decision-survives-restart",
+          "digest": "93ece3380747e8334da8d2f72628ce094f7a8bfac8be461ddd6ee433950d72db"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/conformance/decisions",
+          "digest": "fc53137a83a43881ed86febd5386f54c336789fe45013d422bc7a8fb7c46187c"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/conformance/fake-agy-only-does-what-agy-does",
+          "digest": "cd655c1c019de2899cd009b12964e0fc190262014b03c9da71d270e9363c95da"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/conformance/finished-input-not-taken-again",
+          "digest": "ee9d62a1673807f22ad6d30e8e0ac8c20f27a81032aa84f11a1c6104f4d607ba"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/conformance/input-during-turn-waits-for-the-prompt",
+          "digest": "e8953ae8cf007efcc0b2dea9a8e075dbe5946b1404314b0e78880140e9095c16"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/conformance/interrupt",
+          "digest": "949587842d2168d3e857285b27ed646c2fdaa7d1b256b5227e8fbb25d4cfe741"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/conformance/process-dies-then-resume",
+          "digest": "4125b2f1eea8c0c3679dfaa182c9da0a684e4af8f82797adac1d222e80adb04e"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/conformance/several-turns",
+          "digest": "276eaaed7159c1b2c8d5fe925fe6cd0fd76a07ce4ed6c505f43ca5f74db65268"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/conformance/simple-turn",
+          "digest": "1440fdeadd7f2bc6a7499c8853e180a57c17ee3dc666e30b4cdee3b6a0425670"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/conformance/unmeasured-behaviour-is-an-assumption",
+          "digest": "bcc2a734ce992009f48f48283712796ea84875650b14263206dcb17614171741"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/conformance/usage-limit-reset-is-a-divergence",
+          "digest": "6dbe9dac4a8bcf8cedd705cde0e8a0623637bb0fdfe9733808a220e3716e629d"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
