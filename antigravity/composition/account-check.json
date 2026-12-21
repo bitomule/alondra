@@ -1,0 +1,78 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "3d93cf54b5dc13f4bd6b2dd21204e7aa",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "antigravity/account-check/check-now",
+          "digest": "d7175fd83e8482f97505a0d93e82273d840fca886a6551a26875d00160d1af63"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/account-check/checked-account-is-not-checked-again",
+          "digest": "43686a1643865f86c7bb339901531140c88daf641dc98a59d5f0e43778d9bbdf"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/account-check/doctor-checks-agy",
+          "digest": "e94da2d43ca48ed323480c293c5ae5025d443cabba8804a040cf32c89b41cf8b"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/account-check/key-account-signs-in-with-its-own-key",
+          "digest": "13e99f802660696785ab433b81fa3c618c231bca17aee2c2c7bafb3eff121e87"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/account-check/key-account-without-key-starts-no-agy",
+          "digest": "070e5775db8d76621f957c38172c4aa25ec5564b0b54d1523468f86573280ad0"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/account-check/new-key-checks-again",
+          "digest": "5f3524b3d26c2f455da24971e4cc96bc732d008dcaf1d5fe843a283321028a68"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/account-check/no-prompt-no-sign-in",
+          "digest": "a5667e85461d28820eb68f23c091df08088ccc7d9c05a8552c86153781262fac"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/account-check/only-sign-in-required-is-signed-out",
+          "digest": "5aaeccb2c38abda9ed40cca3c675bfd4957ac896f39d2301bfd489e8512fdfd2"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/account-check/startup-check-runs-no-agy",
+          "digest": "d750249251806091f0c4d1753d696d2da936becd1cfd1e78fa256dc83b79cbd0"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/account-check/states-of-a-check",
+          "digest": "7c1b04d9b14e0b41cf239bc925406135fe42b79cc45f7a2e90df9054f2c25684"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/account-check/supported-versions",
+          "digest": "2ec92d5c75c018779561ed89db51b05aac6dee6b49ddadd5020779e564767aaf"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/account-check/the-check-and-the-host-accept-the-same-agy",
+          "digest": "0874db0e6ea5835e1f9c075615c9abcff0b5aadd3d03ec892beaef3b2678c984"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
