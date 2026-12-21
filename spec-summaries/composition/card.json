@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "f492a95a0b7a6a6560e4ac0e59343ce9",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-summaries/card/change-card",
+          "digest": "44b074e569668d1fe4389c37fa4212e954f1ec70fd426bb3654dbdb6c390e27e"
+        },
+        {
+          "role": "child",
+          "id": "spec-summaries/card/change-tab",
+          "digest": "1b75d5e850b1b3b673c8a80991ec78e5404450383f688d96749cfa9a82577b27"
+        },
+        {
+          "role": "child",
+          "id": "spec-summaries/card/decision-card",
+          "digest": "3b9a4f933360b9d1bfe054bccef3e926dc05997dbf462d189f0802f1b3b9f270"
+        },
+        {
+          "role": "child",
+          "id": "spec-summaries/card/no-file-sheets",
+          "digest": "6a0a6c49156ed38cb268dd4981f58005387f92c6b7f873768a01512679b2f097"
+        },
+        {
+          "role": "child",
+          "id": "spec-summaries/card/old-change",
+          "digest": "631c31aeae833258c2e7109bc50918662ffa111fa7afdb1d26a6fbcf11250bbc"
+        },
+        {
+          "role": "child",
+          "id": "spec-summaries/card/reads-well",
+          "digest": "359492ee9a6e6f74dda0e87f77edb3f7414dcdf2261cd2f4ae714821b2094e12"
+        },
+        {
+          "role": "child",
+          "id": "spec-summaries/card/spanish-words",
+          "digest": "fcc1e92c44dd19522d2503060165e2f60a8b3436b7b2c5fb8623a9cc30b0fbff"
+        },
+        {
+          "role": "child",
+          "id": "spec-summaries/card/validation-cards",
+          "digest": "7a5984f09ae5101083a421d5e0f5d10491031c0195f6f9286678f90c72d2d44e"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
