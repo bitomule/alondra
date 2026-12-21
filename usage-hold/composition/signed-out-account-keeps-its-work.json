@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "51e083ac20d6667485dc78ece16339a2",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "usage-hold/signed-out-account-keeps-its-work/never-measured-account-holds-no-work",
+          "digest": "24ba1069d03f88d903724faf4cbf3dfbcec339acbc84f4f3a7a634ae059c58de"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/signed-out-account-keeps-its-work/new-work-goes-where-the-distribution-sends-it",
+          "digest": "094ee3d60277eefbee24badbdd671ef95228ad3d3092f70e57c40522540bb371"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/signed-out-account-keeps-its-work/new-work-waits-for-the-signed-out-account",
+          "digest": "e9551532e6889a1ea397209b683a03c69e9564adc72c75a34731d442c3e6ef88"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/signed-out-account-keeps-its-work/orchestrator-waits-for-its-account",
+          "digest": "4f3500bf302fdf431fa1d6b2406fea5460f0ae228e64929b8b6561887d9b855e"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/signed-out-account-keeps-its-work/task-with-a-conversation-waits",
+          "digest": "15b49ae24a26956efe9b2ad3f6f023ab8c0a6a385b92cd46c2f7f70423fbfbbf"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/signed-out-account-keeps-its-work/used-up-account-holds-no-work",
+          "digest": "db736970384fb58801f1d5a77895d066cd6b9c25bdccaf6160740ee56c8ba9e1"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
