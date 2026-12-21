@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "e23691e2751d284775ae6c6532a09185",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "tui-commands/names/both-names-open-the-screen",
+          "digest": "5ca79e93413b129465d83e21e5c2acc601dce2e968e2da92bb812849c876f21d"
+        },
+        {
+          "role": "child",
+          "id": "tui-commands/names/help-in-one-language",
+          "digest": "2301b4d1dfa469c6be892c5a856f520e99146ca0f938a2661058628ede087c85"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
