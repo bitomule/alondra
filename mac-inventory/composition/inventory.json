@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "342422215d606b8adc655b52ec701719",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "mac-inventory/inventory/every-cited-source-exists",
+          "digest": "b10b7006ee83ed3b2a80a0a2224193bffe7eaa7b93f720951b60e807f5918f7e"
+        },
+        {
+          "role": "child",
+          "id": "mac-inventory/inventory/every-launched-program-is-named",
+          "digest": "66277189ec2650d6d61c0c541fb5fbcabf593e5613a60c9aebc4f70d3086114f"
+        },
+        {
+          "role": "child",
+          "id": "mac-inventory/inventory/inputs-name-every-launching-source",
+          "digest": "9c5051023f5429496df8c9730055769e8aa26ab5789c6f5f4a45db3ae7cc0819"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
