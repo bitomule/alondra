@@ -1,0 +1,128 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "b0d4c23ef21fee1fbe07f4a6e669e281",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-cli/migrate/branch",
+          "digest": "c9136919846a9116e508233f51d178e8ef5261250b0d6d4672731c9a5c3e9b82"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/migrate/changed-capture-not-carried",
+          "digest": "ac0ddb7b2c20e233ba6c29d6400f7cac5343a4bed3d8dde6dc07f600f4549663"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/migrate/check-first-own-rule",
+          "digest": "82f2dbe0effe90eca10cd7499e0881b647ff07dc97f61d6daf9fc9907f56b974"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/migrate/decision-named-like-a-rule",
+          "digest": "284e22298c743c325befc4235f02f230b9fe1df1be2035e75ce6963a7960d554"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/migrate/decision-to-most-cited",
+          "digest": "a3d60d549c2d52dfbbe1b0846fa75a27de9c2c60321180dd8d93379952c62ce6"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/migrate/decision-without-component",
+          "digest": "23296cbe6acf73ca218340b4379d986405ab916dffcfae30ca2d2bf4b63e494f"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/migrate/dry-run",
+          "digest": "3075a15c1d136d2d036a30e837fe0509e9f76b4251d319327b9c655c310b3cd1"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/migrate/given-as-action",
+          "digest": "ab9b215756c96d0d0f79c97960a26e08f3c716049bf13c8b151bd596199558da"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/migrate/implements-lines",
+          "digest": "18bcf78d0a20d288dfb42ba797a7941f976e0b52a29b8731e1e3b4bc44407d6d"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/migrate/installs-extensions",
+          "digest": "bf1e681b57e12b7311ed5a89e44c8f7b0144a9f2fbad3406adf472f9747f72fa"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/migrate/judged-method",
+          "digest": "e955a4388de589def3aae5570c8d0df860f72ef0f356417690392e536f0b07e6"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/migrate/marks-name-rule-and-method",
+          "digest": "3a7ada8b8ef72a1e38a602750f31baed3109cfdcb10016030c778840c075bf6a"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/migrate/reads-in-probata",
+          "digest": "69967be200699dee0a9b83fc68508f42db9c0e366acf808d931b52da14fb3b99"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/migrate/reserved-leaves",
+          "digest": "5052c737f842279e84586f5cc4764d0fde3bbc647c150bf37b8686a2ac2cd6f7"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/migrate/settings-and-ledger",
+          "digest": "2d6f7cea4cde2964fc4d2d8b42b3d6d3a0f2699ef3e84a8cc817e4acdf41bb84"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/migrate/suite-targets",
+          "digest": "d8e7b455f4fb1849938fc706ba011706967d0dbc4c089fce46eeea30d27a0588"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/migrate/suite-targets-not-carried",
+          "digest": "7ff55efbcb1fbed29c780506730a2141e2b294a74619b014475635e7fb51e064"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/migrate/two-actions-two-rules",
+          "digest": "8c91ede44bea8dc5665a46367f4a86fae9bed9b80a94468a2483a446db2a0049"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/migrate/uncited-decision-follows-successor",
+          "digest": "cad50e79d1f9e9554e93cdbd637beaa9830d983cfedb6c54b31794c94d25117e"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/migrate/unread-text-rewritten",
+          "digest": "954520ee2d4abd1ccc1ac3368c8c68404c14ddbab67f6bd75f0eaff6f2826be4"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/migrate/valid-capture-judgment-carries",
+          "digest": "53f3ee3468f99ca78fd1e9f995d402241c6ea0c996f1711a7b0bd769e76dd52b"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/migrate/waits-for-clean-specs",
+          "digest": "1af5933455a4076db0b8fbaf5d61c837ddaf343068fb5a2ebcdb075fec9544e3"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "1371257bab343283d4bbec6bee43ca05479b1f0bd83b4524dbeb89806f151cdc"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
