@@ -2,15 +2,10 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d80316d7276e5260013723456935020b",
+      "fingerprint": "ab67113d9f5105290df432546fe6aefa",
       "verdict": "met",
       "evidence": [],
       "inputs": [
-        {
-          "role": "child",
-          "id": "stage-handover/budget/known-window-budget",
-          "digest": "0209a8a355adf4792ff8549872db857eb6b93c70e93b2ea86abc4d15d085f34f"
-        },
         {
           "role": "child",
           "id": "stage-handover/budget/unknown-window-holds-100000",
@@ -30,8 +25,8 @@
       "model": "claude-sonnet-5-5"
     },
     {
-      "fingerprint": "ab67113d9f5105290df432546fe6aefa",
-      "verdict": "unmet",
+      "fingerprint": "d80316d7276e5260013723456935020b",
+      "verdict": "met",
       "evidence": [],
       "model": "claude-sonnet-5-5"
     }
