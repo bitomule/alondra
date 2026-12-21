@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "1d35c4db73a01d731f4bb76c8915e04b",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-cli/run-component/all-validated-runs-nothing",
+          "digest": "d6e40d4d39d7dbc149ec968d0c12ff1aa842fc4c0c1f97dd6c2fb79433405e30"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/run-component/force-runs-again",
+          "digest": "fef3f7baeed4bcaa2555ba6ba0a3a79caa6c638b98afaa3ba89f1dfe08d27a40"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/run-component/guides-run-pending-once",
+          "digest": "8800472fcf0b0b256814de9bfcc1e08024608f7eaee7001b4e788af75f591b3c"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/run-component/one-validated-suite-is-skipped",
+          "digest": "f5827b2ff7d30764c75aa47a4871c1cebed0c56d828b3b8106ca0753a8e8f67c"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/run-component/validated-suite-is-skipped",
+          "digest": "6ad62da0952deb1b168ebb9312952d6d7a41b81e3f8de4d44755fd5a8f0bc409"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
