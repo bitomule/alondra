@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "1ffeb79594b7f528d1f0f6bb6af4f093",
+      "fingerprint": "6b4cf48f9fe627f41f353ac536e9feb2",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -69,7 +69,7 @@
         {
           "role": "implementation",
           "id": "crates/views/BUILD.bazel",
-          "digest": "5b7aa2f758a9eaf61e4e54f396534034"
+          "digest": "5dfb425631ec1838f5b368a6c4eba3fd"
         },
         {
           "role": "implementation",
@@ -84,7 +84,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "cd6a5c38c357289277008904c6a8a77c"
+          "digest": "e1be7f75913ba1c71b9ad7459b8e5ab7"
         },
         {
           "role": "runner",
@@ -94,9 +94,14 @@
         {
           "role": "test",
           "id": "crates/engine-admission/src/disk_gate_tests.rs",
-          "digest": "3e86848b8481282c7a64b5faed8a3f6e"
+          "digest": "a17ba68943eccf45d226439a22da3706"
         }
       ]
+    },
+    {
+      "fingerprint": "1ffeb79594b7f528d1f0f6bb6af4f093",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "8750280a91ca15736be430a06b14feac",

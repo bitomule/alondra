@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "86e6a9a47100246c5241e56a27da1dff",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "653eb6b3ecc7127a2a408d69f3b58a23"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "e1be7f75913ba1c71b9ad7459b8e5ab7"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "crates/views/src/card_reading_tests.rs",
+          "digest": "200c9d564e47ad4a9c842146f41cf60a"
+        }
+      ]
+    }
+  ]
+}
