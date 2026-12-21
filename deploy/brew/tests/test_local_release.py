@@ -41,19 +41,20 @@ def rehearsed(directory, ver='0.1.2'):
     (directory / l.REHEARSAL).write_text(json.dumps(record))
 
 
-CLEAN = json.dumps({'items': [{'component': 'legacy', 'kind': 'passes', 'state': 'valid'}]})
-LISTED = json.dumps({'items': [{'component': 'legacy', 'kind': 'passes', 'state': 'valid'},
-                               {'component': 'views', 'kind': 'passes', 'state': 'stale'},
-                               {'component': 'views', 'kind': 'adequate', 'state': 'stale'}]})
-SUITES = json.dumps({'components': [
-    {'id': 'legacy', 'suites': [{'run': ['bazelisk', 'test', '//...']}]},
-    {'id': 'views', 'suites': [{'run': ['bazelisk', 'test', '//crates/views:views_test']},
-                               {'run': ['bazelisk', 'test', '//crates/views:views_test']}]}]})
+CLEAN = json.dumps({'engine': {'name': 'probata'}, 'status': 'clean', 'items': []})
+LISTED = json.dumps({'engine': {'name': 'probata'}, 'status': 'pending', 'items': [
+    {'kind': 'composition', 'state': 'unmet', 'subject': 'disk-gate/reservation'},
+    {'kind': 'judgment', 'state': 'stale', 'subject': 'node-calls/validation-batch', 'method': 'review'},
+    {'kind': 'test', 'state': 'stale', 'subject': 'views/render'},
+    {'kind': 'test', 'state': 'stale', 'subject': 'views/refresh'}]})
+JUDGED_ONLY = json.dumps({'engine': {'name': 'probata'}, 'status': 'pending', 'items': [
+    {'kind': 'composition', 'state': 'unmet', 'subject': 'disk-gate/reservation'},
+    {'kind': 'judgment', 'state': 'stale', 'subject': 'node-calls/validation-batch', 'method': 'review'}]})
 
 
 def alondra(validated):
     def answer(*args, **kwargs):
-        return validated if args[2] == 'validate' else SUITES
+        return validated
     return answer
 
 
@@ -280,9 +281,13 @@ class LocalReleaseTests(unittest.TestCase):
         with patch.object(l, 'run', side_effect=alondra(CLEAN)):
             self.assertEqual(l.unvalidated_suites(), [])
 
-    def test_a_release_runs_only_the_suites_the_ledger_lists_each_once(self):
+    def test_a_release_reruns_the_expired_tests_probata_lists_once(self):
         with patch.object(l, 'run', side_effect=alondra(LISTED)):
-            self.assertEqual(l.unvalidated_suites(), [['bazelisk', 'test', '//crates/views:views_test']])
+            self.assertEqual(l.unvalidated_suites(), [['alondra', 'spec', 'run']])
+
+    def test_a_release_leaves_compositions_and_judgments_to_the_session_that_judges(self):
+        with patch.object(l, 'run', side_effect=alondra(JUDGED_ONLY)):
+            self.assertEqual(l.unvalidated_suites(), [])
 
     def test_release_checks_run_the_listed_suites_then_what_belongs_to_the_release(self):
         calls = []
@@ -291,7 +296,7 @@ class LocalReleaseTests(unittest.TestCase):
             return alondra(LISTED)(*args) if args[0] == 'alondra' else ''
         with patch.object(l, 'run', side_effect=fake):
             l.release_checks()
-        self.assertEqual(calls[2:], [('bazelisk', 'test', '//crates/views:views_test'),
+        self.assertEqual(calls[1:], [('alondra', 'spec', 'run'),
                                      ('bazelisk', 'test', l.RELEASE_CONFIG, '--config=upload', l.TEST_WRAPPER,
                                       '//deploy/brew/...', l.WRAPPER_TEST, *l.RELEASE_ONLY_TESTS)])
 
