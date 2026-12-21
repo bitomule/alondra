@@ -1,0 +1,78 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "3c6eead4ed9b278dab00a62274debed8",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-close/merged-work/merge-observed-twice",
+          "digest": "44cda04faa619bc5cf48462cedacaf880ed239c8622b020ec911ff6b8ee3a0fb"
+        },
+        {
+          "role": "child",
+          "id": "task-close/merged-work/no-work-no-end",
+          "digest": "9a90910906669257e1ad423072ea49ddb3b3191d1339d4c3b91f72923259cf59"
+        },
+        {
+          "role": "child",
+          "id": "task-close/merged-work/nothing-merged-stays",
+          "digest": "93df226a395b3b6dd44189821d24f78470964119ae3d7757db90b41a3931ceed"
+        },
+        {
+          "role": "child",
+          "id": "task-close/merged-work/post-merge-work-keeps-it",
+          "digest": "a96ed8c4f080121c0aecf42522e062e27585ece845370478bc9459d331b7f20b"
+        },
+        {
+          "role": "child",
+          "id": "task-close/merged-work/running-turn-gets-the-notice",
+          "digest": "e7138d520247808157d7fd35dae216e77bc4ebe8ad4adeac93703104e84a03c9"
+        },
+        {
+          "role": "child",
+          "id": "task-close/merged-work/stored-task-ends-at-start",
+          "digest": "d550024de93e81740d554e74aa62b780d16252b2b20077d512c7ac3dfee0b1da"
+        },
+        {
+          "role": "child",
+          "id": "task-close/merged-work/unanswered-message-keeps-it",
+          "digest": "ec3ec3831bb83545142abb310e93f96177745af063592193d1e60e9b3535274e"
+        },
+        {
+          "role": "child",
+          "id": "task-close/merged-work/unproven-checklist-answers",
+          "digest": "3d327be70e765b1a05e09fef79f4a2abc36233aba68e9ec1f9a0219c283d4173"
+        },
+        {
+          "role": "child",
+          "id": "task-close/merged-work/unproven-checklist-asks",
+          "digest": "097b19eddb3d3900d3d410820d0dd9df1fb4ba8a548260d6e138fdd2bb8a531d"
+        },
+        {
+          "role": "child",
+          "id": "task-close/merged-work/waiting-task-ends",
+          "digest": "2d1dd81de75e750c3a7c6b76a8d5721d5b7eaf52ff420c8b8138a4f61d2eaed7"
+        },
+        {
+          "role": "child",
+          "id": "task-close/merged-work/waits-for-the-last-pull-request",
+          "digest": "fb80e93ced288eb98096c7642e4f5cfc89989dd9e71ed5c261898419f071ff04"
+        },
+        {
+          "role": "child",
+          "id": "task-close/merged-work/waits-for-the-last-pull-request-2",
+          "digest": "1956a1cc49a162d44d381be5a24861799ef3b129a9037a54d5dbb4a95deafc72"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
