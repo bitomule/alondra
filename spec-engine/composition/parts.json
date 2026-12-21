@@ -1,0 +1,88 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "89d0b883a88f9a768c5ef151d743c834",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-engine/parts/diagram-is-of-a-drawable-kind",
+          "digest": "0391cbf2d34c1fd546b15f9635a30ef1c8d47a70f92d6803c9ab95320a25b1b0"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/parts/limits-parts-per-spec",
+          "digest": "d76c1c1497d5ca1c9c7836b11667a073fcf0a93a874605e6143f34e0e48b332a"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/parts/listing-names-parts",
+          "digest": "519fb29bd7b02f9e835b4b8349ed94e0e4ced156906611aa2fa05a99c74690f6"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/parts/missing-part-is-a-problem",
+          "digest": "e291bdae2a349bed4b52a2b5c82c3823d1e7ec508955dc5d7c30a801538e4ad9"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/parts/reads-mockup-size",
+          "digest": "98f74100d4027cc6cab754ffdb800a0104c2eb8572911810651bafc87d086090"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/parts/reads-part-tags",
+          "digest": "a02467efd78b2c2793fe321cc0fb91f394489f773211795e11e236ceb11afcf0"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/parts/rejects-mockup-that-is-no-image",
+          "digest": "20653bc02fcdb276278acff2309677f46bddf744d142314c073de523bf7a287a"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/parts/rejects-oversized-part",
+          "digest": "3059d741c98e6323bf98d50428ad63b1f9389c980c37390c6ea3960198c65b76"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/parts/rejects-part-outside-component",
+          "digest": "99d7e6793bc84fffc130f7bb72620f7fe8aa04de40244cb8f8c84ddbf3c85d4e"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/parts/rejects-part-tag-that-cites-no-part",
+          "digest": "a68f94b6abfa47d35366d4dd83c6b0dd0ee239f9875728b7fd8ec0b894f3ee8c"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/parts/rejects-undrawable-diagram",
+          "digest": "0529c8a7c021c3e87550ea4861d3327af54e918d4d6653743b014d967ff9d132"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/parts/uncited-part-is-a-problem",
+          "digest": "8f54bd14875a40ee82f87518669bdc3987b44223509b145fe5ff469301c7989e"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/parts/unreadable-part-is-a-problem",
+          "digest": "fc145dc0f3b582d9cbd20ea0b44de9e469c2bb0f35aa7fc578bacc5c668dc7bf"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/parts/writes-part-tags-in-canonical-order",
+          "digest": "ed851fb847db4496a108de84be39855855c2b5c995e7d1fc6c36de3d4a9ef527"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
