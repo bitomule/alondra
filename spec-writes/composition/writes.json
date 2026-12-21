@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "e378ea8a600f9e6d20ea3abe412e8300",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-writes/writes/failed-write-lets-messages-through",
+          "digest": "0f87baf91e2709af1326aabba85061c68efb7b812917dd06752fd288a8b5e9ac"
+        },
+        {
+          "role": "child",
+          "id": "spec-writes/writes/no-write-during-a-turn",
+          "digest": "70d0164897a9918986ed8d036b859b0f4b073b2d9b09a266b6fcb3195efc885f"
+        },
+        {
+          "role": "child",
+          "id": "spec-writes/writes/written-before-the-reminder",
+          "digest": "46e387301bbc980f0bb6cadd32d1f76f3ca4d55f628e723a58cdb230fe5dc724"
+        },
+        {
+          "role": "child",
+          "id": "spec-writes/writes/written-before-the-reminder-2",
+          "digest": "bc27283fde674a1061fa961cad1a10071dff855aa08027708f5b02fb82b18e63"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
