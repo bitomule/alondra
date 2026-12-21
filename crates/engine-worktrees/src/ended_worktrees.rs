@@ -318,7 +318,8 @@ fn recorded_by_ended(state: &DomainState, ending: Option<&TaskId>) -> HashSet<Pa
 
 /// Removes each listed worktree under a worktrees folder that an ended task recorded and no task
 /// still holds, unlocked and with no work of its own; its branch stays. A worktree no task ever
-/// recorded is never removed: it is written down for `alondra doctor` to list.
+/// recorded is never removed: it is written down for `alondra doctor` to list, and one written down
+/// earlier in a repository this listing does not reach stays written down while it is on disk.
 async fn remove_orphans(domain: &dyn Runtime, listing: &[Listed], ending: Option<&TaskId>) {
     let state = domain.state();
     let (held, names) = held_folders(domain, &state, ending);
@@ -358,6 +359,9 @@ async fn remove_orphans(domain: &dyn Runtime, listing: &[Listed], ending: Option
             Err(why) => log!("could not remove the worktree {} of an ended task: {why}", dir.display()),
         }
     }
+    let seen: HashSet<PathBuf> = listing.iter().map(|listed| canonical(&listed.path)).collect();
+    unrecorded.extend(alondra_core::unrecorded_worktrees::read(domain.home()).into_iter()
+        .filter(|earlier| !seen.contains(&canonical(earlier)) && !recorded.contains(&canonical(earlier)) && worktrees.exists(earlier)));
     unrecorded.sort();
     unrecorded.dedup();
     if let Err(why) = alondra_core::unrecorded_worktrees::write(domain.home(), &unrecorded) {
