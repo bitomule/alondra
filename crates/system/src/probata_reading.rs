@@ -1,3 +1,4 @@
+// implements: spec-reading
 //! What the Probata library reads of a commit in the worktree the task has. Probata validates a
 //! folder, so the worktree has to be at that commit with nothing left to commit, before and after.
 use crate::spec_worktree::{Commit, GitSpecWorktrees};
