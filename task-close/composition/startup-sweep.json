@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "aa84dd0d39ffe2ec059ec50c73ef586e",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-close/startup-sweep/kept-on-purpose-stays",
+          "digest": "8bf4289f3da6eb2563dd5cea33246f1ece15ae76422101322e9b40d5891597ed"
+        },
+        {
+          "role": "child",
+          "id": "task-close/startup-sweep/leftover-of-leave-is-removed",
+          "digest": "a950a0b396722de7615b669cfe58237190f1f8a50bae707964aa942da858c5d5"
+        },
+        {
+          "role": "child",
+          "id": "task-close/startup-sweep/live-task-untouched",
+          "digest": "4bef38ab430b652bbac105a724576b21445e9d70c74104feb6b33e8610ecd42c"
+        },
+        {
+          "role": "child",
+          "id": "task-close/startup-sweep/no-sweep-between-starts",
+          "digest": "b77c8ade4021ed29dec7584012f9cfe6233a3815daaa082d2eff4342e585f721"
+        },
+        {
+          "role": "child",
+          "id": "task-close/startup-sweep/reopened-task-keeps-it",
+          "digest": "42cd84e62e104e376551ddccacd35d39a0ec83e2b5482bd4d75feb6b7276fd5c"
+        },
+        {
+          "role": "child",
+          "id": "task-close/startup-sweep/two-starts-act-once",
+          "digest": "b7750fb6d61331bbced2e6a42c887b01c1ec8f34e7ce66b9b3e217e89fc417e5"
+        },
+        {
+          "role": "child",
+          "id": "task-close/startup-sweep/unknown-folder-untouched",
+          "digest": "8c4130fe9d48e96e46eebd8aa0733e89adc09faa8b51e00070c4ded6bdce0ac8"
+        },
+        {
+          "role": "child",
+          "id": "task-close/startup-sweep/unrecorded-leftover-is-found",
+          "digest": "86c377bc161d9ce253c1010627d6ac7c9e6f99f17f886ec9d0b218952faa69aa"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
