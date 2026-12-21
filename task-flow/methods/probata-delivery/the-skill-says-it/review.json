@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "42e0a11d3c43961c959ffb949b68d107",
+      "fingerprint": "4331add2decc054275e2fcc83613d7e2",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,7 +34,7 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/delivery_validation.rs",
-          "digest": "4961e857a335857134a077f14b309b02"
+          "digest": "dd779e7541faa2e3fa51bc818344306f"
         },
         {
           "role": "code",
@@ -94,7 +94,7 @@
         {
           "role": "code",
           "id": "crates/engine-ports/src/spec_reading.rs",
-          "digest": "5a7b97a87907139c137008658e54add8"
+          "digest": "8ac2c8ea4d480286eefdc66d150c4839"
         },
         {
           "role": "code",
@@ -104,19 +104,24 @@
         {
           "role": "criteria",
           "id": "rule",
-          "digest": "8fc3d7d24041446ae8a06e546046bb1f"
+          "digest": "f35ea07025357ffded57d4c906549b46"
         },
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "ec66eca7512cda4ab636154c7e475dc8"
+          "digest": "4c68a862ceae60b7bdd60223b349e308"
         },
         {
           "role": "method",
           "id": "review",
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "42e0a11d3c43961c959ffb949b68d107",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     },
     {
