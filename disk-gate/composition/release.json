@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "b4bb8ef6b916e78d48c4076ad7160591",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "disk-gate/release/ended-task-releases",
+          "digest": "6b799957702b4336f97326bec1dee1752723c4b6fd0885a24a040bc6e2dd1534"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/release/held-command-task-starts",
+          "digest": "d0d69929229efafcf855fb9bbf2765ed87117fda660d4b0d5fdaefb57aea2382"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
