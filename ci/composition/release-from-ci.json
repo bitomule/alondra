@@ -1,0 +1,98 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "c75be1fc872e6561b8d0aefb91f716a9",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "ci/release-from-ci/ci-leaves-a-draft",
+          "digest": "ac546feaaa449ed0d6462ce56121352c9425f413a36dfc7095eef2760634f2e5"
+        },
+        {
+          "role": "child",
+          "id": "ci/release-from-ci/ci-needs-the-key",
+          "digest": "3f92bdd8ca4fa67861872af219093bbf55f781081717c6b1a32e01d65ce4a930"
+        },
+        {
+          "role": "child",
+          "id": "ci/release-from-ci/ci-needs-the-ledger",
+          "digest": "b842e645c4ce5ac0e2cc4e25ff4d9975c9070a9635d9d97e7bf4bf2d4243a862"
+        },
+        {
+          "role": "child",
+          "id": "ci/release-from-ci/ci-never-publishes",
+          "digest": "552ea54a5f3a7e8071347acf631d8e5bf09215ac418137d701f6e0a92e7758d9"
+        },
+        {
+          "role": "child",
+          "id": "ci/release-from-ci/ci-refuses-other-sources",
+          "digest": "6f0b2d5ca5dcbd8a90b2e54ba825470ae15ef374ba1273fbc74fb68dd7aaf3db"
+        },
+        {
+          "role": "child",
+          "id": "ci/release-from-ci/draft-mismatch-refused",
+          "digest": "b494569226c4ff81ea0af67d33322b1e1e7295235717980fb178c064705dcbaa"
+        },
+        {
+          "role": "child",
+          "id": "ci/release-from-ci/dry-run-with-secrets",
+          "digest": "46401f9a003ff161e025837aec24f3ef394b61de8c3e370ab6f10aa8cf6d969d"
+        },
+        {
+          "role": "child",
+          "id": "ci/release-from-ci/dry-run-without-secrets",
+          "digest": "bc95799f789691f0da53d11191551cc904e8145fdd3522e2cf8ea50a3d3e8391"
+        },
+        {
+          "role": "child",
+          "id": "ci/release-from-ci/local-without-key-signs-only",
+          "digest": "44db319ef8101ba96735e70244e00230591c71e791bfde652c24bc890bfaa3f3"
+        },
+        {
+          "role": "child",
+          "id": "ci/release-from-ci/mac-publishes-the-draft",
+          "digest": "b1ec9c35309a53d39caeb2b8683772d849170cc192f9603822029093ddaed56a"
+        },
+        {
+          "role": "child",
+          "id": "ci/release-from-ci/notarization-rejected",
+          "digest": "26a5b4a20e54777d102fc65d8de1374a22a6b99e297d921d8e04d4e3992d948c"
+        },
+        {
+          "role": "child",
+          "id": "ci/release-from-ci/notarize-with-api-key",
+          "digest": "a5100191668476437fbe7f37448ee64121434d2af86f0b6fd690ea9a07e33f77"
+        },
+        {
+          "role": "child",
+          "id": "ci/release-from-ci/old-manifest-reads",
+          "digest": "f76c68d3e1ca39a2ab3d55a4ef8b0c260164c76e0296291614309b67db04871f"
+        },
+        {
+          "role": "child",
+          "id": "ci/release-from-ci/same-draft-again",
+          "digest": "d0419d1d2a06308b81668a714fa06b335c4ce0a2e7fcdd024a0571f1cdd8a1be"
+        },
+        {
+          "role": "child",
+          "id": "ci/release-from-ci/temporary-keychain",
+          "digest": "564fe9dd09858c6df76395b29a4e88669210c325f576a0343b3ecbf246be2298"
+        },
+        {
+          "role": "child",
+          "id": "ci/release-from-ci/workflow-shape",
+          "digest": "9a9bf194e55c453d4b3b4222b82398c40bcdf55bc21dc12633e448d81f5b8236"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
