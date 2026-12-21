@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "52b21124ac69e00edf4c0922ba022fb7",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-close/worktree-removal/archive-removes-a-leftover",
+          "digest": "3bc7a90d03201536aa54bbf93d6ef5ac336aa941f7a916bb7ee6386d3df7e9a8"
+        },
+        {
+          "role": "child",
+          "id": "task-close/worktree-removal/ended-task-never-done-with-open-records",
+          "digest": "0f622b90fc17d6a304193d5d7a4e3c47fe974b12026423fce5a5002a3ced2a4f"
+        },
+        {
+          "role": "child",
+          "id": "task-close/worktree-removal/every-end-removes",
+          "digest": "fcf7ce8e72b73a2e2d3d076ff699e7433078326f61ccee5c52b513d761d0d828"
+        },
+        {
+          "role": "child",
+          "id": "task-close/worktree-removal/leave-option-says-what-it-keeps",
+          "digest": "b166da28f5db32f48845227e29e3a3bfe9448b251a82d868a3ff48556d4e1441"
+        },
+        {
+          "role": "child",
+          "id": "task-close/worktree-removal/leave-session-open-still-removes",
+          "digest": "9282be4e5f34765c6d228e7b4c70591d7f0646ab3eceda4e9b935a7afe1f4daf"
+        },
+        {
+          "role": "child",
+          "id": "task-close/worktree-removal/squash-merged-branch-is-saved",
+          "digest": "a5cb9a2c991a765e9c4a033a481826f0378291e1c90613a6b859c9c24d917c4f"
+        },
+        {
+          "role": "child",
+          "id": "task-close/worktree-removal/unsaved-answers",
+          "digest": "afb663eb093c004285c75350733e8691e1d7ca6602d80459328382dd6ea365e5"
+        },
+        {
+          "role": "child",
+          "id": "task-close/worktree-removal/unsaved-work-asks-once",
+          "digest": "6e358f9863430c3aa16aca96aeb5cd66dadb570cd33d55ebb8b2ce1f0be57484"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
