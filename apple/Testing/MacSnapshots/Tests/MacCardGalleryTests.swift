@@ -19,7 +19,6 @@ final class MacCardGalleryTests: XCTestCase {
         RelativeClock.now = { Date(timeIntervalSince1970: 1_790_762_400) }
     }
 
-    // spec: card-reading/gallery/captures-in-three-clients
     func test_cardGallery() throws {
         let environment = ProcessInfo.processInfo.environment
         guard environment["CARD_GALLERY"] == "1" else { throw XCTSkip("writes the gallery: CARD_GALLERY=1") }

@@ -30,7 +30,6 @@ fn reader(view: ViewDocument) -> App {
     app
 }
 
-// spec: card-reading/gallery/captures-in-three-clients
 #[test]
 #[ignore = "writes the gallery's pages: python3 tools/card_gallery.py tui"]
 fn card_gallery() {

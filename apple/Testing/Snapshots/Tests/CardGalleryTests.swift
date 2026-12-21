@@ -12,7 +12,6 @@ import XCTest
 final class CardGalleryTests: XCTestCase {
     override func setUp() async throws { ScreenStores.pinTime() }
 
-    // spec: card-reading/gallery/captures-in-three-clients
     func test_cardGallery() throws {
         let environment = ProcessInfo.processInfo.environment
         guard environment["CARD_GALLERY"] == "1" else { throw XCTSkip("writes the gallery: CARD_GALLERY=1") }
