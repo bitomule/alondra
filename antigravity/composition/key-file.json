@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "f160833fe1ba9cffa673f3f1804d4ba4",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "antigravity/key-file/key-reaches-only-its-agy",
+          "digest": "b3924ddf21e8b1280a0c1780aecd3be1c5f0eab26246b9e76aebe9e0ece220da"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/key-file/links-are-never-followed",
+          "digest": "47ad6ab51d2a54dfa85071dbf9bcce0f95c17b6c62f4db21ecd998d110d8b966"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/key-file/never-printed",
+          "digest": "eb87d8018f6d59320151116675511e6fadd0915e4d73dabdde7965d0b379f5ef"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/key-file/one-rule-for-daemon-and-host",
+          "digest": "fc6315f02a543f0d493a22aa68e529db3a23cf88cac34a2e4ef74c3f0f883c7b"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/key-file/refused-file-reads-as-no-key",
+          "digest": "a0922f3ec0d98578291ed7e5697ba45abd1b9fd32df01a197115bc8eb66f9807"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/key-file/same-credential-variables",
+          "digest": "34896bcd446bfaf4167e096040f52344a56bc9368bd20a29cc7f2d6fc4161c4d"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/key-file/written-whole-and-private",
+          "digest": "b33574bf8e2f4bbd36f83fc0f07ca0c9fc748c44c34423ba643f4f87e929fbaa"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
