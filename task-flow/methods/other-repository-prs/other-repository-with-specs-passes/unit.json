@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "c76b1b1e1c6a7150717a3fbb51446371",
+      "fingerprint": "bb444656de5bcdb0af61a48d74b33b0d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -44,7 +44,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/delivery_validation.rs",
-          "digest": "4961e857a335857134a077f14b309b02"
+          "digest": "2c808d17cdecf6424df0dc49b85c32eb"
         },
         {
           "role": "implementation",
@@ -79,7 +79,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules/pr_identity.rs",
-          "digest": "c3db4aecd98bff8d41573a9b932290ca"
+          "digest": "3c032fac8348cb750644fd96359c4b84"
         },
         {
           "role": "implementation",
@@ -104,7 +104,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/spec_reading.rs",
-          "digest": "5a7b97a87907139c137008658e54add8"
+          "digest": "8ac2c8ea4d480286eefdc66d150c4839"
         },
         {
           "role": "implementation",
@@ -119,7 +119,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "cd6a5c38c357289277008904c6a8a77c"
+          "digest": "d431f62ff5dd5a7df4d060c6d7486257"
         },
         {
           "role": "runner",
@@ -129,14 +129,19 @@
         {
           "role": "test",
           "id": "crates/daemon-server/src/validation_checks.rs",
-          "digest": "1ee1c43f4cb0aa49fe02d0190245493a"
+          "digest": "7d8d1c9f0feb4906f1c61d00f8724e61"
         },
         {
           "role": "test",
           "id": "crates/domain-rules/src/task_flow_tests.rs",
-          "digest": "024d0425c71a7b68a1ce518016a2bc0a"
+          "digest": "4faf3ec7dae19c9192c479920e8ffc77"
         }
       ]
+    },
+    {
+      "fingerprint": "c76b1b1e1c6a7150717a3fbb51446371",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f4750a362476a547ba8d051008c3174a",
