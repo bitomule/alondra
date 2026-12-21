@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "5aaa7cca65ab82dec951195122bc3af7",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-screens/waiting-group/group-title-per-language",
+          "digest": "4851194b9b8efbdb379b2efc134305f7e76466518e468c37e7922a330836e31a"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/waiting-group/header-counts-once",
+          "digest": "03fa7b71400d03f388615011e452079938d39c04a105bbf18ce55c925851243b"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/waiting-group/held-starts-said-on-the-group",
+          "digest": "4a6a83adf885e4ef4b79256d866c4ac36ea300ec7289446308cb38f570fe834a"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/waiting-group/one-group",
+          "digest": "5e62f7aa735e33d60f82e68b1279b0dca8b23d9ad72b3cc6ae2d18d8d1890883"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/waiting-group/resumed-task-that-waits-for-room",
+          "digest": "eafaf82a70b3946cf5376b9290e98e6e490a057c2bd5bbf9398fd15eae9ab30f"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/waiting-group/row-says-what-it-waits-for",
+          "digest": "b90abb3b965b1f6974a92664a7bdd20ace83e24e1ef9ae68e0727f56eb56750f"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
