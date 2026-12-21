@@ -260,7 +260,7 @@ exports_files(
 
 exports_files(
     ["specs/branch-update/boundary.toml"],
-    visibility = ["//crates/system:__pkg__"],
+    visibility = ["//crates/engine-github:__pkg__", "//crates/system:__pkg__"],
 )
 
 exports_files(
