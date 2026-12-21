@@ -1038,7 +1038,7 @@ struct ClonedLedger {
 fn cloned_with_ledger_of(producer: test_support::Directory, recorded: &[&str]) -> ClonedLedger {
     let remote = test_support::Directory::new();
     std::fs::create_dir_all(&*remote).unwrap();
-    git(&remote, &["init", "--quiet", "--bare"]);
+    git(&remote, &["init", "--quiet", "--bare", "--initial-branch=main"]);
     git(&producer, &["remote", "add", "origin", &remote.display().to_string()]);
     let (code, out) = inside(&producer, recorded);
     assert_eq!(code, 0, "{out}");
@@ -1046,6 +1046,7 @@ fn cloned_with_ledger_of(producer: test_support::Directory, recorded: &[&str]) -
     let clone = test_support::Directory::new();
     std::fs::create_dir_all(&*clone).unwrap();
     git(&producer, &["clone", "--quiet", &remote.display().to_string(), &clone.display().to_string()]);
+    assert!(clone.join("alondra.toml").is_file(), "the clone has the checkout");
     assert_eq!(git(&clone, &["for-each-ref", "refs/probata"]).trim(), "", "a clone does not fetch the ledger");
     ClonedLedger { clone, remote, _producer: producer }
 }
