@@ -377,8 +377,7 @@ impl DomainState {
     /// whatever its node does, paused included.
     pub fn takes_slot(&self, task: &Task, situation: super::situation::Situation) -> bool {
         use super::situation::{AlondraStep, Situation, WaitsFor};
-        let closing = task.state.terminal() || task.state == TaskState::Closing || task.wrap_up.asked_at.is_some();
-        if closing {
+        if ending(task) {
             return false;
         }
         runs_commands(task)
@@ -626,4 +625,14 @@ impl<'a> NodeTasks<'a> {
 /// A command `task` handed Alondra runs: Alondra started it and it has not ended.
 pub fn runs_commands(task: &Task) -> bool {
     task.command_runs.iter().any(|run| run.commands.iter().any(super::command_runs::RunCommand::started_and_running))
+}
+
+/// `task` ended, or closes: nothing of it takes a slot any more.
+pub(crate) fn ending(task: &Task) -> bool {
+    task.state.terminal() || task.state == TaskState::Closing || task.wrap_up.asked_at.is_some()
+}
+
+/// A command of `task` runs and the task does not close: it works, whatever else it waits for.
+pub(crate) fn works_on_commands(task: &Task) -> bool {
+    runs_commands(task) && !ending(task)
 }

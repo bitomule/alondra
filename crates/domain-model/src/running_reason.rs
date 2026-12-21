@@ -58,6 +58,9 @@ impl DomainState {
         if matches!(lifecycle.activity(), ActivityView::Working | ActivityView::OwnWork) && !lifecycle.host_released() {
             return RunningReason::Working;
         }
+        if works_on_commands(task) {
+            return RunningReason::Commands;
+        }
         let held = |otherwise| task.turn_held.map_or(otherwise, RunningReason::from);
         if self.commands_wait_for_slot(task) && self.turn_passes_gate(&task.id) {
             return held(RunningReason::Turn);

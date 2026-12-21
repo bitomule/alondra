@@ -129,7 +129,16 @@ impl DomainState {
         self.situation_with(task, listing, || self.obligation_of(&task.id))
     }
 
+    /// A task whose command runs works on it, whatever step or room it also waits for.
     pub(crate) fn situation_with(&self, task: &Task, listing: &Listing<'_>, obligation: impl FnOnce() -> Option<alondra_domain::Obligation>) -> Reckoned {
+        let reckoned = self.reckon(task, listing, obligation);
+        match reckoned.situation {
+            Situation::Waiting(_) if works_on_commands(task) => Reckoned { situation: Situation::Working(Doing::Commands), ..reckoned },
+            _ => reckoned,
+        }
+    }
+
+    fn reckon(&self, task: &Task, listing: &Listing<'_>, obligation: impl FnOnce() -> Option<alondra_domain::Obligation>) -> Reckoned {
         match task.state {
             TaskState::Done => return Situation::Finished.into(),
             TaskState::Cancelled => return Situation::Cancelled.into(),

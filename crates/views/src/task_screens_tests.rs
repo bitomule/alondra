@@ -274,6 +274,38 @@ fn a_task_whose_commands_still_run_is_working() {
     assert!(task_counts(&status).contains(&"1 trabajando".to_owned()), "{:?}", status.counts);
 }
 
+// spec: task-screens.waiting-group/commands-are-working
+// spec: task-flow.declared-wait/runs-a-command
+#[test]
+fn a_task_whose_command_runs_while_alondra_holds_a_message_for_its_node_is_working_and_says_what_it_runs() {
+    use alondra_domain_model::command_runs::CommandToRun;
+    use alondra_domain_model::{Actor, Command, RunningReason};
+    let mut state = DomainState::new("test-epoch");
+    for (actor, command) in [
+        (Actor::System, Command::RegisterAgent { agent_id: "a".into(), name: "Node A".into(), at: 0 }),
+        (Actor::User { user_id: "u".into() }, Command::CreateRequest { request_id: "r".into(), body: "Fix it".into(), auto_merge: false, maintenance: false, message: false }),
+        (Actor::Orchestrator { generation: 0 }, Command::CreateTask { priority: Default::default(), plan_items: None, continues: None, task_id: "t".into(), request_id: "r".into(),
+            title: "Fix it".into(), agent_id: None, review_prs: false, dependencies: BTreeSet::new(), stack: None,
+            launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")) }),
+    ] {
+        execute(&mut state, actor, command);
+    }
+    admit_sdk(&mut state, "t", "a");
+    execute(&mut state, Actor::Agent { agent_id: "a".into() }, Command::RunCommands { task_id: "t".into(), interaction_id: "t-run-1".into(),
+        commands: vec![CommandToRun { arguments: vec!["make".into(), "scan-device".into()], time_limit_minutes: None }] });
+    execute(&mut state, Actor::System, Command::RecordCommandStarted { task_id: "t".into(), run: "t-run-1".into(), index: 0, boot: "boot-1".into(), at_ms: NOW });
+    sdk_turn_ends(&mut state, "t");
+    execute(&mut state, Actor::System, Command::TellNode { task_id: "t".into(), text: "Also check the small faces".into(), from_user: true, answers: None });
+    state.record_running_reasons();
+    assert_eq!(state.tasks[&"t".into()].running_reason, Some(RunningReason::Commands));
+    let live = pacing_live(vec![], vec![], Some(2));
+    assert_eq!(blocks_of(&state, &live, Lang::Es), [("Trabajando".to_owned(), vec!["t".to_owned()])]);
+    let (_, row) = active_row(&state, &live, Client::Tui, Lang::Es, "t");
+    assert_eq!(row.badges[0].text, "Trabajando");
+    let line = subtitle_of(&state, &live, "t").unwrap_or_default();
+    assert!(line.starts_with("En marcha · ejecutando `make scan-device`"), "{line}");
+}
+
 // spec: task-screens.waiting-group/every-open-task-once
 proptest::proptest! {
     #![proptest_config(proptest::prelude::ProptestConfig { cases: 64, failure_persistence: None, ..Default::default() })]
