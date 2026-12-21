@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "0e132bcc4bad4e281fbba9c64c5f66ab",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "code",
+          "id": "crates/domain-model/src/problem_card.rs",
+          "digest": "aff14c629050afafda68e5c3b551876d"
+        },
+        {
+          "role": "code",
+          "id": "crates/domain-model/src/start_problem.rs",
+          "digest": "92ec46fb6e084fb82f94adbd1564c482"
+        },
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "7fc99aea10444565dc0613b3b0af4c7f"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "8667babb5b013cd41c359f9d87b3be31"
+        },
+        {
+          "role": "method",
+          "id": "review",
+          "digest": "acac82d068cfb51b3e6329a315acdc1d"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
