@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "7ae5549955b7fcf2605e38231d6ddc02",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "node-calls/resends/lost-answer-is-sent-again",
+          "digest": "faa27bd2107c91d496263f6103e03ad5df11f23b9feb8f3afee56f579ace9a77"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/resends/pending-is-sent-again",
+          "digest": "644ee5b89d2d63f18079e5737e695b5901387cee6f9bc51c7ccaa16400115458"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/resends/refusal-is-not-sent-again",
+          "digest": "83b1d02ffe4201b900b34f672acf3cc312abe7b6f0bf8c3bf426f0d25a0fec21"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/resends/three-sends-without-a-sure-answer",
+          "digest": "ff454387a7f7c6f6e7811bfff420e9e02fdbe8ebaf6be612080dfc071c7eb4c9"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
