@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "3b17e4227a20630d6de21d3db8144430",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "usage-hold/no-account-has-room/header-no-usage-left",
+          "digest": "6dc124bcde3c2e615d3c61c5c2f1b031c2d90d946cbfa6e34ee16fcfdd883b28"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/no-account-has-room/no-signed-in-account-keeps-check-accounts",
+          "digest": "6da74e3184ec526528cb7e8cacb0a4ff5db9775abc004719b22730545a6b2c64"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/no-account-has-room/notice-no-usage-left",
+          "digest": "802abb2daa95119763a60287781e7d3da8ad51b522b65e25b041bf2b7858c82a"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/no-account-has-room/queued-task-no-usage-left",
+          "digest": "cf570236f16417be030ee7cf0d29dc79704c3198d68758ea6d5a1db952bf9de8"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
