@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "509ad1e2aa817289ac2263535e493c23",
+      "fingerprint": "fdcaa39f3826155b962c103561a23161",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/engine-kernel-api/src/stage_packet.rs",
-          "digest": "8edc463c8ab62439c451a314959fde3f"
+          "digest": "6483de61b299bde244fcdc1befd2839b"
         },
         {
           "role": "meaning",
@@ -19,7 +19,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "cd6a5c38c357289277008904c6a8a77c"
+          "digest": "436b8f0ab7b14bd5af16cdf6245c73e8"
         },
         {
           "role": "package",
@@ -79,7 +79,7 @@
         {
           "role": "selector",
           "id": "MODULE.bazel.lock",
-          "digest": "469edff6d6f2e3893b46ce777c65f576"
+          "digest": "05c0308acdca19cdd29016740b2ba0cf"
         },
         {
           "role": "selector",
@@ -584,7 +584,7 @@
         {
           "role": "selector",
           "id": "crates/system/BUILD.bazel",
-          "digest": "13ec3353e496a33ae0da2bd80db691d2"
+          "digest": "9886939cc54f75816d11463c48214654"
         },
         {
           "role": "selector",
@@ -779,9 +779,14 @@
         {
           "role": "test",
           "id": "crates/engine-sdk/src/sdk_owner/stage_tests.rs",
-          "digest": "32671030e0585df5d6431616f706f016"
+          "digest": "3a071da14b9f35f3f084daa671360e4f"
         }
       ]
+    },
+    {
+      "fingerprint": "509ad1e2aa817289ac2263535e493c23",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "002f3ec16f13dee10fbac2d4019faa58",

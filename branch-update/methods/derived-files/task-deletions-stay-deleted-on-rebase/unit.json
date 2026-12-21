@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "43db572aeef9a57f8ef88cf1fb9d88d1",
+      "fingerprint": "86f0823ad49624ab0d4000a1d2db3737",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/domain-model/src/branch_refreshes.rs",
-          "digest": "030cbd1fbbb380621376de55821c714a"
+          "digest": "6241a109b540227e4c61e769a954cfe8"
         },
         {
           "role": "implementation",
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-github/src/branch_refresh_flow.rs",
-          "digest": "e920fd923abc10bc1b6afcae2d8d5864"
+          "digest": "316559c84f917e5f03fd490e006a2236"
         },
         {
           "role": "implementation",
@@ -34,12 +34,12 @@
         {
           "role": "implementation",
           "id": "crates/system/src/branch_refresh.rs",
-          "digest": "56a24550308ac6ca6fb6558bc2789317"
+          "digest": "9eec45d4be6e49f032495f3085f22d51"
         },
         {
           "role": "implementation",
           "id": "crates/system/src/ledger_driver.rs",
-          "digest": "909a065c03afc0a0704ecf473c7865e2"
+          "digest": "df38899563f0ccc112f3ce25f3ec2cd8"
         },
         {
           "role": "meaning",
@@ -49,7 +49,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "cd6a5c38c357289277008904c6a8a77c"
+          "digest": "436b8f0ab7b14bd5af16cdf6245c73e8"
         },
         {
           "role": "package",
@@ -109,7 +109,7 @@
         {
           "role": "selector",
           "id": "MODULE.bazel.lock",
-          "digest": "469edff6d6f2e3893b46ce777c65f576"
+          "digest": "05c0308acdca19cdd29016740b2ba0cf"
         },
         {
           "role": "selector",
@@ -614,7 +614,7 @@
         {
           "role": "selector",
           "id": "crates/system/BUILD.bazel",
-          "digest": "13ec3353e496a33ae0da2bd80db691d2"
+          "digest": "9886939cc54f75816d11463c48214654"
         },
         {
           "role": "selector",
@@ -809,9 +809,14 @@
         {
           "role": "test",
           "id": "crates/system/src/branch_refresh_tests.rs",
-          "digest": "7c5762f816846e0b567f6cd00e987690"
+          "digest": "c88332079e1ee6ddd140a61083c82d85"
         }
       ]
+    },
+    {
+      "fingerprint": "43db572aeef9a57f8ef88cf1fb9d88d1",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "194f95e7591c1bf1a9c078f7ef5a0c14",

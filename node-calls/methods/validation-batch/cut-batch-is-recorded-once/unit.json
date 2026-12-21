@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f379ff95d2f934570728c737ecc2aaf6",
+      "fingerprint": "ac22c9854fa8196790b1491154f2a759",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/domain_api.rs",
-          "digest": "38f4ee3c493bc93377d5832e382cebec"
+          "digest": "f6d17286c88c5615c1c1650fb291b1aa"
         },
         {
           "role": "meaning",
@@ -24,7 +24,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "cd6a5c38c357289277008904c6a8a77c"
+          "digest": "436b8f0ab7b14bd5af16cdf6245c73e8"
         },
         {
           "role": "package",
@@ -84,7 +84,7 @@
         {
           "role": "selector",
           "id": "MODULE.bazel.lock",
-          "digest": "469edff6d6f2e3893b46ce777c65f576"
+          "digest": "05c0308acdca19cdd29016740b2ba0cf"
         },
         {
           "role": "selector",
@@ -589,7 +589,7 @@
         {
           "role": "selector",
           "id": "crates/system/BUILD.bazel",
-          "digest": "13ec3353e496a33ae0da2bd80db691d2"
+          "digest": "9886939cc54f75816d11463c48214654"
         },
         {
           "role": "selector",
@@ -787,6 +787,11 @@
           "digest": "79ad6b0bad0f1a41d775bd7d6787a139"
         }
       ]
+    },
+    {
+      "fingerprint": "f379ff95d2f934570728c737ecc2aaf6",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ef14ff59f01b20b3513b4a761be507e4",
