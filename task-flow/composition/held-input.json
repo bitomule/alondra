@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "dfb41dcfae455a90f916e4a22dd69bce",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/held-input/held-message-handed-on-turn",
+          "digest": "624b6227057d480428c6a9e703a35cd78185750f2f3aa0c6f69c8a7b2f74ae78"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/held-input/message-during-release",
+          "digest": "77d694363989c9a47f63b88e9f945010d258c2b9daaf039f1b9955430781f7da"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/held-input/no-host-while-held",
+          "digest": "c58b5cbf303728b37b88e4ceb8db4a62e329afb7ccaad9eeaff89557d564c85d"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/held-input/send-asks-only-when-paused-by-user",
+          "digest": "3d7d584d49a5598902480e1a4314ebc6e01409309af970b54819bd1fc2622b21"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/held-input/send-names-memory",
+          "digest": "6cacf4317a6440e16ee227b8c91673c169c68b9d6075a44fc3fa7588c7e889b8"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/held-input/send-names-the-disk",
+          "digest": "213d71e41a13264dee18265666a27c8a6973c1985b095141f1fb2b95adc72927"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/held-input/send-names-usage",
+          "digest": "1636de36343de81fe9a420cfff4ed1b38ee8e74e2fc395da5d5133b90972321b"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/held-input/unhanded-input-keeps-the-host",
+          "digest": "056bc81956d242d1bcb528630f1eb67329ad6b304d2731069aa1383122dd5014"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
