@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "bf806f368ac5b8f011193b9d1d2833ad",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-specs-screen/from-cards/change-card",
+          "digest": "32b284f9e80e91c572552bb2817d322b506557672233b40cf8079becd526deb5"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/from-cards/client-without-map",
+          "digest": "59bb4809118ec24bf7f1fca0c8ca9196268ffb9a68e0d8c88fefe0e6c129afec"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/from-cards/delivery-card",
+          "digest": "54acb5cffc8075c83e8282cd9c12c777951ed455c136447472af787d8be5decb"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/from-cards/plan-card",
+          "digest": "4f8c18b78acd53bd7569e4335c2b8ac1ec2a78295cd82428de0dc40de7933201"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/from-cards/plan-without-spec-changes",
+          "digest": "e1da1e0e01418a426af09f37414a849569c52872fe7dde224a11f1048baea217"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/from-cards/project-without-specs",
+          "digest": "3ea6a8553250f944db5c84c7cd7018dba140de59fb0c159b2d9f9de9389664a5"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
