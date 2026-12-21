@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "674bf19e2681681f35825de0071ca254",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "branch-update/stacked-pr/awaiting-review-is-restacked",
+          "digest": "5f72441d80a69c78c0b52c94c08425450bf0b88f5d9942252abca028f112e0d8"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/stacked-pr/expired-entry-goes-back-naming-it",
+          "digest": "06939dc93f2803098a177fef4a30a0a0c371db5664792b27a66aaa53578cce60"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/stacked-pr/long-train-one-push-each",
+          "digest": "e8535062393cf7e6947679ff52b368a6e5c2847e5c4cd097f3c8d19a9d9a279c"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/stacked-pr/real-conflict-goes-back",
+          "digest": "ee3e4bdc128c2b59070febd19e43bf48695f7c1e5ac7a47f29176b2d71fd1113"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/stacked-pr/restacked-and-merged",
+          "digest": "7fecdb302fc8aae6b075127e104b244f64eaa5f009bcaf4f19b875677897128e"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/stacked-pr/restart-after-the-push",
+          "digest": "8aab45d0115dc087fd0b7f9012f4693176ec71844e22b92f8a30834393e992ae"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/stacked-pr/stacked-task-restacked",
+          "digest": "9f2f873089fa6237e1298fde09d9287fffdd55bf47e4233946641b6c6c29ba62"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "305217343c67df569a47dbc91eda301142f7cf87bd910503ea6c1511cdbf5794"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
