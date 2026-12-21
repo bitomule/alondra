@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "6891e428452e00171eb8968bdcf56e8d",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "daemon-memory/context-retention/deleted-after-seven-days",
+          "digest": "0c0dc5b2353f74cdb76962c9dcdb308be52d84d414a3f1bff56a8bb4d4b93fd4"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/context-retention/kept-for-seven-days",
+          "digest": "0b22e4e09093e99eab633c2fa11d8a6107e77c412895e90a7ecde104c92ad81c"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/context-retention/reopened-task-keeps-its-outputs",
+          "digest": "aff061dd0b182a1608e04b7284d1195d38083ae723699e35bf42929d6a3a7302"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/context-retention/space-given-back",
+          "digest": "4a77680087bf617c5301f7c79814961f6d50eb8996f7b1689c3d3a2fd6426e07"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/context-retention/week-counts-from-the-last-end",
+          "digest": "17391a550c1eae893ff8978b392fe11f26b5b1313ae94d3acfc6b52a3b0f95f6"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
