@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "13683f1d50557302c939ca59e4fc87b7",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "tui-images/inline/cannot-load",
+          "digest": "af3705d5b09f7a944cc5f9c9a850cfebf840324200c6361212d920d7f7928cc9"
+        },
+        {
+          "role": "child",
+          "id": "tui-images/inline/cut-by-the-scroll",
+          "digest": "8965a129b0e2315410dd4d73e09363cd8911a9e489a74c39e61ceda5aaac2db6"
+        },
+        {
+          "role": "child",
+          "id": "tui-images/inline/detail-pane-draws-it",
+          "digest": "eb58fc4a3aa8b4efeb5efdc2a2be8c41f0c555ed38f49b6d038ea091528a5b91"
+        },
+        {
+          "role": "child",
+          "id": "tui-images/inline/inside-tmux",
+          "digest": "0f589765a9b081f88cbd11ee402bdb73b606635cede4d43b4c539d931d5b3010"
+        },
+        {
+          "role": "child",
+          "id": "tui-images/inline/loading",
+          "digest": "05accb644bbf3ca69c504ebf3a4232e80e0026eae7b143b4a33defb7761a603c"
+        },
+        {
+          "role": "child",
+          "id": "tui-images/inline/reader-draws-it",
+          "digest": "56fd93678a3699d7616f23809bb13d8238e2609a239ddc831e6367cff661732a"
+        },
+        {
+          "role": "child",
+          "id": "tui-images/inline/size-in-the-pane",
+          "digest": "1158620ac5b6dcfc805047e0cc7e49b70dc09cff03667bb827e528dc24703e00"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
