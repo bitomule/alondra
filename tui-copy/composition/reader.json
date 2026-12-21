@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "a5cce57117ca606364594c7f449df4db",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "tui-copy/reader/a-program-is-never-opened",
+          "digest": "6beca9c46cc93cdb9aa5f221e18a339fe33ff8523d9cd2bce701b9b06ad6bfb7"
+        },
+        {
+          "role": "child",
+          "id": "tui-copy/reader/o-opens-a-path",
+          "digest": "5341007b385626206103fe9b3784fc740ba8c58ab9174db473c10ba66fd809c8"
+        },
+        {
+          "role": "child",
+          "id": "tui-copy/reader/one-line-key-bar",
+          "digest": "2d4904d0ba67da72a434d80c30bce693438bcd4edfc8b56c07be8e57c356991b"
+        },
+        {
+          "role": "child",
+          "id": "tui-copy/reader/whole-width",
+          "digest": "6d9ce27bebb034c76fb2ff8445e155bfc9f43995c9becc55a3deb3aed9bbb2c9"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
