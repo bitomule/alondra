@@ -206,9 +206,11 @@ pub fn is_locked(top: &Path) -> bool {
 }
 
 /// Locks the worktree at `top` as another program does.
+const ANOTHER_PROGRAM: &str = "another program";
+
 pub fn lock_by_other(top: &Path) {
     if let Some(top) = linked_top(top) {
-        state().locked.insert(key(&top), "another program".into());
+        state().locked.insert(key(&top), ANOTHER_PROGRAM.into());
     }
 }
 
@@ -822,10 +824,14 @@ impl Port for Worktrees {
         })
     }
 
+    fn locked_by_another(&self, dir: &Path) -> bool {
+        linked_top(dir).is_some_and(|top| self.state().locked.get(&key(&top)).is_some_and(|who| who == ANOTHER_PROGRAM))
+    }
+
     fn lock<'a>(&'a self, dir: &'a Path, task: &'a str) -> Git<'a, ()> {
         answer(async move {
             if let Some(top) = linked_top(dir) {
-                self.state().locked.insert(key(&top), task.to_owned());
+                self.state().locked.entry(key(&top)).or_insert_with(|| task.to_owned());
             }
         })
     }
@@ -833,7 +839,10 @@ impl Port for Worktrees {
     fn unlock<'a>(&'a self, dir: &'a Path) -> Git<'a, ()> {
         answer(async move {
             if let Some(top) = linked_top(dir) {
-                self.state().locked.remove(&key(&top));
+                let mut state = self.state();
+                if state.locked.get(&key(&top)).is_some_and(|who| who != ANOTHER_PROGRAM) {
+                    state.locked.remove(&key(&top));
+                }
             }
         })
     }
