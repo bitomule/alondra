@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "e871afeab0771e2935794a738b178290",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "github-reads/status-line/line-during-the-limit",
+          "digest": "a9cc7b26ba54b8a449557f7a2e79a0abbe166248d55ee7e6ab7ad8132ae5d71c"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/status-line/line-goes-at-the-reset",
+          "digest": "10aab2f78a9bbf0b3a6fec0ca9caed0bc9c1848cf98893903e033d2524f89a0e"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/status-line/line-reads-well-in-the-terminal",
+          "digest": "92513e4ef042d6ecd437fcce5072136ef9dac8617b6b49d81fd24d343e079c29"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
