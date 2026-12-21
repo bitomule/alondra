@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ab659f1f9e75890719f8824eacffe860",
+      "fingerprint": "6e50af18db76b6640fa29b120a9296f3",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "b284c684024e0bb6b80444e3d43b785e"
+          "digest": "b5fec5789ff657b6d20533576fa10072"
         },
         {
           "role": "package",
@@ -782,6 +782,11 @@
           "digest": "6e01687e740376b344caf42a7b29cdd5"
         }
       ]
+    },
+    {
+      "fingerprint": "ab659f1f9e75890719f8824eacffe860",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "e40fb06dbd7382e97ce03e3bf104f245",

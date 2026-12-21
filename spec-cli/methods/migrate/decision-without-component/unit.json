@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "96ab057c53d8c0d6a97236b0e0ad9bf8",
+      "fingerprint": "b519389cc208b156b3342e9c4c3f3ea4",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -74,7 +74,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "b284c684024e0bb6b80444e3d43b785e"
+          "digest": "b5fec5789ff657b6d20533576fa10072"
         },
         {
           "role": "package",
@@ -834,9 +834,14 @@
         {
           "role": "test",
           "id": "crates/spec-cli/src/migrate_tests.rs",
-          "digest": "897002c93c22946e95e449f37a88c465"
+          "digest": "c880efbebe941d690b56632bd68e4e90"
         }
       ]
+    },
+    {
+      "fingerprint": "96ab057c53d8c0d6a97236b0e0ad9bf8",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "35dd89bde2306a9a74e7ba8a2d144e56",
