@@ -275,7 +275,6 @@ fn a_task_whose_commands_still_run_is_working() {
 }
 
 // spec: task-screens.waiting-group/commands-are-working
-// spec: task-flow.declared-wait/rests-on-its-commands
 #[test]
 fn a_task_whose_command_runs_while_alondra_holds_a_message_for_its_node_is_working_and_says_what_it_runs() {
     use alondra_domain_model::command_runs::CommandToRun;
