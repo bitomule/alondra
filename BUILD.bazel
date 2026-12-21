@@ -141,7 +141,6 @@ filegroup(
         "//crates/scenarios:session_recovery_files",
         "docs/architecture/worktrees.md",
         "docs/architecture/task-states.md",
-        "//crates/cli:task_close_files",
         "//crates/domain:task_close_files",
         "//crates/domain-model:task_close_files",
         "//crates/domain-rules:task_close_files",
