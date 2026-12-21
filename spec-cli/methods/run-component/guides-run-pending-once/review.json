@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "c79022a85ff1cf60c024d338c1cc0fae",
+      "fingerprint": "293bdcad27ae6c42c9aaa6f421a094d5",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "code",
-          "id": "AGENTS.md",
-          "digest": "f553bd72ec5e1e9dd946559ca82882e4"
+          "id": "AGENTS.md#Alondra agent instructions > Specs",
+          "digest": "270374272fe7fa191dc3360f44ae2f70"
         },
         {
           "role": "code",
@@ -54,7 +54,7 @@
         {
           "role": "code",
           "id": "crates/spec-cli/src/probata_project.rs",
-          "digest": "6bb90d6caeda84debb6bc9bd7971a14d"
+          "digest": "cc3bbad65b9e152e995f58f340db9c4a"
         },
         {
           "role": "code",
@@ -63,18 +63,18 @@
         },
         {
           "role": "code",
-          "id": "docs/running-tests.md",
-          "digest": "a356bcdeb32b0930b1fdcc126ceaa91a"
+          "id": "docs/running-tests.md#Running the tests > Iterating without blocking the queue",
+          "digest": "4b5a1d85e6ed0029d396b183831380b9"
         },
         {
           "role": "code",
-          "id": "plugin/skills/alondra/SKILL.md",
-          "digest": "46ea2ff4ccb272a35bfa84a5d1a9989e"
+          "id": "plugin/skills/alondra/SKILL.md#Alondra > One task at a time",
+          "digest": "963b85e357763671abc066144ba70419"
         },
         {
           "role": "code",
-          "id": "plugin/skills/spec-validation/SKILL.md",
-          "digest": "006bb6638a0c4ad120830265dc6b1a02"
+          "id": "plugin/skills/spec-validation/SKILL.md#Validating a task against its specs > 1. Run every suite it lists",
+          "digest": "561e2f27107b500971c40c745b1b3b04"
         },
         {
           "role": "criteria",
@@ -91,7 +91,13 @@
           "id": "review",
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
-      ]
+      ],
+      "model": "claude-sonnet-5-5"
+    },
+    {
+      "fingerprint": "c79022a85ff1cf60c024d338c1cc0fae",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
