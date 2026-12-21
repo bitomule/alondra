@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "1da843ee44fa487227b42572b2b05ddb",
+      "fingerprint": "5241f16caca99e3e3d1b9414706ff8bc",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -74,7 +74,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "d431f62ff5dd5a7df4d060c6d7486257"
+          "digest": "cd6a5c38c357289277008904c6a8a77c"
         },
         {
           "role": "runner",
@@ -84,9 +84,14 @@
         {
           "role": "test",
           "id": "crates/alondra/tests/spec_commands.rs",
-          "digest": "714bcb8f1e924925bfa7a13bf691caa1"
+          "digest": "48a8b817763654dac854913d9353958d"
         }
       ]
+    },
+    {
+      "fingerprint": "1da843ee44fa487227b42572b2b05ddb",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "8bcbd67251ecb2cd4715fa6e119659a6",

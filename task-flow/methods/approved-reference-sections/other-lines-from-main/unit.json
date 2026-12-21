@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f29e64501659ee7b0c71170afe8ff932",
+      "fingerprint": "926e36e07afa53845b74b5c3ec58573e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -94,7 +94,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules/validation_rules.rs",
-          "digest": "d40a9e47339601c0fa8b9dc16e96215d"
+          "digest": "a0d5858d89abdcb1a33d313328729a12"
         },
         {
           "role": "implementation",
@@ -129,9 +129,14 @@
         {
           "role": "test",
           "id": "crates/domain-rules/src/task_flow_tests.rs",
-          "digest": "7a873f97b17b6b3cad1db5da07ee0226"
+          "digest": "8c37c0dc086ff3fb5371d00ad8b09387"
         }
       ]
+    },
+    {
+      "fingerprint": "f29e64501659ee7b0c71170afe8ff932",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "e886fd6ec880eccf9a41b7703b0c1e7f",
