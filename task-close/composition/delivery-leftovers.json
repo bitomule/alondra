@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "4181bf6f3a3f7826fdbf16d73bc370d1",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-close/delivery-leftovers/close-ends-every-process",
+          "digest": "4f3eb0c7bea624c129f3bd72e10ec908dc40c8c0e55e8b671469f91a1f769950"
+        },
+        {
+          "role": "child",
+          "id": "task-close/delivery-leftovers/no-turn-after-final-delivery",
+          "digest": "40a1f5cc926b332a562b1ed1aeefa0b4f8bc4b83ff7b70cbb6ad3d8673b6e96a"
+        },
+        {
+          "role": "child",
+          "id": "task-close/delivery-leftovers/nothing-to-stop",
+          "digest": "7b44f1c7826ba9dad195b98f0f1829eecf5d1d03090124dc40441506fcbfd740"
+        },
+        {
+          "role": "child",
+          "id": "task-close/delivery-leftovers/post-merge-work-keeps-running",
+          "digest": "c591b0cd4943d713a6b49e26c4ad6856a6d21171f1147614cdc432afe972c86b"
+        },
+        {
+          "role": "child",
+          "id": "task-close/delivery-leftovers/sent-back-after-stop",
+          "digest": "1eb7dd404185aa28e9d74ed158c8bba4ea5e608c13c9886fd56646e7f345113b"
+        },
+        {
+          "role": "child",
+          "id": "task-close/delivery-leftovers/stopped-at-final-delivery",
+          "digest": "eccfc986342a8d5a1c63093c7e1d3ed10d8ed0f19165a2fd881d5571a849f2e8"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
