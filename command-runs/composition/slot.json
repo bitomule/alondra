@@ -1,0 +1,78 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "33a7091c6e9a9d7440f161cae5cbf84d",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "command-runs/slot/command-holds-the-slot",
+          "digest": "7e6f5de92f6502580aee1f5b5f679a6e8fd6726e412aa791aac9d8270bb32a9f"
+        },
+        {
+          "role": "child",
+          "id": "command-runs/slot/command-waits-for-a-slot",
+          "digest": "5b2094bbe5e2f2ae79cf230caf0cc3a3b88526fcdbac963e399d5ba1e07ba6d3"
+        },
+        {
+          "role": "child",
+          "id": "command-runs/slot/command-waits-for-a-slot-2",
+          "digest": "b64468ee37f4e96823688209b81503397c26ce3e1b334ddbea32488cf677830e"
+        },
+        {
+          "role": "child",
+          "id": "command-runs/slot/lower-limit-cuts-nothing",
+          "digest": "f422d58913b06213e07cbe84dce34b84cd4b6ae105ffa9f8687f6e7645e9f702"
+        },
+        {
+          "role": "child",
+          "id": "command-runs/slot/more-commands-than-slots",
+          "digest": "d62994c20ad488bac5d47d898e0eb7f376cd7a1dda58a02b5afa06f28d4c0b4f"
+        },
+        {
+          "role": "child",
+          "id": "command-runs/slot/more-commands-than-slots-2",
+          "digest": "64b2e45d7601ab2461c1123ee85c03f09609d57dc6eff8c3123ad81877783d78"
+        },
+        {
+          "role": "child",
+          "id": "command-runs/slot/outcome-turn-keeps-the-slot",
+          "digest": "738858d1fb8addb5b8680c864616b47411a0f829999239a33d1018ea10d0113e"
+        },
+        {
+          "role": "child",
+          "id": "command-runs/slot/paused-node-command-holds-the-slot",
+          "digest": "572c232672482800310562ab4d67b88d7d5e6afb60f256ede7c12d73933be8ed"
+        },
+        {
+          "role": "child",
+          "id": "command-runs/slot/restart-frees-the-slot",
+          "digest": "8d82c33e5588d4594fcdde0e218aefeb2f4fb10b929c9ab74e673680d821f613"
+        },
+        {
+          "role": "child",
+          "id": "command-runs/slot/several-commands-one-slot",
+          "digest": "6865bb43f050b0dba192d9fb7ca82120cbe1e8d154ad971dd23422ae048e9d8b"
+        },
+        {
+          "role": "child",
+          "id": "command-runs/slot/started-work-goes-first",
+          "digest": "b7f479b4f250b2b623fa28380f4bbda351582849d7f9a85e3aea940f034b74ad"
+        },
+        {
+          "role": "child",
+          "id": "command-runs/slot/stored-running-command-counts",
+          "digest": "33406d5699d037152ddf80b5119851f46c878433dec5a61d7a0658ff6fa255fd"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
