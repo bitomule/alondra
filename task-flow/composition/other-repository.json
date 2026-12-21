@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "93ecd269a535adb0e21c60e6c4c59420",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/other-repository/own-pull-request-gives-the-base",
+          "digest": "591ef190ebe8d4225b986bc2c2706c56a535992c84ae5bfc3d04b04fcc4cd3df"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/other-repository/validation-ignores-another-repository",
+          "digest": "f79aa75ccc04e10411ac15fda3538aef2851f8d7584cb6d1c4d2a813855440c8"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
