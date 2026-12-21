@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "a55019c14fdef6e20a6950c6cd53bbf4",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "usage-hold/role-change/change-starts-at-the-reset",
+          "digest": "d761aedb30b741584f9be5229f56ff320cf018672b4e141fe12279a1db37147b"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/role-change/host-closing-while-no-account-has-room-raises-no-card",
+          "digest": "97324a9ddd2ce0c676272c062fca1413f02b2147f0fe92c3ece64902a9bc8a4d"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
