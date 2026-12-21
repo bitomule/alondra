@@ -3079,6 +3079,21 @@ fn a_pull_request_of_another_repository_whose_suites_did_not_pass_is_refused() {
     assert!(pr_cards(&s).is_empty(), "no card is created");
 }
 
+// spec: task-flow/other-repository-prs/other-repository-with-specs-judgment-owed [unit]
+#[test]
+fn a_pull_request_of_another_repository_with_a_judgment_not_recorded_is_refused() {
+    let mut s = train();
+    must(&mut s, Actor::System, train_reading(APP_HEAD, None, true, vec![]));
+    must(&mut s, Actor::System, train_reading(LIB_HEAD, Some("owner/lib"), true, vec![item("lib/looks-right", ValidationKind::Judged)]));
+
+    let refused = present_train(&mut s).unwrap_err();
+
+    assert_eq!(refused.code, "validation_pending");
+    assert!(refused.message.contains("owner/lib#2") && refused.message.contains("lib/looks-right"), "{}", refused.message);
+    assert_eq!(the(&s, "t").final_presentation, None);
+    assert!(pr_cards(&s).is_empty(), "no card is created");
+}
+
 // spec: task-flow/other-repository-prs/own-repository-unchanged [unit]
 #[test]
 fn the_pull_request_of_the_tasks_own_repository_still_needs_its_suites() {

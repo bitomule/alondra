@@ -55,6 +55,14 @@ Feature: A task delivers the pull requests it opens in other repositories
     Then the result is refused with "suites_not_passed" naming "owner/lib#2" and the suite "lib/unit"
     And no card is created
 
+  @id:other-repository-with-specs-judgment-owed @unit
+  Scenario: A pull request of another repository with a judgment not recorded is refused
+    Given the commit of "owner/lib#2" has an "alondra.toml" that turns specs on
+    And its ledger holds no verdict of the judgment "lib/looks-right" at the fingerprint of that commit
+    When "t1" presents its final result with the targets "owner/app#5" and "owner/lib#2"
+    Then the result is refused with "validation_pending" naming "owner/lib#2" and the judgment "lib/looks-right"
+    And no card is created
+
   @id:no-worktree-of-that-repository @unit
   Scenario: A pull request of a repository the task has no worktree of is refused with the way out
     Given "t1" has no worktree of "owner/lib" any more

@@ -2506,7 +2506,7 @@ mod tests {
     fn a_pull_request_of_another_repository_with_specs_is_refused_until_its_suites_passed() {
         let (repo, state) = other_repository(base(), true);
         assert_eq!(check(&repo, state), Ok(DeliveryCheck::SuitesNotPassed { pr: "owner/lib#2".into(), suites: vec!["billing/unit".into()], shared_ledger: false }),
-            "only its suite is asked, never its scenarios");
+            "its suites are asked first");
     }
 
     // spec: task-flow/other-repository-prs/other-repository-with-specs-passes [unit]
