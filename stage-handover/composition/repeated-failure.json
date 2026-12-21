@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "bfddd3e8ddc00b0a97e3630bb4b9255d",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "stage-handover/repeated-failure/rule-clash-says-ask",
+          "digest": "4ec5615c98a05e0400533dfc1493ec0d6b1723c7a00e736af602a922d9978709"
+        },
+        {
+          "role": "child",
+          "id": "stage-handover/repeated-failure/second-failure-named",
+          "digest": "b0a549fc6e5a53093c2628e3dbd5d990dad6be7b28de9fb197ed3d1f54a035fb"
+        },
+        {
+          "role": "child",
+          "id": "stage-handover/repeated-failure/suites-before-asking",
+          "digest": "c843d76932abd223b389beaefee39af09486132c617fbe4af4e5f6aca309b2d4"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
