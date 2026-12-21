@@ -1,0 +1,78 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "232e50696e261ee059685bb9ca8a1e76",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "account-usage/header/detail-says-which-limit",
+          "digest": "432e538b1dd069d9ec4d7d25cdb9f6cace135098fd82849360bc807ca210243b"
+        },
+        {
+          "role": "child",
+          "id": "account-usage/header/disabled-and-per-use-are-not-named",
+          "digest": "28cc57f36f1725d412135164016614b7eb96f7726909901bc0fac65076c765ee"
+        },
+        {
+          "role": "child",
+          "id": "account-usage/header/every-account-signed-out",
+          "digest": "6c4bb57612bc31ae28494c7b95f890dd9e54add46afea31afcffe2cb4801a23c"
+        },
+        {
+          "role": "child",
+          "id": "account-usage/header/only-unmeasured",
+          "digest": "36f948b9d6dbe93180ef54678ba95fea459a35ec86b0e4ed3f02b3912c9d07a1"
+        },
+        {
+          "role": "child",
+          "id": "account-usage/header/several-stopped-are-counted",
+          "digest": "f44e891e6f7d5e7d03f86e9281f187ccf4b01a46c98e76c3fcc2abef093f4966"
+        },
+        {
+          "role": "child",
+          "id": "account-usage/header/signed-out-account-is-named",
+          "digest": "b6b56c018fa429a70f8f313fdbec5d82faa8d3c7461558c75db6b996f86bd7f2"
+        },
+        {
+          "role": "child",
+          "id": "account-usage/header/signed-out-detail-asks-to-sign-in",
+          "digest": "642f2698071d61030d81bb3904a4bd6be6e6eca9ae719dff72dfa3241df11f73"
+        },
+        {
+          "role": "child",
+          "id": "account-usage/header/stopped-account-is-named",
+          "digest": "b5caa45edcce6a1f2b13da5d07539825149d88d4d7e528f576e9be15a773b5dd"
+        },
+        {
+          "role": "child",
+          "id": "account-usage/header/stopped-account-outranks-low",
+          "digest": "cde40624751cbb59fa8d3d760e5fd4a67df4a098a068e1fac6a76c9f1d12e31c"
+        },
+        {
+          "role": "child",
+          "id": "account-usage/header/unmeasured-provider-is-not-promised",
+          "digest": "1f65dd3a05c2064bd7e0c71c0d1ca48de30095c269220edb428273af07b78b2f"
+        },
+        {
+          "role": "child",
+          "id": "account-usage/header/waiting-provider-is-red",
+          "digest": "b17c841a4e1b761bc6566073b1acd6fcf635415fdaaec31cd5ccd6843c6e1839"
+        },
+        {
+          "role": "child",
+          "id": "account-usage/header/waiting-provider-outranks-stopped-account",
+          "digest": "5de0a8d481b902e2328da315df05e8f6a2c4a3cfa20399dfbfd499391a674caa"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "c6b71cbeb267130be09eebad3bb405fdf23ba8445d537887f1f2ef7c15228b38"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
