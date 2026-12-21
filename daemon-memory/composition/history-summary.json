@@ -1,0 +1,83 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "86debdba46dff60e54c56e5ddb71af83",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "daemon-memory/history-summary/days-count-from-the-last-end",
+          "digest": "5fb3262193b55349e04849ff1605d44f91a204e87741e0cd59dcf5fb8ee28f33"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/history-summary/days-count-from-the-last-end-2",
+          "digest": "dbe1ec8db7d50acfac76b2619a088bb20ed4095642cb44b3a715d404e5a0a073"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/history-summary/existing-database-upgrades",
+          "digest": "bbed6fc16ab7a36188de86a8fdb0bd38f1438e41a2b5d4bfc5d2999081fe3d28"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/history-summary/history-reads-the-same",
+          "digest": "0c89b85decdbb4494c484106ba940f4bbb838cda366a4e4cfec2987df9df2bf6"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/history-summary/kept-before-thirty-days",
+          "digest": "44c96f8a9c601c6c2db6f6462e59285983513a8d1025117381d97d33763ed1cb"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/history-summary/later-facts-kept",
+          "digest": "a5d7d634a175f975fb9f7981062e866b9cf92abc07968ebeaae5b2193b7d93d9"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/history-summary/metrics-read-the-same",
+          "digest": "5bc4a300c49d70044fabd724a96ae2a7b6bee0222191042e3151248a1ea26128"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/history-summary/only-summarized-events-go",
+          "digest": "aca11f6ff3c624ebf282b8210f0c0a6298efb6806773c9622816562680be90bc"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/history-summary/reopened-after-restart",
+          "digest": "fe88d19777bc5695c29dca85e27995e5d08877412fde5082301d37bbe10463b1"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/history-summary/reopened-summarized-task",
+          "digest": "82e9a3632e7bb53eb6085646fa3e2c1f937bc5eed189b715337f4976de03f026"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/history-summary/space-given-back",
+          "digest": "da2f943c161e041465f05157853aa8c9da1183a181151b8de1cc67a8471bae53"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/history-summary/summarized-after-thirty-days",
+          "digest": "f9702d7c165e571b34108e00f8ff896fc00c66270559e5485ad172c74c189b2e"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/history-summary/summarized-again",
+          "digest": "2058c92e9326b778f48917d6915582ee7c62b37ab005cc6fcef564c7ad2395a2"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
