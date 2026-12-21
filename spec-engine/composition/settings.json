@@ -1,0 +1,88 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "c5b7c1ae2db56363bce3f00d5bab6ee0",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-engine/settings/absent-file-turns-everything-off",
+          "digest": "c3a12a0d4535e7c0557927fb0a4d2eef0452f02e45e9083df1d99d842dd60a83"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/settings/broken-toml-is-a-problem",
+          "digest": "3ba8a643cbb2bba74df1ed85b2a0bdffdef7aa5eb8ee9f79bb2812f94235e2b9"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/settings/defaults-apply",
+          "digest": "5517de572cc812572a05b3c08055ae17165c78af55e26f79a3433489ddba74bd"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/settings/disabled-project-loads-empty",
+          "digest": "8a28f17e2f1fd567e5f096b7049582f76522dbe8e5793209faae2a713aff95bd"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/settings/engine-defaults-to-alondra",
+          "digest": "707064936af12a20b1a7174d4ad1652ea1e82ca6bdaa66da61839a781cb2d2c9"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/settings/engine-is-read",
+          "digest": "5fa2a7be50b745274f63e5cc044834d70c16325b7ba547a0d2741094afdd1890"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/settings/folder-outside-repository-is-a-problem",
+          "digest": "baeb9f2acc36908853f5472b5063b332b455ee5a5e46fef7871d11fb1639fcea"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/settings/format-2-is-read",
+          "digest": "c4bc9999bcd56abe4a32900407227b1af4ea8f4f3c23a7d762d4d183c9c0836b"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/settings/markers-without-specs-when-not-committed",
+          "digest": "d23b8f6a992c2396b436bf8ff42791672c33281bbf350ee137a48fabae46515c"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/settings/oversized-settings-are-a-problem",
+          "digest": "96ccdd038b137722cdd94f917de50586c21fbe12ed9e86536b3938c22df6fb3f"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/settings/reads-every-setting",
+          "digest": "02f6a634ff146d52ecb05542053e30ec7b2daa26dbaa59d0bbe7717952aa58a2"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/settings/unknown-engine-is-a-problem",
+          "digest": "a0bcb2a00677bd6820d3c20258dcb400f299c370a5d5110eb14e1ac22f1006d5"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/settings/unknown-key-is-a-problem",
+          "digest": "9daca6e1c1e4f275e202cc2581696ea94121e830409e8104a77331bb3bc88aaa"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/settings/unsupported-format-is-a-problem",
+          "digest": "61875065d8a1f06a8cdc607dc62da861554c1eee50abb3704151b3804009c807"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
