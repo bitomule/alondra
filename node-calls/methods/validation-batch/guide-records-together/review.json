@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "acc930d6e6197e91c3de9587412a4c90",
+      "fingerprint": "88d77734e80b646ca971aa73b08d3d15",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,24 +24,29 @@
         {
           "role": "code",
           "id": "plugin/skills/spec-validation/SKILL.md#Validating a task against its specs > How to record: together, in one call",
-          "digest": "d54e88eec2a73d00bc2d0176375fd5f2"
+          "digest": "03d0c75ca42fb85128190f5333e929d3"
         },
         {
           "role": "criteria",
           "id": "rule",
-          "digest": "524410a7ff3033e914862cb2f8d5b80a"
+          "digest": "69e3e1b07e479ae83938d8dde7447504"
         },
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "519a5a5ed4aa2504fae426b026f5f588"
+          "digest": "f9991a6d8111db612b3a956087ee7006"
         },
         {
           "role": "method",
           "id": "review",
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "acc930d6e6197e91c3de9587412a4c90",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     },
     {
