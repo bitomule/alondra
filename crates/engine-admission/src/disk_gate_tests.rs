@@ -71,6 +71,7 @@ fn a_task_admitted_three_times_between_two_readings_reserves_one_estimate() {
 fn a_node_at_work_reserves_its_estimate_less_what_it_already_took() {
     let watch = watch_with(&[("app", &[6.0, 6.0, 6.0])]);
     let working = BTreeMap::from([(TaskId::from("t"), Some("app".to_owned()))]);
+    watch.measure_peaks(40 * GB, &BTreeMap::new(), 0);
     watch.measure_peaks(40 * GB, &working, 1);
     watch.measure_peaks(35 * GB, &working, 2);
     assert_eq!(watch.disk_reserved(&working), GB, "6 GB less the 5 it took");
