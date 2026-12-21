@@ -511,22 +511,33 @@ async fn the_worktree_of_a_live_task_is_not_touched() {
     world.assert_paused();
 }
 
+/// The worktree "t-old" of `world`'s task, which it recorded and Alondra already recorded as
+/// removed, still on disk: what only the sweep of ended tasks' worktrees removes.
+fn left_by_the_task(world: &World) -> PathBuf {
+    let old = world.unrecorded("repo", ".claude/worktrees/t-old");
+    world.record(&old);
+    world.send(Actor::System, Command::ReleaseTaskWorktree { task_id: "t".into(), path: old.display().to_string(), end: WorktreeEnd::Removed });
+    old
+}
+
 // spec: task-close/orphan-worktrees/ended-task-worktree-removed [unit]
 #[tokio::test]
 async fn a_clean_published_worktree_of_an_ended_task_is_removed() {
     let done = World::with(Rig::new(thirty_minutes()));
+    let old = left_by_the_task(&done);
     done.rig.confirm();
     done.start().await;
     assert_eq!(done.rig.task().state, TaskState::Done);
-    assert!(!done.own.exists(), "the start removes the worktree of a done task");
-    assert!(git::branch_exists(&done.root.join("repo"), "worktree-t"), "its branch stays");
+    assert!(!old.exists(), "the start removes the worktree a done task recorded");
+    assert!(git::branch_exists(&done.root.join("repo"), "worktree-t-old"), "its branch stays");
 
     let cancelled = World::undelivered();
+    let old = left_by_the_task(&cancelled);
     cancelled.cancel(user());
     cancelled.close().await;
     assert_eq!(cancelled.rig.task().state, TaskState::Cancelled);
-    assert!(!cancelled.own.exists(), "the end of a cancelled task removes it");
-    assert!(git::branch_exists(&cancelled.root.join("repo"), "worktree-t"), "its branch stays");
+    assert!(!old.exists(), "the end of a task removes the worktree a cancelled task recorded");
+    assert!(git::branch_exists(&cancelled.root.join("repo"), "worktree-t-old"), "its branch stays");
 }
 
 /// Every file under `dir`, with its content.
@@ -534,7 +545,8 @@ fn files_of(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     let mut files = vec![];
     let mut folders = vec![dir.to_path_buf()];
     while let Some(folder) = folders.pop() {
-        for entry in std::fs::read_dir(&folder).unwrap().flatten() {
+        let Ok(entries) = std::fs::read_dir(&folder) else { continue };
+        for entry in entries.flatten() {
             let path = entry.path();
             if path.is_dir() {
                 folders.push(path);

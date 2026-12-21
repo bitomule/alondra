@@ -282,6 +282,9 @@ impl Worktrees for GitWorktrees {
     fn unlock<'a>(&'a self, dir: &'a Path) -> Git<'a, ()> {
         Box::pin(worktree::unlock(dir))
     }
+    fn locked_by_another(&self, dir: &Path) -> bool {
+        worktree::locked_by_another(dir)
+    }
     fn remove_linked<'a>(&'a self, top: &'a Path) -> Git<'a, Result<TaskWorktree, String>> {
         Box::pin(worktree::remove_linked(top))
     }
