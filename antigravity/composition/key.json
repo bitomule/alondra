@@ -1,0 +1,63 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "793a33617b8c95b532cfb5c825bbe659",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "antigravity/key/access-change-drops-the-key",
+          "digest": "183dda73438c8b4e79b642047aaf00b7233a0c3f8eddc15b7fedf2fd66b9f587"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/key/cli-names-the-account",
+          "digest": "33d71b1dc6c34ca6c0778f5cac0bd0af84eafa3153bad13b04de44c83e98e1a5"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/key/cli-reads-the-key",
+          "digest": "cf7aeb32090a7aab946c0806551b82a19a8e9a5f8d845b7374c382db63965b61"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/key/default-account-keeps-no-key",
+          "digest": "8685ad35b8896d4d3614bf7a4d4dc06ba1f020794c4ed9e94a0dbc88908d2305"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/key/domain-refusal-rolls-back",
+          "digest": "47c60737145a1613b4022a2e8eab376319bc7c5e596d00fea868e3aeaf5f4491"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/key/invalid-key-is-refused",
+          "digest": "883ca2e8a0dcd62d0d0dacbfb3327867d8cee3acf58c66df7e6633d578a08d23"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/key/key-goes-only-with-the-written-change",
+          "digest": "40cf8c1184a74b8143781ccc9fd3ec22dda7ec609e53466233c3ae039bc573cf"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/key/re-added-account-starts-without-a-key",
+          "digest": "76fcda25b553bad17bf20bfce56e5965977916d3965ad011248da301041d2c5d"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/key/removing-the-account-removes-its-key",
+          "digest": "3bb50193e4f72ce22a9be340e5b324cfd24445e83b10a6750506d705bf2b82bb"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
