@@ -1,0 +1,68 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "b2c00e2004846f882b6992f1a3aa71c0",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "sdd-record/implementer-trial/alternates",
+          "digest": "4de10915699b0a0bdb612b51560ced4fdb69f5ff50fd415965b6861872551736"
+        },
+        {
+          "role": "child",
+          "id": "sdd-record/implementer-trial/invalid-trial",
+          "digest": "45cc5af19d38831ac98f107664036f11579ee4b84069083b72bd819c763002b4"
+        },
+        {
+          "role": "child",
+          "id": "sdd-record/implementer-trial/kept-across-restarts",
+          "digest": "dfea8ae478e7749cecc437730632ab29059b3639aee12a40c10b3fbf6e835fce"
+        },
+        {
+          "role": "child",
+          "id": "sdd-record/implementer-trial/no-trial",
+          "digest": "804a0f932432af55746d4f8559e7ffdddc8e8ece83fdebff7ffca5bb0024f578"
+        },
+        {
+          "role": "child",
+          "id": "sdd-record/implementer-trial/only-light-and-full",
+          "digest": "097645cd831b80fa699237d79b58b3627e6f837bd20ca6dfd5c7d081abed5abd"
+        },
+        {
+          "role": "child",
+          "id": "sdd-record/implementer-trial/options-change",
+          "digest": "63a900b3d2cb898ca5bb015da73506abf81cc95f94a244426061579a9bced684"
+        },
+        {
+          "role": "child",
+          "id": "sdd-record/implementer-trial/out-of-trial-keeps-turn",
+          "digest": "79f5cade73aeb7c1e8beb867913760ad387d92de4b7bc3c47de70a404f66b938"
+        },
+        {
+          "role": "child",
+          "id": "sdd-record/implementer-trial/returns-keep-the-model",
+          "digest": "b345381adcb2589c2edc701c07bd3601212c6635da566d7769854d8e324306f0"
+        },
+        {
+          "role": "child",
+          "id": "sdd-record/implementer-trial/stops-at-its-size",
+          "digest": "2cd2a86de9bd63825deb5a9a8c6de6cf2cb9fa9e61b30b4208b2edc227a3586f"
+        },
+        {
+          "role": "child",
+          "id": "sdd-record/implementer-trial/two-at-once",
+          "digest": "849f68cb61e88eb9259a92746f7387e259535003c89a7acf085fe38b934b4808"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "aa3b180675f645961292d627c7d004c8ead12f018b5fe120c4950694e6125bc2"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
