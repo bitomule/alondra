@@ -1,0 +1,78 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "e16801f937f07cb3f6142a7a7a8214e9",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "session-recovery/launch-check/both-present-resumes",
+          "digest": "46e3306a19f13003fb02d4489b8ea888d35cefc97eaa232baf084dbee3cc148c"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/launch-check/every-launch-checks",
+          "digest": "40b3aca4e35b8e505fc19d5348262dea02b2bf09a519a3b434084e56c1560778"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/launch-check/folder-missing-branch-only-on-remote",
+          "digest": "778fa097d487759990c3b0b101dcf1376aedd0c2920b14d2937a6ea483c00a91"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/launch-check/folder-missing-no-branch-uses-base",
+          "digest": "caadcfc86962b29273d214650c16bafac4de59aaeabd35497e795bf6de75ba69"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/launch-check/folder-missing-recreated-from-branch",
+          "digest": "44114d58e879f5c7600e8b0c08a11c9569102c0be3a9fbec0332081bd36d0ad9"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/launch-check/folder-missing-transcript-missing",
+          "digest": "5de4b385568ebf821f4e1b66b60ca07bfb01b012a743983cb97013b51c16326e"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/launch-check/never-resumes-blind",
+          "digest": "20dd1f546dcdd9ad7cb6ed86f93848acdfcd2a9ed9fe741e4cc28be0ad6f5fc1"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/launch-check/recovery-records-read-back",
+          "digest": "b78ef15278c5d0823519768f4081739b9020884146ce4784e0a55edaba55254e"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/launch-check/restart-mid-recovery",
+          "digest": "cf8288a29f6495df489779b7a0ad5ec5628123b068bb79701cc111cc94542331"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/launch-check/transcript-missing-new-session",
+          "digest": "e3e5e35c7cd141254d23ef23d07c5e133546eccba93206f9e5880437d2c21936"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/launch-check/transcript-of-another-folder",
+          "digest": "d3e474f413164b58a2666cea65d6f4d5e228687e0042ad603e148b38b22488e1"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/launch-check/two-launches-one-recovery",
+          "digest": "649e784b331eace7adfa5b399c39d3e90fb347af3c216b3706f403cc756aa2df"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
