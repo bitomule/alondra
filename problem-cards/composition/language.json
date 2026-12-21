@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "cc7b4c5020c85d5813fe26a19472c640",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "problem-cards/language/no-surface-keeps-english",
+          "digest": "7a06def8bb23668bd7f3bd1b648e36406e89d2b9c4bff0b5198928a6aec45c75"
+        },
+        {
+          "role": "child",
+          "id": "problem-cards/language/stopped-session-card",
+          "digest": "6f7ff338618166e9f0edab307810bc595d4f4b37cf298b012ac33ae9ce3c2e90"
+        },
+        {
+          "role": "child",
+          "id": "problem-cards/language/validator-does-not-start-card",
+          "digest": "51eb1fe333933904acc3f90c094a8b4da5596fca44ef1e5a38b76206b6435084"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
