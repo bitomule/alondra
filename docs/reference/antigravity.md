@@ -119,8 +119,10 @@ the working folder, and a call to one of Alondra's own tools, which `agy` makes 
 command's text. Anything else leaves the sandbox: in the default mode it becomes a permission for
 the user, titled with `agy`'s tool and the summary it gives ("run_command: Open the pull request")
 and showing the command or the file, never the request's JSON; in `dontAsk` it is denied without a
-card. A command's card offers "allow once", "allow in this task" and "deny"; a command allowed in
-the task is answered by the host the next times, and nothing is ever written into `agy`'s settings.
+card. A command's card offers "allow once", "allow in this task" and "deny"; "allow in this task"
+follows the rule Claude nodes already follow: the same command asked again in the same task is
+answered by Alondra without a card, a different one such as another `git commit` message or a
+`git push` asks again, and nothing is ever written into `agy`'s settings.
 In plan mode every request is asked, Alondra's own tools included. The host answers with exactly
 one of `agy`'s own options, never an "always" one: "allow once" or "reject once" for a permission,
 the chosen option for a question `agy` asks with options of its own. A question the user denies,

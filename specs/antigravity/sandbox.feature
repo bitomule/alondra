@@ -98,12 +98,13 @@ Feature: A node's agy runs in its sandbox and asks only to leave it
     And a permission for a file outside the worktree offers allowing once and denying only
 
   @id:allowed-in-the-task-is-answered-by-the-host @unit
-  Scenario: A command allowed in the task is answered by the host the next times
+  Scenario: A command allowed in the task is answered by Alondra when it is asked again
     Given the user allowed in this task the command "git commit -m wip" that left the sandbox
-    When agy asks again, in the same task, for "git commit -m second" with "BypassSandbox" true
-    Then the host answers it with the "allow" option and no decision is reported
-    And a request for "git push --force" in the same task is reported as a decision
-    And in another task the same "git commit" request is reported as a decision
+    When agy asks again, in the same task, for "git commit -m wip" with "BypassSandbox" true
+    Then Alondra answers it with the "allow" option and the user gets no card
+    And a request for "git commit -m second" in the same task reaches the user as a card
+    And a request for "git push --force" in the same task reaches the user as a card
+    And in another task the same "git commit -m wip" request reaches the user as a card
     And nothing is written into agy's settings
 
   @id:dont-ask-denies-leaving-the-sandbox @unit
