@@ -1,0 +1,63 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "007e0d2f7cea7eb51f963a6f93b02dbb",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "daemon-memory/ended-details/command-on-ended-card",
+          "digest": "c2e177eb4d6d4d16f2ad67f60b4b375af644c39153e3b350df139d5b6f287035"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/ended-details/ended-cards-keep-their-text",
+          "digest": "08011a7ef85fb5cf46a4b5a9db73b4377889735e7ca1c65e91091a0b262a9a78"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/ended-details/ended-details-hold-no-memory",
+          "digest": "db78d36b9f118c4d1840a0cb3f4cfbe6eebdd2b037915881026c5fc55c7bec00"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/ended-details/related-tasks-read-ended-details",
+          "digest": "2b652677382c349b4e2748ab5e94e6b69ae4875526119bd9d96b3b0812d30c33"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/ended-details/reopened-task-has-its-details",
+          "digest": "006c72bdf5307caeae681d5accb6f079560442cf4f61de46622a3eab7dcfa8cb"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/ended-details/restart-keeps-details-on-disk",
+          "digest": "bd15a769512f7add04de7c5b7900d521bebfed5a8d32767eea13c2a91ff28267"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/ended-details/screens-read-disk",
+          "digest": "d11e6315ef0b70121c2a12af1b1bc7be2e2af2678e4d473a6241b8404983afb4"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/ended-details/task-ending-releases-details",
+          "digest": "7f6e51b6f81d7332734ed20842ddc7d0e38863889665be375c4117106690a830"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/ended-details/waiting-card-stays",
+          "digest": "83786c30b15f34fa7818737fee97d943b8f444f1ba1558d6bfcf8d0751edd228"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
