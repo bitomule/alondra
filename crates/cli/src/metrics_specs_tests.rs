@@ -19,7 +19,7 @@ fn sample(records: &[SddRecord]) -> SddReport {
     report(records, Period::Month, NOW)
 }
 
-// spec: sdd-record.query/json-shape
+// spec: sdd-record/query/json-shape [unit]
 #[test]
 fn json_prints_the_period_the_tasks_and_both_comparisons() {
     assert_eq!(path("30d").unwrap(), "/metrics/specs?period=30d");
@@ -30,7 +30,7 @@ fn json_prints_the_period_the_tasks_and_both_comparisons() {
     assert!(json["comparison"]["by_specs"].is_array() && json["comparison"]["by_implementer_model"].is_array());
 }
 
-// spec: sdd-record.query/empty
+// spec: sdd-record/query/empty [unit]
 #[test]
 fn a_period_with_no_ended_tasks_prints_empty_lists_and_succeeds() {
     let report = report(&[], Period::Week, NOW);

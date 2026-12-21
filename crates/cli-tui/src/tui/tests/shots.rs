@@ -1,3 +1,4 @@
+// implements: github-reads
 //! Pictures of the PR card flow and the usage indicator for review. Each state is drawn by the real terminal code into a
 //! buffer and saved as an HTML page; `make tui-shots` turns the pages into PNGs.
 

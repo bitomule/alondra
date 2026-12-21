@@ -1453,6 +1453,10 @@ async fn close_on_github(state: &alondra_domain_model::DomainState, github: &dyn
         && let Err(detail) = github.close_pr(&pr.host, &pr.repository, number, expected, &alondra_domain_model::cancelled_pr_comment(&task.title)).await
     {
         log!("could not close PR #{number} on GitHub: {detail}");
+        if let Some(limit) = detail.limit() {
+            return Err(refused_value(&Refusal::GithubLimited { message: limit.message.clone(),
+                resumes_at: alondra_engine_ports::github_limit::resumes_at(Some(limit.clone()), alondra_core::clock::now_millis(), lang == Lang::Es) }, lang));
+        }
         if matches!(detail, alondra_engine_ports::github::GhFailure::IdentityMismatch(_)) {
             looks_elsewhere(pr);
             return Err(refused_value(&Refusal::PrNotCheckedYet, lang));
@@ -2150,6 +2154,16 @@ fn sdk_message_stamp(reaches: Option<&str>, es: bool) -> &'static str {
         (Some("turn"), true) => "Mensaje enviado: el nodo lo lee durante su turno actual",
         (Some("pause"), false) => "Message kept: the node gets it when you resume it",
         (Some("pause"), true) => "Mensaje guardado: el nodo lo recibe cuando lo reanudes",
+        (Some("disk"), false) => "Message kept: the task waits for room on the disk and gets it as soon as there is room; you need not do anything",
+        (Some("disk"), true) => "Mensaje guardado: la tarea espera sitio en disco y lo recibe en cuanto lo haya; no tienes que hacer nada",
+        (Some("memory"), false) => "Message kept: the task waits for free memory and gets it as soon as there is some; you need not do anything",
+        (Some("memory"), true) => "Mensaje guardado: la tarea espera memoria libre y lo recibe en cuanto la haya; no tienes que hacer nada",
+        (Some("usage"), false) => "Message kept: the task waits for its account's usage limit and gets it when the limit renews; you need not do anything",
+        (Some("usage"), true) => "Mensaje guardado: la tarea espera el límite de uso de su cuenta y lo recibe cuando se renueve; no tienes que hacer nada",
+        (Some("provider_api"), false) => "Message kept: the task waits for its provider's API and gets it when it answers again; you need not do anything",
+        (Some("provider_api"), true) => "Mensaje guardado: la tarea espera a la API de su proveedor y lo recibe cuando vuelva a responder; no tienes que hacer nada",
+        (Some("slot"), false) => "Message kept: the task waits for its turn and gets it as soon as a slot frees up; you need not do anything",
+        (Some("slot"), true) => "Mensaje guardado: la tarea espera su turno y lo recibe en cuanto quede un hueco libre; no tienes que hacer nada",
         (Some("doubt"), false) => "Message kept: the node gets it once you settle the message in doubt",
         (Some("doubt"), true) => "Mensaje guardado: el nodo lo recibe cuando resuelvas el mensaje en duda",
         (Some("start"), false) => "Message kept: the task's node reads it when it starts",
@@ -2820,6 +2834,23 @@ for line in sys.stdin:
         assert!(es["message"].as_str().unwrap().starts_with("El nodo no está conectado a Alondra"), "{es}");
         assert_eq!(reply(Lang::En, 409, json!({"code": "conflict", "message": "stale"}))["outcome"], "no_longer_available");
         assert_eq!(applied(Verb::Reply, Lang::En, "Reply sent", 7, 200, json!({"delivery_state": "handed"}))["stamp"], "Reply sent");
+    }
+
+    // spec: task-flow/held-input/send-names-the-disk [unit]
+    // spec: task-flow/held-input/send-names-memory [unit]
+    // spec: task-flow/held-input/send-names-usage [unit]
+    // spec: task-flow/held-input/send-asks-only-when-paused-by-user [unit]
+    #[test]
+    fn a_kept_message_names_the_wait_of_its_task() {
+        for (reaches, lang, stamp) in [
+            ("disk", Lang::En, "Message kept: the task waits for room on the disk and gets it as soon as there is room; you need not do anything"),
+            ("memory", Lang::Es, "Mensaje guardado: la tarea espera memoria libre y lo recibe en cuanto la haya; no tienes que hacer nada"),
+            ("usage", Lang::En, "Message kept: the task waits for its account's usage limit and gets it when the limit renews; you need not do anything"),
+            ("pause", Lang::En, "Message kept: the node gets it when you resume it"),
+        ] {
+            let told = json!({"delivery_state": "dispatching", "reaches": reaches});
+            assert_eq!(applied(Verb::Msg, lang, "Message sent", 7, 200, told)["stamp"], stamp, "{reaches}");
+        }
     }
 
     #[test]
@@ -3740,7 +3771,7 @@ for line in sys.stdin:
         });
         apply_seed_command(domain, agent.clone(), "register-pr", Command::RegisterPr {
             task_id: "task".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "me/app".into(),
-            number: 7, head: "0123456789abcdef".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+            number: 7, head: "0123456789abcdef".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
         });
         apply_seed_command(domain, agent, "present", Command::PresentResult {
             checklist: Vec::new(),
@@ -3880,7 +3911,7 @@ for line in sys.stdin:
     }
 
     /// Closes PRs with their comment, or fails with the error in `.1`; `.3` is the state GitHub then reports, `None` when it does not answer.
-    struct ClosesPrs(std::sync::Mutex<Vec<(u64, String)>>, Option<&'static str>, Option<Box<dyn Fn() + Send + Sync>>, Option<alondra_domain_model::PrState>);
+    struct ClosesPrs(std::sync::Mutex<Vec<(u64, String)>>, Option<alondra_engine_ports::github::GhFailure>, Option<Box<dyn Fn() + Send + Sync>>, Option<alondra_domain_model::PrState>);
     impl crate::client_routes::Github for ClosesPrs {
         fn search_issues<'a>(&'a self, _: &'a [String]) -> alondra_engine_ports::node_close::Answer<'a, Result<Value, String>> {
             Box::pin(async { Err("not used".into()) })
@@ -3890,7 +3921,7 @@ for line in sys.stdin:
         }
         fn close_pr<'a>(&'a self, _: &'a str, _: &'a str, number: u64, _: &'a alondra_domain_model::ProviderPrKey, comment: &'a str) -> alondra_engine_ports::node_close::Answer<'a, Result<(), alondra_engine_ports::github::GhFailure>> {
             Box::pin(async move {
-                if let Some(error) = self.1 { return Err(error.into()); }
+                if let Some(error) = &self.1 { return Err(error.clone()); }
                 if let Some(during) = &self.2 { during(); }
                 self.0.lock().unwrap().push((number, comment.to_owned()));
                 Ok(())
@@ -4012,7 +4043,7 @@ for line in sys.stdin:
         for (id, repository, number, head) in [("app", "me/app", 7, "0123456789abcdef"), ("site", "me/site", 6, "fedcba9876543210")] {
             apply_seed_command(domain, agent.clone(), id, Command::RegisterPr {
                 task_id: "task".into(), pr_id: alondra_domain_model::hosted_pr_id("github.com", repository, number), host: "github.com".into(), repository: repository.into(),
-                number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+                number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
             });
         }
         let site = alondra_domain_model::hosted_pr_id("github.com", "me/site", 6);
@@ -4070,7 +4101,7 @@ for line in sys.stdin:
         let agent = Actor::Agent { agent_id: "agent-a".into() };
         apply_seed_command(&*domain, agent.clone(), "docs", Command::RegisterPr {
             task_id: "task".into(), pr_id: docs.clone(), host: "github.com".into(), repository: "me/docs".into(),
-            number: 3, head: "abcdefabcdefabcd".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+            number: 3, head: "abcdefabcdefabcd".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
         });
         apply_seed_command(&*domain, agent, "present-again", Command::PresentResult {
             checklist: Vec::new(), attachments: vec![], task_id: "task".into(), interaction_id: "result-2".into(), body: "Ready".into(),
@@ -4135,7 +4166,7 @@ for line in sys.stdin:
         for (pr, repository, number) in prs {
             commands.push((agent.clone(), Command::RegisterPr {
                 task_id: "task".into(), pr_id: (*pr).clone(), host: "github.com".into(), repository: (*repository).into(),
-                number: *number, head: "0123456789abcdef".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None }));
+                number: *number, head: "0123456789abcdef".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None }));
         }
         commands.push((agent, Command::PresentResult {
             checklist: Vec::new(), attachments: vec![], task_id: "task".into(), interaction_id: "result".into(), body: "Ready".into(),
@@ -4363,7 +4394,7 @@ for line in sys.stdin:
             ("! Pull request me/app#7 is already closed", PrState::Open, false, "Alondra no pudo contactar con GitHub. No cambió nada; inténtalo de nuevo."),
         ] {
             let (home, domain, client) = action_home();
-            client.use_github(std::sync::Arc::new(ClosesPrs(Default::default(), Some(error), None, Some(state))));
+            client.use_github(std::sync::Arc::new(ClosesPrs(Default::default(), Some(error.into()), None, Some(state))));
             presented_pr(&*domain);
             let close = ActionId::new(Verb::CloseUnmerged, "result", domain.state().revision, None).unwrap();
             let reply = act(&home, &*domain, &client, FIRST, close, None, None).await;
@@ -4553,10 +4584,10 @@ for line in sys.stdin:
     /// (Alondra's home with its journal and logs, the user's home, the hosts' state) and the
     /// accounts screen hold no trace of it. One that comes through the relay waits, as a local one
     /// does, for the account settings another change holds. Removing it removes the file.
-    // spec: antigravity.apps/route-saves-the-key-to-its-file-only
-    // spec: antigravity.apps/route-removes-the-key
-    // spec: antigravity.apps/route-refuses-a-key-for-the-default-account
-    // spec: antigravity.key-file/key-reaches-only-its-agy
+    // spec: antigravity/apps/route-saves-the-key-to-its-file-only [unit]
+    // spec: antigravity/apps/route-removes-the-key [unit]
+    // spec: antigravity/apps/route-refuses-a-key-for-the-default-account [unit]
+    // spec: antigravity/key-file/key-reaches-only-its-agy [unit]
     #[tokio::test]
     async fn an_antigravity_key_goes_to_its_file_and_its_own_agy_only() {
         use std::os::unix::fs::PermissionsExt as _;
@@ -4687,7 +4718,7 @@ for line in sys.stdin:
     #[tokio::test]
     async fn closing_a_pr_when_github_does_not_answer_keeps_the_task_and_hides_the_raw_error() {
         let (home, domain, client) = action_home();
-        client.use_github(std::sync::Arc::new(ClosesPrs(Default::default(), Some("GitHub is down: raw gh error"), None, None)));
+        client.use_github(std::sync::Arc::new(ClosesPrs(Default::default(), Some("GitHub is down: raw gh error".into()), None, None)));
         presented_pr(&*domain);
         let close = ActionId::new(Verb::CloseUnmerged, "result", domain.state().revision, None).unwrap();
         let reply = act(&home, &*domain, &client, FIRST, close, None, None).await;
@@ -4695,6 +4726,23 @@ for line in sys.stdin:
         assert_eq!(reply["message"], "Alondra no pudo contactar con GitHub. No cambió nada; inténtalo de nuevo.");
         assert!(!reply.to_string().contains("raw gh error"), "{reply}");
         assert!(!domain.state().tasks[&"task".into()].cancelled());
+    }
+
+    #[tokio::test]
+    async fn closing_a_pr_when_github_answers_with_a_limit_says_so_and_when_it_retries() {
+        for (resumes, ends) in [(Some(alondra_core::clock::now_millis() + 600_000), "a partir de las"), (None, "en unos minutos.")] {
+            let (home, domain, client) = action_home();
+            let mut limit = alondra_engine_ports::github_limit::RateLimit::primary("API rate limit exceeded for 203.0.113.7.");
+            limit.resumes = resumes;
+            client.use_github(std::sync::Arc::new(ClosesPrs(Default::default(), Some(alondra_engine_ports::github::GhFailure::RateLimited(limit)), None, None)));
+            presented_pr(&*domain);
+            let close = ActionId::new(Verb::CloseUnmerged, "result", domain.state().revision, None).unwrap();
+            let reply = act(&home, &*domain, &client, FIRST, close, None, None).await;
+            let message = reply["message"].as_str().unwrap();
+            assert!(message.contains("API rate limit exceeded for 203.0.113.7.") && message.contains(ends), "{reply}");
+            assert!(!message.contains("no pudo contactar"), "{reply}");
+            assert!(!domain.state().tasks[&"task".into()].cancelled());
+        }
     }
 
     #[tokio::test]
@@ -4856,7 +4904,7 @@ async fn replaying_changes_from_an_older_pr_card_applies_once_to_the_current_del
     let head = "1".repeat(40);
     apply_seed_command(&*domain, node.clone(), "register-pr", Command::RegisterPr {
         task_id: "task".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "acme/widgets".into(),
-        number: 7, head: head.clone(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        number: 7, head: head.clone(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     let present = |interaction: &str, text: &str| Command::PresentResult {
         checklist: vec![], attachments: vec![], task_id: "task".into(), interaction_id: interaction.into(), body: text.into(),

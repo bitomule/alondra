@@ -1,4 +1,4 @@
-# spec: branch-update.presented-pr/only-ledgers-brought-up-to-date
+# spec: branch-update/presented-pr/only-ledgers-brought-up-to-date [unit]
 name = "a task without stages presents a pull request that conflicts with main only in the ledger entry of a suite, which main recorded at the same fingerprint: Alondra leaves the branch as the node pushed it and delivers it at that head"
 max_virtual = "3h"
 

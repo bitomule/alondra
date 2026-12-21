@@ -31,14 +31,12 @@ impl App {
         0
     }
 
-    /// Items waiting for the user, as the daemon counts them, else as the inbox shows them.
-    /// The server's count of what waits for the user, less the cards answered here that it still lists.
+    /// Feed status can arrive before its home revision; keep the badge with the list until that revision arrives.
     pub fn attention(&self) -> usize {
         let answered = self.home_view.iter().flat_map(|home| &home.sections).flat_map(|section| &section.items)
             .filter(|item| matches!(item, alondra_view_model::Item::Card(card) if self.optimistic.hides(&Key(card.id.clone()))))
             .count();
-        self.view_status
-            .as_ref()
+        self.home_view.as_ref().map(|home| &home.status).or(self.view_status.as_ref())
             .and_then(|s| s.counts.iter().find(|c| c.id == "inbox"))
             .map_or_else(|| self.inbox_count(), |c| (c.value as usize).saturating_sub(answered))
     }

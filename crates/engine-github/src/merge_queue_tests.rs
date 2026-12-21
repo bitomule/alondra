@@ -1,3 +1,4 @@
+// implements: merge-queue
 use crate::domain_merges::tests::{HEAD, Home, accept, accepted, command, feedback, now, observe_verdict, presented, problems, told, user};
 use crate::domain_merges::{Checks, FakeGithub, MergeState, Merger};
 use crate::domain_runtime::DomainRuntime;
@@ -255,7 +256,7 @@ impl World {
         });
         command(domain, Actor::Agent { agent_id: "b".into() }, "pr-8", Command::RegisterPr {
             task_id: "t8".into(), pr_id: "pr8".into(), host: "github.com".into(), repository: "owner/repo".into(),
-            number: 8, head: SECOND.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+            number: 8, head: SECOND.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None,
         });
         command(domain, Actor::Agent { agent_id: "b".into() }, "present-8", Command::PresentResult {
             checklist: vec![], attachments: vec![], task_id: "t8".into(), interaction_id: "d8".into(),
@@ -360,7 +361,7 @@ const BILLING: &str = "crates/billing/src/lib.rs";
 const SHIPPING: &str = "crates/shipping/src/lib.rs";
 const INVOICES: &str = "crates/invoices/src/lib.rs";
 
-// spec: merge-queue.queue/behind-is-brought-up-to-date-before-merging
+// spec: merge-queue/queue/behind-is-brought-up-to-date-before-merging [unit]
 #[tokio::test]
 async fn an_accepted_pull_request_that_is_only_behind_is_brought_up_to_date_and_merged_at_its_new_head() {
     let world = world(None, Duration::ZERO);
@@ -380,7 +381,7 @@ async fn an_accepted_pull_request_that_is_only_behind_is_brought_up_to_date_and_
     assert!(feedback(&world.domain).is_empty() && problems(&world.domain).is_empty());
 }
 
-// spec: merge-queue.queue/up-to-date-is-merged-as-is
+// spec: merge-queue/queue/up-to-date-is-merged-as-is [unit]
 #[tokio::test]
 async fn an_accepted_pull_request_that_already_holds_the_default_branch_is_merged_at_the_head_the_node_pushed() {
     let world = world(None, Duration::ZERO);
@@ -396,7 +397,7 @@ async fn an_accepted_pull_request_that_already_holds_the_default_branch_is_merge
     assert!(world.domain.state().unwrap().branch_refreshes.is_empty(), "no branch update is recorded");
 }
 
-// spec: merge-queue.queue/merged-only-at-the-head-it-checked
+// spec: merge-queue/queue/merged-only-at-the-head-it-checked [unit]
 #[tokio::test]
 async fn the_merge_request_names_the_head_alondra_checked_and_a_head_pushed_after_it_is_not_merged() {
     let world = world(None, Duration::ZERO);
@@ -416,7 +417,7 @@ async fn the_merge_request_names_the_head_alondra_checked_and_a_head_pushed_afte
     assert_eq!(world.github.statuses.lock().unwrap()[&7].as_ref().unwrap().state, PrState::Open);
 }
 
-// spec: merge-queue.queue/disjoint-merge-without-waiting
+// spec: merge-queue/queue/disjoint-merge-without-waiting [unit]
 #[tokio::test]
 async fn pull_requests_that_do_not_overlap_are_merged_while_the_suite_of_another_still_runs() {
     let gate = open_gate();
@@ -442,7 +443,7 @@ async fn pull_requests_that_do_not_overlap_are_merged_while_the_suite_of_another
     assert_eq!(world.merged()[1], (7, RECORDED.to_owned()));
 }
 
-// spec: merge-queue.queue/same-component-in-acceptance-order
+// spec: merge-queue/queue/same-component-in-acceptance-order [unit]
 #[tokio::test]
 async fn pull_requests_that_change_the_same_component_enter_in_the_order_they_were_accepted() {
     let world = world(None, Duration::ZERO);
@@ -466,7 +467,7 @@ async fn pull_requests_that_change_the_same_component_enter_in_the_order_they_we
     assert_eq!(world.suites.requests()[0].head, UPDATED);
 }
 
-// spec: merge-queue.queue/dependent-component-in-acceptance-order
+// spec: merge-queue/queue/dependent-component-in-acceptance-order [unit]
 #[tokio::test]
 async fn a_pull_request_that_changes_a_component_depending_on_another_waits_for_it() {
     let world = world(None, Duration::ZERO);
@@ -485,7 +486,7 @@ async fn a_pull_request_that_changes_a_component_depending_on_another_waits_for_
     assert!(!world.events().iter().any(|event| event == "plan t8 after 0 merged"), "{:?}", world.events());
 }
 
-// spec: merge-queue.queue/order-survives-a-restart
+// spec: merge-queue/queue/order-survives-a-restart [unit]
 #[tokio::test]
 async fn after_a_restart_the_pull_request_accepted_first_is_still_merged_first() {
     let world = world(None, Duration::ZERO);
@@ -501,9 +502,9 @@ async fn after_a_restart_the_pull_request_accepted_first_is_still_merged_first()
     assert_eq!(world.merged().first().map(|(number, _)| *number), Some(8), "{:?}", world.merged());
 }
 
-// spec: merge-queue.expired-suites/expired-suite-runs-without-the-node
-// spec: merge-queue.expired-suites/only-expired-suites-run
-// spec: merge-queue.boundary/runs-only-in-the-task-worktree
+// spec: merge-queue/expired-suites/expired-suite-runs-without-the-node [unit]
+// spec: merge-queue/expired-suites/only-expired-suites-run [unit]
+// spec: merge-queue/boundary/runs-only-in-the-task-worktree [unit]
 #[tokio::test]
 async fn an_expired_suite_is_run_without_the_node_and_the_pull_request_is_merged_at_the_commit_that_records_it() {
     let world = world(None, Duration::ZERO);
@@ -552,28 +553,28 @@ async fn back_to_the_node(ran: Ran) -> (World, String) {
     (world, body)
 }
 
-// spec: merge-queue.expired-suites/failed-suite-goes-back
+// spec: merge-queue/expired-suites/failed-suite-goes-back [unit]
 #[tokio::test]
 async fn a_failed_suite_goes_back_to_the_node_with_the_end_of_its_output() {
     let (_world, told) = back_to_the_node(Ran::Failed { suite: "billing/unit".into(), output: "test refunds::partial failed".into() }).await;
     assert!(told.contains("billing/unit") && told.contains("failed after its branch was brought up to date with main") && told.contains("test refunds::partial failed"), "{told}");
 }
 
-// spec: merge-queue.expired-suites/timed-out-suite-goes-back
+// spec: merge-queue/expired-suites/timed-out-suite-goes-back [unit]
 #[tokio::test]
 async fn a_suite_that_ran_out_of_time_goes_back_to_the_node_naming_its_limit() {
     let (_world, told) = back_to_the_node(Ran::TimedOut { suite: "billing/unit".into(), minutes: 30 }).await;
     assert!(told.contains("billing/unit") && told.contains("ran out of its 30 minutes after its branch was brought up to date with main"), "{told}");
 }
 
-// spec: merge-queue.expired-suites/unstartable-suite-goes-back
+// spec: merge-queue/expired-suites/unstartable-suite-goes-back [unit]
 #[tokio::test]
 async fn a_suite_whose_command_cannot_start_goes_back_to_the_node_naming_the_program() {
     let (_world, told) = back_to_the_node(Ran::NotStartable { suite: "billing/unit".into(), program: "bazelisk".into() }).await;
     assert!(told.contains("billing/unit") && told.contains("could not be started") && told.contains("bazelisk"), "{told}");
 }
 
-// spec: merge-queue.expired-suites/expired-judgment-goes-back
+// spec: merge-queue/expired-suites/expired-judgment-goes-back [unit]
 #[tokio::test]
 async fn an_expired_judgment_goes_back_to_the_node_after_the_suites_are_recorded() {
     let world = world(None, Duration::ZERO);
@@ -600,7 +601,7 @@ async fn an_expired_judgment_goes_back_to_the_node_after_the_suites_are_recorded
     assert!(told[0].contains("billing.refunds/receipt-capture") && told[0].contains(RECORDED) && !told[0].contains("billing/unit"), "{}", told[0]);
 }
 
-// spec: merge-queue.expired-suites/one-suite-command-at-a-time
+// spec: merge-queue/expired-suites/one-suite-command-at-a-time [unit]
 #[tokio::test]
 async fn the_suites_of_two_pull_requests_run_one_after_the_other() {
     let world = world(None, Duration::from_millis(80));
@@ -624,7 +625,7 @@ async fn the_suites_of_two_pull_requests_run_one_after_the_other() {
     assert_eq!(runs, ["start t", "end t", "start t8", "end t8"], "billing/unit, accepted first, runs before shipping/unit");
 }
 
-// spec: merge-queue.expired-suites/moved-branch-is-not-overwritten
+// spec: merge-queue/expired-suites/moved-branch-is-not-overwritten [unit]
 #[tokio::test]
 async fn a_branch_that_moved_while_its_suite_ran_is_not_overwritten_and_nothing_is_merged() {
     let world = world(None, Duration::ZERO);
@@ -645,7 +646,7 @@ async fn a_branch_that_moved_while_its_suite_ran_is_not_overwritten_and_nothing_
     assert!(feedback(&world.domain).is_empty(), "the node is not asked anything: the branch is simply looked at again");
 }
 
-// spec: merge-queue.expired-suites/restart-during-a-run
+// spec: merge-queue/expired-suites/restart-during-a-run [unit]
 #[tokio::test]
 async fn after_a_restart_in_the_middle_of_a_run_the_suite_runs_again_and_the_merge_waits_for_its_commit() {
     let gate = open_gate();
@@ -699,44 +700,4 @@ async fn a_run_still_waiting_for_the_machine_never_starts_once_its_pull_request_
 
     let started: Vec<String> = suites.requests().iter().map(|request| task_of(&request.worktree)).collect();
     assert_eq!(started, ["t", "t9"], "the run of the forgotten pull request did not start");
-}
-
-const BOUNDARY: &str = include_str!("../../../specs/merge-queue/boundary.toml");
-const OWN_SOURCES: [&str; 2] = [include_str!("domain_merges.rs"), include_str!("merge_queue.rs")];
-
-/// The files the merge queue reaches that another component owns, and which component owns them.
-const REACHED: [(&str, &str); 6] = [
-    ("crate::branch_refresh_flow", "branch-update"),
-    ("crate::domain_github", "github-reads"),
-    ("crate::domain_verdicts", "github-reads"),
-    ("crate::pr_identity", "task-close"),
-    ("alondra_domain_model::specs", "task-flow"),
-    ("ValidationItem", "task-flow"),
-];
-
-fn declared_dependencies() -> Vec<&'static str> {
-    let listed = BOUNDARY.lines().find_map(|line| line.strip_prefix("depends_on")).expect("the boundary lists what it depends on");
-    listed.split('"').skip(1).step_by(2).collect()
-}
-
-// spec: merge-queue.boundary/depends-on-branch-update-and-spec-engine
-#[test]
-fn the_components_the_merge_queue_depends_on_are_the_branch_update_the_spec_engine_the_spec_reading_the_github_reads_the_task_close_and_the_task_flow() {
-    assert_eq!(declared_dependencies(), ["branch-update", "github-reads", "spec-engine", "spec-reading", "task-close", "task-flow"]);
-}
-
-// spec: merge-queue.boundary/depends-on-branch-update-and-spec-engine
-#[test]
-fn every_file_of_another_component_the_merge_queue_source_reaches_belongs_to_a_declared_dependency() {
-    let declared = declared_dependencies();
-    for source in OWN_SOURCES {
-        for (reached, owner) in REACHED {
-            assert!(!source.contains(reached) || declared.contains(&owner), "{reached} belongs to {owner}, which the boundary does not declare");
-        }
-        let modules: BTreeSet<&str> = source.split("crate::").skip(1).filter_map(|rest| rest.split(|c: char| !(c.is_alphanumeric() || c == '_')).next()).collect();
-        for module in modules {
-            let known = module == "merge_queue" || REACHED.iter().any(|(reached, _)| reached.ends_with(&format!("::{module}")));
-            assert!(known, "crate::{module} is reached and no component is recorded as owning it");
-        }
-    }
 }

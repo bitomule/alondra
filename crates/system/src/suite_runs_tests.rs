@@ -1,3 +1,4 @@
+// implements: merge-queue
 use super::*;
 use crate::branch_refresh::GitBranchRefresher;
 use crate::test_support::Directory;
@@ -95,7 +96,7 @@ fn built(ran: Ran) -> (String, Vec<String>) {
     }
 }
 
-// spec: merge-queue.expired-suites/expired-suite-runs-without-the-node
+// spec: merge-queue/expired-suites/expired-suite-runs-without-the-node [unit]
 #[test]
 fn an_expired_suite_that_passes_is_run_once_and_recorded_in_a_commit_that_changes_only_its_ledger_entry() {
     let worktree = Worktree::new(&[("billing", &[("unit", "echo billing >> {log}")])]);
@@ -113,7 +114,7 @@ fn an_expired_suite_that_passes_is_run_once_and_recorded_in_a_commit_that_change
     assert_eq!(worktree.logged(), ["billing"], "nothing ran again");
 }
 
-// spec: merge-queue.expired-suites/expired-suite-runs-without-the-node
+// spec: merge-queue/expired-suites/expired-suite-runs-without-the-node [unit]
 #[test]
 fn the_entry_the_queue_records_holds_the_new_fingerprint_before_the_older_versions() {
     let worktree = Worktree::new(&[("billing", &[("unit", "echo billing >> {log}")])]);
@@ -137,7 +138,7 @@ fn fingerprints(entry: &str) -> Vec<String> {
     entry.split('"').filter(|part| part.starts_with("sha256:")).map(str::to_owned).collect()
 }
 
-// spec: merge-queue.expired-suites/only-expired-suites-run
+// spec: merge-queue/expired-suites/only-expired-suites-run [unit]
 #[test]
 fn only_the_suite_whose_inputs_changed_is_run_again() {
     let worktree = Worktree::new(&[("billing", &[("unit", "echo billing >> {log}")]), ("shipping", &[("unit", "echo shipping >> {log}")])]);
@@ -154,7 +155,7 @@ fn only_the_suite_whose_inputs_changed_is_run_again() {
     assert_eq!(worktree.logged(), ["billing"]);
 }
 
-// spec: merge-queue.expired-suites/shared-command-runs-once
+// spec: merge-queue/expired-suites/shared-command-runs-once [unit]
 #[test]
 fn two_expired_suites_with_the_same_command_run_it_once_and_both_entries_are_recorded() {
     let worktree = Worktree::new(&[("billing", &[("unit", "echo billing >> {log}"), ("api", "echo billing >> {log}")])]);
@@ -169,7 +170,7 @@ fn two_expired_suites_with_the_same_command_run_it_once_and_both_entries_are_rec
     assert_eq!(worktree.changed_by(&head, &new_head), ["specs/ledger/billing/suites/api.toml", "specs/ledger/billing/suites/unit.toml"]);
 }
 
-// spec: merge-queue.expired-suites/failed-suite-goes-back
+// spec: merge-queue/expired-suites/failed-suite-goes-back [unit]
 #[test]
 fn a_failing_suite_ends_the_run_with_the_end_of_its_output_and_records_nothing() {
     let worktree = Worktree::new(&[("billing", &[("unit", "echo test refunds::partial failed; exit 1")])]);
@@ -182,7 +183,7 @@ fn a_failing_suite_ends_the_run_with_the_end_of_its_output_and_records_nothing()
     assert!(in_repo(&worktree.root, &["status", "--porcelain"]).is_empty());
 }
 
-// spec: merge-queue.expired-suites/failed-suite-goes-back
+// spec: merge-queue/expired-suites/failed-suite-goes-back [unit]
 #[test]
 fn a_failing_command_that_printed_more_than_a_node_is_told_keeps_the_end_of_its_output_and_drops_the_start() {
     let worktree = Worktree::new(&[]);
@@ -198,7 +199,7 @@ fn a_failing_command_that_printed_more_than_a_node_is_told_keeps_the_end_of_its_
     assert!(output.lines().next().is_some_and(|first| first.starts_with("early line ")), "it starts at a whole line: {:?}", output.lines().next());
 }
 
-// spec: merge-queue.expired-suites/failed-suite-goes-back
+// spec: merge-queue/expired-suites/failed-suite-goes-back [unit]
 #[test]
 fn the_tail_of_what_a_command_printed_is_its_end_in_whole_lines() {
     assert_eq!(tail(b"one\ntwo\n"), "one\ntwo");
@@ -208,7 +209,7 @@ fn the_tail_of_what_a_command_printed_is_its_end_in_whole_lines() {
     assert_eq!(tail(accented.as_bytes()), "end");
 }
 
-// spec: merge-queue.expired-suites/timed-out-suite-goes-back
+// spec: merge-queue/expired-suites/timed-out-suite-goes-back [unit]
 #[test]
 fn a_suite_that_outlives_the_limit_of_its_own_boundary_is_stopped_and_ends_the_run_naming_that_limit() {
     let worktree = Worktree::new(&[]);
@@ -228,7 +229,7 @@ fn a_suite_that_outlives_the_limit_of_its_own_boundary_is_stopped_and_ends_the_r
     assert_eq!(worktree.head(), head);
 }
 
-// spec: merge-queue.expired-suites/timed-out-suite-goes-back
+// spec: merge-queue/expired-suites/timed-out-suite-goes-back [unit]
 #[test]
 fn a_command_that_outlives_its_limit_is_stopped_with_everything_it_started() {
     let worktree = Worktree::new(&[]);
@@ -243,7 +244,7 @@ fn a_command_that_outlives_its_limit_is_stopped_with_everything_it_started() {
     assert!(stopped_after < Duration::from_secs(20), "stopped at its limit, not when it would have ended");
 }
 
-// spec: merge-queue.expired-suites/unstartable-suite-goes-back
+// spec: merge-queue/expired-suites/unstartable-suite-goes-back [unit]
 #[test]
 fn a_command_whose_program_is_missing_ends_the_run_naming_it() {
     let worktree = Worktree::new(&[]);
@@ -258,7 +259,7 @@ fn a_command_whose_program_is_missing_ends_the_run_naming_it() {
     assert_eq!(ran, Ran::NotStartable { suite: "billing/unit".into(), program: "bazelisk-that-is-not-installed".into() });
 }
 
-// spec: merge-queue.expired-suites/moved-branch-is-not-overwritten
+// spec: merge-queue/expired-suites/moved-branch-is-not-overwritten [unit]
 #[test]
 fn a_branch_that_moved_while_the_suite_ran_keeps_the_commit_someone_else_pushed() {
     let worktree = Worktree::new(&[("billing", &[("unit", "true")])]);
@@ -278,7 +279,7 @@ fn a_branch_that_moved_while_the_suite_ran_keeps_the_commit_someone_else_pushed(
     in_repo(&other, &["commit", "--quiet", "-m", "Pushed meanwhile"]);
     in_repo(&other, &["push", "--quiet", "origin", "refunds"]);
     let meanwhile = in_repo(&other, &["rev-parse", "HEAD"]);
-    let request = RefreshRequest { worktree: worktree.root.clone(), base: "main".into(), head_ref: "refunds".into(), head, method: alondra_domain_model::BranchUpdate::Merge };
+    let request = RefreshRequest { worktree: worktree.root.clone(), base: "main".into(), head_ref: "refunds".into(), head, method: alondra_domain_model::BranchUpdate::Merge, merged_below: vec![] };
     let refresh = Refresh { new_head, base_tip: "f".repeat(40), taken: vec![] };
 
     let published = GitBranchRefresher.publish(&request, &refresh);
@@ -288,7 +289,7 @@ fn a_branch_that_moved_while_the_suite_ran_keeps_the_commit_someone_else_pushed(
     assert_eq!(worktree.head(), request.head);
 }
 
-// spec: merge-queue.boundary/runs-only-in-the-task-worktree
+// spec: merge-queue/boundary/runs-only-in-the-task-worktree [unit]
 #[test]
 fn a_suite_runs_with_the_task_worktree_as_its_directory_and_no_reference_moves() {
     let worktree = Worktree::new(&[("billing", &[("unit", "pwd >> {log}")])]);
@@ -301,29 +302,4 @@ fn a_suite_runs_with_the_task_worktree_as_its_directory_and_no_reference_moves()
     assert_eq!(printed.len(), 1);
     assert_eq!(std::fs::canonicalize(&printed[0]).unwrap(), std::fs::canonicalize(&worktree.root).unwrap());
     assert_eq!(in_repo(&worktree.root, &["for-each-ref"]), references);
-}
-
-const SOURCE: &str = include_str!("suite_runs.rs");
-const BOUNDARY: &str = include_str!("../../../specs/merge-queue/boundary.toml");
-
-/// The files the suite runner reaches that another component owns, and which component owns them.
-const REACHED: [(&str, &str); 4] = [
-    ("crate::branch_refresh", "branch-update"),
-    ("crate::spec_worktree", "spec-reading"),
-    ("alondra_domain_model::specs", "task-flow"),
-    ("ValidationItem", "task-flow"),
-];
-
-// spec: merge-queue.boundary/depends-on-branch-update-and-spec-engine
-#[test]
-fn every_file_of_another_component_the_suite_runner_reaches_belongs_to_a_declared_dependency() {
-    let listed = BOUNDARY.lines().find_map(|line| line.strip_prefix("depends_on")).expect("the boundary lists what it depends on");
-    let declared: Vec<&str> = listed.split('"').skip(1).step_by(2).collect();
-    for (reached, owner) in REACHED {
-        assert!(!SOURCE.contains(reached) || declared.contains(&owner), "{reached} belongs to {owner}, which the boundary does not declare");
-    }
-    let modules: std::collections::BTreeSet<&str> = SOURCE.split("crate::").skip(1).filter_map(|rest| rest.split(|c: char| !(c.is_alphanumeric() || c == '_')).next()).collect();
-    for module in modules {
-        assert!(REACHED.iter().any(|(reached, _)| reached.ends_with(&format!("::{module}"))), "crate::{module} is reached and no component is recorded as owning it");
-    }
 }

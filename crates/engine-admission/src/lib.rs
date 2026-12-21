@@ -24,7 +24,9 @@ mod engine;
 pub mod machine_hooks;
 pub mod machine_state;
 pub mod machine_watch;
+pub mod load_log;
 pub mod pauses;
+pub mod runaway;
 pub mod swap_disk;
 
 use admission::{Admission, Hold, Key, Waiting};
@@ -142,6 +144,18 @@ impl AdmissionGate for Gate {
         runtime.admission().waits_for_slot(runtime, state, task)
     }
 
+    fn may_run_commands(&self, runtime: &dyn Runtime, task: &TaskId, now: Millis) -> bool {
+        runtime.admission().may_run_commands(runtime, task, now)
+    }
+
+    fn commands_ended(&self, runtime: &dyn Runtime, task: &TaskId) {
+        runtime.admission().commands_ended(task);
+    }
+
+    fn record_turn_holds(&self, runtime: &dyn Runtime, now: Millis) {
+        runtime.admission().record_turn_holds(runtime, now);
+    }
+
     fn owner_ended(&self, runtime: &dyn Runtime, task: &TaskId, ends: &dyn Fn()) {
         runtime.admission().owner_ended(task, ends);
     }
@@ -216,7 +230,7 @@ mod wiring {
         if let Some(disks) = disks {
             domain.ports().provide::<dyn alondra_engine_ports::disk::Disk>(disks);
         }
-        domain.ports().provide::<dyn alondra_engine_ports::hosts::SdkHosts>(Arc::new(alondra_engine_doubles::hosts::NoHosts));
+        domain.ports().provide::<dyn alondra_engine_ports::hosts::SdkHosts>(Arc::new(alondra_engine_doubles::hosts::NoHosts::default()));
         Engine::wire(domain.ports());
         crate::for_tests(&domain);
         Ok(domain)

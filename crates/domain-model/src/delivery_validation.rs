@@ -1,3 +1,5 @@
+// implements: task-flow
+// implements: node-calls/validation-batch/guide-records-together
 //! The one guard between a task in stages, or a task without stages whose specs the user approved,
 //! and its delivery. Alondra reads each commit a delivery
 //! carries with git and the spec engine and records what it read as a [`CommitReading`]: facts,
@@ -7,7 +9,7 @@
 //! fingerprint Alondra read.
 use crate::specs::{drift_by_lines, Files, LineDrift};
 use crate::validation::{RoundState, ValidationItem, ValidationRound, ValidationKind, ValidationState, ValidationVerdict, MAX_ROUND_ITEMS, MAX_SCOPE_FILES};
-use crate::{AmendmentState, DeliveryTarget, DomainError, DomainState, ExecutionRole, Task, TaskId};
+use crate::{AmendmentState, DeliveryTarget, DomainError, DomainState, ExecutionRole, PrState, Task, TaskId};
 use serde::{Deserialize, Serialize};
 
 /// The most commits whose reading a task keeps; the oldest go first.
@@ -90,6 +92,10 @@ pub struct CommitReading {
     /// How many files the branch changed that no spec covers, those kept in `uncovered` included.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub uncovered_count: u32,
+    /// The repository of the pull request when it is not the task's own: the commit was read in
+    /// the task's worktree of that repository, and only its suites are asked of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<String>,
 }
 
 fn is_zero(count: &u32) -> bool {
@@ -114,7 +120,7 @@ impl Task {
     }
 
     fn reads_as_project_with_specs(&self) -> bool {
-        self.validation.readings.iter().any(|reading| reading.specs && !reading.worktree)
+        self.validation.readings.iter().any(|reading| reading.specs && !reading.worktree && reading.repository.is_none())
     }
 
     /// Whether its deliveries pass the whole guard of its validation: a task in stages, or a task
@@ -292,6 +298,9 @@ pub enum DeliveryCheck {
     Unmet(Vec<String>),
     /// Validations of the open round its validator has not recorded.
     RoundOwed(Vec<String>),
+    /// Suites that hold no pass on the commit of a delivered pull request, named `pr`
+    /// (`owner/repo#N`): of the task's own repository, or of another one whose commit turns specs on.
+    SuitesNotPassed { pr: String, suites: Vec<String> },
     /// What the spec engine lists as not validated on a delivered commit, or cannot read.
     Listed { commit: String, items: Vec<ValidationItem>, problems: Vec<String> },
     /// Ledger entries of a delivered commit no validator recorded with that fingerprint and verdict.
@@ -345,6 +354,11 @@ impl DeliveryCheck {
                 "These validations of the round are not met: {}. Send the work back with end_validation and your findings instead of delivering it", listed(items))),
             Self::RoundOwed(items) => ("validation_pending", format!(
                 "These validations of the round are not recorded yet: {}. Run each and record the results of each spec or suite together in one call of record_validation with `results` before delivering", listed(items))),
+            Self::SuitesNotPassed { pr, suites } => ("suites_not_passed", format!(
+                "Nothing was presented: these suites hold no pass at their current fingerprint on the commit of pull request {pr}: {}. Run `alondra spec run` on that commit, \
+                 in the task's worktree of that pull request's repository: it runs every suite not validated. Commit the ledger entries it writes, push them to the pull request \
+                 and present the result again. A suite that fails writes no entry.",
+                listed(suites))),
             Self::Listed { items, problems, .. } if who.itself && !validator => ("validation_required", format!(
                 "Nothing was presented: the spec engine lists what is not validated on your commit ({}). Validate the work yourself: commit it, call ready_for_validation, then run and judge each item it lists, record the results of each spec or suite together in one call of record_validation with `results`, commit only the ledger and deliver again.",
                 listed(named(items).iter().chain(problems)))),
@@ -423,16 +437,38 @@ impl DomainState {
         })
     }
 
+    /// The suites a delivered pull request's commit holds no pass of, said to whoever delivers it:
+    /// a validator of the task's own repository records them itself; of another repository, only
+    /// its suites are asked, of anyone.
+    fn suites_not_passed(&self, reading: &CommitReading, pr: Option<&crate::PrId>, validator: bool) -> Option<DeliveryCheck> {
+        let pr = self.pull_requests.get(pr?)?;
+        if validator && reading.repository.is_none() {
+            return None;
+        }
+        let suites: Vec<String> = reading.owed.iter().filter(|item| item.kind == ValidationKind::Suite).map(|item| item.subject.clone()).collect();
+        (!suites.is_empty()).then(|| DeliveryCheck::SuitesNotPassed { pr: format!("{}#{}", pr.repository, pr.number), suites })
+    }
+
+    /// What a delivered commit of another repository than the task's own is refused for: its
+    /// suites, or specs the engine cannot read there.
+    fn other_repository(&self, reading: &CommitReading, pr: Option<&crate::PrId>) -> Option<DeliveryCheck> {
+        self.suites_not_passed(reading, pr, false).or_else(|| (!reading.problems.is_empty())
+            .then(|| DeliveryCheck::Listed { commit: reading.commit.clone(), items: vec![], problems: reading.problems.clone() }))
+    }
+
     /// What the spec engine lists as not validated on a pull request's commit of a task that is not
     /// gated, in a project with specs: what the repository's own check of specs would refuse.
-    fn not_validated(task: &Task, targets: &[DeliveryTarget]) -> Option<DeliveryCheck> {
+    fn not_validated(&self, task: &Task, targets: &[DeliveryTarget]) -> Option<DeliveryCheck> {
         targets.iter().find_map(|target| {
-            let DeliveryTarget::PullRequest { head, .. } = target else { return None };
+            let DeliveryTarget::PullRequest { head, pr_id } = target else { return None };
             let Some(reading) = task.validation.reading_of(head, false) else {
                 return task.validates_itself().then(|| DeliveryCheck::Unread(vec![head.clone()]));
             };
             if !reading.specs {
                 return None;
+            }
+            if reading.repository.is_some() {
+                return self.other_repository(reading, Some(pr_id));
             }
             (!reading.owed.is_empty() || !reading.problems.is_empty())
                 .then(|| DeliveryCheck::Listed { commit: reading.commit.clone(), items: reading.owed.clone(), problems: reading.problems.clone() })
@@ -443,7 +479,7 @@ impl DomainState {
     pub fn delivery_check(&self, task_id: &TaskId, targets: &[DeliveryTarget]) -> DeliveryCheck {
         let Some(task) = self.tasks.get(task_id) else { return DeliveryCheck::NotGated };
         if !task.gated() {
-            return Self::files_without_spec(task, targets).or_else(|| Self::not_validated(task, targets)).unwrap_or(DeliveryCheck::NotGated);
+            return Self::files_without_spec(task, targets).or_else(|| self.not_validated(task, targets)).unwrap_or(DeliveryCheck::NotGated);
         }
         if task.spec_change_open() {
             return DeliveryCheck::SpecChangeOpen;
@@ -461,6 +497,9 @@ impl DomainState {
             }
             if reading.pr_base.as_deref() != Some(pr.base.as_str()) {
                 return DeliveryCheck::Unread(vec![commit.clone()]);
+            }
+            if reading.repository.is_some() {
+                continue;
             }
             let expected = self.expected_bases(task);
             if !expected.contains(&pr.base) {
@@ -488,7 +527,17 @@ impl DomainState {
             return check;
         }
         let readings: Vec<&CommitReading> = read.into_iter().filter(|reading| reading.specs).collect();
+        let pr_of = |reading: &CommitReading| commits.iter().find(|(commit, pr)| *commit == reading.commit && pr.is_some()).and_then(|(_, pr)| pr.as_ref());
         for reading in &readings {
+            if reading.repository.is_some() {
+                if let Some(check) = self.other_repository(reading, pr_of(reading)) {
+                    return check;
+                }
+                continue;
+            }
+            if let Some(check) = self.suites_not_passed(reading, pr_of(reading), validator) {
+                return check;
+            }
             if !reading.owed.is_empty() || !reading.problems.is_empty() {
                 return DeliveryCheck::Listed { commit: reading.commit.clone(), items: reading.owed.clone(), problems: reading.problems.clone() };
             }
@@ -500,7 +549,8 @@ impl DomainState {
                 if reading.since.as_deref() != Some(round.implemented.as_str()) {
                     return DeliveryCheck::Unread(vec![reading.commit.clone()]);
                 }
-                if !reading.changed.is_empty() {
+                let already_merged = self.task_prs(task).any(|pr| pr.state == PrState::Merged);
+                if !reading.changed.is_empty() && !already_merged {
                     return DeliveryCheck::ChangedAfterValidation { since: round.implemented.clone(), paths: reading.changed.clone() };
                 }
             }
@@ -574,7 +624,7 @@ impl DomainState {
                 let round = task.validation.current().map_or(0, |round| round.number);
                 handover(ExecutionRole::Validator, HandoverCause::ValidatorRetry { round })
             }
-            DeliveryCheck::ChangedAfterValidation { .. } | DeliveryCheck::SpecsDiffer { .. } | DeliveryCheck::FilesWithoutSpec { .. } | DeliveryCheck::OnBase(_) | DeliveryCheck::UnexpectedBase { .. } => handover(ExecutionRole::Implementer, HandoverCause::DeliveryReturned),
+            DeliveryCheck::SuitesNotPassed { .. } | DeliveryCheck::ChangedAfterValidation { .. } | DeliveryCheck::SpecsDiffer { .. } | DeliveryCheck::FilesWithoutSpec { .. } | DeliveryCheck::OnBase(_) | DeliveryCheck::UnexpectedBase { .. } => handover(ExecutionRole::Implementer, HandoverCause::DeliveryReturned),
             DeliveryCheck::Listed { items, .. } if items.is_empty() => handover(ExecutionRole::Implementer, HandoverCause::DeliveryReturned),
             DeliveryCheck::Listed { .. } | DeliveryCheck::Unrecorded { .. } => {
                 let (commit, items) = check.to_validate().expect("listed or unrecorded");

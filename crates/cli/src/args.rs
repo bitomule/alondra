@@ -1,5 +1,5 @@
 //! The command line: what `alondra` parses, and the commands this adapter runs.
-use crate::{account, cleanup, cli, client, commands, delivery, doctor, files, handover, help, metrics, metrics_specs, ops, provider_accounts, report_wait, state, update};
+use crate::{account, cleanup, cli, client, commands, delivery, doctor, files, handover, help, metrics, metrics_specs, ops, provider_accounts, report_wait, rollback, state, update};
 use std::time::Duration;
 
 use anyhow::Result;
@@ -74,6 +74,17 @@ pub enum Cmd {
     Update {
         #[arg(long, help = tr!("Only say whether a newer release exists", "Solo dice si hay una versión más nueva"))]
         check: bool,
+    },
+    #[command(about = tr!("Go back to the previous installed version", "Vuelve a la versión instalada anterior"),
+        long_about = tr!("Reinstall the previous release from the signed archives kept on this Mac, restart the service under launchd and hold updates; it needs no daemon, task or network",
+            "Reinstala la versión anterior desde los archivos firmados guardados en este Mac, reinicia el servicio con launchd y detiene las actualizaciones; no necesita servidor, tareas ni red"),
+        after_help = examples(&["alondra rollback", "alondra rollback --to 0.3.94", "alondra rollback --release"]))]
+    Rollback {
+        #[arg(long, value_name = "VERSION", conflicts_with = "release",
+            help = tr!("Go back to this cached version instead of the previous one", "Vuelve a esta versión guardada en lugar de a la anterior"))]
+        to: Option<String>,
+        #[arg(long, help = tr!("Let updates resume, without changing the installed version", "Permite que vuelvan las actualizaciones, sin cambiar la versión instalada"))]
+        release: bool,
     },
     #[command(about = tr!("Show or change settings", "Enseña o cambia los ajustes"),
         after_help = examples(&["alondra config list", "alondra config set projects_root ~/Developer", "alondra config unset port"]))]
@@ -506,7 +517,7 @@ pub fn main(run: impl FnOnce(Option<Cmd>, bool, bool) -> Result<()>) -> Result<(
 /// `update` has just replaced this binary, so the service it installed is never newer than the release it ran.
 fn warns_when_older(command: Option<&Cmd>, json: bool) -> bool {
     match command {
-        None | Some(Cmd::ReportWait { .. } | Cmd::McpNode | Cmd::McpOrchestrator | Cmd::Hook | Cmd::Keys | Cmd::Update { .. } | Cmd::Spec { .. }) => false,
+        None | Some(Cmd::ReportWait { .. } | Cmd::McpNode | Cmd::McpOrchestrator | Cmd::Hook | Cmd::Keys | Cmd::Update { .. } | Cmd::Rollback { .. } | Cmd::Spec { .. }) => false,
         Some(_) => !json,
     }
 }
@@ -552,6 +563,7 @@ pub fn run(command: Cmd, json: bool, no_input: bool) -> Result<()> {
             doctor::run(doctor::Options { json, fix, deep, test_push, no_input, yes, select })
         }
         Cmd::Update { check } => update::run(check),
+        Cmd::Rollback { to, release } => rollback::run(to, release),
         Cmd::Config { command } => match command {
             ConfigCmd::List => commands::config_list(json),
             ConfigCmd::Get { key } => commands::config_get(&key, json),

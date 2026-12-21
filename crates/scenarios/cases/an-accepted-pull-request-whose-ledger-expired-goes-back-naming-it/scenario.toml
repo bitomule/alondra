@@ -1,4 +1,4 @@
-# spec: branch-update.delivered-pr/accepted-with-expired-goes-back-listing-them
+# spec: branch-update/delivered-pr/accepted-with-expired-goes-back-listing-them [unit]
 name = "a task without stages delivered a pull request the user then accepted, and main moved on changing the tests that judge its scenarios: Alondra brings the branch up to date, runs the suite itself and, since those judgments no longer hold, hands the pull request back to the node to judge only them, without merging"
 max_virtual = "3h"
 

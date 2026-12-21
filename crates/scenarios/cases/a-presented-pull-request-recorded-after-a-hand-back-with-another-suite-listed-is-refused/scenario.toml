@@ -1,4 +1,4 @@
-# spec: branch-update.presented-pr/recorded-judgment-with-more-listed-refused
+# spec: branch-update/presented-pr/recorded-judgment-with-more-listed-refused [unit]
 name = "a task without stages delivered a pull request that the user accepted, and main moved on changing the tests that judge its scenarios: the merge queue hands it back for a judgment, the node records that judgment on top of the head the queue made, and presenting at that commit is refused naming only the suite whose pass the commit does not hold"
 max_virtual = "3h"
 

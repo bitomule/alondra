@@ -1,3 +1,4 @@
+// implements: task-close
 //! What Alondra reads and writes of the spec files in a task's worktrees. The rules about them are
 //! the domain's (`alondra_domain_model::specs`); this port only hands it the files.
 use alondra_domain_model::specs::Files;
@@ -18,6 +19,23 @@ pub trait SpecWorktrees: Send + Sync {
     fn repository(&self, state: &DomainState, task: &TaskId) -> Option<PathBuf>;
     /// Every worktree the task still holds: its own and those of the subagents it launched.
     fn all(&self, state: &DomainState, task: &TaskId) -> Vec<PathBuf>;
+    /// The GitHub repository (`owner/repo`) the worktree at `root` pushes to through its `origin`
+    /// remote, when it has one Alondra can read.
+    fn origin(&self, _root: &Path) -> Option<String> {
+        None
+    }
+    /// The branch checked out at `root`, `None` when HEAD is detached or git cannot say.
+    fn checked_out_branch(&self, _root: &Path) -> Option<String> {
+        None
+    }
+    /// The folder at `path` as the disk names it, links and `.` resolved.
+    fn top_of(&self, path: &Path) -> Result<PathBuf, String> {
+        path.canonicalize().map_err(|error| error.to_string())
+    }
+    /// Whether `root` is the main checkout of its repository rather than one of its linked worktrees.
+    fn is_main_checkout(&self, _root: &Path) -> Result<bool, String> {
+        Ok(false)
+    }
     /// The files of the commit checked out at `root`, read from git's objects, never from the disk.
     fn head(&self, root: &Path) -> Result<SpecSource, String>;
     /// The files of the commit where the branch at `root` leaves its base branch.

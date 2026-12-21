@@ -1,3 +1,4 @@
+// implements: github-reads
 //! GitHub as the engine sees it: observing, merging and reading pull requests, and the images their
 //! descriptions cite. `github-gh` implements it with the Mac's `gh`; a scenario registers a GitHub
 //! of its own in its place.
@@ -396,6 +397,19 @@ pub trait PrMerger: Send + Sync + 'static {
     fn bypassable_checks<'a>(&'a self, pr: &'a PullRequest, base: &'a str) -> Pending<'a, Vec<String>>;
     /// Whether the signed-in account may merge into the PR's repository (`viewerPermission` WRITE or above).
     fn can_merge<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, bool>;
+    /// What REST says of the PR while GraphQL is held, which has a budget of its own. Only a state
+    /// the merge can be decided on is answered: merged, closed, conflicting, or clean and not a
+    /// draft. Anything else, or REST failing too, is `None` and the caller waits.
+    fn status_over_rest<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, Option<Status>> {
+        let _ = pr;
+        Box::pin(async { Ok(None) })
+    }
+    /// `merge` over REST, for a PR [`PrMerger::status_over_rest`] found clean. `None` when REST
+    /// cannot be asked.
+    fn merge_over_rest<'a>(&'a self, pr: &'a PullRequest, head: &'a str, method: MergeMethod) -> Pending<'a, Option<Result<(), GhFailure>>> {
+        let _ = (pr, head, method);
+        Box::pin(async { Ok(None) })
+    }
     /// Whether GitHub would let the PR merge now, and what stops it: its merge state, review decision,
     /// required checks and the rules the signed-in account may bypass, reduced to the domain's verdict.
     fn verdict<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, MergeVerdict>;
@@ -435,6 +449,10 @@ impl PrMerger for Arc<dyn PrMerger> {
         (**self).bypassable_checks(pr, base)
     }
     fn can_merge<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, bool> { (**self).can_merge(pr) }
+    fn status_over_rest<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, Option<Status>> { (**self).status_over_rest(pr) }
+    fn merge_over_rest<'a>(&'a self, pr: &'a PullRequest, head: &'a str, method: MergeMethod) -> Pending<'a, Option<Result<(), GhFailure>>> {
+        (**self).merge_over_rest(pr, head, method)
+    }
 }
 
 impl<T: PrMerger> PrMerger for Arc<T> {
@@ -457,6 +475,10 @@ impl<T: PrMerger> PrMerger for Arc<T> {
         (**self).bypassable_checks(pr, base)
     }
     fn can_merge<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, bool> { (**self).can_merge(pr) }
+    fn status_over_rest<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, Option<Status>> { (**self).status_over_rest(pr) }
+    fn merge_over_rest<'a>(&'a self, pr: &'a PullRequest, head: &'a str, method: MergeMethod) -> Pending<'a, Option<Result<(), GhFailure>>> {
+        (**self).merge_over_rest(pr, head, method)
+    }
 }
 
 /// Where GitHub keeps the uploaded images of a description, behind short-lived signed links.
@@ -552,6 +574,14 @@ pub trait Gh: Send + Sync {
     /// `gh pr view --json` of the PR at `url`, or nothing when GitHub does not answer.
     fn view<'a>(&'a self, url: &'a str) -> Read<'a, Option<Value>>;
 
+    /// What REST says of the PR at `url` in the shape of [`Gh::view`], for the facts a delivery
+    /// is judged on (state, head, base, which pull request it is) while GraphQL is held: REST has
+    /// a budget of its own. It carries no checks and no merge details.
+    fn view_over_rest<'a>(&'a self, url: &'a str) -> Read<'a, Option<Value>> {
+        let _ = url;
+        Box::pin(async { None })
+    }
+
     /// The rate limit GitHub holds the reads of pull requests for, while it lasts.
     fn limited(&self) -> Option<crate::github_limit::RateLimit> {
         None
@@ -602,6 +632,7 @@ impl<T: Gh> Gh for Arc<T> {
     fn diff<'a>(&'a self, url: &'a str) -> Read<'a, Result<PrDiff, DiffError>> { (**self).diff(url) }
     fn pr_graphql<'a>(&'a self, host: &'a str, owner: &'a str, name: &'a str, number: u64, query: &'a str) -> Read<'a, Result<Vec<u8>, GhFailure>> { (**self).pr_graphql(host, owner, name, number, query) }
     fn view<'a>(&'a self, url: &'a str) -> Read<'a, Option<Value>> { (**self).view(url) }
+    fn view_over_rest<'a>(&'a self, url: &'a str) -> Read<'a, Option<Value>> { (**self).view_over_rest(url) }
     fn limited(&self) -> Option<crate::github_limit::RateLimit> { (**self).limited() }
     fn search_issues<'a>(&'a self, owners: &'a [String]) -> Read<'a, Result<Value, String>> { (**self).search_issues(owners) }
     fn issue_view<'a>(&'a self, repo: &'a str, number: u64) -> Read<'a, Result<Value, String>> { (**self).issue_view(repo, number) }
@@ -616,6 +647,11 @@ pub type ViewedMany<'a> = Read<'a, Vec<(u64, Option<Value>)>>;
 /// `gh pr view --json`, behind a pointer so a test can answer for GitHub.
 pub trait PrView: Send + Sync + 'static {
     fn view<'a>(&'a self, url: &'a str) -> Viewed<'a>;
+    /// [`Gh::view_over_rest`].
+    fn view_over_rest<'a>(&'a self, url: &'a str) -> Viewed<'a> {
+        let _ = url;
+        Box::pin(async { None })
+    }
     /// The rate limit GitHub holds the reads of pull requests for, while it lasts.
     fn limited(&self) -> Option<crate::github_limit::RateLimit> {
         None
@@ -643,6 +679,9 @@ pub struct ViaGh<G: ?Sized>(pub Arc<G>);
 impl<G: Gh + Send + Sync + ?Sized + 'static> PrView for ViaGh<G> {
     fn view<'a>(&'a self, url: &'a str) -> Viewed<'a> {
         self.0.view(url)
+    }
+    fn view_over_rest<'a>(&'a self, url: &'a str) -> Viewed<'a> {
+        self.0.view_over_rest(url)
     }
     fn limited(&self) -> Option<crate::github_limit::RateLimit> {
         self.0.limited()

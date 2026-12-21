@@ -137,3 +137,22 @@ fn a_node_runs_through_the_sdk_from_its_registration_until_its_session_closes() 
     assert_eq!(refused.map_err(|error| error.code), Err("node_closed".into()), "nothing moves a closed node");
     assert_eq!(s.node_phase(&"a".into()), Some(&NodePhase::Closed));
 }
+
+#[test]
+fn asking_which_nodes_wait_on_the_user_reads_the_tasks_once_however_many_nodes_there_are() {
+    for nodes in [4, 32] {
+        let mut state = super::lifecycle_tests::world();
+        for n in 0..nodes {
+            let agent = format!("agent-{n:03}");
+            super::lifecycle_tests::must(&mut state, Actor::System, Command::RegisterAgent { agent_id: agent.as_str().into(), name: agent.clone(), at: 0 });
+            super::lifecycle_tests::sdk_turn(&mut state, &format!("m-{n:03}"), &agent);
+        }
+        let before = measure::tasks_read();
+        let together = state.agents_waiting_on_user();
+        let read = measure::tasks_read() - before;
+        for agent in state.agents.values() {
+            assert_eq!(together.contains(&agent.id), state.node_waits_on_user(&agent.id), "{}", agent.id.0);
+        }
+        assert!(read <= state.tasks.len() as u64, "{nodes} nodes read {read} tasks of {}: one pass over the tasks serves them all", state.tasks.len());
+    }
+}

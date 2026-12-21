@@ -9,7 +9,7 @@ fn folders(root: &Path, names: &[&str]) {
     }
 }
 
-// spec: disk-gate.build-volume-reading/links-at-the-root-and-in-hidden-folders
+// spec: disk-gate/build-volume-reading/links-at-the-root-and-in-hidden-folders [unit]
 #[test]
 fn links_to_folders_are_found_at_the_root_and_inside_hidden_folders() {
     let root = Directory::new();
@@ -22,7 +22,7 @@ fn links_to_folders_are_found_at_the_root_and_inside_hidden_folders() {
     assert_eq!(links(&root), [root.join(".bazel-links/bazel-out"), root.join("output")]);
 }
 
-// spec: disk-gate.build-volume-reading/missing-path-takes-its-nearest-folder
+// spec: disk-gate/build-volume-reading/missing-path-takes-its-nearest-folder [unit]
 #[test]
 fn a_path_that_does_not_exist_is_on_the_volume_of_its_nearest_folder_that_does() {
     let root = Directory::new();
@@ -33,7 +33,7 @@ fn a_path_that_does_not_exist_is_on_the_volume_of_its_nearest_folder_that_does()
     assert_eq!(volume(Path::new("relative/nowhere")), None);
 }
 
-// spec: disk-gate.build-volume-reading/broken-link-is-nothing
+// spec: disk-gate/build-volume-reading/broken-link-is-nothing [unit]
 #[test]
 fn a_link_that_leads_nowhere_is_not_followed() {
     let root = Directory::new();
@@ -42,7 +42,7 @@ fn a_link_that_leads_nowhere_is_not_followed() {
     assert_eq!(links(&root), Vec::<PathBuf>::new());
 }
 
-// spec: disk-gate.build-volume-reading/only-local-writable-volumes
+// spec: disk-gate/build-volume-reading/only-local-writable-volumes [unit]
 #[test]
 fn only_a_local_writable_volume_takes_builds() {
     for (read_only, local, watched) in [(false, true, true), (true, true, false), (false, false, false)] {

@@ -1,4 +1,5 @@
-# spec: merge-queue.queue/behind-is-brought-up-to-date-before-merging
+# implements: merge-queue
+# spec: merge-queue/queue/behind-is-brought-up-to-date-before-merging [unit]
 name = "a task without stages delivered a pull request that the user accepts after main gained a commit that conflicts with nothing: Alondra brings the branch up to date with main and merges the pull request at the new head, with no message to the node and no card for the user"
 max_virtual = "3h"
 

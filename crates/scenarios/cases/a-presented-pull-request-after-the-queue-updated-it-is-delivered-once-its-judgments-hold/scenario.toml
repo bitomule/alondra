@@ -1,4 +1,4 @@
-# spec: branch-update.presented-pr/presenting-again-is-delivered
+# spec: branch-update/presented-pr/presenting-again-is-delivered [unit]
 name = "a task without stages delivered a pull request that the user accepted, and main moved on changing the tests that judge its scenarios: the merge queue brings the branch up to date and hands it back for a judgment, the node records only that judgment on top of the head the queue made, and presenting at that commit is delivered"
 max_virtual = "3h"
 

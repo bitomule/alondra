@@ -1,3 +1,4 @@
+// implements: task-flow
 //! The specs of a task: what its author proposes with the plan, the exact set the user approves
 //! with it, and every later change, which waits for the user too. Alondra reads them with the spec
 //! engine over the files of the task's worktree, and compares what the branch holds with what the
@@ -413,6 +414,10 @@ pub struct SpecAmendment {
     /// What the user wrote when deciding, word for word.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<String>,
+    /// What the change means for a person, as its author wrote it; changes stored before
+    /// summaries existed have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<crate::spec_summary::SpecSummary>,
 }
 
 /// A lasting decision proposed on a card of its own, waiting for the user.
@@ -428,6 +433,9 @@ pub struct ProposedDecision {
     #[serde(default)]
     pub dirs: SpecDirs,
     pub mode: SpecMode,
+    /// What the decision means for a person, as its author wrote it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<crate::spec_summary::SpecSummary>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -690,6 +698,11 @@ pub fn check(base: &dyn Files, changes: &SpecFiles, images: &dyn KeptImages) -> 
 /// Why the settings file `bytes` (`None` when there is none) cannot be read, if it cannot.
 pub fn settings_problem(bytes: Option<&[u8]>) -> Option<SpecProblem> {
     engine::read_settings(bytes).err().and_then(|problems| problems.first().map(SpecProblem::from_engine))
+}
+
+/// Whether the settings of `files` hand its specs to the Probata library.
+pub fn read_by_probata(files: &dyn Files) -> bool {
+    settings_of(files).is_ok_and(|settings| settings.specs.engine == engine::Engine::Probata)
 }
 
 /// What the settings of `files` say of its specs, and why they cannot be read when they cannot.

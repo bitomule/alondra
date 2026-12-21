@@ -1,3 +1,4 @@
+// implements: task-close
 //! Alondra's card for a session it could not close in three tries. Its body holds the task and
 //! what stops the close, so every client words it in its own language.
 

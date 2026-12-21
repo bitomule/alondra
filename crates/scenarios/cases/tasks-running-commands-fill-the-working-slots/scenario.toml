@@ -1,0 +1,136 @@
+# spec: command-runs/slot/more-commands-than-slots [unit]
+# spec: command-runs/slot/more-commands-than-slots-2 [unit]
+name = "with a limit of 2, two tasks whose nodes handed Alondra a command hold both slots: a third task waits for its turn until the first one's command and the turn that reads it end"
+max_virtual = "1h"
+
+[[step]]
+do = "request"
+text = "Speed up the core build"
+task = "t-a"
+title = "Speed up the core build"
+
+[[step]]
+do = "task"
+id = "t-b"
+title = "Fix the flaky login test"
+
+[[step]]
+do = "task"
+id = "t-c"
+title = "Update the release notes"
+
+[[step]]
+do = "node_limit"
+count = 3
+
+[[step]]
+do = "node"
+task = "t-a"
+
+[[step]]
+do = "worktree"
+task = "t-a"
+
+[[step]]
+do = "node"
+task = "t-b"
+
+[[step]]
+do = "worktree"
+task = "t-b"
+
+[[step]]
+do = "node"
+task = "t-c"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "run_command"
+task = "t-a"
+call = "a-build"
+
+[[step]]
+do = "turn_end"
+task = "t-a"
+
+[[step]]
+do = "run_command"
+task = "t-b"
+call = "b-tests"
+
+[[step]]
+do = "turn_end"
+task = "t-b"
+
+[[step]]
+do = "node_limit"
+count = 2
+
+[[step]]
+do = "turn_end"
+task = "t-c"
+
+[[step]]
+do = "tell"
+task = "t-c"
+text = "Also mention the new build cache"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "commands-hold-both-slots"
+screens = ["home", "tasks", "task:t-c"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "tasks"
+text = "Running · waits for its turn"
+
+[[step]]
+do = "command_ends"
+task = "t-a"
+call = "a-build"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "outcome-turn-keeps-the-slot"
+screens = ["home", "tasks", "task:t-a"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "tasks"
+text = "Running · waits for its turn"
+
+[[step]]
+do = "turn_end"
+task = "t-a"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "third-task-takes-the-slot"
+screens = ["home", "tasks", "task:t-c"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t-c"
+text = "waits for its turn"
+present = false
+
+[[step]]
+do = "command_ends"
+task = "t-b"
+call = "b-tests"

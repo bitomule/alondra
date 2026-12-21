@@ -3,7 +3,7 @@ use super::{
     BuildError, Confirm, Fact, FactKind, Facts, Icon, Item, Markdown, Notice, RenderContext,
     Style, Tone, Trailing, View, action_id::Verb, common, text::{t, t as tr, tf},
 };
-use alondra_domain_model::{DomainState, NodeEnd, Request, RequestId, Tally, Task, TaskId, TaskState};
+use alondra_domain_model::{DomainState, NodeEnd, PullRequest, Request, RequestId, Tally, Task, TaskId, TaskState};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A task's own screen says its state with the fact that explains it, unless what it does now has its own lines.
@@ -72,20 +72,22 @@ pub(super) fn presented_row(task: &Task, presentation: &task_state::Presentation
     row.worktrees = live_worktrees(task);
     row.actions.extend(relaunch_action(task, context));
     row.actions.extend(super::pacing::task_actions(task, context));
+    let line = task_state::running_line(task, presentation, context);
+    let line = line.as_deref().or(presentation.reason());
     match context.client {
         super::Client::Tui => {
-            row.subtitle = presentation.reason().map(str::to_owned);
+            row.subtitle = line.map(str::to_owned);
             return row;
         }
         super::Client::Ios => {
-            if let Some(reason) = presentation.reason() {
+            if let Some(reason) = line {
                 let mut line = common::row("activity", "node", Icon::Notice, reason.to_owned(), None);
                 line.link = None;
                 row.children.push(line);
             }
         }
         _ => {
-            row.subtitle = presentation.reason().map(str::to_owned);
+            row.subtitle = line.map(str::to_owned);
             let count = waiting_count(task, context);
             row.trailing = (count > 0).then(|| Trailing::Text {
                 text: match count {
@@ -873,7 +875,7 @@ fn now_line(task: &Task, context: &RenderContext<'_>) -> Option<super::Row> {
             NodeEnd::KeptByUser => Some(t!(lang, "node left open: you chose to keep it", "nodo abierto: elegiste dejarlo")),
             NodeEnd::UsersOwn => Some(t!(lang, "node left open: it is your own session", "nodo abierto: es tu propia sesión")),
         }).and_then(|text| line(text.into(), None)),
-        Situation::Working(Doing::Turn | Doing::OwnWork | Doing::AfterMerge) | Situation::Paused | Situation::Waiting(_) => None,
+        Situation::Working(Doing::Turn | Doing::OwnWork | Doing::AfterMerge | Doing::Commands) | Situation::Paused | Situation::Waiting(_) => None,
     }
 }
 
@@ -1032,10 +1034,12 @@ pub(super) fn detail(id: &str, context: &RenderContext<'_>) -> Result<View, Buil
         section.collapsed = true;
         view.sections.push(section);
     }
-    let prs: Vec<_> = merge_order(context, task).into_iter()
+    let (own_prs, related_prs): (Vec<_>, Vec<_>) = merge_order(context, task).into_iter()
         .flat_map(|owner| context.index.prs_of_task(&owner.id).iter().filter_map(|id| context.domain.pull_requests.get(id)).filter(|pr| pr.is_tracked())
             .map(move |pr| (owner, pr)))
-        .map(|(owner, pr)| {
+        .partition(|(owner, _)| owner.id == task.id);
+    let pull_request_rows = |prs: Vec<(&Task, &PullRequest)>| -> Vec<Item> {
+        prs.into_iter().map(|(owner, pr)| {
             let details = context.live.pull_requests.iter().find(|details| details.id == pr.id.0);
             let number = tf!(context.lang, "PR #{number}", "PR #{number}", number = pr.number);
             let title = match details.and_then(|details| details.title.as_deref()) {
@@ -1044,16 +1048,25 @@ pub(super) fn detail(id: &str, context: &RenderContext<'_>) -> Result<View, Buil
             };
             let mut row = common::row(&pr.id.0, &format!("pull_request:{}", pr.id), Icon::PullRequest, title,
                 (owner.id != task.id).then(|| owner.title.clone()));
-            row.badges.push(super::pr_status::label(super::pr_status::status(pr, details), context.lang));
+            row.badges.push(super::pr_status::label(super::pr_status::status(pr, details, context.domain.merge_verdicts.get(&pr.id)), context.lang));
             Item::Row(row)
-        })
-        .collect();
-    if !prs.is_empty() {
+        }).collect()
+    };
+    if !own_prs.is_empty() {
         view.sections.push(common::section(
             "pull_requests",
             Some(t!(context.lang, "Pull requests", "Solicitudes de cambios").into()),
-            prs,
+            pull_request_rows(own_prs),
         ));
+    }
+    if !related_prs.is_empty() {
+        let mut section = common::section(
+            "pull_requests_related",
+            Some(t!(context.lang, "Related pull requests", "Solicitudes de cambios relacionadas").into()),
+            pull_request_rows(related_prs),
+        );
+        section.collapsed = true;
+        view.sections.push(section);
     }
     let mut listed_dependencies = std::collections::BTreeSet::new();
     let deps: Vec<_> = task

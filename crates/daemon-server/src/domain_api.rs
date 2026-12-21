@@ -1,3 +1,4 @@
+// implements: node-calls
 //! Resource-oriented domain API. Both local HTTP and encrypted transport call the
 //! same runtime through `DomainHost`.
 use alondra_engine_ports::journal::IntoDomainError as _;
@@ -1113,7 +1114,7 @@ async fn checked_producer_command<H: DomainHost>(
                 delivered = shown;
                 readings
             }
-            Ok(Ok(Err(why))) => return Err(crate::validation_checks::delivery_unreadable(&why)),
+            Ok(Ok(Err(why))) => return Err(crate::validation_checks::delivery_not_read(&why)),
             Ok(Err(_)) => return Err(crate::validation_checks::delivery_unreadable("the check stopped before it finished")),
             Err(_) => return Err(crate::validation_checks::delivery_read_timed_out(git_within)),
         };
@@ -1169,7 +1170,8 @@ async fn checked_producer_command<H: DomainHost>(
         _ => Default::default(),
     };
     let mut envelope = envelope;
-    if matches!(envelope.command, Command::ReadyForValidation { .. } | Command::RecordValidation { .. } | Command::RecordValidations { .. }) {
+    if matches!(envelope.command, Command::ReadyForValidation { .. } | Command::RecordValidation { .. } | Command::RecordValidations { .. })
+        || crate::validation_checks::names_a_worktree(&envelope.command) {
         let (reading, mut command) = (host.clone(), envelope.command.clone());
         let stamped = steps.step("reading the task's commit with git", alondra_core::clock::spawn_blocking(move || {
             crate::validation_checks::stamp(reading.domain(), reading.delivery_reviews().readings(), &mut command, &tips).map(|()| command)

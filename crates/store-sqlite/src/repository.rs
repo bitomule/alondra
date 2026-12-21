@@ -462,9 +462,12 @@ fn save_grants(c: &Connection, t: &Task) -> Result<()> {
     Ok(())
 }
 /// A recorded folder that is there but holds no git checkout, as a projects root recorded before
-/// worktrees were checked: read as no worktree of the task, and its row and its files stay.
-fn never_a_worktree(path: &Path) -> bool {
-    path.is_dir() && std::fs::symlink_metadata(path.join(".git")).is_err()
+/// worktrees were checked: read as no worktree of the task, and its row and its files stay. The folder
+/// Alondra named after an open task is its worktree even when its `.git` is lost: its next launch
+/// makes it whole.
+fn never_a_worktree(path: &Path, task: &Task) -> bool {
+    let own = !task.state.terminal() && path.file_name().is_some_and(|name| name == alondra_engine_ports::worktrees::slug(&task.id.0).as_str());
+    !own && path.is_dir() && std::fs::symlink_metadata(path.join(".git")).is_err()
 }
 fn save_worktrees(c: &Connection, t: &Task) -> Result<()> {
     for (path, w) in &t.worktrees {
@@ -1695,10 +1698,10 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
             end: end.map(|end| decode(Value::String(end))).transpose()?,
         };
         let path: String = row.get(1)?;
-        if worktree.end.is_none() && never_a_worktree(Path::new(&path)) {
+        let task = state.tasks.get_mut(&TaskId::from(id)).context("worktree task missing")?;
+        if worktree.end.is_none() && never_a_worktree(Path::new(&path), task) {
             continue;
         }
-        let task = state.tasks.get_mut(&TaskId::from(id)).context("worktree task missing")?;
         if worktree.end.is_none() && task.state.terminal() && !Path::new(&path).exists() {
             worktree.end = Some(WorktreeEnd::Removed);
         }
@@ -1892,10 +1895,11 @@ fn policy_name(policy: alondra_core::accounts::Policy) -> &'static str {
 
 /// Adds `interactions.shortened` and, that once, marks the final results an earlier compaction
 /// cut: their body is the excerpt it wrote, `RESULT_LIMIT` characters and its closing marker.
-/// Worktree records made before a worktree could end handed over to another task take that end.
-pub(super) fn allow_handed_over_worktrees(tx: &rusqlite::Transaction<'_>, schema: &str) -> rusqlite::Result<()> {
+/// Worktree records made before a worktree could end handed over to another task, or released
+/// while its task waited with no node, take those ends.
+pub(super) fn allow_every_worktree_end(tx: &rusqlite::Transaction<'_>, schema: &str) -> rusqlite::Result<()> {
     let sql: String = tx.query_row("SELECT sql FROM sqlite_master WHERE type='table' AND name='task_worktree_records'", [], |row| row.get(0))?;
-    if sql.contains("'handed_over'") {
+    if sql.contains("'released_while_idle'") {
         return Ok(());
     }
     tx.execute_batch("ALTER TABLE task_worktree_records RENAME TO task_worktree_records_old;")?;
@@ -1960,6 +1964,39 @@ pub(super) fn add_shortened_column(tx: &rusqlite::Transaction<'_>) -> rusqlite::
     )?;
     Ok(())
 }
+/// Why each running task reads as running, and what the gate holds a waiting turn for. Rows written
+/// before it keep neither until they change, so a trigger asks for the reason on every new write
+/// rather than a check the old rows would fail.
+pub(super) fn add_running_reason_columns(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
+    let present = tx.query_row("SELECT count(*) FROM pragma_table_info('tasks') WHERE name='running_reason'", [], |row| row.get::<_, i64>(0))? == 1;
+    if present {
+        return Ok(());
+    }
+    tx.execute_batch("ALTER TABLE tasks ADD COLUMN running_reason TEXT CHECK(running_reason IN('working','commands','disk','memory','turn','usage','provider_api','tasks','alondra_step','paused'));
+        ALTER TABLE tasks ADD COLUMN turn_held TEXT CHECK(turn_held IN('slot','memory','disk'));
+        CREATE TRIGGER running_task_reason_insert BEFORE INSERT ON tasks WHEN NEW.state='running' AND NEW.running_reason IS NULL BEGIN SELECT RAISE(ABORT,'a running task has no reason'); END;
+        CREATE TRIGGER running_task_reason_update BEFORE UPDATE OF state,running_reason ON tasks WHEN NEW.state='running' AND NEW.running_reason IS NULL BEGIN SELECT RAISE(ABORT,'a running task has no reason'); END;")
+}
+#[cfg(test)]
+mod running_reason_column_tests {
+    #[test]
+    fn rows_stored_before_the_reason_stay_and_a_new_running_row_needs_one() {
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE tasks(id TEXT PRIMARY KEY, state TEXT NOT NULL); INSERT INTO tasks VALUES('old','running');").unwrap();
+        for _again in 0..2 {
+            let tx = conn.transaction().unwrap();
+            super::add_running_reason_columns(&tx).unwrap();
+            tx.commit().unwrap();
+        }
+        let insert = |id: &str, state: &str, reason: Option<&str>| conn.execute("INSERT INTO tasks(id,state,running_reason) VALUES(?1,?2,?3)", rusqlite::params![id, state, reason]);
+        assert!(insert("new", "running", None).is_err());
+        assert!(insert("odd", "running", Some("sleeping")).is_err());
+        assert!(insert("new", "running", Some("disk")).is_ok());
+        assert!(insert("waiting", "not_started", None).is_ok());
+        assert!(conn.execute("UPDATE tasks SET running_reason=NULL WHERE id='new'", []).is_err());
+    }
+}
+
 /// Merges authorized before the user could merge over an unanswered message of theirs overrode none.
 pub(super) fn add_merge_override_column(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
     let present = tx.query_row("SELECT count(*) FROM pragma_table_info('merge_authorizations') WHERE name='despite_pending_message'", [], |row| row.get::<_, i64>(0))? == 1;

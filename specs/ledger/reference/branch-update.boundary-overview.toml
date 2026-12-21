@@ -1,7 +1,0 @@
-[[reference]]
-inputs = "sha256:a1a4ec6e1e760e38a760ad6c291e3ba52d54d83241f50a8636647e103779b630"
-verdict = "met"
-
-[[reference]]
-inputs = "sha256:e40bc62b7f4f819a86a535edb2738421c5722a3672da7f2cee17e218480e3dc4"
-verdict = "met"

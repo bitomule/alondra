@@ -1,3 +1,4 @@
+// implements: merge-queue
 //! Runs, in a task's worktree, the suites whose ledger entry the spec engine lists as not passed at
 //! a commit, and builds the commit that records them. The commands run without a shell, one after
 //! the other, each in a process group of its own so that its time limit stops every process it

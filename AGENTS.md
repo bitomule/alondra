@@ -46,6 +46,7 @@ or in the private repository that keeps it, never here.
   or delete anything on your own.
 
 ## Build and test
+<!-- implements: command-runs/run-and-wake/guide-hands-waits-to-alondra -->
 
 - Build with Bazel through the Makefile: `make build` (`bazelisk build //crates/... //apple:AlondraMac`).
   `.bazelversion` pins Bazel; Rust comes from `rules_rust`.
@@ -70,24 +71,24 @@ or in the private repository that keeps it, never here.
   `Undefined symbols ... .llvm.<hash>`, run `make clean-incremental`. A release (`--config=release`)
   and CI compile from scratch.
 - `alondra spec validate` is the done-check before committing: it must list nothing on the exact
-  commit you push, as CI sees it (`## Specs` below). Most of the repository belongs to the component
-  `legacy`, whose suite `all-tests` is `bazelisk test //...`; `alondra spec run legacy` records it.
-  A test that must not run there carries the tag `manual` in its BUILD file, never an exclusion in
-  the suite. Iterate with `bazelisk test <target>`, then record once when the change is done. Commit
+  commit you push, as CI sees it (`## Specs` below). Code no rule marks is covered by the result Probata
+  records for each Bazel test target that builds on it, one result per target: a change reruns only the
+  targets whose fingerprint changed. A test that must not run there carries the tag `manual` in its BUILD
+  file, never an exclusion. Iterate with `bazelisk test <target>`, then record once when the change is done. Commit
   `specs/ledger/` and any `MODULE.bazel.lock` change with the code. A conflict in `specs/ledger/` is
   resolved by taking the base's files and validating again, never by deleting the ledger.
 - **Iterating on a failure: run the test, not the binary.** Pass the test's name or module path to
   the test binary, `bazelisk test //crates/daemon-engine:daemon_engine_test --test_arg=domain_merges::`
   (several `--test_arg` filters are allowed), instead of the whole target. Each crate has one test
   target. A run you mean to record never has a filter.
-- `alondra spec run legacy` runs `bazelisk test //...`, and Bazel serves unchanged tests from its own
-  test cache: after a `bazelisk test` of the same tree it finishes without rerunning. Never pass
+- `alondra spec run` runs the Bazel test targets whose fingerprint changed, and Bazel serves unchanged tests
+  from its own test cache: after a `bazelisk test` of the same tree it finishes without rerunning. Never pass
   `--test_filter` or tag/size filters to a run you mean to record.
 - **One Bazel queue serves every checkout of the Mac, one pass at a time**: each pass, and each
   minute it runs, holds every other checkout back. Iterate without blocking it
   (`docs/running-tests.md`, "Iterating without blocking the queue"):
   - One full validation per delivery: iterate on the targets of the crates you change, then run
-    `alondra spec run legacy` once, right before delivering. Only a later code change reopens it;
+    `alondra spec run` (no component) once, right before delivering. Only a later code change reopens it;
     a prose or comment edit does not.
   - Rebase only when it is needed: the delivery comes back for a conflict, or once right before that
     full validation. Never on every move of `main`. After a rebase, `bazelisk build` the crates you
@@ -170,6 +171,7 @@ or in the private repository that keeps it, never here.
   in the pull request.
 
 ## Specs
+<!-- implements: spec-cli/run-component/guides-run-pending-once -->
 
 - `alondra.toml` turns specs on for this repository. A component with a folder under `specs/` has
   a boundary and feature files that are its source of truth; `docs/architecture/specs.md` has the
@@ -179,13 +181,13 @@ or in the private repository that keeps it, never here.
   behaviour change in a component with specs changes its feature files first; never edit a spec
   to make a failing test pass.
 - `alondra spec validate` lists what is not validated and runs nothing. After changing a component
-  with specs, its tests or its feature files: `alondra spec run <component>` records its suites,
+  with specs, its tests or its feature files: `alondra spec run` records the suites not validated,
   and a session that did not write the change judges what `validate` still lists (that each test
   checks its scenario, that a reference section is still true) and records each verdict with
   `alondra spec record`. Commit `specs/ledger/` with the change.
-- An implementer passes the suites before asking for validation: `alondra spec run <component>` for
-  every component the work changed and `alondra spec run legacy` last, on the commit it hands over,
-  with the ledger entries committed; `ready_for_validation` is refused with `suites_not_passed`
+- An implementer passes the suites before asking for validation: `alondra spec run` without a
+  component, once, on the commit it hands over (never a list of components by
+  hand; a suite already validated is skipped, `--force` runs it again), with the ledger entries committed; `ready_for_validation` is refused with `suites_not_passed`
   otherwise. When a scenario clashes with a rule of this repository (a test that may not start a
   program, a layer it may not reach), or failed in two rounds, it asks for a change of specs with
   `request_spec_change` or asks the user, instead of trying another way.
@@ -198,14 +200,25 @@ or in the private repository that keeps it, never here.
   Alondra's included, as an additional check that stops broken code entering `main`. It does not
   replace local validation with specs and Bazel, and does not change Alondra's merge behavior.
   Whether the check is required is a branch-protection setting the maintainer decides.
-- CI has no secrets, distribution signing or publishing, and never uses `pull_request_target`.
-  Keep token permissions read-only, pin actions by full commit SHA and preserve GitHub's manual
-  approval for first-time fork contributors. Ad hoc signatures for test executables are allowed.
-- Releases run on the maintainer's Mac. Check workflows may exist; the publisher refuses to run
-  inside GitHub Actions.
+- CI signs and notarizes only from `main` or a version tag, with secrets held by the `release`
+  environment, which waits for the maintainer's approval on every run. A secret belongs to an
+  environment, never to the repository, and only `release` and `cache-warm` exist.
+  `//tools/ci:workflow_policy_test` reads every workflow and refuses a secret outside those
+  environments, `pull_request_target`, `workflow_run`, an action not pinned by full commit SHA and a
+  token that writes outside `release`. Keep token permissions read-only and approve every
+  contributor's first run by hand. Ad hoc signatures for test executables are allowed.
+- `.github/CODEOWNERS` gives the files that control CI and releases one owner, so a pull request
+  that changes them waits for that owner and is never merged automatically.
+- Never export signing keys or copy them anywhere but the `release` environment.
+- The workflow `Release` (`.github/workflows/release.yml`, `deploy/brew/ci-release.py`) builds, signs
+  and notarizes in the `release` environment and leaves a draft in the tap; the maintainer's Mac then
+  runs `deploy/brew/release.sh <version> --from-draft`, which tags and publishes those bytes. The
+  publisher still refuses to run inside GitHub Actions: tag, public release and formula never come
+  from there. `docs/releasing.md` has the flow, the secrets and their rotation.
+- `ci-release.py --dry-run` goes through every step but the upload and reports its seconds; a pull
+  request that changes the release files runs it with no secret.
 - A maintainer may manually dispatch the same read-only checks to probe runners and timings.
 - Tags are never moved and published bytes are never rebuilt or replaced; release a new version.
-- Never export signing keys or copy signing credentials anywhere.
 
 ## Pull requests
 

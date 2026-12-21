@@ -1,4 +1,4 @@
-# spec: branch-update.presented-pr/joined-entry-that-holds-is-delivered
+# spec: branch-update/presented-pr/joined-entry-that-holds-is-delivered [unit]
 name = "a task without stages delivered a pull request that the user accepted, and main recorded the ledger entry of its suite at a fingerprint of its own while changing the tests that judge its scenarios: the merge queue joins both versions and hands the pull request back for the judgments, the node records only that judgment on top of the head the queue made, and presenting at that commit is delivered without the suite being listed"
 max_virtual = "3h"
 

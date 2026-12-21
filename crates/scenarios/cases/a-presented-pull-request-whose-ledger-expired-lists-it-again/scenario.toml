@@ -1,4 +1,4 @@
-# spec: branch-update.presented-pr/expired-are-listed
+# spec: branch-update/presented-pr/expired-are-listed [unit]
 name = "a task without stages delivered a pull request that the user accepted, and main moved on changing the tests that judge its scenarios: the merge queue brings the branch up to date and hands it back, and presenting again at the new head without judging them lists those judgments, and only them, to validate"
 max_virtual = "3h"
 

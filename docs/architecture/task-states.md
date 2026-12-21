@@ -1,3 +1,4 @@
+<!-- implements: task-close -->
 # Task states
 
 What a task shows, who owes its next step, and what keeps it from standing still. This is the
@@ -274,9 +275,13 @@ at the top of `crates/machine-model/src/lib.rs`, so no property covers it:
 - a host released and retaken, an input dropped or held by the host, a turn the provider starts on
   its own, and compaction;
 - Codex: every model host is Claude's;
-- a held plan review (`SettlePlanReview`), a node's `wait_for_tasks`, work declared for after the
+- a held plan review (`SettlePlanReview`), work declared for after the
   merge (`DeclarePostMergeWork`), a hold of a task on its provider (`RecordClaudeHold`) and an
   aborted decision.
+
+The histories of `world::history_with_commands_and_waits` also hand Alondra commands to run
+(`run_command`) and declare waits for other tasks (`wait_for_tasks`); only the property that every
+task in progress has its reason judges them.
 
 ## What a row says
 

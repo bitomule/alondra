@@ -1,4 +1,4 @@
-# spec: branch-update.presented-pr/behind-delivered-as-is
+# spec: branch-update/presented-pr/behind-delivered-as-is [unit]
 name = "a task without stages presents a pull request whose base gained a commit that conflicts with nothing: Alondra leaves the branch as the node pushed it and delivers it at that head"
 max_virtual = "3h"
 

@@ -22,6 +22,29 @@ fn worktrees(state: &DomainState, task: &TaskId) -> Vec<PathBuf> {
     open.into_iter().filter_map(|(path, _)| PathBuf::from(path).canonicalize().ok()).collect()
 }
 
+/// The repository a folder belongs to, as the git directory its worktrees share.
+fn repository_identity(folder: &Path) -> Option<PathBuf> {
+    let dir = git(folder, &["rev-parse", "--path-format=absolute", "--git-common-dir"]).ok()?;
+    PathBuf::from(String::from_utf8_lossy(&dir).trim()).canonicalize().ok()
+}
+
+/// The worktree of the task's own repository: the one Alondra made for it, or else one its node
+/// took over, entered or had a subagent make, when it belongs to the repository of the one Alondra
+/// made. A worktree of another repository the node reached never holds the task's specs.
+fn own_worktree(state: &DomainState, task: &TaskId) -> Option<PathBuf> {
+    let held = state.tasks.get(task)?;
+    let mut open: Vec<_> = held.open_worktrees().collect();
+    open.sort_by_key(|(_, worktree)| worktree.origin != WorktreeOrigin::Task);
+    let mut found = open.into_iter().filter_map(|(path, worktree)| Some((PathBuf::from(path).canonicalize().ok()?, worktree.origin)));
+    let (first, origin) = found.next()?;
+    if origin == WorktreeOrigin::Task {
+        return Some(first);
+    }
+    let home = repository_of_removed(state, task).and_then(|folder| repository_identity(&folder));
+    std::iter::once((first, origin)).chain(found).map(|(path, _)| path)
+        .find(|path| home.is_none() || repository_identity(path) == home)
+}
+
 /// The nearest folder still on disk above a worktree the task had, when it is in a repository.
 fn repository_of_removed(state: &DomainState, task: &TaskId) -> Option<PathBuf> {
     let mut held: Vec<_> = state.tasks.get(task)?.worktrees.iter().collect();
@@ -433,7 +456,7 @@ pub fn write_into(root: &Path, files: &FileBytes) -> Result<BTreeMap<String, Str
 
 impl SpecWorktrees for GitSpecWorktrees {
     fn own(&self, state: &DomainState, task: &TaskId) -> Option<PathBuf> {
-        worktrees(state, task).into_iter().next()
+        own_worktree(state, task)
     }
 
     fn repository(&self, state: &DomainState, task: &TaskId) -> Option<PathBuf> {
@@ -442,6 +465,23 @@ impl SpecWorktrees for GitSpecWorktrees {
 
     fn all(&self, state: &DomainState, task: &TaskId) -> Vec<PathBuf> {
         worktrees(state, task)
+    }
+
+    fn origin(&self, root: &Path) -> Option<String> {
+        let url = git(root, &["config", "--get", "remote.origin.url"]).ok()?;
+        alondra_core::issues::repo_of_remote(String::from_utf8_lossy(&url).trim())
+    }
+
+    fn checked_out_branch(&self, root: &Path) -> Option<String> {
+        let name = git(root, &["symbolic-ref", "--quiet", "--short", "HEAD"]).ok()?;
+        Some(String::from_utf8_lossy(&name).trim().to_owned()).filter(|name| !name.is_empty())
+    }
+
+    fn is_main_checkout(&self, root: &Path) -> Result<bool, String> {
+        let dirs = git(root, &["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"])?;
+        let dirs = String::from_utf8_lossy(&dirs);
+        let mut lines = dirs.lines().map(|dir| Path::new(dir.trim()).canonicalize().ok());
+        Ok(lines.next().flatten() == lines.next().flatten())
     }
 
     fn head(&self, root: &Path) -> Result<SpecSource, String> {
@@ -657,6 +697,41 @@ mod tests {
 
         assert_eq!(port.own(&state, &"t".into()), None);
         assert_eq!(port.commit(&repository, &delivered).unwrap().read("delivered.txt").as_deref(), Some(&b"refunds"[..]));
+    }
+
+    #[test]
+    fn the_specs_of_a_task_never_go_to_a_worktree_of_another_repository_it_entered() {
+        let dir = Directory::new();
+        std::fs::create_dir_all(&*dir).unwrap();
+        let root = dir.canonicalize().unwrap();
+        let init = |name: &str| {
+            let repository = root.join(name);
+            std::fs::create_dir_all(&repository).unwrap();
+            run(&repository, &["init", "-q", "-b", "main"]);
+            std::fs::write(repository.join(".gitignore"), "worktrees/\n").unwrap();
+            run(&repository, &["add", "-A"]);
+            run(&repository, &["commit", "-q", "-m", "Start"]);
+            repository
+        };
+        let (app, other) = (init("app"), init("other"));
+        let made = app.join("worktrees/made");
+        let kept = app.join("worktrees/kept");
+        run(&app, &["worktree", "add", "-q", "-b", "kept", kept.to_str().unwrap()]);
+        let mut task: alondra_domain_model::Task = serde_json::from_value(serde_json::json!({
+            "id": "t", "request_id": "r", "agent_id": "c", "title": "Specs", "state": "running", "revision": 1,
+            "started": true, "review_prs": false, "created_revision": 0, "pending_user_inputs": [], "final_presentation": null, "pr_id": null,
+            "dependencies": [], "stack": null, "documents": {}, "archived": false, "model": null,
+        })).unwrap();
+        let held = |origin| alondra_domain_model::TaskWorktree { origin, branch: None, discard: false, end: None };
+        task.worktrees.insert(made.to_str().unwrap().into(), held(WorktreeOrigin::Task));
+        task.worktrees.insert(other.to_str().unwrap().into(), held(WorktreeOrigin::Entered));
+        let mut state = DomainState::new("epoch");
+        state.tasks.insert("t".into(), task);
+
+        assert_eq!(GitSpecWorktrees.own(&state, &"t".into()), None, "the entered worktree of another repository is not where the task's specs live");
+
+        state.tasks.get_mut(&"t".into()).unwrap().worktrees.insert(kept.to_str().unwrap().into(), held(WorktreeOrigin::Entered));
+        assert_eq!(GitSpecWorktrees.own(&state, &"t".into()), Some(kept.canonicalize().unwrap()), "one entered in the task's own repository still is");
     }
 
     #[test]

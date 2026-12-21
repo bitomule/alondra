@@ -19,6 +19,8 @@ pub struct TaskReading {
     /// What it is doing, or who it waits on, as its lifecycle says; `None` before it starts and
     /// once it ended.
     pub live: Option<alondra_domain::LiveState>,
+    /// Why it reads as running, as the task stores it; present only while its state is `Running`.
+    pub running: Option<RunningReason>,
     pub handed_back: Option<Instruction>,
     pub merge_failure: Option<(u64, String)>,
     /// The open tasks that hold it back, by id.
@@ -775,6 +777,7 @@ impl<'a> Builder<'a> {
                 attention: attention_of(t),
                 activity: state.task_activity(t),
                 live: state.live_state(&t.id),
+                running: t.running_reason,
                 handed_back: state.task_handed_back(&t.id),
                 merge_failure: state.task_merge_failure(&t.id),
                 open_blockers: self.open_blockers.get(&t.id).cloned().unwrap_or_default(),

@@ -1,3 +1,4 @@
+// implements: merge-queue
 //! Running, in a task's own worktree, the suites that bringing its accepted pull request up to date
 //! expired. The suites are the ones the spec engine lists as not passed at the commit; each distinct
 //! command runs once, one after the other, with the time limit its suite declares. When every

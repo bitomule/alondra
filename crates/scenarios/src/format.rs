@@ -1,3 +1,4 @@
+// implements: github-reads
 //! A scenario as it is written: one `scenario.toml` per case, a world, steps and the checkpoints
 //! the steps pass through.
 
@@ -41,6 +42,9 @@ pub struct World {
     /// session another one started. By default they all read the same conversations.
     #[serde(default)]
     pub separate_conversations: bool,
+    /// A merge leaves a squash commit on the base branch of the repository's `origin`.
+    #[serde(default)]
+    pub squash_merges: bool,
     /// The user turned on moving a node to another account when its own runs out. Off by default,
     /// as on a new Mac.
     #[serde(default)]
@@ -153,7 +157,7 @@ impl Default for World {
             langs: Self::default_langs(),
             repository: Self::default_repository(),
             accounts: Self::default_accounts(),
-            separate_conversations: false,
+            separate_conversations: false, squash_merges: false,
             moving: false,
             release: alondra_engine_sdk::sdk_owner::backend::this_release(),
             context_window: None,
@@ -203,8 +207,9 @@ pub enum Step {
     /// daemon must turn it down with that code.
     OrchestratorAssign { task: String, #[serde(default)] refused: Option<String> },
     /// The node of `task` registers a pull request it opened, by the scenario's repository or by
-    /// `repository` when it names it at another address.
-    RegisterPr { task: String, number: u64, #[serde(default)] repository: Option<String> },
+    /// `repository` when it names it at another address. With `worktree`, it names its worktree of
+    /// that repository and the branch checked out there, as `register_pr`'s `worktree` does.
+    RegisterPr { task: String, number: u64, #[serde(default)] repository: Option<String>, #[serde(default)] worktree: bool },
     /// The node of `task` presents the pull requests as its result, and `text` when it says what it
     /// delivers in words. With `refused`, the daemon must turn the delivery down with that code, and
     /// nothing is presented.
@@ -311,6 +316,20 @@ pub enum Step {
     /// The node of `task` says it waits for the disk because it could not write `path`, as
     /// `wait_for_machine` does.
     WaitForDisk { task: String, path: String },
+    /// The node of `task` says it waits for the MCP server `server`, as `wait_for_mcp` does.
+    WaitForMcp { task: String, server: String },
+    /// The node of `task` hands Alondra one command in the call `call`, as `run_command` does: a
+    /// command of the runner's own, which runs until `command_ends` names the call.
+    RunCommand { task: String, call: String },
+    /// The command of the call `call` of `task` ends with exit 0, and the step ends once the daemon
+    /// recorded its end.
+    CommandEnds { task: String, call: String },
+    /// The user presses Connect on the card of the tasks that wait for an MCP server, whose id
+    /// starts with `card`, as the apps do: the daemon must answer at once with a page to sign in
+    /// at, `opens` when the case names it.
+    McpConnect { card: String, #[serde(default)] opens: Option<String> },
+    /// The user presses Reconnect on that card, as the apps do.
+    McpReconnect { card: String },
     /// The user writes to the node of `task` from the task's screen of the app; with
     /// `from_user = false`, the orchestrator tells it instead.
     Tell { task: String, text: String, #[serde(default = "Step::from_user")] from_user: bool },
@@ -344,8 +363,9 @@ pub enum Step {
     /// Claude exits as soon as a host of `task` starts it, in any session, as long as `broken`.
     ClaudeBroken { task: String, #[serde(default = "yes")] broken: bool },
     /// The folder of the worktree of `task` is deleted from disk, as `rm -rf` leaves it: git still
-    /// records it. With `branch`, git forgets the record and the task's branch is deleted too.
-    DeleteWorktree { task: String, #[serde(default)] branch: bool },
+    /// records it. With `branch`, git forgets the record and the task's branch is deleted too. With
+    /// `leaves`, a program that was still writing then makes the folder again with only that file.
+    DeleteWorktree { task: String, #[serde(default)] branch: bool, #[serde(default)] leaves: Option<String> },
     /// The user presses the option `option` of the card the daemon shows for `task` whose id starts
     /// with `card`, as the app does it from the view.
     Answer { card: String, option: String, #[serde(default)] text: Option<String> },
@@ -382,6 +402,12 @@ pub enum Step {
         /// Files written into the worktree that no commit holds, such as the image a mockup is
         /// proposed from.
         #[serde(default)] images: Vec<ProposedFile> },
+    /// The node of `task` opens a worktree of `repository`, another repository than the scenario's,
+    /// as EnterWorktree does from a checkout of it: a new repository whose `origin` is `repository`
+    /// on GitHub and whose `base` branch GitHub reports at its first commit, with `files` committed
+    /// on the branch `branch` the worktree is on. With `made_by_node`, the node made it itself with
+    /// `git worktree add` and Alondra records nothing of it.
+    OtherRepository { task: String, repository: String, branch: String, base: String, files: Vec<ProposedFile>, #[serde(default)] made_by_node: bool },
     /// The node of `task` proposes the specs of its plan, as `propose_specs` does. With `refused`,
     /// the daemon must turn it down with that code.
     ProposeSpecs { task: String, level: String, files: Vec<ProposedFile>, #[serde(default)] refused: Option<String> },
@@ -452,7 +478,9 @@ pub enum MainLedger {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case", deny_unknown_fields)]
 pub enum GithubChange {
-    OpenPr { number: u64, head: String, base: String, #[serde(default)] draft: bool },
+    /// With `repository`, the PR is of that repository, from the branch `head` of the task's
+    /// worktree of it (`other_repository`), at the commit that branch is on.
+    OpenPr { number: u64, head: String, base: String, #[serde(default)] draft: bool, #[serde(default)] repository: Option<String> },
     /// The PR leaves draft, as `gh pr ready` does.
     MarkReady { number: u64 },
     MergeExternally { number: u64 },
@@ -480,6 +508,8 @@ pub enum GithubChange {
     Resolve { number: u64 },
     /// The account spends GitHub's rate limit: GitHub refuses every call for `lasts`, a duration.
     RateLimit { lasts: String },
+    /// GitHub refuses GraphQL for `lasts`, a duration, and answers REST.
+    HoldGraphql { lasts: String },
 }
 
 #[derive(Debug, Deserialize)]
@@ -605,7 +635,7 @@ impl Scenario {
         for step in &scenario.steps {
             match step {
                 Step::Advance { by } | Step::WeeklyLimit { resets_in: by, .. } => drop(parse_duration(by)?),
-                Step::Github(GithubChange::RateLimit { lasts }) => drop(parse_duration(lasts)?),
+                Step::Github(GithubChange::RateLimit { lasts } | GithubChange::HoldGraphql { lasts }) => drop(parse_duration(lasts)?),
                 Step::Rest { max } => drop(parse_duration(max)?),
                 _ => {}
             }

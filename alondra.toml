@@ -1,14 +1,11 @@
 format = 2
 
 [specs]
+engine = "probata"
 enabled = true
 committed = true
 dir = "specs"
 ignore = ["Cargo.lock", "MODULE.bazel.lock", "Package.resolved", "agent-host/pnpm-lock.yaml", "web/package-lock.json"]
-
-[decisions]
-enabled = true
-dir = "docs/decisions"
 
 [reference]
 enabled = true

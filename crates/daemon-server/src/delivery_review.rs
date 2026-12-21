@@ -1,3 +1,4 @@
+// implements: node-calls
 //! Keeps everything a final delivery goes through before it is stored (its pull requests on
 //! GitHub, its worktree in git, the public review and the store itself) apart from the call that
 //! asked for it. The call is answered within a budget below what a node waits: with the outcome,
@@ -7,6 +8,7 @@ use alondra_core::clock;
 use alondra_core::clock::Instant;
 use std::collections::HashMap;
 use std::future::Future;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -53,6 +55,23 @@ pub struct DeliveryReviews {
     running: Mutex<HashMap<InteractionId, Running>>,
     limits: Mutex<Limits>,
     readings: crate::validation_checks::CommitReadings,
+    listening: AtomicUsize,
+}
+
+/// Counts a caller waiting for an outcome until it gets one or stops waiting.
+struct Listening<'a>(&'a AtomicUsize);
+
+impl<'a> Listening<'a> {
+    fn begin(counter: &'a AtomicUsize) -> Self {
+        counter.fetch_add(1, Ordering::SeqCst);
+        Self(counter)
+    }
+}
+
+impl Drop for Listening<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 /// The kind of call a slow piece of work answers: each says in its own words that it is still
@@ -101,6 +120,12 @@ fn earlier_still_checking() -> DomainError {
 }
 
 impl DeliveryReviews {
+    /// How many callers wait for an outcome right now.
+    #[cfg(test)]
+    pub(crate) fn listening(&self) -> usize {
+        self.listening.load(Ordering::SeqCst)
+    }
+
     pub(crate) fn limits(&self) -> Limits {
         *guard(&self.limits)
     }
@@ -146,6 +171,7 @@ impl DeliveryReviews {
         let Some(mut finished) = self.join_or_start(interaction, fingerprint, work) else {
             return Err(earlier_still_checking());
         };
+        let _listening = Listening::begin(&self.listening);
         match clock::timeout(self.limits().answer_within, finished.wait_for(Option::is_some)).await {
             Err(_) => Err(call.still_checking()),
             Ok(Ok(delivered)) => {

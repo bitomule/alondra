@@ -6,7 +6,7 @@ use crate::domain_merges::{Checks, FakeGithub, MergeState, Merger};
 use crate::domain_runtime::DomainRuntime;
 use alondra_domain_model::*;
 use alondra_engine_doubles::branch_refresh::ScriptedRefresher;
-use alondra_engine_ports::branch_refresh::{BranchRefresher, Owed, Planned, Refresh};
+use alondra_engine_ports::branch_refresh::{BranchRefresher, Owed, Planned, Refresh, RefreshRequest};
 use alondra_engine_ports::spec_worktrees::SpecWorktrees;
 use std::sync::Arc;
 
@@ -84,7 +84,7 @@ fn delivered_at(world: &World) -> String {
     head.clone()
 }
 
-// spec: branch-update.delivered-pr/accepted-merges-without-the-node
+// spec: branch-update/delivered-pr/accepted-merges-without-the-node [unit]
 #[tokio::test]
 async fn an_accepted_pull_request_whose_only_conflicts_are_derived_is_merged_at_its_new_head_without_the_node() {
     let world = conflicting("merges");
@@ -99,7 +99,7 @@ async fn an_accepted_pull_request_whose_only_conflicts_are_derived_is_merged_at_
     assert!(!told(&world.domain).iter().any(|message| message.contains("conflict")), "{:?}", told(&world.domain));
 }
 
-// spec: branch-update.delivered-pr/accepted-with-expired-goes-back-listing-them
+// spec: branch-update/delivered-pr/accepted-with-expired-goes-back-listing-them [unit]
 #[tokio::test]
 async fn an_accepted_pull_request_with_an_expired_judgment_goes_back_naming_only_that_judgment() {
     let world = conflicting("expired");
@@ -115,7 +115,7 @@ async fn an_accepted_pull_request_with_an_expired_judgment_goes_back_naming_only
     assert_eq!(refresh_state(&world), Some(BranchRefreshState::Settled));
 }
 
-// spec: branch-update.delivered-pr/real-conflict-goes-back-as-before
+// spec: branch-update/delivered-pr/real-conflict-goes-back-as-before [unit]
 #[tokio::test]
 async fn an_accepted_pull_request_with_a_conflict_outside_derived_files_goes_back_as_before() {
     let world = conflicting("real");
@@ -129,7 +129,7 @@ async fn an_accepted_pull_request_with_a_conflict_outside_derived_files_goes_bac
     assert!(world.github.merged.lock().unwrap().is_empty());
 }
 
-// spec: branch-update.delivered-pr/awaiting-review-is-brought-up-to-date
+// spec: branch-update/delivered-pr/awaiting-review-is-brought-up-to-date [unit]
 #[tokio::test]
 async fn a_delivered_pull_request_the_user_has_not_decided_on_is_left_alone_and_the_node_is_told_nothing() {
     let (_home, domain, github) = presented("undecided", false);
@@ -146,7 +146,7 @@ async fn a_delivered_pull_request_the_user_has_not_decided_on_is_left_alone_and_
     assert!(world.github.merged.lock().unwrap().is_empty());
 }
 
-// spec: branch-update.delivered-pr/restart-after-the-push
+// spec: branch-update/delivered-pr/restart-after-the-push [unit]
 #[tokio::test]
 async fn a_restart_between_the_push_and_its_record_carries_the_delivery_to_the_pushed_head() {
     let world = conflicting("after-push");
@@ -161,7 +161,7 @@ async fn a_restart_between_the_push_and_its_record_carries_the_delivery_to_the_p
     assert!(world.git.publications().is_empty(), "nothing is pushed again");
 }
 
-// spec: branch-update.delivered-pr/restart-after-the-push
+// spec: branch-update/delivered-pr/restart-after-the-push [unit]
 #[tokio::test]
 async fn a_planned_update_whose_pushed_head_github_reports_is_carried_and_settled_without_pushing_again() {
     use alondra_engine_ports::github::PrMerger as _;
@@ -177,7 +177,7 @@ async fn a_planned_update_whose_pushed_head_github_reports_is_carried_and_settle
     assert!(world.git.planned_requests().is_empty(), "nothing is pushed again");
 }
 
-// spec: branch-update.delivered-pr/restart-before-the-push
+// spec: branch-update/delivered-pr/restart-before-the-push [unit]
 #[tokio::test]
 async fn a_restart_before_the_push_drops_the_update_and_goes_on_as_before() {
     let world = conflicting("before-push");
@@ -192,10 +192,11 @@ async fn a_restart_before_the_push_drops_the_update_and_goes_on_as_before() {
     assert!(handed_back[0].contains("conflicts with main"), "{}", handed_back[0]);
 }
 
-// spec: branch-update.delivered-pr/stacked-goes-back-as-before
+// spec: branch-update/delivered-pr/stacked-goes-back-as-before [unit]
 #[tokio::test]
-async fn a_pull_request_stacked_on_another_goes_back_as_before() {
-    let (_home, domain, github) = crate::domain_merges::tests::stacked("main");
+async fn a_pull_request_stacked_on_one_still_open_is_not_brought_up_to_date() {
+    use alondra_engine_ports::github::PrMerger as _;
+    let (_home, domain, github) = crate::domain_merges::tests::stacked_open("main");
     let github = Arc::new(github);
     let git = Arc::new(ScriptedRefresher::default());
     domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree));
@@ -204,15 +205,34 @@ async fn a_pull_request_stacked_on_another_goes_back_as_before() {
     if let Some(Ok(child)) = github.statuses.lock().unwrap().get_mut(&8) {
         child.merge_state = MergeState::Conflicting;
     }
-    let mut merger = now();
-    merger.merge_due(&*domain, &*github).await.unwrap();
-    assert!(git.planned_requests().is_empty() && github.merged.lock().unwrap().is_empty());
-    assert!(domain.state().unwrap().branch_refreshes.is_empty());
-    let InteractionPayload::Delivery { feedback, .. } = &domain.state().unwrap().interactions[&InteractionId::from("d-down")].payload else { panic!("a delivery") };
-    assert!(feedback.iter().any(|f| f.body.contains(": it has conflicts with main:")), "{feedback:?}");
+    let pr = domain.state().unwrap().pull_requests[&PrId::from("pr-down")].clone();
+    let status = github.status(&pr).await.unwrap();
+    let outcome = crate::branch_refresh_flow::bring_up_to_date(&*domain, &*github, &pr, &status).await.unwrap();
+    assert_eq!(outcome, alondra_engine_ports::branch_refresh::Outcome::Declined("the pull request is stacked on another".into()));
+    now().merge_due(&*domain, &*github).await.unwrap();
+    assert!(git.planned_requests().is_empty() && domain.state().unwrap().branch_refreshes.is_empty());
+    assert!(github.merged.lock().unwrap().is_empty());
+    let handed_back = feedback_of(&domain, "d-down");
+    assert_eq!(handed_back.len(), 1, "{handed_back:?}");
+    assert!(handed_back[0].contains(&format!("conflicts with {}", status.base)), "{}", handed_back[0]);
 }
 
-// spec: branch-update.delivered-pr/other-base-goes-back-as-before
+#[tokio::test]
+async fn an_update_another_caller_is_pushing_is_neither_dropped_nor_started_again() {
+    use alondra_engine_ports::github::PrMerger as _;
+    let world = conflicting("claimed");
+    command(&world.domain, Actor::System, "planned", Command::RecordBranchRefresh { pr_id: "pr".into(), from_head: HEAD.into(), to_head: PUSHED.into() });
+    let pr = world.domain.state().unwrap().pull_requests[&PrId::from("pr")].clone();
+    let status = world.github.status(&pr).await.unwrap();
+    let pushing = world.domain.ports().branch_update_claims().claim(&pr.id).unwrap();
+    let outcome = crate::branch_refresh_flow::bring_up_to_date(&*world.domain, &*world.github, &pr, &status).await.unwrap();
+    assert_eq!(outcome, alondra_engine_ports::branch_refresh::Outcome::Pending);
+    assert_eq!(refresh_state(&world), Some(BranchRefreshState::Planned));
+    drop(pushing);
+    assert!(world.domain.ports().branch_update_claims().claim(&pr.id).is_some());
+}
+
+// spec: branch-update/delivered-pr/other-base-goes-back-as-before [unit]
 #[tokio::test]
 async fn a_pull_request_that_does_not_target_the_default_branch_goes_back_as_before() {
     let world = conflicting("release");
@@ -230,8 +250,191 @@ async fn a_pull_request_that_does_not_target_the_default_branch_goes_back_as_bef
     assert!(handed_back[0].contains(": it has conflicts with release: "), "{}", handed_back[0]);
 }
 
-// spec: branch-update.boundary/depends-only-on-spec-engine
-#[test]
-fn every_file_of_another_component_the_branch_update_flow_reaches_belongs_to_a_declared_dependency() {
-    crate::test_support::assert_reaches_only_declared_components("branch-update", "engine-github", &[include_str!("branch_refresh_flow.rs")], alondra_domain_model::specs::engine::matches);
+/// The stacked pull requests of `domain_merges::tests::stacked`, the lower one merged: the refresher
+/// answers `planned` for the one above, and publishing it moves GitHub.
+fn restackable(planned: Planned) -> (Home, Arc<DomainRuntime>, Arc<FakeGithub>, Arc<ScriptedRefresher>) {
+    let (home, domain, github) = crate::domain_merges::tests::stacked("main");
+    let github = Arc::new(github);
+    let git = Arc::new(ScriptedRefresher::default());
+    domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree));
+    domain.ports().provide::<dyn BranchRefresher>(git.clone());
+    git.plans(planned);
+    git.plans(Planned::NotStacked);
+    let remote = github.clone();
+    git.after_publishing(move |refresh| {
+        if let Some(Ok(child)) = remote.statuses.lock().unwrap().get_mut(&8) {
+            child.head = refresh.new_head.clone();
+            child.merge_state = MergeState::Clean;
+        }
+    });
+    (home, domain, github, git)
+}
+
+// spec: branch-update/stacked-pr/stacked-task-restacked [unit]
+#[tokio::test]
+async fn an_accepted_stacked_task_is_replayed_before_its_base_moves_and_merged_at_the_new_head() {
+    let (_home, domain, github, git) = restackable(builds_pushed());
+    let mut merger = now();
+    for _ in 0..3 {
+        merger.merge_due(&*domain, &*github).await.unwrap();
+    }
+    assert_eq!(git.planned_requests()[0].merged_below, [HEAD]);
+    assert_eq!(git.planned_requests()[0].base, "main");
+    assert_eq!(git.publications().len(), 1);
+    assert_eq!(*github.calls.lock().unwrap(), vec!["retarget 8 main".to_owned(), "merge 8".into()]);
+    assert_eq!(*github.merged.lock().unwrap(), vec![(8, PUSHED.to_owned(), MergeMethod::Squash)]);
+    assert!(feedback_of(&domain, "d-down").is_empty());
+}
+
+// spec: branch-update/stacked-pr/real-conflict-goes-back [unit]
+#[tokio::test]
+async fn a_conflict_replaying_a_stacked_pull_request_goes_back_naming_its_files() {
+    let (_home, domain, github, git) = restackable(Planned::NotDerived { conflicted: vec!["src/lib.rs".into()] });
+    now().merge_due(&*domain, &*github).await.unwrap();
+    assert!(git.publications().is_empty() && github.merged.lock().unwrap().is_empty());
+    let handed_back = feedback_of(&domain, "d-down");
+    assert_eq!(handed_back.len(), 1, "{handed_back:?}");
+    assert!(handed_back[0].contains("conflicts with main in src/lib.rs") && handed_back[0].contains(&format!("--onto origin/main {HEAD}")), "{}", handed_back[0]);
+}
+
+fn feedback_of(domain: &DomainRuntime, delivery: &str) -> Vec<String> {
+    let InteractionPayload::Delivery { feedback, .. } = &domain.state().unwrap().interactions[&InteractionId::from(delivery)].payload else { panic!("a delivery") };
+    feedback.iter().map(|f| f.body.clone()).collect()
+}
+
+// spec: branch-update/stacked-pr/expired-entry-goes-back-naming-it [unit]
+#[tokio::test]
+async fn an_entry_that_expired_on_the_replayed_branch_goes_back_naming_only_it() {
+    let (_home, domain, github, git) = restackable(builds_pushed());
+    git.expires(Ok(Owed { suites: vec!["lib/unit".into()], judgments: vec![] }));
+    let mut merger = now();
+    for _ in 0..3 {
+        merger.merge_due(&*domain, &*github).await.unwrap();
+    }
+    assert!(github.merged.lock().unwrap().is_empty());
+    let handed_back = feedback_of(&domain, "d-down");
+    assert_eq!(handed_back.len(), 1, "{handed_back:?}");
+    assert!(handed_back[0].contains("lib/unit") && handed_back[0].contains("nothing to resolve") && !handed_back[0].contains("conflicts with"), "{}", handed_back[0]);
+}
+
+// spec: branch-update/stacked-pr/restart-after-the-push [unit]
+#[tokio::test]
+async fn a_restart_between_the_push_of_a_replay_and_its_record_merges_once_at_the_pushed_head() {
+    let (_home, domain, github, git) = restackable(Planned::NotStacked);
+    command(&domain, Actor::System, "plan", Command::RecordBranchRefresh { pr_id: "pr-down".into(), from_head: "2".repeat(40), to_head: PUSHED.into() });
+    if let Some(Ok(child)) = github.statuses.lock().unwrap().get_mut(&8) {
+        child.head = PUSHED.into();
+    }
+    let mut merger = now();
+    for _ in 0..3 {
+        merger.merge_due(&*domain, &*github).await.unwrap();
+    }
+    assert_eq!(*github.merged.lock().unwrap(), vec![(8, PUSHED.to_owned(), MergeMethod::Squash)]);
+    assert!(git.publications().is_empty(), "nothing is pushed again");
+}
+
+/// Replays each pull request once, to a head of its own, and moves GitHub to it.
+struct Restacking {
+    github: Arc<FakeGithub>,
+    pushed: std::sync::Mutex<Vec<u64>>,
+}
+
+impl BranchRefresher for Restacking {
+    fn plan(&self, request: &RefreshRequest) -> Planned {
+        if request.merged_below.is_empty() {
+            return Planned::UpToDate;
+        }
+        if request.head.starts_with('f') {
+            return Planned::NotStacked;
+        }
+        Planned::Ready(Refresh { new_head: format!("f{}", &request.head[1..]), base_tip: "b".repeat(40), taken: vec![] })
+    }
+
+    fn publish(&self, request: &RefreshRequest, refresh: &Refresh) -> Result<(), String> {
+        let number: u64 = request.head_ref.trim_start_matches('b').parse().map_err(|_| "no such branch".to_owned())?;
+        if let Some(Ok(status)) = self.github.statuses.lock().unwrap().get_mut(&number) {
+            status.head = refresh.new_head.clone();
+        }
+        self.pushed.lock().unwrap().push(number);
+        Ok(())
+    }
+
+    fn expired(&self, _: &std::path::Path, _: &str) -> Result<Owed, String> {
+        Ok(Owed::default())
+    }
+}
+
+/// Task `t` delivers pull request 7 and, each on the branch of the one before, those up to `top`.
+fn train(tag: &str, top: u64) -> (Home, Arc<DomainRuntime>, Arc<FakeGithub>, Arc<Restacking>, Vec<DeliveryTarget>) {
+    let (home, domain, github) = presented(tag, false);
+    let github = Arc::new(github);
+    let git = Arc::new(Restacking { github: github.clone(), pushed: Default::default() });
+    domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree));
+    domain.ports().provide::<dyn BranchRefresher>(git.clone());
+    let mut targets = vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: HEAD.into() }];
+    for number in 7..=top {
+        let head = if number == 7 { HEAD.to_owned() } else { format!("{number:040}") };
+        if number > 7 {
+            let pr_id = PrId(format!("pr{number}"));
+            command(&domain, Actor::Agent { agent_id: "a".into() }, &format!("register-{number}"), Command::RegisterPr {
+                task_id: "t".into(), pr_id: pr_id.clone(), host: "github.com".into(), repository: "owner/repo".into(),
+                number, head: head.clone(), base: format!("b{}", number - 1), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
+            });
+            targets.push(DeliveryTarget::PullRequest { pr_id, head: head.clone() });
+        }
+        github.open(number, &head, Checks::Passed);
+        if let Some(Ok(status)) = github.statuses.lock().unwrap().get_mut(&number) {
+            status.head_ref = format!("b{number}");
+            status.base = if number == 7 { "main".into() } else { format!("b{}", number - 1) };
+        }
+    }
+    command(&domain, Actor::Agent { agent_id: "a".into() }, "present-train", Command::PresentResult {
+        checklist: vec![], attachments: vec![], task_id: "t".into(), interaction_id: "d-train".into(),
+        body: "The train is ready".into(), targets: targets.clone(), is_final: true, nothing_to_review: false,
+        card: CardSpec::delivery("Review the change", &[], true),
+    });
+    (home, domain, github, git, targets)
+}
+
+// spec: branch-update/stacked-pr/long-train-one-push-each [unit]
+// spec: branch-update/stacked-pr/restacked-and-merged [unit]
+#[tokio::test]
+async fn a_train_of_nine_accepted_pull_requests_merges_in_order_with_one_push_each_and_no_message() {
+    let (_home, domain, github, git, targets) = train("train", 15);
+    command(&domain, user(), "accept-train", Command::AcceptDelivery { presentation_id: "d-train".into(), targets });
+    let before = told(&domain).len();
+    let mut merger = now();
+    for _ in 0..40 {
+        merger.merge_due(&*domain, &*github).await.unwrap();
+    }
+    let merged: Vec<u64> = github.merged.lock().unwrap().iter().map(|(number, ..)| *number).collect();
+    assert_eq!(merged, (7..=15).collect::<Vec<_>>());
+    assert_eq!(*git.pushed.lock().unwrap(), (8..=15).collect::<Vec<_>>());
+    assert_eq!(*github.retargets.lock().unwrap(), (8..=15).map(|number| (number, "main".to_owned())).collect::<Vec<_>>());
+    assert!(feedback_of(&domain, "d-train").is_empty());
+    assert!(!told(&domain)[before..].iter().any(|message| message.contains("conflict")), "{:?}", told(&domain));
+}
+
+// spec: branch-update/stacked-pr/awaiting-review-is-restacked [unit]
+#[tokio::test]
+async fn a_stacked_pull_request_the_user_has_not_decided_on_is_replayed_and_stays_theirs_to_decide() {
+    let (_home, domain, github, git, _) = train("undecided", 8);
+    command(&domain, Actor::System, "bottom-merged", Command::ObservePrState {
+        pr_id: "pr".into(), head: HEAD.into(), base: "main".into(), state: PrState::Merged, merged_head: Some(HEAD.into()),
+    });
+    if let Some(Ok(status)) = github.statuses.lock().unwrap().get_mut(&7) {
+        status.state = PrState::Merged;
+    }
+    let mut merger = now();
+    for _ in 0..3 {
+        merger.merge_due(&*domain, &*github).await.unwrap();
+    }
+    assert_eq!(*git.pushed.lock().unwrap(), [8]);
+    let state = domain.state().unwrap();
+    let pr = &state.pull_requests[&PrId::from("pr8")];
+    assert!(pr.head.starts_with('f') && pr.base == "main", "{pr:?}");
+    let InteractionPayload::Delivery { targets, acceptance, .. } = &state.interactions[&InteractionId::from("d-train")].payload else { panic!("a delivery") };
+    assert!(targets.contains(&DeliveryTarget::PullRequest { pr_id: "pr8".into(), head: pr.head.clone() }), "{targets:?}");
+    assert!(acceptance.is_none() && github.merged.lock().unwrap().is_empty());
+    assert!(feedback_of(&domain, "d-train").is_empty());
 }

@@ -1,3 +1,4 @@
+// implements: merge-queue
 //! The order in which the pull requests the user accepted enter the default branch, and the suites
 //! that bringing one of them up to date expired.
 //!
@@ -90,13 +91,14 @@ impl Runs {
         let head = request.head.clone();
         let abandoned = Arc::new(AtomicBool::new(false));
         let wanted = abandoned.clone();
-        let handle = clock::spawn_blocking(move || {
+        let job = clock::spawn_blocking(move || {
             let _one_at_a_time = gate.lock().unwrap_or_else(PoisonError::into_inner);
             if wanted.load(Ordering::SeqCst) {
                 return Ran::NothingToRun;
             }
             runner.run(&request)
         });
+        let handle = tokio::spawn(async move { job.await.unwrap_or_else(|error| Ran::Unavailable(format!("the run did not finish: {error}"))) });
         if let Some(replaced) = self.running.insert(pr.clone(), Running { head, handle, abandoned }) {
             replaced.abandon();
         }

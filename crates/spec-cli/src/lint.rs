@@ -1,3 +1,4 @@
+// implements: spec-cli
 use std::io::Write;
 
 use alondra_spec_engine::{Files, Finding, LintLimits, Project, Rule};
