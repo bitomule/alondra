@@ -411,32 +411,20 @@ fn what_the_spec_engine_lists_at_a_commit_is_what_expired_there() {
     assert_eq!(GitBranchRefresher.expired(&off.task, &head), Ok(Owed::default()));
 }
 
-const BOUNDARY: &str = include_str!("../../../specs/branch-update/boundary.toml");
 const OWN_SOURCES: [&str; 2] = [include_str!("branch_refresh.rs"), include_str!("ledger_driver.rs")];
-
-/// The files the bringing of a branch up to date reaches that another component owns, and which component owns them.
-const REACHED: [(&str, &str); 2] = [("crate::spec_worktree", "spec-reading"), ("alondra_domain_model::specs", "task-flow")];
-
-fn declared_dependencies() -> Vec<&'static str> {
-    let listed = BOUNDARY.lines().find_map(|line| line.strip_prefix("depends_on")).expect("the boundary lists what it depends on");
-    listed.split('"').skip(1).step_by(2).collect()
-}
 
 // spec: branch-update.boundary/depends-only-on-spec-engine
 #[test]
-fn the_components_bringing_a_branch_up_to_date_depends_on_are_the_github_reads_the_spec_engine_the_spec_reading_and_the_task_flow() {
-    assert_eq!(declared_dependencies(), ["github-reads", "spec-engine", "spec-reading", "task-flow"]);
+fn the_components_bringing_a_branch_up_to_date_depends_on_are_the_github_reads_the_spec_engine_the_spec_reading_the_task_close_and_the_task_flow() {
+    let boundaries = crate::test_support::boundaries();
+    let own = boundaries.iter().find(|boundary| boundary.id == "branch-update").expect("the component has a boundary");
+    assert_eq!(own.depends_on, ["github-reads", "spec-engine", "spec-reading", "task-close", "task-flow"]);
 }
 
 // spec: branch-update.boundary/depends-only-on-spec-engine
 #[test]
 fn every_file_of_another_component_the_branch_update_source_reaches_belongs_to_a_declared_dependency() {
-    let declared = declared_dependencies();
-    for source in OWN_SOURCES {
-        for (reached, owner) in REACHED {
-            assert!(!source.contains(reached) || declared.contains(&owner), "{reached} belongs to {owner}, which the boundary does not declare");
-        }
-    }
+    crate::test_support::assert_reaches_only_declared_components("branch-update", "system", &OWN_SOURCES, specs::engine::matches);
 }
 
 const EVIDENCE: &str = "[[judged]]\ninputs = \"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\nverdict = \"met\"\nevidence = [\"sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\"]\n";

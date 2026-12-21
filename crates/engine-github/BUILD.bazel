@@ -36,7 +36,8 @@ incremental_rust_test(
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
     crate_name = "alondra_engine_github",
     crate_root = "src/lib.rs",
-    compile_data = ["//:specs/branch-update/boundary.toml", "//:specs/github-reads/boundary.toml", "//:specs/merge-queue/boundary.toml"],
+    compile_data = ["//:specs/github-reads/boundary.toml", "//:specs/merge-queue/boundary.toml"],
+    data = ["//:spec_files"],
     edition = "2024",
     # Bazel test-setup resolves a relative HOME to this test's TEST_TMPDIR.
     env = {"HOME": ".", "TEST_EXECS": "/bin/cat /bin/sh /usr/bin/git /usr/bin/head /usr/bin/touch /usr/bin/wc tmpdir"},
