@@ -100,6 +100,8 @@ pub enum SpecCmd {
         method: Option<String>,
         #[arg(long, value_enum, help = tr!("On a Probata project, who judged the method", "En un proyecto Probata, quién juzgó el método"))]
         by: Option<RecordJudge>,
+        #[arg(long, value_name = "NAME", help = tr!("On a Probata project, the model that judged; it is kept with the verdict and never reopens the judgment", "En un proyecto Probata, el modelo que juzgó; se guarda con el veredicto y nunca reabre el juicio"))]
+        model: Option<String>,
     },
     #[command(about = tr!("Rewrite these specs as a project Probata reads, in the working tree", "Reescribe estas specs como un proyecto que lee Probata, en el árbol de trabajo"),
         long_about = tr!("Rewrite the specs of Alondra's own engine as a project Probata reads: method tags on every scenario, the TOML of each component, decisions as ADRs, the marks of the tests and an `implements:` line in each file one component claims. It starts only from specs with nothing left to validate, writes the working tree and commits nothing. It exits with 0 when it wrote the migration, 1 when something is left to validate and 2 when the specs cannot be read.", "Reescribe las specs del motor propio de Alondra como un proyecto que lee Probata: etiquetas de método en cada escenario, el TOML de cada componente, las decisiones como ADR, las marcas de los tests y una línea `implements:` en cada fichero que reclama un componente. Solo parte de specs sin nada por validar, escribe en el árbol de trabajo y no hace commit. Sale con 0 si escribió la migración, con 1 si queda algo por validar y con 2 si las specs no se pueden leer."))]
@@ -191,7 +193,7 @@ pub fn record_at(folder: &Path, subject: &str, kind: RecordKind, verdict: Record
     let root = repository_root(folder)?;
     let paths = listed(&root)?;
     let evidence = evidence.iter().map(|path| root.join(path)).collect();
-    let command = SpecCmd::Record { subject: subject.to_owned(), kind, verdict, evidence, reasoning: None, nearest_wrong: None, method: None, by: None };
+    let command = SpecCmd::Record { subject: subject.to_owned(), kind, verdict, evidence, reasoning: None, nearest_wrong: None, method: None, by: None, model: None };
     run_in(&root, paths, command, false, out)
 }
 

@@ -1085,6 +1085,31 @@ fn recording_the_judgment_of_a_method_an_agent_or_a_person_judges() {
     }
 }
 
+// spec: spec-cli/probata-projects/record-keeps-the-model [unit]
+#[test]
+fn recording_a_judgment_keeps_the_model_and_another_model_reopens_nothing() {
+    let root = repository_reviewed_by("agent");
+    let (code, out) = inside(&root, &["run", "billing"]);
+    assert_eq!(code, 0, "{out}");
+    let recorded_with = |model: &str| {
+        let mut command = vec!["record", "billing/refund-what-is-left", "--kind", "judged", "--method", "review", "--by", "agent", "--verdict", "met", "--reasoning", "The refund screen shows what is left"];
+        command.extend(["--model", model]);
+        inside(&root, &command)
+    };
+
+    let (code, out) = recorded_with("model-a");
+
+    assert_eq!(code, 0, "{out}");
+    let entry: serde_json::Value = serde_json::from_str(&git(&root, &["show", &format!("{PROBATA_LEDGER}:{PROBATA_REVIEW_ENTRY}")])).unwrap();
+    assert_eq!(entry["entries"][0]["model"], "model-a");
+    let (code, out) = recorded_with("model-b");
+    assert_eq!(code, 0, "{out}");
+    let entry: serde_json::Value = serde_json::from_str(&git(&root, &["show", &format!("{PROBATA_LEDGER}:{PROBATA_REVIEW_ENTRY}")])).unwrap();
+    assert_eq!(entry["entries"].as_array().unwrap().len(), 1, "{entry}");
+    let (code, report) = probata_report(&root);
+    assert_eq!((code, report["status"].as_str()), (0, Some("clean")), "{report}");
+}
+
 // spec: spec-cli/probata-projects/record-refuses-the-wrong-judge [unit]
 #[test]
 fn recording_a_judged_method_with_another_judge_is_refused() {
