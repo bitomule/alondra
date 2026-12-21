@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0758c8be507ac86644b8bc9f6c0dd0b9",
-      "verdict": "unmet",
+      "fingerprint": "ead0180f72bf5ed67840a10fd5ac4be3",
+      "verdict": "met",
       "evidence": [],
       "inputs": [
         {
@@ -28,6 +28,11 @@
         },
         {
           "role": "child",
+          "id": "spec-engine/repository-check/test-outside-its-suite-fails",
+          "digest": "61ce8d73ec5b8c8f85707bb3ae785a69bb4636cc7cf463ee7fdf025d725b361f"
+        },
+        {
+          "role": "child",
           "id": "spec-engine/repository-check/unmet-judgment-fails",
           "digest": "b0f1479f2f4b44db4490798da75ff13b110b733dd28dd02dbf986b47e69ba1fe"
         },
@@ -37,11 +42,22 @@
           "digest": "0c2682e6f86aab5f0e6bd92c12629022bfde72b3075f6c4df721d3046e99bc04"
         },
         {
+          "role": "child",
+          "id": "spec-engine/repository-check/untested-scenario-fails",
+          "digest": "c133a2b12cea2a7c9b7592c5c15e44f668ad06c3c6e8bdd61e7b21f2a4c1f15e"
+        },
+        {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ],
+      "model": "claude-sonnet-5-5"
+    },
+    {
+      "fingerprint": "0758c8be507ac86644b8bc9f6c0dd0b9",
+      "verdict": "unmet",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
