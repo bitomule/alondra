@@ -1,0 +1,88 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "a2695bd754c73d43f6a60255432acd7e",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "disk-gate/build-volumes/launch-refusal-names-the-volume",
+          "digest": "abc0505851591ad976848b477aaf7bdd7107ee5523036c425e7d2a8221890588"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/build-volumes/named-path-keeps-the-node-waiting",
+          "digest": "becb78d40f7cbcde161c750dc441635e5c04069ae74f3c289f4fa39b8fe951dd"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/build-volumes/named-path-keeps-the-node-waiting-2",
+          "digest": "583d19c1062ca044161dae641b02112f4a58b7ab6701f9cd4b57cf62d604a148"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/build-volumes/named-path-lasts-as-its-task",
+          "digest": "2393f238d9144141290b44669e584fb38ee79d711e55f6dc842c3089623f9fb2"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/build-volumes/named-path-lasts-as-its-task-2",
+          "digest": "fdd05cf6fe9668e2b0ca508fc1d50d9b54d6ac4b6e756128b2e8bc5dd631df53"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/build-volumes/other-projects-go-ahead",
+          "digest": "dbc2c4ec1a1e51ee18cf6ef6d3b544881106f947b6b735d54721178855ca4a0b"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/build-volumes/reads-each-folder-once-per-reading",
+          "digest": "b3fbdbced8b9def8bcb336d67237ef66eba433880675d5ca0fb1625743695d83"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/build-volumes/reads-each-folder-once-per-reading-2",
+          "digest": "6303d15bbee63a08c52f8636c1d02fdd610a9af3c282b7565e7336e5d805e488"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/build-volumes/recovery-needs-margin",
+          "digest": "79a8e8027c3b5d189042a09310ce2b613d6c0fc993b5caa593943aa314f2c47f"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/build-volumes/recovery-needs-margin-2",
+          "digest": "fa205f0859c13566418cb7629c9c132dc48f5918e8323906c3e19b93d32b352b"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/build-volumes/running-nodes-go-on",
+          "digest": "f1b65f002f16c602fa942ee6da951b97b69004b16d6507217cf0459c636800bc"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/build-volumes/unreadable-volume-never-holds",
+          "digest": "32848abf794d1b46ffc553e351aebed5b4633a64018cc4ecfa0c047069418798"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/build-volumes/volume-a-link-leads-to",
+          "digest": "8a2b7e2721b3d42f7faf62d782552007ce5f0e74a3c11003a8e543516ca86c75"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/build-volumes/volume-of-a-task-folder",
+          "digest": "53331374039486253a15653f9efcc3050bec606522fa62fb5a5eaffcbe71495a"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "da35ad4b5a7da070dd6d5d4bbabe18269520c0787aec398199e6ff6b7d0343aa"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
