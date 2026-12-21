@@ -1,0 +1,63 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "bc0cbcb9a9cf15c2c75786ee20c97f43",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-reading/probata-commits/changed-while-it-is-read",
+          "digest": "c5352205fcade2c067142230c0ee5f5686731049797ffcc11875126acc09308f"
+        },
+        {
+          "role": "child",
+          "id": "spec-reading/probata-commits/each-reading-sees-the-ledger-of-now",
+          "digest": "d8cd6d49b85aaaf5a823c592a791a4d5d07f966d8e3dbe51cc670ba7bc8ecb7e"
+        },
+        {
+          "role": "child",
+          "id": "spec-reading/probata-commits/no-other-copy",
+          "digest": "15295b942c160ab36c2dac77d161685cdfed58d0f64dfeeda157c953a22a24b2"
+        },
+        {
+          "role": "child",
+          "id": "spec-reading/probata-commits/only-the-commit-of-the-worktree",
+          "digest": "1232e836b08ad3569c18b050ff62eafedcdec77cfd7ad2f495d4b51552e1edeb"
+        },
+        {
+          "role": "child",
+          "id": "spec-reading/probata-commits/reading-only-reads",
+          "digest": "43acd334f4442b53e52f34b4bf52f93e37bf3a91cfdf2136dc54942e2cc768e2"
+        },
+        {
+          "role": "child",
+          "id": "spec-reading/probata-commits/same-fingerprint-as-the-command",
+          "digest": "2eab553a564b485d8a726da30dae70310ad291f1e24dfd658ae7fa3820cfaf94"
+        },
+        {
+          "role": "child",
+          "id": "spec-reading/probata-commits/says-what-origin-lacks",
+          "digest": "17ccde9fb140c441de21df0dbd1181c756bbb5441f9f3c4c173dd88119aa4cc3"
+        },
+        {
+          "role": "child",
+          "id": "spec-reading/probata-commits/the-two-ledgers-are-joined",
+          "digest": "194232ef931dca41ffe337646d5b564081756399c14d273e89702e32cbe6195c"
+        },
+        {
+          "role": "child",
+          "id": "spec-reading/probata-commits/what-the-branch-changed",
+          "digest": "4b3906f5b8597ea676aa45bc7df5e01cfc0d0dd37ead70d7164e08b524e9df4f"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "af204d752233f2f6870704dccdf8493c1ffd8499e3f5288b62172b86e4e01da8"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
