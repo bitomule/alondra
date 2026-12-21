@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "75fe168421204b1cee485bb67934bd2a",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/pr-branch-advance/advanced-branch-is-the-same-pull-request",
+          "digest": "8c7a4914014fa8031703eba957efdd0bbdc81e212fe52af7f4b14393b299db64"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/pr-branch-advance/another-branch-is-a-reused-address",
+          "digest": "e90f58d90ff55aa40db449225c9aa45cb75c328f143a55fdd4888213f96f33c2"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/pr-branch-advance/read-fills-the-missing-branch",
+          "digest": "b20f9168bf7e7eeff5c0c008c4078c378a195803f6b463f6660e0ef3d45e975a"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/pr-branch-advance/registered-branch-is-a-hint",
+          "digest": "132ffef4eaff088693084f126388c4429ae35e421d1d2674a0da5ad2cf09455e"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
