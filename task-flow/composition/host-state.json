@@ -1,0 +1,118 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "e3deae966bca22654503540f28821b6a",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/host-state/adopted-host-has-no-turn",
+          "digest": "7acdffac355e4029a21e7f4590f0d92190793bd98e7ba8802af5f65b10e8dfda"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/host-state/agreeing-state-records-nothing",
+          "digest": "699a71bae2be75f837b9ed243c7ae32d5fdbc11b677550b2c04710933c028827"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/host-state/claude-host-reports-a-stream-that-ended",
+          "digest": "0658db32a7c3646ac1fc1f41c4869bc61adfa22cd7a6bdc420dba9a63d860f7f"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/host-state/claude-host-reports-its-state",
+          "digest": "1540c1a838f4ec74fd250e57f9ee1170e9208ca83f62266f34f098d14cfcfbee"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/host-state/claude-stream-ends-without-result",
+          "digest": "60eba057b43a6b32cbcd3c4910fcbaef9dbc06ccca54758db419c9a5d4d6f40c"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/host-state/codex-host-reports-its-state",
+          "digest": "8c7a2b1be3ca60ba892706e3837198b4b777efdd306b69ee9075f96a3e8d3faa"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/host-state/escalation-without-a-turn",
+          "digest": "5ea950467cb5c08577807e1350963e5975a85a36f15a1419c0b58123dcf6e0f8"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/host-state/held-input-vanished",
+          "digest": "4d9afb00a1176bff957c6a5913ca79f5203f7cd899f4c405391bc411f830e1b0"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/host-state/host-being-replaced",
+          "digest": "9c950b506d8e510ef04f1d2bdb590b795c1b3f1b7d985f0ee2fc07c5a469af20"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/host-state/host-storage-uncertain",
+          "digest": "288e399a7c90df853d7fcf1b8983d76854b6245dd72dd2624c08f5741d5fc8e8"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/host-state/host-unreliable",
+          "digest": "5b73f8393132d65beb92956d1397c3644d332b160ea0f8541abcf90e0c5d9a08"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/host-state/input-vanished",
+          "digest": "ac7c1692db7bbcc304c9489ce8b4c50b20bfc088604e4aaae07310b01782de32"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/host-state/never-opened",
+          "digest": "4dd9f3bc0f8e05cd42d3047bad3709b2d2cb8b1b3c9c390b0c7283a0c9dfdfba"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/host-state/only-alondra-records",
+          "digest": "ffe95c5fe7beb3c536adb626a95559320fa52d49626fa5d8ea4f32897e261268"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/host-state/records-read-back",
+          "digest": "bdc397e95af638effd0a2cc329e976354b510121d9ca363d472aab75949323f1"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/host-state/reports-on-attach-and-when-asked",
+          "digest": "f1b04541a720cb89daed27addff3b629105733d2fd7bcd84ddcf76d81f907801"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/host-state/stop-asked-for",
+          "digest": "589eb73dbdbc5ebdd17c9ae026228fb10434dc5482acac71153c477ea6e3b0e9"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/host-state/stream-ended-mid-turn",
+          "digest": "1cab4882090d3703e2d2894f0dbb5043c1a9d6371d886cafaadc29fb134ca865"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/host-state/turn-closed-by-host",
+          "digest": "d110c4a0c25c80b9ae2223249ab8c1b91ba99e532fca55597106506078c20373"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/host-state/unapplied-evidence-asks-the-host",
+          "digest": "229d038507db9ff4ef63b56cb271929d53fa6d288ba76cbff58ae45724b19248"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
