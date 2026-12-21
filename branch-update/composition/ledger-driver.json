@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "d2ab879baeab8faa03a273afe6a13780",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "branch-update/ledger-driver/failed-registration-does-not-stop-the-task",
+          "digest": "2121609b368143d771207498a15fca78442d1b8cccb1637ac69b7cca98319292"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/ledger-driver/keeps-a-working-driver",
+          "digest": "4c9ca0df828894bff8d32cdad45c6e2f4a08377a82d3e9f9ea00f4d282062621"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/ledger-driver/merge-in-the-new-worktree-joins",
+          "digest": "da451364041f2676f77cca800e7a10261cab23b4f0fb50f0755ceec4211dab37"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/ledger-driver/no-specs-no-driver",
+          "digest": "1b19e768f0ea1881fd2fe9d26f19d12af495dc34f71bdd1f66b77d1b0584ddef"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/ledger-driver/probata-project-no-driver",
+          "digest": "c521c2ca1750954ef35e28e4e375fc84b6b421dff349a54d6eaddea309d754c9"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/ledger-driver/registers-a-missing-driver",
+          "digest": "a25379fef25c0d9f7681404d296bdfd2b44a36191fd13f49683e60ae524f1771"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/ledger-driver/replaces-a-driver-whose-program-is-gone",
+          "digest": "1fbf80fe67ff65f479450a347468de56b6393bded30da73bab4a8f6b240025c8"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
