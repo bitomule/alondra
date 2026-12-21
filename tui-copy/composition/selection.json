@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "94e88f1599435101686007ebc629a72e",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "tui-copy/selection/click-copies-nothing-double-click-copies-the-path",
+          "digest": "8bbd706a687d3b47371d335616fe05c9b6d6b9791a90f70bfcdb43d54015c91d"
+        },
+        {
+          "role": "child",
+          "id": "tui-copy/selection/click-copies-nothing-double-click-copies-the-path-2",
+          "digest": "43d54da38f83610f41c83b54d9453a74be3150ef0ee80a934a39959541fedb04"
+        },
+        {
+          "role": "child",
+          "id": "tui-copy/selection/drag-copies-the-block-as-written",
+          "digest": "98fede87c01dd58dedae84db9ebdfa5dd11cd66723131155d5033bb17f7c5c5b"
+        },
+        {
+          "role": "child",
+          "id": "tui-copy/selection/drag-stays-in-its-panel",
+          "digest": "4caf64258774986ed67cc29f70baa7f7dc4e6e1aa2c395647dc3bb5af5a9f691"
+        },
+        {
+          "role": "child",
+          "id": "tui-copy/selection/keys-copy-the-block-and-its-link",
+          "digest": "76e2b777a91c894c930925c21ac2b77979858a9e23e5a6d66b58558f80758447"
+        },
+        {
+          "role": "child",
+          "id": "tui-copy/selection/keys-copy-the-block-and-its-link-2",
+          "digest": "86830bf59de37abedd0d565dc744c08406b6a7df6cc9f3efb3056b1e58687d3c"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
