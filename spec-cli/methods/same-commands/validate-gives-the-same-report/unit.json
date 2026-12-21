@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "38d50f26e7b768cb99731beb374abd22",
+      "fingerprint": "155688c4fa0d05f88031da0d347dc128",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "crates/spec-cli/src/probata_project.rs",
-          "digest": "6bb90d6caeda84debb6bc9bd7971a14d"
+          "digest": "cc3bbad65b9e152e995f58f340db9c4a"
         },
         {
           "role": "implementation",
@@ -74,7 +74,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "436b8f0ab7b14bd5af16cdf6245c73e8"
+          "digest": "cd6a5c38c357289277008904c6a8a77c"
         },
         {
           "role": "package",
@@ -134,7 +134,7 @@
         {
           "role": "selector",
           "id": "MODULE.bazel.lock",
-          "digest": "05c0308acdca19cdd29016740b2ba0cf"
+          "digest": "469edff6d6f2e3893b46ce777c65f576"
         },
         {
           "role": "selector",
@@ -639,7 +639,7 @@
         {
           "role": "selector",
           "id": "crates/system/BUILD.bazel",
-          "digest": "9886939cc54f75816d11463c48214654"
+          "digest": "13ec3353e496a33ae0da2bd80db691d2"
         },
         {
           "role": "selector",
@@ -834,13 +834,13 @@
         {
           "role": "test",
           "id": "crates/alondra/tests/spec_commands.rs",
-          "digest": "864039356dc9efdc80f688878ba6b686"
+          "digest": "714bcb8f1e924925bfa7a13bf691caa1"
         }
       ]
     },
     {
-      "fingerprint": "155688c4fa0d05f88031da0d347dc128",
-      "verdict": "incomplete",
+      "fingerprint": "38d50f26e7b768cb99731beb374abd22",
+      "verdict": "met",
       "evidence": []
     },
     {
