@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "6d43b406b6632636410fea6123fc90d3",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "github-reads/budget/an-hour-of-following",
+          "digest": "2f7946b9e677e739cd1df6b9b9e6f954dcc19e875fd91b791920d78f00596ce2"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/budget/ended-task-not-read",
+          "digest": "11028381274d470691a9381415d31606f0b65590a42e5dfc4363434b9fdf51ce"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/budget/hourly-line",
+          "digest": "dbe87b9349558d6bdc63ecae228ae0d88c8366d4724d5519bd69238c69975f29"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/budget/missing-pr-in-a-batch",
+          "digest": "b6609fad5dbd1b859a018d741c3661aeecac2c1be8b027fb5a5bbc6747de9ebd"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/budget/one-call-per-repository",
+          "digest": "28d21b3de34873a7fe34db7e9cf1e1342d389e5422b2da541379655a179f45b8"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/budget/owed-close-still-read",
+          "digest": "0bac1cfd5a42dbba6f033d85253c834c3e2fa5b896a0b6e1d2acf857cc89b4a9"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/budget/unknown-verdict-not-asked-on-every-change",
+          "digest": "95a6461a8de5d5389e080691eacffbd6215de0525c3c4a16456b50458da9e3e4"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/budget/verdicts-one-call-per-repository",
+          "digest": "73b2d9ab77006fa8d0ee406128a5da4f3569afcb9a946bdd085bc413cd70b3e8"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
