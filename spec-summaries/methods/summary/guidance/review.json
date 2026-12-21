@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "a885a45c7777fb6b5e27685c682224dd",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "code",
+          "id": "crates/cli-mcp/src/mcp.rs",
+          "digest": "53eea1835f51784bcda161d260f6e48c"
+        },
+        {
+          "role": "code",
+          "id": "crates/daemon-server/src/spec_views.rs",
+          "digest": "1a1682106d0a21b119c7a4e611d58302"
+        },
+        {
+          "role": "code",
+          "id": "crates/domain-model/src/spec_card.rs",
+          "digest": "0bb52ce2f91078e63645fdfb27041ad5"
+        },
+        {
+          "role": "code",
+          "id": "crates/domain-model/src/spec_summary.rs",
+          "digest": "85e887b132f33209c236bb7598cdf53d"
+        },
+        {
+          "role": "code",
+          "id": "crates/views/src/spec_summary.rs",
+          "digest": "d28a3d169d2034eb7eeb5da29ba79c96"
+        },
+        {
+          "role": "code",
+          "id": "plugin/skills/alondra/SKILL.md",
+          "digest": "46ea2ff4ccb272a35bfa84a5d1a9989e"
+        },
+        {
+          "role": "code",
+          "id": "plugin/skills/spec-design/SKILL.md",
+          "digest": "5fbc6bd271d177b190914021ba073417"
+        },
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "3752ebe065e13ef35377e17ade7b35b8"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "f9489387efd5305170df5abdc02e3832"
+        },
+        {
+          "role": "method",
+          "id": "review",
+          "digest": "acac82d068cfb51b3e6329a315acdc1d"
+        }
+      ]
+    }
+  ]
+}
