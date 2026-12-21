@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "21080fdf7a9633d2b5f356163eea0c96",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "disk-gate/build-volume-shown/bar-shows-the-fullest-of-several",
+          "digest": "2ba3c5c139f488f707f67dadd5d70d68eb3b745c91362613a5c9088cdcf9f5b5"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/build-volume-shown/bar-shows-the-low-volume",
+          "digest": "ae9512cc1c36e49a7a2d271c7aa1e1f3cb4eaaa74022049cac5ec85b39082b9c"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/build-volume-shown/bar-unchanged-with-room",
+          "digest": "abbca4b90cd13a769273f9ac6447d9b6ab170c4db4f3dca1ce9e5f3280f53ccf"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/build-volume-shown/line-names-volume-and-folder",
+          "digest": "cbf415b15f11f1cbdd5ec445d028043d09d3d0e8c5824232f30329f962c802fd"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/build-volume-shown/line-names-volume-and-folder-spanish",
+          "digest": "61aed6832c2d8c286f76a74ca74f8c5810cd07d10ef5d878d6a30a6ecb8423f0"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
