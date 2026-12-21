@@ -1,0 +1,83 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "be897ff58db1d8d3939fb4bdb3dc0b7a",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "code",
+          "id": "agent-host/antigravity-main.ts",
+          "digest": "d850fae950a6bb1e077e71832ccc0ff9"
+        },
+        {
+          "role": "code",
+          "id": "agent-host/antigravity-session.ts",
+          "digest": "9c3dbad5d80106bae95e39ae9939310d"
+        },
+        {
+          "role": "code",
+          "id": "agent-host/fake-agy-acp.mjs",
+          "digest": "76fc7c6793436c32bd7d53f2f07fd0c9"
+        },
+        {
+          "role": "code",
+          "id": "crates/core/src/antigravity_account.rs",
+          "digest": "f8a00b4cdd8cf0855203c89010016f65"
+        },
+        {
+          "role": "code",
+          "id": "crates/daemon-engine/src/antigravity_accounts.rs",
+          "digest": "fd59770583183a2a3ddd74bfcc77a208"
+        },
+        {
+          "role": "code",
+          "id": "crates/engine-live/src/antigravity_live.rs",
+          "digest": "b859d6e0d20eabfd7143623d4ac48b8b"
+        },
+        {
+          "role": "code",
+          "id": "crates/engine-sdk/src/sdk_owner/antigravity_fixtures.rs",
+          "digest": "51e3191546e0cae43a95cf5b03971ed7"
+        },
+        {
+          "role": "code",
+          "id": "crates/provider-antigravity/BUILD.bazel",
+          "digest": "ba769e73da8b32e0a2dea5301cc88e54"
+        },
+        {
+          "role": "code",
+          "id": "crates/provider-antigravity/Cargo.toml",
+          "digest": "2917fa500d8a2c35d213095243f7c0aa"
+        },
+        {
+          "role": "code",
+          "id": "crates/scenarios/src/antigravity_peer.rs",
+          "digest": "2790c893510990ab53b772cd82eb20aa"
+        },
+        {
+          "role": "code",
+          "id": "crates/system/src/antigravity_account.rs",
+          "digest": "c03f3cea94d2059c61e2990b0c3c0deb"
+        },
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "9f1db598298d53a5ca397187424597e0"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "dd1910ce81aa8e50f22f86cab916d9dd"
+        },
+        {
+          "role": "method",
+          "id": "review",
+          "digest": "acac82d068cfb51b3e6329a315acdc1d"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
