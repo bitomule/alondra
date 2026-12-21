@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "6bbe46b785697bfd3bc6aa8fb29dd824",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "delivery-card/scenario-state/every-scenario-folded",
+          "digest": "aceda19ce1481f88ea5dd5bc3400457703319c715e6119caa5ba7214ee0f20a1"
+        },
+        {
+          "role": "child",
+          "id": "delivery-card/scenario-state/folded-header-in-every-client",
+          "digest": "8e41505fc4025c70ae397398bfcc6f3a2b8a9fee4412d2115fdd8d3987d98e24"
+        },
+        {
+          "role": "child",
+          "id": "delivery-card/scenario-state/not-validated-first",
+          "digest": "bf1e069b246f28e49349a55509d3554777fa13c0270ff71f2bd4865250b12532"
+        },
+        {
+          "role": "child",
+          "id": "delivery-card/scenario-state/state-words",
+          "digest": "0b94c45fe39d53e8258ad899f4607bea521329a8931508929dda4de093eded17"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
