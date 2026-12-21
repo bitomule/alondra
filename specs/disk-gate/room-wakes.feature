@@ -5,8 +5,8 @@ Feature: Room on the disk wakes the tasks that wait for it
   without a message pending. The reading of the disk that finds room again above its floor and
   margin is the event that ends that wait: the gate gives those tasks their turn in the order they
   waited, and each gets a host. A task that rested with nothing pending is handed the line that says
-  the disk had no room and it can run again what was cut. No clock decides it, and a restart in between keeps the
-  wait.
+  the disk had no room and it can run again what was cut. No clock decides it, and a restart in
+  between keeps the wait.
 
   @id:resting-task-wakes-on-room @unit
   Scenario: A task resting with nothing pending wakes when the disk has room
