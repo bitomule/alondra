@@ -1,0 +1,73 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "56a318f4f930f935a888cbba5e50cea5",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-engine/reference/duplicate-section-is-a-problem",
+          "digest": "8fc0f225357973e464ab7b1423d0a8fa7327e38e1b3e7f6d60e761872ac67d10"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/reference/empty-explains-is-a-problem",
+          "digest": "0dcfad8fd4307a492dee3d93d382c9e9b0c96e57ce8b51270239f0e2611cbf42"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/reference/malformed-comment-is-a-problem",
+          "digest": "84beb8e29b165867b52ae95e933f866508a078daac09940801e60c6d9e53940d"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/reference/oversized-document-is-a-problem",
+          "digest": "b3f057fa4e32b5ebf464c7acadd5109db20b74f9bb8212d398765cf548c36736"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/reference/reads-sections",
+          "digest": "95ebd9ec803c0ea047415d6c8c05dda43bd309e1a0bdf155bd6dab71fd021e4a"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/reference/reference-off-reads-no-file",
+          "digest": "9fb13327181440731475d24732e7abe9530a70820ca256e818a54814b42617ff"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/reference/section-follows-what-it-explains",
+          "digest": "d263fac74d71eb918a7e1eeb59b6a012545bbecc7c8644d769990196eb50554d"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/reference/section-ignores-what-it-does-not-explain",
+          "digest": "7394f318e1b3214d67052cf1c687db43ef48f86464bee442b15946bff10d4f90"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/reference/section-without-comment-is-a-problem",
+          "digest": "fb838819bb3471acfeb38a78aa125bb048da5609bad412df63363972535477d5"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/reference/text-before-the-first-section-is-free",
+          "digest": "81c5c3b5c4d102294452e204e320e98669528136218531e69d333b37c87a2e42"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/reference/unknown-target-is-a-problem",
+          "digest": "6983c8c45de6e50c3d7a23b6dfef0578fa32aa4d26e6fec5a4c7feb77d130d8d"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
