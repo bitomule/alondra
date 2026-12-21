@@ -391,6 +391,30 @@ class BazelTestTmpdirTest(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in self.root.iterdir()), ["bt.alive", "bt.unowned"])
 
 
+    def test_the_folder_of_a_dead_wrapper_goes_with_what_still_ran_inside_it(self):
+        dead = subprocess.Popen(["true"])
+        dead.wait()
+        orphan = self.root / "bt.orphan"
+        orphan.mkdir()
+        (orphan / ".owner").write_text(f"{dead.pid}\n")
+        pid = self.root.parent / f"{self.root.name}.left.pid"
+        self.addCleanup(pid.unlink, missing_ok=True)
+        self.addCleanup(end, pid)
+        subprocess.run(["/bin/sh", "-c", f"""cd "{orphan}" && python3 -c '
+import os, sys
+os.setsid()
+open(sys.argv[1], "w").write(str(os.getpid()))
+os.execv("/bin/sleep", ["sleep", "600"])
+' "{pid}" </dev/null >/dev/null 2>&1 &
+until [ -s "{pid}" ]; do sleep 0.01; done"""], check=True)
+        left = int(pid.read_text())
+        self.assertTrue(running(left))
+
+        self.assertEqual(self.run_wrapped("true"), 0)
+        while running(left):
+            time.sleep(0.01)
+        self.assertFalse(orphan.exists())
+
 def cases(suite):
     for item in suite:
         yield from cases(item) if isinstance(item, unittest.TestSuite) else [item]

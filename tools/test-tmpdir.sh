@@ -281,10 +281,21 @@ empty() {
     find "$1" -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null
 }
 
+# Kills each process of this user whose working folder or standard input is inside folder $1, as a
+# child a test left when its wrapper died: removing the folder alone left it running.
+end_running_in() {
+    folder=$(cd "$1" 2>/dev/null && pwd -P) || return 0
+    PATH=$PATH:/usr/sbin lsof -a -u "$(id -u)" -d cwd,0 -Fpn 2>/dev/null |
+        awk -v folder="$folder" '/^p/ { pid = substr($0, 2) } /^n/ && (substr($0, 2) == folder || index(substr($0, 2), folder "/") == 1) { print pid }' |
+        sort -u | while read -r pid; do kill -KILL "$pid" 2>/dev/null; done
+}
+
 for stale in "$root"/bt.*; do
     owner=$(cat "$stale/.owner" 2>/dev/null) || continue
     case $owner in '' | *[!0-9]*) continue ;; esac
-    kill -0 "$owner" 2>/dev/null || remove "$stale"
+    kill -0 "$owner" 2>/dev/null && continue
+    end_running_in "$stale"
+    remove "$stale"
 done
 
 # /usr/bin/python3 is an Xcode shim: with no entry in xcrun_db for the HOME, which is a new file for
