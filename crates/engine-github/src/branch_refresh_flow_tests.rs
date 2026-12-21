@@ -229,3 +229,19 @@ async fn a_pull_request_that_does_not_target_the_default_branch_goes_back_as_bef
     assert_eq!(handed_back.len(), 1, "{handed_back:?}");
     assert!(handed_back[0].contains(": it has conflicts with release: "), "{}", handed_back[0]);
 }
+
+const BOUNDARY: &str = include_str!("../../../specs/branch-update/boundary.toml");
+
+/// The files the flow reaches that another component owns, and which component owns them.
+const REACHED: [(&str, &str); 2] = [("crate::domain_github", "github-reads"), ("alondra_engine_ports::spec_reading", "task-flow")];
+
+// spec: branch-update.boundary/depends-only-on-spec-engine
+#[test]
+fn every_file_of_another_component_the_branch_update_flow_reaches_belongs_to_a_declared_dependency() {
+    let listed = BOUNDARY.lines().find_map(|line| line.strip_prefix("depends_on")).expect("the boundary lists what it depends on");
+    let declared: Vec<&str> = listed.split('"').skip(1).step_by(2).collect();
+    let flow = include_str!("branch_refresh_flow.rs");
+    for (reached, owner) in REACHED {
+        assert!(!flow.contains(reached) || declared.contains(&owner), "{reached} belongs to {owner}, which the boundary does not declare");
+    }
+}
