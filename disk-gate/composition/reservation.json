@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "8dffb62cfd4df305116a7a8b2138ef08",
-      "verdict": "unmet",
+      "fingerprint": "e75ac3304adb2c8de8818df0adab6968",
+      "verdict": "met",
       "evidence": [],
       "inputs": [
         {
@@ -15,6 +15,11 @@
           "role": "child",
           "id": "disk-gate/reservation/never-under-one-gigabyte",
           "digest": "2b79807918a91672849b8805fa2a90ca3aa26cbdb22545447d3bbfa1927767a7"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/reservation/node-at-work-reserves-what-is-left",
+          "digest": "0e8dd591493d7b023a4c3e27473847227aaeff32816856bb6b8719dc47f7c4e6"
         },
         {
           "role": "child",
@@ -37,6 +42,12 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ],
+      "model": "claude-sonnet-5-5"
+    },
+    {
+      "fingerprint": "8dffb62cfd4df305116a7a8b2138ef08",
+      "verdict": "unmet",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
