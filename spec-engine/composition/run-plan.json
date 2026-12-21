@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "618b08cdfda9741fe1b373d1ce9353f1",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-engine/run-plan/default-time-limit",
+          "digest": "ac0a01b725b9ad26ff7b0cb13fe283cae2801d30d5319b820e0e7bbaf57a83a7"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/run-plan/passed-suite-is-recorded",
+          "digest": "066bb40250494ce0c64490823b817fc5b5ab0cf78af314cf89d5f5e4f0610754"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/run-plan/plans-every-suite",
+          "digest": "fcb0c58e70e2971644cee9162247641761ebd2de9aaab437bbfb4231a7d330d6"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/run-plan/plans-one-suite",
+          "digest": "eb40df745344891063b346c70fee4124a5ca26d3a529353aecf4df87a89b430d"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/run-plan/recording-never-touches-other-entries",
+          "digest": "aaa585cfd4f0318498388fefa45a12330e9a74034d6775b52ad3412b6ec10464"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/run-plan/unknown-component-or-suite",
+          "digest": "85106188a1291d68e71bb3563d253055366eafd4f8bcff7b2c979ab75e152966"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
