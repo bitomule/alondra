@@ -1,0 +1,128 @@
+name = "a node whose delivery was accepted and merged with a point of its plan left for after the merge stops in the turn Alondra gave it to run that work, and again each time it is woken: its work after the merge is still owed and the node is woken again, instead of the task resting delivered with no card"
+max_virtual = "2h"
+
+[[step]]
+do = "request"
+text = "Publish the release from CI"
+task = "t1"
+title = "Publish the release from CI"
+
+[[step]]
+do = "node"
+task = "t1"
+
+[[step]]
+do = "plan"
+task = "t1"
+request = "plan"
+plan = "# Publish the release from CI\n\n- [ ] Build and sign the release in CI\n- [ ] Create the secrets of the release environment"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "press"
+presentation = "decision-t1-1-6"
+action = "accept"
+screen = "home"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 7
+head = "release-ci"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t1"
+number = 7
+
+[[step]]
+do = "post_merge_work"
+task = "t1"
+reason = "Ask for the secrets of the release environment"
+
+[[step]]
+do = "present"
+task = "t1"
+id = "d1"
+prs = [7]
+body = "The release workflow builds and signs in CI."
+links = ["https://github.com/demo/app/pull/7"]
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "press"
+presentation = "d1"
+action = "merge"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "woken-for-its-work-after-the-merge"
+
+[[step.expect]]
+check = "node_told"
+text = "Go on with the work you said runs after the merge (“Ask for the secrets of the release environment”)"
+times = 1
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "still-owes-its-work-after-the-merge"
+
+[[step.expect]]
+check = "pr_merged_into"
+pr = 7
+branch = "main"
+
+[[step.expect]]
+check = "stall_case"
+task = "t1"

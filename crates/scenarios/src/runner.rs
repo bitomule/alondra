@@ -1268,6 +1268,11 @@ impl Context<'_> {
             Step::CleanupDone { task } => {
                 self.node_command(index, task, &format!("/tasks/{task}/cleanup"), None, Command::ConfirmCleanup { task_id: task.clone().into(), discard: Vec::new() }).await?;
             }
+            Step::PostMergeWork { task, reason } => {
+                self.node_command_with(index, task, "PUT", &format!("/tasks/{task}/post-merge-work"), None, Command::DeclarePostMergeWork {
+                    task_id: task.clone().into(), reason: reason.clone(), waits_for: Vec::new(),
+                }).await?;
+            }
             Step::NodeEnd { task } => {
                 self.command(index, Actor::System, Command::RecordNodeEnd { task_id: task.clone().into(), end: NodeEnd::Closed, agent_id: Some(agent_of(task).into()) })?;
             }

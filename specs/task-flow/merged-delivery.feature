@@ -7,6 +7,9 @@ Feature: A task whose delivered work is merged is never left in review unseen
   room on the machine. A pull request the node registers after that merge takes the task back to
   work: it is running again, and its node owes that pull request like any other it registered and
   did not present, so a turn that ends without presenting it wakes the node with that pull request.
+  The work declared for after the merge is not over while a point of the approved plan the delivery
+  left for after the merge has no proof: a turn that ends idle does not end it then, so the node is
+  woken and a node that keeps stopping reaches the user like any other stop.
   A task in review always has a delivery card the inbox shows. A task an older version left in
   review with nothing the inbox shows is set right when the daemon starts, and its node is woken
   once with what it lacks. The start is the event; there is no timer.
@@ -41,6 +44,14 @@ Feature: A task whose delivered work is merged is never left in review unseen
     When the turn of its node ends with no result, no question and nothing it waits on, and no result of round 2 is recorded
     Then "t-a" is running
     And Alondra wakes the node with the line "You validate round 2 of task t-a and have recorded no result: record each one with record_validation, then deliver or send the work back with end_validation."
+
+  @id:idle-turn-with-unproven-points-keeps-post-merge-work @unit
+  Scenario: A node that stops after the merge with a point of its plan unproven still owes its work after the merge
+    Given task "t-a" whose final delivery proves points 1 to 3 of its approved plan of 6, whose node declared work after the merge, and that the user accepted and Alondra saw merged
+    And the node asked the user on a card and the user answered it
+    When the turn of its node that took the answer ends with no result, no question and nothing it waits on
+    Then the task still owes its work after the merge
+    And Alondra wakes the node
 
   @id:in-review-has-a-card-the-inbox-shows @unit
   Scenario: Every task in review has a delivery card the inbox shows, whatever happened before

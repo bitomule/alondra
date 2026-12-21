@@ -6,6 +6,7 @@ a-delivery-is-checked-on-its-pull-requests-commit-not-the-worktree	5.63
 a-delivery-with-a-pull-request-is-accepted-while-github-holds-graphql	1.50
 a-full-build-disk-holds-its-project-and-says-which	2.50
 a-message-for-a-task-waiting-for-the-disk-reaches-it-once-there-is-room	3.60
+a-node-that-stops-after-the-merge-with-points-of-its-plan-unproven-is-woken-again	3.00
 a-node-waiting-on-a-cancelled-task-is-told-and-goes-on	3.28
 a-permission-answer-goes-on-with-no-slot-free-and-is-not-given-again-after-a-restart	1.76
 a-presented-pull-request-with-a-real-conflict-is-refused-as-before	4.06
@@ -35,6 +36,7 @@ answering-one-pr-card-keeps-the-other	0.77
 antigravity-forgotten-session-handoff	1.04
 antigravity-signed-out-holds-its-task	0.68
 antigravity-turn-cut-and-resumed	1.04
+bounded-api-recovery	1.22
 cancelling-a-staged-task-in-validation-ends-it	3.61
 claude-api-errors-raise-a-card-only-when-they-persist	1.09
 claude-result-dropped-turn-closes	0.33

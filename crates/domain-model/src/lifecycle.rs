@@ -1870,7 +1870,8 @@ impl DomainState {
     /// for: the node did not declare that work again in that turn, so the work is over.
     fn idle_after_merge(&self, task: &TaskId, lifecycles: &mut Lifecycles) -> Result<bool> {
         let t = &self.tasks[task];
-        if !t.wrap_up.post_merge_work.as_ref().is_some_and(|work| work.turn_since) || self.waiting_after_merge(t).is_some() {
+        if !t.wrap_up.post_merge_work.as_ref().is_some_and(|work| work.turn_since) || self.waiting_after_merge(t).is_some()
+            || !self.unproved_checklist(t).is_empty() {
             return Ok(false);
         }
         let lifecycle = self.lifecycle(lifecycles, task)?;

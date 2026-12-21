@@ -3723,7 +3723,7 @@ fn merged_delivery() -> DomainState {
     sdk_turn(&mut s, "t", "a");
     must(&mut s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None,
     });
     must(&mut s, node("a"), Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some("Bump the version".into()), waits_for: vec![] });
     let targets = vec![DeliveryTarget::PullRequest { pr_id: PR.into(), head: HEAD.into() }];
@@ -3740,7 +3740,7 @@ fn merged_delivery() -> DomainState {
 fn register_second(s: &mut DomainState) {
     must(s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: SECOND_PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 8,
-        head: SECOND_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        head: SECOND_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None,
     });
 }
 
@@ -3827,7 +3827,7 @@ fn the_pull_request_registered_after_the_merge_once_presented_reaches_the_user()
 fn legacy_reading(commit: &str, owed: Vec<ValidationItem>) -> Command {
     Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
         commit: commit.into(), worktree: false, specs: true, owed, problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
-        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0,
+        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None,
     } }
 }
 fn own_round(head: &str) -> Command {
@@ -3840,7 +3840,7 @@ fn own_round_delivered(post_merge: bool) -> DomainState {
     start_turn(&mut s, 1, "turn-1");
     must(&mut s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None,
     });
     must(&mut s, Actor::System, legacy_reading(HEAD, vec![item(LEGACY, ValidationKind::Adequate)]));
     must(&mut s, node("a"), own_round(HEAD));
@@ -3912,7 +3912,7 @@ fn delivered_and_resting(accepted: bool) -> DomainState {
     sdk_turn(&mut s, "t", "a");
     must(&mut s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None,
     });
     let targets = vec![DeliveryTarget::PullRequest { pr_id: PR.into(), head: HEAD.into() }];
     must(&mut s, node("a"), Command::PresentResult {
@@ -4010,7 +4010,7 @@ mod merged_delivery_sequences {
                 let number = 6 + *registered;
                 let _ = exec(s, node("a"), Command::RegisterPr {
                     task_id: "t".into(), pr_id: PrId(format!("github.com/example/repo#{number}")), host: "github.com".into(), repository: "example/repo".into(),
-                    number, head: format!("{number:040x}"), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+                    number, head: format!("{number:040x}"), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None,
                 });
             }
             Step::Present => {
