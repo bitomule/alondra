@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "162be33858dca463ec01bf8ff2ff1e69",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/changes-from-the-base/base-files-do-not-count",
+          "digest": "ad52d2bbf0d3da3f9c737778349a36766795e4550f6e5fd69ed3870e26e23112"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/changes-from-the-base/own-changes-still-count",
+          "digest": "71e5401f6ffb9bce71fd9110d2780dc78d1434763eb801cf234af701c1f5b6cf"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/changes-from-the-base/reverting-to-the-base-still-counts",
+          "digest": "b2d849688bfe8bd11cd8c935406683417ceb71d99a0f40f301b73a7988126da5"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "ddaf861884a6ad511d74850f574f0b026f007648c359274790cefac21e40d4ed"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
