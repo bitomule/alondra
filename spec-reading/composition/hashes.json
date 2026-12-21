@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "2cfc2056423a574d536396ec9e6a221e",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-reading/hashes/an-object-is-hashed-once",
+          "digest": "4d8f2ba736b183ada0d48ca44448d772236b002a33404dd01cc936ada33aa2aa"
+        },
+        {
+          "role": "child",
+          "id": "spec-reading/hashes/hash-is-the-files-sha256",
+          "digest": "ccd379ab6628baa048fc911b8c49bd3789c0613c255f32afc7889b392eb7613b"
+        },
+        {
+          "role": "child",
+          "id": "spec-reading/hashes/hashed-bytes-are-not-kept",
+          "digest": "b4f9c2729017f2b37d7e689b0477b7bd0b43be56eb0a17adc528391e9df95220"
+        },
+        {
+          "role": "child",
+          "id": "spec-reading/hashes/hashes-change-no-fingerprint",
+          "digest": "37f57f1c79731574d785d80b6b79f2502f5b6917d21bc215e043b368be690a93"
+        },
+        {
+          "role": "child",
+          "id": "spec-reading/hashes/proposal-over-a-commit",
+          "digest": "bf80af93702321edf9e24e9b03b768cadd6f711d712a74811ae75b87aa624052"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
