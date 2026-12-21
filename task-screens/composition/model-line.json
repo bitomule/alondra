@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "88b63c6b11a7143d767f3b000fb6101e",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-screens/model-line/before-it-runs",
+          "digest": "9f97eaf806a9a2e999f28d0ff1067b545e0a9c992ee70f619642cb49259d89dd"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/model-line/english",
+          "digest": "9de13fb7f8b8dfdb7e771d25813dfe3889613539cd5ea363412663fc51d5b750"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/model-line/no-reason-for-other-changes",
+          "digest": "a03e34f7ccb0e431fcfee22011e95ebeb2cbb47fa4cd1c95204ec44448f85e7e"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/model-line/one-line",
+          "digest": "71dc8e396bee981ea70e756ac702f1d7d1a56066a00898217903970c4cb64fb9"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/model-line/requested-provider-could-not-take-it",
+          "digest": "db53280c60e7ca2e40b9823bd5faff1f5336f7993d96202e50f7bc1e17be9dae"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
