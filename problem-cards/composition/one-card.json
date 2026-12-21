@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "4be2e1a03e3c75bc303d129a267c8786",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "problem-cards/one-card/answer-covers-both",
+          "digest": "e6111f816f3e017acd7061b3ffae3b0eff35be48b604d1a3b10bcbf6ee871f6d"
+        },
+        {
+          "role": "child",
+          "id": "problem-cards/one-card/folded-card-closes-with-a-host",
+          "digest": "ad5fad298823f088c5b11a139f9b927b977787e1406668f80b55cfa5d32edb33"
+        },
+        {
+          "role": "child",
+          "id": "problem-cards/one-card/start-problem-replaces-stopped-card",
+          "digest": "16015b0e594fad117b31c89b2de1df849c1227558be8bb30ae55dc7cc1e7d84f"
+        },
+        {
+          "role": "child",
+          "id": "problem-cards/one-card/stopped-card-after-start-problem",
+          "digest": "bd71048868613774ddbeac339eee614d581fd387c86a1d6e94e56f1a57ada767"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
