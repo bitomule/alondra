@@ -567,6 +567,11 @@ pub async fn unlock(dir: &Path) {
     }
 }
 
+/// Whether a program other than Alondra locked the worktree at `dir`.
+pub fn locked_by_another(dir: &Path) -> bool {
+    lock_reason_of(dir).is_some_and(|reason| !locked_by_alondra(&reason))
+}
+
 /// The reason git keeps for the worktree at `dir`, when it is locked.
 fn lock_reason_of(dir: &Path) -> Option<String> {
     std::fs::read_to_string(git_admin_dir(dir)?.join("locked")).ok()
