@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "9a85d5a72aaed4a48d76f785f2b3bbd0",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-summaries/spec-view/changes-nothing",
+          "digest": "f6631dc49d27b8558f7353d67599d74c77999b2dcddc94342f252500f5118705"
+        },
+        {
+          "role": "child",
+          "id": "spec-summaries/spec-view/marked-views",
+          "digest": "0bf66096d9b18aa82b99733db5d903f3433eba071df4bf8d7b0854b4e9fff404"
+        },
+        {
+          "role": "child",
+          "id": "spec-summaries/spec-view/narrowed",
+          "digest": "a77e3110fcaa9ce9d30efa7130e5a2548468197929b1a4ce9ff6cc5ccbd6c427"
+        },
+        {
+          "role": "child",
+          "id": "spec-summaries/spec-view/problems",
+          "digest": "22364c738170868e18fcd619386ee583873be6fbadaa294a6084e8914de47385"
+        },
+        {
+          "role": "child",
+          "id": "spec-summaries/spec-view/specs-off",
+          "digest": "e16a6221aa7f3c1387d29e85e63e91b0ac1b4583178f4680750bcb1a9cb68349"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
