@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "0f9591bae8032277aae6b6cad6d01702",
+      "verdict": "unmet",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "disk-gate/room-wakes/no-room-no-host",
+          "digest": "fe598ab079042ba19240df94c212fb1e0433964250509cb916740fbf6bac0519"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/room-wakes/restart-keeps-the-disk-wait",
+          "digest": "fbe1059e048e614b396cc0b709e7acc10faccbb045c762c4322dd490cfafba4d"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/room-wakes/resting-task-wakes-on-room",
+          "digest": "d04ad863f511b88068aac83fc84145b83dd30dae11678218613e6b7734da39f8"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/room-wakes/room-for-one-of-two",
+          "digest": "458a4cb7ed15433fe4638cd75ef482a8950d41065e63d878b4fa19c7727a142e"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
