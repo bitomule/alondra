@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "eb7caf888db2468b8536fa7e7aaa868b",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "antigravity/models/catalog-from-select-options",
+          "digest": "d09969f14f762dcbf231ec2012e8ff077eba64c680ecba384dae4bcb2cbfe327"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/models/each-model-has-its-own-levels",
+          "digest": "94dddec5f9c90982efc726ca6d11cfc00eda1acc06ab25f02cc19967d0fdb380"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/models/levels-and-efforts",
+          "digest": "b9c7d88e97aba15f3f6abfe44f785804fb772157d514c1460d786c26fc23c62d"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/models/levels-read-as-efforts",
+          "digest": "1cabd5e0320c947baf6afc648baf6bbabb87254509f1758cbb633c81f2c0c939"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/models/model-family",
+          "digest": "d73f9377f7d44c1b0de2be232fa8b2f842b7dcd465d8482a04a98768a7f7ed0d"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/models/request-offers-antigravity-accounts",
+          "digest": "dbfb5b547653fcd73021bc5a70cd6f445397f106713e5cf94881485ffce44e7b"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/models/shared-model-name-is-ambiguous",
+          "digest": "9739bf093722c41cfa6b37ebe0373d19d3502172b4b4e94b507c4e966201c788"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/models/unoffered-level-refuses-the-launch",
+          "digest": "3302a31a86108b02773e85a55bbee5ea1a5f5eca0c146e9b425f7e572b047910"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
