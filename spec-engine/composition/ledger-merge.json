@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "cfad186070c103e72ceb27993f736b65",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-engine/ledger-merge/format-1-sides-join",
+          "digest": "b0743ace98b1477d241758fcd6ea6ca66379211b7471928d615ff9be573d4aa1"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger-merge/joined-entry-is-still-checked",
+          "digest": "9e43b2ceb0f3ff97d56f1a6bd092231479061475360a021bf22e29d166660e45"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger-merge/joining-is-stable",
+          "digest": "d112ba5be22a491609cb0e9b4815cd77d8bc0c8ef418d5ecedb57720d8230cdd"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger-merge/newest-of-each-side-survives",
+          "digest": "f263977be2aa79a243d96ccbdabd15eab0eb9c893c57c048ac3cb26dd90a8bfa"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger-merge/scenario-records-keep-both-sides",
+          "digest": "81572fe2aefa837fbaeb375e31127c8da11240363eed344a6d17bf0772447588"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger-merge/suites-keep-both-sides",
+          "digest": "3acdbf65823f91a416efd43026e3c5c48866ecf75c83d91d1e0bf5b318077094"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger-merge/unmet-wins-at-the-same-fingerprint",
+          "digest": "6b6c8d0f9f0288c539da4acfd6d3f11ace45238a18c16ea24c33ece72a1d8edf"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger-merge/unreadable-side-is-not-joined",
+          "digest": "e0a0e44855c64ed1de19b5e5bbcd13eb5dd306bc175fc45964d9b4d7c2994222"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
