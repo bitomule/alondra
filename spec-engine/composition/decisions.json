@@ -1,0 +1,83 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "85bef0611c4f7ac3ca2c8a99a1e6055d",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-engine/decisions/citing-unaccepted-decision-is-a-problem",
+          "digest": "f02bf8e4cc64dda74b450e2f3a03d623312c9b6b1e8871d86c51bae15b8ec80c"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/decisions/citing-unknown-decision-is-a-problem",
+          "digest": "d177ce57aa8024e75f983b5e7f03e01ec06927d70de6998ba8edd7690fa6ffcd"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/decisions/citing-with-decisions-off-is-a-problem",
+          "digest": "fb6859aa0942afb9f1ca08bc243896548fba1807326c55aa938fb4fd2d040319"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/decisions/decisions-off-reads-no-file",
+          "digest": "03eb05a73b3ff6a660fd49a6442c2ea0769ab50748190baca1505c64ea4f54f6"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/decisions/file-name-and-id-must-agree",
+          "digest": "ae2758860bd9a2370aaf6269a47d3f7a8b61a63ba83fd28a2bb81be1b542375c"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/decisions/missing-header-is-a-problem",
+          "digest": "70544e3d46e6e442699a53e54f6d4c31526da6fb2beca596c008ce178bc08553"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/decisions/missing-section-is-a-problem",
+          "digest": "f397eadc8c62718ec3a0ca3d9f2f174c4e8f2d21aa6350a11dfc4afd8678cba2"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/decisions/one-sided-replacement-is-a-problem",
+          "digest": "765065c257f0652a82e989bc06637236657e5cc9ddb84435951973c68570a6fc"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/decisions/oversized-decision-is-a-problem",
+          "digest": "ff01229819455b4ceffa51cf4a0bf87cea9aa2ee057749e287c5a6df5b0e5b64"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/decisions/reads-decision",
+          "digest": "0f4fc2094797d851f861975d8ad803f3f2635a58692123ba8487011c69def107"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/decisions/replacement-links-both-ways",
+          "digest": "646cf6c2b931ef954587a07a57925611d65dcaa7957c7c2abb314c1221c24235"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/decisions/superseded-decision-names-its-replacement",
+          "digest": "6f62387ad5aeeca3548899c9caed54a0d741a0358795b2da549aeb7223440d0d"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/decisions/unknown-status-is-a-problem",
+          "digest": "c7704661c3c993ef73385a145fd2ff2ce1bee2d3964d01a614ac953393f8b6d2"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
