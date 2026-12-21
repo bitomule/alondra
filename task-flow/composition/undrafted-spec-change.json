@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "84808bea37c745ff4a001e6c55581870",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/undrafted-spec-change/approved-plan-drops-the-request",
+          "digest": "825009f5549026518819cd579e7b98480ecac5d6101eee99a33c3166803dc3b9"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/undrafted-spec-change/own-request-without-stages-waits",
+          "digest": "e5486ebdae05516ee36047786820d49fa88880a7ec01fa11fa675cb7c881d5c7"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/undrafted-spec-change/request-with-its-author-waits",
+          "digest": "528e954a0d9f41ffdbf3e4c1050a4ccc645fe696cc85d3bc45a668fc4b1d9054"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/undrafted-spec-change/stuck-request-freed-after-update",
+          "digest": "85aaf665ba86f7d6bc87934190cc851e5ad1da880fada1413d45777ccf0aad9e"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
