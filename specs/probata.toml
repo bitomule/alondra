@@ -83,6 +83,7 @@ targets = [
   ["crates/domain-model/src/problem_card_tests.rs", "//crates/domain-model:domain_model_test"],
   ["crates/domain-model/src/spec_summary_tests.rs", "//crates/domain-model:domain_model_test"],
   ["crates/domain-rules/src/branch_refresh_tests.rs", "//crates/domain-rules:domain_rules_test"],
+  ["crates/domain-rules/src/checklist_tests.rs", "//crates/domain-rules:domain_rules_test"],
   ["crates/domain-rules/src/command_run_tests.rs", "//crates/domain-rules:domain_rules_test"],
   ["crates/domain-rules/src/contradiction_tests.rs", "//crates/domain-rules:domain_rules_test"],
   ["crates/domain-rules/src/host_state_tests.rs", "//crates/domain-rules:domain_rules_test"],
