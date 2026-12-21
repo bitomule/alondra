@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "469378b3dad4d45796dd651dbfc09e4e",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-engine/lint/catch-all-suite",
+          "digest": "c9fee64ecf3d772a81daa57fa263bc9cef10fe500c4b9f1df3d1320be5ee0712"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/lint/line-reference",
+          "digest": "447207da3005ee5b1ec21b1689351817c31d2cd52a6e548d4afbef54da29a38e"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/lint/same-command",
+          "digest": "5b6558097cdd56e5225b87910ccd07b00ec1f61f59e679712b9631a630750159"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/lint/shared-ownership",
+          "digest": "01e5f2f65e8e82b864347befcfa16e4dc11d1fe4548c6fe277c4d73bf90d3df9"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/lint/undeclared-global-input",
+          "digest": "2612ddfaeedc2c27a44af3dd4aa185f3af2384623eeea07da704bbf8b89e3ed4"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/lint/whole-component-dependency",
+          "digest": "ec581d5256d9434ae848dc89f7b6ad2566219721aa9aa3b3321c82fbbe353617"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/lint/whole-component-judgment",
+          "digest": "71d4620a4c04aa81109b8846b65042c79fe5faac1bcfcdd7afa9c5e6930e0b88"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/lint/whole-document",
+          "digest": "02dbb397ba54127e6ca282c3a066f9f97c89db83f5c9b989c2dbd7ec4c223daa"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
