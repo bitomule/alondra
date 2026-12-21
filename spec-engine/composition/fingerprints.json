@@ -1,0 +1,128 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "d0df7c5ffb670e180ea46f5fbe619ba3",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-engine/fingerprints/a-part-changes-only-what-cites-it",
+          "digest": "990985447abded07c9f11263ed0c49d3e60afc2a4f7b23ba0ce6ff6cbd58df3e"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/fingerprints/command-changes-the-suite",
+          "digest": "b1c9b79053cd5ee22d5df92b837175ddc3c45c43e2b935b73e524152bcc25c76"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/fingerprints/dependency-changes-the-suite",
+          "digest": "943f469b852b9c96b7dada90233ffbdbe4f69baf63e6b31f77ccdca445948581"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/fingerprints/evidence-changes-the-judgment",
+          "digest": "e47f81dc28343bb15787c136c4d9da79f8563ac0efdd3c3a221403f50c178e58"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/fingerprints/feature-part-changes-every-adequacy",
+          "digest": "f9436a1b8cb72680ba9aaaec79f186e92c4dc39305f5509f24014312d2a0446a"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/fingerprints/fingerprint-format",
+          "digest": "37d48a7be63221fed8d20b8c9816909ed5843aa781f46c70dd25bbc488847e7b"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/fingerprints/fingerprinted-files-are-hashed-not-read",
+          "digest": "c8747710fccc4e0fb87d9d06688907a5cbcd2f0c09fe849752c8160b261cae2d"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/fingerprints/input-file-changes-the-suite",
+          "digest": "bb499513e69e580e532930f0ad0751ca7c86a97c03182ab8e69a4706d20ffaea"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/fingerprints/judgment-without-evidence-follows-the-component",
+          "digest": "768a85e064715bbda6fdde5345bb796f401a5b6a13d3b97eeb0d4aef9a3049ca"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/fingerprints/new-file-changes-the-suite",
+          "digest": "d08f965e43c8314c083e2bf75e92e57d1c462c651249d265860ecf91b62ef785"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/fingerprints/new-suite-test-file-changes-the-suite",
+          "digest": "d1185c6f54fcddeda25b31e6eb73aea1b00d4c94a372e7089f21b59aec105bd4"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/fingerprints/only-the-marked-test-changes-its-scenario",
+          "digest": "cdc689792d1b3daca828bc84e73ddba0be2d2b39b8d8f215c79a0dbaab588995"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/fingerprints/owned-file-changes-the-suite",
+          "digest": "dbf4f519c23b525ea1c7f005edc4cac897d615c7ae72ea44d2b6453ca722a7f1"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/fingerprints/scenario-part-changes-its-validations",
+          "digest": "2a024344d011173fd8dacc57061440b011315b0a8939e3a5ff074d811e4fb3b1"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/fingerprints/scenario-text-changes-only-that-scenario",
+          "digest": "4927f8f7f8ca07b1ebfd742994c7033e26767c64ce043129408e70bfba0eb17d"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/fingerprints/spec-header-changes-every-scenario",
+          "digest": "ec8f080f781636952e1d892a2d168aa18038d87157048733f202a8b2ab97df5b"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/fingerprints/suite-test-file-changes-the-suite",
+          "digest": "9a2f0bebd1f17084941235b14d4f4a9da55ab5807c9d79b56e77dca7342ab589"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/fingerprints/test-file-changes-the-scenarios-it-declares",
+          "digest": "eff57447b3860a418613fcc41887e21024747eb5ed3f9938df2189428632b77b"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/fingerprints/unlisted-file-never-counts",
+          "digest": "872eebcea24c6af7253123aff7aa403eeff9a13cca719039d8bc23c75936e028"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/fingerprints/unnamed-test-follows-its-file",
+          "digest": "765b547371b6d238714c58c9aa0b117bab7f217048e4338b3ec2e63f52c05c2c"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/fingerprints/unrelated-file-keeps-the-suite",
+          "digest": "6cabbe6fdb13fe0f310e638a3dffbfbdb32a6e22868564cfe3aecfcc2eda7bc1"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/fingerprints/whole-file-judgment-holds-until-its-files-change",
+          "digest": "ff1f294a4e97d3b43667d3969719b49200703f3b4e801d5c540d75566ec72f71"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
