@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "b03426cee2d86c43505972f423b87d42",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-screens/pause-time/paused-at",
+          "digest": "153d4fb207caa1b69c249dd6511b4359dbd6e78b095dd33213435ad62fe86453"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/pause-time/service-down-since",
+          "digest": "dfa78f6ea630f80daef08bfa394856225089654cbaf7aea88e5d4e3ac4228613"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
