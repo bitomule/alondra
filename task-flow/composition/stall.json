@@ -1,0 +1,78 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "2847352816d1eb527109982cff3aa67d",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/stall/delivered-node-owing-nothing-is-not-paused",
+          "digest": "d79338866be30571e0d912e64c268c06c473395ee74c037b1ecf00dd62401290"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/stall/delivery-owing-work-is-paused",
+          "digest": "75ce94406dc28baede5f5bf80f6354fa7201e82891e0a17518385e34043519d9"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/stall/no-room-on-disk-pauses",
+          "digest": "d93822a476a0d7fa2110d26f9148e967c2dc31cfa3045d5f0899cecba944a1c3"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/stall/orchestrator-instructs",
+          "digest": "171b80913f7dec99f61f01c23124ee623930857d983b54e735a5fbcc901df264"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/stall/room-on-disk-resumes",
+          "digest": "e37fe422d54137aee8683fa7000322ba23622c0042102b0395b6809caf14ff1f"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/stall/stored-close-option",
+          "digest": "e53c5be664fd7142cdec34b4fdba44b8e651316bbbe5d9b797ea5c44af3d52bd"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/stall/user-cancels",
+          "digest": "4652d1c452f36da35be4d933def5091fa051750fd389fafa2043ece5730cb071"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/stall/user-goes-on",
+          "digest": "c86fc5ca715a4ee955581b61601f125a3b8a5e26461835963a6096ec9e64cafc"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/stall/user-reviews-as-is",
+          "digest": "31bc7a400596ca3fa7492f2c0d4643ce10bb18870ef03f6b7f2454b77684dd68"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/stall/wake-ignores-what-the-node-wrote",
+          "digest": "2c274a7eda954d5431b5cfb2c9e697eed414048617878d6bcc8143c8f6d65bef"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/stall/wake-names-missing-validation",
+          "digest": "1d1ab42b6ff03b7ae45972221653ea988078dc0788830d799c050fea39b49e11"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/stall/wake-names-unpresented-pr",
+          "digest": "134381db4f3a0edcdec708aefa72321ee70693dcdce5c35de2dc28886b13d588"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
