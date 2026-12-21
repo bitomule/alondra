@@ -1021,6 +1021,89 @@ fn running_shares_the_pass_with_the_remote_and_leaves_the_branch_alone() {
     assert_eq!(git(&root, &["rev-parse", "HEAD"]), head);
 }
 
+/// What `alondra-spec <args>` printed on its own and its exit code, with these variables added.
+fn spec_binary_printing(folder: &Path, args: &[&str], envs: &[(&str, &str)]) -> (i32, String, String) {
+    let output = std::process::Command::new(spec_binary_path()).args(args).current_dir(folder).env("PATH", inherited_path()).envs(envs.iter().copied()).output().unwrap();
+    (output.status.code().unwrap_or(-1), String::from_utf8_lossy(&output.stdout).into_owned(), String::from_utf8_lossy(&output.stderr).into_owned())
+}
+
+/// A checkout as the pull request check sees it: a clone of what `producer` pushed to its remote,
+/// which never fetched the ledger, while the remote holds what `recorded` made `producer` record.
+struct ClonedLedger {
+    clone: test_support::Directory,
+    remote: test_support::Directory,
+    _producer: test_support::Directory,
+}
+
+fn cloned_with_ledger_of(producer: test_support::Directory, recorded: &[&str]) -> ClonedLedger {
+    let remote = test_support::Directory::new();
+    std::fs::create_dir_all(&*remote).unwrap();
+    git(&remote, &["init", "--quiet", "--bare"]);
+    git(&producer, &["remote", "add", "origin", &remote.display().to_string()]);
+    let (code, out) = inside(&producer, recorded);
+    assert_eq!(code, 0, "{out}");
+    git(&producer, &["push", "--quiet", "origin", "main"]);
+    let clone = test_support::Directory::new();
+    std::fs::create_dir_all(&*clone).unwrap();
+    git(&producer, &["clone", "--quiet", &remote.display().to_string(), &clone.display().to_string()]);
+    assert_eq!(git(&clone, &["for-each-ref", "refs/probata"]).trim(), "", "a clone does not fetch the ledger");
+    ClonedLedger { clone, remote, _producer: producer }
+}
+
+// spec: spec-cli/probata-projects/validate-brings-the-remote-ledger [unit]
+#[test]
+fn validating_a_clone_that_never_fetched_the_ledger_counts_what_the_remote_holds() {
+    let cloned = cloned_with_ledger_of(probata_repository("ok"), &["run", "billing"]);
+    let remote_ledger = git(&cloned.remote, &["rev-parse", PROBATA_LEDGER]);
+
+    let (code, report) = probata_report(&cloned.clone);
+
+    assert_eq!((code, report["status"].as_str()), (0, Some("clean")), "{report}");
+    assert!(probata_items(&report).is_empty(), "{report}");
+    assert!(!git(&cloned.clone, &["for-each-ref", "refs/probata/remotes/origin/ledger"]).trim().is_empty());
+    assert_eq!(git(&cloned.clone, &["status", "--porcelain"]).trim(), "");
+    assert_eq!(git(&cloned.remote, &["rev-parse", PROBATA_LEDGER]), remote_ledger, "validating never writes the remote");
+}
+
+// spec: spec-cli/probata-projects/validate-lists-a-missing-pass-of-the-remote [unit]
+#[test]
+fn validating_still_lists_the_pass_the_remote_ledger_lacks() {
+    let cloned = cloned_with_ledger_of(probata_repository_with_shipping("ok"), &["run", "shipping"]);
+
+    let (code, report) = probata_report(&cloned.clone);
+
+    assert_eq!(code, 1, "{report}");
+    let items = probata_items(&report);
+    assert!(items.iter().any(|(kind, subject, state)| (kind.as_str(), subject.as_str(), state.as_str()) == ("test", "billing/refund-what-is-left", "missing")), "{report}");
+    assert!(items.iter().all(|(_, subject, _)| !subject.starts_with("shipping/")), "what the remote holds counts: {report}");
+}
+
+// spec: spec-cli/probata-projects/validate-without-the-remote-keeps-going [unit]
+#[test]
+fn validating_without_the_remote_lists_what_the_clone_holds_and_says_so_once() {
+    let cloned = cloned_with_ledger_of(probata_repository("ok"), &["run", "billing"]);
+    git(&cloned.clone, &["remote", "set-url", "origin", "/nonexistent/remote.git"]);
+
+    let (code, out, error) = spec_binary_printing(&cloned.clone, &["--json", "validate"], &[]);
+
+    let report: serde_json::Value = serde_json::from_str(&out).unwrap_or_else(|why| panic!("{why}: {out}"));
+    assert_eq!((code, report["status"].as_str()), (1, Some("pending")), "{out}{error}");
+    assert_eq!(error.matches("could not read the ledger").count(), 1, "{error}");
+}
+
+// spec: spec-cli/probata-projects/validate-without-the-remote-keeps-going [unit]
+#[test]
+fn validating_offline_makes_no_call_to_the_remote() {
+    let cloned = cloned_with_ledger_of(probata_repository("ok"), &["run", "billing"]);
+
+    let (code, out, error) = spec_binary_printing(&cloned.clone, &["--json", "validate"], &[("PROBATA_OFFLINE", "1")]);
+
+    let report: serde_json::Value = serde_json::from_str(&out).unwrap_or_else(|why| panic!("{why}: {out}"));
+    assert_eq!((code, report["status"].as_str()), (1, Some("pending")), "{out}{error}");
+    assert_eq!(error.trim(), "", "offline says nothing");
+    assert_eq!(git(&cloned.clone, &["for-each-ref", "refs/probata"]).trim(), "", "no fetch was made");
+}
+
 const REFUNDS_PARENT: &str = "
   Rule: Refunds
 
