@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "df89baacf1cfbd085f9c879a02ed9863",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "daemon-memory/budget/realistic-home-at-rest",
+          "digest": "5399d9fc6208e7ecfb3052263f5831883ecb5539306755e0c1696b62bb6fa4f9"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/budget/seven-days-grow-little",
+          "digest": "fee0ec13a1e2113f5c27e28de0a7d34a59b1ffaba80943f6d7686a6556161a72"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
