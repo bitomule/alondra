@@ -511,54 +511,113 @@ async fn the_worktree_of_a_live_task_is_not_touched() {
     world.assert_paused();
 }
 
-// spec: task-close/orphan-worktrees/clean-orphan-removed [unit]
+// spec: task-close/orphan-worktrees/ended-task-worktree-removed [unit]
 #[tokio::test]
-async fn a_clean_published_worktree_no_task_holds_is_removed() {
-    let world = ended().await;
-    let orphan = world.unrecorded("repo", ".claude/worktrees/agent-ab12");
-    world.start().await;
-    assert!(!orphan.exists());
-    assert!(git::branch_exists(&world.root.join("repo"), "worktree-agent-ab12"), "its branch stays");
+async fn a_clean_published_worktree_of_an_ended_task_is_removed() {
+    let done = World::with(Rig::new(thirty_minutes()));
+    done.rig.confirm();
+    done.start().await;
+    assert_eq!(done.rig.task().state, TaskState::Done);
+    assert!(!done.own.exists(), "the start removes the worktree of a done task");
+    assert!(git::branch_exists(&done.root.join("repo"), "worktree-t"), "its branch stays");
 
-    let world = World::undelivered();
-    let orphan = world.unrecorded("repo", ".claude/worktrees/release-0-3-9");
-    world.cancel(user());
-    world.close().await;
-    assert!(!orphan.exists(), "the end of a task removes it too");
+    let cancelled = World::undelivered();
+    cancelled.cancel(user());
+    cancelled.close().await;
+    assert_eq!(cancelled.rig.task().state, TaskState::Cancelled);
+    assert!(!cancelled.own.exists(), "the end of a cancelled task removes it");
+    assert!(git::branch_exists(&cancelled.root.join("repo"), "worktree-t"), "its branch stays");
 }
 
-// spec: task-close/orphan-worktrees/unsafe-orphan-kept [unit]
+/// Every file under `dir`, with its content.
+fn files_of(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut files = vec![];
+    let mut folders = vec![dir.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                files.push((path.strip_prefix(dir).unwrap().to_path_buf(), std::fs::read(&path).unwrap()));
+            }
+        }
+    }
+    files.sort();
+    files
+}
+
+/// A worktree `name` on the worktrees volume of `world`, of the project `repo`, that Alondra never recorded.
+fn on_the_volume(world: &World, name: &str) -> PathBuf {
+    use alondra_engine_ports::worktrees::Repository;
+    let volume = world.root.join("volume");
+    std::fs::create_dir_all(&volume).unwrap();
+    let worktrees = world.rig.domain.ports().worktrees();
+    let root = worktrees.capture_root(&volume).unwrap();
+    let dir = root.path.join("repo").join(name);
+    worktrees.restore(&dir, &Repository { repository: world.root.join("repo").canonicalize().unwrap(), root: root.clone() }).unwrap();
+    git::make_worktree(&world.root.join("repo"), &dir).unwrap();
+    dir
+}
+
+// spec: task-close/orphan-worktrees/unrecorded-worktree-kept-and-listed [unit]
 #[tokio::test]
-async fn a_worktree_no_task_holds_with_anything_to_lose_stays() {
+async fn a_worktree_no_task_recorded_stays_with_its_files_and_is_written_down_for_doctor() {
+    for path in ["repo/.claude/worktrees/release-0-3-102", "repo/.claude/worktrees/agent-ab12", "volume"] {
+        let world = World::undelivered();
+        let unrecorded = match path {
+            "volume" => on_the_volume(&world, "release-0-3-102"),
+            _ => world.unrecorded("repo", path.strip_prefix("repo/").unwrap()),
+        };
+        assert!(world.rig.domain.ports().worktrees().stored(&unrecorded).is_some() || path != "volume", "the folder is on the volume");
+        let before = files_of(&unrecorded);
+        assert!(!before.is_empty());
+        world.cancel(user());
+        world.close().await;
+        world.start().await;
+        assert_eq!(files_of(&unrecorded), before, "{path}: the folder stays with every file it had");
+        let listed = alondra_core::unrecorded_worktrees::read(&world.rig._home.0);
+        assert!(listed.iter().any(|listed| canonical(listed) == canonical(&unrecorded)), "{path}: doctor lists it: {listed:?}");
+    }
+}
+
+fn canonical(path: &Path) -> PathBuf {
+    path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
+}
+
+// spec: task-close/orphan-worktrees/unsafe-worktree-kept [unit]
+#[tokio::test]
+async fn a_worktree_of_an_ended_task_with_anything_to_lose_stays() {
     for state in ["modified", "untracked", "unpushed commit", "locked"] {
-        let world = ended().await;
-        let orphan = world.unrecorded("repo", ".claude/worktrees/agent-ab12");
-        std::fs::create_dir_all(orphan.join("src")).unwrap();
-        std::fs::write(orphan.join("src/a.rs"), "fn a() {}\n").unwrap();
+        let world = World::with(Rig::new(thirty_minutes()));
+        let own = world.own.clone();
+        std::fs::create_dir_all(own.join("src")).unwrap();
+        std::fs::write(own.join("src/a.rs"), "fn a() {}\n").unwrap();
         match state {
             "modified" => {
-                git::commit(&orphan);
-                git::forget_own_commits(&orphan);
-                std::fs::write(orphan.join("src/a.rs"), "fn a() { b() }\n").unwrap();
+                git::commit(&own);
+                git::forget_own_commits(&own);
+                std::fs::write(own.join("src/a.rs"), "fn a() { b() }\n").unwrap();
             }
             "untracked" => {}
             "unpushed commit" => {
-                git::local_commit(&orphan);
+                git::local_commit(&own);
             }
             _ => {
-                git::commit(&orphan);
-                git::forget_own_commits(&orphan);
-                git::lock_by_other(&orphan);
+                git::commit(&own);
+                git::forget_own_commits(&own);
+                git::lock_by_other(&own);
             }
         }
+        world.rig.confirm();
         world.start().await;
-        assert!(orphan.join("src/a.rs").exists(), "{state}: every file stays");
+        assert!(own.join("src/a.rs").exists(), "{state}: every file stays");
     }
 }
 
 // spec: task-close/orphan-worktrees/outside-worktrees-folder-untouched [unit]
 #[tokio::test]
-async fn a_worktree_outside_the_worktree_folders_is_never_an_orphan() {
+async fn a_worktree_outside_the_worktree_folders_is_never_removed() {
     let world = ended().await;
     let outside = world.unrecorded("repo", "scratch/fix");
     world.start().await;
@@ -567,7 +626,7 @@ async fn a_worktree_outside_the_worktree_folders_is_never_an_orphan() {
 
 // spec: task-close/orphan-worktrees/held-by-open-task-kept [unit]
 #[tokio::test]
-async fn a_second_worktree_an_open_task_records_is_not_an_orphan() {
+async fn a_second_worktree_an_open_task_records_is_kept() {
     let world = World::undelivered();
     let second = world.unrecorded("repo", ".claude/worktrees/t-reopened");
     world.record(&second);

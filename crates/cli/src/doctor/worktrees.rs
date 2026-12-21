@@ -1,5 +1,5 @@
 // implements: worktree-volume
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use alondra_core::options::{OptionsFile, WorktreesRoot};
 pub use alondra_core::worktree_volume::{Command, Output};
@@ -62,6 +62,29 @@ fn excluded(sys: &dyn System, folder: &str) -> Option<bool> {
 
 fn options(sys: &dyn System) -> Result<OptionsFile> {
     OptionsFile::parse(sys.options_text().as_deref().unwrap_or("")).map_err(anyhow::Error::msg)
+}
+
+/// The worktrees no task recorded, as the daemon's last sweep found them: Alondra never removes
+/// them, so the user decides.
+pub fn unrecorded_check(worktrees: &[PathBuf]) -> Option<Outcome> {
+    if worktrees.is_empty() {
+        return None;
+    }
+    let n = worktrees.len();
+    let list = worktrees.iter().map(|path| path.display().to_string()).collect::<Vec<_>>().join(", ");
+    Some(Outcome {
+        id: "worktrees.unrecorded",
+        name: tr!("Worktrees no task recorded", "Worktrees que ninguna tarea registró"),
+        group: Group::Service,
+        status: Status::Warn,
+        detail: trf!("{n} that Alondra never removes: {list}", "{n} que Alondra nunca borra: {list}"),
+        fix: Some(Fix::Manual(tr!("remove each one you no longer need with git worktree remove <path>",
+            "borra las que ya no necesites con git worktree remove <ruta>").into())),
+    })
+}
+
+pub fn unrecorded(env: &Env) -> Option<Outcome> {
+    unrecorded_check(&alondra_core::unrecorded_worktrees::read(&env.sys.home()))
 }
 
 pub fn check(env: &Env) -> Option<Outcome> {
