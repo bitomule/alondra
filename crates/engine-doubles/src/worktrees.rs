@@ -526,6 +526,9 @@ fn folder_of_target_is_there(dir: &Path) -> bool {
 
 const RECORD: &str = ".alondra-repository.json";
 
+/// A file of this name in a home names the folder of the dedicated worktree volume the double finds there.
+pub const FAKE_VOLUME: &str = "fake-worktree-volume";
+
 /// The worktrees folder, while its volume is there: a test takes the volume away by removing it.
 fn ready(root: &WorktreesRoot) -> Result<PathBuf, String> {
     root.path.is_dir().then(|| root.path.clone()).ok_or_else(|| format!("Worktree folder unavailable: {}", root.path.display()))
@@ -930,6 +933,17 @@ impl Port for Worktrees {
         let folder = worktree.parent().ok_or("A worktree folder has a parent")?;
         std::fs::create_dir_all(folder).map_err(|why| why.to_string())?;
         std::fs::write(folder.join(RECORD), serde_json::to_vec(record).map_err(|why| why.to_string())?).map_err(|why| why.to_string())
+    }
+
+    fn adopt_volume<'a>(&'a self, home: &'a Path) -> Git<'a, Result<Option<WorktreesRoot>, String>> {
+        answer(async move {
+            let Ok(folder) = std::fs::read_to_string(home.join(FAKE_VOLUME)) else { return Ok(None) };
+            let root = self.capture_root(Path::new(folder.trim()))?;
+            let text = alondra_engine_ports::options::read_options(home)?.unwrap_or_default();
+            let updated = alondra_core::options::with_worktrees_root(&text, Some(&root))?;
+            std::fs::write(alondra_core::options::path_in(home), updated).map_err(|why| why.to_string())?;
+            Ok(Some(root))
+        })
     }
 
     fn capture_root(&self, path: &Path) -> Result<WorktreesRoot, String> {

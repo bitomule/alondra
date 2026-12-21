@@ -351,6 +351,9 @@ async fn prepare_workers(
 ) -> PreparedWorkers {
     accounts::begin_initial_check(&*domain);
     domain.live().sandbox.store(config.sandbox, std::sync::atomic::Ordering::Relaxed);
+    if !config.sandbox && let Err(why) = alondra_engine_ports::Runtime::ports(&*domain).worktrees().adopt_volume(&config.home).await {
+        log!("the worktree volume is not usable yet: {why}");
+    }
     if let Some(backend) = backend {
         domain.enable_sdk(backend.clone());
         let adopting: std::sync::Arc<dyn alondra_engine_ports::Runtime> = domain.clone();

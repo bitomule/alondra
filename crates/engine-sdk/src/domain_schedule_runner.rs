@@ -212,7 +212,9 @@ async fn prepare_claimed(
         return Err(alondra_domain_model::DomainError::new("workspace_untrusted", alondra_daemon_engine_model::claude_trust::instructions(&repository)));
     }
     let file = options_at(home).map_err(|why| alondra_domain_model::DomainError::new("invalid_input", why.to_string()))?;
-    let root = recorded.map(|record| record.root).or(file.worktrees_root);
+    let root = alondra_engine_ports::worktrees::root_for(&*domain.ports().worktrees(), home, recorded.map(|record| record.root).or(file.worktrees_root))
+        .await
+        .map_err(|why| alondra_domain_model::DomainError::new("worktrees_unavailable", why.to_string()))?;
     let workplace = domain.ports().worktrees().isolate(Path::new(&launch.cwd), &alondra_engine_ports::worktrees::slug(&task.0), known.as_deref().map(Path::new), None, root.as_ref())
         .await
         .map_err(|why| {
@@ -441,7 +443,14 @@ async fn dispatch_pending(
         Some(path) => domain.store().lock_or_exit("the domain store").worktree_storage(path)?,
         None => None,
     };
-    let root = retained.as_ref().map(|record| record.root.clone()).or(root);
+    let root = match alondra_engine_ports::worktrees::root_for(&*domain.ports().worktrees(), home, retained.as_ref().map(|record| record.root.clone()).or(root)).await {
+        Ok(root) => root,
+        Err(_) => {
+            domain.gate().not_started(&key);
+            domain.store().lock_or_exit("the domain store").set_launch_refusal(&task, Some(("worktrees_unavailable", None)), now)?;
+            return Ok(());
+        }
+    };
     let configured = root.is_some() || retained.is_some();
     if configured {
         if let Some(path) = &known {
@@ -1661,6 +1670,39 @@ mod tests {
         assert_eq!(fixture.launches(), 1);
         assert_eq!(fixture.domain.state().unwrap().schedule.runs[&ScheduleRunId::from("settings-run")].launch.as_ref().unwrap().state, ScheduleLaunchState::Handed);
         assert!(fixture.domain.store().lock_or_exit("the domain store").launch_refusals().unwrap().iter().all(|(id, ..)| *id != task));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_task_launched_with_the_volume_present_and_no_setting_works_in_the_volume() {
+        let fixture = Fixture::new();
+        let sdk = SdkLaunches::enable(&fixture.domain, &fixture.home);
+        let project = fixture.in_project("App");
+        let volume = fixture.root.join("volume/worktrees");
+        std::fs::create_dir_all(&volume).unwrap();
+        std::fs::write(fixture.home.join(alondra_engine_doubles::worktrees::FAKE_VOLUME), volume.to_string_lossy().as_bytes()).unwrap();
+        assert!(options_at(&fixture.home).unwrap().worktrees_root.is_none());
+        fixture.claim("run-1");
+        run_cycle(&*fixture.domain, &fixture.home, false).await.unwrap();
+        let task = fixture.domain.state().unwrap().schedule.runs[&ScheduleRunId::from("run-1")].task_id.clone().unwrap();
+        sdk.until_answered(&task.0).await;
+        let cwd = PathBuf::from(sdk.starts()[0]["cwd"].as_str().unwrap());
+        assert!(cwd.starts_with(volume.canonicalize().unwrap()), "{} is outside the volume", cwd.display());
+        assert!(!project.join(".claude/worktrees").exists(), "nothing was made in the repository");
+        assert_eq!(options_at(&fixture.home).unwrap().worktrees_root.map(|root| root.path), Some(volume.canonicalize().unwrap()), "the volume is saved as the setting");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_task_launched_without_a_volume_keeps_its_worktree_in_the_repository() {
+        let fixture = Fixture::new();
+        let sdk = SdkLaunches::enable(&fixture.domain, &fixture.home);
+        let project = fixture.in_project("App");
+        fixture.claim("run-1");
+        run_cycle(&*fixture.domain, &fixture.home, false).await.unwrap();
+        let task = fixture.domain.state().unwrap().schedule.runs[&ScheduleRunId::from("run-1")].task_id.clone().unwrap();
+        sdk.until_answered(&task.0).await;
+        let cwd = PathBuf::from(sdk.starts()[0]["cwd"].as_str().unwrap());
+        assert!(cwd.starts_with(project.join(".claude/worktrees").canonicalize().unwrap()));
+        assert!(options_at(&fixture.home).unwrap().worktrees_root.is_none());
     }
 
     #[tokio::test(flavor = "multi_thread")]

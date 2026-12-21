@@ -605,7 +605,9 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
         Some(path) => domain.store().lock_or_exit("the domain store").worktree_storage(&path.to_string_lossy()).map_err(plan_storage)?,
         None => None,
     };
-    let worktrees_root = recorded.map(|record| record.root).or_else(|| file.worktrees_root.clone());
+    let configured_root = recorded.map(|record| record.root).or_else(|| file.worktrees_root.clone());
+    let adopted = alondra_engine_ports::worktrees::root_for(&*domain.ports().worktrees(), home, configured_root).await;
+    let worktrees_root = adopted.as_ref().ok().cloned().flatten();
     let slug = alondra_engine_ports::worktrees::slug(&task.id.0);
     let pr_head = current.pull_requests.values().filter(|pr| pr.task_id == task.id).map(|pr| pr.head.as_str()).last();
     if let Err(error) = alondra_engine_ports::task_worktrees::of(domain.ports()).restore_idle(domain, &task.id).await {
@@ -615,7 +617,7 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
         Some(known) => alondra_engine_ports::task_worktrees::of(domain.ports()).ready(domain, &known.to_string_lossy()).await.map_err(|why| alondra_engine_ports::worktrees::LaunchError::Storage(why.to_string())),
         None => Ok(()),
     };
-    let storage = match retained { Ok(()) if worktrees_root.is_none() => Ok(PathBuf::from(&cwd)), Ok(()) => domain.ports().worktrees().storage_for(Path::new(&cwd), &slug, known.as_deref(), pr_head, worktrees_root.as_ref()).await, Err(why) => Err(why) };
+    let storage = match retained.and_then(|()| adopted.map(drop)) { Ok(()) if worktrees_root.is_none() => Ok(PathBuf::from(&cwd)), Ok(()) => domain.ports().worktrees().storage_for(Path::new(&cwd), &slug, known.as_deref(), pr_head, worktrees_root.as_ref()).await, Err(why) => Err(why) };
     let storage = match storage {
         Ok(storage) => storage,
         Err(alondra_engine_ports::worktrees::LaunchError::Workspace(why) | alondra_engine_ports::worktrees::LaunchError::Remote(why)) => {
