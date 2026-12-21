@@ -409,7 +409,7 @@ fn the_scope_is_always_the_last_approved_plan_and_a_final_delivery_stands_only_w
     result.unwrap();
 }
 
-// spec: task-flow.merged-delivery/idle-turn-with-unproven-points-keeps-post-merge-work
+// spec: task-flow/merged-delivery/idle-turn-with-unproven-points-keeps-post-merge-work [unit]
 #[test]
 fn a_node_that_stops_after_the_merge_with_points_of_its_plan_unproven_still_owes_its_work_after_the_merge() {
     use super::lifecycle_tests as lt;

@@ -1,3 +1,4 @@
+# spec: task-flow/merged-delivery/new-pr-after-merge-goes-back-to-work [unit]
 name = "a task without stages whose delivered pull request merged registers another one, opens its own round of validation on it and stops: the task is back at work, its node is told to finish the round, and once it presents the new pull request the user gets its card and its merge ends the task, across a restart of the daemon"
 max_virtual = "3h"
 
