@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "8dffb62cfd4df305116a7a8b2138ef08",
+      "verdict": "unmet",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "disk-gate/reservation/average-of-its-project",
+          "digest": "0254b0885e5e6b9e5b89fa6763a80d1c622a778e67c768ae6ecbb8ae23158b93"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/reservation/never-under-one-gigabyte",
+          "digest": "2b79807918a91672849b8805fa2a90ca3aa26cbdb22545447d3bbfa1927767a7"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/reservation/nothing-measured-yet",
+          "digest": "ede1af73da5bd5d33512bb7166e05bc2c29b598b1bc42983b5087a0aaa042e62"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/reservation/one-estimate-per-task",
+          "digest": "125aaeb5147299e30cea428e6ca34f1dae67ac4e1bef144bc183513f1e6c153a"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/reservation/project-measured-too-few-times",
+          "digest": "1c1ca64c4ce61e70f4574054882e04856ed0f9e79389f52c7c63aff200cb3010"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
