@@ -1,3 +1,4 @@
+// implements: tui-copy
 //! Selecting text with the mouse. The TUI captures the mouse, so the terminal no longer picks the
 //! text: each panel registers the lines it drew, and a drag selects inside the panel where it
 //! started, in coordinates of those lines, so the borders, the margin and the panel next to it never

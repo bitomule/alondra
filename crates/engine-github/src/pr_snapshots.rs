@@ -1,3 +1,4 @@
+// implements: github-reads
 //! Learning from GitHub that a repository's pull requests changed, without reading them. Each
 //! followed repository is asked whether anything changed, as often as GitHub says it may be asked;
 //! a change makes what the daemon read of the repository out of date, and the next part of the

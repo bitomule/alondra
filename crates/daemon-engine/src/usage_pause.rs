@@ -1,3 +1,4 @@
+// implements: usage-hold
 //! What the daemon does while Claude usage has run out on this Mac: no account the user has can
 //! work (each ran out of its session or its week, or is signed out), or Claude reported a limit
 //! the accounts' readings do not show yet. When no account has a session at all, the wait has no

@@ -1,3 +1,4 @@
+// implements: tui-copy
 //! The user's clipboard from the terminal: OSC 52 reaches it through ssh, `tmux load-buffer -w`
 //! hands it to the terminal outside tmux (which ignores OSC 52 from the programs inside it), and
 //! `pbcopy` covers a terminal that ignores OSC 52 when the TUI runs on the user's own Mac.

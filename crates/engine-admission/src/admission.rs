@@ -1,3 +1,4 @@
+// implements: disk-gate
 //! The gate every node start passes through: at most the working-node limit at once, one start
 //! a minute (one every 3 while macOS warns of memory pressure), none while memory has no room for
 //! one more node (`MacState::room`, which reserves free memory for every node admitted in the last

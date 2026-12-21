@@ -1,3 +1,4 @@
+// implements: task-close
 //! The one authority of a task's lifecycle: its `TaskLifecycle`, replayed inside the transaction
 //! from the records its decisions left in the task's journal. The task's state, node, start and
 //! ending in the DTO are read from it and checked against it before a transition is accepted, so

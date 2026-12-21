@@ -1,3 +1,4 @@
+// implements: spec-summaries
 //! The plain summary an author writes with a change to approved specs or a lasting decision: what
 //! changes for a person, why, and the blocks that show it. Alondra checks its shape and limits and
 //! never reads its words; the cards draw it.

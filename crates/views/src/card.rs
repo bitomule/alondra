@@ -1,3 +1,4 @@
+// implements: delivery-card
 //! One card per interaction: what the user must do (`need`), why, one line of content, at most
 //! three buttons and a reply. The detail adds the whole content, its context and its history.
 

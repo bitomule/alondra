@@ -1,3 +1,4 @@
+# implements: spec-cli
 [package]
 name = "alondra-spec-cli"
 version.workspace = true

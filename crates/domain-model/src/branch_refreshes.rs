@@ -1,3 +1,4 @@
+// implements: branch-update
 //! A pull request brought up to date with its base by Alondra itself (machine M-GH-14). The update
 //! is recorded before it is pushed so that the first reading of the provider that reports the new
 //! head recognizes it and carries the delivery and the authorization to merge to it.

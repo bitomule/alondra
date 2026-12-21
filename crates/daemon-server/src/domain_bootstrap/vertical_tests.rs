@@ -657,7 +657,7 @@ async fn http_presenting_a_pr_github_cannot_report_creates_no_card_or_push() {
     fixture.finish().await;
 }
 
-// spec: github-reads.no-card/delivery-refused-names-the-reset
+// spec: github-reads/no-card/delivery-refused-names-the-reset [unit]
 #[tokio::test]
 async fn http_a_delivery_githubs_limit_holds_back_is_refused_naming_when_github_reads_again() {
     let mut fixture = Fixture::start().await;
@@ -1228,16 +1228,7 @@ mod validation_calls {
         (answer.0, answer.1["code"].as_str().unwrap_or_default())
     }
 
-    const NODE_CALLS: &str = include_str!("../../../../specs/node-calls/boundary.toml");
-
-    // spec: node-calls.boundary/depends-only-on-task-flow
-    #[test]
-    fn the_only_component_the_calls_depend_on_is_the_task_flow() {
-        let listed: Vec<&str> = NODE_CALLS.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-        assert_eq!(listed, [r#"["task-flow"]"#]);
-    }
-
-    // spec: node-calls.validation-calls/slow-record-answers-pending
+    // spec: node-calls/validation-calls/slow-record-answers-pending [unit]
     #[tokio::test]
     async fn a_record_that_waits_on_git_is_answered_still_under_way_within_the_wait() {
         assert_eq!(crate::delivery_review::Limits::default().answer_within, std::time::Duration::from_secs(20), "Alondra answers within 20 seconds");
@@ -1258,7 +1249,8 @@ mod validation_calls {
         fixture.finish().await;
     }
 
-    // spec: node-calls.validation-calls/cut-record-is-recorded-once
+    // spec: node-calls/validation-calls/cut-record-is-recorded-once [unit]
+    // spec: node-calls/validation-calls/cut-record-is-recorded-once-2 [unit]
     #[tokio::test]
     async fn a_record_whose_call_was_cut_is_recorded_once_and_sending_it_again_answers_its_outcome() {
         let mut fixture = Fixture::start().await;
@@ -1293,7 +1285,7 @@ mod validation_calls {
         fixture.finish().await;
     }
 
-    // spec: node-calls.validation-calls/resend-joins-the-reading
+    // spec: node-calls/validation-calls/resend-joins-the-reading [unit]
     #[tokio::test]
     async fn a_record_sent_again_while_it_waits_on_git_joins_it() {
         let mut fixture = Fixture::start().await;
@@ -1316,7 +1308,7 @@ mod validation_calls {
         fixture.finish().await;
     }
 
-    // spec: node-calls.validation-calls/another-record-runs-on-its-own
+    // spec: node-calls/validation-calls/another-record-runs-on-its-own [unit]
     #[tokio::test]
     async fn a_different_record_never_takes_the_outcome_of_another() {
         let mut fixture = Fixture::start().await;
@@ -1336,7 +1328,7 @@ mod validation_calls {
         fixture.finish().await;
     }
 
-    // spec: node-calls.validation-calls/ready-sent-again-joins
+    // spec: node-calls/validation-calls/ready-sent-again-joins [unit]
     #[tokio::test]
     async fn asking_for_validation_again_while_the_first_call_waits_on_git_joins_it() {
         let mut fixture = Fixture::start().await;
@@ -1358,7 +1350,7 @@ mod validation_calls {
         fixture.finish().await;
     }
 
-    // spec: node-calls.validation-calls/own-round-answer
+    // spec: node-calls/validation-calls/own-round-answer [unit]
     #[tokio::test]
     async fn the_agent_that_validates_its_own_round_is_told_to_validate_it_and_not_to_end_its_turn() {
         let mut fixture = Fixture::start().await;
@@ -1378,7 +1370,7 @@ mod validation_calls {
         fixture.finish().await;
     }
 
-    // spec: node-calls.validation-calls/reading-holds-back-no-other-call
+    // spec: node-calls/validation-calls/reading-holds-back-no-other-call [unit]
     #[tokio::test]
     async fn records_waiting_on_git_do_not_hold_back_another_call() {
         let mut fixture = Fixture::start().await;
@@ -1405,7 +1397,7 @@ mod validation_calls {
         fixture.finish().await;
     }
 
-    // spec: node-calls.validation-batch/batch-records-every-item
+    // spec: node-calls/validation-batch/batch-records-every-item [unit]
     #[tokio::test]
     async fn a_list_of_results_is_recorded_in_one_call_each_with_its_own_verdict() {
         let mut fixture = Fixture::start().await;
@@ -1432,7 +1424,7 @@ mod validation_calls {
         fixture.finish().await;
     }
 
-    // spec: node-calls.validation-batch/one-wrong-item-refuses-the-batch
+    // spec: node-calls/validation-batch/one-wrong-item-refuses-the-batch [unit]
     #[tokio::test]
     async fn one_wrong_item_refuses_the_whole_list_and_every_wrong_item_is_named() {
         let mut fixture = Fixture::start().await;
@@ -1459,7 +1451,7 @@ mod validation_calls {
         fixture.finish().await;
     }
 
-    // spec: node-calls.validation-batch/one-reading-per-batch
+    // spec: node-calls/validation-batch/one-reading-per-batch [unit]
     #[tokio::test]
     async fn the_commit_is_read_once_for_a_whole_list() {
         let mut fixture = Fixture::start().await;
@@ -1479,7 +1471,7 @@ mod validation_calls {
         fixture.finish().await;
     }
 
-    // spec: node-calls.validation-batch/list-limits
+    // spec: node-calls/validation-batch/list-limits [unit]
     #[tokio::test]
     async fn a_list_outside_its_limits_is_refused_whole() {
         let mut fixture = Fixture::start().await;
@@ -1507,7 +1499,7 @@ mod validation_calls {
         fixture.finish().await;
     }
 
-    // spec: node-calls.validation-batch/single-form-still-records
+    // spec: node-calls/validation-batch/single-form-still-records [unit]
     #[tokio::test]
     async fn a_single_record_with_its_fields_at_the_top_level_is_recorded_as_before() {
         let mut fixture = Fixture::start().await;
@@ -1524,7 +1516,7 @@ mod validation_calls {
         fixture.finish().await;
     }
 
-    // spec: node-calls.validation-batch/cut-batch-is-recorded-once
+    // spec: node-calls/validation-batch/cut-batch-is-recorded-once [unit]
     #[tokio::test]
     async fn a_list_whose_call_was_cut_is_recorded_once_when_it_is_sent_again() {
         let mut fixture = Fixture::start().await;

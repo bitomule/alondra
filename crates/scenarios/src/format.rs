@@ -1,3 +1,4 @@
+// implements: github-reads
 //! A scenario as it is written: one `scenario.toml` per case, a world, steps and the checkpoints
 //! the steps pass through.
 

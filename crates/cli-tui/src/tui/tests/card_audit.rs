@@ -64,7 +64,7 @@ fn snapshot(name: &str, shown: &str) {
     assert_eq!(shown, expected, "{name}");
 }
 
-// spec: tui-copy.card-audit/project-once-in-the-row
+// spec: tui-copy/card-audit/project-once-in-the-row [unit]
 #[test]
 fn audit_12_project_occurs_once_in_the_row_snapshot() {
     let view = card();
@@ -78,7 +78,7 @@ fn audit_12_project_occurs_once_in_the_row_snapshot() {
     snapshot("audit-12-row", &shown);
 }
 
-// spec: tui-copy.card-audit/title-once-when-open
+// spec: tui-copy/card-audit/title-once-when-open [unit]
 #[test]
 fn audit_12_open_card_has_one_title_snapshot() {
     let mut app = app(card());
@@ -88,7 +88,7 @@ fn audit_12_open_card_has_one_title_snapshot() {
     snapshot("audit-12-title", &shown);
 }
 
-// spec: tui-copy.card-audit/open-card-keeps-its-content
+// spec: tui-copy/card-audit/open-card-keeps-its-content [unit]
 #[test]
 fn audit_13_open_card_keeps_checks_facts_and_full_report_snapshot() {
     let mut view = serde_json::to_value(card()).unwrap();
@@ -119,7 +119,7 @@ fn audit_13_open_card_keeps_checks_facts_and_full_report_snapshot() {
     snapshot("audit-13-content", &shown);
 }
 
-// spec: tui-copy.card-audit/seen-notice-does-not-cover-the-next-card
+// spec: tui-copy/card-audit/seen-notice-does-not-cover-the-next-card [unit]
 #[test]
 fn audit_14_seen_notice_does_not_cover_the_next_card_snapshot() {
     let view = card();
@@ -197,7 +197,7 @@ fn audit_14_seen_notice_does_not_cover_the_next_card_snapshot() {
     snapshot("audit-14-notice", &shown);
 }
 
-// spec: tui-copy.card-audit/header-and-list-count-the-same
+// spec: tui-copy/card-audit/header-and-list-count-the-same [unit]
 #[test]
 fn audit_15_header_and_list_use_one_received_state_snapshot() {
     let mut app = app(card());

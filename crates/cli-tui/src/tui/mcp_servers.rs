@@ -1,3 +1,4 @@
+// implements: settings-screen
 //! Settings, the terminal's settings screen (`,` or `:settings` from any screen). General first:
 //! this Mac's settings, the `settings` section of the machine view (how PRs merge, nodes at once),
 //! each picked from its menu. Then provider accounts: each account with how it is and what it takes,

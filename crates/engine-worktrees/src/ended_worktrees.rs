@@ -1,3 +1,4 @@
+// implements: task-close
 //! The worktrees of a task that ends. Every end releases every worktree the task holds: the ones
 //! Alondra recorded and the ones an agent made on its own, found by the task's folder name or by
 //! the head branch of one of its pull requests. One with nothing unsaved goes, unasked. One with

@@ -1,3 +1,4 @@
+// implements: disk-gate
 //! The volumes besides the Mac's own that each task writes to, and which of them is low. They come
 //! from the folders where the task writes (its project's checkout, the worktrees of the project's
 //! open tasks and the chosen worktrees folder), from where the links of that checkout and those

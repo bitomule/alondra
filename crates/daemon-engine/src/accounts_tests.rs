@@ -577,15 +577,15 @@ fn connecting_claude_on_a_fresh_install_gives_the_orchestrator_a_model_claude_ad
     assert_eq!(kept[&Provider::Claude][&ModelProfile::Orchestrator], chosen, "a later connection keeps the user's choice");
 }
 
-// spec: antigravity.account-check/startup-check-runs-no-agy
-// spec: antigravity.account-check/key-account-signs-in-with-its-own-key
-// spec: antigravity.account-check/key-account-without-key-starts-no-agy
-// spec: antigravity.account-check/new-key-checks-again
-// spec: antigravity.account-check/checked-account-is-not-checked-again
-// spec: antigravity.account-check/check-now
-// spec: antigravity.usage/checked-account-records-its-usage
-// spec: antigravity.accounts/orchestrator-never-on-antigravity
-// spec: antigravity.accounts/node-runs-on-the-account-it-names
+// spec: antigravity/account-check/startup-check-runs-no-agy [unit]
+// spec: antigravity/account-check/key-account-signs-in-with-its-own-key [unit]
+// spec: antigravity/account-check/key-account-without-key-starts-no-agy [unit]
+// spec: antigravity/account-check/new-key-checks-again [unit]
+// spec: antigravity/account-check/checked-account-is-not-checked-again [unit]
+// spec: antigravity/account-check/check-now [unit]
+// spec: antigravity/usage/checked-account-records-its-usage [unit]
+// spec: antigravity/accounts/orchestrator-never-on-antigravity [unit]
+// spec: antigravity/accounts/node-runs-on-the-account-it-names [unit]
 #[test]
 fn antigravity_accounts_are_checked_with_their_models_and_usage_only_when_due_and_run_no_node() {
     use alondra_core::antigravity_account::{Access, Check, CheckReport, Settings, Unavailable, UsageOutcome, Version};
@@ -687,7 +687,7 @@ fn antigravity_accounts_are_checked_with_their_models_and_usage_only_when_due_an
     assert_eq!(orchestrator.code, "account_unavailable", "the orchestrator never runs on Antigravity");
 }
 
-// spec: antigravity.usage/usage-read-while-nodes-run
+// spec: antigravity/usage/usage-read-while-nodes-run [unit]
 #[test]
 fn a_google_accounts_usage_is_read_again_in_the_round_after_a_node_ran_on_it() {
     use alondra_core::antigravity_account::UsageOutcome;
@@ -747,8 +747,8 @@ fn a_google_accounts_usage_is_read_again_in_the_round_after_a_node_ran_on_it() {
     assert!(startup.is_empty(), "the round after startup, which may run no agy, reads nothing");
 }
 
-// spec: antigravity.key/key-goes-only-with-the-written-change
-// spec: antigravity.key/re-added-account-starts-without-a-key
+// spec: antigravity/key/key-goes-only-with-the-written-change [unit]
+// spec: antigravity/key/re-added-account-starts-without-a-key [unit]
 #[test]
 fn an_antigravity_key_goes_only_with_the_change_that_drops_it_and_a_re_added_account_starts_without_one() {
     use alondra_core::antigravity_account::{Access, Secret, Settings};
@@ -785,7 +785,7 @@ fn an_antigravity_key_goes_only_with_the_change_that_drops_it_and_a_re_added_acc
 
 /// A Gemini API key and an Agent Platform key are not the same key: an account that changes from
 /// one access to the other drops its key with the change, and keeps it while its access stays.
-// spec: antigravity.key/access-change-drops-the-key
+// spec: antigravity/key/access-change-drops-the-key [unit]
 #[test]
 fn an_antigravity_key_goes_when_the_account_moves_between_api_key_and_cloud_project() {
     use alondra_core::antigravity_account::{Access, Secret, Settings};
@@ -812,7 +812,7 @@ fn an_antigravity_key_goes_when_the_account_moves_between_api_key_and_cloud_proj
 
 /// The key is written before its change is committed; when the domain refuses the change, the
 /// folder gets back what it held, so no node or check runs on a key the domain never recorded.
-// spec: antigravity.key/domain-refusal-rolls-back
+// spec: antigravity/key/domain-refusal-rolls-back [unit]
 #[test]
 fn a_key_change_the_domain_refuses_leaves_the_folder_as_it_was() {
     use alondra_core::antigravity_account::{Access, Secret, Settings};
@@ -902,7 +902,7 @@ fn new_task() -> alondra_core::model_selection::TaskSelection {
     alondra_core::model_selection::TaskSelection::automatic(alondra_core::model_selection::ModelProfile::Implementation)
 }
 
-// spec: usage-hold.signed-out-account-keeps-its-work/new-work-waits-for-the-signed-out-account
+// spec: usage-hold/signed-out-account-keeps-its-work/new-work-waits-for-the-signed-out-account [unit]
 #[test]
 fn new_work_the_distribution_gives_to_a_signed_out_account_waits_for_its_sign_in() {
     let f = fixture(); let domain = personal_and_work(&f);
@@ -921,7 +921,7 @@ fn new_work_the_distribution_gives_to_a_signed_out_account_waits_for_its_sign_in
     assert_eq!(select_for_launch(&domain, &f.home, &new_task(), SIGN_OUT_NOW).unwrap().account, personal());
 }
 
-// spec: usage-hold.signed-out-account-keeps-its-work/new-work-goes-where-the-distribution-sends-it
+// spec: usage-hold/signed-out-account-keeps-its-work/new-work-goes-where-the-distribution-sends-it [unit]
 #[test]
 fn new_work_the_distribution_gives_to_another_account_starts_there() {
     let f = fixture(); let domain = personal_and_work(&f);
@@ -930,7 +930,7 @@ fn new_work_the_distribution_gives_to_another_account_starts_there() {
     assert_eq!(select_for_launch(&domain, &f.home, &new_task(), SIGN_OUT_NOW).unwrap().account, work_key());
 }
 
-// spec: usage-hold.signed-out-account-keeps-its-work/task-with-a-conversation-waits
+// spec: usage-hold/signed-out-account-keeps-its-work/task-with-a-conversation-waits [unit]
 #[test]
 fn a_task_whose_conversation_runs_on_a_signed_out_account_waits_for_it() {
     let f = fixture(); let domain = personal_and_work(&f);
@@ -941,7 +941,7 @@ fn a_task_whose_conversation_runs_on_a_signed_out_account_waits_for_it() {
     assert!(refused.message.contains("Personal"), "{}", refused.message);
 }
 
-// spec: usage-hold.signed-out-account-keeps-its-work/orchestrator-waits-for-its-account
+// spec: usage-hold/signed-out-account-keeps-its-work/orchestrator-waits-for-its-account [unit]
 #[test]
 fn the_orchestrator_waits_for_the_sign_in_of_the_account_its_conversation_runs_on() {
     let f = fixture(); let domain = personal_and_work(&f);
@@ -958,7 +958,7 @@ fn the_orchestrator_waits_for_the_sign_in_of_the_account_its_conversation_runs_o
     assert_eq!(chosen.account, personal());
 }
 
-// spec: usage-hold.signed-out-account-keeps-its-work/never-measured-account-holds-no-work
+// spec: usage-hold/signed-out-account-keeps-its-work/never-measured-account-holds-no-work [unit]
 #[test]
 fn a_signed_out_account_never_measured_holds_no_work() {
     let f = fixture(); let domain = personal_and_work(&f);
@@ -969,7 +969,7 @@ fn a_signed_out_account_never_measured_holds_no_work() {
     assert_eq!(select_for_launch(&domain, &f.home, &new_task(), SIGN_OUT_NOW).unwrap().account, work_key(), "Personal comes first in the user's order");
 }
 
-// spec: usage-hold.signed-out-account-keeps-its-work/used-up-account-holds-no-work
+// spec: usage-hold/signed-out-account-keeps-its-work/used-up-account-holds-no-work [unit]
 #[test]
 fn a_signed_out_account_whose_week_is_used_up_holds_no_work() {
     let f = fixture(); let domain = personal_and_work(&f);

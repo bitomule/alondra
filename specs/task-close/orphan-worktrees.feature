@@ -7,7 +7,7 @@ Feature: A worktree no task holds is removed when nothing in it would be lost
   holds no uncommitted or untracked file, and every commit of it is in the default branch or on a
   remote. Its branch stays.
 
-  @id:clean-orphan-removed
+  @id:clean-orphan-removed @unit
   Scenario Outline: A clean published orphan is removed
     Given a worktree "repo/.claude/worktrees/<name>" no task holds, unlocked, clean, with every commit on a remote
     When <event>
@@ -19,7 +19,7 @@ Feature: A worktree no task holds is removed when nothing in it would be lost
       | agent-ab12    | the daemon starts |
       | release-0-3-9 | a task ends       |
 
-  @id:unsafe-orphan-kept
+  @id:unsafe-orphan-kept @unit
   Scenario Outline: An orphan with anything to lose stays
     Given a worktree "repo/.claude/worktrees/agent-ab12" no task holds, <state>
     When the daemon starts
@@ -32,13 +32,13 @@ Feature: A worktree no task holds is removed when nothing in it would be lost
       | holding a commit that no remote has    |
       | locked by another program              |
 
-  @id:outside-worktrees-folder-untouched
+  @id:outside-worktrees-folder-untouched @unit
   Scenario: A worktree outside the worktree folders is never an orphan
     Given a clean published worktree "repo/../scratch/fix" no task holds
     When the daemon starts
     Then the folder is still on disk
 
-  @id:held-by-open-task-kept
+  @id:held-by-open-task-kept @unit
   Scenario: A second worktree an open task records is not an orphan
     Given open task "t-a" with a running agent that records the clean worktree "repo/.claude/worktrees/t-a-reopened"
     When the daemon starts

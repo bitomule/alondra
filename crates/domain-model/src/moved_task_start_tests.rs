@@ -21,8 +21,8 @@ fn facts(start: Start) -> BTreeMap<TaskId, StartFacts> {
     BTreeMap::from([("moved".into(), StartFacts { planned: true, start, node: NodeFact::Gone, ..Default::default() })])
 }
 
-// spec: problem-cards.moved-task-start/moved-task-waits-for-a-slot-without-a-card
-// spec: problem-cards.moved-task-start/moved-task-start-survives-a-restart
+// spec: problem-cards/moved-task-start/moved-task-waits-for-a-slot-without-a-card [unit]
+// spec: problem-cards/moved-task-start/moved-task-start-survives-a-restart [unit]
 #[test]
 fn a_task_whose_move_owes_its_start_waits_for_the_gate_without_a_card() {
     let state = state();
@@ -31,7 +31,7 @@ fn a_task_whose_move_owes_its_start_waits_for_the_gate_without_a_card() {
     assert_eq!(state.holder(&state.tasks[&TaskId::from("moved")], &facts[&TaskId::from("moved")]), Ok(Holder::Gate(GateCause::Room)));
 }
 
-// spec: problem-cards.moved-task-start/moved-task-waits-for-a-slot-without-a-card
+// spec: problem-cards/moved-task-start/moved-task-waits-for-a-slot-without-a-card [unit]
 #[test]
 fn the_same_task_read_as_launched_without_its_move_gets_the_relaunch_card() {
     let state = state();

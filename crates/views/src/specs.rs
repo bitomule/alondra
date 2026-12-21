@@ -1,3 +1,4 @@
+// implements: task-specs-screen
 //! The specs of a task's plan: the section of the plan's card that shows them as specs a person
 //! reads (an explanation, then the scenarios), never their raw syntax, and the screens where the
 //! user adds, edits and removes them before approving the plan. Afterwards the same screen shows

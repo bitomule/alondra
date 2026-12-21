@@ -1,3 +1,4 @@
+// implements: github-reads
 #[cfg(test)]
 use alondra_daemon_engine::domain_runtime::RuntimeRecords as _;
 #[cfg(test)]

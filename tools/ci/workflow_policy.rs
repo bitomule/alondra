@@ -255,7 +255,7 @@ fn assert_problems(text: &str, expected: &[&str]) {
     assert_eq!(problems("bad.yml", text), expected, "for:\n{text}");
 }
 
-// spec: legacy.workflow-policy/repository-passes
+// spec: ci/workflow-policy/repository-passes [unit]
 #[test]
 fn the_workflows_of_the_repository_follow_the_policy() {
     let root = workspace();
@@ -279,7 +279,7 @@ fn the_workflows_of_the_repository_follow_the_policy() {
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
 
-// spec: legacy.workflow-policy/privileged-triggers
+// spec: ci/workflow-policy/privileged-triggers [unit]
 #[test]
 fn a_trigger_that_runs_with_the_repository_rights_is_refused() {
     for trigger in REFUSED_TRIGGERS {
@@ -293,7 +293,7 @@ fn a_trigger_that_runs_with_the_repository_rights_is_refused() {
     }
 }
 
-// spec: legacy.workflow-policy/secret-outside-environment
+// spec: ci/workflow-policy/secret-outside-environment [unit]
 #[test]
 fn a_secret_outside_a_protected_environment_is_refused() {
     let refused = "bad.yml: job build uses a secret outside a protected environment";
@@ -310,14 +310,14 @@ fn a_secret_outside_a_protected_environment_is_refused() {
     }
 }
 
-// spec: legacy.workflow-policy/secret-for-every-job
+// spec: ci/workflow-policy/secret-for-every-job [unit]
 #[test]
 fn a_secret_given_to_every_job_is_refused() {
     let top_level = format!("{READ_ONLY}env:\n  KEY: \"${{{{ secrets.SIGNING_KEY }}}}\"\n");
     assert_problems(&workflow("push", &top_level, &build_job("")), &["bad.yml: a secret is given to every job"]);
 }
 
-// spec: legacy.workflow-policy/secret-in-environment
+// spec: ci/workflow-policy/secret-in-environment [unit]
 #[test]
 fn a_secret_inside_a_protected_environment_is_accepted() {
     for environment in PROTECTED_ENVIRONMENTS {
@@ -337,7 +337,7 @@ const UNPINNED: [&str; 6] = [
     "docker://alpine:3",
 ];
 
-// spec: legacy.workflow-policy/unpinned-action
+// spec: ci/workflow-policy/unpinned-action [unit]
 #[test]
 fn an_action_that_is_not_pinned_is_refused() {
     for action in UNPINNED {
@@ -350,7 +350,7 @@ fn an_action_that_is_not_pinned_is_refused() {
     }
 }
 
-// spec: legacy.workflow-policy/pinned-action
+// spec: ci/workflow-policy/pinned-action [unit]
 #[test]
 fn a_pinned_or_local_action_is_accepted() {
     let steps = format!(
@@ -360,7 +360,7 @@ fn a_pinned_or_local_action_is_accepted() {
     assert_problems(&read_only_workflow(&format!("  build:\n{steps}")), &[]);
 }
 
-// spec: legacy.workflow-policy/token-permissions
+// spec: ci/workflow-policy/token-permissions [unit]
 #[test]
 fn a_token_that_can_write_too_much_is_refused() {
     let jobs = build_job("");
@@ -386,14 +386,14 @@ fn a_token_that_can_write_too_much_is_refused() {
     }
 }
 
-// spec: legacy.workflow-policy/release-may-write
+// spec: ci/workflow-policy/release-may-write [unit]
 #[test]
 fn a_release_job_may_write_what_it_names() {
     let job = build_job("    environment: release\n    permissions:\n      contents: write\n");
     assert_problems(&read_only_workflow(&job), &[]);
 }
 
-// spec: legacy.workflow-policy/unreadable-workflow
+// spec: ci/workflow-policy/unreadable-workflow [unit]
 #[test]
 fn a_workflow_that_cannot_be_read_is_refused() {
     let texts = ["on: [push\njobs: {", "- push\n- pull_request\n", "just words", "", "on: push\n", "on: push\njobs: []\n"];
@@ -402,7 +402,7 @@ fn a_workflow_that_cannot_be_read_is_refused() {
     }
 }
 
-// spec: legacy.workflow-policy/code-owners
+// spec: ci/workflow-policy/code-owners [unit]
 #[test]
 fn the_files_that_control_ci_and_releases_have_one_owner() {
     let text = std::fs::read_to_string(workspace().join(".github/CODEOWNERS")).expect("CODEOWNERS is declared as test data");

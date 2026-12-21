@@ -84,7 +84,7 @@ fn delivered_at(world: &World) -> String {
     head.clone()
 }
 
-// spec: branch-update.delivered-pr/accepted-merges-without-the-node
+// spec: branch-update/delivered-pr/accepted-merges-without-the-node [unit]
 #[tokio::test]
 async fn an_accepted_pull_request_whose_only_conflicts_are_derived_is_merged_at_its_new_head_without_the_node() {
     let world = conflicting("merges");
@@ -99,7 +99,7 @@ async fn an_accepted_pull_request_whose_only_conflicts_are_derived_is_merged_at_
     assert!(!told(&world.domain).iter().any(|message| message.contains("conflict")), "{:?}", told(&world.domain));
 }
 
-// spec: branch-update.delivered-pr/accepted-with-expired-goes-back-listing-them
+// spec: branch-update/delivered-pr/accepted-with-expired-goes-back-listing-them [unit]
 #[tokio::test]
 async fn an_accepted_pull_request_with_an_expired_entry_goes_back_naming_only_that_entry() {
     let world = conflicting("expired");
@@ -115,7 +115,7 @@ async fn an_accepted_pull_request_with_an_expired_entry_goes_back_naming_only_th
     assert_eq!(refresh_state(&world), Some(BranchRefreshState::Settled));
 }
 
-// spec: branch-update.delivered-pr/real-conflict-goes-back-as-before
+// spec: branch-update/delivered-pr/real-conflict-goes-back-as-before [unit]
 #[tokio::test]
 async fn an_accepted_pull_request_with_a_conflict_outside_derived_files_goes_back_as_before() {
     let world = conflicting("real");
@@ -129,7 +129,7 @@ async fn an_accepted_pull_request_with_a_conflict_outside_derived_files_goes_bac
     assert!(world.github.merged.lock().unwrap().is_empty());
 }
 
-// spec: branch-update.delivered-pr/restart-after-the-push
+// spec: branch-update/delivered-pr/restart-after-the-push [unit]
 #[tokio::test]
 async fn a_restart_between_the_push_and_its_record_carries_the_delivery_to_the_pushed_head() {
     let world = conflicting("after-push");
@@ -144,7 +144,7 @@ async fn a_restart_between_the_push_and_its_record_carries_the_delivery_to_the_p
     assert!(world.git.planned_requests().is_empty(), "nothing is pushed again");
 }
 
-// spec: branch-update.delivered-pr/restart-after-the-push
+// spec: branch-update/delivered-pr/restart-after-the-push [unit]
 #[tokio::test]
 async fn a_planned_update_whose_pushed_head_github_reports_is_carried_and_settled_without_pushing_again() {
     use alondra_engine_ports::github::PrMerger as _;
@@ -160,7 +160,7 @@ async fn a_planned_update_whose_pushed_head_github_reports_is_carried_and_settle
     assert!(world.git.planned_requests().is_empty(), "nothing is pushed again");
 }
 
-// spec: branch-update.delivered-pr/restart-before-the-push
+// spec: branch-update/delivered-pr/restart-before-the-push [unit]
 #[tokio::test]
 async fn a_restart_before_the_push_drops_the_update_and_goes_on_as_before() {
     let world = conflicting("before-push");
@@ -175,7 +175,7 @@ async fn a_restart_before_the_push_drops_the_update_and_goes_on_as_before() {
     assert!(handed_back[0].contains("conflicts with main"), "{}", handed_back[0]);
 }
 
-// spec: branch-update.delivered-pr/stacked-goes-back-as-before
+// spec: branch-update/delivered-pr/stacked-goes-back-as-before [unit]
 #[tokio::test]
 async fn a_pull_request_stacked_on_one_still_open_is_not_brought_up_to_date() {
     use alondra_engine_ports::github::PrMerger as _;
@@ -215,7 +215,7 @@ async fn an_update_another_caller_is_pushing_is_neither_dropped_nor_started_agai
     assert!(world.domain.ports().branch_update_claims().claim(&pr.id).is_some());
 }
 
-// spec: branch-update.delivered-pr/other-base-goes-back-as-before
+// spec: branch-update/delivered-pr/other-base-goes-back-as-before [unit]
 #[tokio::test]
 async fn a_pull_request_that_does_not_target_the_default_branch_goes_back_as_before() {
     let world = conflicting("release");
@@ -253,7 +253,7 @@ fn restackable(planned: Planned) -> (Home, Arc<DomainRuntime>, Arc<FakeGithub>, 
     (home, domain, github, git)
 }
 
-// spec: branch-update.stacked-pr/stacked-task-restacked
+// spec: branch-update/stacked-pr/stacked-task-restacked [unit]
 #[tokio::test]
 async fn an_accepted_stacked_task_is_replayed_before_its_base_moves_and_merged_at_the_new_head() {
     let (_home, domain, github, git) = restackable(builds_pushed());
@@ -269,7 +269,7 @@ async fn an_accepted_stacked_task_is_replayed_before_its_base_moves_and_merged_a
     assert!(feedback_of(&domain, "d-down").is_empty());
 }
 
-// spec: branch-update.stacked-pr/real-conflict-goes-back
+// spec: branch-update/stacked-pr/real-conflict-goes-back [unit]
 #[tokio::test]
 async fn a_conflict_replaying_a_stacked_pull_request_goes_back_naming_its_files() {
     let (_home, domain, github, git) = restackable(Planned::NotDerived { conflicted: vec!["src/lib.rs".into()] });
@@ -285,7 +285,7 @@ fn feedback_of(domain: &DomainRuntime, delivery: &str) -> Vec<String> {
     feedback.iter().map(|f| f.body.clone()).collect()
 }
 
-// spec: branch-update.stacked-pr/expired-entry-goes-back-naming-it
+// spec: branch-update/stacked-pr/expired-entry-goes-back-naming-it [unit]
 #[tokio::test]
 async fn an_entry_that_expired_on_the_replayed_branch_goes_back_naming_only_it() {
     let (_home, domain, github, git) = restackable(builds_pushed());
@@ -300,7 +300,7 @@ async fn an_entry_that_expired_on_the_replayed_branch_goes_back_naming_only_it()
     assert!(handed_back[0].contains("lib/unit") && handed_back[0].contains("nothing to resolve") && !handed_back[0].contains("conflicts with"), "{}", handed_back[0]);
 }
 
-// spec: branch-update.stacked-pr/restart-after-the-push
+// spec: branch-update/stacked-pr/restart-after-the-push [unit]
 #[tokio::test]
 async fn a_restart_between_the_push_of_a_replay_and_its_record_merges_once_at_the_pushed_head() {
     let (_home, domain, github, git) = restackable(Planned::NotStacked);
@@ -376,8 +376,8 @@ fn train(tag: &str, top: u64) -> (Home, Arc<DomainRuntime>, Arc<FakeGithub>, Arc
     (home, domain, github, git, targets)
 }
 
-// spec: branch-update.stacked-pr/long-train-one-push-each
-// spec: branch-update.stacked-pr/restacked-and-merged
+// spec: branch-update/stacked-pr/long-train-one-push-each [unit]
+// spec: branch-update/stacked-pr/restacked-and-merged [unit]
 #[tokio::test]
 async fn a_train_of_nine_accepted_pull_requests_merges_in_order_with_one_push_each_and_no_message() {
     let (_home, domain, github, git, targets) = train("train", 15);
@@ -395,7 +395,7 @@ async fn a_train_of_nine_accepted_pull_requests_merges_in_order_with_one_push_ea
     assert!(!told(&domain)[before..].iter().any(|message| message.contains("conflict")), "{:?}", told(&domain));
 }
 
-// spec: branch-update.stacked-pr/awaiting-review-is-restacked
+// spec: branch-update/stacked-pr/awaiting-review-is-restacked [unit]
 #[tokio::test]
 async fn a_stacked_pull_request_the_user_has_not_decided_on_is_replayed_and_stays_theirs_to_decide() {
     let (_home, domain, github, git, _) = train("undecided", 8);

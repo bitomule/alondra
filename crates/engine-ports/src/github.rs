@@ -1,3 +1,4 @@
+// implements: github-reads
 //! GitHub as the engine sees it: observing, merging and reading pull requests, and the images their
 //! descriptions cite. `github-gh` implements it with the Mac's `gh`; a scenario registers a GitHub
 //! of its own in its place.

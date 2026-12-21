@@ -12,7 +12,7 @@ fn count(connection: &Connection, query: &str) -> i64 {
     connection.query_row(query, [], |row| row.get(0)).unwrap()
 }
 
-// spec: daemon-memory.measure/realistic-home-shape
+// spec: daemon-memory/measure/realistic-home-shape [unit]
 #[test]
 fn the_realistic_home_has_the_shape_of_a_real_one() {
     let home = Home::realistic();
@@ -72,7 +72,7 @@ fn opened(home: &Path, database: &Path, files: &dyn JournalFiles) -> anyhow::Res
     Ok(DomainRuntime::open_observed(home, database, files, None, vec![])?)
 }
 
-// spec: daemon-memory.measure/measure-a-home-copy
+// spec: daemon-memory/measure/measure-a-home-copy [unit]
 #[test]
 fn measuring_a_home_copy_prints_the_heap_by_part_and_changes_nothing() {
     let home = Home::realistic();
@@ -109,7 +109,7 @@ fn printed_bytes(output: &str, part: &str) -> i64 {
     line.parse().unwrap_or_else(|_| panic!("{part} is not a number in {output:?}"))
 }
 
-// spec: daemon-memory.measure/measure-a-home-copy
+// spec: daemon-memory/measure/measure-a-home-copy [unit]
 #[test]
 fn the_daemon_command_prints_the_heap_of_a_home_by_part_and_starts_nothing() {
     let home = Home::realistic();
@@ -132,7 +132,7 @@ fn the_daemon_command_prints_the_heap_of_a_home_by_part_and_starts_nothing() {
     }
 }
 
-// spec: daemon-memory.measure/measure-a-home-copy
+// spec: daemon-memory/measure/measure-a-home-copy [unit]
 #[test]
 fn the_daemons_counter_follows_every_allocation_and_release_while_it_counts() {
     use std::alloc::{GlobalAlloc, Layout};

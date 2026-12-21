@@ -1,3 +1,4 @@
+// implements: tui-images
 //! A varied world for the tester agent to look at: tasks in every state a user meets, a node whose
 //! session closed, a Mac 2 with work of its own, and a pairing request waiting on Mac 1.
 use anyhow::{Result, bail};

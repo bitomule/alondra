@@ -10,7 +10,7 @@ Feature: Alondra registers the ledger merge driver in a repository with specs
   A registration that fails never stops the task: the worktree is made, the node starts, and the
   next worktree made in that repository tries again.
 
-  @id:registers-a-missing-driver
+  @id:registers-a-missing-driver @unit
   Scenario: A repository with specs and no driver gets the installed CLI registered
     Given a repository whose "alondra.toml" turns specs on and whose git configuration has no "merge.alondra-ledger.driver"
     And the installed CLI "/opt/alondra/bin/alondra" answers "spec merge-ledger"
@@ -18,26 +18,26 @@ Feature: Alondra registers the ledger merge driver in a repository with specs
     Then "merge.alondra-ledger.driver" holds "/opt/alondra/bin/alondra spec merge-ledger %O %A %B %P"
     And the worktree is made on the task's branch
 
-  @id:replaces-a-driver-whose-program-is-gone
+  @id:replaces-a-driver-whose-program-is-gone @unit
   Scenario: A driver whose program no longer exists is replaced by the installed CLI
     Given a repository with specs whose configuration registers "/nonexistent/alondra spec merge-ledger %O %A %B %P"
     And the installed CLI "/opt/alondra/bin/alondra" answers "spec merge-ledger"
     When Alondra makes the worktree of a task in that repository
     Then "merge.alondra-ledger.driver" holds "/opt/alondra/bin/alondra spec merge-ledger %O %A %B %P"
 
-  @id:keeps-a-working-driver
+  @id:keeps-a-working-driver @unit
   Scenario: A driver whose program exists is left as it is
     Given a repository with specs whose configuration registers "/work/alondra-dev spec merge-ledger %O %A %B %P" and that program exists
     When Alondra makes the worktree of a task in that repository
     Then "merge.alondra-ledger.driver" still holds "/work/alondra-dev spec merge-ledger %O %A %B %P"
 
-  @id:no-specs-no-driver
+  @id:no-specs-no-driver @unit
   Scenario: A repository without specs is not touched
     Given a repository with no "alondra.toml" and no driver in its git configuration
     When Alondra makes the worktree of a task in that repository
     Then its git configuration has no key under "merge.alondra-ledger"
 
-  @id:failed-registration-does-not-stop-the-task
+  @id:failed-registration-does-not-stop-the-task @unit
   Scenario: A registration that fails leaves the task starting without the driver
     Given a repository with specs and no driver in its git configuration
     And the installed CLI does not answer "spec merge-ledger"
@@ -46,7 +46,7 @@ Feature: Alondra registers the ledger merge driver in a repository with specs
     And the git configuration has no "merge.alondra-ledger.driver"
     And Alondra logs that the ledger merge driver was not registered, naming the CLI it tried
 
-  @id:merge-in-the-new-worktree-joins
+  @id:merge-in-the-new-worktree-joins @unit
   Scenario: A local merge in the prepared worktree joins the ledger without stopping
     Given a repository with specs whose "alondra.toml" has "format = 2" and whose ".gitattributes" holds "specs/ledger/** merge=alondra-ledger" and no driver in its configuration
     And Alondra made the worktree of a task in it

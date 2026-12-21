@@ -47,7 +47,7 @@ fn view_of<'a>(answer: &'a Value, ends_with: &str) -> &'a Value {
         .unwrap_or_else(|| panic!("no view ends with {ends_with}: {answer}"))
 }
 
-// spec: spec-summaries.spec-view/marked-views
+// spec: spec-summaries/spec-view/marked-views [unit]
 #[test]
 fn the_views_of_a_draft_come_marked_against_the_commit_without_touching_it() {
     let head = Mem::project();
@@ -64,7 +64,7 @@ fn the_views_of_a_draft_come_marked_against_the_commit_without_touching_it() {
     assert_eq!(head.0, before, "the commit's files are the same after the call");
 }
 
-// spec: spec-summaries.spec-view/narrowed
+// spec: spec-summaries/spec-view/narrowed [unit]
 #[test]
 fn a_reference_narrows_the_views_to_one_component() {
     let answer = views(&Mem::project(), &[], Some("github-reads"), "0123456789abcdef").unwrap();
@@ -75,7 +75,7 @@ fn a_reference_narrows_the_views_to_one_component() {
     assert!(everything["views"].as_array().unwrap().iter().any(|view| view["component"] == "billing"), "the unnarrowed answer holds the other component");
 }
 
-// spec: spec-summaries.spec-view/problems
+// spec: spec-summaries/spec-view/problems [unit]
 #[test]
 fn a_draft_the_engine_cannot_read_comes_back_as_its_problems() {
     let broken = "@spec:github-reads.polling\nFeature: Polling\n  Polling reads the pull requests of a repository.\n\n  @id:quiet-prs\n  Scenario: Quiet pull requests\n    Given 40 pull requests with no activity\n    When Alondra reads GitHub\n    Then it makes 8 calls an hour\n    And it keeps its cache warm\n    And it logs nothing\nScenari: Quiet\n";
@@ -90,7 +90,7 @@ fn a_draft_the_engine_cannot_read_comes_back_as_its_problems() {
     );
 }
 
-// spec: spec-summaries.spec-view/changes-nothing
+// spec: spec-summaries/spec-view/changes-nothing [unit]
 #[test]
 fn reading_the_views_changes_nothing_it_is_given() {
     let head = Mem::project();
@@ -102,7 +102,7 @@ fn reading_the_views_changes_nothing_it_is_given() {
     assert_eq!(draft[0].text.as_deref(), Some(POLLING.replace("4 calls", "9 calls").as_str()));
 }
 
-// spec: spec-summaries.spec-view/specs-off
+// spec: spec-summaries/spec-view/specs-off [unit]
 #[test]
 fn a_project_without_specs_is_refused() {
     let head = Mem(BTreeMap::from([("README.md".to_owned(), "# A project".to_owned())]));
@@ -113,7 +113,7 @@ fn summary(language: &str, blocks: Value) -> SpecSummary {
     serde_json::from_value(json!({ "headline": "H", "why": "W", "language": language, "blocks": blocks })).unwrap()
 }
 
-// spec: spec-summaries.summary/language
+// spec: spec-summaries/summary/language [unit]
 #[test]
 fn a_summary_in_another_language_than_the_users_is_refused() {
     let command = Command::ProposeAmendment {
@@ -138,7 +138,7 @@ fn image_block() -> Value {
     json!([{ "kind": "image", "source": "shots/after.png", "alt": "The inbox after" }])
 }
 
-// spec: spec-summaries.summary/image-kept
+// spec: spec-summaries/summary/image-kept [unit]
 #[test]
 fn alondra_keeps_the_image_of_an_image_block_after_the_worktree_file_is_gone() {
     let home = Directory::new();
@@ -159,7 +159,7 @@ fn alondra_keeps_the_image_of_an_image_block_after_the_worktree_file_is_gone() {
     assert_eq!(images.read(copy).map(|read| read.len()), Some(300 * 1024), "the copy Alondra kept is still there, with its digest");
 }
 
-// spec: spec-summaries.summary/limits
+// spec: spec-summaries/summary/limits [unit]
 #[test]
 fn an_image_that_is_too_large_or_neither_png_nor_jpeg_is_refused_naming_its_source() {
     let home = Directory::new();

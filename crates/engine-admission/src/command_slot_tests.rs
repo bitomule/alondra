@@ -120,7 +120,7 @@ fn running_reason(domain: &DomainRuntime, id: &str) -> Option<RunningReason> {
     domain.state().unwrap().tasks[&TaskId::from(id)].running_reason
 }
 
-// spec: command-runs.slot/command-holds-the-slot
+// spec: command-runs/slot/command-holds-the-slot [unit]
 #[test]
 fn a_task_whose_node_ended_its_turn_on_a_command_keeps_its_slot() {
     let (_home, domain) = world();
@@ -135,7 +135,7 @@ fn a_task_whose_node_ended_its_turn_on_a_command_keeps_its_slot() {
     assert_eq!(working_tasks(&*domain, &domain.state().unwrap()), BTreeSet::from([TaskId::from("t-a")]));
 }
 
-// spec: command-runs.slot/several-commands-one-slot
+// spec: command-runs/slot/several-commands-one-slot [unit]
 #[test]
 fn a_task_with_a_turn_and_four_commands_running_takes_one_slot() {
     let (_home, domain) = world();
@@ -151,7 +151,7 @@ fn a_task_with_a_turn_and_four_commands_running_takes_one_slot() {
     assert_eq!(header(&domain), 1);
 }
 
-// spec: command-runs.slot/paused-node-command-holds-the-slot
+// spec: command-runs/slot/paused-node-command-holds-the-slot [unit]
 #[test]
 fn a_command_that_runs_while_its_node_is_paused_holds_the_slot_until_it_ends() {
     let (_home, domain) = world();
@@ -170,7 +170,7 @@ fn a_command_that_runs_while_its_node_is_paused_holds_the_slot_until_it_ends() {
     assert_eq!(working(&domain), 0, "once its command ends, a paused node holds no slot");
 }
 
-// spec: command-runs.slot/stored-running-command-counts
+// spec: command-runs/slot/stored-running-command-counts [unit]
 #[test]
 fn a_command_recorded_as_running_by_version_0_3_99_counts_once_read() {
     let stored = r#"{"id":"call-1","commands":[{"arguments":["bazelisk","build","//crates/core"],"time_limit_minutes":120,"started":{"boot":"boot-1","at_ms":5}}]}"#;
@@ -190,7 +190,7 @@ fn a_command_recorded_as_running_by_version_0_3_99_counts_once_read() {
     assert_eq!(ReadIndex::build(&reopened.state().unwrap()).slots().len(), 1);
 }
 
-// spec: command-runs.slot/outcome-turn-keeps-the-slot
+// spec: command-runs/slot/outcome-turn-keeps-the-slot [unit]
 #[test]
 fn the_turn_that_reads_a_commands_outcome_takes_its_slot_without_queueing() {
     let (_home, domain) = world();
@@ -222,7 +222,8 @@ fn the_turn_that_reads_a_commands_outcome_takes_its_slot_without_queueing() {
     assert!(!may_take_turn(&domain, "t-c", BASE + 2 * MIN));
 }
 
-// spec: command-runs.slot/command-waits-for-a-slot
+// spec: command-runs/slot/command-waits-for-a-slot [unit]
+// spec: command-runs/slot/command-waits-for-a-slot-2 [unit]
 #[test]
 fn a_command_of_a_task_that_holds_no_slot_waits_for_its_turn() {
     let (_home, domain) = world();
@@ -250,7 +251,7 @@ fn a_command_of_a_task_that_holds_no_slot_waits_for_its_turn() {
     assert_eq!(working_tasks(&*domain, &domain.state().unwrap()), BTreeSet::from([TaskId::from("t-b"), TaskId::from("t-c")]));
 }
 
-// spec: command-runs.slot/started-work-goes-first
+// spec: command-runs/slot/started-work-goes-first [unit]
 #[test]
 fn a_waiting_command_of_a_started_task_goes_before_a_new_start_of_its_priority() {
     let (_home, domain) = world();
@@ -273,7 +274,7 @@ fn a_waiting_command_of_a_started_task_goes_before_a_new_start_of_its_priority()
     assert!(may_run(&domain, "t-a", BASE + 2 * MIN), "the waiting command of started task t-a gets it");
 }
 
-// spec: command-runs.slot/started-work-goes-first
+// spec: command-runs/slot/started-work-goes-first [unit]
 #[test]
 fn a_new_start_of_higher_priority_goes_before_a_waiting_command() {
     let (_home, domain) = world();
@@ -296,7 +297,7 @@ fn a_new_start_of_higher_priority_goes_before_a_waiting_command() {
     assert_eq!(domain.admission().ask(&*domain, high, BASE + 2 * MIN), Ok(()), "the start of high priority task t-h gets it");
 }
 
-// spec: command-runs.slot/lower-limit-cuts-nothing
+// spec: command-runs/slot/lower-limit-cuts-nothing [unit]
 #[test]
 fn lowering_the_limit_cuts_no_running_command_and_holds_new_work() {
     let (_home, domain) = world();
@@ -332,7 +333,7 @@ fn lowering_the_limit_cuts_no_running_command_and_holds_new_work() {
     assert!(may_take_turn(&domain, "t-d", BASE + 2 * MIN), "fewer than 2 work: t-d gets a slot");
 }
 
-// spec: command-runs.slot/restart-frees-the-slot
+// spec: command-runs/slot/restart-frees-the-slot [unit]
 #[test]
 fn after_a_restart_the_turn_that_reads_a_cut_command_queues_like_any_other() {
     let (_home, domain) = world();

@@ -1,3 +1,4 @@
+// implements: high-load-log
 //! What ran when the Mac choked: once a minute, only while the load is past the number of cores or
 //! the memory held compressed is past a quarter of the Mac's memory, one line of JSON in the day's
 //! file with the load, the swap, the compressed memory, the simulators booted and the names of the

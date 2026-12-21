@@ -1,3 +1,4 @@
+// implements: disk-gate
 use super::*;
 use alondra_domain_model::{CardKind, CardSpec, CardType, InboxCard, NodePauseKind, Reader, SystemCard, SystemCardKind};
 

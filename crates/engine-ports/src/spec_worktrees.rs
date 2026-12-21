@@ -1,3 +1,4 @@
+// implements: task-close
 //! What Alondra reads and writes of the spec files in a task's worktrees. The rules about them are
 //! the domain's (`alondra_domain_model::specs`); this port only hands it the files.
 use alondra_domain_model::specs::Files;

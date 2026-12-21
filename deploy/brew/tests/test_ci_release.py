@@ -91,7 +91,7 @@ class Job(unittest.TestCase):
 
 
 class CiReleaseTests(Job):
-    # spec: legacy.release-from-ci/ci-leaves-a-draft
+    # spec: ci/release-from-ci/ci-leaves-a-draft [unit]
     def test_a_release_job_leaves_a_draft_with_signed_notarized_archives(self):
         self.with_secrets()
         self.job()
@@ -107,14 +107,14 @@ class CiReleaseTests(Job):
         self.assertEqual(self.world.tags, set())
         self.assertFalse([call for call in self.world.commands('git') if call[1] == 'push' or call[:3] == ('git', 'tag', '-a')])
 
-    # spec: legacy.release-from-ci/ci-needs-the-ledger
+    # spec: ci/release-from-ci/ci-needs-the-ledger [unit]
     def test_a_commit_whose_suites_were_not_validated_is_refused_before_building(self):
         self.with_secrets()
         self.world.ledger = ['legacy/all-tests']
         self.refused(RuntimeError, 'The spec ledger does not validate this commit: legacy/all-tests')
         self.assert_nothing_built_or_sent()
 
-    # spec: legacy.release-from-ci/ci-refuses-other-sources
+    # spec: ci/release-from-ci/ci-refuses-other-sources [unit]
     def test_a_source_that_is_not_the_reviewed_version_on_main_is_refused(self):
         self.with_secrets()
         cases = {
@@ -132,7 +132,7 @@ class CiReleaseTests(Job):
                 self.world.tags.clear()
                 (self.world.checkout / 'Cargo.toml').write_text('[workspace.package]\nversion = "0.4.0"\n')
 
-    # spec: legacy.release-from-ci/same-draft-again
+    # spec: ci/release-from-ci/same-draft-again [unit]
     def test_a_job_run_again_keeps_a_draft_with_the_same_archives(self):
         self.with_secrets()
         self.job()
@@ -143,7 +143,7 @@ class CiReleaseTests(Job):
         self.assertEqual(len([request for request in self.world.tap.requests if request[0] == 'POST']), uploads)
         self.assertTrue(self.world.tap.draft(TAG)['draft'])
 
-    # spec: legacy.release-from-ci/same-draft-again
+    # spec: ci/release-from-ci/same-draft-again [unit]
     def test_a_job_run_again_never_replaces_an_archive_of_other_bytes(self):
         self.with_secrets()
         self.world.tap.seed(TAG, {ARCHIVE: b'other bytes'})
@@ -151,7 +151,7 @@ class CiReleaseTests(Job):
         self.assertEqual(self.world.tap.asset_files(TAG), {ARCHIVE: b'other bytes'})
         self.assertEqual(self.world.tap.mutations(), [])
 
-    # spec: legacy.release-from-ci/same-draft-again
+    # spec: ci/release-from-ci/same-draft-again [unit]
     def test_a_job_never_touches_a_published_release(self):
         self.with_secrets()
         self.world.tap.seed(TAG, {ARCHIVE: b'published'}, draft=False)
@@ -159,7 +159,7 @@ class CiReleaseTests(Job):
         self.assertEqual(self.world.tap.mutations(), [])
         self.assertEqual(self.shipped(), [])
 
-    # spec: legacy.release-from-ci/ci-needs-the-key
+    # spec: ci/release-from-ci/ci-needs-the-key [unit]
     def test_a_release_job_refuses_to_run_without_the_notary_key(self):
         self.with_secrets()
         del os.environ['ALONDRA_NOTARY_KEY']
@@ -171,7 +171,7 @@ class CiReleaseTests(Job):
         self.refused(RuntimeError, 'runs only inside GitHub Actions')
         self.assertEqual(self.world.calls, [])
 
-    # spec: legacy.release-from-ci/temporary-keychain
+    # spec: ci/release-from-ci/temporary-keychain [unit]
     def test_the_identity_lives_in_a_keychain_that_only_the_job_has(self):
         self.with_secrets()
         self.job()
@@ -186,7 +186,7 @@ class CiReleaseTests(Job):
         self.assertEqual({(entry['identity'], entry['keychain']) for entry in world.signed}, {(local.IDENTITY, keychain)})
         self.assertEqual(list(self.runner.iterdir()), [])
 
-    # spec: legacy.release-from-ci/temporary-keychain
+    # spec: ci/release-from-ci/temporary-keychain [unit]
     def test_another_identity_is_never_used_and_the_keychain_goes_anyway(self):
         self.with_secrets()
         self.world.imported = ['0' * 40]
@@ -196,7 +196,7 @@ class CiReleaseTests(Job):
         self.assertEqual(self.world.signed, [])
         self.assertEqual(list(self.runner.iterdir()), [])
 
-    # spec: legacy.release-from-ci/temporary-keychain
+    # spec: ci/release-from-ci/temporary-keychain [unit]
     def test_the_keychain_goes_when_the_job_fails_after_signing(self):
         self.with_secrets()
         self.world.notary_status = 'Invalid'
@@ -205,7 +205,7 @@ class CiReleaseTests(Job):
         self.assertEqual(self.world.deleted_keychains, [keychain])
         self.assertEqual(list(self.runner.iterdir()), [])
 
-    # spec: legacy.release-from-ci/notarize-with-api-key
+    # spec: ci/release-from-ci/notarize-with-api-key [unit]
     def test_the_signed_binaries_of_a_target_are_notarized_before_they_are_packaged(self):
         self.with_secrets()
         self.job()
@@ -216,7 +216,7 @@ class CiReleaseTests(Job):
         self.assertEqual(order, ['xcrun', 'bash'])
         self.assertTrue(self.manifest()['notarized'])
 
-    # spec: legacy.release-from-ci/notarization-rejected
+    # spec: ci/release-from-ci/notarization-rejected [unit]
     def test_a_rejected_notarization_stops_the_release(self):
         self.with_secrets()
         self.world.notary_status = 'Invalid'
@@ -225,7 +225,7 @@ class CiReleaseTests(Job):
         self.assertEqual(self.world.tap.requests, [('GET', f'repos/{programs.TAP}'), ('GET', f'repos/{programs.TAP}/releases?per_page=100&page=1')])
         self.assertEqual(self.world.tags, set())
 
-    # spec: legacy.release-from-ci/dry-run-without-secrets
+    # spec: ci/release-from-ci/dry-run-without-secrets [unit]
     def test_a_dry_run_without_secrets_signs_ad_hoc_and_publishes_nothing(self):
         output = self.job('--dry-run')
         world = self.world
@@ -246,7 +246,7 @@ class CiReleaseTests(Job):
             self.assertIn(f'| {name} |', table)
         self.assertIn('| notarize | skipped |', table)
 
-    # spec: legacy.release-from-ci/dry-run-with-secrets
+    # spec: ci/release-from-ci/dry-run-with-secrets [unit]
     def test_a_dry_run_with_secrets_signs_and_notarizes_for_real_and_publishes_nothing(self):
         self.with_secrets()
         output = self.job('--dry-run')
@@ -290,7 +290,7 @@ class LocalReleaseTests(Job):
             local.main()
         return self.root / 'local-release'
 
-    # spec: legacy.release-from-ci/local-without-key-signs-only
+    # spec: ci/release-from-ci/local-without-key-signs-only [unit]
     def test_a_local_release_without_an_api_key_signs_and_does_not_notarize(self):
         output = self.local_release('--prepare')
         self.assertEqual({entry['identity'] for entry in self.world.signed}, {local.IDENTITY})
@@ -342,7 +342,7 @@ class FromDraftTests(Job):
         self.assertEqual(len(self.world.tap.mutations()), len([r for r in self.world.tap.requests[:self.after_ci] if r[0] != 'GET']))
         self.assertIsNone(self.world.tap.formula)
 
-    # spec: legacy.release-from-ci/mac-publishes-the-draft
+    # spec: ci/release-from-ci/mac-publishes-the-draft [unit]
     def test_the_mac_publishes_the_bytes_the_draft_holds(self):
         self.draft()
         world = self.world
@@ -369,25 +369,25 @@ class FromDraftTests(Job):
         self.assertEqual([call for call in calls if call[0] == 'bazelisk' and set(call) & set(local.RELEASE_TARGETS.values())], [])
         self.assertEqual(self.world.commands('bash')[1:], [])
 
-    # spec: legacy.release-from-ci/draft-mismatch-refused
+    # spec: ci/release-from-ci/draft-mismatch-refused [unit]
     def test_an_archive_that_differs_from_the_manifest_is_refused(self):
         self.draft()
         self.world.tap.assets[42][ARCHIVE]['data'] = b'tampered'
         self.assert_refused('Draft archive differs from its manifest')
 
-    # spec: legacy.release-from-ci/draft-mismatch-refused
+    # spec: ci/release-from-ci/draft-mismatch-refused [unit]
     def test_a_draft_prepared_from_another_commit_is_refused(self):
         self.draft()
         self.replace_manifest(source='another-commit')
         self.assert_refused('The draft was prepared from another commit')
 
-    # spec: legacy.release-from-ci/draft-mismatch-refused
+    # spec: ci/release-from-ci/draft-mismatch-refused [unit]
     def test_a_draft_that_is_not_notarized_is_refused(self):
         self.draft()
         self.replace_manifest(notarized=False)
         self.assert_refused('The draft is not notarized')
 
-    # spec: legacy.release-from-ci/draft-mismatch-refused
+    # spec: ci/release-from-ci/draft-mismatch-refused [unit]
     def test_a_draft_without_a_manifest_is_refused(self):
         self.draft()
         del self.world.tap.assets[42][release.MANIFEST]
@@ -402,7 +402,7 @@ class WorkflowTests(unittest.TestCase):
     def triggered_by(self, event):
         return [job for job in self.jobs.values() if event in job['if']]
 
-    # spec: legacy.release-from-ci/workflow-shape
+    # spec: ci/release-from-ci/workflow-shape [unit]
     def test_the_triggers_are_a_dispatch_with_its_inputs_and_pull_requests_to_the_release_files(self):
         triggers = self.workflow['on']
         self.assertEqual(set(triggers), {'workflow_dispatch', 'pull_request'})
@@ -410,7 +410,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(triggers['pull_request']['branches'], ['main'])
         self.assertEqual(triggers['pull_request']['paths'], ['.github/workflows/release.yml', 'deploy/brew/**'])
 
-    # spec: legacy.release-from-ci/workflow-shape
+    # spec: ci/release-from-ci/workflow-shape [unit]
     def test_the_pull_request_job_has_no_environment_no_secret_and_a_dry_run(self):
         [job] = self.triggered_by('pull_request')
         self.assertNotIn('environment', job)
@@ -420,7 +420,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('ci-release.py', commands)
         self.assertIn('--dry-run', commands)
 
-    # spec: legacy.release-from-ci/workflow-shape
+    # spec: ci/release-from-ci/workflow-shape [unit]
     def test_secrets_are_read_only_by_the_release_job_in_its_environment_on_dispatch(self):
         holders = {name: job for name, job in self.jobs.items() if 'secrets.' in json.dumps(job)}
         [(name, job)] = holders.items()
@@ -432,7 +432,7 @@ class WorkflowTests(unittest.TestCase):
             self.assertIn(f'secrets.{secret}', text)
         self.assertNotIn('secrets.', json.dumps({**self.workflow, 'jobs': {}}))
 
-    # spec: legacy.release-from-ci/workflow-shape
+    # spec: ci/release-from-ci/workflow-shape [unit]
     def test_every_job_grants_the_token_read_only_contents_and_runs_of_a_version_queue(self):
         self.assertEqual(self.workflow['permissions'], {'contents': 'read'})
         for job in self.jobs.values():

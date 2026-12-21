@@ -46,6 +46,7 @@ or in the private repository that keeps it, never here.
   or delete anything on your own.
 
 ## Build and test
+<!-- implements: command-runs/run-and-wake/guide-hands-waits-to-alondra -->
 
 - Build with Bazel through the Makefile: `make build` (`bazelisk build //crates/... //apple:AlondraMac`).
   `.bazelversion` pins Bazel; Rust comes from `rules_rust`.
@@ -70,18 +71,18 @@ or in the private repository that keeps it, never here.
   `Undefined symbols ... .llvm.<hash>`, run `make clean-incremental`. A release (`--config=release`)
   and CI compile from scratch.
 - `alondra spec validate` is the done-check before committing: it must list nothing on the exact
-  commit you push, as CI sees it (`## Specs` below). Most of the repository belongs to the component
-  `legacy`, whose suite `all-tests` is `bazelisk test //...`; `alondra spec run` records it with the rest.
-  A test that must not run there carries the tag `manual` in its BUILD file, never an exclusion in
-  the suite. Iterate with `bazelisk test <target>`, then record once when the change is done. Commit
+  commit you push, as CI sees it (`## Specs` below). Code no rule marks is covered by the result Probata
+  records for each Bazel test target that builds on it, one result per target: a change reruns only the
+  targets whose fingerprint changed. A test that must not run there carries the tag `manual` in its BUILD
+  file, never an exclusion. Iterate with `bazelisk test <target>`, then record once when the change is done. Commit
   `specs/ledger/` and any `MODULE.bazel.lock` change with the code. A conflict in `specs/ledger/` is
   resolved by taking the base's files and validating again, never by deleting the ledger.
 - **Iterating on a failure: run the test, not the binary.** Pass the test's name or module path to
   the test binary, `bazelisk test //crates/daemon-engine:daemon_engine_test --test_arg=domain_merges::`
   (several `--test_arg` filters are allowed), instead of the whole target. Each crate has one test
   target. A run you mean to record never has a filter.
-- `alondra spec run` runs `bazelisk test //...` for `legacy`, and Bazel serves unchanged tests from its own
-  test cache: after a `bazelisk test` of the same tree it finishes without rerunning. Never pass
+- `alondra spec run` runs the Bazel test targets whose fingerprint changed, and Bazel serves unchanged tests
+  from its own test cache: after a `bazelisk test` of the same tree it finishes without rerunning. Never pass
   `--test_filter` or tag/size filters to a run you mean to record.
 - **One Bazel queue serves every checkout of the Mac, one pass at a time**: each pass, and each
   minute it runs, holds every other checkout back. Iterate without blocking it
@@ -170,6 +171,7 @@ or in the private repository that keeps it, never here.
   in the pull request.
 
 ## Specs
+<!-- implements: spec-cli/run-component/guides-run-pending-once -->
 
 - `alondra.toml` turns specs on for this repository. A component with a folder under `specs/` has
   a boundary and feature files that are its source of truth; `docs/architecture/specs.md` has the
@@ -184,7 +186,7 @@ or in the private repository that keeps it, never here.
   checks its scenario, that a reference section is still true) and records each verdict with
   `alondra spec record`. Commit `specs/ledger/` with the change.
 - An implementer passes the suites before asking for validation: `alondra spec run` without a
-  component, once, on the commit it hands over (never `spec run legacy` or a list of components by
+  component, once, on the commit it hands over (never a list of components by
   hand; a suite already validated is skipped, `--force` runs it again), with the ledger entries committed; `ready_for_validation` is refused with `suites_not_passed`
   otherwise. When a scenario clashes with a rule of this repository (a test that may not start a
   program, a layer it may not reach), or failed in two rounds, it asks for a change of specs with

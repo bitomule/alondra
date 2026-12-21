@@ -89,6 +89,14 @@ so they cannot supply the required per-target summaries.
   `inputs` for helpers and fixtures that only affect execution. Discovery
   runs during verification. The host uses fingerprints
   to decide whether verification is necessary before it queries Bazel.
+- Each test target has a fingerprint: its rule, its sources and the fingerprints
+  of everything it depends on, from one `bazel query deps(...)`, plus the test
+  flags, `MODULE.bazel`, its lock file, `.bazelrc` and `.bazelversion`. A pass
+  is recorded per target in `.probata/runs/bazel-targets.json`. A later run
+  executes only the targets whose fingerprint changed, so after a rebase that
+  changes one package only its targets and their dependents repeat. A target
+  that several checks or methods share runs once. Failed, flaky or refused
+  runs record nothing. The evidence lists every fingerprint and the reused targets.
 - One `bazel test` runs the sorted union of all targets needed by the batch.
   Bazel handles caching and parallel execution.
 - The extension reads the Build Event Protocol JSON report for that invocation.
@@ -102,8 +110,8 @@ so they cannot supply the required per-target summaries.
   individual assertion ran or that a test correctly covers its rule. A reviewer
   still needs to check wrappers, test filters and assertions.
 
-This is a copy of the extension of Probata 0.5.0, which `alondra spec migrate` installs in a
-project it migrates. Its protocol tests live with Probata (`extensions/bazel/test_bazel.py`).
+Run the protocol tests with `python3 -B extensions/bazel/test_bazel.py`.
+They use a local fake Bazel executable and require no Bazel installation.
 
 ## Time limits
 

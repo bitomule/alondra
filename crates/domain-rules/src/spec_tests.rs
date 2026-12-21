@@ -264,7 +264,7 @@ pub(super) fn drafted_with(summary: Option<alondra_domain_model::spec_summary::S
     (s, card, zero)
 }
 
-// spec: task-flow.orphaned-spec-change/a-live-card-still-blocks
+// spec: task-flow/orphaned-spec-change/a-live-card-still-blocks [unit]
 #[test]
 fn the_implementer_asks_for_a_change_the_author_drafts_it_and_the_user_approves_it() {
     let (mut s, card, zero) = drafted();
@@ -292,7 +292,7 @@ fn the_implementer_asks_for_a_change_the_author_drafts_it_and_the_user_approves_
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow.orphaned-spec-change/asking-again-drops-the-orphan
+// spec: task-flow/orphaned-spec-change/asking-again-drops-the-orphan [unit]
 #[test]
 fn a_change_whose_card_closed_unanswered_never_blocks_the_task_and_can_be_asked_again() {
     let (mut s, card, _) = drafted();
@@ -332,7 +332,7 @@ fn drafting() -> DomainState {
     s
 }
 
-// spec: task-flow.undrafted-spec-change/approved-plan-drops-the-request
+// spec: task-flow/undrafted-spec-change/approved-plan-drops-the-request [unit]
 #[test]
 fn approving_a_new_plan_of_the_author_drops_the_change_it_did_not_draft() {
     let mut s = drafting();
@@ -349,7 +349,7 @@ fn approving_a_new_plan_of_the_author_drops_the_change_it_did_not_draft() {
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow.undrafted-spec-change/stuck-request-freed-after-update
+// spec: task-flow/undrafted-spec-change/stuck-request-freed-after-update [unit]
 #[test]
 fn a_change_an_older_release_left_without_an_author_is_dropped_by_the_next_command() {
     let mut s = implementing();
@@ -368,7 +368,7 @@ fn a_change_an_older_release_left_without_an_author_is_dropped_by_the_next_comma
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow.undrafted-spec-change/request-with-its-author-waits
+// spec: task-flow/undrafted-spec-change/request-with-its-author-waits [unit]
 #[test]
 fn a_change_whose_author_is_owed_or_at_work_keeps_holding_the_delivery() {
     let mut s = implementing();
@@ -383,7 +383,7 @@ fn a_change_whose_author_is_owed_or_at_work_keeps_holding_the_delivery() {
     assert!(delivery_held(&s));
 }
 
-// spec: task-flow.undrafted-spec-change/own-request-without-stages-waits
+// spec: task-flow/undrafted-spec-change/own-request-without-stages-waits [unit]
 #[test]
 fn the_agent_of_a_task_without_stages_keeps_its_own_change_to_draft() {
     let mut s = running(false);

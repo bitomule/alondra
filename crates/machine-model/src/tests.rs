@@ -452,7 +452,7 @@ proptest! {
         holds(&history, |verdicts| &verdicts.unchanged)?;
     }
 
-    // spec: task-flow.declared-wait/never-running-without-a-reason
+    // spec: task-flow/declared-wait/never-running-without-a-reason [unit]
     #[test]
     fn no_history_leaves_a_running_task_without_a_reason(history in history()) {
         Histories::Plain.judged_beforehand();
@@ -588,7 +588,7 @@ proptest! {
 proptest! {
     #![proptest_config(Histories::WithCommandsAndWaits.config())]
 
-    // spec: task-flow.declared-wait/never-running-without-a-reason
+    // spec: task-flow/declared-wait/never-running-without-a-reason [unit]
     #[test]
     fn no_task_handing_commands_or_waiting_for_others_runs_without_a_reason(history in world::history_with_commands_and_waits()) {
         Histories::WithCommandsAndWaits.judged_beforehand();

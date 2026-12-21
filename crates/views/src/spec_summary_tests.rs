@@ -41,7 +41,7 @@ fn viewed(capabilities: &str) -> View {
     view
 }
 
-// spec: spec-summaries.card/no-file-sheets
+// spec: spec-summaries/card/no-file-sheets [unit]
 #[test]
 fn a_client_that_does_not_draw_the_map_gets_the_summary_and_no_file() {
     let view = viewed("");
@@ -64,7 +64,7 @@ fn the_row_that_opens_the_summary_is_labelled_in_the_users_language() {
     assert_eq!(row(Lang::Es), "Qué cambia y por qué");
 }
 
-// spec: spec-summaries.card/change-tab
+// spec: spec-summaries/card/change-tab [unit]
 #[test]
 fn a_client_that_draws_the_map_keeps_its_tabs_with_the_summary_in_change() {
     let view = viewed("spec_map");
@@ -75,12 +75,3 @@ fn a_client_that_draws_the_map_keeps_its_tabs_with_the_summary_in_change() {
     assert!(texts(&view, "content").contains("**Why**\n\nWith 4 calls an hour"), "the Change tab holds the summary as the card's body draws it");
 }
 
-const BOUNDARY: &str = include_str!("../../../specs/spec-summaries/boundary.toml");
-
-// spec: spec-summaries.boundary/depends-on-engine-and-flow
-#[test]
-fn the_components_the_summaries_depend_on_are_the_spec_engine_and_the_task_flow() {
-    let boundary: toml::Table = BOUNDARY.parse().expect("the boundary of spec-summaries reads");
-    let depends_on: Vec<&str> = boundary["depends_on"].as_array().unwrap().iter().map(|value| value.as_str().unwrap()).collect();
-    assert_eq!(depends_on, ["spec-engine", "task-flow"]);
-}

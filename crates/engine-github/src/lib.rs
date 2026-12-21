@@ -1,3 +1,4 @@
+// implements: github-reads
 //! The engine's GitHub: reading pull requests with `gh`, merging them, the images and viewed
 //! files of their descriptions, and the sweep that adopts open PRs left without a live owner. It
 //! sits on `engine-kernel` and names no other engine subsystem; the server asks for it through the

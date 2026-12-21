@@ -1,3 +1,4 @@
+// implements: memory-guard
 //! A process of a node that holds more than a third of the Mac's memory is ended: first asked to
 //! (SIGTERM), killed (SIGKILL) if it is still there on a later sample, and its node is told, which
 //! goes on working. Only the processes under a node's host that are not in the host's own group

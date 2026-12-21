@@ -12,7 +12,7 @@ fn applied(now: &Memory, back: &super::Back) -> Memory {
     Memory(files)
 }
 
-// spec: spec-cli.migrate-back/unchanged-bytes-back
+// spec: spec-cli/migrate-back/unchanged-bytes-back [unit]
 #[test]
 fn going_back_from_an_unchanged_migration_gives_every_file_its_bytes_again() {
     let before = project();
@@ -24,7 +24,7 @@ fn going_back_from_an_unchanged_migration_gives_every_file_its_bytes_again() {
     assert!(differs.is_empty(), "{differs:?}");
 }
 
-// spec: spec-cli.migrate-back/later-rule-old-form
+// spec: spec-cli/migrate-back/later-rule-old-form [unit]
 #[test]
 fn a_rule_written_after_the_migration_goes_back_to_the_old_form() {
     let before = project();
@@ -51,7 +51,7 @@ fn a_rule_written_after_the_migration_goes_back_to_the_old_form() {
     assert!(undone.converted.iter().any(|entry| entry["path"] == "specs/billing/refunds.feature" && entry["rules"] == serde_json::json!(["late"])));
 }
 
-// spec: spec-cli.migrate-back/later-decision-back
+// spec: spec-cli/migrate-back/later-decision-back [unit]
 #[test]
 fn a_decision_written_after_the_migration_goes_back_among_the_decisions() {
     let before = project();
@@ -67,15 +67,15 @@ fn a_decision_written_after_the_migration_goes_back_among_the_decisions() {
     );
 }
 
-// spec: spec-cli.migrate-back/marks-back
+// spec: spec-cli/migrate-back/marks-back [unit]
 #[test]
 fn marks_go_back_to_the_old_form_and_implements_lines_leave() {
-    let text = "// implements: billing\n// spec: billing/refunds/twice [unit] billing/refunds/twice-2 [unit]\n# spec: legacy/all-tests/runs-every-test [all-tests]\nlet spec: Spec = x;\n";
+    let text = "// implements: billing\n// spec: billing/refunds/twice [unit]\n// spec: billing/refunds/twice-2 [unit]\n# spec: legacy/all-tests/runs-every-test [all-tests]\nlet spec: Spec = x;\n";
 
     assert_eq!(marks_back(text), "// spec: billing.refunds/twice\n# spec: legacy.all-tests/runs-every-test\nlet spec: Spec = x;\n");
 }
 
-// spec: spec-cli.migrate-back/renamed-decision-back
+// spec: spec-cli/migrate-back/renamed-decision-back [unit]
 #[test]
 fn a_renamed_decision_goes_back_with_its_name_and_its_later_text() {
     let before = with_a_decision_named_like_a_rule();

@@ -6,6 +6,7 @@ Where it disagrees with a spec, the spec wins. To turn specs on in a project of 
 [the guide](../enable-specs.md).
 
 ## What is guaranteed
+<!-- implements: task-flow -->
 
 The guarantee reaches as far as a scenario with a test reaches, whatever the test measures:
 behaviour, a performance budget, a concurrency rule.

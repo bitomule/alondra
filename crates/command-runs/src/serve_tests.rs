@@ -4,7 +4,7 @@ use crate::runs::tests::{fixture, state_with};
 use alondra_domain_model::command_runs::CommandEnd;
 use std::time::Duration;
 
-// spec: command-runs.run-and-wake/time-limit
+// spec: command-runs/run-and-wake/time-limit [unit]
 #[tokio::test(start_paused = true)]
 async fn the_commands_wake_at_the_time_limit_of_a_command_and_stop_it_with_nothing_else_happening() {
     let dir = fixture();
