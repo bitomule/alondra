@@ -1,0 +1,88 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "c7b4438f1bd09264b35fe872f769d6ca",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "code",
+          "id": "agent-host/PERSISTENCE.md#Private persistent worker host, implementation in progress",
+          "digest": "f6f48ff2827fde4a7c1a4ff59b4806c7"
+        },
+        {
+          "role": "code",
+          "id": "agent-host/antigravity-main.ts",
+          "digest": "d850fae950a6bb1e077e71832ccc0ff9"
+        },
+        {
+          "role": "code",
+          "id": "agent-host/antigravity-session.ts",
+          "digest": "9c3dbad5d80106bae95e39ae9939310d"
+        },
+        {
+          "role": "code",
+          "id": "agent-host/fake-agy-acp.mjs",
+          "digest": "76fc7c6793436c32bd7d53f2f07fd0c9"
+        },
+        {
+          "role": "code",
+          "id": "crates/core/src/antigravity_account.rs",
+          "digest": "f8a00b4cdd8cf0855203c89010016f65"
+        },
+        {
+          "role": "code",
+          "id": "crates/daemon-engine/src/antigravity_accounts.rs",
+          "digest": "fd59770583183a2a3ddd74bfcc77a208"
+        },
+        {
+          "role": "code",
+          "id": "crates/engine-live/src/antigravity_live.rs",
+          "digest": "b859d6e0d20eabfd7143623d4ac48b8b"
+        },
+        {
+          "role": "code",
+          "id": "crates/engine-sdk/src/sdk_owner/antigravity_fixtures.rs",
+          "digest": "51e3191546e0cae43a95cf5b03971ed7"
+        },
+        {
+          "role": "code",
+          "id": "crates/provider-antigravity/BUILD.bazel",
+          "digest": "ba769e73da8b32e0a2dea5301cc88e54"
+        },
+        {
+          "role": "code",
+          "id": "crates/provider-antigravity/Cargo.toml",
+          "digest": "2917fa500d8a2c35d213095243f7c0aa"
+        },
+        {
+          "role": "code",
+          "id": "crates/scenarios/src/antigravity_peer.rs",
+          "digest": "2790c893510990ab53b772cd82eb20aa"
+        },
+        {
+          "role": "code",
+          "id": "crates/system/src/antigravity_account.rs",
+          "digest": "c03f3cea94d2059c61e2990b0c3c0deb"
+        },
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "bdd0f9a159145b5f4a7fbe86d3f92640"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "01aed99327964ff33b559be02e7f7da0"
+        },
+        {
+          "role": "method",
+          "id": "review",
+          "digest": "acac82d068cfb51b3e6329a315acdc1d"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
