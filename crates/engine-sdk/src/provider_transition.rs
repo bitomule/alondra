@@ -289,7 +289,17 @@ fn branch_of(directory:&str)->Option<String>{
 /// task's complete records and the plan written beside the conversation file to read on demand.
 fn refresh_handoff(state:&DomainState,plan:&Plan,home:&std::path::Path,canonical:&str,entries:&[ContextEntry],window:Option<u64>)->Result<PreparedHandoff,StoreError>{
     let task=state.tasks.get(&plan.task).ok_or_else(||failure("Task missing"))?;
-    let folder=match &plan.conversation_file{
+    let from=FilesHandoff{directory:&plan.source.directory,conversation_file:plan.conversation_file.as_deref(),returned:plan.conversation_file.is_none() && task.stages.returned};
+    files_handoff(state,task,home,&from,canonical,entries,"Continue this Alondra task.",window)
+}
+/// Where a handoff that names files starts: the worktree, the conversation file of the session
+/// before when there is one, and whether delivered work came back.
+struct FilesHandoff<'a>{directory:&'a str,conversation_file:Option<&'a std::path::Path>,returned:bool}
+/// A handoff of bounded size that names the task's records and its approved plan, written to the
+/// task's private folder (or beside the conversation file), instead of carrying them.
+#[allow(clippy::too_many_arguments)]
+fn files_handoff(state:&DomainState,task:&alondra_domain_model::Task,home:&std::path::Path,from:&FilesHandoff,canonical:&str,entries:&[ContextEntry],new_input:&str,window:Option<u64>)->Result<PreparedHandoff,StoreError>{
+    let folder=match from.conversation_file{
         Some(conversation)=>conversation.parent().ok_or_else(||failure("The conversation file has no folder"))?.to_path_buf(),
         None=>{
             let folder=alondra_engine_ports::files_retention::task_scratch(home,&task.id.0).ok_or_else(||failure("The task has no folder of its own"))?;
@@ -306,16 +316,16 @@ fn refresh_handoff(state:&DomainState,plan:&Plan,home:&std::path::Path,canonical
     let approved=alondra_engine_kernel_api::launches::approved_plan(state,task);
     let plan_file=if approved.is_empty(){None}else{Some(write("approved-plan.md",&approved)?)};
     let parts=alondra_store::RefreshParts{
-        worktree:plan.source.directory.clone(),
-        branch:branch_of(&plan.source.directory),
+        worktree:from.directory.to_owned(),
+        branch:branch_of(from.directory),
         pull_requests:state.task_prs(task).map(|pr|format!("https://{}/{}/pull/{}",pr.host,pr.repository,pr.number)).collect(),
         plan:Some(approved).filter(|text|!text.is_empty()),plan_file,
         last_assistant_message:entries.iter().rev().find(|entry|entry.item.source==alondra_store::ContextSource::Assistant).map(|entry|entry.item.content.clone()),
-        records_file,conversation_file:plan.conversation_file.as_ref().map(|conversation|conversation.display().to_string()),
-        returned:plan.conversation_file.is_none() && task.stages.returned,
+        records_file,conversation_file:from.conversation_file.map(|conversation|conversation.display().to_string()),
+        returned:from.returned,
     };
     let through=entries.last().map(|entry|entry.reference.clone());
-    alondra_store::prepare_refresh_handoff(&parts,"Continue this Alondra task.",through,HandoffBudget{destination_context_tokens:window,reserved_tokens:alondra_store::HANDOFF_RESERVED_TOKENS}).map_err(|error|failure(handoff_refusal(error)).into())
+    alondra_store::prepare_refresh_handoff(&parts,new_input,through,HandoffBudget{destination_context_tokens:window,reserved_tokens:alondra_store::HANDOFF_RESERVED_TOKENS}).map_err(|error|failure(handoff_refusal(error)).into())
 }
 /// The context the new execution of `plan` starts from: the task's canonical context and its
 /// retained public records, within the window of the model it starts with.
@@ -343,20 +353,22 @@ fn retained_entries(owner:&dyn OwnerJournal,task:&TaskId)->Result<(Vec<ContextEn
     }
     Ok((entries,coverage))
 }
-/// What a node starts from when its provider no longer holds its native session: the task's
-/// canonical context and its retained public records, within the window of `model` on `account`,
-/// as a change of provider hands them over.
-pub(crate) fn forgotten_session_handoff(domain:&dyn Runtime,task:&TaskId,account:&AccountKey,model:Option<&str>)->Result<String,DomainError>{
+/// What a node starts from when its provider no longer holds its native session: as after a reset,
+/// the task's records and approved plan written to the task's private folder and a handoff of
+/// bounded size that names them, so it fits the host's startup data however long the task's
+/// history is.
+pub(crate) fn forgotten_session_handoff(domain:&dyn Runtime,task:&TaskId,account:&AccountKey,model:Option<&str>,directory:&str)->Result<String,DomainError>{
+    let home=domain.home().to_path_buf();
     domain.own(scope(domain)?,|owner|{
         let whole=owner.state().with_details_for(task)?;
         let state=whole.as_ref();
         let task=state.tasks.get(task).ok_or_else(||failure("Task missing"))?;
         let canonical=critical_context(state,task)?;
-        let (entries,coverage)=retained_entries(&*owner,&task.id)?;
+        let (entries,_)=retained_entries(&*owner,&task.id)?;
         let window=state.model_catalogs.iter().find(|catalog|&catalog.account==account)
             .and_then(|catalog|catalog.models.iter().find(|candidate|Some(candidate.model.as_str())==model)).and_then(|model|model.context_window);
-        let prepared=alondra_store::prepare_context_handoff(&canonical,"Continue this Alondra task from its public records. The provider no longer holds the session this node ran in. Preserve completed work and answer through Alondra.",&entries,&coverage,None,HandoffBudget{destination_context_tokens:window,reserved_tokens:alondra_store::HANDOFF_RESERVED_TOKENS})
-            .map_err(|error|StoreError::from(failure(handoff_refusal(error))))?;
+        let from=FilesHandoff{directory,conversation_file:None,returned:false};
+        let prepared=files_handoff(state,task,&home,&from,&canonical,&entries,"Continue this Alondra task. The provider no longer holds the session this node ran in. Preserve completed work and answer through Alondra.",window)?;
         Ok(format!("{}\n{}",prepared.context,prepared.new_input))
     }).map_err(store_failure).map(|(value,_)|value)
 }

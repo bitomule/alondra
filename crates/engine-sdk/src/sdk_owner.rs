@@ -961,7 +961,7 @@ pub(crate) fn launch_admitted(domain: Arc<dyn Runtime>, backend: &SdkBackend, ta
     let checked = session_refresh::Conversation { native_environment: backend.native_environment.clone(), directory: adoption.directory.clone() };
     session_recovery::before_launch(&domain, &task, &backend.state_root.join(&instance), &checked, false, &scope, &mut || None)?;
     let mut profile = worker_profile(plugin, &options, &adoption.directory)?;
-    with_forgotten_session_handoff(&*domain, &task, grant.binding(), options.model.as_deref(), &mut profile);
+    with_forgotten_session_handoff(&*domain, &task, grant.binding(), options.model.as_deref(), &adoption.directory, &mut profile);
     let mut configuration = configuration(&*domain, backend, grant.binding(), &adoption.directory, &instance, false, Some(profile))?;
     let capability = domain.bind_agent(&agent.0).map_err(failed("issuing the node's capability"))?;
     let unadmitted = Unadmitted { domain: Some(Arc::clone(&domain)), agent: agent.clone() };
@@ -1088,7 +1088,7 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
     }
     let mut profile = plugin.map(|plugin| worker_profile(plugin, &options, &adoption.directory)).transpose()?;
     if let Some(profile) = profile.as_mut() {
-        with_forgotten_session_handoff(&*domain, &task, grant.binding(), options.model.as_deref(), profile);
+        with_forgotten_session_handoff(&*domain, &task, grant.binding(), options.model.as_deref(), &adoption.directory, profile);
     }
     let on_account = &on_account_provider(&*domain, backend, provider_of(&*domain, grant.binding())?, &account_of(grant.binding()))?;
     let mut worker = Worker::configured(&*domain, grant.binding().clone(), configuration(&*domain, on_account, grant.binding(), &adoption.directory, stamp.instance().as_str(), false, profile)?)?;
@@ -1967,13 +1967,14 @@ pub fn take_all(domain: &Arc<dyn Runtime>, backend: &SdkBackend) -> Vec<(TaskId,
 }
 
 /// Gives the host of a provider that hands off a forgotten session the task's handoff, which it
-/// puts before the next input only when the native no longer holds the node's session. A handoff
-/// the task's records cannot make leaves the host without one.
-fn with_forgotten_session_handoff(domain: &dyn Runtime, task: &TaskId, binding: &ProviderBinding, model: Option<&str>, profile: &mut WorkerProfile) {
+/// puts before the next input only when the native no longer holds the node's session. The
+/// handoff names the task's files, written for the node working in `directory`. A handoff the
+/// task's records cannot make leaves the host without one.
+fn with_forgotten_session_handoff(domain: &dyn Runtime, task: &TaskId, binding: &ProviderBinding, model: Option<&str>, directory: &str, profile: &mut WorkerProfile) {
     let Ok(rules) = alondra_engine_ports::agent_workers::of_binding(domain.ports(), binding) else { return };
     if !rules.hands_off_a_forgotten_session() { return }
     let account = AccountKey::new(rules.provider(), account_of(binding));
-    match crate::provider_transition::forgotten_session_handoff(domain, task, &account, model) {
+    match crate::provider_transition::forgotten_session_handoff(domain, task, &account, model, directory) {
         Ok(handoff) => profile.handoff_context = Some(handoff),
         Err(error) => log!("the host of {task} starts without the task's handoff: {}", error.message),
     }
