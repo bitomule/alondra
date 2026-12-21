@@ -106,12 +106,13 @@ pub fn unreadable(commit: &str, why: &str) -> CommitReading {
 }
 
 /// What Alondra reads of `commit` in the repository at `root` for `task`, whose branch may hold
-/// `allowed` otherwise than its base. A commit whose base cannot be read is not read: what it says
+/// `allowed` otherwise than its base: each approved file compared by the change from what it held
+/// before the proposal (`before`), the way the worktree's is. A commit whose base cannot be read is not read: what it says
 /// of specs is never taken without comparing it with its base. A pull request's commit is compared
 /// with where it leaves `tip`, the commit GitHub reports its base branch at, never with what the
 /// repository's own references say; the worktree's, read for a delivery without a pull request,
 /// with the repository's default branch.
-pub fn read_commit(port: &dyn SpecWorktrees, root: &Path, task: &Task, commit: &str, github: Option<&GitHubBase>, allowed: &SpecFiles) -> Result<CommitReading, String> {
+pub fn read_commit(port: &dyn SpecWorktrees, root: &Path, task: &Task, commit: &str, github: Option<&GitHubBase>, allowed: &SpecFiles, before: &SpecFiles) -> Result<CommitReading, String> {
     let mut reading = empty(commit, github.is_none());
     let files = port.commit(root, commit)?;
     let mut tip = None;
@@ -127,8 +128,8 @@ pub fn read_commit(port: &dyn SpecWorktrees, root: &Path, task: &Task, commit: &
     };
     let base = port.commit(root, &base_commit)?;
     reading.base = Some(base_commit.clone());
-    match specs::drift(&*files, &*base, allowed) {
-        Ok(found) => reading.spec_changes = found.into_iter().take(MAX_SCOPE_FILES).map(|drift| SpecFileChange { path: drift.path, approved: drift.approved }).collect(),
+    match specs::drift_by_lines(&*files, &*base, allowed, before) {
+        Ok((found, _)) => reading.spec_changes = found.into_iter().take(MAX_SCOPE_FILES).map(|drift| SpecFileChange { path: drift.path, approved: drift.approved }).collect(),
         Err(problem) => reading.problems.push(format!("alondra.toml cannot be read: {}", problem.located())),
     }
     let project = match load(&*files) {
@@ -281,11 +282,12 @@ pub fn read_delivery(port: &dyn SpecWorktrees, state: &DomainState, task_id: &Ta
         return if !gated || state.open_prs(task).next().is_none() { Ok(vec![]) } else { Err(DeliveryUnread::Commit("the task's worktree is gone, so its pull request cannot be read".into())) };
     };
     let allowed = state.allowed_specs(task);
+    let before = state.allowed_before(task);
     let mut readings = vec![];
     for pr in state.open_prs(task) {
         let read = root_of(port, state, task_id, &root, pr).and_then(|(at, other)| {
             let tip = tips.get(&pr.id).ok_or_else(|| format!("GitHub did not report the base branch of pull request {}#{}, so its commit cannot be compared with it", pr.repository, pr.number));
-            let read = tip.and_then(|tip| if other { read_other(port, &at, &pr.head, tip, &pr.repository) } else { read_commit(port, &at, task, &pr.head, Some(tip), &allowed) });
+            let read = tip.and_then(|tip| if other { read_other(port, &at, &pr.head, tip, &pr.repository) } else { read_commit(port, &at, task, &pr.head, Some(tip), &allowed, &before) });
             read.map_err(|why| DeliveryUnread::Commit(format!("the commit {} of pull request {}#{} cannot be read in the task's worktree of {} ({why})", pr.head, pr.repository, pr.number, pr.repository)))
         });
         match read {
@@ -295,7 +297,7 @@ pub fn read_delivery(port: &dyn SpecWorktrees, state: &DomainState, task_id: &Ta
         }
     }
     if gated {
-        readings.push(read_commit(port, &root, task, &port.head_commit(&root).map_err(DeliveryUnread::Commit)?, None, &allowed).map_err(DeliveryUnread::Commit)?);
+        readings.push(read_commit(port, &root, task, &port.head_commit(&root).map_err(DeliveryUnread::Commit)?, None, &allowed, &before).map_err(DeliveryUnread::Commit)?);
     }
     Ok(readings)
 }
@@ -308,12 +310,13 @@ pub fn read_held(port: &dyn SpecWorktrees, state: &DomainState, task_id: &TaskId
     let Some(task) = state.tasks.get(task_id) else { return vec![] };
     let root = port.own(state, task_id);
     let allowed = state.allowed_specs(task);
+    let before = state.allowed_before(task);
     state.open_prs(task).filter(|pr| task.validation.reading_of(&pr.head, false).is_none()).filter_map(|pr| {
         let tip = tips.get(&pr.id)?;
         let Some(root) = &root else { return Some(unreadable(&pr.head, "the task has no worktree left to read it in")) };
         let read = match root_of(port, state, task_id, root, pr) {
             Ok((at, true)) => read_other(port, &at, &pr.head, tip, &pr.repository),
-            Ok((at, false)) => read_commit(port, &at, task, &pr.head, Some(tip), &allowed),
+            Ok((at, false)) => read_commit(port, &at, task, &pr.head, Some(tip), &allowed, &before),
             Err(why) => Err(why.to_string()),
         };
         Some(read.unwrap_or_else(|why| unreadable(&pr.head, &why)))
