@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "f7bb25fd640a1f2ec50a6f3de6c121db",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-specs-screen/editing/add-inside",
+          "digest": "238cc87603e82af2df4a1110831043ea26bc37773ea817cbc86a1adbc5116682"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/editing/change-level",
+          "digest": "e001837326078e25c061e41a571cf8d6d2a2e537e23f9e109281ee425529aae3"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/editing/edit-selected",
+          "digest": "20dd573dfeb5cb3fef510d3c1f03c8aef85c0e1a6bb15273440d3e4c30c100c5"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/editing/no-separate-list",
+          "digest": "a36e46fc8f3c2cd750c37f91eb3219643964ea3800891ef20227ab2099ada104"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/editing/take-out",
+          "digest": "6a315f5d0e113982857b27bb496e0c882dfcc01d33ada43c49f4feb78f61a358"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/editing/take-out-2",
+          "digest": "3c8b4481c3adc722fa8f3cf3a2fd45cb09050f4c4c93fda1ad7360506c5d5f59"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
