@@ -1,0 +1,68 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "ccb07339361831eb16f00db0dca28f46",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-engine/packet/carries-cited-decisions",
+          "digest": "9e1893b950045b5a6c22a871011af9f387fcb281f161e9281cd897659dac4ef3"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/packet/carries-the-boundary",
+          "digest": "0325c756a7769dc8c679914a0b1ef067c17b0da176eace16913517af51422bc1"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/packet/carries-the-parts",
+          "digest": "6df8dff51452b54757ad2fda937963ac14447b40753d0b9fe47788d6f3a78050"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/packet/carries-the-specs-in-canonical-form",
+          "digest": "656250dd402051b612e0624f3128d7e901eb8c2a011e3ed1853598ec69a2e978"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/packet/leaves-reserved-scenarios-out",
+          "digest": "caab56c298b8a82399a60b4ef9d7fd80295e217e3a981eb5e62d480dd8abe0f5"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/packet/marks-reference-as-context",
+          "digest": "3480445a47934850d22695001569401f4adadbb668a49e940a7e338248a8dd70"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/packet/packet-is-deterministic",
+          "digest": "7f891290f0274084ce2923aba6701941ac03728bcfaad21fffaa1e5d5564928e"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/packet/says-what-may-be-written",
+          "digest": "b41d23e5c4f6e650ac3cf8428f6185efacd1af5fc399ccbc1b5a217e0fc6f1af"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/packet/states-that-specs-win",
+          "digest": "5b5132aaec0b456e83a38bdb98882842322452f2c481e4afaacf8241c7fe910b"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/packet/unknown-component",
+          "digest": "74430508e36eb3e68006ded0db991f324189b62fcc0c027a2b87996d65113de4"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
