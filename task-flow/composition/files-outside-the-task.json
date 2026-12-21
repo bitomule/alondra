@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "5ef80b5e913d8c5b6306779d37b8b60f",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/files-outside-the-task/input-of-the-task-is-inside",
+          "digest": "ecb57d09416a636a8c6f2a3852a98ef67df9c48847a46c5074db1e9478873824"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/files-outside-the-task/rest-file-inside-when-the-rest-is-the-tasks",
+          "digest": "2f5474d35803f4c88f32a00801b9b2b1350876bf443109bda8184185042f5050"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/files-outside-the-task/rest-file-outside-for-another-component",
+          "digest": "e73b91ffd3c91128ba88c258335fa53cab31dc03a45d13edb598562b2c36d256"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/files-outside-the-task/spec-files-are-inside",
+          "digest": "a52439ead89824784a557ced8a0a3848729764017fc172345b42a1c560ddf39d"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
