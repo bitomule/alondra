@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "0c32f2f7ab74d742e3bed7e893f5ac0f",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-engine/ledger-format/format-1-reader-reads-what-is-written",
+          "digest": "12398d19643c0bd5c4340bbd033f3ffe8fe83f27cd404fced519e7876defb60c"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger-format/format-1-rewrites-a-longer-entry",
+          "digest": "71bc7722b0159716ba8328666cb0d584e5805df0cb90287c0ebe1adf17355e66"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger-format/format-1-scenario",
+          "digest": "b267a57c944b79d09a705db90de6dd48489d55e047a8c3e62fbbc9b86c7e8cd8"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger-format/format-1-suite",
+          "digest": "127d4f9e1a439ad3cf5352da8ebf5b2cd7a0a27b8244180d05f348e7431e5a3f"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger-format/format-2-project-writes-lists",
+          "digest": "9bcb6e15703e1faedef2ea9e8898ff4fb3d828562db372883a7a9881ac20a0f2"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
