@@ -1,0 +1,108 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "fab74de4b1a179a83d3eaede241a3116",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/probata-delivery/a-judgment-nobody-recorded",
+          "digest": "57cbe6c7db172dd0c2ffcc21d9283ea64f53ebaefb05319fb6c4de521d672402"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-delivery/a-manual-reminder-never-blocks",
+          "digest": "616859f20633a5dc419a4569919326a0f898d361d90f692d6ec436701a978af2"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-delivery/a-new-engine-the-user-approved",
+          "digest": "fba8f49ca6c892b4e19b255bbabd6a0aae5fb975976c735d078030a30bde8650"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-delivery/a-round-lists-its-checks",
+          "digest": "7913637528ca7b9a6cfcf8129584fd4614701e5fd39009a26606b910ba30ad71"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-delivery/a-rule-without-its-test",
+          "digest": "d5a6d80a872cab33400591b1dad13280d8eb9d4073a2c1f57033cc2f1d03c010"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-delivery/an-update-that-reopens-checks",
+          "digest": "ede24983418513e338662a99c89c7a00b98a8a4392e0d654012c66dd7c2bb75e"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-delivery/blocked-deliveries",
+          "digest": "c39bffcc6b46a6d41456e1753495316948b238a5c2522964c19cc3cdaa96ad26"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-delivery/delivered-from-its-worktree",
+          "digest": "f41e2c7ec0a18da3fc2958eb41cc708d6180fff86f6ce35256cd24da55923a39"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-delivery/delivered-with-everything-validated",
+          "digest": "fc556497d46fb43cacd08fdff0477eb06d402a433ea7d94f4ec9f81ccafb94a6"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-delivery/older-tasks-still-read",
+          "digest": "e961274746501147e84689563f0cba8d677ed03e3b8fdcbcc2febe9c73bb93a2"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-delivery/origin-cannot-be-read",
+          "digest": "bea92515ffcdd2fa3b2774e62bec41d8b93cb0483f0cbbeacb8df86582061965"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-delivery/recorded-at-the-commit-of-the-round",
+          "digest": "d9360ac9deee0e70fe12580819f71c27bc530f56123d9ce06764301d93e2d4f6"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-delivery/results-not-in-origin",
+          "digest": "6e1b2678c225d353a0986f8dbb29ce8f765bf28c9bb43090d31d6825d01b2b59"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-delivery/tests-pass-first",
+          "digest": "b77bd94ded1ecd95ba68c505c406b2191db9b164efdcc03ae8d164ccc80a89aa"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-delivery/the-card-shows-the-rules",
+          "digest": "9596fff0be4b321fbeb9fe05e508ece56b3a50af560a1b8aac528c8bd9db0d02"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-delivery/the-composition-of-a-parent-is-listed",
+          "digest": "2f1de7ba643f83389ed759321c8b6051c8b454018a35f7c79fd3be0ec4af5a9f"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-delivery/the-skill-says-it",
+          "digest": "1387872a1cc073e1c12d9b01e5947ec355a1c6cb9367a0036acb3d49bd36158c"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-delivery/unreadable-is-never-without-specs",
+          "digest": "214fc6204f78ba38bf311f3bb5143db6b344112f2da621b1c2c9285447a2295b"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "476cab625e5d8a238f6e4521f97c7a1edcd75db67a33fbe11bf43ccabea2c5d4"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
