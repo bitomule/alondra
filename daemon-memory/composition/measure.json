@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "3bfa1b07cf8ab584666cb2d2e2198d55",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "daemon-memory/measure/measure-a-home-copy",
+          "digest": "f73be69e159dc9635ed93dd68cf6099c35dd63f37c999dc4d6e612ec14631d52"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/measure/realistic-home-shape",
+          "digest": "6018d0d7befd03b8e7ae92a1a4746aa59ffc24c1edaef32a57b65b27003597c3"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
