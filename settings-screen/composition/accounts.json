@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "3dac842dcf674cc0f041b4d06e763e46",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "settings-screen/accounts/failed-read-says-so",
+          "digest": "0c53f92ee3eb71e1858bf739291df10227f6bafff656621db4e5b4a8d27ff965"
+        },
+        {
+          "role": "child",
+          "id": "settings-screen/accounts/last-rows-are-kept",
+          "digest": "de82a650f530fe327abd12f56473f0d59b82b215c30f56d4d3c6f74b2c6577f8"
+        },
+        {
+          "role": "child",
+          "id": "settings-screen/accounts/lists-every-account",
+          "digest": "1019a299e771a6efb17246151fc362b27f480081b38fe4759259be920e63adfa"
+        },
+        {
+          "role": "child",
+          "id": "settings-screen/accounts/loading-from-the-first-frame",
+          "digest": "f1a9faa7eaffe3e1f6b9a3a0b8a6346ae45fff78e83487e0e05543332d25a755"
+        },
+        {
+          "role": "child",
+          "id": "settings-screen/accounts/nothing-without-an-event",
+          "digest": "6b12704b5d33861a0a5e4f3c875e45b2b7db0eac2da6cec7349483e2b191155f"
+        },
+        {
+          "role": "child",
+          "id": "settings-screen/accounts/one-read-at-a-time",
+          "digest": "f52950990d97227431a4b03c8290086d24330c8402b98a78a098995fe50feb63"
+        },
+        {
+          "role": "child",
+          "id": "settings-screen/accounts/opening-again-reads-again",
+          "digest": "ffbfbd5af41d4596490292cd5ea1ff39a0190a680c93485c75dd9fc5bbfad818"
+        },
+        {
+          "role": "child",
+          "id": "settings-screen/accounts/retried-on-an-event",
+          "digest": "24872fc82fbacc5680c2a9072b5547f9fee8e3c6848c9a1f6ced6ec838725e07"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
