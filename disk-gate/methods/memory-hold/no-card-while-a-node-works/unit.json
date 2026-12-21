@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ca0e3d1ab4576e605d1a40d407fc3273",
-      "verdict": "met",
+      "fingerprint": "930c54780e935197fd284304ae4a6c9e",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
@@ -84,7 +84,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "d431f62ff5dd5a7df4d060c6d7486257"
+          "digest": "cd6a5c38c357289277008904c6a8a77c"
         },
         {
           "role": "runner",
@@ -94,9 +94,14 @@
         {
           "role": "test",
           "id": "crates/engine-admission/src/disk_gate_tests.rs",
-          "digest": "a17ba68943eccf45d226439a22da3706"
+          "digest": "9bab7bf9e985a583edd0476412fa1982"
         }
       ]
+    },
+    {
+      "fingerprint": "ca0e3d1ab4576e605d1a40d407fc3273",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b90f2f49b2d2c3bd16037d2eda32e8a2",
