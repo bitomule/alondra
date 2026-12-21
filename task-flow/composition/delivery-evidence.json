@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "cf3f711cc720a7bbb6ca4c8c903e0954",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/delivery-evidence/every-deliverer",
+          "digest": "2fd075caa65e17ec6acb371230e66f665e39870ca4e1d9d9f6dc68febf0d3be5"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/delivery-evidence/kept-once",
+          "digest": "6952b5cf42fde807e62b937c1fe602735904d12bf3149b64a2240889d05190a2"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/delivery-evidence/recovered-from-saved-validations",
+          "digest": "9bbce70479c9ca84b335531d376b41f19e1511a5829d169a8e6df0f5a33e41c4"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/delivery-evidence/unreadable-delivery",
+          "digest": "7beeb801c4265d5f8cf0da18557fc7f6f882b35c0435c8fbc12628b29d4913c0"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
