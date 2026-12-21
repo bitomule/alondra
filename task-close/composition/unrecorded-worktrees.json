@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "5df2be1869463c4deb495d335aec3a8c",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-close/unrecorded-worktrees/found-by-folder-name",
+          "digest": "849fb24e53e0aca9e8a461699f9d73defc98e9a4ce0ac920d4b024e4d4ac23bb"
+        },
+        {
+          "role": "child",
+          "id": "task-close/unrecorded-worktrees/found-by-pull-request-branch",
+          "digest": "bb11b5e7e2d38189a6451c17d6192ce3d73785e722ca46c48f05df43ba20205e"
+        },
+        {
+          "role": "child",
+          "id": "task-close/unrecorded-worktrees/missing-checkout-is-skipped",
+          "digest": "6bc8f52e6067cb1ea348aef52e714ee4a4458895c6f1101d4100be4a375e31ee"
+        },
+        {
+          "role": "child",
+          "id": "task-close/unrecorded-worktrees/never-another-tasks",
+          "digest": "2a9b6127e85f114395812059edc4f798141fb1e8fd6d23af3e139cc00753b200"
+        },
+        {
+          "role": "child",
+          "id": "task-close/unrecorded-worktrees/one-listing-per-repository",
+          "digest": "c4ee6ce6635f2eeec903ce15118a0f8831ddff6ea3a4d281bcd52438069b0f46"
+        },
+        {
+          "role": "child",
+          "id": "task-close/unrecorded-worktrees/unsaved-found-joins-the-card",
+          "digest": "a377147e468a7febd1972a997a096a0de0381650e3f296196e101624c10baae2"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
