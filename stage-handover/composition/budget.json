@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "ab67113d9f5105290df432546fe6aefa",
+      "verdict": "unmet",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "stage-handover/budget/unknown-window-holds-100000",
+          "digest": "bb2ff107d70091b069c843a32601e72948a5c9e96fb9139155591a82b95e3aaf"
+        },
+        {
+          "role": "child",
+          "id": "stage-handover/budget/unknown-window-refuses-beyond",
+          "digest": "2cce822ec9b5ef85d282e6305d4017425d2c1ef341b38090797095abc9854897"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
