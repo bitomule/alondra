@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "f43ffcc04e05479bf9d052a6614d5d46",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "usage-hold/hold-card/outage-cannot-reach",
+          "digest": "88c1f456d93fbe35835980c787a131b60eb4d65f6b9885d32c22fe1829f07282"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/hold-card/outage-card",
+          "digest": "70fbc7ac3220a412627b6c45535cdaa098cd32845c8dc4651f6dcdd40cf8adb0"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/hold-card/outage-quotes-the-provider",
+          "digest": "375084198ef241ab478718ac16ee55c67042bd5d91e83ee51f9e4998517596e9"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/hold-card/sign-in-card",
+          "digest": "06bc096ad7a6651b4ae7ad214e0767e69baa4899437849157fd7eef4776a7bfe"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/hold-card/sign-in-card-of-an-account",
+          "digest": "552994b1fb3aeb8beaacaf4962de5e0c8c61c1f7294649aa19eb3e9ae9db7bbb"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/hold-card/usage-card",
+          "digest": "7255a0b66bab4cb74a0245969e17fa5de480e5cb9104cfbce555f413562962cb"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
