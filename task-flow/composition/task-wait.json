@@ -1,0 +1,113 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "2d04b385ac60f648512dda0a8fae7841",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/task-wait/cancelled-dependency-removed",
+          "digest": "938fc06716920817f71fcb4d68341def0e998de367a3191ab2f3d37f480539e3"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/task-wait/cancelled-with-merged-pr",
+          "digest": "5d0913408cf63127e950422c462d258e85b924718f8b4f0b564c973e84e923b0"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/task-wait/cancelled-without-reason",
+          "digest": "0df5090b77277d5ead5029c71f06024721020b89853c7a41f2a96b3e1146d1e3"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/task-wait/continuation-already-done",
+          "digest": "5f500637353e97cda50e51c98b647864ecc2da0f80684f9a5424cfc800547058"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/task-wait/continuation-takes-the-wait",
+          "digest": "c0df1e2635e6cf07d0d4a6cebdb10f9c06221dac5a138129d8346b18d8e991dc"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/task-wait/continuation-takes-the-wait-2",
+          "digest": "f2799256a2eca83a42d35501b6c9eaad01cb4fe56118d39de348c04b304e14d8"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/task-wait/dependencies-changed-tell-the-node",
+          "digest": "3e58f084e6fa3dedae333e866b96a727b8df2e7846138bdc75d3c5639f89bc85"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/task-wait/dependencies-changed-without-reason",
+          "digest": "530764281b962fa7c3c32e1f3c30341b1d7d0103dcd6c99550fec569c5430d9a"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/task-wait/not-started-waits-for-replan",
+          "digest": "94266bfc563841ae7ad40514bbbdd697a167488e19169104e2d0a329fac91239"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/task-wait/open-wait-holds-the-turn",
+          "digest": "07bd2b5bcb5d168735414792ba3c7807fffa7929d03456e199f8425df6b731fa"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/task-wait/other-waits-remain",
+          "digest": "df690a2622fc2486b107b852573fa4c7ca4cfd866e6e9e1d64e82cb4be40ea56"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/task-wait/other-waits-remain-2",
+          "digest": "d54b3b29fa036d2ad2e3255ba1659ce3fe8ba07ebe09189faaaa05129205f360"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/task-wait/prose-is-never-a-wait",
+          "digest": "2feb6c37e365b0407442ff2e44dae41945ac5f8d9fea8ca41787decd9772ec7a"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/task-wait/rules-name-the-domain-wait",
+          "digest": "17adc914057f3ca34bb2bb791c643706f74f36da028fcd0b94a68700d2ec4297"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/task-wait/stored-cancelled-dependency-removed",
+          "digest": "17511868bf7986cb7e96afa28a862c7e2e9c8a2d9b66512d9a461cc1f2d16312"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/task-wait/stored-ended-wait-woken",
+          "digest": "9cf5756949396027174e8815b61af9bf2a0503ba497805afd83ebd5984454d9c"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/task-wait/told-once",
+          "digest": "a542f9480361584eae6c126d6fdc2a04af0be8e0b2b96b2d7eb3d3c43da60d1f"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/task-wait/wait-nothing-ends-is-empty",
+          "digest": "dcdba5df40829f9c6663c38feda0e69b798393573d4a8306c47889bb1b93a9c4"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/task-wait/wait-nothing-ends-past-limit",
+          "digest": "addc651b5538cd9d43658b55e2e3f571a85c60e4103edc8637f951e5bf0ced50"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
