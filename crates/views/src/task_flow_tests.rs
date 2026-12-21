@@ -203,7 +203,7 @@ const BILLING_PATH: &str = "specs/billing/billing.feature";
 const BILLING: &str = "Feature: Billing\n\n  @unit @review\n  Scenario: Refund what is left\n    Given a paid order of 30 EUR with 18 EUR refunded\n    When the rest is refunded\n    Then the customer receives 12 EUR\n";
 const METHODS_PATH: &str = "specs/probata.toml";
 
-// spec: task-flow.probata-delivery/the-card-shows-the-rules
+// spec: task-flow/probata-delivery/the-card-shows-the-rules [unit]
 #[test]
 fn the_delivery_of_a_probata_project_shows_each_rule_with_its_test_and_what_was_judged() {
     let mut state = delivered(true);
@@ -245,7 +245,7 @@ fn a_delivery_says_which_judgments_were_the_users() {
     }
 }
 
-// spec: task-flow.probata-proposals/the-card-shows-the-text
+// spec: task-flow/probata-proposals/the-card-shows-the-text [unit]
 #[test]
 fn the_plan_of_a_probata_project_shows_each_file_whole_and_no_way_to_edit_it() {
     let mut state = fixture();

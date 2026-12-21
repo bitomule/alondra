@@ -2815,7 +2815,7 @@ mod tests {
             }
         }
 
-        // spec: task-flow.probata-delivery/a-round-lists-its-checks
+        // spec: task-flow/probata-delivery/a-round-lists-its-checks [unit]
         #[test]
         fn a_round_lists_the_tests_and_the_judgments_of_the_branch_at_their_fingerprints() {
             let untouched = ProbataCheck { of_branch: false, ..one(FULL, ProbataKind::Test, ProbataState::Valid) };
@@ -2829,7 +2829,7 @@ mod tests {
             assert_eq!(*repo.compared.lock().unwrap(), [Some(sha('0'))], "Probata tells what the branch changed only against its base");
         }
 
-        // spec: task-flow.probata-delivery/the-composition-of-a-parent-is-listed
+        // spec: task-flow/probata-delivery/the-composition-of-a-parent-is-listed [unit]
         #[test]
         fn a_round_lists_the_composition_of_a_parent_rule() {
             let child = |subject: &str| ProbataCheck { of_branch: false, ..one(subject, ProbataKind::Test, ProbataState::Valid) };
@@ -2840,7 +2840,7 @@ mod tests {
             assert_eq!(named(&items), ["billing/refunds composition"]);
         }
 
-        // spec: task-flow.probata-delivery/tests-pass-first
+        // spec: task-flow/probata-delivery/tests-pass-first [unit]
         #[test]
         fn a_test_without_a_pass_holds_the_round_back() {
             let refused = refused_ready(of(vec![left(ProbataState::Pending), review(ProbataState::Pending)]));
@@ -2848,7 +2848,7 @@ mod tests {
             assert_refused(Err(refused), "suites_not_passed", &[LEFT, "`alondra spec run`", "shares the results", "nothing to commit"]);
         }
 
-        // spec: task-flow.probata-delivery/a-rule-without-its-test
+        // spec: task-flow/probata-delivery/a-rule-without-its-test [unit]
         #[test]
         fn a_rule_no_test_names_holds_the_round_back() {
             let refused = refused_ready(of(vec![ProbataCheck { fingerprint: None, ..one(LEFT, ProbataKind::Untested, ProbataState::Pending) }, review(ProbataState::Pending)]));
@@ -2856,7 +2856,7 @@ mod tests {
             assert_refused(Err(refused), "specs_uncovered", &[LEFT]);
         }
 
-        // spec: task-flow.probata-delivery/unreadable-is-never-without-specs
+        // spec: task-flow/probata-delivery/unreadable-is-never-without-specs [unit]
         #[test]
         fn specs_probata_cannot_read_are_never_a_project_without_specs() {
             let refused = refused_ready(ProbataReading { problems: vec![ProbataProblem { path: BILLING.into(), line: 5, message: "The scenario has a When and no Then".into() }], ..Default::default() });
@@ -2864,7 +2864,7 @@ mod tests {
             assert_refused(Err(refused), "specs_unreadable", &["specs/billing/billing.feature:5"]);
         }
 
-        // spec: task-flow.probata-delivery/a-manual-reminder-never-blocks
+        // spec: task-flow/probata-delivery/a-manual-reminder-never-blocks [unit]
         #[test]
         fn a_manual_reminder_holds_neither_the_round_nor_the_delivery() {
             let mut found = all_valid();
@@ -2875,7 +2875,7 @@ mod tests {
             assert_eq!(deliver(&repo, round_at(&c1, &found, &[]), &c1), Ok(()));
         }
 
-        // spec: task-flow.probata-delivery/delivered-with-everything-validated
+        // spec: task-flow/probata-delivery/delivered-with-everything-validated [unit]
         #[test]
         fn a_commit_with_everything_recorded_and_shared_is_delivered_as_it_is() {
             let (repo, c1) = at_c1(all_valid());
@@ -2883,7 +2883,7 @@ mod tests {
             assert_eq!(deliver(&repo, round_at(&c1, &all_valid(), &[]), &c1), Ok(()), "presented at the commit the round validated, with none after it");
         }
 
-        // spec: task-flow.probata-delivery/the-card-shows-the-rules
+        // spec: task-flow/probata-delivery/the-card-shows-the-rules [unit]
         #[test]
         fn the_delivery_keeps_each_rule_with_its_steps_its_test_and_what_was_judged() {
             let mut found = all_valid();
@@ -2902,7 +2902,7 @@ mod tests {
             assert_eq!(rule.verdicts.iter().map(|verdict| (verdict.kind, verdict.reasoning.as_deref())).collect::<Vec<_>>(), [(ValidationKind::Judged, Some("The refund screen shows what is left"))]);
         }
 
-        // spec: task-flow.probata-delivery/blocked-deliveries
+        // spec: task-flow/probata-delivery/blocked-deliveries [unit]
         #[test]
         fn a_validators_delivery_is_refused_with_its_reason() {
             let elsewhere = of(vec![left(ProbataState::Unmet), review(ProbataState::Valid)]);
@@ -2927,7 +2927,7 @@ mod tests {
             }
         }
 
-        // spec: task-flow.probata-delivery/a-judgment-nobody-recorded
+        // spec: task-flow/probata-delivery/a-judgment-nobody-recorded [unit]
         #[test]
         fn a_judgment_of_the_ledger_no_validator_recorded_does_not_count() {
             let (repo, c1) = at_c1(all_valid());
@@ -2943,7 +2943,7 @@ mod tests {
              (|repo| { repo.dirty.lock().unwrap().clear(); repo.check_out(&sha('0')) }, sha('0'))]
         }
 
-        // spec: task-flow.probata-delivery/recorded-at-the-commit-of-the-round
+        // spec: task-flow/probata-delivery/recorded-at-the-commit-of-the-round [unit]
         #[test]
         fn a_verdict_is_recorded_only_with_the_worktree_at_the_validated_commit() {
             let found = of(vec![left(ProbataState::Valid), review(ProbataState::Pending)]);
@@ -2963,7 +2963,7 @@ mod tests {
             assert!(state.tasks[&TaskId::from("t")].validation.current().unwrap().owed().any(|item| item.subject == REVIEW), "still pending");
         }
 
-        // spec: task-flow.probata-delivery/delivered-from-its-worktree
+        // spec: task-flow/probata-delivery/delivered-from-its-worktree [unit]
         #[test]
         fn a_pull_request_is_delivered_only_with_the_worktree_at_its_commit() {
             let (repo, c1) = at_c1(all_valid());
@@ -2978,7 +2978,7 @@ mod tests {
             assert_eq!(presenting(&repo, state), Ok(()), "what the round recorded still counts once the worktree is back");
         }
 
-        // spec: task-flow.probata-delivery/results-not-in-origin
+        // spec: task-flow/probata-delivery/results-not-in-origin [unit]
         #[test]
         fn results_that_did_not_reach_origin_hold_the_delivery() {
             let mut found = all_valid();
@@ -2988,7 +2988,7 @@ mod tests {
             assert_refused(deliver(&repo, round_at(&c1, &all_valid(), &[]), &c1), "ledger_not_shared", &[LEFT, REVIEW, "`alondra spec run`", "shares them again", "ask the user"]);
         }
 
-        // spec: task-flow.probata-delivery/origin-cannot-be-read
+        // spec: task-flow/probata-delivery/origin-cannot-be-read [unit]
         #[test]
         fn a_ledger_origin_does_not_give_holds_the_delivery_and_keeps_what_was_recorded() {
             let (repo, c1) = at_c1(ProbataReading { ledger_unread: Some("the connection timed out".into()), ..all_valid() });
@@ -3000,7 +3000,7 @@ mod tests {
             assert_eq!(deliver(&repo, state, &c1), Ok(()));
         }
 
-        // spec: task-flow.probata-delivery/a-new-engine-the-user-approved
+        // spec: task-flow/probata-delivery/a-new-engine-the-user-approved [unit]
         #[test]
         fn a_branch_that_moves_the_project_to_probata_is_read_by_probata() {
             let repo = Repo::new(base());
@@ -3041,7 +3041,7 @@ mod tests {
             (repo, c1, found)
         }
 
-        // spec: task-flow.person-judgment/the-card-holds-the-rule-and-its-evidence
+        // spec: task-flow/person-judgment/the-card-holds-the-rule-and-its-evidence [unit]
         #[test]
         fn the_card_of_a_persons_judgment_holds_the_rule_and_the_capture_of_the_commit() {
             let home = crate::test_support::Directory::new();
@@ -3071,7 +3071,7 @@ mod tests {
             assert_eq!((asked_of(LEFT), asked_of("billing/no-such-rule [look]")), (None, None), "what an agent says of a check no person judges is never kept");
         }
 
-        // spec: task-flow.person-judgment/the-delivery-waits
+        // spec: task-flow/person-judgment/the-delivery-waits [unit]
         #[test]
         fn the_delivery_waits_for_the_judgment_of_the_user() {
             let (repo, c1, found) = screen_at_c1();
@@ -3079,7 +3079,7 @@ mod tests {
             assert_refused(deliver(&repo, round_at(&c1, &found, &[LOOK]), &c1), "validation_pending", &[LOOK]);
         }
 
-        // spec: task-flow.person-judgment/a-changed-screen-is-judged-again
+        // spec: task-flow/person-judgment/a-changed-screen-is-judged-again [unit]
         #[test]
         fn a_judgment_counts_only_for_the_capture_the_user_saw() {
             let (repo, c1, found) = screen_at_c1();
@@ -3105,7 +3105,7 @@ mod tests {
             state.execute(&node(agent), &envelope).map(|_| ())
         }
 
-        // spec: task-flow.probata-proposals/a-proposal-probata-reads
+        // spec: task-flow/probata-proposals/a-proposal-probata-reads [unit]
         #[test]
         fn a_proposal_probata_reads_is_kept_exactly_as_it_was_sent() {
             let repo = Repo::new(project());
@@ -3120,7 +3120,7 @@ mod tests {
             assert_eq!(s.tasks[&TaskId::from(TASK)].specs.amendments[0].files, SpecFiles::from([(BILLING.to_owned(), Some(REFUNDS.into()))]));
         }
 
-        // spec: task-flow.probata-proposals/a-proposal-with-errors
+        // spec: task-flow/probata-proposals/a-proposal-with-errors [unit]
         #[test]
         fn a_proposal_with_errors_is_refused_with_every_one_of_them() {
             let repo = Repo::new(project());
@@ -3134,7 +3134,7 @@ mod tests {
             assert_eq!(s.tasks[&TaskId::from(TASK)].specs.draft, None);
         }
 
-        // spec: task-flow.probata-proposals/read-over-the-commit
+        // spec: task-flow/probata-proposals/read-over-the-commit [unit]
         #[test]
         fn a_proposal_is_read_together_with_what_the_commit_has() {
             const SHIPPING: &str = "specs/shipping/shipping.toml";
@@ -3149,7 +3149,7 @@ mod tests {
             assert_eq!(proposing(&repo, &mut authoring(), "a", &[depends, (BILLING, REFUNDS)], false), Ok(()));
         }
 
-        // spec: task-flow.probata-proposals/approved-files-are-delivered-as-approved
+        // spec: task-flow/probata-proposals/approved-files-are-delivered-as-approved [unit]
         #[test]
         fn the_approved_files_are_the_ones_delivered() {
             let start = Tree(BTreeMap::new()).with("alondra.toml", BY_PROBATA).with("specs/probata.toml", METHODS);

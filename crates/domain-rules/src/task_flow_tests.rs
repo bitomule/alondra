@@ -3199,7 +3199,7 @@ fn a_checklist_cites_the_rules_probata_names() {
     assert_eq!(refusal("billing/refund-twice"), "evidence_unknown_scenario");
 }
 
-// spec: task-flow.person-judgment/an-agent-cannot-judge-it
+// spec: task-flow/person-judgment/an-agent-cannot-judge-it [unit]
 #[test]
 fn the_verdict_of_an_agent_is_refused_for_what_a_person_judges() {
     let mut s = probata_validating();
@@ -3214,7 +3214,7 @@ fn the_verdict_of_an_agent_is_refused_for_what_a_person_judges() {
     assert_eq!((state_of(&s, LOOK), state_of(&s, LEFT)), (ValidationState::Running, ValidationState::Running), "nothing of either call is recorded");
 }
 
-// spec: task-flow.person-judgment/the-answer-is-the-record
+// spec: task-flow/person-judgment/the-answer-is-the-record [unit]
 #[test]
 fn the_option_the_user_presses_is_the_record_of_the_validation() {
     for (option, verdict, state) in [("holds", ValidationVerdict::Met, ValidationState::Met), ("does_not_hold", ValidationVerdict::Unmet, ValidationState::Unmet)] {
@@ -3235,7 +3235,7 @@ fn the_option_the_user_presses_is_the_record_of_the_validation() {
     }
 }
 
-// spec: task-flow.person-judgment/words-alone-record-nothing
+// spec: task-flow/person-judgment/words-alone-record-nothing [unit]
 #[test]
 fn words_without_an_option_record_nothing() {
     let mut s = asked();
@@ -3250,7 +3250,7 @@ fn words_without_an_option_record_nothing() {
     must(&mut s, node("c"), ask_judgment("judge-2", LOOK, true));
 }
 
-// spec: task-flow.person-judgment/an-answer-about-an-older-commit
+// spec: task-flow/person-judgment/an-answer-about-an-older-commit [unit]
 #[test]
 fn an_answer_about_an_older_capture_records_nothing_in_the_new_round() {
     let mut s = asked();
@@ -3269,7 +3269,7 @@ fn an_answer_about_an_older_capture_records_nothing_in_the_new_round() {
     assert!(told_of(&s, "judge-1").contains("about an earlier version"), "{}", told_of(&s, "judge-1"));
 }
 
-// spec: task-flow.person-judgment/only-what-a-person-judges
+// spec: task-flow/person-judgment/only-what-a-person-judges [unit]
 #[test]
 fn a_card_judges_only_a_pending_check_that_asks_for_a_person() {
     let mut s = probata_validating();
@@ -3293,7 +3293,7 @@ fn probata_reading(commit: &str, owed: Vec<ValidationItem>) -> Command {
     Command::RecordCommitReading { task_id, reading }
 }
 
-// spec: task-flow.probata-delivery/an-update-that-reopens-checks
+// spec: task-flow/probata-delivery/an-update-that-reopens-checks [unit]
 #[test]
 fn a_delivery_whose_update_reopened_a_check_goes_back_naming_it() {
     let mut s = asked();
@@ -3317,7 +3317,7 @@ fn a_delivery_whose_update_reopened_a_check_goes_back_naming_it() {
     assert_eq!(s.to_validate(&"t".into(), vec![reopened.clone()], &ledger), [reopened], "only what the update reopened is validated again");
 }
 
-// spec: task-flow.probata-delivery/older-tasks-still-read
+// spec: task-flow/probata-delivery/older-tasks-still-read [unit]
 #[test]
 fn validations_stored_by_version_0_3_97_read_with_the_same_kind_state_and_fingerprint() {
     let kinds = [("suite", ValidationKind::Suite), ("adequate", ValidationKind::Adequate), ("judged", ValidationKind::Judged), ("reference", ValidationKind::Reference)];

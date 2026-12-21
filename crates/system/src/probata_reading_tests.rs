@@ -126,7 +126,7 @@ fn tree(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     files
 }
 
-// spec: spec-reading.probata-commits/same-fingerprint-as-the-command
+// spec: spec-reading/probata-commits/same-fingerprint-as-the-command [unit]
 #[test]
 fn the_service_reads_a_check_at_the_fingerprint_the_command_records() {
     let project = Project::new();
@@ -141,7 +141,7 @@ fn the_service_reads_a_check_at_the_fingerprint_the_command_records() {
     assert!(check.fingerprint.is_some());
 }
 
-// spec: spec-reading.probata-commits/only-the-commit-of-the-worktree
+// spec: spec-reading/probata-commits/only-the-commit-of-the-worktree [unit]
 #[test]
 fn a_worktree_that_is_not_exactly_at_the_commit_is_not_read() {
     let project = Project::new();
@@ -158,7 +158,7 @@ fn a_worktree_that_is_not_exactly_at_the_commit_is_not_read() {
     assert_eq!(read(&project.root, &second, Some(&project.base)), Err(ProbataUnread::NotCheckedOut { head: third }));
 }
 
-// spec: spec-reading.probata-commits/changed-while-it-is-read
+// spec: spec-reading/probata-commits/changed-while-it-is-read [unit]
 #[test]
 fn a_worktree_that_changes_while_it_is_read_is_not_taken() {
     let project = Project::new();
@@ -166,7 +166,7 @@ fn a_worktree_that_changes_while_it_is_read_is_not_taken() {
     assert_eq!(read, Err(ProbataUnread::NotClean(vec!["tests/refund_test.rs".into()])));
 }
 
-// spec: spec-reading.probata-commits/no-other-copy
+// spec: spec-reading/probata-commits/no-other-copy [unit]
 #[test]
 fn reading_leaves_the_worktrees_and_every_file_as_they_were() {
     let project = Project::new();
@@ -197,7 +197,7 @@ fn reads_in_a_process_of_its_own() {
     std::process::exit(READ_IN_A_CHILD);
 }
 
-// spec: spec-reading.probata-commits/what-the-branch-changed
+// spec: spec-reading/probata-commits/what-the-branch-changed [unit]
 #[test]
 fn a_check_is_of_the_branch_when_it_rests_on_something_the_branch_changed() {
     type Change = fn(&Path);
@@ -257,7 +257,7 @@ fn a_changed_file_is_uncovered_when_the_project_says_nothing_of_it() {
     assert_eq!(reading.uncovered, ["tools/report.py"]);
 }
 
-// spec: spec-reading.probata-commits/says-what-origin-lacks
+// spec: spec-reading/probata-commits/says-what-origin-lacks [unit]
 #[test]
 fn a_result_origin_does_not_hold_is_not_shared() {
     let project = Project::new();
@@ -269,7 +269,7 @@ fn a_result_origin_does_not_hold_is_not_shared() {
     assert_eq!(project.check().shared, Some(true));
 }
 
-// spec: spec-reading.probata-commits/the-two-ledgers-are-joined
+// spec: spec-reading/probata-commits/the-two-ledgers-are-joined [unit]
 #[test]
 fn a_failure_recorded_in_another_clone_wins_over_a_pass_of_this_one() {
     let project = Project::new();
@@ -312,7 +312,7 @@ fn an_origin_that_does_not_answer_leaves_the_ledger_unread_once_the_limit_passes
     listener.join().unwrap();
 }
 
-// spec: spec-reading.probata-commits/reading-only-reads
+// spec: spec-reading/probata-commits/reading-only-reads [unit]
 #[test]
 fn reading_starts_no_runner_and_moves_no_reference() {
     let project = Project::with_runner("#!/bin/sh\n: > ran.txt\n");
@@ -334,7 +334,7 @@ fn reading_starts_no_runner_and_moves_no_reference() {
     assert_eq!((references(project.root.as_path()), references(origin.as_path())), before);
 }
 
-// spec: spec-reading.probata-commits/each-reading-sees-the-ledger-of-now
+// spec: spec-reading/probata-commits/each-reading-sees-the-ledger-of-now [unit]
 #[test]
 fn a_result_recorded_after_a_reading_is_seen_by_the_next_one() {
     let project = Project::new();

@@ -587,7 +587,7 @@ case "$request" in
 esac
 "#;
 
-// spec: task-flow.probata-delivery/an-update-that-reopens-checks
+// spec: task-flow/probata-delivery/an-update-that-reopens-checks [unit]
 #[test]
 fn bringing_in_a_base_that_changed_what_a_probata_test_reads_gives_back_that_check() {
     use std::os::unix::fs::PermissionsExt;

@@ -115,7 +115,7 @@ async fn an_accepted_pull_request_with_an_expired_entry_goes_back_naming_only_th
     assert_eq!(refresh_state(&world), Some(BranchRefreshState::Settled));
 }
 
-// spec: task-flow.probata-delivery/an-update-that-reopens-checks
+// spec: task-flow/probata-delivery/an-update-that-reopens-checks [unit]
 #[tokio::test]
 async fn a_probata_task_whose_update_reopened_a_check_goes_back_naming_it_with_nothing_to_commit() {
     let world = conflicting("probata-expired");
