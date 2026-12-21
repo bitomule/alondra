@@ -53,6 +53,18 @@ fn questions_of(input: &Value) -> Vec<GroupQuestion> {
     }).collect()
 }
 
+/// A command card's content without the fence the prompt's text wraps the command in: every
+/// client already shows a content of kind command as code.
+fn unfenced(command: &str) -> String {
+    let lines: Vec<&str> = command.lines().collect();
+    match (lines.iter().position(|line| line.trim_end() == "```"), lines.last()) {
+        (Some(open), Some(close)) if lines.len() > open + 1 && close.trim_end() == "```" => {
+            lines[..open].iter().chain(&lines[open + 1..lines.len() - 1]).copied().collect::<Vec<_>>().join("\n")
+        }
+        _ => command.to_owned(),
+    }
+}
+
 /// The card a held prompt stands for: a permission is authorized, a plan reviewed, Claude's
 /// question decided.
 fn hold_card(hold: Hold, body: &str, options: &[QuestionOption], recommended: Option<String>, title: Option<&str>) -> CardSpec {
@@ -61,7 +73,7 @@ fn hold_card(hold: Hold, body: &str, options: &[QuestionOption], recommended: Op
             let need = clip(title.unwrap_or("Permission requested"), CardSpec::NEED_MAX);
             let card = CardSpec::new(CardKind::Authorize, need);
             match body.split_once("\n\n") {
-                Some((_, command)) => card.content(ContentKind::Command, command),
+                Some((_, command)) => card.content(ContentKind::Command, unfenced(command)),
                 None => card,
             }
         }
@@ -366,7 +378,7 @@ mod antigravity_card_tests {
         let dir = Directory::new();
         let (need, body, options) = card_of(&recorded_edit("/Users/ana/Projects/lumo-wt"), &[], &dir.join("home"));
         assert_eq!(need, "write_file: /Users/ana/Projects/lumo-wt/.scratch/.gitignore");
-        assert!(body.contains("/Users/ana/Projects/lumo-wt/.scratch/.gitignore") && body.contains("```\n*\n```"), "{body}");
+        assert_eq!(body, "/Users/ana/Projects/lumo-wt/.scratch/.gitignore\n\n*");
         for json in ["toolCall", "rawInput", "options", "sessionUpdate", "{"] {
             assert!(!body.contains(json), "the card shows none of the request's JSON: {body}");
         }
@@ -385,12 +397,26 @@ mod antigravity_card_tests {
             "input": {"command": line, "description": summary, "options": [], "toolCall": {"name": "run_command", "args": {"BypassSandbox": true, "CommandLine": line, "toolSummary": summary}}}});
         let (need, body, options) = card_of(&command("gh pr create --fill", "Open the pull request"), std::slice::from_ref(&worktree), &dir.join("home"));
         assert_eq!(need, "run_command: Open the pull request");
-        assert_eq!(body, "```\ngh pr create --fill\n```");
+        assert_eq!(body, "gh pr create --fill", "a command card holds the command, which every client shows as code, without its fence");
         assert_eq!(options, [Hold::ALLOW, Hold::FOR_TASK, Hold::DENY]);
         let (_, _, options) = card_of(&command("git commit -m wip", "Commit"), std::slice::from_ref(&worktree), &dir.join("home"));
         assert_eq!(options, [Hold::ALLOW, Hold::FOR_TASK, Hold::DENY], "no «allow always», which would write a rule into agy's settings");
         let (need, _, options) = card_of(&recorded_edit("/Users/ana/notes"), std::slice::from_ref(&worktree), &dir.join("home"));
         assert_eq!(need, "write_file: /Users/ana/notes/.scratch/.gitignore");
         assert_eq!(options, [Hold::ALLOW, Hold::DENY], "a file outside the worktree offers allowing once and denying only");
+    }
+
+    #[test]
+    fn a_claude_command_card_holds_the_command_and_its_risks_without_the_fence() {
+        let dir = Directory::new();
+        let worktree = dir.join("lumo-wt");
+        std::fs::create_dir_all(&worktree).unwrap();
+        let worktree = worktree.display().to_string();
+        let bash = |line: &str| json!({"tool": "Bash", "cwd": worktree, "input": {"command": line}});
+        let (_, body, _) = card_of(&bash("cargo fmt --check"), std::slice::from_ref(&worktree), &dir.join("home"));
+        assert_eq!(body, "cargo fmt --check");
+        let (_, body, _) = card_of(&bash("rm -rf /tmp/build"), std::slice::from_ref(&worktree), &dir.join("home"));
+        assert!(body.ends_with("\nrm -rf /tmp/build") && !body.contains("```"), "{body}");
+        assert_eq!(unfenced("ls\n```"), "ls\n```", "a lone closing fence is the command's own text");
     }
 }

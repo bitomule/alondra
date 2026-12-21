@@ -15,7 +15,7 @@
             "icon": "action",
             "kind": "command",
             "label": "Comando",
-            "summary": "```"
+            "summary": "gh pr create --fill"
           },
           "context": [
             {
@@ -106,7 +106,7 @@
             "icon": "action",
             "kind": "command",
             "label": "Comando",
-            "summary": "```"
+            "summary": "gh pr create --fill"
           },
           "context": [
             {

@@ -137,7 +137,7 @@
           "items": [
             {
               "commentable": false,
-              "text": "````\n- `rm` / `clean`: borra ficheros sin pasar por la papelera\n\n```\nrm shared/secret\n```\n````",
+              "text": "```\n- `rm` / `clean`: borra ficheros sin pasar por la papelera\n\nrm shared/secret\n```",
               "truncated": false,
               "type": "markdown"
             },

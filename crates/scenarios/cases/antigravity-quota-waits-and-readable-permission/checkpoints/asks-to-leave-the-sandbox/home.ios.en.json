@@ -51,7 +51,7 @@
                 "icon": "action",
                 "kind": "command",
                 "label": "Command",
-                "summary": "```"
+                "summary": "gh pr create --fill"
               },
               "context": [
                 {
@@ -121,7 +121,7 @@
           "items": [
             {
               "commentable": false,
-              "text": "````\n```\ngh pr create --fill\n```\n````",
+              "text": "```\ngh pr create --fill\n```",
               "truncated": false,
               "type": "markdown"
             },

@@ -132,7 +132,7 @@
             "icon": "action",
             "kind": "command",
             "label": "Command",
-            "summary": "```"
+            "summary": "gh pr create --fill"
           },
           "context": [
             {
