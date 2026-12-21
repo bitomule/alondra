@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "243ccc3f2ecc046082c222cdfcbc2286",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "daemon-memory/ended-journals/ended-journal-holds-no-memory",
+          "digest": "b4ea93e4f135374c47114f351847c3cdc3c5fb69df25c0b674aab7d98c78e0da"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/ended-journals/reopened-task-reads-its-journal",
+          "digest": "cc914ceb3bcee779724319ccf945a0bc83aa684253043c76a6f4d5495af0e9ce"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/ended-journals/restart-keeps-ended-journal-on-disk",
+          "digest": "5be0dda07af4c7e3552b9e16c3ce014e652768fe550318212b14a3153a244a78"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/ended-journals/task-ending-releases-journal",
+          "digest": "910529783bc94534ea698710c13fafe1a644f89752336ceb67161e683f3244da"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
