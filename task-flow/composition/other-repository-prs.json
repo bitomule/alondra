@@ -1,0 +1,73 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "0141d8400948922826241cddaa58b9a1",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/other-repository-prs/approved-specs-only-in-own-repository",
+          "digest": "5c510708c243733f3eb979d9f0016b35ec2bb04d6960b23158acc07dec67b61a"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/other-repository-prs/blocked-train-is-delivered",
+          "digest": "ddab2a7a6e95a2bef87806e83dcef2eee7f9d0453f74189f359773739e783dfd"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/other-repository-prs/closed-pull-request-worktree-not-read",
+          "digest": "a226d4d0cad61812ca2ed1be8c0c614a70d29eef0817bce86612935d921ed937"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/other-repository-prs/named-worktree-refused",
+          "digest": "7f14059651169497900943c31a8f1fa4f9b473d2a7d1c31919fa66f227c4720f"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/other-repository-prs/no-worktree-of-that-repository",
+          "digest": "a835cf27e191c44476bb4e81c289d4616481f53b26baf42a6c3b86633e620c1f"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/other-repository-prs/other-repository-with-specs-not-passed",
+          "digest": "f41e6a2301e73ba10bcebacbbf31c7ed69063d205725abf4e406b427c912713f"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/other-repository-prs/other-repository-with-specs-passes",
+          "digest": "260fa07dca74a493e9231c11cfa0333aa8175de2c692c3122310a15a1852d7a8"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/other-repository-prs/own-repository-unchanged",
+          "digest": "ae0e656e88a41797f12e994a869e577fafc986cc42946529875c1238f95d6232"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/other-repository-prs/refusal-names-the-owner",
+          "digest": "03707484b5f9a1744a1bbf7c3dafecfe411146bdcce4fd28e24e4b36435166d3"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/other-repository-prs/worktree-named-at-registration",
+          "digest": "9f1e238a38fc8a4aefc59c0b9344d9a8fe9365f3bf485b0589fd317f97ecae9a"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/other-repository-prs/worktree-named-at-registration-2",
+          "digest": "8f4904c252abba9d7590b33852eb34825cb57850a953f11e7cfcf46b74ef7e44"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "a12f90cef514ab9ae457a3a14326a19dada9d1eba824a82ceca39e9c5b24886c"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
