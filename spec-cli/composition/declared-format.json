@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "65c3eedcd7c66ec9c03128cc30c1b4e2",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-cli/declared-format/merge-driver-on-a-checkout-of-format-1",
+          "digest": "9e02de452eb327331bb50dd4afe2b19c7c940186ee038def18fafb05a14ae2cd"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/declared-format/record-on-a-checkout-of-format-1",
+          "digest": "106b522794eb8b3007ba5414bad4ac531340f69ea7e704ed755f23c6a57d19a5"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/declared-format/run-on-a-checkout-of-format-1",
+          "digest": "2a7076de65dd334041d54e0b8491b30010c8bf4f7d9a8d3d42d1e18af44e06ff"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
