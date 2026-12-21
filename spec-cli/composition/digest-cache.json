@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "319dcd2b7ce5b18e05e166c9e12e64d7",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-cli/digest-cache/changed-file-is-read",
+          "digest": "4cbbf45a8db260c5f3b4f9242a7de05bd0fa620ffcd0de4dd13d91d5860df7f2"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/digest-cache/hashed-objects-are-remembered",
+          "digest": "05623a44adb93e897923f5618adc3e3cd3421f0b1605a0445fd7cad33941d592"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/digest-cache/record-runs-no-bazel",
+          "digest": "5c1aa7e59bf0e65355cd98d592949d62d933a75c1040d46e6e375a9a96521cb1"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/digest-cache/unchanged-file-takes-the-remembered-digest",
+          "digest": "2baa63b5385944ee056dfb75ceb7c0aed3c567a927a0fc401a43aa408e3040ff"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
