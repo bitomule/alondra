@@ -40,6 +40,13 @@ Feature: A task of a Probata project is validated and delivered
     Then it is refused with "suites_not_passed" naming "billing/refund-what-is-left [unit]" and the command "alondra spec run"
     And the refusal says that the results are shared by that command and that there is nothing to commit
 
+  @id:round-needs-the-origin-ledger @unit
+  Scenario: A round is not opened from a ledger Alondra could not read from origin
+    Given "origin" does not give its ledger, so the checks are those of the clone alone
+    When the agent calls "ready_for_validation"
+    Then it is refused with "ledger_unread" saying why and to call "ready_for_validation" again
+    And no round is opened
+
   @id:a-rule-without-its-test @unit
   Scenario: A rule whose test mark was deleted holds the round back
     Given commit "c1" deletes the line "// spec: billing/refund-what-is-left [unit]"
