@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "95e8e9b5e0617de76255d527da95bf03",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-screens/task-worktrees/ended-task-lists-none",
+          "digest": "a32935ee3d6911ec22d8c853c8d46c18fad916873b0bb0201ab340c0a09f48ba"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/task-worktrees/ended-worktree-not-listed",
+          "digest": "398fc2a3fb0aef0f62c0090106a578e6457b423ce60b56609e771c2e3f8761c3"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/task-worktrees/every-origin",
+          "digest": "d14d2bf1af1ca6c2fb46045c6b2204d7355ef9f96b77acab6d575d0eb3dccfbb"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/task-worktrees/paused-or-waiting-task",
+          "digest": "704e07e59e49357598b8913fa22a767c1101327d4233272b1b8059a2e4b9ea0d"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/task-worktrees/status-json-carries-them",
+          "digest": "59c6e822ec1eb2b74061cc371d1aefe70f362c52f5492c0019b281adf850b55d"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
