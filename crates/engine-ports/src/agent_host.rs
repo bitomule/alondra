@@ -284,6 +284,31 @@ pub enum Retained {
     Ended(EndedHost),
 }
 
+/// Why `AgentHost::end_holders` could not claim a folder whose lock no process but this daemon
+/// holds: what holds it is a claim of Alondra's own, such as the proof of an ended host a change of
+/// session keeps, which ending holders cannot free. `end_holders` fails with `HeldByAlondra::error`,
+/// and callers read it back with `HeldByAlondra::of`, never from its text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeldByAlondra(pub PathBuf);
+
+impl HeldByAlondra {
+    pub fn error(self) -> io::Error {
+        io::Error::other(self)
+    }
+
+    pub fn of(error: &io::Error) -> Option<&Self> {
+        error.get_ref().and_then(|inner| inner.downcast_ref::<Self>())
+    }
+}
+
+impl std::fmt::Display for HeldByAlondra {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "the host lock of {} is held by Alondra itself", self.0.display())
+    }
+}
+
+impl std::error::Error for HeldByAlondra {}
+
 /// The folder of a host that ended, locked by this daemon, with the bootstrap it ran with.
 pub struct EndedHost {
     state_dir: PathBuf,

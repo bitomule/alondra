@@ -570,6 +570,7 @@ impl AgentHost for InProcessHosts {
         self.0.ask(&host, Stop::Request);
         host.wait();
         match self.claim(state_dir)? {
+            Retained::Held if host.life().claimed => Err(alondra_engine_ports::agent_host::HeldByAlondra(state_dir.to_path_buf()).error()),
             Retained::Held => Err(io::Error::other(format!("the host lock of {} is still held after its holder ended", state_dir.display()))),
             claimed => Ok(claimed),
         }

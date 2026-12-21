@@ -191,6 +191,15 @@ fn starts_elsewhere(domain:&dyn Runtime,task:&TaskId)->bool{
     open && last.as_deref()==Some(change.plan.source.instance.as_str())
 }
 
+/// Whether the task is moving to another session (a move, a new session, a change of role) and that
+/// change is neither done nor aborted: until it is, Alondra itself may hold the folder of the host
+/// it ended as the proof of that end. Its end commits a change of the task's selection, or of its
+/// execution, which wakes whoever waits for it. A change of model the same session applies is not
+/// one, and neither is a start that was refused, which holds no host.
+pub(crate) fn changes_session(domain:&dyn Runtime,task:&TaskId)->bool{
+    matches!(current(domain,task),Ok(Some(change)) if change.plan.kind!=Kind::Model && !matches!(change.phase,Phase::StartRefused|Phase::Uncertain|Phase::Done|Phase::Aborted))
+}
+
 pub(crate) fn holds_source_inputs(domain:&dyn Runtime,task:&TaskId,instance:&str)->bool{
     if domain.read().state().tasks.get(task).is_some_and(owes_role_change){return true}
     if domain.read().state().tasks.get(task).is_none_or(|task|task.pending_selection.is_none()){return false}
