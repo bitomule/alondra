@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "09ac496078affeeb9a7f0effce9e0423",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "ci/pull-request-check/builds-the-validator-from-the-pull-request",
+          "digest": "5b3ab5505d9086241e72d897447b1de871513a21cdc2c1287946be5da07dc4fe"
+        },
+        {
+          "role": "child",
+          "id": "ci/pull-request-check/holds-no-privilege",
+          "digest": "2b2721d0e3bcc0cb28bcf58bc5ad07d88dc04b6462bf58dc345d66d1146b2e55"
+        },
+        {
+          "role": "child",
+          "id": "ci/pull-request-check/no-musts",
+          "digest": "3fa556e967b11189d9006e3bc2b6f5ddf244cf687c754b8278e2e2e928a0f22b"
+        },
+        {
+          "role": "child",
+          "id": "ci/pull-request-check/one-job-named-ci",
+          "digest": "768149c6e87f23e7ceee1da373907c1ea925a70c457e38eb6568d5fbfe011f71"
+        },
+        {
+          "role": "child",
+          "id": "ci/pull-request-check/pinned-rust",
+          "digest": "06566f3e008aec24d06cc3a4750d7d85f9f15e82af012a672c3603dabc3988cc"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
