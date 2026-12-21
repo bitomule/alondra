@@ -1,0 +1,78 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "ea7a01a62a320462f3b38bd439707e46",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "antigravity/accounts/access-sets-its-own-environment",
+          "digest": "d91fcdb8beb363f89b03d0604ee77bfee8c77e78809993dc04fce8c19a3861e5"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/accounts/api-key-account-is-always-named",
+          "digest": "c01de09fec1871ef617c6e3560c4b18a5c74a30d83bd6ce6a6955b345fd55ed1"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/accounts/last-account-on",
+          "digest": "ae3fc794ef494794a96dbf87936ffb278c20091a2af6014fc7ee16b8e36d4c6c"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/accounts/linked-account-folder-is-refused",
+          "digest": "63b6f15da5fdc85fab0d11eb8f8411b32fd796ecd91b099c1e35603c8c941ab7"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/accounts/named-account-has-a-private-folder",
+          "digest": "d5465f0593cbe40513b56add0bb0a76e792c405b5ac0bf9e4b1b264a8aa12864"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/accounts/node-runs-on-the-account-it-names",
+          "digest": "682c02c18a7a0c2c023d9caa9c7e2e2934b64cf87eb83d13f5f8381333bc92c1"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/accounts/older-options-still-read",
+          "digest": "c52d3bddf16197349e8541b395b28e29d37b4895742b4b83e526a4033fdef5d2"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/accounts/orchestrator-never-on-antigravity",
+          "digest": "b26954c5d0851af056e8f16b10709ab588ac6415865af5d6692a3902e72e45e3"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/accounts/pay-per-use-follows-the-access",
+          "digest": "76136a60a2b3bf79c938e4765464988d0b59162487564a182be76ca90b46fadc"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/accounts/service-account-file-only-with-adc",
+          "digest": "a32b31ae26c18b80d2a93dd87ac5b5d2c0ffc600d0d5b8a2049c5bdc58f57cd8"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/accounts/settings-refuse-what-the-access-does-not-take",
+          "digest": "fd582aef5866cd2e5858da953f78ef4ea42cb0cd06a6761740edce12aba5b0cd"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/accounts/sign-in-command-shown",
+          "digest": "e322f020e189622d6b412a696fea971c9c1ac5cc85309d91fc1aac5028d8f34c"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
