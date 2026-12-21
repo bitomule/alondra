@@ -534,6 +534,32 @@ def publish(ver, source, output, retry=False):
     release.publish(ver, output)
 
 
+def worktree_lock_state():
+    """Whether this checkout is a linked worktree, and whether something locked it already."""
+    listing = run('git', 'worktree', 'list', '--porcelain', capture=True)
+    root = os.path.realpath(ROOT)
+    for index, block in enumerate(listing.strip().split('\n\n')):
+        lines = block.splitlines()
+        if lines and os.path.realpath(lines[0].removeprefix('worktree ')) == root:
+            return index > 0, any(line == 'locked' or line.startswith('locked ') for line in lines)
+    return False, False
+
+
+@contextlib.contextmanager
+def locked_worktree(ver):
+    """Locks the linked worktree the release runs in until it ends, however it ends, so no sweep
+    removes it once its branch is pushed. A lock someone else holds stays theirs."""
+    linked, locked = worktree_lock_state()
+    if not linked or locked:
+        yield
+        return
+    run('git', 'worktree', 'lock', '--reason', f'the release of Alondra {ver} runs here', ROOT)
+    try:
+        yield
+    finally:
+        run('git', 'worktree', 'unlock', ROOT, check=False)
+
+
 def main():
     local_guard()
     parser = argparse.ArgumentParser(description=__doc__)
@@ -550,19 +576,20 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise RuntimeError('Another local release of this version is running') from None
-        retry_source = None
-        if args.retry_publish:
-            retry_source = json.loads((output / MANIFEST).read_text())['source']
-            verify_prepared(ver, retry_source, output)
-        source = preflight(ver, retry_source=retry_source)
-        tag_state(ver, source, args.retry_publish)
-        if not args.retry_publish:
-            if finished_preparation(ver, source, output):
-                print(f'Reusing the verified artifacts already prepared: {output}')
-            else:
-                prepare(ver, source, output)
-        if not args.prepare:
-            publish(ver, source, output, retry=args.retry_publish)
+        with locked_worktree(ver):
+            retry_source = None
+            if args.retry_publish:
+                retry_source = json.loads((output / MANIFEST).read_text())['source']
+                verify_prepared(ver, retry_source, output)
+            source = preflight(ver, retry_source=retry_source)
+            tag_state(ver, source, args.retry_publish)
+            if not args.retry_publish:
+                if finished_preparation(ver, source, output):
+                    print(f'Reusing the verified artifacts already prepared: {output}')
+                else:
+                    prepare(ver, source, output)
+            if not args.prepare:
+                publish(ver, source, output, retry=args.retry_publish)
 
 
 if __name__ == '__main__':
