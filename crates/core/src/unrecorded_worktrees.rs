@@ -27,6 +27,7 @@ mod tests {
     #[test]
     fn what_a_sweep_writes_reads_back_and_a_missing_file_is_nothing() {
         let home = crate::test_support::Directory::new();
+        std::fs::create_dir_all(&*home).unwrap();
         assert!(read(&home).is_empty());
         let found = vec![PathBuf::from("/Users/ana/repo/.claude/worktrees/release-0-3-102")];
         write(&home, &found).unwrap();
