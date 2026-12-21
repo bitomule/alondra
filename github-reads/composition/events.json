@@ -1,0 +1,73 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "8491ca81a5ad8502b7f6da8023a8333d",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "github-reads/events/a-change-reads-its-repository-once",
+          "digest": "42c794932637ce717034386fb4ae2c7422ac2e6be2e94a0e47c73a9afa9dd880"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/events/a-failed-signal-is-not-a-change",
+          "digest": "964e2ffc0bddc1a395d13214854b073451bef409a8bbcd66bea760b0d26cadec"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/events/a-merge-rereads-the-siblings-once",
+          "digest": "e469126ca4e5296c21ebcbe45d83a264291ea1babccf85ffd74ff2d392d0ca7f"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/events/github-sets-the-pace",
+          "digest": "4310dee7e8899242526c73b011e8c0f28ab6cb34570d43b3cebbe4aabde73946"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/events/hourly-line-counts-not-modified-apart",
+          "digest": "f1ef0643d915d907109add736a30eb4e1eeaf59186dc3e4caa7aae4b2d3c5e7f"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/events/no-signal-while-limited",
+          "digest": "df8837228643597ea3eb15579b46ca69103d7f26acf0de12745bc5b4bd39d6ab"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/events/quiet-pull-requests-cost-nothing",
+          "digest": "a787e6931634b5fde6d4ad5d98fc225c643d76fb55824fe6283f7dc7947fa1d3"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/events/repository-rules-are-asked-once",
+          "digest": "7a9a1af16496e3668653a50b54d1a54ce3a3d47acb55aa0db39f32e1b1b79a38"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/events/running-checks-are-followed-until-they-finish",
+          "digest": "f26dc757409ca6e80b5346b909fa583da460ddc4e09c180634e253077295c721"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/events/start-and-limit-end-read-once",
+          "digest": "506e777ef419d78d7b7cccbfda1de7d89c5d3fd07971195f8f39e6768c0e03be"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/events/the-merger-uses-the-snapshot",
+          "digest": "d6d5124f5e819627f91c20aa807f61f519ffceac67474c44382e65d9f35aa001"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
