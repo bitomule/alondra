@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "8f5480de2b346fa427474b129d321fa7",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "problem-cards/start-problem-words/buttons-say-what-they-do",
+          "digest": "d56e6ac73bb672cc1e81f6319637b2f1b45f1f3d205413bb573f8a5eb53d4d6c"
+        },
+        {
+          "role": "child",
+          "id": "problem-cards/start-problem-words/plain-words-first",
+          "digest": "5caeb7b6d4c68f60f33c90541832abc6c3b738627f85c73f3f4b1fe293ecacc6"
+        },
+        {
+          "role": "child",
+          "id": "problem-cards/start-problem-words/technical-detail-is-apart",
+          "digest": "da8462253576720d43f5bf7f65fef8a817fdea9a0d3dc581c8c300e8a4c909db"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
