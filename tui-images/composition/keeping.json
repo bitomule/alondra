@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "b1aafa63830bfa1d0aa1b15ebc0ee0c7",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "tui-images/keeping/at-most-32",
+          "digest": "bc10c339c52d33d5a3a31cb8620f6ab83a05526f60a6ad57b5c92cb32da9776e"
+        },
+        {
+          "role": "child",
+          "id": "tui-images/keeping/fetched-once",
+          "digest": "543e2bad14f8253c63b4f31ee3b0f0d34e650a8a001d6ce1e3b5588e32a46105"
+        },
+        {
+          "role": "child",
+          "id": "tui-images/keeping/kept-small",
+          "digest": "ea48325644b29b60ddaf78fdfd85e09075bdbde3d4bd19b3bc8490ec760b1b7d"
+        },
+        {
+          "role": "child",
+          "id": "tui-images/keeping/only-the-shown-card",
+          "digest": "53f456aec382a9e9a98426627b2705ad2eb4934a7589b90582f64943cdbdc4d1"
+        },
+        {
+          "role": "child",
+          "id": "tui-images/keeping/same-image-in-two-places",
+          "digest": "c225b426caedbe0534ef42f03385f1b5cdf7f063106e22755a963fa2ff098f5f"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
