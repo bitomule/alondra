@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "a692628ca07a06c9d6defaf75962074b",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-cli/lint/line-reference-ends-with-1",
+          "digest": "b27af9246a02baf032f1db4980b9211052f0f622e44ac1399ca24e99d6f3990e"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/lint/unreadable-specs",
+          "digest": "d28f2ea7d65f46ac0ac8b792bb74324cac437a5dbb8d2e20f01d9b163137bc42"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/lint/warnings-as-json",
+          "digest": "f3d7f86a8dea88429e8f4cdcfcbb870ed5a378590a405a9f0cff60864a1ecd78"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/lint/warnings-with-their-place",
+          "digest": "68b2ebceaad73d8dc42d200be8514cb2897f29f14c9f5bda6a101110d4f54a80"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
