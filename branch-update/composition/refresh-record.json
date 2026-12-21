@@ -1,0 +1,73 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "ded361086db84fd5f194f8618beba3ed",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "branch-update/refresh-record/another-head-takes-them-away",
+          "digest": "33586daa8c5164ffbd9c088527733687b015d4bb505cf6f257e7e3dbff95b29f"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/refresh-record/closed-pull-request-ends-it",
+          "digest": "c2a6a9b61b777d43c4188d3e7ba5ab2817082fd6c186ed0edf6dc2e9ab7b41e9"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/refresh-record/dropped-leaves-the-delivery",
+          "digest": "8bd27f753ead7140d3abcee97319a0445eca95c0a257f9d3456127d95dc52ef4"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/refresh-record/from-the-head-it-holds",
+          "digest": "14a147f573dac3be9e20e8a526efea62aadc1662aad9b5d0ee9b5d15a012c01c"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/refresh-record/observed-head-moves-the-delivery",
+          "digest": "6c71c7e3cab81234f519771a1c58c5c27e38240ab87066548ddc0ceb73f34f47"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/refresh-record/recorded-before-the-push",
+          "digest": "00f6c48a6893f3d71ba1ee3fd234f019ac8b16db307690246d7c7d34518c53b2"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/refresh-record/settled-only-after-the-push",
+          "digest": "86ae824c539f8dc8aa6cfe0b23eef41a300b080d258e03bf982dec093c6ffc48"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/refresh-record/settled-only-after-the-push-2",
+          "digest": "d8a59f89f03589be9ae65d2c07c057aa91eedcb6f0553c8c1e1d4aecf64c5627"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/refresh-record/settled-only-after-the-push-3",
+          "digest": "f4c42d3bd8a0783a6d7718f6640a21458377b39c193ebf98c14a781e88763080"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/refresh-record/survives-a-restart",
+          "digest": "5735a623f354b28be2ae694232bb57be5a16ad96f2b214735c07be8ff3db15d9"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/refresh-record/unannounced-head-takes-them-away",
+          "digest": "a36435fdcce53ca268c7b9dcd041dfab988e9e0283806a4d91b2fdc702c39fd1"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "6cc45bcde20baca7558da89562e1fb627a6c65303e81363e454ce5a62bcc526c"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
