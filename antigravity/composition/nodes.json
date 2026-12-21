@@ -1,0 +1,73 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "8f142baa494a948b2509726f985a210d",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "antigravity/nodes/dead-agy-resumes-the-session",
+          "digest": "a928470b95ddd2aca32cd40f15c2f7b799a11eb379d1c76c83579abf8a2cda52"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/nodes/force-stop-ends-host-and-agy",
+          "digest": "eb5c9105299ce98c804b8ea65fe12e128bbde7211a0281c68a32f3c216e723e2"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/nodes/interrupt-cancels-the-prompt",
+          "digest": "5d32111091890c0530a6c682e4ad00bb60ec491e1b54c3542149dca9971151e1"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/nodes/key-change-recorded-against-the-current-state",
+          "digest": "4db942c64fa7e8262e83e31011073a721f71f0f8ba62c141bf942d815c762689"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/nodes/key-reaches-only-its-agy",
+          "digest": "02a1476fd5694f8b626e22df2c7035d200157dab420bd7e68c11f18b84aaa8e7"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/nodes/no-orchestrator-batches",
+          "digest": "dc37d197efad11572f0b66b14316e4a8362dda1a7b72db908a5dc8bc7a4ccde3"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/nodes/removed-key-starts-no-later-agy",
+          "digest": "324ab16ea80df1296fda937633235795a6145841930ddc3c6236919cb0610ac2"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/nodes/restarted-daemon-adopts-the-host",
+          "digest": "c07437da5f7d8be600847e4403f0a2c241291d2889f7fe028252927eec52ab52"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/nodes/task-moves-to-antigravity",
+          "digest": "6134fa860b4883d21cc2dd13bb28c82c722150cbcc1b7628d565b20143a84eae"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/nodes/turn-cut-and-resumed",
+          "digest": "7aa475cb270de996cdf1878e5388bbfabaadddd5b607a551e113b04298945819"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/nodes/turn-through-host-and-agy",
+          "digest": "847a415856edc386cb4996775c6e5bd11896210e816aac1ec3c01ad8b04492f3"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
