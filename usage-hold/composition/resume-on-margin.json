@@ -1,0 +1,88 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "12d95c7377cbf708d2301ca2da4b069e",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "usage-hold/resume-on-margin/antigravity-reading-with-room-resumes",
+          "digest": "0b6c941fbf0aa8273a2b122e7bd48d6f0cc06dc212c3a025b7a5f93287df9a87"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/resume-on-margin/codex-reading-with-room-resumes",
+          "digest": "177443f1f97f76da7fb7cb27183267e112aab5cb9e5f1800b2331b3e2fd935ee"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/resume-on-margin/known-reset-resumes-once",
+          "digest": "2bd16e82abfb3cbae0a7274cd9b6c481f9f216862285785ddbec717b299d37eb"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/resume-on-margin/no-host-while-limit-stands",
+          "digest": "9b2aae86cca91a230135003e2469bc1600905178e9897cb8492f00ab8f5540ad"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/resume-on-margin/no-host-while-limit-stands-on-another-provider",
+          "digest": "48b4ee72524703ee88a629d17a92cd58e4a26f43c92baf969ccc74769ea7709e"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/resume-on-margin/older-reading-ignored",
+          "digest": "02c683a2b19c6755007cdfae8cf967601cb453e77b62b28cf6db7f39fe756f76"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/resume-on-margin/oldest-goes-first",
+          "digest": "95ab7809746d0616acdff06b611f62b1d7489e93796598101ec8e68c1f738493"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/resume-on-margin/oldest-refused-keeps-the-rest",
+          "digest": "f542c61a150a2b3ed8bc9dded4c76d24607b1d3e5cf86c339715c3e696131ebd"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/resume-on-margin/other-provider-room-keeps-hold",
+          "digest": "0f6439d94c2ccab823b4aeca790e3359b17ccc4360e483200cd332d5ced59b5b"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/resume-on-margin/reading-with-room-resumes",
+          "digest": "0e42c03d8ad2809f5b1667bd2c7f3fa1a5ecfc61dc66a4249e74a33c6b5b71e7"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/resume-on-margin/refused-again-waits-for-newer-reading",
+          "digest": "e06a35f735ddfe3a9c58a1d610a157626324ae57d387e35a09a549bd5436a531"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/resume-on-margin/restart-keeps-waiting-for-a-reading",
+          "digest": "4671db571a2f241060c016c2df496233c67a35d7abc547b52c3f138e6837388b"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/resume-on-margin/same-reading-twice",
+          "digest": "91e64754a6fea6e4e4b3b50ff1e69eeb0640d7e6e0bbd0d2b691423e81349b33"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/resume-on-margin/try-now-goes-on-at-once",
+          "digest": "596c9dd09674e8777e286eef97e57cd8119b3af051e35fa94def7f538cbb98f6"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
