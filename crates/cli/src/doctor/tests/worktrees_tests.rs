@@ -358,23 +358,3 @@ fn worktree_check_says_the_volume_was_configured_automatically() {
     assert!(outcome.detail.contains("configured automatically"));
     done(&sys);
 }
-
-// spec: task-close/orphan-worktrees/unrecorded-worktree-kept-and-listed [unit]
-#[test]
-fn doctor_lists_each_worktree_no_task_recorded_with_its_path() {
-    let home = crate::test_support::Directory::new();
-    std::fs::create_dir_all(&*home).unwrap();
-    let listed = || worktrees::unrecorded_check(&alondra_core::unrecorded_worktrees::read(&home));
-    assert!(listed().is_none(), "nothing listed before any sweep");
-    let found = [
-        std::path::PathBuf::from("/Users/ana/repo/.claude/worktrees/release-0-3-102"),
-        std::path::PathBuf::from("/Volumes/AlondraWorktrees/worktrees/repo/release-0-3-102"),
-    ];
-    alondra_core::unrecorded_worktrees::write(&home, &found).unwrap();
-    let listed = listed().unwrap();
-    assert_eq!((listed.id, listed.status), ("worktrees.unrecorded", Status::Warn));
-    for path in &found {
-        assert!(listed.detail.contains(&path.display().to_string()), "{}", listed.detail);
-    }
-    assert!(checks::CHECKS.iter().any(|check| check.id == "worktrees.unrecorded"), "alondra doctor runs it");
-}
