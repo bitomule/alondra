@@ -331,7 +331,6 @@ mod tests {
         assert_eq!(ledger.used(&task("t1")), 0);
     }
 
-    // spec: disk-gate/reservation/node-at-work-reserves-what-is-left [unit]
     #[test]
     fn a_node_that_ends_frees_what_it_reserved_and_keeps_its_peak() {
         let (mut ledger, mut estimates) = (Ledger::default(), measured(&[6 * GB, 6 * GB, 6 * GB]));
