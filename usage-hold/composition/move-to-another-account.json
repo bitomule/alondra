@@ -1,0 +1,83 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "8b9167fc5283f70666e6b7f24b2c731b",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "usage-hold/move-to-another-account/distribution-chooses-the-account",
+          "digest": "b7f99c1b0ee8f021b6fc49e9b332898182508d773485b2fda98c8a2e8be92368"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/move-to-another-account/expired-cache-moves-even-before-a-near-reset",
+          "digest": "0b3d156fb7dffddbcc16b6016a32484010357bb3c2f7d3515989200ee81b1976"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/move-to-another-account/moves-when-the-cache-expires-before-the-reset",
+          "digest": "b16e0a07aa3498334be75df8bddc3abb5223081c71111fb39b89772e1e74f1ef"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/move-to-another-account/moving-off-resumed-waits",
+          "digest": "237e0dc2971c17f5b76ed07c4e1f6ae12539480e970f194bf4ac7b59c9cf31f4"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/move-to-another-account/moving-off-waits",
+          "digest": "f76e98fa538d9582c002113c237bd83c11dbf40e41325f8799378fda95293bfb"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/move-to-another-account/pinned-account-waits",
+          "digest": "474ba8c2bb7a28c9a2feda569f8f737cd3a44fc1798e42748e5146534bb2a207"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/move-to-another-account/pinned-model-not-offered-waits",
+          "digest": "5189eee184028105976327c5009ee8f88c8ed4827da87025d9bb62d9bf69f316"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/move-to-another-account/restart-in-the-middle-starts-once",
+          "digest": "bb5f6d56a60188065979b77128b3fbfe101d24c70029fbb040f05c4cd641f2a1"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/move-to-another-account/resumed-task-moves",
+          "digest": "a25e5b944713b4240530bc4cec9f11c300812e6d40d352cade4ddec2a2267458"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/move-to-another-account/room-later-moves-on-the-reading",
+          "digest": "86e051fda175df44265b27263b5a47ca6767c05af444244f0bbcafe3ab5cf2f0"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/move-to-another-account/separate-conversations-wait",
+          "digest": "85e8fd5509b2531f23b27915a76cc06c6461a1a32389fbfa2d6bc56524e5f936"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/move-to-another-account/unknown-reset-moves",
+          "digest": "7d0dc65d623bc8f7d453cc8d72779702045e4bf41933785962ec37c17767c045"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/move-to-another-account/waits-when-the-cache-outlives-the-wait",
+          "digest": "07c4c2132614eafce73ea5b8b79509ca6a833ed5a23469f808d80d618d4ef050"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
