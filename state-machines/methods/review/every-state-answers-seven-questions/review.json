@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "64d8cf7fbc85e01c0a7c13756578afcf",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "code",
+          "id": "docs/architecture/state-machines-review.md",
+          "digest": "fc3c182cb5f5dea47756c7931686e961"
+        },
+        {
+          "role": "code",
+          "id": "tools/state_inventory.py",
+          "digest": "8320f46e842c4eabb2349f2f6e232708"
+        },
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "d2f3039810a25be7f808516a08d35f60"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "e9e3c2a7863b4fd3886e842c089f6156"
+        },
+        {
+          "role": "method",
+          "id": "review",
+          "digest": "acac82d068cfb51b3e6329a315acdc1d"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
