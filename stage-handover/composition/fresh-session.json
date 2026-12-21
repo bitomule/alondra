@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "8ca66ea84889b2d36e79323448f67d06",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "stage-handover/fresh-session/moved-head-new-validator",
+          "digest": "2c71529df58816c714feead8c8502438cfe6f3c23d1cfdca4645a3515059a506"
+        },
+        {
+          "role": "child",
+          "id": "stage-handover/fresh-session/returned-after-delivery-new-implementer",
+          "digest": "098261f72cde97a66159ce9b468cef85d50552e83f5c9e2f1b4862e69dc8e69b"
+        },
+        {
+          "role": "child",
+          "id": "stage-handover/fresh-session/same-round-same-session",
+          "digest": "7276dd4de07822998fc96a72fa9817498880a9c0b0544bc3af89fdd0b0fc8bf0"
+        },
+        {
+          "role": "child",
+          "id": "stage-handover/fresh-session/sent-back-new-implementer",
+          "digest": "76224aec35760ff112c3b640db43e18c018280739f0d2ab9626f62f516fc5e55"
+        },
+        {
+          "role": "child",
+          "id": "stage-handover/fresh-session/unstaged-returned-new-session",
+          "digest": "205f70608a87898ca90f803e0317f9e74165a8b37dc4329d5034e649f4ac0873"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
