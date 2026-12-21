@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9f72be11d8f089a807e3339ea66ffc94",
+      "fingerprint": "acc930d6e6197e91c3de9587412a4c90",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,22 +19,22 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/delivery_validation.rs",
-          "digest": "4961e857a335857134a077f14b309b02"
+          "digest": "2c808d17cdecf6424df0dc49b85c32eb"
         },
         {
           "role": "code",
           "id": "plugin/skills/spec-validation/SKILL.md#Validating a task against its specs > How to record: together, in one call",
-          "digest": "03d0c75ca42fb85128190f5333e929d3"
+          "digest": "d54e88eec2a73d00bc2d0176375fd5f2"
         },
         {
           "role": "criteria",
           "id": "rule",
-          "digest": "69e3e1b07e479ae83938d8dde7447504"
+          "digest": "524410a7ff3033e914862cb2f8d5b80a"
         },
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "f9991a6d8111db612b3a956087ee7006"
+          "digest": "519a5a5ed4aa2504fae426b026f5f588"
         },
         {
           "role": "method",
@@ -42,6 +42,12 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ],
+      "model": "claude-sonnet-5-5"
+    },
+    {
+      "fingerprint": "9f72be11d8f089a807e3339ea66ffc94",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     },
     {
