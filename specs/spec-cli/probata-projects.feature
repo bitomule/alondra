@@ -102,6 +102,14 @@ Feature: The spec commands work on a Probata project
       | agent  |
       | person |
 
+  @id:record-keeps-the-model @unit
+  Scenario: Recording a judgment keeps the model that judged it
+    Given "specs/probata.toml" declares the method "review" judged by "agent" and the scenario "Refund what is left" is also tagged "@review"
+    And everything else of "billing/refund-what-is-left" is validated
+    When "alondra spec record billing/refund-what-is-left --kind judged --method review --by agent --verdict met --reasoning 'The refund screen shows what is left' --model model-a" runs there
+    Then it ends with 0 and "billing/methods/refund-what-is-left/review.json" in "refs/probata/ledger" holds the verdict "met" with the model "model-a"
+    And recording it again with "--model model-b" leaves one entry and "alondra spec validate --json" ends with 0 with "status" "clean"
+
   @id:record-refuses-the-wrong-judge @unit
   Scenario: Recording a judged method with a judge it does not ask for
     Given "specs/probata.toml" declares the method "review" judged by "agent" and the scenario "Refund what is left" is also tagged "@review"
