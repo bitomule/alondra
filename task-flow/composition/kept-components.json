@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "c3abfda239053973b326212ff2108ade",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/kept-components/approval-keeps-them",
+          "digest": "d6f346a9f7cfe1fd313eae86fda607ee72c5e626a33dce9c1e1299a41fa5df66"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/kept-components/at-most-fifty",
+          "digest": "2a63bb0cc1a9969fa97f096645b52043ebfb48b92996c362489037081093b2ca"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/kept-components/edit-keeps-the-new-component",
+          "digest": "39f8551cd5208ee4e7548c3743ac985d6b8b2f8d482d0b880ff18969d39d7ed4"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/kept-components/kept-boundary-is-the-proposed-one",
+          "digest": "b6715f3967b8e43f751badceee7f0625685294922256e3ed84a76eb7d9703062"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/kept-components/kept-when-proposed",
+          "digest": "0338c882368125a843d41a12d4a29e93a56b75e7ca9190f3a99bfa49b90be6be"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/kept-components/older-task-reads",
+          "digest": "7ed2a63831cfe2bb0081cf729e8479614c7422a09b1b38aaf644c4cb52bb1852"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
