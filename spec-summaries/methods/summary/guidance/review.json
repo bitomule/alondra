@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a885a45c7777fb6b5e27685c682224dd",
+      "fingerprint": "c7d3f59cc91ea25187d01ce7792d3088",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "code",
           "id": "crates/cli-mcp/src/mcp.rs",
-          "digest": "53eea1835f51784bcda161d260f6e48c"
+          "digest": "bcf65a9ab775ad5062bbda15ed95bbbf"
         },
         {
           "role": "code",
@@ -19,7 +19,7 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/spec_card.rs",
-          "digest": "0bb52ce2f91078e63645fdfb27041ad5"
+          "digest": "f89d6561676ac30a1e5df2a5956615cd"
         },
         {
           "role": "code",
@@ -33,13 +33,13 @@
         },
         {
           "role": "code",
-          "id": "plugin/skills/alondra/SKILL.md",
-          "digest": "46ea2ff4ccb272a35bfa84a5d1a9989e"
+          "id": "plugin/skills/alondra/SKILL.md#Alondra > Every card is decided from the card alone",
+          "digest": "ff648cf841f7b72bd4fcdc0f4b18675b"
         },
         {
           "role": "code",
-          "id": "plugin/skills/spec-design/SKILL.md",
-          "digest": "5fbc6bd271d177b190914021ba073417"
+          "id": "plugin/skills/spec-design/SKILL.md#Designing the specs of a plan > 5. Write the summary the user reads",
+          "digest": "13db33263b3afbaad6df407e9b45da00"
         },
         {
           "role": "criteria",
@@ -56,7 +56,13 @@
           "id": "review",
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
-      ]
+      ],
+      "model": "claude-sonnet-5-5"
+    },
+    {
+      "fingerprint": "a885a45c7777fb6b5e27685c682224dd",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
