@@ -38,6 +38,13 @@ exports_files(
     visibility = ["//tools:__pkg__"],
 )
 
+# The boundary of every component, which the tests of a component read to find who owns a file it reaches.
+filegroup(
+    name = "boundaries",
+    srcs = glob(["specs/*/boundary.toml"]),
+    visibility = ["//crates/engine-github:__pkg__", "//crates/system:__pkg__"],
+)
+
 # What `alondra.toml` names: the specs with their ledger, the decisions and the reference prose,
 # and the sources and tests of each component but the spec engine, which lists its own.
 filegroup(
