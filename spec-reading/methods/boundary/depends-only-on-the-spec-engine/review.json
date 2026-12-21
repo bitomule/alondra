@@ -2,10 +2,15 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f2044219934631589487926fae463058",
+      "fingerprint": "c2bbd1b8d5e2218321bb705481981cae",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "code",
+          "id": "crates/system/src/probata_reading.rs",
+          "digest": "fede9afec60f2cd948d4e8f2d9bf081e"
+        },
         {
           "role": "code",
           "id": "specs/spec-reading/boundary.toml",
@@ -26,7 +31,12 @@
           "id": "review",
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "f2044219934631589487926fae463058",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
