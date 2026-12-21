@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "68301a72de0ee9d814d5f32157fdd017",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "delivery-card/boundary/draws-from-state-only",
+          "digest": "a31beaab9c488578b1cfa10624791e8005fbe4b8061a7f16b2dfd781f9d66ed8"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
