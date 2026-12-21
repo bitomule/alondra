@@ -3164,7 +3164,7 @@ fn probata_items() -> Vec<ValidationItem> {
 fn probata_validating() -> DomainState {
     let mut s = implementing();
     must(&mut s, node("b"), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 1, head: C1.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None });
+        number: 1, head: C1.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
     must(&mut s, node("b"), ready_with(C1, probata_items(), &[]));
     next_stage(&mut s, "c", 3);
     s

@@ -109,7 +109,7 @@ fn record(root: &Path, verdict: &str) {
     let check = workspace.checks(root).unwrap().into_iter().find(|check| named(check) == CHECK).unwrap();
     let address = ledger::address(root, ENTRY);
     let mut entry = ledger::read_judged(&address).unwrap();
-    ledger::add_judgement(&mut entry, ledger::Judgement { fingerprint: check.fingerprint.unwrap(), verdict: verdict.into(), evidence: vec![], inputs: check.inputs });
+    ledger::add_judgement(&mut entry, ledger::Judgement { fingerprint: check.fingerprint.unwrap(), verdict: verdict.into(), evidence: vec![], inputs: check.inputs, model: None });
     ledger::write_entry(&address, &entry).unwrap();
     ledger::store::open(root).unwrap().save().unwrap();
 }

@@ -3100,7 +3100,7 @@ mod tests {
             let files: Vec<SpecFile> = files.iter().map(|(path, text)| SpecFile::of((*path).into(), Some((*text).into()))).collect();
             let changes = specs::proposal(SpecLevel::Light, &files).unwrap();
             let check = spec_checks::read_with(repo, &NoImages, state, &TASK.into(), &changes)?;
-            let command = if amendment { Command::ProposeAmendment { task_id: TASK.into(), amendment_id: "a1".into(), files, check } } else { Command::ProposeSpecs { task_id: TASK.into(), level: SpecLevel::Light, files, check } };
+            let command = if amendment { Command::ProposeAmendment { task_id: TASK.into(), amendment_id: "a1".into(), files, check, summary: serde_json::from_value(serde_json::json!({ "headline": "Refunds give back what is left", "why": "A refund never gives back more than the order cost", "language": "en", "blocks": [{ "kind": "text", "text": "A refund can be partial" }] })).ok() } } else { Command::ProposeSpecs { task_id: TASK.into(), level: SpecLevel::Light, files, check } };
             let envelope = CommandEnvelope { protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: "c-proposal".into(), expected_revision: state.revision, command };
             state.execute(&node(agent), &envelope).map(|_| ())
         }
