@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "1328dfbec0c1ffee0c6fadf37a2db064",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-screens/pull-request-rows/no-related-section-without-neighbours",
+          "digest": "121495046c6c2735c356a9790623dd08e803b295e1caac6d5b1c47322fd79e00"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/pull-request-rows/only-its-own-pull-requests",
+          "digest": "e0fd6377fbc81fef2e2580b26be0f83bdd3231df40adcdb049b676ca24d1f0d4"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/pull-request-rows/other-task-in-the-stack",
+          "digest": "21c00b2cf8ad7df51cea76fbed380c4564eb8ff96369e8e5824fcfd905736ba4"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/pull-request-rows/title-and-state",
+          "digest": "c5b9c81589f904267083407b898b71c417a517e601aab410c52b4436f9dc2f3e"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/pull-request-rows/title-not-read-yet",
+          "digest": "f15eb6d64f5a8f92c8ca2f234eb28c24164136cc562f2f751ca78abe803387ee"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
