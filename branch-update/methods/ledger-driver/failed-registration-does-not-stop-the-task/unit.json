@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "5a46575b54fed9e6ce082bef0dfe9eb4",
+      "fingerprint": "2221ad8477d563342d07ebccc98a81d4",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/domain-model/src/branch_refreshes.rs",
-          "digest": "6241a109b540227e4c61e769a954cfe8"
+          "digest": "030cbd1fbbb380621376de55821c714a"
         },
         {
           "role": "implementation",
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-github/src/branch_refresh_flow.rs",
-          "digest": "316559c84f917e5f03fd490e006a2236"
+          "digest": "e920fd923abc10bc1b6afcae2d8d5864"
         },
         {
           "role": "implementation",
@@ -34,12 +34,12 @@
         {
           "role": "implementation",
           "id": "crates/system/src/branch_refresh.rs",
-          "digest": "9eec45d4be6e49f032495f3085f22d51"
+          "digest": "56a24550308ac6ca6fb6558bc2789317"
         },
         {
           "role": "implementation",
           "id": "crates/system/src/ledger_driver.rs",
-          "digest": "df38899563f0ccc112f3ce25f3ec2cd8"
+          "digest": "909a065c03afc0a0704ecf473c7865e2"
         },
         {
           "role": "meaning",
@@ -49,7 +49,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "b5fec5789ff657b6d20533576fa10072"
+          "digest": "cd6a5c38c357289277008904c6a8a77c"
         },
         {
           "role": "package",
@@ -109,7 +109,7 @@
         {
           "role": "selector",
           "id": "MODULE.bazel.lock",
-          "digest": "05c0308acdca19cdd29016740b2ba0cf"
+          "digest": "469edff6d6f2e3893b46ce777c65f576"
         },
         {
           "role": "selector",
@@ -614,7 +614,7 @@
         {
           "role": "selector",
           "id": "crates/system/BUILD.bazel",
-          "digest": "9886939cc54f75816d11463c48214654"
+          "digest": "13ec3353e496a33ae0da2bd80db691d2"
         },
         {
           "role": "selector",
@@ -809,9 +809,14 @@
         {
           "role": "test",
           "id": "crates/system/src/ledger_driver_tests.rs",
-          "digest": "aaa72832011c774392795248db1c89f3"
+          "digest": "6329996083787e5522bc393ae5e35942"
         }
       ]
+    },
+    {
+      "fingerprint": "5a46575b54fed9e6ce082bef0dfe9eb4",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "c1f6011f29b6a13fb0c9d3be61491d08",
