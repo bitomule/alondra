@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "e2a0e1108995a99c720a0d3da2ea3ce4",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "usage-hold/cancelled-move/cancel-aborts-admitted-move",
+          "digest": "a48521a6702e8f76abf5071ad6bdc72db3b5576906931cafbe8eca4cc8782599"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/cancelled-move/ended-task-not-taken-over",
+          "digest": "0571b0bf3ba547eec98b73aba63aa455ff88bb7029687a4375838b5758c15803"
+        },
+        {
+          "role": "child",
+          "id": "usage-hold/cancelled-move/stored-cancelled-move-aborted",
+          "digest": "6c41309ca5b1801f3f6cf94d1a8e3b8b1f2a2120f9482ddeb9cdb64698611d35"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
