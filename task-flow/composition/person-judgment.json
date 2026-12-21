@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "47f34a0c41a57289cba3b1c64c45bf57",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/person-judgment/a-changed-screen-is-judged-again",
+          "digest": "e6650722284ad40a82b8407b1022ad1a7f1371e1f20115b4501b036dbacc7af6"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/person-judgment/an-agent-cannot-judge-it",
+          "digest": "97e6d1ff62cee8578379117d4d3f84198eb978da6e294618ad3b6ffe08228765"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/person-judgment/an-answer-about-an-older-commit",
+          "digest": "ca5047e43e33587211c8bbf73d196cd7c753a235711bac2e85bd7eb85cfab9cb"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/person-judgment/only-what-a-person-judges",
+          "digest": "57945fe49da71a502d42ba697b6649348896356175251b2b648db8c7a1353783"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/person-judgment/the-answer-is-the-record",
+          "digest": "d1025bd18c6c4f0f5d911f76a0039b9802ee149ab9bfadaa9b261ce2cf312c44"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/person-judgment/the-card-holds-the-rule-and-its-evidence",
+          "digest": "91f1ba9748384ffe9c4f96479f4937317191a9a6750f004a566504bfe5729b7c"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/person-judgment/the-delivery-waits",
+          "digest": "09e11142c8682bfb1b5143c1c18a837b922bdc3140eb383da702f99b7fefd643"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/person-judgment/words-alone-record-nothing",
+          "digest": "8805654d1b54f1c534728b34cc5a1024feed1f162cd94866de11284089918a4d"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "088d8c9d1af5c02a0a1499ccdaf3513477850e069db58e87b01fa98c00b04247"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
