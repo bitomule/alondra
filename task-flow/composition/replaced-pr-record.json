@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "b8f996ec4838e6de8149c376bcb3981d",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/replaced-pr-record/another-pull-requests-record-stays",
+          "digest": "889898567668fa15b592a1044a62e70eb04ba64604b0efffa6f4959fa8e35a1e"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/replaced-pr-record/confirmed-record-retires-the-unreadable-one",
+          "digest": "34baf9be0dbc55b902497d88f065181f7582130498d884a08ff36f58f41c4aee"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/replaced-pr-record/delivery-carries-only-the-new-record",
+          "digest": "b4fa8bc1ebd7cfbaa8cb218a0fc42dfd358b05d9f2cc594ec4803247ac8525ee"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/replaced-pr-record/moved-in-record-retires-nothing",
+          "digest": "e65546f8ed791a84a5b9fca2156322c7af8d3b8e41c1a610b74d75127406983a"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/replaced-pr-record/old-record-leaves-the-task",
+          "digest": "0e10ac4504cc2eb7b87d1596fc95c3bdd2386e209aeff2dae90d2fa0a722d823"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/replaced-pr-record/presented-delivery-with-the-old-record-goes-back",
+          "digest": "16d3eba8ed1391e782a9ded3161ca941d71a20712878a7045dd59435e787880f"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/replaced-pr-record/stored-pair-is-retired-without-the-user",
+          "digest": "0b1b9a579780f5b4ea6b7ffeb42cf88193a1d8c53357d1fc3cb20b69298a6e26"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
