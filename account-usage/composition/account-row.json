@@ -1,0 +1,73 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "73d88e7035e289844c72fd4e8c85f370",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "account-usage/account-row/disabled-word",
+          "digest": "136a23f898577005841538dfe0d2b3d07876624dcc10daaeda84e8d60108979d"
+        },
+        {
+          "role": "child",
+          "id": "account-usage/account-row/limit-is-named",
+          "digest": "40d70ead20081931e150a2124af6a0decd6e4b4eaf1b68771e370149b32724e1"
+        },
+        {
+          "role": "child",
+          "id": "account-usage/account-row/mac-bar",
+          "digest": "6891a2ef765bfd95a5dd11a118606a36ddc5573a17f0eb4479e6e8b2f7c9df18"
+        },
+        {
+          "role": "child",
+          "id": "account-usage/account-row/measured-bar",
+          "digest": "9e5a18a3cb12620631b7e4883f2778dd59464005994adf5b42afaf2d860aa676"
+        },
+        {
+          "role": "child",
+          "id": "account-usage/account-row/never-measured",
+          "digest": "52ed3fee067389992e909211801bea1395d47edf5764a50ad8ba8b70e49c09ae"
+        },
+        {
+          "role": "child",
+          "id": "account-usage/account-row/no-week-figure",
+          "digest": "4122e501e056178c7bf4b1cb5fd6bd496154995cf26d3e3dffef9c421677a33d"
+        },
+        {
+          "role": "child",
+          "id": "account-usage/account-row/not-checked-word",
+          "digest": "71207887bff1da112ecbc7cfcbb8d947f4ddcd2aed6b73d56f814dbbb9b5cf20"
+        },
+        {
+          "role": "child",
+          "id": "account-usage/account-row/older-daemon",
+          "digest": "d2f9bba65eeab34278297fd85e789c220e6fa61b89273bd5efc6cbf3f4c82784"
+        },
+        {
+          "role": "child",
+          "id": "account-usage/account-row/terminal-bar",
+          "digest": "0a27271032f50f5c79785e0e41bea110b1c91c8ec86ebd3715a84014120cd9de"
+        },
+        {
+          "role": "child",
+          "id": "account-usage/account-row/terminal-legend",
+          "digest": "04e6a10495a06f26db70168b3f6c78600bf98fc7cd840eb2c71a40394cae7aac"
+        },
+        {
+          "role": "child",
+          "id": "account-usage/account-row/today-share-line",
+          "digest": "5e85a3816257502c7fcd38927ee06a531e5bf6b9aebe9da8a5d247490d76f0c3"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
