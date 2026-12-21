@@ -62,12 +62,12 @@ Feature: Several validation results in one call
   Scenario: The validator's guide tells it to record a spec's or suite's results together
     Criteria: they tell it to judge every scenario of a spec or suite first and record their results in one call of record_validation with `results`
     Criteria: they tell it that record_validation writes the ledger entry of each judgment into its checkout, so outside a Probata project it never runs alondra spec record, and that in a Probata project it records judgments with alondra spec record
-    Criteria: no line of them still tells it to record each result in a call of its own
+    Criteria: no line of the spec-validation skill still tells it to record each result in a call of its own
     Given the spec-validation skill and the text Alondra gives a validator when it starts
     When a validator reads them
     Then they tell it to judge every scenario of a spec or suite first and record their results in one call of record_validation with `results`
     And they tell it that record_validation writes the ledger entry of each judgment into its checkout, so outside a Probata project it never runs alondra spec record, and that in a Probata project it records judgments with alondra spec record
-    And no line of them still tells it to record each result in a call of its own
+    And no line of the spec-validation skill still tells it to record each result in a call of its own
 
   @id:judgments-are-written-to-the-ledger @unit
   Scenario: The ledger entry of each judgment is written by the same call

@@ -1,8 +1,8 @@
 @spec:disk-gate.room-wakes
 @decision:task-flow/a-running-task-always-says-what-it-waits-for
 Feature: Room on the disk wakes the tasks that wait for it
-  A task whose turn the disk held waits with the reason "disk", with or without a host and with or
-  without a message pending. The reading of the disk that finds room again above its floor and
+  A task whose turn the disk held and whose host rested waits with the reason "disk", with nothing
+  pending. The reading of the disk that finds room again above its floor and
   margin is the event that ends that wait: the gate gives those tasks their turn in the order they
   waited, and each gets a host. A task that rested with nothing pending is handed the line that says
   the disk had no room and it can run again what was cut. No clock decides it, and a restart in
