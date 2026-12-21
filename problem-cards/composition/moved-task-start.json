@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "e1c33e2c92fd7879478cdc82b3eb768e",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "problem-cards/moved-task-start/moved-task-start-survives-a-restart",
+          "digest": "136e4fd77cbcaf710801ff4c03d6547ce8f0870d536cd89a01fe5eb241001975"
+        },
+        {
+          "role": "child",
+          "id": "problem-cards/moved-task-start/moved-task-starts-at-once",
+          "digest": "e3a00fc503c61b3002119f660941b230aa36d39ba68a9738dd47f359149b4e39"
+        },
+        {
+          "role": "child",
+          "id": "problem-cards/moved-task-start/moved-task-waits-for-a-slot-without-a-card",
+          "digest": "e4efa058fbc2e4faccfb4e2e0c820ffef63c61f63c4816b8e3c9f9f8edbfd613"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
