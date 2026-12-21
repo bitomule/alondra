@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "d14f4ad461c3d141be9bd926c1689ecc",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-screens/background-words/badge-counts",
+          "digest": "3712cc2599c09ed0418548092600de11abb4dd298b6257207b2af01336e0ded7"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/background-words/command-kind",
+          "digest": "cdd63a4bf7d30be3912b1906aaeaedab79fbb77f125bb08633a53ef345c922ba"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/background-words/subagent-without-its-kind",
+          "digest": "6c1875e45f5e1dc66fbaae21cd0a5defcf586d999323f8fbb7293bcd1a5e8641"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
