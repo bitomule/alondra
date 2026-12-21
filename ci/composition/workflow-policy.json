@@ -1,0 +1,73 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "4d352569309de5e2db608a97d8d143e2",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "ci/workflow-policy/code-owners",
+          "digest": "48dc9e6b17bf625a6f3c0873591adf3856688314fc2b3667f15106e55e1c42c8"
+        },
+        {
+          "role": "child",
+          "id": "ci/workflow-policy/pinned-action",
+          "digest": "45317383f5555c6f23e01338cea5c08274dab368b7746d0fbc9899a49c93c5f4"
+        },
+        {
+          "role": "child",
+          "id": "ci/workflow-policy/privileged-triggers",
+          "digest": "b0690cfbc79f1069467b190118fe7b65f6a7ab709c4ad4dd887d24c645e0cb2d"
+        },
+        {
+          "role": "child",
+          "id": "ci/workflow-policy/release-may-write",
+          "digest": "1faeea851a97f8e9f988cc3df7d6c387c356c1066410666d49036043963e9eee"
+        },
+        {
+          "role": "child",
+          "id": "ci/workflow-policy/repository-passes",
+          "digest": "ab3a8b72f22d37784c85cdc63a1c4c285fc4e2b3ee675823cce200ca40d3fc29"
+        },
+        {
+          "role": "child",
+          "id": "ci/workflow-policy/secret-for-every-job",
+          "digest": "9cff1d158fb4c8888e585fb0e3af935c890ebcf6a52f19e6080d65028e371a79"
+        },
+        {
+          "role": "child",
+          "id": "ci/workflow-policy/secret-in-environment",
+          "digest": "87205b7aff6d38909bc2a89860638f88741b592382013c992ae1ddd915b3570a"
+        },
+        {
+          "role": "child",
+          "id": "ci/workflow-policy/secret-outside-environment",
+          "digest": "f33c6532e54bbd44cbc6c65a0ca1884e4d1f39979f272c87c2da59c3864575c4"
+        },
+        {
+          "role": "child",
+          "id": "ci/workflow-policy/token-permissions",
+          "digest": "0f500a35c0a8c50dd69a96250435c3af4b8f610de9a69464ed5d03bb63f817df"
+        },
+        {
+          "role": "child",
+          "id": "ci/workflow-policy/unpinned-action",
+          "digest": "313ea14c414146aa1e6162fb9315b38a30d44e5b569e56f6b82475eae4e95ab3"
+        },
+        {
+          "role": "child",
+          "id": "ci/workflow-policy/unreadable-workflow",
+          "digest": "9f1ee2e732bbb8dfc9fbffe6d43b9be1dab2eb770b4a36805c82ab04f59cf8c4"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
