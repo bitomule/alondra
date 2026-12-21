@@ -1,0 +1,103 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "a3d6c3fe4bceb89cfbb57fc0f1c04468",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "branch-update/derived-files/additions-on-both-sides-join",
+          "digest": "6b842941740e1ed6c78d2d6f486e1fb4c2ffcd729e67270c7dec334a6a981d21"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/derived-files/branch-cannot-declare-itself",
+          "digest": "9b805e21c0a6b9d9310f0ea0e3a6da8deba3b876d0d670f6f66d500d3091f49e"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/derived-files/declared-in-gitattributes",
+          "digest": "7c8994805832d40541dcbb1a416a9177282ba1debe898482e2448c8eee20a2f1"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/derived-files/deletions-and-additions-end-as-the-base",
+          "digest": "a9b834998171f94f74326343c4bc5a81117bbe762a8c8afaa12301bd34ded23c"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/derived-files/dirty-worktree-changes-nothing",
+          "digest": "62008855492306f16d03eedca73309eb41e8330d1ba449d9e1e827f7bb6d6036"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/derived-files/entries-git-merged-are-joined",
+          "digest": "cbb1cbb38c58590834429bde9870fd6983e6009f6345975999cfb6a5f0b11552"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/derived-files/format-1-takes-the-base-version",
+          "digest": "a60f008585dbc54fa394eb3c42edd6ceb75017def5d2cc20ba35c8ae8c2ed620"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/derived-files/merge-joins-the-ledger",
+          "digest": "cbb835a55a019f845df4037198167972eaabd1987067644178333f3877240792"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/derived-files/merge-takes-the-base-version",
+          "digest": "c4634740c1e270cf0bc34b6052c659e9cde5086eac1a6b4b42085f95239f8f02"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/derived-files/moved-branch-is-never-overwritten",
+          "digest": "9051395891f07f50881791ae395c1b181a322d487dfc48d4684748d99adc767f"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/derived-files/real-conflict-changes-nothing",
+          "digest": "150907e98868e5ada53977a6d344658f1069ae09cfc2330bb6e9fce904e0af6a"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/derived-files/rebase-after-merged-base-takes-a-merge-commit",
+          "digest": "f3b9871f48005be3fa547c3183b5cb315635f18019655ecdb6ba86f7e0b2e0b8"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/derived-files/rebase-replays-the-task-commits",
+          "digest": "a8691d17ed9b01c89e19b26209ac2d7b7a379c69069c6acf8e38179b94038f29"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/derived-files/task-deletions-stay-deleted",
+          "digest": "fd961bbdf260bbb1ad6b0a3ab0466bc6eb026ebbbd0e67364b67efaba6b7398e"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/derived-files/task-deletions-stay-deleted-on-rebase",
+          "digest": "f6220b6d40ce83f210b0d56ed10fb5d146ce9543d075aef0ffd18dc8c92dc630"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/derived-files/unreadable-entry-takes-the-base-version",
+          "digest": "c88ddd41c8f42c3827e40fa89dff111fb62d23e03fc2fd784e61ed15ddd3afd7"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/derived-files/worktree-elsewhere-changes-nothing",
+          "digest": "8bae8a0b86ed95d4d727190d8a56891f4eaaf5da38bbe7d9db624a1c6dffcc43"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "c64a424e3161e71b0f0fe27c17dfe3c01b98ef054fa6ccddd6a951af5f963e6f"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
