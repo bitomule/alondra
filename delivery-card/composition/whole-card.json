@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "d4506701e764c1ce0a78e6b2ae28505d",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "delivery-card/whole-card/own-summary-not-pr-description",
+          "digest": "afde31b97ad50f4dd9c36ba5cbfa96376dc9510cd3f870b165bd93a46ca3d03c"
+        },
+        {
+          "role": "child",
+          "id": "delivery-card/whole-card/six-hundred-scenarios",
+          "digest": "7a0c79df92e225e5ebbbe16713ed2f58d33f04ab8674d77aa501703105609f91"
+        },
+        {
+          "role": "child",
+          "id": "delivery-card/whole-card/spec-opens-on-demand",
+          "digest": "c41457f9d45c6863b7411594ec9b10050da2a1ed9b3b7bf3641ba932b4401c35"
+        },
+        {
+          "role": "child",
+          "id": "delivery-card/whole-card/spec-row-counts-only",
+          "digest": "e480938f7cf5eb7ccefe717294b6e1c7bac3b9d43935639eea03bc302688598b"
+        },
+        {
+          "role": "child",
+          "id": "delivery-card/whole-card/spec-view-refuses-unknown",
+          "digest": "228c2a033548b305eecf150f5b48a6253d0ed33d0f1782bcb9c146130a7879f0"
+        },
+        {
+          "role": "child",
+          "id": "delivery-card/whole-card/summary-never-cut",
+          "digest": "49fefaa4abd6306a26882912adf67a5ee3211edf9214dd58b67fb11223576979"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
