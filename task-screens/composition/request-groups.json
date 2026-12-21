@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "9ef19c558a99ea9f372770a682b8f902",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-screens/request-groups/counts-by-ending",
+          "digest": "aa84a3e6b8ddfe45c25c47d0c08d5dfc8d665e204935356f9349bd8caf4b48f9"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/request-groups/folded-group-shows-its-tasks",
+          "digest": "f4c9869d5c5b29a4b3b9d186dded0aae2b2c75fc42dff79f9b72e8c610b5a86b"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/request-groups/group-opens-no-detail",
+          "digest": "03627762cb5728c48935016db23147090ccb85b62cf5109e567970a8b2a26e5c"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/request-groups/selection-skips-the-group",
+          "digest": "8a5626cb9538daf0efd20270e3f47e41c629f47e59cb59ad005692b2a2d92aa7"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
