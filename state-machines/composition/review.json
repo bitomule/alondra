@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "93ebc6ed4309e2c19ae180bd88be070e",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "state-machines/review/blocks-match-the-code",
+          "digest": "f0ed96e3216a29759ddda0ad805009513e686d52b61baa954932a0724bf5a658"
+        },
+        {
+          "role": "child",
+          "id": "state-machines/review/citations-name-file-and-symbol",
+          "digest": "32a5b58ea2aa76878d506acc36d001021015d019102f71562b79332d2680c450"
+        },
+        {
+          "role": "child",
+          "id": "state-machines/review/every-state-answers-seven-questions",
+          "digest": "1d0a7cf5edfc4d579ee0be7a589ebb56f5932d71419c54e15caeef1530e17198"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}
