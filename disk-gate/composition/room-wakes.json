@@ -2,14 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0f9591bae8032277aae6b6cad6d01702",
-      "verdict": "unmet",
+      "fingerprint": "19ce18488d978aebd4ea682b2a19c650",
+      "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "disk-gate/room-wakes/no-room-no-host",
           "digest": "fe598ab079042ba19240df94c212fb1e0433964250509cb916740fbf6bac0519"
+        },
+        {
+          "role": "child",
+          "id": "disk-gate/room-wakes/pending-message-replaces-the-line",
+          "digest": "79f416778ae71fd1db72b5c02f6b6644143b58250d62a604a8241be4022fd5f7"
         },
         {
           "role": "child",
@@ -32,6 +37,12 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ],
+      "model": "claude-sonnet-5-5"
+    },
+    {
+      "fingerprint": "0f9591bae8032277aae6b6cad6d01702",
+      "verdict": "unmet",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
