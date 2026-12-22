@@ -1382,7 +1382,7 @@ async fn closing_while_its_session_changes(slice: &crate::sdk_owner::fixtures::S
 // 21 December: the close of a delivered task woke it into a new session, and while that change ran
 // the closer tried to take over the host of the earlier one, whose folder Alondra itself held: it
 // failed on the lock and waited 300 seconds. The close waits for the change instead, and ends the
-// new session's host once its turn on the request to clean up ends.
+// new session's host once the change is done.
 // spec: task-close/session-change/close-waits-for-the-change [unit]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_close_that_starts_while_its_task_changes_session_closes_the_new_session_once_the_change_is_done() {
@@ -1454,9 +1454,6 @@ async fn a_close_that_waits_for_a_change_of_session_that_is_aborted_closes_the_t
     assert!(slice.domain.store.lock().unwrap().task_closings().unwrap().is_empty(), "no close attempt failed");
 }
 
-// 21 December: once its new session ran, the close of a delivered task found it in its turn, ended
-// its host there, the domain refused the end of its node, and the close waited 300 seconds more. A
-// close whose task is in a turn ends its host when that turn ends.
 // spec: task-close/session-change/held-by-alondra-is-named [unit]
 #[test]
 fn a_host_folder_only_alondra_holds_is_named_so_when_its_end_fails() {
