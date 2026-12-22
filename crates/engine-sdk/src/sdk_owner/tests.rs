@@ -4403,17 +4403,9 @@ fn nodes_waiting_on_the_user_inside_their_turn_leave_their_slots_to_the_queue() 
     gate.tune(Tuning { spacing: 0, limit: Some(Limit::Fixed(2)) });
     let plan = slice.domain.state().unwrap().lifecycle_of(&"p1".into()).unwrap().cards()[0].0.clone();
     slice.answer(&plan.0, Hold::APPROVE, None).unwrap();
-    let p1 = &mut drivers[0];
-    for _ in 0..3 {
-        p1.step(&|| false).unwrap();
-    }
-    assert!(!slice.decisions().iter().any(|decision| decision["response"]["behavior"] == "allow"), "the approval waits for a slot");
     slice.task("next");
     let next = Waiting { key: Key::Task("next".into()), priority: TaskPriority::High, resuming: false, since: now };
-    assert_eq!(gate.ask(&*slice.domain, next, now), Err(Held::Slots { working: 2, limit: 2 }), "the waiting approval takes no slot");
-    gate.tune(Tuning { spacing: 0, limit: Some(Limit::Fixed(3)) });
-    tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap()
-        .block_on(crate::admission::pass_at(&*slice.domain, slice.worktree.as_path(), now)).unwrap();
+    assert_eq!(gate.ask(&*slice.domain, next, now), Err(Held::Slots { working: 3, limit: 2 }), "the answered task works again, over the limit");
     let p1 = &mut drivers[0];
     while !slice.decisions().iter().any(|decision| decision["response"]["behavior"] == "allow") {
         p1.step(&|| false).unwrap();
@@ -4423,52 +4415,44 @@ fn nodes_waiting_on_the_user_inside_their_turn_leave_their_slots_to_the_queue() 
     }
 }
 
-/// The answer to a decision lets a turn go on that took no slot while it waited on the user: the
-/// answer waits for one with the turn held, an interrupt never does.
+/// The answer to a decision lets a turn go on that lent its slot while it waited on the user: it goes
+/// on at once with no slot free.
 #[cfg(not(feature = "real-hosts"))]
 #[test]
-fn an_approved_plan_reaches_claude_only_when_the_gate_has_a_slot() {
+fn an_approved_plan_reaches_claude_with_no_slot_free() {
     let slice = Slice::new();
     let (mut driver, card) = slice.asked("decide:plan");
     slice.domain.sdk_owners().driven_by_hand.lock().unwrap().insert(driver.agent().clone());
     slice.domain.admission().tune(crate::admission::Tuning { spacing: 0, limit: Some(crate::admission::Limit::Fixed(0)) });
     slice.answer(&card, Hold::APPROVE, None).unwrap();
-    for _ in 0..3 {
-        driver.step(&|| true).unwrap();
+    while slice.decisions().is_empty() {
+        driver.step(&|| false).unwrap();
     }
-    assert!(slice.control_rows().iter().all(|(kind, _, status)| kind != "respond" || status == "prepared"), "{:?}", slice.control_rows());
-    slice.domain.admission().tune(crate::admission::Tuning { spacing: 0, limit: Some(crate::admission::Limit::Fixed(1)) });
-    tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap()
-        .block_on(crate::admission::pass_at(&*slice.domain, slice.worktree.as_path(), alondra_core::now_millis())).unwrap();
-    slice.rest(&mut driver);
     assert_eq!(only_response(&slice)["behavior"], "allow");
     driver.stop().unwrap();
 }
 
 /// 11 November, 00:21: a permission answered inside an open turn got no slot until 03:25, because
 /// only an owner that asked waited in the queue, and the turn kept counting as working meanwhile.
-/// The answer waits in the queue because the domain says so, takes no slot while it waits, and goes
-/// on when one frees though nobody asked.
+/// The pass that sees the answer lets the turn go on with the slot of its task, though none is free
+/// and nobody asked.
 #[cfg(not(feature = "real-hosts"))]
 #[test]
-fn an_answered_permission_goes_on_when_a_slot_frees_with_nobody_asking() {
+fn an_answered_permission_goes_on_with_no_slot_free_and_nobody_asking() {
     let slice = Slice::new();
     let (mut driver, card) = slice.asked("decide:bash make test");
     slice.domain.sdk_owners().driven_by_hand.lock().unwrap().insert(driver.agent().clone());
     let gate = &slice.domain.admission();
     slots(&slice.domain, 0);
+    assert_eq!(gate.snapshot(&*slice.domain, alondra_core::now_millis()).unwrap().working, 0, "it lends its slot while it waits for the user");
     slice.answer(&card, Hold::ALLOW, None).unwrap();
     gate_pass(&slice.domain, slice.worktree.as_path());
+    assert!(gate.gave_slot(&TASK.into()), "that pass lets the answer go on");
     let snapshot = gate.snapshot(&*slice.domain, alondra_core::now_millis()).unwrap();
-    assert!(!snapshot.working_tasks.contains(&TaskId::from(TASK)), "a turn whose answer has not reached it takes no slot: {:?}", snapshot.working_tasks);
-    assert!(snapshot.queue.iter().any(|waiting| waiting.key == alondra_engine_ports::admission::Key::Turn(TASK.into())), "its answer waits for a slot, though its owner never asked");
-    assert!(slice.decisions().is_empty());
-
-    slots(&slice.domain, 1);
-    gate_pass(&slice.domain, slice.worktree.as_path());
-    assert!(gate.gave_slot(&TASK.into()), "the slot that freed went to the answer in that pass");
-    assert_eq!(gate.snapshot(&*slice.domain, alondra_core::now_millis()).unwrap().working, 1, "the slot given counts until the answer reaches its turn");
-    slice.rest(&mut driver);
+    assert_eq!((snapshot.working, snapshot.queue.len()), (1, 0), "it works again and nothing of it waits");
+    while slice.decisions().is_empty() {
+        driver.step(&|| false).unwrap();
+    }
     assert_eq!(only_response(&slice)["behavior"], "allow");
     driver.stop().unwrap();
 }
@@ -4479,25 +4463,24 @@ fn an_answered_permission_goes_on_when_a_slot_frees_with_nobody_asking() {
 /// approval reached Claude only when something else touched the task, hours later.
 #[cfg(not(feature = "real-hosts"))]
 #[test]
-fn an_answer_held_for_a_slot_reaches_claude_after_a_restart_adopts_the_live_host() {
+fn an_answer_not_sent_yet_reaches_claude_after_a_restart_adopts_the_live_host() {
     let slice = Slice::new();
     let (mut driver, card) = slice.asked("decide:plan");
     slice.domain.sdk_owners().driven_by_hand.lock().unwrap().insert(driver.agent().clone());
     slots(&slice.domain, 0);
     slice.answer(&card, Hold::APPROVE, None).unwrap();
-    for _ in 0..3 {
-        driver.step(&|| true).unwrap();
-    }
-    assert!(slice.decisions().is_empty(), "the approval waits for a slot");
+    assert!(slice.decisions().is_empty(), "the daemon ends before its owner sends the approval");
     let agent = driver.agent().clone();
     drop(driver);
     let restarted = slice.restart();
     restarted.sdk_owners().driven_by_hand.lock().unwrap().insert(agent);
     let mut adopted = adopt(restarted.clone(), &slice.backend, TASK.into(), Some(&slice.plugin)).unwrap();
     assert_eq!(adopted.pending_controls(), 1, "the adopting owner holds the approval it has to send");
-    slots(&restarted, 1);
+    slots(&restarted, 0);
     gate_pass(&restarted, slice.worktree.as_path());
-    slice.rest(&mut adopted);
+    while slice.decisions().is_empty() {
+        adopted.step(&|| false).unwrap();
+    }
     assert_eq!(only_response(&slice)["behavior"], "allow");
     adopted.stop().unwrap();
 }
@@ -4572,6 +4555,7 @@ fn an_adopted_host_without_a_process_is_ended_at_adoption() {
     let mut driver = slice.launch();
     slice.settle(&mut driver);
     let processes = slice.hosts.watch(driver.worker.host_group().unwrap());
+    slice.give_slots_back(&[TASK]);
     drop(driver);
     let restarted = slice.restart();
     let live = slice.take_over(&restarted);

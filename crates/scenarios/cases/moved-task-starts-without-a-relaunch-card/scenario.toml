@@ -46,13 +46,18 @@ do = "weekly_limit"
 account = "default"
 resets_in = "50m"
 
-[[step]]
-do = "turn_end"
-task = "t2"
-
+# Over the limit it gives its slot back as its turn ends, so once moved it waits for one.
 [[step]]
 do = "node_limit"
 count = 1
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "turn_end"
+task = "t2"
 
 [[step]]
 do = "move_task"

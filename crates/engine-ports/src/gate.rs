@@ -62,10 +62,6 @@ impl Gate<'_> {
         self.port.may_run_commands(self.domain, task, now)
     }
 
-    pub fn commands_ended(&self, task: &TaskId) {
-        self.port.commands_ended(self.domain, task);
-    }
-
     pub fn record_turn_holds(&self, now: Millis) {
         self.port.record_turn_holds(self.domain, now);
     }

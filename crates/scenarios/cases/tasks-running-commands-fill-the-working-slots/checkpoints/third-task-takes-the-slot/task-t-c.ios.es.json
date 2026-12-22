@@ -307,12 +307,12 @@
     }
   },
   "status": {
-    "badge": 0,
+    "badge": 1,
     "counts": [
       {
         "id": "inbox",
         "label": "Bandeja",
-        "value": 0
+        "value": 1
       },
       {
         "id": "tasks",
@@ -327,7 +327,7 @@
       {
         "id": "needs_you",
         "label": "esperando por ti",
-        "value": 0
+        "value": 1
       },
       {
         "id": "paused",
@@ -337,7 +337,7 @@
       {
         "id": "other_waiting",
         "label": "en espera",
-        "value": 1
+        "value": 0
       }
     ],
     "gauges": [
@@ -388,8 +388,14 @@
       "text": "inactivo",
       "tone": "neutral"
     },
-    "summary": "2 tareas trabajando",
+    "summary": "1 pregunta · 2 tareas trabajando",
     "summary_parts": [
+      {
+        "count": 1,
+        "id": "questions",
+        "one": "{count} pregunta",
+        "other": "{count} preguntas"
+      },
       {
         "count": 2,
         "id": "working",

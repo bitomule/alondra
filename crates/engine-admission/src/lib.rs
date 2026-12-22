@@ -148,10 +148,6 @@ impl AdmissionGate for Gate {
         runtime.admission().may_run_commands(runtime, task, now)
     }
 
-    fn commands_ended(&self, runtime: &dyn Runtime, task: &TaskId) {
-        runtime.admission().commands_ended(task);
-    }
-
     fn record_turn_holds(&self, runtime: &dyn Runtime, now: Millis) {
         runtime.admission().record_turn_holds(runtime, now);
     }

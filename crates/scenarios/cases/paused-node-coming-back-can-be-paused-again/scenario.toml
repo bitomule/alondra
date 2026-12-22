@@ -24,14 +24,23 @@ task = "t2"
 do = "rest"
 max = "5m"
 
+# Over the limit it gives its slot back when it is paused, so it waits to come back.
+[[step]]
+do = "node_limit"
+count = 1
+
+[[step]]
+do = "rest"
+max = "5m"
+
 [[step]]
 do = "press_task"
 task = "t2"
 action = "pause"
 
 [[step]]
-do = "node_limit"
-count = 1
+do = "rest"
+max = "5m"
 
 [[step]]
 do = "press_task"

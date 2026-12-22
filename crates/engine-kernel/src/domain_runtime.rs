@@ -1332,6 +1332,7 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::RecordLastWords { .. }
         | Command::RecordDiskRoom { .. }
         | Command::RecordTurnHolds { .. }
+        | Command::ReturnSlots { .. }
         | Command::AdvanceOrchestratorGeneration { .. }
         | Command::BindOrchestratorSession { .. }
         | Command::HoldHook { .. }

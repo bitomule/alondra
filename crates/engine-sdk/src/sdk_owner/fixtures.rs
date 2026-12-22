@@ -669,6 +669,13 @@ impl<H: Hosts> Slice<H> {
         }
     }
 
+    /// The tasks at a pause give their slot back, as the gate has them do when more work than its limit.
+    pub fn give_slots_back(&self, tasks: &[&str]) {
+        self.run(&Actor::System, "give-slots-back", Command::ReturnSlots { task_ids: tasks.iter().map(|task| TaskId::from(*task)).collect() });
+        let state = self.domain.state().unwrap();
+        assert!(tasks.iter().all(|task| !state.tasks[&TaskId::from(*task)].owns_slot()), "each was at a pause");
+    }
+
     /// The prompts Claude got, besides the wake Alondra sends after a turn that ended empty.
     pub fn prompts(&self) -> Vec<String> {
         not_wakes(self.hosts.prompts().into_iter())

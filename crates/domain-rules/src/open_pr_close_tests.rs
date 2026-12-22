@@ -566,6 +566,18 @@ fn the_turn_a_cleanup_request_starts_ending_at_rest_lets_alondra_close_the_node(
     assert_aggregate_rules(&s);
 }
 
+/// Nothing resumes a node only to clean up after itself: Alondra does what is left.
+#[test]
+fn a_host_that_dies_while_its_node_cleans_up_lets_alondra_close_the_node() {
+    let mut s = planned_and_stalled(None);
+    let told = merged_from_alondras_delivery(&mut s);
+    must(&mut s, Actor::System, Command::TellNode { task_id: "t".into(), text: told[0].clone(), from_user: false, answers: None });
+    start(&mut s, "cleanup-turn");
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: false });
+    assert_eq!(task(&s).wrap_up.cleanup_turn, Some(CleanupTurn::Rested));
+    assert_aggregate_rules(&s);
+}
+
 #[test]
 fn work_declared_for_after_the_merge_still_holds_a_task_alondra_delivered() {
     let mut s = planned_and_stalled(Some("Publish the release after the merge"));

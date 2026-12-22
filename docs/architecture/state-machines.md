@@ -851,6 +851,7 @@ terminals = ["Finished", "Cancelled"]
 - **Kind**: derived. **Defined in**: `crates/domain-model/src/situation.rs::situation`; computed by `ReadIndex::build` per task (`crates/domain-model/src/read_index.rs::build`) with `StartProblems::situation` → `situation_with`.
 - **Reads**: `task.state` (terminals), the inbox listing, `task_activity` (closed node), `node_closing`, `obligation_of` (M-LIFE-5), cards and `awaits` of the aggregate, `answered_wait`, `task_handed_back`, `finishing_intent`. `Tally` decides block and counters (`crates/domain-model/src/situation.rs::Tally`, `crates/domain-model/src/read_index.rs::of_tasks`, `crates/views/src/lib.rs::activity_counts`, `crates/views/src/tasks.rs::active_items`; `active_items` at `3fc0370ea`). Which tasks enter those blocks at all is M-CARDS-13 (since #536 every task that has not ended does).
 - **Real precedence**: terminal row → inbox `needs_you` → closed node (`Waiting(Slot)`) → delivered and node closing → turn/work → user pause or `Await::Instruction` → user cards → delivered phase → cancellation in progress → wait for an obligation.
+- **Whose slot**: a task whose situation is `Waiting` for a step of Alondra's, or `Delivered` and accepted, counts as `Working` while it owns a slot (`TaskReading::uses_slot`, from `crates/domain-model/src/slot.rs::takes_slot`).
 
 ### M-LIFE-8 · `LiveState` / `TaskActivity` / node state in `/runtime`
 
@@ -1990,9 +1991,12 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
 - **Kind**: composite, implicit. **Defined in**: `crates/engine-admission/src/admission.rs::Inner` (`Inner`),
   `Saved` (`Saved`), `crates/engine-ports/src/admission.rs::Pauses` (`Pauses`).
 - **Source of truth, split over four places**:
-  - in memory: `admitted: Vec<(Key, Millis)>`, `asking`, `at_work`, `turns`, `taken`, `handover` (the tasks whose
-    commands ended by themselves and whose node has not taken the turn that reads how), `refused`, `told`,
+  - in memory: `admitted: Vec<(Key, Millis)>`, `asking`, `at_work`, `turns`, `taken`, `over` (the tasks the last
+    look saw at work over the limit, which give their slot back at their next pause), `refused`, `told`,
     `telling` (the sessions whose owed word to carry on a caller is telling now, outside the lock);
+  - the domain's `slot_since` of each task: it owns a slot since that revision, until it ends or waits for another
+    task (`crates/domain-model/src/slot.rs::settle_slots`, at the end of every command). Whether it uses it or lends it
+    is derived from its situation (`crates/domain-model/src/slot.rs::takes_slot`);
   - the domain's `command_runs`: a command Alondra started and that has not ended holds its task's slot
     (`crates/domain-model/src/node_machine.rs::runs_commands`, read by `DomainState::takes_slot`), whatever its node does;
   - `admission.json`: `last_admission`, `pauses.{owed, held, resumed}`, `turn_waits`;
@@ -2011,14 +2015,13 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
 | Admitted (start/return) | `admitted` contains `(key, at)` and `now-at < IN_FLIGHT` |
 | Turn granted | `turns ∋ task` |
 | Turn taken | `taken[task] ⊇ slot_waiters` (a command that waits to start is a waiter, `command:<run>:<index>`) |
-| Handed over | `handover ∋ task`: counted as working (`snapshot_locked`) until its node's turn carries the slot |
 | At work | `at_work ∋ key` (return), or the task is in `working_tasks` |
 
 - **Events**: `ask`, `may_take_turn`, `pass_at` (every `TICK` = 10 s, on `poke`, or on any domain change),
   `hold_back`, `pause_by_user`, `resume_now`, `hold_queued`/`release_queued`, `owner_ended`, `not_started`,
   `forget`.
 - **Guards**: `hold_of`, then disk, then memory (`MacState::room`), then slots, then spacing (`crates/engine-ports/src/admission.rs`,
-  `Paused`). A turn only needs a slot (`turns_to_grant`, `Reason`), except one whose host rested (`needs_a_host`): it goes on in a new process, so it also needs the room on the disk and in memory a start needs (`room_for_a_host`), and `turns_due` leaves it waiting, with its hold, when there is none.
+  `Paused`). A turn only needs a slot, and one whose task owns its slot needs no free one (`turns_to_grant`, `Reason`), except one whose host rested (`needs_a_host`): it goes on in a new process, so it also needs the room on the disk and in memory a start needs (`room_for_a_host`), and `turns_due` leaves it waiting, with its hold, when there is none.
 - **Essential transitions**:
 
 | From | Event [guard] | To | Effect |
@@ -2028,10 +2031,9 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
 | Turn waiting | `grant_turns` [a slot is free and, if its host rested, `room_for_a_host` finds room on the disk and in memory] | Granted | the disk a resting task's host needs is reserved (`reserve_admission`); `turns_due`, `crates/engine-admission/src/admission.rs` |
 | Turn waiting | `record_turn_holds` / `pass_at` [no slot, or no room for its host] | Turn waiting, held | `RecordTurnHolds` stores `slot`, `memory` or `disk` as the task's `turn_held` (`turn_holds`, `record_holds`), which reads as the reason `turn`, `memory` or `disk` |
 | Granted | `take_granted` | Taken | (`crates/engine-ports/src/admission.rs`) |
-| Turn waiting | `grant_turns` / `may_take_turn` [`carries_its_slot`: a command of the task runs, or `handover ∋ task`] | Granted | `carry_slot`, without the queue and without counting the task twice |
+| Turn waiting | `grant_turns` / `may_take_turn` [`carries_its_slot`: the task owns a slot, or a command of it runs] | Granted | `carry_slot`, without the queue and without counting the task twice |
 | Granted (command) | `may_run_commands` → `take_granted` | Taken | the command starts (`crates/command-runs/src/runs.rs::Runs::reconcile`); `go_on` bumps the `turn` watch, which wakes the command loop |
-| (command runs) | `commands_ended` [it ended by itself, not cut] | Handed over | `crates/command-runs/src/runs.rs::Runs::ended` |
-| Handed over | `settle_turns` [the task no longer passes the gate, or its node is at work] | out | |
+| (owns a slot, over the limit) | `return_slots` in `pass_at`, `ask` or `may_take_turn` [`at_a_pause`: its turn ended and no command of it runs] | (owns none) | `ReturnSlots`; what it goes on with next waits for its turn |
 | Taken | [domain stops waiting] | out | `settle_turns` (`settle_turns`) |
 | Granted, Taken | `owner_ended` | out | the owner reads as ended in the same hold of the mutex (`ends`), so a turn granted after it is the next owner's (`crates/engine-admission/src/admission.rs`) |
 | Return admitted | `carries_slot_over` [≤ `IN_FLIGHT`] | Taken | (`crates/engine-ports/src/admission.rs`) |
@@ -2044,9 +2046,9 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
   - assumed: "one slot per task", "a reservation has no timer" (doc) and "the age lives in `admission.json`".
     The last two do not hold (F-ENGINE-1, F-ENGINE-4).
 - **Persistence and restart**:
-  - lost: `admitted`, `turns`, `taken`, `handover`, `asking`, `at_work`, `refused`, `telling` (without `handover`, the
-    turn that reads its commands were cut queues like any other);
-  - survive: `turn_waits`, `held`, `resumed`, `owed`;
+  - lost: `admitted`, `turns`, `taken`, `over`, `asking`, `at_work`, `refused`, `telling` (the first look finds `over`
+    again);
+  - survive: the slot each task owns (domain), `turn_waits`, `held`, `resumed`, `owed`;
   - pauses are rebuilt from the domain.
 - **Concurrency**:
   - one `RuntimeMutex<Inner>` protects the gate;

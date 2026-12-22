@@ -148,8 +148,10 @@ fn offered(view: &str, prefix: &str) -> Option<alondra_views::action_id::ActionI
 async fn a_node_coming_back_from_a_pause_offers_pause_and_pausing_it_takes_it_out_of_the_queue() {
     wired();
     let mut node = SdkNode::working();
-    node.pause();
     node.set_limit(0);
+    node.gate_look().await;
+    node.pause();
+    node.gate_look().await;
     let agent = node.agent();
     assert!(node.domain.admission().resume_now(&*node.domain, &agent, alondra_core::now_millis()));
     node.gate_look().await;

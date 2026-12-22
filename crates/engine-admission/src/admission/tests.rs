@@ -573,7 +573,7 @@ fn the_log_says_why_the_queue_waits_and_repeats_it_only_when_its_cause_changes_o
     assert!(told.due(Cause::of(&Hold::Slots { working: 4, limit: 4 }), 11 * MIN + 1), "after the queue moved, the next wait is told");
 }
 
-fn sample(domain: &DomainRuntime, free: u32, from: Millis, to: Millis) {
+pub(super) fn sample(domain: &DomainRuntime, free: u32, from: Millis, to: Millis) {
     let mut now = from;
     while now < to {
         crate::machine_watch::pace(domain, &Machine { at: now, memory_total: 16 << 30, memory_available: 12 << 30, memory_free_percent: Some(free), cpus: 11, load: [5.0; 3], ..Machine::default() });
@@ -1040,6 +1040,11 @@ fn look(domain: &DomainRuntime, home: &Path, now: Millis) {
         .block_on(pass_at(domain, home, now)).unwrap();
 }
 
+/// The nodes of `ids` gave their slot back before they were paused, so they come back through the queue.
+fn own_no_slot<'a>(domain: &DomainRuntime, ids: impl IntoIterator<Item = &'a str>) {
+    run(domain, Actor::System, Command::ReturnSlots { task_ids: ids.into_iter().map(TaskId::from).collect() });
+}
+
 fn priority() -> impl proptest::strategy::Strategy<Value = TaskPriority> {
     use proptest::prelude::*;
     prop_oneof![Just(TaskPriority::Low), Just(TaskPriority::Normal), Just(TaskPriority::High)]
@@ -1049,7 +1054,7 @@ proptest::proptest! {
     #![proptest_config(proptest::prelude::ProptestConfig { cases: 12, ..proptest::prelude::ProptestConfig::default() })]
 
     /// 27 October: with the limit at 6 the user resumed 19 paused nodes and every one went on at
-    /// once. However many nodes the user resumes together, and whenever the working ones end
+    /// once. However many nodes that own no slot the user resumes together, and whenever the working ones end
     /// their turns, never more than the limit work, by the gate's count or by the nodes out of
     /// their pause; they come back by priority, then by the age of their pause, and all of them
     /// come back in the end.
@@ -1068,6 +1073,7 @@ proptest::proptest! {
         for (index, (id, priority)) in ids.iter().zip(&nodes).enumerate() {
             paused_by_user(&domain, id, *priority, base + index as Millis);
         }
+        own_no_slot(&domain, ids.iter().map(String::as_str));
         let resumed_at = base + MIN;
         for id in &ids {
             let session = format!("agent-{id}");
@@ -1136,6 +1142,7 @@ fn nodes_the_user_resumed_still_wait_for_a_slot_after_the_daemon_restarts() {
     for (index, id) in ["t1", "t2", "t3"].iter().enumerate() {
         paused_by_user(&domain, id, TaskPriority::Normal, base + index as Millis);
     }
+    own_no_slot(&domain, ["t1", "t2", "t3"]);
     create(&domain, "t4");
     start(&domain, "t4", base);
     for id in ["t1", "t2", "t3"] {

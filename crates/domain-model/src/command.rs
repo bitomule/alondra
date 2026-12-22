@@ -167,6 +167,10 @@ pub enum Command {
     RecordTurnHolds {
         holds: BTreeMap<TaskId, crate::running_reason::TurnHold>,
     },
+    /// More tasks work than the limit: these give the slot they own back, unless they work again.
+    ReturnSlots {
+        task_ids: BTreeSet<TaskId>,
+    },
     /// Whether the Mac's disk has less room than one more build needs, as the daemon measured it.
     RecordDiskRoom {
         short: bool,

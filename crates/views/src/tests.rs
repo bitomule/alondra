@@ -94,7 +94,7 @@ fn fixture() -> DomainState {
             documents: BTreeMap::new(),
             archived: false,
             model: None,
-            waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
+            waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
         },
     );
     for (index, kind) in ["question", "information", "delivery"].iter().enumerate() {
@@ -8271,9 +8271,9 @@ fn a_task_whose_node_waits_for_the_orchestrator_says_so_and_puts_no_card_in_fron
     assert!(!state.interactions.keys().any(|id| id.0.starts_with(UNHEARD_PREFIX)), "no card with the node's last words");
     assert_eq!(crate::inbox_badge(&alondra_domain_model::ReadIndex::build(&state)), 0);
     let live = LiveSnapshot::default();
-    assert_eq!(task_state_text(&state, &live, Lang::Es), "En espera");
+    assert_eq!(task_state_text(&state, &live, Lang::Es), "Trabajando");
     let detail = serde_json::to_string(&render(&state, &live, Client::Tui, Lang::Es, "task:t-1", "")).unwrap();
-    assert!(detail.contains("Alondra prepara su siguiente paso"), "{detail}");
+    assert!(detail.contains("Trabajando · Alondra prepara su siguiente paso"), "{detail}");
 
     execute(&mut state, Actor::Orchestrator { generation: 0 }, Command::AnswerQuestion {
         attachments: vec![], interaction_id: "q".into(), option_id: "done".into(), inputs: BTreeMap::new() });
@@ -10970,8 +10970,8 @@ fn an_answer_on_its_way_to_the_node_reads_as_the_users_answer() {
         let row = active_row(&state, &live, Client::Mac, lang, "t").1;
         [row.badges.first().map(|badge| badge.text.clone()), row.subtitle].into_iter().flatten().collect::<Vec<_>>().join(" · ")
     };
-    assert_eq!(line(Lang::Es), "En espera · En marcha · Alondra le entrega tu respuesta");
-    assert_eq!(line(Lang::En), "Waiting · Running · Alondra delivers your answer to it");
+    assert_eq!(line(Lang::Es), "Trabajando · En marcha · Alondra le entrega tu respuesta");
+    assert_eq!(line(Lang::En), "Working · Running · Alondra delivers your answer to it");
 }
 
 const EVERY_TASK_STATE: [TaskState; 9] = [

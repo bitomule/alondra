@@ -1997,6 +1997,16 @@ mod running_reason_column_tests {
     }
 }
 
+/// The revision each task got its working slot at. A task stored before the column owns none until
+/// its next step settles it.
+pub(super) fn add_slot_column(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
+    let present = tx.query_row("SELECT count(*) FROM pragma_table_info('tasks') WHERE name='slot_since'", [], |row| row.get::<_, i64>(0))? == 1;
+    if !present {
+        tx.execute_batch("ALTER TABLE tasks ADD COLUMN slot_since INTEGER CHECK(slot_since IS NULL OR slot_since BETWEEN 0 AND 9007199254740991)")?;
+    }
+    Ok(())
+}
+
 /// Merges authorized before the user could merge over an unanswered message of theirs overrode none.
 pub(super) fn add_merge_override_column(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
     let present = tx.query_row("SELECT count(*) FROM pragma_table_info('merge_authorizations') WHERE name='despite_pending_message'", [], |row| row.get::<_, i64>(0))? == 1;

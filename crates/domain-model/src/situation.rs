@@ -138,6 +138,11 @@ impl DomainState {
             LifecycleRecord::Told { input, answers: Some(_), .. } if pending.iter().any(|pending| pending.as_str() == input.as_str())))
     }
 
+    /// The user accepted its final delivery: what is left is Alondra's to do, not theirs.
+    fn delivery_accepted(&self, task: &Task) -> bool {
+        task.final_presentation.as_ref().and_then(|delivery| self.interactions.get(delivery)).is_some_and(|delivery| self.accepted(delivery))
+    }
+
     /// The one state `task` shows, given what the inbox lists of it.
     pub fn situation(&self, task: &Task, listing: &Listing<'_>) -> Reckoned {
         self.situation_with(task, listing, || self.obligation_of(&task.id))
@@ -195,6 +200,7 @@ impl DomainState {
         if lifecycle.phase() == TaskPhase::Delivered {
             match obligation.owed {
                 Owed::User if self.task_handed_back(&task.id).is_some() => return Situation::Waiting(WaitsFor::Step(AlondraStep::Delivering)).into(),
+                Owed::User if self.delivery_accepted(task) => return Situation::Delivered(Delivery::Closing).into(),
                 Owed::User => return Situation::Delivered(Delivery::ForReview).into(),
                 Owed::Tasks => return Situation::Waiting(WaitsFor::Tasks).into(),
                 Owed::Merge | Owed::Close => return Situation::Delivered(Delivery::Closing).into(),

@@ -1,0 +1,128 @@
+// implements: task-flow/kept-slot
+//! Whose the working slots are. A task that got one owns it until it ends or waits for another
+//! task, and only `settle_slots` says so. Whether it uses its slot or lends it is never stored: it
+//! is read from the task's situation, the one every screen reads.
+use super::situation::{Delivery, Situation, WaitsFor};
+use super::*;
+use crate::running_reason::TurnHold;
+use std::collections::BTreeSet;
+
+impl Situation {
+    fn waits_for_the_user(self) -> bool {
+        matches!(self, Self::NeedsYou | Self::Delivered(Delivery::ForReview))
+    }
+
+    /// Nobody can move the task, or it waits for another one: it works in no slot meanwhile.
+    fn stopped(self) -> bool {
+        matches!(self, Self::Paused | Self::Waiting(WaitsFor::Usage | WaitsFor::ProviderApi | WaitsFor::Machine | WaitsFor::Disk | WaitsFor::Tasks))
+    }
+}
+
+impl Task {
+    pub fn owns_slot(&self) -> bool {
+        self.slot_since.is_some()
+    }
+
+    /// Its delivery was accepted or it was cancelled, and what is left is Alondra ending it.
+    pub fn closing(&self) -> bool {
+        self.state.terminal() || self.state == TaskState::Closing || self.wrap_up.asked_at.is_some()
+    }
+}
+
+impl DomainState {
+    /// Something of `task` runs that takes a slot by itself: a command it handed Alondra, or a start,
+    /// a turn or work of its node that no longer waits for the gate.
+    pub fn works_now(&self, task: &Task) -> bool {
+        runs_commands(task) || self.node_works(task)
+    }
+
+    fn node_works(&self, task: &Task) -> bool {
+        !self.node_is_paused(task)
+            && self.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.holds_slot() && !lifecycle.waits_for_slot())
+    }
+
+    fn node_is_paused(&self, task: &Task) -> bool {
+        task.agent_id.as_ref().is_some_and(|agent| self.node_pause(agent).is_some())
+    }
+
+    /// Whether the gate counts `task` as working, given the one situation its task reads. A command
+    /// of its own that runs counts whatever stopped its node.
+    pub fn takes_slot(&self, task: &Task, situation: Situation) -> bool {
+        if task.over() || situation.waits_for_the_user() || !task.owns_slot() && task.closing() {
+            return false;
+        }
+        let held = matches!(task.turn_held, Some(TurnHold::Disk | TurnHold::Memory));
+        runs_commands(task)
+            || !situation.stopped() && !held && !self.node_is_paused(task) && (task.owns_slot() || self.node_works(task))
+    }
+
+    /// Settles which tasks own a slot after a step: one that works gets it, and only one that ended
+    /// or waits for another task loses it.
+    pub fn settle_slots(&mut self, revision: Revision) {
+        let settled: Vec<(TaskId, Option<Revision>)> = self.tasks.values()
+            .filter(|task| task.owns_slot() || !task.closing())
+            .filter_map(|task| {
+                let orchestrator = task.agent_id.is_some() && task.agent_id == self.orchestrator_session;
+                let since = if task.over() || task.archived || orchestrator {
+                    None
+                } else if self.works_now(task) {
+                    task.slot_since.or(Some(revision))
+                } else {
+                    task.slot_since.filter(|_| !self.waits_for_other_tasks(&task.id))
+                };
+                (since != task.slot_since).then(|| (task.id.clone(), since))
+            })
+            .collect();
+        for (id, since) in settled {
+            self.tasks.get_mut(&id).expect("listed above").slot_since = since;
+        }
+    }
+
+    fn waits_for_other_tasks(&self, task: &TaskId) -> bool {
+        self.obligation_of(task).is_some_and(|obligation| obligation.owed == alondra_domain::Owed::Tasks)
+    }
+
+    /// The turn of `task` ended and nothing of its own runs. One the user just answered is not at a
+    /// pause: it goes on with that answer.
+    pub fn at_a_pause(&self, task: &Task) -> bool {
+        !self.works_now(task) && !self.delivers_an_answer(&task.id)
+    }
+
+    /// The tasks at work beyond the limit now: those of `working` that own a slot, but for the first
+    /// `limit` of them to get theirs. One that lends its slot takes no place among those.
+    pub fn over_the_limit(&self, working: &BTreeSet<TaskId>, count: usize, limit: usize) -> OverTheLimit {
+        let mut owners: Vec<(Revision, &TaskId)> = working.iter().filter_map(|id| self.tasks.get(id))
+            .filter_map(|task| Some((task.slot_since?, &task.id))).collect();
+        owners.sort_unstable();
+        let by = count.saturating_sub(limit);
+        let newest = if by == 0 { vec![] } else { owners.into_iter().skip(limit).rev().map(|(_, id)| id.clone()).collect() };
+        OverTheLimit { newest, by }
+    }
+
+    /// The tasks that give their slot back: of those seen at work over the limit, before and `now`,
+    /// the ones at a pause, the newest first. What ended the turn does not matter: one that now waits
+    /// for the user, or that a usage limit stopped, no longer works and still gives its slot back.
+    /// `goes_on` leaves out those the gate already let go on.
+    pub fn slots_to_return(&self, before: &OverTheLimit, now: &OverTheLimit, goes_on: impl Fn(&TaskId) -> bool) -> BTreeSet<TaskId> {
+        let seen: BTreeSet<&TaskId> = before.newest.iter().chain(&now.newest).collect();
+        let mut paused: Vec<(Revision, &TaskId)> = seen.into_iter()
+            .filter_map(|id| self.tasks.get(id)).filter(|task| self.at_a_pause(task) && !goes_on(&task.id))
+            .filter_map(|task| Some((task.slot_since?, &task.id))).collect();
+        paused.sort_unstable();
+        paused.into_iter().rev().map(|(_, id)| id.clone()).take(before.by.max(now.by)).collect()
+    }
+}
+
+/// The tasks the gate saw at work over the limit, the newest owner first, and by how many. It is
+/// what the last look saw, never stored: a restart looks again.
+#[derive(Clone, Debug, Default)]
+pub struct OverTheLimit {
+    newest: Vec<TaskId>,
+    by: usize,
+}
+
+impl OverTheLimit {
+    pub fn is_empty(&self) -> bool {
+        self.by == 0
+    }
+}

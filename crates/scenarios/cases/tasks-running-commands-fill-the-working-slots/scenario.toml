@@ -1,6 +1,6 @@
 # spec: command-runs/slot/more-commands-than-slots [unit]
 # spec: command-runs/slot/more-commands-than-slots-2 [unit]
-name = "with a limit of 2, two tasks whose nodes handed Alondra a command hold both slots: a third task waits for its turn until the first one's command and the turn that reads it end"
+name = "with a limit of 2, two tasks whose nodes handed Alondra a command hold both slots: a third task waits for its turn until the first one's command ends and the turn that reads it ends on a question to the user"
 max_virtual = "1h"
 
 [[step]]
@@ -110,6 +110,13 @@ screens = ["home", "tasks", "task:t-a"]
 check = "view_shows"
 screen = "tasks"
 text = "Running · waits for its turn"
+
+[[step]]
+do = "ask"
+task = "t-a"
+id = "profile"
+title = "Pick the build profile"
+body = "Which profile should the core build use?"
 
 [[step]]
 do = "turn_end"
