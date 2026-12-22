@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e3a8ce0ec4507b60a87777f7eb0f0ccc",
+      "fingerprint": "91098fbd51ee9f2d84adfd371879dc6e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "code",
           "id": "crates/system/src/spec_worktree.rs",
-          "digest": "3790b089443de1bf91ca2f4c9a4ad8b9"
+          "digest": "fe3673ca96f5bbbed3c4805c634f4708"
         },
         {
           "role": "code",
@@ -41,7 +41,13 @@
           "id": "review",
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
-      ]
+      ],
+      "model": "claude-opus-5-6"
+    },
+    {
+      "fingerprint": "e3a8ce0ec4507b60a87777f7eb0f0ccc",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "1394a4f809cfb29a4808c6cb5273c7da",
