@@ -2,14 +2,24 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e942a07a4fc5a23b4b45a3f5c7fef366",
+      "fingerprint": "ca1ed6b6efb5cff82877e6d625d8463f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
+          "id": "agent-host/codex-veto-cases.mjs",
+          "digest": "bb93f89f0a461f15cd2710707374f0aa"
+        },
+        {
+          "role": "implementation",
+          "id": "agent-host/node-veto-cases.mjs",
+          "digest": "570d6b35b991920a8fa5db050f9ea49f"
+        },
+        {
+          "role": "implementation",
           "id": "agent-host/node-veto.ts",
-          "digest": "917ab86adee143d8c27ed81293fdd1bf"
+          "digest": "c30e6a928d61be1c136ef96900185b3a"
         },
         {
           "role": "implementation",
@@ -19,12 +29,12 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "7ae3c861abf2a6991ea48b8eaabec1b4"
+          "digest": "b4d025762fe5d819a6ffc64b127a7bb8"
         },
         {
           "role": "method",
           "id": "unit",
-          "digest": "d722ff2bfb1793b111f19b89075a3ce7"
+          "digest": "b1cbe2f1c65f27abc94d3553ece796c7"
         },
         {
           "role": "runner",
@@ -34,14 +44,14 @@
         {
           "role": "test",
           "id": "agent-host/node-veto.test.mjs",
-          "digest": "44d16812e4671ce04811573a2562908d"
-        },
-        {
-          "role": "test",
-          "id": "crates/core/src/node_guard.rs",
-          "digest": "1ca45b1ed9f4c8d54d6ce8b8131fd1e4"
+          "digest": "54384e24a69b98124b0c2d1d58d3407c"
         }
       ]
+    },
+    {
+      "fingerprint": "e942a07a4fc5a23b4b45a3f5c7fef366",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "fcdee753b034903966054cd452893e89",

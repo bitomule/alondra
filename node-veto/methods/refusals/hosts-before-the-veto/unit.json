@@ -2,19 +2,59 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "187dd3ca1c67acb0e6b100f74b8cd059",
+      "fingerprint": "dba912adf0f56ec5248c66e7a9a44b45",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "agent-host/node-veto.ts",
-          "digest": "69973bc6019402e189c361657ad8c95c"
+          "digest": "c30e6a928d61be1c136ef96900185b3a"
         },
         {
           "role": "implementation",
           "id": "agent-host/persistent-fake-claude.py",
           "digest": "d701afb0b9381f50141b08df03768461"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/alondrad/BUILD.bazel",
+          "digest": "1084b2f1d8f232d41667c487ee485800"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/decisions.rs",
+          "digest": "f848a0d0096a3a233813aa42c0ce4966"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-rules/src/decision_tests.rs",
+          "digest": "c7181556664dd2d93a76b4b08b9f7608"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-rules/src/decisions.rs",
+          "digest": "9c1fa3591f1062a66de905de71c11dca"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_owner/tests.rs",
+          "digest": "3857fac60beb2b27d50620b0022f68cb"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-claude/src/agent.rs",
+          "digest": "36cab5b9ec91d44cecdebaf782d0cf5f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-codex/src/agent.rs",
+          "digest": "a3e605aa7db123958e042dbd3a611199"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-host/BUILD.bazel",
+          "digest": "6142a54b7f9184d80e90cd0d220ebf51"
         },
         {
           "role": "meaning",
@@ -37,6 +77,11 @@
           "digest": "e9efac12c77dd58a39cc3162a1a626e9"
         }
       ]
+    },
+    {
+      "fingerprint": "187dd3ca1c67acb0e6b100f74b8cd059",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }

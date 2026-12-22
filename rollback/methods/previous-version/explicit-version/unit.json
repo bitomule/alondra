@@ -2,10 +2,15 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "50abd37aa63b3553ac280a1585385ef3",
+      "fingerprint": "e6f461e6e305c09b9245f75dded4e63d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/cli/src/args.rs",
+          "digest": "37dabdfcede9f16a47430ba7eb0d0528"
+        },
         {
           "role": "implementation",
           "id": "crates/cli/src/rollback/mod.rs",
@@ -29,7 +34,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "d722ff2bfb1793b111f19b89075a3ce7"
+          "digest": "b1cbe2f1c65f27abc94d3553ece796c7"
         },
         {
           "role": "runner",
@@ -42,6 +47,11 @@
           "digest": "8be75e8063cfe543d527a71c1a99bac1"
         }
       ]
+    },
+    {
+      "fingerprint": "50abd37aa63b3553ac280a1585385ef3",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f2bec502d3a1da03ac638249aaa38ece",

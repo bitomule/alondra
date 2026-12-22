@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "2b155de740fc8772e2f0ca63af0fc5c2",
+      "fingerprint": "f4308af941b7b1a28f06e756065ed390",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "agent-host/BUILD.bazel",
-          "digest": "2b4942da698bf8c01c4814eafa6c5430"
+          "digest": "b51ee5a0276a1385e24535a5732f93fc"
         },
         {
           "role": "implementation",
@@ -38,8 +38,18 @@
         },
         {
           "role": "implementation",
+          "id": "crates/core/BUILD.bazel",
+          "digest": "13897122192e93f0274ebc901854afef"
+        },
+        {
+          "role": "implementation",
           "id": "crates/core/src/antigravity_account.rs",
           "digest": "f8a00b4cdd8cf0855203c89010016f65"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/core/src/lib.rs",
+          "digest": "8e70cfaf8e0f0cd95eecc26bfa836bec"
         },
         {
           "role": "implementation",
@@ -84,7 +94,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "d722ff2bfb1793b111f19b89075a3ce7"
+          "digest": "b1cbe2f1c65f27abc94d3553ece796c7"
         },
         {
           "role": "runner",
@@ -94,7 +104,7 @@
         {
           "role": "test",
           "id": "agent-host/antigravity-session.test.mjs",
-          "digest": "4660ec3ea759d32b9b9de686ad75a34d"
+          "digest": "2f8826c257f2198f6639b136fb3d398d"
         },
         {
           "role": "test",
@@ -102,6 +112,11 @@
           "digest": "de7ab205bbf667210bc96c3bf033a95e"
         }
       ]
+    },
+    {
+      "fingerprint": "2b155de740fc8772e2f0ca63af0fc5c2",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "71ba39a1aee11c3fe697d86ee64d5475",

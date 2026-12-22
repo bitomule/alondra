@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9ebaa9a112fc3772ab879475216cd270",
+      "fingerprint": "e385a6dc9099f769f853a469082b5d60",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -15,6 +15,11 @@
           "role": "contract",
           "id": "specs/spec-engine/surface.txt",
           "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/alondra/BUILD.bazel",
+          "digest": "f2459c3355f2477c52bfbae6355afc9e"
         },
         {
           "role": "implementation",
@@ -79,7 +84,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "d722ff2bfb1793b111f19b89075a3ce7"
+          "digest": "b1cbe2f1c65f27abc94d3553ece796c7"
         },
         {
           "role": "runner",
@@ -92,6 +97,11 @@
           "digest": "d9fcc07a8a86ef7bbda48e20c019d802"
         }
       ]
+    },
+    {
+      "fingerprint": "9ebaa9a112fc3772ab879475216cd270",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "4559193119905410896ce8ce610182bd",
