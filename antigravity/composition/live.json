@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "637da667f2e2b4da140f37eed47e2744",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "antigravity/live/activity-names-the-tool-and-its-summary",
+          "digest": "881294e06c3a1d456230301a49052022e157e2ee4ddd9e728edebd6820498458"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/live/steps-become-the-task-list",
+          "digest": "a7cff93759c5f58511e51096e8bbfe0b53b4fd077203d994b1de8f46f159d6c9"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
