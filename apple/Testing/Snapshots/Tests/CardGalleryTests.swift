@@ -28,7 +28,7 @@ final class CardGalleryTests: XCTestCase {
                 let document = try ContractCodec.decode(ViewDocument.self, from: data)
                 for variant in [SnapshotVariant.light, .dark] {
                     let card = screen(variant, language: language) {
-                        ScreenFrame(height: 852) { CardDetailView(store: ScreenStores.cardDetail(document)) }
+                        ScreenFrame(height: 1000) { CardDetailView(store: ScreenStores.cardDetail(document)) }
                     }
                     _ = verifySnapshot(
                         of: card,
