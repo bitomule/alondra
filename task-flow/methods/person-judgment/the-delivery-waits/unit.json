@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "acd66827b86ee1d0fd6a44230fcf3df4",
+      "fingerprint": "06643028105bedbd7d5423b65bfa8768",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/spec_checks.rs",
-          "digest": "16e0d3dc55bffc45a1b9db0bbe73b492"
+          "digest": "8ec21299c4aa742ff9c75765c3fdc546"
         },
         {
           "role": "implementation",
@@ -84,17 +84,17 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules/open_pr.rs",
-          "digest": "2766d3758980ab812f5d5c992f23dd02"
+          "digest": "497f2e8414bd32458de4f718253eee31"
         },
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules/pr_identity.rs",
-          "digest": "c3db4aecd98bff8d41573a9b932290ca"
+          "digest": "872292a47e36ac4d0364c5eee7177317"
         },
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules/spec_rules.rs",
-          "digest": "ba954c026ac07c431dcb66aab7e2414d"
+          "digest": "356631696ba3beb3f6dbfaea9b94456c"
         },
         {
           "role": "implementation",
@@ -124,7 +124,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/spec_reading.rs",
-          "digest": "5575b05d3f699b2499b7e6594d8a3947"
+          "digest": "bcb5b30c289dd07333fc4f98c4447156"
         },
         {
           "role": "implementation",
@@ -149,9 +149,14 @@
         {
           "role": "test",
           "id": "crates/daemon-server/src/validation_checks.rs",
-          "digest": "6583fdfb5473de68b0efecba0fce5e65"
+          "digest": "df15812ccdbc6da7a167967a5e78e2f9"
         }
       ]
+    },
+    {
+      "fingerprint": "acd66827b86ee1d0fd6a44230fcf3df4",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "4cae7b5498c408dadce03dc1c893d5cd",
