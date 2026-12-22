@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "1fa79fa67c59018343b85388ab979769",
+      "fingerprint": "df81cc32211b421485075916bae4cf5d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,7 +34,7 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/delivery_validation.rs",
-          "digest": "dd779e7541faa2e3fa51bc818344306f"
+          "digest": "2c808d17cdecf6424df0dc49b85c32eb"
         },
         {
           "role": "code",
@@ -109,7 +109,7 @@
         {
           "role": "code",
           "id": "plugin/skills/alondra/SKILL.md#Alondra > The tools",
-          "digest": "34191122279ed6d02489c24e1d483fa5"
+          "digest": "3724e97f749e8cc1f6052a47b7ed42e4"
         },
         {
           "role": "criteria",
@@ -126,7 +126,13 @@
           "id": "review",
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
-      ]
+      ],
+      "model": "claude-sonnet"
+    },
+    {
+      "fingerprint": "1fa79fa67c59018343b85388ab979769",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "01f90c911b7761b41daf64e55bf1574e",
