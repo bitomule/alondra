@@ -2,96 +2,136 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "c75be1fc872e6561b8d0aefb91f716a9",
+      "fingerprint": "b080f7b606ae0bc587e8b6ff7a3fcf85",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
-          "id": "ci/release-from-ci/ci-leaves-a-draft",
-          "digest": "ac546feaaa449ed0d6462ce56121352c9425f413a36dfc7095eef2760634f2e5"
+          "id": "ci/release-from-ci/build-reads-the-cache",
+          "digest": "7b83d24a8d14453e0f7e3651352fd610e62c93f9d8f9fdda9c4d8f41dc0935c2"
+        },
+        {
+          "role": "child",
+          "id": "ci/release-from-ci/ci-brings-the-ledger",
+          "digest": "aa25ec89ff8ae1f2167af996fa5805f1e438368187514a96cc5b5e27725042bc"
         },
         {
           "role": "child",
           "id": "ci/release-from-ci/ci-needs-the-key",
-          "digest": "3f92bdd8ca4fa67861872af219093bbf55f781081717c6b1a32e01d65ce4a930"
+          "digest": "bbcec275332e95fd4c6ec5f32779e7971df2ebcb16dd8859555a1400f449c6e1"
         },
         {
           "role": "child",
           "id": "ci/release-from-ci/ci-needs-the-ledger",
-          "digest": "b842e645c4ce5ac0e2cc4e25ff4d9975c9070a9635d9d97e7bf4bf2d4243a862"
+          "digest": "a6bb36bd5c1b4519eafd8710a81012a92c40f740bcf050e606425a77923fcf38"
         },
         {
           "role": "child",
-          "id": "ci/release-from-ci/ci-never-publishes",
-          "digest": "552ea54a5f3a7e8071347acf631d8e5bf09215ac418137d701f6e0a92e7758d9"
+          "id": "ci/release-from-ci/ci-publishes-the-release",
+          "digest": "03c398bff7d3c94ee3526838a0570440ec5d1dbf4592a7727d18d634efb40e38"
         },
         {
           "role": "child",
           "id": "ci/release-from-ci/ci-refuses-other-sources",
-          "digest": "6f0b2d5ca5dcbd8a90b2e54ba825470ae15ef374ba1273fbc74fb68dd7aaf3db"
-        },
-        {
-          "role": "child",
-          "id": "ci/release-from-ci/draft-mismatch-refused",
-          "digest": "b494569226c4ff81ea0af67d33322b1e1e7295235717980fb178c064705dcbaa"
+          "digest": "6fda230914114faaec125082ae66051ce0ff2ec3bd79281dd0ef851aacac3401"
         },
         {
           "role": "child",
           "id": "ci/release-from-ci/dry-run-with-secrets",
-          "digest": "46401f9a003ff161e025837aec24f3ef394b61de8c3e370ab6f10aa8cf6d969d"
+          "digest": "7bcd2809cc78a9e1de76b707ace5f9317625244c818df938639f595da7e5f087"
         },
         {
           "role": "child",
           "id": "ci/release-from-ci/dry-run-without-secrets",
-          "digest": "bc95799f789691f0da53d11191551cc904e8145fdd3522e2cf8ea50a3d3e8391"
+          "digest": "c9a9842a440499454bd9b1312a49153a17ae839c943a37be185fd44470abd29a"
+        },
+        {
+          "role": "child",
+          "id": "ci/release-from-ci/live-case-on-request",
+          "digest": "01ff6fd7bb11b21f57c5f5003abe1228fa6d15817f4b91a5813fa20888a9adbd"
         },
         {
           "role": "child",
           "id": "ci/release-from-ci/local-without-key-signs-only",
-          "digest": "44db319ef8101ba96735e70244e00230591c71e791bfde652c24bc890bfaa3f3"
+          "digest": "87cf976af32131e5b64f114615d40a6e8a5019a6a1b21a7fd4ff8c40563dc06b"
         },
         {
           "role": "child",
-          "id": "ci/release-from-ci/mac-publishes-the-draft",
-          "digest": "b1ec9c35309a53d39caeb2b8683772d849170cc192f9603822029093ddaed56a"
+          "id": "ci/release-from-ci/mac-is-the-reserve",
+          "digest": "16710ba5b8ccfe803714414c0a6308bd5cba37777fc450c2f8b8292275521d4f"
         },
         {
           "role": "child",
           "id": "ci/release-from-ci/notarization-rejected",
-          "digest": "26a5b4a20e54777d102fc65d8de1374a22a6b99e297d921d8e04d4e3992d948c"
+          "digest": "2c0d6b25d5db226b9f582797dcf165d50e0558ce3901572e4faab234e1491536"
         },
         {
           "role": "child",
           "id": "ci/release-from-ci/notarize-with-api-key",
-          "digest": "a5100191668476437fbe7f37448ee64121434d2af86f0b6fd690ea9a07e33f77"
+          "digest": "09455bbe52aff0954a6fd09687742acf6d0428a0e65fd1d5af1920dcb08ce478"
+        },
+        {
+          "role": "child",
+          "id": "ci/release-from-ci/nothing-leaves-before-the-rehearsal",
+          "digest": "a5ef5c3d42e6fcde6c0b0f3c5e115cd7812c9454ead9e15335c0f33cdc935780"
         },
         {
           "role": "child",
           "id": "ci/release-from-ci/old-manifest-reads",
-          "digest": "f76c68d3e1ca39a2ab3d55a4ef8b0c260164c76e0296291614309b67db04871f"
+          "digest": "d189096e9469dc8edc0e4810b42289ff0d23a3365fd63e051f1a1c55250232d2"
         },
         {
           "role": "child",
-          "id": "ci/release-from-ci/same-draft-again",
-          "digest": "d0419d1d2a06308b81668a714fa06b335c4ce0a2e7fcdd024a0571f1cdd8a1be"
+          "id": "ci/release-from-ci/only-the-release-job-publishes",
+          "digest": "b0785bdb96538983688eb4be7791c8a45e02d43f53e65b7eb45aff5c63ebfcc7"
+        },
+        {
+          "role": "child",
+          "id": "ci/release-from-ci/rehearsal-needs-no-real-home",
+          "digest": "f2426b1337897f3c9ed1f862ff9505b14db9b3d985320d87bccd0a7b17a811bf"
+        },
+        {
+          "role": "child",
+          "id": "ci/release-from-ci/run-again-goes-on",
+          "digest": "af5d311b5857ec16bb3bc6d92d49998f231b0d5b3d38572701ffcd3716436f32"
+        },
+        {
+          "role": "child",
+          "id": "ci/release-from-ci/run-again-when-done",
+          "digest": "81dfd30a83a2b3608b8db5f1338fd32186e25b4644c835e5cda51543d91858bf"
         },
         {
           "role": "child",
           "id": "ci/release-from-ci/temporary-keychain",
-          "digest": "564fe9dd09858c6df76395b29a4e88669210c325f576a0343b3ecbf246be2298"
+          "digest": "63d2be7d5a4ffe2bc74eafbe3c5b157a2e167e1419faf073a56e4d97a0c38689"
+        },
+        {
+          "role": "child",
+          "id": "ci/release-from-ci/tests-hold-no-secret",
+          "digest": "24bfbc5a1857a517ea1ab946846d2b165952bd20b59e12542081cd849c7bf372"
+        },
+        {
+          "role": "child",
+          "id": "ci/release-from-ci/uploaded-mismatch-refused",
+          "digest": "3f724a330653530ae8e28b89305eac54a217d6a26b923f9e6196d918ca3345e0"
         },
         {
           "role": "child",
           "id": "ci/release-from-ci/workflow-shape",
-          "digest": "9a9bf194e55c453d4b3b4222b82398c40bcdf55bc21dc12633e448d81f5b8236"
+          "digest": "21ab26d2892df030dbbd8ef4a97b4f3d32e1a6d55d69e9b5f834e33c5e51b1c5"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "c75be1fc872e6561b8d0aefb91f716a9",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
