@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: outside-world
 """The cleanup selects only hosts left by tests and ends them with their group."""
 import importlib.machinery
 import importlib.util

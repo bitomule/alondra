@@ -1,4 +1,5 @@
 #!/bin/bash
+# implements: outside-world
 # Wraps every `bazel test` (`test --run_under` in tools/test-wrapper.bazelrc, which a user bazelrc
 # with its own --run_under imports last). The test's TMPDIR is a short private folder the wrapper makes
 # under /tmp and removes when the test exits, fails or is cut, so tests that never clean their temp dirs

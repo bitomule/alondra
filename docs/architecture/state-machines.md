@@ -5409,6 +5409,10 @@ name = "tui-outbox.json"
 writer = "crates/cli-tui/src/tui/outbox.rs"
 machine = "M-CLIENTS-R1"
 [[file]]
+name = "unrecorded-worktrees.json"
+writer = "crates/core/src/unrecorded_worktrees.rs"
+machine = "M-GH-10"
+[[file]]
 name = "wait.json"
 writer = "crates/cli/src/report_wait.rs"
 readers = ["crates/engine-live/src/sdk_live.rs"]
@@ -6041,7 +6045,7 @@ truth = ["derived"]
 ```toml state-machine
 id = "M-GH-10"
 code = ["crates/engine-worktrees/src/ended_worktrees.rs::sweep", "crates/engine-worktrees/src/ended_worktrees.rs::release_all", "crates/engine-worktrees/src/ended_worktrees.rs::remove_orphans"]
-truth = ["derived", "sqlite:pr_branches"]
+truth = ["derived", "sqlite:pr_branches", "file:unrecorded-worktrees.json"]
 ```
 
 - **Kind**: composite. A worktree x its record's end x the system card `DiscardWorktrees` (one per task; open, answered
@@ -6055,9 +6059,14 @@ truth = ["derived", "sqlite:pr_branches"]
 - `settle` (every closer pass) applies each «discard» once, only while the task is over and the record is `KeptByUser`
   or missing, and releases what an archived task still holds. A recorded end stops every later pass.
 - `remove_orphans` (from `release_all` and `sweep`) removes a worktree under `.claude/worktrees/` or the worktrees
-  storage that no task holds (`held_folders`: no open task's record, launch folder or name, no card about it, not kept
-  by the user, no ended task yet to release it), when it is not the main checkout, not locked by anyone and has no own
-  work (M-GH-9). Its branch stays; no record or card is written, so a removal cut short is finished by the next start.
+  storage that an ended task recorded (`recorded_by_ended`) and no task holds (`held_folders`: no open task's record,
+  launch folder or name, no card about it, not kept by the user, no ended task yet to release it), when it is not the
+  main checkout, not locked by anyone and has no own work (M-GH-9). Its branch stays; no record or card is written, so a
+  removal cut short is finished by the next start.
+- A worktree there that no task ever recorded is never removed. Each pass writes those down in
+  `unrecorded-worktrees.json` (`crates/core/src/unrecorded_worktrees.rs`), which `alondra doctor` lists; one written down
+  earlier in a repository the pass did not list stays while it is on disk and unrecorded. A lost file is rebuilt by the
+  next passes and decides no removal.
 - `sweep` (daemon start only, one listing per project, none when there is no task) releases what done and cancelled tasks
   still have, including records an older release marked `KeptByUser` when their session was left open (`wrap_up.node ==
   KeptByUser` and no card asked about the path). A folder a card asked about, or kept by the user, is left. A task
