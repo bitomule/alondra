@@ -2,61 +2,66 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "34a19aaec16745307f7399c5eb0cd52e",
+      "fingerprint": "55953ca699005fb612f8c9e91d9a8a8b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "spec-engine/coverage/boundary-paths-cover",
-          "digest": "4f4d27a15e45bfd8b252af5a5b6bcd12f3217e608e8ceca865d801273226b16c"
+          "digest": "89bcdb8ea834593a81292fccb7e87effd0fbfb040c1f455ed91395b5092f1e79"
         },
         {
           "role": "child",
           "id": "spec-engine/coverage/classifying-reads-no-file",
-          "digest": "015b73f2b7533e116023dfe22fd02c68fbb2d7897d96368605fd280e9c90197e"
+          "digest": "822e2b43f3e754f85d82cbfdb32d3a2df7631a616ae908c6e7727c428486e55b"
         },
         {
           "role": "child",
           "id": "spec-engine/coverage/ignore-pattern-outside-repository",
-          "digest": "16a7d9a551e77720ea58b713faa5865cd9af4f5da2765e0ed83231cf934408e5"
+          "digest": "dc3f32cdf3168584c160e8c96300b3ff89db66700000dbbea7a4f991f01b5982"
         },
         {
           "role": "child",
           "id": "spec-engine/coverage/ignored-by-pattern",
-          "digest": "b91c7ef99540b79ea85f9a14b8a34635839328ad6ff01f4b8b16466fc10ae2ab"
+          "digest": "beeb7acbceff664533e2843b3613760a2e2f63ead315c61709d7a913625b9a8e"
         },
         {
           "role": "child",
           "id": "spec-engine/coverage/no-ignore-key",
-          "digest": "8b77f0febbf4cfea0143b453bf783cf1d0726e8310a3415d38a01558d4dd45e6"
+          "digest": "680e4a6e94895df49ec564e42741404d2d888eebded75e9dd1d14e8b02638b69"
         },
         {
           "role": "child",
           "id": "spec-engine/coverage/owned-beats-ignored",
-          "digest": "49686b678be7c438c831b7b5c7c245d144e29ca6156be16cd35bdc650fb9f923"
+          "digest": "b78acd3e652657e557f938744d7987ac0c5ca0ad297b8c6519e7c29bf3fcbfe7"
         },
         {
           "role": "child",
           "id": "spec-engine/coverage/owned-file-is-covered",
-          "digest": "23a6ccedde3cb9ec217195d74414017ff1f36a307567f13cfe9ce68ab793253e"
+          "digest": "9dbfeaccf3090c6ca5a66fb34eb73f2532003f3a518f65baa2ca2d093c9631f7"
         },
         {
           "role": "child",
           "id": "spec-engine/coverage/spec-folders-are-covered",
-          "digest": "f9f662060ae1f5ae2e48c6ec2d96fb6b29b9f5bf65f0cf66916317e3768a2113"
+          "digest": "5b9b886444d42650e792de5549f8b4a9af99ed423360b11bcc2fea7965100ca4"
         },
         {
           "role": "child",
           "id": "spec-engine/coverage/uncovered-file",
-          "digest": "c466590f70550cfe841029009317b54c929e697198f4c1956aca92c128977798"
+          "digest": "6cd51b30883c3d53bccc135800606ba7025c27361454228ce790cc991c4d0659"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "34a19aaec16745307f7399c5eb0cd52e",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
