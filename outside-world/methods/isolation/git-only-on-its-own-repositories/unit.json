@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "8a92fdb4edcedb413d74ce8a0cfc0267",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/engine-ports/src/web.rs",
+          "digest": "9d03358e38933c7a2246eda5548aeafe"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/foundation/src/outside.rs",
+          "digest": "6b3907e71856420af9b0ea58a58cae0b"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/src/claude_host.rs",
+          "digest": "760ae8e021c2bec553e861e54aaa45fe"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/src/claude_peer.rs",
+          "digest": "1467ae64d8c7e0a36a7506c30369e49a"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/src/lib.rs",
+          "digest": "05039dd6d491eaf3cbb91dab6a77c1e0"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/outside_guard.py",
+          "digest": "d2a0eabf2f4929558299af31c7003d67"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "c6bcbcdb00ac9baf09b07599557ec918"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "0b8aee4282fee068f7bcdd1ef25e48f6"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "crates/scenarios/tests/harness/harness.rs",
+          "digest": "6e17400895e7e16b10e5203acb22d1ac"
+        }
+      ]
+    }
+  ]
+}
