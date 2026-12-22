@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "23949cd4d35daa5aa964801000eee118",
+      "fingerprint": "9f05a584a2829a30769df3f85e0cbf17",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -33,8 +33,18 @@
         },
         {
           "role": "child",
+          "id": "ci/pull-request-check/probata-pin-reopens-what-uses-it",
+          "digest": "c8d48ca4eb89b48d67defe53ef6943b6e6a87d3cb7c39837072d794d7521f393"
+        },
+        {
+          "role": "child",
           "id": "ci/pull-request-check/stale-module-lock-refused",
           "digest": "c89d638dbb48fd7e0ec7a69deb03e13cea68d46b49d650f68de11d6e192f2073"
+        },
+        {
+          "role": "child",
+          "id": "ci/pull-request-check/version-bump-reopens-nothing",
+          "digest": "5d7eb46b667e2f502f0023d53ab8d0a3f3e53e715e90773671d38dbee898f11a"
         },
         {
           "role": "parent",
@@ -42,6 +52,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "23949cd4d35daa5aa964801000eee118",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "09ac496078affeeb9a7f0effce9e0423",
