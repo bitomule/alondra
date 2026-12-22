@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: outside-world
 """The daemon reaches what is outside its process only through `alondra_foundation::outside`: the programs
 it runs (`gh`, `git`, `claude`, the Mac's tools) and the hosts it connects to. A scenario isolates
 that door and reports whatever goes through it as a leak, so production code of `alondrad`, the

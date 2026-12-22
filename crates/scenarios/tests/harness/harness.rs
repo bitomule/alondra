@@ -583,6 +583,7 @@ fn a_claude_node_refuses_a_transcript_of_another_provider() {
     }
 }
 
+// spec: outside-world/isolation/a-leak-fails-the-scenario [unit]
 #[test]
 fn a_program_the_daemon_runs_is_a_leak() {
     let result = run_with(&scenario(SMALL), None, |_| {
@@ -594,6 +595,7 @@ fn a_program_the_daemon_runs_is_a_leak() {
     }
 }
 
+// spec: outside-world/isolation/a-leak-fails-the-scenario [unit]
 #[test]
 fn a_host_the_daemon_looks_up_is_a_leak() {
     let result = run_with(&scenario(SMALL), None, |_| {
@@ -608,6 +610,7 @@ fn a_host_the_daemon_looks_up_is_a_leak() {
 
 /// The run fails right after a restart, while the host the first daemon started was left running for
 /// the next one to adopt.
+// spec: outside-world/isolation/hosts-end-with-the-scenario [unit]
 #[test]
 fn the_hosts_of_a_scenario_that_fails_end_with_it() {
     let failing = format!("{SMALL}\n[[step]]\ndo = \"node\"\ntask = \"t1\"\n\n[[step]]\ndo = \"rest\"\nmax = \"5m\"\n\n[[step]]\ndo = \"restart\"\n\n[[step]]\ndo = \"checkpoint\"\nname = \"failing\"\nscreens = [\"home\"]\n\n[[step.expect]]\ncheck = \"task_state\"\ntask = \"t1\"\nstate = \"done\"\n");
@@ -622,6 +625,7 @@ fn the_hosts_of_a_scenario_that_fails_end_with_it() {
 }
 
 /// A panic skips the teardown of the run: only what the run wrote down ends the host it started.
+// spec: outside-world/isolation/hosts-end-with-the-scenario [unit]
 #[test]
 fn the_hosts_of_a_scenario_that_panics_end_with_it() {
     let folder = test_support::Directory::for_unix_socket();

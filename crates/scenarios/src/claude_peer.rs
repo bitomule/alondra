@@ -1,3 +1,4 @@
+// implements: outside-world
 //! The Claude host of a scenario: it stands where the SDK host stands, on the host's socket, and
 //! speaks the daemon's wire protocol with the real codec and the real proofs. Nothing of the
 //! daemon's side of the protocol is replaced: the normalizer, the correlation of commands and the

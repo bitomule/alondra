@@ -1,3 +1,4 @@
+// implements: outside-world
 //! The one door of the daemon to what is outside its process: every program it runs (`gh`, `git`,
 //! `claude`, the Mac's tools) and every host it connects to goes through here, so a test can run
 //! the daemon in an isolated world, where reaching out is refused and reported as a leak instead

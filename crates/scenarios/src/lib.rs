@@ -1,3 +1,4 @@
+// implements: outside-world
 //! Conversation scenarios: the real daemon, with every loop it runs, assembled over fake edges
 //! (GitHub, the clock, the push transport, the Mac, the provider's process) and driven the way its
 //! users drive it. A scenario passes through checkpoints at which what the apps would show and the

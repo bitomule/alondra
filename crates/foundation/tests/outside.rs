@@ -30,6 +30,7 @@ fn taken(leaks: &Arc<Mutex<Vec<String>>>) -> Vec<String> {
     std::mem::take(&mut *leaks.lock().unwrap())
 }
 
+// spec: outside-world/isolation/isolated-until-it-ends [unit]
 #[test]
 fn the_world_is_real_until_an_isolation_is_alive_and_then_nothing_gets_out() {
     assert!(own_program().status().unwrap().success(), "no isolation: the program runs");

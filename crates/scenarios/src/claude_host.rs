@@ -1,3 +1,4 @@
+// implements: outside-world
 //! The Claude of a scenario: every host the daemon starts for a task, and every run of Claude's
 //! command line or of the host's probes, goes through this one edge. The Claude host model of
 //! `provider-claude` plays each host; the edge gives each one a process, which listens on the

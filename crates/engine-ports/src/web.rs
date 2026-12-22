@@ -1,3 +1,4 @@
+// implements: outside-world
 //! Every HTTP client of the daemon is built here, so every host it looks up goes through
 //! `alondra_foundation::outside` first: in an isolated world the lookup is refused and written down as a
 //! leak before any connection is made.

@@ -21,6 +21,7 @@ def checkout():
 
 
 class CheckoutTest(unittest.TestCase):
+    # spec: outside-world/isolation/production-code-uses-the-door [unit]
     def test_no_daemon_crate_runs_a_program_or_opens_a_connection_of_its_own(self):
         found = guard.problems(checkout())
         self.assertEqual(found, [], "\n" + "\n".join(found))
@@ -37,6 +38,7 @@ class GuardTest(unittest.TestCase):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text)
 
+    # spec: outside-world/isolation/production-code-uses-the-door [unit]
     def test_a_process_or_a_connection_of_its_own_is_named(self):
         for line in [
             'let o = std::process::Command::new("gh").output();',
