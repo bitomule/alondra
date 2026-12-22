@@ -1,6 +1,5 @@
 //! Keeps the phone's Live Activity up to date with this Mac's counts, the ones the status header
-//! shows: the cards in Waiting for You, and the tasks waiting for you, working, queued, paused and
-//! waiting for something else. Each phone gets them sealed
+//! shows: the cards in Waiting for You, and the tasks in the inbox, working and queued. Each phone gets them sealed
 //! with its own key, so neither the relay nor Apple reads this copy: the relay keeps the latest
 //! envelope of every Mac for the phone and hands them, unopened, to the Live Activity, whose
 //! widget extension opens and adds them up. The first count also reaches the phone's icon badge
@@ -585,6 +584,7 @@ mod tests {
 
     /// The Live Activity says what the header counts: the tasks in the inbox, working and queued, under the
     /// keys the installed apps already read, and no count the header no longer has.
+    // spec: task-screens/waiting-group/live-activity [unit]
     #[test]
     fn the_live_activity_carries_the_three_counts_of_the_header() {
         let counts = ActivityCounts { inbox: 5, needs_you: 2, working: 3, queued: 4 };

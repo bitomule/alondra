@@ -305,6 +305,28 @@ fn a_task_whose_command_runs_while_alondra_holds_a_message_for_its_node_is_worki
     assert!(line.starts_with("En marcha · ejecutando `make scan-device`"), "{line}");
 }
 
+// spec: task-screens/waiting-group/alondra-step-is-working [unit]
+#[test]
+fn a_task_whose_node_alondra_is_starting_is_working() {
+    use alondra_domain_model::{Actor, AlondraStep, Command, Situation, WaitsFor};
+    let mut state = DomainState::new("test-epoch");
+    for (actor, command) in [
+        (Actor::System, Command::RegisterAgent { agent_id: "a".into(), name: "Node A".into(), at: 0 }),
+        (Actor::User { user_id: "u".into() }, Command::CreateRequest { request_id: "r".into(), body: "Fix it".into(), auto_merge: false, maintenance: false, message: false }),
+        (Actor::Orchestrator { generation: 0 }, Command::CreateTask { priority: Default::default(), plan_items: None, continues: None, task_id: "t".into(), request_id: "r".into(),
+            title: "Fix it".into(), agent_id: None, review_prs: false, dependencies: BTreeSet::new(), stack: None,
+            launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")) }),
+        (Actor::System, Command::AdmitExecution { provider: Default::default(), task_id: "t".into(), agent_id: "a".into(), conversation: "conversation-t".into(),
+            instance: "instance-t".into(), host: "sdk-host".into(), model: None, account: None, leaves_limit: None }),
+    ] {
+        execute(&mut state, actor, command);
+    }
+    let index = alondra_domain_model::ReadIndex::build(&state);
+    assert_eq!(index.task(&"t".into()).unwrap().situation, Situation::Waiting(WaitsFor::Step(AlondraStep::Starting)));
+    let live = pacing_live(vec![], vec![], Some(3));
+    assert_eq!(blocks_of(&state, &live, Lang::Es), [("Trabajando".to_owned(), vec!["t".to_owned()])]);
+}
+
 // spec: task-screens/waiting-group/every-open-task-once [unit]
 proptest::proptest! {
     #![proptest_config(proptest::prelude::ProptestConfig { cases: 64, failure_persistence: None, ..Default::default() })]
