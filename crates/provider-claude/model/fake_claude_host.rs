@@ -1,3 +1,4 @@
+// implements: session-recovery
 // implements: outside-world
 //! A model of the Claude host: the Agent SDK host and the native Claude behind it, played in the
 //! test's own process. It speaks the daemon's wire protocol with the real codec and proofs on the
@@ -802,7 +803,7 @@ impl ClaudeModel {
     }
 
     /// The host starts its native Claude: on the session's transcript so far when it resumes it. A
-    /// session Claude lost cannot be resumed: Claude exits at once and says why.
+    /// session Claude lost cannot be resumed: Claude says why and exits at once with code 0.
     fn open_native(&self, host: &Host, state: &mut State) {
         state.native = true;
         state.turns = Some(lock(&self.0.world).turns);
@@ -814,7 +815,7 @@ impl ClaudeModel {
             let said = if broken { "RuntimeError: Claude exited before it started\n".to_owned() } else { format!("RuntimeError: No conversation found with session ID: {session}\n") };
             host.write_errors(&said);
             self.event(host, state, json!({"type": "sdk", "kind": "diagnostic", "native": {}, "payload": {"source": "stderr", "text": said, "truncated_at_bytes": 16_384}, "failures": []}));
-            self.event(host, state, json!({"type": "process_exited", "exit_code": 1, "signal": null}));
+            self.event(host, state, json!({"type": "process_exited", "exit_code": i32::from(broken), "signal": null}));
             return;
         }
         lock(&self.0.starts).push(NativeStart {

@@ -184,6 +184,7 @@ pub trait Journal: Send {
     fn protect(&mut self, protected: crate::worktrees::WorktreeRules);
     fn protected(&self) -> &crate::worktrees::WorktreeRules;
     fn provider_transition(&self, task:&TaskId) ->Result<Option<Transition>>;
+    fn execution_handover(&self, task:&TaskId, generation:u64) ->Result<Option<alondra_store::PreparedHandoff>>;
     fn latest_provider_transition(&self, task:&TaskId) ->Result<Option<Transition>>;
     fn provider_transition_finished(&self, id:&str) ->Result<bool>;
     fn provider_transitions(&self) ->Result<Vec<Transition>>;

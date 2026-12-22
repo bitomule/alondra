@@ -1501,7 +1501,8 @@ impl Context<'_> {
         let state = self.daemon().domain.state().map_err(|e| Self::failed(index, e))?;
         let journal = state.lifecycle_journal.get(&task.to_owned().into());
         Ok(journal.into_iter().flat_map(|journal| journal.iter()).filter_map(|record| match record {
-            alondra_domain_model::LifecycleRecord::Told { input, .. } => Some(input.clone()),
+            alondra_domain_model::LifecycleRecord::Told { input, .. }
+                | alondra_domain_model::LifecycleRecord::Resumed { input, text: Some(_), .. } => Some(input.clone()),
             _ => None,
         }).collect())
     }

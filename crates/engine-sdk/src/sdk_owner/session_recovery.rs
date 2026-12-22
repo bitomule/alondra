@@ -7,7 +7,7 @@
 //! records, and no card reaches the user.
 use super::*;
 use super::session_refresh::{Conversation, session_of};
-use alondra_domain_model::{FreshSessionCause, HostLostCause, LaunchDecision, LaunchFacts, RefusedLaunchCause};
+use alondra_domain_model::{FreshSessionCause, HostLostCause, LaunchDecision, LaunchFacts, NextHost, RefusedLaunchCause};
 use alondra_engine_ports::agent_host::LaunchRefusal;
 use alondra_engine_ports::claude_history;
 use alondra_engine_ports::worktrees::{LaunchError, Recreated};
@@ -37,16 +37,18 @@ pub(super) fn before_launch(domain: &Arc<dyn Runtime>, task: &TaskId, host_state
     let directory = std::path::Path::new(&conversation.directory);
     let recreated = ensure_folder(domain, task, directory)?;
     let session = resumable.then(|| session_known(domain, task)).flatten();
-    let claude_task = domain.read().state().tasks.get(task).is_some_and(|task| task.provider == alondra_core::accounts::Provider::Claude);
+    let provider = domain.read().state().tasks.get(task).map(|task| task.provider).unwrap_or_default();
+    let missing = domain.read().state().tasks.get(task).and_then(|task| task.host_failures.missing.clone());
     let facts = LaunchFacts {
+        never_started: domain.read().state().next_host(task) == NextHost::StartsAnew,
         has_session: session.is_some(),
         recreated,
         cancelled: cancelled_in(domain, task),
-        transcript_found: !claude_task || session.as_deref().is_none_or(|session| claude_history::transcript(&conversation.native_environment, session, directory).is_some()),
+        transcript_found: missing.is_none_or(|missing| session.as_ref() != Some(&missing)) && history_found(provider, &conversation.native_environment, session.as_deref(), directory),
     };
     let LaunchDecision::Fresh(cause) = facts.decision() else { return Ok(Launch::Resumes) };
     if !ran_a_turn(&domain.state(), task) {
-        log!("{task} starts a new session: {}; it has no turn to hand over", cause.key());
+        log!("{task} starts a new session: {}; the one before ran no turn", cause.key());
         record_cause(domain, scope, task, cause)?;
         return Ok(Launch::StartsAnew);
     }
@@ -110,6 +112,13 @@ fn cancelled_in(domain: &Arc<dyn Runtime>, task: &TaskId) -> Option<FreshSession
     state.tasks.get(task)?.cancelled_new_session.as_ref().filter(|cancelled| cancelled.conversation == current).map(|cancelled| cancelled.cause.clone())
 }
 
+/// Whether the history of `session` is there to resume, for a provider that keeps it where Alondra
+/// can look.
+pub(super) fn history_found(provider: alondra_core::accounts::Provider, environment: &BTreeMap<String, String>, session: Option<&str>, directory: &std::path::Path) -> bool {
+    provider != alondra_core::accounts::Provider::Claude
+        || session.is_none_or(|session| claude_history::transcript(environment, session, directory).is_some())
+}
+
 /// The session the task's execution would resume, when its record names one.
 fn session_known(domain: &Arc<dyn Runtime>, task: &TaskId) -> Option<String> {
     let conversation = domain.read().state().lifecycle_of(task).ok()?.execution()?.conversation().as_str().to_owned();
@@ -167,30 +176,6 @@ fn record_cause(domain: &Arc<dyn Runtime>, scope: &AuthorityScope, task: &TaskId
         command: Command::RecordFreshSession { task_id: task.clone(), cause },
     };
     domain.own(scope.clone(), |owner| owner.stage_command(&Actor::System, &envelope, Attached::None).map(drop)).map(drop).map_err(failed("recording why its session is new"))
-}
-
-/// Asks, from the owner of a task whose host never started in the session it resumed, for the new
-/// session that carries the task's records over, so the next hosts start where Claude can. False
-/// when it cannot be prepared: the owner then gives up as before.
-pub(super) fn never_started(domain: &dyn Runtime, task: &TaskId, host_state: &std::path::Path) -> bool {
-    let scope = match AuthorityScope::new(domain.read().state().data_epoch.clone()) {
-        Ok(scope) => scope,
-        Err(error) => {
-            log!("{task} cannot start a new session: {error:?}");
-            return false;
-        }
-    };
-    let cause = FreshSessionCause::ResumedSessionNeverStarted;
-    match domain.own(scope, |owner| request_refresh(owner, domain.home(), task, host_state.to_path_buf(), Anew::Fresh(cause.clone()))) {
-        Ok((id, _)) => {
-            log!("{task} starts a new session ({id}): Claude did not start in the session its hosts resumed");
-            true
-        }
-        Err(error) => {
-            log!("{task} cannot start a new session ({}): its hosts give up", store_text(&error));
-            false
-        }
-    }
 }
 
 /// What becomes of a task whose host Alondra refused to launch for `refusal`, which every launch

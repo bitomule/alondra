@@ -172,6 +172,7 @@ filegroup(
 filegroup(
     name = "session_recovery_files",
     srcs = [
+        "src/host_outcome.rs",
         "src/session_recovery.rs",
         "src/lifecycle.rs",
     ],

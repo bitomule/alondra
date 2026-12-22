@@ -1,0 +1,50 @@
+# implements: session-recovery
+name = "a working task whose host exits with code 0 because the session it resumes does not exist goes on in a new session, with no card and no more hosts than the failures in a row allow"
+max_virtual = "2h"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "node"
+task = "t1"
+model = "demo-model"
+
+[[step]]
+do = "session_unopenable"
+task = "t1"
+
+[[step]]
+do = "host_exit"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "1h"
+
+[[step]]
+do = "checkpoint"
+name = "new-session"
+screens = ["home"]
+pushes = true
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "host-lost-t1"
+present = false
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t1"
+text = "New session: Claude did not start in the earlier one"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 4
+running = 1
+sessions = 2
