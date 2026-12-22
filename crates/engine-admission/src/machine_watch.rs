@@ -426,6 +426,11 @@ impl MachineWatch {
         self.changed.notify_one();
     }
 
+    /// Whether `session` said the disk is what it waits for.
+    pub(crate) fn declared_disk(&self, session: &str) -> bool {
+        self.record().declared.get(session).is_some_and(|declared| declared.resource == Some(MachineResource::Disk))
+    }
+
     pub(crate) fn incident(&self) -> Option<Incident> {
         self.record().incident.clone()
     }
@@ -914,12 +919,12 @@ pub fn look(domain: &dyn Runtime, machine: Machine) -> Vec<Action> {
 }
 
 /// Tells the domain whether the disk has room for one more build, on top of what the nodes at work
-/// may still take, when that changed or while a node a turn left without room still waits for it.
+/// may still take, when that changed.
 pub fn record_build_room(domain: &dyn Runtime, now: Millis) {
     let state = domain.state();
     let working = crate::admission::reserving_tasks(&state, crate::admission::working_tasks(domain, &state).iter());
     let short = domain.machine_watch().disk_room(&working, None, now).is_some();
-    if short == state.disk_short && (short || !state.waits_for_disk()) {
+    if short == state.disk_short {
         return;
     }
     if let Err(error) = crate::admission::system_command(domain, alondra_domain_model::Command::RecordDiskRoom { short }) {
