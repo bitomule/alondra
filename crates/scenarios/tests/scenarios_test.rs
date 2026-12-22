@@ -4,11 +4,22 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use alondra_scenarios::report;
 
 fn cases_root() -> PathBuf {
     let runfiles = PathBuf::from(std::env::var_os("TEST_SRCDIR").expect("Bazel runfiles root"));
     let workspace = std::env::var_os("TEST_WORKSPACE").expect("Bazel workspace");
     runfiles.join(workspace).join(env!("SCENARIO_CASES"))
+}
+
+/// Runs this same runner as a child and says how it ended when it could not say it itself.
+fn watched() -> i32 {
+    let mut runner = Command::new(std::env::current_exe().expect("the runner knows its own path"));
+    runner.args(std::env::args_os().skip(1));
+    let marker = PathBuf::from(std::env::var_os("TEST_TMPDIR").expect("Bazel test folder")).join("scenarios-finished");
+    report::supervise(runner, &marker, &mut std::io::stdout()).expect("the runner starts")
 }
 
 fn measured(root: &Path) -> BTreeMap<String, f64> {
@@ -56,6 +67,10 @@ fn shards_of(names: &[String], seconds: &BTreeMap<String, f64>, shards: usize) -
 }
 
 fn main() {
+    alondra_scenarios::fake_command::serve_if_asked();
+    if !report::supervised() {
+        std::process::exit(watched());
+    }
     let filters: Vec<String> = std::env::args().skip(1).filter(|argument| !argument.starts_with("--")).collect();
     let shard: usize = std::env::var("TEST_SHARD_INDEX").ok().and_then(|value| value.parse().ok()).unwrap_or(0);
     let shards: usize = std::env::var("TEST_TOTAL_SHARDS").ok().and_then(|value| value.parse().ok()).unwrap_or(1);
@@ -77,26 +92,19 @@ fn main() {
     } else {
         None
     };
-    let mut failed = Vec::new();
-    for (index, (case, name)) in cases.iter().zip(&names).enumerate() {
-        let mine = match &placed {
+    let mine: Vec<(String, PathBuf)> = cases
+        .into_iter()
+        .zip(names)
+        .enumerate()
+        .filter(|(index, (_, name))| match &placed {
             Some(placed) => placed[name] == shard,
             None => index % shards == shard && (filters.is_empty() || filters.iter().any(|filter| name.contains(filter.as_str()))),
-        };
-        if !mine {
-            continue;
-        }
-        let started = std::time::Instant::now();
-        match alondra_scenarios::check(case) {
-            Ok(outcome) => println!("scenario {name} ... ok ({:.2} s)\n{}", started.elapsed().as_secs_f64(), outcome.timings.line()),
-            Err(error) => {
-                println!("scenario {name} ... FAILED ({:.2} s)\n{error}", started.elapsed().as_secs_f64());
-                failed.push(name.clone());
-            }
-        }
-    }
+        })
+        .map(|(_, (case, name))| (name, case))
+        .collect();
+    let failed = report::run_each(&mine, alondra_scenarios::check, &mut std::io::stdout()).expect("the results are written");
+    report::finished();
     if !failed.is_empty() {
-        println!("\nfailed: {}", failed.join(", "));
         std::process::exit(1);
     }
 }

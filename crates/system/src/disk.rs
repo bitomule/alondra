@@ -63,6 +63,16 @@ fn takes_builds(read_only: bool, local: bool) -> bool {
     local && !read_only
 }
 
+/// Where external volumes are mounted on a Mac.
+const VOLUMES: &str = "/Volumes";
+
+/// The mount point under `/Volumes` that `path` is on, when nothing is mounted there.
+pub fn unmounted(path: &Path) -> Option<PathBuf> {
+    let name = path.strip_prefix(VOLUMES).ok()?.components().next()?;
+    let mount = Path::new(VOLUMES).join(name);
+    (!mount.exists()).then_some(mount)
+}
+
 pub fn links(folder: &Path) -> Vec<PathBuf> {
     let mut found = vec![];
     for (path, kind) in entries(folder) {
@@ -204,6 +214,16 @@ mod tests {
         let plain = with_usable(disk(4.8, 0.0), Some(21_400_000_000));
         assert_eq!(plain.purgeable, 16_600_000_000, "a volume without a quota keeps its purgeable space");
         assert_eq!(with_usable(disk(4.8, 0.0), None).purgeable, 0);
+    }
+
+    #[test]
+    fn a_path_of_a_volume_that_is_not_mounted_names_its_mount_point() {
+        assert_eq!(unmounted(Path::new("/Volumes/Alondra-absent-volume/bazel/abc")), Some(PathBuf::from("/Volumes/Alondra-absent-volume")));
+        assert_eq!(unmounted(Path::new("/Volumes")), None);
+        assert_eq!(unmounted(Path::new("/no/such/alondra/folder")), None, "only volumes under /Volumes are mounted and unmounted");
+        let dir = crate::test_support::Directory::new();
+        std::fs::create_dir(&dir).unwrap();
+        assert_eq!(unmounted(&dir), None);
     }
 
     #[test]

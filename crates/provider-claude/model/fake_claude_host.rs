@@ -221,6 +221,8 @@ struct Shared {
     closed: AtomicBool,
     starts: Mutex<Vec<NativeStart>>,
     prompts: Mutex<Vec<String>>,
+    /// The inputs Claude has not taken up yet, by their host's process, while a test holds them.
+    held_back: Mutex<Option<Vec<(u32, String, String)>>>,
     /// The prompts each native session took, across the hosts that ran it.
     sessions: Mutex<BTreeMap<String, usize>>,
     /// The sessions Claude lost what it kept of, apart from the transcript in its profile.
@@ -397,6 +399,7 @@ impl ClaudeModel {
             closed: AtomicBool::new(false),
             starts: Mutex::default(),
             prompts: Mutex::default(),
+            held_back: Mutex::default(),
             sessions: Mutex::default(),
             forgotten: Mutex::default(),
             decisions: Mutex::default(),
@@ -583,6 +586,7 @@ impl ClaudeModel {
     /// comes fails the test instead of hanging it.
     pub fn until_prompts(&self, within: std::time::Duration, holds: impl Fn(&[String]) -> bool) -> Result<Vec<String>, Vec<String>> {
         let deadline = std::time::Instant::now() + within;
+        self.take_held_back();
         let mut moved = lock(&self.0.moved.0);
         loop {
             let prompts = self.prompts();
@@ -591,6 +595,21 @@ impl ClaudeModel {
             }
             let Some(left) = deadline.checked_duration_since(std::time::Instant::now()).filter(|left| !left.is_zero()) else { return Err(prompts) };
             moved = self.0.moved.1.wait_timeout(moved, left).unwrap_or_else(std::sync::PoisonError::into_inner).0;
+        }
+    }
+
+    /// From now on Claude takes no prompt up until a test waits for one (`until_prompts`), so what
+    /// a test reads between a host's start and its prompt is the same on every run.
+    pub fn take_prompts_when_awaited(&self) {
+        lock(&self.0.held_back).get_or_insert_default();
+    }
+
+    fn take_held_back(&self) {
+        let held = lock(&self.0.held_back).take();
+        for (process, input, prompt) in held.into_iter().flatten() {
+            let Some(host) = self.host(process) else { continue };
+            let mut state = lock(&host.state);
+            self.offered(&host, &mut state, input, prompt);
         }
     }
 
@@ -954,6 +973,10 @@ impl ClaudeModel {
     fn offered(&self, host: &Host, state: &mut State, input: String, prompt: String) {
         let turns = state.turns.unwrap_or_else(|| lock(&self.0.world).turns);
         if turns == Turns::Ignored {
+            return;
+        }
+        if let Some(held) = lock(&self.0.held_back).as_mut() {
+            held.push((host.process_id, input, prompt));
             return;
         }
         lock(&self.0.prompts).push(prompt.clone());

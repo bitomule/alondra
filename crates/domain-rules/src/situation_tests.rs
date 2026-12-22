@@ -1,5 +1,6 @@
+// implements: task-flow
 //! Every task shows one of seven situations, decided once: «needs you» only for a card the inbox
-//! lists, «working» only for a turn or work of its own, and a slot only for work or a step to it.
+//! lists, «working» only for a turn or work of its own, and never on a slot while it waits for them.
 use super::lifecycle_tests::{exec, node, user};
 use super::sdk_node_tests::{act, perform, Act, NODE, SDK};
 use super::lifecycle_cache_tests::three_tasks;
@@ -169,6 +170,8 @@ proptest! {
             match situation(index, &SDK.into()) {
                 Situation::Working(Doing::Turn | Doing::AfterMerge) if lifecycle.turn().is_none() =>
                     Err(format!("it reads working on a turn with none running ({:?})", lifecycle.activity())),
+                Situation::Working(Doing::Commands) if lifecycle.awaits() != Some(&alondra_domain::Await::Commands) =>
+                    Err(format!("it reads working on commands while it awaits {:?}", lifecycle.awaits())),
                 Situation::Working(Doing::OwnWork) if lifecycle.activity() != alondra_domain::ActivityView::OwnWork =>
                     Err(format!("it reads working in the background while it is {:?}", lifecycle.activity())),
                 _ => Ok(()),
@@ -179,7 +182,7 @@ proptest! {
     #[test]
     fn the_header_the_live_activity_and_the_slots_count_the_same_tasks(history in histories()) {
         each_state(&history, |s, index| {
-            let working = s.tasks.values().filter(|task| matches!(situation(index, &task.id), Situation::Working(_))).count() as u32;
+            let working = s.tasks.values().filter(|task| index.task(&task.id).and_then(TaskReading::tally) == Some(Tally::Working)).count() as u32;
             if index.activity().working != working {
                 return Err(format!("the header counts {} working, the tasks say {working}", index.activity().working));
             }
@@ -209,13 +212,13 @@ proptest! {
     }
 
     #[test]
-    fn a_task_that_holds_a_slot_works_or_is_a_step_from_it(history in histories()) {
+    fn a_task_on_a_slot_works_or_waits_for_alondra(history in histories()) {
         each_state(&history, |s, index| {
-            let through_sdk = |task: &Task| task.agent_id.as_ref().is_some_and(|agent| s.through_sdk(agent));
-            for task in s.tasks.values().filter(|task| !task.state.terminal() && through_sdk(task) && task_holds_slot(&s, &task.id)) {
+            for task in s.tasks.values().filter(|task| index.task(&task.id).unwrap().uses_slot) {
                 let shown = situation(index, &task.id);
-                if !matches!(shown, Situation::Working(_) | Situation::Waiting(WaitsFor::Step(AlondraStep::Starting | AlondraStep::Delivering | AlondraStep::Waking))) {
-                    return Err(format!("{} holds a slot and reads {shown:?}", task.id));
+                if !matches!(shown, Situation::Working(_) | Situation::Delivered(crate::Delivery::Blocked | crate::Delivery::Closing)
+                    | Situation::Waiting(WaitsFor::Step(_) | WaitsFor::Slot | WaitsFor::PlanReview)) {
+                    return Err(format!("{} uses a slot and reads {shown:?}", task.id));
                 }
             }
             Ok(())
@@ -225,15 +228,11 @@ proptest! {
     #[test]
     fn the_header_the_live_activity_and_the_gate_count_the_same_tasks(history in histories()) {
         each_state(&history, |s, index| {
-            for task in s.tasks.values().filter(|task| !task.state.terminal() && task.state != TaskState::Closing && task.wrap_up.asked_at.is_none()) {
-                let Some(agent) = task.agent_id.as_ref().filter(|agent| s.through_sdk(agent) && s.node_pause(agent).is_none()) else { continue };
-                let shown = situation(index, &task.id);
-                let takes = matches!(shown, Situation::Working(_) | Situation::Waiting(WaitsFor::Step(AlondraStep::Starting | AlondraStep::Delivering | AlondraStep::Waking)))
-                    && s.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.holds_slot());
-                let counted = index.holds_slot(agent);
-                if takes != counted {
-                    return Err(format!("{} reads {shown:?} and its execution {} a slot, but the gate {} it", task.id,
-                        if takes { "holds" } else { "holds no" }, if counted { "counts" } else { "does not count" }));
+            for task in s.tasks.values().filter(|task| !task.over()) {
+                let Some(agent) = task.agent_id.as_ref().filter(|agent| s.through_sdk(agent)) else { continue };
+                let tally = index.task(&task.id).unwrap().tally();
+                if (tally == Some(Tally::Working)) != index.holds_slot(agent) {
+                    return Err(format!("{} counts as {tally:?} and the gate {} it", task.id, if index.holds_slot(agent) { "counts" } else { "does not count" }));
                 }
             }
             Ok(())
@@ -304,6 +303,7 @@ fn a_situation_counts_as_exactly_one_category() {
         (Situation::Working(Doing::Turn), Some(Working)),
         (Situation::Working(Doing::OwnWork), Some(Working)),
         (Situation::Working(Doing::AfterMerge), Some(Working)),
+        (Situation::Working(Doing::Commands), Some(Working)),
         (waits(WaitsFor::Slot), Some(Queued)),
         (waits(WaitsFor::Machine), Some(Queued)),
         (waits(WaitsFor::Disk), Some(Queued)),

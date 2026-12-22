@@ -1,3 +1,4 @@
+<!-- implements: state-machines/review/every-state-answers-seven-questions -->
 # Reviewing a change to a state machine
 
 The `state-machines` component (`specs/state-machines/`) asks for this review whenever a change touches the

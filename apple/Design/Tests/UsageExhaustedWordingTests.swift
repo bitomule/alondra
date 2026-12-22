@@ -51,7 +51,7 @@ import Testing
         #expect(decoded.pausedByUser)
     }
 
-    // spec: github-reads.status-line/line-on-every-app
+    // spec: github-reads/status-line/line-on-every-app [unit]
     @Test func theViewStatusDecodesTheFieldAndStaysAbsentWithout() throws {
         let base = #"{"version":"s1","summary":"x","badge":0,"counts":[],"gauges":[],"orchestrator":{"text":"idle","tone":"neutral"}"#
         let without = try JSONDecoder().decode(ViewStatus.self, from: Data((base + "}").utf8))

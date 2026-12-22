@@ -1,4 +1,5 @@
 # Private persistent worker host, implementation in progress
+<!-- implements: antigravity/conformance/unmeasured-behaviour-is-an-assumption -->
 
 This is the persistent framed Unix worker path using the pinned SDK and original external Claude executable. The real Rust controller → host → SDK → fake native → normalizer/store vertical passed all 15 uncached tests in invocation b6f11067-a455-42df-8570-c5d40393cc35 on the earlier 0.2.84 composition. The native read-end, outbox flush and retry-classification component RED/GREEN pairs also passed. The historical pending notes below describe earlier component snapshots; these results supersede their execution status only for the named controls. The separate d54b7e9c/0.2.85 delivery passed its required build (53 targets), general tests (69 passed: 29 executed / 40 cached) and host tests (11 passed, all executed); the implementation record identifies those runs. No installed daemon/UI path selects this host, and these fixture results establish neither production activation, authenticated adoption, performance nor persistent SEA distribution.
 

@@ -1,3 +1,4 @@
+// implements: github-reads
 import Foundation
 
 /// Wire models for the server-rendered views protocol. Keep these DTOs independent

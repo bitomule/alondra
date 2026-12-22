@@ -42,10 +42,38 @@ fn mask_ids(text: &str) -> String {
     masked
 }
 
-/// The folder a scenario runs in is new on every run, so the paths inside it keep only what follows it.
+/// A host-lost card ends its id with the revision the domain was at when it was put (`host-lost-t1-44`).
+/// Under load other events come first and move it, so the revision is masked like the one of a row.
+fn mask_host_lost_revision(text: &str) -> String {
+    const PREFIX: &str = "host-lost-";
+    let mut masked = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(PREFIX) {
+        let id_start = at + PREFIX.len();
+        let id_length = rest[id_start..].bytes().take_while(|byte| byte.is_ascii_alphanumeric() || *byte == b'-').count();
+        let id = &rest[id_start..id_start + id_length];
+        masked.push_str(&rest[..id_start]);
+        match id.rsplit_once('-') {
+            Some((task, revision)) if !revision.is_empty() && revision.bytes().all(|byte| byte.is_ascii_digit()) => {
+                masked.push_str(task);
+                masked.push_str("-<revision>");
+            }
+            _ => masked.push_str(id),
+        }
+        rest = &rest[id_start + id_length..];
+    }
+    masked.push_str(rest);
+    masked
+}
+
+/// The folder a scenario runs in is new on every run, so the paths inside it keep only what follows it;
+/// the program that plays the case, which a node's command runs again, is wherever the build put it.
 pub fn normalize(value: &mut Value, scenario_folder: &str) {
     match value {
-        Value::String(text) => *text = mask_ids(&text.replace(scenario_folder, "<scenario>")),
+        Value::String(text) => {
+            let unrooted = text.replace(scenario_folder, "<scenario>").replace(&crate::fake_command::program(), "<runner>");
+            *text = mask_ids(&mask_host_lost_revision(&unrooted));
+        }
         Value::Object(map) => {
             for (key, inner) in map.iter_mut() {
                 if VOLATILE.contains(&key.as_str()) && inner.is_string() {

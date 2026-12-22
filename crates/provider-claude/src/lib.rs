@@ -15,7 +15,7 @@ pub use alondra_provider_host::{
     Retained, answered_by_event, answered_control, conversation_session,
 };
 pub use context::{context_event, sdk_message};
-pub use mcp::{ClaudeMcpServers, mcp_traits};
+pub use mcp::{CONNECTORS_PAGE, ClaudeMcpServers, mcp_traits};
 pub use normalizer::background_left;
 pub use session_worktrees::SubagentNotes;
 

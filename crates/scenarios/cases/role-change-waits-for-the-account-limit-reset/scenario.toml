@@ -1,5 +1,5 @@
-# spec: usage-hold.role-change/host-closing-while-no-account-has-room-raises-no-card
-# spec: usage-hold.role-change/change-starts-at-the-reset
+# spec: usage-hold/role-change/host-closing-while-no-account-has-room-raises-no-card [unit]
+# spec: usage-hold/role-change/change-starts-at-the-reset [unit]
 name = "when the only account reaches its usage limit, with its reset time known, just as a task in stages changes role, the task waits for the account with no card and the implementer starts by itself at the reset"
 max_virtual = "8h"
 

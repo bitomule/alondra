@@ -50,7 +50,7 @@ fn linted(root: &Path, paths: Vec<String>, owned_files: usize, json: bool) -> (i
     (code, String::from_utf8(out).unwrap())
 }
 
-// spec: spec-cli.lint/warnings-with-their-place
+// spec: spec-cli/lint/warnings-with-their-place [unit]
 #[test]
 fn lint_prints_each_warning_at_its_file_and_line_and_ends_well() {
     let (root, paths) = checkout(BOUNDARY);
@@ -63,7 +63,7 @@ fn lint_prints_each_warning_at_its_file_and_line_and_ends_well() {
     assert!(out.ends_with("2 warnings\n"), "{out}");
 }
 
-// spec: spec-cli.lint/warnings-with-their-place
+// spec: spec-cli/lint/warnings-with-their-place [unit]
 #[test]
 fn lint_takes_its_limits_from_the_command() {
     let (root, paths) = checkout(BOUNDARY);
@@ -74,7 +74,7 @@ fn lint_takes_its_limits_from_the_command() {
     assert!(out.ends_with("1 warnings\n"), "{out}");
 }
 
-// spec: spec-cli.lint/warnings-as-json
+// spec: spec-cli/lint/warnings-as-json [unit]
 #[test]
 fn lint_as_json_lists_the_limits_and_each_finding() {
     let (root, paths) = checkout(BOUNDARY);
@@ -101,7 +101,7 @@ fn lint_as_json_lists_the_limits_and_each_finding() {
     assert!(findings[1]["message"].as_str().unwrap().starts_with("a judgment with no @evidence pattern rests on the whole component billing"), "{out}");
 }
 
-// spec: spec-cli.lint/unreadable-specs
+// spec: spec-cli/lint/unreadable-specs [unit]
 #[test]
 fn lint_of_specs_it_cannot_read_ends_with_two() {
     let (root, paths) = checkout("id = \"billing\"\nowns = [\n");
@@ -114,7 +114,7 @@ fn lint_of_specs_it_cannot_read_ends_with_two() {
     assert!(!out.contains("warnings"), "{out}");
 }
 
-// spec: spec-cli.lint/line-reference-ends-with-1
+// spec: spec-cli/lint/line-reference-ends-with-1 [unit]
 #[test]
 fn lint_of_a_cited_line_ends_with_one_until_it_cites_the_symbol() {
     let boundary = BOUNDARY.replacen("\n\n[[suite]]", "\ninputs = [\"docs/billing.md\"]\n\n[[suite]]", 1);

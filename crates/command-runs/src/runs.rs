@@ -1,14 +1,32 @@
+// implements: command-runs
 //! The commands of every task, kept in line with the domain: a command a node handed Alondra
-//! starts, a command of a task that ended stops without a word to its node, and a command an
-//! earlier run of Alondra started is stopped and reported cut short.
+//! starts once its task holds a slot of the admission gate, a command of a task that ended stops
+//! without a word to its node, and a command an earlier run of Alondra started is stopped and
+//! reported cut short.
 use crate::runner::{self, Running, Spec};
 use alondra_domain_model::command_runs::{CommandEnd, CommandRun, RUNS_DIR};
 use alondra_domain_model::{Command, DomainState, Task, TaskId, WorktreeEnd, WorktreeOrigin};
 use alondra_foundation::clock;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::mpsc::Sender;
 use std::time::Duration;
+
+/// The slots of the admission gate, as the commands see them.
+pub trait Slots: Send + Sync {
+    /// Whether a command of `task` may start now: its task holds a slot, or the gate gives it one.
+    fn may_start(&self, task: &TaskId) -> bool;
+}
+
+/// No gate: every command starts at once.
+pub struct Open;
+
+impl Slots for Open {
+    fn may_start(&self, _: &TaskId) -> bool {
+        true
+    }
+}
 
 /// A command of a node's call: its task, the call and its place in it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -29,14 +47,21 @@ pub struct Runs {
     /// This run of Alondra: a command another one started is not running any more.
     boot: String,
     live: BTreeMap<Key, (Running, PathBuf)>,
-    /// The commands whose end this run reported.
-    reported: BTreeSet<Key>,
+    /// The commands whose end this run reported, with the end: a pass records it again for as long
+    /// as the domain does not hold it, so a record that was lost never leaves a command running.
+    reported: BTreeMap<Key, CommandEnd>,
     ended: Sender<Ended>,
+    slots: Arc<dyn Slots>,
 }
 
 impl Runs {
     pub fn new(boot: impl Into<String>, ended: Sender<Ended>) -> Self {
-        Self { boot: boot.into(), live: BTreeMap::new(), reported: BTreeSet::new(), ended }
+        Self { boot: boot.into(), live: BTreeMap::new(), reported: BTreeMap::new(), ended, slots: Arc::new(Open) }
+    }
+
+    /// These runs start a command only when `slots` says its task may.
+    pub fn gated(self, slots: Arc<dyn Slots>) -> Self {
+        Self { slots, ..self }
     }
 
     /// Brings the commands that run in line with `state`, at `now_ms`: what it returns is for the
@@ -47,15 +72,20 @@ impl Runs {
             if let Some((running, recorded)) = self.live.remove(&key) {
                 running.stop();
                 let _ = std::fs::remove_file(recorded);
-                self.reported.insert(key);
+                self.reported.insert(key, CommandEnd::Cut);
             }
         }
         let mut recorded = Vec::new();
         for task in state.tasks.values().filter(|task| !task.command_runs.is_empty() && !task_ended(task)) {
+            let mut may_start = None;
             for run in &task.command_runs {
                 for (index, command) in run.commands.iter().enumerate() {
                     let key = Key { task: task.id.clone(), run: run.id.clone(), index };
-                    if command.end.is_some() || self.live.contains_key(&key) || self.reported.contains(&key) {
+                    if command.end.is_some() || self.live.contains_key(&key) {
+                        continue;
+                    }
+                    if let Some(end) = self.reported.get(&key) {
+                        recorded.push(ended_command(&key, end.clone()));
                         continue;
                     }
                     let dir = worktree(task);
@@ -64,8 +94,11 @@ impl Runs {
                         runner::stop_recorded(file);
                     }
                     if command.started.as_ref().is_some_and(|started| started.boot != self.boot) {
-                        self.reported.insert(key.clone());
+                        self.reported.insert(key.clone(), CommandEnd::Cut);
                         recorded.push(ended_command(&key, CommandEnd::Cut));
+                        continue;
+                    }
+                    if !*may_start.get_or_insert_with(|| self.slots.may_start(&task.id)) {
                         continue;
                     }
                     recorded.push(self.start(task, run, index, key, dir, now_ms));
@@ -80,7 +113,7 @@ impl Runs {
         if let Some((_, recorded)) = self.live.remove(&ended.key) {
             let _ = std::fs::remove_file(recorded);
         }
-        self.reported.insert(ended.key.clone());
+        self.reported.insert(ended.key.clone(), ended.end.clone());
         ended_command(&ended.key, ended.end)
     }
 
@@ -103,8 +136,9 @@ impl Runs {
 
     fn start(&mut self, task: &Task, run: &CommandRun, index: usize, key: Key, dir: Option<PathBuf>, now_ms: i64) -> Command {
         let Some(dir) = dir else {
-            self.reported.insert(key.clone());
-            return ended_command(&key, CommandEnd::CannotStart { reason: "its task has no worktree to run it in".into() });
+            let end = CommandEnd::CannotStart { reason: "its task has no worktree to run it in".into() };
+            self.reported.insert(key.clone(), end.clone());
+            return ended_command(&key, end);
         };
         keep_out_of_git(&dir);
         let command = &run.commands[index];
@@ -130,7 +164,7 @@ impl Runs {
                 Command::RecordCommandStarted { task_id: key.task, run: key.run, index, boot: self.boot.clone(), at_ms: now_ms }
             }
             Err(end) => {
-                self.reported.insert(key.clone());
+                self.reported.insert(key.clone(), end.clone());
                 ended_command(&key, end)
             }
         }

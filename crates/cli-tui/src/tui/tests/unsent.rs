@@ -61,6 +61,9 @@ fn a_message_that_never_left_is_sent_again_on_its_own_without_bothering_the_user
     assert!(app.modal.is_none() && app.deferred_modal.is_none());
     assert!(!app.flash.as_ref().is_some_and(|flash| flash.kind == FlashKind::Error));
     assert_eq!(texts(&app), [TEXT]);
+    app.tick_answers(now_millis() + 3_600_000);
+    assert_eq!(texts(&app), [TEXT], "no clock sends it again");
+    app.mac_answered();
     app.tick_answers(now_millis() + 1_500);
     assert_eq!(texts(&app), [TEXT, TEXT]);
     app.on_msg(Msg::MessageSent { id, result: Ok("Sent to the orchestrator".into()) });

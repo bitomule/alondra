@@ -10,7 +10,7 @@ fn default_account() -> AccountId { AccountId::default_account() }
 
 fn hold() -> serde_json::Value { serde_json::json!([[{"message": "Working on it"}, {"hold": {}}]]) }
 
-// spec: antigravity.nodes/turn-through-host-and-agy
+// spec: antigravity/nodes/turn-through-host-and-agy [unit]
 #[test]
 fn an_antigravity_node_runs_its_turn_through_the_real_host_and_agy() {
     let slice = Slice::new();
@@ -41,7 +41,7 @@ fn an_antigravity_node_runs_its_turn_through_the_real_host_and_agy() {
 
 /// The turn a node ends on a Google account marks the account, so the next poll of the Mac's
 /// accounts reads its usage again.
-// spec: antigravity.usage/usage-read-while-nodes-run
+// spec: antigravity/usage/usage-read-while-nodes-run [unit]
 #[test]
 fn a_turn_a_node_ends_marks_its_account_for_the_next_usage_poll() {
     let slice = Slice::new();
@@ -56,7 +56,7 @@ fn a_turn_a_node_ends_marks_its_account_for_the_next_usage_poll() {
     driver.stop().unwrap();
 }
 
-// spec: antigravity.nodes/interrupt-cancels-the-prompt
+// spec: antigravity/nodes/interrupt-cancels-the-prompt [unit]
 #[test]
 fn an_interrupt_cancels_the_prompt_and_ends_the_turn() {
     // assumption: agy ends a prompt with the stop reason `cancelled` once it receives `session/cancel`.
@@ -74,7 +74,7 @@ fn an_interrupt_cancels_the_prompt_and_ends_the_turn() {
     assert_assumed(&record, "an_interrupt_cancels_the_prompt_and_ends_the_turn");
 }
 
-// spec: antigravity.nodes/force-stop-ends-host-and-agy
+// spec: antigravity/nodes/force-stop-ends-host-and-agy [unit]
 #[test]
 fn stopping_a_node_ends_its_host_and_agy() {
     let slice = Slice::new();
@@ -89,7 +89,7 @@ fn stopping_a_node_ends_its_host_and_agy() {
     assert_assumed(&record, "stopping_a_node_ends_its_host_and_agy");
 }
 
-// spec: antigravity.sessions/force-stop-ends-agys-group
+// spec: antigravity/sessions/force-stop-ends-agys-group [unit]
 #[test]
 fn a_force_stop_ends_agy_and_a_process_it_started_that_ignores_sigterm() {
     // assumption: a process agy starts stays in agy's process group.
@@ -121,7 +121,7 @@ fn a_force_stop_ends_agy_and_a_process_it_started_that_ignores_sigterm() {
     assert_assumed(&record, "a_force_stop_ends_agy_and_a_process_it_started_that_ignores_sigterm");
 }
 
-// spec: antigravity.nodes/restarted-daemon-adopts-the-host
+// spec: antigravity/nodes/restarted-daemon-adopts-the-host [unit]
 #[test]
 fn a_new_daemon_adopts_the_running_host_without_a_second_agy_or_prompt() {
     // assumption: agy ends a prompt with the stop reason `cancelled` once it receives `session/cancel`.
@@ -147,7 +147,7 @@ fn a_new_daemon_adopts_the_running_host_without_a_second_agy_or_prompt() {
     assert_assumed(&record, "a_new_daemon_adopts_the_running_host_without_a_second_agy_or_prompt");
 }
 
-// spec: antigravity.nodes/dead-agy-resumes-the-session
+// spec: antigravity/nodes/dead-agy-resumes-the-session [unit]
 #[test]
 fn a_turn_whose_agy_died_resumes_the_same_session_in_a_new_host() {
     let slice = Slice::new();
@@ -169,7 +169,7 @@ fn a_turn_whose_agy_died_resumes_the_same_session_in_a_new_host() {
     assert_assumed(&record, "a_turn_whose_agy_died_resumes_the_same_session_in_a_new_host");
 }
 
-// spec: antigravity.models/unoffered-level-refuses-the-launch
+// spec: antigravity/models/unoffered-level-refuses-the-launch [unit]
 #[test]
 fn a_launch_whose_model_does_not_offer_the_asked_level_is_refused_before_any_host() {
     let slice = Slice::new();
@@ -230,13 +230,13 @@ fn a_session_agy_forgot_starts_with_the_handoff(event: Forgotten) {
     next.stop().unwrap();
 }
 
-// spec: antigravity.sessions/a-session-agy-forgot-starts-with-the-handoff
+// spec: antigravity/sessions/a-session-agy-forgot-starts-with-the-handoff [unit]
 #[test]
 fn a_session_agy_forgot_after_its_host_died_starts_with_the_handoff() {
     a_session_agy_forgot_starts_with_the_handoff(Forgotten::HostDied);
 }
 
-// spec: antigravity.sessions/a-session-agy-forgot-starts-with-the-handoff
+// spec: antigravity/sessions/a-session-agy-forgot-starts-with-the-handoff [unit]
 #[test]
 fn a_session_agy_forgot_after_a_new_daemon_took_over_starts_with_the_handoff() {
     a_session_agy_forgot_starts_with_the_handoff(Forgotten::NewDaemonTookOver);
@@ -244,7 +244,7 @@ fn a_session_agy_forgot_after_a_new_daemon_took_over_starts_with_the_handoff() {
 
 /// An API key reaches only the agy of its account, from its file, through its environment: no
 /// file Alondra writes holds it.
-// spec: antigravity.nodes/key-reaches-only-its-agy
+// spec: antigravity/nodes/key-reaches-only-its-agy [unit]
 #[test]
 fn an_api_key_reaches_only_its_accounts_agy_and_no_file_alondra_writes() {
     let slice = Slice::new();
@@ -281,7 +281,7 @@ fn key_digest(key: &str) -> serde_json::Value {
 
 /// The user removes the key while a node of the account works: its file goes, and the host that
 /// takes the node over after its agy ended starts no agy without a key, nor with the one removed.
-// spec: antigravity.nodes/removed-key-starts-no-later-agy
+// spec: antigravity/nodes/removed-key-starts-no-later-agy [unit]
 #[test]
 fn a_key_removed_while_a_node_runs_reaches_no_later_agy() {
     let slice = Slice::new();

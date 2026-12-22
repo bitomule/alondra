@@ -35,6 +35,36 @@ mod tests {
     use super::*;
     use std::io::BufRead as _;
 
+    /// A port this test holds bound without listening: connecting is refused, and no other process
+    /// can take the port while the test runs.
+    struct ReservedPort {
+        descriptor: libc::c_int,
+        port: u16,
+    }
+
+    impl ReservedPort {
+        fn without_listener() -> Self {
+            unsafe {
+                let descriptor = libc::socket(libc::AF_INET, libc::SOCK_STREAM, 0);
+                assert!(descriptor >= 0);
+                let mut address: libc::sockaddr_in = std::mem::zeroed();
+                address.sin_family = libc::AF_INET as libc::sa_family_t;
+                address.sin_addr.s_addr = u32::from(Ipv4Addr::LOCALHOST).to_be();
+                let size = std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t;
+                assert_eq!(libc::bind(descriptor, std::ptr::addr_of!(address).cast(), size), 0);
+                let mut bound = size;
+                assert_eq!(libc::getsockname(descriptor, std::ptr::addr_of_mut!(address).cast(), &mut bound), 0);
+                Self { descriptor, port: u16::from_be(address.sin_port) }
+            }
+        }
+    }
+
+    impl Drop for ReservedPort {
+        fn drop(&mut self) {
+            unsafe { libc::close(self.descriptor) };
+        }
+    }
+
     #[test]
     fn the_return_reaches_claudes_listener_as_a_browser_sends_it_and_its_status_comes_back() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -54,7 +84,8 @@ mod tests {
     fn a_listener_that_is_gone_is_told_apart() {
         let open = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         assert!(listening(open.local_addr().unwrap().port()));
-        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let reserved = ReservedPort::without_listener();
+        let port = reserved.port;
         assert!(!listening(port));
         assert_eq!(hand_back(port, "/callback?code=c&state=s1"), Err("Claude no longer waits for this sign-in".to_owned()));
     }

@@ -7,7 +7,7 @@ pub(crate) fn inbox_items(state: &DomainState) -> Vec<InboxItem> {
 }
 
 pub(crate) use prs::{answered_while_its_turn_waits, two_open_prs};
-pub(crate) use mcp::waiting_for_linear;
+pub(crate) use mcp::{waiting_for_a_connector_after_a_restart, waiting_for_linear};
 
 mod prs {
     use alondra_domain_rules::Apply as _;
@@ -76,7 +76,7 @@ fn turn_ends(s: &mut DomainState) {
 fn register(s: &mut DomainState, repository: &str, number: u64, head: &str) {
     must(s, node(), Command::RegisterPr {
         task_id: TASK.into(), pr_id: hosted_pr_id("github.com", repository, number), host: "github.com".into(), repository: repository.into(),
-        number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
 }
 
@@ -146,6 +146,22 @@ fn signed_out() -> DomainState {
         must(&mut s, Actor::System, report(task, vec![server("linear", McpStatus::NeedsAuth), server("files", McpStatus::Connected)]));
     }
     must(&mut s, Actor::System, report("v", vec![server("linear", McpStatus::NeedsAuth), server("off", McpStatus::Disabled)]));
+    s
+}
+
+/// Task t waits for a claude.ai connector, and the daemon restarted since: what its node reported
+/// of its servers was only in memory.
+pub(crate) fn waiting_for_a_connector_after_a_restart() -> DomainState {
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    let connector = McpServerState {
+        source: Some("claudeai".into()), transport: Some("claudeai-proxy".into()), url: None,
+        traits: alondra_foundation::McpTraits { connect: alondra_foundation::McpConnect::Connector, origin: alondra_foundation::McpOrigin::Connector, ..Default::default() },
+        ..server("claude.ai Gmail", McpStatus::NeedsAuth)
+    };
+    must(&mut s, Actor::System, report("t", vec![connector]));
+    must(&mut s, node("a"), wait("t", "claude.ai Gmail"));
+    s.mcp.clear();
     s
 }
 

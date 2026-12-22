@@ -1,3 +1,4 @@
+// implements: account-usage
 //! The usage readout the clients draw: one gauge for every provider's room and one part per
 //! account (`specs/account-usage/`).
 

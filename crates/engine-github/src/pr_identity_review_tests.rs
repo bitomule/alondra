@@ -52,7 +52,7 @@ fn task(domain: &DomainRuntime, task_id: &str, agent: &str) {
 fn register(domain: &DomainRuntime, task_id: &str, agent: &str, pr_id: &str, number: u64, head: &str, base: &str) {
     command(domain, Actor::Agent { agent_id: agent.into() }, &format!("register-{pr_id}"), Command::RegisterPr {
         task_id: task_id.into(), pr_id: pr_id.into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number, head: head.into(), base: base.into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        number, head: head.into(), base: base.into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
 }
 

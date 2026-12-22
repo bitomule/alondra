@@ -1,3 +1,4 @@
+// implements: disk-gate
 //! What a node of each project takes on the disk at its peak, measured from the Mac's samples of
 //! its own disk, and the space the gate reserves for the nodes at work.
 //!

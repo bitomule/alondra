@@ -2,7 +2,7 @@
 //! the daemon's restarts, the Mac and the clock did before the machine rested.
 use super::world::{self, History, Host, MINUTE, history, history_with_a_dependency};
 use super::*;
-use alondra_domain_model::{AlondraStep, Delivery, Situation, WaitsFor};
+use alondra_domain_model::{AlondraStep, Delivery, Doing, Situation, Tally, WaitsFor};
 use alondra_domain::Party;
 use proptest::prelude::*;
 
@@ -32,18 +32,6 @@ const MOST_REARMS: u32 = 6;
 /// The open tasks whose node holds a slot, as the gate reads them.
 pub(super) fn slot_tasks(state: &DomainState) -> BTreeSet<TaskId> {
     admission::slot_tasks(state, &ReadIndex::build(state))
-}
-
-/// The open tasks that must hold a slot by what every screen reads of them: at work or a step of
-/// Alondra's from it, not ending, their node not paused, and their execution holding a slot.
-fn tasks_shown_on_a_slot(state: &DomainState, index: &ReadIndex) -> BTreeSet<TaskId> {
-    state.tasks.values()
-        .filter(|task| !task.over() && task.state != alondra_domain_model::TaskState::Closing && task.wrap_up.asked_at.is_none())
-        .filter(|task| task.agent_id.as_ref().is_some_and(|agent| state.through_sdk(agent) && state.node_pause(agent).is_none()))
-        .filter(|task| matches!(situation(index, &task.id), Situation::Working(_) | Situation::Waiting(WaitsFor::Step(AlondraStep::Starting | AlondraStep::Delivering | AlondraStep::Waking))))
-        .filter(|task| state.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.holds_slot()))
-        .map(|task| task.id.clone())
-        .collect()
 }
 
 fn situation(index: &ReadIndex, task: &TaskId) -> Situation {
@@ -100,6 +88,7 @@ fn waits_for_a_task_still_open(state: &DomainState, task: &TaskId) -> bool {
 fn ends_well(machine: &Machine, state: &DomainState, index: &ReadIndex, task: &TaskId) -> bool {
     let world = &machine.world;
     match situation(index, task) {
+        Situation::Working(Doing::Commands) => false,
         Situation::Working(_) => runs(machine, task),
         Situation::NeedsYou | Situation::Paused | Situation::Delivered(Delivery::ForReview) => true,
         Situation::Waiting(WaitsFor::Tasks) if waits_for_a_task_still_open(state, task) => true,
@@ -138,6 +127,8 @@ struct Verdicts {
     closing: Option<String>,
     unhanded: Option<String>,
     invariants: Option<String>,
+    reasons: Option<String>,
+    slots: Option<String>,
     stale_answers: Option<String>,
     transitions: BTreeSet<(String, String, String)>,
 }
@@ -149,22 +140,37 @@ fn with_trace(machine: &Machine, why: String) -> String {
 
 fn working_without_a_run(machine: &Machine, state: &DomainState, index: &ReadIndex) -> Option<String> {
     open_tasks(state).into_iter().filter(|task| delivered(machine, task)).find_map(|task| match situation(index, &task) {
-        Situation::Working(doing) if !runs(machine, &task) => Some(format!("{task} reads working ({doing:?}) with nothing running for it")),
+        Situation::Working(doing) if doing != Doing::Commands && !runs(machine, &task) => Some(format!("{task} reads working ({doing:?}) with nothing running for it")),
         _ => None,
     })
 }
 
-/// The header and the Live Activity count the tasks that read working; the gate counts the tasks
-/// whose node holds a slot, which are the slots the domain gives.
+/// The header, the Live Activity and the Tasks list count as working the tasks the gate does, and
+/// none of them waits for the user.
 fn counts_differ(state: &DomainState, index: &ReadIndex) -> Option<String> {
+    let tally = |task: &TaskId| index.task(task).expect("every task has a reading").tally();
+    let working: BTreeSet<TaskId> = state.tasks.keys().filter(|task| tally(task) == Some(Tally::Working)).cloned().collect();
     let header = index.activity().working as usize;
-    let working: BTreeSet<TaskId> = state.tasks.keys().filter(|task| matches!(situation(index, task), Situation::Working(_))).cloned().collect();
     if header != working.len() {
-        return Some(format!("the header counts {header} working, the tasks that read working are {working:?}"));
+        return Some(format!("the header counts {header} working, the tasks that count as working are {working:?}"));
     }
+    let shown: BTreeSet<TaskId> = working.into_iter()
+        .filter(|task| state.tasks[task].agent_id.as_ref().is_some_and(|agent| state.through_sdk(agent))).collect();
     let gate = admission::slot_tasks(state, index);
-    let shown = tasks_shown_on_a_slot(state, index);
-    (gate != shown).then(|| format!("the gate counts {gate:?} on a slot, the tasks every screen reads on one are {shown:?}"))
+    if gate != shown {
+        return Some(format!("the gate counts {gate:?} on a slot, the tasks every screen counts as working are {shown:?}"));
+    }
+    let waits = |task: &TaskId| matches!(situation(index, task), Situation::NeedsYou | Situation::Delivered(Delivery::ForReview));
+    gate.into_iter().find(waits)
+        .map(|task| format!("{task} waits for the user and counts as working"))
+}
+
+/// A task that ended, or waits for another with nothing of its own running, owns no slot.
+fn kept_for_nothing(state: &DomainState) -> Option<String> {
+    state.tasks.values().filter(|task| task.owns_slot()).find_map(|task| {
+        let waits = state.obligation_of(&task.id).is_some_and(|obligation| obligation.owed == Owed::Tasks) && !state.works_now(task);
+        (task.over() || waits).then(|| format!("{} owns a slot and {}", task.id, if waits { "waits for another task" } else { "ended" }))
+    })
 }
 
 fn unlisted_wait(state: &DomainState, index: &ReadIndex) -> Option<String> {
@@ -186,6 +192,20 @@ fn unowed_answer(machine: &Machine, state: &DomainState) -> Option<String> {
     })
 }
 
+/// A task in progress reads as running with the reason its state gives, and never as working with
+/// its host closed.
+fn running_without_a_reason(state: &DomainState) -> Option<String> {
+    state.tasks.values().filter(|task| task.state == alondra_domain_model::TaskState::Running).find_map(|task| {
+        let Some(reason) = task.running_reason else { return Some(format!("{} reads as running with no reason", task.id)) };
+        let due = state.running_reason(task);
+        if reason != due {
+            return Some(format!("{} reads as running for {reason:?} where its state gives {due:?}", task.id));
+        }
+        let closed = state.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.host_released());
+        (closed && reason == alondra_domain_model::RunningReason::Working).then(|| format!("{} works with its host closed", task.id))
+    })
+}
+
 /// Judges every property that holds at each step: the first failure of each is kept.
 fn each_step(machine: &Machine, verdicts: &mut Verdicts, when: &str) {
     let state = machine.state();
@@ -199,6 +219,8 @@ fn each_step(machine: &Machine, verdicts: &mut Verdicts, when: &str) {
     keep(&mut verdicts.counts, counts_differ(&state, &index));
     keep(&mut verdicts.unlisted, unlisted_wait(&state, &index));
     keep(&mut verdicts.owed_answers, unowed_answer(machine, &state));
+    keep(&mut verdicts.reasons, running_without_a_reason(&state));
+    keep(&mut verdicts.slots, kept_for_nothing(&state));
     keep(&mut verdicts.invariants, Some(alondra_domain_model::invariants::violations(&state).join("; ")).filter(|broken| !broken.is_empty()));
 }
 
@@ -231,6 +253,9 @@ fn judge(history: &History) -> Verdicts {
     if !seen.unchanged.is_empty() {
         verdicts.unchanged = failed(format!("acknowledged with nothing changed: {:?}", seen.unchanged));
     }
+    if verdicts.slots.is_none() && !seen.over_the_limit.is_empty() {
+        verdicts.slots = failed(seen.over_the_limit.join("; "));
+    }
     if !seen.stale_answers.is_empty() {
         verdicts.stale_answers = failed(seen.stale_answers.join("; "));
     }
@@ -261,7 +286,9 @@ fn judge(history: &History) -> Verdicts {
             || state.waits_for_turn(task))
         .collect();
     let others_fill_the_slots = |task: &TaskId| slot_tasks(&state).into_iter().filter(|other| other != task).count() >= machine.world.slots;
-    let undelivered: Vec<TaskId> = undelivered.into_iter().filter(|task| !others_fill_the_slots(task)).collect();
+    let no_room = machine.world.disk_full || machine.world.memory_tight;
+    let held_by_the_mac = |task: &TaskId| no_room && matches!(state.tasks[task].turn_held, Some(TurnHold::Disk | TurnHold::Memory));
+    let undelivered: Vec<TaskId> = undelivered.into_iter().filter(|task| !others_fill_the_slots(task) && !held_by_the_mac(task)).collect();
     if !undelivered.is_empty() {
         verdicts.answers = failed(format!("an answer or an input never reached the turn of {undelivered:?}, with a slot free"));
     }
@@ -292,6 +319,7 @@ enum Histories {
     WithCleanups,
     WithADependency,
     WithAnswersAgain,
+    WithCommandsAndWaits,
 }
 
 impl Histories {
@@ -299,17 +327,19 @@ impl Histories {
         let (cases, seed) = match self {
             Self::Plain | Self::WithCleanups | Self::WithAnswersAgain => (256, 14),
             Self::WithADependency => (128, 15),
+            Self::WithCommandsAndWaits => (256, 16),
         };
         ProptestConfig { cases, failure_persistence: None, rng_seed: proptest::test_runner::RngSeed::Fixed(seed), ..ProptestConfig::default() }
     }
 
     fn judged_beforehand(self) {
-        static JUDGED: [std::sync::Once; 4] = [const { std::sync::Once::new() }; 4];
+        static JUDGED: [std::sync::Once; 5] = [const { std::sync::Once::new() }; 5];
         JUDGED[self as usize].call_once(|| match self {
             Self::Plain => judge_all(history(), self.config()),
             Self::WithCleanups => judge_all(world::history_with_cleanups(), self.config()),
             Self::WithADependency => judge_all(history_with_a_dependency(), self.config()),
             Self::WithAnswersAgain => judge_all(world::history_with_answers_again(), self.config()),
+            Self::WithCommandsAndWaits => judge_all(world::history_with_commands_and_waits(), self.config()),
         });
     }
 }
@@ -420,16 +450,31 @@ proptest! {
         holds(&history, |verdicts| &verdicts.working)?;
     }
 
+    // spec: task-flow/kept-slot/same-count-everywhere [unit]
     #[test]
     fn the_counts_agree_at_every_step(history in history()) {
         Histories::Plain.judged_beforehand();
         holds(&history, |verdicts| &verdicts.counts)?;
     }
 
+    // spec: task-flow/kept-slot/over-the-limit-only-by-a-return [unit]
+    #[test]
+    fn no_slot_goes_over_the_limit_to_a_task_that_owns_none(history in history()) {
+        Histories::Plain.judged_beforehand();
+        holds(&history, |verdicts| &verdicts.slots)?;
+    }
+
     #[test]
     fn an_acknowledged_command_changed_the_state_or_was_a_repeat(history in history()) {
         Histories::Plain.judged_beforehand();
         holds(&history, |verdicts| &verdicts.unchanged)?;
+    }
+
+    // spec: task-flow/declared-wait/never-running-without-a-reason [unit]
+    #[test]
+    fn no_history_leaves_a_running_task_without_a_reason(history in history()) {
+        Histories::Plain.judged_beforehand();
+        holds(&history, |verdicts| &verdicts.reasons)?;
     }
 
     #[test]
@@ -558,6 +603,31 @@ proptest! {
     }
 }
 
+proptest! {
+    #![proptest_config(Histories::WithCommandsAndWaits.config())]
+
+    // spec: task-flow/declared-wait/never-running-without-a-reason [unit]
+    #[test]
+    fn no_task_handing_commands_or_waiting_for_others_runs_without_a_reason(history in world::history_with_commands_and_waits()) {
+        Histories::WithCommandsAndWaits.judged_beforehand();
+        holds(&history, |verdicts| &verdicts.reasons)?;
+    }
+
+    // spec: task-flow/kept-slot/same-count-everywhere [unit]
+    #[test]
+    fn the_counts_agree_with_commands_and_waits(history in world::history_with_commands_and_waits()) {
+        Histories::WithCommandsAndWaits.judged_beforehand();
+        holds(&history, |verdicts| &verdicts.counts)?;
+    }
+
+    // spec: task-flow/kept-slot/over-the-limit-only-by-a-return [unit]
+    #[test]
+    fn no_slot_goes_over_the_limit_with_commands_and_waits(history in world::history_with_commands_and_waits()) {
+        Histories::WithCommandsAndWaits.judged_beforehand();
+        holds(&history, |verdicts| &verdicts.slots)?;
+    }
+}
+
 /// The user cancels the task another one waits for while the orchestrator fails: the task is handed
 /// to it at its rests, up to the last reminder, never gets a card for the user and is never cancelled by Alondra; once the
 /// orchestrator answers again it decides.
@@ -658,4 +728,18 @@ fn closing_a_stalled_task_with_its_pull_request_open_delivers_it() {
     use super::world::{Action, Turn};
     let history = History { script: vec![Turn::OpenPr], slots: 3, depends: None, actions: vec![Action::TurnEnds(0)] };
     holds(&history, |verdicts| &verdicts.close).unwrap();
+}
+
+/// A delivery the user sent back whose node keeps ending its turns without presenting it again is
+/// not waiting for their review: past the limit of cases the task waits for them on a card.
+#[test]
+fn a_delivery_sent_back_whose_node_keeps_stopping_waits_for_the_user() {
+    use super::world::{Action, Turn, UserAct};
+    let history = History {
+        script: vec![Turn::Deliver, Turn::OpenPr, Turn::Deliver],
+        slots: 2,
+        depends: Some((0, 1)),
+        actions: vec![Action::TurnEnds(2), Action::User(UserAct::Return, 2)],
+    };
+    assert_eq!(judge(&history).ends, None);
 }
