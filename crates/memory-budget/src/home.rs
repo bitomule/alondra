@@ -222,7 +222,7 @@ fn fill(store: &mut DomainStore, shape: &Shape) {
     for n in 0..shape.running {
         let id = running_id(n);
         tx.execute(
-            "INSERT INTO tasks(id,request_id,agent_id,title,state,revision,started,review_prs,archived) VALUES(?1,'request-1','agent-1',?2,'running',0,1,1,0)",
+            "INSERT INTO tasks(id,request_id,agent_id,title,state,running_reason,revision,started,review_prs,archived) VALUES(?1,'request-1','agent-1',?2,'running','working',0,1,1,0)",
             params![id.0, format!("Running task {n}")],
         )
         .unwrap();

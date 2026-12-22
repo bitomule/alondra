@@ -135,6 +135,21 @@ decides, the agent is told and goes on, and the task's count of cases about a st
 again from zero. A card withdrawn without an answer ends the wait like any other question
 withdrawn unanswered: the turn counts as empty after all.
 
+## A change of specs nobody is left to draft
+<!-- section: task-flow.undrafted-spec-change-overview explains: task-flow.undrafted-spec-change -->
+
+When the implementer of a task in stages asks for a change of its specs, the task hands over to an
+author who drafts it, and the change holds the delivery until the user decides it. The author may
+present a new plan instead of drafting it; once the user approves that plan, the task goes to a new
+implementer and no author is left to draft the change. Such a change, which nobody can settle any
+more, is dropped as rejected with the reason "Nobody is left to draft it: it was dropped". The
+delivery is no longer held by it, and the implementer may ask again if the work still needs it.
+
+Alondra checks this after every command, so a task an older release left in that state is freed by
+the first command after the update, with nothing for the user to do. A change already drafted waits
+for the user on its card as before, and in a task without stages the agent drafts its own changes,
+so neither is dropped this way.
+
 ## How the agent hears of a decision on its specs
 <!-- section: task-flow.approval-notice-overview explains: task-flow.approval-notice -->
 
@@ -280,3 +295,9 @@ written over a version that is gone: the delivery is refused naming the file and
 a change of the specs lets the user approve it again with the default branch's change in view.
 Approving it again keeps what the base branch held at that moment as the file's earlier text. A
 reference page the task never proposed is still reviewed with the delivery rather than compared.
+
+Every commit the delivery reads is compared this way: the one the task's worktree is at and the
+commit of each of its pull requests, so a pull request whose branch brought the default branch in
+with a clean merge is accepted too. Only the worktrees of the task's own repository are compared
+with its approved specs: a worktree of another repository holds that repository's files, never
+the task's approved ones, and once its pull request closes without merging no check reads it.

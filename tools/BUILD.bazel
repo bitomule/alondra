@@ -153,6 +153,18 @@ sh_test(
     timeout = "moderate",
 )
 
+# Fails on an iOS test whose runner is not simpool's: any other runner makes simulators of its own.
+sh_test(
+    name = "simpool_runner_test",
+    srcs = ["tests/test_simpool_runner.py"],
+    data = [
+        "simpool_runner.py",
+        "test_limits.py",
+        "//:tree",
+    ],
+    size = "small",
+)
+
 # Fails when the main cycle of a crate's production modules grows past its limit in module_cycles.tsv.
 sh_test(
     name = "module_cycles_test",
@@ -221,6 +233,7 @@ sh_test(
         "clock_guard.py",
         "mac_inventory.py",
         "mac_inventory_exempt.tsv",
+        "mac_inventory_inputs.txt",
         "state_inventory.py",
         "//:tree",
     ],
@@ -428,12 +441,17 @@ sh_test(
     data = [
         ":manual_tests",
         "tests/manual_tests.txt",
-        "//:alondra.toml",
-        "//:specs/legacy/boundary.toml",
     ],
     env = {
         "MANUAL_TESTS": "$(rootpath :manual_tests)",
         "MANUAL_TESTS_LIST": "$(rootpath tests/manual_tests.txt)",
     },
     size = "small",
+)
+
+# The tools' scripts, for the test that checks they only run commands `alondra` has.
+filegroup(
+    name = "scripts",
+    srcs = glob(["*.py", "*.sh", "tests/*.py"]),
+    visibility = ["//crates/alondra:__pkg__"],
 )

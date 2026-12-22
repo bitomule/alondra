@@ -749,6 +749,7 @@ pub const CHECKS: &[Check] = &[
     Check { id: "claude.profile", run: run_profile },
     Check { id: "claude.signin", run: run_signin },
     Check { id: "projects", run: run_projects },
+    Check { id: "worktrees", run: super::worktrees::check },
     Check { id: "identity", run: run_identity },
     Check { id: "config", run: run_config },
     Check { id: "service", run: run_service },

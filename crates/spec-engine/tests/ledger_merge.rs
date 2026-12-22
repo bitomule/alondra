@@ -26,7 +26,7 @@ fn many(values: &[&str]) -> Vec<String> {
     values.iter().map(|value| fingerprint(value)).collect()
 }
 
-// spec: spec-engine.ledger-merge/suites-keep-both-sides
+// spec: spec-engine/ledger-merge/suites-keep-both-sides [unit]
 #[test]
 fn two_suite_entries_keep_the_fingerprints_of_both_sides() {
     let ours = suite_line(&many(&["b", "a"]));
@@ -35,7 +35,7 @@ fn two_suite_entries_keep_the_fingerprints_of_both_sides() {
     assert_eq!(joined(SUITE_ENTRY, &ours, &theirs), suite_line(&many(&["b", "c", "a"])));
 }
 
-// spec: spec-engine.ledger-merge/newest-of-each-side-survives
+// spec: spec-engine/ledger-merge/newest-of-each-side-survives [unit]
 #[test]
 fn with_more_than_8_fingerprints_the_newest_of_each_side_are_kept() {
     let ours = many(&["01", "02", "03", "04", "05", "06", "07", "08"]);
@@ -46,7 +46,7 @@ fn with_more_than_8_fingerprints_the_newest_of_each_side_are_kept() {
     assert_eq!(bytes, suite_line(&many(&["01", "f1", "02", "f2", "03", "f3", "04", "f4"])));
 }
 
-// spec: spec-engine.ledger-merge/scenario-records-keep-both-sides
+// spec: spec-engine/ledger-merge/scenario-records-keep-both-sides [unit]
 #[test]
 fn two_scenario_entries_keep_the_records_of_both_sides_kind_by_kind() {
     let (a, b, j, evidence) = (fingerprint("a"), fingerprint("b"), fingerprint("1"), fingerprint("e"));
@@ -59,7 +59,7 @@ fn two_scenario_entries_keep_the_records_of_both_sides_kind_by_kind() {
     assert_eq!(bytes, format!("{}\n{}\n{judged}", record("adequate", &a, "met"), record("adequate", &b, "met")));
 }
 
-// spec: spec-engine.ledger-merge/unmet-wins-at-the-same-fingerprint
+// spec: spec-engine/ledger-merge/unmet-wins-at-the-same-fingerprint [unit]
 #[test]
 fn where_both_sides_judged_the_same_fingerprint_unmet_wins() {
     let a = fingerprint("a");
@@ -70,7 +70,7 @@ fn where_both_sides_judged_the_same_fingerprint_unmet_wins() {
     }
 }
 
-// spec: spec-engine.ledger-merge/format-1-sides-join
+// spec: spec-engine/ledger-merge/format-1-sides-join [unit]
 #[test]
 fn a_side_written_by_format_1_joins_like_any_other() {
     let ours = include_str!("../fixtures/ledger/format-1/suite.toml");
@@ -79,7 +79,7 @@ fn a_side_written_by_format_1_joins_like_any_other() {
     assert_eq!(joined(SUITE_ENTRY, ours, &theirs), suite_line(&many(&["0123456789abcdef", "b"])));
 }
 
-// spec: spec-engine.ledger-merge/joining-is-stable
+// spec: spec-engine/ledger-merge/joining-is-stable [unit]
 #[test]
 fn joining_an_entry_with_itself_changes_nothing() {
     let entry = include_str!("../fixtures/ledger/format-2/suite.toml");
@@ -89,7 +89,7 @@ fn joining_an_entry_with_itself_changes_nothing() {
     assert_eq!(joined(FULL_ENTRY, scenario, scenario), scenario);
 }
 
-// spec: spec-engine.ledger-merge/unreadable-side-is-not-joined
+// spec: spec-engine/ledger-merge/unreadable-side-is-not-joined [unit]
 #[test]
 fn a_side_the_engine_cannot_read_is_not_joined() {
     let ours = suite_line(&many(&["a"]));
@@ -101,7 +101,7 @@ fn a_side_the_engine_cannot_read_is_not_joined() {
     assert!(refused.message.starts_with("their version: "), "{}", refused.message);
 }
 
-// spec: spec-engine.ledger-merge/joined-entry-is-still-checked
+// spec: spec-engine/ledger-merge/joined-entry-is-still-checked [unit]
 #[test]
 fn joining_does_not_make_the_merged_tree_valid() {
     let tree = billing();

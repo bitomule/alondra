@@ -58,6 +58,18 @@ impl Gate<'_> {
         self.port.waits_for_slot(self.domain, state, task)
     }
 
+    pub fn may_run_commands(&self, task: &TaskId, now: Millis) -> bool {
+        self.port.may_run_commands(self.domain, task, now)
+    }
+
+    pub fn commands_ended(&self, task: &TaskId) {
+        self.port.commands_ended(self.domain, task);
+    }
+
+    pub fn record_turn_holds(&self, now: Millis) {
+        self.port.record_turn_holds(self.domain, now);
+    }
+
     pub fn owner_ended(&self, task: &TaskId, ends: &dyn Fn()) {
         self.port.owner_ended(self.domain, task, ends);
     }

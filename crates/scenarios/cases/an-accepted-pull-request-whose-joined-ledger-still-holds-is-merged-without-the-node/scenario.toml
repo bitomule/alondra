@@ -1,4 +1,4 @@
-# spec: branch-update.delivered-pr/accepted-joined-entry-merges-without-the-node
+# spec: branch-update/delivered-pr/accepted-joined-entry-merges-without-the-node [unit]
 name = "a task without stages delivered a pull request the user then accepted, and main moved on recording the ledger entry of a suite at a fingerprint of its own, which the branch changed too: Alondra joins both versions at the new head, the branch's fingerprint still holds and the pull request is merged without waking the node"
 max_virtual = "3h"
 
@@ -194,3 +194,11 @@ check = "pr_state_in"
 repository = "demo/app"
 pr = 7
 state = "merged"
+
+[[step.expect]]
+check = "node_told"
+text = "it has conflicts with"
+times = 0
+
+[[step.expect]]
+check = "no_user_card"

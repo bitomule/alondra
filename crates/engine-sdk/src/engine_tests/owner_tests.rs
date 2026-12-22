@@ -269,7 +269,7 @@ fn an_observation_the_adapter_refuses_is_discarded_with_why_and_the_next_one_set
 
 /// An observation discarded whole that held the end of the running turn is not lost with it: the
 /// lifecycle records the end it could not apply and ends its open turn.
-// spec: task-flow.contradiction/discarded-observation-ends-the-turn
+// spec: task-flow/contradiction/discarded-observation-ends-the-turn [unit]
 #[test]
 fn a_discarded_observation_that_ended_the_running_turn_still_ends_it() {
     super::wired();
@@ -360,4 +360,25 @@ fn every_observation_ends_settled_or_discarded_and_none_settleable_is_lost() {
 fn commit(runtime: &DomainRuntime, batch: &OrderedObservation, normalizer: &Normalizer) -> std::result::Result<ObservationAcceptance, StoreError> {
     let state = Arc::clone(runtime.read().state());
     crate::sdk_owner::commit_observation(runtime, &scope_of(&state), &binding(), 1, batch, normalizer, no_home(), None).map(|(acceptance, _)| acceptance)
+}
+
+#[test]
+fn a_worktree_reported_while_git_cannot_be_launched_is_recorded_once_git_runs() {
+    super::wired();
+    let (fixture, store, execution) = running();
+    let runtime = runtime(&fixture, store);
+    let root = crate::test_support::Directory::new();
+    let dir = alondra_engine_doubles::worktrees::testing::task_worktree(&root, "t");
+    let path = dir.to_str().unwrap().to_owned();
+    let outage = root.join(alondra_engine_doubles::worktrees::GIT_CANNOT_RUN);
+    std::fs::write(&outage, "").unwrap();
+    let reported = Normalizer::Facts(vec![Observation::WorktreeMade { path: path.clone(), branch: None, subagent: false }]);
+    commit(&runtime, &batch(&execution, 1), &reported).unwrap();
+    let task_of = || runtime.read().state().tasks[&task()].clone();
+    assert!(!task_of().worktrees.contains_key(&path));
+
+    assert!(crate::task_worktrees::recover_noted(&runtime, &task_of()).is_err(), "git still does not run");
+    std::fs::remove_file(&outage).unwrap();
+    let recovered = crate::task_worktrees::recover_noted(&runtime, &task_of()).unwrap();
+    assert_eq!(recovered.worktrees[&path].origin, WorktreeOrigin::Entered);
 }

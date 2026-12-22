@@ -270,6 +270,10 @@ fn an_answer_that_does_not_reach_the_mac_is_tried_again_in_silence_with_the_same
         app.on_msg(Msg::ViewAction { request: request.clone(), result: Err(failure) });
         assert!(app.optimistic.hides(&Key(pr_id.clone())), "the card stays out while it is retried");
         assert_eq!(flash(&app), shown, "nothing says it failed");
+        let before = posted(&app).len();
+        app.tick_answers(now_millis() + 20_000);
+        assert_eq!(posted(&app).len(), before, "no clock sends it again");
+        app.mac_answered();
         app.tick_answers(now_millis() + 20_000);
     }
     let sent = posted(&app);
@@ -292,6 +296,9 @@ fn an_action_the_mac_is_still_running_is_retried_in_silence_and_ends_with_its_re
     app.on_msg(Msg::ViewAction { request: request.clone(), result: Err(Delivery::Running) });
     assert!(app.optimistic.hides(&Key(pr_id.clone())), "the card stays out while the Mac works on it");
     assert_eq!(flash(&app), shown, "nothing says it failed");
+    app.tick_answers(now_millis() + 20_000);
+    assert_eq!(posted(&app).len(), 1, "no clock asks again");
+    app.mac_answered();
     app.tick_answers(now_millis() + 20_000);
     let sent = posted(&app);
     assert_eq!(sent.len(), 2, "asked again");
@@ -353,7 +360,8 @@ fn failed_views_feed_marks_cached_tasks_as_outdated_until_recovery() {
     app.screen = Screen::Tasks;
     app.on_msg(Msg::home(Ok(serde_json::from_value(view_fixture("tasks-tui.json")).unwrap())));
     app.on_msg(Msg::ViewFeed(Err(crate::client::availability::ViewFailure { error: anyhow::anyhow!("offline"), availability: crate::client::availability::Availability::Unavailable })));
-    assert!(app.offline);
+    assert!(app.connection.is_unreachable());
+    app.connection = crate::tui::connection::Connection::Unreachable { since: 0 };
     assert!(screen(&mut app, 120, 26).contains("saved data · connection lost"));
     let status = app.view_status.clone().unwrap();
     app.on_msg(Msg::ViewFeed(Ok(crate::client::ViewsFeed {
@@ -366,7 +374,7 @@ fn failed_views_feed_marks_cached_tasks_as_outdated_until_recovery() {
         superseded: false,
         service: None,
     })));
-    assert!(!app.offline);
+    assert!(!app.connection.is_unreachable());
 }
 
 #[test]
@@ -964,7 +972,7 @@ fn card_detail_starts_with_the_title_and_keeps_agent_and_age_metadata() {
     let card = question_card();
     let lines = text_of(&crate::tui::view_render::document_lines(&card, 80, false, false));
     assert_eq!(lines[0], "Choose the welcome copy");
-    assert!(lines.iter().any(|line| line.starts_with("Restore the native review experience · Demo Garden · ")
+    assert!(lines.iter().any(|line| line.starts_with("? Decide · Restore the native review experience · Demo Garden · ")
         && (line.ends_with(" ago") || line.ends_with("Sep 30"))), "{lines:#?}");
     assert!(!lines.iter().any(|line| line.contains("DECIDE")), "the frame carries the kind: {lines:#?}");
     assert_eq!(
@@ -976,7 +984,7 @@ fn card_detail_starts_with_the_title_and_keeps_agent_and_age_metadata() {
 }
 
 #[test]
-fn detail_pane_is_titled_with_the_kind_of_the_card() {
+fn detail_pane_names_the_kind_of_the_card_in_its_body_and_keeps_a_plain_frame() {
     crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
     let (tx, _rx) = std::sync::mpsc::sync_channel(8);
     let mut app = App::new(tx);
@@ -987,8 +995,8 @@ fn detail_pane_is_titled_with_the_kind_of_the_card() {
         result: Ok(question_card()),
     });
     let shown = screen(&mut app, 120, 26);
-    assert!(shown.contains(" decide "), "{shown}");
-    assert!(!shown.contains(" Detail "), "{shown}");
+    assert!(shown.contains("? Decide"), "{shown}");
+    assert!(shown.contains(" Detail ") && !shown.contains(" decide "), "{shown}");
 }
 
 #[test]
@@ -1002,9 +1010,10 @@ fn reader_header_names_the_real_kind_and_the_agent() {
     app.open_reader();
     let shown = screen(&mut app, 120, 20);
     assert!(
-        shown.contains("? decide · Restore the native review experience · Choose the welcome copy"),
+        shown.contains("? decide · Restore the native review experience") && shown.matches("Choose the welcome copy").count() == 1,
         "{shown}"
     );
+    assert_eq!(shown.matches("Choose the welcome copy").count(), 1, "{shown}");
     assert!(!shown.contains("item"), "{shown}");
 }
 
@@ -1015,7 +1024,7 @@ fn before_the_first_answer_the_screen_says_it_is_connecting_or_not_answering() {
     let mut app = App::new(tx);
     let shown = screen(&mut app, 100, 20);
     assert!(shown.contains("Connecting to alondrad…") && shown.contains(" Inbox "), "{shown}");
-    app.offline = true;
+    app.connection.lost(0);
     assert!(screen(&mut app, 100, 20).contains("alondrad is not responding · retrying…"));
     crate::i18n::set_for_this_thread(crate::i18n::Lang::Es);
     assert!(screen(&mut app, 100, 20).contains("alondrad no responde · reintentando…"));
@@ -1525,7 +1534,7 @@ fn an_answer_unconfirmed_for_thirty_seconds_brings_its_card_back_saying_which_an
     served_merge_card(&mut app);
     press(&mut app, KeyCode::Char('1'));
     let sent = posted(&app);
-    assert_eq!(sent.len(), 3, "the retry after the failure, then the answer again");
+    assert_eq!(sent.len(), 2, "the first attempt, then the answer again: no clock sent a retry");
     assert_eq!(sent.last().unwrap().1, first, "answering again sends the same command, which the daemon does once");
     assert!(!app.inbox_keys().contains(&Key(origin)), "and the card leaves again");
 }
@@ -2313,7 +2322,7 @@ fn card_title_contract_tui_uses_fields_without_text_comparison() {
     let kind = crate::tui::view_render::document_kind(&view).unwrap();
     assert!(!kind.is_empty());
     let lines = text_of(&crate::tui::view_render::document_lines(&view, 100, false, false)).join("\n");
-    assert!(!lines.contains(&kind.to_uppercase()), "the kind belongs to the pane frame: {lines}");
+    assert!(!lines.contains(&kind.to_uppercase()), "the kind is named as a glyph and a name, not in capitals: {lines}");
     assert_eq!(lines.matches("Release design").count(), 1, "{lines}");
     assert_eq!(lines.matches("Choose a design").count(), 1, "{lines}");
     assert!(!lines.contains("A wrapper title"), "{lines}");
@@ -2342,7 +2351,7 @@ fn card_title_contract_tui_uses_fields_without_text_comparison() {
     card.state = Some(alondra_views::Label { text: "Ready for review".into(), tone: alondra_views::Tone::Info, elapsed: None });
     let lines = text_of(&crate::tui::view_render::card_lines(&card, 100));
     assert_eq!(lines[0], "Release design");
-    assert!(lines.iter().any(|line| line.starts_with("Ready for review")), "{lines:#?}");
+    assert!(lines.iter().any(|line| line.contains("Ready for review")), "{lines:#?}");
 }
 
 #[test]
@@ -2354,5 +2363,5 @@ fn a_card_says_in_the_terminal_why_its_merge_waits() {
     let view = serde_json::from_value(card).unwrap();
     let card = crate::tui::view_render::typed_card(&view).unwrap();
     let lines = text_of(&crate::tui::view_render::card_lines(card, 100));
-    assert!(lines.iter().any(|line| line == "PR #12 can't merge yet: it needs a review on GitHub."), "{lines:#?}");
+    assert!(lines.iter().any(|line| line == "▌ ⚠ PR #12 can't merge yet: it needs a review on GitHub."), "{lines:#?}");
 }

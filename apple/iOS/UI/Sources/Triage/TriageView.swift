@@ -1,3 +1,4 @@
+// implements: github-reads
 import AlondraFeatures
 import AlondraDesign
 import AlondraContract
@@ -58,7 +59,7 @@ public struct TriageView: View {
             } else if store.screen.document == nil {
                 VStack(spacing: 16) {
                     ProgressView().controlSize(.large).tint(Palette.dawn)
-                    Text("Connecting to your Mac…").font(.subheadline).foregroundStyle(.secondary)
+                    Text(waitingText).font(.subheadline).foregroundStyle(.secondary)
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if store.orderedIDs.isEmpty {
                 empty
@@ -126,8 +127,15 @@ public struct TriageView: View {
         .padding(.bottom, 14)
     }
 
+    private var waitingText: String {
+        switch indicators.wait {
+        case .mac: String(localized: "Connecting to your Mac…")
+        case .data: String(localized: "Loading your inbox…")
+        }
+    }
+
     private var summary: Text {
-        Text(store.headerText ?? String(localized: "Connecting to your Mac…"))
+        Text(store.headerText ?? waitingText)
     }
 
     /// Cards that arrived while the person was reading wait right behind; this brings the first forward.

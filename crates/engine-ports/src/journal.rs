@@ -176,6 +176,8 @@ pub trait Journal: Send {
     /// Whether a batch that ended with its result was handed the orchestrator notice of `interaction_id`.
     fn orchestrator_notice_read(&self, interaction_id: &str) -> Result<bool>;
     fn pending_messages(&self) -> Result<Vec<OutboxMessage>>;
+    /// Whether the node of `task` is owed a message that is not an input of its lifecycle yet.
+    fn owes_node_a_message(&self, task: &TaskId) -> Result<bool>;
     fn plan_account_move(&mut self, _task: &TaskId, _plan: &AccountMovePlan) -> Result<i64>;
     fn planned_tasks(&self) -> Result<std::collections::BTreeMap<TaskId, i64>>;
     fn post_merge_check(&self, task_id: &TaskId) -> Result<Option<PostMergeCheck>>;
@@ -237,6 +239,8 @@ pub trait Journal: Send {
     fn task_state_times(&self) -> Result<std::collections::BTreeMap<TaskId, i64>>;
     fn task_was_launched(&self, task_id: &TaskId) -> Result<bool>;
     fn task_worktree(&self, task_id: &TaskId) -> Result<Option<String>>;
+    fn unchecked_worktrees(&self, task_id: &TaskId) -> Result<Vec<crate::worktrees::Unchecked>>;
+    fn forget_unchecked_worktree(&mut self, task_id: &TaskId, path: &str) -> Result<()>;
     fn task_worktrees(&self) -> Result<Vec<(TaskId, String)>>;
     fn pr_branches(&self) -> Result<std::collections::BTreeMap<alondra_domain_model::PrId, String>>;
     fn record_pr_branch(&mut self, pr: &alondra_domain_model::PrId, branch: &str) -> Result<()>;

@@ -188,7 +188,7 @@ fn task() -> TaskId {
     TaskId::from(ECHO)
 }
 
-// spec: daemon-memory.history-summary/summarized-after-thirty-days
+// spec: daemon-memory/history-summary/summarized-after-thirty-days [unit]
 #[test]
 fn the_events_of_a_task_ended_thirty_days_ago_give_way_to_its_summary() {
     let home = home_with_echo(240);
@@ -204,7 +204,7 @@ fn the_events_of_a_task_ended_thirty_days_ago_give_way_to_its_summary() {
     assert_eq!(state.lifecycle_of(&task()).unwrap().revision(), revision as u64);
 }
 
-// spec: daemon-memory.history-summary/kept-before-thirty-days
+// spec: daemon-memory/history-summary/kept-before-thirty-days [unit]
 #[test]
 fn a_task_ended_less_than_thirty_days_ago_or_running_keeps_its_events() {
     let home = home_with_echo(240);
@@ -217,7 +217,8 @@ fn a_task_ended_less_than_thirty_days_ago_or_running_keeps_its_events() {
     assert_eq!((events_of(&home, "running-0"), summary_of(&home, "running-0")), (running, None));
 }
 
-// spec: daemon-memory.history-summary/days-count-from-the-last-end
+// spec: daemon-memory/history-summary/days-count-from-the-last-end [unit]
+// spec: daemon-memory/history-summary/days-count-from-the-last-end-2 [unit]
 #[test]
 fn the_thirty_days_count_from_the_last_time_the_task_ended() {
     let home = home_with_echo(20);
@@ -233,7 +234,7 @@ fn the_thirty_days_count_from_the_last_time_the_task_ended() {
     assert_eq!((events_of(&home, ECHO), summary_of(&home, ECHO)), (0, Some(echo_revision(20))));
 }
 
-// spec: daemon-memory.history-summary/history-reads-the-same
+// spec: daemon-memory/history-summary/history-reads-the-same [unit]
 #[test]
 fn the_tasks_history_of_states_and_times_reads_the_same_after_the_summary() {
     let home = home_with_echo(20);
@@ -274,7 +275,7 @@ fn fold(home: &Home) {
     while store.record_ended_tasks(256).unwrap() == 256 {}
 }
 
-// spec: daemon-memory.history-summary/metrics-read-the-same
+// spec: daemon-memory/history-summary/metrics-read-the-same [unit]
 #[test]
 fn metrics_and_the_tasks_lasting_record_read_the_same_after_the_summary() {
     let home = home_with_echo(20);
@@ -305,7 +306,7 @@ fn echo_failure(home: &Home) -> Option<ReportedFailure> {
     open(home).state().unwrap().with_details_of([&task()]).unwrap().task_failure(&task())
 }
 
-// spec: daemon-memory.history-summary/later-facts-kept
+// spec: daemon-memory/history-summary/later-facts-kept [unit]
 #[test]
 fn what_is_read_again_about_an_ended_task_survives_the_summary() {
     let home = home_with_echo(20);
@@ -320,7 +321,7 @@ fn what_is_read_again_about_an_ended_task_survives_the_summary() {
     assert_eq!(echo_failure(&home), failure);
 }
 
-// spec: daemon-memory.history-summary/later-facts-kept
+// spec: daemon-memory/history-summary/later-facts-kept [unit]
 #[test]
 fn the_summary_of_a_released_task_keeps_the_failure_its_pause_cards_explain() {
     for (pause, expected) in [(EchoPause::User, None), (EchoPause::HostLost, Some(ReportedFailure::NotResumed))] {
@@ -355,7 +356,7 @@ fn reopened_with_its_events(home: &Home) -> std::sync::Arc<alondra_domain::TaskL
     runtime.state().unwrap().lifecycle_of(&task()).unwrap()
 }
 
-// spec: daemon-memory.history-summary/reopened-summarized-task
+// spec: daemon-memory/history-summary/reopened-summarized-task [unit]
 #[test]
 fn a_summarized_task_reopens_from_its_summary() {
     let home = home_with_echo(240);
@@ -373,7 +374,7 @@ fn a_summarized_task_reopens_from_its_summary() {
     assert_eq!(first_revision_after(&home, revision), Some(revision + 1));
 }
 
-// spec: daemon-memory.history-summary/reopened-after-restart
+// spec: daemon-memory/history-summary/reopened-after-restart [unit]
 #[test]
 fn a_summarized_task_reopens_after_a_restart() {
     let home = home_with_echo(240);
@@ -406,7 +407,7 @@ fn summarized_and_ended_again(home: &Home, again: i64) -> i64 {
     revision
 }
 
-// spec: daemon-memory.history-summary/summarized-again
+// spec: daemon-memory/history-summary/summarized-again [unit]
 #[test]
 fn a_reopened_summarized_task_is_summarized_again_thirty_days_after_it_ends_again() {
     let home = home_with_echo(240);
@@ -423,7 +424,7 @@ fn a_reopened_summarized_task_is_summarized_again_thirty_days_after_it_ends_agai
     assert_eq!(echo_folders(&home), BTreeSet::from(["node-a".to_owned(), "node-b".to_owned()]));
 }
 
-// spec: daemon-memory.history-summary/only-summarized-events-go
+// spec: daemon-memory/history-summary/only-summarized-events-go [unit]
 #[test]
 fn the_store_refuses_to_delete_events_no_summary_covers() {
     let home = home_with_echo(240);
@@ -440,7 +441,7 @@ fn the_store_refuses_to_delete_events_no_summary_covers() {
 
 const PREVIOUS_GUARD: &str = "CREATE TRIGGER lifecycle_event_retained BEFORE DELETE ON lifecycle_events\n BEGIN SELECT RAISE(ABORT,'lifecycle journal is retained'); END";
 
-// spec: daemon-memory.history-summary/existing-database-upgrades
+// spec: daemon-memory/history-summary/existing-database-upgrades [unit]
 #[test]
 fn a_database_written_before_the_summary_opens_and_keeps_every_event() {
     let home = Home::built(&Shape { tasks: 2_000, running: 60, ended_events: 20_000, busiest_events: 300, running_events: 600, cards: 0, validations: 0, outputs: 0, ..SMALL });
@@ -474,7 +475,7 @@ fn size_of_files(home: &Home) -> u64 {
     }).sum()
 }
 
-// spec: daemon-memory.history-summary/space-given-back
+// spec: daemon-memory/history-summary/space-given-back [unit]
 #[test]
 fn the_space_the_summarized_events_took_is_given_back_to_the_disk() {
     let home = Home::built(&Shape { tasks: 400, running: 10, ended_events: 460_000, busiest_events: 3_000, running_events: 100, cards: 0, validations: 0, outputs: 0, ended_at: ended_at_t0, ..SMALL });

@@ -1,5 +1,7 @@
+// implements: task-flow
 //! What Alondra reads of a commit of a task with git and the spec engine, for the guard of its
 //! delivery: facts only. The domain decides with them (`alondra_domain_model::delivery_validation`).
+use crate::probata_reading::{ProbataReading, ProbataUnread};
 use crate::spec_worktrees::SpecWorktrees;
 use alondra_domain_model::delivery_validation::{CommitReading, LedgerEntry, SpecFileChange, MAX_READING_PROBLEMS, MAX_UNCOVERED};
 use alondra_domain_model::specs::{self, engine, Files, SpecFiles, SpecMode};
@@ -36,7 +38,7 @@ pub fn owed_items(project: &engine::Project, report: &engine::Report) -> Vec<Val
 /// and the one Alondra found in the commit, so a refusal says what differs.
 pub fn fingerprint_notes(project: &engine::Project, items: &[ValidationItem]) -> Vec<String> {
     items.iter().filter_map(|item| {
-        let recorded = project.recorded(&item.subject, item.kind.engine())?;
+        let recorded = project.recorded(&item.subject, item.kind.engine()?)?;
         (recorded.inputs != item.inputs).then(|| format!("{} ({}): the ledger expects {}, the commit has {}", item.subject, item.kind.as_str(), recorded.inputs, item.inputs))
     }).collect()
 }
@@ -95,7 +97,7 @@ pub fn uncovered_paths(project: &engine::Project, changed: &[String]) -> Vec<Str
 }
 
 fn empty(commit: &str, worktree: bool) -> CommitReading {
-    CommitReading { commit: commit.to_owned(), worktree, specs: true, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![], base: None, tip: None, pr_base: None, default_branch: None, spec_changes: vec![], uncovered: vec![], uncovered_count: 0 }
+    CommitReading { commit: commit.to_owned(), worktree, specs: true, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![], base: None, tip: None, pr_base: None, default_branch: None, spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None }
 }
 
 /// A reading that says why Alondra could not read `commit`: a fact like any other, which never
@@ -105,12 +107,13 @@ pub fn unreadable(commit: &str, why: &str) -> CommitReading {
 }
 
 /// What Alondra reads of `commit` in the repository at `root` for `task`, whose branch may hold
-/// `allowed` otherwise than its base. A commit whose base cannot be read is not read: what it says
+/// `allowed` otherwise than its base: each approved file compared by the change from what it held
+/// before the proposal (`before`), the way the worktree's is. A commit whose base cannot be read is not read: what it says
 /// of specs is never taken without comparing it with its base. A pull request's commit is compared
 /// with where it leaves `tip`, the commit GitHub reports its base branch at, never with what the
 /// repository's own references say; the worktree's, read for a delivery without a pull request,
 /// with the repository's default branch.
-pub fn read_commit(port: &dyn SpecWorktrees, root: &Path, task: &Task, commit: &str, github: Option<&GitHubBase>, allowed: &SpecFiles) -> Result<CommitReading, String> {
+pub fn read_commit(port: &dyn SpecWorktrees, root: &Path, task: &Task, commit: &str, github: Option<&GitHubBase>, allowed: &SpecFiles, before: &SpecFiles) -> Result<CommitReading, DeliveryUnread> {
     let mut reading = empty(commit, github.is_none());
     let files = port.commit(root, commit)?;
     let mut tip = None;
@@ -126,9 +129,19 @@ pub fn read_commit(port: &dyn SpecWorktrees, root: &Path, task: &Task, commit: &
     };
     let base = port.commit(root, &base_commit)?;
     reading.base = Some(base_commit.clone());
-    match specs::drift(&*files, &*base, allowed) {
-        Ok(found) => reading.spec_changes = found.into_iter().take(MAX_SCOPE_FILES).map(|drift| SpecFileChange { path: drift.path, approved: drift.approved }).collect(),
+    match specs::drift_by_lines(&*files, &*base, allowed, before) {
+        Ok((found, _)) => reading.spec_changes = found.into_iter().take(MAX_SCOPE_FILES).map(|drift| SpecFileChange { path: drift.path, approved: drift.approved }).collect(),
         Err(problem) => reading.problems.push(format!("alondra.toml cannot be read: {}", problem.located())),
+    }
+    if uses_probata(&*files) {
+        let found = port.probata(root, commit, Some(&base_commit)).map_err(|unread| DeliveryUnread::of_probata(commit, unread))?;
+        reading.uncovered_count = found.uncovered.len() as u32;
+        reading.uncovered = found.uncovered.iter().take(MAX_UNCOVERED).cloned().collect();
+        reading.ledger = found.ledger();
+        reading.ledger.truncate(MAX_ROUND_ITEMS);
+        hold(&mut reading, &found, found.owed());
+        since_handed(port, root, task, &mut reading, github.zip(tip.as_deref().map(|tip| tip as &dyn Files)), &*files, &[DONE_CHECK_LEDGER.to_owned()])?;
+        return Ok(reading);
     }
     let project = match load(&*files) {
         Ok(Some(project)) => project,
@@ -153,16 +166,40 @@ pub fn read_commit(port: &dyn SpecWorktrees, root: &Path, task: &Task, commit: &
     reading.uncovered_count = uncovered.len() as u32;
     reading.uncovered = uncovered.into_iter().take(MAX_UNCOVERED).collect();
     reading.stray = stray_ledger(&project, &report, &branch);
-    if let Some(round) = task.validation.current() {
-        reading.since = Some(round.implemented.clone());
-        let changed = outside_ledgers(port.changed(root, &round.implemented, commit)?, &[ledger.clone(), DONE_CHECK_LEDGER.to_owned()]);
-        let changed = match (github, &tip) {
-            (Some(github), Some(tip)) => not_from_base(port, root, &round.implemented, (&github.tip, &**tip), &*files, changed)?,
-            _ => changed,
-        };
-        reading.changed = changed.into_iter().take(MAX_SCOPE_FILES).collect();
-    }
+    since_handed(port, root, task, &mut reading, github.zip(tip.as_deref().map(|tip| tip as &dyn Files)), &*files, &[ledger, DONE_CHECK_LEDGER.to_owned()])?;
     Ok(reading)
+}
+
+/// Whether Probata reads the specs of a commit whose files are `files`, with specs turned on.
+pub fn uses_probata(files: &dyn Files) -> bool {
+    specs::read_by_probata(files) && !matches!(specs::mode(files), Ok((SpecMode::Off, _)))
+}
+
+/// What Probata lists of the commit, kept in its reading: `owed` of it, why it cannot be read and
+/// what `origin` lacks.
+fn hold(reading: &mut CommitReading, found: &ProbataReading, owed: Vec<ValidationItem>) {
+    reading.owed = owed.into_iter().take(MAX_ROUND_ITEMS).collect();
+    reading.problems.extend(found.problems.iter().map(crate::probata_reading::ProbataProblem::located));
+    reading.problems.truncate(MAX_READING_PROBLEMS);
+    reading.shared_ledger = Some(found.shared_ledger());
+}
+
+/// Adds to the reading of a commit the files that changed since the commit the implementer of the
+/// task's round handed over, outside `ledgers` and what came from the base `github` reports.
+fn since_handed(port: &dyn SpecWorktrees, root: &Path, task: &Task, reading: &mut CommitReading, github: Option<(&GitHubBase, &dyn Files)>, files: &dyn Files, ledgers: &[String]) -> Result<(), String> {
+    let Some(round) = task.validation.current() else { return Ok(()) };
+    reading.since = Some(round.implemented.clone());
+    let handed_over_is_in_history = port.merge_base(root, &reading.commit, &round.implemented).is_ok_and(|fork| fork == round.implemented);
+    if !handed_over_is_in_history {
+        return Ok(());
+    }
+    let changed = outside_ledgers(port.changed(root, &round.implemented, &reading.commit)?, ledgers);
+    let changed = match github {
+        Some((github, tip)) => not_from_base(port, root, &round.implemented, (&github.tip, tip), files, changed)?,
+        None => changed,
+    };
+    reading.changed = changed.into_iter().take(MAX_SCOPE_FILES).collect();
+    Ok(())
 }
 
 /// The files `commit` changed since `implemented`, the commit the implementer handed over, outside
@@ -186,11 +223,6 @@ fn not_from_base(port: &dyn SpecWorktrees, root: &Path, implemented: &str, (tip,
     Ok(changed.into_iter().filter(|path| handed.digest(path) != forked.digest(path) || files.digest(path) != base.digest(path)).collect())
 }
 
-/// What Alondra reads before a delivery of `task_id` in stages: the commit each of its open pull
-/// requests is at, against the commit GitHub reports its base branch at (`tips`, by pull request),
-/// and the commit its worktree is at for a delivery without one. A commit it cannot read, a pull
-/// request of another repository included, refuses the delivery: what is read never depends on a
-/// remote or a reference the agent can change.
 /// What GitHub reports of a pull request's base: the branch it targets, the commit that branch is
 /// at, and the repository's default branch.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -200,20 +232,132 @@ pub struct GitHubBase {
     pub default_branch: String,
 }
 
-pub fn read_delivery(port: &dyn SpecWorktrees, state: &DomainState, task_id: &TaskId, tips: &BTreeMap<PrId, GitHubBase>) -> Result<Vec<CommitReading>, String> {
+/// Why Alondra could not read a delivery's commits.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DeliveryUnread {
+    /// git or the spec engine could not read one of them.
+    Commit(String),
+    /// The task holds no worktree of `repository`, the repository of its pull request `pr`
+    /// (`owner/repo#N`), to read its commit in.
+    NoWorktreeOf { pr: String, repository: String },
+    /// Probata reads a commit in the task's worktree, and these files of it are in no commit.
+    NotClean(Vec<String>),
+    /// The task's worktree is at `head`, not at the delivered `commit` Probata has to read there.
+    NotCheckedOut { commit: String, head: String },
+}
+
+impl DeliveryUnread {
+    fn of_probata(commit: &str, unread: ProbataUnread) -> Self {
+        match unread {
+            ProbataUnread::NotClean(paths) => Self::NotClean(paths),
+            ProbataUnread::NotCheckedOut { head } => Self::NotCheckedOut { commit: commit.to_owned(), head },
+            ProbataUnread::Failed(why) => Self::Commit(why),
+        }
+    }
+
+    /// The same, saying which commit could not be read when only git or the engine says why.
+    fn at(self, place: impl FnOnce(&str) -> String) -> Self {
+        match self {
+            Self::Commit(why) => Self::Commit(place(&why)),
+            other => other,
+        }
+    }
+}
+
+impl From<String> for DeliveryUnread {
+    fn from(why: String) -> Self {
+        Self::Commit(why)
+    }
+}
+
+impl std::fmt::Display for DeliveryUnread {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Commit(why) => f.write_str(why),
+            Self::NoWorktreeOf { pr, repository } => write!(f, "the task has no worktree of {repository} to read the commit of pull request {pr} in"),
+            Self::NotClean(paths) => ProbataUnread::NotClean(paths.clone()).fmt(f),
+            Self::NotCheckedOut { commit, head } => write!(f, "the task's worktree is at commit {head}, not at {commit}"),
+        }
+    }
+}
+
+/// Where the commit of `pr` is read for `task_id`: in `own`, the task's own worktree, when the pull
+/// request is of its repository; otherwise in the worktree of the task whose `origin` is the pull
+/// request's repository. A task whose own repository is not known reads it in `own`, as before;
+/// one whose repository is another and that holds no worktree of the pull request's is told so.
+/// The second value says the pull request is of another repository.
+fn root_of(port: &dyn SpecWorktrees, state: &DomainState, task_id: &TaskId, own: &Path, pr: &alondra_domain_model::PullRequest) -> Result<(std::path::PathBuf, bool), DeliveryUnread> {
+    let wanted = alondra_domain_model::normalize_pr_repository(&pr.repository);
+    let of = |root: &Path| port.origin(root).map(|origin| alondra_domain_model::normalize_pr_repository(&origin));
+    let home = of(own);
+    if home.as_deref() == Some(wanted.as_str()) {
+        return Ok((own.to_path_buf(), false));
+    }
+    if let Some(root) = port.all(state, task_id).into_iter().find(|root| of(root).as_deref() == Some(wanted.as_str())) {
+        return Ok((root, true));
+    }
+    match home {
+        None => Ok((own.to_path_buf(), false)),
+        Some(_) => Err(DeliveryUnread::NoWorktreeOf { pr: format!("{}#{}", pr.repository, pr.number), repository: pr.repository.clone() }),
+    }
+}
+
+/// Whether `pr` is of the repository of the task's own worktree at `own`, as [`read_delivery`]
+/// takes it; so is every pull request while that repository is not known.
+pub fn of_own_repository(port: &dyn SpecWorktrees, own: &Path, pr: &alondra_domain_model::PullRequest) -> bool {
+    let normalized = alondra_domain_model::normalize_pr_repository;
+    port.origin(own).is_none_or(|origin| normalized(&origin) == normalized(&pr.repository))
+}
+
+/// What Alondra reads of `commit`, the head of a pull request of `repository`, another repository
+/// than the task's own, in the task's worktree of it at `root`: whether it turns specs on and, if
+/// it does, the suites the spec engine lists as not passed there. Nothing else is asked of it.
+pub fn read_other(port: &dyn SpecWorktrees, root: &Path, commit: &str, github: &GitHubBase, repository: &str) -> Result<CommitReading, DeliveryUnread> {
+    let mut reading = CommitReading { repository: Some(repository.to_owned()), ..empty(commit, false) };
+    let files = port.commit(root, commit)?;
+    port.commit(root, &github.tip)?;
+    reading.tip = Some(github.tip.clone());
+    reading.pr_base = Some(github.branch.clone());
+    reading.default_branch = Some(github.default_branch.clone());
+    reading.base = Some(port.merge_base(root, commit, &github.tip)?);
+    if uses_probata(&*files) {
+        let found = port.probata(root, commit, None).map_err(|unread| DeliveryUnread::of_probata(commit, unread))?;
+        let tests = found.owed().into_iter().filter(|item| item.kind.run()).collect();
+        hold(&mut reading, &found, tests);
+        return Ok(reading);
+    }
+    let project = match load(&*files) {
+        Ok(Some(project)) => project,
+        Ok(None) => return Ok(CommitReading { specs: false, ..reading }),
+        Err(problems) => {
+            reading.problems = problems.iter().take(MAX_READING_PROBLEMS).map(|p| format!("{}:{}: {}", p.path, p.line, p.message)).collect();
+            return Ok(reading);
+        }
+    };
+    reading.owed = owed_items(&project, &project.report(None)).into_iter().filter(|item| item.kind == ValidationKind::Suite).take(MAX_ROUND_ITEMS).collect();
+    Ok(reading)
+}
+
+/// What Alondra reads before a delivery of `task_id` in stages: the commit each of its open pull
+/// requests is at, against the commit GitHub reports its base branch at (`tips`, by pull request),
+/// and the commit its worktree is at for a delivery without one. A pull request of another
+/// repository is read in the task's worktree of that repository. A commit it cannot read refuses
+/// the delivery: what is read never depends on a remote or a reference the agent can change.
+pub fn read_delivery(port: &dyn SpecWorktrees, state: &DomainState, task_id: &TaskId, tips: &BTreeMap<PrId, GitHubBase>) -> Result<Vec<CommitReading>, DeliveryUnread> {
     let Some(task) = state.tasks.get(task_id) else { return Ok(vec![]) };
     let gated = task.gated() || task.validates_itself();
     let Some(root) = port.own(state, task_id) else {
-        return if !gated || state.open_prs(task).next().is_none() { Ok(vec![]) } else { Err("the task's worktree is gone, so its pull request cannot be read".into()) };
+        return if !gated || state.open_prs(task).next().is_none() { Ok(vec![]) } else { Err(DeliveryUnread::Commit("the task's worktree is gone, so its pull request cannot be read".into())) };
     };
     let allowed = state.allowed_specs(task);
+    let before = state.allowed_before(task);
     let mut readings = vec![];
     for pr in state.open_prs(task) {
-        let read = tips.get(&pr.id).ok_or_else(|| format!("GitHub did not report the base branch of pull request {}#{}, so its commit cannot be compared with it", pr.repository, pr.number))
-            .and_then(|tip| read_commit(port, &root, task, &pr.head, Some(tip), &allowed).map_err(|why| format!(
-                "the commit {} of pull request {}#{} cannot be read in the task's worktree ({why}). A task in stages delivers pull requests of its own repository only, \
-                 because Alondra reads every delivered commit with the spec engine: close a pull request of another repository, or do that work in a task of its own",
-                pr.head, pr.repository, pr.number)));
+        let read = root_of(port, state, task_id, &root, pr).and_then(|(at, other)| {
+            let tip = tips.get(&pr.id).ok_or_else(|| format!("GitHub did not report the base branch of pull request {}#{}, so its commit cannot be compared with it", pr.repository, pr.number));
+            let read = tip.map_err(DeliveryUnread::Commit).and_then(|tip| if other { read_other(port, &at, &pr.head, tip, &pr.repository) } else { read_commit(port, &at, task, &pr.head, Some(tip), &allowed, &before) });
+            read.map_err(|unread| unread.at(|why| format!("the commit {} of pull request {}#{} cannot be read in the task's worktree of {} ({why})", pr.head, pr.repository, pr.number, pr.repository)))
+        });
         match read {
             Ok(reading) => readings.push(reading),
             Err(why) if gated => return Err(why),
@@ -221,7 +365,7 @@ pub fn read_delivery(port: &dyn SpecWorktrees, state: &DomainState, task_id: &Ta
         }
     }
     if gated {
-        readings.push(read_commit(port, &root, task, &port.head_commit(&root)?, None, &allowed)?);
+        readings.push(read_commit(port, &root, task, &port.head_commit(&root).map_err(DeliveryUnread::Commit)?, None, &allowed, &before)?);
     }
     Ok(readings)
 }
@@ -229,14 +373,24 @@ pub fn read_delivery(port: &dyn SpecWorktrees, state: &DomainState, task_id: &Ta
 /// What Alondra reads for a delivery it holds for `task_id`: each commit of its open pull requests
 /// it has not read yet, against the commit GitHub reports its base branch at, or why it cannot.
 /// A pull request GitHub did not answer for (`tips` has none) is not read: that says nothing about
-/// the commit, so nothing is recorded and the next round reads it again.
+/// the commit, so nothing is recorded and the next round reads it again. One Probata read before its
+/// results were complete is read again: they change without a new commit.
 pub fn read_held(port: &dyn SpecWorktrees, state: &DomainState, task_id: &TaskId, tips: &BTreeMap<PrId, GitHubBase>) -> Vec<CommitReading> {
     let Some(task) = state.tasks.get(task_id) else { return vec![] };
     let root = port.own(state, task_id);
     let allowed = state.allowed_specs(task);
-    state.open_prs(task).filter(|pr| task.validation.reading_of(&pr.head, false).is_none()).filter_map(|pr| {
+    let before = state.allowed_before(task);
+    state.open_prs(task).filter(|pr| task.validation.awaits_reading(&pr.head)).filter_map(|pr| {
         let tip = tips.get(&pr.id)?;
         let Some(root) = &root else { return Some(unreadable(&pr.head, "the task has no worktree left to read it in")) };
-        Some(read_commit(port, root, task, &pr.head, Some(tip), &allowed).unwrap_or_else(|why| unreadable(&pr.head, &why)))
+        let read = match root_of(port, state, task_id, root, pr) {
+            Ok((at, true)) => read_other(port, &at, &pr.head, tip, &pr.repository),
+            Ok((at, false)) => read_commit(port, &at, task, &pr.head, Some(tip), &allowed, &before),
+            Err(why) => Err(why),
+        };
+        Some(read.unwrap_or_else(|unread| {
+            let elsewhere = matches!(unread, DeliveryUnread::NotClean(_) | DeliveryUnread::NotCheckedOut { .. });
+            CommitReading { shared_ledger: elsewhere.then(Default::default), ..unreadable(&pr.head, &unread.to_string()) }
+        }))
     }).collect()
 }

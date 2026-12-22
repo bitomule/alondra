@@ -62,8 +62,13 @@ binary of the root (`//tools/layers:crate_layers_test` fails on it): it would re
 the daemon. The tests that start the real daemon several times are `manual` targets of the root
 that the release's tests name (`RELEASE_ONLY_TESTS` in `deploy/brew/local-release.py`);
 `bazelisk test //crates/alondrad:codex_adoption_process_test` runs them on request.
+A test that needs the local Mac's hardware (`//crates/views:views_budget_test` counts CPU instructions,
+which a GitHub runner does not allow) is `manual`, tagged `release_only` and named there too: no wildcard
+and no CI runs it.
 
 ## Iterating without blocking the queue
+<!-- implements: command-runs/run-and-wake/guide-hands-waits-to-alondra -->
+<!-- implements: spec-cli/run-component/guides-run-pending-once -->
 
 On a shared Mac every Bazel command waits in one queue (bazelqueue) that runs one pass at a time,
 so a pass holds back every other checkout for as long as it runs. A pass of cached tests is short; a
@@ -81,7 +86,17 @@ The passes that can be avoided come from the same few habits, each with its rule
 | A second copy of a command after the first was killed while still queued, or started while it waits | One copy at a time, handed to Alondra with `run_command` (outside Alondra, in the background with the longest limit) |
 | Turns of `sleep`, `until`, `tail` or status checks while a command waits in the queue | `run_command`, then end the turn: Alondra wakes the node once, when the command ends |
 | `--runs_per_test`, `--nocache_test_results`, `--config=release` to "prove" a fix under load | Reproduce the load inside the test with fake clocks and injected limits |
+| `alondra spec run <component>` by hand, one after another, before handing work over | `alondra spec run` without a component, once, on the commit handed over, through `run_command`: it runs every suite not validated, the one that owns the rest of the repository last, and skips what is validated (`--force` runs it again) |
 | Subagents building next to their session | Only the task's session runs Bazel |
+
+## How many processes a test may run
+
+The wrapper counts the processes under the test every second (`ALONDRA_TEST_PROCESS_WATCH_SECONDS`).
+Above 512 (`ALONDRA_TEST_PROCESS_CAP`) it kills all of them and the run ends with status 124, printing
+the cap, how many ran and the most frequent programs in the test log, which `run_command` returns to
+the task that launched it. The cap exists because a test that multiplies (375 copies of itself and
+1,831 `git` processes at once, 2026-12-15) takes every process slot of the Mac and stops every other
+node and app. A test that needs more than 512 is a bug in the test.
 
 ## Where a test writes
 
@@ -113,6 +128,12 @@ exposed ones. A test that copies a binary and runs it therefore never removes or
 file a live process ran from: it starts the process through a link and moves only the link
 (`crates/alondrad/tests/relaunch.rs`), and removes the file once the processes that ran it are gone.
 A hard link does not help: it is the removed name, not the file, that the scan looks for.
+
+## The log of a failed test
+
+`.bazelrc` sets `--test_output=errors`: the log of every test that fails is printed in the run's
+own output, which `alondra spec run` and `run_command` keep. The `test.log` under `bazel-testlogs`
+is overwritten by the next run.
 
 ## Invalid cached executables
 
@@ -369,7 +390,7 @@ The slowest targets, measured in a full run on a busy machine:
 
 | Target | Seconds | Limit |
 |---|---:|---:|
-| `//apple/Testing/TriageTouch:TriageTouchUITests` | 200.0 | 600 |
+| `//apple/Testing/TriageTouch:TriageTouchUITests` | 159.6 | 600 |
 | `//apple/Testing/Snapshots:AlondraTriageSnapshotTests` | 140.3 | 300 |
 | `//apple/Testing/Snapshots:AlondraDetailSnapshotTests` | 110.1 | 300 |
 | `//apple/Testing/Snapshots:AlondraScreenSnapshotTests` | 92.1 | 300 |

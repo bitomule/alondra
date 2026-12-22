@@ -1,4 +1,4 @@
-# spec: task-flow.host-state/host-storage-uncertain
+# spec: task-flow/host-state/host-storage-uncertain [unit]
 name = "a host adopted after a restart whose storage is uncertain is replaced by one that resumes the session, with no card"
 max_virtual = "1h"
 

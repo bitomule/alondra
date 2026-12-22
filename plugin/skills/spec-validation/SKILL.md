@@ -20,12 +20,14 @@ formats.
   validate and the commit you deliver only the ledgers may change: the specs' ledger
   (`<specs dir>/ledger/`) and the done-check's (`.musts/ledger/`, step 4). The delivery is refused
   otherwise (`changed_after_validation`).
-- Write a ledger file by hand. Only `alondra spec run` and `alondra spec record` write it, and each
+- Write a ledger file by hand. Only `alondra spec run` and `record_validation` write it, and each
   entry must match one you recorded in Alondra (`ledger_unrecorded`).
 - Fix what you find. When something fails, the implementer fixes it.
 - Plan, open or register a pull request, ask for a change of specs, or review another task.
 
 ## 1. Run every suite it lists
+<!-- implements: command-runs/run-and-wake/guide-hands-waits-to-alondra -->
+<!-- implements: spec-cli/run-component/guides-run-pending-once -->
 
 For each component with a suite listed (`<component>/<suite>`, kind `suite`):
 
@@ -35,7 +37,7 @@ For each component with a suite listed (`<component>/<suite>`, kind `suite`):
    one command after another, and suites whose commands are exactly the same share one run. It
    prints one line per suite (`met` or `unmet`) and, once per failing command, its output. Never loop over components yourself, and do
    not run `alondra spec validate` again to see what is left: that line per suite is the answer.
-   `alondra spec run <component>` (or `--suite <id>`) runs one component when you need only it.
+   A suite already validated is skipped (`already validated`). Never run a list of components by hand: the run without a component covers them once.
    A suite that passes gets its ledger entry; the public surface is compared by a suite too.
 2. Record every suite it printed together, in one call of `record_validation` with your `task_id`
    and `results`: one item per suite, with `subject` `<component>/<suite>`, `check` `suite`,
@@ -46,6 +48,7 @@ For each component with a suite listed (`<component>/<suite>`, kind `suite`):
    failure and never a pass.
 
 ## How to record: together, in one call
+<!-- implements: node-calls/validation-batch/guide-records-together -->
 
 `record_validation` takes `results`, a list of 1 to 100 items, each with the fields of a single
 record (`subject`, `check`, `verdict`, and `reasoning`, `nearest_wrong`, `output` or `evidence`
@@ -56,8 +59,10 @@ recorded and its refusal names every wrong item by position and subject, so fix 
 the whole list again. What you did not record does not count, and an unmet check sends the work
 back only once it is recorded: record every result, met or not, before you end your turn.
 
-Write the ledger entries the same way: every `alondra spec record` of the spec or suite in one
-shell call, one command per line, never one shell call per scenario.
+`record_validation` also writes the ledger entry of every `adequate`, `judged` and `reference`
+item, met or unmet, into your checkout: in a project Probata does not read, never run `alondra spec record`; in a project
+Probata reads, see "In a project Probata reads" below. The entry of a suite is
+written by `alondra spec run`.
 
 ## 2. Judge every judgment it lists
 
@@ -71,20 +76,19 @@ behaviour the scenario states were broken.
 - A test whose assertions were loosened, that checks nothing the scenario says, or that only
   checks a negative an empty implementation satisfies, is `unmet`.
 - Its item in `results` (`subject` `<spec>/<scenario>`, `check` `adequate`) carries `reasoning` (what you read and why it holds or not) and `nearest_wrong`;
-  then `alondra spec record <spec>/<scenario> --kind adequate --verdict met|unmet`.
+  `record_validation` writes its ledger entry.
 
 For each scenario listed as `judged`: look at its evidence (the committed captures its
 `@evidence` names, or run what it describes) and judge whether it shows what the scenario says.
 Its item has `check` `judged`, `reasoning` and the paths you looked at in `evidence` (the delivery shows
 the user the PNG and JPEG captures the delivered commit holds at those paths, so a capture that
-is not committed reads as not available), then
-`alondra spec record <spec>/<scenario> --kind judged --verdict met|unmet [--evidence <file>]...`.
+is not committed reads as not available); `record_validation` writes its ledger entry.
 
 For each section listed as `reference`: read it and what it explains; its item says whether it is
-still true (`check` `reference`), then `alondra spec record <section> --kind reference --verdict met|unmet`.
+still true (`check` `reference`).
 
 Once you judged every scenario of a spec, record all its items in one call of `record_validation`
-with `results` and write its ledger entries in one shell call. Every judgment is labelled a
+with `results`. Every judgment is labelled a
 judgment wherever the user sees it: say what you checked, plainly.
 
 ## 3. Look at the scope
@@ -92,6 +96,27 @@ judgment wherever the user sees it: say what you checked, plainly.
 Your context lists files the branch changed outside the components of its specs. For each, say in
 your delivery whether it belongs to the work. Behaviour the work adds that no scenario describes is
 a finding: the specs must say it, so send the work back.
+
+## In a project Probata reads
+
+When `alondra.toml` sets `engine = 'probata'`, the steps are the same and these things change:
+
+- **Names.** A check is a rule and its method, `billing/refund-what-is-left [unit]`; the composition
+  of a parent rule is the rule alone, `billing/refunds`. Record a test that passed with `check`
+  `check`, a judgment of yours with `judged` and a composition (whether the rules under the parent
+  add up to it) with `composition`. Adequacy is not listed: never record it.
+- **Tests.** `alondra spec run` runs every test without a pass and shares the results.
+- **Judgments.** `alondra spec record <rule> --kind judged --method <method> --by agent --verdict met|unmet --reasoning "<why>"`,
+  or `--kind composition` without a method, writes a judgment to the ledger.
+- **What a person judges** (kind `person`) is never yours. Call `ask` with `judges` and the check,
+  `why` and `blocking`, and nothing else of a card: Alondra shows the user the rule and its
+  evidence, and their answer is the record. Then run the `alondra spec record … --by person`
+  command Alondra gives you with the answer.
+- **The ledger is in git outside every branch**, so there is nothing of it to commit: deliver the
+  commit you validated. The delivery asks that the results reached `origin` (`ledger_not_shared`:
+  run `alondra spec run`, which shares them again; ask the user when GitHub gives no permission).
+- **Keep your worktree at that commit with nothing left to commit**: Alondra reads it there when you
+  record and when you deliver (`uncommitted_work`, `commit_not_checked_out`).
 
 ## Validating your own work
 

@@ -1,3 +1,4 @@
+# implements: github-reads
 load("//bazel/rules:tree.bzl", "repo_tree")
 exports_files(["Cargo.toml", "Cargo.lock", "clippy.toml"])
 
@@ -33,11 +34,6 @@ exports_files(
     visibility = ["//crates/spec-engine:__pkg__", "//tools:__pkg__"],
 )
 
-exports_files(
-    ["specs/legacy/boundary.toml"],
-    visibility = ["//tools:__pkg__"],
-)
-
 # What `alondra.toml` names: the specs with their ledger, the decisions and the reference prose,
 # and the sources and tests of each component but the spec engine, which lists its own.
 filegroup(
@@ -46,12 +42,12 @@ filegroup(
         ".gitattributes",
         "BUILD.bazel",
         "specs/**",
-        "docs/decisions/**",
         "docs/reference/**",
         "docs/captures/task-specs-from-detail/*.png",
         "docs/captures/tui-inline-images/*",
         "docs/captures/github-reads/*",
         "docs/on-your-mac.md",
+        "docs/rollback.md",
     ]) + [
         "docs/architecture/specs.md",
         "//tools:files",
@@ -91,6 +87,7 @@ filegroup(
         "//crates/domain-model:disk_gate_files",
         "//crates/cli-mcp:disk_gate_files",
         "plugin/skills/alondra/SKILL.md",
+        "plugin/skills/spec-design/SKILL.md",
         "//crates/system:disk_gate_files",
         "//crates/engine-doubles:disk_gate_files",
         "//crates/engine-ports:disk_gate_files",
@@ -117,6 +114,7 @@ filegroup(
         "//crates/views:delivery_card_files",
         "//crates/cli-tui:settings_screen_files",
         "//crates/cli-tui:tui_help_gauges_files",
+        "//crates/cli-tui:tui_copy_files",
         "//crates/cli-tui:tui_images_files",
         "//crates/cli-tui:tui_quit_files",
         "//crates/view-model:metrics_report_files",
@@ -199,78 +197,8 @@ exports_files(
 )
 
 exports_files(
-    ["specs/delivery-card/boundary.toml"],
-    visibility = ["//crates/views:__pkg__"],
-)
-
-exports_files(
     ["specs/stage-handover/boundary.toml"],
     visibility = ["//crates/engine-kernel-api:__pkg__"],
-)
-
-exports_files(
-    ["specs/spec-writes/boundary.toml"],
-    visibility = ["//crates/engine-sdk:__pkg__"],
-)
-
-exports_files(
-    ["specs/account-usage/boundary.toml"],
-    visibility = ["//crates/views:__pkg__"],
-)
-
-exports_files(
-    ["specs/daemon-memory/boundary.toml"],
-    visibility = ["//crates/memory-budget:__pkg__"],
-)
-
-exports_files(
-    ["specs/task-specs-screen/boundary.toml", "specs/problem-cards/boundary.toml", "specs/view-protocol/boundary.toml"],
-    visibility = ["//crates/views:__pkg__"],
-)
-
-exports_files(
-    ["specs/github-reads/boundary.toml"],
-    visibility = ["//crates/engine-github:__pkg__"],
-)
-
-exports_files(
-    ["specs/command-runs/boundary.toml"],
-    visibility = ["//crates/command-runs:__pkg__"],
-)
-
-exports_files(
-    ["specs/usage-hold/boundary.toml"],
-    visibility = ["//crates/daemon-engine:__pkg__"],
-)
-
-exports_files(
-    ["specs/sdd-record/boundary.toml"],
-    visibility = ["//crates/store-sqlite:__pkg__"],
-)
-
-exports_files(
-    ["specs/node-veto/boundary.toml"],
-    visibility = ["//crates/core:__pkg__"],
-)
-
-exports_files(
-    ["specs/disk-gate/boundary.toml"],
-    visibility = ["//crates/engine-admission:__pkg__"],
-)
-
-exports_files(
-    ["specs/branch-update/boundary.toml"],
-    visibility = ["//crates/system:__pkg__"],
-)
-
-exports_files(
-    ["specs/metrics-report/boundary.toml", "specs/settings-screen/boundary.toml"],
-    visibility = ["//crates/views:__pkg__"],
-)
-
-exports_files(
-    ["specs/tui-quit/boundary.toml", "specs/tui-help-gauges/boundary.toml", "specs/tui-images/boundary.toml"],
-    visibility = ["//crates/cli-tui:__pkg__"],
 )
 
 exports_files(
@@ -332,16 +260,3 @@ exports_files(
 repo_tree()
 
 # The boundaries the TUI's and the task screens' tests read.
-exports_files(
-    [
-        "specs/new-request-composer/boundary.toml",
-        "specs/task-screens/boundary.toml",
-        "specs/tui-commands/boundary.toml",
-    ],
-    visibility = ["//crates/cli-tui:__pkg__", "//crates/views:__pkg__"],
-)
-
-exports_files(
-    ["specs/node-calls/boundary.toml"],
-    visibility = ["//crates/daemon-server:__pkg__"],
-)

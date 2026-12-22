@@ -98,6 +98,8 @@ pub struct Reported {
     pub working_since: Option<Millis>,
     /// When the session's host last reported anything.
     pub last_event_at: Option<Millis>,
+    /// Verified successful root provider results, excluding local hooks and child results.
+    pub successful_turns: u64,
     /// What Claude Code's own job state says, when its file could be read.
     pub job: Option<crate::job_state::Job>,
     /// Where that file was found, so the folder is not searched for every look.

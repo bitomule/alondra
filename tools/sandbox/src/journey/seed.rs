@@ -1,3 +1,4 @@
+// implements: tui-images
 //! A varied world for the tester agent to look at: tasks in every state a user meets, a node whose
 //! session closed, a Mac 2 with work of its own, and a pairing request waiting on Mac 1.
 use anyhow::{Result, bail};
@@ -73,6 +74,37 @@ pub(super) fn outcome_card(report: &mut Report, user: &User, id: &str, what: &st
         let (card, seen) = card_in_inbox(user, id)?;
         Ok((card.filter(|card| card == id).map(drop), seen))
     })
+}
+
+/// A stack: a task with its own pull request and a task that waits for it.
+pub fn stack(sandbox: &Sandbox) -> Result<()> {
+    let fakes = Fakes::open(&sandbox.dir)?;
+    let mut report = Report::new(sandbox.dir.join("seed"))?;
+    let user = User::paired(sandbox, "seed", 1, false)?;
+    report.case("stack", "A task with a pull request and a task stacked on it", |report| {
+        request(report, &fakes, &user, &task_script("req-base", "t-stack-base", "Add the export screen"), "Add the export screen")?;
+        let base = launched(report, &fakes, "t-stack-base")?;
+        state(report, &user, "t-stack-base", WORKING)?;
+        act(report, &fakes, &base, "the node opens and registers PR #54", &[
+            Step::Commit { file: "export.txt".into(), text: "export screen\n".into() },
+            Step::Push,
+            Step::OpenPr { number: 54, draft: false, checks: Checks::Success },
+            Step::RegisterPr { number: 54 },
+        ])?;
+        let mut top = task_script("req-top", "t-stack-top", "Add the export button to the toolbar");
+        top.tasks[0].dependencies = vec!["t-stack-base".into()];
+        request(report, &fakes, &user, &top, "Add the export button to the toolbar")?;
+        wait(report, "the orchestrator creates t-stack-top, which waits for t-stack-base", || {
+            let seen = user.task_state("t-stack-top").unwrap_or_default();
+            Ok(((seen == "Waiting").then_some(()), seen))
+        })
+    });
+    let summary = std::fs::read_to_string(sandbox.dir.join("seed/journeys.md"))?;
+    if summary.contains("❌") {
+        bail!("seeding failed:\n{summary}");
+    }
+    println!("Seeded: a working task with PR #54 and a task waiting for it.");
+    Ok(())
 }
 
 pub fn run(sandbox: &Sandbox) -> Result<()> {

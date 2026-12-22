@@ -1,3 +1,4 @@
+// implements: github-reads
 //! Whether GitHub would let each PR the user can merge actually merge, kept in the domain so the
 //! merge button says so before anyone presses it. GitHub answers per PR and head; Alondra records
 //! the answer, and an answer it could not get stands as "unknown" until it can.

@@ -402,6 +402,21 @@ async fn without_choices_the_orchestrators_model_and_effort_apply_and_the_prompt
     assert!(prompt.starts_with("Only the dark theme\n"), "{prompt}");
 }
 
+// spec: task-flow/specs-without-stages/told-at-start [unit]
+#[tokio::test]
+async fn the_first_agent_of_a_task_without_stages_in_a_project_with_specs_is_told_the_rule_when_it_starts() {
+    super::wired();
+    let f = world();
+    std::fs::write(f.project.join("alondra.toml"), "format = 1\n\n[specs]\nenabled = true\n").unwrap();
+    launch(&*f.domain, &f.home, launch_body(&f, json!({"model": "sonnet", "prompt": "Make full refunds pay 40 EUR"})), |_| None).await.unwrap();
+    let prompt = f.prompt().await;
+    assert!(prompt.starts_with("Make full refunds pay 40 EUR\n"), "{prompt}");
+    let section = prompt.split_once("## Specs in this project").map(|(_, section)| section).expect("the section is in the first input");
+    for tool in ["propose_specs", "ready_for_validation", "record_validation"] {
+        assert!(section.contains(tool), "the section names {tool}: {section}");
+    }
+}
+
 #[tokio::test]
 async fn with_auto_effort_the_launch_needs_a_known_model_and_a_users_effort_refuses_one() {
     super::wired();
@@ -563,7 +578,7 @@ fn interrupt_of(node: &AgentId) -> NodeBody {
     serde_json::from_value(json!({"node": node.0})).unwrap()
 }
 
-// spec: task-flow.interrupt/sdk-agent-resting
+// spec: task-flow/interrupt/sdk-agent-resting [unit]
 #[tokio::test]
 async fn an_agent_of_the_agent_sdk_with_no_turn_running_has_nothing_to_interrupt() {
     super::wired();
@@ -587,7 +602,7 @@ async fn an_agent_of_the_agent_sdk_with_no_turn_running_has_nothing_to_interrupt
     assert_eq!((refused.code.as_str(), refused.refusal), ("conflict", Some(alondra_domain_model::Refusal::NothingToInterrupt)), "{}", refused.message);
 }
 
-// spec: task-flow.interrupt/ended-stage-agent
+// spec: task-flow/interrupt/ended-stage-agent [unit]
 #[tokio::test]
 async fn an_agent_whose_stage_ended_is_refused_naming_the_agent_the_task_runs_now() {
     super::wired();
@@ -955,7 +970,7 @@ async fn a_launch_of_a_follow_up_task_carries_the_earlier_result_and_pull_reques
     let author = Actor::Agent { agent_id: "agent-b".into() };
     give(&f, "t", "agent-b");
     command(&f.domain, author.clone(), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(),
-        repository: "me/app".into(), number: 12, head: "head1".into(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None });
+        repository: "me/app".into(), number: 12, head: "head1".into(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None, worktree: None });
     let targets = || vec![alondra_domain_model::DeliveryTarget::PullRequest { pr_id: "pr".into(), head: "head1".into() }];
     command(&f.domain, author, Command::PresentResult { checklist: Vec::new(), attachments: vec![], task_id: "t".into(), interaction_id: "final".into(),
         body: "  The colours live in one file now.  ".into(), targets: targets(), is_final: true, nothing_to_review: false,

@@ -12,4 +12,5 @@ mod format;
 mod from_report;
 mod harness;
 mod http;
+mod report;
 mod runner;

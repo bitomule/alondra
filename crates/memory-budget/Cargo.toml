@@ -1,3 +1,4 @@
+# implements: daemon-memory
 [package]
 name = "alondra-memory-budget"
 version.workspace = true

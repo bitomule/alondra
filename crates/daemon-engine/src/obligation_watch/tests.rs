@@ -137,7 +137,7 @@ fn only_an_enforced_deadline_is_acted_on() {
 
 /// A node whose own work ended and that no turn took up waits on its provider's word, never on
 /// the clock: however long it waits, the watch does nothing for it.
-// spec: task-flow.lost-signal/no-wake-deadline
+// spec: task-flow/lost-signal/no-wake-deadline [unit]
 #[test]
 fn a_notice_no_turn_took_up_is_never_on_the_clock() {
     let every_owed = [

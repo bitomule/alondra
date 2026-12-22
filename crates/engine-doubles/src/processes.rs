@@ -8,6 +8,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 pub struct Processes {
     table: Mutex<Vec<Process>>,
     signals: Mutex<Vec<(Vec<u32>, i32)>>,
+    footprints: Mutex<std::collections::BTreeMap<u32, u64>>,
+    busiest: Mutex<Vec<String>>,
 }
 
 /// Gives `registry` these processes, both as the port and as themselves for the test to set.
@@ -29,6 +31,16 @@ impl Processes {
         *self.table.lock().unwrap_or_else(PoisonError::into_inner) = table;
     }
 
+    /// The bytes each process holds from now on.
+    pub fn set_footprints(&self, footprints: &[(u32, u64)]) {
+        *self.footprints.lock().unwrap_or_else(PoisonError::into_inner) = footprints.iter().copied().collect();
+    }
+
+    /// The programs that use the most CPU from now on, busiest first.
+    pub fn set_busiest(&self, names: &[&str]) {
+        *self.busiest.lock().unwrap_or_else(PoisonError::into_inner) = names.iter().map(|name| (*name).to_owned()).collect();
+    }
+
     /// The signals sent so far, with the processes each went to.
     pub fn signals(&self) -> Vec<(Vec<u32>, i32)> {
         self.signals.lock().unwrap_or_else(PoisonError::into_inner).clone()
@@ -41,6 +53,13 @@ impl Port for Processes {
     }
     fn signal(&self, pids: &[u32], signal: i32) {
         self.signals.lock().unwrap_or_else(PoisonError::into_inner).push((pids.to_vec(), signal));
+    }
+    fn footprints(&self, pids: &[u32]) -> std::collections::BTreeMap<u32, u64> {
+        let held = self.footprints.lock().unwrap_or_else(PoisonError::into_inner);
+        pids.iter().filter_map(|pid| held.get(pid).map(|bytes| (*pid, *bytes))).collect()
+    }
+    fn busiest(&self, count: usize) -> Vec<String> {
+        self.busiest.lock().unwrap_or_else(PoisonError::into_inner).iter().take(count).cloned().collect()
     }
 }
 

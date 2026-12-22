@@ -1,3 +1,4 @@
+// implements: node-calls
 //! Resource-oriented domain API. Both local HTTP and encrypted transport call the
 //! same runtime through `DomainHost`.
 use alondra_engine_ports::journal::IntoDomainError as _;
@@ -675,7 +676,7 @@ pub(crate) fn resource_envelope(
     let doc = params.get("document_id");
     let (kind, path_field): (&str, Option<(&str, &str)>) = match (method, path) {
         ("POST", "/requests") => ("create_request", None),
-        ("POST", "/questions") => ("ask_question", None),
+        ("POST", "/questions") => (if body.get("judges").is_some() { "ask_judgment" } else { "ask_question" }, None),
         ("POST", "/question-groups") => ("ask_questions", None),
         ("POST", "/action-requests") => ("request_action", None),
         ("POST", "/messages") => ("publish_information", None),
@@ -983,6 +984,8 @@ fn validation_call(principal: &Principal, command: &Command) -> Option<String> {
             Some(format!("record_validation of {task_id} ({} {})", subject.trim(), check.as_str())),
         (Principal::Agent { .. }, Command::RecordValidations { task_id, results, .. }) =>
             Some(format!("record_validation of {task_id} ({} results)", results.len())),
+        (Principal::Agent { .. }, Command::AskJudgment { scope: Scope::Task { task_id }, judges, .. }) =>
+            Some(format!("ask of {task_id} (judges {})", judges.trim())),
         _ => None,
     }
 }
@@ -1113,7 +1116,7 @@ async fn checked_producer_command<H: DomainHost>(
                 delivered = shown;
                 readings
             }
-            Ok(Ok(Err(why))) => return Err(crate::validation_checks::delivery_unreadable(&why)),
+            Ok(Ok(Err(why))) => return Err(crate::validation_checks::delivery_not_read(&why)),
             Ok(Err(_)) => return Err(crate::validation_checks::delivery_unreadable("the check stopped before it finished")),
             Err(_) => return Err(crate::validation_checks::delivery_read_timed_out(git_within)),
         };
@@ -1164,12 +1167,14 @@ async fn checked_producer_command<H: DomainHost>(
         steps.step("the public content review", final_delivery_review(host.api(), host.home(), merger, github.reads.clone(), state, &envelope.command)).await?
     } else { None };
     let tips = match (&envelope.command, host.new_work_client()) {
-        (Command::ReadyForValidation { task_id, .. } | Command::RecordValidation { task_id, .. } | Command::RecordValidations { task_id, .. }, Some(client)) =>
+        (Command::ReadyForValidation { task_id, .. } | Command::RecordValidation { task_id, .. } | Command::RecordValidations { task_id, .. }
+            | Command::AskJudgment { scope: Scope::Task { task_id }, .. }, Some(client)) =>
             steps.step("reading the base branches of the task's pull requests on GitHub", async { Ok::<_, DomainError>(client.base_heads(task_id).await) }).await?,
         _ => Default::default(),
     };
     let mut envelope = envelope;
-    if matches!(envelope.command, Command::ReadyForValidation { .. } | Command::RecordValidation { .. } | Command::RecordValidations { .. }) {
+    if matches!(envelope.command, Command::ReadyForValidation { .. } | Command::RecordValidation { .. } | Command::RecordValidations { .. } | Command::AskJudgment { .. })
+        || crate::validation_checks::names_a_worktree(&envelope.command) {
         let (reading, mut command) = (host.clone(), envelope.command.clone());
         let stamped = steps.step("reading the task's commit with git", alondra_core::clock::spawn_blocking(move || {
             crate::validation_checks::stamp(reading.domain(), reading.delivery_reviews().readings(), &mut command, &tips).map(|()| command)

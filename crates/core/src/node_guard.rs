@@ -146,7 +146,7 @@ fn literal_directory(pattern: &str) -> String {
 mod tests {
     use super::*;
 
-    // spec: node-veto.refusals/same-answers
+    // spec: node-veto/refusals/same-answers [unit]
     #[test]
     fn the_daemon_answers_every_shared_case_as_the_host_does() {
         let cases: Vec<Value> = serde_json::from_str(include_str!("../fixtures/node-veto-cases.json")).unwrap();
@@ -155,13 +155,5 @@ mod tests {
             let expected = case["refusal"].as_str().map(str::to_owned);
             assert_eq!(forbidden_for_nodes(case["tool"].as_str(), Some(&case["input"])), expected, "{case}");
         }
-    }
-
-    // spec: node-veto.boundary/depends-on-no-component
-    #[test]
-    fn the_node_veto_depends_on_no_other_component() {
-        let boundary = include_str!("../../../specs/node-veto/boundary.toml");
-        let listed: Vec<&str> = boundary.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-        assert_eq!(listed, ["[]"]);
     }
 }

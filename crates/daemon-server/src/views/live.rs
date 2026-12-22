@@ -1,3 +1,4 @@
+// implements: github-reads
 #[cfg(test)]
 use alondra_daemon_engine::domain_runtime::RuntimeRecords as _;
 #[cfg(test)]
@@ -662,6 +663,7 @@ async fn gather_inner(
         closed_nodes: client.api.live.closed_sessions(&*client.domain),
         closed_tasks: state.tasks.values().filter(|task| task.released.as_ref().is_some_and(|node| node.relaunch == crate::client_routes::Relaunch::AskUser))
             .map(|task| task.id.0.clone()).collect(),
+        image_digests: if clock_only { vec![] } else { super::attachment_images::image_digests(client.home(), state) },
         nodes: Vec::new(),
         pull_requests,
         orchestrator,
@@ -1383,13 +1385,13 @@ mod cache_tests {
             assert_eq!(one.join().unwrap(), two.join().unwrap());
         });
         let cold = observation.totals();
-        assert_eq!(cold.metrics[Metric::DigestSerializations as usize], 32, "the empty node tree needs no JSON serialization");
-        assert_eq!(cold.metrics[Metric::HashOperations as usize], 33);
+        assert_eq!(cold.metrics[Metric::DigestSerializations as usize], 33, "the empty node tree needs no JSON serialization");
+        assert_eq!(cold.metrics[Metric::HashOperations as usize], 34);
         let changed = first.clone().with_clock(Some(60_000));
         changed.digest();
         first.digest();
-        assert_eq!(observation.totals().metrics[Metric::DigestSerializations as usize], 33);
-        assert_eq!(observation.totals().metrics[Metric::HashOperations as usize], 35);
+        assert_eq!(observation.totals().metrics[Metric::DigestSerializations as usize], 34);
+        assert_eq!(observation.totals().metrics[Metric::HashOperations as usize], 36);
         assert_eq!(observation.totals().metrics[Metric::Materializations as usize], 0);
     }
 
@@ -1555,7 +1557,7 @@ mod cache_tests {
             execute(&*domain, Actor::Agent { agent_id: "pr-agent".into() }, "register-pr", Command::RegisterPr {
                 task_id: "pr-task".into(), pr_id: "pr".into(), host: "github.com".into(),
                 repository: "demo/reports".into(), number: 7, head: "export-report".into(),
-                base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None,
+                base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None, worktree: None
             });
             let read = domain.read();
             let state = read.state();

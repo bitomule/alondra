@@ -35,7 +35,7 @@ fn with_both_tests() -> Tree {
     tree
 }
 
-// spec: spec-engine.replay/suite-test-file-is-direct
+// spec: spec-engine/replay/suite-test-file-is-direct [unit]
 #[test]
 fn editing_a_test_file_of_a_suite_re_opens_it_directly() {
     let before = billing();
@@ -49,7 +49,7 @@ fn editing_a_test_file_of_a_suite_re_opens_it_directly() {
     assert!(suite.changes.contains(&changed(Role::SuiteTest, "crates/billing/tests/full.rs", None)), "{suite:#?}");
 }
 
-// spec: spec-engine.replay/owned-file-is-collateral
+// spec: spec-engine/replay/owned-file-is-collateral [unit]
 #[test]
 fn editing_an_owned_file_no_test_matches_re_opens_the_suite_collaterally() {
     let before = billing();
@@ -63,7 +63,7 @@ fn editing_an_owned_file_no_test_matches_re_opens_the_suite_collaterally() {
     assert_eq!(suite.changes, vec![changed(Role::Owned, LIB, Some("billing"))]);
 }
 
-// spec: spec-engine.replay/dependency-is-collateral
+// spec: spec-engine/replay/dependency-is-collateral [unit]
 #[test]
 fn editing_a_file_of_a_dependency_re_opens_collaterally_through_that_component() {
     let mut before = billing();
@@ -85,7 +85,7 @@ fn re_opened(found: &[Reopened], subject: &str, kind: Kind) -> bool {
     found.iter().any(|item| item.subject == subject && item.kind == kind)
 }
 
-// spec: spec-engine.replay/test-function-is-direct
+// spec: spec-engine/replay/test-function-is-direct [unit]
 #[test]
 fn editing_one_test_re_opens_its_scenario_directly_and_leaves_its_neighbour() {
     let before = with_both_tests();
@@ -100,7 +100,7 @@ fn editing_one_test_re_opens_its_scenario_directly_and_leaves_its_neighbour() {
     assert!(!re_opened(&found, "billing.refunds/partial", Kind::Adequate), "{found:#?}");
 }
 
-// spec: spec-engine.replay/test-function-is-direct
+// spec: spec-engine/replay/test-function-is-direct [unit]
 #[test]
 fn editing_the_test_below_leaves_the_test_above_untouched() {
     let before = with_both_tests();
@@ -113,7 +113,7 @@ fn editing_the_test_below_leaves_the_test_above_untouched() {
     assert!(!re_opened(&found, "billing.refunds/full", Kind::Adequate), "{found:#?}");
 }
 
-// spec: spec-engine.replay/test-function-is-direct
+// spec: spec-engine/replay/test-function-is-direct [unit]
 #[test]
 fn a_test_of_an_indented_language_ends_where_its_indentation_does() {
     let python = "# spec: billing.refunds/full\ndef test_full():\n    paid = 30\n    assert paid == 30\n\n# spec: billing.refunds/partial\ndef test_partial():\n    paid = 30\n    assert paid - 20 == 10\n";
@@ -128,7 +128,7 @@ fn a_test_of_an_indented_language_ends_where_its_indentation_does() {
     assert!(!re_opened(&found, "billing.refunds/full", Kind::Adequate), "{found:#?}");
 }
 
-// spec: spec-engine.replay/unnamed-test-file-is-direct
+// spec: spec-engine/replay/unnamed-test-file-is-direct [unit]
 #[test]
 fn editing_the_file_of_a_test_the_engine_cannot_name_re_opens_its_scenario_directly() {
     let loose = "crates/billing/tests/loose.rs";
@@ -143,7 +143,7 @@ fn editing_the_file_of_a_test_the_engine_cannot_name_re_opens_its_scenario_direc
     assert_eq!((alone.reach, alone.changes.clone()), (Reach::Direct, vec![changed(Role::TestFile, loose, None)]));
 }
 
-// spec: spec-engine.replay/scenario-text-is-direct
+// spec: spec-engine/replay/scenario-text-is-direct [unit]
 #[test]
 fn editing_a_scenario_re_opens_its_adequacy_directly_and_leaves_its_neighbours() {
     let before = billing();
@@ -158,7 +158,7 @@ fn editing_a_scenario_re_opens_its_adequacy_directly_and_leaves_its_neighbours()
     assert!(found.iter().all(|item| item.subject != "billing.refunds/partial"), "{found:#?}");
 }
 
-// spec: spec-engine.replay/spec-title-is-collateral
+// spec: spec-engine/replay/spec-title-is-collateral [unit]
 #[test]
 fn editing_the_title_of_a_spec_re_opens_each_adequacy_collaterally() {
     let before = billing();
@@ -181,7 +181,7 @@ const READS_WELL: &str = "
     Then its receipt reads well
 ";
 
-// spec: spec-engine.replay/judgment-without-evidence-is-collateral
+// spec: spec-engine/replay/judgment-without-evidence-is-collateral [unit]
 #[test]
 fn a_judgment_without_evidence_is_re_opened_collaterally_by_its_component() {
     let mut before = billing();
@@ -197,7 +197,7 @@ fn a_judgment_without_evidence_is_re_opened_collaterally_by_its_component() {
     assert_eq!(judged.changes, vec![changed(Role::Owned, LIB, Some("billing"))]);
 }
 
-// spec: spec-engine.replay/evidence-is-direct
+// spec: spec-engine/replay/evidence-is-direct [unit]
 #[test]
 fn a_judgment_is_re_opened_directly_by_its_evidence() {
     let before = rich();
@@ -211,7 +211,7 @@ fn a_judgment_is_re_opened_directly_by_its_evidence() {
     assert_eq!(judged.changes, vec![changed(Role::Evidence, "shots/receipt.png", None)]);
 }
 
-// spec: spec-engine.replay/section-is-direct
+// spec: spec-engine/replay/section-is-direct [unit]
 #[test]
 fn a_section_is_re_opened_directly_by_its_text_and_by_what_it_explains() {
     let before = rich();
@@ -229,7 +229,7 @@ fn a_section_is_re_opened_directly_by_its_text_and_by_what_it_explains() {
     assert_eq!((section.reach, section.changes.clone()), (Reach::Direct, vec![changed(Role::Explained, "boundary:billing", None)]));
 }
 
-// spec: spec-engine.replay/merge-against-each-side
+// spec: spec-engine/replay/merge-against-each-side [unit]
 #[test]
 fn a_merge_of_two_tests_of_one_file_re_opens_only_the_suite_that_holds_both() {
     let base = with_both_tests();
@@ -252,7 +252,7 @@ fn a_merge_of_two_tests_of_one_file_re_opens_only_the_suite_that_holds_both() {
     assert_eq!(suite.reach(), Reach::Direct);
 }
 
-// spec: spec-engine.replay/merge-against-each-side
+// spec: spec-engine/replay/merge-against-each-side [unit]
 #[test]
 fn a_merge_where_both_sides_change_one_test_re_opens_it_directly() {
     let base = with_both_tests();
@@ -270,7 +270,7 @@ fn a_merge_where_both_sides_change_one_test_re_opens_it_directly() {
     assert_eq!(full.reach(), Reach::Direct);
 }
 
-// spec: spec-engine.replay/why-names-the-input
+// spec: spec-engine/replay/why-names-the-input [unit]
 #[test]
 fn why_names_only_the_input_that_changed() {
     let before = billing();
@@ -282,7 +282,7 @@ fn why_names_only_the_input_that_changed() {
     assert_eq!(why, Some(vec![changed(Role::Owned, LIB, Some("billing"))]));
 }
 
-// spec: spec-engine.replay/passes-follow-their-suites
+// spec: spec-engine/replay/passes-follow-their-suites [unit]
 #[test]
 fn whether_a_scenario_passes_is_re_opened_with_the_suite_that_holds_its_test() {
     let before = billing();
@@ -345,7 +345,7 @@ proptest! {
         ..ProptestConfig::default()
     })]
 
-    // spec: spec-engine.replay/nothing-missed
+    // spec: spec-engine/replay/nothing-missed [unit]
     #[test]
     fn every_changed_fingerprint_is_listed_with_its_changed_inputs(chosen in proptest::collection::btree_set(0..EDITS.len(), 0..=EDITS.len())) {
         let before = wide();
