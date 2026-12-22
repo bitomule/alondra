@@ -1,3 +1,4 @@
+# implements: task-flow
 name = "in a project with specs, a task without stages that wrote a spec is refused at delivery with specs_differ, proposes the spec with its plan, the user approves it there, and the same agent validates the work itself; when it must fix the build after its round is all met and writes the ledger outside a round, it ends that round as blocked, a new round lists the ledger entries no validator recorded, and it delivers marked as validated by the agent that did it"
 max_virtual = "3h"
 

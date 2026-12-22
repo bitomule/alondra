@@ -1,3 +1,4 @@
+# implements: task-flow
 name = "in a project with specs, the implementer of a task in stages does not deliver what the spec engine still lists: a new validator records each check, sends the work back once, and its delivery passes only after a weakened test and an unapproved spec change are refused; the card shows the specs it validated"
 max_virtual = "3h"
 

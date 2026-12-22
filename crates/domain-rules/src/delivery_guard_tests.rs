@@ -1,3 +1,4 @@
+// implements: task-flow
 //! No sequence of commands brings a task in stages to a delivery the user sees unless every commit
 //! it delivers was read by Alondra and the spec engine lists nothing to validate there, at the
 //! fingerprint read: whoever delivers (the implementer, the validator, or Alondra delivering the open
