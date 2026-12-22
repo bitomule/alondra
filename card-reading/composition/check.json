@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "37f5a99f7667a3c4251f3c6ac958a229",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "card-reading/check/clean-card-passes",
+          "digest": "62db585312aa0e16312a0441f00681b2fcd2117c6c02913f8870f82d94ddca37"
+        },
+        {
+          "role": "child",
+          "id": "card-reading/check/cut-text",
+          "digest": "894dce6aabc58f65de1bda160e4eedb0289078ba325b4ac67e2bedf64a5a6d32"
+        },
+        {
+          "role": "child",
+          "id": "card-reading/check/generic-line",
+          "digest": "5afea84d3479fa8367896d364f29f37f8f2416855684567bfefcffca7ddfa568"
+        },
+        {
+          "role": "child",
+          "id": "card-reading/check/known-failures-only-shrink",
+          "digest": "2e807e9b364b78933d4f43fe0b44b8b44b49b5eeac1192ee445234022413568d"
+        },
+        {
+          "role": "child",
+          "id": "card-reading/check/node-words-are-its-own",
+          "digest": "423c5d226071793f40297122ec3e7b53880aaf5246ec87dabd32f81a75493272"
+        },
+        {
+          "role": "child",
+          "id": "card-reading/check/option-text-in-body",
+          "digest": "b6c6f36f41f9a35a85f8809abc7b4075b979d02db50ad062f076c9d65cc37b30"
+        },
+        {
+          "role": "child",
+          "id": "card-reading/check/option-without-description",
+          "digest": "49ff3caf400e491576a2e8101693353a4a673f3fcbdfdf7248e49f418288756c"
+        },
+        {
+          "role": "child",
+          "id": "card-reading/check/reads-the-whole-catalog",
+          "digest": "b8a41bd28e9c3d3fc1c216a24c9351c831bce27ca4258dd60b6dfde285d406ed"
+        },
+        {
+          "role": "child",
+          "id": "card-reading/check/same-words-twice",
+          "digest": "310b4e609321cc48fbcc7bf3dac1366c192758815b2df7ab67e2660100a515d4"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
