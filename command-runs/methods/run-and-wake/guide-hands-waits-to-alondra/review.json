@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b5dbb17bec0ac9729ac4b44e60ea379c",
+      "fingerprint": "0af962502ee2e3c5e232bdaa7f76e998",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "code",
           "id": "AGENTS.md#Alondra agent instructions > Build and test",
-          "digest": "832ccd1dec739ca78e35b1a150900ecb"
+          "digest": "66f59bcb98fafe6cee69a21db5a433f0"
         },
         {
           "role": "code",
@@ -24,7 +24,7 @@
         {
           "role": "code",
           "id": "crates/command-runs/src/lib.rs",
-          "digest": "9279e2f9b18ce7f3424dea13996f0d0e"
+          "digest": "75ed97836504a3dd8b3591f11a1b9874"
         },
         {
           "role": "code",
@@ -34,7 +34,7 @@
         {
           "role": "code",
           "id": "crates/command-runs/src/runs.rs",
-          "digest": "9f00ffbf4eb3814fc2252698a4c29878"
+          "digest": "df2c91ee7ca24a60ceef5365231b7e7e"
         },
         {
           "role": "code",
@@ -67,6 +67,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "b5dbb17bec0ac9729ac4b44e60ea379c",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "62dfd73a5c77ad5a2a7ebb864651b296",
