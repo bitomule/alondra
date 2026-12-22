@@ -2,10 +2,15 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f443b0630ee9dd1b31e31e0307083fe2",
+      "fingerprint": "79f1d840b7e9965ce7c53a7212c06e94",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/core/src/usage_pace_card.rs",
+          "digest": "d2c298fc5934d1422a09d44b2c665be2"
+        },
         {
           "role": "implementation",
           "id": "crates/daemon-engine/src/provider_access.rs",
@@ -15,6 +20,11 @@
           "role": "implementation",
           "id": "crates/daemon-engine/src/usage_pause.rs",
           "digest": "4cb796f2e434fe724d45d1e94ccd7d84"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/engine_tests/usage_pause_tests.rs",
+          "digest": "9935385129148c91de2182b95fb7c199"
         },
         {
           "role": "implementation",
@@ -42,6 +52,11 @@
           "digest": "48aa1bf2a0aedd5d58d5934af0eb6696"
         }
       ]
+    },
+    {
+      "fingerprint": "f443b0630ee9dd1b31e31e0307083fe2",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "47aa8e03fb25d16e1a17778cbc13591e",
