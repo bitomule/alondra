@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "0b2329f4698eaccfdc58b3dc6a3302ab",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "metrics-report/model-versions/either-side-of-a-date",
+          "digest": "f0a35489a1e051367fa417fe12718a7d484ccecfd1e60328626ae2a31265a29f"
+        },
+        {
+          "role": "child",
+          "id": "metrics-report/model-versions/grouped-by-exact-version",
+          "digest": "2c687d9fc2ee8e814b62e32ef4712a7488a3644f1cef55d336b7aa8f823b58be"
+        },
+        {
+          "role": "child",
+          "id": "metrics-report/model-versions/one-version-beside-another",
+          "digest": "e313923ded3e91043425c62ae556005e3fffbf61523201f10f10e825eac5717f"
+        },
+        {
+          "role": "child",
+          "id": "metrics-report/model-versions/only-one-model",
+          "digest": "fb4b9b658813f08ce5a9b46c91474033a5a83dd4813d199a05bea1bb40cadce3"
+        },
+        {
+          "role": "child",
+          "id": "metrics-report/model-versions/version-not-recorded",
+          "digest": "2c8564ee814699e57a567fbd40e40eb46feff8cfd0fdd61412b76b2275b123bb"
+        },
+        {
+          "role": "child",
+          "id": "metrics-report/model-versions/version-outlives-the-task-row",
+          "digest": "3cb82f0645663b58d8bc153b8df26ccaa1cc6adaf4726151209644def70c5efb"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
