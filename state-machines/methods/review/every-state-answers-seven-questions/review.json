@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "64d8cf7fbc85e01c0a7c13756578afcf",
+      "fingerprint": "e6f8d60aa038e7d4c75a2d4ede94e2a6",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -10,6 +10,11 @@
           "role": "code",
           "id": "docs/architecture/state-machines-review.md",
           "digest": "fc3c182cb5f5dea47756c7931686e961"
+        },
+        {
+          "role": "code",
+          "id": "docs/architecture/state-machines.md",
+          "digest": "c5c7d672fbd23a1db063d13e0d509660"
         },
         {
           "role": "code",
@@ -31,7 +36,12 @@
           "id": "review",
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "64d8cf7fbc85e01c0a7c13756578afcf",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
