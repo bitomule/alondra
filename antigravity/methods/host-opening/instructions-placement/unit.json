@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "628bde6032ee46265f61147313e44905",
+      "fingerprint": "e028ce3bc83ba3e25f4be2bdf6926fcd",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "agent-host/antigravity-session.ts",
-          "digest": "17cbee681760bd751b802cee252ca548"
+          "digest": "38fdc111e58455ef4d9e672030115a74"
         },
         {
           "role": "implementation",
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "agent-host/fake-agy-acp.mjs",
-          "digest": "adc5ec213e66a01c8a629b03bf41611a"
+          "digest": "d9b194a419fd6867b7f9159b49a4d2ba"
         },
         {
           "role": "implementation",
@@ -49,7 +49,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-live/src/antigravity_live.rs",
-          "digest": "b859d6e0d20eabfd7143623d4ac48b8b"
+          "digest": "11fc347f1b958d6e5c7044803bd4d1b1"
         },
         {
           "role": "implementation",
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "crates/provider-antigravity/BUILD.bazel",
-          "digest": "ba769e73da8b32e0a2dea5301cc88e54"
+          "digest": "5b2ac2540fe7ab4712bb23da05acb6b0"
         },
         {
           "role": "implementation",
@@ -84,7 +84,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "354b15c49d8c4b579b6a9cdf7515b09c"
+          "digest": "b1fb6c10b09779cb95944f240b9e88ef"
         },
         {
           "role": "runner",
@@ -94,9 +94,14 @@
         {
           "role": "test",
           "id": "agent-host/antigravity-session.test.mjs",
-          "digest": "4660ec3ea759d32b9b9de686ad75a34d"
+          "digest": "841f4ffb67803315898364e5f59f3b27"
         }
       ]
+    },
+    {
+      "fingerprint": "628bde6032ee46265f61147313e44905",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "5a572508211de6272b1f90536ba03a68",
