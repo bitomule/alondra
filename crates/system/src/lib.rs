@@ -167,7 +167,7 @@ impl Accounts for MacAccounts {
     fn shares_sessions(&self, home: &Path, user_home: &Path, default_profile: Option<&Path>, one: &AccountId, other: &AccountId) -> bool {
         claude_account::shares_sessions(home, user_home, default_profile, one, other)
     }
-    fn probe_codex(&self, command: std::process::Command, account: AccountKey, now: alondra_foundation::Millis, accept: Accept<'_>) -> Result<ProbeReport, String> {
+    fn probe_codex(&self, command: alondra_foundation::outside::Command, account: AccountKey, now: alondra_foundation::Millis, accept: Accept<'_>) -> Result<ProbeReport, String> {
         codex_account::probe_matching(command, account, now, accept)
     }
     fn retained_codex_thread(&self, executable: &Path, environment: &std::collections::BTreeMap<String, String>, thread: &str, directory: &Path) -> Result<bool, String> {

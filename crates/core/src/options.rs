@@ -658,7 +658,7 @@ impl OptionsFile {
 
 /// The project a directory belongs to: the first folder under the projects root.
 pub fn project_of(root: &Path, cwd: &Path) -> Option<String> {
-    let repository = std::process::Command::new("git").arg("-C").arg(cwd)
+    let repository = alondra_foundation::outside::Command::new("git").arg("-C").arg(cwd)
         .args(["rev-parse", "--path-format=absolute", "--git-common-dir"]).output().ok()
         .filter(|out| out.status.success())
         .and_then(|out| String::from_utf8(out.stdout).ok())

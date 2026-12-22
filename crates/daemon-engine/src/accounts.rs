@@ -108,7 +108,7 @@ impl Codex {
         Some(Self { accounts: domain.ports().port::<dyn Accounts>()?, hosts: domain.ports().port::<dyn AgentHost>()?, executable, environment: backend.native_environment.clone(), user_home, path, username: alondra_host::user::effective_username()? })
     }
 
-    pub(crate) fn command(&self, profile: Option<&Path>) -> std::process::Command {
+    pub(crate) fn command(&self, profile: Option<&Path>) -> alondra_foundation::outside::Command {
         alondra_core::codex_account::command(&self.executable, &self.environment, &self.user_home, &self.path, &self.username, profile)
     }
 

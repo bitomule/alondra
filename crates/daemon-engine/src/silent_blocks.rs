@@ -30,7 +30,7 @@ struct Watched {
 pub(crate) async fn run(domain: Arc<dyn Runtime>) {
     let origin = clock::instant();
     let mut watched: BTreeMap<AgentId, Watched> = BTreeMap::new();
-    let web = reqwest::Client::builder()
+    let web = alondra_engine_ports::web::client()
         .timeout(Duration::from_secs(10))
         .redirect(reqwest::redirect::Policy::none())
         .build()
@@ -515,7 +515,7 @@ async fn sample(process: &Member) -> Option<MainThreadSample> {
     if !alondra_process_group::alive(process).ok()? {
         return None;
     }
-    let result = tokio::process::Command::new("/usr/bin/sample")
+    let result = alondra_foundation::outside::AsyncCommand::new("/usr/bin/sample")
         .args([
             process.pid.to_string(),
             "1".into(),

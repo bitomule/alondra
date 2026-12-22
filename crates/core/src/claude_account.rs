@@ -7,7 +7,7 @@
 //! own. Alondra never reads or keeps a token: `claude auth` does all of it.
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use alondra_foundation::outside::Command;
 use std::time::Duration;
 
 use serde::Deserialize;

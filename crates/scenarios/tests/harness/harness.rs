@@ -164,7 +164,8 @@ fn a_scenario_that_is_not_valid_never_starts() {
 
 #[test]
 fn a_process_run_through_the_launcher_is_a_leak() {
-    let result = run_with(&scenario(SMALL), None, |launcher| {
+    let result = run_with(&scenario(SMALL), None, |probe| {
+        let launcher = probe.launcher;
         let state = tempfile::tempdir().unwrap();
         let bootstrap = tempfile::tempfile().unwrap();
         let spawn = alondra_agent_runtime::owned_host::HostSpawn {
@@ -176,7 +177,7 @@ fn a_process_run_through_the_launcher_is_a_leak() {
             stdin: bootstrap,
         };
         assert!(launcher.get().spawn(spawn).is_err(), "a host starts only from a daemon's bootstrap");
-        let run = alondra_agent_runtime::owned_host::ProbeRun { command: std::process::Command::new("/usr/bin/true"), input: Vec::new(), timeout: None };
+        let run = alondra_agent_runtime::owned_host::ProbeRun { command: alondra_foundation::outside::Command::new("/usr/bin/true"), input: Vec::new(), timeout: None };
         assert!(launcher.get().run(run).is_err());
     });
     match result {
@@ -579,5 +580,76 @@ fn a_claude_node_refuses_a_transcript_of_another_provider() {
     match run(&scenario, None) {
         Err(ScenarioError::Invalid(why)) => assert!(why.contains("names provider `claude`, not `codex`"), "{why}"),
         other => panic!("expected the transcript refused, found {:?}", other.map(|_| ())),
+    }
+}
+
+#[test]
+fn a_program_the_daemon_runs_is_a_leak() {
+    let result = run_with(&scenario(SMALL), None, |_| {
+        assert!(alondra_foundation::outside::Command::new("/usr/bin/true").status().is_err());
+    });
+    match result {
+        Err(ScenarioError::Leak(what)) => assert_eq!(what, "process /usr/bin/true"),
+        other => panic!("expected a leak, found {:?}", other.map(|_| ())),
+    }
+}
+
+#[test]
+fn a_host_the_daemon_looks_up_is_a_leak() {
+    let result = run_with(&scenario(SMALL), None, |_| {
+        assert!(alondra_foundation::outside::connect("example.invalid").is_err());
+        assert!(alondra_foundation::outside::connect("127.0.0.1").is_ok(), "the daemon itself is inside the world");
+    });
+    match result {
+        Err(ScenarioError::Leak(what)) => assert_eq!(what, "network example.invalid"),
+        other => panic!("expected a leak, found {:?}", other.map(|_| ())),
+    }
+}
+
+/// The run fails right after a restart, while the host the first daemon started was left running for
+/// the next one to adopt.
+#[test]
+fn the_hosts_of_a_scenario_that_fails_end_with_it() {
+    let failing = format!("{SMALL}\n[[step]]\ndo = \"node\"\ntask = \"t1\"\n\n[[step]]\ndo = \"rest\"\nmax = \"5m\"\n\n[[step]]\ndo = \"restart\"\n\n[[step]]\ndo = \"checkpoint\"\nname = \"failing\"\nscreens = [\"home\"]\n\n[[step.expect]]\ncheck = \"task_state\"\ntask = \"t1\"\nstate = \"done\"\n");
+    let mut hosts = None;
+    let failure = run_with(&scenario(&failing), None, |probe| hosts = Some(probe.hosts.clone())).err().expect("the task is not done");
+    assert!(failure.to_string().contains("failing"), "{failure}");
+    let members = hosts.unwrap().members();
+    assert!(!members.is_empty(), "the scenario starts a host");
+    for member in &members {
+        assert!(!alondra_process_group::alive(member).unwrap(), "{member} outlived the scenario");
+    }
+}
+
+/// A panic skips the teardown of the run: only what the run wrote down ends the host it started.
+#[test]
+fn the_hosts_of_a_scenario_that_panics_end_with_it() {
+    let folder = test_support::Directory::for_unix_socket();
+    std::fs::create_dir_all(&*folder).unwrap();
+    let mut hosts = None;
+    let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        run_with(&scenario(SMALL), None, |probe| {
+            use std::io::{Seek, Write};
+            let mut bootstrap = tempfile::tempfile().unwrap();
+            bootstrap.write_all(&crate::claude_host::bootstrap_at(&folder.join("s"))).unwrap();
+            bootstrap.rewind().unwrap();
+            let spawn = alondra_agent_runtime::owned_host::HostSpawn {
+                executable: std::path::Path::new("host"),
+                artifact: std::path::Path::new("host"),
+                state_dir: &folder,
+                environment: &Default::default(),
+                confinement: None,
+                stdin: bootstrap,
+            };
+            probe.launcher.get().spawn(spawn).unwrap();
+            hosts = Some(probe.hosts.clone());
+            panic!("the scenario panics with its host running");
+        })
+    }));
+    assert!(run.is_err(), "the run panicked");
+    let members = hosts.expect("the host started").members();
+    assert!(!members.is_empty(), "the host has a process");
+    for member in &members {
+        assert!(!alondra_process_group::alive(member).unwrap(), "{member} outlived the scenario");
     }
 }

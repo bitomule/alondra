@@ -6,7 +6,7 @@ use alondra_core::clock;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use tokio::process::Command;
+use alondra_foundation::outside::AsyncCommand as Command;
 pub use alondra_engine_ports::worktrees::Recreated;
 
 pub use alondra_engine_ports::worktrees::{slug, LaunchError, Workplace};
