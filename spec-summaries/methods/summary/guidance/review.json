@@ -2,19 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "55a03f50d29a959fdc48e017cff0d39d",
+      "fingerprint": "d88373cc0119d711f3a29952098ff0a3",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "code",
           "id": "crates/cli-mcp/src/mcp.rs",
-          "digest": "7f997b62ecf116c0207262a40b64e3e8"
-        },
-        {
-          "role": "code",
-          "id": "crates/daemon-server/Cargo.toml",
-          "digest": "c4304f99fbd71f440ac317096b0bad81"
+          "digest": "39136d19775bcf2b0bcc5b0ab4a23795"
         },
         {
           "role": "code",
@@ -61,7 +56,13 @@
           "id": "review",
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
-      ]
+      ],
+      "model": "claude-sonnet"
+    },
+    {
+      "fingerprint": "55a03f50d29a959fdc48e017cff0d39d",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "0b775ace64521d3433be42f69a3b9a6c",
