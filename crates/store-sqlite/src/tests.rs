@@ -1,3 +1,4 @@
+// implements: task-flow
 use super::*;
 pub use crate::testing::{Fixture, agent, execute, seeded};
 use crate::testing::envelope;
@@ -2652,6 +2653,24 @@ fn launched_tasks_answers_for_every_task_in_one_statement() {
         assert_eq!(launched.contains(task), store.task_was_launched(task).unwrap(), "{task:?}");
     }
     assert!(store.launched_tasks(&[]).unwrap().is_empty());
+}
+
+#[test]
+fn the_slot_of_a_task_is_stored_and_a_store_of_before_opens_with_none() {
+    let fixture = Fixture::new();
+    let path = fixture.path();
+    let open = || DomainStore::open(&path, &alondra_domain_rules::Rules).unwrap();
+    let mut store = open();
+    seeded(&mut store);
+    store.conn.execute("UPDATE tasks SET slot_since=3 WHERE id='task-1'", []).unwrap();
+    drop(store);
+
+    let mut store = open();
+    assert_eq!(store.load().unwrap().tasks[&TaskId::from("task-1")].slot_since, Some(3));
+    store.conn.execute_batch("ALTER TABLE tasks DROP COLUMN slot_since;").unwrap();
+    drop(store);
+
+    assert_eq!(open().load().unwrap().tasks[&TaskId::from("task-1")].slot_since, None);
 }
 
 #[test]

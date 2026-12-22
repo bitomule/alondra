@@ -197,53 +197,6 @@ fn reads_in_a_process_of_its_own() {
     std::process::exit(READ_IN_A_CHILD);
 }
 
-// spec: spec-reading/probata-commits/what-the-branch-changed [unit]
-#[test]
-fn a_check_is_of_the_branch_when_it_rests_on_something_the_branch_changed() {
-    type Change = fn(&Path);
-    let cases: [(&str, Change, bool); 5] = [
-        ("its test", |root| write(root, "tests/refund_test.rs", &format!("{TEST_MARK}fn more() {{}}\n")), true),
-        ("its rule", |root| write(root, "specs/billing/billing.feature", &BILLING.replace("receives 10 EUR", "receives the 10 EUR")), true),
-        ("its runner", |root| write(root, "specs/probata.toml", &format!("{METHODS}timeout = \"10min\"\n")), true),
-        ("another rule of its feature", |root| write(root, "specs/billing/billing.feature", &format!("{BILLING}{REFUND_TWICE}")), false),
-        ("a file no check reads", |root| write(root, "README.md", "Refunds and more\n"), false),
-    ];
-    for (what, change, counts) in cases {
-        let project = Project::new();
-        record(&project.root, "met");
-        assert!(!project.check().of_branch, "the branch has changed nothing yet");
-        change(&project.root);
-        commit(&project.root, "Change");
-        record(&project.root, "met");
-        let check = project.check();
-        assert_eq!((check.state, check.of_branch), (ProbataState::Valid, counts), "{what}");
-    }
-}
-
-#[test]
-fn a_check_is_of_the_branch_when_the_branch_took_away_something_it_rested_on() {
-    for (path, text) in [("tests/whole_refund_test.rs", TEST_MARK), ("src/rest.rs", CODE_MARK), ("state/limits.txt", "30\n")] {
-        let mut project = Project::new();
-        write(&project.root, path, text);
-        project.base = commit(&project.root, "One more file");
-        std::fs::remove_file(project.root.join(path)).unwrap();
-        commit(&project.root, "Remove it");
-        record(&project.root, "met");
-        let check = project.check();
-        assert_eq!((check.state, check.of_branch), (ProbataState::Valid, true), "{path}");
-    }
-}
-
-#[test]
-fn every_check_is_of_a_branch_whose_base_probata_does_not_read() {
-    let mut project = Project::new();
-    write(&project.root, "alondra.toml", "format = 2\n\n[specs]\nenabled = true\n");
-    project.base = commit(&project.root, "Alondra reads them");
-    write(&project.root, "alondra.toml", SETTINGS);
-    commit(&project.root, "Probata reads them");
-    assert!(project.check().of_branch);
-}
-
 #[test]
 fn a_changed_file_is_uncovered_when_the_project_says_nothing_of_it() {
     let project = Project::new();
@@ -534,16 +487,16 @@ fn a_ledger_the_clone_already_holds_is_not_fetched_again() {
 }
 
 #[test]
-fn the_base_is_listed_only_when_the_branch_changes_what_its_specs_say() {
-    for (path, text, listings) in [
-        ("tests/refund_test.rs", format!("{TEST_MARK}fn more() {{}}\n"), 1),
-        ("specs/billing/billing.feature", format!("{BILLING}{REFUND_TWICE}"), 2),
+fn a_reading_lists_the_checks_of_its_commit_and_never_those_of_its_base() {
+    for (path, text) in [
+        ("tests/refund_test.rs", format!("{TEST_MARK}fn more() {{}}\n")),
+        ("specs/billing/billing.feature", format!("{BILLING}{REFUND_TWICE}")),
     ] {
         let project = Project::new();
         write(&project.root, path, &text);
         commit(&project.root, "Change");
         project.read();
         let listed = LISTED.lock().unwrap().iter().filter(|listed| **listed == project.root).count();
-        assert_eq!(listed, listings, "{path}");
+        assert_eq!(listed, 1, "{path}");
     }
 }

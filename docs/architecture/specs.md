@@ -593,9 +593,9 @@ never turns specs off.
 ## Validation of a task
 
 In such a project the implementer of a task in stages never delivers work the engine still lists as
-not validated. A new agent, the validator, checks it, and Alondra counts only what that validator
-recorded, each at the fingerprint Alondra itself read of the commit it validates (M-LIFE-17 and
-M-LIFE-18 of `docs/architecture/state-machines.md`).
+not validated. A new agent, the validator, checks what the engine lists, each at the fingerprint
+Alondra itself read of the commit it validates, and the delivery counts what the ledger of the
+delivered commit holds valid (M-LIFE-17 and M-LIFE-18 of `docs/architecture/state-machines.md`).
 
 ### Ready for validation
 
@@ -649,13 +649,16 @@ when its branch changes a spec, boundary or decision. In a task without stages,
 | `specs_differ` | a spec, boundary or decision differs from what the user approved |
 | `files_without_spec` | the pull request changes a file no component's boundary names and no `ignore` pattern of `alondra.toml` matches: any task of a project with specs, with or without stages |
 | `validation_pending` | `alondra spec validate` is not clean on the delivered commit |
-| `ledger_unrecorded` | a ledger entry the branch changed has no record of the validator with its fingerprint and verdict |
 | `changed_after_validation` | anything but the specs' ledger and the done-check's ledger (`.musts/ledger/`) changed after the round's commit |
 | `worktree_unreadable` | git cannot read the worktree, or not in time |
 
-So the three ways to cheat are caught: a spec changed without approval (`specs_differ`), a ledger
-written by hand (`ledger_unrecorded`), a test weakened after its judgment (its `adequate`
-fingerprint changes, so the delivery is `validation_pending` until a validator judges it again).
+A delivery answers for the ledger of its commit: every check holds a valid result there, whoever
+recorded it (a validator of this task, another task, the original of a continuation, or
+`alondra spec run` and `alondra spec record` outside any round). The ledger is never compared with
+the base, and a ledger file no check explains blocks nothing. So a spec changed without approval is
+caught (`specs_differ`), and a test weakened after its judgment too: its `adequate` fingerprint
+changes, so the delivery is `validation_pending` until a validator judges it again. A result written
+by hand counts like any other, as continuous integration already trusts the ledger.
 
 ### In a project Probata reads
 
@@ -666,7 +669,8 @@ be at it with nothing left to commit (`uncommitted_work` or `worktree_not_clean`
 `commit_not_checked_out` otherwise), after bringing `refs/probata/ledger` from `origin`. A task that
 delivers several pull requests of one repository needs a worktree of it at the commit of each: the
 delivery reads each commit in the one that is at it, and names the pull requests that have none. A round
-lists the checks that rest on something the branch changed:
+lists the checks Probata finds without a valid result on the commit; which branch a check belongs to
+is never asked:
 
 | Check | What it is | Who records it |
 |---|---|---|

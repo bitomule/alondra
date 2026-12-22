@@ -851,6 +851,8 @@ terminals = ["Finished", "Cancelled"]
 - **Kind**: derived. **Defined in**: `crates/domain-model/src/situation.rs::situation`; computed by `ReadIndex::build` per task (`crates/domain-model/src/read_index.rs::build`) with `StartProblems::situation` → `situation_with`.
 - **Reads**: `task.state` (terminals), the inbox listing, `task_activity` (closed node), `node_closing`, `obligation_of` (M-LIFE-5), cards and `awaits` of the aggregate, `answered_wait`, `task_handed_back`, `finishing_intent`. `Tally` decides block and counters (`crates/domain-model/src/situation.rs::Tally`, `crates/domain-model/src/read_index.rs::of_tasks`, `crates/views/src/lib.rs::activity_counts`, `crates/views/src/tasks.rs::active_items`; `active_items` at `3fc0370ea`). Which tasks enter those blocks at all is M-CARDS-13 (since #536 every task that has not ended does).
 - **Real precedence**: terminal row → inbox `needs_you` → closed node (`Waiting(Slot)`) → delivered and node closing → turn/work → user pause or `Await::Instruction` → user cards → delivered phase → cancellation in progress → wait for an obligation.
+- **An accepted delivery** reads `Delivered(Closing)` from the user's acceptance on, merge included, never `Delivered(ForReview)`: what is left is Alondra's (`crates/domain-model/src/situation.rs::delivery_accepted`).
+- **Whose slot**: a task whose situation is `Waiting` for a step of Alondra's, or `Delivered` and accepted, counts as `Working` while it owns a slot (`TaskReading::uses_slot`, from `crates/domain-model/src/slot.rs::takes_slot`).
 
 ### M-LIFE-8 · `LiveState` / `TaskActivity` / node state in `/runtime`
 
@@ -909,7 +911,8 @@ truth = ["sqlite:task_wrap_ups", "sqlite:task_cleanup_turns", "sqlite:task_merge
 - **Cleanup turn** (`CleanupTurn ∈ {Began, Rested}`, table `task_cleanup_turns`): what the node did with the request
   to clean up when it never called `cleanup_done`. `wrap_up_step` clears it when it asks and when the delivery stops
   being settled; a turn that begins while the request is open sets `Began` (`crates/domain-model/src/lifecycle.rs::turn_began`), and the end
-  of that turn with the execution resting, no pending input and no card sets `Rested`
+  of that turn, by itself or with its host (`crates/domain-model/src/lifecycle.rs::record_host_ended`), with the execution
+  resting, no pending input and no card sets `Rested`
   (`crates/domain-model/src/lifecycle.rs::rest_after_cleanup_request`). `Rested` is the fact on which the closer ends an SDK node that never
   confirmed (M-ENGINE-10); a new turn sets `Began` again. So is a pause of Alondra's own (the gate's or the usage
   limit's) holding the request from the node (`crates/domain-model/src/node_machine.rs::cleanup_held_by_alondra`): nothing reaches it before
@@ -1258,7 +1261,7 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
 
 | From | Event [guard] | Result |
 |---|---|---|
-| no open round | `ReadyForValidation` [the implementer of a staged task, no handover, no open change of specs, no approved file `unwritten` (else refused `specs_unwritten`, also when the daemon stamps it), no decision card, a commit, no repeated failure (else refused `repeated_failure`, naming each scenario and its two rounds), `unpassed` empty (else refused `suites_not_passed`, naming every suite without a pass and the command that runs and records it; the agent runs them before a validator starts), items not empty] | `Requested`; handover to `Validator` (`ReadyForValidation`). The items are what the delivery of that commit needs: what the engine lists there, then each ledger entry the branch changed that no record of the task or a task it continues backs with that fingerprint and verdict (`DomainState::unrecorded`, the guard's own filter). The branch's ledger is compared with the base that delivery compares it with (`validation_checks::ledger_base`): with an open pull request of the task, where the commit leaves the tip GitHub reports for that pull request's base branch, read before the command is stamped; until GitHub reports it, the head of the open pull request the task is stacked on when its pull request targets that task's branch, else the default branch; without a pull request, the default branch, as a worktree's delivery reads it |
+| no open round | `ReadyForValidation` [the implementer of a staged task, no handover, no open change of specs, no approved file `unwritten` (else refused `specs_unwritten`, also when the daemon stamps it), no decision card, a commit, no repeated failure (else refused `repeated_failure`, naming each scenario and its two rounds), `unpassed` empty (else refused `suites_not_passed`, naming every suite without a pass and the command that runs and records it; the agent runs them before a validator starts), items not empty] | `Requested`; handover to `Validator` (`ReadyForValidation`). The items are what the delivery of that commit needs: what the engine finds not valid there, nothing more. A result the ledger holds valid counts whoever recorded it, and the ledger is never compared with the base. The files the branch changed, for the round's scope and the files no spec covers, are counted from the base that delivery compares it with (`validation_checks::branch_base`): with an open pull request of the task, where the commit leaves the tip GitHub reports for that pull request's base branch, read before the command is stamped (refused `base_missing` when the worktree lacks it, and no round opens); until GitHub reports it, the head of the open pull request the task is stacked on when its pull request targets that task's branch, else the default branch; without a pull request, the default branch, as a worktree's delivery reads it |
 | no open round | `ReadyForValidation` [the agent of a task without stages whose specs the user approved, or that works in a project with specs: it has a round already, or Alondra read a commit of its pull request as a project with specs (`Task::validates_itself`); no approved file `unwritten` (else refused `specs_unwritten`, also when the daemon stamps it), a commit, no repeated failure (else refused `repeated_failure`), `unpassed` empty (else refused `suites_not_passed`), items not empty] | `Validating` at once, with that agent's generation: it validates its own work, and no handover follows; the answer's `notice` says so and tells the agent not to end its turn (`crates/daemon-server/src/domain_api.rs::own_round_notice`; a task in stages is told to end its turn for the validator) |
 | `Requested`, `Interrupted` | a run in the validator's role is admitted, or its host is taken over | `Validating` with its generation; incomplete items owed again |
 | `Validating` | the validator's host is lost | `Interrupted`; what it owed is `Incomplete`, what it recorded stays; the lost host's own path follows |
@@ -1267,20 +1270,20 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
 | `Validating` | `EndValidation` [no item `Unmet`, none owed, `head` = `implemented`] | `Blocked` with the findings, without counting: every validation is met and something outside the specs keeps the work from being delivered (the findings say what; Alondra never reads them to decide). Handover to `Implementer` (`ValidationBlocked`); what the validator recorded keeps counting, so the implementer delivers itself when the engine lists nothing after its update. A task without stages tells the same agent to fix it, commit and call `ReadyForValidation`, which opens a new round on that commit when it lists something and refuses `nothing_to_validate`, the cue to deliver, when it does not. That is also how the agent leaves a round after changing its work past the round's commit for a reason outside its specs: `ReadyForValidation` while its round is `Validating` is refused `validation_open` with that way out |
 | `Validating` | `EndValidation` [no item `Unmet`, some owed] | `Interrupted`; handover to a new `Validator` (`ValidatorRetry`, which a validator owes too), or, already retried, the card `ValidationStuck`. While that card of the round waits for its answer (`exhausted`) the call is refused `validation_stuck`; once the user answered it, the round ends `Blocked` with the findings instead, handover to `Implementer` (`ValidationBlocked`) or, without stages, the same agent is told to fix it, and no new card is raised |
 | `Validating` | `RecordValidation` [the validator's worktree is on a commit that brought in files from the base and differs from `implemented` only by those and the ledgers, as the delivery compares them (`validation_checks::followed`)] | `head` becomes that commit, `implemented` unchanged; the fingerprint is read there and the item of the record takes it; `items` are not listed again, since that commit's ledger may already hold them; then the record applies. A commit with any change of the validator's own is never followed |
-| `Validating` | `RecordValidation` [otherwise] | `items` become what asking for validation lists on `head` as Alondra read it (ledger entries the branch changed that no record backs included), keeping the state of an item at the same fingerprint; an entry a record now backs leaves the list, as what the engine no longer lists does (`Running` otherwise), then the record applies |
+| `Validating` | `RecordValidation` [otherwise] | `items` become what asking for validation lists on `head` as Alondra read it, keeping the state of an item at the same fingerprint; what the engine no longer lists leaves the list (`Running` otherwise), then the record applies |
 | `Validating` | `PresentResult` final by the validator [the delivery guard admits it] | `Delivered` |
 | `Delivered` | the delivery is withdrawn because its pull request moved (`validated_head_moved`) [a staged task in the validator's role, no handover] | `Validating` on the new head with no `generation`, `implemented` unchanged; handover to a new `Validator` (`HeadMoved`), which the validator that delivered owes too: the new one validates again what changed, or ends the round when the commit changed anything but the ledger. A round `Validating` with no `generation` is no validator's to record or end (`open_validation_round`) until the new validator is admitted (`validation_admitted`) |
-| no open round | Alondra delivers the task's open pull request for its node [the guard finds what no validator checked on the pull request's commit] | a new round `Requested` on that commit with those items; handover to `Validator` (`ReadyForValidation`); nothing reaches the user |
+| no open round | Alondra delivers the task's open pull request for its node [the guard finds what the engine lists as not valid on the pull request's commit] | a new round `Requested` on that commit with those items; handover to `Validator` (`ReadyForValidation`); nothing reaches the user |
 | `Delivered` | the user asks for changes, the PR has conflicts, or its merge fails | handover to a new `Implementer` (`WorkReturned`, M-LIFE-15); without stages the task is `returned` |
 | a decision card | the user answers `stronger` / `change_specs` / `validate_again` / `cancel` | the implementer takes the author's selection / an amendment `Requested` for an author / a new validator / the task is cancelled; `failed = 0` |
 
 - **Readings**: what Alondra read of one commit of the task with git and the spec engine
   (`CommitReading`): whether the project uses specs there, what the engine lists as not validated
-  (each at its fingerprint), its problems, the ledger entries the branch changed (subject, kind,
-  fingerprint, verdict), ledger files no entry explains, the files other than the two ledgers (the specs' and `.musts/ledger/`) changed
+  (each at its fingerprint), its problems, the files other than the two ledgers (the specs' and `.musts/ledger/`) changed
   since the round's `implemented`, and the spec files (specs, boundaries, decisions, `alondra.toml`)
   it holds otherwise than its base or the user approved them, read on that commit whatever it says
-  of specs, so a branch that turns specs off reads as such. Every reading names the base it was
+  of specs, so a branch that turns specs off reads as such. What a reading stored by an earlier
+  version kept of the ledger of the branch (`ledger`, `stray`) is ignored when it is read. Every reading names the base it was
   compared with: a commit whose base cannot be read is not read at all, and only a reading that
   says why a commit could not be read has no base (`RecordCommitReading` refuses any other). A pull
   request's commit is compared with where it leaves `tip`, the commit GitHub reports the pull
@@ -1336,10 +1339,8 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   repository's own check of specs would refuse, and that agent validates it itself
   (`DomainState::not_validated`); a project without specs, and a commit that lists nothing, are not
   affected; then for each commit of a project with specs, `validation_required` (implementer) or `validation_pending`
-  (validator) when the engine lists anything there, `ledger_unrecorded` for a ledger entry no validator recorded with that fingerprint and
-  verdict, neither for the delivering task nor for a task it continues along its chain of
-  continuations (`DomainState::validation_record`, which stops at a missing or already seen task),
-  and, for a validator, `changed_after_validation` when anything but the ledger changed
+  (validator) when the engine lists anything there (a result the ledger holds valid counts whoever
+  recorded it, and a ledger file no check explains blocks nothing), and, for a validator, `changed_after_validation` when anything but the ledger changed
   after `implemented` (`validation_unread` when its reading counted from another commit); then the
   open round someone is on (`Task::round_awaiting_validator`: a validator works on it or a handover
   to one is pending; without stages, only `Validating`, since the agent is its own validator, so an
@@ -1350,7 +1351,7 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   same guard again before it records the delivery. Alondra delivering the open pull request for the node
   (`settle_open_pr`, `AdoptOpenPr`) never delivers what the guard refuses
   (`hold_unvalidated_delivery`): an unread commit holds the delivery (`OpenPrPending::Deliver`) until
-  the GitHub loop reads it and settles it again; what no validator checked opens a round for a
+  the GitHub loop reads it and settles it again; what the engine lists as not valid opens a round for a
   validator (a task without stages is told the refusal instead, and no round or handover follows); code after `implemented`, spec files changed without approval, a commit already on
   its base and a commit Alondra could not read go back to the implementer; an open round goes to a new validator; an open change of the specs already waits for its author or the user. No timer
   decides any of it. `specs_differ` comes first, from M-LIFE-16.
@@ -1990,9 +1991,12 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
 - **Kind**: composite, implicit. **Defined in**: `crates/engine-admission/src/admission.rs::Inner` (`Inner`),
   `Saved` (`Saved`), `crates/engine-ports/src/admission.rs::Pauses` (`Pauses`).
 - **Source of truth, split over four places**:
-  - in memory: `admitted: Vec<(Key, Millis)>`, `asking`, `at_work`, `turns`, `taken`, `handover` (the tasks whose
-    commands ended by themselves and whose node has not taken the turn that reads how), `refused`, `told`,
+  - in memory: `admitted: Vec<(Key, Millis)>`, `asking`, `at_work`, `turns`, `taken`, `over` (the tasks the last
+    look saw at work over the limit, which give their slot back at their next pause), `refused`, `told`,
     `telling` (the sessions whose owed word to carry on a caller is telling now, outside the lock);
+  - the domain's `slot_since` of each task: it owns a slot since that revision, until it ends or waits for another
+    task (`crates/domain-model/src/slot.rs::settle_slots`, at the end of every command). Whether it uses it or lends it
+    is derived from its situation (`crates/domain-model/src/slot.rs::takes_slot`);
   - the domain's `command_runs`: a command Alondra started and that has not ended holds its task's slot
     (`crates/domain-model/src/node_machine.rs::runs_commands`, read by `DomainState::takes_slot`), whatever its node does;
   - `admission.json`: `last_admission`, `pauses.{owed, held, resumed}`, `turn_waits`;
@@ -2011,14 +2015,13 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
 | Admitted (start/return) | `admitted` contains `(key, at)` and `now-at < IN_FLIGHT` |
 | Turn granted | `turns ∋ task` |
 | Turn taken | `taken[task] ⊇ slot_waiters` (a command that waits to start is a waiter, `command:<run>:<index>`) |
-| Handed over | `handover ∋ task`: counted as working (`snapshot_locked`) until its node's turn carries the slot |
 | At work | `at_work ∋ key` (return), or the task is in `working_tasks` |
 
 - **Events**: `ask`, `may_take_turn`, `pass_at` (every `TICK` = 10 s, on `poke`, or on any domain change),
   `hold_back`, `pause_by_user`, `resume_now`, `hold_queued`/`release_queued`, `owner_ended`, `not_started`,
   `forget`.
 - **Guards**: `hold_of`, then disk, then memory (`MacState::room`), then slots, then spacing (`crates/engine-ports/src/admission.rs`,
-  `Paused`). A turn only needs a slot (`turns_to_grant`, `Reason`), except one whose host rested (`needs_a_host`): it goes on in a new process, so it also needs the room on the disk and in memory a start needs (`room_for_a_host`), and `turns_due` leaves it waiting, with its hold, when there is none.
+  `Paused`). A turn only needs a slot, and one whose task owns its slot needs no free one (`turns_to_grant`, `Reason`), except one whose host rested (`needs_a_host`): it goes on in a new process, so it also needs the room on the disk and in memory a start needs (`room_for_a_host`), and `turns_due` leaves it waiting, with its hold, when there is none.
 - **Essential transitions**:
 
 | From | Event [guard] | To | Effect |
@@ -2028,10 +2031,9 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
 | Turn waiting | `grant_turns` [a slot is free and, if its host rested, `room_for_a_host` finds room on the disk and in memory] | Granted | the disk a resting task's host needs is reserved (`reserve_admission`); `turns_due`, `crates/engine-admission/src/admission.rs` |
 | Turn waiting | `record_turn_holds` / `pass_at` [no slot, or no room for its host] | Turn waiting, held | `RecordTurnHolds` stores `slot`, `memory` or `disk` as the task's `turn_held` (`turn_holds`, `record_holds`), which reads as the reason `turn`, `memory` or `disk` |
 | Granted | `take_granted` | Taken | (`crates/engine-ports/src/admission.rs`) |
-| Turn waiting | `grant_turns` / `may_take_turn` [`carries_its_slot`: a command of the task runs, or `handover ∋ task`] | Granted | `carry_slot`, without the queue and without counting the task twice |
+| Turn waiting | `grant_turns` / `may_take_turn` [`carries_its_slot`: the task owns a slot, or a command of it runs] | Granted | `carry_slot`, without the queue and without counting the task twice |
 | Granted (command) | `may_run_commands` → `take_granted` | Taken | the command starts (`crates/command-runs/src/runs.rs::Runs::reconcile`); `go_on` bumps the `turn` watch, which wakes the command loop |
-| (command runs) | `commands_ended` [it ended by itself, not cut] | Handed over | `crates/command-runs/src/runs.rs::Runs::ended` |
-| Handed over | `settle_turns` [the task no longer passes the gate, or its node is at work] | out | |
+| (owns a slot, over the limit) | `return_slots` in `pass_at`, `ask` or `may_take_turn` [`at_a_pause`: its turn ended and no command of it runs] | (owns none) | `ReturnSlots`; what it goes on with next waits for its turn |
 | Taken | [domain stops waiting] | out | `settle_turns` (`settle_turns`) |
 | Granted, Taken | `owner_ended` | out | the owner reads as ended in the same hold of the mutex (`ends`), so a turn granted after it is the next owner's (`crates/engine-admission/src/admission.rs`) |
 | Return admitted | `carries_slot_over` [≤ `IN_FLIGHT`] | Taken | (`crates/engine-ports/src/admission.rs`) |
@@ -2044,9 +2046,9 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
   - assumed: "one slot per task", "a reservation has no timer" (doc) and "the age lives in `admission.json`".
     The last two do not hold (F-ENGINE-1, F-ENGINE-4).
 - **Persistence and restart**:
-  - lost: `admitted`, `turns`, `taken`, `handover`, `asking`, `at_work`, `refused`, `telling` (without `handover`, the
-    turn that reads its commands were cut queues like any other);
-  - survive: `turn_waits`, `held`, `resumed`, `owed`;
+  - lost: `admitted`, `turns`, `taken`, `over`, `asking`, `at_work`, `refused`, `telling` (the first look finds `over`
+    again);
+  - survive: the slot each task owns (domain), `turn_waits`, `held`, `resumed`, `owed`;
   - pauses are rebuilt from the domain.
 - **Concurrency**:
   - one `RuntimeMutex<Inner>` protects the gate;

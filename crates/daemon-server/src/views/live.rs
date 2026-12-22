@@ -1045,7 +1045,7 @@ fn allowed_rules(client: &crate::client_routes::Client, keys: &[String]) -> (Vec
     (active, missing)
 }
 
-fn home_relative(folder: &str) -> String {
+pub(super) fn home_relative(folder: &str) -> String {
     match std::env::var("HOME").ok().filter(|home| !home.is_empty()).and_then(|home| folder.strip_prefix(&home).map(str::to_owned)) {
         Some(rest) if rest.starts_with('/') => format!("~{rest}"),
         _ => folder.to_owned(),

@@ -380,6 +380,7 @@ mod held_turns {
         slice.settle(&mut driver);
         while !driver.settle_release().unwrap() {}
         assert!(driver.releases, "the node rests with nothing in its host");
+        slice.give_slots_back(&[TASK]);
         tell(&slice);
         slice.domain.admission().tune(crate::admission::Tuning { spacing: 0, limit: Some(crate::admission::Limit::Fixed(0)) });
         assert!(driver.release_host().is_err(), "a task that moved on does not stay without a host");

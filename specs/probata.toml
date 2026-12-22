@@ -87,6 +87,7 @@ targets = [
   ["crates/domain-rules/src/contradiction_tests.rs", "//crates/domain-rules:domain_rules_test"],
   ["crates/domain-rules/src/host_state_tests.rs", "//crates/domain-rules:domain_rules_test"],
   ["crates/domain-rules/src/implementer_trial_tests.rs", "//crates/domain-rules:domain_rules_test"],
+  ["crates/domain-rules/src/kept_slot_tests.rs", "//crates/domain-rules:domain_rules_test"],
   ["crates/domain-rules/src/lifecycle_tests.rs", "//crates/domain-rules:domain_rules_test"],
   ["crates/domain-rules/src/lifecycle_tests.rs", "//crates/engine-ports:engine_ports_test"],
   ["crates/domain-rules/src/lost_signal_tests.rs", "//crates/domain-rules:domain_rules_test"],
@@ -106,6 +107,7 @@ targets = [
   ["crates/engine-admission/src/build_volumes_tests.rs", "//crates/engine-admission:engine_admission_test"],
   ["crates/engine-admission/src/command_slot_tests.rs", "//crates/engine-admission:engine_admission_test"],
   ["crates/engine-admission/src/disk_gate_tests.rs", "//crates/engine-admission:engine_admission_test"],
+  ["crates/engine-admission/src/kept_slot_tests.rs", "//crates/engine-admission:engine_admission_test"],
   ["crates/engine-admission/src/load_log_tests.rs", "//crates/engine-admission:engine_admission_test"],
   ["crates/engine-admission/src/runaway_tests.rs", "//crates/engine-admission:engine_admission_test"],
   ["crates/engine-github/src/branch_refresh_flow_tests.rs", "//crates/engine-github:engine_github_test"],
@@ -169,6 +171,7 @@ targets = [
   ["crates/scenarios/cases/an-accepted-pull-request-whose-ledger-expired-goes-back-naming-it/scenario.toml", "//crates/scenarios:scenarios_test"],
   ["crates/scenarios/cases/an-accepted-pull-request-whose-only-conflicts-are-ledgers-is-merged-without-the-node/scenario.toml", "//crates/scenarios:scenarios_test"],
   ["crates/scenarios/cases/an-accepted-pull-request-with-a-real-conflict-goes-back-as-before/scenario.toml", "//crates/scenarios:scenarios_test"],
+  ["crates/scenarios/cases/an-answered-task-goes-on-at-once-and-the-other-gives-its-slot-back/scenario.toml", "//crates/scenarios:scenarios_test"],
   ["crates/scenarios/cases/antigravity-forgotten-session-handoff/scenario.toml", "//crates/scenarios:scenarios_test"],
   ["crates/scenarios/cases/antigravity-signed-out-holds-its-task/scenario.toml", "//crates/scenarios:scenarios_test"],
   ["crates/scenarios/cases/antigravity-turn-cut-and-resumed/scenario.toml", "//crates/scenarios:scenarios_test"],
@@ -290,6 +293,37 @@ targets = [
   ["tools/tests/test_mac_inventory.py", "//tools:mac_inventory_test"],
   ["tools/tests/test_state_inventory.py", "//tools:state_inventory_test"],
   ["tools/tests/test_tools_tests_checked.py", "//tools:tools_tests_checked_test"],
+]
+
+[method.rehearsal]
+uses = "bazel/test"
+
+[runner.rehearsal]
+path = "extensions/bazel/probata-bazel"
+timeout = "30min"
+targets = ["//deploy/brew:upgrade_rehearsal_test"]
+
+[method.speed]
+uses = "bazel/test"
+
+[runner.speed]
+path = "extensions/bazel/probata-bazel"
+timeout = "30min"
+targets = ["//crates/views:views_budget_test"]
+inputs = [
+  "crates/agent-application/**",
+  "crates/core/**",
+  "crates/domain/**",
+  "crates/domain-model/**",
+  "crates/domain-rules/**",
+  "crates/engine-ports/**",
+  "crates/foundation/**",
+  "crates/process-group/**",
+  "crates/provider-contract/**",
+  "crates/spec-engine/**",
+  "crates/store/**",
+  "crates/view-model/**",
+  "crates/views/**",
 ]
 
 [method.review]

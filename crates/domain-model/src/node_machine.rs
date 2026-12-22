@@ -1,3 +1,4 @@
+// implements: task-flow
 //! The one state of every node. A node is in exactly one `NodePhase`, and only `next` moves it:
 //! what Claude Code reports, the hooks, the gate, the listing of real sessions and the domain's own
 //! commands are events it accepts or refuses. The gate, Tasks, the header and the TUI read
@@ -368,23 +369,6 @@ impl DomainState {
         if let Some(delivery) = delivery {
             self.decided(&delivery);
         }
-    }
-
-    /// Whether the node of `task` takes a slot of the gate, given the one situation its task reads:
-    /// it works, or Alondra starts it, hands it an input or wakes it; its task is not ending; no
-    /// pause holds its node; and its lifecycle says its execution holds a slot.
-    /// A command of its own that Alondra started and that has not ended takes the task's slot too,
-    /// whatever its node does, paused included.
-    pub fn takes_slot(&self, task: &Task, situation: super::situation::Situation) -> bool {
-        use super::situation::{AlondraStep, Situation, WaitsFor};
-        let closing = task.state.terminal() || task.state == TaskState::Closing || task.wrap_up.asked_at.is_some();
-        if closing {
-            return false;
-        }
-        runs_commands(task)
-            || matches!(situation, Situation::Working(_) | Situation::Waiting(WaitsFor::Step(AlondraStep::Starting | AlondraStep::Delivering | AlondraStep::Waking)))
-                && task.agent_id.as_ref().is_none_or(|agent| self.node_pause(agent).is_none())
-                && self.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.holds_slot())
     }
 
     /// A command `task` handed Alondra waits to start, and nothing of the task holds a slot it could

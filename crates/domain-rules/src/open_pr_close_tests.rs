@@ -1,3 +1,4 @@
+// implements: task-close
 //! A task never ends with its pull request open and nobody to answer for it: whoever cancels it,
 //! Alondra closes the PR on GitHub, unless the task already delivered it to the user. A close an
 //! older build left waiting delivers the PR as GitHub reports it.
@@ -563,6 +564,18 @@ fn the_turn_a_cleanup_request_starts_ending_at_rest_lets_alondra_close_the_node(
     end_empty(&mut s, "cleanup-turn");
     assert_eq!(task(&s).wrap_up.cleanup_turn, Some(CleanupTurn::Rested));
     assert_eq!(task(&s).wrap_up.cleaned_at, None);
+    assert_aggregate_rules(&s);
+}
+
+/// Nothing resumes a node only to clean up after itself: Alondra does what is left.
+#[test]
+fn a_host_that_dies_while_its_node_cleans_up_lets_alondra_close_the_node() {
+    let mut s = planned_and_stalled(None);
+    let told = merged_from_alondras_delivery(&mut s);
+    must(&mut s, Actor::System, Command::TellNode { task_id: "t".into(), text: told[0].clone(), from_user: false, answers: None });
+    start(&mut s, "cleanup-turn");
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: false });
+    assert_eq!(task(&s).wrap_up.cleanup_turn, Some(CleanupTurn::Rested));
     assert_aggregate_rules(&s);
 }
 
