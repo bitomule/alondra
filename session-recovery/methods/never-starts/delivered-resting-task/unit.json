@@ -2,19 +2,24 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6cd9a0fc71785a11d4c20c9b33a1c945",
+      "fingerprint": "d681485f729e00d83588b988b35838ca",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
+          "id": "crates/domain-model/src/host_outcome.rs",
+          "digest": "fcca624556496996e455b145bbe7e78f"
+        },
+        {
+          "role": "implementation",
           "id": "crates/domain-model/src/session_recovery.rs",
-          "digest": "e2b90b250806a6fec545bccb2a06b6cb"
+          "digest": "75d76e0905e4e56ab99abcabb13194e5"
         },
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/session_recovery.rs",
-          "digest": "77dc4dd70c737d7ace8380c221dc7cf0"
+          "digest": "2115bf83bdf5bd784f8c91f9f1a50fe8"
         },
         {
           "role": "implementation",
@@ -29,7 +34,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "cd6a5c38c357289277008904c6a8a77c"
+          "digest": "fb11138a9d0fde6e0a1bb135a5895d1f"
         },
         {
           "role": "runner",
@@ -39,14 +44,19 @@
         {
           "role": "test",
           "id": "crates/engine-sdk/src/sdk_owner/session_recovery_tests.rs",
-          "digest": "0a2ad69e2f3fb66079e5ae4c4d1c5102"
+          "digest": "2197d12a6078624378340a01236dce7b"
         },
         {
           "role": "test",
           "id": "crates/scenarios/cases/session-recovery-resumed-session-never-starts/scenario.toml",
-          "digest": "93a79092d462f54b053845ba470caefa"
+          "digest": "868dc94e598eb6b351fc366923487a2a"
         }
       ]
+    },
+    {
+      "fingerprint": "6cd9a0fc71785a11d4c20c9b33a1c945",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a357993db7aa842f2dddd2cd5d5118b5",

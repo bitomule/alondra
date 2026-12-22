@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "635414304db3daba0e24fc6199eeeeb5",
+      "fingerprint": "ecacd9662d88b1ab8708f2853803a1fa",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "BUILD.bazel",
-          "digest": "3bd33e2826138c9d63ecf3a24cdb32f2"
+          "digest": "d5b9eefc197a94e843bfb79c31e56592"
         },
         {
           "role": "implementation",
@@ -174,7 +174,7 @@
         {
           "role": "implementation",
           "id": "crates/scenarios/src/runner.rs",
-          "digest": "2894dc3a915adfe3aa9ce6bda01c7c1c"
+          "digest": "1c1e105d5d3ebb94fa954576599315f2"
         },
         {
           "role": "implementation",
@@ -204,7 +204,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "cd6a5c38c357289277008904c6a8a77c"
+          "digest": "fb11138a9d0fde6e0a1bb135a5895d1f"
         },
         {
           "role": "runner",
@@ -217,6 +217,11 @@
           "digest": "ea3d3be88d721869c4cd87ce448c1a5e"
         }
       ]
+    },
+    {
+      "fingerprint": "635414304db3daba0e24fc6199eeeeb5",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "de3cf2da06a9c42a3a32985986199c82",
