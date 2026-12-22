@@ -1,5 +1,6 @@
 //! What the over-pace card quotes: each account's own figures, as the usage gauge shows them.
 //! The card's body holds them, so every client words them in its own language.
+// implements: usage-hold
 
 use serde::{Deserialize, Serialize};
 
