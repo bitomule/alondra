@@ -288,6 +288,7 @@ class LocalReleaseTests(unittest.TestCase):
             self.assertIn('e2e', tags, f'{label} is not for the release alone: tag it e2e, or let every edit run it')
 
     # spec: view-protocol/view-budget/reopened-by-what-it-measures [unit]
+    @unittest.skipUnless('TEST_SRCDIR' in os.environ, 'Bazel generates views_budget_deps: run //deploy/brew:local_release_test')
     def test_a_change_to_a_crate_the_view_budget_measures_asks_for_the_budget_again(self):
         listed = (REPO_ROOT / 'deploy/brew/views_budget_deps').read_text().split()
         crates = {label.removeprefix('//').split(':')[0] for label in listed if label.startswith('//crates/')}
