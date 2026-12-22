@@ -12,11 +12,42 @@ public struct RequestObservation: Equatable, Sendable {
     public var outcome: ConnectionMeasurement.Outcome
     public var status: Int?
     public var error: String?
+    /// The screen whose view or action this request carried, such as `home` or `card`.
+    public var screen: String?
+    /// The error code the Mac gave when it refused the request, such as `payload_too_large`.
+    public var reason: String?
 
     public init(operation: String, method: String, kind: String, route: ConnectionRoute?, duration: Duration,
-                outcome: ConnectionMeasurement.Outcome, status: Int? = nil, error: String? = nil) {
+                outcome: ConnectionMeasurement.Outcome, status: Int? = nil, error: String? = nil,
+                screen: String? = nil, reason: String? = nil) {
         self.operation = operation; self.method = method; self.kind = kind; self.route = route
         self.duration = duration; self.outcome = outcome; self.status = status; self.error = error
+        self.screen = screen; self.reason = reason
+    }
+
+    /// The screen a request is for: the view's name without its id or query, or `action`.
+    static func screen(of path: String) -> String? {
+        let segments = path.drop(while: { $0 == "/" }).split(separator: "/", maxSplits: 1)
+        switch segments.first {
+        case "actions": return "action"
+        case "views":
+            guard segments.count == 2 else { return nil }
+            let name = segments[1].prefix(while: { $0 != ":" && $0 != "?" })
+            return isPlainWord(name) ? String(name) : nil
+        default: return nil
+        }
+    }
+
+    /// The code in a refusal's body, when it is a plain word and not text a person or server wrote.
+    static func reason(inBody body: Data) -> String? {
+        guard let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { return nil }
+        let nested = (object["body"] as? [String: Any])?["error"] as? String
+        guard let code = nested ?? object["error"] as? String, isPlainWord(Substring(code)) else { return nil }
+        return code
+    }
+
+    private static func isPlainWord(_ word: Substring) -> Bool {
+        !word.isEmpty && word.count <= 40 && word.allSatisfy { $0.isASCII && ($0.isLowercase || $0 == "-" || $0 == "_") }
     }
 
     /// Only the route name: ids, queries and anything that is not a plain lowercase word are dropped.

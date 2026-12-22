@@ -33,7 +33,6 @@ adapter_in_crate(
 
 # What every test target compiles besides the sources: the fixtures the server's tests read.
 TEST_COMPILE_DATA = [
-    "//:specs/node-calls/boundary.toml",
     "//crates/core:fixtures/ctrl_trivial_2.jsonl",
     "//crates/core:fixtures/quill.jsonl",
     "//crates/domain-rules:src/tests.rs",

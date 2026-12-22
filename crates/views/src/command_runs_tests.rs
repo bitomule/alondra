@@ -3,11 +3,11 @@ use super::*;
 use alondra_domain_model::command_runs::CommandToRun;
 use alondra_domain_model::{Actor, Command};
 
-const TEST: &str = "bazelisk test //crates/core:core_test";
-const STARTED_MS: i64 = 1_765_000_000_000;
+pub(super) const TEST: &str = "bazelisk test //crates/core:core_test";
+pub(super) const STARTED_MS: i64 = 1_765_000_000_000;
 
 /// Task "t" of node "a", whose turn handed Alondra one command, which started, and ended.
-fn running_a_command() -> DomainState {
+pub(super) fn running_a_command() -> DomainState {
     let mut state = DomainState::new("test-epoch");
     for (actor, command) in [
         (Actor::System, Command::RegisterAgent { agent_id: "a".into(), name: "Node A".into(), at: 0 }),
@@ -26,10 +26,14 @@ fn running_a_command() -> DomainState {
     state
 }
 
-// spec: command-runs.run-and-wake/waiting-is-not-an-empty-turn
+// spec: command-runs/run-and-wake/waiting-is-not-an-empty-turn [unit]
 #[test]
-fn a_task_whose_turn_ended_with_a_command_running_shows_the_command_and_when_it_started() {
+fn a_task_whose_turn_ended_with_a_command_running_is_working_and_shows_the_command_and_when_it_started() {
     let state = running_a_command();
+    for client in [Client::Ios, Client::Mac, Client::Tui] {
+        let (block, _) = active_row(&state, &LiveSnapshot::default(), client, Lang::En, "t");
+        assert_eq!(block, "block:working", "{client:?} lists it with the tasks that work");
+    }
     let at = alondra_foundation::log::local_iso(STARTED_MS / 1000, 0)[11..16].to_owned();
 
     for (lang, shown) in [

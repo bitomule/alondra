@@ -65,6 +65,15 @@
                   "tone": "neutral"
                 }
               ],
+              "children": [
+                {
+                  "depth": 0,
+                  "icon": "notice",
+                  "id": "activity",
+                  "struck": false,
+                  "title": "Running · working"
+                }
+              ],
               "depth": 1,
               "icon": "mission",
               "id": "t1",

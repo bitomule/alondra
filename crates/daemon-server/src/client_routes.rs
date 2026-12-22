@@ -1,3 +1,4 @@
+// implements: github-reads
 //! The routes the TUI and the CLI call on a domain daemon beyond the domain itself: the
 //! live runtime of the Mac and its sessions, and what a session is doing. The domain stays
 //! the only authority; nothing here decides an action.

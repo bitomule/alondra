@@ -1,6 +1,6 @@
-# spec: session-recovery.launch-check/every-launch-checks
-# spec: session-recovery.launch-check/folder-missing-no-branch-uses-base
-# spec: session-recovery.old-cards/waiting-task-with-deleted-folder-starts
+# spec: session-recovery/launch-check/every-launch-checks [unit]
+# spec: session-recovery/launch-check/folder-missing-no-branch-uses-base [unit]
+# spec: session-recovery/old-cards/waiting-task-with-deleted-folder-starts [unit]
 name = "a task that waits to start whose work folder was deleted starts in it made again from its branch, and a resting one whose branch is gone everywhere gets its folder from the remote's main, each in a new session with no card"
 max_virtual = "2h"
 

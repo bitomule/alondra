@@ -1,4 +1,4 @@
-# spec: usage-hold.move-to-another-account/resumed-task-moves
+# spec: usage-hold/move-to-another-account/resumed-task-moves [unit]
 name = "a paused task the user resumes while the week of its account is used up goes on in the same conversation on the other account with room"
 max_virtual = "6h"
 

@@ -206,3 +206,14 @@ fn a_plan_another_task_implements_is_kept_whole() {
     assert_eq!(card(&s, "plan"), &before, "the phase still reads the plan it implements");
     assert_eq!(card(&s, "ask").body, "Which table goes first?");
 }
+
+#[test]
+fn a_final_result_nobody_accepted_stays_whole_after_its_task_is_cancelled() {
+    let mut s = working();
+    ok(&mut s, user(), Command::CancelTask { task_id: "t".into(), reason: None });
+    ok(&mut s, Actor::System, Command::RecordNodeEnd { task_id: "t".into(), end: NodeEnd::Closed, agent_id: Some("a".into()) });
+    let before = card(&s, "final").clone();
+    compact(&mut s, &["t"]).unwrap();
+    assert_eq!(card(&s, "final"), &before, "the result still waits for the user, whole");
+    assert!(!card(&s, "final").shortened);
+}

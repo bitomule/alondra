@@ -4,12 +4,12 @@
   "view": "task",
   "key": "task:t-queued-next",
   "client": "ios",
-  "version": "vfd6ab148c4e03550",
+  "version": "vc2526365927de8bf",
   "cursor": "cursor-1",
   "title": "Fix the crash when the schedule list is empty",
   "status": {
-    "version": "vd863659612fb67a8",
-    "summary": "2 preguntas · 3 por leer · 0 tareas trabajando",
+    "version": "v4c7e2a85770bd81e",
+    "summary": "2 preguntas · 3 por leer · 1 tarea trabajando",
     "summary_parts": [
       {
         "id": "questions",
@@ -25,7 +25,7 @@
       },
       {
         "id": "working",
-        "count": 0,
+        "count": 1,
         "one": "{count} tarea trabajando",
         "other": "{count} tareas trabajando"
       }
@@ -45,7 +45,7 @@
       {
         "id": "working",
         "label": "trabajando",
-        "value": 0
+        "value": 1
       },
       {
         "id": "needs_you",
@@ -60,7 +60,7 @@
       {
         "id": "other_waiting",
         "label": "en espera",
-        "value": 6
+        "value": 5
       }
     ],
     "gauges": [

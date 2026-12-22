@@ -28,7 +28,7 @@ fn never_starts() -> HostLostCause {
     HostLostCause::SessionNeverStarts { account: "Work".into() }
 }
 
-// spec: session-recovery.launch-check/recovery-records-read-back
+// spec: session-recovery/launch-check/recovery-records-read-back [unit]
 #[test]
 fn the_causes_a_new_session_was_recorded_with_before_read_back_as_they_were_written() {
     for (stored, cause) in [("profile_folder_missing", FreshSessionCause::ProfileFolderMissing), ("profile_recreated", FreshSessionCause::ProfileRecreated),
@@ -39,7 +39,7 @@ fn the_causes_a_new_session_was_recorded_with_before_read_back_as_they_were_writ
     }
 }
 
-// spec: session-recovery.launch-check/recovery-records-read-back
+// spec: session-recovery/launch-check/recovery-records-read-back [unit]
 #[test]
 fn the_causes_of_a_recreated_folder_and_of_a_session_that_never_started_are_stored_and_read_back() {
     for cause in [FreshSessionCause::WorktreeRecreatedFromBranch, FreshSessionCause::WorktreeRecreatedFromBase { base: "main".into() }, FreshSessionCause::ResumedSessionNeverStarted] {
@@ -55,7 +55,7 @@ fn the_causes_of_a_recreated_folder_and_of_a_session_that_never_started_are_stor
     }
 }
 
-// spec: session-recovery.launch-check/recovery-records-read-back
+// spec: session-recovery/launch-check/recovery-records-read-back [unit]
 #[test]
 fn a_command_stored_with_a_cause_of_the_previous_version_still_applies() {
     let stored: Command = serde_json::from_value(serde_json::json!({"kind": "record_fresh_session", "task_id": "t", "cause": "transcript_deleted"})).unwrap();
@@ -64,16 +64,16 @@ fn a_command_stored_with_a_cause_of_the_previous_version_still_applies() {
     assert!(matches!(lost, Command::RecordHostLost { cause: None, .. }), "a stop stored without a cause is one the user retries");
 }
 
-// spec: session-recovery.launch-check/both-present-resumes
+// spec: session-recovery/launch-check/both-present-resumes [unit]
 #[test]
 fn a_launch_whose_folder_and_transcript_are_there_resumes_the_session() {
     let facts = LaunchFacts { has_session: true, recreated: None, transcript_found: true, cancelled: None };
     assert_eq!(facts.decision(), LaunchDecision::Resume);
 }
 
-// spec: session-recovery.launch-check/folder-missing-recreated-from-branch
-// spec: session-recovery.launch-check/folder-missing-no-branch-uses-base
-// spec: session-recovery.launch-check/folder-missing-transcript-missing
+// spec: session-recovery/launch-check/folder-missing-recreated-from-branch [unit]
+// spec: session-recovery/launch-check/folder-missing-no-branch-uses-base [unit]
+// spec: session-recovery/launch-check/folder-missing-transcript-missing [unit]
 #[test]
 fn a_recreated_folder_starts_a_new_session_whether_or_not_the_transcript_is_there() {
     for (recreated, transcript_found) in [(FreshSessionCause::WorktreeRecreatedFromBranch, true), (FreshSessionCause::WorktreeRecreatedFromBranch, false),
@@ -83,15 +83,15 @@ fn a_recreated_folder_starts_a_new_session_whether_or_not_the_transcript_is_ther
     }
 }
 
-// spec: session-recovery.launch-check/transcript-missing-new-session
-// spec: session-recovery.launch-check/transcript-of-another-folder
+// spec: session-recovery/launch-check/transcript-missing-new-session [unit]
+// spec: session-recovery/launch-check/transcript-of-another-folder [unit]
 #[test]
 fn a_session_without_a_transcript_of_its_folder_is_replaced_and_a_task_without_a_session_is_not() {
     assert_eq!(LaunchFacts { has_session: true, recreated: None, transcript_found: false, cancelled: None }.decision(), LaunchDecision::Fresh(FreshSessionCause::TranscriptDeleted));
     assert_eq!(LaunchFacts { has_session: false, recreated: None, transcript_found: false, cancelled: None }.decision(), LaunchDecision::Resume, "there is nothing to resume or to replace");
 }
 
-// spec: session-recovery.never-starts/new-session-never-starts-card
+// spec: session-recovery/never-starts/new-session-never-starts-card [unit]
 #[test]
 fn a_session_that_never_starts_stops_the_task_on_a_card_that_moves_it_to_another_account_or_cancels_it() {
     let mut s = world();
@@ -105,7 +105,7 @@ fn a_session_that_never_starts_stops_the_task_on_a_card_that_moves_it_to_another
     assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::NeedsYou);
 }
 
-// spec: session-recovery.never-starts/card-without-other-account
+// spec: session-recovery/never-starts/card-without-other-account [unit]
 #[test]
 fn with_no_other_signed_in_account_the_card_offers_only_to_cancel() {
     let mut s = world();
@@ -129,7 +129,7 @@ fn with_no_other_signed_in_account_the_card_offers_only_to_cancel() {
     assert_eq!(option_ids(&s, &card), [CANCEL_TASK], "a signed-in account of another provider is no way out of a Claude task");
 }
 
-// spec: session-recovery.never-starts/card-move-option-moves
+// spec: session-recovery/never-starts/card-move-option-moves [unit]
 #[test]
 fn choosing_the_other_account_closes_the_card_and_lets_the_task_go_on() {
     let mut s = world();
@@ -142,7 +142,7 @@ fn choosing_the_other_account_closes_the_card_and_lets_the_task_go_on() {
     assert!(s.lifecycle_journal[&TaskId::from("t")].iter().any(|record| matches!(record, LifecycleRecord::Resumed { card: resumed, .. } | LifecycleRecord::PauseEnded { card: resumed } if *resumed == card)), "the pause the card held ends");
 }
 
-// spec: session-recovery.never-starts/card-move-option-moves
+// spec: session-recovery/never-starts/card-move-option-moves [unit]
 #[test]
 fn an_account_the_card_did_not_offer_is_refused() {
     let mut s = world();
@@ -155,7 +155,7 @@ fn an_account_the_card_did_not_offer_is_refused() {
     assert_eq!(s, before);
 }
 
-// spec: session-recovery.never-starts/folder-cannot-be-recreated-card
+// spec: session-recovery/never-starts/folder-cannot-be-recreated-card [unit]
 #[test]
 fn a_folder_git_cannot_recreate_stops_the_task_on_its_own_card_that_only_cancels() {
     let mut s = world();
@@ -167,7 +167,7 @@ fn a_folder_git_cannot_recreate_stops_the_task_on_its_own_card_that_only_cancels
     assert_eq!(s.interactions[&card].card.content.as_ref().map(|content| content.body.as_str()), Some("Fatal: invalid reference: worktree-t"), "the details say what git said");
 }
 
-// spec: session-recovery.never-starts/new-session-cancelled-later-launch
+// spec: session-recovery/never-starts/new-session-cancelled-later-launch [unit]
 #[test]
 fn a_cancelled_new_session_keeps_its_cause_for_the_session_it_was_asked_for_in_place_of() {
     let mut s = world();
@@ -184,7 +184,7 @@ fn a_cancelled_new_session_keeps_its_cause_for_the_session_it_was_asked_for_in_p
     assert_eq!(s.tasks[&TaskId::from("t")].cancelled_new_session, None, "asking again forgets the cancelled one");
 }
 
-// spec: session-recovery.never-starts/new-session-cancelled-later-launch
+// spec: session-recovery/never-starts/new-session-cancelled-later-launch [unit]
 #[test]
 fn a_launch_after_a_cancelled_new_session_asks_for_one_again_whatever_the_disk_shows() {
     for cause in [FreshSessionCause::WorktreeRecreatedFromBranch, FreshSessionCause::WorktreeRecreatedFromBase { base: "main".into() }, FreshSessionCause::ResumedSessionNeverStarted, FreshSessionCause::TranscriptDeleted] {
@@ -194,7 +194,7 @@ fn a_launch_after_a_cancelled_new_session_asks_for_one_again_whatever_the_disk_s
     assert_eq!(LaunchFacts { has_session: false, recreated: None, transcript_found: true, cancelled: Some(FreshSessionCause::ResumedSessionNeverStarted) }.decision(), LaunchDecision::Resume, "nothing to replace");
 }
 
-// spec: session-recovery.launch-check/recovery-records-read-back
+// spec: session-recovery/launch-check/recovery-records-read-back [unit]
 #[test]
 fn a_task_stored_without_a_cancelled_new_session_still_loads() {
     let mut s = world();
@@ -205,7 +205,7 @@ fn a_task_stored_without_a_cancelled_new_session_still_loads() {
     assert_eq!(serde_json::from_value::<Task>(stored).unwrap().cancelled_new_session, None);
 }
 
-// spec: session-recovery.never-starts/new-session-cancelled-card
+// spec: session-recovery/never-starts/new-session-cancelled-card [unit]
 #[test]
 fn a_new_session_cancelled_before_any_host_started_stops_the_task_on_one_card_with_the_cause_that_never_offers_try_again() {
     let mut s = world();
@@ -222,7 +222,7 @@ fn a_new_session_cancelled_before_any_host_started_stops_the_task_on_one_card_wi
     assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::NeedsYou);
 }
 
-// spec: session-recovery.never-starts/new-session-cancelled-without-other-account
+// spec: session-recovery/never-starts/new-session-cancelled-without-other-account [unit]
 #[test]
 fn with_no_other_signed_in_account_the_card_of_a_cancelled_new_session_offers_only_to_cancel() {
     let mut s = world();
@@ -232,7 +232,7 @@ fn with_no_other_signed_in_account_the_card_of_a_cancelled_new_session_offers_on
     assert_eq!(option_ids(&s, &card), [CANCEL_TASK]);
 }
 
-// spec: session-recovery.never-starts/new-session-cancelled-later-launch
+// spec: session-recovery/never-starts/new-session-cancelled-later-launch [unit]
 #[test]
 fn choosing_the_other_account_on_the_card_of_a_cancelled_new_session_closes_it_and_lets_the_task_go_on() {
     let mut s = world();
@@ -244,7 +244,7 @@ fn choosing_the_other_account_on_the_card_of_a_cancelled_new_session_closes_it_a
     assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::Running);
 }
 
-// spec: session-recovery.never-starts/new-session-cancelled-later-launch
+// spec: session-recovery/never-starts/new-session-cancelled-later-launch [unit]
 #[test]
 fn an_account_the_card_of_a_cancelled_new_session_did_not_offer_is_refused() {
     let mut s = world();
@@ -257,7 +257,7 @@ fn an_account_the_card_of_a_cancelled_new_session_did_not_offer_is_refused() {
     assert_eq!(s, before);
 }
 
-// spec: session-recovery.never-starts/external-causes-keep-try-again
+// spec: session-recovery/never-starts/external-causes-keep-try-again [unit]
 #[test]
 fn a_task_stopped_because_its_account_is_not_signed_in_keeps_try_again() {
     let mut s = world();
@@ -268,7 +268,7 @@ fn a_task_stopped_because_its_account_is_not_signed_in_keeps_try_again() {
     assert_eq!(s.interactions[&card].system_card, Some(SystemCard::HostLost { signed_out: true }));
 }
 
-// spec: session-recovery.never-starts/external-causes-keep-try-again
+// spec: session-recovery/never-starts/external-causes-keep-try-again [unit]
 #[test]
 fn a_stop_with_no_cause_of_its_own_keeps_try_again() {
     let mut s = world();
@@ -279,7 +279,7 @@ fn a_stop_with_no_cause_of_its_own_keeps_try_again() {
     assert!(!matches!(s.interactions[&card].system_card, Some(SystemCard::SessionNeverStarts { .. } | SystemCard::WorktreeUnrecoverable)));
 }
 
-// spec: session-recovery.old-cards/old-retry-recovers-deleted-folder
+// spec: session-recovery/old-cards/old-retry-recovers-deleted-folder [unit]
 #[test]
 fn the_try_again_of_a_card_the_previous_version_wrote_still_lets_the_task_go_on() {
     let mut s = world();

@@ -1,7 +1,9 @@
+// implements: task-flow
 //! A node that stops with nothing explaining its next step is told what it lacks, never closed:
 //! Alondra hands it back its turn up to `EMPTY_TURN_WAKES` times in a row, and the next stop is a
 //! case for the orchestrator, which settles it with an instruction. Cases are counted since the
-//! task last moved on; past the limit its task waits for the user.
+//! task last moved on; past the limit its task waits for the user. A delivery the user sent back
+//! is not waiting for them: its node is told to go on like any other.
 use super::*;
 
 /// A settlement of a stopped node: the node gets the instruction. A case nobody settled in time is
@@ -11,7 +13,7 @@ use super::*;
 pub(crate) fn settle_stall(domain: &mut DomainState, actor: &Actor, case_id: &InteractionId, task: &TaskId, outcome: &StallOutcome,
     _effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
     domain.settle_stall_guard(actor, case_id, task, outcome)?;
-    let delivered = domain.lifecycle(lifecycles, task)?.phase() == alondra_domain::TaskPhase::Delivered;
+    let delivered = domain.lifecycle(lifecycles, task)?.phase() == alondra_domain::TaskPhase::Delivered && !domain.delivery_sent_back(task);
     let text = outcome.written().map(|(_, text)| text.trim().to_owned());
     let at = domain.revision + 1;
     let i = domain.interactions.get_mut(case_id).expect("the guard found it");
@@ -42,6 +44,7 @@ pub(crate) fn count_progress(domain: &mut DomainState, actor: &Actor, command: &
         (Actor::Agent { .. }, Command::PresentResult { task_id, .. }) => Some(task_id.clone()),
         (Actor::Agent { .. }, Command::AskQuestion { scope: Scope::Task { task_id }, recipient: Recipient::User, .. }
             | Command::AskQuestions { scope: Scope::Task { task_id }, recipient: Recipient::User, .. }
+            | Command::AskJudgment { scope: Scope::Task { task_id }, .. }
             | Command::RequestAction { scope: Scope::Task { task_id }, recipient: Recipient::User, .. }) => Some(task_id.clone()),
         (Actor::System, Command::TellNode { task_id, from_user: true, .. }) | (Actor::User { .. }, Command::ReopenTask { task_id }) => Some(task_id.clone()),
         (Actor::User { .. }, Command::AnswerQuestion { interaction_id, .. }

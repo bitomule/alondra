@@ -18,7 +18,7 @@ fn fingerprint(value: &str) -> String {
     format!("sha256:{}", value.repeat(64 / value.len()))
 }
 
-// spec: spec-engine.ledger-format/format-1-suite
+// spec: spec-engine/ledger-format/format-1-suite [unit]
 #[test]
 fn a_suite_recorded_in_a_project_of_format_1_is_one_fingerprint() {
     let loaded = project(&billing());
@@ -30,7 +30,7 @@ fn a_suite_recorded_in_a_project_of_format_1_is_one_fingerprint() {
     assert_eq!(text(&entry.bytes), format!("inputs = \"{b}\"\n"));
 }
 
-// spec: spec-engine.ledger-format/format-1-scenario
+// spec: spec-engine/ledger-format/format-1-scenario [unit]
 #[test]
 fn a_scenario_recorded_in_a_project_of_format_1_is_one_table_per_kind() {
     let loaded = project(&billing());
@@ -42,7 +42,7 @@ fn a_scenario_recorded_in_a_project_of_format_1_is_one_table_per_kind() {
     assert_eq!(text(&entry.bytes), format!("[adequate]\ninputs = \"{adequacy}\"\nverdict = \"met\"\n"));
 }
 
-// spec: spec-engine.ledger-format/format-1-rewrites-a-longer-entry
+// spec: spec-engine/ledger-format/format-1-rewrites-a-longer-entry [unit]
 #[test]
 fn recording_in_a_project_of_format_1_onto_an_entry_of_format_2_keeps_one_fingerprint() {
     let tree = billing().with(SUITE_ENTRY, &format!("inputs = [\"{}\", \"{}\"]\n", fingerprint("b"), fingerprint("a")));
@@ -54,7 +54,7 @@ fn recording_in_a_project_of_format_1_onto_an_entry_of_format_2_keeps_one_finger
     assert_eq!(text(&entry.bytes), format!("inputs = \"{c}\"\n"));
 }
 
-// spec: spec-engine.ledger-format/format-2-project-writes-lists
+// spec: spec-engine/ledger-format/format-2-project-writes-lists [unit]
 #[test]
 fn a_suite_recorded_in_a_project_of_format_2_is_a_list() {
     let loaded = project(&in_format(billing(), 2));
@@ -65,7 +65,7 @@ fn a_suite_recorded_in_a_project_of_format_2_is_a_list() {
     assert_eq!(text(&entry.bytes), format!("inputs = [\"{b}\"]\n"));
 }
 
-// spec: spec-engine.ledger-format/format-1-reader-reads-what-is-written
+// spec: spec-engine/ledger-format/format-1-reader-reads-what-is-written [unit]
 #[test]
 fn the_reader_of_format_1_reads_every_entry_a_project_of_format_1_writes() {
     let mut tree = rich();

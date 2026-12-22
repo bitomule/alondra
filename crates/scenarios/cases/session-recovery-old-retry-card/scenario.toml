@@ -1,5 +1,5 @@
-# spec: session-recovery.launch-check/every-launch-checks
-# spec: session-recovery.old-cards/old-retry-recovers-deleted-folder
+# spec: session-recovery/launch-check/every-launch-checks [unit]
+# spec: session-recovery/old-cards/old-retry-recovers-deleted-folder [unit]
 name = "answering Try again on a card of the previous version for a task whose work folder was deleted makes the folder again and starts a new session, with no card left"
 max_virtual = "1h"
 

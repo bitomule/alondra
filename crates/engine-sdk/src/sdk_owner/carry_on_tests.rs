@@ -2,7 +2,7 @@
 use super::*;
 use super::fixtures::*;
 
-// spec: task-flow.no-carry-on-cards/service-restart-resumes
+// spec: task-flow/no-carry-on-cards/service-restart-resumes [unit]
 // 2026-11-23, after `alondra update` to 0.3.68 restarted the service: a task whose node was
 // working got «was interrupted when its session closed: tell it how to go on».
 #[cfg(not(feature = "real-hosts"))]

@@ -74,7 +74,7 @@
                 "kind": "view"
               },
               "struck": false,
-              "subtitle": "Write the release notes",
+              "subtitle": "Running · working · Write the release notes",
               "title": "Write the release notes"
             }
           ],
@@ -131,7 +131,7 @@
                 "kind": "view"
               },
               "struck": false,
-              "subtitle": "You paused it at 09:00 · Write the release notes",
+              "subtitle": "Running · paused by you · at 09:01 · Write the release notes",
               "title": "Add the changelog"
             }
           ],

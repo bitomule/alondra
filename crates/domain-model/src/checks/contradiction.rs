@@ -1,3 +1,4 @@
+// implements: task-flow
 //! What the provider reported and Alondra could not apply is a fact of the task's lifecycle, never
 //! a line in a log. When it disagrees with what the lifecycle expects, the lifecycle takes the
 //! recovery its count of contradictions in a row gives: it ends the open turn and wakes the node,

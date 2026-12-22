@@ -1,3 +1,4 @@
+// implements: tui-commands
 //! The command line: what is typed after «:» opens a screen, by its Spanish or its English name.
 use super::*;
 

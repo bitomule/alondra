@@ -69,6 +69,7 @@ fn keys() -> Vec<(String, Client)> {
     .collect()
 }
 
+// spec: view-protocol/view-budget/every-view-fits [speed]
 #[test]
 fn every_family_of_views_is_measured() {
     let measured: HashSet<Family> = keys().iter().map(|(key, _)| Family::of(key).expect("a key a view answers")).collect();
@@ -76,6 +77,7 @@ fn every_family_of_views_is_measured() {
     assert!(missing.is_empty(), "views::build renders families the budget does not measure: {missing:?}");
 }
 
+// spec: view-protocol/view-budget/every-view-fits [speed]
 #[test]
 fn every_view_renders_a_real_size_domain_cold_within_the_budget() {
     let mut state = real_size();
@@ -151,6 +153,7 @@ fn actions(state: &mut DomainState) -> Vec<(&'static str, Actor, Command)> {
     ]
 }
 
+// spec: view-protocol/view-budget/every-view-fits [speed]
 #[test]
 fn every_action_of_the_user_fits_its_budget_on_a_live_size_domain() {
     let mut state = sized(LIVE_SCALE);

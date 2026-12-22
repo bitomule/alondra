@@ -1,3 +1,4 @@
+// implements: task-close
 use super::*;
 
 impl TaskLifecycle {
@@ -71,6 +72,7 @@ impl TaskLifecycle {
                     takeover: Takeover::None,
                     held: BTreeSet::new(),
                     host_released: false,
+                    cut_turn: None,
                     inbox: match &self.state {
                         State::Unstarted { remaining, .. } | State::InProgress(Progress::Queued { remaining, .. }) => remaining.clone(),
                         State::Delivered(Delivered {
@@ -143,7 +145,7 @@ impl TaskLifecycle {
             Event::SettleHandoff { card, resend, unheard_card } => self.settle_handoff(card, resend, unheard_card)?,
             Event::Discard { card, unheard_card, stalled } => self.discard(card, unheard_card, unheard_owner(stalled))?,
             Event::AwaitEnded { unheard_card, wake, stalled } => self.await_ended(unheard_card, wake, unheard_owner(stalled))?,
-            Event::Unfinished { unheard_card, wake } => self.unfinished(unheard_card, wake)?,
+            Event::Unfinished { unheard_card, wake, stalled } => self.unfinished(unheard_card, wake, unheard_owner(stalled))?,
             Event::ResendUntaken { input, resend } => self.resend(&input, resend)?,
             Event::ResendDoubtful { input, resend } => {
                 self.resend(&input, resend)?;
@@ -939,7 +941,7 @@ impl TaskLifecycle {
         Ok(())
     }
 
-    fn unfinished(&mut self, unheard: InteractionId, wake: Option<InputId>) -> Result<(), Refusal> {
+    fn unfinished(&mut self, unheard: InteractionId, wake: Option<InputId>, owner: Owner) -> Result<(), Refusal> {
         valid_id(&unheard.0)?;
         let wake = wake.filter(|input| !self.settled.contains(input) && !self.is_pending(input) && self.may_wake());
         let State::Delivered(delivered) = &mut self.state else {
@@ -957,7 +959,7 @@ impl TaskLifecycle {
         match &wake {
             Some(input) => queue_input(execution, input.clone())?,
             None => {
-                delivered.decisions.insert(unheard.clone(), Card { id: unheard, reason: WaitReason::Unheard, owner: Owner::Orchestrator, callback: None });
+                delivered.decisions.insert(unheard.clone(), Card { id: unheard, reason: WaitReason::Unheard, owner, callback: None });
             }
         }
         if let Some(input) = wake {

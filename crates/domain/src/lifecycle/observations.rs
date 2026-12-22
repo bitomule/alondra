@@ -242,6 +242,8 @@ impl TaskLifecycle {
                     stop: TurnStop::Running,
                 };
             }
+            // Work a turn started before its host ended, reported late, ended with that host.
+            RuntimeFact::WorkStarted { turn, .. } if execution.cut_turn.as_ref() == Some(&turn) => return self.unchanged(cursor),
             RuntimeFact::WorkStarted {
                 turn,
                 work: new_work,
@@ -496,6 +498,10 @@ impl TaskLifecycle {
                     execution.activity,
                     Activity::Turn { .. } | Activity::OwnWork { .. } | Activity::Continuation(_)
                 );
+                execution.cut_turn = match &execution.activity {
+                    Activity::Turn { id, .. } if stalled_end => Some(id.clone()),
+                    _ => None,
+                };
                 ended_callbacks = execution.callbacks.drain(..).map(|state| callback_id(&state).clone()).collect();
                 if stopped_host && self.cards().iter().any(|(_, reason)| *reason == WaitReason::Pause) {
                     execution.activity = Activity::Resting;

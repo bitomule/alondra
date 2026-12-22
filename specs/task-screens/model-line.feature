@@ -8,7 +8,7 @@ Feature: One line says the model a task uses
   asked for could not take it, whichever provider that is: it also has a reason line with the
   state of that provider's accounts and the account it runs on.
 
-  @id:one-line
+  @id:one-line @unit
   Scenario: The detail has one model line with the model in use and its effort
     Given a task launched with Sonnet, chosen by the orchestrator
     And its node runs "claude-opus-5-5" at high effort
@@ -16,19 +16,19 @@ Feature: One line says the model a task uses
     Then its options have exactly one fact labelled "Modelo", with the value "Opus · alto"
     And none of its facts is labelled "Modelo efectivo", "Modelo solicitado", "Modelo pendiente" or "Motivo"
 
-  @id:english
+  @id:english @unit
   Scenario: The model line in English
     Given a task whose node runs "claude-opus-5-5" at high effort
     When its detail is shown in English
     Then its options have exactly one fact labelled "Model", with the value "Opus · high"
 
-  @id:before-it-runs
+  @id:before-it-runs @unit
   Scenario: A task that has not run yet shows the model it was launched with
     Given a task launched with Sonnet that has no node yet and no effort known
     When its detail is shown in Spanish
     Then its options have exactly one fact labelled "Modelo", with the value "Sonnet"
 
-  @id:requested-provider-could-not-take-it
+  @id:requested-provider-could-not-take-it @unit
   Scenario Outline: A task whose requested provider could not take it keeps its reason beside the model line
     Given a task asked for <provider> that runs on "<account>" because <provider> could not take it
     And the <provider> accounts are <state>
@@ -44,7 +44,7 @@ Feature: One line says the model a task uses
       | Codex    | Claude 2 | all disabled                     | claude-opus-5-5 | Opus  | Codex desactivado                | Codex is disabled              |
       | Claude   | Codex 1  | at their limit, back in 2 days   | gpt-5.5-codex   | GPT-5.5 Codex | Claude sin margen, vuelve en 2 d | Claude has no room, back in 2 d |
 
-  @id:no-reason-for-other-changes
+  @id:no-reason-for-other-changes @unit
   Scenario: A model changed for any other reason shows no reason line
     Given a task asked for Sonnet that the router moved to Opus with the reason "needs a stronger model"
     And its node runs "claude-opus-5-5" at high effort

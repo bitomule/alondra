@@ -28,6 +28,7 @@ impl Rejections {
 fn card_command(command: &Command) -> Option<(&InteractionId, Scope)> {
     match command {
         Command::AskQuestion { interaction_id, scope, .. }
+        | Command::AskJudgment { interaction_id, scope, .. }
         | Command::RequestAction { interaction_id, scope, .. }
         | Command::PublishInformation { interaction_id, scope, .. } => Some((interaction_id, scope.clone())),
         Command::PresentResult { interaction_id, task_id, .. } => {
@@ -61,7 +62,7 @@ impl DomainRuntime {
             self.raise_stuck_problem(&owner, interaction_id, scope, error);
         }
         let handled = rejection.is_none()
-            && matches!(envelope.command, Command::AskQuestion { .. } | Command::PresentResult { .. });
+            && matches!(envelope.command, Command::AskQuestion { .. } | Command::AskJudgment { .. } | Command::PresentResult { .. });
         if handled {
             self.withdraw_stuck_problems(&owner);
         }

@@ -327,6 +327,12 @@ impl Session {
             Some("event") => {
                 self.cursor += 1;
                 body.insert("cursor".into(), self.cursor.into());
+                // The result of a control answers the command the daemon sent last.
+                if let (Some(payload), Some(command)) = (body.get_mut("observation").and_then(|observation| observation.pointer_mut("/payload"))
+                    .filter(|payload| payload.get("control").is_some()).and_then(Value::as_object_mut), self.last.as_ref())
+                {
+                    payload.insert("command_id".into(), Value::String(command.command_id.to_string()));
+                }
                 if let Some(observation) = body.get_mut("observation") {
                     self.ids.lock().unwrap_or_else(std::sync::PoisonError::into_inner).assign(observation);
                     if let Some(session) = self.bootstrap.native.session_id.clone().map(Value::String) {

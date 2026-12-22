@@ -161,10 +161,35 @@ The prose you explained the spec with.
 
 Once approved, the author of a task in stages ends its turn. If the implementer later asks for a
 change (`request_spec_change`), a new author starts from that request: draft it with
-`propose_amendment` (the whole new text of each file), or `ask` the user first when it needs a
-decision. The user decides on its card while the implementer carries on.
+`propose_amendment` (the whole new text of each file) and its summary (below), or `ask` the user
+first when it needs a decision. The user decides on its card while the implementer carries on.
 
 In a task without stages the plan carries the specs the same way, and you go on in the same task
 once the user approves it: commit the files Alondra writes into your worktree exactly as they are,
 build the plan and validate it yourself with the `spec-validation` skill. A change you need later
 goes through `request_spec_change`, and you draft it yourself with `propose_amendment`.
+
+## 5. Write the summary the user reads
+<!-- implements: spec-summaries/summary/guidance -->
+
+A change to approved specs (`propose_amendment`, unless it changes no file) and a lasting decision
+(`propose_decision`) carry a `summary`; without it the call is refused with `summary_required`. The
+user reads only that summary and the buttons, never the files, so write it for someone who has not
+seen the specs:
+
+1. Call `spec_view` with the files of your draft, whole, as you will send them. It returns what
+   the spec engine sees: each behaviour and case marked new, changed (with what it held before
+   under `was`) or removed, or the problems of a draft it cannot read, by file and line. Write from
+   those behaviours and cases, not from the raw files.
+2. Write in the user's language, in plain words:
+   - `headline`: one line of what changes for a person ("Alondra reads GitHub more often when many
+     pull requests are open"), at most 120 characters.
+   - `why`: one or two sentences, at most 400.
+   - `blocks`: from one to six, in reading order. Choose the most visual block that fits: a
+     `before_after` with one row per case and the numbers when there are any, a `table`, a
+     `mermaid` diagram (flowchart, graph, sequenceDiagram, stateDiagram or classDiagram), an
+     `image` (a PNG or JPEG in your worktree) or, last, a short `text`.
+   - `technical`: optional, one line, only for what is technical and the user can skip.
+   - `language`: the language you wrote it in.
+3. File paths, boundary lists, test names and Gherkin steps stay out of the headline, why and
+   blocks. If one matters, it goes at most into the one-line technical note.

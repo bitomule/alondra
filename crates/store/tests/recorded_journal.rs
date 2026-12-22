@@ -137,10 +137,10 @@ fn seen(task: &TaskLifecycle) -> String {
 fn the_recorded_journals_replay_unchanged() {
     let scope = AuthorityScope::new("6d5130723af5fb06c149dc2641fbef8c47650cb6d8bb6e52ab65b71b04ce8f00".into()).unwrap();
     let fixtures = [
-        ("disk-pause-resting-node", include_str!("../fixtures/disk-pause-resting-node.sql"), 0xe145_387b_e6c7_9c9eu64),
-        ("sdk-host-disconnect-loop", include_str!("../fixtures/sdk-host-disconnect-loop.sql"), 0x299f_fe1e_26db_5a29),
-        ("turn-of-a-held-input", include_str!("../fixtures/turn-of-a-held-input.sql"), 0x4cb5_1b55_a1e6_9e21),
-        ("user-pause-own-turns", include_str!("../fixtures/user-pause-own-turns.sql"), 0xe6f7_5f22_f0e4_c8a9),
+        ("disk-pause-resting-node", include_str!("../fixtures/disk-pause-resting-node.sql"), 0xb4e3_f2ff_36db_0874u64),
+        ("sdk-host-disconnect-loop", include_str!("../fixtures/sdk-host-disconnect-loop.sql"), 0x857f_488c_4b31_ace9),
+        ("turn-of-a-held-input", include_str!("../fixtures/turn-of-a-held-input.sql"), 0xb2ba_b348_6008_571b),
+        ("user-pause-own-turns", include_str!("../fixtures/user-pause-own-turns.sql"), 0x222e_fd86_25f5_6d13),
     ];
     let digest = |text: &str, mut hash: u64| {
         for byte in text.bytes() {

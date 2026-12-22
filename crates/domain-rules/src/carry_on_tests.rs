@@ -29,7 +29,7 @@ fn failed_turn(s: &mut DomainState, turn: &str) {
     must(s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: turn.into(), failure: None, failed: Some("error_during_execution".into()) });
 }
 
-// spec: task-flow.no-carry-on-cards/session-keeps-closing-goes-to-the-orchestrator
+// spec: task-flow/no-carry-on-cards/session-keeps-closing-goes-to-the-orchestrator [unit]
 #[test]
 fn a_resumed_session_that_closes_again_before_a_turn_ends_goes_to_the_orchestrator() {
     let mut s = world();
@@ -44,7 +44,7 @@ fn a_resumed_session_that_closes_again_before_a_turn_ends_goes_to_the_orchestrat
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow.no-carry-on-cards/unresumable-session-goes-to-the-orchestrator
+// spec: task-flow/no-carry-on-cards/unresumable-session-goes-to-the-orchestrator [unit]
 #[test]
 fn a_host_that_ends_mid_turn_with_nothing_to_resume_it_goes_to_the_orchestrator() {
     let mut s = world();
@@ -55,7 +55,7 @@ fn a_host_that_ends_mid_turn_with_nothing_to_resume_it_goes_to_the_orchestrator(
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow.no-carry-on-cards/after-merge-session-goes-to-the-orchestrator
+// spec: task-flow/no-carry-on-cards/after-merge-session-goes-to-the-orchestrator [unit]
 #[test]
 fn work_after_the_merge_cut_with_nothing_to_resume_it_goes_to_the_orchestrator() {
     let mut s = world();
@@ -66,7 +66,7 @@ fn work_after_the_merge_cut_with_nothing_to_resume_it_goes_to_the_orchestrator()
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow.no-carry-on-cards/failed-turn-wakes-the-node
+// spec: task-flow/no-carry-on-cards/failed-turn-wakes-the-node [unit]
 #[test]
 fn a_turn_claude_code_ends_as_failed_wakes_the_node_with_its_code() {
     let mut s = world();
@@ -78,7 +78,7 @@ fn a_turn_claude_code_ends_as_failed_wakes_the_node_with_its_code() {
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow.no-carry-on-cards/failed-turns-past-the-wakes-go-to-the-orchestrator
+// spec: task-flow/no-carry-on-cards/failed-turns-past-the-wakes-go-to-the-orchestrator [unit]
 #[test]
 fn turns_that_keep_failing_past_the_wakes_go_to_the_orchestrator() {
     let mut s = world();
@@ -95,7 +95,7 @@ fn turns_that_keep_failing_past_the_wakes_go_to_the_orchestrator() {
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow.no-carry-on-cards/cancelled-decision-goes-on
+// spec: task-flow/no-carry-on-cards/cancelled-decision-goes-on [unit]
 #[test]
 fn a_decision_claude_code_stops_waiting_for_tells_the_node_to_go_on() {
     let mut s = world();
@@ -122,7 +122,7 @@ fn a_decision_claude_code_stops_waiting_for_tells_the_node_to_go_on() {
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow.no-carry-on-cards/stored-card-still-answers
+// spec: task-flow/no-carry-on-cards/stored-card-still-answers [unit]
 #[test]
 fn a_session_ended_card_stored_by_an_earlier_version_still_answers_carry_on() {
     let mut s = world();

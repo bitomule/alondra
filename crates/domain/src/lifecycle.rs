@@ -1,3 +1,4 @@
+// implements: task-close
 mod commands;
 mod contradiction;
 mod obligation;
@@ -731,10 +732,11 @@ pub enum Event {
     /// A delivery whose node rests still owes a step the node never took after it (the answer to
     /// its own card, its work after the merge): it wakes the node with `wake` or, once
     /// `EMPTY_TURN_WAKES` wakes in a row happened with nothing new since, waits on `unheard_card`,
-    /// the orchestrator's.
+    /// the orchestrator's when `stalled`.
     Unfinished {
         unheard_card: InteractionId,
         wake: Option<InputId>,
+        stalled: bool,
     },
     /// The intent to run `kind` on the current execution, recorded before anything reaches it.
     RequestControl {
@@ -915,6 +917,8 @@ pub enum RuntimeFact {
         unheard_card: InteractionId,
         resume: Option<InputId>,
         stalled: bool,
+        /// Alondra ended the host (a restart of the daemon, an error of its own), not the session.
+        by_alondra: bool,
     },
     /// The execution had no host of its own and Alondra took it over with a new one. Until that
     /// host shows a fact, another takeover is refused: it would change nothing.
@@ -1054,6 +1058,8 @@ struct Execution {
     takeover: Takeover,
     /// No host runs this execution: its session waits to be resumed.
     host_released: bool,
+    /// The turn the last host was running when it ended with no host to resume it.
+    cut_turn: Option<TurnId>,
 }
 impl Execution {
     /// A node whose turn ended on work of its own keeps its process and its memory while that

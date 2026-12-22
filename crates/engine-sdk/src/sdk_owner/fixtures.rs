@@ -1,3 +1,4 @@
+// implements: task-flow
 //! The SDK owners as their tests here and in the crates above drive them: a slice of the daemon with
 //! one task on a real host, and what they read of it.
 //! The vertical slice through the real owner: the daemon's store, commands and `own`, the pinned
@@ -659,6 +660,13 @@ impl<H: Hosts> Slice<H> {
         while driver.pending_permits() > 0 || driver.waits_for_host() {
             advance(driver);
         }
+    }
+
+    /// The tasks at a pause give their slot back, as the gate has them do when more work than its limit.
+    pub fn give_slots_back(&self, tasks: &[&str]) {
+        self.run(&Actor::System, "give-slots-back", Command::ReturnSlots { task_ids: tasks.iter().map(|task| TaskId::from(*task)).collect() });
+        let state = self.domain.state().unwrap();
+        assert!(tasks.iter().all(|task| !state.tasks[&TaskId::from(*task)].owns_slot()), "each was at a pause");
     }
 
     /// The prompts Claude got, besides the wake Alondra sends after a turn that ended empty.
