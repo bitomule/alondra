@@ -2981,6 +2981,18 @@ mod tests {
             assert_refused(deliver(&repo, state, &c1), "ledger_unrecorded", &[REVIEW]);
         }
 
+        // spec: task-flow/probata-delivery/a-judgment-never-recorded [unit]
+        #[test]
+        fn a_judgment_never_recorded_holds_the_delivery_by_name() {
+            let found = of(vec![left(ProbataState::Valid), review(ProbataState::Pending)]);
+            let (repo, c1) = at_c1(found.clone());
+
+            let refused = deliver(&repo, round_at(&c1, &found, &[REVIEW]), &c1);
+
+            assert!(!refused.as_ref().unwrap_err().message.contains(LEFT), "the test is recorded: {refused:?}");
+            assert_refused(refused, "validation_pending", &[REVIEW]);
+        }
+
         /// The two ways the worktree is not exactly at `c1`, each with what its refusal names.
         fn away_from(repo: &Repo, c1: &str) -> [(fn(&Repo), String); 2] {
             repo.forks.lock().unwrap().insert((sha('0'), c1.to_owned()), sha('0'));
