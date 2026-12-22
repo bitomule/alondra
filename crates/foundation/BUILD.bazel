@@ -36,6 +36,18 @@ low_opt_rust_test(
     deps = [":foundation"] + all_crate_deps(normal_dev = True),
 )
 
+# The door to what is outside the daemon refuses and writes down what an isolated world reaches.
+# Its own binary: an isolation alive isolates every thread of the process that entered none.
+low_opt_rust_test(
+    name = "outside_test",
+    size = "small",
+    crate_root = "tests/outside.rs",
+    srcs = ["tests/outside.rs"],
+    edition = "2024",
+    version = "0.1.0",
+    deps = [":foundation"] + all_crate_deps(normal = True),
+)
+
 low_opt_rust_test(
     name = "execution_identity_test",
     size = "small",

@@ -518,7 +518,7 @@ fn resolve(home: &Path, path: &Path) -> PathBuf {
 }
 
 fn http_client() -> reqwest::ClientBuilder {
-    Client::builder()
+    alondra_engine_ports::web::client()
         .redirect(reqwest::redirect::Policy::none())
         // PR merge and GitHub issue refresh can take close to 90 seconds locally.
         .timeout(Duration::from_secs(95))

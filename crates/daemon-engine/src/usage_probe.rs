@@ -12,7 +12,7 @@ use alondra_core::clock;
 use crate::locks::Poisonable as _;
 use std::collections::HashMap;
 use std::path::Path;
-use std::process::Command;
+use alondra_foundation::outside::Command;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 

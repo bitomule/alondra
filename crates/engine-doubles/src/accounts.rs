@@ -13,7 +13,7 @@ use alondra_engine_ports::accounts::{Accept, Accounts as Port};
 use alondra_core::Millis;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use alondra_foundation::outside::Command;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// The settings file each profile keeps trust in: none for the user's own, else the account folder.

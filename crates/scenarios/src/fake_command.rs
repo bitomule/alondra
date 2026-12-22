@@ -18,6 +18,11 @@ pub fn program() -> String {
     std::env::current_exe().expect("the runner knows its own program").display().to_string()
 }
 
+/// Whether `program` with `args` is a command of a scenario's node: this same program, told to wait.
+pub fn is_one(program: &std::ffi::OsStr, args: &[&std::ffi::OsStr]) -> bool {
+    std::env::current_exe().is_ok_and(|own| own == program) && args.first().is_some_and(|flag| *flag == FLAG)
+}
+
 /// Waits until `go` exists, or until the process that started this one ends: `false` then, since
 /// nobody is left to write the file.
 pub fn wait(go: &Path) -> bool {
