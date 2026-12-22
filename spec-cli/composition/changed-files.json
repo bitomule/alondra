@@ -1,0 +1,72 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "1c4140228933a0ab8b266b2dfcc56adc",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-cli/changed-files/base-moved-on",
+          "digest": "473ec0b6bbe214cc5ff266a91a9e527fe0c3f6bf13fec40d3c3c0b3a8532b1b3"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/changed-files/covered-files-pass",
+          "digest": "ef16d2713950e5cb31b80d8ca40f920430219d09a63c7015a0e773090dc33bca"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/changed-files/default-base",
+          "digest": "2cb2dc846bf1716697e87944220f6e4b4cb4fee96651dd5b6ce061eefeada6b4"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/changed-files/nothing-to-compare-with",
+          "digest": "1089c0645dc022dbc370d5aea0ebcdb0a9259b7124c9fac45b11e1c22fa9ab78"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/changed-files/only-what-changes",
+          "digest": "98957afc66423e6d1acd6fd7519f61951e7988fad1f49bc58224fb8d8f729fd0"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/changed-files/same-answer-as-the-delivery",
+          "digest": "b6d65ad7aeb090a845ec3786d87fe330d9fd1de0ea65733a4e68f5f93623c911"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/changed-files/text-says-how-to-go-on",
+          "digest": "9a1cf16c0ddad711764ef28358511cf76981bfab78faccf53d32eaada11c7b64"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/changed-files/touching-asks-for-its-spec",
+          "digest": "ef2663eca8e7dac4c6d686dd1644a2c0e6aa586c78907609434de6a2138813e3"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/changed-files/uncovered-is-listed",
+          "digest": "ea55d3b13a7a76385012151bc44bb320dea0695ceb6150129043f36443c8dbaa"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/changed-files/unknown-base",
+          "digest": "a2775365ea9145be82b3d551bb807e35b619d53b48d68698a13fd9a34c5c4dc0"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/changed-files/work-not-committed-counts",
+          "digest": "309c579fccce6dc1199bda1051b9fd37b0f03c5c614954bf1f1c92c78c48a34f"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "d66578c01d1d41ad8737b8de186b629cac3d394ca5993c50ae213cf5f9f83def"
+        }
+      ]
+    }
+  ]
+}
