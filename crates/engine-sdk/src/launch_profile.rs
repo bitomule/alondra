@@ -1,3 +1,4 @@
+// implements: antigravity/host-opening/alondra-mcp-server-given
 //! What each provider's native agent is launched with: its environment, Alondra's plugin and the
 //! settings and instructions it loads. This is launch configuration, written per provider until
 //! each adapter declares its own; no decision about a running session is taken here.

@@ -1,3 +1,4 @@
+// implements: node-veto/refusals/hosts-before-the-veto
 //! The decisions Claude asks for through a task's SDK execution: the rules Alondra decides some by
 //! itself, the cards the user decides the rest on, and how their answers become the decision.
 use super::*;

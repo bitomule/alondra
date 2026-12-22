@@ -1,3 +1,4 @@
+// implements: rollback/previous-version/explicit-version
 //! The command line: what `alondra` parses, and the commands this adapter runs.
 use crate::{account, cleanup, cli, client, commands, delivery, doctor, files, handover, help, metrics, metrics_specs, ops, provider_accounts, report_wait, rollback, state, update};
 use std::time::Duration;

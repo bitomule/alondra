@@ -36,7 +36,7 @@ js_test(
     name = "node_veto_test",
     size = "small",
     entry_point = "node-veto.test.mjs",
-    data = [":host_lib", "node-veto-cases.json"],
+    data = [":host_lib", "node-veto-cases.mjs"],
 )
 
 js_binary(
@@ -288,7 +288,7 @@ js_test(
     env = {"TEST_EXECS": "$(rootpath :fake-codex.py)"},
     timeout = "long",
     entry_point = "codex-session.test.mjs",
-    data = [":host_lib", ":codex_bundle", "fake-codex.py", "codex-exit-fixture.mjs", "codex-host-failure.mjs", "codex-failed-cleanup-fixture.mjs", "codex-ack-progress-fixture.mjs", "codex-veto-cases.mjs", "node-veto-cases.json", ":node_modules/zod"],
+    data = [":host_lib", ":codex_bundle", "fake-codex.py", "codex-exit-fixture.mjs", "codex-host-failure.mjs", "codex-failed-cleanup-fixture.mjs", "codex-ack-progress-fixture.mjs", "codex-veto-cases.mjs", "node-veto-cases.mjs", ":node_modules/zod"],
 )
 
 js_test(
@@ -302,7 +302,7 @@ js_test(
     name = "codex_veto_test",
     size = "small",
     entry_point = "codex-veto.test.mjs",
-    data = [":host_lib", "codex-veto-cases.mjs", "node-veto-cases.json"],
+    data = [":host_lib", "codex-veto-cases.mjs", "node-veto-cases.mjs"],
 )
 
 js_run_binary(
@@ -326,7 +326,7 @@ js_test(
     timeout = "moderate",
     no_copy_to_bin = ["//crates/core:fixtures/antigravity-credentials.json", "//crates/core:fixtures/antigravity-agents.json", "//crates/engine-sdk:src/sdk_owner/antigravity_tests.rs"],
     entry_point = "antigravity-session.test.mjs",
-    data = [":host_lib", "fake-agy-acp.mjs", "node-veto-cases.json", "//crates/core:fixtures/antigravity-credentials.json", "//crates/core:fixtures/antigravity-agents.json", "//crates/engine-sdk:src/sdk_owner/antigravity_tests.rs", ":node_modules/zod"],
+    data = [":host_lib", "fake-agy-acp.mjs", "node-veto-cases.mjs", "//crates/core:fixtures/antigravity-credentials.json", "//crates/core:fixtures/antigravity-agents.json", "//crates/engine-sdk:src/sdk_owner/antigravity_tests.rs", ":node_modules/zod"],
 )
 exports_files(["fake-agy-acp.mjs"])
 

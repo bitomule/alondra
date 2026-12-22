@@ -1,3 +1,4 @@
+// implements: node-veto/refusals/hosts-before-the-veto
 //! Claude Code, through the Agent SDK host. `wire` adds its ports `AgentProvider` and `McpServers` to the registry;
 //! `engine-mcp` reaches it only through `McpServers`.
 use alondra_agent_application::{Normalization, ObservationMetadata, ObservationNormalizer};
