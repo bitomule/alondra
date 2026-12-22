@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f29c97d7a1de00c45a2470440b7d9d35",
+      "fingerprint": "38e9d60363bf2b7626eeefcddee62987",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -10,6 +10,11 @@
           "role": "child",
           "id": "task-flow/probata-delivery/a-check-without-fingerprint",
           "digest": "1fe7cfdddecc2b7cd4a036a0f092c149ef92532e76c343353c5073ff6c29b916"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-delivery/a-judgment-never-recorded",
+          "digest": "e3c977425f297fafcc7baf1840715ca8233ebf9f8352bb1b59fbf9ae82e37902"
         },
         {
           "role": "child",
@@ -73,11 +78,6 @@
         },
         {
           "role": "child",
-          "id": "task-flow/probata-delivery/only-the-checks-of-the-branch-are-charged",
-          "digest": "696876ef80cc639dbc12fd88c1b26117d47ecfed823f3d271bc768c6b07130c5"
-        },
-        {
-          "role": "child",
           "id": "task-flow/probata-delivery/origin-cannot-be-read",
           "digest": "bea92515ffcdd2fa3b2774e62bec41d8b93cb0483f0cbbeacb8df86582061965"
         },
@@ -124,8 +124,8 @@
       ]
     },
     {
-      "fingerprint": "38e9d60363bf2b7626eeefcddee62987",
-      "verdict": "unmet",
+      "fingerprint": "f29c97d7a1de00c45a2470440b7d9d35",
+      "verdict": "met",
       "evidence": []
     },
     {
