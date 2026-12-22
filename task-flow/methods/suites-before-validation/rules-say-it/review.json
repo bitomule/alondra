@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d4a21d286e8c928275a724a8834fa8d8",
+      "fingerprint": "648dec119b3599ff5604d975d1aee00f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -39,7 +39,7 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/delivery_validation.rs",
-          "digest": "6d598b54b015918a6fa5193da50c320b"
+          "digest": "be7cb6e47557935e9fa46edb28d905bc"
         },
         {
           "role": "code",
@@ -94,7 +94,7 @@
         {
           "role": "code",
           "id": "crates/domain-rules/src/rules/validation_rules.rs",
-          "digest": "1a4c84a835698f8680752aedb0845c10"
+          "digest": "7aed1defaf5f1637c45eb1a33be551f0"
         },
         {
           "role": "code",
@@ -104,17 +104,17 @@
         {
           "role": "code",
           "id": "crates/domain-rules/src/validation_tests.rs",
-          "digest": "e8599af115a720ec60ecf5c57e5889ea"
+          "digest": "bbb42465b566d651b87365a6e8ca5e9d"
         },
         {
           "role": "code",
           "id": "crates/engine-ports/src/probata_reading.rs",
-          "digest": "3ed50a7ff9b42ea4cf35e760ea07b7ae"
+          "digest": "257fec1c2984bf552921d5c097eb340f"
         },
         {
           "role": "code",
           "id": "crates/engine-ports/src/spec_reading.rs",
-          "digest": "8f3a521fee7e324230a15c6c5f592ee5"
+          "digest": "5575b05d3f699b2499b7e6594d8a3947"
         },
         {
           "role": "code",
@@ -134,7 +134,7 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "75a99b160b46b22c5e2b6a341d77538d"
+          "digest": "94ac8b380b211e96f4575c2da1919b46"
         },
         {
           "role": "method",
@@ -142,6 +142,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "d4a21d286e8c928275a724a8834fa8d8",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b571146d895551045c3e90e3e9785286",
