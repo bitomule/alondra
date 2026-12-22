@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f9a66ef348d48073afd3eac28b2b9641",
+      "fingerprint": "ad0456b3a92650d44ea0ceb9f1f902e7",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -32,6 +32,11 @@
           "digest": "96576cb5b1df93c1a96655776d22047c"
         },
         {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/moving-a-resting-task-to-another-account-leaves-no-card/scenario.toml",
+          "digest": "1cf487761740be51509f19cc800710af"
+        },
+        {
           "role": "meaning",
           "id": "rule",
           "digest": "859f8cc8e54f2cb887a04db1867c4f3d"
@@ -39,7 +44,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "d722ff2bfb1793b111f19b89075a3ce7"
+          "digest": "bbfd6bf4850ac6bb3a81ff1a0bbdf5ad"
         },
         {
           "role": "runner",
@@ -57,6 +62,11 @@
           "digest": "48aa1bf2a0aedd5d58d5934af0eb6696"
         }
       ]
+    },
+    {
+      "fingerprint": "f9a66ef348d48073afd3eac28b2b9641",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "01e35b4c72e7414bdbd09eb0fa0d201a",

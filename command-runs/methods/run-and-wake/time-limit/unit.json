@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "2d7c9ef565d81171b186a945c1ce679a",
+      "fingerprint": "863cbf4df5a7baffde69a888e612859a",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -32,6 +32,36 @@
           "digest": "9f00ffbf4eb3814fc2252698a4c29878"
         },
         {
+          "role": "implementation",
+          "id": "crates/engine-admission/src/admission/tests.rs",
+          "digest": "2b113c18ae8c71ab2e67fdc859ac003f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-admission/src/lib.rs",
+          "digest": "59292203618d06e92bd55b342d975735"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-doubles/src/gate.rs",
+          "digest": "61ca4e63dfd5663b1e2aef53c87a36b1"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-ports/src/admission.rs",
+          "digest": "fff28c989bdc27cae765fe15e3393e6a"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-ports/src/gate.rs",
+          "digest": "d7d1bae864142b4892d55ccb5584a71a"
+        },
+        {
+          "role": "implementation",
+          "id": "docs/architecture/admission.md",
+          "digest": "58ef2f3432cb2c2bc7d0069b2f929f56"
+        },
+        {
           "role": "meaning",
           "id": "rule",
           "digest": "89a6db85d4fcc779e0f4dd3e8abdc001"
@@ -39,7 +69,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "d722ff2bfb1793b111f19b89075a3ce7"
+          "digest": "bbfd6bf4850ac6bb3a81ff1a0bbdf5ad"
         },
         {
           "role": "runner",
@@ -67,6 +97,11 @@
           "digest": "536bf00c7c4246e5fa47a9e20c1ccebf"
         }
       ]
+    },
+    {
+      "fingerprint": "2d7c9ef565d81171b186a945c1ce679a",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "2f85a11f28abda71b65d1bb188703bd0",
