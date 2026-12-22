@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "2c8c7aa7962811251616fd597da1b69a",
+      "fingerprint": "e1daa5ebb74c559be82269482540841f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -18,8 +18,28 @@
         },
         {
           "role": "child",
+          "id": "task-flow/probata-proposals/a-refused-retirement-changes-nothing",
+          "digest": "fb1a8b91b05c43ba074900a28f1fbffd7c990fefd131967a0ba376be7c54d8c4"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-proposals/an-approved-file-outside-the-folders-is-retired",
+          "digest": "bccd25bc5c2dfb4b8d5a18ce72d98f8b0274099123b25543484c889acd1ea591"
+        },
+        {
+          "role": "child",
           "id": "task-flow/probata-proposals/approved-files-are-delivered-as-approved",
           "digest": "53b92b1f3d9695b94f9a1e1510e4c52f93ad056a605785cd1012905da7227c17"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-proposals/outside-the-folders-an-approved-file-takes-no-text",
+          "digest": "fdbf6d38644c2298cea8aa14962f58b4ac3e1d653b09df797fef190117d399f3"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-proposals/outside-the-folders-only-an-approved-file-is-retired",
+          "digest": "b6a85aaf90875599f324e068fa2237a185447abf283dde5a67d63258a8c02ea2"
         },
         {
           "role": "child",
@@ -36,7 +56,12 @@
           "id": "rule",
           "digest": "49c029304d9ad5d43df60a99d405afa9e391c82279fe1a669bea4a8740638945"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "2c8c7aa7962811251616fd597da1b69a",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
