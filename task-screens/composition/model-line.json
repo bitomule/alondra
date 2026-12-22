@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "88b63c6b11a7143d767f3b000fb6101e",
+      "fingerprint": "d9618ea8e402b6c49b03cd3c4e5974c6",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,29 +14,44 @@
         {
           "role": "child",
           "id": "task-screens/model-line/english",
-          "digest": "9de13fb7f8b8dfdb7e771d25813dfe3889613539cd5ea363412663fc51d5b750"
+          "digest": "9f76af32880cad4095b44b7976c60c0fab378a1ae80fccfa3e750e4ed63a196c"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/model-line/exact-version",
+          "digest": "735f2b03cf2424747caee3bbdd047e215d96f0906fc47d4300bdc6c5cea7d362"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/model-line/executions-say-their-version",
+          "digest": "8e732ac3fc08674c28497afe3366a45c88d96cff417b252ed7c5ae945756eea8"
         },
         {
           "role": "child",
           "id": "task-screens/model-line/no-reason-for-other-changes",
-          "digest": "a03e34f7ccb0e431fcfee22011e95ebeb2cbb47fa4cd1c95204ec44448f85e7e"
+          "digest": "a90b31cc2c8e85f14e24fbac4a1b1359d4cc6ab5547de4874275eaea336b1c41"
         },
         {
           "role": "child",
           "id": "task-screens/model-line/one-line",
-          "digest": "71dc8e396bee981ea70e756ac702f1d7d1a56066a00898217903970c4cb64fb9"
+          "digest": "e874c4625f621f840e27164ceaa00445f2abf15ff8fd7be1942de9cdc060cfaf"
         },
         {
           "role": "child",
           "id": "task-screens/model-line/requested-provider-could-not-take-it",
-          "digest": "db53280c60e7ca2e40b9823bd5faff1f5336f7993d96202e50f7bc1e17be9dae"
+          "digest": "9dd5d82b42e501c8420fa281d5e6775738eec32f7501f1f3d740c03a091cdad0"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "88b63c6b11a7143d767f3b000fb6101e",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
