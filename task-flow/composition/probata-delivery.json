@@ -2,10 +2,15 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "be335a995bc0cd2ff894fe50610ed406",
+      "fingerprint": "117830a8fd011aff35a6e42b43ac8313",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/probata-delivery/a-check-without-fingerprint",
+          "digest": "1fe7cfdddecc2b7cd4a036a0f092c149ef92532e76c343353c5073ff6c29b916"
+        },
         {
           "role": "child",
           "id": "task-flow/probata-delivery/a-judgment-nobody-recorded",
@@ -111,7 +116,13 @@
           "id": "rule",
           "digest": "476cab625e5d8a238f6e4521f97c7a1edcd75db67a33fbe11bf43ccabea2c5d4"
         }
-      ]
+      ],
+      "model": "claude-sonnet-5-5"
+    },
+    {
+      "fingerprint": "be335a995bc0cd2ff894fe50610ed406",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f4c2aef13d59e78f3685dbc37da07a91",
