@@ -1,3 +1,4 @@
+// implements: task-flow/declared-wait
 //! Why a task in progress reads as running: exactly one reason from a closed list, derived from
 //! its lifecycle and what the admission gate holds its turn for, and stored with the task.
 use super::*;

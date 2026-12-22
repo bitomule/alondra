@@ -1,3 +1,4 @@
+# implements: task-flow/stall
 name = "the user sends a plan back with changes, the node ends its turn with no new plan and no question while the disk is short: Alondra tells it at once to present the plan again or ask, and the task never reads as waiting for the disk"
 max_virtual = "1h"
 

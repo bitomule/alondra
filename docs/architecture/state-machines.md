@@ -1,3 +1,4 @@
+<!-- implements: state-machines -->
 # State machines
 
 Every explicit and implicit state machine of Alondra: its states, source of truth, invariants,

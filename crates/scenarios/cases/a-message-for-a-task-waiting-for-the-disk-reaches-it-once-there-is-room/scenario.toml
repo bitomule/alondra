@@ -1,3 +1,4 @@
+# implements: task-flow/stall
 name = "a node says the disk stopped it, ends its turn and its host closes: the task says it waits for the disk, a message written meanwhile starts no host, and once there is room one host gets it"
 max_virtual = "1h"
 
