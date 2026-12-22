@@ -6,7 +6,7 @@ use alondra_domain::ActivityView;
 use alondra_domain_model::Scope;
 use alondra_store_sqlite::domain_database_migration::DATABASE;
 use engine_fixtures::owner::codex::{configured, launch, transcript};
-use engine_fixtures::owner::{DECISION_CARDS, HostRoot, ProcessHosts, Slice, TASK, advance, owner_generation, runfile};
+use engine_fixtures::owner::{DECISION_CARDS, ProcessHosts, Slice, TASK, advance, owner_generation, runfile};
 use alondra_engine_sdk::sdk_owner::{Driver, backend};
 use rusqlite::Connection;
 use std::io::{BufRead, BufReader};
@@ -17,11 +17,13 @@ use std::sync::mpsc::{self, Receiver};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+#[allow(dead_code, unused_imports)]
 #[path = "../../engine-sdk/src/engine_fixtures.rs"]
 mod engine_fixtures;
 #[path = "../../test_support.rs"]
 mod test_support;
 use alondrad::engine_opening;
+#[allow(dead_code, unused_imports)]
 #[path = "../../daemon-engine/src/host_fixtures.rs"]
 mod host_fixtures;
 
@@ -198,7 +200,7 @@ fn native_frames(path: &Path) -> Vec<serde_json::Value> {
 
 fn attached_host_generation(path: &Path) -> i64 {
     native_frames(path).iter().filter(|frame| frame["body"]["type"] == "attached")
-        .map(|frame| frame["body"]["owner_generation"].as_i64().unwrap()).last().unwrap_or(0)
+        .map(|frame| frame["body"]["owner_generation"].as_i64().unwrap()).next_back().unwrap_or(0)
 }
 
 fn prove_live_observation_after_final_adoption(slice: &Slice, journal: &Path) {

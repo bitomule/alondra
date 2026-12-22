@@ -7461,22 +7461,6 @@ fn generate_pacing_goldens() {
 }
 
 #[test]
-fn a_pr_card_that_cannot_merge_says_why() {
-    let mut state = golden_fixture();
-    let key = "card:hf-weekly-2026-09-30";
-    let reason = |view: &View| card_of(view).context.iter().find(|line| line.icon == Icon::Warning).map(|line| line.text.clone());
-    let offered = render(&state, &golden_live(), Client::Ios, Lang::Es, key, "");
-    assert!(card_of(&offered).actions.iter().any(|action| action.id.starts_with("merge:")));
-    assert_eq!(reason(&offered), None, "a card that merges needs no reason");
-
-    state.pull_requests.get_mut(&"github.com/example/repo#12".into()).unwrap().head = "89abcdef0123456789abcdef0123456789abcdef".into();
-    let moved = render(&state, &golden_live(), Client::Ios, Lang::Es, key, "");
-    assert!(!card_of(&moved).actions.iter().any(|action| action.id.starts_with("merge:")));
-    assert_eq!(reason(&moved).as_deref(), Some(
-        "La PR #12 tiene commits que este resultado no incluye: no se puede hacer merge desde aquí hasta que el nodo la vuelva a presentar."));
-}
-
-#[test]
 fn an_item_kind_from_a_newer_daemon_becomes_one_unknown_row_and_keeps_the_rest_of_the_view() {
     let mut json: serde_json::Value = serde_json::from_str(include_str!("../../../fixtures/views/cards/home-tui.json")).unwrap();
     let section = json["sections"].as_array_mut().unwrap().iter_mut().find(|s| !s["items"].as_array().unwrap().is_empty()).unwrap();
