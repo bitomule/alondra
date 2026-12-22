@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: outside-world
 """The bazel test TMPDIR wrapper leaves nothing of its own behind, however the test ends."""
 import hashlib
 import os

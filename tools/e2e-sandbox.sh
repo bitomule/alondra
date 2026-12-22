@@ -1,4 +1,5 @@
 #!/bin/sh
+# implements: outside-world
 # Usage: tools/e2e-sandbox.sh <alondrad> <alondra> <alondra-relay> <alondra-sandbox>
 # Starts MACS throwaway alondrad daemons in the background, each with its own HOME, local port
 # and Mac service keys, plus a loopback relay and token issuer they and the synthetic phone use.
