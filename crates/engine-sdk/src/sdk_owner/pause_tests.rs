@@ -321,6 +321,13 @@ mod held_turns {
         assert_eq!(pending(slice), 0, "nothing waits to be handed");
     }
 
+    /// One look ends the pause; the daemon looks again on that change, and gives the turn.
+    async fn room_returns(slice: &Slice) {
+        measure_disk(slice, 100_000_000_000);
+        gate_look(slice).await;
+        gate_look(slice).await;
+    }
+
     // spec: task-flow/held-input/no-host-while-held [unit]
     // spec: task-flow/held-input/held-message-handed-on-turn [unit]
     #[tokio::test(flavor = "multi_thread")]
@@ -403,10 +410,7 @@ mod held_turns {
         assert_eq!(running_reason(&slice.domain), Some(RunningReason::Disk));
 
         slice.hosts.hold();
-        measure_disk(&slice, 100_000_000_000);
-        // One look ends the pause; the daemon looks again on that change, and gives the turn.
-        gate_look(&slice).await;
-        gate_look(&slice).await;
+        room_returns(&slice).await;
         until_handed(&slice, &slice.domain, DISK_ROOM_AGAIN).await;
         assert_eq!((slice.starts().len(), handed(&slice, DISK_ROOM_AGAIN)), (starts + 1, 1));
         let mut changed = slice.domain.subscribe();
@@ -421,8 +425,7 @@ mod held_turns {
         rested_on_the_disk(&slice).await;
         let starts = slice.starts().len();
         tell(&slice);
-        measure_disk(&slice, 100_000_000_000);
-        gate_look(&slice).await;
+        room_returns(&slice).await;
         until_handed(&slice, &slice.domain, MESSAGE).await;
         assert_eq!((slice.starts().len(), handed(&slice, MESSAGE), handed(&slice, DISK_ROOM_AGAIN)), (starts + 1, 1, 0));
         slice.domain.stop_sdk_owners();
