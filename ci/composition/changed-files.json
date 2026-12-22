@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "a4f7c86864af5f2f3c97c5b7839072ef",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "ci/changed-files/local-release-refuses-uncovered",
+          "digest": "7abc6f2bd42c2bd87f8d5d134eca877bc69330cc70c800699a49772784634cc2"
+        },
+        {
+          "role": "child",
+          "id": "ci/changed-files/pull-request-compares-with-main",
+          "digest": "f867c228a5ce7768357204a729af177e03c59f7ccc933592d78bce77358eee31"
+        },
+        {
+          "role": "child",
+          "id": "ci/changed-files/release-base",
+          "digest": "ee379f523dfae301d4cd37eefb441d35331f5e8a8e2bbcbd36214f816610b505"
+        },
+        {
+          "role": "child",
+          "id": "ci/changed-files/release-refuses-uncovered",
+          "digest": "7df3129fae69195ddb257c283bbf2e4a92c2849654d00a122712fc09d65a7fdc"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
