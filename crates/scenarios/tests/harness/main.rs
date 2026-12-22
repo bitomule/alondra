@@ -8,6 +8,7 @@ mod test_support;
 mod checkpoint;
 mod claude_host;
 mod claude_peer;
+mod fake_command;
 mod format;
 mod from_report;
 mod harness;
