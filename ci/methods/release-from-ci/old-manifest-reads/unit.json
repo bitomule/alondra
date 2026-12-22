@@ -2,10 +2,20 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "edafb744f91e5f53f61f0cc8fedabded",
+      "fingerprint": "1f5464160cc6b2dea07a9f5b7091fa6e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "boundary",
+          "id": "spec-engine/surface",
+          "digest": "700f694eb2391fc02a9eedb6a8d7a67b"
+        },
+        {
+          "role": "contract",
+          "id": "specs/spec-engine/surface.txt",
+          "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
         {
           "role": "implementation",
           "id": "Makefile",
@@ -29,7 +39,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "b1cbe2f1c65f27abc94d3553ece796c7"
+          "digest": "cd6a5c38c357289277008904c6a8a77c"
         },
         {
           "role": "runner",
@@ -39,9 +49,14 @@
         {
           "role": "test",
           "id": "deploy/brew/tests/test_local_release.py",
-          "digest": "2d3f4f09a9215475650c209e84ec00b0"
+          "digest": "830f9329762dedb8f45a617bbdf43bba"
         }
       ]
+    },
+    {
+      "fingerprint": "edafb744f91e5f53f61f0cc8fedabded",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "49f6cb0e27a9482c3a0f0bf83c6fb821",

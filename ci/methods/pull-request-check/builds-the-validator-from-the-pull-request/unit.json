@@ -2,10 +2,20 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "c63241670ef0656e78ce20a02f09dd6e",
+      "fingerprint": "c45e0bc6836af9ab10f036461b7f5b38",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "boundary",
+          "id": "spec-engine/surface",
+          "digest": "700f694eb2391fc02a9eedb6a8d7a67b"
+        },
+        {
+          "role": "contract",
+          "id": "specs/spec-engine/surface.txt",
+          "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
         {
           "role": "implementation",
           "id": ".bazelrc",
@@ -29,12 +39,12 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "eb47666fe24186fedbe7b7e7dc7a3783"
+          "digest": "72cc743b1b3293984e45b9d58aa68b11"
         },
         {
           "role": "method",
           "id": "unit",
-          "digest": "b1cbe2f1c65f27abc94d3553ece796c7"
+          "digest": "cd6a5c38c357289277008904c6a8a77c"
         },
         {
           "role": "runner",
@@ -44,9 +54,14 @@
         {
           "role": "test",
           "id": "tools/tests/test_ci.py",
-          "digest": "344cc6d8af02786130aa4d062b321473"
+          "digest": "67d85d9f5ce4a924c702eeaa24c65191"
         }
       ]
+    },
+    {
+      "fingerprint": "c63241670ef0656e78ce20a02f09dd6e",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "09a8075f950a599d0ac8d2ca34caed9f",

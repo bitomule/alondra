@@ -1,0 +1,102 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "c096fa9a481232e31d09f55f32175814",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "boundary",
+          "id": "spec-engine/surface",
+          "digest": "700f694eb2391fc02a9eedb6a8d7a67b"
+        },
+        {
+          "role": "contract",
+          "id": "specs/spec-engine/surface.txt",
+          "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-cli/BUILD.bazel",
+          "digest": "f3aa5d66d868df9288f75a559ea29a58"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-cli/Cargo.toml",
+          "digest": "c3375705c0257ccb682c6db7601c58ea"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-cli/src/bin/alondra-spec.rs",
+          "digest": "4727c54c476edea033e9bc7b4a6255ee"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-cli/src/changed_files.rs",
+          "digest": "8cfac00920d7e848767a7e9388e68519"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-cli/src/digests.rs",
+          "digest": "898fd45c4ec0ce8b4d9cef66724e8a15"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-cli/src/help.rs",
+          "digest": "7ce82a3d31988bb71f0d19139c17bb4f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-cli/src/history.rs",
+          "digest": "8da4d9dbcb65b94a3781f98658c0d879"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-cli/src/i18n.rs",
+          "digest": "73ae69421a4fd3855c75f0cfecfbe320"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-cli/src/lib.rs",
+          "digest": "97ca1f8cfe33b2548a02906e4a9d572f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-cli/src/lint.rs",
+          "digest": "d217f8a8c70f6a477969a3ae14835ae4"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-cli/src/probata_project.rs",
+          "digest": "95098ab94ebd8e1cc97407da7179cb2f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-cli/src/replay.rs",
+          "digest": "57e86486b828b7f7ecd4241a5d3b0bee"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "8d0bd234e8886794ebeae1115fad31ce"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "cd6a5c38c357289277008904c6a8a77c"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "crates/alondra/tests/spec_commands.rs",
+          "digest": "a0aaf5a49d852e8358121676d1642371"
+        }
+      ]
+    }
+  ]
+}
