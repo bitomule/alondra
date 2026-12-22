@@ -551,8 +551,19 @@ fn continued_by_an_older_version() -> DomainState {
 // spec: task-flow/continuation/takes-open-prs [unit]
 #[test]
 fn a_continuation_takes_the_open_pull_requests_of_its_original_with_their_history() {
-    let s = continued();
+    let mut s = with_pr();
+    const PLAN: &str = "# Build it\n\n- [ ] Build it\n";
+    must(&mut s, Actor::System, Command::HoldHook {
+        interaction_id: "plan".into(), task_id: "t".into(), agent_id: "a".into(), hold: Hold::Plan,
+        body: PLAN.into(), options: Hold::Plan.options(),
+        card: CardSpec::new(CardKind::Review, "Build it").content(ContentKind::Plan, PLAN),
+    });
+    must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: "plan".into(), option_id: Hold::APPROVE.into(), inputs: Default::default() });
+    let checklist = s.checklists[&TaskId::from("t")].clone();
+    must(&mut s, orchestrator(), continuation("r"));
     assert_eq!(owner(&s), TaskId::from("t2"));
+    assert_eq!(s.checklists.get(&TaskId::from("t2")), Some(&checklist));
+    assert!(!s.checklists.contains_key(&TaskId::from("t")), "the original holds no checklist");
     assert_eq!(the(&s, "t2").pr_id, Some(PR.into()));
     assert_eq!(the(&s, "t").pr_id, None);
     let inherited = &the(&s, "t2").worktrees[WORKTREE];

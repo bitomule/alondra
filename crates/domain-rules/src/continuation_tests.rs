@@ -123,7 +123,6 @@ fn a_continuation_not_started_yet_keeps_the_request_open_once_its_original_is_ca
     assert_eq!(close(&mut s, "r").unwrap_err().code, "task_not_active", "a request with a live continuation does not close");
 }
 
-// spec: task-flow/continuation/takes-open-prs [unit]
 #[test]
 fn a_continuation_takes_the_worktree_and_the_plan_of_the_task_it_carries_on() {
     let mut s = working();
