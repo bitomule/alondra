@@ -101,6 +101,13 @@ Feature: Every open task is in the inbox, working or queued
     Then the task is in the group "Trabajando"
     And the header has the count "1 trabajando"
 
+  @id:alondra-step-is-working @unit
+  Scenario: A task Alondra is starting holds a slot and is working
+    Given the working limit is 3
+    And Alondra is starting the node of a task that got a slot
+    When the task list is shown in Spanish
+    Then the task is in the group "Trabajando"
+
   @id:every-open-task-once @unit
   Scenario: Every open task is counted once and an ended task is not counted
     Given any set of tasks in any state the domain can reach
@@ -127,3 +134,10 @@ Feature: Every open task is in the inbox, working or queued
     When `alondra status --json` runs
     Then its `counts` carry `needs_you` 2, `working` 3 and `queued` 4
     And it carries no count `paused` or `other_waiting`
+
+  @id:live-activity @unit
+  Scenario: The Live Activity carries the same three counts as the header
+    Given 2 tasks wait for the user, 3 tasks hold a slot and 4 tasks wait for a free slot
+    When the Mac sends the Live Activity's counts to the iPhone
+    Then they carry `needs_you` 2, `working` 3 and `queued` 4
+    And they carry no count `paused` or `other_waiting`
