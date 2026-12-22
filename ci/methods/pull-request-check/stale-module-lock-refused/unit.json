@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "26fb44d05d439fb463663c4bae871afd",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": ".bazelrc",
+          "digest": "34c2e25e053e8bbac0b780b705bd7d82"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "cec60ff926fb7d33cbfc4e5fae394fc1"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "cd6a5c38c357289277008904c6a8a77c"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "tools/tests/test_ci.py",
+          "digest": "83a0116dc20e64a07cf7e6db1b28ac8b"
+        }
+      ]
+    }
+  ]
+}
