@@ -2,10 +2,15 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "8f3ce50e4a0d56586ae55c6999127e41",
+      "fingerprint": "f4c2aef13d59e78f3685dbc37da07a91",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/probata-delivery/a-check-without-fingerprint",
+          "digest": "1fe7cfdddecc2b7cd4a036a0f092c149ef92532e76c343353c5073ff6c29b916"
+        },
         {
           "role": "child",
           "id": "task-flow/probata-delivery/a-judgment-nobody-recorded",
@@ -102,6 +107,11 @@
           "digest": "476cab625e5d8a238f6e4521f97c7a1edcd75db67a33fbe11bf43ccabea2c5d4"
         }
       ]
+    },
+    {
+      "fingerprint": "8f3ce50e4a0d56586ae55c6999127e41",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "518b86fd1101a6cd262088d62a3c3990",
