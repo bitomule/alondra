@@ -2,15 +2,10 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f4c2aef13d59e78f3685dbc37da07a91",
+      "fingerprint": "be335a995bc0cd2ff894fe50610ed406",
       "verdict": "met",
       "evidence": [],
       "inputs": [
-        {
-          "role": "child",
-          "id": "task-flow/probata-delivery/a-check-without-fingerprint",
-          "digest": "1fe7cfdddecc2b7cd4a036a0f092c149ef92532e76c343353c5073ff6c29b916"
-        },
         {
           "role": "child",
           "id": "task-flow/probata-delivery/a-judgment-nobody-recorded",
@@ -38,6 +33,11 @@
         },
         {
           "role": "child",
+          "id": "task-flow/probata-delivery/a-worktree-for-each-pull-request",
+          "digest": "07bf35da659323ca15e2f805d569c88b160f43f738ddb34f30404b88c56277ec"
+        },
+        {
+          "role": "child",
           "id": "task-flow/probata-delivery/an-update-that-reopens-checks",
           "digest": "ede24983418513e338662a99c89c7a00b98a8a4392e0d654012c66dd7c2bb75e"
         },
@@ -55,6 +55,11 @@
           "role": "child",
           "id": "task-flow/probata-delivery/delivered-with-everything-validated",
           "digest": "fc556497d46fb43cacd08fdff0477eb06d402a433ea7d94f4ec9f81ccafb94a6"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-delivery/each-pull-request-in-its-worktree",
+          "digest": "7f3cd0974eb2b9b322f31743b656f575dfa1ea01d9c04fb8822f1bbf699d4853"
         },
         {
           "role": "child",
@@ -107,6 +112,11 @@
           "digest": "476cab625e5d8a238f6e4521f97c7a1edcd75db67a33fbe11bf43ccabea2c5d4"
         }
       ]
+    },
+    {
+      "fingerprint": "f4c2aef13d59e78f3685dbc37da07a91",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "8f3ce50e4a0d56586ae55c6999127e41",
