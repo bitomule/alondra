@@ -116,6 +116,22 @@ fn a_task_whose_cleanup_is_confirmed_reads_as_closing_and_is_never_taken_over() 
 }
 
 #[test]
+fn a_task_cancelled_in_an_open_turn_is_never_taken_over() {
+    let mut s = world();
+    must(&mut s, Actor::System, Command::RegisterAgent { agent_id: NODE.into(), name: NODE.into(), at: 0 });
+    sdk_turn(&mut s, TASK, NODE);
+    must(&mut s, user(), Command::CancelTask { task_id: TASK.into(), reason: None });
+    assert!(!s.tasks[&TaskId::from(TASK)].state.terminal(), "its node still has to close");
+
+    let journal = s.lifecycle_journal.clone();
+    let refused = exec(&mut s, Actor::System, Command::RecordRuntimeFacts {
+        task_id: TASK.into(), generation: 1, facts: vec![RuntimeObservation::TakenOver],
+    }).unwrap_err();
+    assert_eq!(refused.code, CLOSING);
+    assert_eq!(s.lifecycle_journal, journal);
+}
+
+#[test]
 fn a_confirmed_close_never_offers_an_impossible_retry_after_repeated_host_loss() {
     let mut s = accepted_in_an_open_turn();
     must(&mut s, node(NODE), Command::ConfirmCleanup { task_id: TASK.into(), discard: Vec::new() });

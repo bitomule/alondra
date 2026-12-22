@@ -938,6 +938,7 @@ fn adopt_of(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, plugin
 /// a new owner generation.
 pub(crate) fn launch_admitted(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, plugin: &std::path::Path) -> Result<Driver, Failed> {
     let _in_hand = InHand::new(&domain, &task);
+    not_cancelled(&*domain, &task)?;
     crate::account_move::require_started_destination(&*domain,&task).map_err(Failed::new)?;
     let state = domain.state();
     let provider = state.tasks.get(&task).map(|task| task.provider).ok_or_else(|| Failed::new("the task is missing".into()))?;
@@ -971,6 +972,7 @@ pub(crate) fn launch_admitted(domain: Arc<dyn Runtime>, backend: &SdkBackend, ta
     domain.own(scope.clone(),|owner|owner.require_native_identity(grant.binding(),identity.as_ref().map(|identity| identity as &dyn crate::domain_store::KnownIdentity))).map_err(failed("Alondra cannot resume this session"))?;
     let (adapter_state, _) = domain.own(scope.clone(), |owner| owner.adapter_state(&grant)).map_err(failed("reading the provider state"))?;
     domain.take_seals(&task, &agent);
+    not_cancelled(&*domain, &task)?;
     worker.install_owner(grant, adapter_state).map_err(adapter("starting the SDK host"))?;
     unadmitted.admitted();
     let mut driver = Driver::new(domain, worker, scope, task.clone(), agent);
@@ -1056,7 +1058,10 @@ fn take_host(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, plugi
 fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, plugin: Option<&std::path::Path>, relaunch: bool, end_refused: bool, explicit_account_retry:bool, claimed: &mut Option<EndedHost>, of: Option<&AgentId>) -> Result<Option<Driver>, Failed> {
     let _in_hand = InHand::new(&domain, &task);
     let taken_at = clock::instant();
-    if relaunch { crate::account_move::require_started_destination(&*domain,&task).map_err(Failed::new)?; }
+    if relaunch {
+        not_cancelled(&*domain, &task)?;
+        crate::account_move::require_started_destination(&*domain,&task).map_err(Failed::new)?;
+    }
     let base_backend = backend;
     let state = domain.state();
     let provider = state.tasks.get(&task).map(|task| task.provider).ok_or_else(|| Failed::new("the task is missing".into()))?;
@@ -1270,6 +1275,7 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
     })
     .map_err(failed("recording the end of the host"))?;
     if !relaunch{*claimed=worker.take_ended();return Ok(None)}
+    not_cancelled(&*domain, &task)?;
     let (adapter_state, _) = domain.own(scope.clone(), |owner| owner.adapter_state(&grant)).map_err(failed("reading the provider state"))?;
     let rules = worker.rules();
     let refused=adapter_state.checkpoint().and_then(|checkpoint|rules.blocked_policy(checkpoint.bytes()))
@@ -1287,6 +1293,7 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
     let unadmitted = Unadmitted { domain: Some(Arc::clone(&domain)), agent: agent.clone() };
     let environment = node_environment(domain.home(), &agent, capability.expose_for_child_environment());
     domain.own(scope.clone(),|owner|owner.require_native_identity(grant.binding(),identity.as_ref().map(|identity| identity as &dyn crate::domain_store::KnownIdentity))).map_err(failed("Alondra cannot resume this session"))?;
+    not_cancelled(&*domain, &task)?;
     worker.relaunch(grant, adapter_state, base, resume, retaken, environment).map_err(|error| Failed::new(format!("its new host could not start ({error})")))?;
     domain.engine().context_launched(&task, if resume { StartKind::Resumed } else { StartKind::New });
     if retaken && adoption.receipt_candidates.is_empty() && let Some(archive) = worker.retired_host() && let Err(error) = std::fs::remove_dir_all(&archive) {
@@ -1925,10 +1932,19 @@ fn unowned(domain: &dyn Runtime, state: &DomainState, task: &TaskId) -> bool {
         && takeable(state, task)
 }
 
+/// The user can cancel a task while a takeover of it runs or a host of it is replaced: no host
+/// starts for it then, and its closer ends the one it had.
+fn not_cancelled(domain: &dyn Runtime, task: &TaskId) -> Result<(), Failed> {
+    if domain.read().state().tasks.get(task).is_some_and(Task::cancelled) {
+        return Err(Failed::stepped_aside("the task was cancelled, so its node only closes".into()));
+    }
+    Ok(())
+}
+
 /// Whether a host may take `task`'s execution over: it runs through the Agent SDK, is still open,
-/// and its node does not only close now.
+/// was not cancelled, and its node does not only close now.
 pub(crate) fn takeable(state: &DomainState, task: &TaskId) -> bool {
-    runs_on_sdk_host(state, task) && state.tasks.get(task).is_some_and(|task| !state.node_closing(task))
+    runs_on_sdk_host(state, task) && state.tasks.get(task).is_some_and(|task| !task.cancelled() && !state.node_closing(task))
 }
 
 /// Whether `task`'s current execution is one of the Agent SDK host and still open.
