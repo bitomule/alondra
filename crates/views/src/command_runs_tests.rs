@@ -1,7 +1,7 @@
 //! What a task shows while Alondra runs the commands its node handed over with `run_command`.
 use super::*;
 use alondra_domain_model::command_runs::CommandToRun;
-use alondra_domain_model::{Actor, Command};
+use alondra_domain_model::{Actor, Command, FreshSessionCause, HostEnd, HostOutcome};
 
 pub(super) const TEST: &str = "bazelisk test //crates/core:core_test";
 pub(super) const STARTED_MS: i64 = 1_765_000_000_000;
@@ -75,6 +75,26 @@ fn a_task_whose_command_runs_while_its_node_rests_is_working_everywhere_and_coun
     assert_eq!(read.index().slots().len(), 1, "the gate counts it as one working task");
     let header = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::Es, "home", "").status.summary;
     assert!(header.ends_with("1 tarea trabajando"), "the header counts the same: {header}");
+}
+
+// spec: task-flow/slot/commands-are-working [unit]
+#[test]
+fn a_task_that_cannot_start_says_what_it_runs_while_its_command_runs() {
+    let mut state = running_a_command();
+    let generation = state.lifecycle_of(&"t".into()).unwrap().generation();
+    let end = HostEnd { outcome: HostOutcome::EndedWithoutResult, error: "it said nothing".into(), session: None, release: "1.0.0".into(), counted_before: false };
+    for host in 1..=6 {
+        execute(&mut state, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation, resumes: true, ended_work: vec![], by_alondra: false, end: Some(end.clone()) });
+        if host == 3 {
+            execute(&mut state, Actor::System, Command::RecordFreshSession { task_id: "t".into(), cause: FreshSessionCause::ResumedSessionNeverStarted });
+        }
+    }
+    assert!(state.cannot_start(&"t".into()));
+    for client in [Client::Ios, Client::Mac, Client::Tui] {
+        let (block, line) = listed(&state, client, Lang::Es, "t");
+        assert_eq!(block, "block:working", "{client:?} lists it among the tasks that work");
+        assert!(line.contains(&format!("ejecutando `{TEST}`")), "{client:?} says what it runs: {line}");
+    }
 }
 
 // spec: task-flow/slot/commands-while-waiting-for-a-task [unit]

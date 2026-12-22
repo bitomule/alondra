@@ -1171,7 +1171,14 @@ fn on_their_way(inner: &Inner) -> impl Iterator<Item = &TaskId> {
 
 /// What the slot given to `task` starts is its node's, not only a command Alondra runs for it.
 fn node_goes_on(state: &DomainState, task: &TaskId) -> bool {
-    state.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.waits_for_slot())
+    state.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.waits_for_slot()) || tries_to_start_again(state, task)
+}
+
+/// `task` could not start and one more host is to try. Its session may never have opened, so its
+/// lifecycle alone does not say that it waits for the gate.
+fn tries_to_start_again(state: &DomainState, task: &TaskId) -> bool {
+    state.next_host(task) == alondra_domain_model::NextHost::CannotStart && !state.cannot_start(task)
+        && state.tasks.get(task).is_some_and(|own| own.slot.host().is_none() && own.slot.waits())
 }
 
 /// `task` was told to go on with everything that waits.
@@ -1325,7 +1332,7 @@ fn turns_due(domain: &dyn Runtime, state: &DomainState, inner: &Inner, snapshot:
 /// A task whose host rested goes on in a new process, which needs the room on the disk and in
 /// memory a start needs. A command that waits needs none: Alondra runs it, not the node.
 fn needs_a_host(state: &DomainState, task: &TaskId) -> bool {
-    state.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.host_released() && lifecycle.waits_for_slot())
+    state.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.host_released() && lifecycle.waits_for_slot()) || tries_to_start_again(state, task)
 }
 
 /// The starts the gate let through and the turns it gave that still have no process.

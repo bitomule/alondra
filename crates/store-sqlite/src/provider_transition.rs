@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! Append-only selection changes share the task's owner transaction and native execution fence.
 pub use alondra_engine_ports::journal::provider_transition::{prepared_facts, Kind, Phase, Plan, Source, Transition};
 use alondra_daemon_engine_model::LaunchOptionsFile as _;
@@ -100,6 +101,13 @@ impl DomainStore {
     pub fn latest_provider_transition(&self,task:&TaskId)->Result<Option<Transition>> {
         let id:Option<String>=self.conn.query_row("SELECT transition_id FROM provider_transition_steps WHERE task_id=?1 AND phase='requested' ORDER BY sequence DESC LIMIT 1",[&task.0],|r|r.get(0)).optional()?;
         id.map(|id|load(&self.conn,&id)).transpose().map(Option::flatten)
+    }
+    /// The handover the execution of `task` of this `generation` started from, whatever became of
+    /// the change that prepared it; nothing for one that resumed a native session.
+    pub fn execution_handover(&self,task:&TaskId,generation:u64)->Result<Option<alondra_store::PreparedHandoff>> {
+        let Some(change)=self.latest_provider_transition(task)?.filter(|change|change.plan.resume_session.is_none() && change.plan.source.generation.checked_add(1)==Some(generation)) else{return Ok(None)};
+        let facts:Option<String>=self.conn.query_row("SELECT facts FROM provider_transition_steps WHERE transition_id=?1 AND phase='context_ready' ORDER BY sequence DESC LIMIT 1",[&change.plan.id],|r|r.get(0)).optional()?;
+        facts.map(|facts|serde_json::from_str(&facts).context("reading the handover of an execution")).transpose()
     }
     pub fn deferred_move(&self,task:&TaskId)->Result<Option<Transition>> {deferred(&self.conn,task)}
     pub fn deferred_moves(&self)->Result<Vec<Transition>> {

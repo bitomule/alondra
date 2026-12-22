@@ -544,11 +544,11 @@ impl Machine {
             .collect();
         let changes = state.tasks.values().any(|task| {
             let mut slot = task.slot.clone();
-            slot.reconcile(alive.get(&task.id).copied());
+            slot.reconcile(alive.get(&task.id).copied(), false);
             slot != task.slot
         });
         if changes {
-            let _ = self.run(Actor::System, Command::ReconcileHosts { alive });
+            let _ = self.run(Actor::System, Command::ReconcileHosts { alive, unknown: Default::default() });
         }
     }
 
@@ -669,7 +669,7 @@ impl Machine {
             return false;
         }
         if self.state().lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.host_released()) {
-            let _ = self.run(Actor::System, Command::RecordHostRetaken { task_id: task.clone(), generation });
+            let _ = self.run(Actor::System, Command::RecordHostRetaken { task_id: task.clone(), generation, end: None });
         }
         let cut = self.world.hosts.get(task).and_then(|old| old.turn.as_ref().filter(|turn| !old.alive && turn.decision.is_none())).map(|turn| turn.id.clone());
         let taking = self.replace_host(task, generation);
@@ -702,7 +702,7 @@ impl Machine {
             }
             if let Some(stopping) = self.world.closing.remove(&task) {
                 if self.generation(&task) == Some(stopping.generation) {
-                    let _ = self.run(Actor::System, Command::RecordHostEnded { task_id: task.clone(), generation: stopping.generation, resumes: false, ended_work: vec![], by_alondra: true });
+                    let _ = self.run(Actor::System, Command::RecordHostEnded { task_id: task.clone(), generation: stopping.generation, resumes: false, ended_work: vec![], by_alondra: true, end: None });
                 }
                 let agent = self.agent(&task);
                 let _ = self.run(Actor::System, Command::RecordNodeEnd { task_id: task.clone(), end: NodeEnd::Closed, agent_id: agent });
@@ -764,7 +764,7 @@ impl Machine {
     fn stop_host(&mut self, task: &TaskId) {
         let Some(host) = self.world.hosts.remove(task) else { return };
         if self.generation(task) == Some(host.generation) && self.state().lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.resource() != Some(ResourceEvidence::Released)) {
-            let _ = self.run(Actor::System, Command::RecordHostEnded { task_id: task.clone(), generation: host.generation, resumes: false, ended_work: vec![], by_alondra: true });
+            let _ = self.run(Actor::System, Command::RecordHostEnded { task_id: task.clone(), generation: host.generation, resumes: false, ended_work: vec![], by_alondra: true, end: None });
         }
         self.host_exited(task, &host);
         self.world.retired.push((task.clone(), host));
@@ -800,7 +800,7 @@ impl Machine {
             }
             let live = !state.tasks[&task].over();
             let ended_work = host.work.iter().map(|work| work.id.clone()).collect();
-            if self.run(Actor::System, Command::RecordHostEnded { task_id: task.clone(), generation: host.generation, resumes: live, ended_work, by_alondra: false }).is_ok() {
+            if self.run(Actor::System, Command::RecordHostEnded { task_id: task.clone(), generation: host.generation, resumes: live, ended_work, by_alondra: false, end: None }).is_ok() {
                 self.progress(&task);
             }
             if let Some(input) = host.offered.as_ref().filter(|input| self.state().lifecycle_of(&task).is_ok_and(|lifecycle| lifecycle.pending_inputs().iter().any(|pending| pending.as_str() == input.as_str()))) {
@@ -1095,7 +1095,7 @@ impl Machine {
             }
             if let Some(host) = self.world.hosts.remove(&task) {
                 if host.alive && self.generation(&task) == Some(host.generation) {
-                    let _ = self.run(Actor::System, Command::RecordHostEnded { task_id: task.clone(), generation: host.generation, resumes: false, ended_work: vec![], by_alondra: true });
+                    let _ = self.run(Actor::System, Command::RecordHostEnded { task_id: task.clone(), generation: host.generation, resumes: false, ended_work: vec![], by_alondra: true, end: None });
                 }
                 self.host_exited(&task, &host);
             }
@@ -1422,7 +1422,7 @@ impl Machine {
         }
         if let Some(host) = self.world.hosts.remove(task) {
             if self.generation(task) == Some(host.generation) && self.state().lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.resource() != Some(ResourceEvidence::Released)) {
-                let _ = self.run(Actor::System, Command::RecordHostEnded { task_id: task.clone(), generation: host.generation, resumes: false, ended_work: vec![], by_alondra: true });
+                let _ = self.run(Actor::System, Command::RecordHostEnded { task_id: task.clone(), generation: host.generation, resumes: false, ended_work: vec![], by_alondra: true, end: None });
             }
             self.host_exited(task, &host);
             self.world.retired.push((task.clone(), host));
@@ -1576,7 +1576,7 @@ impl Machine {
         match action {
             obligation_watch::Action::Requeue => {
                 let ended = self.run(Actor::System, Command::RecordHostEnded {
-                    task_id: task.clone(), generation, resumes: true, ended_work: vec![], by_alondra: true,
+                    task_id: task.clone(), generation, resumes: true, ended_work: vec![], by_alondra: true, end: None
                 });
                 if ended.is_ok() {
                     self.progress(task);

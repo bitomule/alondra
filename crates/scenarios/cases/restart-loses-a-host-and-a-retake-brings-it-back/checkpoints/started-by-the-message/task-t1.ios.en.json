@@ -15,7 +15,7 @@
               "kind": "state",
               "label": "State",
               "tone": "accent",
-              "value": "Working · Turn running since 09:01"
+              "value": "Working · Turn running since 09:00"
             },
             {
               "kind": "request",
@@ -61,7 +61,7 @@
           "struck": false,
           "title": "Since",
           "trailing": {
-            "at": "2026-11-15T09:01:41.000+00:00",
+            "at": "2026-11-15T09:00:10.000+00:00",
             "format": "relative",
             "kind": "time"
           },

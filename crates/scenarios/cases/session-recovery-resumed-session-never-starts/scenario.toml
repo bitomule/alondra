@@ -10,9 +10,42 @@ task = "t1"
 title = "Add the CSV export"
 
 [[step]]
+do = "worktree"
+task = "t1"
+
+[[step.base]]
+path = "report.csv.md"
+text = "the export\n"
+
+[[step]]
 do = "node"
 task = "t1"
 model = "demo-model"
+in_worktree = true
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "plan"
+task = "t1"
+request = "own-plan"
+plan = "# Add the CSV export\n\n- [ ] Write one line per row, with the amounts in euros."
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "press"
+presentation = "decision-t1-1-6"
+action = "accept"
+screen = "home"
+
+[[step]]
+do = "rest"
+max = "5m"
 
 [[step]]
 do = "github"
@@ -32,6 +65,7 @@ task = "t1"
 id = "d1"
 prs = [7]
 body = "The CSV export is ready"
+links = ["https://github.com/demo/app/pull/7"]
 
 [[step]]
 do = "turn_end"
@@ -74,7 +108,7 @@ text = "New session: Claude did not start in the earlier one"
 [[step.expect]]
 check = "hosts"
 task = "t1"
-started = 6
+started = 5
 running = 1
 sessions = 2
 
@@ -86,4 +120,19 @@ times = 1
 [[step.expect]]
 check = "node_told"
 text = "pull/7"
+times = 1
+
+[[step.expect]]
+check = "node_told"
+text = "Write one line per row, with the amounts in euros."
+times = 1
+
+[[step.expect]]
+check = "node_told"
+text = "Branch: worktree-t1"
+times = 1
+
+[[step.expect]]
+check = "node_told"
+text = "The task's complete records (cards, reports, decisions, every input) are in"
 times = 1

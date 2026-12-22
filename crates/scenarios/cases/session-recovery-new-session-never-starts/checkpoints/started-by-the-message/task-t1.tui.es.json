@@ -15,7 +15,7 @@
               "kind": "state",
               "label": "Estado",
               "tone": "accent",
-              "value": "Trabajando · Turno en marcha desde las 09:01"
+              "value": "Trabajando · Turno en marcha desde las 09:00"
             }
           ],
           "type": "facts"
@@ -56,7 +56,7 @@
           "struck": false,
           "title": "Desde",
           "trailing": {
-            "at": "2026-11-15T09:01:13.000+00:00",
+            "at": "2026-11-15T09:00:10.000+00:00",
             "format": "relative",
             "kind": "time"
           },
@@ -153,7 +153,7 @@
             "text": "Listo para merge",
             "tone": "success"
           },
-          "subtitle": "Atendiendo tu mensaje de las 09:00",
+          "subtitle": "Atendiendo tu mensaje de las 09:01",
           "timestamps": [
             {
               "at": "2026-11-15T09:00:10.000+00:00",
@@ -164,7 +164,7 @@
           "title": "Review the result",
           "title_is_separate": true,
           "type": "card",
-          "why": "Atendiendo tu mensaje de las 09:00"
+          "why": "Atendiendo tu mensaje de las 09:01"
         }
       ],
       "title": "Te espera"
@@ -225,10 +225,6 @@
             {
               "label": "Modelo",
               "value": "demo-model · automático"
-            },
-            {
-              "label": "Cuenta de Claude",
-              "value": "Personal"
             }
           ],
           "type": "facts"
@@ -386,7 +382,7 @@
               "link": {
                 "kind": "local",
                 "local": {
-                  "failure": "not-resumed",
+                  "failure": "session-ended",
                   "kind": "crash_report"
                 }
               },

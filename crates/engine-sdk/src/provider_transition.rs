@@ -257,6 +257,12 @@ fn abort_unapplied_model_change(domain: &dyn Runtime, change: &Transition) -> Re
         Ok(true)
     }).map_err(store_failure).map(|(aborted, _)| aborted)
 }
+/// The context the execution of `task` of this `generation` took over with, for a host that opens
+/// its session after the first one ended without opening it.
+pub(crate) fn execution_handover(domain:&dyn Runtime,task:&TaskId,generation:u64)->Result<Option<String>,DomainError>{
+    let prepared=domain.store().lock_or_exit("the domain store").execution_handover(task,generation).map_err(failure)?;
+    Ok(prepared.map(|prepared|prepared.context).filter(|context|!context.is_empty()))
+}
 fn classify(plan:&Plan)->SelectionTransition{
     if matches!(plan.kind,Kind::Move|Kind::Refresh|Kind::Stage){return SelectionTransition::CreateWithHandoff}
     if plan.target_account!=plan.source.account{return SelectionTransition::Reject("An active node keeps its account and provider".into())}
@@ -330,7 +336,7 @@ fn files_handoff(state:&DomainState,task:&alondra_domain_model::Task,home:&std::
         Ok(file.display().to_string())
     };
     let records_file=write("task-records.md",canonical)?;
-    let approved=alondra_engine_kernel_api::launches::approved_plan(state,task);
+    let approved=alondra_engine_kernel_api::launches::approved_plan_for_a_new_session(state,task);
     let plan_file=if approved.is_empty(){None}else{Some(write("approved-plan.md",&approved)?)};
     let parts=alondra_store::RefreshParts{
         worktree:from.directory.to_owned(),

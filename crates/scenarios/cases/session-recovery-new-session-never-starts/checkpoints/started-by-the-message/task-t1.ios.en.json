@@ -1,5 +1,5 @@
 {
-  "client": "tui",
+  "client": "ios",
   "cursor": "<cursor>",
   "data_epoch": "<data_epoch>",
   "key": "task:t1",
@@ -13,9 +13,14 @@
           "items": [
             {
               "kind": "state",
-              "label": "Estado",
+              "label": "State",
               "tone": "accent",
-              "value": "Trabajando · Turno en marcha desde las 09:01"
+              "value": "Working · Turn running since 09:00"
+            },
+            {
+              "kind": "request",
+              "label": "Request",
+              "value": "Add the CSV export"
             }
           ],
           "type": "facts"
@@ -32,7 +37,7 @@
               "elapsed": {
                 "since": "2026-11-15T09:00:10.000+00:00"
               },
-              "text": "desde las 09:00",
+              "text": "since 09:00",
               "tone": "neutral"
             }
           ],
@@ -40,7 +45,7 @@
           "icon": "history",
           "id": "elapsed",
           "struck": false,
-          "title": "En marcha",
+          "title": "Running for",
           "type": "row"
         }
       ]
@@ -54,9 +59,9 @@
           "icon": "history",
           "id": "since",
           "struck": false,
-          "title": "Desde",
+          "title": "Since",
           "trailing": {
-            "at": "2026-11-15T09:01:41.000+00:00",
+            "at": "2026-11-15T09:00:10.000+00:00",
             "format": "relative",
             "kind": "time"
           },
@@ -71,18 +76,18 @@
         {
           "depth": 0,
           "icon": "history",
-          "id": "2026-11-15T09:01:41.000+00:00",
+          "id": "2026-11-15T09:01:13.000+00:00",
           "struck": false,
-          "title": "Trabajando",
+          "title": "Working",
           "trailing": {
-            "at": "2026-11-15T09:01:41.000+00:00",
+            "at": "2026-11-15T09:01:13.000+00:00",
             "format": "relative",
             "kind": "time"
           },
           "type": "row"
         }
       ],
-      "title": "Ahora mismo"
+      "title": "Right now"
     },
     {
       "collapsed": false,
@@ -99,16 +104,75 @@
           "icon": "history",
           "id": "last_message_time",
           "struck": false,
-          "title": "Último mensaje",
+          "title": "Last message",
           "trailing": {
-            "at": "2026-11-15T09:01:41.000+00:00",
+            "at": "2026-11-15T09:01:13.000+00:00",
             "format": "relative",
             "kind": "time"
           },
           "type": "row"
         }
       ],
-      "title": "Lo último que dijo"
+      "title": "What it said last"
+    },
+    {
+      "collapsed": false,
+      "id": "waiting",
+      "items": [
+        {
+          "content_row": {
+            "icon": "notice",
+            "kind": "report",
+            "label": "Report",
+            "summary": "1 point"
+          },
+          "context": [
+            {
+              "icon": "task",
+              "link": {
+                "key": "task:t1",
+                "kind": "view"
+              },
+              "state": {
+                "text": "Working",
+                "tone": "accent"
+              },
+              "text": "Add the CSV export"
+            }
+          ],
+          "detail": "reference",
+          "eyebrow": {
+            "text": "Review · PR #7",
+            "tone": "accent"
+          },
+          "icon": "pull_request",
+          "id": "d1",
+          "kind": "review",
+          "link": {
+            "key": "card:d1",
+            "kind": "view"
+          },
+          "meta": "Add the CSV export",
+          "need": "Review the result",
+          "state": {
+            "text": "Ready to merge",
+            "tone": "success"
+          },
+          "subtitle": "Working on your message from 09:01",
+          "timestamps": [
+            {
+              "at": "2026-11-15T09:00:10.000+00:00",
+              "format": "relative",
+              "role": "created"
+            }
+          ],
+          "title": "Review the result",
+          "title_is_separate": true,
+          "type": "card",
+          "why": "Working on your message from 09:01"
+        }
+      ],
+      "title": "Waiting for You"
     },
     {
       "collapsed": true,
@@ -121,7 +185,32 @@
           "type": "markdown"
         }
       ],
-      "title": "Solicitud"
+      "title": "Request"
+    },
+    {
+      "collapsed": false,
+      "id": "pull_requests",
+      "items": [
+        {
+          "badges": [
+            {
+              "text": "Ready to merge",
+              "tone": "success"
+            }
+          ],
+          "depth": 0,
+          "icon": "pull_request",
+          "id": "github.com/demo/app#7",
+          "link": {
+            "key": "pull_request:github.com/demo/app#7",
+            "kind": "view"
+          },
+          "struck": false,
+          "title": "PR #7 · Pull request 7",
+          "type": "row"
+        }
+      ],
+      "title": "Pull requests"
     },
     {
       "collapsed": false,
@@ -131,22 +220,22 @@
           "items": [
             {
               "kind": "priority",
-              "label": "Prioridad",
+              "label": "Priority",
               "value": "Normal"
             },
             {
-              "label": "Gestión de PR",
-              "value": "La revisas tú; al aceptarla, Alondra hace el merge"
+              "label": "PR handling",
+              "value": "You review it; accepting it merges it"
             },
             {
-              "label": "Esfuerzo",
-              "value": "Automático"
+              "label": "Model",
+              "value": "demo-model · auto"
             }
           ],
           "type": "facts"
         }
       ],
-      "title": "Opciones"
+      "title": "Options"
     },
     {
       "collapsed": false,
@@ -161,11 +250,10 @@
               "input": {
                 "kind": "text",
                 "multiline": true,
-                "placeholder": "Escribe al nodo de esta tarea…",
+                "placeholder": "Write to this task's node…",
                 "required": true
               },
-              "key": "r",
-              "label": "Mensaje",
+              "label": "Message",
               "presentation": "button",
               "resolves_card": false,
               "role": "neutral",
@@ -174,17 +262,16 @@
             {
               "attachments": false,
               "confirm": {
-                "button": "Interrumpir",
-                "message": "¿Detener lo que hace ahora este nodo? Conserva su tarea y te espera.",
-                "title": "Interrumpir"
+                "button": "Interrupt",
+                "message": "Stop what this node is doing now? It keeps its task and waits for you.",
+                "title": "Interrupt"
               },
               "enabled": true,
               "id": "interrupt:<node>@<revision>",
               "input": {
                 "kind": "none"
               },
-              "key": "i",
-              "label": "Interrumpir",
+              "label": "Interrupt",
               "presentation": "button",
               "resolves_card": false,
               "role": "neutral",
@@ -193,21 +280,20 @@
             {
               "attachments": false,
               "confirm": {
-                "button": "Pausar",
-                "message": "Deja lo que está ejecutando ahora y conserva su tarea. Alondra no lo reanuda solo: solo tú.",
-                "title": "¿Pausar este nodo?"
+                "button": "Pause",
+                "message": "It stops what it is running now and keeps its task. Alondra does not resume it by itself: only you do.",
+                "title": "Pause this node?"
               },
               "enabled": true,
               "id": "pause:<node>@<revision>",
               "input": {
                 "kind": "none"
               },
-              "key": "p",
-              "label": "Pausar",
+              "label": "Pause",
               "presentation": "button",
               "resolves_card": false,
               "role": "neutral",
-              "stamp": "En pausa",
+              "stamp": "Paused",
               "style": "secondary"
             },
             {
@@ -217,34 +303,33 @@
               "input": {
                 "kind": "none"
               },
-              "key": "P",
-              "label": "Prioridad",
+              "label": "Priority",
               "options": [
                 {
-                  "description": "Arranca antes que Normal y Baja",
+                  "description": "Starts before Normal and Low",
                   "id": "high",
                   "input": {
                     "kind": "none"
                   },
-                  "label": "Alta",
+                  "label": "High",
                   "style": "secondary"
                 },
                 {
-                  "description": "La de siempre",
+                  "description": "The default",
                   "id": "normal",
                   "input": {
                     "kind": "none"
                   },
-                  "label": "Normal · ahora",
+                  "label": "Normal · now",
                   "style": "secondary"
                 },
                 {
-                  "description": "Arranca cuando no espera nada más",
+                  "description": "Starts when nothing else waits",
                   "id": "low",
                   "input": {
                     "kind": "none"
                   },
-                  "label": "Baja",
+                  "label": "Low",
                   "style": "secondary"
                 }
               ],
@@ -256,17 +341,16 @@
             {
               "attachments": false,
               "confirm": {
-                "button": "Cancelar tarea",
-                "message": "¿Cancelar esta tarea?",
-                "title": "Cancelar tarea"
+                "button": "Cancel Task",
+                "message": "Cancel this task?",
+                "title": "Cancel Task"
               },
               "enabled": true,
               "id": "cancel:t1@<revision>",
               "input": {
                 "kind": "none"
               },
-              "key": "x",
-              "label": "Cancelar tarea",
+              "label": "Cancel Task",
               "presentation": "button",
               "resolves_card": false,
               "role": "risk",
@@ -274,38 +358,17 @@
             },
             {
               "attachments": false,
-              "disabled_reason": "Actualiza Alondra para usar esta función",
+              "disabled_reason": "Update Alondra to use this feature",
               "enabled": false,
               "id": "",
               "input": {
                 "kind": "none"
               },
-              "label": "Cambiar modelo",
+              "label": "Change model",
               "presentation": "button",
               "resolves_card": false,
               "role": "neutral",
               "style": "plain"
-            },
-            {
-              "attachments": false,
-              "enabled": true,
-              "id": "",
-              "input": {
-                "kind": "none"
-              },
-              "key": "!",
-              "label": "Enviar informe del fallo",
-              "link": {
-                "kind": "local",
-                "local": {
-                  "failure": "session-ended",
-                  "kind": "crash_report"
-                }
-              },
-              "presentation": "button",
-              "resolves_card": false,
-              "role": "neutral",
-              "style": "secondary"
             }
           ],
           "type": "actions"
@@ -328,54 +391,65 @@
     }
   },
   "status": {
-    "badge": 0,
+    "badge": 1,
     "counts": [
       {
         "id": "inbox",
-        "label": "Bandeja",
-        "value": 0
+        "label": "Inbox",
+        "value": 1
       },
       {
         "id": "tasks",
-        "label": "Tareas",
+        "label": "Tasks",
         "value": 1
       },
       {
         "id": "working",
-        "label": "trabajando",
+        "label": "working",
         "value": 1
       },
       {
         "id": "needs_you",
-        "label": "en bandeja",
+        "label": "in inbox",
         "value": 0
       },
       {
         "id": "queued",
-        "label": "en cola",
+        "label": "queued",
         "value": 0
       }
     ],
     "gauges": [
       {
-        "detail": "Puedes seguir: Claude tiene margen",
+        "detail": "You can go on: Claude has room",
         "id": "usage",
         "label": "Claude",
         "level": "calm",
         "parts": [
           {
-            "detail": "Le queda el 90 % de la semana",
+            "detail": "90% of the week left",
             "group": "Claude",
             "label": "Default",
             "level": "calm",
             "lines": [
-              "Le queda el 90 % de la semana"
+              "90% of the week left"
             ],
-            "text": "con margen",
+            "text": "with room",
+            "value": 0.9
+          },
+          {
+            "detail": "90% of the week left",
+            "group": "Claude",
+            "label": "Personal",
+            "level": "calm",
+            "lines": [
+              "90% of the week left"
+            ],
+            "text": "with room",
             "value": 0.9
           }
         ],
-        "text": "con margen",
+        "text": "with room",
         "value": 0.8
       },
       {
@@ -394,23 +468,29 @@
       },
       {
         "id": "disk",
-        "label": "Disco",
+        "label": "Disk",
         "level": "calm",
-        "text": "550 GB libres",
+        "text": "550 GB free",
         "value": 0.5
       }
     ],
     "orchestrator": {
-      "text": "inactivo",
+      "text": "idle",
       "tone": "neutral"
     },
-    "summary": "1 tarea trabajando",
+    "summary": "1 to read · 1 task working",
     "summary_parts": [
       {
         "count": 1,
+        "id": "to_read",
+        "one": "{count} to read",
+        "other": "{count} to read"
+      },
+      {
+        "count": 1,
         "id": "working",
-        "one": "{count} tarea trabajando",
-        "other": "{count} tareas trabajando"
+        "one": "{count} task working",
+        "other": "{count} tasks working"
       }
     ],
     "version": "<version>"
