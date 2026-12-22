@@ -2,19 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "63d0d415acebac6cb308898254a9d137",
+      "fingerprint": "d0f46e32e351c21a8465fcafdeff0131",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "code",
           "id": "Cargo.toml",
-          "digest": "50f808f9e7e2525cfdbcd2b54df74882"
+          "digest": "189971b31362eaa650de170299d1bbcd"
         },
         {
           "role": "code",
           "id": "crates/system/src/probata_reading.rs",
-          "digest": "88a0bb6d79c2ccee00d9869db3bd3be6"
+          "digest": "2f60fbdb7d27b03f971093614c4fa2ac"
         },
         {
           "role": "code",
@@ -36,7 +36,12 @@
           "id": "review",
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "63d0d415acebac6cb308898254a9d137",
+      "verdict": "met",
+      "evidence": [],
       "model": "sonnet"
     },
     {
