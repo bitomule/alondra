@@ -1959,7 +1959,8 @@ fn unanswered_message_line(item: &InboxItem, context: &RenderContext<'_>) -> Opt
     }
     let at = context.live.message_times.get(&interaction.id.0).map(|at| super::task_state::clock(at).to_owned());
     let lang = context.lang;
-    Some(match (domain.node_attends(interaction), at) {
+    let attends = domain.node_attends(interaction) && !matches!(&interaction.scope, Scope::Task { task_id } if domain.cannot_start(task_id));
+    Some(match (attends, at) {
         (true, Some(at)) => tf!(lang, "Working on your message from {at}", "Atendiendo tu mensaje de las {at}", at = at),
         (true, None) => t!(lang, "Working on your message", "Atendiendo tu mensaje").into(),
         (false, Some(at)) => tf!(lang, "Your message from {at} waits for the task to resume", "Tu mensaje de las {at} espera a que la tarea se reanude", at = at),

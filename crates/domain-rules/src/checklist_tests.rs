@@ -200,7 +200,7 @@ fn ending_post_merge_on_a_card_cannot_block_the_delivery_of_remaining_proof() {
             pr_id: "release-pr".into(), head: "abcdef0".into(), base: "main".into(), state: PrState::Merged, merged_head: Some("abcdef0".into()),
         });
         let (card, close, carry_on) = if sdk {
-            ok(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false });
+            ok(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false, end: None });
             let card = s.interactions.keys().find(|id| id.0.starts_with(SESSION_ENDED_PREFIX)).unwrap().clone();
             (card, CLOSE_TASK, CARRY_ON)
         } else {

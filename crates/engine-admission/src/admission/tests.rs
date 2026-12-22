@@ -899,7 +899,7 @@ fn a_turn_in_the_queue_keeps_its_place_across_a_restart() {
     drop(domain);
 
     let domain = crate::wiring::open(&home.0).unwrap();
-    run(&domain, Actor::System, Command::ReconcileHosts { alive: BTreeMap::new() });
+    run(&domain, Actor::System, Command::ReconcileHosts { alive: BTreeMap::new(), unknown: Default::default() });
 
     assert_eq!(since(&domain, BASE + 3 * MIN), first, "it waits since its first wait, not since the restart");
 }

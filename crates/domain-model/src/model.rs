@@ -256,6 +256,9 @@ pub struct Task {
     /// started in it; it holds only while the task is still in that session.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cancelled_new_session: Option<crate::CancelledNewSession>,
+    /// Its hosts that failed since one of them last gave the result of a turn.
+    #[serde(default, skip_serializing_if = "crate::HostFailures::is_empty")]
+    pub host_failures: crate::HostFailures,
     /// What the user allowed for the rest of the task from its permission cards, by the card each
     /// was allowed on. It is forgotten when the task ends.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

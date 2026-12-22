@@ -438,7 +438,7 @@ fn drafted_change() -> (DomainState, InteractionId) {
     let mut s = implementing();
     must(&mut s, node("b"), Command::RequestSpecChange { task_id: "t".into(), reason: ZERO.into() });
     begin(&mut s, "stage-2").unwrap();
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 2, resumes: false, ended_work: vec![], by_alondra: true });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 2, resumes: false, ended_work: vec![], by_alondra: true, end: None });
     admit(&mut s, "c", 3);
     let (zero, check) = with_zero(&s);
     must(&mut s, node("c"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: "a1".into(), files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(zero.as_str().into()))], check, summary: crate::specs_tests::plain_summary() });
@@ -448,7 +448,7 @@ fn drafted_change() -> (DomainState, InteractionId) {
 /// implementer's packet may already be written.
 fn handover_started(s: &mut DomainState) {
     begin(s, "stage-3").unwrap();
-    must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 3, resumes: false, ended_work: vec![], by_alondra: true });
+    must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 3, resumes: false, ended_work: vec![], by_alondra: true, end: None });
 }
 fn write_due(s: &mut DomainState) {
     let due = the(s, "t").specs.due();
@@ -879,7 +879,7 @@ fn judged(subject: &str, kind: ValidationKind, verdict: ValidationVerdict) -> Co
 /// The change of role the task owes runs: its execution ends and `agent` takes over.
 fn next_stage(s: &mut DomainState, agent: &str, generation: u64) {
     begin(s, &format!("stage-{generation}")).unwrap();
-    must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: generation - 1, resumes: false, ended_work: vec![], by_alondra: true });
+    must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: generation - 1, resumes: false, ended_work: vec![], by_alondra: true, end: None });
     admit(s, agent, generation);
 }
 /// A task in stages whose implementer `b` handed over commit `C1` of its pull request, and whose
@@ -1218,7 +1218,7 @@ fn start_turn(s: &mut DomainState, generation: u64, turn: &str) {
 fn in_validation() -> DomainState {
     let mut s = owes_validator();
     begin(&mut s, "stage-3").unwrap();
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 2, resumes: false, ended_work: vec![], by_alondra: true });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 2, resumes: false, ended_work: vec![], by_alondra: true, end: None });
     admit(&mut s, "c", 3);
     let input = pending_input(&s);
     must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 3, facts: vec![
@@ -2347,7 +2347,7 @@ fn asked_for_a_change() -> DomainState {
     register_pr(&mut s, "b");
     must(&mut s, node("b"), Command::RequestSpecChange { task_id: "t".into(), reason: "A refund of zero is not covered".into() });
     begin(&mut s, "stage-2").unwrap();
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 2, resumes: false, ended_work: vec![], by_alondra: true });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 2, resumes: false, ended_work: vec![], by_alondra: true, end: None });
     admit(&mut s, "c", 3);
     s
 }
@@ -2397,7 +2397,7 @@ fn an_implementer_that_ends_its_turn_while_the_change_its_author_drafted_waits_f
     let mut s = asked_for_a_change();
     draft(&mut s);
     begin(&mut s, "stage-3").unwrap();
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 3, resumes: false, ended_work: vec![], by_alondra: true });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 3, resumes: false, ended_work: vec![], by_alondra: true, end: None });
     admit(&mut s, "d", 4);
     let ended = turn(&mut s, 4, "turn-1");
     waits_for(&s, &ended, &amendment_card());
@@ -2418,7 +2418,7 @@ fn the_author_that_ends_its_turn_after_drafting_the_change_hands_the_task_over_w
     assert_eq!(s.open_spec_decision(&"t".into()), Some(&amendment_card()), "the change's card is what the task waits for");
     assert_eq!(the(&s, "t").state, TaskState::NeedsYou, "the task reads as waiting for the user");
     begin(&mut s, "stage-3").unwrap();
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 3, resumes: false, ended_work: vec![], by_alondra: true });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 3, resumes: false, ended_work: vec![], by_alondra: true, end: None });
     assert_eq!(the(&s, "t").state, TaskState::NeedsYou, "the handover closes the author's host and the task still waits for the user");
     assert_aggregate_rules(&s);
 }
@@ -3452,7 +3452,7 @@ fn toolchain_ask(id: &str, task: &str, title: &str, blocking: bool, replaces: Op
 fn taken_over(blocking: bool) -> DomainState {
     let mut s = unstaged();
     must(&mut s, node("a"), toolchain_ask("old", "t", TOOLCHAIN, blocking, None));
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: true });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: true, end: None });
     must(&mut s, Actor::System, Command::AdmitExecution { provider: Default::default(), task_id: "t".into(), agent_id: "b".into(),
         conversation: "conversation-2".into(), instance: "instance-2".into(), host: "sdk-host".into(), model: None, account: None, leaves_limit: None });
     assert_eq!(the(&s, "t").agent_id, Some(AgentId::from("b")), "session b holds the task now");

@@ -1833,6 +1833,8 @@ fn a_reopened_task_carries_the_plan_approved_in_its_own_previous_native_session(
     let before = f.domain.state().unwrap();
     let checklist = before.checklists[&TaskId::from("t")].clone();
     assert!(approved_plan(&before, &before.tasks[&TaskId::from("t")]).is_empty(), "the current session already holds its own approved plan");
+    let handed = alondra_engine_kernel_api::launches::approved_plan_for_a_new_session(&before, &before.tasks[&TaskId::from("t")]);
+    assert!(handed.contains(plan.trim()), "a new session of the same task holds none of its conversation: {handed}");
 
     command(&f.domain, user(), Command::CancelTask { task_id: "t".into(), reason: None });
     command(&f.domain, Actor::System, Command::RecordNodeEnd {

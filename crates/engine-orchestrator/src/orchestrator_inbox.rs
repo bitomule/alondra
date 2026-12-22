@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! Nothing waits in the orchestrator, and no clock decides it. Once a turn of the orchestrator
 //! ended for real (handled, not stopped, refused or held by the usage limit) and no message waits
 //! for it, every item it owes that has no outcome yet goes back to it once, at once, as a
@@ -104,7 +105,7 @@ pub fn owed(state: &DomainState, read: &dyn Fn(&str) -> bool) -> Vec<Step> {
         }
     }
     for case in state.interactions.values().filter(|i| state.unsettled_stall(i)) {
-        if let Some(task) = live(case) {
+        if let Some(task) = live(case).filter(|task| !state.cannot_start(&task.id)) {
             steps.push(stalled(state, case, task, read));
         }
     }

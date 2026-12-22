@@ -787,7 +787,7 @@ fn the_admission_file_of_0_3_102_gives_no_slot_and_keeps_the_time_a_turn_waits_s
     std::fs::write(home.0.join(FILE), format!(
         r#"{{"last_admission":7,"pauses":{{"paused":{{}},"owed":{{}},"held":{{}},"resumed":{{}}}},"turn_waits":{{"t-b":{waits_since}}},"granted":{{"t-a":1000}}}}"#)).unwrap();
     let domain = crate::wiring::open(&home.0).unwrap();
-    run(&domain, Actor::System, Command::ReconcileHosts { alive: Default::default() });
+    run(&domain, Actor::System, Command::ReconcileHosts { alive: Default::default(), unknown: Default::default() });
     domain.admission().snapshot(&domain, waits_since + MIN).unwrap();
 
     assert!(!owns_slot(&domain, "t-a") && !queued(&domain, "t-a"), "the grant of that file gives t-a no slot");

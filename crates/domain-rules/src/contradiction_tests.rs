@@ -66,7 +66,7 @@ fn a_second_contradiction_with_no_progress_gives_the_node_a_host_that_resumes_it
     assert_eq!(contradictions(&s).last(), Some(&(ContradictionRecord::TurnEndUnapplied, RecoveryRecord::ReplaceHost)));
     assert!(lifecycle(&s).replaces_host(), "the owner replaces the host");
     assert!(working(&s), "the turn stays open until the host ends");
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: true });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: true, end: None });
     assert!(!lifecycle(&s).replaces_host(), "the host's end settles the replacement");
     assert!(!lifecycle(&s).pending_inputs().is_empty(), "the resumed session gets what it goes on with");
     assert!(user_cards(&s).is_empty());
@@ -81,7 +81,7 @@ fn the_third_contradiction_with_no_progress_is_the_orchestrators_case_never_a_us
     unapplied(&mut s, UnappliedEvidence::TurnEnd);
     start(&mut s, "turn-2");
     unapplied(&mut s, UnappliedEvidence::TurnEnd);
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: true });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: true, end: None });
     start(&mut s, "turn-3");
     unapplied(&mut s, UnappliedEvidence::TurnEnd);
     assert_eq!(contradictions(&s).last(), Some(&(ContradictionRecord::TurnEndUnapplied, RecoveryRecord::OpenCase)));
@@ -170,7 +170,7 @@ fn new_records_read_back_as_written() {
     unapplied(&mut s, UnappliedEvidence::TurnEnd);
     start(&mut s, "turn-2");
     unapplied(&mut s, UnappliedEvidence::TurnEnd);
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: true });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: true, end: None });
     start(&mut s, "turn-3");
     unapplied(&mut s, UnappliedEvidence::TurnEnd);
     let task = TaskId::from("t");

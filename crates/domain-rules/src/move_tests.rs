@@ -81,7 +81,7 @@ fn the_host_a_task_moves_from_ends_into_the_move_without_asking_anyone() {
     let mut s = on_codex();
     move_to(&mut s, claude()).unwrap();
     let cards = s.interactions.len();
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, by_alondra: false, ended_work: vec![] });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, by_alondra: false, ended_work: vec![], end: None });
     let LifecycleRecord::HostEnded { resume: Some(_), text: Some(text), .. } = last(&s, "t") else { panic!("the move goes on by itself: {:?}", last(&s, "t")) };
     assert!(text.starts_with("The user moved this task to claude/default"), "{text}");
     assert_eq!(s.interactions.len(), cards, "no card asks how the task goes on");
@@ -103,7 +103,7 @@ fn a_question_open_when_the_task_moves_stays_open_and_its_answer_reaches_the_nex
         input: serde_json::json!({}), mcp_server: None, prompt: DecisionPrompt::Card { body: "Which parser?".into(), options, card: CardSpec::new(CardKind::Decide, "Which parser?").into() } });
     let card = decision_card_id(&"t".into(), 1, 1);
     move_to(&mut s, claude()).unwrap();
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, by_alondra: false, ended_work: vec![] });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, by_alondra: false, ended_work: vec![], end: None });
     assert!(s.open(&s.interactions[&card]), "the question is still the user's to answer");
     assert!(s.lifecycle_journal[&TaskId::from("t")].iter().any(|record| matches!(record, LifecycleRecord::QuestionKept { card: kept } if *kept == card)));
     let lifecycle = s.lifecycle_of(&"t".into()).unwrap();
@@ -125,10 +125,10 @@ fn a_question_open_when_its_host_dies_outlives_it_when_the_provider_answers_it_b
         input: serde_json::json!({}), mcp_server: None, prompt: DecisionPrompt::Card { body: "Which parser?".into(), options, card: CardSpec::new(CardKind::Decide, "Which parser?").into() } });
     let card = decision_card_id(&"t".into(), 1, 1);
     let mut lost = s.clone();
-    must(&mut lost, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, by_alondra: false, ended_work: vec![] });
+    must(&mut lost, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, by_alondra: false, ended_work: vec![], end: None });
     assert!(!lost.lifecycle_of(&"t".into()).unwrap().cards().iter().any(|(held, _)| **held == card), "a live decision goes with the process that asked it");
     must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![RuntimeObservation::QuestionsOutliveHost] });
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, by_alondra: false, ended_work: vec![] });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, by_alondra: false, ended_work: vec![], end: None });
     assert!(s.open(&s.interactions[&card]), "the question is still the user's to answer");
     assert!(s.lifecycle_of(&"t".into()).unwrap().cards().iter().any(|(held, _)| **held == card));
     let lifecycle = s.lifecycle_of(&"t".into()).unwrap();
@@ -179,7 +179,7 @@ fn situation(s: &DomainState) -> Situation {
 /// The source's host ends into the move and the move is deferred: nothing has to start yet.
 pub(super) fn moved_and_deferred(s: &mut DomainState) {
     move_to(s, claude()).unwrap();
-    must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, by_alondra: true, ended_work: vec![] });
+    must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, by_alondra: true, ended_work: vec![], end: None });
     must(s, Actor::System, Command::DeferTaskMove { task_id: "t".into(), account: claude() });
 }
 
@@ -326,7 +326,7 @@ fn a_usage_limit_stays_when_the_account_the_task_moves_to_cannot_take_it() {
         account(Provider::Claude, "default", AccountState::SignedIn), account(Provider::Codex, "default", AccountState::SignedIn), account(Provider::Claude, "off", AccountState::Disabled),
     ], reserve: alondra_core::usage::default_reserve() });
     move_to(&mut s, claude()).unwrap();
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, by_alondra: true, ended_work: vec![] });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, by_alondra: true, ended_work: vec![], end: None });
     must(&mut s, Actor::System, Command::RecordAccounts { accounts: vec![
         account(Provider::Claude, "default", AccountState::SignedOut), account(Provider::Codex, "default", AccountState::SignedIn),
     ], reserve: alondra_core::usage::default_reserve() });
@@ -343,7 +343,7 @@ fn a_task_resting_after_a_move_leaves_the_usage_limit_when_it_moves_again() {
     let mut s = on_codex();
     let card = held_by_the_codex_limit(&mut s, "turn");
     move_to(&mut s, claude()).unwrap();
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, by_alondra: true, ended_work: vec![] });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, by_alondra: true, ended_work: vec![], end: None });
     must(&mut s, Actor::System, Command::RecordAccounts { accounts: vec![
         account(Provider::Claude, "default", AccountState::SignedOut), account(Provider::Codex, "default", AccountState::SignedIn),
     ], reserve: alondra_core::usage::default_reserve() });

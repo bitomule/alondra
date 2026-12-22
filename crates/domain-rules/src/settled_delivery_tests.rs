@@ -182,7 +182,7 @@ impl World {
                     return Ok(());
                 }
                 if self.s.lifecycle_of(&task()).is_ok_and(|l| l.execution().is_some())
-                    && self.run(Actor::System, Command::RecordHostEnded { task_id: task(), generation: 1, resumes: false, by_alondra: true, ended_work: vec![] })?
+                    && self.run(Actor::System, Command::RecordHostEnded { task_id: task(), generation: 1, resumes: false, by_alondra: true, ended_work: vec![], end: None })?
                 {
                     self.turn = None;
                 }
