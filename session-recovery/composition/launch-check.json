@@ -2,69 +2,69 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e16801f937f07cb3f6142a7a7a8214e9",
+      "fingerprint": "aad839fa7544f048613f7d4c20f5a2fa",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "session-recovery/launch-check/both-present-resumes",
-          "digest": "46e3306a19f13003fb02d4489b8ea888d35cefc97eaa232baf084dbee3cc148c"
+          "digest": "5960c5f8e5b28aed5f56cca660c944f57ab365bb84bb3f033979fcd33b910338"
         },
         {
           "role": "child",
           "id": "session-recovery/launch-check/every-launch-checks",
-          "digest": "40b3aca4e35b8e505fc19d5348262dea02b2bf09a519a3b434084e56c1560778"
+          "digest": "6b4e22cb43e091cc58bb6a6352a23bec9bb5b1d96b2b30a0fc463ca935874ebb"
         },
         {
           "role": "child",
           "id": "session-recovery/launch-check/folder-missing-branch-only-on-remote",
-          "digest": "778fa097d487759990c3b0b101dcf1376aedd0c2920b14d2937a6ea483c00a91"
+          "digest": "a05581371c3acc48643c7158d422a547a8f848a3f991d1d081ad59ab9788bdd5"
         },
         {
           "role": "child",
           "id": "session-recovery/launch-check/folder-missing-no-branch-uses-base",
-          "digest": "caadcfc86962b29273d214650c16bafac4de59aaeabd35497e795bf6de75ba69"
+          "digest": "a934ce1222e6eac8996d718295ab776e06fddec48c4f21c7ab8fe9395b6d7481"
         },
         {
           "role": "child",
           "id": "session-recovery/launch-check/folder-missing-recreated-from-branch",
-          "digest": "44114d58e879f5c7600e8b0c08a11c9569102c0be3a9fbec0332081bd36d0ad9"
+          "digest": "25074ea5876b2144a7a5e8dcae8c345cd1132f9cba825a59fe872696a0b76523"
         },
         {
           "role": "child",
           "id": "session-recovery/launch-check/folder-missing-transcript-missing",
-          "digest": "5de4b385568ebf821f4e1b66b60ca07bfb01b012a743983cb97013b51c16326e"
+          "digest": "d5ce7e75df317341f324457ac3ef2d47f020f6833c5cf7e0c61986a9894ba338"
         },
         {
           "role": "child",
           "id": "session-recovery/launch-check/never-resumes-blind",
-          "digest": "20dd1f546dcdd9ad7cb6ed86f93848acdfcd2a9ed9fe741e4cc28be0ad6f5fc1"
+          "digest": "8601b308bafab4ceac8bf38514b233bffb96534db06732bd6750516c4311a663"
         },
         {
           "role": "child",
           "id": "session-recovery/launch-check/recovery-records-read-back",
-          "digest": "b78ef15278c5d0823519768f4081739b9020884146ce4784e0a55edaba55254e"
+          "digest": "450d8e7979f4a835558381113c7ef149f1a3db12b2010f000d3837133c12f6d9"
         },
         {
           "role": "child",
           "id": "session-recovery/launch-check/restart-mid-recovery",
-          "digest": "cf8288a29f6495df489779b7a0ad5ec5628123b068bb79701cc111cc94542331"
+          "digest": "dcc224044914bbced8cfc37dd7a1bffc98523cbc585b084812913e4ca2b6d77e"
         },
         {
           "role": "child",
           "id": "session-recovery/launch-check/transcript-missing-new-session",
-          "digest": "e3e5e35c7cd141254d23ef23d07c5e133546eccba93206f9e5880437d2c21936"
+          "digest": "822a37a0a03e24c4d0faa4eda57d92a4938290a2a7d7bbc1c2592302f03ccdb4"
         },
         {
           "role": "child",
           "id": "session-recovery/launch-check/transcript-of-another-folder",
-          "digest": "d3e474f413164b58a2666cea65d6f4d5e228687e0042ad603e148b38b22488e1"
+          "digest": "5a67cbcaf4e7ab4e36dcfff8cd09264d913c0e16e8eff105cc4f6ff0cf4eb3ff"
         },
         {
           "role": "child",
           "id": "session-recovery/launch-check/two-launches-one-recovery",
-          "digest": "649e784b331eace7adfa5b399c39d3e90fb347af3c216b3706f403cc756aa2df"
+          "digest": "33a1c5ce2c624c617e72f8867cba70c6f7381fe6aff66898acf493a7d9aba239"
         },
         {
           "role": "parent",
@@ -72,6 +72,12 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ],
+      "model": "claude-opus-5-6"
+    },
+    {
+      "fingerprint": "e16801f937f07cb3f6142a7a7a8214e9",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]

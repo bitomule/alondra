@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ceba1d33220e85cbde5f014aa531ba26",
+      "fingerprint": "896e256f9d27e419db296ca9bf24bad2",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "code",
           "id": "AGENTS.md#Alondra agent instructions > Build and test",
-          "digest": "5d87232bd8e9f989abc454be948b543b"
+          "digest": "832ccd1dec739ca78e35b1a150900ecb"
         },
         {
           "role": "code",
@@ -24,7 +24,7 @@
         {
           "role": "code",
           "id": "crates/command-runs/src/lib.rs",
-          "digest": "75ed97836504a3dd8b3591f11a1b9874"
+          "digest": "0abcfacbbd54d07ad6f6a8766cf5db72"
         },
         {
           "role": "code",
@@ -39,7 +39,7 @@
         {
           "role": "code",
           "id": "docs/running-tests.md#Running the tests > Iterating without blocking the queue",
-          "digest": "f070a1ca1321269d1f0802b8bc5dbc1e"
+          "digest": "4b5a1d85e6ed0029d396b183831380b9"
         },
         {
           "role": "code",
@@ -67,6 +67,12 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ],
+      "model": "claude-opus-5-6"
+    },
+    {
+      "fingerprint": "ceba1d33220e85cbde5f014aa531ba26",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet"
     },
     {

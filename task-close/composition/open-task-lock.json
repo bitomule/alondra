@@ -2,39 +2,39 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0845978396bc059edb5165a90bc4c786",
+      "fingerprint": "fd3112876f81edcabafcd8dbfbd0027e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "task-close/open-task-lock/end-unlocks-and-removes",
-          "digest": "822d8dd4b60681ed43a3e62743acce200e71e7d919246bdf65b03c9676dc974e"
+          "digest": "2b8201f0b8442bcfc8d2e1f92af6ca3f1daf809306326c1c42fdb4d261b4bf45"
         },
         {
           "role": "child",
           "id": "task-close/open-task-lock/existing-worktrees-locked",
-          "digest": "52c6066884bb928aaa6bd2c6a4795671d4a6f96c3c2a076e6326d13eddb0e94d"
+          "digest": "9667aedc0496813c81da273eea780963812bd353a556906c3d55db20c3ac827b"
         },
         {
           "role": "child",
           "id": "task-close/open-task-lock/kept-worktree-unlocked",
-          "digest": "7a4530b290efb31619709079d819144cbc574e6757fbf1235d6eaefece750a0c"
+          "digest": "4ff2025c8becbd64d6e61d281089080c8e136583f3e24b42f7d3453552cadcdc"
         },
         {
           "role": "child",
           "id": "task-close/open-task-lock/lock-refuses-forced-remove",
-          "digest": "713c09c3701c19ae276f5d47dcf3805d5ddf077e7b94ab18215af135fce68548"
+          "digest": "74651ddc0364c35dbd326d8988ac08096dee8ce32eaf72d3c640486e215da816"
         },
         {
           "role": "child",
           "id": "task-close/open-task-lock/new-worktree-locked",
-          "digest": "c5a08fe6c75aafe7fba409d4cc3ca74125778ddebacb76b9205b3946d294b0ad"
+          "digest": "d8ed99287ee2cc9724ed06dd5127f4a2c868223a034656379d85ffa7f38e723f"
         },
         {
           "role": "child",
           "id": "task-close/open-task-lock/recreated-worktree-locked",
-          "digest": "3fb9cde8013bbc4a58898f1c2108433fe04c6cbd40f32a7b03bca4732dd5b7b5"
+          "digest": "bd5cf69ad7cd889cdf29b42f9707dd7b4a19ad342a94979bdad1db70429d0ae7"
         },
         {
           "role": "parent",
@@ -42,6 +42,12 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ],
+      "model": "claude-opus-5-6"
+    },
+    {
+      "fingerprint": "0845978396bc059edb5165a90bc4c786",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
