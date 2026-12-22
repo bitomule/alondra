@@ -39,6 +39,7 @@ pub(crate) fn delivery_not_read(unread: &spec_reading::DeliveryUnread) -> Domain
         spec_reading::DeliveryUnread::NoWorktreeOf { pr, repository } => (pr, repository),
         spec_reading::DeliveryUnread::NotClean(paths) => return in_worktree(not_clean("worktree_not_clean", "Nothing was presented", paths)),
         spec_reading::DeliveryUnread::NotCheckedOut { commit, head } => return in_worktree(not_checked_out("Nothing was presented", commit, head)),
+        spec_reading::DeliveryUnread::NoWorktreeAt(missing) => return in_worktree(no_worktree_at(missing)),
         spec_reading::DeliveryUnread::Commit(why) => return delivery_unreadable(why),
     };
     let mut error = DomainError::new("pr_repository_unreadable", format!(
@@ -65,6 +66,14 @@ fn not_clean(code: &str, nothing: &str, paths: &[String]) -> DomainError {
 fn not_checked_out(nothing: &str, commit: &str, head: &str) -> DomainError {
     DomainError::new("commit_not_checked_out", format!(
         "{nothing}: the specs of this project are read in your worktree, which is at commit {head} and not at {commit}. Check out {commit} there and send the same call again."))
+}
+
+fn no_worktree_at(missing: &[spec_reading::PrCommit]) -> DomainError {
+    DomainError::new("commit_not_checked_out", format!(
+        "Nothing was presented: the task delivers several pull requests of one repository, and the specs of each are read in a worktree at its commit. No worktree of the task is at the commit of: {}. \
+         For each one, add a worktree with `git worktree add <path> <its branch>` and register it again with register_pr, that absolute path in worktree and its branch in branch. \
+         Leave the worktrees the task already has at the commits they are at. Then present the result again.",
+        missing.iter().map(ToString::to_string).collect::<Vec<_>>().join("; ")))
 }
 
 fn not_read(commit: &str, unread: &ProbataUnread) -> DomainError {
@@ -547,6 +556,7 @@ pub(crate) fn delivered_with(port: &dyn SpecWorktrees, images: &dyn KeptImages, 
         Some(pr) => pr.head.clone(),
         None => port.head_commit(&root)?,
     };
+    let root = spec_reading::worktree_at(port, state, task_id, &root, &head);
     let base = port.base_commit(&root, &head)?;
     shown_at(port, images, state, task, delivery, &Commit { root, head, base })
 }
@@ -1036,7 +1046,10 @@ mod tests {
             let checked_out = self.checkouts.lock().unwrap().get(root).map(|(_, base)| base.clone());
             Ok(Box::new(self.tree(&checked_out.unwrap_or_else(|| sha('0')))))
         }
-        fn head_commit(&self, _: &Path) -> Result<String, String> { Ok(self.head.lock().unwrap().clone()) }
+        fn head_commit(&self, root: &Path) -> Result<String, String> {
+            let checked_out = self.checkouts.lock().unwrap().get(root).map(|(head, _)| head.clone());
+            Ok(checked_out.unwrap_or_else(|| self.head.lock().unwrap().clone()))
+        }
         fn commit(&self, root: &Path, commit: &str) -> Result<SpecSource, String> {
             if self.homes.lock().unwrap().get(commit).is_some_and(|home| home != root) {
                 return Err(format!("no commit {commit} in {}", root.display()));
@@ -1070,12 +1083,12 @@ mod tests {
             Ok(paths.into_iter().filter(|path| from.get(*path) != to.get(*path)).cloned().collect())
         }
         fn uncommitted(&self, _: &Path) -> Result<Vec<String>, String> { Ok(self.dirty.lock().unwrap().clone()) }
-        fn probata(&self, _: &Path, commit: &str, base: Option<&str>) -> Result<ProbataReading, ProbataUnread> {
+        fn probata(&self, root: &Path, commit: &str, base: Option<&str>) -> Result<ProbataReading, ProbataUnread> {
             let dirty = self.dirty.lock().unwrap().clone();
             if !dirty.is_empty() {
                 return Err(ProbataUnread::NotClean(dirty));
             }
-            let head = self.head.lock().unwrap().clone();
+            let head = self.head_commit(root).unwrap();
             if head != commit {
                 return Err(ProbataUnread::NotCheckedOut { head });
             }
@@ -2993,6 +3006,47 @@ mod tests {
 
             repo.check_out(&c1);
             assert_eq!(presenting(&repo, state), Ok(()), "what the round recorded still counts once the worktree is back");
+        }
+
+        /// A task whose own worktree is at `c1`, with `ana/app#12` at `c1` and `ana/app#13` at `c2`.
+        fn two_pull_requests() -> (Repo, DomainState, String, String) {
+            let (repo, c1) = at_c1(all_valid());
+            let c2 = repo.commit('2', project().with("tests/other_refund_test.rs", "fn refunds_again() {}\n"));
+            repo.read_as(&c2, all_valid());
+            repo.forks.lock().unwrap().insert((c2.clone(), c1.clone()), sha('0'));
+            repo.origins.lock().unwrap().insert(PathBuf::from("/worktree"), "ana/app".into());
+            repo.check_out(&c1);
+            let state = with_pr(with_pr(round_at(&c1, &all_valid(), &[]), "ana/app", 12, &c1), "ana/app", 13, &c2);
+            (repo, state, c1, c2)
+        }
+
+        // spec: task-flow/probata-delivery/each-pull-request-in-its-worktree [unit]
+        #[test]
+        fn two_pull_requests_of_one_repository_are_each_read_in_the_worktree_at_their_commit() {
+            let (repo, state, c1, c2) = two_pull_requests();
+            let second = PathBuf::from("/second");
+            repo.origins.lock().unwrap().insert(second.clone(), "ana/app".into());
+
+            for (own, other) in [(&c1, &c2), (&c2, &c1)] {
+                repo.check_out(own);
+                repo.checkouts.lock().unwrap().insert(second.clone(), (other.clone(), sha('0')));
+                assert_eq!(presenting(&repo, state.clone()), Ok(()));
+                assert_eq!(shown_of(&repo, &state).head, c1, "its card shows the first pull request's specs from the worktree at its commit");
+            }
+        }
+
+        // spec: task-flow/probata-delivery/a-worktree-for-each-pull-request [unit]
+        #[test]
+        fn a_pull_request_without_a_worktree_at_its_commit_asks_for_one_and_never_to_switch() {
+            let (repo, state, c1, c2) = two_pull_requests();
+
+            for (own, missing, pr, kept) in [(&c1, &c2, "ana/app#13", "ana/app#12"), (&c2, &c1, "ana/app#12", "ana/app#13")] {
+                repo.check_out(own);
+                let refused = read_as_delivered(&repo, &state).map(|_| ()).unwrap_err();
+                assert!(!refused.message.contains("Check out"), "{}", refused.message);
+                assert!(!refused.message.contains(kept), "{}", refused.message);
+                assert_refused(Err(refused), "commit_not_checked_out", &[pr, missing, "git worktree add", "register_pr", "worktree", "branch"]);
+            }
         }
 
         // spec: task-flow/probata-delivery/results-not-in-origin [unit]

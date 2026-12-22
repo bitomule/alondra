@@ -658,7 +658,9 @@ With `engine = 'probata'` the same round and the same gate count, with what Prob
 of what the engine does (`crates/system/src/probata_reading.rs`, behind
 `engine-ports::probata_reading`). Alondra reads the commit in the task's own worktree, which has to
 be at it with nothing left to commit (`uncommitted_work` or `worktree_not_clean`, and
-`commit_not_checked_out` otherwise), after bringing `refs/probata/ledger` from `origin`. A round
+`commit_not_checked_out` otherwise), after bringing `refs/probata/ledger` from `origin`. A task that
+delivers several pull requests of one repository needs a worktree of it at the commit of each: the
+delivery reads each commit in the one that is at it, and names the pull requests that have none. A round
 lists the checks that rest on something the branch changed:
 
 | Check | What it is | Who records it |
