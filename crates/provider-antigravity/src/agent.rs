@@ -25,7 +25,7 @@ pub struct Antigravity;
 impl NativeProvider for Antigravity {
     const PROVIDER: Provider = Provider::Antigravity;
     const HOST: HostSpec = HostSpec {
-        sdk: SdkRelease { name: "Antigravity host protocol", version: "antigravity-acp-1", adoptable: &["antigravity-acp-1"], oldest_host_release: "0.3.65" },
+        sdk: SdkRelease { name: "Antigravity host protocol", version: "antigravity-acp-1", adoptable: &["antigravity-acp-1"], oldest_host_release: "0.3.105" },
         task_capabilities: &["streaming_input", "owner_attach", "commit_ack", "exact_decisions"],
         orchestrator_capabilities: None,
         watches_native_child: true,

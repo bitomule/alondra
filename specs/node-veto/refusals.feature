@@ -5,7 +5,8 @@ Feature: What a node may never run
   are refused to them whatever an allow rule or the permission mode says: acting as the user through
   the CLI, writing to Alondra's databases with sqlite3, touching the user's signing key, reading
   other apps' data and walking the whole disk or home folder. Each refusal says what to do instead.
-  The host and the daemon answer every call the same way, because both read the same list of cases.
+  The rules live only in the hosts, checked against one list of cases, so the daemon keeps no host
+  of a release that came before them.
 
   @id:user-commands @unit
   Scenario: The CLI commands that act as the user are refused
@@ -61,7 +62,15 @@ Feature: What a node may never run
     Then it lets each call go on
 
   @id:same-answers @unit
-  Scenario: The host and the daemon give the same answer to every case
+  Scenario: Every case of the shared list gets the answer it names
     Given the shared list of cases, each a tool, its input and the refusal text it expects or none
-    When the host's veto and the daemon's veto check every case
-    Then both answer exactly the refusal text each case names, and let the same cases go on
+    When the node veto checks every case
+    Then it answers exactly the refusal text each case names, and lets every case without one go on
+
+  @id:hosts-before-the-veto @unit
+  Scenario: A host of a release before the veto is not kept
+    Given a live Claude host of release "0.3.89", a Codex host of release "0.3.90" and an Antigravity host of release "0.3.104"
+    And a live Claude host of release "0.3.90", a Codex host of release "0.3.91" and an Antigravity host of release "0.3.105"
+    When the daemon decides whether to keep each
+    Then it refuses each of the first three, naming "0.3.90", "0.3.91" and "0.3.105" as the oldest release it keeps
+    And it keeps each of the last three

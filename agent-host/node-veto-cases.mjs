@@ -1,4 +1,6 @@
-[
+// implements: node-veto/refusals/same-answers
+/** What a node may and may never run: each call, with the refusal every host gives it or none. */
+export const vetoCases = [
   {"tool": "Bash", "input": {"command": "alondra --no-input answer t-1 yes"}, "refusal": "Nodes cannot run `alondra answer`, `send`, `device` or `orchestrator`: they act as the user. Use your Alondra MCP tools (ask, present_result) instead."},
   {"tool": "Bash", "input": {"command": "alondra answer 55 Mergea"}, "refusal": "Nodes cannot run `alondra answer`, `send`, `device` or `orchestrator`: they act as the user. Use your Alondra MCP tools (ask, present_result) instead."},
   {"tool": "Bash", "input": {"command": "cd /tmp && ~/.local/bin/alondra send orquestador hola"}, "refusal": "Nodes cannot run `alondra answer`, `send`, `device` or `orchestrator`: they act as the user. Use your Alondra MCP tools (ask, present_result) instead."},
@@ -63,4 +65,4 @@
   {"tool": "Monitor", "input": {"command": "gh pr checks --watch"}, "refusal": null},
   {"tool": "CronCreate", "input": {"cron": "*/5 * * * *", "prompt": "check CI"}, "refusal": null},
   {"tool": "ScheduleWakeup", "input": {"delaySeconds": 600}, "refusal": null}
-]
+];
