@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d2b6a10d714219ff0d4f54e615730cad",
+      "fingerprint": "7608feb00a5d7464c925428a4601ed23",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,12 +24,12 @@
         {
           "role": "code",
           "id": "crates/domain-rules/src/lib.rs",
-          "digest": "f3fe3bcc01bfde9f5e49d43ad15ed073"
+          "digest": "4e264b3d10d59db84114cefd8f7b4a07"
         },
         {
           "role": "code",
           "id": "crates/domain-rules/src/tests.rs",
-          "digest": "37368f10eefa9192f361fd71da4ad959"
+          "digest": "d05e1a40c12b3b4420ac809911887a9b"
         },
         {
           "role": "code",
@@ -56,7 +56,12 @@
           "id": "review",
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "d2b6a10d714219ff0d4f54e615730cad",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet"
     },
     {
