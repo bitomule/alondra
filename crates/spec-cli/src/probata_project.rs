@@ -10,7 +10,7 @@ use probata::api::Validation;
 use probata::verify::JudgeArgs;
 use serde_json::{Value, json};
 
-use crate::{CLEAN, PENDING, RecordJudge, RecordKind, RecordVerdict, SETTINGS_PATH, SpecCmd, UNREADABLE};
+use crate::{CLEAN, LedgerJudgment, PENDING, RecordJudge, RecordKind, RecordVerdict, SETTINGS_PATH, SpecCmd, UNREADABLE};
 
 /// The release of Probata this build links, as `Cargo.lock` pins it.
 pub const PROBATA_VERSION: &str = "0.8.1";
@@ -32,7 +32,7 @@ pub(crate) fn run(root: &Path, settings: &Settings, command: SpecCmd, json: bool
                 RecordKind::Judged => "judgment",
                 RecordKind::Reference => return not_available("record --kind reference", json, out),
             };
-            return record(root, settings, Judgment { subject, kind, verdict, reasoning, nearest_wrong, method, by, model }, out);
+            return Ok(record(root, settings, Judgment { subject, kind, verdict, reasoning, nearest_wrong, method, by, model }, out)?.0);
         }
         SpecCmd::Validate { .. } => refused("validate --junit"),
         SpecCmd::Run { .. } => refused("run --suite"),
@@ -45,6 +45,28 @@ pub(crate) fn run(root: &Path, settings: &Settings, command: SpecCmd, json: bool
         SpecCmd::RegisterMergeDriver { .. } => refused("register-merge-driver"),
     };
     not_available(&name, json, out)
+}
+
+/// Writes an agent's judgment from the fields Alondra lists it with. Probata takes the evidence
+/// from the rule, and wants the method of `component/rule [method]` apart. False when no entry
+/// was written, with why in `out`.
+pub(crate) fn record_agent(root: &Path, settings: &Settings, judgment: &LedgerJudgment, out: &mut dyn Write) -> Result<bool> {
+    let LedgerJudgment { subject, kind, verdict, reasoning, nearest_wrong, .. } = judgment;
+    let (subject, method) = match subject.split_once(" [") {
+        Some((rule, method)) => (rule, Some(method.trim_end_matches(']').to_owned())),
+        None => (subject.as_str(), None),
+    };
+    let (kind, by) = match kind {
+        RecordKind::Adequate => ("adequate", None),
+        RecordKind::Composition => ("composition", None),
+        RecordKind::Judged => ("judgment", Some(RecordJudge::Agent)),
+        RecordKind::Reference => {
+            not_available("record --kind reference", false, out)?;
+            return Ok(false);
+        }
+    };
+    let judgment = Judgment { subject: subject.to_owned(), kind, verdict: *verdict, reasoning: reasoning.clone(), nearest_wrong: nearest_wrong.clone(), method, by, model: None };
+    Ok(record(root, settings, judgment, out)?.1)
 }
 
 pub(crate) fn not_available(name: &str, json: bool, out: &mut dyn Write) -> Result<i32> {
@@ -125,15 +147,16 @@ struct Judgment {
     model: Option<String>,
 }
 
-fn record(root: &Path, settings: &Settings, judgment: Judgment, out: &mut dyn Write) -> Result<i32> {
+/// The exit code of recording `judgment`, and whether the ledger got an entry.
+fn record(root: &Path, settings: &Settings, judgment: Judgment, out: &mut dyn Write) -> Result<(i32, bool)> {
     let workspace = match workspace(root, settings) {
         Ok(workspace) => workspace,
-        Err(problems) => return unreadable(false, problems, out),
+        Err(problems) => return Ok((unreadable(false, problems, out)?, false)),
     };
     let Judgment { subject, kind, verdict, reasoning, nearest_wrong, method, by, model } = judgment;
     let Some(reasoning) = reasoning else {
-        writeln!(out, "A judgment on a probata project needs --reasoning")?;
-        return Ok(UNREADABLE);
+        writeln!(out, "A judgment on a probata project needs its reasoning (--reasoning)")?;
+        return Ok((UNREADABLE, false));
     };
     let verdict = match verdict {
         RecordVerdict::Met => "met",
@@ -148,16 +171,16 @@ fn record(root: &Path, settings: &Settings, judgment: Judgment, out: &mut dyn Wr
         Ok(judged) => match judged.recorded {
             Some(entry) => {
                 writeln!(out, "Recorded {entry}")?;
-                Ok(CLEAN)
+                Ok((CLEAN, true))
             }
             None => {
                 writeln!(out, "{} {}: checked now and not recorded; nothing waits for this judgment", judged.reference, judged.verdict)?;
-                Ok(if judged.verdict == "met" { CLEAN } else { PENDING })
+                Ok((if judged.verdict == "met" { CLEAN } else { PENDING }, false))
             }
         },
         Err(error) => {
             writeln!(out, "{error}")?;
-            Ok(UNREADABLE)
+            Ok((UNREADABLE, false))
         }
     }
 }
