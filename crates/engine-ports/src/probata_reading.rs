@@ -59,6 +59,12 @@ impl ProbataReading {
         self.named(|check| check.kind == ProbataKind::Test && check.owed())
     }
 
+    /// The judgments and compositions owed that Probata gives no fingerprint, because something
+    /// they read is missing: nothing can be recorded for them.
+    pub fn unrecordable(&self) -> Vec<String> {
+        self.named(|check| matches!(check.kind, ProbataKind::Judgment | ProbataKind::Composition) && check.owed() && check.fingerprint.is_none())
+    }
+
     pub fn shared_ledger(&self) -> SharedLedger {
         let unshared = self.named(|check| check.kind != ProbataKind::Manual && check.state == ProbataState::Valid && check.shared == Some(false));
         SharedLedger { unshared, unread: self.ledger_unread.clone() }
