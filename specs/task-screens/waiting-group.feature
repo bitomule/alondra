@@ -3,11 +3,13 @@
 Feature: Every open task is in the inbox, working or queued
   An open task is in exactly one of three groups, and every surface (the task list, the header,
   the Mac window, the TUI, `alondra status` and the Live Activity) counts it in that one.
-  «Bandeja»: it waits for the user (a question, an action, a test, a result or a plan to review).
-  «Trabajando»: it holds a slot of the working limit: a turn, a step Alondra takes for it, or
-  commands that still run. «En cola»: everything else that is open: it waits for a free slot,
-  memory, disk, a usage limit, the provider's service, another task or a step, or the user paused
-  it. A task that ended is in none. Each row still says what it waits for.
+  «Bandeja»: it waits for the user (a question, an action, a test, a result or a plan to review),
+  even while a command of its own still runs. «Trabajando»: it uses a slot of the working limit: a
+  turn, a step Alondra takes for it, or commands that still run. «En cola»: everything else that is
+  open: it waits for a free slot, memory, disk, a usage limit, the provider's service, another task
+  or a step, or the user paused it. A task that owns a slot and lends it while it waits does not use
+  it; below, a task that holds a slot is one that uses it. A task that ended is in none. Each row
+  still says what it waits for.
 
   @id:one-group @unit
   Scenario: With every slot taken, only the tasks that hold one are working
@@ -45,6 +47,13 @@ Feature: Every open task is in the inbox, working or queued
     And a task presented a plan the user has not approved
     When the task list is shown in Spanish
     Then the group "Bandeja" holds both tasks
+
+  @id:question-while-commands-run @unit
+  Scenario: A task that asks the user while its command runs is in the inbox
+    Given a task's node asked the user a question and ended its turn while 1 of its commands still runs
+    When the task list is shown in Spanish
+    Then the task is in the group "Bandeja"
+    And the header counts it in "1 en bandeja" and not as "trabajando"
 
   @id:resumed-task-that-waits-for-room @unit
   Scenario: A task the user paused, or resumed while it waits for a slot, is queued
@@ -86,12 +95,14 @@ Feature: Every open task is in the inbox, working or queued
     And the row of the task that holds the slot reads "Trabajando"
 
   @id:cleanup-turn-is-closing @unit
-  Scenario: A task whose node cleans up before closing is queued and its row says it is closing
-    Given the user accepted a task's result
-    And the task's node runs the turn in which it cleans up before Alondra closes it
+  Scenario: A task whose node cleans up before closing counts by its slot and its row says it is closing
+    Given the user accepted the result of a task that owns its slot
+    And the user accepted the result of another task, which owns no slot
+    And the node of each runs the turn in which it cleans up before Alondra closes it
     When the task list is shown in Spanish
-    Then the task is in the group "En cola"
-    And its row says "Limpiando antes de cerrar", not "Trabajando"
+    Then the task that owns its slot is in the group "Trabajando"
+    And the task that owns no slot is in the group "En cola"
+    And the row of each says "Limpiando antes de cerrar", not "Trabajando"
 
   @id:commands-are-working @unit
   Scenario: A task whose commands still run is working
@@ -113,7 +124,8 @@ Feature: Every open task is in the inbox, working or queued
     Given any set of tasks in any state the domain can reach
     When the header is shown
     Then the three task counts add up to the number of open tasks
-    And the "trabajando" count equals the number of tasks that hold a slot
+    And the "trabajando" count equals the number of tasks that use a slot
+    And a task that owns a slot and lends it is not in the "trabajando" count
 
   @id:mac-subtitle @unit
   Scenario: The Mac window says the same three counts

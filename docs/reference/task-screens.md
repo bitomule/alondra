@@ -15,10 +15,11 @@ other component with specs.
 
 Every open task is in one of three groups, and every surface counts it there. «Bandeja» holds the
 tasks that wait for the user: a question, an action, a test, or a result or plan to review.
-«Trabajando» holds the tasks that take a slot of the working limit, so with 3 of 3 slots taken it
-says 3. «En cola» holds the rest: tasks waiting for a slot, memory, disk, a usage limit, the
-provider, another task or a step, and tasks the user paused. Each row still says what it waits
-for, and when new starts are held the queued group says why.
+«Trabajando» holds the tasks that use a slot of the working limit, so with 3 of 3 slots in use it
+says 3; a task that is closing and still has its slot is one of them. A task that lends its slot
+while it waits is not. «En cola» holds the rest: tasks waiting for a slot, memory, disk, a usage
+limit, the provider, another task or a step, and tasks the user paused. Each row still says what it
+waits for, and when new starts are held the queued group says why.
 
 ## Groups of several tasks
 <!-- section: task-screens.request-groups-overview explains: task-screens.request-groups -->

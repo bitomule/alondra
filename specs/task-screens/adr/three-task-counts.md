@@ -11,16 +11,19 @@ en cola, en espera) and counted as working a task whose situation was working, w
 a task that holds a slot. On 2026-12-19 the user decided there are exactly three counts: inbox,
 working and queued; that a task they paused is queued; that a result or a plan waiting for their
 review is in the inbox; that a task held by memory, disk, usage or the provider is queued; and that
-the task list has exactly those three groups.
+the task list has exactly those three groups. Since then a task keeps its slot until it ends or waits
+for another task, and lends it while it waits for the user or nobody can move it, so owning a slot is
+no longer the same as using it.
 
 ## Decision
 
 One closed category per open task, derived from the domain's state and never stored:
 
-- Inbox: a card of the task asks the user to answer, act, test or review (a result or a plan).
-- Working: the task holds a slot of the working limit (a turn, a step Alondra takes for it,
-  or commands that still run). Holding a slot wins over a card: a task whose commands run while
-  it asks something is working, so the working count is always the number of slots in use.
+- Inbox: a card of the task asks the user to answer, act, test or review (a result or a plan). It
+  wins over a command of the task that still runs: a task that waits for the user lends its slot.
+- Working: the task uses a slot of the working limit (a turn, a step Alondra takes for it, its
+  merge or its closing included, or commands that still run). A task that owns a slot and lends it
+  is not working, so the working count is always the number of slots in use.
 - Queued: any other open task.
 
 Every surface reads this one category. The header carries the counts `needs_you`, `working` and
@@ -29,7 +32,7 @@ Every surface reads this one category. The header carries the counts `needs_you`
 ## Consequences
 
 Once a task the user answers may go back to work over the limit, the working count exceeds the
-limit by that task while it holds its slot. Paused tasks, and tasks waiting on another task
+limit by that task while it uses its slot. Paused tasks, and tasks waiting on another task
 or on a step without a slot, are no longer told apart in the counts; their rows still say why they
 wait. The spec `task-screens.waiting-group`, which kept one group «En espera» and no count «en cola»,
 now states the three groups.
@@ -37,5 +40,5 @@ now states the three groups.
 ## Confirmation
 
 A property test over every reachable domain checks that the three counts add up to the open tasks
-and that the working count equals the tasks holding a slot; view, TUI and CLI tests show 3 of 3
-slots taken as «3 trabajando».
+and that the working count equals the tasks using a slot; view, TUI and CLI tests show 3 of 3
+slots in use as «3 trabajando».
