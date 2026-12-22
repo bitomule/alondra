@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9f05a584a2829a30769df3f85e0cbf17",
+      "fingerprint": "f18d176f6f11ae7831f1cab9841eda3a",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "ci/pull-request-check/builds-the-validator-from-the-pull-request",
-          "digest": "5b3ab5505d9086241e72d897447b1de871513a21cdc2c1287946be5da07dc4fe"
+          "digest": "283a53a7c5d972aab47fe69ad9082bcac2bdbb7f19dbea1d0c989622203d4a8e"
         },
         {
           "role": "child",
@@ -52,6 +52,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "9f05a584a2829a30769df3f85e0cbf17",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "23949cd4d35daa5aa964801000eee118",
