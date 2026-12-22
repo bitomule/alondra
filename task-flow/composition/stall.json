@@ -2,76 +2,101 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "2847352816d1eb527109982cff3aa67d",
+      "fingerprint": "768d61003cacfcda7071d9a3f7eab89e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "task-flow/stall/delivered-node-owing-nothing-is-not-paused",
-          "digest": "d79338866be30571e0d912e64c268c06c473395ee74c037b1ecf00dd62401290"
+          "digest": "0a6291046d2f459dd7f053c15c14d7a8a6160bb2021b7797f26a026ce4e91218"
         },
         {
           "role": "child",
-          "id": "task-flow/stall/delivery-owing-work-is-paused",
-          "digest": "75ce94406dc28baede5f5bf80f6354fa7201e82891e0a17518385e34043519d9"
+          "id": "task-flow/stall/delivery-owing-work-is-woken",
+          "digest": "ae88bd905dc94677c76cf22040e90fdb0f76bf00fd3ecb57c741a6d5385d2c8b"
         },
         {
           "role": "child",
-          "id": "task-flow/stall/no-room-on-disk-pauses",
-          "digest": "d93822a476a0d7fa2110d26f9148e967c2dc31cfa3045d5f0899cecba944a1c3"
+          "id": "task-flow/stall/node-says-the-disk-stopped-it",
+          "digest": "0f21bca553b680b2969544c9a0abc5b25a81599b00a9f97a11de84908d8c7cd8"
         },
         {
           "role": "child",
           "id": "task-flow/stall/orchestrator-instructs",
-          "digest": "171b80913f7dec99f61f01c23124ee623930857d983b54e735a5fbcc901df264"
+          "digest": "dc1217056f9fbd28cc28f96b5e601803dcd152d75f76e7eeb67b32f5ac1606de"
         },
         {
           "role": "child",
-          "id": "task-flow/stall/room-on-disk-resumes",
-          "digest": "e37fe422d54137aee8683fa7000322ba23622c0042102b0395b6809caf14ff1f"
+          "id": "task-flow/stall/room-leaves-out-the-disk-line",
+          "digest": "bf6f4d18b5e1da514278ac6dd8c62399d4f4a0db47eb831572cfdb3063120ca0"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/stall/short-disk-reaches-the-orchestrator",
+          "digest": "bb08d0ee89c5146a0a0bd0aa22eee013ddd6025966548ecd3ded936d93fd4938"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/stall/short-disk-wakes-at-once",
+          "digest": "5b27a949087db59ceccf568739b583f593cb89edb3d8fb9fa7ec28a802c9c0da"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/stall/stored-assumed-disk-wait",
+          "digest": "98ee464ec5eb89fbd4c0edc118e1b671efa6d7bd6dab6b8f3e32e592e5c34cc0"
         },
         {
           "role": "child",
           "id": "task-flow/stall/stored-close-option",
-          "digest": "e53c5be664fd7142cdec34b4fdba44b8e651316bbbe5d9b797ea5c44af3d52bd"
+          "digest": "dc217f8793ea8284fa7fcfecc8aed9099cba6e0dd0f12b6032e082ae01487bb5"
         },
         {
           "role": "child",
           "id": "task-flow/stall/user-cancels",
-          "digest": "4652d1c452f36da35be4d933def5091fa051750fd389fafa2043ece5730cb071"
+          "digest": "2571d99e518f75bb0ea2b8e76e58801a6670c8068d9d54408423f1fc74a019cb"
         },
         {
           "role": "child",
           "id": "task-flow/stall/user-goes-on",
-          "digest": "c86fc5ca715a4ee955581b61601f125a3b8a5e26461835963a6096ec9e64cafc"
+          "digest": "bc3ceb9ff552bdcb3d31c9f6ec374dad0303debc8527c438c892ad9266e2a112"
         },
         {
           "role": "child",
           "id": "task-flow/stall/user-reviews-as-is",
-          "digest": "31bc7a400596ca3fa7492f2c0d4643ce10bb18870ef03f6b7f2454b77684dd68"
+          "digest": "6de06ed05ddb5fe708a801de2ae43f0894f078d0510b69b56ffe91e06f399831"
         },
         {
           "role": "child",
           "id": "task-flow/stall/wake-ignores-what-the-node-wrote",
-          "digest": "2c274a7eda954d5431b5cfb2c9e697eed414048617878d6bcc8143c8f6d65bef"
+          "digest": "5e4c2dbf97e9efe810295170abbaf530d31be9b5d768d90c7256deb8ab6e8ac7"
         },
         {
           "role": "child",
           "id": "task-flow/stall/wake-names-missing-validation",
-          "digest": "1d1ab42b6ff03b7ae45972221653ea988078dc0788830d799c050fea39b49e11"
+          "digest": "c0e22c9036e2141a19e341fe5e6c4b7028807fcdb3422c36deeafb971ee54195"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/stall/wake-names-plan-sent-back",
+          "digest": "59c0dc655ef424ae42b0ef783c04f22bdc36f41f7257e0c4329dbb1fba242a90"
         },
         {
           "role": "child",
           "id": "task-flow/stall/wake-names-unpresented-pr",
-          "digest": "134381db4f3a0edcdec708aefa72321ee70693dcdce5c35de2dc28886b13d588"
+          "digest": "e90222879a1a5905be57da4d56164389f30900be4027e6371f3ca0b976d1b8dc"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "2847352816d1eb527109982cff3aa67d",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
