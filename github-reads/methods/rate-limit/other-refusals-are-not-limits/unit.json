@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ecaab6f2adb99e53f5e6b5e15b70d271",
+      "fingerprint": "031f5f4f0f98312163425bc2acb3bc27",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -13,28 +13,8 @@
         },
         {
           "role": "implementation",
-          "id": "apple/Contract/Sources/ViewModels.swift",
-          "digest": "13a38de5c9865b2f89844cdca9b36247"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/Design/Sources/UsageExhaustedBanner.swift",
-          "digest": "542f891fceb4ffc4b4bc11bbc076d649"
-        },
-        {
-          "role": "implementation",
           "id": "apple/iOS/UI/Sources/Triage/TriageView.swift",
-          "digest": "305d423d72585a5944cb87b64a45248d"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/macOS/Workspace/DeliveryBanner.swift",
-          "digest": "faf18e0033eb5babf3de68e5b42dc631"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/macOS/Workspace/MacServiceWorkspace.swift",
-          "digest": "d8dbf78b18df286b607b80b14d61ea85"
+          "digest": "5f05cdb464a1e183c1c328dc01ce9805"
         },
         {
           "role": "implementation",
@@ -224,7 +204,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "f9f023075cafe3fbda93823badd12887"
+          "digest": "0dd467de73e302cd20d1e2d021eb93d4"
         },
         {
           "role": "runner",
@@ -237,6 +217,11 @@
           "digest": "c344820b56341f75db4cca31cefd2704"
         }
       ]
+    },
+    {
+      "fingerprint": "ecaab6f2adb99e53f5e6b5e15b70d271",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "48e30eb28049ab9865f958df4c3d2349",
