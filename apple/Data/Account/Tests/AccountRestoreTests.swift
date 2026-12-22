@@ -52,6 +52,15 @@ private struct Offline: AuthHTTPTransport {
     func send(_ request: URLRequest) async throws -> AuthHTTPResponse { throw URLError(.notConnectedToInternet) }
 }
 
+private final class CountingOffline: AuthHTTPTransport {
+    private let sent = Mutex(0)
+    var requests: Int { sent.withLock { $0 } }
+    func send(_ request: URLRequest) async throws -> AuthHTTPResponse {
+        sent.withLock { $0 += 1 }
+        throw URLError(.notConnectedToInternet)
+    }
+}
+
 private struct NoBrowser: AuthBrowser {
     func authenticate(url: URL, callbackScheme: String, generation: Int) async throws -> URL { throw CancellationError() }
     func cancelAuthentication(generation: Int) async {}
@@ -155,6 +164,21 @@ struct AccountRestoreTests {
         try await waitUntil { owner.macs.count == 2 }
         #expect(Set(owner.macs.map(\.macID)) == ["mac-home", "mac-office"])
         #expect(owner.services != nil)
+    }
+
+    @Test func anAccountThatCouldNotBeCheckedIsAskedAgainWhenAPushArrives() async throws {
+        let offline = CountingOffline()
+        let auth = AuthSession(transport: offline, browser: NoBrowser(),
+                               storage: MemoryCredential(RefreshCredential(token: "refresh")))
+        let owner = AccountSession(auth: auth, displayName: "iPhone", storageDirectory: try TestFiles.directory(),
+            pairingStore: try MemoryPairings([pairing("mac-home", relay: false), pairing("mac-office", relay: true)]),
+            localNetwork: MemoryLocalNetworkAccess().access, browse: { AsyncStream { $0.finish() } })
+        try TestFiles.beforeRemoval { try await owner.stop() }
+        await owner.store.send(.appeared).finish()
+        let asked = offline.requests
+        await owner.macReached()
+        try await waitUntil { offline.requests > asked }
+        #expect(offline.requests > asked)
     }
 
     @Test func anAccountThatNeedsSigningInAgainStillKeepsItsMacsBesideTheLocalOnes() async throws {

@@ -10,16 +10,19 @@ public extension SignInFeature.State {
     }
 }
 
-/// Shown instead of the workspace until the saved pairing is restored. Retries on its own; the
+/// Shown instead of the workspace until the saved pairing is restored. Retries on events; the
 /// only way to sign out from here is the Settings sheet.
 public struct RestoreConnectionView: View {
     let store: StoreOf<SignInFeature>
     let networkChanges: @Sendable () -> AsyncStream<Bool>
+    let hints: @Sendable () -> AsyncStream<Void>
     @State private var settingsPresented = false
 
-    public init(store: StoreOf<SignInFeature>, networkChanges: @escaping @Sendable () -> AsyncStream<Bool>) {
+    public init(store: StoreOf<SignInFeature>, networkChanges: @escaping @Sendable () -> AsyncStream<Bool>,
+                hints: @escaping @Sendable () -> AsyncStream<Void> = { AsyncStream { _ in } }) {
         self.store = store
         self.networkChanges = networkChanges
+        self.hints = hints
     }
 
     public var body: some View {
@@ -29,7 +32,7 @@ public struct RestoreConnectionView: View {
                            settings: { settingsPresented = true },
                            signOut: { store.send(.logout) })
             .disabled(store.restorationInFlight && store.connectionProblem?.needsAction == true)
-            .retriesConnection(networkChanges: networkChanges) { store.send(.retryNow) }
+            .retriesConnection(networkChanges: networkChanges, hints: hints) { store.send(.retryNow) }
             .sheet(isPresented: $settingsPresented) {
                 RestoreSettingsSheet(store: store)
             }

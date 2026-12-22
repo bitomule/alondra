@@ -32,7 +32,8 @@ struct AppScene: View {
                     .id(ObjectIdentifier(services))
             }
         } restoring: {
-            RestoreConnectionView(store: owner.store, networkChanges: { NetworkReachability.shared.changes() })
+            RestoreConnectionView(store: owner.store, networkChanges: { NetworkReachability.shared.changes() },
+                                      hints: { NetworkReachability.shared.retryHints() })
                 .background(DawnBackground())
         } onboarding: {
             NavigationStack { SignInView(store: owner.store, demo: { demoSession = UUID() }) }
@@ -169,7 +170,10 @@ private struct ApprovedServiceScene: View {
             } else { ProgressView("Opening workspace…") }
         }
         .retriesConnection(networkChanges: { NetworkReachability.shared.changes() },
-                           hints: { NetworkReachability.shared.retryHints() }) { retry() }
+                           hints: { NetworkReachability.shared.retryHints() }) {
+            retry()
+            owner.store.send(.retryNow)
+        }
         .onChange(of: owner.store.restorationInFlight) { wasSigningIn, signingIn in
             if wasSigningIn && !signingIn { retry() }
         }
