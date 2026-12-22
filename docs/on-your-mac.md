@@ -14,6 +14,8 @@ repository hooks and commands can access more files and services.
 ## Programs installed and started
 <!-- implements: ci/release-from-ci -->
 
+<!-- implements: spec-cli/probata-projects/validate-brings-the-remote-ledger -->
+
 | Program or component | When it runs and what it does | Source |
 |---|---|---|
 | `alondra`, `alondrad`, `alondrad-launcher` | Homebrew installs these in `<prefix>/bin` through its Cellar/opt links. The CLI opens the TUI, performs setup and serves MCP. The daemon owns tasks and devices. The launcher starts the daemon. | [Formula](../deploy/brew/alondra.rb.in), [setup](../crates/cli/src/setup.rs), [context readings](../crates/engine-live/src/contexts.rs) |

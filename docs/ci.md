@@ -34,6 +34,8 @@ simulator), need no special handling: they run locally and CI only reads their r
 
 ## What runs
 
+<!-- implements: spec-cli/probata-projects/validate-brings-the-remote-ledger -->
+
 The job runs on `ubuntu-24.04`, checks out the pull request's merge commit and:
 
 1. Builds `//crates/alondra:alondra-spec` with bazelisk and the `ci` configuration, from the pull
