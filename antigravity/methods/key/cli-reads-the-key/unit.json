@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "92b6e4a7649531a6735c76fd143ce0f1",
+      "fingerprint": "6836b33d15fe31b8f3f02b656357f626",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "agent-host/fake-agy-acp.mjs",
-          "digest": "3ae2ea3d75df0de2e9821199d2a13c65"
+          "digest": "38774063caf00c644d4db050a513d23f"
         },
         {
           "role": "implementation",
@@ -97,6 +97,11 @@
           "digest": "9fab2b7b73d3e02c9394c395cb8bb3c5"
         }
       ]
+    },
+    {
+      "fingerprint": "92b6e4a7649531a6735c76fd143ce0f1",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "54690fe5a8c4d78b5f2ebc033d7f70ae",
