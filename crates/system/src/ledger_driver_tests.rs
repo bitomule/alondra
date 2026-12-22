@@ -84,7 +84,7 @@ async fn made(repo: &Path, cli: &Path) -> PathBuf {
     }
 }
 
-// spec: branch-update.ledger-driver/registers-a-missing-driver
+// spec: branch-update/ledger-driver/registers-a-missing-driver [unit]
 #[tokio::test]
 async fn a_repository_with_specs_and_no_driver_gets_the_installed_cli_registered() {
     let (dir, repo) = repository(&[("alondra.toml", SPEC_SETTINGS)]);
@@ -96,7 +96,7 @@ async fn a_repository_with_specs_and_no_driver_gets_the_installed_cli_registered
     assert_eq!(git(&worktree, &["branch", "--show-current"]), "worktree-t-ledger");
 }
 
-// spec: branch-update.ledger-driver/replaces-a-driver-whose-program-is-gone
+// spec: branch-update/ledger-driver/replaces-a-driver-whose-program-is-gone [unit]
 #[tokio::test]
 async fn a_driver_whose_program_no_longer_exists_is_replaced_by_the_installed_cli() {
     let (dir, repo) = repository(&[("alondra.toml", SPEC_SETTINGS)]);
@@ -108,7 +108,7 @@ async fn a_driver_whose_program_no_longer_exists_is_replaced_by_the_installed_cl
     assert_eq!(configured(&repo, "merge.alondra-ledger.driver"), Some(driver(&cli)));
 }
 
-// spec: branch-update.ledger-driver/keeps-a-working-driver
+// spec: branch-update/ledger-driver/keeps-a-working-driver [unit]
 #[tokio::test]
 async fn a_driver_whose_program_exists_is_left_as_it_is() {
     let (dir, repo) = repository(&[("alondra.toml", SPEC_SETTINGS)]);
@@ -123,7 +123,7 @@ async fn a_driver_whose_program_exists_is_left_as_it_is() {
     assert_eq!(configured(&repo, "merge.alondra-ledger.driver"), Some(registered));
 }
 
-// spec: branch-update.ledger-driver/no-specs-no-driver
+// spec: branch-update/ledger-driver/no-specs-no-driver [unit]
 #[tokio::test]
 async fn a_repository_without_specs_is_not_touched() {
     let (dir, repo) = repository(&[("README.md", "Billing\n")]);
@@ -135,7 +135,23 @@ async fn a_repository_without_specs_is_not_touched() {
     assert_eq!(configured(&repo, "merge.alondra-ledger.name"), None);
 }
 
-// spec: branch-update.ledger-driver/failed-registration-does-not-stop-the-task
+// spec: branch-update/ledger-driver/probata-project-no-driver [unit]
+#[tokio::test]
+async fn a_repository_whose_specs_probata_reads_is_not_touched() {
+    let (dir, repo) = repository(&[("alondra.toml", "format = 2\n\n[specs]\nenabled = true\nengine = 'probata'\n")]);
+    let cli = installed_cli(&dir);
+
+    let worktree = made(&repo, &cli).await;
+
+    assert_eq!(configured(&repo, "merge.alondra-ledger.driver"), None);
+    assert_eq!(configured(&repo, "merge.alondra-ledger.name"), None);
+    assert_eq!(git(&worktree, &["branch", "--show-current"]), "worktree-t-ledger");
+    let logged = std::cell::RefCell::new(Vec::new());
+    crate::launch_worktree::register_ledger_driver(&repo, &worktree, None, |line| logged.borrow_mut().push(line.to_owned())).await;
+    assert!(logged.into_inner().is_empty());
+}
+
+// spec: branch-update/ledger-driver/failed-registration-does-not-stop-the-task [unit]
 #[tokio::test]
 async fn a_registration_that_fails_leaves_the_task_starting_without_the_driver() {
     let (dir, repo) = repository(&[("alondra.toml", SPEC_SETTINGS)]);
@@ -159,7 +175,7 @@ async fn a_registration_that_fails_leaves_the_task_starting_without_the_driver()
     assert!(logged[0].contains("not registered") && logged[0].contains(&silent.display().to_string()), "{logged:?}");
 }
 
-// spec: branch-update.ledger-driver/merge-in-the-new-worktree-joins
+// spec: branch-update/ledger-driver/merge-in-the-new-worktree-joins [unit]
 #[tokio::test]
 async fn a_local_merge_in_the_prepared_worktree_joins_the_ledger_without_stopping() {
     let (dir, repo) = repository(&[("alondra.toml", SPEC_SETTINGS), (".gitattributes", "specs/ledger/** merge=alondra-ledger\n"), (ENTRY, "inputs = [\"f\"]\n")]);

@@ -7,7 +7,7 @@ Feature: Subagent worktrees nobody owns are cleaned
   turn. One with nothing unsaved is deleted without asking and written to the log. One with
   unsaved work goes to the card of unsaved work and stays on disk until the user answers.
 
-  @id:clean-orphan-removed
+  @id:clean-orphan-removed @unit
   Scenario: A clean subagent folder nobody owns is deleted
     Given project "repo" with worktree "repo/.claude/worktrees/agent-a1" that no task holds
     And it has nothing uncommitted and every commit of it is on a remote
@@ -16,7 +16,7 @@ Feature: Subagent worktrees nobody owns are cleaned
     And its branch is still in "repo"
     And the user gets no card
 
-  @id:unsaved-orphan-asks-once
+  @id:unsaved-orphan-asks-once @unit
   Scenario: Unsaved work in an orphan folder raises one card
     Given project "repo" with worktree "repo/.claude/worktrees/agent-a1" that no task holds and that has 8 uncommitted files
     When the daemon starts, stops and starts again
@@ -25,27 +25,27 @@ Feature: Subagent worktrees nobody owns are cleaned
     And the card names "repo/.claude/worktrees/agent-a1" with "8 ficheros sin guardar en un commit"
     And its options are "Borrar" and "Conservar", with "Conservar" recommended
 
-  @id:several-orphans-one-card
+  @id:several-orphans-one-card @unit
   Scenario: Several orphan folders with unsaved work share one card
     Given orphan folders "agent-a1" with 2 uncommitted files and "agent-a2" with 1 commit on no remote
     When the daemon starts
     Then the user has exactly one card, on whose form each of the two folders can be ticked
     And its need in Spanish is "2 carpetas de subagente sin tarea tienen trabajo sin guardar: ¿las borro?"
 
-  @id:delete-answer-deletes
+  @id:delete-answer-deletes @unit
   Scenario: Answering the card with delete removes the folder
     Given the card of orphan folder "agent-a1" with unsaved work
     When the user answers "Borrar"
     Then the folder does not exist
 
-  @id:keep-answer-stays
+  @id:keep-answer-stays @unit
   Scenario: A kept orphan folder is never asked about again
     Given the card of orphan folder "agent-a1" answered with "Conservar"
     When the daemon starts again
     Then the folder is still on disk
     And no other card is raised
 
-  @id:owned-folders-untouched
+  @id:owned-folders-untouched @unit
   Scenario Outline: A folder somebody owns, or that is not a subagent's, is left alone
     Given <worktree> with nothing unsaved
     When the daemon starts
@@ -61,19 +61,19 @@ Feature: Subagent worktrees nobody owns are cleaned
       | "repo/.claude/worktrees/release-0-3-30" that no task holds                         |
       | "repo/scratch/agent-a5" outside ".claude/worktrees"                                |
 
-  @id:orchestrator-turn-end
+  @id:orchestrator-turn-end @unit
   Scenario: An orphan that appears while the daemon runs goes when the orchestrator ends a turn
     Given the daemon has started and "repo/.claude/worktrees/agent-a1" appears afterwards with nothing unsaved
     When the orchestrator ends a turn
     Then the folder does not exist
 
-  @id:one-listing-per-sweep
+  @id:one-listing-per-sweep @unit
   Scenario: A sweep lists each repository once
     Given 3 projects Alondra knows and no task
     When the orchestrator ends a turn
     Then git is asked for the worktree list of each of the 3 repositories exactly once
 
-  @id:two-sweeps-one-card
+  @id:two-sweeps-one-card @unit
   Scenario: Two sweeps at once ask once
     Given orphan folder "agent-a1" with unsaved work
     When a sweep of the daemon's start and a sweep of a turn end run at the same time

@@ -49,16 +49,16 @@ impl Native for Suite {
     }
 }
 
-// spec: antigravity.conformance/simple-turn
-// spec: antigravity.conformance/several-turns
-// spec: antigravity.conformance/input-during-turn-waits-for-the-prompt
-// spec: antigravity.conformance/interrupt
-// spec: antigravity.conformance/process-dies-then-resume
-// spec: antigravity.conformance/decision-survives-restart
-// spec: antigravity.conformance/finished-input-not-taken-again
-// spec: antigravity.conformance/consumed-input-named-by-provider
-// spec: antigravity.conformance/decisions
-// spec: antigravity.conformance/usage-limit-reset-is-a-divergence
+// spec: antigravity/conformance/simple-turn [unit]
+// spec: antigravity/conformance/several-turns [unit]
+// spec: antigravity/conformance/input-during-turn-waits-for-the-prompt [unit]
+// spec: antigravity/conformance/interrupt [unit]
+// spec: antigravity/conformance/process-dies-then-resume [unit]
+// spec: antigravity/conformance/decision-survives-restart [unit]
+// spec: antigravity/conformance/finished-input-not-taken-again [unit]
+// spec: antigravity/conformance/consumed-input-named-by-provider [unit]
+// spec: antigravity/conformance/decisions [unit]
+// spec: antigravity/conformance/usage-limit-reset-is-a-divergence [unit]
 #[test]
 fn every_scenario_of_the_suite_holds_for_antigravity() {
     alondra_provider_conformance::run(&Suite).assert_conforms();
@@ -83,7 +83,7 @@ fn one_turn(early: &str, updates: &[Value]) -> String {
     lines.iter().map(Value::to_string).collect::<Vec<_>>().join("\n")
 }
 
-// spec: antigravity.turns/updates-of-another-session-ignored
+// spec: antigravity/turns/updates-of-another-session-ignored [unit]
 #[test]
 fn updates_of_another_session_reach_no_fact_of_the_task() {
     let update = |text: &str| serde_json::json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text}});

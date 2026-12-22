@@ -1,3 +1,4 @@
+// implements: spec-cli
 //! `alondra spec replay` and `alondra spec validate --why`: which validations a change re-opens and
 //! which input made each stale, read from the versions git keeps.
 use std::collections::BTreeMap;

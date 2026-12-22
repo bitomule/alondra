@@ -1,3 +1,4 @@
+// implements: task-close
 //! The task worktrees as the rest of the engine asks for them, through `TaskWorktrees`.
 use std::sync::atomic::{AtomicBool, Ordering};
 

@@ -1,3 +1,4 @@
+// implements: task-close
 use alondra_core::clock;
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -1033,15 +1034,12 @@ mod tests {
         assert!(matches!(release_recorded_worktree(&dir, false).await, Ok(TaskWorktree::Removed { .. })), "once git runs again it goes");
     }
 
-    /// A worktree where `git status` takes `seconds`: git asks a file-system monitor hook, kept
-    /// outside the worktree, that sleeps before it answers.
+    /// A worktree where `git status` takes `seconds`: git asks a file-system monitor command that
+    /// sleeps before it answers. It is a shell line, not a script written for the test, which a
+    /// concurrent fork can keep from executing ("Text file busy").
     fn slow_status(root: &Path, seconds: u32) -> PathBuf {
-        use std::os::unix::fs::PermissionsExt as _;
         let dir = testing::task_worktree(&root.join("repositories"), "slow");
-        let hook = root.join("slow-fsmonitor");
-        std::fs::write(&hook, format!("#!/bin/sh\nsleep {seconds}\nexit 1\n")).unwrap();
-        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
-        run(&dir, &["config", "core.fsmonitor", hook.to_str().unwrap()]);
+        run(&dir, &["config", "core.fsmonitor", &format!("/usr/bin/python3 -c 'import time; time.sleep({seconds})'; exit 1 #")]);
         dir
     }
 

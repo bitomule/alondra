@@ -29,6 +29,8 @@ mod merge_message_tests;
 mod delivery_card_tests;
 #[path = "spec_view_tests.rs"]
 mod spec_view_tests;
+#[path = "spec_summary_tests.rs"]
+mod spec_summary_tests;
 #[path = "task_flow_tests.rs"]
 mod task_flow_tests;
 #[path = "account_usage_tests.rs"]
@@ -5858,7 +5860,7 @@ fn presented_pr() -> DomainState {
     for (actor, command) in [
         (agent.clone(), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(),
             repository: "owner/repo".into(), number: 1, head: "head1".into(), base: "main".into(),
-            allowed_methods: vec![MergeMethod::Squash], branch: None }),
+            allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None }),
         (agent, Command::PresentResult { checklist: Vec::new(), attachments: vec![], task_id: "t".into(), interaction_id: "d".into(),
             body: "Ready".into(), targets: vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: "head1".into() }],
             is_final: true, nothing_to_review: false, card: alondra_domain_model::CardSpec::delivery("Review the result", &[], true) }),
@@ -8577,6 +8579,20 @@ fn one_card_signs_in_to_a_server_however_many_tasks_wait_for_it() {
     assert!(serde_json::to_string(&task).unwrap().contains("Espera a que inicies sesión en linear"));
 }
 
+// What the daemon read of a node's servers lives only in memory: after a restart the card still
+// says its server is a claude.ai connector, connected on claude.ai and then reconnected.
+#[test]
+fn the_card_of_a_connector_still_says_so_after_a_restart() {
+    let state = crate::domain_fixtures::waiting_for_a_connector_after_a_restart();
+    let card = state.mcp_waiting()[0].card.clone();
+    assert!(state.mcp.is_empty(), "no report outlived the restart");
+    let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, &format!("card:{card}"), "");
+    let Item::Card(card) = view.sections[0].items[0].clone() else { panic!("the MCP wait's card") };
+    assert!(card.why.as_deref().is_some_and(|why| why.starts_with("claude.ai Gmail is a claude.ai connector.")), "{:?}", card.why);
+    let labels: Vec<&str> = card.actions.iter().map(|action| action.label.as_str()).collect();
+    assert_eq!(labels, ["Connect", "Go on without claude.ai Gmail", "Reconnect"]);
+}
+
 const MCP_SERVERS_GOLDENS: [(&str, Client, Lang); 3] = [
     ("mcp-servers-ios.json", Client::Ios, Lang::En),
     ("mcp-servers-ios-es.json", Client::Ios, Lang::Es),
@@ -10246,6 +10262,23 @@ fn a_report_that_repeats_the_description_shows_its_images_too() {
 }
 
 #[test]
+fn an_attachment_whose_content_is_an_image_is_one_whatever_its_name_says() {
+    let mut state = fixture();
+    let attachment = |id: &str, name: &str, digest: char| alondra_domain_model::AttachmentRef {
+        id: id.into(), name: name.into(), content_digest: digest.to_string().repeat(64),
+        content_reference: format!("files/domain-v2/{}", digest.to_string().repeat(64)), bytes: 10,
+    };
+    state.interactions.get_mut(&"i-1".into()).unwrap().attachments = vec![
+        attachment("unnamed", "iPhone Air, español, oscuro: progreso con Cancelar (35 %)", 'a'),
+        attachment("other", "notes without extension", 'b'),
+    ];
+    let live = LiveSnapshot { image_digests: vec!["a".repeat(64)], ..Default::default() };
+    let view = render(&state, &live, Client::Ios, Lang::En, "card:i-1", "");
+    let kinds: Vec<_> = card_of(&view).attachments.iter().map(|a| (a.id.as_str(), a.kind)).collect();
+    assert_eq!(kinds, [("unnamed", AttachmentKind::Image), ("other", AttachmentKind::Binary)]);
+}
+
+#[test]
 fn attachments_expose_typed_download_routes_without_disk_paths() {
     let mut state = fixture();
     let attachment = |id: &str, name: &str, reference: &str| alondra_domain_model::AttachmentRef {
@@ -10998,7 +11031,7 @@ fn a_running_task_waiting_for_the_user_under_a_closed_request_is_listed_as_worki
     }
 }
 
-// spec: antigravity.apps/accounts-show-access-key-and-sign-in
+// spec: antigravity/apps/accounts-show-access-key-and-sign-in [unit]
 #[test]
 fn antigravity_accounts_show_their_access_key_and_sign_in_and_never_the_key() {
     use alondra_core::accounts::{AccountBilling, AccountId, AccountState, AccountStatus, AntigravityStatus, Provider};
@@ -11065,7 +11098,7 @@ fn antigravity_accounts_show_their_access_key_and_sign_in_and_never_the_key() {
 
 /// The key field of the account settings in the apps: an API key account with a key and one without, and a
 /// Cloud project account without one.
-// spec: antigravity.apps/key-views-match-goldens
+// spec: antigravity/apps/key-views-match-goldens [unit]
 #[test]
 fn antigravity_key_views_match_goldens() {
     use alondra_core::accounts::{AccountId, AccountKey, AccountState, AccountStatus, AntigravityStatus, Provider};

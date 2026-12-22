@@ -1,4 +1,4 @@
-# spec: usage-hold.move-to-another-account/moves-when-the-cache-expires-before-the-reset
+# spec: usage-hold/move-to-another-account/moves-when-the-cache-expires-before-the-reset [unit]
 name = "a task the weekly limit of its account holds, whose prompt cache expires long before the reset, goes on in the same conversation on the other account with room"
 max_virtual = "6h"
 

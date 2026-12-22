@@ -328,6 +328,8 @@ pub struct Driver {
     /// Hosts in a row, before this one, whose Claude never showed it ran: a session that cannot
     /// start would otherwise be resumed for ever, each new host taking an input and losing it.
     silent_hosts: usize,
+    /// Why this owner itself killed the host, when it did.
+    killed_by_alondra: Option<&'static str>,
     /// The node plugin this host was taken over with, which the host that replaces it takes too.
     plugin: Option<PathBuf>,
     /// How long a host handed an input may take to open the Claude session.
@@ -1790,6 +1792,69 @@ fn restore_released(domain: &Arc<dyn Runtime>, task: &TaskId, directory: &str) -
     if session_recovery::stands(domain, directory) { Ok(()) } else { session_recovery::keep_folder(domain, task, directory) }
 }
 
+fn block_recovery_allowed(state: &DomainState, task: &TaskId, agent: &AgentId) -> bool {
+    runs_on(state, task, agent)
+        && matches!(state.live_state(task), Some(alondra_domain::LiveState::Working(_)))
+        && state.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.cards().is_empty())
+}
+
+fn block_recovery_unheld(state: &DomainState, task: &TaskId, agent: &AgentId) -> bool {
+    runs_on(state, task, agent)
+        && state.tasks.get(task).is_some_and(|task| !task.over())
+        && state.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.cards().is_empty()
+            && lifecycle.execution().is_some()
+            && !matches!(lifecycle.live(), Some(alondra_domain::LiveState::WaitingUser(_)
+                | alondra_domain::LiveState::WaitingTask(_) | alondra_domain::LiveState::WaitingCapacity(_))))
+}
+
+fn block_recovery_held(domain: &dyn Runtime, task: &TaskId, agent: &AgentId) -> bool {
+    domain.gate().held_by_user(task) || domain.gate().paused(&agent.0).is_some()
+        || crate::provider_transition::holds_execution(domain, task)
+        || crate::account_move::holds_execution(domain, task)
+}
+
+/// The sample belongs to one host identity: a replacement is never stopped on its evidence.
+pub fn recover_blocked(domain: &dyn Runtime, task: TaskId, agent: AgentId, expected: alondra_process_group::Member, message: &'static str) -> bool {
+    recover_blocked_after(domain, task, agent, expected, message, |_| {})
+}
+
+fn recover_blocked_after(domain: &dyn Runtime, task: TaskId, agent: AgentId, expected: alondra_process_group::Member, message: &'static str, after_stop: impl FnOnce(&dyn Runtime) + Send + 'static) -> bool {
+    if !block_recovery_allowed(&domain.state(), &task, &agent)
+        || !domain.owns_sdk_host(&agent)
+        || block_recovery_held(domain, &task, &agent)
+    {
+        return false;
+    }
+    let Some((backend, runtime)) = domain.sdk() else { return false };
+    let backend = backend.clone();
+    let mut retakes = domain.sdk_owners().retakes.lock_or_recover("the retakes");
+    retakes.retain(|(_, retake)| !retake.is_finished());
+    if retakes.iter().any(|(taking, _)| *taking == task) { return false; }
+    retakes.push((task.clone(), Retake::spawn(runtime, move |runtime| {
+        if !block_recovery_allowed(&runtime.state(), &task, &agent)
+            || block_recovery_held(&**runtime, &task, &agent) { return; }
+        let owner = {
+            let mut owners = runtime.sdk_owners().held.lock_or_recover("the SDK owners");
+            let Some(at) = owners.iter().position(|owner| owner.agent() == &agent
+                && owner.host().is_some_and(|host| host.process().ok().flatten() == Some(expected))) else { return };
+            owners.remove(at)
+        };
+        let mut owner = owner;
+        if let Err(failed) = owner.halt() {
+            return log!("the sampled SDK host of {task} did not stop cleanly: {failed}");
+        }
+        after_stop(&**runtime);
+        if !block_recovery_unheld(&runtime.state(), &task, &agent)
+            || block_recovery_held(&**runtime, &task, &agent) { return; }
+        let command = format!("blocked-cli-{}", alondra_foundation::random_hex(16));
+        if let Err(error) = runtime.engine().tell_node(&task, message, &command) {
+            log!("could not tell {task} why its CLI was stopped: {error}");
+        }
+        take_again(runtime, &backend, &task, Retaking::Told);
+    })));
+    true
+}
+
 /// A takeover, a halt or a close of a host, on a thread of its own. It reads as finished once its
 /// work is done and before it wakes the waiters on the domain: one that looks again then never
 /// finds it under way only because its thread has not returned yet, with nothing left to wake it.
@@ -1835,8 +1900,14 @@ fn to_take(domain: &dyn Runtime, state: &DomainState, task: &TaskId) -> bool {
 /// A task whose node is closing and whose folder is gone: no host can start there, so none is
 /// given to it; the closer ends it.
 pub(crate) fn closing_without_folder(domain: &dyn Runtime, state: &DomainState, task: &TaskId) -> bool {
-    state.tasks.get(task).is_some_and(|task| state.in_cleanup(task) || state.node_closing(task))
+    state.tasks.get(task).is_some_and(|task| (state.in_cleanup(task) || state.node_closing(task)) && !has_released_worktree(task))
         && domain.task_worktree(task).ok().flatten().is_some_and(|dir| !std::path::Path::new(&dir).exists())
+}
+
+/// The task's folder was released while it rested: it comes back, at the same path, before the next
+/// input reaches its host, so its absence is no reason to give the task no host.
+fn has_released_worktree(task: &Task) -> bool {
+    task.worktrees.values().any(|worktree| worktree.end == Some(WorktreeEnd::ReleasedWhileIdle))
 }
 
 /// Whether a launch, a takeover or the driver of a host holds the task's execution: it ends in an
@@ -1936,7 +2007,7 @@ impl Driver {
                 None
             }
         };
-        Self { bell, host_wait: WAKE, interrupt_grace: INTERRUPT_GRACE, settling: false, pause, in_hand: Some(InHand::new(&domain, &task)), capability: domain.agent_capability(&agent.0), domain, worker, scope, task, agent, permits: VecDeque::new(), controls: VecDeque::new(), awaiting: None, replacement: false, results: vec![], host_closed: false, owner_failed: false, native_account_refusal:None, native_signed_out: false, native_failure: None, identity_kept: false, native_session: None, moves_to_this_release: false, releases: false, resuming_since: None, resumes_released: false, conversation: None, new_session: false, untaken: false, requeued: false, relaunches: 0, silent_hosts: 0, plugin: None, opening_timeout: OPENING_TIMEOUT, opening_deadline: None, refused: BTreeSet::new(), refuse_offers: 0, fail_next_step: false, declines_next_release: false, panic_next_step: false, handoffs: Arc::default(), before_host_wait: None, before_handoff: None, before_release_ends: None, hold_ended: false }
+        Self { bell, host_wait: WAKE, interrupt_grace: INTERRUPT_GRACE, settling: false, pause, in_hand: Some(InHand::new(&domain, &task)), capability: domain.agent_capability(&agent.0), domain, worker, scope, task, agent, permits: VecDeque::new(), controls: VecDeque::new(), awaiting: None, replacement: false, results: vec![], host_closed: false, owner_failed: false, native_account_refusal:None, native_signed_out: false, native_failure: None, identity_kept: false, native_session: None, moves_to_this_release: false, releases: false, resuming_since: None, resumes_released: false, conversation: None, new_session: false, untaken: false, requeued: false, relaunches: 0, silent_hosts: 0, killed_by_alondra: None, plugin: None, opening_timeout: OPENING_TIMEOUT, opening_deadline: None, refused: BTreeSet::new(), refuse_offers: 0, fail_next_step: false, declines_next_release: false, panic_next_step: false, handoffs: Arc::default(), before_host_wait: None, before_handoff: None, before_release_ends: None, hold_ended: false }
     }
 
     /// The runtime of the daemon that owns this host.
@@ -2594,6 +2665,10 @@ impl Driver {
         assert!(!std::mem::take(&mut self.panic_next_step), "a step of the owner panicked");
         if self.worker.native_lost().map_err(adapter("checking the native process"))? {
             self.host_closed = true;
+            log!("the native process of {} was lost: {}", self.task, match self.killed_by_alondra {
+                Some(why) => format!("Alondra killed the host because {why}"),
+                None => "no kill of this owner preceded it; whoever ended it, Alondra cannot tell from here (the host's own exit is logged when it ends)".to_owned(),
+            });
             return Err(Failed::new(format!("the {} host lost its native process", self.worker.provider().display_name())));
         }
         self.sealed();
@@ -2619,6 +2694,7 @@ impl Driver {
         if !self.requeued && let Some(forced) = replaces {
             if forced && let Some(host) = self.worker.stopper() {
                 log!("the host of {} refused the forced stop of its turn: its processes are killed", self.task);
+                self.killed_by_alondra = Some("it refused the forced stop of its turn");
                 if let Err(error) = host.kill() {
                     log!("could not kill the SDK host of {}: {error}", self.task);
                 }
@@ -2777,9 +2853,24 @@ impl Driver {
     pub fn stop(&mut self) -> Result<(), Failed> {
         let stopped = self.worker.stop().map_err(adapter("stopping the SDK host"));
         if self.native_session.is_none() && let Some(exit) = self.worker.host_exit() {
-            log!("the SDK host of {} {} before its Claude said anything; its last errors: {}", self.task, exit.how, if exit.errors.is_empty() { "none" } else { &exit.errors });
+            log!("the SDK host of {} {} before its Claude said anything; {}; its last errors: {}", self.task, exit.how, self.who_ended_it(&exit), if exit.errors.is_empty() { "none" } else { &exit.errors });
         }
         stopped
+    }
+
+    /// Who ended the host, as far as Alondra can know: its own kill or stop is recorded, and a
+    /// signal nothing of Alondra sent is named as undetermined, never guessed.
+    fn who_ended_it(&self, exit: &alondra_engine_ports::agent_workers::HostExit) -> String {
+        if let Some(why) = self.killed_by_alondra {
+            return format!("Alondra killed it because {why}");
+        }
+        if self.worker.state_directory().join(STOPPED_BY_ALONDRA).exists() {
+            return "Alondra stopped it".to_owned();
+        }
+        if exit.how.contains("signal") {
+            return "no stop or kill of Alondra preceded it: another program or the system sent that signal, and which one cannot be determined".to_owned();
+        }
+        "no stop or kill of Alondra preceded it".to_owned()
     }
 
     /// Once its host was asked to interrupt its turn and stop, reads and commits what the host still
@@ -2794,6 +2885,7 @@ impl Driver {
         while !self.host_closed {
             if silent >= self.interrupt_grace || clock::instant() >= deadline {
                 log!("the host of {} stayed open {}s after it was asked to interrupt its turn and stop: it is killed", self.task, self.interrupt_grace.as_secs_f64());
+                self.killed_by_alondra = Some("it stayed open after it was asked to interrupt its turn and stop");
                 if let Some(Err(error)) = self.worker.stopper().map(|host| host.kill()) {
                     log!("could not kill the SDK host of {}: {error}", self.task);
                 }
@@ -3435,6 +3527,9 @@ pub trait SdkOwners {
 
     fn node_groups(&self) -> Vec<i32>;
 
+    /// The process group of the host of each node this daemon owns.
+    fn node_groups_by_agent(&self) -> BTreeMap<AgentId, i32>;
+
     /// Every owner goes as a crash of the daemon takes it, leaving its host running.
     fn crash_sdk_owners(&self);
 
@@ -3570,6 +3665,11 @@ impl<R: alondra_engine_ports::Runtime + ?Sized> SdkOwners for R {
     fn node_groups(&self) -> Vec<i32> {
         self.sdk_owners().held.lock_or_recover("the SDK owners").iter()
             .filter_map(|owner| owner.host().and_then(|host| host.process_group())).collect()
+    }
+
+    fn node_groups_by_agent(&self) -> BTreeMap<AgentId, i32> {
+        self.sdk_owners().held.lock_or_recover("the SDK owners").iter()
+            .filter_map(|owner| Some((owner.agent().clone(), owner.host()?.process_group()?))).collect()
     }
 
     fn retaking(&self) -> bool {
@@ -3779,6 +3879,20 @@ impl alondra_engine_ports::hosts::SdkHosts for Hosts {
 
     fn node_footprints(&self, runtime: &dyn Runtime) -> std::io::Result<BTreeMap<AgentId, u64>> {
         runtime.node_footprints()
+    }
+
+    fn node_groups(&self, runtime: &dyn Runtime) -> BTreeMap<AgentId, i32> {
+        runtime.node_groups_by_agent()
+    }
+
+    fn node_groups_by_agent(&self, runtime: &dyn Runtime) -> Vec<(AgentId, i32)> {
+        runtime.sdk_owners().held.lock_or_recover("the SDK owners").iter()
+            .filter_map(|owner| owner.host().and_then(|host| host.process_group()).map(|group| (owner.agent().clone(), group)))
+            .collect()
+    }
+
+    fn recover_blocked(&self, runtime: &dyn Runtime, task: TaskId, agent: AgentId, host: alondra_process_group::Member, message: &'static str) -> bool {
+        recover_blocked(runtime, task, agent, host, message)
     }
 
     fn stop(&self, runtime: &dyn Runtime, agent: &AgentId) -> Result<(), Failed> {

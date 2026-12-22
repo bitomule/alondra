@@ -1,6 +1,6 @@
-# spec: session-recovery.launch-check/folder-missing-recreated-from-branch
-# spec: session-recovery.launch-check/folder-missing-transcript-missing
-# spec: session-recovery.launch-check/folder-missing-branch-only-on-remote
+# spec: session-recovery/launch-check/folder-missing-recreated-from-branch [unit]
+# spec: session-recovery/launch-check/folder-missing-transcript-missing [unit]
+# spec: session-recovery/launch-check/folder-missing-branch-only-on-remote [unit]
 name = "a task resting with its work folder and its Claude history deleted goes on in one new session on its folder made again from its branch, and one whose branch only the remote has gets it from there, with no card"
 max_virtual = "2h"
 

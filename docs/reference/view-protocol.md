@@ -10,5 +10,5 @@ A view is a title, tabs, sections and items, and the actions each allows with th
 client names the capabilities it draws in each request, and the daemon sends an item only to a
 client that announced it can draw it, so an older app keeps drawing what it knew. The protocol is
 data and its encoding: it reaches no disk, network, program or thread, and depends on no other
-component with specs. Screens that need something new from it add their scenarios here instead of
+component with specs than the spec engine. Screens that need something new from it add their scenarios here instead of
 claiming its files.

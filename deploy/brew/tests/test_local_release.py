@@ -40,6 +40,22 @@ def rehearsed(directory, ver='0.1.2'):
     (directory / l.REHEARSAL).write_text(json.dumps(record))
 
 
+CLEAN = json.dumps({'items': [{'component': 'legacy', 'kind': 'passes', 'state': 'valid'}]})
+LISTED = json.dumps({'items': [{'component': 'legacy', 'kind': 'passes', 'state': 'valid'},
+                               {'component': 'views', 'kind': 'passes', 'state': 'stale'},
+                               {'component': 'views', 'kind': 'adequate', 'state': 'stale'}]})
+SUITES = json.dumps({'components': [
+    {'id': 'legacy', 'suites': [{'run': ['bazelisk', 'test', '//...']}]},
+    {'id': 'views', 'suites': [{'run': ['bazelisk', 'test', '//crates/views:views_test']},
+                               {'run': ['bazelisk', 'test', '//crates/views:views_test']}]}]})
+
+
+def alondra(validated):
+    def answer(*args, **kwargs):
+        return validated if args[2] == 'validate' else SUITES
+    return answer
+
+
 def bazel(args):
     """What Bazel answers about the rehearsal's SDK artifacts."""
     if args[1] == 'info':
@@ -209,6 +225,8 @@ class LocalReleaseTests(unittest.TestCase):
             calls.append(args)
             if args[:2] == ('bazelisk', 'test'):
                 raise subprocess.CalledProcessError(1, args)
+            if args[:2] == ('alondra', 'spec'):
+                return CLEAN
             if args[0] == 'security': return f'1) {l.IDENTITY} "local identity"'
             return 'x86_64'
         output = self.root / 'artifacts'
@@ -226,16 +244,38 @@ class LocalReleaseTests(unittest.TestCase):
             calls.append(args)
             if args[:2] == ('bazelisk', 'test'):
                 raise subprocess.CalledProcessError(1, args)
+            if args[:2] == ('alondra', 'spec'):
+                return CLEAN
             if args[0] == 'security':
                 return f'1) {l.IDENTITY} "local identity"'
             self.fail(f'Unexpected command before release validation: {args}')
         with patch.object(l, 'run', side_effect=fake), self.assertRaises(subprocess.CalledProcessError):
             l.prepare('0.1.2', 'source', self.root / 'artifacts')
-        self.assertEqual(calls[-1], ('bazelisk', 'test', l.RELEASE_CONFIG, l.TEST_WRAPPER, '//crates/...', '//deploy/brew/...', l.WRAPPER_TEST, *l.RELEASE_ONLY_TESTS))
+        self.assertEqual(calls[-1], ('bazelisk', 'test', l.RELEASE_CONFIG, l.UPLOAD_CONFIG, l.TEST_WRAPPER, '//deploy/brew/...', l.WRAPPER_TEST, *l.RELEASE_ONLY_TESTS))
+
+    def test_a_release_the_ledger_validated_runs_no_suite(self):
+        with patch.object(l, 'run', side_effect=alondra(CLEAN)):
+            self.assertEqual(l.unvalidated_suites(), [])
+
+    def test_a_release_runs_only_the_suites_the_ledger_lists_each_once(self):
+        with patch.object(l, 'run', side_effect=alondra(LISTED)):
+            self.assertEqual(l.unvalidated_suites(), [['bazelisk', 'test', '//crates/views:views_test']])
+
+    def test_release_checks_run_the_listed_suites_then_what_belongs_to_the_release(self):
+        calls = []
+        def fake(*args, **kwargs):
+            calls.append(args)
+            return alondra(LISTED)(*args) if args[0] == 'alondra' else ''
+        with patch.object(l, 'run', side_effect=fake):
+            l.release_checks()
+        self.assertEqual(calls[2:], [('bazelisk', 'test', '//crates/views:views_test'),
+                                     ('bazelisk', 'test', l.RELEASE_CONFIG, l.UPLOAD_CONFIG, l.TEST_WRAPPER,
+                                      '//deploy/brew/...', l.WRAPPER_TEST, *l.RELEASE_ONLY_TESTS)])
 
     def test_a_release_names_tests_that_exist_and_that_no_wildcard_runs(self):
         self.assertIn('//crates/alondrad:codex_adoption_process_test', l.RELEASE_ONLY_TESTS)
         self.assertIn('//crates/engine-sdk:engine_sdk_host_test', l.RELEASE_ONLY_TESTS)
+        self.assertIn('//crates/views:views_budget_test', l.RELEASE_ONLY_TESTS)
         for label in l.RELEASE_ONLY_TESTS:
             package, name = label.removeprefix('//').split(':')
             declared = (REPO_ROOT / package / 'BUILD.bazel').read_text()
@@ -245,7 +285,7 @@ class LocalReleaseTests(unittest.TestCase):
             tags = re.search(r'tags = \[([^\]]*)\]', target)
             tags = re.findall(r'"([^"]+)"', tags.group(1)) if tags else []
             self.assertIn('manual', tags, f'{label} runs with every wildcard already')
-            self.assertIn('e2e', tags, f'{label} is no end-to-end test: tag it e2e or let every edit run it')
+            self.assertTrue({'e2e', 'release_only'} & set(tags), f'{label} is not for the release alone: tag it e2e or release_only, or let every edit run it')
 
     def test_disk_guard_accepts_threshold_and_rejects_below_it(self):
         sufficient = type('Usage', (), {'free': l.LOW_FREE})()
@@ -319,13 +359,15 @@ class LocalReleaseTests(unittest.TestCase):
         built = {name: execroot / 'bazel-out/release' / label.split(':')[-1] for name, label in l.RELEASE_TARGETS.items()}
         signed, archive_bytes, built_with = [], {}, []
         def fake(*args, **kwargs):
+            if args[:2] == ('alondra', 'spec'):
+                return CLEAN
             if args[0] == 'bazelisk':
-                self.assertEqual([arg for arg in args if str(arg).startswith('--config')], [l.RELEASE_CONFIG],
+                self.assertEqual([arg for arg in args if str(arg).startswith('--config')], [l.RELEASE_CONFIG, l.UPLOAD_CONFIG],
                                  'one configuration for the tests and the binaries: the release one')
             if args[:2] == ('bazelisk', 'info'):
                 return f'{execroot}\n'
-            if args[:3] == ('bazelisk', 'build', l.RELEASE_CONFIG) and args[3:] == tuple(l.RELEASE_TARGETS.values()):
-                built_with.append(args[3:])
+            if args[:4] == ('bazelisk', 'build', l.RELEASE_CONFIG, l.UPLOAD_CONFIG) and args[4:] == tuple(l.RELEASE_TARGETS.values()):
+                built_with.append(args[4:])
                 for name, path in built.items():
                     path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_bytes(name.encode())
@@ -371,7 +413,7 @@ class LocalReleaseTests(unittest.TestCase):
                         item.size = len(data)
                         archive.addfile(item, io.BytesIO(data))
             return ''
-        def sign(binary, identifier, entitlements=None):
+        def sign(binary, identifier, entitlements=None, signing=None):
             signed.append((binary.name, identifier, entitlements))
             binary.write_bytes(binary.read_bytes() + b':signed')
         def smoke(ver, arch, archive):
@@ -478,6 +520,37 @@ class LocalReleaseTests(unittest.TestCase):
         self.prepare.assert_not_called()
         self.publish.assert_called_once_with('0.1.2', 'source', output, retry=False)
         self.assertEqual(before, self.snapshot(output))
+
+    # spec: ci/release-from-ci/old-manifest-reads [unit]
+    def test_a_manifest_written_before_notarization_existed_still_reads(self):
+        output = self.prepared_directory()
+        saved = json.loads((output / l.MANIFEST).read_text())
+        del saved['notarized']
+        (output / l.MANIFEST).write_text(json.dumps(saved))
+        l.verify_prepared('0.1.2', 'source', output)
+        with patch.dict(os.environ, {'ALONDRA_RELEASE_DIR': str(output)}), \
+             patch.object(sys, 'argv', ['local-release.py', '0.1.2', '--retry-publish']), \
+             patch.object(l, 'preflight', return_value='source'), patch.object(l, 'tag_state'), \
+             patch.object(l, 'prepare') as prepare, patch.object(l, 'publish') as publish:
+            l.main()
+        prepare.assert_not_called()
+        publish.assert_called_once_with('0.1.2', 'source', output, retry=True)
+        saved['notarized'] = 'yes'
+        (output / l.MANIFEST).write_text(json.dumps(saved))
+        with self.assertRaisesRegex(RuntimeError, 'manifest'):
+            l.verify_prepared('0.1.2', 'source', output)
+
+    # spec: ci/release-from-ci/ci-never-publishes [unit]
+    def test_the_publisher_refuses_inside_github_actions_before_any_request(self):
+        message = 'Releases must run locally, never inside GitHub Actions'
+        with patch.dict(os.environ, {'GITHUB_ACTIONS': 'true'}), patch.object(l.release, 'gh') as requests:
+            for arguments in (['publish', '0.1.2'], ['publish', '0.1.2', str(self.root)]):
+                with patch.object(sys, 'argv', ['release.py', *arguments]), self.assertRaisesRegex(RuntimeError, message):
+                    l.release.main()
+            result = subprocess.run(['bash', str(SCRIPT.with_name('release.sh')), '0.1.2'], capture_output=True, text=True)
+        requests.assert_not_called()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(message, result.stderr)
 
     def test_a_retry_never_replaces_a_preparation_of_another_source_or_a_corrupt_one(self):
         output = self.prepared_directory(source='other source')

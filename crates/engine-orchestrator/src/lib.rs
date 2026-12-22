@@ -53,7 +53,7 @@ mod wiring {
         let domain = super::DomainRuntime::open_unwired_at(home, &crate::domain_store::active_path(home))?;
         alondra_engine_doubles::machine::wire(domain.ports(), alondra_daemon_support::watcher::claude_home);
         domain.ports().provide::<dyn OrchestratorEngine>(Arc::new(alondra_engine_doubles::orchestrator::Engine));
-        domain.ports().provide::<dyn SdkHosts>(Arc::new(alondra_engine_doubles::hosts::NoHosts));
+        domain.ports().provide::<dyn SdkHosts>(Arc::new(alondra_engine_doubles::hosts::NoHosts::default()));
         BatchProviders::add(domain.ports(), Arc::new(alondra_provider_claude::Batches::default()));
         BatchProviders::add(domain.ports(), Arc::new(alondra_provider_codex::Batches::default()));
         provide_hosts(&domain, home);

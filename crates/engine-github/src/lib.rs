@@ -1,3 +1,4 @@
+// implements: github-reads
 //! The engine's GitHub: reading pull requests with `gh`, merging them, the images and viewed
 //! files of their descriptions, and the sweep that adopts open PRs left without a live owner. It
 //! sits on `engine-kernel` and names no other engine subsystem; the server asks for it through the
@@ -40,6 +41,7 @@ pub mod github_calls;
 pub mod github_world;
 pub mod open_pr_sweep;
 pub mod pr_identity;
+pub mod pr_snapshots;
 #[cfg(test)]
 mod github_reads_tests;
 pub use alondra_engine_ports::pr_images;

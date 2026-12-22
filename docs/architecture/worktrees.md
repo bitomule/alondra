@@ -1,3 +1,4 @@
+<!-- implements: task-close -->
 # Worktree storage
 
 Without a `worktrees_root` setting, new task worktrees live in

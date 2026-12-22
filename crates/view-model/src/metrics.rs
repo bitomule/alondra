@@ -1,3 +1,4 @@
+// implements: metrics-report
 //! The words of the metrics report: the screen and `alondra metrics` print the same ones.
 use crate::text::{t, tf, Lang};
 use alondra_core::metrics::report::{Compare, Group, Metric, MetricsReport, Period, Unit, Value};

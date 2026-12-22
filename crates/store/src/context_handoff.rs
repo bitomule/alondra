@@ -260,7 +260,7 @@ mod tests {
         "r".repeat((tokens * 3 - header) as usize)
     }
 
-    // spec: stage-handover.budget/unknown-window-holds-100000
+    // spec: stage-handover/budget/unknown-window-holds-100000 [unit]
     #[test]
     fn a_model_with_no_known_window_takes_a_context_of_up_to_100000_tokens() {
         let records = records_of(99_000);
@@ -271,13 +271,26 @@ mod tests {
         assert!(!prepared.destination_window_known);
     }
 
-    // spec: stage-handover.budget/unknown-window-refuses-beyond
+    // spec: stage-handover/budget/unknown-window-refuses-beyond [unit]
     #[test]
     fn a_context_beyond_100000_tokens_does_not_fit_a_model_with_no_known_window() {
         let records = records_of(100_001);
         let unknown = HandoffBudget { destination_context_tokens: None, reserved_tokens: HANDOFF_RESERVED_TOKENS };
         assert_eq!(prepare_context_handoff(&records, "Continue", &[], &HistoryCoverage::default(), None, unknown),
             Err(HandoffError::CriticalContextTooLarge { needed: 100_001, available: 100_000 }));
+    }
+
+    // spec: stage-handover/budget/known-window-budget [unit]
+    #[test]
+    fn a_model_with_a_known_window_takes_its_window_less_the_answer_reserve_and_the_continuing_message() {
+        let known = HandoffBudget { destination_context_tokens: Some(10_000), reserved_tokens: HANDOFF_RESERVED_TOKENS };
+        let fits = records_of(5_901);
+        let prepared = prepare_context_handoff(&fits, "Continue", &[], &HistoryCoverage::default(), None, known).unwrap();
+        assert_eq!(prepared.estimated_context_tokens, 5_901);
+        assert!(prepared.context.contains(&fits), "the context goes whole");
+        assert!(prepared.destination_window_known);
+        assert_eq!(prepare_context_handoff(&records_of(5_902), "Continue", &[], &HistoryCoverage::default(), None, known),
+            Err(HandoffError::CriticalContextTooLarge { needed: 5_902, available: 5_901 }));
     }
 
     fn parts(plan: &str, message: &str) -> RefreshParts {

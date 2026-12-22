@@ -240,6 +240,7 @@ sh_test(
         "clock_guard.py",
         "mac_inventory.py",
         "mac_inventory_exempt.tsv",
+        "mac_inventory_inputs.txt",
         "state_inventory.py",
         "//:tree",
     ],
@@ -447,12 +448,17 @@ sh_test(
     data = [
         ":manual_tests",
         "tests/manual_tests.txt",
-        "//:alondra.toml",
-        "//:specs/legacy/boundary.toml",
     ],
     env = {
         "MANUAL_TESTS": "$(rootpath :manual_tests)",
         "MANUAL_TESTS_LIST": "$(rootpath tests/manual_tests.txt)",
     },
     size = "small",
+)
+
+# The tools' scripts, for the test that checks they only run commands `alondra` has.
+filegroup(
+    name = "scripts",
+    srcs = glob(["*.py", "*.sh", "tests/*.py"]),
+    visibility = ["//crates/alondra:__pkg__"],
 )

@@ -1,3 +1,4 @@
+// implements: task-flow
 //! Why the domain turned down something the user asked for, with what a person needs to read it:
 //! the PR number, the card that blocks, the methods that are allowed. Its words live in one
 //! catalog (`alondra_view_model::refusal`), whose `match` has no fallback: a variant without text in both
@@ -114,8 +115,9 @@ pub const INTERNAL_CODES: &[&str] = &[
     "plan_not_open", "stale_specs", "no_approved_specs", "spec_change_pending", "no_spec_change", "decisions_disabled", "decision_pending",
     "specs_unwritten", "evidence_unknown_scenario", "validation_needs_stages", "handover_pending", "validation_exhausted", "worktree_unreadable",
     "nothing_to_validate", "no_validation", "unknown_subject", "validation_stuck", "validation_open", "validation_unmet",
-    "suites_not_passed", "pr_repository_unreadable", "repeated_failure", "invalid_batch",
-    "validation_pending", "delivery_open", "task_continued", "open_pr_delivered", "spec_decision_open",
+    "suites_not_passed", "check_unrecordable", "pr_repository_unreadable", "pr_worktree_refused", "repeated_failure", "invalid_batch",
+    "commit_not_checked_out", "ledger_unread", "ledger_not_shared", "person_judges", "not_a_person_judgment",
+    "validation_pending", "delivery_open", "task_continued", "open_pr_delivered", "spec_decision_open", "summary_required", "summary_invalid",
 ];
 
 impl Refusal {

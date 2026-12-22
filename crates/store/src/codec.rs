@@ -594,6 +594,8 @@ pub(super) enum FactRecord {
         unheard_card: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         resume: Option<String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        by_alondra: bool,
     },
     TakenOver,
     TakeoverUnanswered,
@@ -678,9 +680,10 @@ impl From<&RuntimeFact> for FactRecord {
             },
             RuntimeFact::Notification => Self::Notification,
             RuntimeFact::HostStopped { unheard_card } => Self::HostStopped { unheard_card: unheard_card.0.clone() },
-            RuntimeFact::HostEnded { unheard_card, resume } => Self::HostEnded {
+            RuntimeFact::HostEnded { unheard_card, resume, by_alondra } => Self::HostEnded {
                 unheard_card: unheard_card.0.clone(),
                 resume: resume.as_ref().map(|input| input.as_str().to_owned()),
+                by_alondra: *by_alondra,
             },
             RuntimeFact::TakenOver => Self::TakenOver,
             RuntimeFact::TakeoverUnanswered => Self::TakeoverUnanswered,
@@ -797,9 +800,10 @@ impl FactRecord {
             },
             FactRecord::Notification => RuntimeFact::Notification,
             FactRecord::HostStopped { unheard_card } => RuntimeFact::HostStopped { unheard_card: InteractionId(unheard_card) },
-            FactRecord::HostEnded { unheard_card, resume } => RuntimeFact::HostEnded {
+            FactRecord::HostEnded { unheard_card, resume, by_alondra } => RuntimeFact::HostEnded {
                 unheard_card: InteractionId(unheard_card),
                 resume: resume.map(|input| InputId::new(input).map_err(Error::from)).transpose()?,
+                by_alondra,
             },
             FactRecord::TakenOver => RuntimeFact::TakenOver,
             FactRecord::TakeoverUnanswered => RuntimeFact::TakeoverUnanswered,
@@ -1668,9 +1672,9 @@ mod tests {
         let decoded: EventRecord = serde_json::from_slice(&encoded).unwrap();
         assert_eq!(decoded.decode(current).unwrap(), event);
     }
-    // spec: task-flow.contradiction/records-read-back
-    // spec: task-flow.host-state/records-read-back
-    // spec: task-flow.lost-signal/records-read-back
+    // spec: task-flow/contradiction/records-read-back [unit]
+    // spec: task-flow/host-state/records-read-back [unit]
+    // spec: task-flow/lost-signal/records-read-back [unit]
     #[test]
     fn contradiction_events_read_back_from_the_journal_as_written() {
         let current = aggregate();
@@ -1913,7 +1917,7 @@ mod tests {
                 resend: InputId::new("again").unwrap(),
             },
         );
-        for resume in [None, Some(InputId::new("resume").unwrap())] {
+        for (resume, by_alondra) in [(None, false), (Some(InputId::new("resume").unwrap()), false), (None, true)] {
             roundtrip(
                 &current,
                 Event::Runtime {
@@ -1922,6 +1926,7 @@ mod tests {
                     fact: RuntimeFact::HostEnded {
                         unheard_card: "session-ended".into(),
                         resume,
+                        by_alondra,
                     },
                 },
             );

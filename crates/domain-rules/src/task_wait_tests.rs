@@ -109,7 +109,7 @@ fn woken_with(s: &DomainState) -> String {
     text
 }
 
-// spec: task-flow.task-wait/cancelled-dependency-removed
+// spec: task-flow/task-wait/cancelled-dependency-removed [unit]
 #[test]
 fn a_cancelled_task_is_taken_out_of_the_waits_of_a_started_task_and_its_node_is_told() {
     let mut s = waiting_for_fix_b(true, true);
@@ -125,7 +125,7 @@ fn a_cancelled_task_is_taken_out_of_the_waits_of_a_started_task_and_its_node_is_
     not_woken(&mut s);
 }
 
-// spec: task-flow.task-wait/cancelled-without-reason
+// spec: task-flow/task-wait/cancelled-without-reason [unit]
 #[test]
 fn a_task_cancelled_with_no_reason_says_so() {
     let mut s = waiting_for_fix_b(false, true);
@@ -133,7 +133,7 @@ fn a_task_cancelled_with_no_reason_says_so() {
     assert!(has_line(&the_message(&cancelled), "It was cancelled, with no reason given. Nothing of it landed."));
 }
 
-// spec: task-flow.task-wait/cancelled-with-merged-pr
+// spec: task-flow/task-wait/cancelled-with-merged-pr [unit]
 #[test]
 fn a_cancelled_task_whose_pull_request_merged_says_what_landed() {
     let mut s = world();
@@ -141,7 +141,7 @@ fn a_cancelled_task_whose_pull_request_merged_says_what_landed() {
     for (pr, number) in [("pr-9", 9), ("pr-10", 10)] {
         must(&mut s, node("b"), Command::RegisterPr {
             task_id: "b".into(), pr_id: pr.into(), host: "github.com".into(), repository: "example/repo".into(), number,
-            head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+            head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
         });
     }
     must(&mut s, Actor::System, Command::ObservePrState {
@@ -157,7 +157,8 @@ fn a_cancelled_task_whose_pull_request_merged_says_what_landed() {
     assert!(!message.contains("Nothing of it landed"), "{message}");
 }
 
-// spec: task-flow.task-wait/other-waits-remain
+// spec: task-flow/task-wait/other-waits-remain [unit]
+// spec: task-flow/task-wait/other-waits-remain-2 [unit]
 #[test]
 fn a_cancelled_task_among_several_is_told_with_the_last_one() {
     let mut s = world();
@@ -179,7 +180,8 @@ fn a_cancelled_task_among_several_is_told_with_the_last_one() {
     not_woken(&mut s);
 }
 
-// spec: task-flow.task-wait/continuation-takes-the-wait
+// spec: task-flow/task-wait/continuation-takes-the-wait [unit]
+// spec: task-flow/task-wait/continuation-takes-the-wait-2 [unit]
 #[test]
 fn the_wait_moves_to_the_task_that_continues_the_cancelled_one() {
     let mut s = waiting_for_fix_b(true, true);
@@ -198,7 +200,7 @@ fn the_wait_moves_to_the_task_that_continues_the_cancelled_one() {
     not_woken(&mut s);
 }
 
-// spec: task-flow.task-wait/continuation-already-done
+// spec: task-flow/task-wait/continuation-already-done [unit]
 #[test]
 fn the_wait_ends_with_the_result_of_a_continuation_already_over() {
     let mut s = waiting_for_fix_b(true, false);
@@ -212,7 +214,7 @@ fn the_wait_ends_with_the_result_of_a_continuation_already_over() {
     not_woken(&mut s);
 }
 
-// spec: task-flow.task-wait/not-started-waits-for-replan
+// spec: task-flow/task-wait/not-started-waits-for-replan [unit]
 #[test]
 fn a_task_that_has_not_started_keeps_its_cancelled_dependency_for_the_orchestrator() {
     let mut s = world();
@@ -228,7 +230,7 @@ fn a_task_that_has_not_started_keeps_its_cancelled_dependency_for_the_orchestrat
     assert!(!cancelled.effects.iter().any(|effect| matches!(effect, DomainEffect::NotifyAgent { .. })));
 }
 
-// spec: task-flow.task-wait/dependencies-changed-tell-the-node
+// spec: task-flow/task-wait/dependencies-changed-tell-the-node [unit]
 #[test]
 fn a_change_of_a_started_tasks_dependencies_reaches_its_node_with_the_reason() {
     for (dependencies, change, next) in [
@@ -246,7 +248,7 @@ fn a_change_of_a_started_tasks_dependencies_reaches_its_node_with_the_reason() {
     }
 }
 
-// spec: task-flow.task-wait/dependencies-changed-without-reason
+// spec: task-flow/task-wait/dependencies-changed-without-reason [unit]
 #[test]
 fn a_change_of_dependencies_with_no_reason_says_so() {
     let mut s = waiting_for_fix_b(true, false);
@@ -257,7 +259,7 @@ fn a_change_of_dependencies_with_no_reason_says_so() {
     not_woken(&mut s);
 }
 
-// spec: task-flow.task-wait/wait-nothing-ends-is-empty
+// spec: task-flow/task-wait/wait-nothing-ends-is-empty [unit]
 #[test]
 fn a_turn_that_waits_for_what_nothing_can_end_is_an_empty_turn() {
     let line = |why: &str| format!("Your turn ended waiting for “Fix B”, and nothing holds that wait any more: {why}. Go on with your task, or wait again with wait_for_tasks naming what you need.");
@@ -290,7 +292,7 @@ fn a_turn_that_waits_for_what_nothing_can_end_is_an_empty_turn() {
     }
 }
 
-// spec: task-flow.task-wait/wait-nothing-ends-past-limit
+// spec: task-flow/task-wait/wait-nothing-ends-past-limit [unit]
 #[test]
 fn a_node_that_keeps_stopping_on_such_a_wait_goes_to_the_orchestrator() {
     let s = waiting_for_fix_b(true, false);
@@ -307,7 +309,7 @@ fn a_node_that_keeps_stopping_on_such_a_wait_goes_to_the_orchestrator() {
     assert!(!t(&s).cancelled());
 }
 
-// spec: task-flow.task-wait/open-wait-holds-the-turn
+// spec: task-flow/task-wait/open-wait-holds-the-turn [unit]
 #[test]
 fn a_wait_something_can_still_end_holds_the_turn() {
     let mut s = waiting_for_fix_b(true, false);
@@ -317,7 +319,7 @@ fn a_wait_something_can_still_end_holds_the_turn() {
     not_woken(&mut s);
 }
 
-// spec: task-flow.task-wait/prose-is-never-a-wait
+// spec: task-flow/task-wait/prose-is-never-a-wait [unit]
 #[test]
 fn a_wait_the_node_only_wrote_is_no_wait() {
     let mut s = world();
@@ -330,7 +332,7 @@ fn a_wait_the_node_only_wrote_is_no_wait() {
     assert_eq!(text, WAKE_INSTRUCTION);
 }
 
-// spec: task-flow.task-wait/stored-ended-wait-woken
+// spec: task-flow/task-wait/stored-ended-wait-woken [unit]
 #[test]
 fn a_node_a_stored_state_left_waiting_for_nothing_is_woken() {
     let mut s = waiting_for_fix_b(true, true);
@@ -348,7 +350,7 @@ fn a_node_a_stored_state_left_waiting_for_nothing_is_woken() {
     assert!(has_line(&text, "Your turn ended waiting for “Fix B”, and nothing holds that wait any more: “Fix B” was cancelled. Go on with your task, or wait again with wait_for_tasks naming what you need."), "{text}");
 }
 
-// spec: task-flow.task-wait/stored-cancelled-dependency-removed
+// spec: task-flow/task-wait/stored-cancelled-dependency-removed [unit]
 #[test]
 fn a_started_task_a_stored_state_left_depending_on_a_cancelled_task_is_repaired() {
     let mut s = waiting_for_fix_b(true, false);
@@ -365,7 +367,7 @@ fn a_started_task_a_stored_state_left_depending_on_a_cancelled_task_is_repaired(
     not_woken(&mut s);
 }
 
-// spec: task-flow.task-wait/told-once
+// spec: task-flow/task-wait/told-once [unit]
 #[test]
 fn the_node_is_told_once_also_across_a_restart() {
     let mut s = waiting_for_fix_b(true, true);

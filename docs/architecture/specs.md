@@ -6,6 +6,7 @@ Where it disagrees with a spec, the spec wins. To turn specs on in a project of 
 [the guide](../enable-specs.md).
 
 ## What is guaranteed
+<!-- implements: task-flow -->
 
 The guarantee reaches as far as a scenario with a test reaches, whatever the test measures:
 behaviour, a performance budget, a concurrency rule.
@@ -485,6 +486,8 @@ section, the settings), and a level:
 Alondra reads the worktree with the proposal over it and refuses the call with every problem by
 file and line, so a proposal on a plan always reads clean. A proposal only changes `alondra.toml`
 and files under the specs folder (never its ledger), the decisions folder and the reference folder.
+A file the task already approved in a folder the settings no longer name can still be retired: the
+proposal carries it without text, and the user approves its removal like any other change.
 A decision the proposal adds reads as accepted, as approving the plan makes it, so a spec may cite
 it.
 
@@ -593,7 +596,8 @@ M-LIFE-18 of `docs/architecture/state-machines.md`).
 
 The implementer commits its work and calls `ready_for_validation`. Alondra reads that commit with
 the engine and opens a round with every item that is not `valid`, each with its fingerprint, and
-the files the branch changed outside the task's components. It is refused with
+the files the branch changed outside the task's components. The round lists all of them, however
+many the project has, and the task keeps the latest record of each. It is refused with
 `nothing_to_validate` when nothing is listed (the implementer then delivers as usual),
 `uncommitted_work` while the worktree holds changes no commit has, `specs_uncovered` while a
 scenario has no test and is no judgment, and `spec_change_pending` while a change of the specs waits.
@@ -602,7 +606,8 @@ scenario has no test and is no judgment, and `spec_change_pending` while a chang
 
 A new execution in the validator's role starts from what Alondra writes for it: the round's commit
 and items, and the `spec-validation` skill. It runs each suite (`alondra spec run`), judges each
-judgment (`alondra spec record`) and records each result with `record_validation`: subject, check
+judgment and records each result with `record_validation`, which also writes the ledger entry of
+each judgment into the validator's checkout: subject, check
 (`suite`, `adequate`, `judged`, `reference`), verdict (`met`, `unmet`, `incomplete`), the end of a
 run's output, a judgment's reasoning and, for `adequate`, the nearest wrong behaviour the tests
 would still accept. Only the validator records; Alondra fills the fingerprint itself.
@@ -646,6 +651,35 @@ when its branch changes a spec, boundary or decision. In a task without stages,
 So the three ways to cheat are caught: a spec changed without approval (`specs_differ`), a ledger
 written by hand (`ledger_unrecorded`), a test weakened after its judgment (its `adequate`
 fingerprint changes, so the delivery is `validation_pending` until a validator judges it again).
+
+### In a project Probata reads
+
+With `engine = 'probata'` the same round and the same gate count, with what Probata lists in place
+of what the engine does (`crates/system/src/probata_reading.rs`, behind
+`engine-ports::probata_reading`). Alondra reads the commit in the task's own worktree, which has to
+be at it with nothing left to commit (`uncommitted_work` or `worktree_not_clean`, and
+`commit_not_checked_out` otherwise), after bringing `refs/probata/ledger` from `origin`. A task that
+delivers several pull requests of one repository needs a worktree of it at the commit of each: the
+delivery reads each commit in the one that is at it, and names the pull requests that have none. A round
+lists the checks that rest on something the branch changed:
+
+| Check | What it is | Who records it |
+|---|---|---|
+| `check` | a test of a rule, `<component>/<rule> [<method>]` | the validator |
+| `judged` | a rule judged by an agent | the validator |
+| `composition` | the rules under a parent rule add up to it | the validator |
+| `person` | a rule only a person judges | the user, on the card the validator asks for with `ask` and `judges` |
+
+The ledger lives outside every branch, so nothing is committed after validating and the delivery
+asks for two things more, once nothing else is left:
+
+| Refusal | When |
+|---|---|
+| `ledger_not_shared` | `origin` lacks a result of the delivered commit |
+| `ledger_unread` | `origin` did not give its ledger, so what it holds is not known |
+
+A commit whose reading was not complete is read again before the next delivery is decided, since a
+result can arrive without a new commit (`CommitReading::may_change`).
 
 ### What the delivery shows
 

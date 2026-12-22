@@ -4,11 +4,13 @@ mod accounts;
 mod crash_report;
 mod local;
 mod mcp;
+mod probata;
 mod reopen;
 mod report;
 mod sdk;
 pub mod demo;
 pub mod seed;
+pub mod spec_change;
 mod session;
 mod specs;
 mod steps;
@@ -33,7 +35,7 @@ pub const PATIENCE: Duration = Duration::from_secs(60);
 
 pub const NAMES: [&str; 7] = ["task-cycle", "session", "reopen", "mcp", "report", "local", "accounts"];
 /// Journeys that need a sandbox started for them, which `all` does not run.
-pub const OPT_IN: [&str; 3] = ["sdk", "specs", "validation"];
+pub const OPT_IN: [&str; 4] = ["sdk", "specs", "validation", "probata"];
 
 pub fn run(sandbox: &Sandbox, names: &[String]) -> Result<()> {
     if let Some(unknown) = names.iter().find(|name| *name != "all" && !NAMES.contains(&name.as_str()) && !OPT_IN.contains(&name.as_str())) {
@@ -62,6 +64,7 @@ pub fn run(sandbox: &Sandbox, names: &[String]) -> Result<()> {
             "sdk" => sdk::run(&mut report, sandbox, &fakes),
             "specs" => specs::run(&mut report, sandbox, &fakes),
             "validation" => validation::run(&mut report, sandbox, &fakes),
+            "probata" => probata::run(&mut report, sandbox, &fakes),
             _ => unreachable!(),
         }
     }

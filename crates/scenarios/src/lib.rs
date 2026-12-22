@@ -11,6 +11,7 @@ pub mod codex_peer;
 pub mod cores;
 pub mod engine;
 pub mod error;
+pub mod fake_command;
 pub mod format;
 pub mod from_report;
 pub mod http;

@@ -1,3 +1,4 @@
+// implements: delivery-card
 //! One card per interaction: what the user must do (`need`), why, one line of content, at most
 //! three buttons and a reply. The detail adds the whole content, its context and its history.
 
@@ -143,7 +144,7 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
     if let Some((title, points)) = plan_points(item, context) {
         sections.push(super::common::section("plan", Some(title), points));
     }
-    if let Some(specs) = super::specs::plan_section(found, context).or_else(|| super::specs::change_section(found, context)) {
+    if let Some(specs) = super::specs::plan_section(found, context) {
         sections.push(specs);
     }
     if let Some(destination) = &found.card.secret_destination {
@@ -702,7 +703,7 @@ pub(super) fn from_item(item: &InboxItem, context: &RenderContext<'_>, included:
     if !included {
         return Ok(card);
     }
-    card.attachments = attachment_refs(interaction);
+    card.attachments = attachment_refs(interaction, &context.live.image_digests);
     if interaction.is_some_and(|i| !i.withdrawn && matches!(i.payload, InteractionPayload::Question { answer: None, .. })) {
         card.form = spec.form.clone();
         if let Some(interaction) = interaction.filter(|i| i.system_card == Some(SystemCard::DiscardWorktrees))
@@ -782,8 +783,12 @@ fn painted(mut action: Action, authorization: bool) -> Action {
     action
 }
 
-/// An image by the extension of its stored file or of its name, so the apps preview it.
-fn attachment_kind(name: &str, reference: &str) -> AttachmentKind {
+/// An image by what its content is (`image_digests`) or by the extension of its stored file or of
+/// its name, so the apps preview it whatever the name says.
+fn attachment_kind(name: &str, reference: &str, holds_image: bool) -> AttachmentKind {
+    if holds_image {
+        return AttachmentKind::Image;
+    }
     for source in [reference, name] {
         let Some((_, extension)) = source.rsplit_once('.') else { continue };
         let extension = extension.to_ascii_lowercase();
@@ -800,7 +805,7 @@ fn attachment_kind(name: &str, reference: &str) -> AttachmentKind {
     AttachmentKind::Binary
 }
 
-fn attachment_refs(interaction: Option<&Interaction>) -> Vec<Attachment> {
+fn attachment_refs(interaction: Option<&Interaction>, image_digests: &[String]) -> Vec<Attachment> {
     interaction
         .map(|interaction| {
             interaction
@@ -809,7 +814,7 @@ fn attachment_refs(interaction: Option<&Interaction>) -> Vec<Attachment> {
                 .map(|a| Attachment {
                     id: a.id.clone(),
                     name: a.name.clone(),
-                    kind: attachment_kind(&a.name, &a.content_reference),
+                    kind: attachment_kind(&a.name, &a.content_reference, image_digests.contains(&a.content_digest)),
                     size: a.bytes,
                     digest: Some(a.content_digest.clone()),
                     fetch: format!("/interactions/{}/attachments/{}/content",
@@ -848,7 +853,8 @@ fn content_row(item: &InboxItem, interaction: Option<&Interaction>, context: &Re
     let shown = front_content(interaction);
     let (kind, summary_text, others) = match shown.as_deref() {
         Some(content) => {
-            let agent = content.summary.as_deref().map(str::trim).filter(|text| !text.is_empty()).map(|text| clip(text, 60));
+            let worded = spec_change_card(interaction, domain, lang).and_then(|card| card.content).and_then(|own| own.summary).or_else(|| content.summary.clone());
+            let agent = worded.as_deref().map(str::trim).filter(|text| !text.is_empty()).map(|text| clip(text, 60));
             let derived = match content.kind {
                 DomainContent::Diff if pr.is_some() => return None,
                 DomainContent::Document if reviewed_revision(interaction).is_some() => {
@@ -1102,7 +1108,9 @@ fn mcp_way(interaction: &Interaction, domain: &DomainState) -> Option<(alondra_d
     let way = match reported {
         Some(reported) if reported.status == alondra_domain_model::McpStatus::Disabled => McpWay::Off,
         Some(reported) if reported.source.as_deref() == Some("claudeai") || reported.transport.as_deref() == Some("claudeai-proxy") => McpWay::ClaudeAi,
-        _ => McpWay::SignIn,
+        Some(_) => McpWay::SignIn,
+        None if alondra_domain_model::McpServerKey::connect_of_card(interaction) == alondra_foundation::McpConnect::Connector => McpWay::ClaudeAi,
+        None => McpWay::SignIn,
     };
     Some((server, way))
 }
@@ -2249,12 +2257,7 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
         return out;
     }
     if let Some(content) = spec_change_card(interaction, domain, lang).and_then(|card| card.content) {
-        match super::specs::change_card(interaction) {
-            Some(alondra_domain_model::spec_card::SpecCard::Amendment { task, id }) => out.extend(domain.tasks.get(&alondra_domain_model::TaskId(task)).and_then(|task| task.specs.amendment(&id))
-                .map(|amendment| markdown(tf!(lang, "**Why the implementer asks for it:** {reason}", "**Por qué lo pide el implementador:** {reason}", reason = amendment.reason.trim())))),
-            Some(alondra_domain_model::spec_card::SpecCard::Decision { .. }) => {}
-            _ => out.push(markdown(content.body)),
-        }
+        out.push(markdown(content.body));
         return out;
     }
     if interaction.author == Author::System

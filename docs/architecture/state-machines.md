@@ -1,3 +1,4 @@
+<!-- implements: state-machines -->
 # State machines
 
 Every explicit and implicit state machine of Alondra: its states, source of truth, invariants,
@@ -746,7 +747,7 @@ variants = ["Running", "InterruptAccepted", "ForceRequested"]
 
 ```toml state-machine
 id = "M-LIFE-4"
-code = ["crates/domain/src/lifecycle.rs::wake_with", "crates/domain/src/lifecycle.rs::rest_wakes", "crates/domain/src/lifecycle/contradiction.rs::recovery", "crates/domain/src/lifecycle/contradiction.rs::keeps_recoveries", "crates/domain-model/src/checks/stall.rs::stops_for_the_user", "crates/domain-model/src/lifecycle.rs::resume_waiting_for_disk"]
+code = ["crates/domain/src/lifecycle.rs::wake_with", "crates/domain/src/lifecycle.rs::rest_wakes", "crates/domain/src/lifecycle/contradiction.rs::recovery", "crates/domain/src/lifecycle/contradiction.rs::keeps_recoveries", "crates/domain-model/src/checks/stall.rs::stops_for_the_user", "crates/domain-model/src/lifecycle.rs::wake_text"]
 truth = ["derived", "sqlite:task_stalls", "sqlite:disk_room"]
 ```
 
@@ -797,14 +798,12 @@ truth = ["derived", "sqlite:task_stalls", "sqlite:disk_room"]
   user answered that the host no longer lists by its epoch (`DecisionGone`, `AbortDecision`: the decision ends as
   aborted and the turn goes on). A decision the user has not answered is never gone.
 - **Disk** (`DomainState.disk_short`, table `disk_room`): the machine watch records whether the disk has room for one
-  more build (`RecordDiskRoom`, `crates/engine-admission/src/machine_watch.rs::record_build_room`) when that changes or while
-  a node waits for it. A turn that ends empty while it is short awaits the machine (`TurnAwait::Machine`) instead of
-  waking the node or opening a case, so neither counter moves, unless the task is delivered and owes nothing
-  (`owed_after_delivery` is `None`): it rests with nothing cut, and neither pauses nor is told later that there is
-  room. A delivery the user sent back, or one that runs work declared for after the merge, still owes work and waits
-  like a task in progress. `RecordDiskRoom{short: false}` tells each such node
-  `DISK_ROOM_AGAIN` (`resume_waiting_for_disk`) and the same execution goes on. The fact survives a restart, and the
-  watch records it again on its first sample with room while a node waits, so no wait is left with nothing to end it.
+  more build (`RecordDiskRoom`, `crates/engine-admission/src/machine_watch.rs::record_build_room`) when that changes.
+  It explains no turn that ends empty: the node is woken and counted as with room, and the wake adds
+  `SHORT_DISK_WAKE`, which asks it to call `wait_for_machine` if the disk is what stopped it. That call pauses the
+  node (`PauseReason::Declared`), the gate shows it as held by the disk (`TurnHold::Disk`) and resumes the same
+  execution once there is room. `TurnAwait::Machine` is no longer written: a journal of an older version that ends on
+  it is a wait that lapsed, and `end_lapsed_awaits` wakes its node.
 
 ### M-LIFE-5 · Obligation (`obligation()`)
 
@@ -1293,11 +1292,20 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   the commit of every open pull request of the task and its worktree's HEAD before each final
   `PresentResult` (`crates/daemon-server/src/validation_checks.rs::read_delivery`, within the delivery
   review's git limit; when the limit passes the read keeps running and keeps the files it read in memory, so the refusal `worktree_check_timed_out` says to send the same call again, which finds most of it read); the GitHub loop reads the commits of a held
-  delivery (`crates/engine-github/src/domain_github.rs::read_held`). Every open pull request of the task is
+  delivery (`crates/engine-github/src/domain_github.rs::read_held`). A commit of a project whose specs Probata reads is
+  read again on each of those rounds while what Probata says of it may still change without a new commit
+  (`CommitReading::may_change`: checks owed, problems, results origin lacks, or origin's ledger unread), so a result
+  recorded or shared since is seen; each call that reading makes to the remote is bounded
+  (`crates/system/src/probata_reading.rs::LEDGER_FETCH_LIMIT`), and a ledger origin did not give keeps the delivery
+  held for the next round, as an unread commit does. Every open pull request of the task is
   read; a pull request of another repository is read in the task's worktree of that repository
   (`crates/engine-ports/src/spec_reading.rs::root_of`) and its reading names that repository. A node's
   delivery is refused when the task has no such worktree (`pr_repository_unreadable`) or Alondra cannot
-  read a commit (`worktree_unreadable`). Of another repository only its suites are asked, when its commit
+  read a commit (`worktree_unreadable`). A node names a worktree of another repository it made itself
+  in `register_pr`'s `worktree`: the daemon checks it with git
+  (`crates/daemon-server/src/validation_checks.rs::stamp_named_worktree`: a linked worktree, never the
+  main checkout, pushing to the pull request's repository, on its branch) and the domain records it as
+  the task's in the same command, unless another task holds it (`pr_worktree_refused`). Of another repository only its suites are asked, when its commit
   turns specs on (`suites_not_passed`), and specs the engine cannot read there refuse it. For a
   held delivery is recorded as a reading whose problem says why, a task without a worktree left
   included. A pull request GitHub does not answer for (a failed read, a rate limit, no base commit
@@ -1336,7 +1344,8 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   open round someone is on (`Task::round_awaiting_validator`: a validator works on it or a handover
   to one is pending; without stages, only `Validating`, since the agent is its own validator, so an
   `Interrupted` or `Requested` round nobody will take holds nothing, stored ones included):
-  `validation_open` (someone else delivers), `validation_unmet` / `validation_pending` (its items). A node's `PresentResult` is refused with that code: the refusals about commits come
+  `validation_open` (someone else delivers), `validation_unmet` / `validation_pending` (its items); then, for a
+  commit Probata read, `ledger_unread` and `ledger_not_shared` (what `origin` does not give or lacks). A node's `PresentResult` is refused with that code: the refusals about commits come
   before its other checks, the ones about the round after its checklist, and `decide` asks the
   same guard again before it records the delivery. Alondra delivering the open pull request for the node
   (`settle_open_pr`, `AdoptOpenPr`) never delivers what the guard refuses
@@ -1379,7 +1388,9 @@ transitions = ["Running -> Met", "Running -> Unmet", "Running -> Incomplete", "I
 
 - **Kind**: explicit, product. One thing the spec engine listed as not validated on the round's
   commit: a suite, that a scenario's tests check it (`adequate`), a judgment scenario
-  (`judged`) or a reference section, at the fingerprint Alondra read of that commit.
+  (`judged`) or a reference section, at the fingerprint Alondra read of that commit. Where Probata
+  reads the specs: a test (`check`), a judgment (`judged`), the composition of a parent rule
+  (`composition`) or a judgment of a person (`person`).
 - **Moves**: `RecordValidation` by the round's validator [the round `Validating`; Alondra stamps
   `inputs` from the commit; a judgment has its reasoning, `adequate` met its nearest wrong
   behaviour; incomplete its reason] first makes the round's items what the engine lists on its
@@ -1389,7 +1400,10 @@ transitions = ["Running -> Met", "Running -> Unmet", "Running -> Incomplete", "I
   nothing: the item of its subject and kind takes the fingerprint read there before its state is
   set; a validator that ends before it records leaves its
   `Running` items `Incomplete`, and the next validator of the round owes them again (`Running`).
-  `Incomplete` never counts as passed or failed.
+  `Incomplete` never counts as passed or failed. A `person` item moves only by the user's answer to
+  the card the validator asked for (`AskJudgment`, `settle_judgment_card`), while the round lists it
+  at the fingerprint the card showed; the task keeps the last 64 cards asked (`TaskValidation::judgment_cards`), and
+  an answer to an older card records nothing, so the validator asks again; `RecordValidation` of one is refused `person_judges`.
 - **Concurrency**: a validator's `record_validation`, like `ready_for_validation`, is answered
   within the delivery budget (`crates/daemon-server/src/delivery_review.rs::DeliveryReviews::validate`): with its outcome,
   or `validation_pending` while the work goes on without the call. The same call sent again by
@@ -1976,8 +1990,11 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
 - **Kind**: composite, implicit. **Defined in**: `crates/engine-admission/src/admission.rs::Inner` (`Inner`),
   `Saved` (`Saved`), `crates/engine-ports/src/admission.rs::Pauses` (`Pauses`).
 - **Source of truth, split over four places**:
-  - in memory: `admitted: Vec<(Key, Millis)>`, `asking`, `at_work`, `turns`, `taken`, `refused`, `told`,
+  - in memory: `admitted: Vec<(Key, Millis)>`, `asking`, `at_work`, `turns`, `taken`, `handover` (the tasks whose
+    commands ended by themselves and whose node has not taken the turn that reads how), `refused`, `told`,
     `telling` (the sessions whose owed word to carry on a caller is telling now, outside the lock);
+  - the domain's `command_runs`: a command Alondra started and that has not ended holds its task's slot
+    (`crates/domain-model/src/node_machine.rs::runs_commands`, read by `DomainState::takes_slot`), whatever its node does;
   - `admission.json`: `last_admission`, `pauses.{owed, held, resumed}`, `turn_waits`;
   - the domain (SQLite): node pauses (`DomainState::paused_nodes`), which `lock_with` rereads on every lock
     (`crates/engine-ports/src/admission.rs`). `pauses.paused` is `skip_serializing`, so it is only read from old files;
@@ -1990,10 +2007,11 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
 |---|---|
 | Out | no entry in `asking`/queue/`turn_waits` |
 | Waiting (start) | `asking[key]`, or a `launch_queue` row, or a pause that `returns()` |
-| Waiting (turn) | `waits_for_turn` in the domain + `turn_waits[task]`; a task held on its host-lost card never waits for a turn (`DomainState::held_on_lost_host`, checked by `passes_gate_in`) |
+| Waiting (turn) | `waits_for_turn` in the domain + `turn_waits[task]`, also when a command of the task waits to start and nothing of it holds a slot (`DomainState::commands_wait_for_slot`); a task held on its host-lost card never waits for a turn (`DomainState::held_on_lost_host`, checked by `passes_gate_in`) |
 | Admitted (start/return) | `admitted` contains `(key, at)` and `now-at < IN_FLIGHT` |
 | Turn granted | `turns ∋ task` |
-| Turn taken | `taken[task] ⊇ slot_waiters` |
+| Turn taken | `taken[task] ⊇ slot_waiters` (a command that waits to start is a waiter, `command:<run>:<index>`) |
+| Handed over | `handover ∋ task`: counted as working (`snapshot_locked`) until its node's turn carries the slot |
 | At work | `at_work ∋ key` (return), or the task is in `working_tasks` |
 
 - **Events**: `ask`, `may_take_turn`, `pass_at` (every `TICK` = 10 s, on `poke`, or on any domain change),
@@ -2010,6 +2028,10 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
 | Turn waiting | `grant_turns` [a slot is free and, if its host rested, `room_for_a_host` finds room on the disk and in memory] | Granted | the disk a resting task's host needs is reserved (`reserve_admission`); `turns_due`, `crates/engine-admission/src/admission.rs` |
 | Turn waiting | `record_turn_holds` / `pass_at` [no slot, or no room for its host] | Turn waiting, held | `RecordTurnHolds` stores `slot`, `memory` or `disk` as the task's `turn_held` (`turn_holds`, `record_holds`), which reads as the reason `turn`, `memory` or `disk` |
 | Granted | `take_granted` | Taken | (`crates/engine-ports/src/admission.rs`) |
+| Turn waiting | `grant_turns` / `may_take_turn` [`carries_its_slot`: a command of the task runs, or `handover ∋ task`] | Granted | `carry_slot`, without the queue and without counting the task twice |
+| Granted (command) | `may_run_commands` → `take_granted` | Taken | the command starts (`crates/command-runs/src/runs.rs::Runs::reconcile`); `go_on` bumps the `turn` watch, which wakes the command loop |
+| (command runs) | `commands_ended` [it ended by itself, not cut] | Handed over | `crates/command-runs/src/runs.rs::Runs::ended` |
+| Handed over | `settle_turns` [the task no longer passes the gate, or its node is at work] | out | |
 | Taken | [domain stops waiting] | out | `settle_turns` (`settle_turns`) |
 | Granted, Taken | `owner_ended` | out | the owner reads as ended in the same hold of the mutex (`ends`), so a turn granted after it is the next owner's (`crates/engine-admission/src/admission.rs`) |
 | Return admitted | `carries_slot_over` [≤ `IN_FLIGHT`] | Taken | (`crates/engine-ports/src/admission.rs`) |
@@ -2022,7 +2044,8 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
   - assumed: "one slot per task", "a reservation has no timer" (doc) and "the age lives in `admission.json`".
     The last two do not hold (F-ENGINE-1, F-ENGINE-4).
 - **Persistence and restart**:
-  - lost: `admitted`, `turns`, `taken`, `asking`, `at_work`, `refused`, `telling`;
+  - lost: `admitted`, `turns`, `taken`, `handover`, `asking`, `at_work`, `refused`, `telling` (without `handover`, the
+    turn that reads its commands were cut queues like any other);
   - survive: `turn_waits`, `held`, `resumed`, `owed`;
   - pauses are rebuilt from the domain.
 - **Concurrency**:
@@ -2215,6 +2238,12 @@ truth = ["memory", "sqlite:provider_execution_owners"]
   loss put a host-lost card on top of it for a host nobody was to replace. Test:
   `sdk_owner::stage_tests::an_author_whose_host_dies_while_it_owes_its_change_of_role_raises_no_lost_host_card`.
 
+Silent filesystem recovery (M-ENGINE-31) uses the same retake ownership. It removes only the owner
+whose host matches the sampled process birth identity, stops it, and then queues the specific reason
+before the same native session resumes. A user or capacity hold is checked before scheduling, before
+stopping and after stopping; a pause arriving during the stop owns the next resume. The per-task retake
+reservation prevents two samples from replacing the same host concurrently.
+
 ### M-ENGINE-5 · `Owner` thread loop (explicit in code)
 
 ```toml state-machine
@@ -2238,8 +2267,11 @@ truth = ["memory"]
     `None` outside a recovered session). The 4th silent host of the new session ends in `lost()` with the card of a
     session that never starts.
 - **Replacing ends by facts since phase 3 of the provider adapters work**: `host_to_replace` asks the domain
-  `DomainState::resumes_left`, which counts the `HostEnded` records since the last `TurnEnded`, `HostStopped`,
-  `TakenOver` or `Admitted` in the durable journal (`domain-model/src/lifecycle.rs`, `ends_without_progress`). At
+  `DomainState::resumes_left`, which counts the `HostEnded` records of the session's own ends (`by_alondra` false)
+  since the last `TurnEnded`, `HostStopped`, `TakenOver` or `Admitted` in the durable journal
+  (`domain-model/src/lifecycle.rs`, `ends_without_progress`). A host Alondra ended itself (`by_alondra` true, each
+  restart of the daemon ends the hosts it cannot adopt) says nothing about the session and is never counted; the
+  field defaults to false when an old journal is read (`crates/store/src/codec.rs::FactRecord`). At
   `RESUMES_WITHOUT_PROGRESS` = 10 ends no new host is put in place and the owner ends in `lost()`: the task holds on
   the card that its session could not be resumed. A restart of the daemon counts on from the journal; a takeover the
   user asks for starts the count again. Which hosts are replaced again is the adapter's declaration, not a provider
@@ -2620,6 +2652,11 @@ decides = "state"
 machine = "M-CARDS-11"
 triggers = "the longest time limit a node may give a command it hands over; a longer one is refused (M-CARDS-11)"
 [[timer]]
+name = "DEFAULT_POLL_INTERVAL"
+where = "crates/engine-ports/src/github_reads.rs"
+decides = "pace"
+triggers = "how long the daemon waits before asking GitHub again whether a repository changed, when GitHub names no X-Poll-Interval; a change is read when it arrives, so no state depends on the wait"
+[[timer]]
 name = "HOUR"
 where = "crates/engine-github/src/github_calls.rs"
 decides = "pace"
@@ -2677,6 +2714,22 @@ decides = "pace"
 [[timer]]
 name = "WARNING_SPACING"
 where = "crates/engine-admission/src/machine_state.rs"
+decides = "pace"
+[[timer]]
+name = "KILL_AFTER"
+where = "crates/engine-admission/src/runaway.rs"
+decides = "pace"
+[[timer]]
+name = "NOTING_ONLY"
+where = "crates/engine-admission/src/runaway.rs"
+decides = "pace"
+[[timer]]
+name = "EVERY"
+where = "crates/engine-admission/src/load_log.rs"
+decides = "pace"
+[[timer]]
+name = "KEEP_DAYS"
+where = "crates/engine-admission/src/load_log.rs"
 decides = "pace"
 [[timer]]
 name = "HORIZON"
@@ -2839,6 +2892,10 @@ decides = "pace"
 [[timer]]
 name = "NETWORK_LIMIT"
 where = "crates/system/src/branch_refresh.rs"
+decides = "pace"
+[[timer]]
+name = "LEDGER_FETCH_LIMIT"
+where = "crates/system/src/probata_reading.rs"
 decides = "pace"
 [[timer]]
 name = "BUILD"
@@ -3400,6 +3457,23 @@ name = "LIMIT"
 where = "crates/system/src/ledger_driver.rs"
 decides = "pace"
 triggers = "how long the read of the ledger merge driver and its registration may take before the task starts without it; no state depends on it"
+[[timer]]
+name = "SAMPLE_AFTER"
+where = "crates/daemon-support/src/silent_work.rs"
+decides = "pace"
+triggers = "after 60 seconds without observed progress, permits a one-second process sample"
+[[timer]]
+name = "PRIVACY_AFTER"
+where = "crates/daemon-support/src/silent_work.rs"
+decides = "state"
+machine = "M-ENGINE-31"
+triggers = "after five minutes, two dominant filesystem samples may stop the matching CLI host"
+[[timer]]
+name = "BACKGROUND_AFTER"
+where = "crates/daemon-support/src/silent_work.rs"
+decides = "state"
+machine = "M-ENGINE-31"
+triggers = "after thirty minutes without output and with less than two CPU seconds, sends one job warning"
 ```
 
 ### M-ENGINE-11 · Machine incident (explicit: `Option<Incident>` + `step_with_disk_measurement`)
@@ -3876,6 +3950,11 @@ truth = ["memory"]
 - **What it decides**: nothing that still runs. The bg branches (`stopped_without_delivering`, `driven_by_user`,
   `node_revival` by `halt`) read a connection no producer sets any more. For SDK nodes it is display text: the state and label come from the domain
   (`crates/daemon-server/src/views/live.rs::node_row`); `Reported` supplies tool, summary and background counts.
+  Silent-work detection (M-ENGINE-31) also reads these observations as
+  progress evidence. `successful_turns` increases only on a verified successful root result (Claude), or a
+  completed active root turn without an error (Codex); child results and repeated Codex completions do not
+  increase it. `SdkEngine::feed` compares that sequence around `host_said` and resets the provider's automatic
+  network-recovery budget only when it increases. A local tool hook or a connectivity probe cannot reset it.
 - **Persistence and restart**: lost. An adopted SDK node does not know the tool or background work it
   had in progress until the next message that names them.
 - **Concurrency**: every report goes through `record` under the one mutex; each host feeds its own session in the
@@ -4015,7 +4094,10 @@ At `68770a298`; this machine was outside the audited scope (M-ENGINE-9 pointed a
   card; `claude_answered` resumes every task the same wait held once the model answers (for Codex only the task
   that answered); the user's answer to the card resumes that task (`settle_claude_card`).
 - **Probe schedule** (memory only, lost on restart): one wait per (provider, hold, account). An outage is probed
-  every `OUTAGE_PROBE` = 2 min; a sign-in never. A usage limit has no retry interval: it is probed only on an
+  every `OUTAGE_PROBE` = 2 min, subject to M-ENGINE-31's shared provider budget. Claude and Codex first need
+  a successful unauthenticated HEAD connectivity check; an HTTP 4xx still proves transport connectivity,
+  whereas an HTTP 5xx or transport failure delays the retry. Providers without a known connectivity
+  endpoint keep their native metadata probe. A sign-in is never retried. A usage limit has no retry interval: it is probed only on an
   event, the reset time its provider gave passing (once, when it is later than the latest refusal) or a reading of
   that account measured after the latest refusal, and after the schedule's last send, that shows room
   (`has_room`). While a task the schedule sent since the latest refusal still runs its turn, the rest wait. The
@@ -5762,14 +5844,15 @@ truth = ["memory"]
 - **Kind**: implicit, in memory, one per daemon (`github_limit::daemon_pause`): every `GhCli::new` shares it, because
   the Mac's one GitHub account answers all of them. A `GhCli::at` of a test has a pause of its own.
 - **States**: one hold per `Hold` (`Every`, or `Budget` of `Rest`, `Graphql`, `Search`, `Other`), each free or held
-  until its `t`, with a count of refusals without a time per hold. An answer refused for a limit (`RateLimit::of`:
+  until its `t`, with the refusals without a time per hold (their count, when the last wait ends and how long it was). An answer refused for a limit (`RateLimit::of`:
   HTTP 200 or 403/429 with `x-ratelimit-remaining: 0` and no data, a `RATE_LIMITED` error, or 403/429 with `retry-after`
   or the secondary message) holds, in `GithubPause::refused`, its own budget for a primary limit (the one
   `x-ratelimit-resource` names, else the one the call spends, `Budget::of_command`) and `Every` for a secondary one.
   A limit with no time, secondary or only in `gh`'s words (`gh pr close`), holds for 60 s doubled per repeat of that
-  hold, at most 16 min, and counts as no failure. A hold is free again once the clock passes its `t` (`holding`
-  drops it). A later refusal only moves a hold's `t` later, never earlier. An answered call (`answered`) resets the
-  counts of its own budget and of `Every`.
+  hold, at most 16 min, and counts as no failure; refusals while the hold lasts count once. A hold is free again once the clock passes its `t` (`holding`
+  drops it). A later refusal only moves a hold's `t` later, never earlier. The count of a hold starts again only when the
+  refusal comes after a whole wait without one (`GithubPause::refused`): a call that works in between, on that budget
+  or another, never resets it, so a read GitHub keeps refusing waits longer each time.
 - **Effects**: `GhCli::starting` refuses a `gh` with `RateLimited` before it starts while any budget it spends is held
   or `Every` is (`Budget::spent_by`: `gh pr diff` spends GraphQL to find the pull request and REST to read its diff,
   so either holds it); the calls of the other budgets go on. `current`, and through it `PrObserver::limited`,
@@ -5778,8 +5861,10 @@ truth = ["memory"]
   (`until_github_answers`); the merger waits (M-GH-3); the merge verdicts' loop (`domain_verdicts::run`) keeps the
   refused limit in `Rounds.held`, asks nothing while it holds, keeps every recorded verdict and owes a full round to
   the first event after `t`; the header's `Status.github_limit` line shows that `t` (no card, no push), so a REST-only
-  hold shows no line. A final delivery whose pull request read is held (`pr_details.rs` `catch_up_task`) is refused
-  with `github_unreachable` and a message naming GitHub's rate limit and the time it reads again.
+  hold shows no line. A final delivery whose pull request read is held (`pr_details.rs` `catch_up_task`) is first read
+  over REST, which has a budget of its own (`PrViewObserver::observe` asks `PrView::view_over_rest`, `GhCli::view_over_rest`
+  in `crates/github-gh/src/prs.rs`), and is refused with `github_unreachable`, naming GitHub's rate limit and the time it
+  reads again, only when that read fails too.
 - **Source of truth**: GitHub's refused answer itself, never its rate-limit endpoint (which can report another counter).
   `t` counts from GitHub's `Date`, so a Mac clock that is off does not move it.
 - **Persistence and restart**: lost on restart; the first call of each held budget after it is refused again and holds
@@ -8557,3 +8642,40 @@ truth = ["memory"]
 
 #### H-CLIENTS-A2 · On removing a Mac, its pending answers stay encrypted on disk
 `forgetMac` to `stop` to `Connection.deactivate` does not delete `action-intents` nor `operations` of that scope (`apple/Data/Account/Sources/Composition/AccountSession.swift::forgetMac`, `apple/Data/Pairing/Sources/ApprovedSessionRegistry.swift::ApprovedSessionRegistry`). Missing: checking whether something purges them at startup. Only disk space, S3.
+
+### M-ENGINE-31 · Silent work and bounded connectivity recovery (implicit, memory only)
+
+```toml state-machine
+id = "M-ENGINE-31"
+code = ["crates/daemon-engine/src/silent_blocks.rs::Watched", "crates/daemon-support/src/silent_work.rs::Inactivity", "crates/daemon-support/src/silent_work.rs::ConnectionWatch", "crates/engine-ports/src/api.rs::NetworkRecovery"]
+truth = ["memory"]
+```
+
+- **Truth and transitions**: the daemon keeps one watch per node, one sample tracker per process birth
+  identity and one warning tracker per background job id and start time. Output or two CPU seconds of
+  progress reset the inactivity baseline; unknown measurements, decreasing CPU and a backwards clock
+  restart it. User, capacity and dependency waits are excluded. Completing the task drops its watch.
+- **Privacy block**: after a minute without progress, the sampler accepts only numeric call-graph rows of
+  the main thread and exact filesystem syscall symbols. Two consecutive samples with at least 90% in one
+  such call, and five minutes without progress, produce `MacOsPrivacyDialog`. A failed or healthy sample
+  clears the consecutive count. Immediately before recovery, the daemon checks output, CPU, identity and
+  eligibility again. This is evidence of a possible permission dialog, not proof of the user's answer.
+- **Recovery through M-ENGINE-4**: `recover_blocked` reserves one retake per task, rechecks typed holds and
+  removes only the owner whose host still has the sampled birth identity, under the owners' lock. It stops
+  that host before telling the node the specific reason and taking over the same session. A stop failure,
+  replacement identity or a user pause that arrives during stopping cannot receive an automatic reason or
+  continuation. The existing user resume or lifecycle recovery owns what happens after that pause.
+- **Background warning**: after thirty minutes with no output and less than two CPU seconds, the node
+  receives a warning; the command keeps running. Only successful notification acknowledges it, once for
+  that job. File metadata attributes a job's own descendants without counting an active sibling. When
+  attribution is unavailable, the whole CLI tree is a conservative fallback only for a single background
+  job; ambiguous multi-job measurements delay the warning. Temporary holds preserve acknowledgements.
+- **Network**: a disconnected-to-reachable edge offers one continuation. The provider-wide `ApiWatch`
+  budget is shared with the existing outage schedule: at most five continuations, and none six hours after
+  the outage began. Failed notification refunds only its own outage generation. The silent node also keeps
+  its own edge and attempt count. A successful root result resets recovery; tools, child results and HTTP
+  probes do not. Exhausting the budget leaves existing provider holds and manual controls available.
+- **Concurrency and restart**: the sampler is a single loop; reports and the provider budget are mutex
+  protected, and host recovery uses the owners and retakes locks. There is no new file or stored format:
+  detector baselines, warning acknowledgements and retry budgets restart fresh with the daemon. Time only
+  schedules measurements and bounds automatic recovery; stopping still needs the two filesystem samples.

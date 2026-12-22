@@ -66,7 +66,19 @@ or puts the card to try again or cancel the task when that fails.
 | Working: a turn runs, or a turn it runs after delivering | Paused |
 | In the background: its turn ended on work of its own | Waiting for another task |
 | A turn the gate gave a slot | Resting, or waiting for capacity |
-| | Closing |
+| Its own commands run (run_command), however many | Closing |
+| The turn that reads its commands' outcome | |
+
+Slots belong to tasks (`DomainState::takes_slot`): a task whose commands handed to Alondra started
+and have not ended counts once, whatever its node does, even paused, resting or waiting for the user.
+When the last of them ends the gate keeps the slot for the turn that tells the node
+(`Admission::commands_ended`), so that turn does not queue; a message to a task whose commands still
+run also goes on with the slot they hold. That hand-over lives in memory only: after a restart the
+commands Alondra cut free their slot, and the turn that reads it queues like any other. A command of a
+task that holds no slot does not start (`Runs::reconcile` asks `Admission::may_run_commands`): the
+task waits for its turn in the same queue as resumes, as a started task, ahead of new starts of the
+same priority, and the command starts once the gate gives the slot. Lowering the limit cuts nothing.
+Specs: `command-runs.slot`.
 
 A node in the background keeps its process and its memory, and it wakes without passing the gate,
 so it keeps its slot. A delivered node whose leftover work still runs waits for the user and takes

@@ -12,7 +12,7 @@ fn of(findings: &[Finding], rule: Rule) -> Vec<&Finding> {
     findings.iter().filter(|finding| finding.rule == rule).collect()
 }
 
-// spec: spec-engine.lint/catch-all-suite
+// spec: spec-engine/lint/catch-all-suite [unit]
 #[test]
 fn a_suite_of_a_component_that_owns_more_files_than_the_limit_is_a_catch_all() {
     let tree = billing();
@@ -28,7 +28,7 @@ fn a_suite_of_a_component_that_owns_more_files_than_the_limit_is_a_catch_all() {
     assert!(of(&at, Rule::CatchAllSuite).is_empty(), "{at:#?}");
 }
 
-// spec: spec-engine.lint/shared-ownership
+// spec: spec-engine/lint/shared-ownership [unit]
 #[test]
 fn files_two_components_own_are_reported_once_for_the_pair() {
     let mut tree = billing();
@@ -52,7 +52,7 @@ const READS_WELL: &str = "
     Then its receipt reads well
 ";
 
-// spec: spec-engine.lint/whole-component-judgment
+// spec: spec-engine/lint/whole-component-judgment [unit]
 #[test]
 fn a_judgment_without_an_evidence_pattern_rests_on_its_whole_component() {
     let mut tree = rich();
@@ -73,7 +73,7 @@ fn with_document(lines: usize) -> Tree {
     tree
 }
 
-// spec: spec-engine.lint/whole-document
+// spec: spec-engine/lint/whole-document [unit]
 #[test]
 fn a_document_longer_than_the_limit_that_a_component_rests_on_whole_is_reported() {
     let long = with_document(1001);
@@ -88,7 +88,7 @@ fn a_document_longer_than_the_limit_that_a_component_rests_on_whole_is_reported(
     assert!(of(&lint(&short, WIDE), Rule::WholeDocument).is_empty());
 }
 
-// spec: spec-engine.lint/whole-component-dependency
+// spec: spec-engine/lint/whole-component-dependency [unit]
 #[test]
 fn a_dependency_rests_on_the_whole_of_the_other_component() {
     let mut tree = billing();
@@ -109,7 +109,7 @@ fn a_dependency_rests_on_the_whole_of_the_other_component() {
     assert!(found[0].message.contains("accounts (1 file) instead"), "{}", found[0].message);
 }
 
-// spec: spec-engine.lint/undeclared-global-input
+// spec: spec-engine/lint/undeclared-global-input [unit]
 #[test]
 fn a_file_that_the_limit_of_components_name_as_an_input_is_a_global_input() {
     let mut tree = billing().with("shared/settings.toml", "[shared]\n");
@@ -127,7 +127,7 @@ fn a_file_that_the_limit_of_components_name_as_an_input_is_a_global_input() {
     assert!(of(&two, Rule::UndeclaredGlobalInput).is_empty(), "{two:#?}");
 }
 
-// spec: spec-engine.lint/same-command
+// spec: spec-engine/lint/same-command [unit]
 #[test]
 fn suites_with_exactly_the_same_command_are_reported_once_for_the_group() {
     let mut tree = billing();
@@ -150,7 +150,7 @@ fn suites_with_exactly_the_same_command_are_reported_once_for_the_group() {
     assert_eq!(found[0].rule.as_str(), "same_command");
 }
 
-// spec: spec-engine.lint/line-reference
+// spec: spec-engine/lint/line-reference [unit]
 #[test]
 fn a_document_a_validation_reads_must_not_cite_a_line_of_a_file() {
     let mut tree = billing();

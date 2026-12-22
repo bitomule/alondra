@@ -44,10 +44,12 @@ build the script and run it outside Bazel:
 `make measure-round` times a validation round (`views_test`, `domain_rules_test`,
 `engine_sdk_engine_test`, `cli_tui_test` and `scenarios_test`, one at a time through the queue) cold
 and after an edit of `domain-model`, in each compilation mode, and prints per suite the total,
-analysis, compiling, test and queue-wait seconds. It empties this checkout's Bazel outputs first. Tests
-compile their Rust at opt-level 0 (`test --@rules_rust//rust/settings:extra_rustc_flags` in
-`.bazelrc`); Swift and C stay at `-c opt`, where the Apple suites pass, and CI and release empty the
-flag. A test that counts the instructions or memory of optimized Rust goes through `opt_test_of`
+analysis, compiling, test and queue-wait seconds. It empties this checkout's Bazel outputs first.
+`build`, `run` and `test` compile Rust at opt-level 0
+(`build --@rules_rust//rust/settings:extra_rustc_flags` in `.bazelrc`), so going from one to another
+recompiles nothing; Swift and C stay at `-c opt`, where the Apple suites pass, and CI and release empty
+the flag. `make install` and the measurements (`make load-bench`, `soak`, `views-measure`) empty it
+too. A test that counts the instructions or memory of optimized Rust goes through `opt_test_of`
 (`bazel/rules/opt_test.bzl`), which builds it without the flag.
 
 `bazel run //tools:test_catalog -- list` prints every Rust test of `//crates/...` with its target and
@@ -62,8 +64,13 @@ binary of the root (`//tools/layers:crate_layers_test` fails on it): it would re
 the daemon. The tests that start the real daemon several times are `manual` targets of the root
 that the release's tests name (`RELEASE_ONLY_TESTS` in `deploy/brew/local-release.py`);
 `bazelisk test //crates/alondrad:codex_adoption_process_test` runs them on request.
+A test that needs the local Mac's hardware (`//crates/views:views_budget_test` counts CPU instructions,
+which a GitHub runner does not allow) is `manual`, tagged `release_only` and named there too: no wildcard
+and no CI runs it.
 
 ## Iterating without blocking the queue
+<!-- implements: command-runs/run-and-wake/guide-hands-waits-to-alondra -->
+<!-- implements: spec-cli/run-component/guides-run-pending-once -->
 
 On a shared Mac every Bazel command waits in one queue (bazelqueue) that runs one pass at a time,
 so a pass holds back every other checkout for as long as it runs. A pass of cached tests is short; a
@@ -81,6 +88,7 @@ The passes that can be avoided come from the same few habits, each with its rule
 | A second copy of a command after the first was killed while still queued, or started while it waits | One copy at a time, handed to Alondra with `run_command` (outside Alondra, in the background with the longest limit) |
 | Turns of `sleep`, `until`, `tail` or status checks while a command waits in the queue | `run_command`, then end the turn: Alondra wakes the node once, when the command ends |
 | `--runs_per_test`, `--nocache_test_results`, `--config=release` to "prove" a fix under load | Reproduce the load inside the test with fake clocks and injected limits |
+| `alondra spec run <component>` by hand, one after another, before handing work over | `alondra spec run` without a component, once, on the commit handed over, through `run_command`: it runs every suite not validated, the one that owns the rest of the repository last, and skips what is validated (`--force` runs it again) |
 | Subagents building next to their session | Only the task's session runs Bazel |
 
 ## How many processes a test may run

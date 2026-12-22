@@ -1,3 +1,4 @@
+// implements: branch-update
 //! Bringing a task's branch up to date with its base when every file in conflict is derived: a
 //! record such as the spec ledger, which takes the base's version and is validated again where it
 //! no longer holds. Building the update changes no reference; publishing pushes it with a lease on

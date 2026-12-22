@@ -1,3 +1,4 @@
+// implements: node-veto
 import type { HookCallback } from '@anthropic-ai/claude-agent-sdk/core';
 
 /**

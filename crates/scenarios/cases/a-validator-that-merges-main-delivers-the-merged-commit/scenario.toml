@@ -1,4 +1,4 @@
-# spec: task-flow.validation-ways-out/merged-work-is-delivered
+# spec: task-flow/validation-ways-out/merged-work-is-delivered [unit]
 name = "a validator brings main into its branch with a clean merge after main changed the fingerprint of a suite: its round follows the merged commit, what it records carries that commit's fingerprints, and the pull request it presents there is delivered"
 max_virtual = "3h"
 

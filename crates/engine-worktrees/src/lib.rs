@@ -1,3 +1,4 @@
+// implements: task-close
 //! The engine's worktrees: the one each task's node works in, recorded as the task's and released
 //! once it is gone, those of ended tasks, and the startup moves of HOME files to their current
 //! names. It sits on `engine-kernel` and names no other engine subsystem; the rest of the engine
