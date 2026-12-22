@@ -1,4 +1,4 @@
-# spec: task-flow.host-state/held-input-vanished
+# spec: task-flow/host-state/held-input-vanished [unit]
 name = "a message the host was handed and lost before its turn goes again with the same text, with no card"
 max_virtual = "30m"
 

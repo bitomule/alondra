@@ -1,3 +1,4 @@
+// implements: node-veto/refusals
 //! The decisions Claude asks for through a task's SDK execution: the rules Alondra decides some by
 //! itself, the cards the user decides the rest on, and how their answers become the decision.
 use super::*;
@@ -62,7 +63,7 @@ pub(crate) fn record_decision_request(domain: &mut DomainState, actor: &Actor, t
         .map(|message| DecisionRecord::Deny { message });
     let role = (hold == Hold::Plan).then(|| role_plan_denial(domain, task)).flatten()
         .map(|message| DecisionRecord::Deny { message });
-    if let Some(decision) = decision_policy(hold, tool, input, mcp_server, plan).or(waiting).or(role) {
+    if let Some(decision) = decision_policy(hold, tool, mcp_server, plan).or(waiting).or(role) {
         return domain.decide(lifecycles, task, LifecycleRecord::DecidedByPolicy { epoch, decision });
     }
     if hold == Hold::Permission {

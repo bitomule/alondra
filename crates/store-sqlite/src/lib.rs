@@ -1,3 +1,4 @@
+// implements: task-flow
 //! Relational authority for domain v2. The legacy event store remains technical
 //! evidence only; these rows are never reconstructed by legacy event replay.
 pub use alondra_engine_ports::journal::{generation_provider, schedule_command, Attached, AutoLaunch, AutoLaunchReason, AutoLaunchState, BatchOwner, Commit, DeliveryClaim, DeliveryEvidence, DeliveryEvidenceItem, HistoryStep, PostMergeCheck, QueuedLaunch, RequestLaunch, StoreError, TaskClosing, TransportIdentity, UserPushHistory};
@@ -192,6 +193,11 @@ const TASK_POST_MERGE_WORK: &str = "CREATE TABLE IF NOT EXISTS task_post_merge_w
 /// created on every open like task_relations.
 const TASK_POST_MERGE_TURNS: &str = "CREATE TABLE IF NOT EXISTS task_post_merge_turns(\
  task_id TEXT PRIMARY KEY REFERENCES task_post_merge_work(task_id));";
+/// Worktrees a provider reported while git could not run, to be checked again; created on every
+/// open like task_relations.
+const TASK_UNCHECKED_WORKTREES: &str = "CREATE TABLE IF NOT EXISTS task_unchecked_worktrees(\
+ task_id TEXT NOT NULL, path TEXT NOT NULL, origin TEXT NOT NULL CHECK(json_valid(origin)), branch TEXT,\
+ PRIMARY KEY(task_id,path));";
 /// The pull requests whose merge ended a task, kept beside its wrap-up.
 const TASK_MERGED_ENDS: &str = "CREATE TABLE IF NOT EXISTS task_merged_ends(task_id TEXT PRIMARY KEY REFERENCES tasks(id), pull_requests TEXT NOT NULL);";
 /// How the node's turns went since Alondra asked it to clean up, kept beside the task's wrap-up;
@@ -333,7 +339,7 @@ const TASK_WORKTREE_RECORDS: &str = "CREATE TABLE IF NOT EXISTS task_worktree_re
  origin TEXT NOT NULL CHECK(origin IN('task','inherited','subagent','entered')),\
  branch TEXT,\
  discard INTEGER NOT NULL CHECK(discard IN(0,1)),\
- end TEXT CHECK(end IS NULL OR end IN('removed','kept_by_user','users_own','handed_over')),\
+ end TEXT CHECK(end IS NULL OR end IN('removed','kept_by_user','users_own','handed_over','released_while_idle')),\
  PRIMARY KEY(task_id,path));";
 /// What the user allowed for the rest of each open task, by the permission card it was allowed on.
 const TASK_GRANTS: &str = "CREATE TABLE IF NOT EXISTS task_permission_grants(\
@@ -725,6 +731,8 @@ impl DomainStore {
         repository::add_snooze_columns(&tx)?;
         repository::add_merge_override_column(&tx)?;
         repository::add_shortened_column(&tx)?;
+        repository::add_running_reason_columns(&tx)?;
+        repository::add_slot_column(&tx)?;
         typed_cards::upgrade(&tx)?;
         tx.execute_batch(STOP_BLOCKS)?;
         tx.execute_batch(API_FAILURES)?;
@@ -752,6 +760,7 @@ impl DomainStore {
         tx.execute_batch(ORCHESTRATOR_DELIVERIES)?;
         tx.execute_batch(TASK_POST_MERGE_WORK)?;
         tx.execute_batch(TASK_POST_MERGE_TURNS)?;
+        tx.execute_batch(TASK_UNCHECKED_WORKTREES)?;
         tx.execute_batch(TASK_CLEANUP_TURNS)?;
         tx.execute_batch(TASK_MERGED_ENDS)?;
         tx.execute_batch(TASK_PRIORITIES)?;
@@ -787,7 +796,7 @@ impl DomainStore {
         tx.execute_batch("CREATE TABLE IF NOT EXISTS worktree_storage(path TEXT PRIMARY KEY, storage TEXT NOT NULL CHECK(json_valid(storage)));")?;
         tx.execute_batch(TASK_WORKTREE_RECORDS)?;
         tx.execute_batch(discarded_observations::SCHEMA)?;
-        repository::allow_handed_over_worktrees(&tx, TASK_WORKTREE_RECORDS)?;
+        repository::allow_every_worktree_end(&tx, TASK_WORKTREE_RECORDS)?;
         tx.execute_batch(TASK_GRANTS)?;
         tx.execute_batch(handover::SDK_HANDOVER_STEPS)?;
         tx.execute_batch(account_move::ACCOUNT_MOVE_STEPS)?;
@@ -1351,6 +1360,19 @@ impl DomainStore {
     pub fn task_worktree(&self, task_id: &TaskId) -> Result<Option<String>> {
         Ok(self.conn.query_row("SELECT dir FROM task_worktrees WHERE task_id=?1", [&task_id.0], |row| row.get(0)).optional()?)
     }
+    pub fn unchecked_worktrees(&self, task_id: &TaskId) -> Result<Vec<alondra_engine_ports::worktrees::Unchecked>> {
+        let mut query = self.conn.prepare("SELECT path,origin,branch FROM task_unchecked_worktrees WHERE task_id=?1 ORDER BY path")?;
+        let rows = query.query_map([&task_id.0], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get(2)?)))?;
+        rows.map(|row| {
+            let (path, origin, branch) = row?;
+            Ok(alondra_engine_ports::worktrees::Unchecked { path, origin: serde_json::from_str(&origin)?, branch })
+        }).collect()
+    }
+    pub fn forget_unchecked_worktree(&mut self, task_id: &TaskId, path: &str) -> Result<()> {
+        self.conn.execute("DELETE FROM task_unchecked_worktrees WHERE task_id=?1 AND path=?2", params![task_id.0, path])?;
+        self.note_side_write();
+        Ok(())
+    }
     pub fn pr_branches(&self) -> Result<std::collections::BTreeMap<alondra_domain_model::PrId, String>> {
         let mut query = self.conn.prepare("SELECT pr_id,branch FROM pr_branches")?;
         let rows = query.query_map([], |row| Ok((alondra_domain_model::PrId(row.get(0)?), row.get(1)?)))?;
@@ -1677,6 +1699,11 @@ impl DomainStore {
             })
         })?
         .collect::<rusqlite::Result<_>>()?)
+    }
+    pub fn owes_node_a_message(&self, task: &TaskId) -> Result<bool> {
+        Ok(self.conn.query_row("SELECT EXISTS(SELECT 1 FROM domain_messages m JOIN domain_outbox o ON o.message_id=m.id \
+            WHERE m.task_id=?1 AND m.recipient_kind='agent' AND o.state IN('pending','retryable','dispatching') \
+            AND NOT EXISTS(SELECT 1 FROM domain_message_user_targets u WHERE u.message_id=m.id))", [&task.0], |row| row.get(0))?)
     }
     /// The user notices of cards the orchestrator put during a pass that has not ended: they wait
     /// for its end, so a card the same pass settles or withdraws never reaches the phone.
@@ -2011,6 +2038,8 @@ mod write_cost_tests;
 mod pr_identity_tests;
 #[cfg(test)]
 mod branch_refresh_tests;
+#[cfg(test)]
+mod provider_transition_tests;
 pub mod retention_fixtures;
 mod stored_journals;
 mod stored_details;

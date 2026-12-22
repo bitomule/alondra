@@ -1,3 +1,4 @@
+// implements: task-flow
 //! The one state a task shows: seven situations every screen, count and the gate read, decided
 //! once from its lifecycle, who owes its next step and the cards the inbox lists.
 use super::*;
@@ -22,6 +23,8 @@ pub enum Doing {
     OwnWork,
     /// The work its node said comes after its PR merged.
     AfterMerge,
+    /// The commands its node handed Alondra with `run_command`: they run, so the task works.
+    Commands,
 }
 
 /// What a waiting task goes on with by itself once it arrives.
@@ -33,8 +36,6 @@ pub enum WaitsFor {
     Usage,
     ProviderApi,
     Tasks,
-    /// The commands its node handed Alondra with `run_command`.
-    Commands,
     PlanReview,
     Step(AlondraStep),
 }
@@ -77,7 +78,7 @@ impl Situation {
             Self::Working(_) => Tally::Working,
             Self::Waiting(WaitsFor::Slot | WaitsFor::Machine | WaitsFor::Disk | WaitsFor::Usage | WaitsFor::ProviderApi) => Tally::Queued,
             Self::Paused => Tally::Paused,
-            Self::Waiting(WaitsFor::Tasks | WaitsFor::Commands | WaitsFor::PlanReview | WaitsFor::Step(_)) | Self::Delivered(_) => Tally::Waiting,
+            Self::Waiting(WaitsFor::Tasks | WaitsFor::PlanReview | WaitsFor::Step(_)) | Self::Delivered(_) => Tally::Waiting,
             Self::Finished | Self::Cancelled => return None,
         })
     }
@@ -138,6 +139,11 @@ impl DomainState {
             LifecycleRecord::Told { input, answers: Some(_), .. } if pending.iter().any(|pending| pending.as_str() == input.as_str())))
     }
 
+    /// The user accepted its final delivery: what is left is Alondra's to do, not theirs.
+    fn delivery_accepted(&self, task: &Task) -> bool {
+        task.final_presentation.as_ref().and_then(|delivery| self.interactions.get(delivery)).is_some_and(|delivery| self.accepted(delivery))
+    }
+
     /// The one state `task` shows, given what the inbox lists of it.
     pub fn situation(&self, task: &Task, listing: &Listing<'_>) -> Reckoned {
         self.situation_with(task, listing, || self.obligation_of(&task.id))
@@ -195,6 +201,7 @@ impl DomainState {
         if lifecycle.phase() == TaskPhase::Delivered {
             match obligation.owed {
                 Owed::User if self.task_handed_back(&task.id).is_some() => return Situation::Waiting(WaitsFor::Step(AlondraStep::Delivering)).into(),
+                Owed::User if self.delivery_accepted(task) => return Situation::Delivered(Delivery::Closing).into(),
                 Owed::User => return Situation::Delivered(Delivery::ForReview).into(),
                 Owed::Tasks => return Situation::Waiting(WaitsFor::Tasks).into(),
                 Owed::Merge | Owed::Close => return Situation::Delivered(Delivery::Closing).into(),
@@ -211,11 +218,11 @@ impl DomainState {
             Owed::Room(Capacity::Usage) => WaitsFor::Usage,
             Owed::Room(Capacity::ClaudeApi) => WaitsFor::ProviderApi,
             Owed::Tasks => WaitsFor::Tasks,
-            Owed::Commands => WaitsFor::Commands,
             Owed::Answer if !lifecycle.plan_reviews().is_empty() => WaitsFor::PlanReview,
             Owed::Start => WaitsFor::Step(AlondraStep::Starting),
             Owed::HandInput | Owed::ReadInput | Owed::HandDecision => WaitsFor::Step(AlondraStep::Delivering),
             Owed::Wake => WaitsFor::Step(AlondraStep::Waking),
+            Owed::Commands => return Situation::Working(Doing::Commands).into(),
             Owed::Merge | Owed::Close => return Situation::Delivered(Delivery::Closing).into(),
             Owed::Answer | Owed::Replan | Owed::User | Owed::Turn | Owed::OwnWork => WaitsFor::Step(AlondraStep::Answering),
         }).into()
@@ -259,7 +266,7 @@ impl Situation {
             LiveState::WaitingCapacity(Capacity::Usage) => Self::Waiting(WaitsFor::Usage),
             LiveState::WaitingCapacity(Capacity::ClaudeApi) => Self::Waiting(WaitsFor::ProviderApi),
             LiveState::WaitingTask(_) => Self::Waiting(WaitsFor::Tasks),
-            LiveState::RunningCommands => Self::Waiting(WaitsFor::Commands),
+            LiveState::RunningCommands => Self::Working(Doing::Commands),
             LiveState::Paused => Self::Paused,
         }
     }

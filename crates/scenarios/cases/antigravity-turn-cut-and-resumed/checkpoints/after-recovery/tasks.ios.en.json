@@ -50,7 +50,7 @@
                   "icon": "notice",
                   "id": "activity",
                   "struck": false,
-                  "title": "Turn interrupted. Send a message to continue."
+                  "title": "Running · Turn interrupted. Send a message to continue."
                 }
               ],
               "depth": 1,

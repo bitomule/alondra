@@ -1,3 +1,4 @@
+// implements: spec-engine
 use serde::Serialize;
 
 use crate::part::{self, of_scenario, of_spec};

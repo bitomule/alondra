@@ -1,3 +1,4 @@
+// implements: antigravity/key-file/same-credential-variables
 #[cfg(test)]
 #[path = "../../test_support.rs"]
 mod test_support;
@@ -33,7 +34,6 @@ pub mod model_sheets;
 pub mod model_table;
 pub mod selection_transition;
 pub mod claude_account;
-pub mod node_guard;
 pub mod options;
 pub mod projects_folder;
 pub mod orchestrator;

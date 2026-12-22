@@ -12,7 +12,7 @@ guard = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(guard)
 
 INVENTORY = "# Mac\n\nAlondra runs `diskutil mount`. See [disks](../crates/system/src/disk.rs).\n"
-BOUNDARY = 'id = "mac-inventory"\nowns = ["docs/on-your-mac.md"]\ninputs = [\n  "crates/system/src/**",\n]\n'
+INPUTS = "crates/system/src/**\n"
 DISK = 'pub fn mount() { Command::new("diskutil"); }\n'
 
 
@@ -36,7 +36,7 @@ class GuardTest(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
         self.write("docs/on-your-mac.md", INVENTORY)
-        self.write("specs/mac-inventory/boundary.toml", BOUNDARY)
+        self.write("tools/mac_inventory_inputs.txt", INPUTS)
         self.write("crates/system/src/disk.rs", DISK)
 
     def write(self, relative, text):
@@ -47,31 +47,31 @@ class GuardTest(unittest.TestCase):
     def problems(self):
         return guard.check(self.root)
 
-    # spec: mac-inventory.inventory/every-cited-source-exists
+    # spec: mac-inventory/inventory/every-cited-source-exists [unit]
     def test_a_link_to_a_file_that_is_there_passes(self):
         self.assertEqual(self.problems(), [])
 
-    # spec: mac-inventory.inventory/every-cited-source-exists
+    # spec: mac-inventory/inventory/every-cited-source-exists [unit]
     def test_a_link_to_a_file_that_is_gone_is_named_at_its_line(self):
         self.write("docs/on-your-mac.md", INVENTORY + "[gone](../crates/system/src/gone.rs)\n")
         self.assertEqual(self.problems(), ["docs/on-your-mac.md:4: links ../crates/system/src/gone.rs, which does not exist"])
 
-    # spec: mac-inventory.inventory/every-cited-source-exists
+    # spec: mac-inventory/inventory/every-cited-source-exists [unit]
     def test_a_link_that_cites_a_line_is_named(self):
         self.write("docs/on-your-mac.md", INVENTORY + "[disks](../crates/system/src/disk.rs#L12)\n")
         self.assertEqual(self.problems(), ["docs/on-your-mac.md:4: cites a line, #L12: name the file alone"])
 
-    # spec: mac-inventory.inventory/every-cited-source-exists
+    # spec: mac-inventory/inventory/every-cited-source-exists [unit]
     def test_a_link_that_cites_a_line_after_a_colon_is_named(self):
         self.write("docs/on-your-mac.md", INVENTORY + "[disks](../crates/system/src/disk.rs:12)\n")
         self.assertEqual(self.problems(), ["docs/on-your-mac.md:4: cites a line, ../crates/system/src/disk.rs:12: name the file alone"])
 
-    # spec: mac-inventory.inventory/every-launched-program-is-named
+    # spec: mac-inventory/inventory/every-launched-program-is-named [unit]
     def test_a_program_the_inventory_does_not_name_is_named_with_its_source(self):
         self.write("crates/system/src/disk.rs", DISK + 'pub fn eject() { Command::new("hdiutil"); }\n')
         self.assertEqual(self.problems(), ["crates/system/src/disk.rs:2: launches hdiutil, which docs/on-your-mac.md does not name"])
 
-    # spec: mac-inventory.inventory/every-launched-program-is-named
+    # spec: mac-inventory/inventory/every-launched-program-is-named [unit]
     def test_a_program_with_its_reason_passes_until_nothing_launches_it(self):
         self.write("crates/system/src/disk.rs", DISK + 'pub fn eject() { Command::new("hdiutil"); }\n')
         self.write("tools/mac_inventory_exempt.tsv", "program\thdiutil\tonly a build runs it\n")
@@ -79,12 +79,12 @@ class GuardTest(unittest.TestCase):
         self.write("crates/system/src/disk.rs", DISK)
         self.assertEqual(self.problems(), ["tools/mac_inventory_exempt.tsv: program hdiutil no longer fails: remove it"])
 
-    # spec: mac-inventory.inventory/every-launched-program-is-named
+    # spec: mac-inventory/inventory/every-launched-program-is-named [unit]
     def test_a_program_only_a_test_launches_is_left_out(self):
         self.write("crates/system/src/disk.rs", DISK + '#[cfg(test)]\nmod tests {\n    fn f() { Command::new("hdiutil"); }\n}\n')
         self.assertEqual(self.problems(), [])
 
-    # spec: mac-inventory.inventory/inputs-name-every-launching-source
+    # spec: mac-inventory/inventory/inputs-name-every-launching-source [unit]
     def test_a_source_that_launches_and_matches_no_input_is_named(self):
         self.write("crates/relay/src/run.rs", DISK)
         self.assertEqual(self.problems(), ["crates/relay/src/run.rs: launches a program and matches no input of mac-inventory"])

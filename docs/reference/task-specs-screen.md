@@ -64,4 +64,6 @@ screen keeps showing what is approved until it is.
 <!-- section: task-specs-screen.boundary-overview explains: task-specs-screen.boundary, boundary:task-specs-screen -->
 
 The screens are drawn from the domain's state alone, never from a worktree, a program or the
-network, and they declare the spec engine as the only component with specs they depend on.
+network. They declare two components with specs they depend on: the spec engine, and the
+summaries of specs, because the screen opens the card of a change to specs on its change and
+that card is defined there.

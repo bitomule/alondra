@@ -112,6 +112,7 @@ pub mod domain_delivery;
 mod iroh_admission;
 pub mod iroh_endpoint;
 pub mod reachability;
+pub(crate) mod app_requests;
 pub mod device_expiry;
 pub mod notices;
 pub mod public_content;
@@ -124,6 +125,9 @@ pub mod service;
 pub use service::scenario_phone;
 pub mod settings;
 pub(crate) mod spec_checks;
+pub(crate) mod spec_views;
+#[cfg(test)]
+mod spec_views_tests;
 pub mod validation_checks;
 pub mod client_routes;
 pub mod reply;

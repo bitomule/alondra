@@ -1,3 +1,4 @@
+// implements: sdd-record
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
 fn user() -> Actor {
@@ -151,7 +152,7 @@ fn scheduled_request_task(request_id: &str, task_id: &str) -> (Request, Task) {
         documents: BTreeMap::new(),
         archived: false,
         model: None,
-        waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: Default::default(), paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
+        waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
     };
     (request, task)
 }
@@ -807,7 +808,7 @@ fn register(s: &mut DomainState) {
             number: 1,
             head: "head1".into(),
             base: "main".into(),
-            allowed_methods: vec![MergeMethod::Squash], branch: None,
+            allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
         },
     )
     .unwrap();
@@ -821,7 +822,7 @@ fn register_with(host: &str, head: &str) -> Command {
         number: 1,
         head: head.into(),
         base: "main".into(),
-        allowed_methods: vec![MergeMethod::Squash], branch: None,
+        allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     }
 }
 #[test]
@@ -876,7 +877,7 @@ fn the_owning_task_corrects_its_registration_of_the_same_pr() {
             number: 9,
             head: "head3".into(),
             base: "main".into(),
-            allowed_methods: vec![MergeMethod::Squash], branch: None,
+            allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
         },
         "invalid_input",
     );
@@ -889,7 +890,7 @@ fn with_second_task(s: &mut DomainState) {
 }
 fn second_task_registers(pr_id: &str, host: &str, repository: &str, number: u64) -> Command {
     Command::RegisterPr { task_id: "t2".into(), pr_id: pr_id.into(), host: host.into(), repository: repository.into(),
-        number, head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None }
+        number, head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None }
 }
 #[test]
 fn the_same_repository_and_number_on_another_host_is_another_pr() {
@@ -1200,7 +1201,7 @@ fn lifetime_pr_survives_cancel_reopen_and_register_is_noop() {
     register(&mut s);
     let before = s.clone();
     let again = exec(&mut s, agent(), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(),
-        repository: "owner/repo".into(), number: 1, head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None });
+        repository: "owner/repo".into(), number: 1, head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
     assert_eq!(again.unwrap_err().code, "no_effect", "registering the same PR again is refused, never a second confirmation");
     assert_eq!(before, s);
     exec(
@@ -1231,7 +1232,7 @@ fn lifetime_pr_survives_cancel_reopen_and_register_is_noop() {
             number: 2,
             head: "other".into(),
             base: "main".into(),
-            allowed_methods: vec![MergeMethod::Squash], branch: None,
+            allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
         },
     )
     .unwrap();
@@ -1287,6 +1288,15 @@ fn closed_request_prevents_reopening_its_terminal_task() {
 }
 fn orchestrator() -> Actor {
     Actor::Orchestrator { generation: 0 }
+}
+#[test]
+fn only_the_user_chooses_automatic_merge_for_a_request() {
+    let mut s = fixture();
+    reject_unchanged(&mut s, orchestrator(), Command::CreateRequest { request_id: "o".into(), body: "Ship the fix".into(), auto_merge: true, maintenance: false, message: false }, "forbidden");
+    exec(&mut s, orchestrator(), Command::CreateRequest { request_id: "o".into(), body: "Ship the fix".into(), auto_merge: false, maintenance: false, message: false }).unwrap();
+    assert!(!s.requests[&"o".into()].auto_merge);
+    exec(&mut s, user(), Command::CreateRequest { request_id: "u".into(), body: "Ship the fix".into(), auto_merge: true, maintenance: false, message: false }).unwrap();
+    assert!(s.requests[&"u".into()].auto_merge);
 }
 #[test]
 fn a_request_that_needed_no_task_closes_with_its_answer_title_or_withdrawal() {
@@ -2127,7 +2137,7 @@ fn reassign_fences_old_agent_and_preserves_historical_author() {
             number: 1,
             head: "head1".into(),
             base: "main".into(),
-            allowed_methods: vec![MergeMethod::Squash], branch: None,
+            allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
         },
         "not_assigned",
     );
@@ -2384,7 +2394,7 @@ fn stack_readiness_is_explicit_and_merge_requires_upstream_merge_and_retarget() 
             head: "head-down".into(),
             base: "upstream-branch".into(),
             allowed_methods: vec![MergeMethod::Squash],
-            branch: None,
+            branch: None, worktree: None
         },
     )
     .unwrap();
@@ -3307,9 +3317,12 @@ fn variant_index(c: &Command) -> usize {
         Command::RecordCommandStarted { .. } => 172,
         Command::RecordCommandEnded { .. } => 173,
         Command::RecordCancelledNewSession { .. } => 174,
+        Command::RecordTurnHolds { .. } => 175,
+        Command::AskJudgment { .. } => 176,
+        Command::ReturnSlots { .. } => 177,
     }
 }
-const COMMAND_KINDS: usize = 175;
+const COMMAND_KINDS: usize = 178;
 /// Every command kind naming the given ids. The flag marks commands that only
 /// create a fresh entity and therefore may succeed with an unknown id.
 fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
@@ -3354,6 +3367,8 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::MoveNode { agent_id: ids.agent.into(), event: NodeEvent::Resumed}, false),
         (Command::RecordLastWords { agent_id: ids.agent.into(), text: "Done for now".into() }, false),
         (Command::RecordDiskRoom { short: true }, true),
+        (Command::ReturnSlots { task_ids: [ids.task.into()].into() }, true),
+        (Command::RecordTurnHolds { holds: [(ids.task.into(), crate::TurnHold::Memory)].into() }, true),
         (Command::AdvanceOrchestratorGeneration { generation: 1 }, true),
         (Command::BindOrchestratorSession { session_id: ids.agent.into() }, true),
         (Command::CreateTask { priority: Default::default(), plan_items: None, continues: None, task_id: "fresh-task".into(), request_id: ids.request.into(),
@@ -3389,7 +3404,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
             revision_id: ids.revision.into(), accepted: true }, false),
         (Command::RegisterPr { task_id: ids.task.into(), pr_id: "fresh-pr".into(),
             host: "github.com".into(), repository: "owner/repo".into(), number: 9,
-            head: "head9".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None }, false),
+            head: "head9".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None }, false),
         (Command::LinkInteractionSubject { interaction_id: ids.interaction.into(),
             subject: InteractionSubject::PullRequest { pr_id: ids.pr.into() } }, false),
         (Command::PresentResult { checklist: Vec::new(), attachments: vec![], task_id: ids.task.into(),
@@ -3428,6 +3443,8 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
             card: CardSpec::derived(CardKind::Problem, "Unblock the node") }, true),
         (Command::AskQuestions { interaction_id: "fresh-group".into(), scope: Scope::Task { task_id: ids.task.into() },
             recipient: Recipient::User, blocking: false, why: "Why".into(), questions: vec![], language: None }, true),
+        (Command::AskJudgment { interaction_id: "fresh-judgment".into(), scope: Scope::Task { task_id: ids.task.into() }, judges: "billing/refund-screen [look]".into(),
+            blocking: false, why: "Why".into(), language: None, replaces: None, asked: None, head: None }, true),
         (Command::HoldQuestions { interaction_id: "fresh-hold-group".into(), task_id: ids.task.into(),
             agent_id: "a".into(), questions: vec![] }, true),
         (Command::ReopenAnswer { interaction_id: ids.interaction.into() }, false),
@@ -3456,8 +3473,8 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::RecordSpecSettings { task_id: ids.task.into(), problem: None }, false),
         (Command::RecordSpecsWritten { task_id: ids.task.into(), written: Default::default() }, false),
         (Command::RequestSpecChange { task_id: ids.task.into(), reason: "Missing case".into() }, false),
-        (Command::ProposeAmendment { task_id: ids.task.into(), amendment_id: "a1".into(), files: vec![], check: Default::default() }, false),
-        (Command::ProposeDecision { task_id: ids.task.into(), decision: Default::default(), files: Default::default(), check: Default::default() }, false),
+        (Command::ProposeAmendment { task_id: ids.task.into(), amendment_id: "a1".into(), files: vec![], check: Default::default(), summary: None }, false),
+        (Command::ProposeDecision { task_id: ids.task.into(), decision: Default::default(), files: Default::default(), check: Default::default(), summary: None }, false),
         (Command::ReadyForValidation { task_id: ids.task.into(), head: "a".repeat(40), items: vec![], scope: vec![], unpassed: vec![] }, false),
         (Command::RecordValidation { task_id: ids.task.into(), subject: "billing/unit".into(), check: crate::ValidationKind::Suite, verdict: crate::ValidationVerdict::Met,
             reasoning: None, nearest_wrong: None, output: None, evidence: vec![], inputs: "sha256:0".into(), listed: None, head: None }, false),
@@ -3466,7 +3483,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::EndValidation { task_id: ids.task.into(), findings: "It fails".into() }, false),
         (Command::RecordDeliveredValidation { task_id: ids.task.into(), validation: Default::default() }, false),
         (Command::RecordCommitReading { task_id: ids.task.into(), reading: crate::CommitReading { commit: "a".repeat(40), worktree: false, specs: true, owed: vec![], problems: vec![],
-            ledger: vec![], stray: vec![], since: None, changed: vec![], base: Some("b".repeat(40)), tip: Some("b".repeat(40)), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0 } }, false),
+            since: None, changed: vec![], base: Some("b".repeat(40)), tip: Some("b".repeat(40)), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None } }, false),
         (Command::BeginStageHandover { task_id: ids.task.into(), expected_selection: "fixture".into(), transition: "stage".into(), pending: alondra_core::model_selection::PendingTaskSelection {
             account: alondra_core::accounts::AccountKey::native(alondra_core::accounts::Provider::Claude),
             model: alondra_core::model_selection::ModelSelection { model: alondra_core::model_selection::ModelKey { provider: alondra_core::accounts::Provider::Claude, model: "fixture".into() }, reasoning_effort: None, catalog_revision: "fixture".into() }, reason: "The implementer takes it over".into(),
@@ -3624,7 +3641,7 @@ fn unknown_and_foreign_ids_are_typed_rejections_never_panics() {
     exec(&mut s, b.clone(), Command::StartTask { task_id: "t2".into() }).unwrap();
     exec(&mut s, b.clone(), Command::RegisterPr { task_id: "t2".into(), pr_id: "pr2".into(),
         host: "github.com".into(), repository: "owner/repo".into(), number: 2,
-        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None }).unwrap();
+        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None }).unwrap();
     exec(&mut s, b.clone(), Command::CreateDocument { task_id: "t2".into(), document_id: "doc2".into(),
         title: "Doc".into(), revision_id: "rev2".into(), content_digest: "c".repeat(64),
         content_reference: "files/c".into(), role: "spec".into() }).unwrap();
@@ -4331,7 +4348,7 @@ fn a_delivery_stacked_on_an_open_pr_is_no_card_until_that_pr_merges_and_then_one
     exec(&mut s, agent_b(), Command::StartTask { task_id: "down".into() }).unwrap();
     exec(&mut s, agent_b(), Command::RegisterPr {
         task_id: "down".into(), pr_id: "pr-down".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 2, head: "head-down".into(), base: "upstream-branch".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        number: 2, head: "head-down".into(), base: "upstream-branch".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     }).unwrap();
     let delivered = exec(&mut s, agent_b(), Command::PresentResult {
         checklist: Vec::new(),
@@ -5100,7 +5117,7 @@ fn cards_about_a_pr_named_by_its_repository_get_an_id_the_apps_can_open() {
     let mut s = fixture();
     exec(&mut s, agent(), Command::RegisterPr { task_id: "t".into(), pr_id: "github.com/owner/repo#1".into(),
         host: "github.com".into(), repository: "owner/repo".into(), number: 1, head: "head1".into(), base: "main".into(),
-        allowed_methods: vec![MergeMethod::Squash], branch: None }).unwrap();
+        allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None }).unwrap();
     let pr = &s.pull_requests[&"github.com/owner/repo#1".into()];
     assert_eq!(pr.slug(), "t");
     assert!(alondra_core::id::valid(&format!("problem-merge-{}-abc123", pr.slug())));
@@ -5290,7 +5307,7 @@ fn accepting_a_pr_authorizes_its_merge_by_the_method_set_in_settings() {
         }
         assert_eq!(s.merge_method, preferred);
         exec(&mut s, agent(), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(),
-            repository: "owner/repo".into(), number: 1, head: "head1".into(), base: "main".into(), allowed_methods: allowed.clone(), branch: None }).unwrap();
+            repository: "owner/repo".into(), number: 1, head: "head1".into(), base: "main".into(), allowed_methods: allowed.clone(), branch: None, worktree: None }).unwrap();
         present(&mut s, "d", pr_targets());
         exec(&mut s, user(), Command::AcceptDelivery { presentation_id: "d".into(), targets: pr_targets() }).unwrap();
         let methods: Vec<MergeMethod> = s.merge_authorizations.values().map(|a| a.method).collect();
@@ -5328,7 +5345,8 @@ fn nodes_rebase_by_default_only_the_user_changes_it_and_old_state_reads_as_rebas
 fn a_rebase_pushes_with_lease_to_the_tasks_own_branch_and_can_fall_back_to_a_merge() {
     let rebase = BranchUpdate::Rebase.instruction("main");
     for words in ["git rebase origin/main", "git push --force-with-lease", "your task's own branch only, never to main",
-        "git rebase --abort", "say so in your delivery"] {
+        "git rebase --abort", "say so in your delivery", "allowed even if your harness lists `--force` or `-f` as denied",
+        "do not open a card", "exact command and its denial message", "git merge -s ours"] {
         assert!(rebase.contains(words), "{words:?} in {rebase}");
     }
     let merge = BranchUpdate::Merge.instruction("main");

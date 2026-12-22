@@ -1,3 +1,4 @@
+// implements: metrics-report
 //! Metrics: what ended tasks and sessions cost and how the tasks went, for a period, beside the
 //! period before or before a release. `alondra metrics` prints the same report with these words.
 use super::{

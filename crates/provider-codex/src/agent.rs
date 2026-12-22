@@ -1,3 +1,4 @@
+// implements: node-veto/refusals
 //! Codex, through its app-server host. The engine reaches this provider only through the port `AgentProvider`, which
 //! `wire` adds to the registry.
 use alondra_agent_application::{Normalization, ObservationMetadata, ObservationNormalizer};
@@ -24,7 +25,7 @@ pub struct Codex;
 impl NativeProvider for Codex {
     const PROVIDER: Provider = Provider::Codex;
     const HOST: HostSpec = HostSpec {
-        sdk: SdkRelease { name: "Codex app-server", version: "codex-app-server-0.163.0", adoptable: &["codex-app-server-0.163.0"], oldest_host_release: "0.3.5" },
+        sdk: SdkRelease { name: "Codex app-server", version: "codex-app-server-0.163.0", adoptable: &["codex-app-server-0.163.0"], oldest_host_release: "0.3.91" },
         task_capabilities: &["streaming_input", "owner_attach", "commit_ack", "exact_decisions", "native_account_policy", "causal_child_continuations"],
         orchestrator_capabilities: Some(&["streaming_input", "owner_attach", "commit_ack", "native_account_policy"]),
         watches_native_child: true,

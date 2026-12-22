@@ -3,7 +3,7 @@
 use std::{
     fs::{self, File, OpenOptions},
     io,
-    os::unix::fs::OpenOptionsExt,
+    os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
     path::Path,
 };
 pub const RECOVERY: &str = "service-recovery.json";
@@ -46,7 +46,7 @@ impl HomeLock {
         Ok(Self { file })
     }
     fn open(home: &Path, name: &str) -> io::Result<File> {
-        fs::create_dir_all(home)?;
+        keep_private(home)?;
         let file = OpenOptions::new()
             .read(true)
             .write(true)
@@ -60,6 +60,16 @@ impl HomeLock {
         }
         Ok(file)
     }
+}
+/// The home holds the user's uploads, kept results and log, which are written with the process
+/// umask: only its owner may enter it, whoever created it.
+fn keep_private(home: &Path) -> io::Result<()> {
+    fs::DirBuilder::new().recursive(true).mode(0o700).create(home)?;
+    let mode = fs::metadata(home)?.permissions().mode();
+    if mode & 0o077 != 0 {
+        fs::set_permissions(home, fs::Permissions::from_mode(mode & 0o700))?;
+    }
+    Ok(())
 }
 pub fn lock_path(home: &Path) -> std::path::PathBuf {
     home.join(LOCK_FILE)
@@ -125,6 +135,19 @@ mod tests {
         ensure_ready(&home).unwrap();
         drop(recovery);
         fs::remove_dir_all(home).unwrap();
+    }
+    #[test]
+    fn only_the_owner_may_enter_the_home() {
+        let scratch = crate::test_support::Directory::new();
+        let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        let fresh = scratch.join("fresh").join("alondra");
+        drop(HomeLock::shared(&fresh).unwrap());
+        assert_eq!(mode(&fresh), 0o700, "a home the lock creates");
+        let open = scratch.join("open");
+        fs::create_dir(&open).unwrap();
+        fs::set_permissions(&open, fs::Permissions::from_mode(0o755)).unwrap();
+        drop(HomeLock::daemon(&open).unwrap());
+        assert_eq!(mode(&open), 0o700, "a home someone else created readable");
     }
     #[test]
     fn in_use_is_read_from_the_lock_whatever_its_error_says() {

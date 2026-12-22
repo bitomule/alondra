@@ -1,3 +1,4 @@
+// implements: antigravity/host-opening/alondra-mcp-server-given
 //! What each provider's native agent is launched with: its environment, Alondra's plugin and the
 //! settings and instructions it loads. This is launch configuration, written per provider until
 //! each adapter declares its own; no decision about a running session is taken here.
@@ -169,7 +170,6 @@ pub(crate) fn node_environment(home: &std::path::Path, agent: &AgentId, capabili
         ("ALONDRA_SESSION_ID".to_owned(), agent.0.clone()),
         ("ALONDRA_DOMAIN_CAPABILITY".to_owned(), capability.to_owned()),
         ("ALONDRA_DOMAIN_PROTOCOL".to_owned(), "2".to_owned()),
-        ("ALONDRA_SDK_HOST".to_owned(), "1".to_owned()),
         ("CLAUDE_CODE_ENABLE_TODO_TOOLS".to_owned(), "1".to_owned()),
         ("CLAUDE_CODE_PROMPT_CACHE_TTL".to_owned(), "1h".to_owned()),
         ("CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL".to_owned(), "5m".to_owned()),

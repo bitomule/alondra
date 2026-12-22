@@ -1,3 +1,4 @@
+<!-- implements: task-close -->
 # Task states
 
 What a task shows, who owes its next step, and what keeps it from standing still. This is the
@@ -20,8 +21,8 @@ deadlines that each say why they exist, and tests that prove no task is left sta
 
 | State | When | Block of the Tasks list |
 |---|---|---|
-| Working | A turn runs, work of the node's own runs in the background, or the work it declared for after the merge runs | In progress |
-| Waiting | It goes on by itself: a slot of the gate (with its place), memory, disk, the provider's usage limit (with its reset time), the provider's API, another task or pull request, or a short step of Alondra's own | Waiting |
+| Working | A turn runs, work of the node's own runs in the background, the work it declared for after the merge runs, or Alondra does a step of its own for a task that owns a slot | In progress |
+| Waiting | It goes on by itself: a slot of the gate (with its place), memory, disk, the provider's usage limit (with its reset time), the provider's API, another task or pull request, or a short step of Alondra's own for a task with no slot | Waiting |
 | Needs you | A card of yours is open that is not its delivery, and the inbox lists it | For you |
 | Paused | You paused it, or interrupted its turn | Waiting |
 | Delivered | Its result is presented: for your review, held behind another task, or accepted and closing | For you / In progress |
@@ -49,9 +50,11 @@ cards the inbox lists. Labels, icons, detail lines, blocks, counters, the Live A
 gate's slots all read it (`classify` in `crates/views/src/task_state.rs`, `Tally` for blocks and
 counts); clients never compute a state.
 
-A step of Alondra's own (starting a session, handing an input or an answer, waking a node) holds a
-slot of the gate and is not work: the header says how many tasks work, the queue says how many
-slots are taken, and both numbers come from the same computation.
+A step of Alondra's own (starting a session, handing an input or an answer, waking a node, merging)
+counts as work while its task owns a slot of the gate: the row reads Working and says which step it is.
+A task owns its slot until it ends or waits for another task, and lends it while it waits for you or
+nobody can move it (`docs/architecture/admission.md`). The header's count of tasks at work and the
+gate's count of slots taken come from the same computation.
 
 ## A task in stages
 
@@ -274,9 +277,13 @@ at the top of `crates/machine-model/src/lib.rs`, so no property covers it:
 - a host released and retaken, an input dropped or held by the host, a turn the provider starts on
   its own, and compaction;
 - Codex: every model host is Claude's;
-- a held plan review (`SettlePlanReview`), a node's `wait_for_tasks`, work declared for after the
+- a held plan review (`SettlePlanReview`), work declared for after the
   merge (`DeclarePostMergeWork`), a hold of a task on its provider (`RecordClaudeHold`) and an
   aborted decision.
+
+The histories of `world::history_with_commands_and_waits` also hand Alondra commands to run
+(`run_command`) and declare waits for other tasks (`wait_for_tasks`); only the property that every
+task in progress has its reason judges them.
 
 ## What a row says
 

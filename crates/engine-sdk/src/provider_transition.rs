@@ -312,6 +312,7 @@ fn refresh_handoff(state:&DomainState,plan:&Plan,home:&std::path::Path,canonical
         plan:Some(approved).filter(|text|!text.is_empty()),plan_file,
         last_assistant_message:entries.iter().rev().find(|entry|entry.item.source==alondra_store::ContextSource::Assistant).map(|entry|entry.item.content.clone()),
         records_file,conversation_file:plan.conversation_file.as_ref().map(|conversation|conversation.display().to_string()),
+        returned:plan.conversation_file.is_none() && task.stages.returned,
     };
     let through=entries.last().map(|entry|entry.reference.clone());
     alondra_store::prepare_refresh_handoff(&parts,"Continue this Alondra task.",through,HandoffBudget{destination_context_tokens:window,reserved_tokens:alondra_store::HANDOFF_RESERVED_TOKENS}).map_err(|error|failure(handoff_refusal(error)).into())
@@ -469,8 +470,9 @@ fn prepare_context(domain:&dyn Runtime,plan:&Plan)->Result<PreparedHandoff,Domai
     }).map_err(store_failure).map(|(value,_)|value)
 }
 /// Why a session starts anew: its conversation's prompt cache expired, and the new session reads
-/// that conversation from a file when it needs to, or Claude lost its history.
-pub(crate) enum Anew{CacheExpired{conversation_file:std::path::PathBuf},Fresh(alondra_domain_model::FreshSessionCause)}
+/// that conversation from a file when it needs to, or its session cannot open, or delivered work
+/// came back to a task without stages and its new round starts in a new session.
+pub(crate) enum Anew{CacheExpired{conversation_file:std::path::PathBuf},Fresh(alondra_domain_model::FreshSessionCause),WorkReturned}
 /// Starts the task's execution in `host_directory` again as a new session of its model and
 /// account, in the owner's transaction that decided it: the new session carries on from the task's
 /// records, and from the conversation before it when Claude still has it. The task keeps a pending
@@ -482,6 +484,7 @@ pub(crate) fn request_refresh(owner:&mut dyn OwnerJournal,home:&std::path::Path,
     let (reason,conversation_file,missing)=match anew{
         Anew::CacheExpired{conversation_file}=>("The prompt cache of the conversation expired",Some(conversation_file),None),
         Anew::Fresh(cause)=>(fresh_reason(&cause),None,Some(cause)),
+        Anew::WorkReturned=>("Delivered work came back: its new round starts in a new session",None,None),
     };
     if missing.is_some() && !ran_a_turn(owner.state(),task){return Err(failure("The task's session never started a turn; a new one would not start either").into())}
     let source=owner.selection_source(task,host_directory)?;
@@ -707,7 +710,7 @@ pub async fn advance(domain:&Arc<dyn Runtime>,task:&TaskId)->Result<Phase,Domain
         if plan.kind==Kind::Model && plan.target_account!=plan.source.account{return Err(failure("The account and provider of this native session cannot change; create a new node"))}
         if plan.kind==Kind::Model && matches!(change.phase,Phase::SourceFenced|Phase::ContextReady|Phase::TargetAdmitted|Phase::Consumed){return Err(failure("Session transfer is disabled; the node keeps its original account and native history"))}
 
-        if (matches!(change.phase,Phase::Requested|Phase::Draining) || (plan.kind==Kind::Stage && matches!(change.phase,Phase::SourceFenced|Phase::ContextReady))) && task_ending(&**domain,task)?{
+        if (matches!(change.phase,Phase::Requested|Phase::Draining|Phase::TargetAdmitted|Phase::TargetReady) || (plan.kind==Kind::Stage && matches!(change.phase,Phase::SourceFenced|Phase::ContextReady))) && task_ending(&**domain,task)?{
             abort_for_ended_task(&**domain,&change)?;
             return Ok(Phase::Aborted)
         }
@@ -823,6 +826,13 @@ pub async fn run(domain:Arc<dyn Runtime>){
     }
 }
 
+/// Whether the change's new execution is admitted: the task runs there already, so what failed is
+/// its host, which the next look takes over again, and aborting would leave an execution nothing
+/// starts.
+fn target_admitted(domain:&dyn Runtime,task:&TaskId)->bool{
+    current(domain,task).ok().flatten().is_some_and(|change|matches!(change.phase,Phase::TargetAdmitted|Phase::TargetReady|Phase::Consumed))
+}
+
 /// One look at every selection change: each advances as far as it can, ends aborted when a step
 /// fails, and a task a move left waiting starts on its new account once it can.
 pub async fn pass(domain:&Arc<dyn Runtime>){
@@ -840,6 +850,10 @@ pub async fn pass(domain:&Arc<dyn Runtime>){
     for change in pending.unwrap_or_default(){
         if let Err(error)=advance(domain,&change.plan.task).await{
             log!("selection change of {} could not finish: {}",change.plan.task,error.message);
+            if target_admitted(&**domain,&change.plan.task){
+                log!("{} keeps its change: its new execution was admitted, so the next look takes it over again",change.plan.task);
+                continue
+            }
             if let Err(failed)=abort(&**domain,&change.plan.task,&error.message,REFUSED_STARTS.contains(&error.code.as_str()),error.code=="conflict"){log!("selection change of {} could not be aborted: {}",change.plan.task,failed.message);}
         }
     }

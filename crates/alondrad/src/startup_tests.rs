@@ -256,3 +256,17 @@ fn a_node_started_right_after_the_peaks_are_measured_again_reserves_its_projects
 fn offline_github() -> assemble::GithubSeams {
     assemble::GithubSeams::of(Arc::new(alondra_engine_doubles::github::Offline))
 }
+
+// spec: node-veto/refusals/hosts-before-the-veto [unit]
+#[test]
+fn a_host_of_a_release_before_the_node_veto_is_not_adopted() {
+    use alondra_provider_host::{HostSpec, NativeProvider};
+    let decides = |HostSpec { sdk, .. }: HostSpec, last_without: &str, first_with: &str| {
+        let refused = sdk.refuses_adoption(last_without, sdk.version).unwrap_or_else(|| panic!("the {} host of {last_without} has no veto", sdk.name));
+        assert!(refused.contains(&format!("from {first_with} on")), "{refused}");
+        assert_eq!(sdk.refuses_adoption(first_with, sdk.version), None, "{}", sdk.name);
+    };
+    decides(alondra_provider_claude::Claude::HOST, "0.3.89", "0.3.90");
+    decides(alondra_provider_codex::Codex::HOST, "0.3.90", "0.3.91");
+    decides(alondra_provider_antigravity::Antigravity::HOST, "0.3.104", "0.3.105");
+}

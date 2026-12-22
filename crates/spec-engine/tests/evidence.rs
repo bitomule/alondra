@@ -18,7 +18,7 @@ fn evidence_of_full(tree: &Tree) -> Vec<String> {
     scenario["captures"].as_array().unwrap().iter().map(|path| path.as_str().unwrap().to_string()).collect()
 }
 
-// spec: spec-engine.evidence/matches-inside-the-component-folder
+// spec: spec-engine/evidence/matches-inside-the-component-folder [unit]
 #[test]
 fn a_pattern_written_from_the_folder_of_the_component_names_its_captures() {
     let tree = judging("captures/*.png").with("specs/billing/captures/sheet.png", "sheet").with("specs/billing/captures/empty.png", "empty");
@@ -26,7 +26,7 @@ fn a_pattern_written_from_the_folder_of_the_component_names_its_captures() {
     assert_eq!(evidence_of_full(&tree), ["specs/billing/captures/empty.png", "specs/billing/captures/sheet.png"]);
 }
 
-// spec: spec-engine.evidence/matches-from-the-root
+// spec: spec-engine/evidence/matches-from-the-root [unit]
 #[test]
 fn a_pattern_written_from_the_root_keeps_its_meaning() {
     let tree = judging("apple/Snapshots/sheet*.png").with("apple/Snapshots/sheet-dark.png", "dark");
@@ -34,7 +34,7 @@ fn a_pattern_written_from_the_root_keeps_its_meaning() {
     assert_eq!(evidence_of_full(&tree), ["apple/Snapshots/sheet-dark.png"]);
 }
 
-// spec: spec-engine.evidence/both-places-are-one-list
+// spec: spec-engine/evidence/both-places-are-one-list [unit]
 #[test]
 fn files_matched_from_both_places_are_one_list_in_order() {
     let tree = judging("captures/*.png").with("captures/root.png", "root").with("specs/billing/captures/sheet.png", "sheet");
@@ -42,7 +42,7 @@ fn files_matched_from_both_places_are_one_list_in_order() {
     assert_eq!(evidence_of_full(&tree), ["captures/root.png", "specs/billing/captures/sheet.png"]);
 }
 
-// spec: spec-engine.evidence/other-component-folder-does-not-match
+// spec: spec-engine/evidence/other-component-folder-does-not-match [unit]
 #[test]
 fn the_folder_of_another_component_is_not_read_and_its_capture_stays_uncited() {
     let mut tree = judging("captures/*.png");
@@ -55,7 +55,7 @@ fn the_folder_of_another_component_is_not_read_and_its_capture_stays_uncited() {
     assert_eq!(found[0].path, "specs/shipping/captures/sheet.png");
 }
 
-// spec: spec-engine.evidence/captures-next-to-the-spec-are-cited
+// spec: spec-engine/evidence/captures-next-to-the-spec-are-cited [unit]
 #[test]
 fn captures_next_to_the_spec_are_not_uncited_parts() {
     let tree = judging("captures/*.png").with("specs/billing/captures/sheet.png", "sheet");
@@ -63,7 +63,7 @@ fn captures_next_to_the_spec_are_not_uncited_parts() {
     project(&tree);
 }
 
-// spec: spec-engine.evidence/fingerprint-follows-the-folder-capture
+// spec: spec-engine/evidence/fingerprint-follows-the-folder-capture [unit]
 #[test]
 fn replacing_a_capture_next_to_the_spec_asks_for_the_judgment_again() {
     let mut tree = judging("captures/*.png").with("specs/billing/captures/sheet.png", "sheet");

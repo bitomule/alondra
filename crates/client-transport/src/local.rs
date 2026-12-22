@@ -369,7 +369,7 @@ pub(crate) fn never_left(error: &ureq::Error) -> bool {
         ureq::Error::Timeout(timeout) => matches!(timeout, ureq::Timeout::Resolve | ureq::Timeout::Connect),
         ureq::Error::Io(io) => matches!(
             io.kind(),
-            ErrorKind::ConnectionRefused | ErrorKind::NotFound | ErrorKind::AddrNotAvailable | ErrorKind::PermissionDenied
+            ErrorKind::ConnectionRefused | ErrorKind::NotFound | ErrorKind::AddrNotAvailable | ErrorKind::PermissionDenied | ErrorKind::InvalidInput
         ),
         _ => false,
     }
@@ -560,6 +560,12 @@ mod wire_tests {
         let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         let error = post_to(format!("http://127.0.0.1:{port}"), Duration::from_secs(2));
         assert_eq!(delivery(&error), Delivery::Unsent, "{error:#}");
+    }
+
+    #[test]
+    fn a_connect_the_system_rejects_as_invalid_got_nothing_through() {
+        let rejected = ureq::Error::Io(std::io::Error::from_raw_os_error(22));
+        assert!(never_left(&rejected));
     }
 
     #[test]

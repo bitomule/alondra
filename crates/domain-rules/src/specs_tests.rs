@@ -8,6 +8,14 @@ pub(crate) const BOUNDARY: &str = "id = \"billing\"\nowns = [\"crates/billing/**
 pub(crate) const REFUNDS: &str = "@spec:billing.refunds\nFeature: Refunds return the money\n  A refund gives back what an order cost.\n\n  @id:full\n  Scenario: Full refund\n    Given a paid order of 30 EUR\n    When the order is refunded\n    Then the customer receives 30 EUR\n\n  @id:stands-alone @boundary:dependencies\n  Scenario: Billing uses no other component\n    Given the billing crate\n    When its dependencies are listed\n    Then none is another component\n";
 pub(crate) const REFUNDS_PATH: &str = "specs/billing/refunds.feature";
 
+/// A summary that keeps its limits, for the tests that propose a change or a decision.
+pub(crate) fn plain_summary() -> Option<alondra_domain_model::spec_summary::SpecSummary> {
+    serde_json::from_value(serde_json::json!({
+        "headline": "Refunds give back what is left of the order", "why": "A refund never gives back more than the order cost", "language": "en",
+        "blocks": [{ "kind": "text", "text": "A refund can be partial" }],
+    })).ok()
+}
+
 /// The files of a repository, in memory.
 #[derive(Clone, Default)]
 pub(crate) struct Mem(pub(crate) BTreeMap<String, String>);

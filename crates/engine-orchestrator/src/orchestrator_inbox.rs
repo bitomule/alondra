@@ -435,7 +435,8 @@ pub const UNSETTLED_DISCARD: &str = "The orchestrator did not settle this sugges
 fn stalled(state: &DomainState, case: &Interaction, task: &Task, read: &dyn Fn(&str) -> bool) -> Step {
     let reminders = reminded(state, STALL_NOTICE_PREFIX, InboxCard::StallNotice, &case.id.0, read);
     if reminders.read > 0 {
-        let delivered = state.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.phase() == alondra_domain::TaskPhase::Delivered);
+        let delivered = state.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.phase() == alondra_domain::TaskPhase::Delivered)
+            && !state.delivery_sent_back(&task.id);
         let goes_on = task.stalls <= STALL_ATTEMPTS && !delivered;
         let outcome = if goes_on { StallOutcome::Instruct { text: UNSETTLED_INSTRUCT.into() } } else { StallOutcome::Unsettled };
         return Step::SettleStall { case: case.id.clone(), task: task.id.clone(), outcome };
