@@ -55,7 +55,7 @@ struct Key {
 
 type Slot = std::sync::Arc<std::sync::Mutex<Option<ProbataReading>>>;
 
-const KEPT_READINGS: usize = 8;
+const KEPT_READINGS: usize = 32;
 
 static READINGS: std::sync::Mutex<std::collections::VecDeque<(Key, Slot)>> = std::sync::Mutex::new(std::collections::VecDeque::new());
 
@@ -68,6 +68,10 @@ fn ledger_state(root: &Path) -> Option<String> {
 /// for it, also after the caller of that call stopped waiting, and a reading that failed is not
 /// kept. The same commit, base and ledger always read the same.
 fn kept(key: Key, compute: impl FnOnce() -> Result<ProbataReading, ProbataUnread>, listed: &dyn Fn()) -> Result<ProbataReading, ProbataUnread> {
+    if key.base.is_none() && let Some(reading) = against_no_base(&key) {
+        listed();
+        return Ok(reading);
+    }
     let slot = {
         let mut kept = READINGS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let entry = match kept.iter().position(|(held, _)| *held == key) {
@@ -91,6 +95,18 @@ fn kept(key: Key, compute: impl FnOnce() -> Result<ProbataReading, ProbataUnread
     let reading = compute()?;
     *held = Some(reading.clone());
     Ok(reading)
+}
+
+/// A reading against no base is the one against any base with every check counted as of the
+/// branch and no file uncovered, so a delivery that asks for both reads its commit once.
+fn against_no_base(key: &Key) -> Option<ProbataReading> {
+    let slot = READINGS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).iter().rev()
+        .find(|(held, _)| held.base.is_some() && held.root == key.root && held.commit == key.commit && held.ledger == key.ledger)
+        .map(|(_, slot)| slot.clone())?;
+    let mut reading = slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()?;
+    reading.uncovered.clear();
+    reading.checks.iter_mut().for_each(|check| check.of_branch = true);
+    Some(reading)
 }
 
 #[cfg(test)]

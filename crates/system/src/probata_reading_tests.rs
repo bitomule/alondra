@@ -442,3 +442,27 @@ fn a_call_that_comes_while_a_reading_is_under_way_waits_for_it_instead_of_readin
     assert_eq!(slow, retry);
     assert_eq!(computed_for(&project.root), 1, "the retry used the reading that was under way");
 }
+
+#[test]
+fn a_reading_against_no_base_comes_from_the_one_against_the_base() {
+    let project = Project::new();
+    write(&project.root, "src/unchecked.rs", "fn unchecked() {}\n");
+    commit(&project.root, "A file no check reads");
+    let against_base = read(&project.root, &project.head(), Some(&project.base)).unwrap();
+    assert_eq!(against_base.uncovered, ["src/unchecked.rs"]);
+
+    let alone = read(&project.root, &project.head(), None).unwrap();
+
+    assert_eq!(computed_for(&project.root), 1, "the commit was read once");
+    assert_eq!(alone, of_folder(&project.root, &project.head(), None, None).unwrap());
+}
+
+#[test]
+fn a_reading_is_still_kept_after_those_of_other_tasks() {
+    let key = |commit: usize| Key { root: PathBuf::from("/kept-among-other-tasks"), commit: commit.to_string(), base: Some("base".into()), ledger: String::new() };
+    for commit in (0..=16).chain([0]) {
+        kept(key(commit), || Ok(ProbataReading::default()), &|| {}).unwrap();
+    }
+
+    assert_eq!(computed_for(Path::new("/kept-among-other-tasks")), 17, "the first one was not read again");
+}
