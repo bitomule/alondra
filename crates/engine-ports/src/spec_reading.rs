@@ -8,7 +8,7 @@ use alondra_domain_model::specs::{self, engine, Files, SpecFiles, SpecMode};
 use alondra_domain_model::validation::MAX_SCOPE_FILES;
 use alondra_domain_model::{DomainState, PrId, Task, TaskId, ValidationItem, ValidationKind, ValidationVerdict};
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// The project the spec engine reads in `files`: `None` when it does not use specs.
 pub fn load(files: &dyn Files) -> Result<Option<engine::Project>, Vec<engine::Problem>> {
@@ -242,6 +242,22 @@ pub enum DeliveryUnread {
     NotClean(Vec<String>),
     /// The task's worktree is at `head`, not at the delivered `commit` Probata has to read there.
     NotCheckedOut { commit: String, head: String },
+    /// The task delivers several pull requests of one repository, and none of its worktrees is at
+    /// the commit of these.
+    NoWorktreeAt(Vec<PrCommit>),
+}
+
+/// A pull request (`owner/repo#N`) and the commit it is at.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PrCommit {
+    pub pr: String,
+    pub commit: String,
+}
+
+impl std::fmt::Display for PrCommit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} at commit {}", self.pr, self.commit)
+    }
 }
 
 impl DeliveryUnread {
@@ -275,29 +291,63 @@ impl std::fmt::Display for DeliveryUnread {
             Self::NoWorktreeOf { pr, repository } => write!(f, "the task has no worktree of {repository} to read the commit of pull request {pr} in"),
             Self::NotClean(paths) => ProbataUnread::NotClean(paths.clone()).fmt(f),
             Self::NotCheckedOut { commit, head } => write!(f, "the task's worktree is at commit {head}, not at {commit}"),
+            Self::NoWorktreeAt(missing) => write!(f, "no worktree of the task is at the commit of {}", missing.iter().map(PrCommit::to_string).collect::<Vec<_>>().join(", ")),
         }
     }
 }
 
-/// Where the commit of `pr` is read for `task_id`: in `own`, the task's own worktree, when the pull
-/// request is of its repository; otherwise in the worktree of the task whose `origin` is the pull
-/// request's repository. A task whose own repository is not known reads it in `own`, as before;
+fn repository_at(port: &dyn SpecWorktrees, root: &Path) -> Option<String> {
+    port.origin(root).map(|origin| alondra_domain_model::normalize_pr_repository(&origin))
+}
+
+/// The worktree of `task_id` in `repository` that is at `commit`, or else the first one it has
+/// there, its own before the others.
+fn worktree_in(port: &dyn SpecWorktrees, state: &DomainState, task_id: &TaskId, own: &Path, repository: &str, commit: &str) -> Option<PathBuf> {
+    let others = port.all(state, task_id).into_iter().filter(|root| root != own);
+    let held: Vec<PathBuf> = std::iter::once(own.to_path_buf()).chain(others).filter(|root| repository_at(port, root).as_deref() == Some(repository)).collect();
+    let at_commit = || held.iter().find(|root| port.head_commit(root).is_ok_and(|head| head == commit));
+    if held.len() > 1 { at_commit().or(held.first()).cloned() } else { held.first().cloned() }
+}
+
+/// Where `commit` of the task's own repository is read: the task's worktree that is at it, or else
+/// its own.
+pub fn worktree_at(port: &dyn SpecWorktrees, state: &DomainState, task_id: &TaskId, own: &Path, commit: &str) -> PathBuf {
+    repository_at(port, own).and_then(|home| worktree_in(port, state, task_id, own, &home, commit)).unwrap_or_else(|| own.to_path_buf())
+}
+
+/// Where the commit of `pr` is read for `task_id`: in the task's worktree of the pull request's
+/// repository that is at that commit, or else in the first one it has, its own before the others,
+/// each told by its `origin`. A task whose own repository is not known reads it in `own`, as before;
 /// one whose repository is another and that holds no worktree of the pull request's is told so.
 /// The second value says the pull request is of another repository.
-fn root_of(port: &dyn SpecWorktrees, state: &DomainState, task_id: &TaskId, own: &Path, pr: &alondra_domain_model::PullRequest) -> Result<(std::path::PathBuf, bool), DeliveryUnread> {
+fn root_of(port: &dyn SpecWorktrees, state: &DomainState, task_id: &TaskId, own: &Path, pr: &alondra_domain_model::PullRequest) -> Result<(PathBuf, bool), DeliveryUnread> {
     let wanted = alondra_domain_model::normalize_pr_repository(&pr.repository);
-    let of = |root: &Path| port.origin(root).map(|origin| alondra_domain_model::normalize_pr_repository(&origin));
-    let home = of(own);
-    if home.as_deref() == Some(wanted.as_str()) {
-        return Ok((own.to_path_buf(), false));
-    }
-    if let Some(root) = port.all(state, task_id).into_iter().find(|root| of(root).as_deref() == Some(wanted.as_str())) {
-        return Ok((root, true));
+    let home = repository_at(port, own);
+    if let Some(root) = worktree_in(port, state, task_id, own, &wanted, &pr.head) {
+        return Ok((root, home.as_deref() != Some(wanted.as_str())));
     }
     match home {
         None => Ok((own.to_path_buf(), false)),
         Some(_) => Err(DeliveryUnread::NoWorktreeOf { pr: format!("{}#{}", pr.repository, pr.number), repository: pr.repository.clone() }),
     }
+}
+
+/// `unread`, or what the task lacks when it cannot be met by moving a worktree: with several open
+/// pull requests of the repository of `pr` that Probata reads, each one no worktree is at.
+fn or_no_worktree_at(port: &dyn SpecWorktrees, state: &DomainState, task: &Task, own: &Path, pr: &alondra_domain_model::PullRequest, unread: DeliveryUnread) -> DeliveryUnread {
+    if !matches!(unread, DeliveryUnread::NotCheckedOut { .. }) {
+        return unread;
+    }
+    let repository = alondra_domain_model::normalize_pr_repository(&pr.repository);
+    let read_there: Vec<_> = state.open_prs(task).filter(|other| alondra_domain_model::normalize_pr_repository(&other.repository) == repository)
+        .filter_map(|other| Some((other, root_of(port, state, &task.id, own, other).ok()?.0)))
+        .filter(|(other, root)| port.commit(root, &other.head).is_ok_and(|files| uses_probata(&*files))).collect();
+    if read_there.iter().all(|(other, _)| other.head == pr.head) {
+        return unread;
+    }
+    let missing: Vec<_> = read_there.into_iter().filter(|(other, root)| port.head_commit(root).is_ok_and(|head| head != other.head))
+        .map(|(other, _)| PrCommit { pr: format!("{}#{}", other.repository, other.number), commit: other.head.clone() }).collect();
+    if missing.is_empty() { unread } else { DeliveryUnread::NoWorktreeAt(missing) }
 }
 
 /// Whether `pr` is of the repository of the task's own worktree at `own`, as [`read_delivery`]
@@ -357,7 +407,7 @@ pub fn read_delivery(port: &dyn SpecWorktrees, state: &DomainState, task_id: &Ta
         });
         match read {
             Ok(reading) => readings.push(reading),
-            Err(why) if gated => return Err(why),
+            Err(why) if gated => return Err(or_no_worktree_at(port, state, task, &root, pr, why)),
             Err(_) => {}
         }
     }

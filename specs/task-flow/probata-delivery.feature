@@ -12,6 +12,8 @@ Feature: A task of a Probata project is validated and delivered
   in git outside the branch, so nothing is committed after validating, and the delivery asks that the
   results have reached "origin", where continuous integration and the other clones read them. Alondra
   reads the commit in the task's worktree, so the worktree has to be at it with nothing left to commit.
+  A task that delivers several pull requests of one repository has a worktree of it for each, and each
+  commit is read in the worktree that is at it.
 
   Background:
     Given a Probata project with the component "billing" and the scenario "Refund what is left" tagged "@unit @review"
@@ -127,6 +129,28 @@ Feature: A task of a Probata project is validated and delivered
       | difference                                                        | code                   | named                |
       | the worktree has "tests/refund_test.rs" changed and not committed | worktree_not_clean     | tests/refund_test.rs |
       | the worktree is at commit "c0", before "c1"                       | commit_not_checked_out | c0                   |
+
+  @id:each-pull-request-in-its-worktree @unit
+  Scenario: Two pull requests of one repository are each read in the worktree at their commit
+    Given the task has the pull request 12 at "c1" and the pull request 13 at "c2", both of the repository of its own worktree
+    And every check of both commits is recorded "met" and shared with "origin"
+    And the task has two worktrees of that repository, one at "c1" and one at "c2"
+    When the final result with both pull requests is presented
+    Then the result is presented, whichever of the two commits the task's own worktree is at
+
+  @id:a-worktree-for-each-pull-request @unit
+  Scenario Outline: A pull request no worktree is at asks for a worktree of its own
+    Given the task has the pull request 12 at "c1" and the pull request 13 at "c2", both of the repository of its own worktree
+    And that worktree is the only one the task has and is at "<at>"
+    When the final result with both pull requests is presented
+    Then it is refused with "commit_not_checked_out" naming only the pull request <missing> and its commit "<commit>"
+    And the refusal says to add a worktree on its branch with "git worktree add" and to register it with "register_pr", its path in "worktree" and its branch in "branch"
+    And it says to leave the worktree the task has at the commit it is at
+
+    Examples:
+      | at | missing | commit |
+      | c1 | 13      | c2     |
+      | c2 | 12      | c1     |
 
   @id:results-not-in-origin @unit
   Scenario: Results that did not reach origin hold the delivery
