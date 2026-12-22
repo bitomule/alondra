@@ -2,10 +2,15 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ebe7a38dad6cc0d76e5ae3380eda664d",
+      "fingerprint": "ee81197916dfb2247e53c8aeaf6d2f1d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "code",
+          "id": "crates/daemon-server/src/spec_checks.rs",
+          "digest": "16e0d3dc55bffc45a1b9db0bbe73b492"
+        },
         {
           "role": "code",
           "id": "crates/domain-model/BUILD.bazel",
@@ -137,6 +142,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "ebe7a38dad6cc0d76e5ae3380eda664d",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f1d7c482cb12245c148b6efd10e2e719",
