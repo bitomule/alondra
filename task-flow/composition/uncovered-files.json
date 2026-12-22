@@ -2,51 +2,56 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "469ebbfa98cb4bafdc884efee7c96d1d",
+      "fingerprint": "de0e9a07e24084f6c6890ebccddffadf",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "task-flow/uncovered-files/covered-by-another-component",
-          "digest": "3aeaf7d9c373f03c6e6c0cce4a7a5db05830ca5f1a0e62910f76252ae6365ce6"
+          "digest": "abe119c84627cf853846c2a672127a93b1d5dd710b841b7fb0bfe4631092199d"
         },
         {
           "role": "child",
           "id": "task-flow/uncovered-files/every-task-of-the-project",
-          "digest": "992d0f31a153359b77f313b8ac8bf78d8adaf3eb0b4a383c46337fe1f0d63619"
+          "digest": "079fc9002d0acf7a50083e1a32d374a2be7a5e5e2676a708fe3cf21b66365e45"
         },
         {
           "role": "child",
           "id": "task-flow/uncovered-files/ignored-files-pass-and-count",
-          "digest": "ea967e239a9d31b0c2d81aca6ae1114dde82ede359373e392c8c098dbf66599d"
+          "digest": "c93f87ae3035efc962fc421d279414997ff31034a9249037821c34d73754f83f"
         },
         {
           "role": "child",
           "id": "task-flow/uncovered-files/ignoring-needs-approval",
-          "digest": "c4f4f75b8f501be1b2ed88c26d0cdd019d660c0b01582f7dacfe2153ef231fc8"
+          "digest": "c3c9bfb8cafc1a62522098c4c2625868cef5087913ea48210f51931a4c0c950b"
         },
         {
           "role": "child",
           "id": "task-flow/uncovered-files/many-uncovered",
-          "digest": "a9298541d61d13532a610bccde1596259d45a29164e6b14a7b7ff4b920d07a0e"
+          "digest": "16400c55b00c2278197455f96af8fab01857e590edc5d8af2d8ec7dadbabf774"
         },
         {
           "role": "child",
           "id": "task-flow/uncovered-files/project-without-specs",
-          "digest": "523f09ef3af214a3799468b2474c4a35f210e93c54f3af37002cb8364429d784"
+          "digest": "284c2f883467bf044c7e3418b3e0994ec6c0c90ecbd36521b90f03d387a13da5"
         },
         {
           "role": "child",
           "id": "task-flow/uncovered-files/uncovered-refused",
-          "digest": "99a86d5de7572bea2c4cfe7cc0208461e04dfafae917f287b407cc9f9eae3a9b"
+          "digest": "b5f3256e23862cf5f096ac946ad192e7a2d0c0c8b25b99109e4e27325e8cb215"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "469ebbfa98cb4bafdc884efee7c96d1d",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
