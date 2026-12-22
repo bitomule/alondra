@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "1990097e6861caf08446eea1781789de",
+      "fingerprint": "628bb2d6ef4e2593fd2fb66ef631afca",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -64,7 +64,7 @@
         {
           "role": "implementation",
           "id": "crates/spec-cli/src/probata_project.rs",
-          "digest": "371811320ffbb49caf098728eb14709f"
+          "digest": "1e4046ed624f2e2507c44c2cf10cd438"
         },
         {
           "role": "implementation",
@@ -79,7 +79,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "cc7f98f200d9728e34e8b81d7c9e721e"
+          "digest": "cd6a5c38c357289277008904c6a8a77c"
         },
         {
           "role": "runner",
@@ -89,9 +89,14 @@
         {
           "role": "test",
           "id": "crates/alondra/tests/spec_commands.rs",
-          "digest": "d9fcc07a8a86ef7bbda48e20c019d802"
+          "digest": "f07cf99bad8cd0820d1edd49fcc7479d"
         }
       ]
+    },
+    {
+      "fingerprint": "1990097e6861caf08446eea1781789de",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "8ef791f935716f015719f7e3566b60a9",
