@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "edcd3acc6fcd5389a4dd5d229540798f",
+      "fingerprint": "1f5dc0f6faf1caf1248cfe3dd3cc4a6f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "code",
           "id": "crates/domain-rules/src/tests.rs",
-          "digest": "ad7f09c4935670dc4c6fc605d57a3e8e"
+          "digest": "7eea015e87bf43500ce8ebb8a1618097"
         },
         {
           "role": "code",
@@ -56,7 +56,12 @@
           "id": "review",
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "edcd3acc6fcd5389a4dd5d229540798f",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-opus-5-6"
     },
     {
