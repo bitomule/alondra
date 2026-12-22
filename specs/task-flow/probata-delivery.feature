@@ -97,6 +97,13 @@ Feature: A task of a Probata project is validated and delivered
       | commit "c2" of the pull request changes "tools/report.py", which no spec covers                 | files_without_spec       | tools/report.py                    |
       | commit "c2" of the pull request changes "engine" to "alondra" in "alondra.toml" without approval | specs_differ             | alondra.toml                       |
 
+  @id:a-judgment-never-recorded @unit
+  Scenario: A judgment without a record holds the delivery by name
+    Given the round at "c1" has "billing/refund-what-is-left [unit]" recorded "met" and shared with "origin"
+    And the judgment "billing/refund-what-is-left [review]" has no record, in the task or in the ledger
+    When the validator presents the pull request at "c1"
+    Then it is refused with "validation_pending" naming only "billing/refund-what-is-left [review]"
+
   @id:a-judgment-nobody-recorded @unit
   Scenario: A judgment in the ledger that no validator recorded in Alondra does not count
     Given the ledger holds "met" for "billing/refund-what-is-left [review]" at its fingerprint on "c1", and the branch adds that rule
