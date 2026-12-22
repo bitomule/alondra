@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "58f421fd8da6b6272e506360fbc5c644",
+      "fingerprint": "0ad61f503c2682bdd1a37ca08022fb48",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -69,7 +69,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "e1be7f75913ba1c71b9ad7459b8e5ab7"
+          "digest": "cd6a5c38c357289277008904c6a8a77c"
         },
         {
           "role": "runner",
@@ -79,9 +79,14 @@
         {
           "role": "test",
           "id": "crates/cli/src/doctor/tests.rs",
-          "digest": "8a184408289493e689fe3c747f68b155"
+          "digest": "0e6b5bdc3b899bc48d4fc0601a06dbf2"
         }
       ]
+    },
+    {
+      "fingerprint": "58f421fd8da6b6272e506360fbc5c644",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "bac2955301189c8847af3fd4e6d3688f",
