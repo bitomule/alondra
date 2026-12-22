@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "1c013a7980c2929765257973ac445418",
+      "fingerprint": "333f352e8aa55715d9ffeddab2834f49",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -59,7 +59,7 @@
         {
           "role": "code",
           "id": "crates/spec-cli/src/probata_project.rs",
-          "digest": "1e4046ed624f2e2507c44c2cf10cd438"
+          "digest": "371811320ffbb49caf098728eb14709f"
         },
         {
           "role": "code",
@@ -74,7 +74,7 @@
         {
           "role": "code",
           "id": "plugin/skills/alondra/SKILL.md#Alondra > One task at a time",
-          "digest": "963b85e357763671abc066144ba70419"
+          "digest": "a242a9d8ad406f8217eea9a437c7fdb6"
         },
         {
           "role": "code",
@@ -96,7 +96,13 @@
           "id": "review",
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
-      ]
+      ],
+      "model": "claude-opus-5-5"
+    },
+    {
+      "fingerprint": "1c013a7980c2929765257973ac445418",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f9ed80b4c06f7708d42aa2a627e75b03",
