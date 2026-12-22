@@ -339,6 +339,12 @@ mod held_turns {
         let now = alondra_core::now_millis();
         measure_memory(&slice, 3, now - 600_000);
         tell(&slice);
+        slice.domain.join_retakes();
+        let hosts_before_the_look = slice.domain.node_groups();
+        if !hosts_before_the_look.is_empty() {
+            slice.domain.stop_sdk_owners();
+        }
+        assert_eq!(hosts_before_the_look, Vec::<i32>::new(), "the message brought a host back before the gate looked at the memory");
         gate_look(&slice).await;
         assert_eq!(slice.starts().len(), starts, "no host starts while the gate holds the turn");
         assert_eq!(running_reason(&slice.domain), Some(RunningReason::Memory));

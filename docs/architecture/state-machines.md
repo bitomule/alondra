@@ -2030,8 +2030,9 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
 | Admitted | [`now-at ≥ IN_FLIGHT` and, for a start, its launch no longer under way] | gone | `holds_slot` (F-ENGINE-1, fixed in `e7b898c30`) |
 | Turn waiting | `grant_turns` [a slot is free and, if its host rested, `room_for_a_host` finds room on the disk and in memory] | Granted | the disk a resting task's host needs is reserved (`reserve_admission`); `turns_due`, `crates/engine-admission/src/admission.rs` |
 | Turn waiting | `record_turn_holds` / `pass_at` [no slot, or no room for its host] | Turn waiting, held | `RecordTurnHolds` stores `slot`, `memory` or `disk` as the task's `turn_held` (`turn_holds`, `record_holds`), which reads as the reason `turn`, `memory` or `disk` |
+| Turn waiting [owns its slot, its host rested (`needs_a_host`), no admitted return] | something is told to the task (`take_if_unowned`) | Turn waiting | no host starts: `waits_for_slot` says it waits, whether or not a look recorded a hold yet, and the next look decides on the Mac's room |
 | Granted | `take_granted` | Taken | (`crates/engine-ports/src/admission.rs`) |
-| Turn waiting | `grant_turns` / `may_take_turn` [`carries_its_slot`: the task owns a slot, or a command of it runs] | Granted | `carry_slot`, without the queue and without counting the task twice |
+| Turn waiting | `grant_turns` / `may_take_turn` [`carries_its_slot`: the task owns a slot, or a command of it runs; if its host rested, only when `room_for_a_host` finds room] | Granted | `carry_slot`, without the queue and without counting the task twice |
 | Granted (command) | `may_run_commands` → `take_granted` | Taken | the command starts (`crates/command-runs/src/runs.rs::Runs::reconcile`); `go_on` bumps the `turn` watch, which wakes the command loop |
 | (owns a slot, over the limit) | `return_slots` in `pass_at`, `ask` or `may_take_turn` [`at_a_pause`: its turn ended and no command of it runs] | (owns none) | `ReturnSlots`; what it goes on with next waits for its turn |
 | Taken | [domain stops waiting] | out | `settle_turns` (`settle_turns`) |
