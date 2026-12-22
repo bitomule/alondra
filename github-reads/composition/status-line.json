@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e871afeab0771e2935794a738b178290",
+      "fingerprint": "29a68eed37035bfce1c5a65e98509760",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -18,15 +18,30 @@
         },
         {
           "role": "child",
+          "id": "github-reads/status-line/line-on-every-app",
+          "digest": "a804126916830f2a7756049c3dbac6dc50559acba7ee8a8f1a90ae916aab5cd2"
+        },
+        {
+          "role": "child",
           "id": "github-reads/status-line/line-reads-well-in-the-terminal",
           "digest": "92513e4ef042d6ecd437fcce5072136ef9dac8617b6b49d81fd24d343e079c29"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/status-line/line-reads-well-on-the-iphone",
+          "digest": "b22174aaa72fcbae52988a9da3f33cc3a48bfa2274d982fe8d06a7f8e1e53db8"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "e871afeab0771e2935794a738b178290",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
