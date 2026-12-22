@@ -299,6 +299,11 @@ a change of the specs lets the user approve it again with the default branch's c
 Approving it again keeps what the base branch held at that moment as the file's earlier text. A
 reference page the task never proposed is still reviewed with the delivery rather than compared.
 
+A project can also stop keeping specs in a folder while a task still holds an approved file there.
+The task then proposes to retire that file, and once the user approves, the file is removed and the
+delivery is accepted without it. A file the task never approved outside the folders of specs cannot
+be proposed, nor can new text for one it did.
+
 Every commit the delivery reads is compared this way: the one the task's worktree is at and the
 commit of each of its pull requests, so a pull request whose branch brought the default branch in
 with a clean merge is accepted too. Only the worktrees of the task's own repository are compared

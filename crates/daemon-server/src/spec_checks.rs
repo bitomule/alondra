@@ -25,10 +25,12 @@ pub(crate) fn read(domain: &dyn Runtime, state: &DomainState, task: &TaskId, cha
 pub(crate) fn read_with(port: &dyn SpecWorktrees, images: &dyn KeptImages, state: &DomainState, task: &TaskId, changes: &SpecFiles) -> Result<SpecCheck, DomainError> {
     let Some(root) = port.own(state, task) else { return Ok(SpecCheck::default()) };
     let head = port.head(&root).map_err(unreadable)?;
-    let mut over = state.tasks.get(task).and_then(|task| task.specs.approved.as_ref()).map(|approved| approved.allowed()).unwrap_or_default();
+    let approved = state.tasks.get(task).and_then(|task| task.specs.approved.as_ref());
+    let mut over = approved.map(|approved| approved.allowed()).unwrap_or_default();
     over.extend(changes.iter().map(|(path, content)| (path.clone(), content.clone())));
     let with_approved = Overlay { base: &*head, changes: &over, images };
-    let mut check = specs::check(&with_approved, changes, images);
+    let approved_files = approved.map(|approved| approved.files.clone()).unwrap_or_default();
+    let mut check = specs::check_with_approved(&with_approved, changes, &approved_files, images);
     if check.dirs.probata && check.mode != SpecMode::Off && check.problems.is_empty() {
         let found = port.probata_proposal(&root, &over).map_err(unreadable)?;
         check.problems = found.into_iter().map(|problem| SpecProblem { path: problem.path, line: problem.line, code: "probata".into(), message: problem.message }).collect();

@@ -2717,7 +2717,7 @@ mod tests {
     /// ones the engine gives, as its own tests check them.
     mod probata {
         use super::*;
-        use super::super::approval_packet::{approve_plan, authoring, hand_over, implementing, must, node, written, TASK};
+        use super::super::approval_packet::{answer_change, approve_plan, authoring, hand_over, implementing, implementing_with, must, node, written, TASK};
         use crate::spec_checks;
         use alondra_core::text::Lang;
         use alondra_domain_model::person_judgment::JudgedRule;
@@ -3114,7 +3114,10 @@ mod tests {
         }
 
         fn proposing(repo: &Repo, state: &mut DomainState, agent: &str, files: &[(&str, &str)], amendment: bool) -> Result<(), DomainError> {
-            let files: Vec<SpecFile> = files.iter().map(|(path, text)| SpecFile::of((*path).into(), Some((*text).into()))).collect();
+            sending(repo, state, agent, files.iter().map(|(path, text)| SpecFile::of((*path).into(), Some((*text).into()))).collect(), amendment)
+        }
+
+        fn sending(repo: &Repo, state: &mut DomainState, agent: &str, files: Vec<SpecFile>, amendment: bool) -> Result<(), DomainError> {
             let changes = specs::proposal(SpecLevel::Light, &files).unwrap();
             let check = spec_checks::read_with(repo, &NoImages, state, &TASK.into(), &changes)?;
             let command = if amendment { Command::ProposeAmendment { task_id: TASK.into(), amendment_id: "a1".into(), files, check, summary: serde_json::from_value(serde_json::json!({ "headline": "Refunds give back what is left", "why": "A refund never gives back more than the order cost", "language": "en", "blocks": [{ "kind": "text", "text": "A refund can be partial" }] })).ok() } } else { Command::ProposeSpecs { task_id: TASK.into(), level: SpecLevel::Light, files, check } };
@@ -3164,6 +3167,81 @@ mod tests {
 
             assert_refused(proposing(&repo, &mut authoring(), "a", &[depends], false), "specs_unreadable", &[SHIPPING, "billing is not a component"]);
             assert_eq!(proposing(&repo, &mut authoring(), "a", &[depends, (BILLING, REFUNDS)], false), Ok(()));
+        }
+
+        const DECISION: &str = "docs/decisions/keep-refunds.md";
+        const KEPT: &str = "---\nid: keep-refunds\nstatus: accepted\n---\n\n# Keep refunds\n";
+
+        /// A task that approved `DECISION` before its project moved to Probata, which keeps no
+        /// specs there, with the change of specs `a1` waiting for the author `a3` to draft it.
+        fn approved_before_probata() -> (Repo, DomainState) {
+            let repo = Repo::new(project());
+            let mut s = implementing_with(DECISION, KEPT);
+            must(&mut s, node("i2"), Command::RequestSpecChange { task_id: TASK.into(), reason: "The project keeps no decisions there any more".into() });
+            hand_over(&mut s, "a3", 3);
+            (repo, s)
+        }
+
+        fn retiring(repo: &Repo, s: &mut DomainState, path: &str) -> Result<(), DomainError> {
+            sending(repo, s, "a3", vec![SpecFile::of(path.into(), None)], true)
+        }
+
+        fn delivered(repo: &Repo, s: &DomainState) -> Result<(), DomainError> {
+            spec_checks::delivery_refusal_with(repo, s, &TASK.into()).map_or(Ok(()), Err)
+        }
+
+        fn approved_file(s: &DomainState, path: &str) -> Option<specs::SpecContent> {
+            s.tasks[&TaskId::from(TASK)].specs.approved.as_ref().unwrap().files[path].clone()
+        }
+
+        // spec: task-flow/probata-proposals/an-approved-file-outside-the-folders-is-retired [unit]
+        #[test]
+        fn an_approved_file_outside_the_spec_folders_is_retired_once_the_user_approves_it() {
+            let (repo, mut s) = approved_before_probata();
+
+            assert_eq!(retiring(&repo, &mut s, DECISION), Ok(()));
+            assert_eq!(s.tasks[&TaskId::from(TASK)].specs.amendments[0].state, AmendmentState::Proposed);
+            assert_eq!(approved_file(&s, DECISION), Some(KEPT.into()), "nothing is retired before the user answers");
+            answer_change(&mut s, "approve");
+            written(&mut s);
+
+            assert_eq!(approved_file(&s, DECISION), None);
+            assert_eq!(delivered(&repo, &s), Ok(()));
+        }
+
+        // spec: task-flow/probata-proposals/a-refused-retirement-changes-nothing [unit]
+        #[test]
+        fn an_approved_file_the_user_does_not_retire_is_still_delivered_as_approved() {
+            let (repo, mut s) = approved_before_probata();
+
+            retiring(&repo, &mut s, DECISION).unwrap();
+            answer_change(&mut s, "reject");
+
+            assert_eq!(approved_file(&s, DECISION), Some(KEPT.into()));
+            assert_refused(delivered(&repo, &s), "specs_differ", &[DECISION]);
+        }
+
+        // spec: task-flow/probata-proposals/outside-the-folders-only-an-approved-file-is-retired [unit]
+        #[test]
+        fn a_file_never_approved_outside_the_spec_folders_is_not_retired() {
+            const OTHER: &str = "docs/decisions/other.md";
+            let (repo, mut s) = approved_before_probata();
+            let cards = s.interactions.len();
+
+            assert_refused(retiring(&repo, &mut s, OTHER), "specs_unreadable", &[OTHER]);
+
+            assert_eq!(s.tasks[&TaskId::from(TASK)].specs.amendments[0].state, AmendmentState::Requested);
+            assert_eq!(s.interactions.len(), cards);
+        }
+
+        // spec: task-flow/probata-proposals/outside-the-folders-an-approved-file-takes-no-text [unit]
+        #[test]
+        fn an_approved_file_outside_the_spec_folders_takes_no_new_text() {
+            let (repo, mut s) = approved_before_probata();
+
+            let refused = proposing(&repo, &mut s, "a3", &[(DECISION, "# Keep refunds for a year\n")], true);
+
+            assert_refused(refused, "specs_unreadable", &[DECISION, "it can only be retired: send it without text"]);
         }
 
         // spec: task-flow/probata-proposals/approved-files-are-delivered-as-approved [unit]
@@ -3265,8 +3343,13 @@ mod approval_packet {
 
     /// A task in stages whose implementer `i2` works on the plan and specs the user approved.
     pub(super) fn implementing() -> DomainState {
+        implementing_with(PARTIAL_PATH, PARTIAL)
+    }
+
+    /// `implementing`, whose user approved `text` for the file `path`.
+    pub(super) fn implementing_with(path: &str, text: &str) -> DomainState {
         let mut s = authoring();
-        must(&mut s, node("a"), Command::ProposeSpecs { task_id: TASK.into(), level: SpecLevel::Light, files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(PARTIAL.into()))],
+        must(&mut s, node("a"), Command::ProposeSpecs { task_id: TASK.into(), level: SpecLevel::Light, files: vec![SpecFile::of(path.into(), Some(text.into()))],
             check: SpecCheck { mode: SpecMode::Committed, ..Default::default() } });
         approve_plan(&mut s);
         written(&mut s);
@@ -3282,6 +3365,11 @@ mod approval_packet {
             mcp_server: None, prompt: DecisionPrompt::Card { body: plan.into(), options: Hold::Plan.options_offering(false), card } });
         must(s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: decision_card_id(&TaskId::from(TASK), 1, 7), option_id: Hold::APPROVE.into(), inputs: BTreeMap::new() });
         must(s, Actor::System, Command::RecordDecisionSettled { task_id: TASK.into(), generation: 1, epoch: 7 });
+    }
+
+    /// The user answers the card of the change of specs `a1` with `option`.
+    pub(super) fn answer_change(s: &mut DomainState, option: &str) {
+        must(s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: InteractionId(format!("spec-amendment-{TASK}-a1")), option_id: option.into(), inputs: BTreeMap::new() });
     }
 
     // spec: task-flow/approval-notice/approved-before-handover-started [unit]
