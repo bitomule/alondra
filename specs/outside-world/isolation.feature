@@ -35,6 +35,13 @@ Feature: Nothing in a scenario reaches the real Mac, GitHub or the network unsee
       | runs the program /usr/bin/true  | process /usr/bin/true   |
       | looks up the host example.invalid | network example.invalid |
 
+  @id:git-only-on-its-own-repositories @unit
+  Scenario: Git on a repository the scenario did not make is a leak
+    Given a scenario whose steps all succeed and a git repository outside the scenario's temporary folder
+    When the daemon runs "git status" in that repository
+    Then git does not run and the scenario fails with a leak that says "process git status"
+    And "git status" in a folder of no repository answers as git does there, with exit code 128, and is no leak
+
   @id:an-hour-after-a-merge @unit
   Scenario: An hour passes after a merge without a call to the real GitHub
     Given a scenario whose delivered pull request Alondra merged
@@ -49,5 +56,6 @@ Feature: Nothing in a scenario reaches the real Mac, GitHub or the network unsee
 
     Examples:
       | ends                         |
+      | ends well                    |
       | fails a check after a restart |
       | panics with the host running |
