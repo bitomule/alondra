@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "518b86fd1101a6cd262088d62a3c3990",
+      "fingerprint": "8f3ce50e4a0d56586ae55c6999127e41",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -89,7 +89,7 @@
         {
           "role": "child",
           "id": "task-flow/probata-delivery/the-skill-says-it",
-          "digest": "d5ae456b82931c79e855f38b04c6f2f4e2cccd33f8208f8ac5082a033e8b8940"
+          "digest": "966b29262176ef4004b07c874376618fa0091b8d1f37ac8c63006714c7396a65"
         },
         {
           "role": "child",
@@ -102,6 +102,11 @@
           "digest": "476cab625e5d8a238f6e4521f97c7a1edcd75db67a33fbe11bf43ccabea2c5d4"
         }
       ]
+    },
+    {
+      "fingerprint": "518b86fd1101a6cd262088d62a3c3990",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ceffb1f69b0f29000baa69f23586610c",
