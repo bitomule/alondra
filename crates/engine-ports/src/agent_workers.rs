@@ -129,6 +129,9 @@ pub trait AgentWorker: Send {
     fn ended_handoffs(&self, grant: &OwnerGrant, state: &AdapterState, commands: &[&[u8]]) -> Result<Vec<HandoffProof>, AdapterError>;
     /// Resumes the native session `session`; a provider that cannot refuses it as unsupported.
     fn continue_session(&mut self, session: &str) -> Result<(), AdapterError>;
+    /// The first input of the host launched next goes after `context`: the session it opens takes
+    /// over from an earlier one.
+    fn hand_over(&mut self, context: String);
     fn stage_input(&mut self, metadata: InputMetadata<'_, '_>) -> Result<(), AdapterError>;
     fn prepare(&mut self, attempt: &DispatchAttempt, metadata: InputMetadata<'_, '_>) -> Result<PreparedCommand, AdapterError>;
     fn submit(&mut self, command: &CommittedCommand) -> Result<Handoff, AdapterError>;

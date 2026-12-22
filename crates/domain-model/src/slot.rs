@@ -18,6 +18,16 @@ pub struct HostIncarnation {
     pub owner: u64,
 }
 
+/// What Alondra knows of the host a task records: only a proved death lets another one start.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Liveness {
+    Alive,
+    Dead,
+    /// Its owner is gone and neither a new one nor the end of its process has settled it.
+    Unknown,
+}
+
 /// What a task asks of the gate in its current state, read from its lifecycle, its commands and
 /// its cards. Never stored: every step derives it again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,6 +51,9 @@ struct TurnWait {
 pub struct TaskSlot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     host: Option<HostIncarnation>,
+    /// What was last proved of its last host, when that is not that it runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    proved: Option<Liveness>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     waits: Option<TurnWait>,
     /// When it started waiting for the turn a pause interrupted: it goes back to the queue there.
@@ -97,19 +110,66 @@ impl TaskSlot {
 
     pub fn host_started(&mut self, incarnation: HostIncarnation) {
         self.host = Some(incarnation);
+        self.proved = None;
     }
 
     /// A host of the task exited: only the current one is the task's, and the exit of one it
     /// replaced changes nothing.
     pub fn host_exited(&mut self, incarnation: HostIncarnation) {
         if self.host == Some(incarnation) {
-            self.host = None;
+            self.host_gone();
         }
     }
 
-    /// Alondra started: `alive` is the host that still runs, if any.
-    pub fn reconcile(&mut self, alive: Option<HostIncarnation>) {
-        self.host = alive;
+    pub fn liveness(&self) -> Liveness {
+        match self.host {
+            Some(_) if self.proved == Some(Liveness::Unknown) => Liveness::Unknown,
+            Some(_) => Liveness::Alive,
+            None => Liveness::Dead,
+        }
+    }
+
+    /// Its last host ended and no other started since: a turn left open runs nowhere.
+    pub fn host_is_gone(&self) -> bool {
+        self.host.is_none() && self.proved == Some(Liveness::Dead)
+    }
+
+    /// Alondra started and no owner has attached to the host yet.
+    pub fn owner_lost(&mut self) {
+        if self.host.is_some() {
+            self.proved = Some(Liveness::Unknown);
+        }
+    }
+
+    /// No host could take the task. The one recorded, if any, was not seen to end.
+    pub fn start_failed(&mut self) {
+        match self.host {
+            Some(_) => self.owner_lost(),
+            None => self.host_gone(),
+        }
+    }
+
+    /// A new execution of the task was admitted: how the host of the one before ended is past.
+    pub fn execution_admitted(&mut self) {
+        if self.host.is_none() {
+            self.proved = None;
+        }
+    }
+
+    fn host_gone(&mut self) {
+        self.host = None;
+        self.proved = Some(Liveness::Dead);
+    }
+
+    /// Alondra started: `alive` is the host an owner attached to, if any. A host whose process still
+    /// exists with no owner attached (`unknown`) stays until a fact settles it.
+    pub fn reconcile(&mut self, alive: Option<HostIncarnation>, unknown: bool) {
+        match alive {
+            Some(incarnation) => self.host_started(incarnation),
+            None if unknown => self.owner_lost(),
+            None if self.host.is_some() => self.host_gone(),
+            None => {}
+        }
     }
 }
 
@@ -120,7 +180,7 @@ impl Situation {
 
     /// Nobody can move the task, or it waits for another one: it works in no slot meanwhile.
     fn stopped(self) -> bool {
-        matches!(self, Self::Paused | Self::Waiting(WaitsFor::Usage | WaitsFor::ProviderApi | WaitsFor::Machine | WaitsFor::Disk | WaitsFor::Tasks))
+        matches!(self, Self::Paused | Self::Waiting(WaitsFor::Usage | WaitsFor::ProviderApi | WaitsFor::Machine | WaitsFor::Disk | WaitsFor::Tasks | WaitsFor::CannotStart))
     }
 }
 
@@ -459,13 +519,17 @@ mod tests {
     }
 
     #[test]
-    fn a_start_of_alondra_keeps_only_the_host_that_lives() {
+    fn a_start_of_alondra_keeps_the_host_that_lives_or_may_live_and_no_other() {
         let mut slot = TaskSlot::default();
         slot.host_started(ONE);
-        slot.reconcile(Some(ONE));
-        assert_eq!(slot.host(), Some(ONE));
-        slot.reconcile(None);
-        assert_eq!(slot.host(), None);
+        slot.reconcile(Some(ONE), false);
+        assert_eq!((slot.host(), slot.liveness()), (Some(ONE), Liveness::Alive));
+        slot.reconcile(None, true);
+        assert_eq!((slot.host(), slot.liveness()), (Some(ONE), Liveness::Unknown));
+        slot.reconcile(None, false);
+        assert_eq!((slot.host(), slot.liveness(), slot.host_is_gone()), (None, Liveness::Dead, true));
+        slot.execution_admitted();
+        assert!(!slot.host_is_gone(), "what is starting is not a turn whose host ended");
     }
 
     fn came_back(back: &[(&str, CameBack)]) -> Returns {

@@ -1738,6 +1738,40 @@ async fn a_close_that_waits_for_a_change_of_session_that_is_aborted_closes_the_t
     assert!(slice.domain.store.lock().unwrap().task_closings().unwrap().is_empty(), "no close attempt failed");
 }
 
+// A close whose request to clean up went to a new session no host could start failed every time,
+// because nobody could take the task over, and its third failure left the user a card.
+// spec: task-close/session-change/close-after-the-change-is-aborted [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_close_whose_new_session_no_host_can_start_closes_the_task_without_a_card() {
+    use crate::sdk_owner::SdkOwners as _;
+    use crate::sdk_owner::fixtures::{NoClaudeSessions, Slice, TASK};
+    let slice = Slice::new();
+    let agent = closing_while_its_session_changes(&slice).await;
+    slice.hosts.hosts.block_launches(true);
+    let timing = Timing::new(None);
+    let now = alondra_core::now_millis();
+    let runtime: Arc<dyn Runtime> = slice.domain.clone();
+    for _ in 0..10 {
+        if slice.domain.store.lock().unwrap().provider_transition(&TASK.into()).unwrap().is_some() {
+            let _ = crate::provider_transition::advance(&runtime, &TASK.into()).await;
+        }
+        crate::admission::pass_at(&*slice.domain, &slice._home, alondra_core::now_millis()).await.unwrap();
+        slice.domain.join_retakes();
+        pass(&*slice.domain, &NoClaudeSessions, &timing, now).await.unwrap();
+        assert_no_failed_close(&slice);
+    }
+
+    let state = slice.domain.state().unwrap();
+    let task = &state.tasks[&TaskId::from(TASK)];
+    assert_eq!((task.state, task.wrap_up.node), (TaskState::Done, Some(NodeEnd::Gone)), "nobody can clean up, so the task closes");
+    assert_eq!(slice.starts().len(), 1, "no host started: {:?}", slice.starts());
+    assert!(!slice.domain.owns_sdk_host(&agent));
+    let open: Vec<_> = state.interactions.values().filter(|card| state.open(card)).map(|card| card.id.clone()).collect();
+    assert!(open.is_empty(), "neither the user nor the orchestrator has a card left: {open:?}");
+    assert!(slice.domain.store.lock().unwrap().task_closings().unwrap().is_empty(), "no close attempt failed");
+}
+
 // spec: task-close/session-change/held-by-alondra-is-named [unit]
 #[test]
 fn a_host_folder_only_alondra_holds_is_named_so_when_its_end_fails() {
