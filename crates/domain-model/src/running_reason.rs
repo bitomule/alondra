@@ -52,15 +52,36 @@ impl DomainState {
         if task.paused_in_queue.is_some() {
             return RunningReason::Paused;
         }
+        if super::runs_commands(task) {
+            return RunningReason::Commands;
+        }
+        if task.queued() {
+            return task.turn_held.map_or(RunningReason::Turn, RunningReason::from);
+        }
+        match self.unslotted_reason(task) {
+            RunningReason::Turn if self.lifecycle_of(&task.id).is_ok_and(|lifecycle| self.paused_by_the_user(&lifecycle)) => RunningReason::Turn,
+            RunningReason::Turn | RunningReason::AlondraStep if self.starts_its_turn(task) => RunningReason::Working,
+            RunningReason::Turn => RunningReason::AlondraStep,
+            reason => reason,
+        }
+    }
+
+    /// A task at work in its own slot whose host is up and whose turn Alondra is about to run: it hands it
+    /// an input or wakes it.
+    fn starts_its_turn(&self, task: &Task) -> bool {
+        self.goes_on_in_its_slot(task) && !self.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.host_released()) && (task.slot.waits() || matches!(self.live_state(&task.id),
+            Some(LiveState::Working(Worker::Alondra(Step::Starting | Step::Delivering | Step::Waking)))))
+    }
+
+    /// The reason of a task that is not in the queue: what its lifecycle says. A node the user paused and
+    /// resumed waits for its turn in the gate's queue of resumes, which is not the tasks' queue.
+    fn unslotted_reason(&self, task: &Task) -> RunningReason {
         let Ok(lifecycle) = self.lifecycle_of(&task.id) else { return RunningReason::AlondraStep };
         if self.paused_by_the_user(&lifecycle) {
             return task.turn_held.map_or(RunningReason::Paused, RunningReason::from);
         }
         if matches!(lifecycle.activity(), ActivityView::Working | ActivityView::OwnWork) && !lifecycle.host_released() {
             return RunningReason::Working;
-        }
-        if works_on_commands(task) {
-            return RunningReason::Commands;
         }
         let held = |otherwise| task.turn_held.map_or(otherwise, RunningReason::from);
         if self.commands_wait_for_slot(task) && self.waits_for_turn(&task.id) {
@@ -90,7 +111,7 @@ impl DomainState {
         }
     }
 
-    fn paused_by_the_user(&self, lifecycle: &TaskLifecycle) -> bool {
+    pub(crate) fn paused_by_the_user(&self, lifecycle: &TaskLifecycle) -> bool {
         lifecycle.awaits() == Some(&Await::Instruction) || lifecycle.cards().into_iter().any(|(card, reason)|
             reason == WaitReason::Pause && lifecycle.card_owner(card) == Some(Owner::User) && self.node_pause_card(card))
     }
@@ -132,8 +153,8 @@ impl DomainState {
 
     /// Whether something of `task` still waits for a turn the gate gives.
     pub fn turn_may_be_held(&self, task: &TaskId) -> bool {
-        self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.waits_for_slot() || self.paused_by_the_user(&lifecycle)
-            || matches!(lifecycle.live(), Some(LiveState::WaitingCapacity(Capacity::Gate | Capacity::Machine))))
-            || self.tasks.get(task).is_some_and(|t| self.commands_wait_for_slot(t))
+        self.tasks.get(task).is_some_and(|t| t.slot.waits() || self.starts_in_its_slot(t))
+            || self.lifecycle_of(task).is_ok_and(|lifecycle| self.paused_by_the_user(&lifecycle)
+                || matches!(lifecycle.live(), Some(LiveState::WaitingCapacity(Capacity::Machine))))
     }
 }

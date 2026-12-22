@@ -292,16 +292,6 @@ fn a_node_that_took_the_changes_and_asks_the_orchestrator_is_not_delivering() {
     assert_eq!((owed.party, owed.owed), (alondra_domain::Party::Alondra, alondra_domain::Owed::Answer), "the orchestrator owes the answer, not the user");
 }
 
-#[test]
-fn a_paused_task_the_gate_queues_waits_for_a_slot_and_nothing_else_changes() {
-    assert_eq!(Situation::Paused.queued_at_gate(true), Situation::Waiting(WaitsFor::Slot));
-    assert_eq!(Situation::Paused.queued_at_gate(false), Situation::Paused);
-    for other in [Situation::NeedsYou, Situation::Finished, Situation::Cancelled, Situation::Working(Doing::Turn),
-        Situation::Waiting(WaitsFor::Disk), Situation::Delivered(Delivery::ForReview)] {
-        assert_eq!(other.queued_at_gate(true), other);
-    }
-}
-
 /// A task is in the inbox while it waits for the user, working while it uses a slot and queued
 /// otherwise; once it ended it counts as nothing.
 #[test]

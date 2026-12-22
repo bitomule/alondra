@@ -242,7 +242,7 @@ fn a_disk_pause_ends_with_the_move_of_the_task_it_paused() {
     assert_eq!(situation(&s), Situation::Waiting(WaitsFor::Disk));
     moved_and_deferred(&mut s);
     assert_eq!(s.node_pause(&"a".into()), None, "the pause ended with the node it paused");
-    assert_eq!(situation(&s), Situation::Waiting(WaitsFor::Slot), "it goes on on the account it moved to");
+    assert_eq!(situation(&s), Situation::Waiting(WaitsFor::Step(AlondraStep::Starting)), "it goes on on the account it moved to");
     assert_eq!(s.lifecycle_of(&"t".into()).unwrap().pending_inputs().len(), 1);
 }
 
@@ -277,7 +277,7 @@ fn a_move_to_another_account_ends_the_usage_limit_of_the_account_the_task_left()
     assert_eq!(s.live_state(&"t".into()), Some(LiveState::WaitingCapacity(Capacity::Usage)));
     moved_and_deferred(&mut s);
     left_the_limit_for_the_account_it_moved_to(&s, &card);
-    assert_eq!(situation(&s), Situation::Waiting(WaitsFor::Slot), "it starts on the account it moved to");
+    assert_eq!(situation(&s), Situation::Waiting(WaitsFor::Step(AlondraStep::Starting)), "it starts on the account it moved to");
     must(&mut s, Actor::System, Command::AdmitExecution { provider: Provider::Claude, task_id: "t".into(), agent_id: "b".into(), conversation: "next".into(),
         instance: "next".into(), host: "sdk-host".into(), model: None, account: None, leaves_limit: None });
     assert_eq!(s.tasks[&TaskId::from("t")].account_key(), claude());
@@ -357,7 +357,7 @@ fn a_task_resting_after_a_move_leaves_the_usage_limit_when_it_moves_again() {
     let second = AccountKey::new(Provider::Claude, AccountId::parse("second").unwrap());
     move_to(&mut s, second.clone()).unwrap();
     left_the_limit_for_the_account_it_moved_to(&s, &card);
-    assert_eq!(situation(&s), Situation::Waiting(WaitsFor::Slot), "it starts on the account it moved to");
+    assert_eq!(situation(&s), Situation::Waiting(WaitsFor::Step(AlondraStep::Starting)), "it starts on the account it moved to");
 }
 
 /// A turn the usage limit holds may never end, so its task still reads as at work: the account it
