@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "d9de6ecc5330fa59dcdccb45fca46a6e",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "boundary",
+          "id": "spec-engine/surface",
+          "digest": "700f694eb2391fc02a9eedb6a8d7a67b"
+        },
+        {
+          "role": "contract",
+          "id": "specs/spec-engine/surface.txt",
+          "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": "Cargo.toml",
+          "digest": "1bac45a3aecdbb255ba4dc238f13d7e2"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/probata_reading.rs",
+          "digest": "72796fea80c1ff745f9a8c1427448f46"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "d33fa514be51abfe5644077de137b248"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "cd6a5c38c357289277008904c6a8a77c"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "crates/system/src/probata_reading_tests.rs",
+          "digest": "aa11a882b708f0d66a5d42200c15fe3c"
+        }
+      ]
+    }
+  ]
+}
