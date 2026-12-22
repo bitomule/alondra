@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0af962502ee2e3c5e232bdaa7f76e998",
+      "fingerprint": "8c0acc670b7ad5c129aab750e5c03f56",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "code",
           "id": "AGENTS.md#Alondra agent instructions > Build and test",
-          "digest": "66f59bcb98fafe6cee69a21db5a433f0"
+          "digest": "832ccd1dec739ca78e35b1a150900ecb"
         },
         {
           "role": "code",
@@ -24,7 +24,7 @@
         {
           "role": "code",
           "id": "crates/command-runs/src/lib.rs",
-          "digest": "75ed97836504a3dd8b3591f11a1b9874"
+          "digest": "9279e2f9b18ce7f3424dea13996f0d0e"
         },
         {
           "role": "code",
@@ -34,7 +34,37 @@
         {
           "role": "code",
           "id": "crates/command-runs/src/runs.rs",
-          "digest": "df2c91ee7ca24a60ceef5365231b7e7e"
+          "digest": "9f00ffbf4eb3814fc2252698a4c29878"
+        },
+        {
+          "role": "code",
+          "id": "crates/engine-admission/src/admission/tests.rs",
+          "digest": "2b113c18ae8c71ab2e67fdc859ac003f"
+        },
+        {
+          "role": "code",
+          "id": "crates/engine-admission/src/lib.rs",
+          "digest": "59292203618d06e92bd55b342d975735"
+        },
+        {
+          "role": "code",
+          "id": "crates/engine-doubles/src/gate.rs",
+          "digest": "61ca4e63dfd5663b1e2aef53c87a36b1"
+        },
+        {
+          "role": "code",
+          "id": "crates/engine-ports/src/admission.rs",
+          "digest": "fff28c989bdc27cae765fe15e3393e6a"
+        },
+        {
+          "role": "code",
+          "id": "crates/engine-ports/src/gate.rs",
+          "digest": "d7d1bae864142b4892d55ccb5584a71a"
+        },
+        {
+          "role": "code",
+          "id": "docs/architecture/admission.md",
+          "digest": "58ef2f3432cb2c2bc7d0069b2f929f56"
         },
         {
           "role": "code",
@@ -67,6 +97,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "0af962502ee2e3c5e232bdaa7f76e998",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b5dbb17bec0ac9729ac4b44e60ea379c",
