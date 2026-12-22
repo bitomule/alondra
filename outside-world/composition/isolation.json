@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "15c65bd9564e6cd9d864fa0aa3c5517c",
+      "verdict": "unmet",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "outside-world/isolation/a-leak-fails-the-scenario",
+          "digest": "b9c058e1132e043231563bc1d21d06cad2c4cfd40a59e31e29fbb208efde1fe9"
+        },
+        {
+          "role": "child",
+          "id": "outside-world/isolation/an-hour-after-a-merge",
+          "digest": "e2fed3d0b31711fd33c77db2fa1102d346abf80b79fc77542e8dbea08979fb16"
+        },
+        {
+          "role": "child",
+          "id": "outside-world/isolation/hosts-end-with-the-scenario",
+          "digest": "0968bae27b624e406a1ffc13a40bcefad9a8d9c550d9219349d5f492fb9bf3e4"
+        },
+        {
+          "role": "child",
+          "id": "outside-world/isolation/isolated-until-it-ends",
+          "digest": "a52b1de04d7cc6a679faace376cbb816bcc00e7793cb9d33d060111e34323f9a"
+        },
+        {
+          "role": "child",
+          "id": "outside-world/isolation/production-code-uses-the-door",
+          "digest": "60bbfad005635e12052ba9688542b01f6222ad5bf63057440a4e2ca1790701a8"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
