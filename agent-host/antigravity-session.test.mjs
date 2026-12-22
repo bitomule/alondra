@@ -3,6 +3,7 @@ import { appendFileSync, chmodSync, existsSync, linkSync, lstatSync, mkdirSync, 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
+import { antigravityRefusal } from './antigravity-veto.js';
 import { AntigravitySession, ANTIGRAVITY_CAPABILITIES, ANTIGRAVITY_VERSION, CREDENTIAL_ENVIRONMENT, alondraMcpEnvironment, antigravityEnvironment, parseAgyVersion, agyVersionSupported, readKeyFile } from './antigravity-session.js';
 import { InputNotOffered } from './host-session.js';
 import { APP_DATA_REFUSAL, SIGNING_KEY_REFUSAL, USER_COMMANDS_REFUSAL, WALK_REFUSAL } from './node-veto.js';
@@ -519,6 +520,30 @@ test('a refused call without a reject once option is cancelled, and plan mode re
   await f.next((event) => method('alondra/promptEnded')(event) && event.payload.params.inputId === input(4));
   assert.equal(f.events.filter((event) => event.type === 'decision_requested').length, 1);
   assert.deepEqual(vetoed(f.events), [WALK_REFUSAL, USER_COMMANDS_REFUSAL]);
+});
+
+/**
+ * Each shared case as the calls agy asks permission for: `read_file`, `write_file` and `edit_file`
+ * with their `Path` (https://antigravity.google/docs/hooks/), and the retired `view_file` and
+ * `write_to_file` with `AbsolutePath` and `TargetFile`. Searches and the self-wake tools have no agy call here.
+ */
+function agyCalls({ tool, input }) {
+  if (tool === 'Bash' || tool === 'Monitor') return [{ name: 'run_command', rawInput: { CommandLine: input.command } }];
+  if (typeof input.file_path !== 'string') return [];
+  return [
+    ...['read_file', 'write_file', 'edit_file'].map((name) => ({ name, rawInput: { Path: input.file_path } })),
+    { name: 'view_file', rawInput: { AbsolutePath: input.file_path } },
+    { name: 'write_to_file', rawInput: { TargetFile: input.file_path } },
+  ];
+}
+
+const vetoCases = JSON.parse(readFileSync(resolve('crates/core/fixtures/node-veto-cases.json'), 'utf8'))
+  .flatMap((entry) => agyCalls(entry).map((call) => ({ call, refusal: entry.refusal })));
+
+// spec: antigravity/permissions/veto-same-answers [unit]
+test('every shared case, as agy asks it, gets the answer the list gives', () => {
+  assert(vetoCases.length > 50);
+  for (const entry of vetoCases) assert.equal(antigravityRefusal(entry.call, '/Users/ana/Projects/app') ?? null, entry.refusal, JSON.stringify(entry));
 });
 
 // spec: antigravity/permissions/dont-ask-rejects-the-rest [unit]
