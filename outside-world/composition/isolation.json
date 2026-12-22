@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "15c65bd9564e6cd9d864fa0aa3c5517c",
-      "verdict": "unmet",
+      "fingerprint": "b40b9db32169042e05aac3680890686b",
+      "verdict": "met",
       "evidence": [],
       "inputs": [
         {
@@ -18,8 +18,13 @@
         },
         {
           "role": "child",
+          "id": "outside-world/isolation/git-only-on-its-own-repositories",
+          "digest": "946d7021821bd1367a1ae84868c875e0bd8626889024fdc7a024ba74796d04b2"
+        },
+        {
+          "role": "child",
           "id": "outside-world/isolation/hosts-end-with-the-scenario",
-          "digest": "0968bae27b624e406a1ffc13a40bcefad9a8d9c550d9219349d5f492fb9bf3e4"
+          "digest": "67a76c456014310fb82ead63d7b0ffc87abcf37fa6aed03356df09a751726526"
         },
         {
           "role": "child",
@@ -37,6 +42,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "15c65bd9564e6cd9d864fa0aa3c5517c",
+      "verdict": "unmet",
+      "evidence": []
     }
   ]
 }
