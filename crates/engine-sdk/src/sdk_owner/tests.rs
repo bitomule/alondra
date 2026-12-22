@@ -1,4 +1,4 @@
-// implements: node-veto/refusals/hosts-before-the-veto
+// implements: node-veto/refusals
 //! The vertical slice through the real owner: the daemon's store, commands and `own`, the pinned
 //! Node host with the official SDK, and a fake native Claude that answers each prompt with a
 //! result. Each step waits on the host's next event, never on a clock.

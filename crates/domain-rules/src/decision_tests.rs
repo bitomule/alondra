@@ -1,4 +1,4 @@
-// implements: node-veto/refusals/hosts-before-the-veto
+// implements: node-veto/refusals
 //! Decisions Claude asks for through a task's SDK execution: what Alondra decides by itself, the
 //! cards the user decides the rest on, and what each answer tells Claude.
 use super::lifecycle_tests::{assert_aggregate_rules, deliver, exec, kinds, last, must, node, refused_unchanged, sdk_turn, task, user, world};

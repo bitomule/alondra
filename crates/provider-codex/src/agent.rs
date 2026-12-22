@@ -1,4 +1,4 @@
-// implements: node-veto/refusals/hosts-before-the-veto
+// implements: node-veto/refusals
 //! Codex, through its app-server host. The engine reaches this provider only through the port `AgentProvider`, which
 //! `wire` adds to the registry.
 use alondra_agent_application::{Normalization, ObservationMetadata, ObservationNormalizer};
