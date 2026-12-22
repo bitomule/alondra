@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a1c22e3cc6cc1c49b15a3e83d52c08db",
-      "verdict": "met",
+      "fingerprint": "8f5522f52c7cadc400ee064f1d5a15b2",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
@@ -39,7 +39,7 @@
         {
           "role": "code",
           "id": "agent-host/fake-agy-acp.mjs",
-          "digest": "adc5ec213e66a01c8a629b03bf41611a"
+          "digest": "3ae2ea3d75df0de2e9821199d2a13c65"
         },
         {
           "role": "code",
@@ -79,7 +79,7 @@
         {
           "role": "code",
           "id": "crates/system/src/antigravity_account.rs",
-          "digest": "c03f3cea94d2059c61e2990b0c3c0deb"
+          "digest": "604d3166d37d481a037095227b10c3d8"
         },
         {
           "role": "criteria",
@@ -96,7 +96,13 @@
           "id": "review",
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
-      ]
+      ],
+      "model": "claude-opus-5-6"
+    },
+    {
+      "fingerprint": "a1c22e3cc6cc1c49b15a3e83d52c08db",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "fd7fb10dab23f82797d25beb4abb0fbc",
