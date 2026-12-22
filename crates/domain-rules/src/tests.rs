@@ -152,7 +152,7 @@ fn scheduled_request_task(request_id: &str, task_id: &str) -> (Request, Task) {
         documents: BTreeMap::new(),
         archived: false,
         model: None,
-        waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
+        waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
     };
     (request, task)
 }
@@ -3321,9 +3321,15 @@ fn variant_index(c: &Command) -> usize {
         Command::AskJudgment { .. } => 176,
         Command::ReturnSlots { .. } => 177,
         Command::RecordRunModel { .. } => 178,
+        Command::RecordHostStarted { .. } => 179,
+        Command::RecordHostExited { .. } => 180,
+        Command::GrantSlot { .. } => 181,
+        Command::StampQueued { .. } => 182,
+        Command::ReconcileHosts { .. } => 183,
+        Command::ImportQueueTimes { .. } => 184,
     }
 }
-const COMMAND_KINDS: usize = 179;
+const COMMAND_KINDS: usize = 185;
 /// Every command kind naming the given ids. The flag marks commands that only
 /// create a fresh entity and therefore may succeed with an unknown id.
 fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
@@ -3468,6 +3474,12 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::SetPriority { task_id: ids.task.into(), priority: TaskPriority::High }, false),
         (Command::PauseQueuedTask { task_id: ids.task.into(), at: 1 }, false),
         (Command::ResumeQueuedTask { task_id: ids.task.into() }, false),
+        (Command::RecordHostStarted { task_id: ids.task.into(), incarnation: alondra_domain_model::slot::HostIncarnation { generation: 1, owner: 1 } }, false),
+        (Command::RecordHostExited { task_id: ids.task.into(), incarnation: alondra_domain_model::slot::HostIncarnation { generation: 1, owner: 1 } }, false),
+        (Command::GrantSlot { task_id: ids.task.into() }, false),
+        (Command::StampQueued { task_ids: BTreeSet::from([ids.task.into()]), at: 1 }, false),
+        (Command::ReconcileHosts { alive: BTreeMap::from([(ids.task.into(), alondra_domain_model::slot::HostIncarnation { generation: 1, owner: 1 })]) }, false),
+        (Command::ImportQueueTimes { since: BTreeMap::from([(ids.task.into(), 1)]) }, false),
         (Command::RecordTaskStages { task_id: ids.task.into(), staged: false, reason: "Small".into(), selections: Default::default() }, false),
         (Command::RecordRunModel { task_id: ids.task.into(), agent: "agent".into(), model: "claude-opus-5-6".into() }, false),
         (Command::ProposeSpecs { task_id: ids.task.into(), level: crate::SpecLevel::Light, files: vec![], check: Default::default() }, false),

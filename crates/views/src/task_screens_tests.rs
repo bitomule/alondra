@@ -120,7 +120,8 @@ fn the_waiting_group_says_why_new_starts_are_held() {
 fn a_resumed_task_that_waits_for_a_slot_is_in_the_waiting_group() {
     let mut state = quiet();
     node_in(&mut state, NodePhase::ThroughSdk);
-    hold_pause(&mut state, "t-1", "a-1", PauseReason::ByUser);
+    state.lifecycle_journal.insert("t-1".into(), sdk_turn_ended("t-1", "a-1"));
+    state.tasks.get_mut(&"t-1".into()).unwrap().slot.settle(alondra_domain_model::slot::Demand::Turn);
     let live = pacing_live(vec![queued("t-1", 1, SLOTS)], vec![], None);
     let blocks = active_blocks(&state, &live, Client::Tui, Lang::Es);
     assert_eq!(blocks.iter().map(|block| block.title.as_str()).collect::<Vec<_>>(), ["En espera"]);

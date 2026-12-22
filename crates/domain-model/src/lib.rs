@@ -55,7 +55,7 @@ pub mod transition_table;
 pub mod checks;
 mod schedule;
 mod situation;
-mod slot;
+pub mod slot;
 mod stages;
 pub mod implementer_trial;
 pub use implementer_trial::TrialState;

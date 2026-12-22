@@ -214,6 +214,11 @@ const TASK_PRIORITIES: &str = "CREATE TABLE IF NOT EXISTS task_priorities(\
 const TASK_QUEUE_PAUSES: &str = "CREATE TABLE IF NOT EXISTS task_queue_pauses(\
  task_id TEXT PRIMARY KEY REFERENCES tasks(id),\
  since INTEGER NOT NULL);";
+/// The host of a task and the turn it waits for in the gate, kept beside the task;
+/// created on every open like task_relations.
+const TASK_SLOTS: &str = "CREATE TABLE IF NOT EXISTS task_slots(\
+ task_id TEXT PRIMARY KEY REFERENCES tasks(id),\
+ slot TEXT NOT NULL);";
 /// How many times a task's node stopped since the task last moved on, and how the task closed
 /// when it kept stopping; created on every open like task_relations.
 const TASK_STALLS: &str = "CREATE TABLE IF NOT EXISTS task_stalls(\
@@ -765,6 +770,7 @@ impl DomainStore {
         tx.execute_batch(TASK_MERGED_ENDS)?;
         tx.execute_batch(TASK_PRIORITIES)?;
         tx.execute_batch(TASK_QUEUE_PAUSES)?;
+        tx.execute_batch(TASK_SLOTS)?;
         tx.execute_batch(TASK_STALLS)?;
         tx.execute_batch(TASK_OPEN_PRS)?;
         tx.execute_batch(TASK_RELEASED_NODES)?;

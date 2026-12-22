@@ -25,6 +25,8 @@ pub enum Doing {
     AfterMerge,
     /// The commands its node handed Alondra with `run_command`: they run, so the task works.
     Commands,
+    /// It holds a slot of the gate, and Alondra takes this step before its turn runs.
+    Step(AlondraStep),
 }
 
 /// What a waiting task goes on with by itself once it arrives.
@@ -155,6 +157,9 @@ impl DomainState {
             TaskState::Cancelled => return Situation::Cancelled.into(),
             _ => {}
         }
+        if runs_commands(task) && !task.closing() {
+            return Situation::Working(Doing::Commands).into();
+        }
         if listing.needs_you {
             return Situation::NeedsYou.into();
         }
@@ -168,6 +173,10 @@ impl DomainState {
         let Some(obligation) = obligation() else {
             return if lifecycle.phase() == TaskPhase::Cancelled { Situation::Cancelled } else { Situation::Finished }.into();
         };
+        if task.queued() && !task.closing() {
+            let hands = matches!(obligation.owed, Owed::HandInput | Owed::ReadInput | Owed::HandDecision) || self.task_handed_back(&task.id).is_some();
+            return Situation::Waiting(if hands { WaitsFor::Step(AlondraStep::Delivering) } else { WaitsFor::Slot }).into();
+        }
         match obligation.owed {
             Owed::Turn if self.work_after_merge(&task.id, &lifecycle).is_some() => return Situation::Working(Doing::AfterMerge).into(),
             Owed::Turn => return Situation::Working(Doing::Turn).into(),
@@ -211,6 +220,23 @@ impl DomainState {
         if lifecycle.finishing_intent() == Some(FinishIntent::Cancel) {
             return Situation::Cancelled.into();
         }
+        if task.owns_slot() && matches!(obligation.owed, Owed::Start | Owed::Room(Capacity::Gate)) {
+            return match task.turn_held {
+                Some(crate::running_reason::TurnHold::Memory) => Situation::Waiting(WaitsFor::Machine),
+                Some(crate::running_reason::TurnHold::Disk) => Situation::Waiting(WaitsFor::Disk),
+                _ if self.goes_on_in_its_slot(task) => Situation::Working(Doing::Step(AlondraStep::Starting)),
+                _ => Situation::Waiting(WaitsFor::Step(AlondraStep::Starting)),
+            }.into();
+        }
+        let step = match obligation.owed {
+            Owed::Start => Some(AlondraStep::Starting),
+            Owed::HandInput | Owed::ReadInput | Owed::HandDecision => Some(AlondraStep::Delivering),
+            Owed::Wake => Some(AlondraStep::Waking),
+            _ => None,
+        };
+        if let Some(step) = step {
+            return if self.goes_on_in_its_slot(task) { Situation::Working(Doing::Step(step)) } else { Situation::Waiting(WaitsFor::Step(step)) }.into();
+        }
         Situation::Waiting(match obligation.owed {
             Owed::Room(Capacity::Gate) => WaitsFor::Slot,
             Owed::Room(Capacity::Machine) => WaitsFor::Machine,
@@ -219,12 +245,9 @@ impl DomainState {
             Owed::Room(Capacity::ClaudeApi) => WaitsFor::ProviderApi,
             Owed::Tasks => WaitsFor::Tasks,
             Owed::Answer if !lifecycle.plan_reviews().is_empty() => WaitsFor::PlanReview,
-            Owed::Start => WaitsFor::Step(AlondraStep::Starting),
-            Owed::HandInput | Owed::ReadInput | Owed::HandDecision => WaitsFor::Step(AlondraStep::Delivering),
-            Owed::Wake => WaitsFor::Step(AlondraStep::Waking),
             Owed::Commands => return Situation::Working(Doing::Commands).into(),
             Owed::Merge | Owed::Close => return Situation::Delivered(Delivery::Closing).into(),
-            Owed::Answer | Owed::Replan | Owed::User | Owed::Turn | Owed::OwnWork => WaitsFor::Step(AlondraStep::Answering),
+            Owed::Answer | Owed::Replan | Owed::User | Owed::Turn | Owed::OwnWork | Owed::Start | Owed::HandInput | Owed::ReadInput | Owed::HandDecision | Owed::Wake => WaitsFor::Step(AlondraStep::Answering),
         }).into()
     }
 }

@@ -214,6 +214,9 @@ pub struct Task {
     /// Since which revision a working slot is its own: until it ends or waits for another task.
     #[serde(default)]
     pub slot_since: Option<Revision>,
+    /// Its host, and the turn it waits for in the gate.
+    #[serde(default, skip_serializing_if = "crate::slot::TaskSlot::is_empty")]
+    pub slot: crate::slot::TaskSlot,
     /// How the task is ending while its state is Closing: read from its lifecycle, which holds
     /// Done or Cancelled back until every receipt of the ending is in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
