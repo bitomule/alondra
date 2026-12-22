@@ -15,6 +15,25 @@ def workflow_text():
     return (ROOT / ".github/workflows/ci.yml").read_text()
 
 
+def quoted_list(path, key):
+    """The texts of the one-line list `key` of a TOML file."""
+    return re.findall(r'"([^"]+)"', re.search(rf"^{key} = \[(.*)\]$", (ROOT / path).read_text(), re.M)[1])
+
+
+def spec_marks(path):
+    return re.findall(r"^\s*#\s*(?:implements|spec):\s*\S+", (ROOT / path).read_text(), re.M)
+
+
+def probata_pins():
+    """What each workspace manifest that depends on Probata says of it, by path."""
+    pins = {}
+    for member in re.findall(r'"([^"]+)"', re.search(r"^members = \[(.*)\]$", (ROOT / "Cargo.toml").read_text(), re.M)[1]):
+        found = re.search(r"^probata\b.*$", (ROOT / member / "Cargo.toml").read_text(), re.M)
+        if found:
+            pins[f"{member}/Cargo.toml"] = found[0]
+    return pins
+
+
 def ci_job():
     return json.loads(workflow_text())["jobs"]["CI"]
 
@@ -64,6 +83,25 @@ class WorkflowContract(unittest.TestCase):
         lines = [line.split() for line in (ROOT / ".bazelrc").read_text().splitlines() if not line.startswith("#")]
         modes = {(words[0], word) for words in lines for word in words[1:] if word.startswith("--lockfile_mode")}
         self.assertEqual(modes, {("common:ci", "--lockfile_mode=error"), ("common:release", "--lockfile_mode=error")})
+
+    # spec: ci/pull-request-check/version-bump-reopens-nothing [unit]
+    def test_the_files_a_version_bump_changes_count_for_no_check(self):
+        exempt = quoted_list("specs/ci/pull-request-check.toml", "exempt")
+        for path in ("Cargo.toml", "version.bzl"):
+            self.assertRegex((ROOT / path).read_text(), r'(?m)^(version|VERSION) = "\d+\.\d+\.\d+"$')
+            self.assertEqual(spec_marks(path), [], path)
+            self.assertIn(path, exempt)
+        self.assertLessEqual({"Cargo.lock", "MODULE.bazel.lock"}, set(quoted_list("alondra.toml", "ignore")))
+
+    # spec: ci/pull-request-check/probata-pin-reopens-what-uses-it [unit]
+    def test_every_crate_that_uses_probata_pins_the_same_commit_and_answers_for_a_spec(self):
+        pins = probata_pins()
+        self.assertGreater(len(pins), 0)
+        self.assertEqual(len(set(pins.values())), 1, pins)
+        for path, pin in pins.items():
+            self.assertRegex(pin, r'^probata = \{ git = "https://github\.com/bitomule/probata", rev = "[0-9a-f]{40}"', path)
+            self.assertEqual(len(spec_marks(path)), 1, path)
+        self.assertNotIn("probata", (ROOT / "Cargo.toml").read_text())
 
     # spec: ci/pull-request-check/no-musts [unit]
     def test_nothing_of_musts_is_left_in_the_workflow(self):
