@@ -1,4 +1,5 @@
 // implements: worktree-volume
+// implements: session-recovery
 //! The SQLite journal behind the engine's `Journal` port.
 use super::*;
 use alondra_engine_ports::journal::account_move::Plan as AccountMovePlan;
@@ -159,6 +160,7 @@ impl Journal for DomainStore {
     fn protect(&mut self, protected: alondra_engine_ports::worktrees::WorktreeRules) { DomainStore::protect(self, protected) }
     fn protected(&self) -> &alondra_engine_ports::worktrees::WorktreeRules { DomainStore::protected(self) }
     fn provider_transition(&self, task:&TaskId) ->Result<Option<Transition>> { DomainStore::provider_transition(self, task) }
+    fn execution_handover(&self, task:&TaskId, generation:u64) ->Result<Option<alondra_store::PreparedHandoff>> { DomainStore::execution_handover(self, task, generation) }
     fn latest_provider_transition(&self, task:&TaskId) ->Result<Option<Transition>> { DomainStore::latest_provider_transition(self, task) }
     fn provider_transition_finished(&self, id:&str) ->Result<bool> { DomainStore::provider_transition_finished(self, id) }
     fn provider_transitions(&self) ->Result<Vec<Transition>> { DomainStore::provider_transitions(self) }

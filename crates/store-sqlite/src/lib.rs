@@ -220,6 +220,11 @@ const TASK_QUEUE_PAUSES: &str = "CREATE TABLE IF NOT EXISTS task_queue_pauses(\
 const TASK_SLOTS: &str = "CREATE TABLE IF NOT EXISTS task_slots(\
  task_id TEXT PRIMARY KEY REFERENCES tasks(id),\
  slot TEXT NOT NULL);";
+/// The hosts of a task that failed since one of them last gave a result; created on every open like
+/// task_relations.
+const TASK_HOST_FAILURES: &str = "CREATE TABLE IF NOT EXISTS task_host_failures(\
+ task_id TEXT PRIMARY KEY REFERENCES tasks(id),\
+ failures TEXT NOT NULL);";
 /// How many times a task's node stopped since the task last moved on, and how the task closed
 /// when it kept stopping; created on every open like task_relations.
 const TASK_STALLS: &str = "CREATE TABLE IF NOT EXISTS task_stalls(\
@@ -772,6 +777,7 @@ impl DomainStore {
         tx.execute_batch(TASK_PRIORITIES)?;
         tx.execute_batch(TASK_QUEUE_PAUSES)?;
         tx.execute_batch(TASK_SLOTS)?;
+        tx.execute_batch(TASK_HOST_FAILURES)?;
         tx.execute_batch(TASK_STALLS)?;
         tx.execute_batch(TASK_OPEN_PRS)?;
         tx.execute_batch(TASK_RELEASED_NODES)?;

@@ -1368,7 +1368,8 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::SetBranchUpdate { .. }
         | Command::StampQueued { .. }
         | Command::ReconcileHosts { .. }
-        | Command::ImportQueueTimes { .. } => None,
+        | Command::ImportQueueTimes { .. }
+        | Command::RecoverStoppedTasks { .. } => None,
     }
 }
 fn interaction_task(state: &DomainState, id: &InteractionId) -> Option<TaskId> {

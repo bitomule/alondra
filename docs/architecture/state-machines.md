@@ -1563,6 +1563,42 @@ truth = ["sqlite:tasks", "sqlite:task_slots"]
   (`crates/domain-model/src/slot.rs::reconcile`). The waits an older `admission.json` kept are read once
   (`ImportQueueTimes`), and the slots it granted give none.
 
+### M-LIFE-23 · Failed hosts of a task in a row (`HostFailures`)
+
+```toml state-machine
+id = "M-LIFE-23"
+code = ["crates/domain-model/src/host_outcome.rs::HostOutcome", "crates/domain-model/src/host_outcome.rs::HostFailures", "crates/domain-model/src/host_outcome.rs::NextHost", "crates/domain-model/src/host_outcome.rs::next_host", "crates/domain-model/src/host_outcome.rs::record_host_failure"]
+truth = ["sqlite:task_host_failures"]
+states = "crates/domain-model/src/host_outcome.rs::NextHost"
+variants = ["ResumesSession", "StartsAnew", "CannotStart"]
+```
+
+- **Kind**: explicit count; what follows it is derived (`crates/domain-model/src/host_outcome.rs::next_host`).
+- **Components**: `in_row` × `ends` (the last ends, for the orchestrator's case) × `anew` (a new session took the place of
+  one that could not go on) × `missing` (a session found gone: none resumes it again) × `cannot_start` (the case that
+  holds the task).
+- **Outcomes**: every end of a host has one: `EndedWithoutResult` whatever its exit code, `SessionMissing`,
+  `StartFailed`, `StoppedByAlondra`, `AlondraRestarted`. All but the last are failures.
+- **Moves**:
+
+| From | Event [guard] | To |
+|---|---|---|
+| any | a host gives the result of a turn | the count is cleared |
+| ResumesSession | a host fails [fewer than `HOST_FAILURES_IN_A_ROW` = 3 in a row] | ResumesSession |
+| ResumesSession | the 3rd failure in a row [a turn ran, and the session is not already a new one] | StartsAnew |
+| StartsAnew | `RecordFreshSession` | ResumesSession, `anew`, counted from 0 |
+| ResumesSession, `anew` or no turn ran | the 3rd failure in a row | CannotStart: the orchestrator's case holds the task (`crates/domain-model/src/host_outcome.rs::enter_cannot_start`) and it lends the slot it owns; the user gets no card |
+| StartsAnew | the new session cannot be prepared, up to 6 failures in a row | CannotStart |
+| CannotStart | another release starts, its account changes, the user writes to it or the orchestrator settles the case | one more host; another failure goes back to CannotStart (`crates/domain-model/src/host_outcome.rs::try_start_again`) |
+| CannotStart | its close reaches it with its worktrees saved and no work owed after the merge: nobody can answer the request to clean up | the task ends and the case with it (`crates/domain-model/src/node_machine.rs::end_unseen_pauses`) |
+
+- **Review** (`state-machines-review.md`): one truth, the row of `task_host_failures`; a failure is counted in the step
+  that records the end of its host, once however many takeovers look at it (`counted_before`); CannotStart has the five
+  ways out above; no host takes over a task in it (`crates/engine-sdk/src/sdk_owner.rs::takeable`), so a takeover asked for
+  before its last failure and run after it does nothing; no timer decides anything.
+- **Persistence and restart**: written by the commit that changes it. A restart of Alondra neither adds to the count nor
+  clears it.
+
 ### M-STORE-15 · Saved tool outputs of ended tasks (`task_context_items`)
 
 ```toml state-machine
@@ -2198,17 +2234,15 @@ truth = ["memory", "sqlite:provider_execution_owners"]
 | With owner | `Owner` in `held`, thread alive, `ended=false` |
 | Released (idle_release) | `lifecycle.host_released()` and the `Owner` finished |
 | Waiting for space | `waiting_for_space ∋ task` |
-| Lost | host-lost card in the domain + `host_losses_told` |
+| Lost | the orchestrator's case (`cannot_start`, M-LIFE-23), the sign-in card of a refused account, or the card of a new session whose launch was refused too, + `host_losses_told` |
 
-- **Lost holds until the user answers**: a task held on its host-lost card (a `Pause` card of the user that offers
-  `RETAKE`) does not pass the gate (`crates/domain-model/src/node_machine.rs::gate_governs_in` → `held_on_lost_host`), so no input of it waits
-  for a slot and `go_on` never calls `take_if_unowned` for it. Before, its re-queued input took a slot at once, the
-  gate took the task over with a fresh host, and a successful launch closed the card as `retake` for the user: a
-  session that could not be resumed was retried several times a second, without end. Its ways out are the user's
-  answer (`retake_lost` → `retake_manually`) and a message of the user (`TellNode` settles the card first). A daemon
-  start may still take it over once (`take_all`). Test:
-  `sdk_owner::tests::a_task_on_the_lost_host_card_is_not_taken_over_by_the_gate_until_the_user_answers`; scenario
-  `restart-loses-a-host-and-a-retake-brings-it-back` (`retake-failed`).
+- **Lost holds until something changes**: a task that cannot start, or held on the sign-in card of its account (a `Pause`
+  card of the user that offers `RETAKE`), does not pass the gate (`crates/domain-model/src/node_machine.rs::gate_governs_in`), so no
+  input of it waits for a slot, and no host takes it over (`crates/engine-sdk/src/sdk_owner.rs::takeable`). Before, its re-queued
+  input was started at once and a session that could not be resumed was retried several times a second, without end. The
+  ways out of a task that cannot start are those of M-LIFE-23; those of the sign-in card, the user's answer (`retake_lost` →
+  `retake_manually`) and a message of the user (`TellNode` settles the card first). Test:
+  `sdk_owner::tests::a_task_that_cannot_start_is_not_taken_over_by_the_gate_until_something_changes`.
 
 - **Waiting for space, from a takeover or a replacement**: a takeover (`not_taken`) or the `Owner`'s own
   `replace_ended_host` whose failure is a full disk (`Failed::no_space`, an `ENOSPC` while binding the new host)
@@ -2310,29 +2344,15 @@ truth = ["memory"]
 
 - **Kind**: explicit. **Defined in**: `crates/engine-sdk/src/sdk_owner.rs::commit_observation`.
 - **States**: `Stepping`, `Releasing` (`release`/`releases`), `Replacing` (`replacement`, `relaunches`,
-  `silent_hosts` with `RELAUNCH_WAITS` waits of 2 s to 300 s), `Lost` (with `lost()`), `Stopped`/`Crashed`.
+  with `RELAUNCH_WAITS` waits of 2 s to 300 s), `Lost` (with `lost()`), `Stopped`/`Crashed`.
 - **Terminals**: `ended=true` or the thread finished. Nothing reopens them: a new `Owner` is another instance.
 - **Deadlines outside the policy**:
   - `opening_deadline` = `OPENING_TIMEOUT` (120 s, `crates/engine-sdk/src/sdk_owner.rs::OPENING_TIMEOUT`): after that time a host
     that did not open its session is replaced;
-  - `RELAUNCH_WAITS` and `SILENT_HOSTS` (= `SILENT_HOSTS_IN_A_ROW` - 1 = 3 earlier silent hosts), after which a host that
-    also ends silent is the 4th. It asks for a new session (`session_recovery::never_started`) only when
-    `starts_anew_after_silent_hosts` holds (`crates/engine-sdk/src/sdk_owner.rs::starts_anew_after_silent_hosts`): the session is not already a recovered one, the
-    task ran a turn since its last admission (`ran_a_turn`) and the request succeeds. Otherwise the loop goes to `lost()`
-    with the ordinary card «could not be resumed» and «Try again» (`crates/engine-sdk/src/sdk_owner.rs::lost`; `never_starts_cause` is
-    `None` outside a recovered session). The 4th silent host of the new session ends in `lost()` with the card of a
-    session that never starts.
-- **Replacing ends by facts since phase 3 of the provider adapters work**: `host_to_replace` asks the domain
-  `DomainState::resumes_left`, which counts the `HostEnded` records of the session's own ends (`by_alondra` false)
-  since the last `TurnEnded`, `HostStopped`, `TakenOver` or `Admitted` in the durable journal
-  (`domain-model/src/lifecycle.rs`, `ends_without_progress`). A host Alondra ended itself (`by_alondra` true, each
-  restart of the daemon ends the hosts it cannot adopt) says nothing about the session and is never counted; the
-  field defaults to false when an old journal is read (`crates/store/src/codec.rs::FactRecord`). At
-  `RESUMES_WITHOUT_PROGRESS` = 10 ends no new host is put in place and the owner ends in `lost()`: the task holds on
-  the card that its session could not be resumed. A restart of the daemon counts on from the journal; a takeover the
-  user asks for starts the count again. Which hosts are replaced again is the adapter's declaration, not a provider
-  name: a host whose native runs apart (`AgentWorker::watches_native`) is replaced as often as its native is lost,
-  and `SILENT_HOSTS` applies to a host whose native lives inside it and shows its session (`AgentProvider::native_said`).
+  - `RELAUNCH_WAITS`: the wait before each replacement host.
+- **Replacing ends by facts**: `host_to_replace` looks at the host, and the replacement records its end and asks the domain
+  what follows the failures in a row (M-LIFE-23): the same session, a new one
+  (`crates/engine-sdk/src/sdk_owner/session_recovery.rs::before_launch`), or none, with the orchestrator's case.
 - **Replacing asked by the lifecycle**: when the lifecycle's last contradiction recovery asked for a new host
   (`TaskLifecycle::replaces_host`, M-LIFE-4) and the owner has not put one in place for it yet (`requeued`), the owner
   stops the current host itself and enters `Replacing`, so a host that resumes the same session takes its place
@@ -2452,15 +2472,12 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   (`own_records`, which raises no card but still leaves the marker: `new_session_not_started` is
   false in `crates/engine-sdk/src/provider_transition.rs::abort`) before its target host was admitted (`Requested`,
   `Draining`, `SourceFenced` or `ContextReady`), calls `crates/engine-sdk/src/sdk_owner.rs::new_session_cancelled`, which
-  raises the lost-host card with `HostLostCause::NewSessionCancelled` once the abort is committed: its
-  details hold the cause, it offers «Move to X» for each other signed-in account of the provider and
-  «Cancel the task», and never «Try again». Nothing asks for the new session again on its own (the
-  daemon's `pass` and a restart find no change open); «Move to X» runs
-  `request_move` as the never-starts card does (`crates/engine-sdk/src/sdk_owner.rs::move_after_card`, for both cards) and
-  starts a new session with the handover on that account; a later launch (a message to the task)
-  asks for the new session again with the remembered cause, as above, and its cancellation
-  updates the same card. An abort after the target host started is the owner's
-  (`give_up`, `SessionNeverStarts`), and a `Refresh` for an expired cache (`Anew::CacheExpired`) keeps
+  records the loss with `HostLostCause::NewSessionCancelled` once the abort is committed: the task cannot
+  start, and the orchestrator has its case with the cause (M-LIFE-23). Nothing asks for the new session
+  again on its own (the daemon's `pass` and a restart find no change open); one more try, on one of the
+  events of M-LIFE-23, asks for it again with the remembered cause, as above. An abort after the target
+  host started is counted by its owner
+  (`give_up`), and a `Refresh` for an expired cache (`Anew::CacheExpired`) keeps
   its guard in `session_refresh::refresh`: it resumes the conversation instead.
 - **A source that never ran a host** (`Draining → SourceFenced` by `source_unhosted`,
   `crates/engine-sdk/src/provider_transition.rs::source_never_hosted`): a task whose first host never wrote its bootstrap
@@ -2479,9 +2496,9 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   fetch, else a new branch from the remote's fetched default branch (the checkout's `HEAD` with no
   remote), and locked for its open task. Only what the remote answers decides that the branch is gone
   everywhere (`fetch_branch`): a remote that cannot be reached, or that does not answer within a
-  minute, is `LaunchError::Remote`, and the task stops on the lost-host card that offers «Try again»,
-  never on a new branch from the base made on a guess. Git that cannot add the worktree is
-  `HostLostCause::WorktreeUnrecoverable` (a card that only cancels), and a full disk is waited out
+  minute, is `LaunchError::Remote`: a failure counted as any other (M-LIFE-23),
+  never a new branch from the base made on a guess. Git that cannot add the worktree is
+  `HostLostCause::WorktreeUnrecoverable`, one more failure in a row (M-LIFE-23), and a full disk is waited out
   (`Failed::no_space`, M-ENGINE-12). **Concurrency**: one per-task mutex (`Owners::recovery_lock`)
   holds the whole check, so two launches at once (an owner replacing its host and the user answering
   «Try again») recreate the folder once and ask for one new session: the second finds the change under
@@ -2491,21 +2508,9 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   and Claude's transcript of the session, which is written from the same path, so the launch after
   the restart resumes the earlier session in the folder made again. **Answers not applied again**: an input waits
   for the change instead of resuming the old session, and the cause is read from the disk each time.
-- **A session Claude never starts in** (M-ENGINE-4, `crates/engine-sdk/src/sdk_owner.rs::gave_up_starting`): hosts that end
-  before Claude says anything are counted (`silent_hosts`); the 4th in a row
-  (`SILENT_HOSTS_IN_A_ROW`, `crates/domain-model/src/session_recovery.rs::SILENT_HOSTS_IN_A_ROW`, which the owner's `SILENT_HOSTS`
-  counts one short of because it counts the hosts before the current one) starts a new session
-  (`ResumedSessionNeverStarted`) only when `starts_anew_after_silent_hosts` holds: the session is not a
-  recovered one, the task ran a turn since its last admission (`ran_a_turn`, a `TurnStarted` after the last
-  `Admitted`) and `session_recovery::never_started` succeeds. When it does not hold (a task that never ran a
-  turn, or a request refused), the loop goes to `lost()` with the ordinary card «could not be resumed» and
-  «Try again» (`crates/engine-sdk/src/sdk_owner.rs::lost`). The 4th in a row of the new session ends in `lost()` with
-  `HostLostCause::SessionNeverStarts{account}`: the card «stopped: Claude does not start even in a new
-  session» offers «Move to X» for each other signed-in account of the provider and «Cancel the task», and
-  never «Try again». Its answer «Move to X» commits first and then runs `request_move`
-  (`crates/engine-sdk/src/sdk_owner.rs::move_after_card`) from a thread of the daemon; a restart between the two leaves the
-  task running on the same account with the card closed, so its hosts end silent again and the card
-  returns after four more, never a task nobody moves.
+- **A session Claude never starts in**: the failures in a row of M-LIFE-23. The 3rd in the resumed session asks for a new
+  one with the handover (`ResumedSessionNeverStarted`); the 3rd in the new one leaves the task in «Cannot start» with the
+  orchestrator's case. The user gets no card.
 - **A host launch Alondra refuses** (`AdapterError::LaunchRefused`, from `LaunchRefusal` inside the
   launch's `io::Error`, never its text): startup data empty or over 64 KiB fails the same way on every
   launch with the same session. A refused relaunch (`take_host_into`) or first host of an admitted
@@ -2513,10 +2518,13 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   while a change of session holds the execution it steps aside; in an execution that ran a turn it asks
   for a `Refresh` with `FreshSessionCause::HostLaunchRefused{cause}` and puts no card; in one that ran no
   turn, as that new session's own, it gives up with `HostLostCause::LaunchRefusedAnew{cause}`, which aborts
-  the change like `SessionNeverStarts` and puts the card «its host does not start even in a new session»
+  the change and puts the card «its host does not start even in a new session»
   with «Move to X» and «Cancel the task», never «Try again». A launch of a refresh's target that is
   refused in `start_bound` leaves the change at `TargetAdmitted`, and its next look takes it over again
-  into that path.
+  into that path. Its answer «Move to X» commits first and then runs `request_move`
+  (`crates/engine-sdk/src/sdk_owner.rs::move_after_card`) from a thread of the daemon; a restart between the two leaves the
+  task running on the same account with the card closed, so its launch is refused again and the card returns.
+  The refusal adds nothing to the failures of M-LIFE-23. Any other launch that fails is one of those failures.
 - **A move that defers its start** (`DeferTaskMove`, `store.deferred_move`): a task that rested when
   it moved (`ready_in` false) is left at `Done` with no execution until a later `pass` starts it on
   the new account once it is ready and the gate admits it (`start_moved`, once). Until then `start_failures::facts` reads it as
@@ -2619,7 +2627,7 @@ truth = ["sqlite:task_closings"]
   `attempted_cleaned_at`, `since`) plus `due()` (`crates/engine-sdk/src/task_closer.rs::due`) and `close_sdk_node` (`close_sdk_node`).
 - **Deadlines outside the policy**: `Timing.wait` (cleanup wait, only for nodes of `claude --bg`), `RETRY` = 5 min
   and `MAX_FAILURES` = 3, which ends in a card. An SDK node asked to clean up closes when it confirms, when the user
-  ends its work after the merge, when its folder is gone, or when the turn the request started ends at rest
+  ends its work after the merge, when its folder is gone or no host can start for it (M-LIFE-23), or when the turn the request started ends at rest
   (`wrap_up.cleanup_turn == Rested`, M-LIFE-10), or while a pause of Alondra's own holds the request from it
   (`cleanup_held_by_alondra`): a fact, never the wait. The node of a task ended by its merged work
   (`wrap_up.work_merged`) closes as a cancelled one's (`Due::Cancelled`): never asked to clean up or to settle
@@ -2665,8 +2673,7 @@ policy holds the deadlines on what a task owes and lists every timer of this tab
 |---|---|---|
 | `IN_FLIGHT` 3 min | `crates/engine-admission/src/admission.rs::IN_FLIGHT` | Reserves the memory of recent admissions; frees the slot of a return, and of a start whose launch is no longer under way (F-ENGINE-1, fixed) |
 | `OPENING_TIMEOUT` 120 s (was `opening_deadline` = `io_timeout_seconds`) | `crates/engine-sdk/src/sdk_owner.rs::OPENING_TIMEOUT` at `b479c4f7c` | Replaces a host that did not open its session (overlaps the stalled-node recovery work) |
-| `RELAUNCH_WAITS`, `SILENT_HOSTS` | `crates/engine-sdk/src/sdk_owner.rs::SILENT_HOSTS` at `b479c4f7c` | Waits before each replacement host; after 4 hosts in a row whose native session never showed it ran (a host whose native lives inside it), the task goes on in a new session with its records (`ResumedSessionNeverStarted`), and after 4 more in that session it holds on the card that Claude does not start even in a new session, with «Move to» and «Cancel the task» |
-| `RESUMES_WITHOUT_PROGRESS` = 10 (a count, not a time) | `domain-model/src/lifecycle.rs` | After 10 host ends with no turn finished, counted from the durable journal, no new host resumes the session and the task holds on the same card |
+| `RELAUNCH_WAITS` | `crates/engine-sdk/src/sdk_owner.rs::RELAUNCH_WAITS` | Waits before each replacement host. How many hosts are tried is a count of facts, not a time (M-LIFE-23) |
 | idle_release 2 min | `idle_release.rs` | Closes the host of an idle node (documented in admission.md) |
 | `UNKNOWN_RESET_WAIT_MS` 30 min | `crates/daemon-engine/src/usage_pause.rs::UNKNOWN_RESET_WAIT_MS`, `crates/daemon-engine/src/usage_pause.rs::legacy_account_retry_ready` | An exhausted window with no reset time stops blocking |
 | `TERMINATE_AFTER`/`KILL_AFTER` | `crates/engine-admission/src/pauses.rs::TERMINATE_AFTER` | Signals to processes of paused `--bg` nodes |
@@ -2703,7 +2710,7 @@ name = "BRANCH_REMOTE_LIMIT"
 where = "crates/system/src/launch_worktree.rs"
 decides = "state"
 machine = "M-ENGINE-7"
-triggers = "a remote that does not answer, within this limit, whether it has the branch of a task whose folder was deleted (git ls-remote), or that does not send it (git fetch), leaves the branch unknown and the task stops on the lost-host card (M-ENGINE-7)"
+triggers = "a remote that does not answer, within this limit, whether it has the branch of a task whose folder was deleted (git ls-remote), or that does not send it (git fetch), leaves the branch unknown and counts as one more host that failed (M-ENGINE-7, M-LIFE-23)"
 [[timer]]
 name = "UNTIMED_FIRST_WAIT"
 where = "crates/engine-ports/src/github_limit.rs"

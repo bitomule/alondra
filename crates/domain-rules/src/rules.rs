@@ -2031,6 +2031,7 @@ pub(crate) fn apply(
             task.selection = Some(selection.clone());
             task.pending_selection = Some(pending.clone());
             task.move_refused = None;
+            domain.try_start_again(task_id, None, lifecycles)?;
         }
         Command::MoveTask { task_id, expected_selection, account } => {
             let (selection, pending) = domain.move_task_guard(actor, task_id, expected_selection, account)?;
@@ -2042,6 +2043,7 @@ pub(crate) fn apply(
             if rests {
                 leave_hold_for_the_move(domain, task_id, account, lifecycles)?;
             }
+            domain.try_start_again(task_id, None, lifecycles)?;
         }
         Command::RecordTaskSelection { task_id, selection, pending } => {
             system(actor)?;
@@ -2346,7 +2348,7 @@ pub(crate) fn apply(
                     documents: BTreeMap::new(),
                     archived: false,
                     model: None,
-                    waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: *priority, paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: continues.clone(), worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: launch.as_ref().and_then(|launch| launch.project.clone()),
+                    waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: *priority, paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: continues.clone(), worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: launch.as_ref().and_then(|launch| launch.project.clone()),
                 },
             );
             domain.dependency_graph()?;
@@ -2553,15 +2555,15 @@ pub(crate) fn apply(
                 }
             }
         }
-        Command::ReconcileHosts { alive } => {
+        Command::ReconcileHosts { alive, unknown } => {
             system(actor)?;
-            for id in alive.keys() {
+            for id in alive.keys().chain(unknown) {
                 domain.task(id)?;
             }
             let ids: Vec<TaskId> = domain.tasks.values().filter(|t| t.slot.host().is_some() || alive.contains_key(&t.id))
                 .map(|t| t.id.clone()).collect();
             for id in ids {
-                domain.tasks.get_mut(&id).unwrap().slot.reconcile(alive.get(&id).copied());
+                domain.tasks.get_mut(&id).unwrap().slot.reconcile(alive.get(&id).copied(), unknown.contains(&id));
             }
         }
         Command::ImportQueueTimes { since } => {
@@ -4309,6 +4311,7 @@ pub(crate) fn apply(
             let identity = ExecutionIdentity { conversation: conversation.clone(), instance: instance.clone(), host: host.clone() };
             domain.admit_execution(task_id, agent_id, identity, lifecycles)?;
             let task = domain.tasks.get_mut(task_id).expect("admitted above");
+            task.slot.execution_admitted();
             if model.is_some() {
                 task.model = model.clone();
             }
@@ -4347,10 +4350,18 @@ pub(crate) fn apply(
             nonempty(text)?;
             domain.record_dropped_input(task_id, *generation, input, text, lifecycles)?;
         }
-        Command::RecordHostEnded { task_id, generation, resumes, ended_work, by_alondra } => {
+        Command::RecoverStoppedTasks { release } => {
+            system(actor)?;
+            let hosted: Vec<TaskId> = domain.tasks.values().filter(|task| task.slot.host().is_some()).map(|task| task.id.clone()).collect();
+            for id in hosted {
+                domain.tasks.get_mut(&id).unwrap().slot.owner_lost();
+            }
+            domain.recover_stopped_tasks(release, lifecycles)?;
+        }
+        Command::RecordHostEnded { task_id, generation, resumes, ended_work, by_alondra, end } => {
             system(actor)?;
             domain.task(task_id)?;
-            domain.record_host_ended(task_id, *generation, *resumes, *by_alondra, ended_work, effects, lifecycles)?;
+            domain.record_host_ended(task_id, *generation, *resumes, *by_alondra, ended_work, end.as_ref(), effects, lifecycles)?;
         }
         Command::DeferTaskMove { task_id, account } => {
             system(actor)?;
@@ -4372,6 +4383,7 @@ pub(crate) fn apply(
             let task = domain.tasks.get_mut(task_id).expect("checked above");
             task.fresh_session = Some(cause.clone());
             task.cancelled_new_session = None;
+            task.host_failures.starts_anew();
         }
         Command::RecordCancelledNewSession { task_id, conversation } => {
             system(actor)?;
@@ -4398,10 +4410,10 @@ pub(crate) fn apply(
         Command::RecordCommandEnded { task_id, run, index, end } => {
             command_run_rules::record_ended(domain, actor, task_id, run, *index, end, effects)?;
         }
-        Command::RecordHostRetaken { task_id, generation } => {
+        Command::RecordHostRetaken { task_id, generation, end } => {
             system(actor)?;
             domain.task(task_id)?;
-            domain.record_host_retaken(task_id, *generation, lifecycles)?;
+            domain.record_host_retaken(task_id, *generation, end.as_ref(), effects, lifecycles)?;
             domain.validator_retaken(task_id, *generation);
         }
         Command::RecordUnappliedEvidence { task_id, generation, evidence } => {
@@ -4503,14 +4515,14 @@ pub(crate) fn apply(
             domain.task(task_id)?;
             domain.reconcile_recovery_cards(task_id, lifecycles)?;
         }
-        Command::RecordHostLost { task_id, reason, quiet, signed_out, node, cause } => {
+        Command::RecordHostLost { task_id, reason, quiet, signed_out, node, cause, release } => {
             system(actor)?;
             if node.is_some() && domain.task(task_id)?.agent_id != *node {
                 return Err(DomainError::new("conflict", format!("Task {task_id} no longer runs on the node whose host was lost")));
             }
             domain.task(task_id)?;
             nonempty(reason)?;
-            domain.record_host_lost(task_id, reason, *quiet, *signed_out, cause.as_ref(), effects, lifecycles)?;
+            domain.record_host_lost(task_id, reason, *quiet, *signed_out, cause.as_ref(), release, effects, lifecycles)?;
         }
         Command::ResendUntakenInput { task_id, generation, input, text } => {
             system(actor)?;
@@ -4601,6 +4613,7 @@ pub(crate) fn apply(
             let user_input = domain.next_input(task_id);
             if let Some(card) = lost {
                 domain.settle_host_lost(&card, RETAKE, Some(text), lifecycles)?;
+            } else if *from_user && answers.is_none() && domain.try_start_again(task_id, Some(text), lifecycles)? {
             } else {
                 let input = domain.next_input(task_id);
                 let record = LifecycleRecord::Told { input: input.clone(), text: Some(text.clone()), answers: answers.clone() };

@@ -212,6 +212,10 @@ fn classify(task: &Task, situation: Situation, context: &RenderContext<'_>) -> P
     }
 }
 
+fn cannot_start_fact(lang: super::Lang) -> &'static str {
+    t!(lang, "Cannot start · Alondra is looking into it", "No arranca · Alondra lo revisa")
+}
+
 /// The line of a task in progress in the list: that it runs, the one reason it runs with, which
 /// the read index carries for every client, and what else is known of it.
 pub(super) fn running_line(task: &Task, presentation: &Presentation, context: &RenderContext<'_>) -> Option<String> {
@@ -220,6 +224,10 @@ pub(super) fn running_line(task: &Task, presentation: &Presentation, context: &R
     }
     let lang = context.lang;
     let place = common::gate_queued(task, context).map(|queued| place_text(queued, lang));
+    if context.domain.cannot_start(&task.id) && !alondra_domain_model::runs_commands(task) {
+        let fact = cannot_start_fact(lang);
+        return Some(place.map_or_else(|| fact.to_owned(), |place| format!("{fact} · {place}")));
+    }
     let reason = context.reading(&task.id)?.running?;
     let phrase = running_phrase(task, reason, context);
     // A step of Alondra and an interrupted turn are said by what the task's fact names.
@@ -439,6 +447,7 @@ fn waiting(task: &Task, waits: WaitsFor, context: &RenderContext<'_>) -> Present
         },
         WaitsFor::Tasks => tasks_fact(task, context),
         WaitsFor::PlanReview => plan_review_fact(task, context),
+        WaitsFor::CannotStart => cannot_start_fact(lang).into(),
         WaitsFor::Step(step) => match common::gate_queued(task, context).filter(|_| step == Step::Delivering) {
             Some(queued) => {
                 let answer = context.domain.delivers_an_answer(&task.id);

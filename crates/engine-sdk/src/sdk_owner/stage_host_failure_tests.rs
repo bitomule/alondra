@@ -107,9 +107,10 @@ async fn an_implementer_whose_host_cannot_launch_is_taken_over_once_room_returns
 // 23 December: a change of session whose new execution was admitted could not start its host. Each
 // failed takeover recorded its failure, which wakes the next look at the changes, and a look that
 // found the takeover finished asked for a host again at once: under the scenarios' clock the
-// daemon launched hosts back to back, with no pause, for as long as the launch failed.
+// daemon launched hosts back to back, with no pause, for as long as the launch failed. A failed
+// launch is tried again at once, but only until the task counts as one that cannot start.
 #[tokio::test]
-async fn an_admitted_change_whose_host_cannot_launch_asks_again_only_after_a_pause() {
+async fn an_admitted_change_whose_host_cannot_launch_stops_asking_once_the_task_cannot_start() {
     let slice = Slice::new();
     author_resting(&slice).await;
     gate(&slice.domain, 0);
@@ -126,6 +127,8 @@ async fn an_admitted_change_whose_host_cannot_launch_asks_again_only_after_a_pau
         }
     }
     assert_eq!(admissions(&slice.domain), 2, "the implementer's execution was admitted: {:?}", stage_steps(&slice));
-    assert_eq!(slice.hosts.hosts.blocked_launches(), 2, "the change's start and one takeover try a host, and the looks within the pause try none");
+    assert_eq!(slice.hosts.hosts.blocked_launches(), 4, "the change's start and three hosts in a row, and the looks from then on try none");
+    assert!(slice.domain.state().unwrap().cannot_start(&TASK.into()), "the orchestrator has its case");
+    assert!(slice.domain.store.lock().unwrap().provider_transition(&TASK.into()).unwrap().is_none(), "the change that could not start its host ended");
     slice.domain.stop_sdk_owners();
 }
