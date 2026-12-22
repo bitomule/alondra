@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "aeefc764794107ea3d6f10333599b41b",
+      "fingerprint": "7d332bdf88d2952f5b530be9a52b2114",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/BUILD.bazel",
-          "digest": "a3c3e1948c4fdf2afedb3be2de9439e2"
+          "digest": "a0fc5579bd6979184c03cab1135a3189"
         },
         {
           "role": "implementation",
@@ -44,7 +44,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/checks/stall.rs",
-          "digest": "60340ffd9e1bbe8c4146a1af04db8863"
+          "digest": "a8e4eed67130137c9c0713f3039f7473"
         },
         {
           "role": "implementation",
@@ -54,7 +54,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/model.rs",
-          "digest": "f1d92d3b51fe92449e06d8d742609931"
+          "digest": "2ec55db4bf683df0c00e43eac192b35a"
         },
         {
           "role": "implementation",
@@ -104,7 +104,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules/stall.rs",
-          "digest": "559d2ea82db02e647aa1e8b77663bee3"
+          "digest": "9385fec2e0d60c75ae896e94fc49f04e"
         },
         {
           "role": "implementation",
@@ -119,7 +119,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/validation_tests.rs",
-          "digest": "8d3eedf60176f87568599fe8632a4cc8"
+          "digest": "bbb42465b566d651b87365a6e8ca5e9d"
         },
         {
           "role": "implementation",
@@ -154,7 +154,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "fb11138a9d0fde6e0a1bb135a5895d1f"
+          "digest": "cc7f98f200d9728e34e8b81d7c9e721e"
         },
         {
           "role": "runner",
@@ -164,9 +164,14 @@
         {
           "role": "test",
           "id": "crates/domain-rules/src/task_flow_tests.rs",
-          "digest": "79a0087ffb34f7e509a1a4aa3c0066bf"
+          "digest": "0c1c70d1a2f07f7ac3ddf638358311d8"
         }
       ]
+    },
+    {
+      "fingerprint": "aeefc764794107ea3d6f10333599b41b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "eae3ad31995a4ea5323f14d930a34274",

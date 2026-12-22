@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "645a37c829529bbfe6c1badb07ecd4d3",
+      "fingerprint": "2ddfe0ad1cf107fe38e2a5bd364c6d3e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -12,6 +12,16 @@
           "digest": "cc2db6e5908e52db8752c76b3320c836"
         },
         {
+          "role": "implementation",
+          "id": "crates/BUILD.bazel",
+          "digest": "3d9777345bcc32872dc7ea437fae5786"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/BUILD.bazel",
+          "digest": "249348ddb4af61543937f198dd8dba2e"
+        },
+        {
           "role": "meaning",
           "id": "rule",
           "digest": "9e771b79ac75d41436b56e075aaa725a"
@@ -19,7 +29,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "fb11138a9d0fde6e0a1bb135a5895d1f"
+          "digest": "cc7f98f200d9728e34e8b81d7c9e721e"
         },
         {
           "role": "runner",
@@ -29,9 +39,14 @@
         {
           "role": "test",
           "id": "deploy/brew/tests/test_local_release.py",
-          "digest": "efedac7e438922161898291f0fb3e15b"
+          "digest": "2d3f4f09a9215475650c209e84ec00b0"
         }
       ]
+    },
+    {
+      "fingerprint": "645a37c829529bbfe6c1badb07ecd4d3",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "51abaf66a14c85c664d53e41c2ed7687",

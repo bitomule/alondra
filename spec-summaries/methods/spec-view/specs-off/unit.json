@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d185f8bf57025b16d02f5e9227560b54",
+      "fingerprint": "cfcc4b1b5bd5d8b050acfcb6dff72173",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/daemon-server/Cargo.toml",
-          "digest": "41e75a12c76ce1034012806f4c14f895"
+          "digest": "c4304f99fbd71f440ac317096b0bad81"
         },
         {
           "role": "implementation",
@@ -39,7 +39,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "cd6a5c38c357289277008904c6a8a77c"
+          "digest": "cc7f98f200d9728e34e8b81d7c9e721e"
         },
         {
           "role": "runner",
@@ -52,6 +52,11 @@
           "digest": "b2c272cd85ac8b658c83149c62c23a9a"
         }
       ]
+    },
+    {
+      "fingerprint": "d185f8bf57025b16d02f5e9227560b54",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "13af054d0652def812beb2e47521a790",
