@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0fe51ee3aaddf911355e75cf86b68d95",
+      "fingerprint": "50bd80384e0fdcf5e5cf6934fc2e1da6",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -15,6 +15,11 @@
           "role": "contract",
           "id": "specs/spec-engine/surface.txt",
           "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/spec_checks.rs",
+          "digest": "16e0d3dc55bffc45a1b9db0bbe73b492"
         },
         {
           "role": "implementation",
@@ -142,6 +147,11 @@
           "digest": "336cac09ea6eafe0ab88f062ae3f3326"
         }
       ]
+    },
+    {
+      "fingerprint": "0fe51ee3aaddf911355e75cf86b68d95",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "7d569be3966b571337b3cce3707f241c",
