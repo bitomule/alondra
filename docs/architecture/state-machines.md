@@ -747,7 +747,7 @@ variants = ["Running", "InterruptAccepted", "ForceRequested"]
 
 ```toml state-machine
 id = "M-LIFE-4"
-code = ["crates/domain/src/lifecycle.rs::wake_with", "crates/domain/src/lifecycle.rs::rest_wakes", "crates/domain/src/lifecycle/contradiction.rs::recovery", "crates/domain/src/lifecycle/contradiction.rs::keeps_recoveries", "crates/domain-model/src/checks/stall.rs::stops_for_the_user", "crates/domain-model/src/lifecycle.rs::resume_waiting_for_disk"]
+code = ["crates/domain/src/lifecycle.rs::wake_with", "crates/domain/src/lifecycle.rs::rest_wakes", "crates/domain/src/lifecycle/contradiction.rs::recovery", "crates/domain/src/lifecycle/contradiction.rs::keeps_recoveries", "crates/domain-model/src/checks/stall.rs::stops_for_the_user", "crates/domain-model/src/lifecycle.rs::wake_text"]
 truth = ["derived", "sqlite:task_stalls", "sqlite:disk_room"]
 ```
 
