@@ -5,7 +5,7 @@ use crate::spec_worktree::{Commit, GitSpecWorktrees};
 use alondra_domain_model::specs::{self, engine, Files, SpecContent, SpecFiles};
 use alondra_engine_ports::probata_reading::{ProbataCheck, ProbataKind, ProbataProblem, ProbataReading, ProbataRule, ProbataState, ProbataUnread};
 use alondra_engine_ports::spec_worktrees::SpecWorktrees;
-use probata::{coverage, diag::Severity, impact, ledger, model::Model, rules, verify, Source, Workspace};
+use probata::{coverage, impact, ledger, model::Model, rules, verify, Source, Workspace};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -113,15 +113,14 @@ fn kept(key: Key, compute: impl FnOnce() -> Result<ProbataReading, ProbataUnread
     Ok(reading)
 }
 
-/// A reading against no base is the one against any base with every check counted as of the
-/// branch and no file uncovered, so a delivery that asks for both reads its commit once.
+/// A reading against no base is the one against any base with no file uncovered, so a delivery
+/// that asks for both reads its commit once.
 fn against_no_base(key: &Key) -> Option<ProbataReading> {
     let slot = READINGS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).iter().rev()
         .find(|(held, _)| held.base.is_some() && held.root == key.root && held.commit == key.commit && held.ledger == key.ledger)
         .map(|(_, slot)| slot.clone())?;
     let mut reading = slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()?;
     reading.uncovered.clear();
-    reading.checks.iter_mut().for_each(|check| check.of_branch = true);
     Some(reading)
 }
 
@@ -177,13 +176,13 @@ fn of_folder(root: &Path, commit: &str, base: Option<&str>) -> Result<ProbataRea
     if !problems.is_empty() {
         return Ok(ProbataReading { problems, ..ProbataReading::default() });
     }
-    let (listed, branch) = std::thread::scope(|scope| {
-        let branch = scope.spawn(|| base.map_or_else(|| Ok(Branch::default()), |base| Branch::of(root, base, commit, &folder, &workspace.model)));
-        (Listed::of(root, &workspace.model), branch.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
+    let (listed, changed) = std::thread::scope(|scope| {
+        let changed = scope.spawn(|| base.map_or_else(|| Ok(BTreeSet::new()), |base| GitSpecWorktrees.changed(root, base, commit).map(|paths| paths.into_iter().collect::<BTreeSet<String>>())));
+        (Listed::of(root, &workspace.model), changed.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
     });
-    let (Listed { checks, marks }, branch) = (listed?, branch?);
+    let (Listed { checks, marks }, changed) = (listed?, changed?);
     let read: BTreeSet<&str> = checks.iter().flat_map(files_of).collect();
-    let uncovered = branch.changed.iter()
+    let uncovered = changed.iter()
         .filter(|path| !read.contains(path.as_str()))
         .filter(|path| !covered(root, &workspace, &settings, path))
         .cloned().collect();
@@ -192,7 +191,7 @@ fn of_folder(root: &Path, commit: &str, base: Option<&str>) -> Result<ProbataRea
         uncovered,
         ledger_unread: None,
         problems,
-        checks: checks.iter().map(|check| as_check(check, branch.touches(check))).collect::<Result<_, _>>()?,
+        checks: checks.iter().map(as_check).collect::<Result<_, _>>()?,
     })
 }
 
@@ -304,7 +303,7 @@ fn named(check: &verify::Check) -> String {
     }
 }
 
-fn as_check(check: &verify::Check, of_branch: bool) -> Result<ProbataCheck, String> {
+fn as_check(check: &verify::Check) -> Result<ProbataCheck, String> {
     let kind = match check.kind {
         "test" => ProbataKind::Test,
         "untested" => ProbataKind::Untested,
@@ -327,97 +326,8 @@ fn as_check(check: &verify::Check, of_branch: bool) -> Result<ProbataCheck, Stri
         fingerprint: check.fingerprint.clone(),
         by_person: check.by.as_deref() == Some("person"),
         evidence: check.evidence.clone(),
-        of_branch,
         shared: check.shared,
     })
-}
-
-/// What a branch changed, to tell its checks from those of its base.
-#[derive(Default)]
-struct Branch {
-    changed: BTreeSet<String>,
-    base: Option<Base>,
-}
-
-/// What the base says of the files as they are now, and what it read that the branch took away.
-struct Base {
-    /// The fingerprint its specs give each check; none when they are those of the branch, which
-    /// over the same files give the same ones.
-    fingerprints: Option<BTreeMap<String, Option<String>>>,
-    /// Each mark of the base the branch removed: what it names, and the method of a test's.
-    unmarked: Vec<(String, Option<String>)>,
-    /// The checks that read a file the branch deleted by a pattern: a method's runner inputs or
-    /// the evidence of a rule.
-    methods: BTreeSet<String>,
-    rules: BTreeSet<String>,
-}
-
-impl Branch {
-    fn of(root: &Path, base: &str, commit: &str, folder: &[PathBuf], model: &Model) -> Result<Self, String> {
-        let changed: BTreeSet<String> = GitSpecWorktrees.changed(root, base, commit)?.into_iter().collect();
-        let base = Base::of(root, base, &changed, folder, model)?;
-        Ok(Self { changed, base })
-    }
-
-    /// Whether `check` rests on something the branch changed. Every check does when the base holds
-    /// no specs Probata reads.
-    fn touches(&self, check: &verify::Check) -> bool {
-        let Some(base) = &self.base else { return true };
-        files_of(check).any(|path| self.changed.contains(path))
-            || base.fingerprints.as_ref().is_some_and(|given| given.get(&named(check)) != Some(&check.fingerprint))
-            || base.lost(check)
-    }
-}
-
-impl Base {
-    /// `folder` and `model` are where the branch keeps its specs and what they say.
-    fn of(root: &Path, base: &str, changed: &BTreeSet<String>, folder: &[PathBuf], model: &Model) -> Result<Option<Self>, String> {
-        let files = Commit::of(root, base)?;
-        if !specs::read_by_probata(&files) {
-            return Ok(None);
-        }
-        let own_folder = [root.join(&settings(&files)?.specs.dir)];
-        let Ok((sources, unread)) = probata::sources(&Source::Commit(base), &own_folder) else { return Ok(None) };
-        let same = own_folder == folder && probata::sources(&Source::Folder, folder)?.0 == sources;
-        let (own_model, found) = match same {
-            true => (None, vec![]),
-            false => {
-                let (own_model, found) = probata::analyze_at(&sources, root);
-                (Some(own_model), found)
-            }
-        };
-        if unread.iter().chain(&found).any(|found| found.severity == Severity::Error) {
-            return Ok(None);
-        }
-        let fingerprints = match &own_model {
-            Some(own_model) => {
-                let Ok(listed) = Listed::of(root, own_model) else { return Ok(None) };
-                Some(listed.checks.iter().map(|check| (named(check), check.fingerprint.clone())).collect())
-            }
-            None => None,
-        };
-        let model = own_model.as_ref().unwrap_or(model);
-        let mut unmarked = vec![];
-        for path in changed {
-            let before = marks(path, files.read(path));
-            let after = marks(path, std::fs::read(root.join(path)).ok());
-            unmarked.extend(before.into_iter().filter(|mark| !after.contains(mark)));
-        }
-        let deleted: Vec<&String> = changed.iter().filter(|path| !root.join(path).exists()).collect();
-        let reads = |patterns: Vec<String>| patterns.iter().any(|pattern| deleted.iter().any(|path| coverage::path_matches(pattern, path)));
-        Ok(Some(Self {
-            fingerprints,
-            unmarked,
-            methods: model.runners.iter().filter(|(_, runner)| reads(texts(&rules::props_json(&runner.settings)["inputs"]))).map(|(method, _)| method.clone()).collect(),
-            rules: rules_in(model).filter(|(_, rule)| reads(texts(&rules::props_json(&rule.props)["evidence"]))).map(|(id, _)| id).collect(),
-        }))
-    }
-
-    fn lost(&self, check: &verify::Check) -> bool {
-        let under = |reference: &str| check.subject == reference || check.subject.strip_prefix(reference).is_some_and(|rest| rest.starts_with('/'));
-        check.method.as_ref().is_some_and(|method| self.methods.contains(method) || self.rules.contains(&check.subject))
-            || self.unmarked.iter().any(|(reference, method)| under(reference) && (method.is_none() || *method == check.method))
-    }
 }
 
 /// What the marks of a file name: a rule and its method for a test, a component or a rule for code.

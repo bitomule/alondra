@@ -3,10 +3,10 @@
 //! delivery: facts only. The domain decides with them (`alondra_domain_model::delivery_validation`).
 use crate::probata_reading::{ProbataReading, ProbataUnread};
 use crate::spec_worktrees::SpecWorktrees;
-use alondra_domain_model::delivery_validation::{CommitReading, LedgerEntry, SpecFileChange, MAX_READING_PROBLEMS, MAX_UNCOVERED};
+use alondra_domain_model::delivery_validation::{CommitReading, SpecFileChange, MAX_READING_PROBLEMS, MAX_UNCOVERED};
 use alondra_domain_model::specs::{self, engine, Files, SpecFiles, SpecMode};
 use alondra_domain_model::validation::MAX_SCOPE_FILES;
-use alondra_domain_model::{DomainState, PrId, Task, TaskId, ValidationItem, ValidationKind, ValidationVerdict};
+use alondra_domain_model::{DomainState, PrId, Task, TaskId, ValidationItem, ValidationKind};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -43,36 +43,6 @@ pub fn fingerprint_notes(project: &engine::Project, items: &[ValidationItem]) ->
     }).collect()
 }
 
-/// The ledger entries of `project` that differ from those of `before`, its base: what the branch
-/// recorded, which a delivery needs a validator to have recorded in Alondra.
-pub fn branch_ledger(project: &engine::Project, report: &engine::Report, before: Option<&engine::Project>) -> Vec<LedgerEntry> {
-    let mut seen = std::collections::BTreeSet::new();
-    let mut ledger = vec![];
-    for item in &report.items {
-        let Some(kind) = ValidationKind::of_engine(item.kind) else { continue };
-        if !seen.insert((item.subject.clone(), kind)) {
-            continue;
-        }
-        let Some(now) = project.recorded(&item.subject, item.kind) else { continue };
-        if before.and_then(|before| before.recorded(&item.subject, item.kind)).as_ref() == Some(&now) {
-            continue;
-        }
-        let verdict = match now.verdict {
-            None | Some(engine::Verdict::Met) => ValidationVerdict::Met,
-            Some(engine::Verdict::Unmet) => ValidationVerdict::Unmet,
-        };
-        ledger.push(LedgerEntry { subject: item.subject.clone(), kind, inputs: now.inputs, verdict });
-    }
-    ledger
-}
-
-/// The files of the ledger the branch changed (`branch`) that match nothing the specs hold: a
-/// delivery refuses them, and nobody can validate them.
-pub fn stray_ledger(project: &engine::Project, report: &engine::Report, branch: &[String]) -> Vec<String> {
-    let ledger = ledger_dir(project);
-    report.leftover.iter().filter(|path| path.starts_with(&ledger) && branch.contains(path)).take(MAX_SCOPE_FILES).cloned().collect()
-}
-
 /// Where `musts` records the checks of the repository's done-check. A validator commits it after
 /// the spec ledger: the ledger changes the inputs of a check that reads it, so the check stays
 /// pending until its own record is committed too.
@@ -97,7 +67,7 @@ pub fn uncovered_paths(project: &engine::Project, changed: &[String]) -> Vec<Str
 }
 
 fn empty(commit: &str, worktree: bool) -> CommitReading {
-    CommitReading { commit: commit.to_owned(), worktree, specs: true, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![], base: None, tip: None, pr_base: None, default_branch: None, spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None }
+    CommitReading { commit: commit.to_owned(), worktree, specs: true, owed: vec![], problems: vec![], since: None, changed: vec![], base: None, tip: None, pr_base: None, default_branch: None, spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None }
 }
 
 /// A reading that says why Alondra could not read `commit`: a fact like any other, which never
@@ -128,7 +98,7 @@ pub fn read_commit(port: &dyn SpecWorktrees, root: &Path, task: &Task, commit: &
         None => port.base_commit(root, commit)?,
     };
     reading.base = Some(base_commit.clone());
-    let (by_probata, base) = both(
+    let (by_probata, compared) = both(
         port,
         || uses_probata(&*files).then(|| port.probata(root, commit, Some(&base_commit))),
         || -> Result<_, DeliveryUnread> {
@@ -137,15 +107,14 @@ pub fn read_commit(port: &dyn SpecWorktrees, root: &Path, task: &Task, commit: &
                 Ok((found, _)) => reading.spec_changes = found.into_iter().take(MAX_SCOPE_FILES).map(|drift| SpecFileChange { path: drift.path, approved: drift.approved }).collect(),
                 Err(problem) => reading.problems.push(format!("alondra.toml cannot be read: {}", problem.located())),
             }
-            Ok(base)
+            Ok(())
         },
     );
-    let base = base?;
+    compared?;
     if let Some(found) = by_probata {
         let found = found.map_err(|unread| DeliveryUnread::of_probata(commit, unread))?;
         reading.uncovered_count = found.uncovered.len() as u32;
         reading.uncovered = found.uncovered.iter().take(MAX_UNCOVERED).cloned().collect();
-        reading.ledger = found.ledger();
         hold(&mut reading, &found, found.owed());
         since_handed(port, root, task, &mut reading, github.zip(tip.as_deref().map(|tip| tip as &dyn Files)), &*files, &[DONE_CHECK_LEDGER.to_owned()])?;
         return Ok(reading);
@@ -164,14 +133,11 @@ pub fn read_commit(port: &dyn SpecWorktrees, root: &Path, task: &Task, commit: &
     reading.problems.extend(fingerprint_notes(&project, &reading.owed));
     reading.problems.extend(report.problems.iter().map(|p| format!("{}:{}: {}", p.path, p.line, p.message)));
     reading.problems.truncate(MAX_READING_PROBLEMS);
-    let before = load(&*base).ok().flatten();
-    reading.ledger = branch_ledger(&project, &report, before.as_ref());
     let ledger = ledger_dir(&project);
     let branch = port.changed(root, &base_commit, commit)?;
     let uncovered = uncovered_paths(&project, &branch);
     reading.uncovered_count = uncovered.len() as u32;
     reading.uncovered = uncovered.into_iter().take(MAX_UNCOVERED).collect();
-    reading.stray = stray_ledger(&project, &report, &branch);
     since_handed(port, root, task, &mut reading, github.zip(tip.as_deref().map(|tip| tip as &dyn Files)), &*files, &[ledger, DONE_CHECK_LEDGER.to_owned()])?;
     Ok(reading)
 }

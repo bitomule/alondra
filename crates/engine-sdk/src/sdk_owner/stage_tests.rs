@@ -950,9 +950,9 @@ fn present_pr(slice: &Slice, by: &Actor, id: &str, head: &str) -> Vec<DeliveryTa
 }
 
 /// What Alondra read of `commit` before its delivery: nothing left to validate on it.
-fn read(slice: &Slice, commit: &str, ledger: Vec<alondra_domain_model::LedgerEntry>) {
+fn read(slice: &Slice, commit: &str) {
     slice.run(&system(), &format!("reading-{commit}"), Command::RecordCommitReading { task_id: TASK.into(), reading: alondra_domain_model::CommitReading {
-        commit: commit.into(), worktree: false, specs: true, owed: vec![], problems: vec![], ledger, stray: vec![], since: Some(HEAD.into()), changed: vec![],
+        commit: commit.into(), worktree: false, specs: true, owed: vec![], problems: vec![], since: Some(HEAD.into()), changed: vec![],
         base: Some(HEAD.into()), tip: Some(HEAD.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None } });
 }
 
@@ -1004,7 +1004,7 @@ async fn work_that_comes_back_after_its_implementer_delivered_it_starts_a_new_im
         let task: TaskId = TASK.into();
         let s1 = implementing(&slice).await;
         register_pr(&slice, HEAD1);
-        read(&slice, HEAD1, vec![]);
+        read(&slice, HEAD1);
         let targets = present_pr(&slice, &assigned(&slice), "final", HEAD1);
         let by = if instruction == Instruction::Changes { user() } else { system() };
         slice.run(&by, "back", Command::SubmitFeedback { attachments: vec![], presentation_id: "final".into(), targets, body: back.into(), instruction, merge_failure: merge_failure.clone() });
@@ -1035,7 +1035,7 @@ async fn a_validator_whose_delivered_pull_request_moved_is_replaced_by_a_new_ses
     let validator = assigned(&slice);
     slice.run(&validator, "met", Command::RecordValidation { task_id: task.clone(), subject: item.subject.clone(), check: item.kind, verdict: ValidationVerdict::Met,
         reasoning: None, nearest_wrong: None, output: Some("test result: ok. 3 passed".into()), evidence: vec![], inputs: item.inputs.clone(), listed: None, head: None });
-    read(&slice, HEAD1, vec![alondra_domain_model::LedgerEntry { subject: item.subject.clone(), kind: item.kind, inputs: item.inputs.clone(), verdict: ValidationVerdict::Met }]);
+    read(&slice, HEAD1);
     present_pr(&slice, &validator, "validated", HEAD1);
     slice.run(&system(), "moved", Command::ObservePrState { pr_id: "pr-notes".into(), head: HEAD2.into(), base: "main".into(), state: PrState::Open, merged_head: None });
     assert!(request_stage(&slice.domain), "a new validator takes the moved commit");
