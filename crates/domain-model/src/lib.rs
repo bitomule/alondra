@@ -1,3 +1,4 @@
+// implements: task-flow
 //! Pure business domain. Authenticated adapters construct Actors; SQL owns persistence.
 pub mod capability_capacity_card;
 pub mod cited_file;
@@ -54,6 +55,7 @@ pub mod transition_table;
 pub mod checks;
 mod schedule;
 mod situation;
+mod slot;
 mod stages;
 pub mod implementer_trial;
 pub use implementer_trial::TrialState;
@@ -75,6 +77,7 @@ pub use specs::{KeptImages, NoImages, SpecContent, StoredImage, AmendmentState, 
 pub use validation::{DeclaringTest, DeliveredCapture, DeliveredScenario, DeliveredSection, DeliveredSpec, DeliveredSuite, DeliveredValidation, DeliveredVerdict, RepeatedFailure, RoundItem, RoundState, TaskValidation, ValidationItem, ValidationKind, ValidationRecord, ValidationResult, ValidationRound, ValidationState, ValidationVerdict};
 pub use session_recovery::*;
 pub use running_reason::{RunningReason, TurnHold};
+pub use slot::OverTheLimit;
 pub use card_contract::*;
 pub use checklist::*;
 pub use cited_files::*;

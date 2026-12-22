@@ -1,3 +1,4 @@
+// implements: task-flow
 use alondra_domain_model::*;
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, OptionalExtension, params, types::Value as SqlValue};
@@ -1995,6 +1996,16 @@ mod running_reason_column_tests {
         assert!(insert("waiting", "not_started", None).is_ok());
         assert!(conn.execute("UPDATE tasks SET running_reason=NULL WHERE id='new'", []).is_err());
     }
+}
+
+/// The revision each task got its working slot at. A task stored before the column owns none until
+/// its next step settles it.
+pub(super) fn add_slot_column(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
+    let present = tx.query_row("SELECT count(*) FROM pragma_table_info('tasks') WHERE name='slot_since'", [], |row| row.get::<_, i64>(0))? == 1;
+    if !present {
+        tx.execute_batch("ALTER TABLE tasks ADD COLUMN slot_since INTEGER CHECK(slot_since IS NULL OR slot_since BETWEEN 0 AND 9007199254740991)")?;
+    }
+    Ok(())
 }
 
 /// Merges authorized before the user could merge over an unanswered message of theirs overrode none.

@@ -1,3 +1,4 @@
+// implements: task-flow
 //! The pauses' tests (`engine-admission`'s `pauses`) that run nodes through the SDK.
 use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use crate::domain_runtime::DomainRuntime;
@@ -659,6 +660,8 @@ async fn ten_nodes_told_at_once_with_two_slots_never_work_more_than_two_and_the_
         (task, driver)
     }).collect();
     let cards = node.cards();
+    let resting: Vec<&str> = drivers.iter().map(|(task, _)| task.as_str()).chain([SDK_TASK]).collect();
+    node.give_slots_back(&resting);
     node.set_limit(2);
     for (task, _) in &drivers {
         run(&node.domain, Actor::System, Command::TellNode { task_id: task.as_str().into(), text: "consume-and-hold".into(), from_user: false, answers: None });
@@ -777,6 +780,7 @@ async fn a_high_tasks_input_goes_before_a_normal_node_coming_back_and_the_log_na
     node.pause();
     let mut high = node.beside_resting("t-high");
     run(&node.domain, user(), Command::SetPriority { task_id: "t-high".into(), priority: TaskPriority::High });
+    node.give_slots_back(&[SDK_TASK, "t-high"]);
     node.set_limit(0);
     let now = alondra_core::now_millis();
     assert!(node.domain.admission().resume_now(&*node.domain, &node.agent(), now));
@@ -812,6 +816,7 @@ async fn a_users_pause_on_a_node_whose_resume_waits_behind_a_pause_of_alondras_t
     assert!(node.domain.admission().hold_back(&*node.domain, &agent, Reason::Declared { reason: "The build queue is full".into() }, alondra_core::now_millis()));
     interrupt_sdk_node(&*node.domain, &agent);
     node.step_until(SdkNode::turn_ended);
+    node.give_slots_back(&[SDK_TASK]);
     assert!(node.domain.admission().resume_now(&*node.domain, &agent, alondra_core::now_millis()));
     node.gate_look().await;
     assert!(node.gate().queue.iter().any(|waiting| waiting.key == Key::Resume(agent.clone())), "the user's Resume waits for a slot");

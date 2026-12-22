@@ -136,6 +136,8 @@ mod transition_cost_tests;
 #[cfg(test)]
 mod task_wait_tests;
 #[cfg(test)]
+mod kept_slot_tests;
+#[cfg(test)]
 mod running_reason_tests;
 #[cfg(test)]
 mod command_run_tests;

@@ -1612,6 +1612,7 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
     );
     resume_waiting_nodes(&mut next, domain, told.as_ref(), &mut effects);
     wrap_up_step(&mut next, &mut effects);
+    next.settle_slots(domain.revision + 1);
     // Compacting an ended task changes nothing a screen shows of it, so the buttons it already
     // shows, which carry its revision, stay valid.
     let touched = if matches!(envelope.command, Command::CompactEndedTasks { .. }) { BTreeSet::new() } else { touched_tasks(domain, &next) };
@@ -2235,6 +2236,14 @@ pub(crate) fn apply(
                 domain.tasks.get_mut(&id).unwrap().turn_held = holds.get(&id).copied();
             }
         }
+        Command::ReturnSlots { task_ids } => {
+            system(actor)?;
+            for id in task_ids {
+                if domain.at_a_pause(domain.task(id)?) {
+                    domain.tasks.get_mut(id).unwrap().slot_since = None;
+                }
+            }
+        }
         Command::RecordDiskRoom { short } => {
             system(actor)?;
             domain.disk_short = *short;
@@ -2333,7 +2342,7 @@ pub(crate) fn apply(
                     documents: BTreeMap::new(),
                     archived: false,
                     model: None,
-                    waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: *priority, paused_in_queue: None, running_reason: None, turn_held: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: continues.clone(), worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: launch.as_ref().and_then(|launch| launch.project.clone()),
+                    waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: *priority, paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: continues.clone(), worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: launch.as_ref().and_then(|launch| launch.project.clone()),
                 },
             );
             domain.dependency_graph()?;

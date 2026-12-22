@@ -1825,8 +1825,8 @@ impl DomainState {
         Ok(())
     }
 
-    /// A turn that began after Alondra asked the node to clean up ended with nothing of the node's
-    /// running, nothing waiting to reach it and no card holding it, and the node never confirmed
+    /// A turn that began after Alondra asked the node to clean up ended, by itself or with its host,
+    /// with nothing of the node's running, nothing waiting to reach it and no card holding it, and the node never confirmed
     /// its cleanup: that rest is what lets Alondra close it.
     fn rest_after_cleanup_request(&mut self, task: &TaskId, lifecycles: &mut Lifecycles) -> Result<()> {
         let t = &self.tasks[task];
@@ -2411,6 +2411,7 @@ impl DomainState {
         }
         if !resumed {
             self.go_on_if_stranded(task, effects, lifecycles)?;
+            self.rest_after_cleanup_request(task, lifecycles)?;
         }
         Ok(())
     }

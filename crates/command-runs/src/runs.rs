@@ -17,8 +17,6 @@ use std::time::Duration;
 pub trait Slots: Send + Sync {
     /// Whether a command of `task` may start now: its task holds a slot, or the gate gives it one.
     fn may_start(&self, task: &TaskId) -> bool;
-    /// A command of `task` ended by itself: its slot passes to the turn that reads how it ended.
-    fn ended(&self, task: &TaskId);
 }
 
 /// No gate: every command starts at once.
@@ -28,7 +26,6 @@ impl Slots for Open {
     fn may_start(&self, _: &TaskId) -> bool {
         true
     }
-    fn ended(&self, _: &TaskId) {}
 }
 
 /// A command of a node's call: its task, the call and its place in it.
@@ -113,9 +110,6 @@ impl Runs {
 
     /// What the domain records of a command that ended.
     pub fn ended(&mut self, ended: Ended) -> Command {
-        if ended.end != CommandEnd::Cut {
-            self.slots.ended(&ended.key.task);
-        }
         if let Some((_, recorded)) = self.live.remove(&ended.key) {
             let _ = std::fs::remove_file(recorded);
         }

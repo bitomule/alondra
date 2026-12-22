@@ -1,3 +1,4 @@
+// implements: command-runs
 //! The admission gate every start, resume and turn passes through (`admission`), the pauses it
 //! holds nodes in (`pauses`) and the watch over the Mac's memory and disk it decides on
 //! (`machine_watch`). It knows the rest of the engine only through the ports of engine-ports: the
@@ -146,10 +147,6 @@ impl AdmissionGate for Gate {
 
     fn may_run_commands(&self, runtime: &dyn Runtime, task: &TaskId, now: Millis) -> bool {
         runtime.admission().may_run_commands(runtime, task, now)
-    }
-
-    fn commands_ended(&self, runtime: &dyn Runtime, task: &TaskId) {
-        runtime.admission().commands_ended(task);
     }
 
     fn record_turn_holds(&self, runtime: &dyn Runtime, now: Millis) {

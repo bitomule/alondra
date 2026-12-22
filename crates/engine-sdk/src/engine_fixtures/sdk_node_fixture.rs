@@ -1,3 +1,4 @@
+// implements: task-flow
 //! A node of the Agent SDK driven step by step, for the tests of pauses here and of what the
 //! screens show of it in `daemon-server`.
 use alondra_engine_kernel::domain_runtime::DomainRuntime;
@@ -192,6 +193,13 @@ impl SdkNode {
 
     pub fn set_limit(&self, limit: u32) {
         self.domain.admission().tune(Tuning { spacing: 0, limit: Some(Limit::Fixed(limit)) });
+    }
+
+    /// The tasks at a pause give their slot back, as the gate has them do when more work than its limit.
+    pub fn give_slots_back(&self, tasks: &[&str]) {
+        run(&self.domain, Actor::System, Command::ReturnSlots { task_ids: tasks.iter().map(|task| (*task).into()).collect() });
+        let state = self.domain.state().unwrap();
+        assert!(tasks.iter().all(|task| !state.tasks[&alondra_domain_model::TaskId::from(*task)].owns_slot()), "each was at a pause");
     }
 
     pub fn gate(&self) -> alondra_engine_admission::admission::Snapshot {

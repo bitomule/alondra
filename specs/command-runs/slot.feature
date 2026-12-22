@@ -9,7 +9,8 @@ Feature: A task whose commands run holds its working slot
   of a task that holds no slot waits for its turn in the same queue as any other turn, with the
   state that already exists ("Running · waits for its turn"), and starts when the task gets a slot.
   With the same priority, the waiting work of a task already started goes before the start of a new
-  task. Nothing running is cut when the slots are full or the limit is lowered.
+  task. Nothing running is cut when the slots are full or the limit is lowered. When a task frees
+  its slot is the subject of `task-flow.kept-slot`.
 
   @id:command-holds-the-slot @unit
   Scenario: A task whose node ended its turn on a command keeps its slot
@@ -43,8 +44,8 @@ Feature: A task whose commands run holds its working slot
     And the admission gate decides on "t-c"
     And "t-c" gets no slot while the commands of "t-a" and "t-b" run
     And the task list line of "t-c" says "Running · waits for its turn"
-    When the command of "t-a" ends and the node of "t-a" ends the turn that reads its outcome with nothing running
-    Then "t-c" gets the slot of "t-a" and its node takes its turn
+    When the command of "t-a" ends and the node of "t-a" ends the turn that reads its outcome with a question to the user
+    Then "t-c" works in the slot "t-a" lends and its node takes its turn
 
   @id:outcome-turn-keeps-the-slot @unit
   Scenario: The turn that reads a command's outcome does not queue again
@@ -70,8 +71,8 @@ Feature: A task whose commands run holds its working slot
     And a run_command call of "t-c" with the command "bazelisk build //crates/core" is accepted
     And that command does not start
     And the task list line of "t-c" says "Running · waits for its turn"
-    When "t-a" ends its work with nothing running
-    Then the command of "t-c" starts and "t-c" takes the freed slot
+    When "t-a" ends its turn with a question to the user and nothing running
+    Then the command of "t-c" starts and "t-c" works in the slot "t-a" lends
 
   @id:started-work-goes-first @unit
   Scenario Outline: The queue orders the work of started tasks before new starts of the same priority
@@ -98,13 +99,6 @@ Feature: A task whose commands run holds its working slot
     When the user sets the limit to 2
     Then the three commands keep running
     And no new work gets a slot until fewer than 2 tasks work
-
-  @id:restart-frees-the-slot @unit
-  Scenario: After Alondra restarts, the cut commands' turn passes the gate like any other
-    Given the limit of working tasks is 1 and task "t-a" running one command, and task "t-b" waiting for its turn
-    When Alondra restarts and the command of "t-a" is reported cut
-    Then the turn of "t-a" that reads that it was cut waits in the queue like any other turn
-    And the gate counts the slot of "t-a" free until that turn is granted
 
   @id:stored-running-command-counts @unit
   Scenario: A command recorded by version 0.3.99 counts once read
