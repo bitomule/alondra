@@ -2829,6 +2829,23 @@ mod tests {
             assert_eq!(*repo.compared.lock().unwrap(), [Some(sha('0'))], "Probata tells what the branch changed only against its base");
         }
 
+        /// More checks than the 1612 a pull request that touched a file every test reads left here.
+        fn every_check_of_a_large_project() -> ProbataReading {
+            of((0..2100).map(|n| one(&format!("billing/rule-{n} [unit]"), ProbataKind::Test, ProbataState::Valid)).chain([review(ProbataState::Valid)]).collect())
+        }
+
+        // spec: task-flow/probata-delivery/a-judgment-nobody-recorded [unit]
+        #[test]
+        fn a_delivery_reads_the_whole_ledger_of_a_large_project() {
+            let found = every_check_of_a_large_project();
+            let (repo, c1) = at_c1(found.clone());
+
+            assert_eq!(deliver(&repo, round_at(&c1, &found, &[]), &c1), Ok(()));
+
+            let all_but_the_last = of(found.checks.iter().filter(|check| check.subject != REVIEW).cloned().collect());
+            assert_refused(deliver(&repo, round_at(&c1, &all_but_the_last, &[]), &c1), "ledger_unrecorded", &[REVIEW]);
+        }
+
         // spec: task-flow/probata-delivery/the-composition-of-a-parent-is-listed [unit]
         #[test]
         fn a_round_lists_the_composition_of_a_parent_rule() {
