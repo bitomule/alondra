@@ -2,24 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "dfd3092d4e20da5f0253a68e3c06b22d",
+      "fingerprint": "594d45839304e7c7a8ff4598f1a0d305",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
-          "id": ".bazelrc",
-          "digest": "05b418e1eea105fe34f200ee81a5cdbf"
-        },
-        {
-          "role": "implementation",
           "id": "Makefile",
           "digest": "cc2db6e5908e52db8752c76b3320c836"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/tests/test_release_config.py",
-          "digest": "5527f2ad146932c7d807a680bb6e6cd0"
         },
         {
           "role": "meaning",
@@ -42,6 +32,11 @@
           "digest": "c00d0379f0ccddadb0ae15f7319aa13a"
         }
       ]
+    },
+    {
+      "fingerprint": "dfd3092d4e20da5f0253a68e3c06b22d",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d6eb28545ebdf4c06fb0e0e83293b107",
