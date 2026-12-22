@@ -2,21 +2,26 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "40c99d429b30c24c50f70e086c41a759",
+      "fingerprint": "c72f60a4641d30332ab834a0c60f4097",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "antigravity/boundary/reaches-google-only-through-agy",
-          "digest": "d1e9010759ec140d0b73eb4359e83e676681449def039255a11355b071da828c"
+          "digest": "f862bb5f0ea320df2db722ed1aec6dcbc10c93d0b0c4e3fd55ba891b6316054e"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "40c99d429b30c24c50f70e086c41a759",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
