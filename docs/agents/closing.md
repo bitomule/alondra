@@ -10,8 +10,10 @@ in [`AGENTS.md`](../../AGENTS.md).
   records for each Bazel test target that builds on it, one result per target: a change reruns only the
   targets whose fingerprint changed. A test that must not run there carries the tag `manual` in its BUILD
   file, never an exclusion. Iterate with `bazelisk test <target>`, then record once when the change is done. Commit
-  `specs/ledger/` and any `MODULE.bazel.lock` change with the code. A conflict in `specs/ledger/` is
-  resolved by taking the base's files and validating again, never by deleting the ledger.
+  any `MODULE.bazel.lock` change with the code.
+- The results are not files of a branch: Probata keeps them in the git ref `refs/probata/ledger`, which
+  `alondra spec run` and `alondra spec record` write and share with `origin`. There is nothing of them to
+  commit and no conflict to resolve. When they did not reach `origin`, run `alondra spec run` again.
 - `alondra spec run` runs the Bazel test targets whose fingerprint changed, and Bazel serves unchanged tests
   from its own test cache: after a `bazelisk test` of the same tree it finishes without rerunning. Never pass
   `--test_filter` or tag/size filters to a run you mean to record.
@@ -30,11 +32,11 @@ in [`AGENTS.md`](../../AGENTS.md).
   with specs, its tests or its feature files: `alondra spec run` records the suites not validated,
   and a session that did not write the change judges what `validate` still lists (that each test
   checks its scenario, that a reference section is still true) and records each verdict with
-  `alondra spec record`. Commit `specs/ledger/` with the change.
+  `alondra spec record`.
 - An implementer passes the suites before asking for validation: `alondra spec run` without a
   component, once, on the commit it hands over (never a list of components by
-  hand; a suite already validated is skipped, `--force` runs it again), with the ledger entries committed; `ready_for_validation` is refused with `suites_not_passed`
-  otherwise. When a scenario clashes with a rule of this repository (a test that may not start a
+  hand; a suite already validated is skipped, `--force` runs it again); `ready_for_validation` is refused with
+  `suites_not_passed` otherwise. When a scenario clashes with a rule of this repository (a test that may not start a
   program, a layer it may not reach), or failed in two rounds, it asks for a change of specs with
   `request_spec_change` or asks the user, instead of trying another way.
 
