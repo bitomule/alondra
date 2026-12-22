@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "bf78da0d7796d6048b1aeaa11c8645ef",
+      "fingerprint": "684d3205dd1053110e2f02f0ba68fcc6",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "agent-host/node-veto.ts",
-          "digest": "69973bc6019402e189c361657ad8c95c"
+          "digest": "917ab86adee143d8c27ed81293fdd1bf"
         },
         {
           "role": "implementation",
@@ -19,12 +19,12 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "112ce9be6ef667d73e524ac114ea1193"
+          "digest": "d9c7aaa8bfcc9ee7db9d0a30002b8af7"
         },
         {
           "role": "method",
           "id": "unit",
-          "digest": "b1cbe2f1c65f27abc94d3553ece796c7"
+          "digest": "d722ff2bfb1793b111f19b89075a3ce7"
         },
         {
           "role": "runner",
@@ -37,6 +37,11 @@
           "digest": "64e34cb8618cee4035af4ed71f7eaf7c"
         }
       ]
+    },
+    {
+      "fingerprint": "bf78da0d7796d6048b1aeaa11c8645ef",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f548dc52b3fbd3274057a670fbbd5150",

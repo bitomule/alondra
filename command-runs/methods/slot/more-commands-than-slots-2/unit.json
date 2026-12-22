@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "7db28cb39c68ccfc32f3b19f4e80b9c5",
+      "fingerprint": "677191fdbbfe8d47eaf7bdcec58bc3b4",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/command-runs/src/lib.rs",
-          "digest": "75ed97836504a3dd8b3591f11a1b9874"
+          "digest": "9279e2f9b18ce7f3424dea13996f0d0e"
         },
         {
           "role": "implementation",
@@ -29,17 +29,17 @@
         {
           "role": "implementation",
           "id": "crates/command-runs/src/runs.rs",
-          "digest": "df2c91ee7ca24a60ceef5365231b7e7e"
+          "digest": "9f00ffbf4eb3814fc2252698a4c29878"
         },
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "0973afdd634bbcb08bb269fc190b2806"
+          "digest": "069d25621762f30bebbe6e914fb7a4af"
         },
         {
           "role": "method",
           "id": "unit",
-          "digest": "b1cbe2f1c65f27abc94d3553ece796c7"
+          "digest": "d722ff2bfb1793b111f19b89075a3ce7"
         },
         {
           "role": "runner",
@@ -49,9 +49,14 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/tasks-running-commands-fill-the-working-slots/scenario.toml",
-          "digest": "f592330da2927644aa82d67d1d372cd8"
+          "digest": "64a42d3137ae56dd596460b71efd1844"
         }
       ]
+    },
+    {
+      "fingerprint": "7db28cb39c68ccfc32f3b19f4e80b9c5",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "4d0d4248887e380dd2e19cab65bd6737",

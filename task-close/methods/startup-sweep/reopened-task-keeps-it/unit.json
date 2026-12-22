@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9f7cbf86ffe5bcfe14806a51a67f8aa1",
+      "fingerprint": "3d06837c4fd69ab27b594ed10886b047",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,12 +34,12 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/lifecycle.rs",
-          "digest": "288a9bfc58d2cd46bdcc0ea6ceade1a4"
+          "digest": "7713d27517f227cb74e93e87fbb64132"
         },
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules.rs",
-          "digest": "fbad506c88bc570f098c5b285a5f986e"
+          "digest": "594c7a13c3db5dba17384c4cc4767ed2"
         },
         {
           "role": "implementation",
@@ -139,7 +139,7 @@
         {
           "role": "implementation",
           "id": "docs/architecture/task-states.md",
-          "digest": "14cc4dc71ac6422837a89eae1b61fd64"
+          "digest": "d390f840e59b09c81c3369473914aec6"
         },
         {
           "role": "implementation",
@@ -154,7 +154,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "b1cbe2f1c65f27abc94d3553ece796c7"
+          "digest": "d722ff2bfb1793b111f19b89075a3ce7"
         },
         {
           "role": "runner",
@@ -167,6 +167,11 @@
           "digest": "ba1a9195dec5c5e124edaeb21eaaa500"
         }
       ]
+    },
+    {
+      "fingerprint": "9f7cbf86ffe5bcfe14806a51a67f8aa1",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "1a5bacab542f3d837c6dbbd15233b120",

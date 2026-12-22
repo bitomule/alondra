@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "fcdee753b034903966054cd452893e89",
+      "fingerprint": "e942a07a4fc5a23b4b45a3f5c7fef366",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "agent-host/node-veto.ts",
-          "digest": "69973bc6019402e189c361657ad8c95c"
+          "digest": "917ab86adee143d8c27ed81293fdd1bf"
         },
         {
           "role": "implementation",
@@ -19,12 +19,12 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "b4d025762fe5d819a6ffc64b127a7bb8"
+          "digest": "7ae3c861abf2a6991ea48b8eaabec1b4"
         },
         {
           "role": "method",
           "id": "unit",
-          "digest": "b1cbe2f1c65f27abc94d3553ece796c7"
+          "digest": "d722ff2bfb1793b111f19b89075a3ce7"
         },
         {
           "role": "runner",
@@ -34,9 +34,19 @@
         {
           "role": "test",
           "id": "agent-host/node-veto.test.mjs",
-          "digest": "f5ac6145bdfd11706c5684baef528a72"
+          "digest": "44d16812e4671ce04811573a2562908d"
+        },
+        {
+          "role": "test",
+          "id": "crates/core/src/node_guard.rs",
+          "digest": "1ca45b1ed9f4c8d54d6ce8b8131fd1e4"
         }
       ]
+    },
+    {
+      "fingerprint": "fcdee753b034903966054cd452893e89",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "212c1046ef8c70ea8d1990643b375e09",

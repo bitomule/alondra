@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "2373f5049fa1b8525ede2db6f1578b15",
+      "fingerprint": "b61ef7fc4a0c463d4bd4558768e044d8",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "b1cbe2f1c65f27abc94d3553ece796c7"
+          "digest": "d722ff2bfb1793b111f19b89075a3ce7"
         },
         {
           "role": "runner",
@@ -34,9 +34,14 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/moved-task-starts-without-a-relaunch-card/scenario.toml",
-          "digest": "2bc03431600e7fb03e87ba194f7700c4"
+          "digest": "acdf16c54b1d1bbd57c8bd6d0bf0140b"
         }
       ]
+    },
+    {
+      "fingerprint": "2373f5049fa1b8525ede2db6f1578b15",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "c3d94e021f8cf598938b8780a15cbf0e",

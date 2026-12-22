@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "56a04b67d5437fcdea0bb5d037bb2dc0",
+      "fingerprint": "8920f87df0a88359bf8c3fec3a8c0d9e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "b1cbe2f1c65f27abc94d3553ece796c7"
+          "digest": "d722ff2bfb1793b111f19b89075a3ce7"
         },
         {
           "role": "runner",
@@ -34,14 +34,19 @@
         {
           "role": "test",
           "id": "crates/domain-model/src/moved_task_start_tests.rs",
-          "digest": "bea82c5f7e526c8be50309723a6e64db"
+          "digest": "30df24b60198db915b1be4533b967ba5"
         },
         {
           "role": "test",
           "id": "crates/scenarios/cases/moved-task-starts-without-a-relaunch-card/scenario.toml",
-          "digest": "2bc03431600e7fb03e87ba194f7700c4"
+          "digest": "acdf16c54b1d1bbd57c8bd6d0bf0140b"
         }
       ]
+    },
+    {
+      "fingerprint": "56a04b67d5437fcdea0bb5d037bb2dc0",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "0382858ecfe70563c551b0053d7ac95a",
