@@ -1,5 +1,5 @@
 use crate::allocation::kept_by;
-use crate::home::{Home, REALISTIC};
+use crate::home::Home;
 use crate::runtime::open;
 
 const CEILING: i64 = 64 * 1024 * 1024;
