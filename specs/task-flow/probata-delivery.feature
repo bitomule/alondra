@@ -3,17 +3,20 @@
 @decision:task-flow/probata-results-count-once-shared
 Feature: A task of a Probata project is validated and delivered
   A project whose "alondra.toml" sets "engine = 'probata'" passes the same gate as any project with
-  specs: the work reaches a validator with its tests passed, a validator records every check at the
-  fingerprint Alondra reads of the commit, and the delivery goes out only when nothing is left.
-  What changes is what is listed and where the results live. A check is named by its rule and its
-  method, "billing/refund-what-is-left [unit]". Probata lists tests to pass, judgments of an agent or
-  a person and the composition of a parent rule, and never adequacy. The checks of a branch are those
-  that rest on something it changed: a test, the code it reads, the rule or its method. Its ledger is
-  in git outside the branch, so nothing is committed after validating, and the delivery asks that the
-  results have reached "origin", where continuous integration and the other clones read them. Alondra
-  reads the commit in the task's worktree, so the worktree has to be at it with nothing left to commit.
-  A task that delivers several pull requests of one repository has a worktree of it for each, and each
-  commit is read in the worktree that is at it.
+  specs: the work reaches a validator with its tests passed, each check of the round is listed at the
+  fingerprint Alondra reads of the commit, a verdict of the validator is taken only with the worktree
+  at that commit, and the delivery goes out only when nothing is left. What changes is what is listed
+  and where the results live. A test or a judgment is named by its rule and its method,
+  "billing/refund-what-is-left [unit]", and a composition by its parent rule alone,
+  "billing/refunds". Probata lists tests to pass, judgments of an agent and the composition of a
+  parent rule, and never adequacy; what a person judges is the subject of
+  "task-flow/person-judgment". A round lists the checks of the branch, and which ones those are is the
+  subject of "spec-reading/probata-commits". Probata's ledger is in git outside the branch, so nothing
+  is committed after validating, and the delivery asks that the results have reached "origin", where
+  continuous integration and the other clones read them. Alondra reads the commit in the task's
+  worktree, so the worktree has to be at it with nothing left to commit. A task that delivers several
+  pull requests of one repository has a worktree of it for each, and each commit is read in the
+  worktree that is at it.
 
   Background:
     Given a Probata project with the component "billing" and the scenario "Refund what is left" tagged "@unit @review"
