@@ -7,7 +7,7 @@
       "client": "ios",
       "cursor": "<cursor>",
       "data_epoch": "<data_epoch>",
-      "key": "card:mcp-sign-in-t1-16",
+      "key": "card:mcp-sign-in-t1-17",
       "protocol": 1,
       "sections": [
         {
@@ -28,7 +28,7 @@
                   "link": {
                     "kind": "local",
                     "local": {
-                      "card": "mcp-sign-in-t1-16",
+                      "card": "mcp-sign-in-t1-17",
                       "kind": "mcp_sign_in",
                       "server": "claude.ai Gmail"
                     }
@@ -41,7 +41,7 @@
                 {
                   "attachments": false,
                   "enabled": true,
-                  "id": "ans:mcp-sign-in-t1-16@<revision>",
+                  "id": "ans:mcp-sign-in-t1-17@<revision>",
                   "input": {
                     "kind": "none"
                   },
@@ -65,7 +65,7 @@
                   "link": {
                     "kind": "local",
                     "local": {
-                      "card": "mcp-sign-in-t1-16",
+                      "card": "mcp-sign-in-t1-17",
                       "kind": "mcp_reconnect"
                     }
                   },
@@ -95,10 +95,10 @@
                 "tone": "critical"
               },
               "icon": "warning",
-              "id": "mcp-sign-in-t1-16",
+              "id": "mcp-sign-in-t1-17",
               "kind": "problem",
               "link": {
-                "key": "card:mcp-sign-in-t1-16",
+                "key": "card:mcp-sign-in-t1-17",
                 "kind": "view"
               },
               "meta": "Alondra",
@@ -261,7 +261,7 @@
   "sections": [
     {
       "card_ids": [
-        "mcp-sign-in-t1-16"
+        "mcp-sign-in-t1-17"
       ],
       "card_waits": [
         "question"

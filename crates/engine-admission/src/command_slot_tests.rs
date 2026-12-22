@@ -539,3 +539,191 @@ fn a_command_version_0_3_106_stored_and_never_started_starts_once() {
     assert_eq!(starts, 1);
     assert_eq!(working(&read), 1, "it counts while it runs");
 }
+
+fn host(generation: u64, owner: u64) -> alondra_domain_model::slot::HostIncarnation {
+    alondra_domain_model::slot::HostIncarnation { generation, owner }
+}
+
+fn task(domain: &DomainRuntime, id: &str) -> alondra_domain_model::Task {
+    domain.state().unwrap().tasks[&TaskId::from(id)].clone()
+}
+
+fn queued(domain: &DomainRuntime, id: &str) -> bool {
+    task(domain, id).queued()
+}
+
+fn owns_slot(domain: &DomainRuntime, id: &str) -> bool {
+    task(domain, id).owns_slot()
+}
+
+/// `keeper` works in the only slot, and each of `others`, that worked over the limit, gave its own
+/// back once `rests` stopped it.
+pub(super) fn give_their_slots_back(domain: &DomainRuntime, keeper: &str, others: &[&str], rests: impl Fn(&str)) {
+    limit(domain, 1);
+    for id in std::iter::once(&keeper).chain(others) {
+        create(domain, id, TaskPriority::Normal);
+        start(domain, id, BASE);
+    }
+    look(domain, BASE);
+    for id in others {
+        rests(id);
+    }
+    look(domain, BASE);
+    assert!(owns_slot(domain, keeper) && others.iter().all(|id| !owns_slot(domain, id)), "only {keeper} owns a slot");
+}
+
+/// The node of `id` asks the user something it cannot go on without.
+fn asks_the_user(domain: &DomainRuntime, id: &str) {
+    let options = vec![alondra_domain_model::QuestionOption { id: "yes".into(), label: "Yes".into(), description: None }];
+    run(domain, Actor::Agent { agent_id: AgentId(format!("agent-{id}")) }, Command::AskQuestion {
+        attachments: vec![], interaction_id: format!("q-{id}").as_str().into(), scope: alondra_domain_model::Scope::Task { task_id: id.into() },
+        recipient: alondra_domain_model::Recipient::User, body: "Ship it?".into(), blocking: true,
+        card: alondra_domain_model::CardSpec::question("Ship it?", &options), options,
+    });
+}
+
+// spec: task-flow/slot/turn-means-queued [unit]
+#[test]
+fn a_task_that_reads_waits_for_its_turn_is_queued_and_gets_a_free_slot() {
+    let (_home, domain) = world();
+    give_their_slots_back(&domain, "t-w", &["t-a", "t-b"], |id| {
+        finish(&domain, id, BASE);
+        run(&domain, Actor::System, Command::RecordHostReleased { task_id: id.into(), generation: 1 });
+    });
+    limit(&domain, 3);
+    for id in ["t-a", "t-b"] {
+        run(&domain, Actor::System, Command::TellNode { task_id: id.into(), text: "Run the suites again".into(), from_user: true, answers: None });
+        assert_eq!(running_reason(&domain, id), Some(RunningReason::Turn), "{id} reads that it waits for its turn");
+        assert!(queued(&domain, id), "{id} is in the queue");
+    }
+
+    look(&domain, BASE + MIN);
+
+    for id in ["t-a", "t-b"] {
+        assert!(gave_slot(&domain, id), "{id} gets a slot in the same decision");
+        assert!(may_take_turn(&domain, id, BASE + MIN), "the node of {id} takes its turn");
+        assert_ne!(running_reason(&domain, id), Some(RunningReason::Turn));
+    }
+    assert_eq!(working(&domain), 3);
+}
+
+// spec: task-flow/slot/lapsed-task-wait-queues [unit]
+#[test]
+fn a_task_whose_awaited_task_is_cancelled_is_queued_and_takes_its_turn_with_the_cancellation() {
+    let (_home, domain) = world();
+    limit(&domain, 3);
+    for id in ["t-w", "t-a", "t-b"] {
+        create(&domain, id, TaskPriority::Normal);
+    }
+    start(&domain, "t-w", BASE);
+    start(&domain, "t-a", BASE);
+    run(&domain, Actor::Agent { agent_id: "agent-t-a".into() }, Command::WaitForTasks { task_id: "t-a".into(), tasks: [TaskId::from("t-b")].into() });
+    end_turn(&domain, "t-a");
+    assert!(!queued(&domain, "t-a") && !owns_slot(&domain, "t-a"), "waiting for t-b, t-a asks for no slot");
+
+    let state = domain.state().unwrap();
+    let cancelled = domain.execute(&Actor::User { user_id: "u".into() }, &alondra_domain_model::CommandEnvelope {
+        protocol_version: alondra_domain_model::PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: "cancel-t-b".into(),
+        expected_revision: state.revision, command: Command::CancelTask { task_id: "t-b".into(), reason: None },
+    }, None, || Ok(())).unwrap();
+    for effect in cancelled.effects {
+        if let alondra_domain_model::DomainEffect::NotifyAgent { task_id: Some(task), message: told, .. } = effect {
+            run(&domain, Actor::System, Command::TellNode { task_id: task, text: told, from_user: false, answers: None });
+        }
+    }
+
+    assert!(queued(&domain, "t-a"), "t-a is queued with no message from the user");
+    look(&domain, BASE + MIN);
+    assert!(may_take_turn(&domain, "t-a", BASE + MIN));
+    let state = domain.state().unwrap();
+    let input = state.lifecycle_of(&"t-a".into()).unwrap().pending_inputs().first().map(|input| input.as_str().to_owned()).unwrap();
+    assert!(state.lifecycle_journal[&TaskId::from("t-a")].iter().any(|record| matches!(record,
+        alondra_domain_model::LifecycleRecord::Told { input: told, .. } if told.as_str() == input)),
+        "the input its turn takes is what Alondra told it when t-b was cancelled");
+}
+
+// spec: task-flow/slot/host-ends-before-its-turn [unit]
+#[test]
+fn a_host_that_exits_before_taking_its_input_is_recorded_gone_and_its_task_goes_on_in_its_slot() {
+    let (_home, domain) = world();
+    give_their_slots_back(&domain, "t-a", &["t-b"], |id| end_turn(&domain, id));
+    message(&domain, "t-b", "Go on with the plan");
+    end_turn(&domain, "t-a");
+    message(&domain, "t-a", "Go on with the plan");
+    assert!(may_take_turn(&domain, "t-a", BASE + MIN));
+    run(&domain, Actor::System, Command::RecordHostStarted { task_id: "t-a".into(), incarnation: host(1, 1) });
+
+    run(&domain, Actor::System, Command::RecordHostExited { task_id: "t-a".into(), incarnation: host(1, 1) });
+
+    assert_eq!(task(&domain, "t-a").slot.host(), None, "t-a has no live host");
+    assert!(!domain.state().unwrap().lifecycle_of(&"t-a".into()).unwrap().pending_inputs().is_empty(), "the input is still owed to t-a");
+    assert!(owns_slot(&domain, "t-a") && !queued(&domain, "t-a"), "t-a still owns its slot");
+    look(&domain, BASE + 2 * MIN);
+    assert_eq!((working(&domain), header(&domain)), (1, 1));
+    assert!(!gave_slot(&domain, "t-b") && queued(&domain, "t-b"), "t-b gets no slot");
+    assert!(may_take_turn(&domain, "t-a", BASE + 2 * MIN), "its next host takes the input without waiting for its turn");
+}
+
+// spec: task-flow/slot/old-host-exit-frees-nothing [unit]
+#[test]
+fn the_exit_of_a_replaced_host_frees_nothing() {
+    let (_home, domain) = world();
+    limit(&domain, 3);
+    create(&domain, "t-a", TaskPriority::Normal);
+    start(&domain, "t-a", BASE);
+    run(&domain, Actor::System, Command::RecordHostStarted { task_id: "t-a".into(), incarnation: host(1, 1) });
+    run(&domain, Actor::System, Command::RecordHostStarted { task_id: "t-a".into(), incarnation: host(1, 2) });
+
+    run(&domain, Actor::System, Command::RecordHostExited { task_id: "t-a".into(), incarnation: host(1, 1) });
+
+    assert_eq!(task(&domain, "t-a").slot.host(), Some(host(1, 2)), "t-a holds its slot through host 2");
+    assert!(owns_slot(&domain, "t-a"));
+    assert_eq!(working(&domain), 1);
+    assert_eq!(header(&domain), 1);
+}
+
+// spec: task-flow/slot/user-wait-is-not-queued [unit]
+#[test]
+fn a_message_for_a_task_that_waits_for_the_user_neither_queues_it_nor_counts_it() {
+    let (_home, domain) = world();
+    limit(&domain, 3);
+    create(&domain, "t-a", TaskPriority::Normal);
+    start(&domain, "t-a", BASE);
+    asks_the_user(&domain, "t-a");
+    end_turn(&domain, "t-a");
+
+    run(&domain, Actor::System, Command::TellNode { task_id: "t-a".into(), text: "Also check the release notes".into(), from_user: true, answers: None });
+    look(&domain, BASE + MIN);
+
+    assert!(!queued(&domain, "t-a"), "t-a is not in the queue: {:?}", task(&domain, "t-a").slot);
+    assert!(owns_slot(&domain, "t-a"), "t-a still owns its slot");
+    assert_eq!(working(&domain), 0);
+    let state = domain.state().unwrap();
+    let index = ReadIndex::build(&state);
+    assert_eq!(index.slots().len(), 0);
+    assert_eq!(index.activity().needs_you, 1, "the header counts t-a once, among the tasks waiting for the user");
+}
+
+// spec: task-flow/slot/stored-grants-read [unit]
+#[test]
+fn the_admission_file_of_0_3_102_gives_no_slot_and_keeps_the_time_a_turn_waits_since() {
+    let (home, domain) = world();
+    give_their_slots_back(&domain, "t-w", &["t-a", "t-b"], |id| {
+        if id == "t-a" {
+            asks_the_user(&domain, id);
+        }
+        end_turn(&domain, id);
+    });
+    message(&domain, "t-b", "Go on with the plan");
+    drop(domain);
+    let waits_since = BASE - MIN;
+    std::fs::write(home.0.join(FILE), format!(
+        r#"{{"last_admission":7,"pauses":{{"paused":{{}},"owed":{{}},"held":{{}},"resumed":{{}}}},"turn_waits":{{"t-b":{waits_since}}},"granted":{{"t-a":1000}}}}"#)).unwrap();
+    let domain = crate::wiring::open(&home.0).unwrap();
+    run(&domain, Actor::System, Command::ReconcileHosts { alive: Default::default() });
+    domain.admission().snapshot(&domain, waits_since + MIN).unwrap();
+
+    assert!(!owns_slot(&domain, "t-a") && !queued(&domain, "t-a"), "the grant of that file gives t-a no slot");
+    assert!(queued(&domain, "t-b"));
+    assert_eq!(task(&domain, "t-b").slot.waits_since(), Some(waits_since));
+}

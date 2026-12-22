@@ -345,6 +345,10 @@ pub(super) fn working(task: &Task, doing: Doing, context: &RenderContext<'_>) ->
     let now = now_fact(node, &doing, since, lang);
     let mut presentation = Presentation { fact_in_state: true,
         ..Presentation::new(StateFact::Working(now), Tone::Accent, Block::InProgress, lang) };
+    if let Doing::Step(step) = doing {
+        let fact = step_fact(task, step, context);
+        return Presentation { fact: Some(fact.clone()), reason: Some(fact), ..presentation };
+    }
     if doing == Doing::Commands {
         presentation.fact = Some(commands_fact(task, context));
     }
@@ -367,13 +371,28 @@ pub(super) fn working(task: &Task, doing: Doing, context: &RenderContext<'_>) ->
     presentation
 }
 
-fn waiting(task: &Task, waits: WaitsFor, context: &RenderContext<'_>) -> Presentation {
+/// What Alondra does for the task before its node goes on, and since when.
+fn step_fact(task: &Task, step: Step, context: &RenderContext<'_>) -> String {
     let lang = context.lang;
-    let since = since_clock(task, context);
-    let from = |text: String| match &since {
+    let text = match step {
+        Step::Starting => t!(lang, "Starting", "Arrancando").into(),
+        Step::Delivering if context.domain.delivers_an_answer(&task.id) => t!(lang, "Alondra delivers your answer to it", "Alondra le entrega tu respuesta").into(),
+        Step::Delivering => match context.reading(&task.id).and_then(|read| read.handed_back) {
+            Some(Instruction::Changes) => t!(lang, "Alondra delivers your changes to it", "Alondra le entrega tus cambios"),
+            Some(Instruction::Conflicts) => t!(lang, "Alondra delivers the PR's conflicts to it", "Alondra le entrega los conflictos de la PR"),
+            _ => t!(lang, "Alondra delivers your message to it", "Alondra le entrega tu mensaje"),
+        }.into(),
+        Step::Waking => t!(lang, "Alondra tells it its work finished", "Alondra le avisa de que su trabajo acabó").into(),
+        Step::Answering => answering_fact(task, context),
+    };
+    match since_clock(task, context) {
         Some(at) => tf!(lang, "{text} · since {at}", "{text} · desde las {at}"),
         None => text,
-    };
+    }
+}
+
+fn waiting(task: &Task, waits: WaitsFor, context: &RenderContext<'_>) -> Presentation {
+    let lang = context.lang;
     let waits = match waits {
         WaitsFor::Slot | WaitsFor::Machine if common::held_for_disk(task, context).is_some() => WaitsFor::Disk,
         other => other,
@@ -411,35 +430,25 @@ fn waiting(task: &Task, waits: WaitsFor, context: &RenderContext<'_>) -> Present
         },
         WaitsFor::Tasks => tasks_fact(task, context),
         WaitsFor::PlanReview => plan_review_fact(task, context),
-        WaitsFor::Step(Step::Starting) => from(t!(lang, "Starting", "Arrancando").into()),
-        WaitsFor::Step(Step::Delivering) => {
-            let answer = context.domain.delivers_an_answer(&task.id);
-            match (common::gate_queued(task, context), answer) {
-                (Some(queued), answer) => {
-                    queue = Some(queued.position);
-                    listed = Some(if answer {
-                        t!(lang, "Your answer waits for a slot", "Tu respuesta espera hueco")
-                    } else {
-                        t!(lang, "Your message waits for a slot", "Tu mensaje espera hueco")
-                    }.to_owned());
-                    let place = common::ordinal(queued.position, lang);
-                    let of = queued.of;
-                    if answer {
-                        tf!(lang, "{place} of {of} · your answer waits for a slot", "{place} de {of} · tu respuesta espera hueco")
-                    } else {
-                        tf!(lang, "{place} of {of} · your message waits for a slot", "{place} de {of} · tu mensaje espera hueco")
-                    }
+        WaitsFor::Step(step) => match common::gate_queued(task, context).filter(|_| step == Step::Delivering) {
+            Some(queued) => {
+                let answer = context.domain.delivers_an_answer(&task.id);
+                queue = Some(queued.position);
+                listed = Some(if answer {
+                    t!(lang, "Your answer waits for a slot", "Tu respuesta espera hueco")
+                } else {
+                    t!(lang, "Your message waits for a slot", "Tu mensaje espera hueco")
+                }.to_owned());
+                let place = common::ordinal(queued.position, lang);
+                let of = queued.of;
+                if answer {
+                    tf!(lang, "{place} of {of} · your answer waits for a slot", "{place} de {of} · tu respuesta espera hueco")
+                } else {
+                    tf!(lang, "{place} of {of} · your message waits for a slot", "{place} de {of} · tu mensaje espera hueco")
                 }
-                (_, true) => from(t!(lang, "Alondra delivers your answer to it", "Alondra le entrega tu respuesta").into()),
-                _ => from(match context.reading(&task.id).and_then(|read| read.handed_back) {
-                    Some(Instruction::Changes) => t!(lang, "Alondra delivers your changes to it", "Alondra le entrega tus cambios"),
-                    Some(Instruction::Conflicts) => t!(lang, "Alondra delivers the PR's conflicts to it", "Alondra le entrega los conflictos de la PR"),
-                    _ => t!(lang, "Alondra delivers your message to it", "Alondra le entrega tu mensaje"),
-                }.into()),
             }
-        }
-        WaitsFor::Step(Step::Waking) => from(t!(lang, "Alondra tells it its work finished", "Alondra le avisa de que su trabajo acabó").into()),
-        WaitsFor::Step(Step::Answering) => from(answering_fact(task, context)),
+            None => step_fact(task, step, context),
+        },
     };
     let pending = matches!(waits, WaitsFor::Slot | WaitsFor::Machine | WaitsFor::Disk | WaitsFor::Usage | WaitsFor::ProviderApi);
     let pending = |text: String| if pending { with_pending(text, task, context) } else { text };
