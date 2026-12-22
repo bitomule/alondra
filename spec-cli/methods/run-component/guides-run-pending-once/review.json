@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6ab563dfb68ab8345ffb6ed5939350de",
+      "fingerprint": "05ec3a15e4a2994ed41e3fb7f4c943da",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -64,7 +64,7 @@
         {
           "role": "code",
           "id": "docs/agents/closing.md#Closing a change > Specs",
-          "digest": "a09a56679445f8ee0c0d092fe67a5eea"
+          "digest": "2338a3c56f7adcfa929a8fd7bca2d677"
         },
         {
           "role": "code",
@@ -97,6 +97,12 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ],
+      "model": "claude-sonnet"
+    },
+    {
+      "fingerprint": "6ab563dfb68ab8345ffb6ed5939350de",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet"
     },
     {
