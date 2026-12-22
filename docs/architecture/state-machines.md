@@ -851,6 +851,7 @@ terminals = ["Finished", "Cancelled"]
 - **Kind**: derived. **Defined in**: `crates/domain-model/src/situation.rs::situation`; computed by `ReadIndex::build` per task (`crates/domain-model/src/read_index.rs::build`) with `StartProblems::situation` → `situation_with`.
 - **Reads**: `task.state` (terminals), the inbox listing, `task_activity` (closed node), `node_closing`, `obligation_of` (M-LIFE-5), cards and `awaits` of the aggregate, `answered_wait`, `task_handed_back`, `finishing_intent`. `Tally` decides block and counters (`crates/domain-model/src/situation.rs::Tally`, `crates/domain-model/src/read_index.rs::of_tasks`, `crates/views/src/lib.rs::activity_counts`, `crates/views/src/tasks.rs::active_items`; `active_items` at `3fc0370ea`). Which tasks enter those blocks at all is M-CARDS-13 (since #536 every task that has not ended does).
 - **Real precedence**: terminal row → inbox `needs_you` → closed node (`Waiting(Slot)`) → delivered and node closing → turn/work → user pause or `Await::Instruction` → user cards → delivered phase → cancellation in progress → wait for an obligation.
+- **An accepted delivery** reads `Delivered(Closing)` from the user's acceptance on, merge included, never `Delivered(ForReview)`: what is left is Alondra's (`crates/domain-model/src/situation.rs::delivery_accepted`).
 - **Whose slot**: a task whose situation is `Waiting` for a step of Alondra's, or `Delivered` and accepted, counts as `Working` while it owns a slot (`TaskReading::uses_slot`, from `crates/domain-model/src/slot.rs::takes_slot`).
 
 ### M-LIFE-8 · `LiveState` / `TaskActivity` / node state in `/runtime`
@@ -910,7 +911,8 @@ truth = ["sqlite:task_wrap_ups", "sqlite:task_cleanup_turns", "sqlite:task_merge
 - **Cleanup turn** (`CleanupTurn ∈ {Began, Rested}`, table `task_cleanup_turns`): what the node did with the request
   to clean up when it never called `cleanup_done`. `wrap_up_step` clears it when it asks and when the delivery stops
   being settled; a turn that begins while the request is open sets `Began` (`crates/domain-model/src/lifecycle.rs::turn_began`), and the end
-  of that turn with the execution resting, no pending input and no card sets `Rested`
+  of that turn, by itself or with its host (`crates/domain-model/src/lifecycle.rs::record_host_ended`), with the execution
+  resting, no pending input and no card sets `Rested`
   (`crates/domain-model/src/lifecycle.rs::rest_after_cleanup_request`). `Rested` is the fact on which the closer ends an SDK node that never
   confirmed (M-ENGINE-10); a new turn sets `Began` again. So is a pause of Alondra's own (the gate's or the usage
   limit's) holding the request from the node (`crates/domain-model/src/node_machine.rs::cleanup_held_by_alondra`): nothing reaches it before
