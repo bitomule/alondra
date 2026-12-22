@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "45eeed238939b94f28779af860233484",
+      "fingerprint": "60fd3a7ffc8706f33b0bd730276d85df",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -15,11 +15,6 @@
           "role": "child",
           "id": "antigravity/permissions/deny-selects-reject-once",
           "digest": "6ef69fceac05bcddd10c1c328970bd67dc69413a1983092c0afead5ded7be3a6"
-        },
-        {
-          "role": "child",
-          "id": "antigravity/permissions/dont-ask-rejects-the-rest",
-          "digest": "46322812c3865c5dce1d10bb955f7574dc48a37e9fa814785a0a34a49bc71f5a"
         },
         {
           "role": "child",
@@ -49,17 +44,12 @@
         {
           "role": "child",
           "id": "antigravity/permissions/own-answers-are-not-counted",
-          "digest": "9a8bdc4dd2e37961c81f2430efa1aba635bf65e97d315316d99c5a20a154a887"
-        },
-        {
-          "role": "child",
-          "id": "antigravity/permissions/own-tools-allowed-in-auto-mode",
-          "digest": "3a91ab78e73b86fd67bb208a0fb9c8948b4288302e54c3c58172e7b9af2162bc"
+          "digest": "2cb21493e1f549fb1d5f3feec87ed772a01f661f8ae40e4d74abf50cc2fff084"
         },
         {
           "role": "child",
           "id": "antigravity/permissions/own-tools-asked-in-plan-mode",
-          "digest": "eb70a2d3a26006837b0a06ceff6f821425a2a1acc870f54d1e85d6230fd41d6a"
+          "digest": "833a7777c78c3f1ed2d2d7ea1f7913728b46dc2430a4a69f9d5ae560ee523b2f"
         },
         {
           "role": "child",
@@ -73,8 +63,13 @@
         },
         {
           "role": "child",
+          "id": "antigravity/permissions/recorded-edit-request-reads-as-a-file",
+          "digest": "e2e9b478a6a280f7ebebc916e1af2ff08a30d9bfcdf44e262ba89d9437835b5b"
+        },
+        {
+          "role": "child",
           "id": "antigravity/permissions/request-becomes-a-permission",
-          "digest": "0af22f22ac0194ec4e9e505aa88a39b0ec0c749672affc2df6094f273eed017a"
+          "digest": "3dccc438f2242774b635b7732f1ea9e3898004b76361b8b2c981e59ad364bbef"
         },
         {
           "role": "child",
@@ -117,6 +112,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "45eeed238939b94f28779af860233484",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "fd0f78ffff15d650fe4c37caf9578f9a",
