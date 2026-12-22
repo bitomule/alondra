@@ -5,7 +5,8 @@ Feature: A pull request is checked against its specs
   compiles the spec validator "alondra-spec" with Bazel, through bazelisk and the "ci" configuration
   that uses no remote cache, from the tree of the pull request itself, and runs "alondra-spec
   validate", which runs no test and writes nothing: it ends with 0 only when every suite and
-  judgment the specs list is recorded as valid for that tree. Nothing of musts is downloaded or run.
+  judgment the specs list is recorded as valid for that tree and every file the pull request changes
+  is covered by a spec. Nothing of musts is downloaded or run.
   The job holds no secret and can publish nothing. That build, and a release's, refuses a dependency
   change that left "MODULE.bazel.lock" behind.
 
@@ -22,7 +23,7 @@ Feature: A pull request is checked against its specs
     When they are read in order
     Then the first checks out the pull request with "actions/checkout"
     And a later step runs "bazelisk build --config=ci //crates/alondra:alondra-spec" in that checkout
-    And the last step runs, in that checkout, the "alondra-spec" that build produced with the single argument "validate", so its exit code is the job's
+    And the last step runs, in that checkout, the "alondra-spec" that build produced with the arguments "validate --base HEAD^1", so its exit code is the job's
 
   @id:pinned-rust @unit
   Scenario: The Rust toolchain is pinned by the repository's Bazel configuration
