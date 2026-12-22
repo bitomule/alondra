@@ -2,20 +2,10 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "86d73bffa99119efaab1bdbc809e2b8c",
+      "fingerprint": "c0161d351c6f3c2abf17d91056e0d467",
       "verdict": "met",
       "evidence": [],
       "inputs": [
-        {
-          "role": "boundary",
-          "id": "spec-engine/surface",
-          "digest": "700f694eb2391fc02a9eedb6a8d7a67b"
-        },
-        {
-          "role": "contract",
-          "id": "specs/spec-engine/surface.txt",
-          "digest": "ea7b74c2101b1db38857ada33783fce8"
-        },
         {
           "role": "implementation",
           "id": "Makefile",
@@ -34,12 +24,12 @@
         {
           "role": "implementation",
           "id": "deploy/brew/ci-release.py",
-          "digest": "1f4040350f932da1692f15889e85a2b2"
+          "digest": "3fd33dac60839fdd9b78138d492b171a"
         },
         {
           "role": "implementation",
           "id": "deploy/brew/local-release.py",
-          "digest": "5d7da43a44d1c418ae7e80cffded646f"
+          "digest": "c4b57fcf1ec0ed095fe25208941af6f7"
         },
         {
           "role": "implementation",
@@ -54,7 +44,7 @@
         {
           "role": "implementation",
           "id": "deploy/brew/tests/fakes/programs.py",
-          "digest": "9a69405077edab31807f37797fa0bb3b"
+          "digest": "93f5cff658aa7027331b93f447317c4e"
         },
         {
           "role": "implementation",
@@ -69,7 +59,7 @@
         {
           "role": "implementation",
           "id": "docs/releasing.md",
-          "digest": "2044485dd2b5117fdaf44f570dc5deb3"
+          "digest": "911b2d0bc67917c1fa4d6b2e4599afe6"
         },
         {
           "role": "implementation",
@@ -84,7 +74,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "0b8aee4282fee068f7bcdd1ef25e48f6"
+          "digest": "fb52e19c348d215a50710adc6c3019bb"
         },
         {
           "role": "runner",
@@ -94,9 +84,14 @@
         {
           "role": "test",
           "id": "deploy/brew/tests/test_local_release.py",
-          "digest": "49823dab1db12b3d0105a885e051dc09"
+          "digest": "5243b24cf455508808bf1ac860d8bc5c"
         }
       ]
+    },
+    {
+      "fingerprint": "86d73bffa99119efaab1bdbc809e2b8c",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "5994476b743cd52c01c973481b64d455",
