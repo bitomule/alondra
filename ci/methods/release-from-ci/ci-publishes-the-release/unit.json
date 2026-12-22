@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "bd195224dad992e162524d70742ed851",
+      "fingerprint": "fd46a4ae6d391e0d25c2cf871c270fbe",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -10,6 +10,11 @@
           "role": "implementation",
           "id": "Makefile",
           "digest": "bc4153215d65353946f491f355451d8e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/BUILD.bazel",
+          "digest": "3d9777345bcc32872dc7ea437fae5786"
         },
         {
           "role": "implementation",
@@ -48,11 +53,6 @@
         },
         {
           "role": "implementation",
-          "id": "docs/ci.md#Pull request checks > Credentials and releases",
-          "digest": "b540d68e295de56cf344cc938c107a12"
-        },
-        {
-          "role": "implementation",
           "id": "docs/on-your-mac.md#What Alondra does on your Mac > Programs installed and started",
           "digest": "2100a1ad841f0806f27490defc776b9d"
         },
@@ -60,6 +60,11 @@
           "role": "implementation",
           "id": "docs/releasing.md",
           "digest": "911b2d0bc67917c1fa4d6b2e4599afe6"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/BUILD.bazel",
+          "digest": "249348ddb4af61543937f198dd8dba2e"
         },
         {
           "role": "meaning",
@@ -82,6 +87,11 @@
           "digest": "ea8d5ab83474185c088a3b7ea50c325a"
         }
       ]
+    },
+    {
+      "fingerprint": "bd195224dad992e162524d70742ed851",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "5abc94406ffbe16a7b3a83c5874528f0",
