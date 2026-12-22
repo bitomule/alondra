@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "66912bc521f96afb63626792237ba2d3",
+      "fingerprint": "04e9cbdd888d1dbdc904df6f7f2c29ed",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -39,12 +39,17 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/checks/stall.rs",
-          "digest": "8e37d1eeff492f175f21149d8475ae29"
+          "digest": "a8e4eed67130137c9c0713f3039f7473"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/delivery_validation.rs",
-          "digest": "994bace89439e9d40e9d4b0e626ddcd1"
+          "digest": "b300a3ee99c5fb870eab2c58fe856e59"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/model.rs",
+          "digest": "2ec55db4bf683df0c00e43eac192b35a"
         },
         {
           "role": "implementation",
@@ -54,12 +59,12 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/stages.rs",
-          "digest": "54739dafa52b35db6c2b9d19f6bac78f"
+          "digest": "7ae0f3bd9475234fc1ed0ebec067c3d0"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/validation.rs",
-          "digest": "345c01497275537fd4ec62435629ab30"
+          "digest": "bc89661050f012516dd501567bb6707c"
         },
         {
           "role": "implementation",
@@ -94,17 +99,27 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules/validation_rules.rs",
-          "digest": "e76af55c4f087d71b873849b51ac975f"
+          "digest": "7aed1defaf5f1637c45eb1a33be551f0"
         },
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/stage_rules.rs",
-          "digest": "613925682caeecc7a0c1c8e43163cefc"
+          "digest": "e7fb2f19d60996b6ea1440400a4d5035"
         },
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/spec_reading.rs",
-          "digest": "5a7b97a87907139c137008658e54add8"
+          "digest": "8468a905836318e9050069e2208d308d"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/a-message-for-a-task-waiting-for-the-disk-reaches-it-once-there-is-room/scenario.toml",
+          "digest": "e67580c4625a6f63b5777c1df3bf5e77"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/a-node-whose-plan-was-sent-back-is-reminded-while-the-disk-is-short/scenario.toml",
+          "digest": "5a9a424394d0b8e7934a640f54168b98"
         },
         {
           "role": "implementation",
@@ -114,12 +129,12 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "63fdf50e375bfb2be41e6c5eb3bd0b58"
+          "digest": "2dfc4bc79c7030551f82c89b4f076aaf"
         },
         {
           "role": "method",
           "id": "unit",
-          "digest": "f066e4738b06bca249e9828c11a09e87"
+          "digest": "cd6a5c38c357289277008904c6a8a77c"
         },
         {
           "role": "runner",
@@ -129,9 +144,14 @@
         {
           "role": "test",
           "id": "crates/domain-rules/src/task_flow_tests.rs",
-          "digest": "d77141585e2d5c7ad2ce12ffc15e8acc"
+          "digest": "0c1c70d1a2f07f7ac3ddf638358311d8"
         }
       ]
+    },
+    {
+      "fingerprint": "66912bc521f96afb63626792237ba2d3",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "1c74d20580614fd0e3be53b0e90166e5",

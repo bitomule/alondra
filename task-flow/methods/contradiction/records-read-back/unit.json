@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "064579cf80b65c023ca9cbf005edb61b",
+      "fingerprint": "9a8c30bcc2409abce961c7bacada7d49",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -39,12 +39,12 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/checks/stall.rs",
-          "digest": "8e37d1eeff492f175f21149d8475ae29"
+          "digest": "a8e4eed67130137c9c0713f3039f7473"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/delivery_validation.rs",
-          "digest": "994bace89439e9d40e9d4b0e626ddcd1"
+          "digest": "b300a3ee99c5fb870eab2c58fe856e59"
         },
         {
           "role": "implementation",
@@ -54,12 +54,12 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/stages.rs",
-          "digest": "54739dafa52b35db6c2b9d19f6bac78f"
+          "digest": "7ae0f3bd9475234fc1ed0ebec067c3d0"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/validation.rs",
-          "digest": "345c01497275537fd4ec62435629ab30"
+          "digest": "bc89661050f012516dd501567bb6707c"
         },
         {
           "role": "implementation",
@@ -94,17 +94,17 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules/validation_rules.rs",
-          "digest": "e76af55c4f087d71b873849b51ac975f"
+          "digest": "7aed1defaf5f1637c45eb1a33be551f0"
         },
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/stage_rules.rs",
-          "digest": "613925682caeecc7a0c1c8e43163cefc"
+          "digest": "e7fb2f19d60996b6ea1440400a4d5035"
         },
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/spec_reading.rs",
-          "digest": "5a7b97a87907139c137008658e54add8"
+          "digest": "8468a905836318e9050069e2208d308d"
         },
         {
           "role": "implementation",
@@ -114,12 +114,12 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "9e4b00a1cc604558a23d7c512ff37cf8"
+          "digest": "cd20930e1a5bb19d7eb49207f2b1fdd9"
         },
         {
           "role": "method",
           "id": "unit",
-          "digest": "f066e4738b06bca249e9828c11a09e87"
+          "digest": "cd6a5c38c357289277008904c6a8a77c"
         },
         {
           "role": "runner",
@@ -137,6 +137,11 @@
           "digest": "336cac09ea6eafe0ab88f062ae3f3326"
         }
       ]
+    },
+    {
+      "fingerprint": "064579cf80b65c023ca9cbf005edb61b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b80637667265526072d9b1dc197e1d08",
