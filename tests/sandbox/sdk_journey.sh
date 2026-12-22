@@ -1,4 +1,5 @@
 #!/bin/sh
+# implements: outside-world
 # Usage: sdk_journey.sh <alondrad> <alondra> <alondra-relay> <alondra-sandbox> <node> <persistent.cjs> <native archive>
 # Starts a fresh sandbox whose Mac runs its tasks through the Agent SDK host and the pinned native
 # Claude (SDK=1), runs the sdk journey and stops it. KEEP=1 keeps the sandbox directory.

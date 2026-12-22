@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: outside-world
 """Ends the Alondra hosts that cut tests left running, and the sandboxes left behind.
 
 Only a host no process owns any more (parent 1), leading its own group, whose binary a test ran:
