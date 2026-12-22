@@ -1595,7 +1595,7 @@ fn the_tasks_claude_loads_the_users_profile_and_alondras_plugin_settings_and_cap
     assert_eq!(settings, crate::plugins::launch_settings_with(Some(serde_json::json!({"allow": own}))),
         "the only permission Alondra adds is editing inside the node's own worktree");
     let environment: Vec<&str> = capture["env_keys"].as_array().unwrap().iter().filter_map(serde_json::Value::as_str).collect();
-    for alondra in ["ALONDRA_DOMAIN_CAPABILITY", "ALONDRA_DOMAIN_PROTOCOL", "ALONDRA_SESSION_ID", "ALONDRA_HOME", "ALONDRA_SDK_HOST"] {
+    for alondra in ["ALONDRA_DOMAIN_CAPABILITY", "ALONDRA_DOMAIN_PROTOCOL", "ALONDRA_SESSION_ID", "ALONDRA_HOME"] {
         assert!(environment.contains(&alondra), "{alondra} reaches the node plugin's MCP server: {environment:?}");
     }
     for profile in ["CLAUDE_CONFIG_DIR", "CLAUDE_HOME"] {
@@ -3101,23 +3101,6 @@ fn a_tool_that_only_takes_alondras_name_is_put_to_the_user() {
     slice.answer(&card, Hold::DENY, None).unwrap();
     slice.rest(&mut driver);
     assert_eq!(only_response(&slice)["behavior"], "deny");
-    driver.stop().unwrap();
-}
-
-// D12: what nodes may never do is denied by Alondra's own rule even when it reaches Claude's
-// permission callback: Claude is told why, and the user is not asked.
-#[cfg(not(feature = "real-hosts"))]
-#[test]
-fn a_node_running_a_user_only_command_is_denied_without_a_card() {
-    let slice = Slice::new();
-    let mut driver = slice.launch_with(&format!("decide:bash {} 55 yes", ["alondra", "answer"].join(" ")));
-    slice.until(&mut driver, decided_or_asked);
-    assert!(Slice::decision_cards(&slice.domain).is_empty(), "no card");
-    slice.rest(&mut driver);
-    let response = only_response(&slice);
-    assert_eq!(response["behavior"], "deny", "{response}");
-    assert!(response["message"].as_str().unwrap().starts_with("Nodes cannot run"), "{response}");
-    assert!(Slice::decision_cards(&slice.domain).is_empty(), "no card");
     driver.stop().unwrap();
 }
 

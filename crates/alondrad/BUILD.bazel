@@ -133,6 +133,7 @@ incremental_rust_test(
         "//crates/provider-antigravity:provider_antigravity",
         "//crates/provider-claude:provider_claude",
         "//crates/provider-codex:provider_codex",
+        "//crates/provider-host:provider_host",
         "//crates/store-sqlite:store_sqlite",
         "//crates/views:views",
     ],

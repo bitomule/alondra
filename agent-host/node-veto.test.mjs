@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { APP_DATA_REFUSAL, nodeVeto, refusal, SIGNING_KEY_REFUSAL, USER_COMMANDS_REFUSAL, WALK_REFUSAL, WRITABLE_DATABASE_REFUSAL } from './node-veto.js';
 
-const cases = JSON.parse(readFileSync(join(process.env.TEST_SRCDIR, process.env.TEST_WORKSPACE, 'crates/core/fixtures/node-veto-cases.json'), 'utf8'));
+const cases = JSON.parse(readFileSync(join(process.env.TEST_SRCDIR, process.env.TEST_WORKSPACE, 'agent-host/node-veto-cases.json'), 'utf8'));
 const bash = (command) => refusal('Bash', { command });
 
 // spec: node-veto/refusals/user-commands [unit]

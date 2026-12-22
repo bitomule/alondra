@@ -537,7 +537,7 @@ function agyCalls({ tool, input }) {
   ];
 }
 
-const vetoCases = JSON.parse(readFileSync(resolve('crates/core/fixtures/node-veto-cases.json'), 'utf8'))
+const vetoCases = JSON.parse(readFileSync(resolve('agent-host/node-veto-cases.json'), 'utf8'))
   .flatMap((entry) => agyCalls(entry).map((call) => ({ call, refusal: entry.refusal })));
 
 // spec: antigravity/permissions/veto-same-answers [unit]
