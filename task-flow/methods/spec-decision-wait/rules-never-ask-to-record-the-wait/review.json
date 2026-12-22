@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "2dae56979310866811a422b0ae66779f",
+      "fingerprint": "7c43230ac92354d48e5ab297c928fb3c",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/checks/stall.rs",
-          "digest": "8e37d1eeff492f175f21149d8475ae29"
+          "digest": "a8e4eed67130137c9c0713f3039f7473"
         },
         {
           "role": "code",
@@ -127,6 +127,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "2dae56979310866811a422b0ae66779f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a7e4d290350d50e372294ce050290542",
