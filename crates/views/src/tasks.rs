@@ -1439,15 +1439,17 @@ fn selection_sentence(selection: &alondra_core::model_selection::TaskSelection, 
     }
 }
 
-/// The one line about the task's model: the one in use, its node's while it runs and the launch's
-/// otherwise, by name, with the effort in the reader's language.
+/// The one line about the task's model: the one in use, what its node reports or last reported and
+/// the launch's before that, by name and version, with the effort in the reader's language.
 fn model_fact(task: &Task, running: Option<&str>, context: &RenderContext<'_>) -> Option<Fact> {
     let lang = context.lang;
     let effective = context.index.task_selection(&task.id).and_then(|selection| selection.effective.as_ref());
+    let ran = task.stages.runs.last().and_then(|run| run.reported.clone());
     let model = running.map(str::to_owned)
+        .or(ran)
         .or_else(|| effective.map(|selection| selection.model.model.clone()))
         .or_else(|| task.model.as_ref().map(|launched| launched.model.clone()))
-        .map(|model| model_name(&model));
+        .map(|model| alondra_core::model_label::model_name(&model));
     let effort = context.live.task_options.get(&task.id.0).and_then(|options| options.effort.as_deref())
         .or_else(|| effective.and_then(|selection| selection.reasoning_effort.as_deref()))
         .map(|effort| effort_label(effort, lang));
@@ -1470,18 +1472,6 @@ fn unavailable_provider_fact(task: &Task, context: &RenderContext<'_>) -> Option
     let provider = super::accounts::provider_name(task.provider);
     let value = selection_sentence(selection, Some(provider), &task.id, context)?;
     Some(Fact { kind: None, label: t!(context.lang, "Reason", "Motivo").into(), value, tone: None, link: None })
-}
-
-/// A Claude model by its family, «Opus»; a GPT one as «GPT-5.5 Codex»; any other id is its name.
-fn model_name(model: &str) -> String {
-    use alondra_core::model_label::{launched_model_label, model_family};
-    if model.starts_with("claude-") || !model.contains(['-', '.']) {
-        return launched_model_label(&model_family(model));
-    }
-    let Some(rest) = model.strip_prefix("gpt-") else { return model.to_owned() };
-    let mut parts = rest.split('-');
-    let version = format!("GPT-{}", parts.next().unwrap_or_default());
-    parts.fold(version, |name, part| format!("{name} {}", launched_model_label(part)))
 }
 
 fn task_model_presentation(task: &TaskId, context: &RenderContext<'_>) -> Option<super::TaskModelPresentation> {
@@ -1552,8 +1542,8 @@ fn stage_facts(task: &Task, context: &RenderContext<'_>) -> Vec<Fact> {
     let first = stages.runs.len().saturating_sub(MAX_SHOWN_RUNS);
     for (n, run) in stages.runs.iter().enumerate().skip(first) {
         let mut parts = vec![];
-        if let Some(model) = &run.model {
-            parts.push(alondra_core::model_label::launched_model_label(&model.model));
+        if let Some(model) = run.reported.as_ref().or(run.model.as_ref().map(|model| &model.model)) {
+            parts.push(alondra_core::model_label::model_name(model));
         }
         let provider = super::accounts::provider_name(run.provider);
         parts.push(match &run.account {

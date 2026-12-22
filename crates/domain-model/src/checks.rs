@@ -1752,6 +1752,7 @@ impl DomainState {
             | Command::RecordCancelledNewSession { task_id, .. }
             | Command::AbortTaskSelection { task_id, .. }
             | Command::RecordTaskStages { task_id, .. }
+            | Command::RecordRunModel { task_id, .. }
             | Command::ProposeSpecs { task_id, .. }
             | Command::ReviseSpecs { task_id, .. }
             | Command::RecordSpecSettings { task_id, .. }

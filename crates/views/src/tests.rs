@@ -1078,6 +1078,8 @@ fn a_task_shows_the_same_title_cost_model_and_state_with_its_node_gone_closed_or
     let task = base.tasks.get_mut(&"t-1".into()).unwrap();
     task.model = Some(TaskModel { model: "opus".into(), chosen_by: ModelChooser::Orchestrator });
     task.project = Some("Alondra".into());
+    task.stages.runs.push(alondra_domain_model::TaskRun { generation: 1, agent: "a-1".into(), role: None, provider: Default::default(), account: None, model: None,
+        reported: Some("claude-opus-5-5".into()) });
     task.worktrees.insert("/work/alondra/.claude/worktrees/subagent".into(), alondra_domain_model::TaskWorktree {
         origin: alondra_domain_model::WorktreeOrigin::Subagent, branch: None, discard: false, end: None });
     task.worktrees.insert("/work/alondra/.claude/worktrees/t-1".into(), alondra_domain_model::TaskWorktree {
@@ -1115,7 +1117,7 @@ fn a_task_shows_the_same_title_cost_model_and_state_with_its_node_gone_closed_or
     let expected = shown(&no_node, &live);
     assert_eq!(expected.0, BTreeMap::from([
         ("Cost".into(), "$42.00".into()),
-        ("Model".into(), "Opus".into()),
+        ("Model".into(), "Opus 5.5".into()),
         ("Project".into(), "Alondra".into()),
     ]), "the detail reads the task, not a node");
     assert_eq!(expected.1.as_deref(), Some("Build a feature · Alondra"), "the card speaks for its task");
@@ -3964,7 +3966,7 @@ fn a_task_launched_without_a_model_shows_the_one_its_node_runs() {
     node_in(&mut state, NodePhase::ThroughSdk);
     let live = LiveSnapshot { nodes: vec![LiveNode { agent_id: "a-1".into(), model: Some("claude-opus-5-5[1m]".into()), ..Default::default() }], ..Default::default() };
     let options = section_facts(&render(&state, &live, Client::Ios, Lang::Es, "task:t-1", ""), "options");
-    assert!(options.contains(&("Modelo".into(), "Opus".into())), "{options:?}");
+    assert!(options.contains(&("Modelo".into(), "Opus 5.5".into())), "{options:?}");
     let resting = section_facts(&render(&state, &LiveSnapshot::default(), Client::Ios, Lang::Es, "task:t-1", ""), "options");
     assert!(resting.iter().all(|(label, _)| label != "Modelo"), "{resting:?}");
 }
@@ -4302,8 +4304,8 @@ fn a_task_detail_says_the_model_its_node_runs_on_when_it_is_not_the_one_it_was_l
     };
     state.tasks.get_mut(&"t-1".into()).unwrap().model = Some(TaskModel { model: "sonnet".into(), chosen_by: ModelChooser::User });
     assert_eq!(model(&state, None).as_deref(), Some("Sonnet"));
-    assert_eq!(model(&state, Some("claude-sonnet-5-5")).as_deref(), Some("Sonnet"));
-    assert_eq!(model(&state, Some("claude-opus-5-5")).as_deref(), Some("Opus"));
+    assert_eq!(model(&state, Some("claude-sonnet-5-5")).as_deref(), Some("Sonnet 5.5"));
+    assert_eq!(model(&state, Some("claude-opus-5-5")).as_deref(), Some("Opus 5.5"));
 }
 
 #[test]
@@ -4382,7 +4384,7 @@ fn a_task_detail_says_the_model_it_was_launched_with_and_not_who_chose_it() {
         assert_eq!(model(&state, Lang::Es), Some(("Modelo".into(), "Sonnet".into())));
     }
     state.tasks.get_mut(&"t-1".into()).unwrap().model = Some(TaskModel { model: "claude-opus-5-5".into(), chosen_by: ModelChooser::User });
-    assert_eq!(model(&state, Lang::En).unwrap().1, "Opus");
+    assert_eq!(model(&state, Lang::En).unwrap().1, "Opus 5.5");
 }
 
 #[test]
@@ -7028,7 +7030,7 @@ fn stages_state() -> (DomainState, LiveSnapshot) {
     use alondra_domain_model::{ExecutionRole, TaskRun, TaskStages};
     let mut state = golden_fixture();
     let model = |name: &str| Some(TaskModel { model: name.into(), chosen_by: ModelChooser::Orchestrator });
-    let run = |generation: u64, agent: &str, role, name: &str| TaskRun { generation, agent: agent.into(), role: Some(role), provider: Default::default(), account: None, model: model(name) };
+    let run = |generation: u64, agent: &str, role, name: &str| TaskRun { generation, agent: agent.into(), role: Some(role), provider: Default::default(), account: None, model: model(name), reported: None };
     state.tasks.get_mut(&ALLOWED_TASK.into()).unwrap().stages = TaskStages {
         staged: true,
         reason: Some("It changes the task state machine and its stored data".into()),
