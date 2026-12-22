@@ -466,3 +466,31 @@ fn a_reading_is_still_kept_after_those_of_other_tasks() {
 
     assert_eq!(computed_for(Path::new("/kept-among-other-tasks")), 17, "the first one was not read again");
 }
+
+/// How many times git lists refs while a process of its own reads a project with `rules` rules
+/// whose results are looked up in the ledger.
+fn ref_listings(rules: usize) -> usize {
+    let project = Project::new();
+    let pages: String = (0..rules).map(|i| format!("\n  @look\n  Scenario: Page {i}\n    Criteria: The page reads well\n    Evidence: shots/*.png\n    When a buyer opens page {i}\n    Then it reads well\n")).collect();
+    write(&project.root, "specs/probata.toml", &format!("{METHODS}\n[method.look]\njudged = \"capture\"\n"));
+    write(&project.root, "specs/docs/docs.feature", &format!("Feature: Docs\n{pages}"));
+    write(&project.root, "shots/page.png", "page");
+    commit(&project.root, "Show the pages");
+    let trace = project.dir.join("trace");
+
+    let child = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "probata_reading::tests::reads_in_a_process_of_its_own"])
+        .env(CHILD_READS[0], &project.root).env(CHILD_READS[1], project.head()).env(CHILD_READS[2], &project.base)
+        .env("GIT_TRACE2", &trace)
+        .output().unwrap();
+
+    assert_eq!(child.status.code(), Some(READ_IN_A_CHILD), "{}\n{}", String::from_utf8_lossy(&child.stdout), String::from_utf8_lossy(&child.stderr));
+    std::fs::read_to_string(trace).unwrap().lines().filter(|line| line.contains(" start ") && line.contains(" for-each-ref ")).count()
+}
+
+#[test]
+fn a_reading_lists_the_ledger_refs_as_often_for_many_checks_as_for_one() {
+    let one = ref_listings(1);
+    assert!(one > 0, "git was traced");
+    assert_eq!(ref_listings(8), one);
+}
