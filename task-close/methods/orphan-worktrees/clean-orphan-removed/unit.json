@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "87e68c2b13cfee41f56ce075f0ac0280",
+      "fingerprint": "e3542ad3a117582b78a12609ca7d3d3d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/discard_worktrees.rs",
-          "digest": "5333e4fe84ff510b95a94a625b7b3fab"
+          "digest": "825ce1b63c8af274a83a1382a3cd2c83"
         },
         {
           "role": "implementation",
@@ -69,7 +69,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/task_worktrees.rs",
-          "digest": "6a96e26a8e53124451969d6d6e2c0a35"
+          "digest": "69b5fdb9c93cf1673c6d07a2ac9e417f"
         },
         {
           "role": "implementation",
@@ -79,7 +79,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/task_closer.rs",
-          "digest": "657337b1e7564ca407409689ec633340"
+          "digest": "4dd84f8d18afcd36827d4ee9a3ac0155"
         },
         {
           "role": "implementation",
@@ -89,7 +89,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-worktrees/src/ended_worktrees.rs",
-          "digest": "e6b6ea9477e2242f3432ea6f5bcaf7b0"
+          "digest": "f0e21ec925bba07efe0972d22f3aefa7"
         },
         {
           "role": "implementation",
@@ -104,12 +104,12 @@
         {
           "role": "implementation",
           "id": "crates/engine-worktrees/src/lib.rs",
-          "digest": "bc45cf8413bbd23bf85d6b0f0bf6a2ad"
+          "digest": "e19e243a8cf9448b82d01812922539bc"
         },
         {
           "role": "implementation",
           "id": "crates/engine-worktrees/src/port.rs",
-          "digest": "8bafb19da72af5725354a05298f33d95"
+          "digest": "4cd934173803bb076d947e7094c63d83"
         },
         {
           "role": "implementation",
@@ -144,7 +144,7 @@
         {
           "role": "implementation",
           "id": "docs/architecture/worktrees.md",
-          "digest": "aba3a6ddb9d7d5d7269bbac6c8904591"
+          "digest": "7d00ba4767ca8583ffbbf0019f4d6330"
         },
         {
           "role": "meaning",
@@ -154,7 +154,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "cd6a5c38c357289277008904c6a8a77c"
+          "digest": "e1be7f75913ba1c71b9ad7459b8e5ab7"
         },
         {
           "role": "runner",
@@ -164,9 +164,14 @@
         {
           "role": "test",
           "id": "crates/engine-sdk/src/task_closer/task_close_tests.rs",
-          "digest": "409b2b2d6fcad3bac6e6604e6f9d949f"
+          "digest": "ba1a9195dec5c5e124edaeb21eaaa500"
         }
       ]
+    },
+    {
+      "fingerprint": "87e68c2b13cfee41f56ce075f0ac0280",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b4b84bd7a860f417f381d4b916eacddf",
