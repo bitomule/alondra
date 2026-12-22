@@ -2,46 +2,106 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "5aaa7cca65ab82dec951195122bc3af7",
+      "fingerprint": "8951dcb8b13901a8b396c171c4d0e1c9",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
+          "id": "task-screens/waiting-group/alondra-step-is-working",
+          "digest": "9dac7bda07de61d930cefb3cc6c6bf55dfbbcd65203f8490e1bf3e8540f86e45"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/waiting-group/cleanup-turn-is-closing",
+          "digest": "31440fbbd756b4967007f926d9b31f0e1f2795fc34e4e1ff58b72563f1c50257"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/waiting-group/commands-are-working",
+          "digest": "7e60d31d7358b0152b562137b08222d82ae02b50af33ee0e2e25ad82e2458e9c"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/waiting-group/every-open-task-once",
+          "digest": "e65e599a68b12e28c5f2e45fa7e095aa191810e745ab51274efd0bab5797f79b"
+        },
+        {
+          "role": "child",
           "id": "task-screens/waiting-group/group-title-per-language",
-          "digest": "4851194b9b8efbdb379b2efc134305f7e76466518e468c37e7922a330836e31a"
+          "digest": "b395dadc5a74abe1552a379034ef4a427b5596e4ecd11838fd667bebd0a33b09"
         },
         {
           "role": "child",
           "id": "task-screens/waiting-group/header-counts-once",
-          "digest": "03fa7b71400d03f388615011e452079938d39c04a105bbf18ce55c925851243b"
+          "digest": "d94b5bcfea1b7c62318ea2f7f8880e7f793e6ae386aaf820c87eb1733ba19add"
         },
         {
           "role": "child",
           "id": "task-screens/waiting-group/held-starts-said-on-the-group",
-          "digest": "4a6a83adf885e4ef4b79256d866c4ac36ea300ec7289446308cb38f570fe834a"
+          "digest": "3ff33e080564011e838e6fae98759d78ee190de51a4a46fcdafa97cf12de8950"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/waiting-group/live-activity",
+          "digest": "4e74d760f35e8a9d6286aca4e2a6c91897550510802f71ff3479e9a5e70384bb"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/waiting-group/mac-subtitle",
+          "digest": "18fa294a0a77605aac4537e3198030855c4a7818dacd131bc23c5db3a469d095"
         },
         {
           "role": "child",
           "id": "task-screens/waiting-group/one-group",
-          "digest": "5e62f7aa735e33d60f82e68b1279b0dca8b23d9ad72b3cc6ae2d18d8d1890883"
+          "digest": "9bd63336fb7cb0e833a7772469ba88ba8dc4bee5d4285cd8145c7327bc6a8569"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/waiting-group/other-tasks-is-queued",
+          "digest": "5c943328d9f9573a10e63186a97427bbd87194f8af9843644c2d20328ea54437"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/waiting-group/queued-row-never-says-working",
+          "digest": "8a7c6c0d8ee09f2723ca9476b27f5d6aaf031842c4c837f7bdb07d52f00b5967"
         },
         {
           "role": "child",
           "id": "task-screens/waiting-group/resumed-task-that-waits-for-room",
-          "digest": "eafaf82a70b3946cf5376b9290e98e6e490a057c2bd5bbf9398fd15eae9ab30f"
+          "digest": "f1ea57aa2ca00e867cafd18a27e338aaf6a03edaa5b7414ca56ec81120972862"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/waiting-group/reviews-are-in-the-inbox",
+          "digest": "8fac943e204cc106ca9a7a35651a6061d6c3d30fd64ab56572d6c93a847ec2c6"
         },
         {
           "role": "child",
           "id": "task-screens/waiting-group/row-says-what-it-waits-for",
-          "digest": "b90abb3b965b1f6974a92664a7bdd20ace83e24e1ef9ae68e0727f56eb56750f"
+          "digest": "0c9ffc27535fea2ba59294639381611199e38ef02641318abb8212719e5f74bc"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/waiting-group/status-command",
+          "digest": "edae0dd7dc9bf622082ac41adad78afc0dd6f0b8708c68253411a00a3cd441bb"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/waiting-group/tui-header",
+          "digest": "8b100b6fea5477b8598195c59d8b20b0ddf9df80e4c750922021cef885d25588"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "5aaa7cca65ab82dec951195122bc3af7",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
