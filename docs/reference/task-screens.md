@@ -37,8 +37,10 @@ no task is left as written. The branch stays in the pull request's own view.
 ## One model line
 <!-- section: task-screens.model-line-overview explains: task-screens.model-line -->
 
-The options of a task have one line «Modelo»: the model in use by its name and the effort in the
-reader's language, such as «Opus · alto». Before a task runs it is the model it was launched with.
+The options of a task have one line «Modelo»: the model in use by its name and exact version, and
+the effort in the reader's language, such as «Opus 5.6 · alto». Before a task runs it is the name it
+was launched with, such as «Opus»: the version is known once the node runs. In a task that goes in
+stages, each execution also says the version it ran on.
 Who chose it, the model asked for, a pending change and the router's reason are not shown.
 The one exception is a task that runs on another account because the provider it asked for could
 not take it, whichever provider that is: its options also have a line «Motivo» with the state of
