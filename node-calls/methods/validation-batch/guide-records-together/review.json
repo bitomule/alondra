@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a8636fcc8d610d65e0432ddb4ed965d8",
+      "fingerprint": "22749666ac520ab2f8cc0298e11ff18e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "code",
           "id": "crates/daemon-server/src/domain_api.rs",
-          "digest": "707c84f2eb7007ab65d29eec6c1a3588"
+          "digest": "7513d6f8b5d6999bb2ae0851c26dde25"
         },
         {
           "role": "code",
@@ -42,6 +42,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "a8636fcc8d610d65e0432ddb4ed965d8",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "979c7c120f1d736c3c4c058b116eaa54",
