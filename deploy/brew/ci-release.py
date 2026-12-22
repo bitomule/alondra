@@ -39,7 +39,9 @@ SPEC_VALIDATOR = '//crates/alondra:alondra-spec'
 # A runner starts empty. Without the cache's key it compiles from scratch; with it, it reads what
 # `Warm remote cache` left and never writes: that comes last, so no configuration turns it back on.
 FROM_SCRATCH = local.Cache(configs=('--config=ci',))
-READ_CACHE = ('--config=ci', '--config=buildbuddy')
+# Most of the build is then downloads: `--config=ci` allows two actions at once, downloads included, so
+# more start while the CPU they declare still lets only two compile.
+READ_CACHE = ('--config=ci', '--config=buildbuddy', '--jobs=48', '--local_resources=cpu=2')
 NEVER_UPLOAD = '--noremote_upload_local_results'
 KEYCHAIN_LIFETIME_SECONDS = '21600'
 

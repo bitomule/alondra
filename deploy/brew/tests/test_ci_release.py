@@ -210,6 +210,8 @@ class CiReleaseTests(Job):
                     self.assertTrue(rc.is_relative_to(self.runner))
                     self.assertEqual((mode, text), (0o600, 'common --remote_header=x-buildbuddy-api-key=cache-key\n'))
                     self.assertLess(args.index('--config=ci'), args.index('--config=buildbuddy'))
+                    self.assertLess(args.index('--config=ci'), args.index('--jobs=48'), 'the last --jobs wins')
+                    self.assertIn('--local_resources=cpu=2', args)
                     self.assertEqual(args[-1], '--noremote_upload_local_results')
                     self.assertFalse(rc.exists())
         self.assertEqual(list(self.runner.iterdir()), [])
