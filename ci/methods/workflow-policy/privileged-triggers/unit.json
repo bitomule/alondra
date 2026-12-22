@@ -2,10 +2,20 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a39c6dccb653f1b536b9f807fa6435bc",
+      "fingerprint": "1beecdfb00b0b9c6ccd43dd71c0261b8",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "boundary",
+          "id": "spec-engine/surface",
+          "digest": "700f694eb2391fc02a9eedb6a8d7a67b"
+        },
+        {
+          "role": "contract",
+          "id": "specs/spec-engine/surface.txt",
+          "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
         {
           "role": "implementation",
           "id": "Makefile",
@@ -42,6 +52,11 @@
           "digest": "c00d0379f0ccddadb0ae15f7319aa13a"
         }
       ]
+    },
+    {
+      "fingerprint": "a39c6dccb653f1b536b9f807fa6435bc",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "623f6cf862faca887a12dd4d60bb4c65",

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "815099652eeef3547d66fff40c940d23",
+      "fingerprint": "771660a618b52554ef5fdf5e4e4120f9",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/spec_checks.rs",
-          "digest": "66b0e759cc105d1fb67edb89bdb12583"
+          "digest": "16e0d3dc55bffc45a1b9db0bbe73b492"
         },
         {
           "role": "implementation",
@@ -99,7 +99,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/specs.rs",
-          "digest": "b6df94fbcf45ef200f2a545433d328b8"
+          "digest": "f8cb3a4aafb40d9e12520deba3761370"
         },
         {
           "role": "implementation",
@@ -299,12 +299,12 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "4c66934dfae346a5582bef7184546101"
+          "digest": "8d9f13272409330061eb2293e5f860e6"
         },
         {
           "role": "method",
           "id": "unit",
-          "digest": "bbfd6bf4850ac6bb3a81ff1a0bbdf5ad"
+          "digest": "0b8aee4282fee068f7bcdd1ef25e48f6"
         },
         {
           "role": "runner",
@@ -314,7 +314,7 @@
         {
           "role": "test",
           "id": "crates/daemon-server/src/validation_checks.rs",
-          "digest": "2ab4ba2df611dbefce7ac5857d74bfbb"
+          "digest": "4cb72608622de0ac8e4483001c165358"
         },
         {
           "role": "test",
@@ -322,6 +322,11 @@
           "digest": "42ce8129aa066b021fa16ec842d05e3d"
         }
       ]
+    },
+    {
+      "fingerprint": "815099652eeef3547d66fff40c940d23",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ce1e451d6546830296b9d9b08dba4453",
@@ -630,11 +635,6 @@
     },
     {
       "fingerprint": "fe44054369162cf719b2b37fd0f2bfe3",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "2afe18a99662c71430667e4d558da0ab",
       "verdict": "met",
       "evidence": []
     }

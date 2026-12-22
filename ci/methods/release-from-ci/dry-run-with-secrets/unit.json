@@ -2,10 +2,20 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "2b91f1a1cd7ecdb5c572ec14ce68e343",
+      "fingerprint": "b4c6146909732501fe11c764124bad95",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "boundary",
+          "id": "spec-engine/surface",
+          "digest": "700f694eb2391fc02a9eedb6a8d7a67b"
+        },
+        {
+          "role": "contract",
+          "id": "specs/spec-engine/surface.txt",
+          "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
         {
           "role": "implementation",
           "id": "Makefile",
@@ -24,12 +34,12 @@
         {
           "role": "implementation",
           "id": "deploy/brew/ci-release.py",
-          "digest": "3fd33dac60839fdd9b78138d492b171a"
+          "digest": "1f4040350f932da1692f15889e85a2b2"
         },
         {
           "role": "implementation",
           "id": "deploy/brew/local-release.py",
-          "digest": "c4b57fcf1ec0ed095fe25208941af6f7"
+          "digest": "5d7da43a44d1c418ae7e80cffded646f"
         },
         {
           "role": "implementation",
@@ -44,7 +54,7 @@
         {
           "role": "implementation",
           "id": "deploy/brew/tests/fakes/programs.py",
-          "digest": "93f5cff658aa7027331b93f447317c4e"
+          "digest": "9a69405077edab31807f37797fa0bb3b"
         },
         {
           "role": "implementation",
@@ -59,7 +69,7 @@
         {
           "role": "implementation",
           "id": "docs/releasing.md",
-          "digest": "911b2d0bc67917c1fa4d6b2e4599afe6"
+          "digest": "2044485dd2b5117fdaf44f570dc5deb3"
         },
         {
           "role": "implementation",
@@ -84,9 +94,14 @@
         {
           "role": "test",
           "id": "deploy/brew/tests/test_ci_release.py",
-          "digest": "ea8d5ab83474185c088a3b7ea50c325a"
+          "digest": "47c8694a42544927c02f2a8cf6e02f82"
         }
       ]
+    },
+    {
+      "fingerprint": "2b91f1a1cd7ecdb5c572ec14ce68e343",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "379f976d4bab0581e44c87ccbd507d84",
