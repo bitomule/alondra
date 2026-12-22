@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3b8759736f3867880b22c81361af7d1e",
+      "fingerprint": "f9ccfc5777a70a9f2fe6bed844de0d0f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -15,6 +15,11 @@
           "role": "contract",
           "id": "specs/spec-engine/surface.txt",
           "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/agent-runtime/src/owned_host.rs",
+          "digest": "5a919fa2dc690d4093010b19fce29775"
         },
         {
           "role": "implementation",
@@ -63,6 +68,16 @@
         },
         {
           "role": "implementation",
+          "id": "crates/engine-doubles/src/agent_host.rs",
+          "digest": "df4966a91626fee30a5bdab13770719e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-ports/src/agent_host.rs",
+          "digest": "b4f20955971dcc328c37e98d823e01f1"
+        },
+        {
+          "role": "implementation",
           "id": "crates/engine-ports/src/spec_worktrees.rs",
           "digest": "2b6c69e4ecce45f5889fe9cef4b70e66"
         },
@@ -75,6 +90,11 @@
           "role": "implementation",
           "id": "crates/engine-ports/src/worktrees.rs",
           "digest": "624ee4fa01a7e5faf51fd0abffa4ef70"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/provider_transition.rs",
+          "digest": "d7a61b6a7680e75c5b5f130d17212969"
         },
         {
           "role": "implementation",
@@ -167,6 +187,11 @@
           "digest": "b1227d03c9c300403022bffdc0aa05d5"
         }
       ]
+    },
+    {
+      "fingerprint": "3b8759736f3867880b22c81361af7d1e",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
