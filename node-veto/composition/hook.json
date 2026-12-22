@@ -2,46 +2,51 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b17d0b682523c3d190e1acbc5b21bb9c",
+      "fingerprint": "148aa140915d32c0ad2aa49b219e1c8f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "node-veto/hook/auto-approved-refused",
-          "digest": "fa77fdafb56fcacf758b3850ce5a1322a5730eaa0248e0c231b1770cd148869e"
+          "digest": "2c97eddc105245201927e83931db91735f7f9c85fa39c9449662212bdb087e04"
         },
         {
           "role": "child",
           "id": "node-veto/hook/failed-check-goes-on",
-          "digest": "90b6a88f187a5c05bab33cf222dff5c605cdd2582e93d0d8f6b74d7b0cd8bf68"
+          "digest": "14ea375ae64a63607e855aaedbb4ca25a92473f6837f799e5e3d9ca20ef640dc"
         },
         {
           "role": "child",
           "id": "node-veto/hook/no-self-wake-tools",
-          "digest": "d841fea72dff5d9ab9d91f94f133c821abd605508270b0e47d450cc61f41348b"
+          "digest": "1117dcc0dd58a2d5290dd1a1dffe684048b28fbbce34847b103c41d38caf7318"
         },
         {
           "role": "child",
           "id": "node-veto/hook/orchestrator-refused",
-          "digest": "a043639cb65cb7b161d9323124f61791e71aac26221ddf69408ac5e03322f04d"
+          "digest": "d5c55737afb5cdab99164aefa69674e41d62bd0707a9c84430bec38da2d1ff49"
         },
         {
           "role": "child",
           "id": "node-veto/hook/ordinary-call-goes-on",
-          "digest": "8738a60509b237eb5fcfa2007218575cb01e3e88b2d02925e53a95e2c297045f"
+          "digest": "f2091fbce7b640ed342d510ebb2a7400255851af700707de887a3165ea6e6f1d"
         },
         {
           "role": "child",
           "id": "node-veto/hook/subagent-refused",
-          "digest": "058c9befd7e650d6af6c64fb127adbda800211f0e4d8f020f49f8df9ba3de7e4"
+          "digest": "9ff01dc20157f19b9a65567c913861c1bd7b5d70be201fa47573087b964a8b70"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "b17d0b682523c3d190e1acbc5b21bb9c",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
