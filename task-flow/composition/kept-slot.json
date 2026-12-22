@@ -1,0 +1,102 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "4687d9795cfc4fe62f959af8f9b183d4",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/kept-slot/alondra-works-for-it",
+          "digest": "d654f52e1739cb20cac5cee8429466feff1cfaf3d43492dd6ca17401a06c99f1"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/kept-slot/answered-task-goes-on-at-once",
+          "digest": "c9843ce84b56813ddb1ab3403e62be8386221b64bd73bac2234301ebd557a279"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/kept-slot/borrower-gives-the-slot-back",
+          "digest": "58714dbe1f268784aa51d23a637a8af1c02bba5ecc821022f97fa3266f2fe187"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/kept-slot/borrower-is-not-cut",
+          "digest": "83d76a5560d74db3108b053b4e02eeab6841a982043002175bdf43f75dc8bea4"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/kept-slot/borrower-keeps-it-while-the-loan-lasts",
+          "digest": "ea7d05b52b429c2d20485511be9f2beeff7959805d3fd42dba8f1e4b28c5ffaf"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/kept-slot/end-frees-the-slot",
+          "digest": "549399beb83a6cdc8ea0e60229b4fdd60e0c47ddd5ed5250d9be002574bf823e"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/kept-slot/ended-task-wait-queues",
+          "digest": "d35d1b99cd2068545f3e3b632f5603406cc4356835b4717339c2b12804b3ddc2"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/kept-slot/merge-keeps-the-slot",
+          "digest": "a3409aa437ae9ad36f1cee11beda481133ce7c849a5688b4e09aca1432e469ad"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/kept-slot/over-the-limit-only-by-a-return",
+          "digest": "ef88fae1c2356ec8416c9396f73588967a07ac113f4c1ebfbb84e75d4e460ea2"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/kept-slot/restart-keeps-the-slot",
+          "digest": "f96b921bd4dc91b42e19aed39eb553517ab5f0a0946e6af389c20b64a059eead"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/kept-slot/resumed-task-goes-on-at-once",
+          "digest": "55c6b9523506592a84c18580fb2ee7d01ed686bb1b5ded47170afb31e92727ba"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/kept-slot/return-waits-for-memory-and-disk",
+          "digest": "70f728c23cec228cd1631add6cdc6a62a8310adb4f2266ffd4f50a9ecfbaeb27"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/kept-slot/same-count-everywhere",
+          "digest": "11e0ff70c46e2c58481958eb717609c0655c77c53d5a5c6eb4d4a45736a6a118"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/kept-slot/stopped-task-lends-the-slot",
+          "digest": "26ba12190ff58f770daaf8313c023b75a5ff2f3233fb8050db88febe680a1b48"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/kept-slot/stored-state-without-slots",
+          "digest": "69289512e13267008c67beb37210f9325b46b2f79476c2945bd48dc182020a70"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/kept-slot/task-wait-frees-the-slot",
+          "digest": "d433c2007ca2183479d60881af4d9f51449e0b81f99915ee3033a58b2c4cb9ff"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/kept-slot/user-wait-lends-the-slot",
+          "digest": "91f4992af5f1f60d6210855b0b11c9487211a5e8587ff0136014ea92651f8552"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
