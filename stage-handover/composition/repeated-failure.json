@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "bfddd3e8ddc00b0a97e3630bb4b9255d",
+      "fingerprint": "cc362a13549572da5bc8bae28e139330",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,14 +19,19 @@
         {
           "role": "child",
           "id": "stage-handover/repeated-failure/suites-before-asking",
-          "digest": "c843d76932abd223b389beaefee39af09486132c617fbe4af4e5f6aca309b2d4"
+          "digest": "0a0a3babab5ab5d101ce6dc6d84e9dab33183b1accd125d24807ce45d31e0c5d"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "bfddd3e8ddc00b0a97e3630bb4b9255d",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
