@@ -2,24 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "1bd9056841dd30b39a34d5096f00cfe7",
+      "fingerprint": "1bb2bcffd0b2bc4f573196ccd2f4d948",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "cc2db6e5908e52db8752c76b3320c836"
+          "digest": "bc4153215d65353946f491f355451d8e"
         },
         {
           "role": "implementation",
           "id": "crates/BUILD.bazel",
           "digest": "3d9777345bcc32872dc7ea437fae5786"
-        },
-        {
-          "role": "implementation",
-          "id": "deploy/brew/local-release.py",
-          "digest": "6c06989bcde5f41d3e49eb5ca953d819"
         },
         {
           "role": "implementation",
@@ -34,7 +29,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "bbfd6bf4850ac6bb3a81ff1a0bbdf5ad"
+          "digest": "f9f023075cafe3fbda93823badd12887"
         },
         {
           "role": "runner",
@@ -47,6 +42,11 @@
           "digest": "c00d0379f0ccddadb0ae15f7319aa13a"
         }
       ]
+    },
+    {
+      "fingerprint": "1bd9056841dd30b39a34d5096f00cfe7",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d49f2db5ee7451fa03f9f0f48a5ba862",

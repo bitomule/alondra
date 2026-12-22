@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "c4fa7feaca5068a58f7ceeae2f93ef63",
+      "fingerprint": "c2b0f609aed57d783d8dc1ed9806ee0b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -304,7 +304,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "bbfd6bf4850ac6bb3a81ff1a0bbdf5ad"
+          "digest": "f9f023075cafe3fbda93823badd12887"
         },
         {
           "role": "runner",
@@ -314,9 +314,14 @@
         {
           "role": "test",
           "id": "crates/engine-admission/src/kept_slot_tests.rs",
-          "digest": "90173909bd3867250f17b9096065f5ee"
+          "digest": "477b61c9ff0a7d69fe1d732d6a8260e6"
         }
       ]
+    },
+    {
+      "fingerprint": "c4fa7feaca5068a58f7ceeae2f93ef63",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f9456782e412e5c1cf86f0823e253a9e",

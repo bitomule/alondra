@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "da4f0cbedf49960609d69921ce484711",
+      "fingerprint": "5777004fc0ecf9dbd60382d52a19b3e4",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "cc2db6e5908e52db8752c76b3320c836"
+          "digest": "bc4153215d65353946f491f355451d8e"
         },
         {
           "role": "implementation",
@@ -18,8 +18,48 @@
         },
         {
           "role": "implementation",
+          "id": "deploy/brew/BUILD.bazel",
+          "digest": "58d0d5439c782a9f064c5340a9b5bc00"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/brew/ci-release.py",
+          "digest": "3fd33dac60839fdd9b78138d492b171a"
+        },
+        {
+          "role": "implementation",
           "id": "deploy/brew/local-release.py",
-          "digest": "6c06989bcde5f41d3e49eb5ca953d819"
+          "digest": "c4b57fcf1ec0ed095fe25208941af6f7"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/brew/release.py",
+          "digest": "46c9751a61c75f296633e19b8fc0ba5a"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/brew/release.sh",
+          "digest": "fa24d0c8a4f1feb3d90793a3c30f4a88"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/brew/tests/fakes/programs.py",
+          "digest": "93f5cff658aa7027331b93f447317c4e"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/brew/upgrade-rehearsal.py",
+          "digest": "16bc9d2488d6c0693dea34280ca95b3a"
+        },
+        {
+          "role": "implementation",
+          "id": "docs/on-your-mac.md#What Alondra does on your Mac > Programs installed and started",
+          "digest": "2100a1ad841f0806f27490defc776b9d"
+        },
+        {
+          "role": "implementation",
+          "id": "docs/releasing.md",
+          "digest": "911b2d0bc67917c1fa4d6b2e4599afe6"
         },
         {
           "role": "implementation",
@@ -29,12 +69,12 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "d4dd6694a0ad39dca33b71079beac753"
+          "digest": "db613492d5ed7c58599171ad222d8679"
         },
         {
           "role": "method",
           "id": "unit",
-          "digest": "bbfd6bf4850ac6bb3a81ff1a0bbdf5ad"
+          "digest": "f9f023075cafe3fbda93823badd12887"
         },
         {
           "role": "runner",
@@ -44,9 +84,14 @@
         {
           "role": "test",
           "id": "deploy/brew/tests/test_ci_release.py",
-          "digest": "e57e552822fad40985782c5190dd8df8"
+          "digest": "ea8d5ab83474185c088a3b7ea50c325a"
         }
       ]
+    },
+    {
+      "fingerprint": "da4f0cbedf49960609d69921ce484711",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "08cf4a738fe1721559514e106a40c3e7",
