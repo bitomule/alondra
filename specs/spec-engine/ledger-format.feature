@@ -34,9 +34,9 @@ Feature: The ledger is written in the format the project reads
   @id:recording-keeps-the-other-kind @unit
   Scenario Outline: Recording one kind keeps every record of the other kind
     Given a project whose "alondra.toml" has "format = <format>"
-    And the entry of the judged scenario "billing.refunds/audited" holds three "[[<other>]]" records
+    And the entry of the judged scenario "billing.refunds/audited" holds three "<other>" records written as a list, each header in double square brackets
     When its <recorded> is recorded as "met"
-    Then the entry holds the three records of <other> unchanged and in the same order, as three "[[<other>]]" tables
+    Then the entry holds the three records of <other> unchanged and in the same order, as three tables with their headers in double square brackets
     And the project loads with that entry
 
     Examples:
@@ -49,7 +49,7 @@ Feature: The ledger is written in the format the project reads
   @id:format-1-single-record-is-one-table @unit
   Scenario: A list of one record that is not being recorded goes back to a table
     Given a project whose "alondra.toml" has "format = 1"
-    And the entry of the judged scenario "billing.refunds/audited" holds one "[[judged]]" record
+    And the entry of the judged scenario "billing.refunds/audited" holds one "judged" record written as a list, its header in double square brackets
     When its adequacy is recorded as "met"
     Then the entry holds one "[adequate]" table and then that record as one "[judged]" table
 
@@ -64,8 +64,8 @@ Feature: The ledger is written in the format the project reads
     Given a ledger file that writes the table "[<kind>]" twice, with two different records
     When the project is loaded
     Then loading fails with "invalid_ledger" naming that file and the line of the second "[<kind>]"
-    And the message is "the table [<kind>] is repeated: write each [<kind>] header of this file as [[<kind>]], which keeps every record"
-    And with each of those headers written as "[[<kind>]]" the project loads with both records
+    And the message says that the table "[<kind>]" is repeated, to write each of those headers of the file in double square brackets, and that this keeps every record
+    And with each of those headers written in double square brackets the project loads with both records
 
     Examples:
       | kind      |
