@@ -2,116 +2,121 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e3deae966bca22654503540f28821b6a",
+      "fingerprint": "bb43f633d41e95a3e201760889cc3aa5",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "task-flow/host-state/adopted-host-has-no-turn",
-          "digest": "7acdffac355e4029a21e7f4590f0d92190793bd98e7ba8802af5f65b10e8dfda"
+          "digest": "1a7bb2c91b594e7b1e02ac33f4654c1aa05d5dcca33351bb045517e716c39e8e"
         },
         {
           "role": "child",
           "id": "task-flow/host-state/agreeing-state-records-nothing",
-          "digest": "699a71bae2be75f837b9ed243c7ae32d5fdbc11b677550b2c04710933c028827"
+          "digest": "218d31f8e0bf4d8ba06ea9d1b60660fd341ce68818dadc4955430bb157770653"
         },
         {
           "role": "child",
           "id": "task-flow/host-state/claude-host-reports-a-stream-that-ended",
-          "digest": "0658db32a7c3646ac1fc1f41c4869bc61adfa22cd7a6bdc420dba9a63d860f7f"
+          "digest": "0d95fa800d7d6d35ba4ea6df34d0c4dcc7e895aa9565d370fda77592334a0eda"
         },
         {
           "role": "child",
           "id": "task-flow/host-state/claude-host-reports-its-state",
-          "digest": "1540c1a838f4ec74fd250e57f9ee1170e9208ca83f62266f34f098d14cfcfbee"
+          "digest": "d8a42040848497de4e44d28e10ab49818734c4e8f96e6a68225542fac30d6b07"
         },
         {
           "role": "child",
           "id": "task-flow/host-state/claude-stream-ends-without-result",
-          "digest": "60eba057b43a6b32cbcd3c4910fcbaef9dbc06ccca54758db419c9a5d4d6f40c"
+          "digest": "4b3296d14f5718ef139f3f131b9d2ec97b5e9af3b25986b660b1cfe8df264c7d"
         },
         {
           "role": "child",
           "id": "task-flow/host-state/codex-host-reports-its-state",
-          "digest": "8c7a2b1be3ca60ba892706e3837198b4b777efdd306b69ee9075f96a3e8d3faa"
+          "digest": "c67c7677de2ef3124072eadfa5277e83b2e94910772785e02be16ae9689b0fb5"
         },
         {
           "role": "child",
           "id": "task-flow/host-state/escalation-without-a-turn",
-          "digest": "5ea950467cb5c08577807e1350963e5975a85a36f15a1419c0b58123dcf6e0f8"
+          "digest": "f10b20358eceeeb79776c735f03639e6923e3701c6e42675b0a6faa836f94332"
         },
         {
           "role": "child",
           "id": "task-flow/host-state/held-input-vanished",
-          "digest": "4d9afb00a1176bff957c6a5913ca79f5203f7cd899f4c405391bc411f830e1b0"
+          "digest": "1124c5d7bc54af3bd314ab2761c7e8c2015836a7faf9209c9e5cece0fc8c592d"
         },
         {
           "role": "child",
           "id": "task-flow/host-state/host-being-replaced",
-          "digest": "9c950b506d8e510ef04f1d2bdb590b795c1b3f1b7d985f0ee2fc07c5a469af20"
+          "digest": "1238299044cd5bf3fbc0f1878b7a0bcbd33282e7c173434f133754b5b8da9653"
         },
         {
           "role": "child",
           "id": "task-flow/host-state/host-storage-uncertain",
-          "digest": "288e399a7c90df853d7fcf1b8983d76854b6245dd72dd2624c08f5741d5fc8e8"
+          "digest": "b4967d918411cee955866f9350019286e3a19272ef1bbde894d33359a5acdea9"
         },
         {
           "role": "child",
           "id": "task-flow/host-state/host-unreliable",
-          "digest": "5b73f8393132d65beb92956d1397c3644d332b160ea0f8541abcf90e0c5d9a08"
+          "digest": "c28e37a08831b861c6de477e4d0358730a07d9dd329c0c2f3531c7dc1e63590b"
         },
         {
           "role": "child",
           "id": "task-flow/host-state/input-vanished",
-          "digest": "ac7c1692db7bbcc304c9489ce8b4c50b20bfc088604e4aaae07310b01782de32"
+          "digest": "f90bd2e19761621b0bf0c7c1223125eaa5e0f2eab5dcf185d0c7bf1809905522"
         },
         {
           "role": "child",
           "id": "task-flow/host-state/never-opened",
-          "digest": "4dd9f3bc0f8e05cd42d3047bad3709b2d2cb8b1b3c9c390b0c7283a0c9dfdfba"
+          "digest": "d764b4078fe6cc7a83377c57cdf23c54fa45386adda1792c42599f167a01af9c"
         },
         {
           "role": "child",
           "id": "task-flow/host-state/only-alondra-records",
-          "digest": "ffe95c5fe7beb3c536adb626a95559320fa52d49626fa5d8ea4f32897e261268"
+          "digest": "61e4a19dfbf8f12ad680a1d7ca4eed13a2ce6c198fd800233bbe3e58eed9a1f8"
         },
         {
           "role": "child",
           "id": "task-flow/host-state/records-read-back",
-          "digest": "bdc397e95af638effd0a2cc329e976354b510121d9ca363d472aab75949323f1"
+          "digest": "38a94ad149fc536dbce93b998a00c9616e23390ac0d3b3c8e18b60cefc71189d"
         },
         {
           "role": "child",
           "id": "task-flow/host-state/reports-on-attach-and-when-asked",
-          "digest": "f1b04541a720cb89daed27addff3b629105733d2fd7bcd84ddcf76d81f907801"
+          "digest": "fe192e6f05fe0033ee93b5f36c388d33988448f9f3e0a1f8a544aea03fd56b18"
         },
         {
           "role": "child",
           "id": "task-flow/host-state/stop-asked-for",
-          "digest": "589eb73dbdbc5ebdd17c9ae026228fb10434dc5482acac71153c477ea6e3b0e9"
+          "digest": "9111de293876d49bfb8cbf862f4ba6578bc0065a684a4632f20872c1da3c96e6"
         },
         {
           "role": "child",
           "id": "task-flow/host-state/stream-ended-mid-turn",
-          "digest": "1cab4882090d3703e2d2894f0dbb5043c1a9d6371d886cafaadc29fb134ca865"
+          "digest": "78845b34a8c7fc817beb95e6ccac12ec0f17319172e9c9f0522937b7d619580a"
         },
         {
           "role": "child",
           "id": "task-flow/host-state/turn-closed-by-host",
-          "digest": "d110c4a0c25c80b9ae2223249ab8c1b91ba99e532fca55597106506078c20373"
+          "digest": "2beb7a3be4c2f54fe04e560f15362901febd3b46ec16b210a9364ecbc89df4e9"
         },
         {
           "role": "child",
           "id": "task-flow/host-state/unapplied-evidence-asks-the-host",
-          "digest": "229d038507db9ff4ef63b56cb271929d53fa6d288ba76cbff58ae45724b19248"
+          "digest": "f388ee7266970ba5a3e283573d733e9c70177765ff636cf4d449f2f2507d3348"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "e3deae966bca22654503540f28821b6a",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
