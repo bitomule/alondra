@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "33a7091c6e9a9d7440f161cae5cbf84d",
+      "fingerprint": "cec504ce52b051e8aeba6d7584310aed",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,12 +14,12 @@
         {
           "role": "child",
           "id": "command-runs/slot/command-waits-for-a-slot",
-          "digest": "5b2094bbe5e2f2ae79cf230caf0cc3a3b88526fcdbac963e399d5ba1e07ba6d3"
+          "digest": "862453d53d66ab809c52d22cf86835d43f4a4f101cde4d8480a4e1a8a9625cdb"
         },
         {
           "role": "child",
           "id": "command-runs/slot/command-waits-for-a-slot-2",
-          "digest": "b64468ee37f4e96823688209b81503397c26ce3e1b334ddbea32488cf677830e"
+          "digest": "45da38efc30cd78382611d342b85a1697b4f8a180e9d30ddbc2edbfdfbf7495f"
         },
         {
           "role": "child",
@@ -29,12 +29,12 @@
         {
           "role": "child",
           "id": "command-runs/slot/more-commands-than-slots",
-          "digest": "d62994c20ad488bac5d47d898e0eb7f376cd7a1dda58a02b5afa06f28d4c0b4f"
+          "digest": "b40d3133b516e75e7113cf92d63c50012fbd31590c000fc74c62b72e1eacb003"
         },
         {
           "role": "child",
           "id": "command-runs/slot/more-commands-than-slots-2",
-          "digest": "64b2e45d7601ab2461c1123ee85c03f09609d57dc6eff8c3123ad81877783d78"
+          "digest": "8ccad65807682a3834671235d9161066154640f68b48fb67a1390e4129015d1b"
         },
         {
           "role": "child",
@@ -71,7 +71,12 @@
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "33a7091c6e9a9d7440f161cae5cbf84d",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
