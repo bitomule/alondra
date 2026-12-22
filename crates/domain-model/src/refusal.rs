@@ -1,3 +1,4 @@
+// implements: task-flow
 //! Why the domain turned down something the user asked for, with what a person needs to read it:
 //! the PR number, the card that blocks, the methods that are allowed. Its words live in one
 //! catalog (`alondra_view_model::refusal`), whose `match` has no fallback: a variant without text in both
