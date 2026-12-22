@@ -1109,8 +1109,11 @@ async fn checked_producer_command<H: DomainHost>(
         let (checking, task, delivery) = (host.clone(), task_id.clone(), interaction_id.clone());
         let read = alondra_core::clock::spawn_blocking(move || {
             let state = checking.domain().state();
-            crate::validation_checks::read_delivery(checking.domain(), &state, &task, &tips)
-                .map(|readings| (readings, crate::validation_checks::delivered(checking.domain(), &state, &task, &delivery)))
+            std::thread::scope(|scope| {
+                let shown = scope.spawn(|| crate::validation_checks::delivered(checking.domain(), &state, &task, &delivery));
+                let readings = crate::validation_checks::read_delivery(checking.domain(), &state, &task, &tips)?;
+                Ok::<_, alondra_engine_ports::spec_reading::DeliveryUnread>((readings, shown.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))))
+            })
         });
         let readings = match steps.step("reading the task's delivered commits", alondra_core::clock::timeout(git_within, read)).await {
             Ok(Ok(Ok((readings, shown)))) => {

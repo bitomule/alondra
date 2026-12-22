@@ -4994,8 +4994,8 @@ dependencies = [
 
 [[package]]
 name = "probata"
-version = "0.8.1"
-source = "git+https://github.com/bitomule/probata?rev=821153405b3ed28a20378208b48ca3e9303db98f#821153405b3ed28a20378208b48ca3e9303db98f"
+version = "0.8.2"
+source = "git+https://github.com/bitomule/probata?rev=9d6febe043bbbd79d468f4855abd53374ca13e82#9d6febe043bbbd79d468f4855abd53374ca13e82"
 dependencies = [
  "blake3",
  "gherkin",

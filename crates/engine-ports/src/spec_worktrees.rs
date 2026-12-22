@@ -62,6 +62,12 @@ pub trait SpecWorktrees: Send + Sync {
     fn probata(&self, _root: &Path, _commit: &str, _base: Option<&str>) -> Result<ProbataReading, ProbataUnread> {
         Err(ProbataUnread::Failed("nothing here reads Probata specs".into()))
     }
+    /// Runs `first` and `second` once each, neither waiting for the other where it can: two readings
+    /// that do not depend on each other.
+    fn side_by_side(&self, first: &mut (dyn FnMut() + Send), second: &mut dyn FnMut()) {
+        first();
+        second();
+    }
     /// Every error Probata finds in the specs of the commit checked out at `root` with `changes`
     /// over them. Nothing is written.
     fn probata_proposal(&self, _root: &Path, _changes: &SpecFiles) -> Result<Vec<ProbataProblem>, String> {
