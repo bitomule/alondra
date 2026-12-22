@@ -16,6 +16,10 @@ repository and nothing else: no secret, no publication.
 The `ci` and `release` configurations set `--lockfile_mode=error`: a dependency change that does not
 commit its `MODULE.bazel.lock` ends that build with an error. A local build updates the lock.
 
+Raising the version reopens no result: the files that hold it count for no check. The commit of
+Probata the code builds on is pinned in the manifest of each crate that uses it, so changing it
+validates those crates' specs again.
+
 ## What a workflow may do
 <!-- section: ci.workflow-policy-overview explains: ci.workflow-policy, decision:ci-secrets-live-in-protected-environments -->
 
