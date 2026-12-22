@@ -2,10 +2,15 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "8630156d73cbc8cdeb838931f004d348",
+      "fingerprint": "ca1cc7ee8d723196ad3351dd85a71d65",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "code",
+          "id": "agent-host/BUILD.bazel",
+          "digest": "2b4942da698bf8c01c4814eafa6c5430"
+        },
         {
           "role": "code",
           "id": "agent-host/PERSISTENCE.md#Private persistent worker host, implementation in progress",
@@ -20,6 +25,16 @@
           "role": "code",
           "id": "agent-host/antigravity-session.ts",
           "digest": "17cbee681760bd751b802cee252ca548"
+        },
+        {
+          "role": "code",
+          "id": "agent-host/antigravity-veto.test.mjs",
+          "digest": "027134266792976a64d79e6ac8b2e7d7"
+        },
+        {
+          "role": "code",
+          "id": "agent-host/antigravity-veto.ts",
+          "digest": "2649898384496da8f83acb382ad2d7c0"
         },
         {
           "role": "code",
@@ -82,6 +97,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "8630156d73cbc8cdeb838931f004d348",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "c7b4438f1bd09264b35fe872f769d6ca",
