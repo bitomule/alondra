@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "8de6705ca8ce88074b79d25cb2e443b9",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-close/orphan-subagent-worktrees/clean-orphan-removed",
+          "digest": "5704f3cee1f689de69afecaadd0112648dbaefcd79535e8e59050ab97e8c0bbc"
+        },
+        {
+          "role": "child",
+          "id": "task-close/orphan-subagent-worktrees/delete-answer-deletes",
+          "digest": "4a776b8989cd66f13e9675f2700b82e5a68e062f69ac55cc9c201b196491fe5e"
+        },
+        {
+          "role": "child",
+          "id": "task-close/orphan-subagent-worktrees/keep-answer-stays",
+          "digest": "226516f7b2ec47be6804ab511313ce72091095ae6fcb15d3cfb518b8845a0510"
+        },
+        {
+          "role": "child",
+          "id": "task-close/orphan-subagent-worktrees/one-listing-per-sweep",
+          "digest": "f7ac01699a10688ab460855d66fafeba3dcb508b84a4c4aa2622032bcb47bc54"
+        },
+        {
+          "role": "child",
+          "id": "task-close/orphan-subagent-worktrees/orchestrator-turn-end",
+          "digest": "eceb7cc63a162489287e920c16322b7f1defc2f56d622dc109edfe48dc785890"
+        },
+        {
+          "role": "child",
+          "id": "task-close/orphan-subagent-worktrees/owned-folders-untouched",
+          "digest": "a6d1b792dbb465d03a22b3459b6f3574d639d45d19aad1e39f2300731a9559da"
+        },
+        {
+          "role": "child",
+          "id": "task-close/orphan-subagent-worktrees/several-orphans-one-card",
+          "digest": "20d41a06f97a6cc02fce28c320f749f7fb4814af7bee71f1b45236b6af3e9b7d"
+        },
+        {
+          "role": "child",
+          "id": "task-close/orphan-subagent-worktrees/two-sweeps-one-card",
+          "digest": "ee7c5f3843fdbd65e735648dfdf64e3e1d9958e60d767ea6c14833fd89f563f2"
+        },
+        {
+          "role": "child",
+          "id": "task-close/orphan-subagent-worktrees/unsaved-orphan-asks-once",
+          "digest": "7286b6218f188425a0bbe60ef98fb9166cf1e49ce27455cc3ac6523c4f06cdcf"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
