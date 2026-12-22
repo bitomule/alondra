@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "05ec3a15e4a2994ed41e3fb7f4c943da",
+      "fingerprint": "1edbac37b1bb6522c1fc75960c7b5fa7",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "code",
-          "id": "AGENTS.md#Alondra agent instructions > Build and test",
-          "digest": "5d87232bd8e9f989abc454be948b543b"
+          "id": "AGENTS.md#Alondra agent instructions > Specs",
+          "digest": "270374272fe7fa191dc3360f44ae2f70"
         },
         {
           "role": "code",
@@ -54,7 +54,7 @@
         {
           "role": "code",
           "id": "crates/spec-cli/src/probata_project.rs",
-          "digest": "cc3bbad65b9e152e995f58f340db9c4a"
+          "digest": "371811320ffbb49caf098728eb14709f"
         },
         {
           "role": "code",
@@ -63,13 +63,8 @@
         },
         {
           "role": "code",
-          "id": "docs/agents/closing.md#Closing a change > Specs",
-          "digest": "2338a3c56f7adcfa929a8fd7bca2d677"
-        },
-        {
-          "role": "code",
           "id": "docs/running-tests.md#Running the tests > Iterating without blocking the queue",
-          "digest": "f070a1ca1321269d1f0802b8bc5dbc1e"
+          "digest": "4b5a1d85e6ed0029d396b183831380b9"
         },
         {
           "role": "code",
@@ -96,7 +91,12 @@
           "id": "review",
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "05ec3a15e4a2994ed41e3fb7f4c943da",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet"
     },
     {
