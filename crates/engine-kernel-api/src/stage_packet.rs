@@ -181,8 +181,8 @@ const RULE_CLASH: &str = "When a scenario asks for something a rule of the repos
     until, after the later of those rounds, you ask for a change of specs the user decides or ask the user a question the user answers.";
 
 /// What an implementer does before it asks for validation again.
-const SUITES_FIRST: &str = "Before ready_for_validation, run `alondra spec run <component>` for every component the work changed, and `alondra spec run legacy` last, \
-    on the final commit you hand over, and commit the ledger entries they write: ready_for_validation is refused while a suite holds no pass on that commit, \
+const SUITES_FIRST: &str = "Before ready_for_validation, run `alondra spec run` without a component \
+    on the final commit you hand over, and commit the ledger entries it writes: ready_for_validation is refused while a suite holds no pass on that commit, \
     and a suite that fails writes no entry.";
 
 /// The same when Probata reads the specs: its results live outside every branch.
