@@ -486,6 +486,8 @@ section, the settings), and a level:
 Alondra reads the worktree with the proposal over it and refuses the call with every problem by
 file and line, so a proposal on a plan always reads clean. A proposal only changes `alondra.toml`
 and files under the specs folder (never its ledger), the decisions folder and the reference folder.
+A file the task already approved in a folder the settings no longer name can still be retired: the
+proposal carries it without text, and the user approves its removal like any other change.
 A decision the proposal adds reads as accepted, as approving the plan makes it, so a spec may cite
 it.
 
