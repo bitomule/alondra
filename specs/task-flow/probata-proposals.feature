@@ -6,6 +6,10 @@ Feature: Specs of a Probata project are proposed and approved with the plan
   the ".toml" beside a feature and the decisions in "adr". Until the cards draw Probata's rules, each
   file is shown as its text, whole, and the user asks for changes instead of editing it there.
 
+  A project may stop keeping specs in a folder, as when it moves its decisions to "adr", while a task
+  still holds an approved file there. That task may retire the file: propose it without text, which
+  removes it once the user approves. Any other change outside the folders of specs stays refused.
+
   Background:
     Given a task in a Probata project whose commit has "specs/probata.toml" with the method "unit"
 
@@ -44,3 +48,33 @@ Feature: Specs of a Probata project are proposed and approved with the plan
     Given the user approved the plan with "specs/billing/billing.feature"
     When Alondra writes the file in the worktree and the agent delivers it with one more scenario
     Then the delivery is refused with "specs_differ" naming "specs/billing/billing.feature"
+
+  @id:an-approved-file-outside-the-folders-is-retired @unit
+  Scenario: An approved file the project no longer keeps as a spec is retired
+    Given the task's approved specs hold "docs/decisions/keep-refunds.md", a folder its settings no longer name
+    And its agent called "propose_amendment" with that file and no text, which put the change on a card for the user
+    When the user approves that change
+    Then the approved specs remove "docs/decisions/keep-refunds.md"
+    And a delivery without that file is accepted
+
+  @id:a-refused-retirement-changes-nothing @unit
+  Scenario: The user keeps the approved file
+    Given the task's approved specs hold "docs/decisions/keep-refunds.md", a folder its settings no longer name
+    And its agent called "propose_amendment" with that file and no text, which put the change on a card for the user
+    When the user rejects that change
+    Then the approved specs still hold the text of "docs/decisions/keep-refunds.md"
+    And a delivery without that file is refused with "specs_differ" naming it
+
+  @id:outside-the-folders-only-an-approved-file-is-retired @unit
+  Scenario: A file the task never approved outside the folders of specs is refused
+    Given the task's approved specs hold "docs/decisions/keep-refunds.md", a folder its settings no longer name
+    When its agent calls "propose_amendment" with "docs/decisions/other.md" and no text
+    Then the call is refused with "specs_unreadable" naming "docs/decisions/other.md"
+    And no card is created
+
+  @id:outside-the-folders-an-approved-file-takes-no-text @unit
+  Scenario: An approved file outside the folders of specs takes no new text
+    Given the task's approved specs hold "docs/decisions/keep-refunds.md", a folder its settings no longer name
+    When its agent calls "propose_amendment" with that file and a new text
+    Then the call is refused with "specs_unreadable" naming "docs/decisions/keep-refunds.md"
+    And the refusal says that the file can only be retired, by sending it without text
