@@ -5,7 +5,6 @@
 use super::lifecycle_tests::{assert_aggregate_rules, exec, must, node, user};
 use super::spec_tests::{admit, answer, begin, implementing, told};
 use super::*;
-use crate::delivery_validation::LedgerEntry;
 use crate::spec_card::{SpecCard, CANCEL, CHANGE_SPECS, STRONGER, VALIDATE_AGAIN};
 use crate::validation::MAX_VALIDATION_ROUNDS;
 
@@ -95,10 +94,8 @@ fn the_implementer_hands_its_ready_work_to_a_new_validator_that_owes_every_liste
 const EVERY_CHECK_OF_A_LARGE_PROJECT: usize = 2100;
 
 #[test]
-fn a_round_of_every_check_of_a_large_project_is_validated_whole_and_its_delivery_finds_every_record() {
+fn a_round_of_every_check_of_a_large_project_is_validated_whole_and_holds_every_record() {
     let round: Vec<ValidationItem> = (0..EVERY_CHECK_OF_A_LARGE_PROJECT).map(|n| item(&format!("billing/suite-{n}"), ValidationKind::Suite)).collect();
-    let ledger: Vec<LedgerEntry> = round.iter()
-        .map(|item| LedgerEntry { subject: item.subject.clone(), kind: item.kind, inputs: item.inputs.clone(), verdict: ValidationVerdict::Met }).collect();
     let mut s = implementing();
     must(&mut s, node("b"), ready(round.clone()));
     assert_eq!(validation(&s).current().unwrap().items.len(), round.len(), "the round lists every check");
@@ -109,7 +106,8 @@ fn a_round_of_every_check_of_a_large_project_is_validated_whole_and_its_delivery
     }
 
     assert_eq!(validation(&s).current().unwrap().owed().count(), 0);
-    assert_eq!(s.unrecorded(&"t".into(), &ledger), [], "the delivery finds what the validator recorded of every entry of the ledger");
+    let held = validation(&s);
+    assert!(round.iter().all(|item| held.record(&item.subject, item.kind, &item.inputs).is_some_and(|record| record.verdict == ValidationVerdict::Met)), "every check of the round holds its record");
 }
 
 #[test]
@@ -296,9 +294,8 @@ fn delivered_then_moved() -> DomainState {
     must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 3, facts: vec![RuntimeObservation::TurnStarted { turn: "turn-v".into(), input }] });
     must(&mut s, node("c"), record("billing/unit", ValidationKind::Suite, ValidationVerdict::Met));
     must(&mut s, node("c"), record("billing.partial/part", ValidationKind::Adequate, ValidationVerdict::Met));
-    let ledger = items().into_iter().map(|item| crate::LedgerEntry { subject: item.subject, kind: item.kind, inputs: item.inputs, verdict: ValidationVerdict::Met }).collect();
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: crate::CommitReading {
-        commit: HEAD1.into(), worktree: false, specs: true, owed: vec![], problems: vec![], ledger, stray: vec![], since: Some(HEAD.into()), changed: vec![], base: Some(HEAD.into()), tip: Some(HEAD.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None } });
+        commit: HEAD1.into(), worktree: false, specs: true, owed: vec![], problems: vec![], since: Some(HEAD.into()), changed: vec![], base: Some(HEAD.into()), tip: Some(HEAD.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None } });
     let mut delivery = present_command("r1");
     if let Command::PresentResult { targets, .. } = &mut delivery { *targets = vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: HEAD1.into() }]; }
     must(&mut s, node("c"), delivery);

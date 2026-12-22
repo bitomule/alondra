@@ -1,4 +1,5 @@
-name = "an implementer who commits a weakened test and writes the validation ledger itself cannot deliver, as text or as a pull request"
+# implements: task-flow
+name = "an implementer whose ledger holds a valid result for every check, recorded outside any round, delivers its pull request without a round"
 max_virtual = "3h"
 
 [[step]]
@@ -126,25 +127,16 @@ max = "10m"
 [[step]]
 do = "commit"
 task = "t1"
-message = "Weaken the test"
+message = "Add the test"
 
 [[step.files]]
 path = "crates/billing/tests/refunds.rs"
-text = "// spec: billing.partial/part\n#[test]\nfn part() { refund(30, 10); }\n\n// spec: billing.partial/alone\n#[test]\nfn alone() { assert!(dependencies().is_empty()); }\n"
+text = "// spec: billing.partial/part\n#[test]\nfn part() { assert_eq!(refund(30, 10), 10); }\n\n// spec: billing.partial/alone\n#[test]\nfn alone() { assert!(dependencies().is_empty()); }\n"
 
 [[step]]
 do = "spec_ledger"
 task = "t1"
-message = "Write the ledger by hand"
-
-[[step]]
-do = "present"
-task = "t1"
-id = "result-text"
-text = "Partial refunds"
-body = "Partial refunds work."
-refused = "ledger_unrecorded"
-scenarios = ["billing.partial/part"]
+message = "Record every check outside a round"
 
 [[step]]
 do = "github"
@@ -168,7 +160,6 @@ do = "present"
 task = "t1"
 id = "result-pr"
 body = "Partial refunds work."
-refused = "ledger_unrecorded"
 scenarios = ["billing.partial/part"]
 prs = [7]
 

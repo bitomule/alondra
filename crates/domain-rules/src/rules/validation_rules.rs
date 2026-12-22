@@ -394,8 +394,8 @@ pub(crate) fn end_validation(domain: &mut DomainState, actor: &Actor, task_id: &
         if task.validates_itself() {
             let text = format!(
                 "Your round of validation ended as blocked: every validation of it is met and stays recorded, and you said this keeps the work from being delivered: {findings}. \
-                 Fix what blocks the delivery, commit and push, then call ready_for_validation: it lists what your new commit still needs validated, \
-                 ledger entries no validator recorded included, and you validate only that. When it answers nothing_to_validate, deliver with present_result.");
+                 Fix what blocks the delivery, commit and push, then call ready_for_validation: it lists what the spec engine finds not valid on your new commit, \
+                 and you validate only that. When it answers nothing_to_validate, deliver with present_result.");
             return tell(domain, task_id, text, lifecycles);
         }
         task.stages.handover = Some(handover(ExecutionRole::Implementer, HandoverCause::ValidationBlocked { round: number }));
