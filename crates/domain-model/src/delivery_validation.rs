@@ -356,7 +356,17 @@ pub enum DeliveryCheck {
 }
 
 fn listed<'a>(items: impl IntoIterator<Item = &'a String>) -> String {
-    items.into_iter().take(20).cloned().collect::<Vec<_>>().join(", ")
+    items.into_iter().take(LISTED_IN_REFUSAL).cloned().collect::<Vec<_>>().join(", ")
+}
+
+const LISTED_IN_REFUSAL: usize = 20;
+
+fn counted(items: &[ValidationItem]) -> String {
+    let more = match items.len().saturating_sub(LISTED_IN_REFUSAL) {
+        0 => String::new(),
+        more => format!(", and {more} more"),
+    };
+    format!("{} in all: {}{more}", items.len(), listed(&named(items)))
 }
 
 /// How a validator goes on in a project Probata reads.
@@ -440,7 +450,7 @@ impl DeliveryCheck {
                     parts.push(format!("These files of the ledger match nothing the specs hold: {}. Remove them and commit.", listed(stray)));
                 }
                 if !items.is_empty() {
-                    parts.push(format!("The ledger holds entries no validator recorded in Alondra ({}). {}", listed(&named(items)),
+                    parts.push(format!("The ledger holds entries no validator recorded in Alondra ({}). {}", counted(items),
                         if validator { "Validate each and record the results of each spec or suite together in one call of record_validation with `results`, then deliver again. When the delivered commit changed more than the ledger since the commit your round validates, end the round with end_validation instead, saying what changed and why." }
                         else if who.itself { "Call ready_for_validation: it lists these entries in a new round of your own, where you validate each and record the results of each spec or suite together in one call of record_validation with `results`, without removing it from the ledger. Then deliver again." }
                         else { "Only a validator records validations: commit your work and call ready_for_validation, which lists these entries for a validator to validate and record, without removing them from the ledger." }));
