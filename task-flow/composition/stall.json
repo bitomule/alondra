@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "768d61003cacfcda7071d9a3f7eab89e",
+      "fingerprint": "966c30d8837bf8a48654813c7686dfec",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -78,6 +78,11 @@
         },
         {
           "role": "child",
+          "id": "task-flow/stall/wake-names-own-missing-validation",
+          "digest": "541816e5cb10902842681e8ab2170fc890730ebfb5213d108da9e720224ce3c0"
+        },
+        {
+          "role": "child",
           "id": "task-flow/stall/wake-names-plan-sent-back",
           "digest": "59c0dc655ef424ae42b0ef783c04f22bdc36f41f7257e0c4329dbb1fba242a90"
         },
@@ -92,6 +97,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "768d61003cacfcda7071d9a3f7eab89e",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "2847352816d1eb527109982cff3aa67d",
