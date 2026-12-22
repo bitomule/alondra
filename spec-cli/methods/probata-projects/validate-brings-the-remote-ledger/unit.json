@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "7ceb4af6af11d5f8c5897198f3f6a7b5",
+      "fingerprint": "a2200c1d3c64a001f4a34d4dd5b0b1ab",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -72,6 +72,16 @@
           "digest": "57e86486b828b7f7ecd4241a5d3b0bee"
         },
         {
+          "role": "implementation",
+          "id": "docs/ci.md#Pull request checks > What runs",
+          "digest": "e87f62f62e4056d8073675cd9f123bab"
+        },
+        {
+          "role": "implementation",
+          "id": "docs/on-your-mac.md#What Alondra does on your Mac > Programs installed and started",
+          "digest": "f347e510b2c39d4a8920157465f978b3"
+        },
+        {
           "role": "meaning",
           "id": "rule",
           "digest": "a46d3443cbb9c7e0e617f5d8d0dcb30b"
@@ -92,6 +102,11 @@
           "digest": "f07cf99bad8cd0820d1edd49fcc7479d"
         }
       ]
+    },
+    {
+      "fingerprint": "7ceb4af6af11d5f8c5897198f3f6a7b5",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ebbe768df4ac078368e615af0384c252",
