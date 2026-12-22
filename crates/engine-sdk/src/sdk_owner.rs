@@ -1,4 +1,4 @@
-// implements: session-recovery/refused-launch
+// implements: session-recovery
 // implements: antigravity/sessions
 //! The owner of an SDK execution, on the domain's writer lane: it admits the execution with
 //! `AdmitExecution`, launches the host, sends each dispatch the store issued for its task,
@@ -408,6 +408,8 @@ pub struct Driver {
     pub(crate) before_release_ends: Option<Box<dyn FnOnce() + Send>>,
     /// What the owner held ended (`end_hold`).
     hold_ended: bool,
+    /// This start of the task's host, recorded in the task's slot: only its own exit frees it.
+    incarnation: Option<alondra_domain_model::slot::HostIncarnation>,
 }
 
 /// What an owner's thread and whoever stops its host agree on. The thread hands an input or a
@@ -795,6 +797,7 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
         drop(driver);
         return Err(end_launched(&*runtime, &directory, failed));
     }
+    driver.record_incarnation();
     driver.awaiting = first;
     Ok(driver)
 }
@@ -1385,7 +1388,10 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
 /// a host that resumes it.
 pub fn adopt_all(domain: &Arc<dyn Runtime>, backend: &SdkBackend) {
     end_hosts_of_ended_tasks(&**domain, backend);
-    for (task, taken) in take_all(domain, backend) {
+    let taken = take_all(domain, backend);
+    let alive = taken.iter().filter_map(|(task, taken)| taken.as_ref().ok()?.incarnation.map(|incarnation| (task.clone(), incarnation))).collect();
+    record_host(&**domain, Command::ReconcileHosts { alive });
+    for (task, taken) in taken {
         match taken {
             Ok(driver) => {
                 domain.add_sdk_owner(Owner::spawn(driver));
@@ -1584,6 +1590,22 @@ pub fn take_if_unowned(domain: &dyn Runtime, task: &TaskId) {
         if crate::provider_transition::resume_elsewhere(domain, task) { return; }
         log!("{task} was resumed with no SDK host of its own: one that resumes its session takes it over");
         retake(domain, task.clone());
+    }
+}
+
+/// Records in the task's slot that one of its hosts started or ended.
+fn record_host(domain: &dyn Runtime, command: Command) {
+    let state = domain.state();
+    let envelope = CommandEnvelope {
+        protocol_version: PROTOCOL_VERSION,
+        data_epoch: state.data_epoch.clone(),
+        command_id: format!("host-slot-{}", alondra_foundation::random_hex(8)).into(),
+        expected_revision: 0,
+        command,
+    };
+    drop(state);
+    if let Err(error) = domain.execute_as_system(envelope) {
+        log!("could not record a host in its task's slot: {}", store_text(&error));
     }
 }
 
@@ -2068,6 +2090,23 @@ impl Driver {
     }
 
     fn new(domain: Arc<dyn Runtime>, worker: Worker, scope: AuthorityScope, task: TaskId, agent: AgentId) -> Self {
+        let mut driver = Self::built(domain, worker, scope, task, agent);
+        driver.record_incarnation();
+        driver
+    }
+
+    /// Records the host as the task's, once its worker has the owner that numbers it.
+    fn record_incarnation(&mut self) {
+        self.incarnation = self.worker.owner_generation().ok().and_then(|owner| {
+            let generation = self.domain.state().lifecycle_of(&self.task).ok()?.execution()?.generation();
+            Some(alondra_domain_model::slot::HostIncarnation { generation, owner })
+        });
+        if let Some(incarnation) = self.incarnation {
+            record_host(&*self.domain, Command::RecordHostStarted { task_id: self.task.clone(), incarnation });
+        }
+    }
+
+    fn built(domain: Arc<dyn Runtime>, worker: Worker, scope: AuthorityScope, task: TaskId, agent: AgentId) -> Self {
         let pause = Mutex::new(PauseSubscription::new(&*domain, &agent));
         let bell = match clock::Bell::new() {
             Ok(bell) => {
@@ -2080,7 +2119,7 @@ impl Driver {
                 None
             }
         };
-        Self { bell, host_wait: WAKE, interrupt_grace: INTERRUPT_GRACE, settling: false, pause, in_hand: Some(InHand::new(&domain, &task)), capability: domain.agent_capability(&agent.0), domain, worker, scope, task, agent, permits: VecDeque::new(), controls: VecDeque::new(), awaiting: None, replacement: false, results: vec![], host_closed: false, owner_failed: false, native_account_refusal:None, native_signed_out: false, native_failure: None, identity_kept: false, native_session: None, moves_to_this_release: false, releases: false, resuming_since: None, resumes_released: false, conversation: None, new_session: false, untaken: false, requeued: false, relaunches: 0, silent_hosts: 0, killed_by_alondra: None, plugin: None, opening_timeout: OPENING_TIMEOUT, opening_deadline: None, refused: BTreeSet::new(), refuse_offers: 0, fail_next_step: false, declines_next_release: false, panic_next_step: false, handoffs: Arc::default(), before_host_wait: None, before_handoff: None, before_release_ends: None, hold_ended: false }
+        Self { bell, host_wait: WAKE, interrupt_grace: INTERRUPT_GRACE, settling: false, pause, in_hand: Some(InHand::new(&domain, &task)), capability: domain.agent_capability(&agent.0), domain, worker, scope, task, agent, permits: VecDeque::new(), controls: VecDeque::new(), awaiting: None, replacement: false, results: vec![], host_closed: false, owner_failed: false, native_account_refusal:None, native_signed_out: false, native_failure: None, identity_kept: false, native_session: None, moves_to_this_release: false, releases: false, resuming_since: None, resumes_released: false, conversation: None, new_session: false, untaken: false, requeued: false, relaunches: 0, silent_hosts: 0, killed_by_alondra: None, plugin: None, opening_timeout: OPENING_TIMEOUT, opening_deadline: None, refused: BTreeSet::new(), refuse_offers: 0, fail_next_step: false, declines_next_release: false, panic_next_step: false, handoffs: Arc::default(), before_host_wait: None, before_handoff: None, before_release_ends: None, hold_ended: false, incarnation: None }
     }
 
     /// The runtime of the daemon that owns this host.
@@ -2122,6 +2161,9 @@ impl Driver {
         }
         self.domain.engine().host_ended(&self.agent);
         crate::host_folders::host_ended(&*self.domain, self.worker.state_directory(), &|agent| self.domain.owns_sdk_host(agent));
+        if let Some(incarnation) = self.incarnation {
+            record_host(&*self.domain, Command::RecordHostExited { task_id: self.task.clone(), incarnation });
+        }
         self.domain.gate().owner_ended(&self.task, ends);
     }
 

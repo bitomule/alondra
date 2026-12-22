@@ -1,11 +1,117 @@
 // implements: task-flow
-//! Whose the working slots are. A task that got one owns it until it ends or waits for another
-//! task, and only `settle_slots` says so. Whether it uses its slot or lends it is never stored: it
-//! is read from the task's situation, the one every screen reads.
+//! Whose the working slots are, and which tasks wait for one. A task that got a slot owns it until
+//! it ends or waits for another task, and only the task's state machine says so (`settle_slots`,
+//! `GrantSlot`, `ReturnSlots`). Whether it uses its slot or lends it is never stored: it is read
+//! from the task's situation, the one every screen reads. The host of a task is a fact apart: its
+//! end takes no slot away.
 use super::situation::{Delivery, Situation, WaitsFor};
 use super::*;
 use crate::running_reason::TurnHold;
+use alondra_core::model::Millis;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
+
+/// One start of a task's host: the execution it runs and the owner that started it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct HostIncarnation {
+    pub generation: u64,
+    pub owner: u64,
+}
+
+/// What a task asks of the gate in its current state, read from its lifecycle, its commands and
+/// its cards. Never stored: every step derives it again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Demand {
+    Nothing,
+    /// The user holds it: it asks nothing, and keeps the time it started waiting for its turn.
+    Paused,
+    /// Something it goes on with waits for the gate's word.
+    Turn,
+}
+
+/// A turn that waits for the gate's word; `since` is when it started waiting, once the gate saw it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+struct TurnWait {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    since: Option<Millis>,
+}
+
+/// What a task keeps beside since when its slot is its own: its host, and the turn it waits for.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskSlot {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    host: Option<HostIncarnation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    waits: Option<TurnWait>,
+    /// When it started waiting for the turn a pause interrupted: it goes back to the queue there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    kept_since: Option<Millis>,
+}
+
+impl TaskSlot {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    pub fn host(&self) -> Option<HostIncarnation> {
+        self.host
+    }
+
+    /// A turn of the task waits for the gate's word, whether or not it owns a slot.
+    pub fn waits(&self) -> bool {
+        self.waits.is_some()
+    }
+
+    pub fn waits_since(&self) -> Option<Millis> {
+        self.waits.and_then(|wait| wait.since)
+    }
+
+    /// Brings what waits to what the task asks of the gate now.
+    pub fn settle(&mut self, demand: Demand) {
+        match demand {
+            Demand::Nothing => (self.waits, self.kept_since) = (None, None),
+            Demand::Paused => {
+                self.kept_since = self.waits_since().or(self.kept_since);
+                self.waits = None;
+            }
+            Demand::Turn => {
+                let kept = self.kept_since.take();
+                self.waits.get_or_insert(TurnWait { since: kept });
+            }
+        }
+    }
+
+    /// The gate saw it waiting at `at`.
+    pub fn stamp(&mut self, at: Millis) {
+        if let Some(TurnWait { since: since @ None }) = &mut self.waits {
+            *since = Some(at);
+        }
+    }
+
+    /// The time it started waiting, as an older gate recorded it: the earlier of the two wins.
+    pub fn import(&mut self, since: Millis) {
+        if let Some(wait) = &mut self.waits {
+            wait.since = Some(wait.since.map_or(since, |current| current.min(since)));
+        }
+    }
+
+    pub fn host_started(&mut self, incarnation: HostIncarnation) {
+        self.host = Some(incarnation);
+    }
+
+    /// A host of the task exited: only the current one is the task's, and the exit of one it
+    /// replaced changes nothing.
+    pub fn host_exited(&mut self, incarnation: HostIncarnation) {
+        if self.host == Some(incarnation) {
+            self.host = None;
+        }
+    }
+
+    /// Alondra started: `alive` is the host that still runs, if any.
+    pub fn reconcile(&mut self, alive: Option<HostIncarnation>) {
+        self.host = alive;
+    }
+}
 
 impl Situation {
     fn waits_for_the_user(self) -> bool {
@@ -23,6 +129,11 @@ impl Task {
         self.slot_since.is_some()
     }
 
+    /// It waits in the queue for a slot: a turn is owed to it and it owns none.
+    pub fn queued(&self) -> bool {
+        !self.owns_slot() && self.slot.waits()
+    }
+
     /// Its delivery was accepted or it was cancelled, and what is left is Alondra ending it.
     pub fn closing(&self) -> bool {
         self.state.terminal() || self.state == TaskState::Closing || self.wrap_up.asked_at.is_some()
@@ -31,27 +142,37 @@ impl Task {
 
 /// The tasks of each node that have not ended, in id order, found in one pass: what tells whether
 /// each node of a step is paused without looking through every task once per node.
+#[derive(Default)]
 pub(super) struct OpenNodeTasks<'a>(BTreeMap<&'a AgentId, Vec<&'a Task>>);
 
 impl<'a> OpenNodeTasks<'a> {
     pub(super) fn new(state: &'a DomainState) -> Self {
-        let mut open: BTreeMap<&AgentId, Vec<&Task>> = BTreeMap::new();
-        for task in state.tasks.values().inspect(|_| crate::measure::task_read()).filter(|task| !task.state.terminal()) {
-            if let Some(agent) = &task.agent_id {
-                open.entry(agent).or_default().push(task);
-            }
+        let mut open = Self::default();
+        for task in state.tasks.values().inspect(|_| crate::measure::task_read()) {
+            open.add(task);
         }
-        Self(open)
+        open
     }
 
-    /// Whether the node of `task` is paused. A node with only ended tasks is not; one whose open
-    /// tasks are all archived may have ended another later, so its tasks are all looked through.
-    pub(super) fn paused(&self, state: &DomainState, task: &Task) -> bool {
-        let Some((agent, open)) = task.agent_id.as_ref().and_then(|agent| self.0.get_key_value(agent)) else { return false };
-        if open.iter().all(|task| task.archived) {
-            return state.node_pause(agent).is_some();
+    /// Counts `task`, given in id order, among those of its node.
+    pub(super) fn add(&mut self, task: &'a Task) {
+        if let Some(agent) = task.agent_id.as_ref().filter(|_| !task.state.terminal()) {
+            self.0.entry(agent).or_default().push(task);
         }
-        state.node_pause_of(agent, crate::node_machine::current_of(open)).is_some()
+    }
+
+    pub(super) fn paused(&self, state: &DomainState, task: &Task) -> bool {
+        self.pause(state, task).is_some()
+    }
+
+    /// The pause of the node of `task`. A node with only ended tasks has none; one whose open tasks
+    /// are all archived may have ended another later, so its tasks are all looked through.
+    pub(super) fn pause(&self, state: &DomainState, task: &Task) -> Option<Pause> {
+        let (agent, open) = self.0.get_key_value(task.agent_id.as_ref()?)?;
+        if open.iter().all(|task| task.archived) {
+            return state.node_pause(agent);
+        }
+        state.node_pause_of(agent, crate::node_machine::current_of(open))
     }
 }
 
@@ -115,31 +236,63 @@ impl DomainState {
         if task.over() || situation.waits_for_the_user() || !task.owns_slot() && self.node_closes(task) && !runs_commands(task) {
             return false;
         }
-        let held = matches!(task.turn_held, Some(TurnHold::Disk | TurnHold::Memory));
         runs_commands(task)
-            || !situation.stopped() && !held && !nodes.paused(self, task) && (task.owns_slot() || self.node_works_unless(task, false))
+            || !situation.stopped() && !self.waits_for_room(task) && !nodes.paused(self, task) && (task.owns_slot() || self.node_works_unless(task, false))
     }
 
-    /// Settles which tasks own a slot after a step: one that works gets it, and only one that ended
-    /// or waits for another task loses it.
+    /// The Mac has no room for the host its turn needs.
+    fn waits_for_room(&self, task: &Task) -> bool {
+        matches!(task.turn_held, Some(TurnHold::Disk | TurnHold::Memory))
+    }
+
+    /// `task` owns a slot and no node runs it: what starts one passes the gate, which holds it only for
+    /// the room it needs on the Mac.
+    pub fn starts_in_its_slot(&self, task: &Task) -> bool {
+        use alondra_domain::{Capacity, Owed};
+        task.owns_slot() && !task.closing() && self.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.execution().is_none()
+            && lifecycle.obligation().is_some_and(|obligation| matches!(obligation.owed, Owed::Start | Owed::Room(Capacity::Gate))))
+    }
+
+    /// The gate governs the node of `task`: a node of the Agent SDK that is not the orchestrator. Only
+    /// these count as working in a slot.
+    pub fn governed(&self, task: &Task) -> bool {
+        task.agent_id.as_ref().is_some_and(|agent| Some(agent) != self.orchestrator_session.as_ref()
+            && super::read_index::admitted_through_sdk(self, &task.id, agent))
+    }
+
+    /// `task` owns a slot, the gate governs its node and nothing stops it: what Alondra does before its
+    /// turn runs is its work.
+    pub(crate) fn goes_on_in_its_slot(&self, task: &Task) -> bool {
+        task.owns_slot() && !task.closing() && !self.waits_for_room(task) && self.governed(task) && !self.node_is_paused(task)
+    }
+
+    /// Settles which tasks own a slot after a step, and which wait for a turn: one that works gets
+    /// a slot, and only one that ended or waits for another task loses it.
     pub fn settle_slots(&mut self, revision: Revision) {
-        let nodes = OpenNodeTasks::new(self);
-        let settled: Vec<(TaskId, Option<Revision>)> = self.tasks.values()
-            .filter(|task| task.owns_slot() || !self.node_closes(task) || runs_commands(task))
-            .filter_map(|task| {
+        let index = self.fact_index();
+        let settled: Vec<(TaskId, Option<Revision>, Demand)> = self.tasks.values()
+            .filter(|task| task.owns_slot() || !task.slot.is_empty() || !task.closing() || !task.command_runs.is_empty())
+            .map(|task| {
                 let orchestrator = task.agent_id.is_some() && task.agent_id == self.orchestrator_session;
                 let since = if task.over() || task.archived || orchestrator {
                     None
-                } else if runs_commands(task) || self.node_works_unless(task, nodes.paused(self, task)) {
+                } else if runs_commands(task)
+                    || (task.owns_slot() || !self.node_closes(task)) && self.node_works_unless(task, index.nodes.paused(self, task)) {
                     task.slot_since.or(Some(revision))
                 } else {
                     task.slot_since.filter(|_| !self.waits_for_other_tasks(&task.id))
                 };
-                (since != task.slot_since).then(|| (task.id.clone(), since))
+                (task.id.clone(), since, self.slot_demand_in(&index, task))
             })
             .collect();
-        for (id, since) in settled {
-            self.tasks.get_mut(&id).expect("listed above").slot_since = since;
+        drop(index);
+        for (id, since, demand) in settled {
+            let task = self.tasks.get_mut(&id).expect("listed above");
+            if demand == Demand::Paused && task.slot.waits() && task.turn_held == Some(TurnHold::Slot) {
+                task.turn_held = None;
+            }
+            task.slot_since = since;
+            task.slot.settle(demand);
         }
     }
 
@@ -189,5 +342,78 @@ pub struct OverTheLimit {
 impl OverTheLimit {
     pub fn is_empty(&self) -> bool {
         self.by == 0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ONE: HostIncarnation = HostIncarnation { generation: 1, owner: 1 };
+    const TWO: HostIncarnation = HostIncarnation { generation: 1, owner: 2 };
+
+    fn waiting_since(since: Millis) -> TaskSlot {
+        let mut slot = TaskSlot::default();
+        slot.settle(Demand::Turn);
+        slot.stamp(since);
+        slot
+    }
+
+    #[test]
+    fn a_host_that_exits_before_its_turn_leaves_the_turn_waiting_where_it_was() {
+        let mut slot = waiting_since(10);
+        slot.host_started(ONE);
+        slot.host_exited(ONE);
+        slot.settle(Demand::Turn);
+        assert_eq!((slot.host(), slot.waits_since()), (None, Some(10)));
+    }
+
+    #[test]
+    fn the_exit_of_a_replaced_host_changes_nothing() {
+        let mut slot = TaskSlot::default();
+        slot.host_started(ONE);
+        slot.host_started(TWO);
+        slot.host_exited(ONE);
+        assert_eq!(slot.host(), Some(TWO));
+    }
+
+    #[test]
+    fn a_turn_the_gate_already_saw_keeps_its_time_and_a_new_one_has_none() {
+        let mut slot = waiting_since(10);
+        slot.stamp(20);
+        assert_eq!(slot.waits_since(), Some(10));
+        slot.settle(Demand::Nothing);
+        assert!(slot.is_empty());
+        slot.settle(Demand::Turn);
+        assert_eq!((slot.waits(), slot.waits_since()), (true, None));
+    }
+
+    #[test]
+    fn a_pause_keeps_the_place_in_the_queue() {
+        let mut slot = waiting_since(10);
+        slot.settle(Demand::Paused);
+        assert!(!slot.waits());
+        slot.settle(Demand::Turn);
+        assert_eq!(slot.waits_since(), Some(10));
+    }
+
+    #[test]
+    fn an_older_queue_time_is_read_once() {
+        let mut slot = waiting_since(20);
+        slot.import(15);
+        assert_eq!(slot.waits_since(), Some(15));
+        let mut idle = TaskSlot::default();
+        idle.import(15);
+        assert!(idle.is_empty(), "a task that waits for no turn takes no time from the file");
+    }
+
+    #[test]
+    fn a_start_of_alondra_keeps_only_the_host_that_lives() {
+        let mut slot = TaskSlot::default();
+        slot.host_started(ONE);
+        slot.reconcile(Some(ONE));
+        assert_eq!(slot.host(), Some(ONE));
+        slot.reconcile(None);
+        assert_eq!(slot.host(), None);
     }
 }

@@ -1790,6 +1790,9 @@ impl DomainState {
             | Command::RecordUnappliedEvidence { task_id, .. }
             | Command::RecordHostState { task_id, .. }
             | Command::RecordOwnerEnded { task_id, .. }
+            | Command::RecordHostStarted { task_id, .. }
+            | Command::RecordHostExited { task_id, .. }
+            | Command::GrantSlot { task_id }
             | Command::RecordForceUnapplied { task_id, .. }
             | Command::RecordProviderIdle { task_id, .. }
             | Command::RecordInterruptAccepted { task_id, .. }
