@@ -127,14 +127,22 @@ pub fn read_commit(port: &dyn SpecWorktrees, root: &Path, task: &Task, commit: &
         }
         None => port.base_commit(root, commit)?,
     };
-    let base = port.commit(root, &base_commit)?;
     reading.base = Some(base_commit.clone());
-    match specs::drift_by_lines(&*files, &*base, allowed, before) {
-        Ok((found, _)) => reading.spec_changes = found.into_iter().take(MAX_SCOPE_FILES).map(|drift| SpecFileChange { path: drift.path, approved: drift.approved }).collect(),
-        Err(problem) => reading.problems.push(format!("alondra.toml cannot be read: {}", problem.located())),
-    }
-    if uses_probata(&*files) {
-        let found = port.probata(root, commit, Some(&base_commit)).map_err(|unread| DeliveryUnread::of_probata(commit, unread))?;
+    let (by_probata, base) = both(
+        port,
+        || uses_probata(&*files).then(|| port.probata(root, commit, Some(&base_commit))),
+        || -> Result<_, DeliveryUnread> {
+            let base = port.commit(root, &base_commit)?;
+            match specs::drift_by_lines(&*files, &*base, allowed, before) {
+                Ok((found, _)) => reading.spec_changes = found.into_iter().take(MAX_SCOPE_FILES).map(|drift| SpecFileChange { path: drift.path, approved: drift.approved }).collect(),
+                Err(problem) => reading.problems.push(format!("alondra.toml cannot be read: {}", problem.located())),
+            }
+            Ok(base)
+        },
+    );
+    let base = base?;
+    if let Some(found) = by_probata {
+        let found = found.map_err(|unread| DeliveryUnread::of_probata(commit, unread))?;
         reading.uncovered_count = found.uncovered.len() as u32;
         reading.uncovered = found.uncovered.iter().take(MAX_UNCOVERED).cloned().collect();
         reading.ledger = found.ledger();
@@ -166,6 +174,17 @@ pub fn read_commit(port: &dyn SpecWorktrees, root: &Path, task: &Task, commit: &
     reading.stray = stray_ledger(&project, &report, &branch);
     since_handed(port, root, task, &mut reading, github.zip(tip.as_deref().map(|tip| tip as &dyn Files)), &*files, &[ledger, DONE_CHECK_LEDGER.to_owned()])?;
     Ok(reading)
+}
+
+/// What `first` and `second` answer, read side by side where `port` can.
+fn both<A: Send, B>(port: &dyn SpecWorktrees, first: impl FnOnce() -> A + Send, second: impl FnOnce() -> B) -> (A, B) {
+    let (mut first, mut second) = (Some(first), Some(second));
+    let (mut a, mut b) = (None, None);
+    port.side_by_side(&mut || a = first.take().map(|read| read()), &mut || b = second.take().map(|read| read()));
+    match (a, b) {
+        (Some(a), Some(b)) => (a, b),
+        _ => unreachable!("a port runs both readings"),
+    }
 }
 
 /// Whether Probata reads the specs of a commit whose files are `files`, with specs turned on.
@@ -398,21 +417,32 @@ pub fn read_delivery(port: &dyn SpecWorktrees, state: &DomainState, task_id: &Ta
     };
     let allowed = state.allowed_specs(task);
     let before = state.allowed_before(task);
-    let mut readings = vec![];
-    for pr in state.open_prs(task) {
-        let read = root_of(port, state, task_id, &root, pr).and_then(|(at, other)| {
-            let tip = tips.get(&pr.id).ok_or_else(|| format!("GitHub did not report the base branch of pull request {}#{}, so its commit cannot be compared with it", pr.repository, pr.number));
-            let read = tip.map_err(DeliveryUnread::Commit).and_then(|tip| if other { read_other(port, &at, &pr.head, tip, &pr.repository) } else { read_commit(port, &at, task, &pr.head, Some(tip), &allowed, &before) });
-            read.map_err(|unread| unread.at(|why| format!("the commit {} of pull request {}#{} cannot be read in the task's worktree of {} ({why})", pr.head, pr.repository, pr.number, pr.repository)))
-        });
-        match read {
-            Ok(reading) => readings.push(reading),
-            Err(why) if gated => return Err(or_no_worktree_at(port, state, task, &root, pr, why)),
-            Err(_) => {}
-        }
-    }
-    if gated {
-        readings.push(read_commit(port, &root, task, &port.head_commit(&root).map_err(DeliveryUnread::Commit)?, None, &allowed, &before)?);
+    let (checked_out, of_prs) = both(
+        port,
+        || gated.then(|| {
+            let head = port.head_commit(&root).map_err(DeliveryUnread::Commit)?;
+            read_commit(port, &root, task, &head, None, &allowed, &before)
+        }),
+        || {
+            let mut readings = vec![];
+            for pr in state.open_prs(task) {
+                let read = root_of(port, state, task_id, &root, pr).and_then(|(at, other)| {
+                    let tip = tips.get(&pr.id).ok_or_else(|| format!("GitHub did not report the base branch of pull request {}#{}, so its commit cannot be compared with it", pr.repository, pr.number));
+                    let read = tip.map_err(DeliveryUnread::Commit).and_then(|tip| if other { read_other(port, &at, &pr.head, tip, &pr.repository) } else { read_commit(port, &at, task, &pr.head, Some(tip), &allowed, &before) });
+                    read.map_err(|unread| unread.at(|why| format!("the commit {} of pull request {}#{} cannot be read in the task's worktree of {} ({why})", pr.head, pr.repository, pr.number, pr.repository)))
+                });
+                match read {
+                    Ok(reading) => readings.push(reading),
+                    Err(why) if gated => return Err(or_no_worktree_at(port, state, task, &root, pr, why)),
+                    Err(_) => {}
+                }
+            }
+            Ok(readings)
+        },
+    );
+    let mut readings = of_prs?;
+    if let Some(checked_out) = checked_out {
+        readings.push(checked_out?);
     }
     Ok(readings)
 }

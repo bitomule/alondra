@@ -4,9 +4,10 @@ Feature: The service reads a commit of a Probata project in the task's own workt
   "refs/probata/ledger", outside every branch. The service reads a commit of a task in the worktree
   the task already has, with the same files and the same ledger as "alondra spec run", and makes no
   other copy of the project. It reads only when the worktree is at that commit with nothing left to
-  commit, so what it reads is the commit; otherwise it says what differs and reads nothing. It first
-  brings the ledger "origin" holds, which Probata joins with the one of the clone. Reading never
-  starts a runner, never changes a file of the worktree and never moves a branch or the ledger.
+  commit, so what it reads is the commit; otherwise it says what differs and reads nothing. Before
+  the reading ends it brings the ledger "origin" holds, unless the clone already has it, and Probata
+  joins it with the one of the clone. Reading never starts a runner, never changes a file of the
+  worktree and never moves a branch or the ledger.
 
   Background:
     Given a repository whose "alondra.toml" has "engine = 'probata'" in "[specs]"

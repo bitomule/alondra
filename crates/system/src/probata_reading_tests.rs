@@ -307,7 +307,7 @@ fn an_origin_that_does_not_answer_leaves_the_ledger_unread_once_the_limit_passes
     });
     git(&project.root, &["remote", "set-url", "origin", &url]);
 
-    assert!(fetch_ledger(&project.root, Duration::from_millis(300)).is_some());
+    assert!(ask_remote(&project.root, Duration::from_millis(300)).is_err());
     asked.recv().unwrap();
     listener.join().unwrap();
 }
@@ -454,7 +454,7 @@ fn a_reading_against_no_base_comes_from_the_one_against_the_base() {
     let alone = read(&project.root, &project.head(), None).unwrap();
 
     assert_eq!(computed_for(&project.root), 1, "the commit was read once");
-    assert_eq!(alone, of_folder(&project.root, &project.head(), None, None).unwrap());
+    assert_eq!(alone, of_folder(&project.root, &project.head(), None).unwrap());
 }
 
 #[test]
@@ -467,17 +467,9 @@ fn a_reading_is_still_kept_after_those_of_other_tasks() {
     assert_eq!(computed_for(Path::new("/kept-among-other-tasks")), 17, "the first one was not read again");
 }
 
-/// How many times git lists refs while a process of its own reads a project with `rules` rules
-/// whose results are looked up in the ledger.
-fn ref_listings(rules: usize) -> usize {
-    let project = Project::new();
-    let pages: String = (0..rules).map(|i| format!("\n  @look\n  Scenario: Page {i}\n    Criteria: The page reads well\n    Evidence: shots/*.png\n    When a buyer opens page {i}\n    Then it reads well\n")).collect();
-    write(&project.root, "specs/probata.toml", &format!("{METHODS}\n[method.look]\njudged = \"capture\"\n"));
-    write(&project.root, "specs/docs/docs.feature", &format!("Feature: Docs\n{pages}"));
-    write(&project.root, "shots/page.png", "page");
-    commit(&project.root, "Show the pages");
+/// The command of each git process that starts while a process of its own reads `project`.
+fn git_commands(project: &Project) -> Vec<String> {
     let trace = project.dir.join("trace");
-
     let child = Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "probata_reading::tests::reads_in_a_process_of_its_own"])
         .env(CHILD_READS[0], &project.root).env(CHILD_READS[1], project.head()).env(CHILD_READS[2], &project.base)
@@ -485,12 +477,51 @@ fn ref_listings(rules: usize) -> usize {
         .output().unwrap();
 
     assert_eq!(child.status.code(), Some(READ_IN_A_CHILD), "{}\n{}", String::from_utf8_lossy(&child.stdout), String::from_utf8_lossy(&child.stderr));
-    std::fs::read_to_string(trace).unwrap().lines().filter(|line| line.contains(" start ") && line.contains(" for-each-ref ")).count()
+    let traced = std::fs::read_to_string(&trace).unwrap();
+    std::fs::remove_file(trace).unwrap();
+    traced.lines().filter_map(|line| Some(line.split_once(" start ")?.1.to_owned())).collect()
+}
+
+/// How many git processes start while a project with `rules` rules whose results are looked up in
+/// the ledger is read.
+fn git_processes(rules: usize) -> usize {
+    let project = Project::new();
+    let pages: String = (0..rules).map(|i| format!("\n  @look\n  Scenario: Page {i}\n    Criteria: The page reads well\n    Evidence: shots/*.png\n    When a buyer opens page {i}\n    Then it reads well\n")).collect();
+    write(&project.root, "specs/probata.toml", &format!("{METHODS}\n[method.look]\njudged = \"capture\"\n"));
+    write(&project.root, "specs/pages/pages.feature", &format!("Feature: Pages\n{pages}"));
+    write(&project.root, "shots/page.png", "a page");
+    commit(&project.root, "Pages");
+    git_commands(&project).len()
 }
 
 #[test]
-fn a_reading_lists_the_ledger_refs_as_often_for_many_checks_as_for_one() {
-    let one = ref_listings(1);
+fn a_reading_starts_as_many_git_processes_for_many_checks_as_for_one() {
+    let one = git_processes(1);
     assert!(one > 0, "git was traced");
-    assert_eq!(ref_listings(8), one);
+    assert_eq!(git_processes(8), one);
+}
+
+#[test]
+fn a_ledger_the_clone_already_holds_is_not_fetched_again() {
+    let project = Project::new();
+    record(&project.root, "met");
+    git(&project.root, &["push", "-q", "origin", &format!("{LEDGER}:{LEDGER}")]);
+    let fetches = || git_commands(&project).iter().filter(|command| command.contains(" fetch ")).count();
+    assert_eq!(fetches(), 1, "the clone does not hold what origin has yet");
+    assert_eq!(fetches(), 0);
+}
+
+#[test]
+fn the_base_is_listed_only_when_the_branch_changes_what_its_specs_say() {
+    for (path, text, listings) in [
+        ("tests/refund_test.rs", format!("{TEST_MARK}fn more() {{}}\n"), 1),
+        ("specs/billing/billing.feature", format!("{BILLING}{REFUND_TWICE}"), 2),
+    ] {
+        let project = Project::new();
+        write(&project.root, path, &text);
+        commit(&project.root, "Change");
+        project.read();
+        let listed = LISTED.lock().unwrap().iter().filter(|listed| **listed == project.root).count();
+        assert_eq!(listed, listings, "{path}");
+    }
 }
