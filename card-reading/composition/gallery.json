@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "322f2ec0e4144ca6d679497608ae3377",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "card-reading/gallery/captures-in-three-clients",
+          "digest": "ea5f96b165287709a3c2656cd5efd211f8730479e4a4828711c99314ff54e350"
+        },
+        {
+          "role": "child",
+          "id": "card-reading/gallery/catalog-holds-every-type",
+          "digest": "14708b067436d7e151491c27fd3b123b4ed7b82ea1ca76beab517ba21494f650"
+        },
+        {
+          "role": "child",
+          "id": "card-reading/gallery/longest-task-title",
+          "digest": "7b7a6a2d921fda65c6c2e630aabcdc8314d1c02279adb220ec3a5f30acc3ddc3"
+        },
+        {
+          "role": "child",
+          "id": "card-reading/gallery/new-type-joins-the-catalog",
+          "digest": "191320815cc5eb90d971653bbb5402f1515d7a6b772a3be788d753c9e551830d"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
