@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "777ead6e14d5b5c1ed5bed80fcc04d9a",
+      "fingerprint": "0b69158dc8317c111148c5914bcd9eae",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/checks.rs",
-          "digest": "45a3040cd9c6a895d87c8c7a9b8c546a"
+          "digest": "60e9f644e95bc25da3d3ff1d250fab13"
         },
         {
           "role": "implementation",
@@ -34,12 +34,12 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/lifecycle.rs",
-          "digest": "7dcdf5b480fb2b6fcfe0ec94185e79ec"
+          "digest": "288a9bfc58d2cd46bdcc0ea6ceade1a4"
         },
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules.rs",
-          "digest": "055e2f667ebcafd5648b9c9bdc19919a"
+          "digest": "fbad506c88bc570f098c5b285a5f986e"
         },
         {
           "role": "implementation",
@@ -54,12 +54,12 @@
         {
           "role": "implementation",
           "id": "crates/domain/src/lifecycle.rs",
-          "digest": "662682c8dc31952d64e4ca10fcbd0de5"
+          "digest": "03ff8f6fbe8a63dac0479d3b46f779ef"
         },
         {
           "role": "implementation",
           "id": "crates/domain/src/lifecycle/commands.rs",
-          "digest": "4fcc8e9a953b8c6d2e8c772d84dccc92"
+          "digest": "2b91c32c01d970c7a25acb7ab95f2976"
         },
         {
           "role": "implementation",
@@ -84,7 +84,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/task_closer/tests.rs",
-          "digest": "09e028fdffa9f6520379d1895f3aafc4"
+          "digest": "ee1361f19d3925cd8856982efd6fbe99"
         },
         {
           "role": "implementation",
@@ -154,7 +154,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "cd6a5c38c357289277008904c6a8a77c"
+          "digest": "354b15c49d8c4b579b6a9cdf7515b09c"
         },
         {
           "role": "runner",
@@ -164,9 +164,14 @@
         {
           "role": "test",
           "id": "crates/engine-sdk/src/task_closer/task_close_tests.rs",
-          "digest": "98dac14eeae9ffb7589b4253c18d3002"
+          "digest": "ba1a9195dec5c5e124edaeb21eaaa500"
         }
       ]
+    },
+    {
+      "fingerprint": "777ead6e14d5b5c1ed5bed80fcc04d9a",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "3f00ed712721383177160e3e90702c8c",

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ee3a2e3d4929bb06025da09074a81572",
+      "fingerprint": "bda6dc4dbb3c5b3163e679336d075360",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-engine/src/usage_pause.rs",
-          "digest": "f24550eed93a3770fb72b6ceb4f3ed77"
+          "digest": "4cb796f2e434fe724d45d1e94ccd7d84"
         },
         {
           "role": "implementation",
@@ -39,7 +39,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "cd6a5c38c357289277008904c6a8a77c"
+          "digest": "354b15c49d8c4b579b6a9cdf7515b09c"
         },
         {
           "role": "runner",
@@ -49,9 +49,14 @@
         {
           "role": "test",
           "id": "crates/daemon-engine/src/accounts_tests.rs",
-          "digest": "fdbabdd0dafc960025971ed246b60b09"
+          "digest": "c6f52780c856829a0b1092bccf871edb"
         }
       ]
+    },
+    {
+      "fingerprint": "ee3a2e3d4929bb06025da09074a81572",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "de858c2d27de26b36da382f9672e8972",
