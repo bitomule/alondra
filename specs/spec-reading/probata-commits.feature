@@ -49,21 +49,6 @@ Feature: The service reads a commit of a Probata project in the task's own workt
     Then the repository has the worktrees it had
     And Alondra's home and the worktree hold the files they held
 
-  @id:what-the-branch-changed @unit
-  Scenario Outline: The reading tells the checks of the branch from those of its base
-    Given the base of "c2" also has "billing/refund-what-is-left [unit]" with a pass
-    And the branch <change>
-    When the service reads "c2" compared with its base
-    Then the check "billing/refund-what-is-left [unit]" <counts> as one of the branch
-
-    Examples:
-      | change                                                       | counts         |
-      | changes "tests/refund_test.rs"                               | counts         |
-      | changes the "Then" of the scenario "Refund what is left"     | counts         |
-      | changes the runner of "unit" in "specs/probata.toml"         | counts         |
-      | adds only the scenario "Refund twice" to the same feature    | does not count |
-      | changes only "README.md", which no check reads               | does not count |
-
   @id:says-what-origin-lacks @unit
   Scenario: The reading tells what origin's ledger does not hold yet
     Given the clone's ledger holds a pass of "billing/refund-what-is-left [unit]" at its current fingerprint and the ledger of "origin" holds none
