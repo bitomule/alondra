@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "7d20108797b53e23d25f8c50279b5038",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "view-protocol/view-budget/every-view-fits",
+          "digest": "fe7d508ec0ab5d818f15779710bee755da0c682cb0bf34f7895247f8017e226a"
+        },
+        {
+          "role": "child",
+          "id": "view-protocol/view-budget/reopened-by-what-it-measures",
+          "digest": "c23a38ba0772088bc81062299faa81dc9d7dc0adf6dcbd8451c3354914d1f680"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
