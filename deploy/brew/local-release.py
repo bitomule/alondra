@@ -104,7 +104,10 @@ def changed_since():
 def spec_listing():
     """What `alondra-spec`, built from this commit, lists as left to validate since the last release."""
     bazel('build', SPEC_VALIDATOR)
-    return json.loads(run(bazel_file(SPEC_VALIDATOR), 'validate', '--json', '--base', changed_since(), capture=True, check=False))
+    listing = json.loads(run(bazel_file(SPEC_VALIDATOR), 'validate', '--json', '--base', changed_since(), capture=True, check=False))
+    if listing.get('status') == 'unreadable':
+        raise RuntimeError(f'The specs of this commit cannot be read: {"; ".join(problem["message"] for problem in listing["problems"])}')
+    return listing
 
 
 def refuse_files_without_spec(listing):

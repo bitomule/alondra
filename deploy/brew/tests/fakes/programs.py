@@ -119,6 +119,7 @@ class World:
         self.notarized = []
         self.key_files = []
         self.without_spec = []
+        self.unreadable = []
         self.rule, self.previous, self.rule_released = 'ru1e', 'alondra-v0.3.105', False
         self.compared_with = None
         self.keychains = {}
@@ -181,6 +182,8 @@ class World:
             return self.gh(argv[1:], input, stdout)
         if program == 'alondra-spec':
             self.compared_with = argv[argv.index('--base') + 1]
+            if self.unreadable:
+                return json.dumps({'status': 'unreadable', 'problems': self.unreadable, 'items': []}), '', 2
             items = [{'subject': subject, 'kind': 'suite', 'state': 'missing'} for subject in self.ledger]
             items += [{'subject': path, 'kind': 'file', 'state': 'uncovered'} for path in self.without_spec]
             return json.dumps({'items': items or [{'subject': 'legacy/all-tests', 'kind': 'suite', 'state': 'valid'}]}), '', 1 if items else 0

@@ -121,6 +121,12 @@ class CiReleaseTests(Job):
         self.refused(RuntimeError, 'These changed files have no spec: tools/report.py')
         self.assert_nothing_built_or_sent()
 
+    def test_specs_or_a_base_that_cannot_be_read_never_pass_as_nothing_left(self):
+        self.with_secrets()
+        self.world.unreadable = [{'code': 'unreadable_base', 'path': '.', 'line': 0, 'message': 'git finds no commit `ru1e`'}]
+        self.refused(RuntimeError, 'The specs of this commit cannot be read: git finds no commit `ru1e`')
+        self.assert_nothing_built_or_sent()
+
     # spec: ci/changed-files/release-base [unit]
     def test_a_release_compares_with_the_later_of_the_previous_release_and_the_rule(self):
         for released, base in ((False, 'ru1e'), (True, 'alondra-v0.3.105')):
