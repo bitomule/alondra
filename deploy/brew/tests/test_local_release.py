@@ -35,7 +35,8 @@ def archives(directory, ver='0.1.2'):
 def rehearsed(directory, ver='0.1.2'):
     archive = directory / f'alondra-{ver}-{l.release.TARGETS[0]}.tar.gz'
     record = {'schema': 1, 'from': '0.1.1', 'to': ver, 'archive': {'name': archive.name, 'sha256': l.release.sha(archive)},
-              'cases': {l.SDK_HANDOVER: {'crashed_after': list(l.HANDOVER_CRASHES)}, l.FRESH_SDK: {'session': 'fresh-session'},
+              'cases': {**{case: {} for case in l.rehearsal.chosen_cases('0.1.1', sdk=True)},
+                        l.SDK_HANDOVER: {'crashed_after': list(l.HANDOVER_CRASHES)}, l.FRESH_SDK: {'session': 'fresh-session'},
                         l.PREVIOUS_DOCTOR: {'doctor_exit_code': 0, 'options_sha256': 'a' * 64}}}
     (directory / l.REHEARSAL).write_text(json.dumps(record))
 
@@ -171,9 +172,8 @@ class LocalReleaseTests(unittest.TestCase):
         with patch.dict(os.environ, {'GITHUB_ACTIONS': 'true'}), patch.object(l, 'run') as runner:
             for action in (lambda: l.main(), lambda: l.preflight('0.1.2'),
                            lambda: l.prepare('0.1.2', 'source', output),
-                           lambda: l.publish('0.1.2', 'source', output),
-                           lambda: l.release.publish('0.1.2', output)):
-                with self.subTest(action=action), self.assertRaisesRegex(RuntimeError, 'never inside GitHub Actions'):
+                           lambda: l.publish('0.1.2', 'source', output)):
+                with self.subTest(action=action), self.assertRaisesRegex(RuntimeError, 'only deploy/brew/ci-release.py releases'):
                     action()
             runner.assert_not_called()
         self.assertFalse(output.exists())
@@ -183,7 +183,7 @@ class LocalReleaseTests(unittest.TestCase):
             result = subprocess.run(['bash', str(SCRIPT.with_name('release.sh')), '0.1.2'],
                                     capture_output=True, text=True)
         self.assertEqual(result.returncode, 1)
-        self.assertIn('never inside GitHub Actions', result.stderr)
+        self.assertIn('only deploy/brew/ci-release.py releases', result.stderr)
 
     def test_existing_tags_never_rebuild_and_retry_checks_source(self):
         with patch.object(l, 'run', return_value='tag'):
@@ -251,7 +251,7 @@ class LocalReleaseTests(unittest.TestCase):
             self.fail(f'Unexpected command before release validation: {args}')
         with patch.object(l, 'run', side_effect=fake), self.assertRaises(subprocess.CalledProcessError):
             l.prepare('0.1.2', 'source', self.root / 'artifacts')
-        self.assertEqual(calls[-1], ('bazelisk', 'test', l.RELEASE_CONFIG, l.UPLOAD_CONFIG, l.TEST_WRAPPER, '//deploy/brew/...', l.WRAPPER_TEST, *l.RELEASE_ONLY_TESTS))
+        self.assertEqual(calls[-1], ('bazelisk', 'test', l.RELEASE_CONFIG, '--config=upload', l.TEST_WRAPPER, '//deploy/brew/...', l.WRAPPER_TEST, *l.RELEASE_ONLY_TESTS))
 
     def test_a_release_the_ledger_validated_runs_no_suite(self):
         with patch.object(l, 'run', side_effect=alondra(CLEAN)):
@@ -269,13 +269,13 @@ class LocalReleaseTests(unittest.TestCase):
         with patch.object(l, 'run', side_effect=fake):
             l.release_checks()
         self.assertEqual(calls[2:], [('bazelisk', 'test', '//crates/views:views_test'),
-                                     ('bazelisk', 'test', l.RELEASE_CONFIG, l.UPLOAD_CONFIG, l.TEST_WRAPPER,
+                                     ('bazelisk', 'test', l.RELEASE_CONFIG, '--config=upload', l.TEST_WRAPPER,
                                       '//deploy/brew/...', l.WRAPPER_TEST, *l.RELEASE_ONLY_TESTS)])
 
     def test_a_release_names_tests_that_exist_and_that_no_wildcard_runs(self):
         self.assertIn('//crates/alondrad:codex_adoption_process_test', l.RELEASE_ONLY_TESTS)
         self.assertIn('//crates/engine-sdk:engine_sdk_host_test', l.RELEASE_ONLY_TESTS)
-        self.assertIn('//crates/views:views_budget_test', l.RELEASE_ONLY_TESTS)
+        self.assertNotIn('//crates/views:views_budget_test', l.RELEASE_ONLY_TESTS, 'the ledger holds its result before a merge')
         for label in l.RELEASE_ONLY_TESTS:
             package, name = label.removeprefix('//').split(':')
             declared = (REPO_ROOT / package / 'BUILD.bazel').read_text()
@@ -285,7 +285,16 @@ class LocalReleaseTests(unittest.TestCase):
             tags = re.search(r'tags = \[([^\]]*)\]', target)
             tags = re.findall(r'"([^"]+)"', tags.group(1)) if tags else []
             self.assertIn('manual', tags, f'{label} runs with every wildcard already')
-            self.assertTrue({'e2e', 'release_only'} & set(tags), f'{label} is not for the release alone: tag it e2e or release_only, or let every edit run it')
+            self.assertIn('e2e', tags, f'{label} is not for the release alone: tag it e2e, or let every edit run it')
+
+    # spec: view-protocol/view-budget/reopened-by-what-it-measures [unit]
+    def test_a_change_to_a_crate_the_view_budget_measures_asks_for_the_budget_again(self):
+        listed = (REPO_ROOT / 'deploy/brew/views_budget_deps').read_text().split()
+        crates = {label.removeprefix('//').split(':')[0] for label in listed if label.startswith('//crates/')}
+        self.assertLess({'crates/views', 'crates/domain-model', 'crates/domain-rules'}, crates, 'the query names the crates the test builds on')
+        runner = tomllib.loads((REPO_ROOT / 'specs/probata.toml').read_text())['runner']['speed']
+        self.assertEqual(runner['targets'], ['//crates/views:views_budget_test'])
+        self.assertEqual(sorted(crate for crate in crates if f'{crate}/**' not in runner['inputs']), [])
 
     def test_disk_guard_accepts_threshold_and_rejects_below_it(self):
         sufficient = type('Usage', (), {'free': l.LOW_FREE})()
@@ -362,11 +371,11 @@ class LocalReleaseTests(unittest.TestCase):
             if args[:2] == ('alondra', 'spec'):
                 return CLEAN
             if args[0] == 'bazelisk':
-                self.assertEqual([arg for arg in args if str(arg).startswith('--config')], [l.RELEASE_CONFIG, l.UPLOAD_CONFIG],
+                self.assertEqual([arg for arg in args if str(arg).startswith('--config')], [l.RELEASE_CONFIG, '--config=upload'],
                                  'one configuration for the tests and the binaries: the release one')
             if args[:2] == ('bazelisk', 'info'):
                 return f'{execroot}\n'
-            if args[:4] == ('bazelisk', 'build', l.RELEASE_CONFIG, l.UPLOAD_CONFIG) and args[4:] == tuple(l.RELEASE_TARGETS.values()):
+            if args[:4] == ('bazelisk', 'build', l.RELEASE_CONFIG, '--config=upload') and args[4:] == tuple(l.RELEASE_TARGETS.values()):
                 built_with.append(args[4:])
                 for name, path in built.items():
                     path.parent.mkdir(parents=True, exist_ok=True)
@@ -391,7 +400,7 @@ class LocalReleaseTests(unittest.TestCase):
             if rehearsal_call(args):
                 self.assertFalse((output / 'manifest.json').exists(), 'the rehearsal runs before the manifest exists')
                 if failure == 'rehearsal':
-                    raise subprocess.CalledProcessError(1, args)
+                    raise subprocess.CalledProcessError(1, args, stderr='case fresh-sdk\n')
                 rehearsed(output)
             elif args[0] == 'security':
                 return f'1) {l.IDENTITY} "local identity"'
@@ -540,9 +549,9 @@ class LocalReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'manifest'):
             l.verify_prepared('0.1.2', 'source', output)
 
-    # spec: ci/release-from-ci/ci-never-publishes [unit]
+    # spec: ci/release-from-ci/only-the-release-job-publishes [unit]
     def test_the_publisher_refuses_inside_github_actions_before_any_request(self):
-        message = 'Releases must run locally, never inside GitHub Actions'
+        message = 'Inside GitHub Actions only deploy/brew/ci-release.py releases'
         with patch.dict(os.environ, {'GITHUB_ACTIONS': 'true'}), patch.object(l.release, 'gh') as requests:
             for arguments in (['publish', '0.1.2'], ['publish', '0.1.2', str(self.root)]):
                 with patch.object(sys, 'argv', ['release.py', *arguments]), self.assertRaisesRegex(RuntimeError, message):
@@ -598,7 +607,7 @@ class LocalReleaseTests(unittest.TestCase):
 
     def test_a_failed_upgrade_rehearsal_leaves_nothing_publishable(self):
         output, *_ = self.release_fixture(failure='rehearsal')
-        with self.assertRaises(subprocess.CalledProcessError):
+        with self.assertRaisesRegex(RuntimeError, 'The upgrade rehearsal did not pass: case fresh-sdk'):
             l.prepare('0.1.2', 'source', output)
         self.assertFalse((output / 'manifest.json').exists())
         self.assertFalse((output / l.REHEARSAL).exists())
@@ -624,28 +633,33 @@ class LocalReleaseTests(unittest.TestCase):
         (output / l.REHEARSAL).write_text(json.dumps(record))
         with self.assertRaisesRegex(RuntimeError, 'other bytes'):
             l.verify_prepared('0.1.2', 'source', output)
-        for crashes in (None, ['planned', 'bg_stopped']):
-            rehearsed(output)
-            record = json.loads((output / l.REHEARSAL).read_text())
-            if crashes is None:
-                del record['cases']
-            else:
-                record['cases'][l.SDK_HANDOVER]['crashed_after'] = crashes
-            (output / l.REHEARSAL).write_text(json.dumps(record))
-            with self.assertRaisesRegex(RuntimeError, 'Agent SDK'):
-                l.verify_prepared('0.1.2', 'source', output)
         rehearsed(output)
         record = json.loads((output / l.REHEARSAL).read_text())
-        del record['cases'][l.FRESH_SDK]
+        record['cases'][l.SDK_HANDOVER]['crashed_after'] = ['planned', 'bg_stopped']
         (output / l.REHEARSAL).write_text(json.dumps(record))
-        with self.assertRaisesRegex(RuntimeError, 'fresh install'):
+        with self.assertRaisesRegex(RuntimeError, 'Agent SDK'):
             l.verify_prepared('0.1.2', 'source', output)
         rehearsed(output)
         record = json.loads((output / l.REHEARSAL).read_text())
-        record['from'] = '0.3.0'
-        del record['cases'][l.SDK_HANDOVER]
+        record['cases'][l.FRESH_SDK] = {}
         (output / l.REHEARSAL).write_text(json.dumps(record))
-        l.verify_prepared('0.1.2', 'source', output)  # 0.3.0 leaves no claude --bg node to move
+        with self.assertRaisesRegex(RuntimeError, 'fresh install'):
+            l.verify_prepared('0.1.2', 'source', output)
+        for previous in ('0.1.1', '0.3.0'):  # 0.3.0 leaves no claude --bg node to move
+            planned = l.rehearsal.chosen_cases(previous, sdk=True)
+            self.assertNotIn('live', planned)
+            for missing in (None, *planned):
+                with self.subTest(previous=previous, missing=missing):
+                    rehearsed(output)
+                    record = json.loads((output / l.REHEARSAL).read_text())
+                    record['from'] = previous
+                    record['cases'] = {case: record['cases'].get(case, {}) for case in planned if case != missing}
+                    (output / l.REHEARSAL).write_text(json.dumps(record))
+                    if missing is None:
+                        l.verify_prepared('0.1.2', 'source', output)
+                        continue
+                    with self.assertRaisesRegex(RuntimeError, f'lacks {missing};'):
+                        l.verify_prepared('0.1.2', 'source', output)
         for reader in (None, {'doctor_exit_code': 1, 'options_sha256': 'a' * 64}, {'doctor_exit_code': 0}):
             rehearsed(output)
             record = json.loads((output / l.REHEARSAL).read_text())

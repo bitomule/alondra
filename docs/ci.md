@@ -54,12 +54,12 @@ First-time fork contributors still need a maintainer to inspect the changes and 
 workflow; see [approving runs from forks](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/approve-runs-from-forks).
 A fork's ledger is its own claim, so review its diff before trusting a green `CI`.
 
-Releases are published from the maintainer's Mac. `deploy/brew/release.sh`, the local release entry
-points and the underlying publisher refuse execution when `GITHUB_ACTIONS=true`. The workflow
-`.github/workflows/release.yml` only prepares them: its dispatch job runs in the `release`
-environment, the only place the signing identity, the notary key and the tap token exist, and leaves a
-draft in the tap; a pull request that changes the release files runs its dry run with no secret at all.
-See [releasing](releasing.md).
+The workflow `.github/workflows/release.yml` makes the releases: its dispatch job runs in the `release`
+environment, which waits for the maintainer's approval and is the only place the signing identity, the
+notary key and the tap token exist, and only `deploy/brew/ci-release.py` publishes there. A pull request
+that changes the release files runs its dry run with no secret at all. `deploy/brew/release.sh` makes a
+whole release on the maintainer's Mac in reserve, and it and the underlying publisher refuse execution
+when `GITHUB_ACTIONS=true`. See [releasing](releasing.md).
 
 ## Cost
 

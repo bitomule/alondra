@@ -62,11 +62,12 @@ longer does, unless a line of `--moves` says where it went and why.
 A test's package decides how often it runs. A test outside the root may not depend on a crate or a
 binary of the root (`//tools/layers:crate_layers_test` fails on it): it would rerun on every edit of
 the daemon. The tests that start the real daemon several times are `manual` targets of the root
-that the release's tests name (`RELEASE_ONLY_TESTS` in `deploy/brew/local-release.py`);
+that a release's tests name (`RELEASE_ONLY_TESTS` in `deploy/brew/local-release.py`);
 `bazelisk test //crates/alondrad:codex_adoption_process_test` runs them on request.
 A test that needs the local Mac's hardware (`//crates/views:views_budget_test` counts CPU instructions,
-which a GitHub runner does not allow) is `manual`, tagged `release_only` and named there too: no wildcard
-and no CI runs it.
+which a GitHub runner does not allow) is `manual` and has a method of its own in `specs/probata.toml`
+(`speed`): no wildcard and no CI runs it, `alondra spec run` runs it on a Mac when a file of the crates
+it measures changed, and a release refuses a commit whose ledger lacks its result.
 
 ## Iterating without blocking the queue
 <!-- implements: command-runs/run-and-wake/guide-hands-waits-to-alondra -->
