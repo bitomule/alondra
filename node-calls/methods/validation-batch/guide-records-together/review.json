@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "979c7c120f1d736c3c4c058b116eaa54",
+      "fingerprint": "a8636fcc8d610d65e0432ddb4ed965d8",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,17 +24,17 @@
         {
           "role": "code",
           "id": "plugin/skills/spec-validation/SKILL.md#Validating a task against its specs > How to record: together, in one call",
-          "digest": "d54e88eec2a73d00bc2d0176375fd5f2"
+          "digest": "ece1a03455063e68179aac34836716ea"
         },
         {
           "role": "criteria",
           "id": "rule",
-          "digest": "524410a7ff3033e914862cb2f8d5b80a"
+          "digest": "26eb57126cba7191bb29efa5ca2c162a"
         },
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "519a5a5ed4aa2504fae426b026f5f588"
+          "digest": "f3bb94bc88e74bde657045a4035fe7d5"
         },
         {
           "role": "method",
@@ -42,6 +42,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "979c7c120f1d736c3c4c058b116eaa54",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ff970748743d71ef912774f49169485d",
