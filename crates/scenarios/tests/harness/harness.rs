@@ -608,6 +608,43 @@ fn a_host_the_daemon_looks_up_is_a_leak() {
     }
 }
 
+/// `TEST_TMPDIR` is the test's too, but outside the folder a scenario's world lives in.
+// spec: outside-world/isolation/git-only-on-its-own-repositories [unit]
+#[test]
+fn git_on_a_repository_the_scenario_did_not_make_is_a_leak() {
+    let outside = tempfile::tempdir_in(std::env::var_os("TEST_TMPDIR").unwrap()).unwrap();
+    std::fs::create_dir(outside.path().join(".git")).unwrap();
+    std::fs::write(outside.path().join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    let git_status = |folder: &std::path::Path| alondra_foundation::outside::Command::new("git").arg("status").current_dir(folder).output();
+    let result = run_with(&scenario(SMALL), None, |_| {
+        assert_eq!(git_status(outside.path()).unwrap_err().kind(), std::io::ErrorKind::PermissionDenied);
+    });
+    match result {
+        Err(ScenarioError::Leak(what)) => assert_eq!(what, "process git status"),
+        other => panic!("expected a leak, found {:?}", other.map(|_| ())),
+    }
+
+    let nowhere = test_support::Directory::for_unix_socket();
+    std::fs::create_dir_all(&*nowhere).unwrap();
+    run_with(&scenario(SMALL), None, |_| {
+        assert_eq!(git_status(&nowhere).unwrap().status.code(), Some(128));
+    })
+    .expect("a folder of no repository is no leak");
+}
+
+// spec: outside-world/isolation/hosts-end-with-the-scenario [unit]
+#[test]
+fn the_hosts_of_a_scenario_that_ends_well_end_with_it() {
+    let working = format!("{SMALL}\n[[step]]\ndo = \"node\"\ntask = \"t1\"\n\n[[step]]\ndo = \"rest\"\nmax = \"5m\"\n");
+    let mut hosts = None;
+    run_with(&scenario(&working), None, |probe| hosts = Some(probe.hosts.clone())).expect("the scenario ends well");
+    let members = hosts.unwrap().members();
+    assert!(!members.is_empty(), "the scenario starts a host");
+    for member in &members {
+        assert!(!alondra_process_group::alive(member).unwrap(), "{member} outlived the scenario");
+    }
+}
+
 /// The run fails right after a restart, while the host the first daemon started was left running for
 /// the next one to adopt.
 // spec: outside-world/isolation/hosts-end-with-the-scenario [unit]
