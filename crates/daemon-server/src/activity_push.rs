@@ -245,7 +245,7 @@ fn backoff(failures: u32) -> Duration {
 /// The envelope's plaintext: the counts, which Mac they are from and when they were measured.
 /// `seq` grows with every report of this Mac, across restarts too, so the extension keeps the
 /// newest one.
-fn payload(counts: ActivityCounts, mac_name: &str, measured_at_ms: u64, seq: u64) -> Value {
+pub(crate) fn payload(counts: ActivityCounts, mac_name: &str, measured_at_ms: u64, seq: u64) -> Value {
     json!({
         "inbox": counts.inbox,
         "waiting": counts.needs_you,
@@ -274,7 +274,7 @@ fn mac_name() -> String {
 }
 
 /// What the status header says right now: the counts the phone's Live Activity shows.
-async fn current(domain: &dyn Runtime, client: &crate::client_routes::Client) -> ActivityCounts {
+pub(crate) async fn current(domain: &dyn Runtime, client: &crate::client_routes::Client) -> ActivityCounts {
     let read = domain.read();
     let live = crate::views::live::gather(client, &read, Lang::En, &[], false, false).await;
     crate::screens::get().activity_counts(&RenderContext {
@@ -584,7 +584,6 @@ mod tests {
 
     /// The Live Activity says what the header counts: the tasks in the inbox, working and queued, under the
     /// keys the installed apps already read, and no count the header no longer has.
-    // spec: task-screens/waiting-group/live-activity [unit]
     #[test]
     fn the_live_activity_carries_the_three_counts_of_the_header() {
         let counts = ActivityCounts { inbox: 5, needs_you: 2, working: 3, queued: 4 };

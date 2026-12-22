@@ -271,6 +271,11 @@ impl Fixture {
     }
 
     async fn task(&mut self, id: &str, review_prs: bool) {
+        self.create_task(id, review_prs).await;
+        self.user(json!({"kind":"assign_task", "task_id":id, "agent_id":"agent-a"}));
+    }
+
+    async fn create_task(&mut self, id: &str, review_prs: bool) {
         self.producer(
             true,
             json!({"kind":"create_request", "request_id":format!("request-{id}"),
@@ -282,7 +287,6 @@ impl Fixture {
             "request_id":format!("request-{id}"), "title":format!("Task {id}"),
             "agent_id":null, "review_prs":review_prs,
             "dependencies":[], "stack":null, "launch":{"name":format!("app/{id}"), "cwd":cwd, "model":"sonnet", "reason":"clear change", "mission":"Implement the requested change.\nVerify its behavior with the relevant tests."}})).await;
-        self.user(json!({"kind":"assign_task", "task_id":id, "agent_id":"agent-a"}));
     }
 
     async fn finish(mut self) {
@@ -352,6 +356,46 @@ async fn cached_views_recheck_durable_approval_after_signature_verification() {
             "the handler must use durable approval even while middleware keeps its old preparation");
         fixture.finish().await;
     }
+}
+
+impl Fixture {
+    fn runtime(&self) -> Arc<dyn alondra_engine_ports::Runtime> {
+        self.domain.clone()
+    }
+
+    /// A task whose node runs its turn number `n`, so it holds a slot.
+    async fn working_task(&mut self, id: &str, n: usize) {
+        self.create_task(id, false).await;
+        let agent = format!("agent-{id}");
+        crate::transport_fixtures::command(&self.runtime(), Actor::System, &format!("register-{id}"),
+            Command::RegisterAgent { agent_id: agent.as_str().into(), name: agent.clone(), at: 0 });
+        crate::transport_fixtures::admitted_sdk_execution(&self.runtime(), id, &agent, n);
+    }
+
+    /// A task whose node asked the user something and ended its turn, so it holds no slot.
+    async fn asking_task(&mut self, id: &str, n: usize) {
+        self.working_task(id, n).await;
+        let question: CommandEnvelope = serde_json::from_value(self.envelope(json!({"kind":"ask_question", "interaction_id":format!("question-{id}"),
+            "scope":{"kind":"task", "task_id":id}, "recipient":{"kind":"user"}, "body":"Which answer?", "blocking":true,
+            "options":[{"id":"yes", "label":"Yes"}]}))).unwrap();
+        crate::transport_fixtures::command(&self.runtime(), Actor::Agent { agent_id: format!("agent-{id}").as_str().into() }, &format!("ask-{id}"), question.command);
+        crate::transport_fixtures::command(&self.runtime(), Actor::System, &format!("end-{id}"),
+            Command::RecordTurnBoundary { task_id: id.into(), generation: 1, turn: format!("turn-{n}"), failure: None, failed: None });
+    }
+}
+
+// spec: task-screens/waiting-group/live-activity [unit]
+#[tokio::test]
+async fn the_live_activity_sends_the_iphone_the_three_counts_of_the_header() {
+    let mut fixture = Fixture::start().await;
+    for n in 0..2 { fixture.asking_task(&format!("ask-{n}"), n).await; }
+    for n in 2..5 { fixture.working_task(&format!("work-{n}"), n).await; }
+    for n in 0..4 { fixture.create_task(&format!("queue-{n}"), false).await; }
+    let counts = crate::activity_push::current(&*fixture.domain, &fixture.work).await;
+    let sent = crate::activity_push::payload(counts, "Mac mini", 1, 2);
+    assert_eq!((&sent["needs_you"], &sent["working"], &sent["queued"]), (&json!(2), &json!(3), &json!(4)), "{sent}");
+    assert!(sent.get("paused").is_none() && sent.get("other_waiting").is_none(), "{sent}");
+    fixture.finish().await;
 }
 
 #[tokio::test]
