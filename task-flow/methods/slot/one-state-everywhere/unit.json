@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "02154a6b435ac41a93f658c73bf0e63a",
+      "fingerprint": "8b5636fe858c0d6d2673fbeabec83eca",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/BUILD.bazel",
-          "digest": "a3c3e1948c4fdf2afedb3be2de9439e2"
+          "digest": "a0fc5579bd6979184c03cab1135a3189"
         },
         {
           "role": "implementation",
@@ -44,12 +44,17 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/checks/stall.rs",
-          "digest": "60340ffd9e1bbe8c4146a1af04db8863"
+          "digest": "a8e4eed67130137c9c0713f3039f7473"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/delivery_validation.rs",
           "digest": "b300a3ee99c5fb870eab2c58fe856e59"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/refusal.rs",
+          "digest": "f29a9d64852b2e5071ecd01e01538d2c"
         },
         {
           "role": "implementation",
@@ -94,7 +99,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules/stall.rs",
-          "digest": "559d2ea82db02e647aa1e8b77663bee3"
+          "digest": "9385fec2e0d60c75ae896e94fc49f04e"
         },
         {
           "role": "implementation",
@@ -109,17 +114,17 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/validation_tests.rs",
-          "digest": "8d3eedf60176f87568599fe8632a4cc8"
+          "digest": "bbb42465b566d651b87365a6e8ca5e9d"
         },
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/probata_reading.rs",
-          "digest": "78039ac7011ed40eea7cae3e0f01da92"
+          "digest": "257fec1c2984bf552921d5c097eb340f"
         },
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/spec_reading.rs",
-          "digest": "8468a905836318e9050069e2208d308d"
+          "digest": "bcb5b30c289dd07333fc4f98c4447156"
         },
         {
           "role": "implementation",
@@ -134,7 +139,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "fb11138a9d0fde6e0a1bb135a5895d1f"
+          "digest": "cd6a5c38c357289277008904c6a8a77c"
         },
         {
           "role": "runner",
@@ -144,9 +149,14 @@
         {
           "role": "test",
           "id": "crates/machine-model/src/tests.rs",
-          "digest": "741bbe75c0d9d9274947b33b757e0994"
+          "digest": "3d0bbe67cdad0fc110b884c7f29d8fe3"
         }
       ]
+    },
+    {
+      "fingerprint": "02154a6b435ac41a93f658c73bf0e63a",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "14fd3756b8dda1996cb654e4e0f39bff",

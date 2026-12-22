@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "63273794f2285ef2235c404765d3477b",
+      "fingerprint": "b68da4d10c3bf5cb93000b280ff955f1",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/spec_checks.rs",
-          "digest": "8ec21299c4aa742ff9c75765c3fdc546"
+          "digest": "16e0d3dc55bffc45a1b9db0bbe73b492"
         },
         {
           "role": "implementation",
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/running_reason.rs",
-          "digest": "a84badf1b3878d4fde0cbeb3833b0e4d"
+          "digest": "44250bc2725e9cb20943a07dffd7f9a2"
         },
         {
           "role": "implementation",
@@ -89,17 +89,17 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules/open_pr.rs",
-          "digest": "497f2e8414bd32458de4f718253eee31"
+          "digest": "2766d3758980ab812f5d5c992f23dd02"
         },
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules/pr_identity.rs",
-          "digest": "872292a47e36ac4d0364c5eee7177317"
+          "digest": "c3db4aecd98bff8d41573a9b932290ca"
         },
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules/spec_rules.rs",
-          "digest": "356631696ba3beb3f6dbfaea9b94456c"
+          "digest": "ba954c026ac07c431dcb66aab7e2414d"
         },
         {
           "role": "implementation",
@@ -157,6 +157,11 @@
           "digest": "cc0e07e3e3423c22f7d66ec1ebd2fa20"
         }
       ]
+    },
+    {
+      "fingerprint": "63273794f2285ef2235c404765d3477b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "e2d3be347d1794ac07a6a7174489ef44",
