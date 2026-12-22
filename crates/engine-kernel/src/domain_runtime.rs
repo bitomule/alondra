@@ -1171,6 +1171,9 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::SetPriority { task_id, .. }
         | Command::PauseQueuedTask { task_id, .. }
         | Command::ResumeQueuedTask { task_id }
+        | Command::RecordHostStarted { task_id, .. }
+        | Command::RecordHostExited { task_id, .. }
+        | Command::GrantSlot { task_id }
         | Command::RecordVerdict { task_id, .. }
         | Command::StartTask { task_id }
         | Command::CreateDocument { task_id, .. }
@@ -1361,7 +1364,10 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::RecordImplementerTrial { .. }
         | Command::SetModelProfile { .. }
         | Command::SetMergeMethod { .. }
-        | Command::SetBranchUpdate { .. } => None,
+        | Command::SetBranchUpdate { .. }
+        | Command::StampQueued { .. }
+        | Command::ReconcileHosts { .. }
+        | Command::ImportQueueTimes { .. } => None,
     }
 }
 fn interaction_task(state: &DomainState, id: &InteractionId) -> Option<TaskId> {

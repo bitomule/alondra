@@ -1053,7 +1053,7 @@ fn an_unacknowledged_turn_end_comes_back_to_the_adopting_owner_once() {
     };
     assert_eq!(crash.downcast_ref::<&str>(), Some(&"the daemon stopped after the commit"));
     assert_eq!(slice.stored_cards(), 1, "the turn end committed its card");
-    drop(driver);
+    std::mem::forget(driver);
     let restarted = slice.restart();
     let acknowledged = Arc::new(Mutex::new(0));
     let counter = Arc::clone(&acknowledged);
@@ -4522,10 +4522,11 @@ fn an_answered_permission_with_room_goes_on_in_the_same_pass() {
     driver.stop().unwrap();
 }
 
-/// The owner of a turn the gate gave a slot ends before it starts it: the slot goes back.
+/// The owner of a turn the gate gave a slot ends before it starts it: the slot stays its task's, and
+/// its next host takes the turn in it.
 #[cfg(not(feature = "real-hosts"))]
 #[test]
-fn a_host_that_ends_with_a_slot_it_never_used_gives_it_back() {
+fn a_host_that_ends_with_a_slot_it_never_used_leaves_it_to_its_task() {
     let slice = Slice::new();
     let mut driver = slice.launch();
     slice.settle(&mut driver);
@@ -4539,7 +4540,8 @@ fn a_host_that_ends_with_a_slot_it_never_used_gives_it_back() {
     assert_eq!(gate.snapshot(&*slice.domain, alondra_core::now_millis()).unwrap().working, 1, "the slot is given and not taken yet");
     slice.kill_host(&driver);
     drop(driver);
-    assert_eq!(gate.snapshot(&*slice.domain, alondra_core::now_millis()).unwrap().working, 0);
+    assert_eq!(gate.snapshot(&*slice.domain, alondra_core::now_millis()).unwrap().working, 1, "the slot is still its own");
+    assert!(gate.may_take_turn(&*slice.domain, &TASK.into(), alondra_core::now_millis()), "its next host takes the turn without waiting");
 }
 
 /// The orchestrator's answer to a node that stopped is one more input: it waits for a slot like any

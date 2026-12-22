@@ -1613,6 +1613,7 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
     resume_waiting_nodes(&mut next, domain, told.as_ref(), &mut effects);
     wrap_up_step(&mut next, &mut effects);
     next.settle_slots(domain.revision + 1);
+    next.record_running_reasons();
     // Compacting an ended task changes nothing a screen shows of it, so the buttons it already
     // shows, which carry its revision, stay valid.
     let touched = if matches!(envelope.command, Command::CompactEndedTasks { .. }) { BTreeSet::new() } else { touched_tasks(domain, &next) };
@@ -2345,7 +2346,7 @@ pub(crate) fn apply(
                     documents: BTreeMap::new(),
                     archived: false,
                     model: None,
-                    waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: *priority, paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: continues.clone(), worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: launch.as_ref().and_then(|launch| launch.project.clone()),
+                    waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: *priority, paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: continues.clone(), worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: launch.as_ref().and_then(|launch| launch.project.clone()),
                 },
             );
             domain.dependency_graph()?;
@@ -2522,6 +2523,58 @@ pub(crate) fn apply(
                 return fail("unchanged", "This task is already paused");
             }
             domain.tasks.get_mut(task_id).unwrap().paused_in_queue = Some(*at);
+        }
+        Command::RecordHostStarted { task_id, incarnation } => {
+            system(actor)?;
+            domain.task(task_id)?;
+            domain.tasks.get_mut(task_id).unwrap().slot.host_started(*incarnation);
+        }
+        Command::RecordHostExited { task_id, incarnation } => {
+            system(actor)?;
+            domain.task(task_id)?;
+            domain.tasks.get_mut(task_id).unwrap().slot.host_exited(*incarnation);
+        }
+        Command::GrantSlot { task_id } => {
+            system(actor)?;
+            domain.task(task_id)?;
+            if !domain.task(task_id)?.queued() {
+                return fail("unchanged", &format!("Task {} does not wait for a slot", task_id.0));
+            }
+            domain.tasks.get_mut(task_id).unwrap().slot_since = Some(domain.revision + 1);
+        }
+        Command::StampQueued { task_ids, at } => {
+            system(actor)?;
+            for id in task_ids {
+                domain.task(id)?;
+            }
+            for id in task_ids {
+                if let Some(task) = domain.tasks.get_mut(id) {
+                    task.slot.stamp(*at);
+                }
+            }
+        }
+        Command::ReconcileHosts { alive } => {
+            system(actor)?;
+            for id in alive.keys() {
+                domain.task(id)?;
+            }
+            let ids: Vec<TaskId> = domain.tasks.values().filter(|t| t.slot.host().is_some() || alive.contains_key(&t.id))
+                .map(|t| t.id.clone()).collect();
+            for id in ids {
+                domain.tasks.get_mut(&id).unwrap().slot.reconcile(alive.get(&id).copied());
+            }
+        }
+        Command::ImportQueueTimes { since } => {
+            system(actor)?;
+            for id in since.keys() {
+                domain.task(id)?;
+            }
+            domain.settle_slots(domain.revision + 1);
+            for (id, at) in since {
+                if let Some(task) = domain.tasks.get_mut(id) {
+                    task.slot.import(*at);
+                }
+            }
         }
         Command::ResumeQueuedTask { task_id } => {
             if !matches!(actor, Actor::System) {
