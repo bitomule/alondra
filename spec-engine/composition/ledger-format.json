@@ -2,34 +2,49 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0c32f2f7ab74d742e3bed7e893f5ac0f",
+      "fingerprint": "146aa3e60fe488b5c1a8c7469cfe2cd6",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "spec-engine/ledger-format/format-1-reader-reads-what-is-written",
-          "digest": "12398d19643c0bd5c4340bbd033f3ffe8fe83f27cd404fced519e7876defb60c"
+          "digest": "43c4e5d3bb1e07f08d5dfba90459e1740b0961337cefb4ddb7545f73e429ffe5"
         },
         {
           "role": "child",
           "id": "spec-engine/ledger-format/format-1-rewrites-a-longer-entry",
-          "digest": "71bc7722b0159716ba8328666cb0d584e5805df0cb90287c0ebe1adf17355e66"
+          "digest": "b16d31c4456fb9122eae78128732f6567d398d3f3bb64df4832001b733da5c09"
         },
         {
           "role": "child",
           "id": "spec-engine/ledger-format/format-1-scenario",
-          "digest": "b267a57c944b79d09a705db90de6dd48489d55e047a8c3e62fbbc9b86c7e8cd8"
+          "digest": "79805e9a6ab665bea360ece1523db4f731b76883a687978645cfec0f26bd7c0d"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger-format/format-1-single-record-is-one-table",
+          "digest": "2ba2ed3c8f9c1ce56f8dc93f2dd383ec7bebe4df4278e2245ab866d995fb6a6e"
         },
         {
           "role": "child",
           "id": "spec-engine/ledger-format/format-1-suite",
-          "digest": "127d4f9e1a439ad3cf5352da8ebf5b2cd7a0a27b8244180d05f348e7431e5a3f"
+          "digest": "b22f73660a67e9e46639755bc8efc1a2b4c330d0478a515ca12e94e8e64d8b84"
         },
         {
           "role": "child",
           "id": "spec-engine/ledger-format/format-2-project-writes-lists",
-          "digest": "9bcb6e15703e1faedef2ea9e8898ff4fb3d828562db372883a7a9881ac20a0f2"
+          "digest": "cc4b7d40b50af1c7597d87fe4430e70650434d04e1f9c7adfefae521f42a8df4"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger-format/recording-keeps-the-other-kind",
+          "digest": "bf02add42001543b70223c4cddc213e91df5d8340ea3f2225e82ac274117ea88"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger-format/repeated-table-says-how-to-repair",
+          "digest": "57e79c550e7d0c02795ecac35f6379d8f19f69e5f46f50d5d52d020905b28fc8"
         },
         {
           "role": "parent",
@@ -37,6 +52,12 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ],
+      "model": "claude-sonnet-5-6"
+    },
+    {
+      "fingerprint": "0c32f2f7ab74d742e3bed7e893f5ac0f",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
