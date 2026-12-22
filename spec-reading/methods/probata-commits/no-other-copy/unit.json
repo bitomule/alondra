@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d192b914e0e1f75f705592e51c0d5d2a",
+      "fingerprint": "34befd4b74430991a5656af1d29ad60b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -15,6 +15,11 @@
           "role": "contract",
           "id": "specs/spec-engine/surface.txt",
           "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": "Cargo.toml",
+          "digest": "50f808f9e7e2525cfdbcd2b54df74882"
         },
         {
           "role": "implementation",
@@ -42,6 +47,11 @@
           "digest": "fd158258a649f74219fae5d7cda93556"
         }
       ]
+    },
+    {
+      "fingerprint": "d192b914e0e1f75f705592e51c0d5d2a",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "1ab2f3cb9c4e0217a954798a6f02ca06",
