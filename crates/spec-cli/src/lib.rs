@@ -187,14 +187,32 @@ fn standalone_command() -> clap::Command {
     translated(Standalone::command())
 }
 
-/// Writes the ledger entry of one judgment into the checkout that holds `folder`, as
-/// `alondra spec record` does; evidence paths are relative to the checkout's root.
-pub fn record_at(folder: &Path, subject: &str, kind: RecordKind, verdict: RecordVerdict, evidence: &[PathBuf], out: &mut dyn Write) -> Result<i32> {
+/// A judgment whose ledger entry is written without `alondra spec record`.
+pub struct LedgerJudgment {
+    /// What `alondra spec validate` names; on a Probata project, `component/rule [method]`.
+    pub subject: String,
+    pub kind: RecordKind,
+    pub verdict: RecordVerdict,
+    pub evidence: Vec<PathBuf>,
+    pub reasoning: Option<String>,
+    pub nearest_wrong: Option<String>,
+}
+
+/// Writes the ledger entry of one judgment into the checkout that holds `folder`, as an agent's
+/// `alondra spec record` does; evidence paths are relative to the checkout's root. False when no
+/// entry was written, with why in `out`.
+pub fn record_at(folder: &Path, judgment: &LedgerJudgment, out: &mut dyn Write) -> Result<bool> {
     let root = repository_root(folder)?;
+    if let Ok(Ok(settings)) = settings_at(&root)
+        && settings.specs.engine == Engine::Probata
+    {
+        return probata_project::record_agent(&root, &settings, judgment, out);
+    }
     let paths = listed(&root)?;
+    let LedgerJudgment { subject, kind, verdict, evidence, .. } = judgment;
     let evidence = evidence.iter().map(|path| root.join(path)).collect();
-    let command = SpecCmd::Record { subject: subject.to_owned(), kind, verdict, evidence, reasoning: None, nearest_wrong: None, method: None, by: None, model: None };
-    run_in(&root, paths, command, false, out)
+    let command = SpecCmd::Record { subject: subject.clone(), kind: *kind, verdict: *verdict, evidence, reasoning: None, nearest_wrong: None, method: None, by: None, model: None };
+    Ok(run_in(&root, paths, command, false, out)? == CLEAN)
 }
 
 pub fn run(command: SpecCmd, json: bool) -> Result<()> {

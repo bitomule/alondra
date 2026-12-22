@@ -9,7 +9,7 @@ use std::path::Path;
 use alondra_cli::args::{Cmd, parse};
 use alondra_cli::doctor::system::Real;
 use alondra_cli::doctor::{Env, Fix, Selection, Status, diagnose, ledger_driver_check};
-use alondra_spec_cli::{run_in, standalone_in};
+use alondra_spec_cli::{LedgerJudgment, RecordKind, RecordVerdict, record_at, run_in, standalone_in};
 
 const SETTINGS: &str = "format = 1\n\n[specs]\nenabled = true\n";
 
@@ -1064,6 +1064,33 @@ fn recording_the_composition_of_a_probata_parent_rule_cleans_it() {
     let (code, report) = probata_report(&root);
     assert_eq!((code, report["status"].as_str()), (0, Some("clean")), "{report}");
     assert!(!probata_items(&report).iter().any(|(_, subject, _)| subject == "billing/refunds"), "{report}");
+}
+
+// spec: node-calls/validation-batch/probata-judgments-are-written-to-the-ledger [unit]
+#[test]
+fn a_validation_call_writes_a_probata_judgment_and_composition_that_validate_stops_listing() {
+    let methods = format!("{PROBATA_METHODS}\n[method.review]\njudged = \"agent\"\n");
+    let reviewed = BILLING_FEATURE.replace("@unit\n", "@unit @review\n").replace("    When a buyer", "    Criteria: the refund screen shows what is left\n    When a buyer");
+    let root = probata_repository_with("ok", &methods, &format!("{reviewed}{REFUNDS_PARENT}"), &["refund-what-is-left", "refunds/refund-what-is-left", "refunds/refund-in-full"]);
+    let (code, out) = inside(&root, &["run", "billing"]);
+    assert_eq!(code, 0, "{out}");
+    let (_, report) = probata_report(&root);
+    assert_eq!(probata_items(&report).len(), 2, "{report}");
+    let judged = |subject: &str, kind, nearest_wrong: Option<&str>| LedgerJudgment {
+        subject: subject.to_owned(), kind, verdict: RecordVerdict::Met, evidence: vec![],
+        reasoning: Some("Both refunds cover what was paid".to_owned()), nearest_wrong: nearest_wrong.map(str::to_owned),
+    };
+
+    for judgment in [judged("billing/refund-what-is-left [review]", RecordKind::Judged, None), judged("billing/refunds", RecordKind::Composition, Some("Refunding twice"))] {
+        let mut out = vec![];
+        let written = record_at(&root, &judgment, &mut out).unwrap();
+        assert!(written, "{}: {}", judgment.subject, String::from_utf8_lossy(&out));
+    }
+
+    assert_eq!(verdict(&root, PROBATA_REVIEW_ENTRY), "met");
+    assert_eq!(verdict(&root, "billing/composition/refunds.json"), "met");
+    let (code, report) = probata_report(&root);
+    assert_eq!((code, report["status"].as_str()), (0, Some("clean")), "{report}");
 }
 
 // spec: spec-cli/probata-projects/record-a-judged-method [unit]
