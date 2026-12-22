@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "f7b42e42f4cf39b8145e8d8b1e6e7068",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "session-recovery/refused-launch/empty-startup-data-is-refused-too",
+          "digest": "f16e2f9a959e4c45f8aedd9a0be1c4cd174b88d291521bc1847840965849a91b"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/refused-launch/old-try-again-card-goes-anew",
+          "digest": "daa55e89e472177cd613e445175e9c8e804b1796b22343f90664f0a3561e137d"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/refused-launch/refused-card-move-option-moves",
+          "digest": "1073baa2168289757790744f71abb3789fb3ba49dbee04bcb4b001e19e6350f5"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/refused-launch/refused-card-without-other-account",
+          "digest": "1712bc382a66d1ea84073876b3b2034b78ca7c144e0d3bef534c7fba53ca2cdd"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/refused-launch/refused-launch-goes-anew",
+          "digest": "fe158af88e9954e53030c710c249ebc622caa73e62b670ba6c6194ba94a60e87"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/refused-launch/refused-launch-records-read-back",
+          "digest": "2a5858a4a731ed7f1fed72a5d38aeba835ad456897184c856638a9e12e26ec07"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/refused-launch/refused-new-session-card",
+          "digest": "3c1ea01c445ceb1c19267cdddc3e62dcd77057113cb2e566294a19a3a97b7ebe"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/refused-launch/restart-after-refused-launch",
+          "digest": "e4ce8440d4ea74e80f634c6b5d5ad692ad483643e03781699fa863fccfc3d10a"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/refused-launch/two-launches-one-new-session",
+          "digest": "fdd4bf1f72b3525729674251c87f0c69d1a09652788dfa5b6bf43029c8cf343d"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/refused-launch/unreachable-host-keeps-try-again",
+          "digest": "c419966e52af313d4f8c74f9749d32abead6184ba194db11e7715284a40b0d0b"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
