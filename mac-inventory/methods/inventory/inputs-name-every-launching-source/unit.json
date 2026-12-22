@@ -2,14 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6e68a8d5c694d193404a1803a1cb7484",
-      "verdict": "unmet",
+      "fingerprint": "6a7776575fd942c0cb7b123ffefaf1b1",
+      "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "tools/mac_inventory.py",
-          "digest": "06060d177f68f376dc95b7985f4b8e84"
+          "digest": "d1f892f10f05daf6eb7669e307e0b922"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/mac_inventory_inputs.txt",
+          "digest": "bc6b4b9d6d4d1b4b67a3d0462127b3d4"
         },
         {
           "role": "meaning",
@@ -32,6 +37,11 @@
           "digest": "40be8848002608857b8d9f435e1a39c1"
         }
       ]
+    },
+    {
+      "fingerprint": "6e68a8d5c694d193404a1803a1cb7484",
+      "verdict": "unmet",
+      "evidence": []
     },
     {
       "fingerprint": "43a39e05d0f0fc744c1b4c08120c265b",
