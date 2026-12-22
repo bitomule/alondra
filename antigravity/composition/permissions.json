@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "fd0f78ffff15d650fe4c37caf9578f9a",
+      "fingerprint": "45eeed238939b94f28779af860233484",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -87,11 +87,41 @@
           "digest": "9cb02bfdbcf97575ee3f30563d1a1bf06f9c6662f5d7947046cade27faf465ab"
         },
         {
+          "role": "child",
+          "id": "antigravity/permissions/veto-cancels-without-reject",
+          "digest": "6308e8eed7196edcfa0bc81bd380976171f945394e5668c7ecb1d7a0221f463c"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/permissions/veto-in-plan-mode",
+          "digest": "2d5f0ef0b63436d32cde986d2c0b3bb8da0a8eca92a7a07e2c5158ed37c75430"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/permissions/veto-refuses-a-command",
+          "digest": "8c3690b18cbe502ecc3e132e1fd4995c690fd4c29936c7ccba7e29578fe3c7ad"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/permissions/veto-refuses-a-path",
+          "digest": "2f90e6efd3964b20608936473b87e44505cc16c78efe4fe34228c5962328bb63"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/permissions/veto-same-answers",
+          "digest": "68a955726b13696ef9ff07d65d8e82b612b50a676135c560d360587235946f21"
+        },
+        {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "fd0f78ffff15d650fe4c37caf9578f9a",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
