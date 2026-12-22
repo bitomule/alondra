@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0fe73f0fc98a5d088b038455418802f8",
+      "fingerprint": "c70592e0478b210331335bc27cf10b03",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -10,16 +10,6 @@
           "role": "child",
           "id": "task-flow/interrupt/ended-stage-agent",
           "digest": "458ef7d002cd90f6b7a671ce8bcc9827826f48c4caa238309cc52b64a0cbc71d"
-        },
-        {
-          "role": "child",
-          "id": "task-flow/interrupt/mod-disconnected",
-          "digest": "4ead2584c45b02befab4c701013989679c9b2c3752fbee8f22f5fc0da3934daa"
-        },
-        {
-          "role": "child",
-          "id": "task-flow/interrupt/mod-session",
-          "digest": "f46428c645e6472e4322f350667289595de07e801d7bfb66a7b0ff70347355e3"
         },
         {
           "role": "child",
@@ -36,7 +26,12 @@
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "0fe73f0fc98a5d088b038455418802f8",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
