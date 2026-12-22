@@ -148,7 +148,6 @@ async function runPrompt(id) {
       update(call);
       const answered = answerRequest(request);
       send({ id: request, method: 'session/request_permission', params: { sessionId: state.session, toolCall: call, options } });
-      if (step.permission.wait === false) continue;
       await answered;
       if (step.permission.repeat) {
         assume("agy asks again for a permission with the same id and question, and takes the answer it gets.");
