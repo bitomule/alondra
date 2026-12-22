@@ -1,3 +1,4 @@
+# implements: antigravity
 load("//bazel/rules:tree.bzl", "repo_tree")
 load(":toolchain.bzl", "pinned_node")
 load("@host_npm//:defs.bzl", "npm_link_all_packages")
@@ -10,7 +11,7 @@ exports_files(["pnpm-lock.yaml", "package.json"])
 
 ts_project(
     name = "host_lib",
-    srcs = ["session.ts", "node-veto.ts", "codex-veto.ts", "main.ts", "frame.ts", "bootstrap.ts", "channel.ts", "diagnostics.ts", "journal.ts", "ownership.ts", "persistent.ts", "persistent-core.ts", "awake-clock.ts", "host-session.ts", "codex-session.ts", "codex-main.ts", "antigravity-session.ts", "antigravity-main.ts", "codex-legacy-fixture.ts", "codex-plan-legacy-fixture.ts", "persistent-main.ts", "probe.ts", "persistent-fixture-main.ts", "usage-probe.ts", "model-probe.ts"],
+    srcs = ["session.ts", "node-veto.ts", "codex-veto.ts", "antigravity-veto.ts", "main.ts", "frame.ts", "bootstrap.ts", "channel.ts", "diagnostics.ts", "journal.ts", "ownership.ts", "persistent.ts", "persistent-core.ts", "awake-clock.ts", "host-session.ts", "codex-session.ts", "codex-main.ts", "antigravity-session.ts", "antigravity-main.ts", "codex-legacy-fixture.ts", "codex-plan-legacy-fixture.ts", "persistent-main.ts", "probe.ts", "persistent-fixture-main.ts", "usage-probe.ts", "model-probe.ts"],
     tsconfig = "tsconfig.json",
     declaration = True,
     transpiler = "tsc",
@@ -293,6 +294,13 @@ js_test(
 )
 
 js_test(
+    name = "antigravity_veto_test",
+    size = "small",
+    entry_point = "antigravity-veto.test.mjs",
+    data = [":host_lib"],
+)
+
+js_test(
     name = "codex_veto_test",
     size = "small",
     no_copy_to_bin = ["//crates/core:fixtures/node-veto-cases.json"],
@@ -319,9 +327,9 @@ js_run_binary(
 js_test(
     name = "antigravity_session_test",
     timeout = "moderate",
-    no_copy_to_bin = ["//crates/core:fixtures/antigravity-credentials.json", "//crates/core:fixtures/antigravity-agents.json", "//crates/engine-sdk:src/sdk_owner/antigravity_tests.rs"],
+    no_copy_to_bin = ["//crates/core:fixtures/antigravity-credentials.json", "//crates/core:fixtures/antigravity-agents.json", "//crates/core:fixtures/node-veto-cases.json", "//crates/engine-sdk:src/sdk_owner/antigravity_tests.rs"],
     entry_point = "antigravity-session.test.mjs",
-    data = [":host_lib", "fake-agy-acp.mjs", "//crates/core:fixtures/antigravity-credentials.json", "//crates/core:fixtures/antigravity-agents.json", "//crates/engine-sdk:src/sdk_owner/antigravity_tests.rs", ":node_modules/zod"],
+    data = [":host_lib", "fake-agy-acp.mjs", "//crates/core:fixtures/antigravity-credentials.json", "//crates/core:fixtures/antigravity-agents.json", "//crates/core:fixtures/node-veto-cases.json", "//crates/engine-sdk:src/sdk_owner/antigravity_tests.rs", ":node_modules/zod"],
 )
 exports_files(["fake-agy-acp.mjs"])
 
