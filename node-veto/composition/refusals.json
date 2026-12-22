@@ -2,61 +2,71 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "63b7c9eca3d6501de4e34bacb0187ac7",
+      "fingerprint": "d919a20d1ee2079d11ceaa8e5ae5face",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "node-veto/refusals/app-data",
-          "digest": "2abe3057dd3b1ef2163740bfcecdac06c059dcd77d1c4253dad3857f39ae8c89"
+          "digest": "452fd34b75217531a90e1ae3a771f17d9da276b7738fea366f1822803cc85156"
         },
         {
           "role": "child",
           "id": "node-veto/refusals/disk-walk",
-          "digest": "5866c9e6e49f5b53fa9508d7d2ad3b9e4287f6aa73642ec8b8737d0bf04bb7f0"
+          "digest": "f525a85cca44f4cf7d2963ff9192cb27a84caeb028a041c2184f11e27517421d"
+        },
+        {
+          "role": "child",
+          "id": "node-veto/refusals/hosts-before-the-veto",
+          "digest": "dc6bfb0b699d623adbb49f17a1d0b5b4edc4bb77073928536740da7f66f8399d"
         },
         {
           "role": "child",
           "id": "node-veto/refusals/monitor-like-bash",
-          "digest": "dfb1f688a2dcc84487fa5c3f83bbde10e3dde499058213ef64285a75c785c2fa"
+          "digest": "d98507bcaea667db532e8495b53246c20bbe4ff7540f2ad765cbf0e07924e21c"
         },
         {
           "role": "child",
           "id": "node-veto/refusals/ordinary-calls",
-          "digest": "1e0061c8c16ad3c1e22c26bba9600334ce9de05b6416ea53ba475585779dda58"
+          "digest": "f33b404de4c2f8b31e21af8600114bcb3c9d382ab98a4157b1272e28db790dca"
         },
         {
           "role": "child",
           "id": "node-veto/refusals/read-only-database",
-          "digest": "3a39761ba7ec36e227a9756a8f5c8190015d61fbcba1f3bfbe3e4a08aa651b9b"
+          "digest": "2db5ccf9e287331663196ac43f12c6abd316ddce615bb4d57f8b89cf568971db"
         },
         {
           "role": "child",
           "id": "node-veto/refusals/same-answers",
-          "digest": "abc81e2b45109caa225efb62b3f2fed4df1580091e953d9a7dce0d45c6b1fd17"
+          "digest": "07e989289fb8924eb37af3540355b44ac5dd8a782ad02a3c389872ef6d4b6b43"
         },
         {
           "role": "child",
           "id": "node-veto/refusals/signing-key",
-          "digest": "dfd980d6791b103aad070a874651369257c90589d9fc7de0589abf3424fbb292"
+          "digest": "490d19286f36e9b12f0aacbadcbb70ce7eacaaf41aa8648a26f5b37ea1812470"
         },
         {
           "role": "child",
           "id": "node-veto/refusals/user-commands",
-          "digest": "015d1386376ba9531c7a7eddb035156220d6a5c5358c7d2d24355c8c830741d4"
+          "digest": "37c3d5ebe3ec07d1a6319acfabcf3a77c987be564bfb936ebdb332919fa48c35"
         },
         {
           "role": "child",
           "id": "node-veto/refusals/writable-database",
-          "digest": "2da2e1a5b4cc04413db902dc34d91a5fc55c0d7154d9da055140613f8d6b1731"
+          "digest": "664210bb7b806aa78cd16d18064d43f0fb9520f5a216b8240a4469d3c31442a5"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "63b7c9eca3d6501de4e34bacb0187ac7",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
