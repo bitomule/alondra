@@ -428,6 +428,29 @@ fn a_judgment_recorded_on_a_branch_made_before_format_2_writes_one_table() {
     assert_eq!(reported(&root, "billing.refunds/full", "adequate"), "valid");
 }
 
+#[test]
+fn a_judgment_recorded_as_record_validation_does_keeps_the_entry_that_holds_both_kinds_readable() {
+    let held = |kind: &str| ['a', 'b', 'c'].map(|digit| format!("[[{kind}]]\ninputs = \"{}\"\nverdict = \"met\"\n", fingerprint(digit))).join("\n");
+    let path = "specs/ledger/billing/scenarios/billing.refunds/full.toml";
+    for (settings, adequate) in [(SETTINGS.to_owned(), 0), (SETTINGS.replace("format = 1", "format = 2"), 4)] {
+        let root = checkout_of_format_1();
+        std::fs::write(root.join("alondra.toml"), settings).unwrap();
+        std::fs::create_dir_all(root.join(path).parent().unwrap()).unwrap();
+        std::fs::write(root.join(path), format!("{}\n{}", held("adequate"), held("judged"))).unwrap();
+        let judgment = LedgerJudgment { subject: "billing.refunds/full".to_owned(), kind: RecordKind::Adequate, verdict: RecordVerdict::Met, evidence: Vec::new(), reasoning: None, nearest_wrong: None };
+        let mut out = Vec::new();
+
+        let written = record_at(&root, &judgment, &mut out).unwrap();
+
+        assert!(written, "{}", String::from_utf8_lossy(&out));
+        let entry = std::fs::read_to_string(root.join(path)).unwrap();
+        assert!(entry.ends_with(&held("judged")), "{entry}");
+        assert_eq!(entry.matches("[[adequate]]").count(), adequate, "{entry}");
+        assert_eq!(entry.matches("\n[adequate]").count() + usize::from(entry.starts_with("[adequate]")), usize::from(adequate == 0), "{entry}");
+        assert_eq!(reported(&root, "billing.refunds/full", "adequate"), "valid");
+    }
+}
+
 // spec: spec-cli/declared-format/merge-driver-on-a-checkout-of-format-1 [unit]
 #[test]
 fn the_merge_driver_in_a_checkout_of_format_1_keeps_our_fingerprint() {
