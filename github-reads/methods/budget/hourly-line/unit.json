@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "78eae664c4fcaab7bdf8cb10f619d9af",
+      "fingerprint": "16516ea4b17169291ad1a9f9dd2d5dcb",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -54,12 +54,12 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/feed.rs",
-          "digest": "e6a39ae74cc3813d754ab65b5ae894c5"
+          "digest": "7e5a69f164945309705566ebfb3ef2a3"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/live.rs",
-          "digest": "0942b80cd034d227f7dbbb2540ff901e"
+          "digest": "0f7133116917f53abd49a7fa7b996125"
         },
         {
           "role": "implementation",
@@ -163,6 +163,11 @@
         },
         {
           "role": "implementation",
+          "id": "crates/scenarios/src/fake_command.rs",
+          "digest": "44158840da025b20be63931f6752026b"
+        },
+        {
+          "role": "implementation",
           "id": "crates/scenarios/src/format.rs",
           "digest": "757b0f9ffa762c15942993e7cc1a5f5c"
         },
@@ -173,8 +178,18 @@
         },
         {
           "role": "implementation",
+          "id": "crates/scenarios/tests/harness/fake_command.rs",
+          "digest": "4a55deb334298ba11ae49dfbceb1274f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/tests/harness/main.rs",
+          "digest": "caa1f28f72269ce4354239f2f8ccc01c"
+        },
+        {
+          "role": "implementation",
           "id": "crates/view-model/src/live.rs",
-          "digest": "dcde72af9dc179107cd9cc494d69c6b0"
+          "digest": "4a85b48f5974fe6256d31518e7e62d0e"
         },
         {
           "role": "implementation",
@@ -207,6 +222,11 @@
           "digest": "c344820b56341f75db4cca31cefd2704"
         }
       ]
+    },
+    {
+      "fingerprint": "78eae664c4fcaab7bdf8cb10f619d9af",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "cf46ddea9ecaf4d94a204ec6af599704",
