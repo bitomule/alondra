@@ -3773,13 +3773,13 @@ commit), `cli/src/args.rs` (`hook`), `plugin/hooks/{hooks.json,register.ts}`.
 
 Context that changes the severity of everything in `domain_transport.rs`: **no node runs on `claude --bg` any more**
 (`crates/engine-sdk/src/bg_handover.rs`: "No node runs on `claude --bg` any more, so no new move is planned"), and the
-hooks of an SDK node do not reach the daemon: `alondra hook` with `ALONDRA_SDK_HOST` only applies
-`forbidden_for_nodes` locally and exits (`crates/cli/src/args.rs::SDK_HOST`); the mod does not open a connection or a
+hooks of an SDK node did not reach the daemon: `alondra hook` only refused, locally, what a node may never run, and
+exited (the command is gone since the provider hosts refuse it themselves); the mod does not open a connection or a
 `node hold` under the SDK either (`plugin/hooks/register.ts`, `plugin/hooks/register.ts`). What stayed alive of that transport
 was: sessions the user drove with the plugin, `--bg` sessions of an earlier release, and the sandbox
 (`register_probe`). That is why the findings about that file carry low probability. By the user's decision of
 2026-12-08 Alondra supports neither of those sessions any more and the transport is removed (M-ENGINE-26): the node
-plugin keeps only its PreToolUse hook, which refuses `forbidden_for_nodes` without the daemon.
+plugin keeps no hook, and each provider's host refuses what a node may never run (`agent-host/node-veto.ts`).
 
 Paths about to change: `DomainRuntime::of` (`crates/engine-kernel/src/domain_runtime.rs::of`, the Bazel layers work (phase 4d-runtime)) and
 `domain_transport.rs` moves to the GitHub port (the Bazel layers work (phase 5-adapters-out), point 3). No finding below
@@ -4864,8 +4864,8 @@ deliver). **Overlap**: H-ENGINE-1 / F-ENGINE-12. What is here is a new consequen
 - **Probable fix**: in `put`, replace the earlier dispatch permit of the same task instead of accumulating it.
 
 ### Refuted or no problem (so they are not repeated)
-- **SDK-node hooks that revoke their capability with `SessionEnd`**: does not happen. `alondra hook` never calls the
-  daemon: it only refuses `forbidden_for_nodes` on PreToolUse (`cli/src/args.rs`, `hook`).
+- **SDK-node hooks that revoke their capability with `SessionEnd`**: does not happen. No hook of an SDK node
+  calls the daemon: the host refuses what a node may never run in its own process (`agent-host/node-veto.ts`).
 - **Seals discarded by `domain.seals.take(&task)` without using the result** (`crates/engine-sdk/src/sdk_owner.rs::launch_prepared`, `end_unowned_host`): a
   `TellNode` or an interrupt committed in that window loses its permit, but the next commit that touches the task
   issues them again (`crates/store/src/lib.rs::commit`), and the freshly installed host confirms observations right away.

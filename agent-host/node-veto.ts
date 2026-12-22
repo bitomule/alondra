@@ -3,8 +3,8 @@ import type { HookCallback } from '@anthropic-ai/claude-agent-sdk/core';
 
 /**
  * What a node, its subagents and the orchestrator may never run, whatever an allow rule or the
- * permission mode says. The daemon keeps the same rules in `crates/core/src/node_guard.rs`; both
- * answer the cases in `crates/core/fixtures/node-veto-cases.json`.
+ * permission mode says. Only the hosts keep these rules, so the daemon adopts no host of a release
+ * before them (`oldest_host_release`). Every host answers the cases in `node-veto-cases.mjs`.
  */
 export const USER_COMMANDS_REFUSAL = 'Nodes cannot run `alondra answer`, `send`, `device` or `orchestrator`: they act as the user. Use your Alondra MCP tools (ask, present_result) instead.';
 export const WRITABLE_DATABASE_REFUSAL = "Open Alondra's databases with `sqlite3 -readonly`: writing to them with sqlite3 skips the rules the daemon keeps its tasks and cards consistent with.";

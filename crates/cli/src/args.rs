@@ -1,10 +1,10 @@
+// implements: rollback/previous-version/explicit-version
 //! The command line: what `alondra` parses, and the commands this adapter runs.
 use crate::{account, cleanup, cli, client, commands, delivery, doctor, files, handover, help, metrics, metrics_specs, ops, provider_accounts, report_wait, rollback, state, update};
 use std::time::Duration;
 
 use anyhow::Result;
 use clap::{FromArgMatches, Parser, Subcommand};
-use serde_json::json;
 
 use crate::client::Client;
 
@@ -256,10 +256,6 @@ pub enum Cmd {
     /// Orchestrator MCP server, started by its separate plugin.
     #[command(hide = true)]
     McpOrchestrator,
-    /// A PreToolUse hook that refuses the tools a node may never use. No release calls it: the hosts
-    /// refuse those calls themselves. Only the sandbox's fake `--bg` node still runs it.
-    #[command(hide = true)]
-    Hook,
     /// Prints the raw bytes and the parsed key of every key pressed, to debug terminal input
     #[command(hide = true)]
     Keys,
@@ -517,7 +513,7 @@ pub fn main(run: impl FnOnce(Option<Cmd>, bool, bool) -> Result<()>) -> Result<(
 /// `update` has just replaced this binary, so the service it installed is never newer than the release it ran.
 fn warns_when_older(command: Option<&Cmd>, json: bool) -> bool {
     match command {
-        None | Some(Cmd::ReportWait { .. } | Cmd::McpNode | Cmd::McpOrchestrator | Cmd::Hook | Cmd::Keys | Cmd::Update { .. } | Cmd::Rollback { .. } | Cmd::Spec { .. }) => false,
+        None | Some(Cmd::ReportWait { .. } | Cmd::McpNode | Cmd::McpOrchestrator | Cmd::Keys | Cmd::Update { .. } | Cmd::Rollback { .. } | Cmd::Spec { .. }) => false,
         Some(_) => !json,
     }
 }
@@ -640,7 +636,6 @@ pub fn run(command: Cmd, json: bool, no_input: bool) -> Result<()> {
             OrchestratorCmd::Acknowledge { run_id, confirm: _ } => cli::recover(ops::Recovery::Acknowledge, &run_id),
             OrchestratorCmd::Retry { run_id, confirm: _ } => cli::recover(ops::Recovery::Retry, &run_id),
         },
-        Cmd::Hook => hook(),
         Cmd::Keys => keys_probe(),
         Cmd::Report { .. } | Cmd::McpNode | Cmd::McpOrchestrator => unreachable!("the root runs the report and the MCP servers"),
     }
@@ -665,32 +660,6 @@ pub fn parse(args: impl IntoIterator<Item = std::ffi::OsString>) -> Cli {
         Err(error) => error.exit(),
     };
     Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit())
-}
-
-/// Set for a task's Claude that runs through the Agent SDK host, the only way Alondra runs one.
-const SDK_HOST: &str = "ALONDRA_SDK_HOST";
-
-/// Refuses what nodes may never do, before the tool runs, without the daemon. The plugin no longer
-/// registers it: the Claude host refuses those calls itself (`agent-host/node-veto.ts`). Only the
-/// sandbox's fake `--bg` node calls it, and it goes with that node. A session the host did not
-/// start is left alone.
-fn hook() -> Result<()> {
-    use std::io::Read;
-
-    let mut input = Vec::new();
-    std::io::stdin().read_to_end(&mut input)?;
-    if std::env::var_os(SDK_HOST).is_none() {
-        return Ok(());
-    }
-    let Ok(payload) = serde_json::from_slice::<serde_json::Value>(&input) else { return Ok(()) };
-    if payload.get("hook_event_name").and_then(serde_json::Value::as_str) != Some("PreToolUse") {
-        return Ok(());
-    }
-    let tool = payload.get("tool_name").and_then(serde_json::Value::as_str);
-    if let Some(reason) = alondra_core::node_guard::forbidden_for_nodes(tool, payload.get("tool_input")) {
-        println!("{}", json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason}}));
-    }
-    Ok(())
 }
 
 #[cfg(test)]
