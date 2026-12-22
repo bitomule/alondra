@@ -7,7 +7,7 @@ Feature: What a screen may cost is checked before a change merges
 
   @id:every-view-fits @speed
   Scenario: Every view and every action fits its budget
-    Given a domain of 286 tasks, 287 nodes and 1858 cards for the views, and one five times larger for the actions
+    Given a domain of 294 tasks, 295 nodes and 1866 cards for the views, and one five times larger for the actions
     When each family of views is rendered cold five times, and each action of the user is applied five times
     Then the median of each view is at most 750 million instructions and that of each action at most 1000 million
     And a family of views with no measured key fails the check
