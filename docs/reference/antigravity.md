@@ -139,7 +139,8 @@ turn going on once it is answered, and the same request asked again with the sam
 call's `name` shaped `mcp_alondra_<tool>`, and its title that name; a permission asked for a call
 that reads or writes a file with its path in `rawInput`, under `Path` for `read_file`, `write_file`
 and `edit_file`, the names the [hooks documentation](https://antigravity.google/docs/hooks/) gives,
-and under `AbsolutePath` and `TargetFile` for the retired `view_file` and `write_to_file`; a command's tool call named `run_command`, titled with
+and under `AbsolutePath` and `TargetFile` for the retired `view_file` and `write_to_file`, the
+path again in `args`, the `kind` `read` or `edit`, and a title made of the name and the path; a command's tool call named `run_command`, titled with
 its command line and of `kind` `execute`, reported `pending`, then `in_progress`, then `completed`
 with the output and exit code in `rawOutput`; a prompt ended `cancelled` once `agy` receives
 `session/cancel`; a `usage_update` before an answer that does not end with `end_turn`, as before an

@@ -95,7 +95,7 @@ function executeCall(command) {
 // https://antigravity.google/docs/hooks/ names the file tools `read_file`, `write_file` and
 // `edit_file`, each with its `Path`, and calls `view_file` and `write_to_file` retired names.
 function fileCall({ name, key, path }) {
-  assume("agy asks permission for a call that reads or writes a file with the tool's name and its path in `rawInput`: `Path` for `read_file`, `write_file` and `edit_file`, `AbsolutePath` for the retired `view_file` and `TargetFile` for the retired `write_to_file`.");
+  assume("agy asks permission for a call that reads or writes a file with the tool's name, its path in `rawInput` and again in `args` (`Path` for `read_file`, `write_file` and `edit_file`, `AbsolutePath` for the retired `view_file` and `TargetFile` for the retired `write_to_file`), the `kind` `read` or `edit`, and a title made of the name and the path.");
   const toolCallId = `call_${++state.tools}`;
   const kind = name === 'read_file' || name === 'view_file' ? 'read' : 'edit';
   return { sessionUpdate: 'tool_call', toolCallId, name, args: { [key]: path }, status: 'pending', kind, title: `${name} ${path}`, rawInput: { [key]: path } };

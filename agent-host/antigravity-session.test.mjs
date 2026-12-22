@@ -480,7 +480,7 @@ const vetoed = (events) => events.filter((event) => event.type === 'sdk' && even
 test('what a node may never do is refused with agy\'s reject once option before anyone is asked', { timeout: 30000 }, async (t) => {
   // assumption: agy asks a permission with `session/request_permission`, carrying the tool call and the options it offers, and goes on with the turn once it is answered.
   // assumption: agy reports a command's tool call with `kind` `execute`, names it `run_command` with its `CommandLine`, and titles it with the command line.
-  // assumption: agy asks permission for a call that reads or writes a file with the tool's name and its path in `rawInput`: `Path` for `read_file`, `write_file` and `edit_file`, `AbsolutePath` for the retired `view_file` and `TargetFile` for the retired `write_to_file`.
+  // assumption: agy asks permission for a call that reads or writes a file with the tool's name, its path in `rawInput` and again in `args` (`Path` for `read_file`, `write_file` and `edit_file`, `AbsolutePath` for the retired `view_file` and `TargetFile` for the retired `write_to_file`), the `kind` `read` or `edit`, and a title made of the name and the path.
   const f = fixture(t, { script: [[
     { permission: { command: 'alondra answer t-1 yes' } },
     { permission: { file: { name: 'view_file', key: 'AbsolutePath', path: '/Users/ana/Library/Containers/com.example/data' } } },
