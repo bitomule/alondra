@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "011370bb5f0302b3afd1641890540fab",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "boundary",
+          "id": "spec-engine/surface",
+          "digest": "700f694eb2391fc02a9eedb6a8d7a67b"
+        },
+        {
+          "role": "contract",
+          "id": "specs/spec-engine/surface.txt",
+          "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/view-model/src/capabilities.rs",
+          "digest": "8750996fe14047ef8d0d940ae5a65ec9"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/view-model/src/lib.rs",
+          "digest": "6ab93adfeba9005fdff50939684740c3"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/lib.rs",
+          "digest": "6c22701bd78cfb9937bcd3fbc9103b17"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "1fd83dd55d15853833e349fa89f7ee8d"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "cd6a5c38c357289277008904c6a8a77c"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "deploy/brew/tests/test_local_release.py",
+          "digest": "1b2d6aaf38f3b1228455fe04360758b9"
+        }
+      ]
+    }
+  ]
+}
