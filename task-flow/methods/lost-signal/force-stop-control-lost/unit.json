@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "415a072af3e0be3f95c793f78fec401f",
+      "fingerprint": "49f1a8f6deb280fa407cf4905e9dd0d3",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/domain_delivery.rs",
-          "digest": "102d31d2c92644ff4ca372a115b1d7f9"
+          "digest": "9544a818b52cb9caaacc64d7dc1a741f"
         },
         {
           "role": "implementation",
@@ -39,7 +39,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/checks/contradiction.rs",
-          "digest": "32004c37e801ee77592ade526ce6ba89"
+          "digest": "1768a14e26a32c0cb14a0fb94b580d9d"
         },
         {
           "role": "implementation",
@@ -54,7 +54,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/checks/stall.rs",
-          "digest": "047fa23d52871a693ab862fa296fc2e0"
+          "digest": "a8e4eed67130137c9c0713f3039f7473"
         },
         {
           "role": "implementation",
@@ -159,7 +159,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/sdk_node_tests.rs",
-          "digest": "53c51b2c647b0e3359f3baa326a693c5"
+          "digest": "8c1d29b1d9256e0cf38694c157b27c91"
         },
         {
           "role": "implementation",
@@ -229,7 +229,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/fixtures.rs",
-          "digest": "cacdd22a3fb273c051f4490d254c3cdc"
+          "digest": "4ed0c5d84fe036f750f441137a74ec38"
         },
         {
           "role": "implementation",
@@ -239,7 +239,7 @@
         {
           "role": "implementation",
           "id": "crates/machine-model/src/lib.rs",
-          "digest": "1f8c4588c2bf483eacee4ba8b5d1a629"
+          "digest": "94e976d2173de2944274003a6de7472a"
         },
         {
           "role": "implementation",
@@ -304,7 +304,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "0dd467de73e302cd20d1e2d021eb93d4"
+          "digest": "bbfd6bf4850ac6bb3a81ff1a0bbdf5ad"
         },
         {
           "role": "runner",
@@ -317,6 +317,11 @@
           "digest": "369f0c6ef0d4b3b525fb44555425283e"
         }
       ]
+    },
+    {
+      "fingerprint": "415a072af3e0be3f95c793f78fec401f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "898744a47b4bdd1aa648359930a9965e",
