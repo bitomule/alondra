@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "8f827698a7534d4c2ce2d15bbcb46530",
+      "fingerprint": "9743bed43f1b8552131abd648533025c",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -54,12 +54,12 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/delivery_validation.rs",
-          "digest": "6d598b54b015918a6fa5193da50c320b"
+          "digest": "be7cb6e47557935e9fa46edb28d905bc"
         },
         {
           "role": "code",
           "id": "crates/domain-model/src/lib.rs",
-          "digest": "6f131257ae2883a452ce0d68547ed11b"
+          "digest": "97ab8a65469968fae52df3273850822a"
         },
         {
           "role": "code",
@@ -139,7 +139,7 @@
         {
           "role": "code",
           "id": "crates/domain-rules/src/rules/validation_rules.rs",
-          "digest": "1a4c84a835698f8680752aedb0845c10"
+          "digest": "7aed1defaf5f1637c45eb1a33be551f0"
         },
         {
           "role": "code",
@@ -164,7 +164,7 @@
         {
           "role": "code",
           "id": "crates/domain-rules/src/validation_tests.rs",
-          "digest": "e8599af115a720ec60ecf5c57e5889ea"
+          "digest": "bbb42465b566d651b87365a6e8ca5e9d"
         },
         {
           "role": "code",
@@ -174,12 +174,12 @@
         {
           "role": "code",
           "id": "crates/engine-ports/src/probata_reading.rs",
-          "digest": "3ed50a7ff9b42ea4cf35e760ea07b7ae"
+          "digest": "257fec1c2984bf552921d5c097eb340f"
         },
         {
           "role": "code",
           "id": "crates/engine-ports/src/spec_reading.rs",
-          "digest": "8f3a521fee7e324230a15c6c5f592ee5"
+          "digest": "5575b05d3f699b2499b7e6594d8a3947"
         },
         {
           "role": "code",
@@ -269,7 +269,7 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "ff368c1e79e82924c87355e1b98db74f"
+          "digest": "0e27950aca0b88ca776532f1939fd85a"
         },
         {
           "role": "method",
@@ -277,6 +277,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "8f827698a7534d4c2ce2d15bbcb46530",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "660c8a7b6a71715785943fd7eef086ac",
