@@ -2,31 +2,36 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "58137dd5dfb14c02d3b836f68b60274d",
+      "fingerprint": "b9424994e80c2e5effef4b0773647521",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "manual-tests/manual-tests/a-listed-test-that-runs-is-reported",
-          "digest": "748a3c790746f0e96b625ce3bbd76b7eecb668ee7f6944ea954fdd1a3ccb1f99"
+          "digest": "4d769978d3033f6391f41d0aed17980f40d21fea389f2ba55fbfc7dbc71e1178"
         },
         {
           "role": "child",
           "id": "manual-tests/manual-tests/a-new-manual-test-is-reported",
-          "digest": "bd5f095b426444e5681a5d09cbb5058a95824deb0947509434d23d4594dada3e"
+          "digest": "63ff054ad37295d7b89f67e19bea68f97de668225d1df7d3f25d7cec745f0e0a"
         },
         {
           "role": "child",
           "id": "manual-tests/manual-tests/manual-tests-are-listed",
-          "digest": "cc8c40fb65b5767aa1ae640356f04fdfd92cead130ef5112112d264c4dad2658"
+          "digest": "6a442e2bc0d62e77f2d5a2c64fdb65eaecdaae0ad1542b2d01b7d7c13b088269"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "58137dd5dfb14c02d3b836f68b60274d",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
