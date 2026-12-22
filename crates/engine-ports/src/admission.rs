@@ -1,3 +1,4 @@
+// implements: command-runs
 //! What the engine asks of the admission gate, which `engine-admission` provides, and the values
 //! both speak in: what waits at the gate, why it waits, and the pauses the gate keeps.
 use crate::Runtime;

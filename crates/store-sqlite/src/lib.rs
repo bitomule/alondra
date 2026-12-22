@@ -1,3 +1,4 @@
+// implements: task-flow
 //! Relational authority for domain v2. The legacy event store remains technical
 //! evidence only; these rows are never reconstructed by legacy event replay.
 pub use alondra_engine_ports::journal::{generation_provider, schedule_command, Attached, AutoLaunch, AutoLaunchReason, AutoLaunchState, BatchOwner, Commit, DeliveryClaim, DeliveryEvidence, DeliveryEvidenceItem, HistoryStep, PostMergeCheck, QueuedLaunch, RequestLaunch, StoreError, TaskClosing, TransportIdentity, UserPushHistory};

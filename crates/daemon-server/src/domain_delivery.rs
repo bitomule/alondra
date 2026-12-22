@@ -1,3 +1,4 @@
+// implements: task-flow
 //! Technical delivery of committed v2 effects. An outbox handoff is not a
 //! business decision, user acceptance, or proof that Claude acted on a turn.
 #[cfg(test)]

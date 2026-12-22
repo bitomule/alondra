@@ -1,3 +1,4 @@
+// implements: task-flow
 //! The one state of every node. A node is in exactly one `NodePhase`, and only `next` moves it:
 //! what Claude Code reports, the hooks, the gate, the listing of real sessions and the domain's own
 //! commands are events it accepts or refuses. The gate, Tasks, the header and the TUI read

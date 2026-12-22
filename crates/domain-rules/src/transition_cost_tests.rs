@@ -1,3 +1,4 @@
+// implements: task-flow
 //! A command reads the cards in proportion to how many there are, never once per task: the rules
 //! that ask every task whether a card holds it find its cards in one pass over the interactions,
 //! and those cards answer what scanning every interaction answers.

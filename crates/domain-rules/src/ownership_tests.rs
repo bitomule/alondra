@@ -1,3 +1,4 @@
+// implements: task-flow
 //! No open task is ever left in nobody's hands. Generated runs of tasks, dependencies, a scheduled
 //! request, gate admissions, starts that fail, nodes that die or the user closes, deliveries,
 //! cancellations, reopenings and answers to cards: after every step, with the daemon's reactions applied,

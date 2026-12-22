@@ -1,3 +1,4 @@
+// implements: task-flow
 //! Serialization boundary for the SQL domain and its authenticated producers.
 use crate::domain_store::IntoDomainError as _;
 use crate::locks::{Poisonable as _, PoisonableRw as _};

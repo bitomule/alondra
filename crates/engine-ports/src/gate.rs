@@ -1,3 +1,4 @@
+// implements: command-runs
 //! The admission gate as the rest of the engine sees it: the port `AdmissionGate`, which
 //! `engine-admission` provides when the daemon is put together. A test registers a double of it.
 use crate::Runtime;

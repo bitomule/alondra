@@ -1,3 +1,4 @@
+// implements: task-flow
 //! A node of the Agent SDK is what its task's lifecycle says: every reader (the orchestrator's
 //! `node` and `tasks_in_progress`, the screens and the gate) counts its task the same, its phase
 //! never moves, and a pause the gate holds it in lives in its task's lifecycle.

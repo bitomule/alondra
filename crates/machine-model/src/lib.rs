@@ -1,3 +1,4 @@
+// implements: task-flow
 //! A model of the whole machine: the real domain under a daemon that does what Alondra's loops do
 //! (the gate, the hosts' owners, the closer, the orchestrator), and the world around it (`world`).
 //! A history mixes the user's commands, the provider's facts, hosts that die, daemon restarts,

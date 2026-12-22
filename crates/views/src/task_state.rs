@@ -1,3 +1,4 @@
+// implements: task-screens
 //! One task in the words of the Tasks list: one of seven states, the one reason that explains it, since when that
 //! reason holds, and the block of the list it belongs to. The state is read from the task's `Situation`, computed
 //! once in core; nothing here decides it again.

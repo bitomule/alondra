@@ -1,3 +1,4 @@
+// implements: task-flow
 //! Every task shows one of seven situations, decided once: «needs you» only for a card the inbox
 //! lists, «working» only for a turn or work of its own, and never on a slot while it waits for them.
 use super::lifecycle_tests::{exec, node, user};

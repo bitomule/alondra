@@ -1,3 +1,4 @@
+<!-- implements: command-runs -->
 # Admission of agents
 
 The gate (`crates/engine-admission/src/admission.rs`) decides when a waiting task's node starts or a

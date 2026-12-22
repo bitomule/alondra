@@ -1,3 +1,4 @@
+// implements: task-flow
 //! The SDK owners as their tests here and in the crates above drive them: a slice of the daemon with
 //! one task on a real host, and what they read of it.
 //! The vertical slice through the real owner: the daemon's store, commands and `own`, the pinned

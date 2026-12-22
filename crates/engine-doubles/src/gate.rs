@@ -1,3 +1,4 @@
+// implements: command-runs
 //! The admission gate of a runtime that tests no admission: it holds nothing back and keeps no
 //! pause.
 use alondra_core::Millis;

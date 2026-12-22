@@ -1,3 +1,4 @@
+// implements: command-runs
 //! The admission gate every start, resume and turn passes through (`admission`), the pauses it
 //! holds nodes in (`pauses`) and the watch over the Mac's memory and disk it decides on
 //! (`machine_watch`). It knows the rest of the engine only through the ports of engine-ports: the
