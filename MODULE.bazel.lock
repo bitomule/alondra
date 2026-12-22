@@ -749,7 +749,7 @@
         "usagesDigest": "lGxGW4vqyn1XM9VSXuhvfOtbBX5iB5fiioRfiXxAj24=",
         "recordedFileInputs": {
           "@@//Cargo.lock": "a3bea10a35329f455eb8a62914686a271eaafd35d04b9b27418896d7cf8c663a",
-          "@@//Cargo.toml": "1c8ba46b769719f5cf9efd05192727a3e49ec085c49eaa47e6010eb83c310809",
+          "@@//Cargo.toml": "9afe6d332e3e8a8a7794062a944a03d4205f325212abb3b1c11097af6efebd82",
           "@@//crates/agent-application/Cargo.toml": "f5d4d38abc0b845ebca7e35604e97bfd27c649f978cc15f471434084376391b6",
           "@@//crates/agent-protocol/Cargo.toml": "125620e279bdef7b2ce0d2b3c57edcfd5296897a2ea47d3d4331f290adc3408b",
           "@@//crates/agent-runtime/Cargo.toml": "1a738fa9446cb8dd9f3be4fe19741a3ac04629759498108c72d319240e6c923c",
@@ -811,7 +811,7 @@
           "CARGO_BAZEL_GENERATOR_SHA256": null,
           "CARGO_BAZEL_GENERATOR_URL": null,
           "CARGO_BAZEL_ISOLATED": null,
-          "CARGO_BAZEL_REPIN": null,
+          "CARGO_BAZEL_REPIN": "1",
           "CARGO_BAZEL_REPIN_ONLY": null,
           "CARGO_BAZEL_TIMEOUT": null,
           "REPIN": null
