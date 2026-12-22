@@ -1,6 +1,6 @@
-"""A test that is built with Rust optimized whatever the run's flags are.
+"""A test that is built with Rust optimized whatever the test run's flags are.
 
-`.bazelrc` compiles Rust at opt-level 0, which compiles and links faster; a test that
+`.bazelrc` compiles the Rust of tests at opt-level 0, which compiles and links faster; a test that
 counts the instructions or the memory of optimized code cannot measure it there."""
 
 RUSTC_FLAGS = "@rules_rust//rust/settings:extra_rustc_flags"

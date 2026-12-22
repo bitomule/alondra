@@ -1,3 +1,4 @@
+// implements: github-reads
 //! The command a scenario's node hands Alondra with run_command: the runner's own program, which
 //! the daemon starts again in the task's worktree and which ends once the case says so, by writing
 //! the file it waits for.

@@ -44,7 +44,7 @@ SUITES = {
 }
 EDITED_FILE = "crates/domain-model/src/checklist.rs"
 RUSTC_FLAGS = "--@rules_rust//rust/settings:extra_rustc_flags="
-# The repository's `.bazelrc` already compiles Rust at opt-level 0, so each mode
+# The repository's `.bazelrc` already compiles the Rust of tests at opt-level 0, so each mode
 # states its own rustc flags: an empty list is the plain compilation mode.
 MODES = {
     "opt": ["-c", "opt", RUSTC_FLAGS],

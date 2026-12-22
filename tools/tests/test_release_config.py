@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: ci
 """Every build but a release and CI compiles the repository's libraries and binaries incrementally, never
 sandboxed; clippy never does and is cached everywhere; third-party crates keep their cache."""
 import os
