@@ -2,81 +2,86 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "090806f9d8cf4f40431b17a00541e77d",
+      "fingerprint": "42c5b43f95208a65c4b468abfe705873",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
+          "id": "task-flow/blocked-delivery/a-stray-ledger-file-blocks-nothing",
+          "digest": "aac953f4a66375b57d0f191e76f3fdd50c2ae2bf0c8435273af21dac8b451493"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/blocked-delivery/a-valid-entry-needs-no-validation",
+          "digest": "61c3d0f89adacc075843cb826e56cd32abb20cbf6f8cf59c766ac6bbae165c70"
+        },
+        {
+          "role": "child",
           "id": "task-flow/blocked-delivery/answer-twice",
-          "digest": "e79ec63aa7a870a4006957590cbf3b9be5ff6ba6dcfa3467d11dcb4f3e19a12d"
+          "digest": "b8a65d54eeef983f1e1fd5028ac9695f5aadf4252211d468e296ca8fb6770cf3"
         },
         {
           "role": "child",
           "id": "task-flow/blocked-delivery/base-missing-is-refused",
-          "digest": "2d788b4ae831896a7fca0dcf9a92c9c86bafea1a7970c2512892ff963df71b77"
+          "digest": "fb795695e5283414d6faff23dbf9566480d96310cf146cf10f9aed1ec2c3f7ef"
         },
         {
           "role": "child",
           "id": "task-flow/blocked-delivery/blocked-not-counted",
-          "digest": "c8c3d8b4d15032e98f7bb4d84131b616753b4c67c01b9be9555dd368e0933705"
+          "digest": "7a4f25e1e5ec54458fb029de29e997d2473c0baa0742bd44f02ff8366b7485b4"
         },
         {
           "role": "child",
           "id": "task-flow/blocked-delivery/changed-refusal-names-the-exit",
-          "digest": "9bcbdc9ef0b361a19da0f9549c845711185772b73a59769a9b003bd347ca21b8"
+          "digest": "97c97b51e7fe021e9096312686ba912b721feb531881a05b3f993537ee1bccdf"
         },
         {
           "role": "child",
           "id": "task-flow/blocked-delivery/conflict-refusal-names-the-exit",
-          "digest": "cabd10d275a1ba012705c174f562a8db32576e91bd1c2479a9aa4811e21bf268"
+          "digest": "25056f8c68d818e13c6166ec8da8bdbb06f57059b07161de9e81b155fc642b93"
         },
         {
           "role": "child",
           "id": "task-flow/blocked-delivery/delivers-without-new-validator",
-          "digest": "3290fee0242939890329240e2952ca6f48566b5fb40313aa943639e068215233"
-        },
-        {
-          "role": "child",
-          "id": "task-flow/blocked-delivery/lists-unrecorded-ledger-entries",
-          "digest": "7064f2f36a403ae41cd26d26cbc74878e58b4b25c67fbc44e74733949e10fe1b"
+          "digest": "862fbabb99b070d27402e5c6db9d9f84dd3c0c8cdeb9d1deee7502c2f812639d"
         },
         {
           "role": "child",
           "id": "task-flow/blocked-delivery/met-round-hands-back",
-          "digest": "88abb66928495e617985119ccb15a3c4ad7ebf4e049f8de8853234420f9ff18b"
+          "digest": "232a909a52eb791a310b42b9a15964c6c8be659606da0e42cb1631d318d8e393"
         },
         {
           "role": "child",
           "id": "task-flow/blocked-delivery/open-round-refusal-names-the-exit",
-          "digest": "79a896dd574fb06a60cc1e7b9f622245aa016a2a4d901ed582547752130e4ce3"
+          "digest": "c74d997100a5996511d8033c4698e970f03377deb0f9de0c4ee51455ececb5e2"
         },
         {
           "role": "child",
           "id": "task-flow/blocked-delivery/round-and-delivery-agree",
-          "digest": "2846dadbeab294db3df688131d3c22aea5b08b8f607ab93de855748f2d791802"
-        },
-        {
-          "role": "child",
-          "id": "task-flow/blocked-delivery/unrecorded-refusal-names-the-exit",
-          "digest": "42a1a501c5c32e81c65213d96e5dbc13864685907043964587711a9182783e27"
+          "digest": "4c60776b591947d7e7c0e747e3966d495768a4c1909e956e5fc50a9075cf4342"
         },
         {
           "role": "child",
           "id": "task-flow/blocked-delivery/validates-only-what-changed",
-          "digest": "1a6f00eaefd5a93a2bb1d84cc2f0b3725b46eb5f772bc83641eb4eac63bec3ce"
+          "digest": "db4e451dc1aaab790302dd1b762ed50e998b33d9855a5a2aa259236abe41c11d"
         },
         {
           "role": "child",
           "id": "task-flow/blocked-delivery/without-stages",
-          "digest": "47f1baf90c81077a4c77ffd4dd1af5d2399fd934450732bb81fa679baed026cd"
+          "digest": "47507527b9688b1393278a23e0dca52d30d076ad44cc49bf6aa210192c36ebf2"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "090806f9d8cf4f40431b17a00541e77d",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
