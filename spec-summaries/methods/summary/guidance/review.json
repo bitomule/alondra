@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0b775ace64521d3433be42f69a3b9a6c",
+      "fingerprint": "55a03f50d29a959fdc48e017cff0d39d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -10,6 +10,11 @@
           "role": "code",
           "id": "crates/cli-mcp/src/mcp.rs",
           "digest": "7f997b62ecf116c0207262a40b64e3e8"
+        },
+        {
+          "role": "code",
+          "id": "crates/daemon-server/Cargo.toml",
+          "digest": "c4304f99fbd71f440ac317096b0bad81"
         },
         {
           "role": "code",
@@ -57,6 +62,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "0b775ace64521d3433be42f69a3b9a6c",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f0a6b8965f30dbbaef5d1a52bbe60b65",
