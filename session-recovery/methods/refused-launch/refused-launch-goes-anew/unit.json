@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "bb17d914188c63ed2820db9d9ef9ebec",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/session_recovery.rs",
+          "digest": "e76565f9e8fa6440320f80c570dc512d"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_owner/session_recovery.rs",
+          "digest": "80b9e152bdb773adc0a14e5baebaa6f8"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_owner/session_refresh.rs",
+          "digest": "181fd2bdf76ccd8c8b192a56b2da4308"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "a92badd69cf83fd1faa382a60feeb9ee"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "cd6a5c38c357289277008904c6a8a77c"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "crates/domain-rules/src/session_recovery_tests.rs",
+          "digest": "946c8b9b317b1a73601df50e63d5fed7"
+        },
+        {
+          "role": "test",
+          "id": "crates/engine-sdk/src/sdk_owner/session_recovery_tests.rs",
+          "digest": "ef69f07c5d659b26486299f5037a8977"
+        },
+        {
+          "role": "test",
+          "id": "crates/views/src/session_recovery_language_tests.rs",
+          "digest": "d181bccd5033acd50cdb34d5dd5789b2"
+        }
+      ]
+    }
+  ]
+}

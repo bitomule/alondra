@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "291df78aef74a0341c81396c2618a9a2",
+      "fingerprint": "8c2640132702c34c2c224233ed415bd1",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "agent-host/fake-agy-acp.mjs",
-          "digest": "adc5ec213e66a01c8a629b03bf41611a"
+          "digest": "41883bc3e469acf893ad8b1515068d6a"
         },
         {
           "role": "implementation",
@@ -79,12 +79,12 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "a6c8fd5382bc2d2b00a5ed7f0b42c3e2"
+          "digest": "29dfa234349ebd56d21c6c5301c2bcf6"
         },
         {
           "role": "method",
           "id": "unit",
-          "digest": "f066e4738b06bca249e9828c11a09e87"
+          "digest": "cd6a5c38c357289277008904c6a8a77c"
         },
         {
           "role": "runner",
@@ -94,14 +94,19 @@
         {
           "role": "test",
           "id": "crates/engine-sdk/src/sdk_owner/antigravity_tests.rs",
-          "digest": "0c931df807e915d9f54896b0cb63f61f"
+          "digest": "bfeb9acca0f8872e7281da7eae5db7d9"
         },
         {
           "role": "test",
           "id": "crates/scenarios/cases/antigravity-forgotten-session-handoff/scenario.toml",
-          "digest": "9bc0a53436dc8debeaeb023c277d0746"
+          "digest": "63be4b76628749be5b21053cfc09b9ca"
         }
       ]
+    },
+    {
+      "fingerprint": "291df78aef74a0341c81396c2618a9a2",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "14961c9eab55ab534d5314f1c59d20df",

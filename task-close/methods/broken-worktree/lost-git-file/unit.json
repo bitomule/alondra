@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "8cd8d5b55afa5747e843bb4a5aa0813a",
+      "fingerprint": "7741c39c237b5f550bea1fc43e1473e6",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/checks.rs",
-          "digest": "60e9f644e95bc25da3d3ff1d250fab13"
+          "digest": "15c63f2c4f67e8e515aecbe52fc1dc77"
         },
         {
           "role": "implementation",
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/lifecycle.rs",
-          "digest": "288a9bfc58d2cd46bdcc0ea6ceade1a4"
+          "digest": "fddb8b5256b1a35f641243c987590397"
         },
         {
           "role": "implementation",
@@ -74,12 +74,12 @@
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/worktrees.rs",
-          "digest": "511bc816d627ba031af01d85c3ba9047"
+          "digest": "624ee4fa01a7e5faf51fd0abffa4ef70"
         },
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/task_closer.rs",
-          "digest": "4dd84f8d18afcd36827d4ee9a3ac0155"
+          "digest": "318cef8a4afd0fba4608d13d8b4f4623"
         },
         {
           "role": "implementation",
@@ -144,7 +144,7 @@
         {
           "role": "implementation",
           "id": "docs/architecture/worktrees.md",
-          "digest": "33ca86d8ec8fe1947d688709c3bef9cc"
+          "digest": "7d00ba4767ca8583ffbbf0019f4d6330"
         },
         {
           "role": "meaning",
@@ -167,6 +167,11 @@
           "digest": "b69fdc6ac45343e6188e7d5d7ce26497"
         }
       ]
+    },
+    {
+      "fingerprint": "8cd8d5b55afa5747e843bb4a5aa0813a",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "52ad89e0fe4062ed9d68ccbc6729fcbe",
