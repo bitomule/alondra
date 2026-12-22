@@ -148,7 +148,7 @@ fn a_task_nobody_can_move_lends_its_slot() {
         let queued = vec![];
         let state = domain.state().unwrap();
         let given = grant_turns(&*domain, &state, &mut domain.admission().lock(), queued, BASE);
-        assert_eq!(given, [TaskId::from("t-b")], "{what}");
+        assert_eq!(given.given, [TaskId::from("t-b")], "{what}");
         assert_eq!(working(&domain), 1, "{what}");
         assert!(owns(&domain, "t-a"), "{what}");
     }
@@ -167,6 +167,24 @@ fn a_task_the_user_answers_goes_on_at_once_ahead_of_everything() {
     assert!(may_take_turn(&domain, "t-a", BASE), "it takes its turn in the same decision");
     assert_eq!(working(&domain), 2);
     assert!(matches!(domain.admission().ask(&*domain, high, BASE), Err(Hold::Slots { working: 2, limit: 1 })));
+}
+
+/// The gate's look and the node's owner may each be the first to see the answer: both leave the same
+/// records.
+#[test]
+fn a_turn_that_goes_on_at_once_never_reads_as_waiting_whoever_looks_first() {
+    for owner_first in [true, false] {
+        let (_home, domain) = one_lends_and_one_borrows();
+        user_answers(&domain);
+        let before = domain.state().unwrap().revision;
+        if owner_first {
+            assert!(may_take_turn(&domain, "t-a", BASE));
+        }
+        look(&domain, BASE);
+        assert!(domain.admission().gave_slot(&"t-a".into()));
+        assert_eq!(domain.state().unwrap().revision, before, "the owner first: {owner_first}");
+        assert_eq!(domain.state().unwrap().tasks[&TaskId::from("t-a")].slot.waits_since(), None, "the owner first: {owner_first}");
+    }
 }
 
 /// Three tasks: the answered one is beyond the limit by the age of its slot, and still goes on.

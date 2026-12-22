@@ -259,6 +259,32 @@ pub enum Command {
     ResumeQueuedTask {
         task_id: TaskId,
     },
+    /// A host of the task started: the task has this one from now on.
+    RecordHostStarted {
+        task_id: TaskId,
+        incarnation: crate::slot::HostIncarnation,
+    },
+    RecordHostExited {
+        task_id: TaskId,
+        incarnation: crate::slot::HostIncarnation,
+    },
+    /// The admission gate gives a queued task a working slot: it is its own from this revision.
+    GrantSlot {
+        task_id: TaskId,
+    },
+    /// The gate saw a turn of these tasks waiting at `at`.
+    StampQueued {
+        task_ids: BTreeSet<TaskId>,
+        at: Millis,
+    },
+    /// Alondra started: the hosts still alive, by task; every other one is recorded dead, and no task loses its slot.
+    ReconcileHosts {
+        alive: BTreeMap<TaskId, crate::slot::HostIncarnation>,
+    },
+    /// When each task started waiting for its turn, as a gate of an older version recorded it.
+    ImportQueueTimes {
+        since: BTreeMap<TaskId, Millis>,
+    },
     /// What the final delivery of a task that blocks others concluded about them.
     RecordVerdict {
         task_id: TaskId,
