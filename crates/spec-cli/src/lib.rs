@@ -1,3 +1,4 @@
+// implements: spec-cli
 //! `alondra spec`: what the specs of a repository need validated, and the commands that run a
 //! component's suites and record a verdict. It reads the files git lists and never talks to the
 //! service (`docs/architecture/specs.md`).
