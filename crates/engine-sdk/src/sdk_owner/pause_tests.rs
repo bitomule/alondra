@@ -407,6 +407,20 @@ mod held_turns {
         slice.domain.stop_sdk_owners();
     }
 
+    // spec: disk-gate/room-wakes/pending-message-replaces-the-line [unit]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_task_resting_on_the_disk_with_a_message_pending_is_handed_that_message_and_no_extra_line() {
+        let slice = Slice::new();
+        rested_on_the_disk(&slice).await;
+        let starts = slice.starts().len();
+        tell(&slice);
+        measure_disk(&slice, 100_000_000_000);
+        gate_look(&slice).await;
+        until_handed(&slice, &slice.domain, MESSAGE).await;
+        assert_eq!((slice.starts().len(), handed(&slice, MESSAGE), handed(&slice, DISK_ROOM_AGAIN)), (starts + 1, 1, 0));
+        slice.domain.stop_sdk_owners();
+    }
+
     // spec: disk-gate/room-wakes/restart-keeps-the-disk-wait [unit]
     #[tokio::test(flavor = "multi_thread")]
     async fn a_restart_keeps_the_wait_for_the_disk() {
