@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "bdba5afc82deee4f1b1025e8ae587da4",
+      "fingerprint": "fd1bfb66e0c4fd53e5013f22ed18483e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -15,6 +15,16 @@
           "role": "contract",
           "id": "specs/spec-engine/surface.txt",
           "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/domain_delivery.rs",
+          "digest": "102d31d2c92644ff4ca372a115b1d7f9"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/engine_tests/pauses_tests.rs",
+          "digest": "89f04d5680b685e5be4f811a7248645b"
         },
         {
           "role": "implementation",
@@ -48,13 +58,43 @@
         },
         {
           "role": "implementation",
+          "id": "crates/domain-model/src/command.rs",
+          "digest": "cd2965e19632a2c491d88c561d6d6f94"
+        },
+        {
+          "role": "implementation",
           "id": "crates/domain-model/src/delivery_validation.rs",
-          "digest": "be7cb6e47557935e9fa46edb28d905bc"
+          "digest": "6d598b54b015918a6fa5193da50c320b"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/lib.rs",
+          "digest": "6f131257ae2883a452ce0d68547ed11b"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/node_machine.rs",
+          "digest": "c43fbb8679d985d375fae0e5916546e7"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/read_index.rs",
+          "digest": "f023b20b80a0ecb75c81ee0f99932654"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/refusal.rs",
           "digest": "f29a9d64852b2e5071ecd01e01538d2c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/situation.rs",
+          "digest": "77d0ba08cd552295c18920a44ffb442b"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/slot.rs",
+          "digest": "795b66533ceedd4f63d179b25516f3a5"
         },
         {
           "role": "implementation",
@@ -75,6 +115,11 @@
           "role": "implementation",
           "id": "crates/domain-rules/BUILD.bazel",
           "digest": "48edc42556dde594455984d33de93ba6"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-rules/src/ownership_tests.rs",
+          "digest": "76571e7ca65c9bc28355943386bb92af"
         },
         {
           "role": "implementation",
@@ -104,7 +149,17 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules/validation_rules.rs",
-          "digest": "7aed1defaf5f1637c45eb1a33be551f0"
+          "digest": "1a4c84a835698f8680752aedb0845c10"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-rules/src/sdk_node_tests.rs",
+          "digest": "8c1d29b1d9256e0cf38694c157b27c91"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-rules/src/situation_tests.rs",
+          "digest": "bb2466114c7af173fa779960fd4d464c"
         },
         {
           "role": "implementation",
@@ -113,18 +168,103 @@
         },
         {
           "role": "implementation",
+          "id": "crates/domain-rules/src/transition_cost_tests.rs",
+          "digest": "5f05d4c6eb92ee80caad1643f388c0b3"
+        },
+        {
+          "role": "implementation",
           "id": "crates/domain-rules/src/validation_tests.rs",
-          "digest": "bbb42465b566d651b87365a6e8ca5e9d"
+          "digest": "e8599af115a720ec60ecf5c57e5889ea"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-kernel/src/domain_runtime.rs",
+          "digest": "3e530aa8f288c89780a3b2d1c3c06c43"
         },
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/probata_reading.rs",
-          "digest": "257fec1c2984bf552921d5c097eb340f"
+          "digest": "3ed50a7ff9b42ea4cf35e760ea07b7ae"
         },
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/spec_reading.rs",
-          "digest": "5575b05d3f699b2499b7e6594d8a3947"
+          "digest": "8f3a521fee7e324230a15c6c5f592ee5"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/auto_launch/tests.rs",
+          "digest": "cb3684bd6e858d1676988e1999f6eacd"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/domain_schedule_runner.rs",
+          "digest": "1471d184c0f7542dfe432a7a1c952d7a"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/engine_fixtures/sdk_node_fixture.rs",
+          "digest": "338d94d0db4964621a5e8c7bd42a07e2"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/engine_tests/pauses_tests.rs",
+          "digest": "b735db1074b05b1de66f39e5243a7509"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_owner/codex_tests.rs",
+          "digest": "73257ca6f4e1c972729742b0ef87a6ad"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_owner/fixtures.rs",
+          "digest": "4ed0c5d84fe036f750f441137a74ec38"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_owner/release_tests.rs",
+          "digest": "ef085b6992daedf8a93ed06d8e2e5a1a"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/machine-model/src/lib.rs",
+          "digest": "94e976d2173de2944274003a6de7472a"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/a-permission-answer-goes-on-with-no-slot-free-and-is-not-given-again-after-a-restart/scenario.toml",
+          "digest": "9287ccfcb6efc5d5cf5aff6fa3ac9a9e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/paused-node-coming-back-can-be-paused-again/scenario.toml",
+          "digest": "d0ec62ff946ffa44420112f553f1d37f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/src/lib.rs",
+          "digest": "7120f78a2068283ea61b944ea93db9bf"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/src/repository.rs",
+          "digest": "ee92923e99afccca1270cdb2eaf8b498"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/src/repository/schedule_tests.rs",
+          "digest": "1fb145f7e8234f9c2b97f267b6ea7060"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/src/schedule_acceptance_tests.rs",
+          "digest": "3fb76a0f0a38668df2c52beb2ae16f5a"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/src/tests.rs",
+          "digest": "1968adcaf4716984e7c6a32d4c886cd3"
         },
         {
           "role": "implementation",
@@ -134,12 +274,12 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "47c35cca34fe2701560297aa81509c9a"
+          "digest": "4283b9537fa2f64e47b935ad95d17519"
         },
         {
           "role": "method",
           "id": "unit",
-          "digest": "b1cbe2f1c65f27abc94d3553ece796c7"
+          "digest": "bbfd6bf4850ac6bb3a81ff1a0bbdf5ad"
         },
         {
           "role": "runner",
@@ -149,9 +289,14 @@
         {
           "role": "test",
           "id": "crates/domain-rules/src/task_flow_tests.rs",
-          "digest": "0c1c70d1a2f07f7ac3ddf638358311d8"
+          "digest": "42ce8129aa066b021fa16ec842d05e3d"
         }
       ]
+    },
+    {
+      "fingerprint": "bdba5afc82deee4f1b1025e8ae587da4",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "693d9471afcefa771cdad56ebfe22be1",
