@@ -20,7 +20,6 @@ targets = [
   ["apple/Data/Feed/Tests/AccountKeyIntentTests.swift", "//apple/Contract:AlondraContractTests"],
   ["apple/Data/Feed/Tests/AccountKeyIntentTests.swift", "//apple/Data/Feed:AlondraFeedTests"],
   ["apple/Data/Feed/Tests/AccountKeyIntentTests.swift", "//apple/Features:AlondraFeaturesTests"],
-  ["apple/Design/Tests/UsageExhaustedWordingTests.swift", "//apple/Design:AlondraDesignTests"],
   ["apple/Features/Tests/Settings/AccountKeyFeatureTests.swift", "//apple/Contract:AlondraContractTests"],
   ["apple/Features/Tests/Settings/AccountKeyFeatureTests.swift", "//apple/Data/Feed:AlondraFeedTests"],
   ["apple/Features/Tests/Settings/AccountKeyFeatureTests.swift", "//apple/Features:AlondraFeaturesTests"],
