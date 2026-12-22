@@ -57,7 +57,7 @@ build from a clean Mac is in [`docs/building-from-source.md`](docs/building-from
    request by what changes (`Reselect disabled providers before first launch`); link the issue it
    closes as `Closes #N` in the description.
 2. Make `make build` and `make test` pass; run `alondra spec validate`. It lists every suite and
-   judgment your change leaves without a record for its files; record them as `AGENTS.md` says
+   judgment your change leaves without a record for its files; record them as `docs/agents/closing.md` says
    (`## Specs`) until it lists nothing.
 3. Open the pull request with the template filled in.
 4. A maintainer reviews it. A change to `.github`, `deploy`, `tools/ci` or the files that choose
