@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "f0c49bdba52eb09a332700d3ea147897",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-close/session-change/close-after-the-change-is-aborted",
+          "digest": "14c02a843cdce1327f30024ffd5a078c73fb563f54d513dbe36f6d1cc9265e78"
+        },
+        {
+          "role": "child",
+          "id": "task-close/session-change/close-waits-for-the-change",
+          "digest": "4ebb58faf71b34916c2cfe29c70b3308473064c2dfce7283da275d3e2e67f70f"
+        },
+        {
+          "role": "child",
+          "id": "task-close/session-change/held-by-alondra-is-named",
+          "digest": "cae452d88dc6fd6bb4c287394894fa4785700f71893994b7a2e8c8285ea1bf41"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
