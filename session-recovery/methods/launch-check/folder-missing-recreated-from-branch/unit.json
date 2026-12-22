@@ -2,39 +2,34 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6032428616d478602d3da1d6c6dc2f35",
+      "fingerprint": "3e342a4c92d845d27616e2c888b5150d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
-          "id": "crates/domain-model/src/host_outcome.rs",
-          "digest": "fcca624556496996e455b145bbe7e78f"
-        },
-        {
-          "role": "implementation",
           "id": "crates/domain-model/src/session_recovery.rs",
-          "digest": "75d76e0905e4e56ab99abcabb13194e5"
+          "digest": "e2b90b250806a6fec545bccb2a06b6cb"
         },
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/session_recovery.rs",
-          "digest": "9903058685cdcab428024f1d374e1b49"
+          "digest": "77dc4dd70c737d7ace8380c221dc7cf0"
         },
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/session_refresh.rs",
-          "digest": "f21fbfd2b331f45c3abac9d7c04d1a7a"
+          "digest": "181fd2bdf76ccd8c8b192a56b2da4308"
         },
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "5874e09790c1ae2a29664678be7f11a4"
+          "digest": "afc623884439276a098a164dc7fe48a2"
         },
         {
           "role": "method",
           "id": "unit",
-          "digest": "fb11138a9d0fde6e0a1bb135a5895d1f"
+          "digest": "cc7f98f200d9728e34e8b81d7c9e721e"
         },
         {
           "role": "runner",
@@ -44,12 +39,12 @@
         {
           "role": "test",
           "id": "crates/domain-rules/src/session_recovery_tests.rs",
-          "digest": "ad2e03b963faa67d5fef4d1b7298c463"
+          "digest": "679ebf38a11dd21a5d658d223dacb3fc"
         },
         {
           "role": "test",
           "id": "crates/engine-sdk/src/sdk_owner/session_recovery_tests.rs",
-          "digest": "ae52ff5e9f5963c3d9bdca0400b07334"
+          "digest": "0a2ad69e2f3fb66079e5ae4c4d1c5102"
         },
         {
           "role": "test",
@@ -59,9 +54,14 @@
         {
           "role": "test",
           "id": "crates/views/src/session_recovery_language_tests.rs",
-          "digest": "c07c7b29ff6a51e67baab05585ae1a7c"
+          "digest": "3ce42edaa32a7d23830e0e0385e3ece6"
         }
       ]
+    },
+    {
+      "fingerprint": "6032428616d478602d3da1d6c6dc2f35",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a7f560fe5597b87646da1153fb2af2ee",

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "34bd6b8b4a988470405f040734085d14",
+      "fingerprint": "f6cf0599c431e1075947e9de85e1500f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/command-runs/src/lib.rs",
-          "digest": "0abcfacbbd54d07ad6f6a8766cf5db72"
+          "digest": "75ed97836504a3dd8b3591f11a1b9874"
         },
         {
           "role": "implementation",
@@ -39,7 +39,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "fb11138a9d0fde6e0a1bb135a5895d1f"
+          "digest": "cc7f98f200d9728e34e8b81d7c9e721e"
         },
         {
           "role": "runner",
@@ -49,9 +49,14 @@
         {
           "role": "test",
           "id": "crates/engine-admission/src/command_slot_tests.rs",
-          "digest": "0b4f06e4f4121596782068699c5a38c5"
+          "digest": "9459328e1d8aceba478a1b5b0f3c9b2a"
         }
       ]
+    },
+    {
+      "fingerprint": "34bd6b8b4a988470405f040734085d14",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "e58f01a19bbe42818fc19a6cb164f762",

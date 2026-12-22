@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e55136a8995cfc615c1c1884f4630a77",
+      "fingerprint": "30bdda20118aec355bd5887ba872a1b6",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "fb11138a9d0fde6e0a1bb135a5895d1f"
+          "digest": "cc7f98f200d9728e34e8b81d7c9e721e"
         },
         {
           "role": "runner",
@@ -34,9 +34,14 @@
         {
           "role": "test",
           "id": "crates/views/src/task_screens_tests.rs",
-          "digest": "7b1a3a710b81a1dfd1d794248dcaa044"
+          "digest": "fd8ccbd3c239991038373dac447c468f"
         }
       ]
+    },
+    {
+      "fingerprint": "e55136a8995cfc615c1c1884f4630a77",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "7e3fdb9d503773f79e9f1a0862827df2",
