@@ -2,46 +2,61 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0758c8be507ac86644b8bc9f6c0dd0b9",
+      "fingerprint": "70a524fecb8383f7db66dee1830c5147",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "spec-engine/repository-check/leftover-fails",
-          "digest": "4d4fb8a825139cf9b83ff75ef6d2d4f884c6d001ccaeb98be8682c482423c759"
+          "digest": "135d97ec163532ad91030966131d2c3f10a3ab851c88c9b819d743e4304882cd"
         },
         {
           "role": "child",
           "id": "spec-engine/repository-check/line-reference-fails",
-          "digest": "11d9a2f8bfaee3da31f48577fd0830f3067f07c050037015cb7f599276f07ecc"
+          "digest": "cb70cfbff4896cfb1f9f23ba1fe163a86da2d058979d7cf73577d517adaca4ae"
         },
         {
           "role": "child",
           "id": "spec-engine/repository-check/missing-judgment-passes",
-          "digest": "48a5d148843cb74b13d65521b0de3a09430bdda9b8cf933adecfebc3e90cdbe3"
+          "digest": "01d45912a8f27bced907cf6d4b785dd4f9fbca833f7f61f3cffba393d52da651"
         },
         {
           "role": "child",
           "id": "spec-engine/repository-check/stale-suite-fails",
-          "digest": "390c9cd680d38cfc55aa8b11fd58e3b71a4a068f1026e7667c5d0385d1b0a5a8"
+          "digest": "0ad4f6247ff0fbc442eeadb34eeca6440c286d00dcfb8a6fcfb398cc8d5a5c23"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/repository-check/test-outside-its-suite-fails",
+          "digest": "4c473384cf96c12663a89a574ec8e9c4f7c49d90397e27901753df1a936887a2"
         },
         {
           "role": "child",
           "id": "spec-engine/repository-check/unmet-judgment-fails",
-          "digest": "b0f1479f2f4b44db4490798da75ff13b110b733dd28dd02dbf986b47e69ba1fe"
+          "digest": "84c5bb0bba6f8e3ec1ef6890db34a8e846deedae517229bae75207b849dd2b70"
         },
         {
           "role": "child",
           "id": "spec-engine/repository-check/unreadable-ledger-fails",
-          "digest": "0c2682e6f86aab5f0e6bd92c12629022bfde72b3075f6c4df721d3046e99bc04"
+          "digest": "ab140b144e85f6e29ae8b84cd6710d38b214296e5e828d7f6b09a8a1f60999a4"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/repository-check/untested-scenario-fails",
+          "digest": "2c98f7894fdc4111b7698444dc5106d1dfe8ae1bb90f1c88f4d397983bea88e9"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "0758c8be507ac86644b8bc9f6c0dd0b9",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     },
     {
