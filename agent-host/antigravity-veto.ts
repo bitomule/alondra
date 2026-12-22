@@ -1,3 +1,4 @@
+// implements: antigravity
 import { isAbsolute, resolve } from 'node:path';
 import { refusal } from './node-veto.js';
 
