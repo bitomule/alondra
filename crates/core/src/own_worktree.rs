@@ -457,7 +457,7 @@ impl Here<'_> {
     /// repository nested in the worktree, or a `.git` pointed at a folder the node wrote, could make
     /// git run what its configuration names.
     fn own_repository(&self, repository: &Path) -> Result<(), Keeps> {
-        let output = std::process::Command::new("git")
+        let output = alondra_foundation::outside::Command::new("git")
             .current_dir(&self.base)
             .args(["-c", "core.fsmonitor=false", "rev-parse", "--path-format=absolute", "--show-toplevel", "--absolute-git-dir", "--git-common-dir"])
             .args(["--git-path", "hooks/post-checkout"])
