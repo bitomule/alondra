@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d3bef2687d080309c089150497feadb2",
+      "fingerprint": "d214b91f0b2f3edd80e15227a672bd1a",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -124,7 +124,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/ownership_tests.rs",
-          "digest": "76571e7ca65c9bc28355943386bb92af"
+          "digest": "49f6b1a666899fbbe150c0a2822285fc"
         },
         {
           "role": "implementation",
@@ -312,6 +312,11 @@
           "digest": "4cb72608622de0ac8e4483001c165358"
         }
       ]
+    },
+    {
+      "fingerprint": "d3bef2687d080309c089150497feadb2",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "016e12bb03f889738e6009c758036e82",
