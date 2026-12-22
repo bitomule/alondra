@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ae4abbaf25122c05ecc2bfe34ed04ff4",
+      "fingerprint": "527e28e3ed88e8b46380108d8163030a",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": ".bazelrc",
-          "digest": "a47a45aa817c46e3797a95e1f7325eb3"
+          "digest": "ceb6eca45f8e8719f6b0d8bfee262e54"
         },
         {
           "role": "implementation",
@@ -24,7 +24,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "cc7f98f200d9728e34e8b81d7c9e721e"
+          "digest": "cd6a5c38c357289277008904c6a8a77c"
         },
         {
           "role": "runner",
@@ -37,6 +37,11 @@
           "digest": "83a0116dc20e64a07cf7e6db1b28ac8b"
         }
       ]
+    },
+    {
+      "fingerprint": "ae4abbaf25122c05ecc2bfe34ed04ff4",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "0e00046ccfecf8da42b0a4d4d77cba6d",

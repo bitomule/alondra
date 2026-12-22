@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "57392928ee349427d8817efda20da424",
+      "fingerprint": "61255c34336c8af8d3362089f0ab17f3",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -79,7 +79,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "cc7f98f200d9728e34e8b81d7c9e721e"
+          "digest": "cd6a5c38c357289277008904c6a8a77c"
         },
         {
           "role": "runner",
@@ -89,9 +89,14 @@
         {
           "role": "test",
           "id": "crates/spec-cli/tests/boundary.rs",
-          "digest": "e39a27a0fef25427144289fad0a9d6de"
+          "digest": "b03f101d7abf40158300c5470f3bf94e"
         }
       ]
+    },
+    {
+      "fingerprint": "57392928ee349427d8817efda20da424",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "947d2ae5e917a3ef0159c103c9e28f12",

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d5df3adeaacf993128e0d3f68f035061",
+      "fingerprint": "c1e8663c28e37dea5effdc6c8838009e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/spec_checks.rs",
-          "digest": "16e0d3dc55bffc45a1b9db0bbe73b492"
+          "digest": "8ec21299c4aa742ff9c75765c3fdc546"
         },
         {
           "role": "implementation",
@@ -79,17 +79,17 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules/open_pr.rs",
-          "digest": "2766d3758980ab812f5d5c992f23dd02"
+          "digest": "497f2e8414bd32458de4f718253eee31"
         },
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules/pr_identity.rs",
-          "digest": "c3db4aecd98bff8d41573a9b932290ca"
+          "digest": "872292a47e36ac4d0364c5eee7177317"
         },
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules/spec_rules.rs",
-          "digest": "ba954c026ac07c431dcb66aab7e2414d"
+          "digest": "356631696ba3beb3f6dbfaea9b94456c"
         },
         {
           "role": "implementation",
@@ -119,7 +119,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/spec_reading.rs",
-          "digest": "bcb5b30c289dd07333fc4f98c4447156"
+          "digest": "8468a905836318e9050069e2208d308d"
         },
         {
           "role": "implementation",
@@ -144,9 +144,14 @@
         {
           "role": "test",
           "id": "crates/domain-rules/src/spec_tests.rs",
-          "digest": "b8307d14d9d4f768754b35b460146217"
+          "digest": "5dfa5a2463b2108328122e74e7c4d921"
         }
       ]
+    },
+    {
+      "fingerprint": "d5df3adeaacf993128e0d3f68f035061",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "cfae1562318ca2e4c72638bfb31e740c",

@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "5a4ef2dce9434da610a6b079f9f72a34",
-      "verdict": "met",
+      "fingerprint": "83315df655ad36b3ff7d0cd27613e3d9",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
@@ -84,7 +84,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "cc7f98f200d9728e34e8b81d7c9e721e"
+          "digest": "cd6a5c38c357289277008904c6a8a77c"
         },
         {
           "role": "runner",
@@ -94,9 +94,14 @@
         {
           "role": "test",
           "id": "crates/daemon-server/src/views/actions.rs",
-          "digest": "23a62397289022de015b7d843a147562"
+          "digest": "d443b4fed6279c7b45808de2b8626181"
         }
       ]
+    },
+    {
+      "fingerprint": "5a4ef2dce9434da610a6b079f9f72a34",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a9d5661fb6b0db626a8d4b525c909eed",
