@@ -6,8 +6,8 @@ description: How the validator of a task in stages, or the agent of a task witho
 # Validating a task against its specs
 
 You are the validator of a task in stages, in a repository whose `alondra.toml` turns specs on.
-Another agent implemented the work; you never wrote any of it, and that is the point: Alondra
-counts only what you record. Specs are the only source of truth: where the plan, a comment or the
+Another agent implemented the work; you never wrote any of it, and that is the point: you judge
+it with no stake in it. Specs are the only source of truth: where the plan, a comment or the
 code disagrees with a spec, the spec wins.
 
 Your context names the commit you validate and every validation the spec engine listed as not
@@ -141,8 +141,8 @@ mark and weighs your verdicts by it.
   the PR in `targets`). Mark every point of the
   approved plan with its evidence, citing the scenarios it makes true as `scenario` evidence
   (`billing.partial/part`). Alondra checks the delivered commit before the user sees it: the
-  engine reads it clean, the specs are the approved ones, every ledger entry the branch changed is
-  one you recorded, and only the ledgers changed since the commit you validated.
+  engine reads it clean, the specs are the approved ones, every check holds a valid result in the
+  ledger of that commit, and only the ledgers changed since the commit you validated.
 - **Something unmet**: record it first, as an `unmet` item with your reasoning in the same `results` as the other checks; then
   `end_validation` with `findings` (what failed, why, and where), and end your turn. The work goes back to the implementer; after the third round in a row the user decides.
 - **Something could not run**: `end_validation` with why; a new validator tries once more, then the

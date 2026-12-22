@@ -344,7 +344,7 @@ fn listed<'a>(items: impl IntoIterator<Item = &'a String>) -> String {
 const LISTED_IN_REFUSAL: usize = 20;
 
 /// How a validator goes on in a project Probata reads.
-const SHARED_WAY_OUT: &str = "`alondra spec run` runs the tests and `alondra spec record` writes each judgment to the ledger; ask the user with `ask` and `judges` for the ones a person gives. \
+const SHARED_WAY_OUT: &str = "`alondra spec run` runs the tests and record_validation writes each judgment to the ledger; ask the user with `ask` and `judges` for the ones a person gives. \
     Record the results of each component together in one call of record_validation with `results` and deliver again: nothing of the ledger is committed.";
 
 fn named(items: &[ValidationItem]) -> Vec<String> {
