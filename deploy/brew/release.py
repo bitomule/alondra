@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: ci/release-from-ci
 """Validate public payloads and publish without replacing an existing asset."""
 import argparse
 import base64

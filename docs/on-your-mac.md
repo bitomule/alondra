@@ -11,6 +11,7 @@ agent can do. Provider requests can include your prompts and code; configured MC
 repository hooks and commands can access more files and services.
 
 ## Programs installed and started
+<!-- implements: ci/release-from-ci -->
 
 | Program or component | When it runs and what it does | Source |
 |---|---|---|

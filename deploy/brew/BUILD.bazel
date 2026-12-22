@@ -1,3 +1,4 @@
+# implements: ci/release-from-ci
 load("//bazel/rules:tree.bzl", "repo_tree")
 filegroup(
     name = "license_inputs",

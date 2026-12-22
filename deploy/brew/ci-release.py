@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: ci/release-from-ci
 """Release job of GitHub Actions, a whole release: builds, signs and notarizes what a release ships, tests
 and rehearses those archives, and only then uploads them to the tap, tags the source commit, publishes the
 release and writes the formula. Run again after a cut, it goes on with the archives it had uploaded."""

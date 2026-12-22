@@ -1,3 +1,4 @@
+# implements: ci/release-from-ci
 """In-process doubles of the programs a release runs: git, bazelisk, the packager, codesign, security,
 notarytool, the upgrade rehearsal and gh (the REST API of the tap and of the source repository).
 `subprocess.run` is replaced, so nothing is executed and every call is recorded."""

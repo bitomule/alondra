@@ -44,6 +44,7 @@ The job runs on `ubuntu-24.04`, checks out the pull request's merge commit and:
 the same pull request.
 
 ## Credentials and releases
+<!-- implements: ci/release-from-ci -->
 
 The workflow grants `GITHUB_TOKEN` only `contents: read`. Checkout does not persist its credential. No repository secrets are referenced,
 and there is no `pull_request_target`, deployment environment, self-hosted runner or publication

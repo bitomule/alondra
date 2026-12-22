@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: ci/release-from-ci
 """Upgrade rehearsal: the previous release must replace itself with this one on homes the two releases write.
 
 Every case starts from invented data inside the rehearsal's own folder. Only `--case live` reads a

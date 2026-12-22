@@ -1,3 +1,4 @@
+<!-- implements: ci/release-from-ci -->
 # Releasing
 
 GitHub Actions makes a whole release, and the maintainer only approves it

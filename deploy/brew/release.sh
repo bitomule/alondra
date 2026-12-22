@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# implements: ci/release-from-ci
 # A whole release on this Mac, for a day GitHub Actions cannot make one. Signing keys stay in its keychain.
 set -euo pipefail
 if [ "${GITHUB_ACTIONS:-}" = true ]; then

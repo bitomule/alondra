@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: ci/release-from-ci
 """A whole release on the maintainer's Mac, the reserve for a day GitHub Actions cannot make one
 (ci-release.py); never exports signing keys or starts hosted jobs."""
 import argparse
