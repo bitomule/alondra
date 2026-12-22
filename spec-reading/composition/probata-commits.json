@@ -56,8 +56,7 @@
           "id": "rule",
           "digest": "af204d752233f2f6870704dccdf8493c1ffd8499e3f5288b62172b86e4e01da8"
         }
-      ],
-      "model": "claude-sonnet-5-5"
+      ]
     }
   ]
 }
