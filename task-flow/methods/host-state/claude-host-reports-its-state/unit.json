@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "fe712d84e6b6054630ecdf932c7b2301",
+      "fingerprint": "885d5e99040672f5b87ed109afb12bc3",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -39,7 +39,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/checks/stall.rs",
-          "digest": "a8e4eed67130137c9c0713f3039f7473"
+          "digest": "8e37d1eeff492f175f21149d8475ae29"
         },
         {
           "role": "implementation",
@@ -54,7 +54,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/stages.rs",
-          "digest": "7ae0f3bd9475234fc1ed0ebec067c3d0"
+          "digest": "54739dafa52b35db6c2b9d19f6bac78f"
         },
         {
           "role": "implementation",
@@ -99,7 +99,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/stage_rules.rs",
-          "digest": "e7fb2f19d60996b6ea1440400a4d5035"
+          "digest": "613925682caeecc7a0c1c8e43163cefc"
         },
         {
           "role": "implementation",
@@ -114,12 +114,12 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "e6ff14c1db9b15be336bbaabb04fefe4"
+          "digest": "c71a4f8eb9b56fd5efc85020a0015f25"
         },
         {
           "role": "method",
           "id": "unit",
-          "digest": "cd6a5c38c357289277008904c6a8a77c"
+          "digest": "f066e4738b06bca249e9828c11a09e87"
         },
         {
           "role": "runner",
@@ -132,6 +132,11 @@
           "digest": "ff32a429e74230a094d7d6ada2f8a8e8"
         }
       ]
+    },
+    {
+      "fingerprint": "fe712d84e6b6054630ecdf932c7b2301",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "4681a4512f6d2cedc554c38ba538b6bf",

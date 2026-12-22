@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "c0182777f2a362353c710f0da773460f",
+      "fingerprint": "a29e77d0b33b1851ccccac5344d32488",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "e1be7f75913ba1c71b9ad7459b8e5ab7"
+          "digest": "f066e4738b06bca249e9828c11a09e87"
         },
         {
           "role": "runner",
@@ -29,9 +29,14 @@
         {
           "role": "test",
           "id": "crates/store/src/context_handoff.rs",
-          "digest": "f60927d640880852e7223332e3f8e138"
+          "digest": "4dc9de02625bf968f8a9aacb6d79b49e"
         }
       ]
+    },
+    {
+      "fingerprint": "c0182777f2a362353c710f0da773460f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "69a33050b4dcda533880fb819d0802bc",

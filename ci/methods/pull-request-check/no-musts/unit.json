@@ -2,19 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "14c2994aee21701c841725748b028b4a",
+      "fingerprint": "916ff1227f24469d544868dd66fddc96",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": ".bazelrc",
-          "digest": "a47a45aa817c46e3797a95e1f7325eb3"
-        },
-        {
-          "role": "implementation",
-          "id": "Makefile",
-          "digest": "cc2db6e5908e52db8752c76b3320c836"
+          "digest": "34c2e25e053e8bbac0b780b705bd7d82"
         },
         {
           "role": "meaning",
@@ -24,7 +19,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "cd6a5c38c357289277008904c6a8a77c"
+          "digest": "f066e4738b06bca249e9828c11a09e87"
         },
         {
           "role": "runner",
@@ -37,6 +32,11 @@
           "digest": "83a0116dc20e64a07cf7e6db1b28ac8b"
         }
       ]
+    },
+    {
+      "fingerprint": "14c2994aee21701c841725748b028b4a",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "9b50f3fbcb4ce04dfe7c95f5178245e2",

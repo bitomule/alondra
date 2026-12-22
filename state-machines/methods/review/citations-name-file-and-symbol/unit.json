@@ -2,15 +2,10 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "71c54eccf2b3f2c4a5a95593b9ae3d70",
+      "fingerprint": "93f3c425360bd8449af1a1f3a8d37967",
       "verdict": "met",
       "evidence": [],
       "inputs": [
-        {
-          "role": "implementation",
-          "id": "docs/architecture/state-machines.md",
-          "digest": "c5c7d672fbd23a1db063d13e0d509660"
-        },
         {
           "role": "implementation",
           "id": "tools/state_inventory.py",
@@ -24,7 +19,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "cd6a5c38c357289277008904c6a8a77c"
+          "digest": "f066e4738b06bca249e9828c11a09e87"
         },
         {
           "role": "runner",
@@ -37,6 +32,11 @@
           "digest": "74a30586f8b3d11b666aa93bf5aa059b"
         }
       ]
+    },
+    {
+      "fingerprint": "71c54eccf2b3f2c4a5a95593b9ae3d70",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "c521c8880017d38e6beb740e52e8fbef",

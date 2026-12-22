@@ -2,15 +2,10 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "5c4a192930a6fd7386861c88d594ed83",
+      "fingerprint": "347049cacba184e327e1ee14b3ed7fe3",
       "verdict": "met",
       "evidence": [],
       "inputs": [
-        {
-          "role": "implementation",
-          "id": "Makefile",
-          "digest": "cc2db6e5908e52db8752c76b3320c836"
-        },
         {
           "role": "meaning",
           "id": "rule",
@@ -19,7 +14,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "cd6a5c38c357289277008904c6a8a77c"
+          "digest": "f066e4738b06bca249e9828c11a09e87"
         },
         {
           "role": "runner",
@@ -32,6 +27,11 @@
           "digest": "c00d0379f0ccddadb0ae15f7319aa13a"
         }
       ]
+    },
+    {
+      "fingerprint": "5c4a192930a6fd7386861c88d594ed83",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "e0d652c93796bbdfbf1bf1acbd20cf17",
