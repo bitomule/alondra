@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "268e600ad830130ba6af25513a0ae2c3",
+      "fingerprint": "36f5e23850aa953963fe4130c07b0769",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "Cargo.toml",
-          "digest": "50f808f9e7e2525cfdbcd2b54df74882"
+          "digest": "1bac45a3aecdbb255ba4dc238f13d7e2"
         },
         {
           "role": "implementation",
@@ -47,6 +47,11 @@
           "digest": "f245ddfc048064c18e46eadbcd52b9b0"
         }
       ]
+    },
+    {
+      "fingerprint": "268e600ad830130ba6af25513a0ae2c3",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f3a99dd2ca641d263dddc2a2859a4b92",
