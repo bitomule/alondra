@@ -782,8 +782,7 @@ impl<'a> Builder<'a> {
                 continue;
             }
             let Reckoned { situation, unlisted } = problems.situation(t, &Listing { needs_you: waits_for_user && !waits_for_review, listed: &listed });
-            let governed = !t.state.terminal() && t.agent_id.as_ref()
-                .is_some_and(|agent| Some(agent) != state.orchestrator_session.as_ref() && admitted_through_sdk(state, &t.id, agent));
+            let governed = !t.state.terminal() && state.governed(t);
             let facts = TaskReading {
                 attention: attention_of(t),
                 activity: state.task_activity(t),

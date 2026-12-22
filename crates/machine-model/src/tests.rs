@@ -54,6 +54,11 @@ fn delivered(machine: &Machine, task: &TaskId) -> bool {
         && machine.world.retired.iter().all(|(of, host)| of != task || host.outbox.is_empty())
 }
 
+/// The gate gave `task` a slot and its host process is alive, whether or not it took its input yet.
+fn granted_to_a_live_host(machine: &Machine, state: &DomainState, task: &TaskId) -> bool {
+    state.tasks[task].owns_slot() && machine.world.hosts.get(task).is_some_and(|host| host.alive)
+}
+
 fn runs(machine: &Machine, task: &TaskId) -> bool {
     machine.world.hosts.get(task).is_some_and(Host::runs)
 }
@@ -130,6 +135,7 @@ struct Verdicts {
     reasons: Option<String>,
     slots: Option<String>,
     stale_answers: Option<String>,
+    one_state: Option<String>,
     transitions: BTreeSet<(String, String, String)>,
 }
 
@@ -140,7 +146,7 @@ fn with_trace(machine: &Machine, why: String) -> String {
 
 fn working_without_a_run(machine: &Machine, state: &DomainState, index: &ReadIndex) -> Option<String> {
     open_tasks(state).into_iter().filter(|task| delivered(machine, task)).find_map(|task| match situation(index, &task) {
-        Situation::Working(doing) if doing != Doing::Commands && !runs(machine, &task) => Some(format!("{task} reads working ({doing:?}) with nothing running for it")),
+        Situation::Working(doing) if doing != Doing::Commands && !runs(machine, &task) && !granted_to_a_live_host(machine, state, &task) => Some(format!("{task} reads working ({doing:?}) with nothing running for it")),
         _ => None,
     })
 }
@@ -206,6 +212,42 @@ fn running_without_a_reason(state: &DomainState) -> Option<String> {
     })
 }
 
+/// The node of `task` asked the user a blocking question still open: it goes on only with the answer.
+fn waits_for_the_user(state: &DomainState, task: &TaskId) -> bool {
+    use alondra_domain_model::{Author, InteractionPayload, Recipient, Scope};
+    state.interactions.values().any(|i| i.recipient == Recipient::User && i.blocking && matches!(i.author, Author::Agent { .. })
+        && matches!(&i.scope, Scope::Task { task_id } if task_id == task)
+        && matches!(i.payload, InteractionPayload::Question { .. } | InteractionPayload::ActionRequest { .. })
+        && state.open(i))
+}
+
+/// Each task's slot agrees with the world (`counts_differ` compares the gate, the header and the
+/// list): one counted as working owns a slot and has a host whose end the daemon has not learned of,
+/// a running command or a step Alondra owes it; one that waits for its turn is in the queue and owns
+/// none (a paused node that comes back waits in the gate's queue of resumes); and one that waits for
+/// the user is neither counted nor in the queue.
+fn slot_disagrees(machine: &Machine, state: &DomainState, index: &ReadIndex) -> Option<String> {
+    let counted = admission::slot_tasks(state, index);
+    state.tasks.values().filter(|task| !task.state.terminal()).find_map(|task| {
+        let counts = counted.contains(&task.id);
+        let commands = task.command_runs.iter().any(|run| run.running() > 0);
+        let host = machine.world.hosts.contains_key(&task.id);
+        let owed = task.slot.host().is_none() || state.obligation_of(&task.id).is_some_and(|obligation| obligation.party == Party::Alondra);
+        if counts && !task.owns_slot() {
+            return Some(format!("{} counts as working and owns no slot", task.id));
+        }
+        if counts && !host && !commands && !owed {
+            return Some(format!("{} counts as working with no host, no command and nothing owed", task.id));
+        }
+        let resumes = task.agent_id.as_ref().is_some_and(|agent| state.node_pause(agent).is_some());
+        if task.running_reason == Some(alondra_domain_model::RunningReason::Turn) && !task.queued() && !resumes {
+            return Some(format!("{} reads that it waits for its turn and is not in the queue ({:?}, slot since {:?})", task.id, task.slot, task.slot_since));
+        }
+        (waits_for_the_user(state, &task.id) && !commands && (counts || task.queued()))
+            .then(|| format!("{} waits for the user and {}", task.id, if counts { "counts as working" } else { "is in the queue" }))
+    })
+}
+
 /// Judges every property that holds at each step: the first failure of each is kept.
 fn each_step(machine: &Machine, verdicts: &mut Verdicts, when: &str) {
     let state = machine.state();
@@ -221,6 +263,7 @@ fn each_step(machine: &Machine, verdicts: &mut Verdicts, when: &str) {
     keep(&mut verdicts.owed_answers, unowed_answer(machine, &state));
     keep(&mut verdicts.reasons, running_without_a_reason(&state));
     keep(&mut verdicts.slots, kept_for_nothing(&state));
+    keep(&mut verdicts.one_state, slot_disagrees(machine, &state, &index));
     keep(&mut verdicts.invariants, Some(alondra_domain_model::invariants::violations(&state).join("; ")).filter(|broken| !broken.is_empty()));
 }
 
@@ -320,6 +363,7 @@ enum Histories {
     WithADependency,
     WithAnswersAgain,
     WithCommandsAndWaits,
+    WithSlotChanges,
 }
 
 impl Histories {
@@ -328,18 +372,20 @@ impl Histories {
             Self::Plain | Self::WithCleanups | Self::WithAnswersAgain => (256, 14),
             Self::WithADependency => (128, 15),
             Self::WithCommandsAndWaits => (256, 16),
+            Self::WithSlotChanges => (256, 17),
         };
         ProptestConfig { cases, failure_persistence: None, rng_seed: proptest::test_runner::RngSeed::Fixed(seed), ..ProptestConfig::default() }
     }
 
     fn judged_beforehand(self) {
-        static JUDGED: [std::sync::Once; 5] = [const { std::sync::Once::new() }; 5];
+        static JUDGED: [std::sync::Once; 6] = [const { std::sync::Once::new() }; 6];
         JUDGED[self as usize].call_once(|| match self {
             Self::Plain => judge_all(history(), self.config()),
             Self::WithCleanups => judge_all(world::history_with_cleanups(), self.config()),
             Self::WithADependency => judge_all(history_with_a_dependency(), self.config()),
             Self::WithAnswersAgain => judge_all(world::history_with_answers_again(), self.config()),
             Self::WithCommandsAndWaits => judge_all(world::history_with_commands_and_waits(), self.config()),
+            Self::WithSlotChanges => judge_all(world::history_with_slot_changes(), self.config()),
         });
     }
 }
@@ -625,6 +671,17 @@ proptest! {
     fn no_slot_goes_over_the_limit_with_commands_and_waits(history in world::history_with_commands_and_waits()) {
         Histories::WithCommandsAndWaits.judged_beforehand();
         holds(&history, |verdicts| &verdicts.slots)?;
+    }
+}
+
+proptest! {
+    #![proptest_config(Histories::WithSlotChanges.config())]
+
+    // spec: task-flow/slot/one-state-everywhere [unit]
+    #[test]
+    fn every_history_keeps_the_gate_the_reasons_and_the_screens_in_agreement(history in world::history_with_slot_changes()) {
+        Histories::WithSlotChanges.judged_beforehand();
+        holds(&history, |verdicts| &verdicts.one_state)?;
     }
 }
 

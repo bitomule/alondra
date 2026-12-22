@@ -1,8 +1,10 @@
+// implements: task-flow
 //! The world around Alondra: each task's host, the provider session in it and the work that session
 //! left running, the facts the host still owes the daemon, and the Mac's slots, memory and disk, the
 //! usage limit, the orchestrator and the clock. It only assumes what the providers document: a
 //! session that runs ends with its result or its process dies where Alondra sees it, and a fact the
 //! daemon did not take is sent again.
+use alondra_domain_model::slot::HostIncarnation;
 use alondra_domain_model::{RuntimeObservation, TaskId};
 use alondra_foundation::Millis;
 use proptest::prelude::*;
@@ -110,6 +112,8 @@ pub(super) struct Work {
 #[derive(Clone, Debug)]
 pub(super) struct Host {
     pub generation: u64,
+    /// Which start of an owner runs it: with the generation, the incarnation its task's slot records.
+    pub owner: u64,
     pub alive: bool,
     pub turn: Option<Running>,
     pub work: Vec<Work>,
@@ -124,8 +128,12 @@ pub(super) struct Host {
 }
 
 impl Host {
-    pub fn new(generation: u64) -> Self {
-        Self { generation, alive: true, turn: None, work: Vec::new(), offered: None, read: Default::default(), ignores: false, outbox: VecDeque::new(), sent: Vec::new(), late_until: 0 }
+    pub fn new(generation: u64, owner: u64) -> Self {
+        Self { generation, owner, alive: true, turn: None, work: Vec::new(), offered: None, read: Default::default(), ignores: false, outbox: VecDeque::new(), sent: Vec::new(), late_until: 0 }
+    }
+
+    pub fn incarnation(&self) -> HostIncarnation {
+        HostIncarnation { generation: self.generation, owner: self.owner }
     }
 
     /// Notes `fact` for the daemon after everything the host observed before it.
@@ -240,6 +248,32 @@ pub(super) fn history_with_commands_and_waits() -> impl Strategy<Value = History
     ];
     let script = prop::collection::vec(turn, 1..6);
     let action = prop_oneof![5 => action(), 2 => task().prop_map(Action::CommandEnds)];
+    (script, 1..=3usize, prop::collection::vec(action, 1..40)).prop_map(|(script, slots, actions)| History { script, slots, depends: None, actions })
+}
+
+/// Histories that move slots every way: hosts that end before taking their input, hosts replaced
+/// by restarts, messages to tasks that wait for the user, awaited tasks that are cancelled, and
+/// commands that run while their node rests.
+pub(super) fn history_with_slot_changes() -> impl Strategy<Value = History> {
+    let turn = prop_oneof![
+        2 => Just(Turn::RunCommands),
+        2 => Just(Turn::WaitForTasks),
+        2 => Just(Turn::AskUser),
+        1 => Just(Turn::Deliver),
+        1 => Just(Turn::Background),
+        1 => Just(Turn::Empty),
+    ];
+    let script = prop::collection::vec(turn, 1..6);
+    let action = prop_oneof![
+        6 => action(),
+        2 => task().prop_map(Action::CommandEnds),
+        1 => task().prop_map(Action::IgnoresNextInput),
+        1 => task().prop_map(Action::HostDies),
+        1 => task().prop_map(|task| Action::User(UserAct::Tell, task)),
+        1 => task().prop_map(|task| Action::User(UserAct::Cancel, task)),
+        1 => task().prop_map(Action::Rests),
+        1 => Just(Action::Restart),
+    ];
     (script, 1..=3usize, prop::collection::vec(action, 1..40)).prop_map(|(script, slots, actions)| History { script, slots, depends: None, actions })
 }
 

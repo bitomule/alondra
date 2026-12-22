@@ -178,15 +178,24 @@ fn a_start_ahead_of_a_turn_keeps_its_slot_only_if_nothing_but_the_spacing_holds_
 }
 
 #[test]
-fn the_age_of_a_waiting_turn_survives_a_restart_and_an_older_file_has_none() {
-    let home = crate::test_support::Directory::new();
-    std::fs::create_dir_all(&home).unwrap();
-    std::fs::write(home.join(FILE), r#"{"last_admission":7,"pauses":{"paused":{},"owed":{},"held":{},"resumed":{}}}"#).unwrap();
-    assert!(Admission::persisted_in(&home).lock().saved.turn_waits.is_empty(), "a file of an older daemon still reads");
-    let gate = Admission::persisted_in(&home);
-    gate.lock().saved.turn_waits.insert("t".into(), 1_000);
-    gate.save(&gate.lock());
-    assert_eq!(Admission::persisted_in(&home).lock().saved.turn_waits.get(&TaskId::from("t")), Some(&1_000));
+fn the_wait_an_older_gate_kept_in_its_file_is_read_once_into_the_tasks_slot() {
+    let older = crate::test_support::Directory::new();
+    std::fs::create_dir_all(&older).unwrap();
+    std::fs::write(older.join(FILE), r#"{"last_admission":7,"pauses":{"paused":{},"owed":{},"held":{},"resumed":{}}}"#).unwrap();
+    assert!(Admission::persisted_in(&older).lock().saved.turn_waits.is_empty(), "a file of an older daemon still reads");
+
+    let (home, domain) = world();
+    super::command_slot_tests::give_their_slots_back(&domain, "keeper", &["t1"], |id| end_turn(&domain, id));
+    super::command_slot_tests::message(&domain, "t1", "Go on");
+    drop(domain);
+    std::fs::write(home.0.join(FILE), r#"{"last_admission":7,"pauses":{"paused":{},"owed":{},"held":{},"resumed":{}},"turn_waits":{"t1":2000},"granted":{"t1":1000}}"#).unwrap();
+    let domain = crate::wiring::open(&home.0).unwrap();
+    let snapshot = domain.admission().snapshot(&domain, 3_000).unwrap();
+
+    assert_eq!(domain.state().unwrap().tasks[&TaskId::from("t1")].slot.waits_since(), Some(1_000), "it waits since the earlier time the file kept");
+    assert_eq!(snapshot.queue.iter().find(|waiting| waiting.key == Key::Turn("t1".into())).map(|waiting| waiting.since), Some(1_000));
+    let file: serde_json::Value = serde_json::from_slice(&std::fs::read(home.0.join(FILE)).unwrap()).unwrap();
+    assert!(file.get("turn_waits").is_none() && file.get("granted").is_none(), "the file no longer keeps them: {file}");
 }
 
 fn fine() -> MacState {
@@ -584,7 +593,7 @@ pub(super) fn sample(domain: &DomainRuntime, free: u32, from: Millis, to: Millis
 
 /// The node's turn ends, as its mod and the Stop hook say.
 /// The node's turn ends with nothing for anyone: what it goes on with waits for it.
-fn end_turn(domain: &DomainRuntime, id: &str) {
+pub(super) fn end_turn(domain: &DomainRuntime, id: &str) {
     let turn = domain.state().unwrap().lifecycle_of(&id.into()).unwrap().turn().expect("a turn runs").as_str().to_owned();
     run(domain, Actor::System, Command::RecordTurnBoundary { task_id: id.into(), generation: 1, turn, failure: None, failed: None });
 }
@@ -874,18 +883,25 @@ fn a_start_whose_launch_outlasts_three_minutes_keeps_its_slot_until_the_launch_e
     assert_eq!(ask(&domain, "t2", now + IN_FLIGHT), Ok(()), "a launch that ended without a node leaves its slot");
 }
 
-/// A turn the gate gave a slot whose owner had not taken it yet when the daemon restarted waits
-/// again from when it first waited, ahead of the turns that began waiting after it.
+/// A turn in the queue waits, after a restart of the daemon, since it first waited, ahead of the
+/// turns that began waiting after it.
 #[test]
-fn a_turn_given_a_slot_keeps_its_place_in_the_queue_across_a_restart() {
-    let waiting = BTreeSet::from([TaskId::from("t1")]);
-    let mut inner = Inner::default();
-    settle_waits(&mut inner, &waiting, 1_000);
-    grant(&mut inner, &"t1".into(), 2_000);
-    let saved: Saved = serde_json::from_slice(&serde_json::to_vec(&inner.saved).unwrap()).unwrap();
-    let mut restarted = Inner { saved, ..Inner::default() };
-    settle_waits(&mut restarted, &waiting, 3_000);
-    assert_eq!(restarted.saved.turn_waits.get(&TaskId::from("t1")), Some(&1_000), "it waits since its first wait, not since the restart");
+fn a_turn_in_the_queue_keeps_its_place_across_a_restart() {
+    use super::command_slot_tests::{BASE, MIN, give_their_slots_back, message};
+    let (home, domain) = world();
+    give_their_slots_back(&domain, "t1", &["t2"], |id| end_turn(&domain, id));
+    message(&domain, "t2", "Go on");
+    look(&domain, &home.0, BASE + MIN);
+    let since = |domain: &DomainRuntime, now| domain.admission().snapshot(domain, now).unwrap().queue.iter()
+        .find(|waiting| waiting.key == Key::Turn("t2".into())).map(|waiting| waiting.since);
+    let first = since(&domain, BASE + MIN);
+    assert!(first.is_some_and(|first| first <= BASE + MIN), "its turn waits in the queue: {first:?}");
+    drop(domain);
+
+    let domain = crate::wiring::open(&home.0).unwrap();
+    run(&domain, Actor::System, Command::ReconcileHosts { alive: BTreeMap::new() });
+
+    assert_eq!(since(&domain, BASE + 3 * MIN), first, "it waits since its first wait, not since the restart");
 }
 
 fn home_with_previous_gate_file() -> crate::test_support::Directory {

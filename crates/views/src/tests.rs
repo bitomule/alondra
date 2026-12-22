@@ -96,7 +96,7 @@ fn fixture() -> DomainState {
             documents: BTreeMap::new(),
             archived: false,
             model: None,
-            waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
+            waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
         },
     );
     for (index, kind) in ["question", "information", "delivery"].iter().enumerate() {
@@ -2255,25 +2255,6 @@ fn a_task_that_needs_you_with_no_card_the_inbox_lists_has_one_state_in_its_icon_
         let detail = render(&state, &LiveSnapshot::default(), Client::Mac, lang, "task:t-1", "");
         assert!(detail.sections.iter().all(|section| section.id != "now"), "{lang:?}: no «question» line under a waiting task");
     }
-}
-
-/// The gate queueing a user-paused task is its only hold: the task reads waiting for a slot, in its icon and
-/// label, and says nothing of being paused on its screen.
-#[test]
-fn a_paused_task_the_gate_queues_reads_waiting_for_a_slot_in_icon_label_and_detail() {
-    let mut state = fixture();
-    node_in(&mut state, NodePhase::ThroughSdk);
-    hold_pause(&mut state, "t-1", "a-1", PauseReason::ByUser);
-    let queued = LiveQueued { node: Some("a-1".into()), pausable: true, task_id: "t-1".into(), position: 1, of: 1, hold: LiveHold::Slots { working: 6, limit: 6 } };
-    let live = pacing_live(vec![queued], vec![], None);
-    let (block, row) = active_row(&state, &live, Client::Mac, Lang::En, "t-1");
-    assert_eq!((block.as_str(), row.icon), ("block:queued", Icon::Task));
-    assert_eq!(row.badges.first().map(|badge| badge.text.as_str()), Some("Waiting"));
-    let detail = detail_state_text(&state, &live, Client::Mac, Lang::En);
-    assert!(!detail.contains("Paused"), "{detail}");
-    assert!(action_ids(&render(&state, &live, Client::Mac, Lang::En, "task:t-1", "")).contains(&"pause:a-1".to_owned()), "it can be paused again");
-    let alone = pacing_live(vec![], vec![], None);
-    assert_eq!(task_state_text(&state, &alone, Lang::En), "Paused", "without the queue it is still the user's pause");
 }
 
 /// A task whose node the machine paused waits, whatever the task's old state says: the sidebar row draws the
@@ -8283,6 +8264,9 @@ fn a_task_whose_node_waits_for_the_orchestrator_says_so_and_puts_no_card_in_fron
     execute(&mut state, Actor::Orchestrator { generation: 0 }, Command::AnswerQuestion {
         attachments: vec![], interaction_id: "q".into(), option_id: "done".into(), inputs: BTreeMap::new() });
     sdk_told(&mut state, "t-1", "The phase tasks exist".into());
+    if state.tasks[&alondra_domain_model::TaskId::from("t-1")].queued() {
+        execute(&mut state, Actor::System, Command::GrantSlot { task_id: "t-1".into() });
+    }
     assert_ne!(task_state_text(&state, &live, Lang::Es), "En espera", "the answer sends the node back to work");
 }
 
