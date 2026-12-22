@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "46cab883c925b20a2548fab3d301e631",
+      "fingerprint": "b8f6ff2a69332549d8ac7ebedc8043e0",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "cc7f98f200d9728e34e8b81d7c9e721e"
+          "digest": "cd6a5c38c357289277008904c6a8a77c"
         },
         {
           "role": "runner",
@@ -34,9 +34,14 @@
         {
           "role": "test",
           "id": "crates/cli-mcp/src/mcp.rs",
-          "digest": "b9e7d9901d8c5b876af75022c4ca1f20"
+          "digest": "7f997b62ecf116c0207262a40b64e3e8"
         }
       ]
+    },
+    {
+      "fingerprint": "46cab883c925b20a2548fab3d301e631",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "de84c0b3e6841f142e9b6cd12510dc46",
