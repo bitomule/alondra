@@ -8,7 +8,7 @@
 //! says every delivered commit is read and covered by what a validator recorded, each at the
 //! fingerprint Alondra read.
 use crate::specs::{drift_by_lines, Files, LineDrift};
-use crate::validation::{RoundState, ValidationItem, ValidationRound, ValidationKind, ValidationState, ValidationVerdict, MAX_ROUND_ITEMS, MAX_SCOPE_FILES};
+use crate::validation::{RoundState, ValidationItem, ValidationRound, ValidationKind, ValidationState, ValidationVerdict, MAX_SCOPE_FILES};
 use crate::{AmendmentState, DeliveryTarget, DomainError, DomainState, ExecutionRole, PrState, Task, TaskId};
 use serde::{Deserialize, Serialize};
 
@@ -118,12 +118,12 @@ fn is_zero(count: &u32) -> bool {
 }
 
 impl CommitReading {
-    /// Whether it holds no more than a task keeps of one commit.
+    /// Whether it holds no more than a task keeps of one commit. What it lists of the project's
+    /// checks has no limit but the project's own: a list cut short would let a delivery through.
     pub fn bounded(&self) -> bool {
-        self.owed.len() <= MAX_ROUND_ITEMS && self.ledger.len() <= MAX_ROUND_ITEMS && self.stray.len() <= MAX_SCOPE_FILES
+        self.stray.len() <= MAX_SCOPE_FILES
             && self.changed.len() <= MAX_SCOPE_FILES && self.problems.len() <= MAX_READING_PROBLEMS && self.spec_changes.len() <= MAX_SCOPE_FILES
             && self.uncovered.len() <= MAX_UNCOVERED
-            && self.shared_ledger.as_ref().is_none_or(|ledger| ledger.unshared.len() <= MAX_ROUND_ITEMS)
     }
 
     /// Whether Probata lists a check nothing can be recorded for, as when the mark of its test was
@@ -736,7 +736,7 @@ impl DomainState {
                 let number = task.validation.rounds.last().map_or(1, |round| round.number + 1);
                 task.validation.push_round(ValidationRound {
                     number, head: commit.clone(), implemented: commit,
-                    items: items.into_iter().take(MAX_ROUND_ITEMS).map(|item| RoundItem { subject: item.subject, kind: item.kind, inputs: item.inputs, state: ValidationState::Running, reason: None }).collect(),
+                    items: items.into_iter().map(|item| RoundItem { subject: item.subject, kind: item.kind, inputs: item.inputs, state: ValidationState::Running, reason: None }).collect(),
                     scope: vec![], state: RoundState::Requested, generation: None, findings: None, retried: false,
                 });
                 handover(ExecutionRole::Validator, HandoverCause::ReadyForValidation { round: number })

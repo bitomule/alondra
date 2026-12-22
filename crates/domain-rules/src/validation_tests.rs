@@ -4,6 +4,7 @@
 use super::lifecycle_tests::{assert_aggregate_rules, exec, must, node, user};
 use super::spec_tests::{admit, answer, begin, implementing, told};
 use super::*;
+use crate::delivery_validation::LedgerEntry;
 use crate::spec_card::{SpecCard, CANCEL, CHANGE_SPECS, STRONGER, VALIDATE_AGAIN};
 use crate::validation::MAX_VALIDATION_ROUNDS;
 
@@ -89,19 +90,54 @@ fn the_implementer_hands_its_ready_work_to_a_new_validator_that_owes_every_liste
     assert_aggregate_rules(&s);
 }
 
+/// More checks than the 1612 a pull request that touched a file every test reads left on this repository.
+const EVERY_CHECK_OF_A_LARGE_PROJECT: usize = 2100;
+
 #[test]
-fn a_round_of_more_than_five_hundred_checks_is_validated_and_every_record_is_kept() {
-    let round: Vec<ValidationItem> = (0..564).map(|n| item(&format!("billing/suite-{n}"), ValidationKind::Suite)).collect();
+fn a_round_of_every_check_of_a_large_project_is_validated_whole_and_its_delivery_finds_every_record() {
+    let round: Vec<ValidationItem> = (0..EVERY_CHECK_OF_A_LARGE_PROJECT).map(|n| item(&format!("billing/suite-{n}"), ValidationKind::Suite)).collect();
+    let ledger: Vec<LedgerEntry> = round.iter()
+        .map(|item| LedgerEntry { subject: item.subject.clone(), kind: item.kind, inputs: item.inputs.clone(), verdict: ValidationVerdict::Met }).collect();
     let mut s = implementing();
     must(&mut s, node("b"), ready(round.clone()));
+    assert_eq!(validation(&s).current().unwrap().items.len(), round.len(), "the round lists every check");
     hand_over(&mut s, "c", 3);
-    for item in &round {
-        must(&mut s, node("c"), record(&item.subject, ValidationKind::Suite, ValidationVerdict::Met));
+
+    for part in round.chunks(crate::validation::MAX_VALIDATION_RESULTS) {
+        must(&mut s, node("c"), batch(part.iter().map(|item| result(&item.subject, item.kind, ValidationVerdict::Met)).collect()));
     }
-    assert_eq!(validation(&s).records.len(), 564, "no record of the round was dropped to make room");
-    assert!(round.iter().all(|item| validation(&s).records.iter().any(|record| record.subject == item.subject)));
-    let too_many: Vec<ValidationItem> = (0..1025).map(|n| item(&format!("billing/suite-{n}"), ValidationKind::Suite)).collect();
-    assert_eq!(exec(&mut implementing(), node("b"), ready(too_many)).unwrap_err().code, "invalid_input");
+
+    assert_eq!(validation(&s).current().unwrap().owed().count(), 0);
+    assert_eq!(s.unrecorded(&"t".into(), &ledger), [], "the delivery finds what the validator recorded of every entry of the ledger");
+}
+
+#[test]
+fn a_task_drops_only_records_of_checks_recorded_again_since() {
+    let limit = crate::validation::MAX_SUPERSEDED_RECORDS;
+    let mut s = validating();
+    must(&mut s, node("c"), record("billing.partial/part", ValidationKind::Adequate, ValidationVerdict::Met));
+    must(&mut s, node("c"), record("billing/unit", ValidationKind::Suite, ValidationVerdict::Met));
+    let mut kept = validation(&s).clone();
+    let unit = kept.records.last().unwrap().clone();
+
+    for n in 0..limit + 5 {
+        kept.push_record(ValidationRecord { inputs: format!("sha256:{n}"), ..unit.clone() });
+    }
+
+    assert_eq!(kept.records.len(), limit + 2, "the latest record of each of the two checks, and the superseded ones the limit keeps");
+    assert_eq!(kept.records[0].subject, "billing.partial/part", "the oldest record stays: it is the latest of its check");
+    assert!(kept.record("billing/unit", ValidationKind::Suite, &unit.inputs).is_none(), "the oldest superseded record goes first");
+    assert!(kept.record("billing/unit", ValidationKind::Suite, &format!("sha256:{}", limit + 4)).is_some());
+}
+
+#[test]
+fn a_check_without_a_fingerprint_holds_the_round_back_by_name() {
+    let mut s = implementing();
+    let missing = ValidationItem { inputs: String::new(), ..item("billing/look", ValidationKind::Judged) };
+    let refused = exec(&mut s, node("b"), ready(vec![item("billing/unit", ValidationKind::Suite), missing])).unwrap_err();
+    assert_eq!(refused.code, "invalid_input");
+    assert!(refused.message.contains("no fingerprint") && refused.message.contains("billing/look") && !refused.message.contains("billing/unit"), "{}", refused.message);
+    assert!(validation(&s).rounds.is_empty());
 }
 
 #[test]

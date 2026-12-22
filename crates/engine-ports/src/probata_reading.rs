@@ -2,7 +2,6 @@
 //! that links the library answers with these, and nothing else of Alondra knows it.
 
 use alondra_domain_model::delivery_validation::{LedgerEntry, SharedLedger};
-use alondra_domain_model::validation::MAX_ROUND_ITEMS;
 use alondra_domain_model::{ValidationItem, ValidationKind, ValidationVerdict};
 
 /// What Probata reads of one commit.
@@ -61,7 +60,7 @@ impl ProbataReading {
 
     pub fn shared_ledger(&self) -> SharedLedger {
         let unshared = self.named(|check| check.kind != ProbataKind::Manual && check.state == ProbataState::Valid && check.shared == Some(false));
-        SharedLedger { unshared: unshared.into_iter().take(MAX_ROUND_ITEMS).collect(), unread: self.ledger_unread.clone() }
+        SharedLedger { unshared, unread: self.ledger_unread.clone() }
     }
 
     pub fn problems_text(&self) -> String {

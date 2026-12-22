@@ -594,7 +594,8 @@ M-LIFE-18 of `docs/architecture/state-machines.md`).
 
 The implementer commits its work and calls `ready_for_validation`. Alondra reads that commit with
 the engine and opens a round with every item that is not `valid`, each with its fingerprint, and
-the files the branch changed outside the task's components. It is refused with
+the files the branch changed outside the task's components. The round lists all of them, however
+many the project has, and the task keeps the latest record of each. It is refused with
 `nothing_to_validate` when nothing is listed (the implementer then delivers as usual),
 `uncommitted_work` while the worktree holds changes no commit has, `specs_uncovered` while a
 scenario has no test and is no judgment, and `spec_change_pending` while a change of the specs waits.

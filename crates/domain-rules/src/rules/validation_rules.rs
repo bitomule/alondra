@@ -4,7 +4,7 @@ use alondra_domain_model::person_judgment::{self, AskedJudgment, JudgedRule, Jud
 use alondra_domain_model::spec_card::{self, SpecCard, VALIDATION_PREFIX};
 use alondra_domain_model::specs::{self, AmendmentState, SpecAmendment, SpecFiles};
 use alondra_domain_model::validation::{self, DeliveredValidation, RoundItem, RoundState, ValidationItem, ValidationKind, ValidationRecord, ValidationResult, ValidationRound, ValidationState, ValidationVerdict,
-MAX_ROUND_ITEMS, MAX_SCOPE_FILES, MAX_VALIDATION_OUTPUT, MAX_VALIDATION_RESULTS, MAX_VALIDATION_ROUNDS, MAX_VALIDATION_TEXT};
+MAX_SCOPE_FILES, MAX_VALIDATION_OUTPUT, MAX_VALIDATION_RESULTS, MAX_VALIDATION_ROUNDS, MAX_VALIDATION_TEXT};
 use alondra_domain_model::{stage_input, ExecutionRole, HandoverCause, RoleTool, StageHandover};
 
 /// A check of the round the validator asks the user to judge.
@@ -95,8 +95,11 @@ pub(crate) fn ready_for_validation(domain: &mut DomainState, actor: &Actor, task
         return refuse("nothing_to_validate", "task_id", &format!(
             "The spec engine lists nothing to validate on {head}: every scenario, suite and section is valid there. Deliver with present_result as usual"));
     }
-    if items.len() > MAX_ROUND_ITEMS || items.iter().any(|item| item.subject.trim().is_empty() || item.inputs.trim().is_empty()) {
-        return refuse("invalid_input", "items", "Alondra could not read what the spec engine lists for this commit");
+    let without_fingerprint: Vec<&str> = items.iter().filter(|item| item.inputs.trim().is_empty()).map(|item| item.subject.as_str()).collect();
+    if !without_fingerprint.is_empty() {
+        return refuse("invalid_input", "items", &format!(
+            "No round of validation opened: the spec engine gives these checks no fingerprint on {head}, so nothing can be recorded for them: {}. \
+             Something each of them reads is missing or cannot be read there: restore it, commit, and call ready_for_validation again", without_fingerprint.join(", ")));
     }
     let number = task.validation.rounds.last().map_or(1, |round| round.number + 1);
     let round = ValidationRound {
@@ -247,7 +250,7 @@ fn follow_reading(round: &mut ValidationRound, head: Option<&str>, followed: &[(
             }
         }
     }
-    if let Some(listed) = listed.filter(|listed| listed.len() <= MAX_ROUND_ITEMS) {
+    if let Some(listed) = listed {
         round.items = listed.iter().map(|item| round.items.iter()
             .find(|known| known.subject == item.subject && known.kind == item.kind && known.inputs == item.inputs).cloned()
             .unwrap_or_else(|| RoundItem { subject: item.subject.clone(), kind: item.kind, inputs: item.inputs.clone(), state: ValidationState::Running, reason: None }))
