@@ -2,6 +2,8 @@ BIN ?= $(HOME)/.local/bin
 PLUGIN := $(CURDIR)/plugin
 LABEL = $(shell $(BIN)/alondra config get service_label 2>/dev/null)
 DEVICE ?=
+# What is installed or measured keeps Rust optimized: `.bazelrc` compiles it at opt-level 0.
+OPTIMIZED_RUST := --@rules_rust//rust/settings:extra_rustc_flags=
 # A Rust target's executable: cquery also lists the clippy report it builds beside it.
 exe_path = $$(bazelisk cquery --output=files $(1) 2>/dev/null | grep -v '\.ok$$')
 # That path is relative to the execution root, which the symlink prefix in .bazelrc links as .bazel-links/bazel-out.
@@ -150,7 +152,8 @@ brew-guard:
 		echo "Alondra is installed with Homebrew; dev installs would replace the user's daemon. Use make e2e-sandbox, or FORCE_DEV_INSTALL=1 if you really mean it"; exit 1; \
 	fi
 
-install: brew-guard build
+install: brew-guard
+	bazelisk build $(OPTIMIZED_RUST) //crates/alondrad //crates/alondrad:alondrad-launcher //crates/alondra
 	mkdir -p $(BIN) $(PLUGIN)/bin $(HOME)/.alondra
 	install -m 755 $(call exe,//crates/alondrad) $(BIN)/alondrad
 	install -m 755 $(call exe,//crates/alondra) $(BIN)/alondra
@@ -458,7 +461,7 @@ upgrade-rehearsal:
 # sqlite3 -readonly ~/.alondra/domain.db ".backup /path/copy.db" && make views-measure DB=/path/copy.db
 views-measure:
 	@test -n "$(DB)" || { echo "DB=<copy of domain.db> is required"; exit 1; }
-	bazelisk build //crates/daemon-server:daemon_server_test
+	bazelisk build $(OPTIMIZED_RUST) //crates/daemon-server:daemon_server_test
 	home=$$(mktemp -d) && trap 'rm -rf "$$home"' EXIT && HOME="$$home" ALONDRA_VIEWS_MEASURE_DB="$(abspath $(DB))" \
 		$(call exe,//crates/daemon-server:daemon_server_test) --ignored --exact views::measure_tests::measure_real_domain_views --nocapture
 
@@ -476,12 +479,12 @@ worktree-volume-bench:
 
 # Latency of /v1/health, views and hooks plus alondrad's CPU under N simulated nodes (tools/load_bench.py).
 load-bench:
-	bazelisk build //crates/alondrad //crates/alondra //crates/store-sqlite:store_sqlite_test
+	bazelisk build $(OPTIMIZED_RUST) //crates/alondrad //crates/alondra //crates/store-sqlite:store_sqlite_test
 	python3 tools/load_bench.py --daemon .bazel-links/bazel-bin/crates/alondrad/alondrad \
 		--cli .bazel-links/bazel-bin/crates/alondra/alondra --seed .bazel-links/bazel-bin/crates/store-sqlite/store_sqlite_test $(LOAD_BENCH_ARGS)
 
 soak:
-	bazelisk build //crates/alondrad
+	bazelisk build $(OPTIMIZED_RUST) //crates/alondrad
 	taskpolicy -b python3 tools/soak.py --binary $(call exe,//crates/alondrad) $(SOAK_ARGS)
 
 # The TUI's Tasks tab for the running alondrad's overview, at 130x33, as text (SCREEN=path keeps it).
