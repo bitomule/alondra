@@ -2,46 +2,51 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "886eb0eb0c0d0afafa24d56a249922d7",
+      "fingerprint": "e8fe0c238a0e4ceccce4e6b2818347ec",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "task-flow/suites-before-validation/accepted-with-every-suite-passed",
-          "digest": "8fcd0806243d3c6fc9c340d5ab006dc9d08f05f24f5ecfffe0fd78945719150c"
+          "digest": "9e1cb2fb23e27ac621abcd5e869ab47bb9de98757f2dbe67063a2b220b07e812"
         },
         {
           "role": "child",
           "id": "task-flow/suites-before-validation/every-suite-named-at-once",
-          "digest": "829b9bc9da579d93e05b119527cbe4593c78b976068f532d15d6948a2d4653ed"
+          "digest": "e723c5e02dd238025252ff6cd7642e3440d7b6c02643f91e1d678f0c1e92cd7c"
         },
         {
           "role": "child",
           "id": "task-flow/suites-before-validation/refused-while-a-suite-has-no-pass",
-          "digest": "e3629c891a69c993bf4205d2006d4ccb5e3920e0ea0491f090de0072710f8935"
+          "digest": "b14f138824f1c8f318f6d106da57aa7a5e5ec1bcd5f2b6eca56f24e167e91058"
         },
         {
           "role": "child",
           "id": "task-flow/suites-before-validation/rules-say-it",
-          "digest": "833fc63b74ae7b8fb62350ffb1f4387012c45a0a09158f8ee1da52f539418fd5"
+          "digest": "3f7358383ded28fd125ec55a84281dce9d2c11be939f06fea95a41e3f4abc211"
         },
         {
           "role": "child",
           "id": "task-flow/suites-before-validation/stale-run-is-refused",
-          "digest": "0b5878683a97e4b6954201b4e7bac16101040cfbd5fda200db27a166e6c3f6e8"
+          "digest": "7e49ee9a5075c72bc4d4db2017d61b34ba288cd784ae3a37ca824a632d771742"
         },
         {
           "role": "child",
           "id": "task-flow/suites-before-validation/task-without-stages-too",
-          "digest": "799ea6286c5d2cb8e1a742b75d6e73f1c22fd0ccea9c0b104d5416974fbba916"
+          "digest": "6f8c64f511379ccb457a6fc65009ec3e1a990dbf8c42e7716cc8995c94f7e23e"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "886eb0eb0c0d0afafa24d56a249922d7",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]

@@ -2,20 +2,10 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "2c647701859070d0c55be1c7bd246009",
+      "fingerprint": "89aac2fabfaba8d23dd9ff6a2a3f2aa5",
       "verdict": "met",
       "evidence": [],
       "inputs": [
-        {
-          "role": "child",
-          "id": "spec-reading/probata-commits/a-base-that-does-not-know-a-new-rule",
-          "digest": "9e649b17b9bbf63e06e22523bc09bf294875fef9d7d501d6d8bceed9aca3a1cd"
-        },
-        {
-          "role": "child",
-          "id": "spec-reading/probata-commits/a-result-another-clone-shared",
-          "digest": "5ee7e096ca8b9fed734d61c3ad30346c22392ad466803f1403bf20fadff05056"
-        },
         {
           "role": "child",
           "id": "spec-reading/probata-commits/changed-while-it-is-read",
@@ -57,16 +47,16 @@
           "digest": "194232ef931dca41ffe337646d5b564081756399c14d273e89702e32cbe6195c"
         },
         {
-          "role": "child",
-          "id": "spec-reading/probata-commits/what-the-branch-changed",
-          "digest": "4b3906f5b8597ea676aa45bc7df5e01cfc0d0dd37ead70d7164e08b524e9df4f"
-        },
-        {
           "role": "parent",
           "id": "rule",
           "digest": "af204d752233f2f6870704dccdf8493c1ffd8499e3f5288b62172b86e4e01da8"
         }
       ]
+    },
+    {
+      "fingerprint": "2c647701859070d0c55be1c7bd246009",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "bc0cbcb9a9cf15c2c75786ee20c97f43",

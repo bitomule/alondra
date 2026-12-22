@@ -2,119 +2,124 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "38e9d60363bf2b7626eeefcddee62987",
+      "fingerprint": "484b5ac938b162de5b0ad0b2fc1b5984",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "task-flow/probata-delivery/a-check-without-fingerprint",
-          "digest": "1fe7cfdddecc2b7cd4a036a0f092c149ef92532e76c343353c5073ff6c29b916"
+          "digest": "51916fd8c1c4eb92aac75ef1b752258f0289498d0d2c6d4ed156686aea42f694"
         },
         {
           "role": "child",
           "id": "task-flow/probata-delivery/a-judgment-never-recorded",
-          "digest": "e3c977425f297fafcc7baf1840715ca8233ebf9f8352bb1b59fbf9ae82e37902"
-        },
-        {
-          "role": "child",
-          "id": "task-flow/probata-delivery/a-judgment-nobody-recorded",
-          "digest": "57cbe6c7db172dd0c2ffcc21d9283ea64f53ebaefb05319fb6c4de521d672402"
+          "digest": "fc1f0b81a6012d0fff5ce6d2e91d1a56c8f719862812fc93ade2880f1d3ddc33"
         },
         {
           "role": "child",
           "id": "task-flow/probata-delivery/a-manual-reminder-never-blocks",
-          "digest": "616859f20633a5dc419a4569919326a0f898d361d90f692d6ec436701a978af2"
+          "digest": "0deb9e19ecd6a108d0a13118bbf7d7e671386cb950f631b374a545867ac0add8"
         },
         {
           "role": "child",
           "id": "task-flow/probata-delivery/a-new-engine-the-user-approved",
-          "digest": "fba8f49ca6c892b4e19b255bbabd6a0aae5fb975976c735d078030a30bde8650"
+          "digest": "db1b60a4cacb4bfc11f6a59bf59aa1218a7c27f1475099ab4583190e75d81ba7"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-delivery/a-result-counts-whoever-recorded-it",
+          "digest": "2a7ab7d71061dff36b18ce9415ff6d4c7d8e81bc67a6c2b65cdeef7c9c3a63e0"
         },
         {
           "role": "child",
           "id": "task-flow/probata-delivery/a-round-lists-its-checks",
-          "digest": "7913637528ca7b9a6cfcf8129584fd4614701e5fd39009a26606b910ba30ad71"
+          "digest": "7ee052cfa1705497eb4f24bec7a7768d468ce5ee2b4a2b25d61a818a02e131da"
         },
         {
           "role": "child",
           "id": "task-flow/probata-delivery/a-rule-without-its-test",
-          "digest": "d5a6d80a872cab33400591b1dad13280d8eb9d4073a2c1f57033cc2f1d03c010"
+          "digest": "b346731b09185eaa2e6343daa0e0aed2a72c25ce09399e56b5885fa7c46e1978"
         },
         {
           "role": "child",
           "id": "task-flow/probata-delivery/a-worktree-for-each-pull-request",
-          "digest": "07bf35da659323ca15e2f805d569c88b160f43f738ddb34f30404b88c56277ec"
+          "digest": "db57f0947d4d0663b30b7be3f8600df0a6e2081a2a05be86f5cd95c0905a7862"
         },
         {
           "role": "child",
           "id": "task-flow/probata-delivery/an-update-that-reopens-checks",
-          "digest": "ede24983418513e338662a99c89c7a00b98a8a4392e0d654012c66dd7c2bb75e"
+          "digest": "f408b92411dcf8f40caa9c953e0745eb3ee03bb27f83c35541ab97b1104beb37"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-delivery/another-tasks-results-count",
+          "digest": "38b82349ade4094e66d9a89d13923fe384734ba9545dc6329457a49b6f00a3db"
         },
         {
           "role": "child",
           "id": "task-flow/probata-delivery/blocked-deliveries",
-          "digest": "c39bffcc6b46a6d41456e1753495316948b238a5c2522964c19cc3cdaa96ad26"
+          "digest": "facf93b1364da034b570a49e6f83f6107ddecc7447935a1925d6c4991c6363e1"
         },
         {
           "role": "child",
           "id": "task-flow/probata-delivery/delivered-from-its-worktree",
-          "digest": "f41e2c7ec0a18da3fc2958eb41cc708d6180fff86f6ce35256cd24da55923a39"
+          "digest": "ab63dce7e69f0ba2700189e4b4b5bce8c3716e8df607b66c266e6266da190307"
         },
         {
           "role": "child",
           "id": "task-flow/probata-delivery/delivered-with-everything-validated",
-          "digest": "fc556497d46fb43cacd08fdff0477eb06d402a433ea7d94f4ec9f81ccafb94a6"
+          "digest": "9cff7f1ff73af4b6f9d29c8a6a89afcab27188b80ada132551d6bb9b26273085"
         },
         {
           "role": "child",
           "id": "task-flow/probata-delivery/each-pull-request-in-its-worktree",
-          "digest": "7f3cd0974eb2b9b322f31743b656f575dfa1ea01d9c04fb8822f1bbf699d4853"
+          "digest": "e0940d00238102cb76905d34dc7822f8d7f5b3629f8b3178de63796a82222a5d"
         },
         {
           "role": "child",
           "id": "task-flow/probata-delivery/older-tasks-still-read",
-          "digest": "e961274746501147e84689563f0cba8d677ed03e3b8fdcbcc2febe9c73bb93a2"
+          "digest": "c60bf55852704f9c6a8a91d63611e5025cb6ef90085ac2a597e9cb76b41e20a6"
         },
         {
           "role": "child",
           "id": "task-flow/probata-delivery/origin-cannot-be-read",
-          "digest": "bea92515ffcdd2fa3b2774e62bec41d8b93cb0483f0cbbeacb8df86582061965"
+          "digest": "737af3982742e1a4af11074bb20c95167fcb9008b994b7227f2c8a6901c402aa"
         },
         {
           "role": "child",
           "id": "task-flow/probata-delivery/recorded-at-the-commit-of-the-round",
-          "digest": "d9360ac9deee0e70fe12580819f71c27bc530f56123d9ce06764301d93e2d4f6"
+          "digest": "8a4b211a3de8d401336fe3129f6ca2e89fbe41dfa086f1e2450ac784b0b85a90"
         },
         {
           "role": "child",
           "id": "task-flow/probata-delivery/results-not-in-origin",
-          "digest": "6e1b2678c225d353a0986f8dbb29ce8f765bf28c9bb43090d31d6825d01b2b59"
+          "digest": "fdd1c4671e45e26de73f53ee3191f137324bd303d61dcdce80f0e8477997887b"
         },
         {
           "role": "child",
           "id": "task-flow/probata-delivery/tests-pass-first",
-          "digest": "b77bd94ded1ecd95ba68c505c406b2191db9b164efdcc03ae8d164ccc80a89aa"
+          "digest": "987ae39c60a0313a3620833df107f1d499459fe6859b13dca5cee0b59ec8c38f"
         },
         {
           "role": "child",
           "id": "task-flow/probata-delivery/the-card-shows-the-rules",
-          "digest": "9596fff0be4b321fbeb9fe05e508ece56b3a50af560a1b8aac528c8bd9db0d02"
+          "digest": "986e23bacc7f2ecca3f096ad6072b70f2b407f2788d790404fb2343254a4cf68"
         },
         {
           "role": "child",
           "id": "task-flow/probata-delivery/the-composition-of-a-parent-is-listed",
-          "digest": "2f1de7ba643f83389ed759321c8b6051c8b454018a35f7c79fd3be0ec4af5a9f"
+          "digest": "b13a3e4199f74f3017d3d5bdf613b54f066f11a65cc6a1b50fcc2ba7c1eef2d1"
         },
         {
           "role": "child",
           "id": "task-flow/probata-delivery/the-skill-says-it",
-          "digest": "966b29262176ef4004b07c874376618fa0091b8d1f37ac8c63006714c7396a65"
+          "digest": "c8fc5a91e06a19ed61cad5b66301ae9a78048b7017d81f4fe2ccbf0c07e36e07"
         },
         {
           "role": "child",
           "id": "task-flow/probata-delivery/unreadable-is-never-without-specs",
-          "digest": "214fc6204f78ba38bf311f3bb5143db6b344112f2da621b1c2c9285447a2295b"
+          "digest": "ff63396c43675b22a707f59f7c1e8d173e5e987f583dad2978e74454afcdf64f"
         },
         {
           "role": "parent",
@@ -122,6 +127,11 @@
           "digest": "476cab625e5d8a238f6e4521f97c7a1edcd75db67a33fbe11bf43ccabea2c5d4"
         }
       ]
+    },
+    {
+      "fingerprint": "38e9d60363bf2b7626eeefcddee62987",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f29c97d7a1de00c45a2470440b7d9d35",

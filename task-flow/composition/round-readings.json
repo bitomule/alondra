@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "af047e8f2b337d991757c5f213d7c9c6",
+      "fingerprint": "25a52eee4b7cc2b6607623cb7bab150f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "child",
           "id": "task-flow/round-readings/one-reading-per-round",
-          "digest": "d805879e5efa2ea5b86ac9b7637cde6c1d158f4bb2e1cbfda71ec0b5e95ef1e6"
+          "digest": "a4343f374080ecdcb16a02f7dc629fd90b50c44c74b989699d71fdddafa11089"
         },
         {
           "role": "child",
@@ -31,7 +31,12 @@
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "af047e8f2b337d991757c5f213d7c9c6",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
