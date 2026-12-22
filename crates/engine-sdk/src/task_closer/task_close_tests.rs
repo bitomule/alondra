@@ -871,7 +871,7 @@ async fn a_launch_with_no_free_slot_makes_no_worktree_until_the_task_is_admitted
 
     f.domain.admission().tune(Tuning { spacing: 0, limit: Some(Limit::Fixed(1)) });
     crate::admission::pass(&*f.domain, &f.home).await.unwrap();
-    assert_eq!(f.launched(1).await.0, [folder.clone()], "the node starts in the worktree made for it");
+    assert_eq!(f.launched(1).await.0, std::slice::from_ref(&folder), "the node starts in the worktree made for it");
     assert!(folder.join(".git").is_file());
     let state = f.domain.state().unwrap();
     assert_eq!(state.tasks[&TaskId::from("t")].worktrees[folder.to_str().unwrap()].branch.as_deref(), Some("worktree-t"));
@@ -901,7 +901,7 @@ async fn a_start_that_fails_after_its_worktree_was_made_leaves_no_worktree() {
         drop(state);
         if host_fails {
             alondra_daemon_engine::domain_orchestrator_tools::launch(&*f.domain, &f.home, launch_of(&f), |_| None).await.unwrap();
-            assert_eq!(f.launched(1).await.0, [folder.clone()], "the next start makes the worktree again at the same path");
+            assert_eq!(f.launched(1).await.0, std::slice::from_ref(&folder), "the next start makes the worktree again at the same path");
             assert!(folder.join(".git").is_file());
             assert_eq!(launched_end(&f, &folder), Some(None));
         }

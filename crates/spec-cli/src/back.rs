@@ -198,7 +198,7 @@ pub(crate) fn marks_back(text: &str) -> String {
                     if method.ends_with(']') {
                         continue;
                     }
-                    while let Some(more) = words.next() {
+                    for more in words.by_ref() {
                         if more.ends_with(']') {
                             break;
                         }

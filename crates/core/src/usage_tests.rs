@@ -257,7 +257,7 @@ fn the_pace_is_over_only_when_no_account_that_can_work_has_any_of_todays_share_l
 #[test]
 fn twenty_one_percent_spent_of_a_thirty_percent_share_is_not_over_the_pace() {
     let under = line(AccountStand::CanWork, Some(40.0), None, Some((21.0, 30.0)));
-    assert!(!none_has_share_left(&[under.clone()]));
+    assert!(!none_has_share_left(std::slice::from_ref(&under)));
     assert!(PaceCard::of(&[under], NOW, on_the_30th_at_one).accounts.is_empty(), "no card quotes an account under its share");
 }
 

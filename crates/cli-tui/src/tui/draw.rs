@@ -16,10 +16,8 @@ use super::md::{self, truncate, wrap};
 use super::usage_sheet::{USAGE, draw_usage_sheet, usage_badge};
 use super::palette::{ACCENT, DIM, TEXT, section_label, selection_bar, title_text};
 use super::selection::{Region, Zone};
-use super::{App, FlashKind, Key, Pane, Screen, Target, View, unavailable};
+use super::{App, FlashKind, Pane, Screen, Target, View};
 use crate::i18n;
-use crate::runtime::RuntimeNode;
-use alondra_core::NodeState;
 
 const COMMENT: Color = Color::LightMagenta;
 

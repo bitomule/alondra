@@ -104,28 +104,26 @@ pub(crate) async fn run(domain: Arc<dyn Runtime>) {
                         .live()
                         .api_watch
                         .network_available(*provider, alondra_core::now_millis())
-                }) {
-                    if let Some(reachable) =
-                        crate::api_connectivity::reachable(&*domain, &web, provider).await
+                })
+                    && let Some(reachable) =
+                    crate::api_connectivity::reachable(&*domain, &web, provider).await
+                {
+                    if !reachable {
+                        domain
+                            .live()
+                            .api_watch
+                            .network_failed(provider, alondra_core::now_millis());
+                    }
+                    if watch.network.observe(clock::since(origin), reachable)
+                        && let Some(reservation) = domain
+                        .live()
+                        .api_watch
+                        .resume_network(provider, alondra_core::now_millis())
                     {
-                        if !reachable {
-                            domain
-                                .live()
-                                .api_watch
-                                .network_failed(provider, alondra_core::now_millis());
-                        }
-                        if watch.network.observe(clock::since(origin), reachable) {
-                            if let Some(reservation) = domain
-                                .live()
-                                .api_watch
-                                .resume_network(provider, alondra_core::now_millis())
-                            {
-                                if notify(&*domain, &agent, NETWORK_MESSAGE) {
-                                    watch.network.continued();
-                                } else {
-                                    domain.live().api_watch.refund_network(reservation);
-                                }
-                            }
+                        if notify(&*domain, &agent, NETWORK_MESSAGE) {
+                            watch.network.continued();
+                        } else {
+                            domain.live().api_watch.refund_network(reservation);
                         }
                     }
                 }
@@ -171,19 +169,17 @@ pub(crate) async fn run(domain: Arc<dyn Runtime>) {
                     tracker.reset_measurement();
                     continue;
                 }
-                if let Some(task) = open_task_of(&domain.state(), &agent.0) {
-                    if let Some(host) = host {
-                        if domain.hosts().recover_blocked(
-                            task,
-                            agent.clone(),
-                            host,
-                            PRIVACY_MESSAGE,
-                        ) {
-                            log!("{} blocked: {:?}", agent.0, BlockReason::MacOsPrivacyDialog);
-                            tracker.privacy_handled();
-                            recovered = true;
-                        }
-                    }
+                if let Some(task) = open_task_of(&domain.state(), &agent.0)
+                    && let Some(host) = host
+                    && domain.hosts().recover_blocked(
+                    task,
+                    agent.clone(),
+                    host,
+                    PRIVACY_MESSAGE,
+                ) {
+                    log!("{} blocked: {:?}", agent.0, BlockReason::MacOsPrivacyDialog);
+                    tracker.privacy_handled();
+                    recovered = true;
                 }
                 break;
             }
@@ -361,6 +357,63 @@ fn job_measurement(job: &str, rows: &[JobProcess]) -> Option<(u64, i64)> {
     Some((cpu, output))
 }
 
+fn descendants(root: i32, table: &[alondra_process_group::Entry]) -> BTreeSet<i32> {
+    let mut pids = BTreeSet::from([root]);
+    loop {
+        let children: Vec<_> = table
+            .iter()
+            .filter(|row| pids.contains(&row.parent) && !pids.contains(&row.pid))
+            .map(|row| row.pid)
+            .collect();
+        if children.is_empty() {
+            return pids;
+        }
+        pids.extend(children);
+    }
+}
+
+fn tree_cpu(root: &Member, table: &[alondra_process_group::Entry]) -> Option<u64> {
+    descendants(root.pid, table)
+        .into_iter()
+        .try_fold(0_u64, |total, pid| {
+            let member = if pid == root.pid {
+                *root
+            } else {
+                alondra_process_group::process(pid).ok()??
+            };
+            if member.zombie {
+                return Some(total);
+            }
+            total.checked_add(alondra_process_group::cpu_time(&member).ok()??)
+        })
+}
+
+async fn sample(process: &Member) -> Option<MainThreadSample> {
+    if !alondra_process_group::alive(process).ok()? {
+        return None;
+    }
+    let result = alondra_foundation::outside::AsyncCommand::new("/usr/bin/sample")
+        .args([
+            process.pid.to_string(),
+            "1".into(),
+            "10".into(),
+            "-mayDie".into(),
+            "-file".into(),
+            "/dev/stdout".into(),
+        ])
+        .kill_on_drop(true)
+        .stdin(std::process::Stdio::null())
+        .output();
+    let output = clock::timeout(Duration::from_secs(5), result)
+        .await
+        .ok()?
+        .ok()?;
+    if !output.status.success() || !alondra_process_group::alive(process).ok()? {
+        return None;
+    }
+    main_thread_sample(std::str::from_utf8(&output.stdout).ok()?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -478,61 +531,4 @@ mod tests {
         );
         assert_eq!(job_measurement("missing", &rows(0, 0)), None);
     }
-}
-
-fn descendants(root: i32, table: &[alondra_process_group::Entry]) -> BTreeSet<i32> {
-    let mut pids = BTreeSet::from([root]);
-    loop {
-        let children: Vec<_> = table
-            .iter()
-            .filter(|row| pids.contains(&row.parent) && !pids.contains(&row.pid))
-            .map(|row| row.pid)
-            .collect();
-        if children.is_empty() {
-            return pids;
-        }
-        pids.extend(children);
-    }
-}
-
-fn tree_cpu(root: &Member, table: &[alondra_process_group::Entry]) -> Option<u64> {
-    descendants(root.pid, table)
-        .into_iter()
-        .try_fold(0_u64, |total, pid| {
-            let member = if pid == root.pid {
-                *root
-            } else {
-                alondra_process_group::process(pid).ok()??
-            };
-            if member.zombie {
-                return Some(total);
-            }
-            total.checked_add(alondra_process_group::cpu_time(&member).ok()??)
-        })
-}
-
-async fn sample(process: &Member) -> Option<MainThreadSample> {
-    if !alondra_process_group::alive(process).ok()? {
-        return None;
-    }
-    let result = alondra_foundation::outside::AsyncCommand::new("/usr/bin/sample")
-        .args([
-            process.pid.to_string(),
-            "1".into(),
-            "10".into(),
-            "-mayDie".into(),
-            "-file".into(),
-            "/dev/stdout".into(),
-        ])
-        .kill_on_drop(true)
-        .stdin(std::process::Stdio::null())
-        .output();
-    let output = clock::timeout(Duration::from_secs(5), result)
-        .await
-        .ok()?
-        .ok()?;
-    if !output.status.success() || !alondra_process_group::alive(process).ok()? {
-        return None;
-    }
-    main_thread_sample(std::str::from_utf8(&output.stdout).ok()?)
 }

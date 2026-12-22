@@ -3,8 +3,6 @@
 //! without a host.
 use crate::domain_runtime::DomainRuntime;
 use crate::domain_store::provider_transition::Phase;
-use crate::provider_transition::TransitionsOf as _;
-use alondra_engine_admission::AdmissionOf as _;
 use alondra_core::model_selection::{ModelKey, ModelProfile, TaskSelection};
 use super::*;
 

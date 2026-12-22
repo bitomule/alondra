@@ -123,7 +123,7 @@ pub async fn draft_refusal(state: &DomainState, targets: &[DeliveryTarget], gith
 
 /// Whether a stacked pull request can go on to merge this round.
 enum Ready {
-    Continue(Status),
+    Continue(Box<Status>),
     Stop(Step),
 }
 
@@ -311,7 +311,7 @@ impl Merger {
         if current.base != default {
             return self.move_onto(domain, github, item, key, &default).await;
         }
-        Ok(Ready::Continue(current))
+        Ok(Ready::Continue(Box::new(current)))
     }
 
     /// A pull request opened on the branch of another pull request of its own task, with no stack declared:
@@ -320,7 +320,7 @@ impl Merger {
         let state = domain.state();
         let siblings: Vec<_> = state.pull_requests.values().filter(|other| other.id != item.pr.id && other.task_id == item.pr.task_id
             && other.is_tracked() && other.same_repository_as(&item.pr)).cloned().collect();
-        if siblings.is_empty() { return Ok(Ready::Continue(status)); }
+        if siblings.is_empty() { return Ok(Ready::Continue(Box::new(status))); }
         let default = match github.default_branch(&item.pr).await {
             Ok(base) => base,
             Err(error) => { self.troubled(domain, &item.pr, &error); return Ok(WAIT); }
@@ -328,7 +328,7 @@ impl Merger {
         if status.base == default {
             return Ok(match self.replayed(domain, github, item, key, &status, &default).await? {
                 Some(step) => Ready::Stop(step),
-                None => Ready::Continue(status),
+                None => Ready::Continue(Box::new(status)),
             });
         }
         for sibling in &siblings {
@@ -342,7 +342,7 @@ impl Merger {
             if remote.head_ref != status.base { continue; }
             match remote.state {
                 PrState::Open => return Ok(WAIT),
-                PrState::Closed => return Ok(Ready::Continue(status)),
+                PrState::Closed => return Ok(Ready::Continue(Box::new(status))),
                 PrState::Merged if remote.base != default => return Ok(WAIT),
                 PrState::Merged => record_merged(domain, sibling, &remote)?,
             }
@@ -351,7 +351,7 @@ impl Merger {
             }
             return self.move_onto(domain, github, item, key, &default).await;
         }
-        Ok(Ready::Continue(status))
+        Ok(Ready::Continue(Box::new(status)))
     }
 
     /// Replays a pull request whose lower one merged before its base moves; `None` when there was
@@ -360,7 +360,7 @@ impl Merger {
         let outcome = restack_onto(domain, github, &item.pr, status, default).await?;
         if matches!(outcome, Restack::Done(Outcome::Current { .. } | Outcome::Expired { .. }) | Restack::Conflicts(_))
             && status.base != default
-            && matches!(self.move_base(domain, github, item, key, default).await?, None)
+            && self.move_base(domain, github, item, key, default).await?.is_none()
         {
             return Ok(Some(Step::Wait));
         }
@@ -404,7 +404,7 @@ impl Merger {
 
     async fn move_onto(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, key: &ProviderPrKey, default: &str) -> Result<Ready> {
         Ok(match self.move_base(domain, github, item, key, default).await? {
-            Some(current) if current.state == PrState::Open && current.head == item.head => Ready::Continue(current),
+            Some(current) if current.state == PrState::Open && current.head == item.head => Ready::Continue(Box::new(current)),
             _ => WAIT,
         })
     }
@@ -495,7 +495,7 @@ impl Merger {
             PrState::Open => {}
         }
         let status = match self.retarget_stack(domain, github, item, key, status).await? {
-            Ready::Continue(status) => status,
+            Ready::Continue(status) => *status,
             Ready::Stop(step) => return Ok(step),
         };
         if self.queued.contains(&pr.id) {

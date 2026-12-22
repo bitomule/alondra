@@ -10,7 +10,6 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 use alondra_provider_contract::{OrderedObservation, ProviderBinding};
 use alondra_store::{
-    LifecycleTransaction,
     ObservationAcceptance,
 };
 use alondra_engine_ports::journal::owner::ObservationRefusal;

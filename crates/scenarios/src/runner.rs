@@ -1575,12 +1575,12 @@ impl Context<'_> {
 
     /// Makes the worktree of `task` as Alondra does, a linked worktree of a repository of its own,
     /// and records it as the task's.
-    #[allow(clippy::too_many_arguments)]
     /// The file whose writing ends the command of the call `call`.
     fn command_go(&self, call: &str) -> PathBuf {
         self.config.home.join(format!("command-{call}.go"))
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn worktree(&mut self, index: usize, task: &str, files: &[String], outside_link: Option<&str>, base: &[crate::format::HomeFile], ledger: bool, origin: bool) -> Result<(), ScenarioError> {
         let failed = |why: &dyn std::fmt::Display| Self::failed(index, why);
         let place = self.config.home.parent().ok_or_else(|| failed(&"the home has no folder"))?.join("repos").join(task);

@@ -18,6 +18,7 @@ pub use alondra_engine_kernel_api::sdk_backend as backend;
 mod session_refresh;
 mod session_recovery;
 pub use alondra_engine_kernel_api::untaken;
+pub(crate) use alondra_engine_kernel_api::domain_runtime::seals;
 pub(crate) use alondra_daemon_engine_model::NativeAccountIdentity;
 use alondra_engine_ports::agent_workers::{AgentProvider, AgentWorker, Found, NativeLiveness, RecoveryRequest, Retained, WorkerConfiguration, WorkerProfile};
 use alondra_core::accounts::{AccountKey, Provider};

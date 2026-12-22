@@ -30,7 +30,7 @@ use alondra_daemon_support::watcher;
 #[cfg(feature = "whole-engine")]
 use alondra_daemon_engine::{
     accounts, allow_always, provider_access, domain_agent_lifecycle, domain_messages, domain_orchestrator_reads,
-    domain_orchestrator_tools, domain_transport, gate, launch_plans, live,
+    domain_orchestrator_tools, domain_transport, launch_plans, live,
     node_close, node_exit, node_push, obligation_watch, options, sdk_handover,
     start_failures, untaken, usage_pause, usage_probe,
 };

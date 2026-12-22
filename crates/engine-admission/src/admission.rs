@@ -24,7 +24,7 @@ use crate::pauses::{Pauses, Paused, Reason};
 pub use alondra_engine_ports::admission::{FILE, Hold, Key, PREVIOUS_FILE, Waiting, open_task_of, priority_of, run_priority};
 use crate::machine_state::{MacState, NoRoom, WARNING_SPACING};
 use alondra_engine_ports::journal::{AutoLaunchReason, AutoLaunchState};
-use alondra_domain_model::{AgentId, Command, CommandEnvelope, DomainState, NodeEvent, PROTOCOL_VERSION, Pause, PauseCleanup, PauseReason, TaskId, TaskPriority, TaskState, TurnHold};
+use alondra_domain_model::{AgentId, DomainState, NodeEvent, Pause, PauseCleanup, PauseReason, TaskId, TaskPriority, TaskState, TurnHold};
 use alondra_core::machine_incident::bytes_text;
 use alondra_view_model::{Lang, LiveHold, LivePacing, LivePaused, LivePauseReason, LiveQueued};
 use alondra_core::Millis;

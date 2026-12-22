@@ -572,7 +572,7 @@ pub fn card_source(card: &Card) -> String {
     parts.extend(card.meta.clone());
     parts.extend(card.context.iter().map(|line| line.text.clone()));
     parts.extend(card.body.as_ref().map(|body| body.text.clone()));
-    parts.extend(card.attachments.iter().map(|attachment| super::files::attachment_line(attachment)));
+    parts.extend(card.attachments.iter().map(super::files::attachment_line));
     parts.retain(|part| !part.trim().is_empty());
     parts.join("\n\n")
 }

@@ -122,7 +122,7 @@ fn implementer_prompt(slice: &Slice) -> String {
 
 /// The last packet an implementer of the task started from, with its first input.
 fn last_implementer_prompt(slice: &Slice) -> String {
-    slice.prompts().into_iter().filter(|prompt| prompt.contains("You are the implementer of this task")).next_back()
+    slice.prompts().into_iter().rfind(|prompt| prompt.contains("You are the implementer of this task"))
         .unwrap_or_else(|| panic!("an implementer is told its stage: {:?}", slice.prompts().iter().map(|prompt| prompt.chars().take(200).collect::<String>()).collect::<Vec<_>>()))
 }
 
@@ -930,7 +930,7 @@ async fn within<T>(expected: impl std::future::Future<Output = T>) -> T {
 
 /// The last packet a validator of the task started from, with its first input.
 fn last_validator_prompt(slice: &Slice) -> String {
-    slice.prompts().into_iter().filter(|prompt| prompt.contains("You are the validator of this task")).last()
+    slice.prompts().into_iter().rfind(|prompt| prompt.contains("You are the validator of this task"))
         .unwrap_or_else(|| panic!("a validator is told its stage: {:?}", slice.prompts().iter().map(|prompt| prompt.chars().take(200).collect::<String>()).collect::<Vec<_>>()))
 }
 

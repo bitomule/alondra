@@ -208,8 +208,7 @@ fn tell_through_sdk(domain: &dyn Runtime, state: &alondra_domain_model::DomainSt
     }
     let launch = None;
     tell_node(domain, &task.id, NodeMessage { author: &author, text: &text, command_id: &command_id, from_user: as_user, answers: None, launch })?;
-    let lifecycle = domain.read().state().lifecycle_of(&task.id)?;
-    let reaches = reaches(&lifecycle);
+    let reaches = reaches(domain, &task.id)?;
     Ok(read_after(domain, user, &body, json!({"delivery_state": State::Dispatching, "reaches": reaches})))
 }
 

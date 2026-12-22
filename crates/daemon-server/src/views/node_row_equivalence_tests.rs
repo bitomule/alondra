@@ -228,7 +228,7 @@ fn reference_node_row(client: &crate::client_routes::Client, state: &DomainState
     let project = if node.cwd.is_some() || node.is_orchestrator {
         node.project()
     } else {
-        launched_project(mine, agent, &launches).unwrap_or_else(|| node.project())
+        launched_project(mine, agent, launches).unwrap_or_else(|| node.project())
     };
     let sdk = (agent.phase == NodePhase::ThroughSdk).then(|| state.sdk_live_of(&agent.id, node_tasks.current(&agent.id)));
     let state_key = match (&agent.phase, reported.activity()) {

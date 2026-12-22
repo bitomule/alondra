@@ -885,11 +885,11 @@ fn with_implements(text: &str, component: &str, open: &str, close: &str) -> Stri
     let mut offset = 0;
     if text.starts_with("#!") || text.starts_with("<?xml") {
         offset = text.find('\n').map(|end| end + 1).unwrap_or(text.len());
-    } else if let Some(fence) = ["---\n", "+++\n"].iter().find(|fence| text.starts_with(**fence)) {
-        if let Some(end) = text[fence.len()..].find(&format!("\n{}", fence.trim_end())) {
-            offset = fence.len() + end + 1 + fence.len();
-            offset = offset.min(text.len());
-        }
+    } else if let Some(fence) = ["---\n", "+++\n"].iter().find(|fence| text.starts_with(**fence))
+        && let Some(end) = text[fence.len()..].find(&format!("\n{}", fence.trim_end()))
+    {
+        offset = fence.len() + end + 1 + fence.len();
+        offset = offset.min(text.len());
     }
     format!("{}{line}{}", &text[..offset], &text[offset..])
 }

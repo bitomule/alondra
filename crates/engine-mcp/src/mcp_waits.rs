@@ -163,7 +163,6 @@ fn live(state: &DomainState, task: &TaskId) -> bool {
 /// never waits for a resting node to start or for the daemon to learn its servers again.
 pub async fn connect(domain: &dyn alondra_engine_ports::Runtime, target: &Target) -> Result<Opened, DomainError> {
     let mut name = String::new();
-    let mut page = None;
     for asked in [false, true] {
         let snapshot = domain.read();
         let state = snapshot.state();
@@ -177,7 +176,7 @@ pub async fn connect(domain: &dyn alondra_engine_ports::Runtime, target: &Target
                 return Ok(browser(&name, open));
             }
         }
-        page = connectors_page(domain, state, target, &key, &waiting);
+        let page = connectors_page(domain, state, target, &key, &waiting);
         let start = |task: &TaskId| Command::StartMcpSignIn { task_id: task.clone(), server: name.clone() };
         if let Some(task) = waiting.iter().find(|task| allowed(state, start(task)) && (page.is_none() || live(state, task))).cloned() {
             drop(snapshot);

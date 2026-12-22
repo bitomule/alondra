@@ -257,10 +257,12 @@ pub(crate) type Tips = std::collections::BTreeMap<alondra_domain_model::PrId, sp
 /// How many commits' readings stay in memory.
 const KEPT_READINGS: usize = 8;
 
+type AlondraReading = Result<Option<(Box<engine::Project>, Box<engine::Report>)>, Vec<engine::Problem>>;
+
 /// What the spec engine read of one commit's files: its project and its report on it, `None` when
 /// the commit does not use specs, or that Probata reads them, whose results change without a commit.
 pub(crate) enum EngineReading {
-    Alondra(Result<Option<(engine::Project, engine::Report)>, Vec<engine::Problem>>),
+    Alondra(AlondraReading),
     Probata,
 }
 
@@ -271,7 +273,7 @@ impl EngineReading {
         }
         Self::Alondra(load(files).map(|project| project.map(|project| {
             let report = project.report(None);
-            (project, report)
+            (Box::new(project), Box::new(report))
         })))
     }
 
@@ -3010,8 +3012,10 @@ mod tests {
             assert_refused(refused, "validation_pending", &[REVIEW]);
         }
 
+        type Move = (fn(&Repo), String);
+
         /// The two ways the worktree is not exactly at `c1`, each with what its refusal names.
-        fn away_from(repo: &Repo, c1: &str) -> [(fn(&Repo), String); 2] {
+        fn away_from(repo: &Repo, c1: &str) -> [Move; 2] {
             repo.forks.lock().unwrap().insert((sha('0'), c1.to_owned()), sha('0'));
             [(|repo| repo.dirty.lock().unwrap().push(TEST_FILE.into()), TEST_FILE.into()),
              (|repo| { repo.dirty.lock().unwrap().clear(); repo.check_out(&sha('0')) }, sha('0'))]
@@ -3522,7 +3526,7 @@ mod approval_packet {
         let plan = "# Refund part of an order\n\n- [ ] Refund any amount up to what is left";
         let card = CardSpec::new(CardKind::Review, "Review the plan").content(ContentKind::Plan, plan);
         must(s, Actor::System, Command::RecordDecisionRequest { task_id: TASK.into(), generation: 1, epoch: 7, hold: Hold::Plan, tool: Some("plan".into()), input: serde_json::json!({}),
-            mcp_server: None, prompt: DecisionPrompt::Card { body: plan.into(), options: Hold::Plan.options_offering(false), card } });
+            mcp_server: None, prompt: DecisionPrompt::Card { body: plan.into(), options: Hold::Plan.options_offering(false), card: card.into() } });
         must(s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: decision_card_id(&TaskId::from(TASK), 1, 7), option_id: Hold::APPROVE.into(), inputs: BTreeMap::new() });
         must(s, Actor::System, Command::RecordDecisionSettled { task_id: TASK.into(), generation: 1, epoch: 7 });
     }

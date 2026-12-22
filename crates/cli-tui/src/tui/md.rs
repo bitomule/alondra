@@ -1299,7 +1299,6 @@ pub fn wrap(
                     let sw = chars_width(segment);
                     if w + sw > width && !empty {
                         next_line(&mut line, &mut w, &mut lines, Join::Seamless);
-                        empty = true;
                     }
                     if w + sw <= width {
                         push_chars(&mut line, segment);
@@ -1313,7 +1312,6 @@ pub fn wrap(
                         if w + cw > width && !chunk.is_empty() {
                             push_chars(&mut line, &std::mem::take(&mut chunk));
                             next_line(&mut line, &mut w, &mut lines, Join::Seamless);
-                            empty = true;
                         }
                         chunk.push((ch, style));
                         w += cw;

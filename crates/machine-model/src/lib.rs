@@ -1154,7 +1154,7 @@ impl Machine {
             Turn::RunCommands => {
                 let run = self.world.id("run");
                 let commands = vec![CommandToRun { arguments: ["make", "test"].map(str::to_owned).to_vec(), time_limit_minutes: None }];
-                let at_ms = i64::try_from(self.world.now).unwrap_or_default();
+                let at_ms = self.world.now;
                 if self.run(node.clone(), Command::RunCommands { task_id: task.clone(), interaction_id: run.clone(), commands }).is_ok() {
                     let _ = self.run(Actor::System, Command::RecordCommandStarted { task_id: task.clone(), run: run.clone(), index: 0, boot: "boot-1".into(), at_ms });
                     self.world.commands.entry(task.clone()).or_default().push_back(run);

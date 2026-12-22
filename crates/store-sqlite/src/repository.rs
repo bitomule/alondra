@@ -1978,26 +1978,6 @@ pub(super) fn add_running_reason_columns(tx: &rusqlite::Transaction<'_>) -> rusq
         CREATE TRIGGER running_task_reason_insert BEFORE INSERT ON tasks WHEN NEW.state='running' AND NEW.running_reason IS NULL BEGIN SELECT RAISE(ABORT,'a running task has no reason'); END;
         CREATE TRIGGER running_task_reason_update BEFORE UPDATE OF state,running_reason ON tasks WHEN NEW.state='running' AND NEW.running_reason IS NULL BEGIN SELECT RAISE(ABORT,'a running task has no reason'); END;")
 }
-#[cfg(test)]
-mod running_reason_column_tests {
-    #[test]
-    fn rows_stored_before_the_reason_stay_and_a_new_running_row_needs_one() {
-        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
-        conn.execute_batch("CREATE TABLE tasks(id TEXT PRIMARY KEY, state TEXT NOT NULL); INSERT INTO tasks VALUES('old','running');").unwrap();
-        for _again in 0..2 {
-            let tx = conn.transaction().unwrap();
-            super::add_running_reason_columns(&tx).unwrap();
-            tx.commit().unwrap();
-        }
-        let insert = |id: &str, state: &str, reason: Option<&str>| conn.execute("INSERT INTO tasks(id,state,running_reason) VALUES(?1,?2,?3)", rusqlite::params![id, state, reason]);
-        assert!(insert("new", "running", None).is_err());
-        assert!(insert("odd", "running", Some("sleeping")).is_err());
-        assert!(insert("new", "running", Some("disk")).is_ok());
-        assert!(insert("waiting", "not_started", None).is_ok());
-        assert!(conn.execute("UPDATE tasks SET running_reason=NULL WHERE id='new'", []).is_err());
-    }
-}
-
 /// The revision each task got its working slot at. A task stored before the column owns none until
 /// its next step settles it.
 pub(super) fn add_slot_column(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
@@ -2027,4 +2007,24 @@ pub(super) fn add_snooze_columns(tx: &rusqlite::Transaction<'_>) -> rusqlite::Re
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod running_reason_column_tests {
+    #[test]
+    fn rows_stored_before_the_reason_stay_and_a_new_running_row_needs_one() {
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE tasks(id TEXT PRIMARY KEY, state TEXT NOT NULL); INSERT INTO tasks VALUES('old','running');").unwrap();
+        for _again in 0..2 {
+            let tx = conn.transaction().unwrap();
+            super::add_running_reason_columns(&tx).unwrap();
+            tx.commit().unwrap();
+        }
+        let insert = |id: &str, state: &str, reason: Option<&str>| conn.execute("INSERT INTO tasks(id,state,running_reason) VALUES(?1,?2,?3)", rusqlite::params![id, state, reason]);
+        assert!(insert("new", "running", None).is_err());
+        assert!(insert("odd", "running", Some("sleeping")).is_err());
+        assert!(insert("new", "running", Some("disk")).is_ok());
+        assert!(insert("waiting", "not_started", None).is_ok());
+        assert!(conn.execute("UPDATE tasks SET running_reason=NULL WHERE id='new'", []).is_err());
+    }
 }

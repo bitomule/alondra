@@ -32,10 +32,12 @@ impl Changes {
     }
 }
 
+type Entries<K, V> = BTreeMap<((String, String), K), (u64, V)>;
+
 /// What was read of the pull requests of each repository, each under the generation it was read in.
 pub struct Memo<K: Ord, V: Clone> {
     changes: Arc<Changes>,
-    entries: Mutex<BTreeMap<((String, String), K), (u64, V)>>,
+    entries: Mutex<Entries<K, V>>,
 }
 
 impl<K: Ord, V: Clone> Memo<K, V> {

@@ -576,7 +576,6 @@ fn remove_waiter(client: &crate::client_routes::Client, device: &str, generation
 #[cfg(test)]
 #[cfg(not(feature = "real-hosts"))]
 mod tests {
-    use alondra_daemon_engine::live::LiveOf as _;
     use alondra_engine_live::node_reports::ReportsOf as _;
     use crate::engine_tests::Kernel as _;
     use super::*;
@@ -823,7 +822,7 @@ mod tests {
             let key = format!("search?{}", url::form_urlencoded::Serializer::new(String::new())
                 .append_pair("q", search).finish());
             let state = Arc::new(alondra_domain_model::ReadSnapshot::build(fixture.client.domain.state()));
-            let live = super::super::live::gather(&fixture.client, &state, Lang::En, &[key.clone()], false, false).await;
+            let live = super::super::live::gather(&fixture.client, &state, Lang::En, std::slice::from_ref(&key), false, false).await;
             let view = fixture.client.views.render(&key, state.as_ref(), &live, Client::Tui, Lang::En, Transport::Loopback).unwrap();
             let query = search_subscription("tui", &view.key, &view.version);
             let response = handle(&fixture.client, "searching-terminal", &query, Transport::Loopback).await;
@@ -1445,7 +1444,7 @@ mod tests {
         let read = fixture.client.domain.read();
         let mut queries = Vec::new();
         for key in [&first_key, &second_key] {
-            let live = super::super::live::gather(&fixture.client, &read, Lang::En, std::slice::from_ref(&key), false, false).await;
+            let live = super::super::live::gather(&fixture.client, &read, Lang::En, std::slice::from_ref(key), false, false).await;
             let view = fixture.client.views.render(key, &read, &live,
                 Client::Tui, Lang::En, Transport::Loopback).unwrap();
             let views = vec![(key.clone(), view.version)];

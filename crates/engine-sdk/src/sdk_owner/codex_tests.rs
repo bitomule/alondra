@@ -1086,6 +1086,7 @@ struct HostReaped {
 }
 #[cfg(feature = "real-hosts")]
 impl HostReaped {
+    #[allow(deprecated)] // NOTE_REAP is the only kqueue event that says the parent has waited for the child
     fn watch(pid: libc::pid_t) -> Self {
         use std::os::fd::{AsRawFd, FromRawFd};
         // kqueue returns a fresh descriptor owned by this fixture until its child was reaped.
@@ -1101,6 +1102,7 @@ impl HostReaped {
         assert_eq!(unsafe { libc::kevent(queue.as_raw_fd(), &change, 1, std::ptr::null_mut(), 0, std::ptr::null()) }, 0);
         Self { queue, pid }
     }
+    #[allow(deprecated)] // NOTE_REAP is the only kqueue event that says the parent has waited for the child
     fn wait(self) {
         use std::os::fd::AsRawFd;
         let mut event: libc::kevent = unsafe { std::mem::zeroed() };

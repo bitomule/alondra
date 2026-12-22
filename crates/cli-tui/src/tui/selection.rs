@@ -380,11 +380,10 @@ mod tests {
 
     #[test]
     fn a_drag_selects_only_inside_the_region_where_it_began() {
-        let mut mouse = Mouse::default();
-        mouse.regions = vec![
+        let mut mouse = Mouse { regions: vec![
             region(Zone::List, Rect::new(0, 0, 10, 3), lines(&["list one", "list two", "list three"])),
             region(Zone::Detail, Rect::new(12, 0, 20, 3), lines(&["detail one", "detail two", "detail 3"])),
-        ];
+        ], ..Default::default() };
         mouse.down(14, 0, 0);
         mouse.drag(40, 1);
         assert_eq!(mouse.up().as_deref(), Some("tail one\ndetail two"));
@@ -392,8 +391,7 @@ mod tests {
 
     #[test]
     fn a_plain_click_selects_and_copies_nothing() {
-        let mut mouse = Mouse::default();
-        mouse.regions = vec![region(Zone::Detail, Rect::new(0, 0, 20, 2), lines(&["one two", "three"]))];
+        let mut mouse = Mouse { regions: vec![region(Zone::Detail, Rect::new(0, 0, 20, 2), lines(&["one two", "three"]))], ..Default::default() };
         mouse.down(2, 0, 0);
         assert_eq!(mouse.up(), None);
         assert_eq!(mouse.selection, None);
@@ -428,8 +426,7 @@ mod tests {
 
     #[test]
     fn dragging_past_the_region_says_which_edge_and_stays_inside() {
-        let mut mouse = Mouse::default();
-        mouse.regions = vec![region(Zone::Detail, Rect::new(5, 5, 10, 2), lines(&["one", "two"]))];
+        let mut mouse = Mouse { regions: vec![region(Zone::Detail, Rect::new(5, 5, 10, 2), lines(&["one", "two"]))], ..Default::default() };
         mouse.down(5, 5, 0);
         assert_eq!(mouse.drag(40, 9), Some((Zone::Detail, Edge::Below)));
         assert_eq!(mouse.selected_text().as_deref(), Some("one\ntwo"));
@@ -437,8 +434,7 @@ mod tests {
 
     #[test]
     fn painting_reverses_only_the_selected_cells() {
-        let mut mouse = Mouse::default();
-        mouse.regions = vec![region(Zone::Detail, Rect::new(2, 0, 10, 1), lines(&["abcdef"]))];
+        let mut mouse = Mouse { regions: vec![region(Zone::Detail, Rect::new(2, 0, 10, 1), lines(&["abcdef"]))], ..Default::default() };
         mouse.down(3, 0, 0);
         mouse.drag(5, 0);
         let mut buf = Buffer::empty(Rect::new(0, 0, 14, 1));
