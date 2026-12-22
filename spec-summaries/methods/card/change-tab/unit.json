@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "bf12bf98f66880e7ad3eb7afb3f61569",
+      "fingerprint": "c773a315209bf937bdc340f13150b004",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/daemon-server/Cargo.toml",
-          "digest": "c4304f99fbd71f440ac317096b0bad81"
+          "digest": "41e75a12c76ce1034012806f4c14f895"
         },
         {
           "role": "implementation",
@@ -52,6 +52,11 @@
           "digest": "c8b7816bfa47dfad047753d5b369d549"
         }
       ]
+    },
+    {
+      "fingerprint": "bf12bf98f66880e7ad3eb7afb3f61569",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "19c147b6f76477e5140f4f0743cba1a3",
