@@ -1,3 +1,4 @@
+// implements: task-flow
 //! What Alondra reads of a task's worktrees before it takes a command about its specs or a final
 //! delivery: the engine's reading of a proposal, and the spec files a branch changed without the
 //! user's approval. Both read what the branch committed, from git's objects, never a file put on
