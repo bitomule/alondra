@@ -450,6 +450,7 @@ test('what a node may never do is refused with agy\'s reject once option before 
 // spec: antigravity/permissions/veto-cancels-without-reject [unit]
 // spec: antigravity/permissions/veto-in-plan-mode [unit]
 test('a refused call without a reject once option is cancelled, and plan mode refuses the same calls', { timeout: 30000 }, async (t) => {
+  // assumption: agy offers options other than `allow` and `deny` for a permission.
   const allowOnly = [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }];
   const f = fixture(t, { script: [
     [{ permission: { command: 'find ~ -name x', options: allowOnly } }, { end: 'end_turn' }],
@@ -463,7 +464,7 @@ test('a refused call without a reject once option is cancelled, and plan mode re
   f.session.offer(input(4), 'Plan it');
   const asked = await f.next((event) => event.type === 'decision_requested');
   assert.deepEqual(responseTo(f.messages(), '2').result, { outcome: { outcome: 'selected', optionId: 'deny' } });
-  assert.equal(asked.payload.tool, 'make test', 'an ordinary call is still asked');
+  assert.equal(asked.payload.input.command, 'make test', 'an ordinary call is still asked');
   f.session.respond(request(asked, f.events), { behavior: 'deny', message: 'No' });
   await f.next((event) => method('alondra/promptEnded')(event) && event.payload.params.inputId === input(4));
   assert.equal(f.events.filter((event) => event.type === 'decision_requested').length, 1);
