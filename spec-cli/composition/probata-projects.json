@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a0c39844ff9c7eab712a7f6e2716ddb1",
+      "fingerprint": "d2e4c1307fced6fcfc84e195352ed691",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -78,15 +78,35 @@
         },
         {
           "role": "child",
+          "id": "spec-cli/probata-projects/validate-brings-the-remote-ledger",
+          "digest": "57abd333b303dd48cba0c97f115d115ef82c457e453aeabb56275d03659a10f9"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/probata-projects/validate-lists-a-missing-pass-of-the-remote",
+          "digest": "255022011483c27b61544a5134abe02556945f9c9dec244f6fb6fded76e12a76"
+        },
+        {
+          "role": "child",
           "id": "spec-cli/probata-projects/validate-lists-what-is-left",
           "digest": "515c46cc271f8749f9eb7707e4e736622dbf894f8c96f22a41951ae72f369010"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/probata-projects/validate-without-the-remote-keeps-going",
+          "digest": "64f7a32dfb33ef8984bb6d2b82688779868c9836b2dd9ffb36f2b23af5b1b2b5"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "0b727472972e725403ba98d03e0ba3504e428441344cd760b864221bc659d173"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "a0c39844ff9c7eab712a7f6e2716ddb1",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
