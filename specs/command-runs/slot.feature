@@ -9,8 +9,11 @@ Feature: A task whose commands run holds its working slot
   of a task that holds no slot waits for its turn in the same queue as any other turn, with the
   state that already exists ("Running · waits for its turn"), and starts when the task gets a slot.
   With the same priority, the waiting work of a task already started goes before the start of a new
-  task. Nothing running is cut when the slots are full or the limit is lowered. When a task frees
-  its slot is the subject of `task-flow.kept-slot`.
+  task. Nothing running is cut when the slots are full or the limit is lowered. The commands of a task
+  whose pull request merged follow the same rules, whether they are the work it declared for after
+  the merge or the cleanup Alondra asked its node for: they wait for a slot, start and take it. The
+  turns of that node wait for no slot. When a task frees its slot is the subject of
+  `task-flow.kept-slot`.
 
   @id:command-holds-the-slot @unit
   Scenario: A task whose node ended its turn on a command keeps its slot
@@ -105,3 +108,52 @@ Feature: A task whose commands run holds its working slot
     Given the state stored by version 0.3.99 holds task "t-a" with one command started and not ended
     When Alondra reads that state
     Then "t-a" takes one slot until its command ends
+
+  @id:command-after-the-merge-waits @unit
+  Scenario Outline: A command handed over after the merge waits for a slot
+    Given the limit of working tasks is 1 and task "t-b" works
+    And task "t-a", whose pull request merged, holds no slot and its node <what is left>
+    When the node of "t-a" hands Alondra the command "gh run watch 42" with run_command and ends its turn
+    Then that command does not start while "t-b" works
+    And "t-a" waits for a slot in the same queue as any other turn
+
+    Examples:
+      | what is left                                  |
+      | does the work it declared for after the merge |
+      | does the cleanup Alondra asked for            |
+
+  @id:command-after-the-merge-starts @unit
+  Scenario Outline: A command handed over after the merge starts before a new task of the same priority
+    Given the limit of working tasks is 1 and task "t-b" works
+    And task "t-a", whose pull request merged, holds no slot and its node <what is left>
+    And the command "gh run watch 42" of "t-a" waits for a slot, and new task "t-n" of the same priority waits to start since earlier
+    When "t-b" ends
+    Then the command of "t-a" starts and "t-n" does not
+    And the gate counts 1 of 1 working while that command runs
+
+    Examples:
+      | what is left                                  |
+      | does the work it declared for after the merge |
+      | does the cleanup Alondra asked for            |
+
+  @id:command-after-the-merge-wakes @unit
+  Scenario: The node is told how a command handed over after the merge ended
+    Given the limit of working tasks is 1
+    And task "t-a", whose pull request merged, runs its command "gh run watch 42" and its node ended its turn
+    When that command exits with code 0
+    Then the node of "t-a" is woken once with a message that names the command and "exit 0"
+    And the turn that reads it waits for no slot
+
+  @id:message-after-the-merge-goes-first @unit
+  Scenario: A message for the node of a merged task does not wait for its command
+    Given the limit of working tasks is 1 and task "t-b" works
+    And the command of task "t-a", whose pull request merged, waits for a slot
+    When the user writes to "t-a"
+    Then the turn of "t-a" that reads the message starts while "t-b" works
+    And the command of "t-a" still waits for a slot
+
+  @id:stored-command-after-the-merge-starts @unit
+  Scenario: A command that version 0.3.106 never started starts once
+    Given the state stored by version 0.3.106 holds task "t-a", whose pull request merged, with one command handed over and never started
+    When Alondra reads that state and a slot is free
+    Then that command starts exactly once
