@@ -938,7 +938,12 @@ async fn execute_external(
                 return Ok(error_value_lang(lang, "conflict", "This Alondra has no Agent SDK host to check with"));
             }
             if let Some(repository) = domain.ports().accounts().ensure_trusted(None, &project.path, Some(&root)) {
-                return Ok(error_value("workspace_untrusted", &alondra_daemon_engine_model::claude_trust::instructions(&repository)));
+                let folder = super::live::home_relative(&repository.to_string_lossy());
+                return Ok(error_value("workspace_untrusted", &if lang == Lang::Es {
+                    format!("Claude Code no confía en {folder}. Ejecuta `claude` en esa carpeta en el Mac, acepta confiar en ella y vuelve a comprobar.")
+                } else {
+                    format!("Claude Code does not trust {folder}. Run `claude` in that folder on the Mac, accept to trust it, and check again.")
+                }));
             }
             let shared = std::sync::Arc::downgrade(&client.shared());
             let woken = move || if let Some(client) = shared.upgrade() {
@@ -4604,17 +4609,20 @@ for line in sys.stdin:
         accounts.set_trust(None, &[(&repository, false)]);
         accounts.refuse_trust_saves(true);
         let target = alondra_view_model::mcp::project_target("app");
-        let check = || {
+        let check = |lang: &str| {
             let state = domain.state().unwrap();
-            ActionRequest { option_id: None, ..pacing_request(&state, Verb::McpCheck, &target, "", "en") }
+            ActionRequest { option_id: None, ..pacing_request(&state, Verb::McpCheck, &target, "", lang) }
         };
 
-        let reply = execute_action(&*domain, &client, &home, "test-device", check(), None, || Ok(())).await.unwrap();
-        assert_eq!(reply["code"], "workspace_untrusted", "{reply}");
+        for (lang, said) in [("en", "accept to trust it, and check again."), ("es", "acepta confiar en ella y vuelve a comprobar.")] {
+            let reply = execute_action(&*domain, &client, &home, "test-device", check(lang), None, || Ok(())).await.unwrap();
+            assert_eq!(reply["code"], "workspace_untrusted", "{reply}");
+            assert!(reply["message"].as_str().unwrap().ends_with(said), "{reply}");
+        }
         assert!(alondra_engine_doubles::agent_host::of(domain.ports()).probed().is_empty(), "Claude never starts in a repository it does not trust");
 
         accounts.refuse_trust_saves(false);
-        let reply = execute_action(&*domain, &client, &home, "test-device", check(), None, || Ok(())).await.unwrap();
+        let reply = execute_action(&*domain, &client, &home, "test-device", check("en"), None, || Ok(())).await.unwrap();
         assert_eq!(reply["outcome"], "applied", "{reply}");
         assert!(accounts.trusts(None, &repository), "inside the projects folder the repository is trusted on the spot, as for a launch");
     }
