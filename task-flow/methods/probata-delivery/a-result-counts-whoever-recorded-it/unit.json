@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3cc56e4c85bd4bc31968222e55208cb7",
+      "fingerprint": "581ff66bdda75303ab92940a3721ed06",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -115,6 +115,11 @@
           "role": "implementation",
           "id": "crates/domain-rules/BUILD.bazel",
           "digest": "48edc42556dde594455984d33de93ba6"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-rules/src/delivery_guard_tests.rs",
+          "digest": "8e755ce1b20a19a1a5c09c65d0408375"
         },
         {
           "role": "implementation",
@@ -238,8 +243,23 @@
         },
         {
           "role": "implementation",
+          "id": "crates/scenarios/cases/a-task-without-stages-proposes-its-specs-on-its-plan-and-validates-them-itself/scenario.toml",
+          "digest": "825d60c820431765101e44c867b6d4d1"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/an-implementer-whose-ledger-holds-every-result-delivers-without-a-round/scenario.toml",
+          "digest": "d6f7540feb71ce0c9823db06efb05c00"
+        },
+        {
+          "role": "implementation",
           "id": "crates/scenarios/cases/paused-node-coming-back-can-be-paused-again/scenario.toml",
           "digest": "d0ec62ff946ffa44420112f553f1d37f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/spec-validation-by-a-new-agent-and-a-gate-no-cheat-passes/scenario.toml",
+          "digest": "f3ef04ed3ac548fa5d67d094af251120"
         },
         {
           "role": "implementation",
@@ -292,6 +312,11 @@
           "digest": "4cb72608622de0ac8e4483001c165358"
         }
       ]
+    },
+    {
+      "fingerprint": "3cc56e4c85bd4bc31968222e55208cb7",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "024a2536fe3ec019a7b958626987e6c1",

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b87f0f6767ce45798ee5fbda0e09aadf",
+      "fingerprint": "604eccf58fd4a538f1d39b6e09a5503b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -64,12 +64,12 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/delivery_validation.rs",
-          "digest": "be7cb6e47557935e9fa46edb28d905bc"
+          "digest": "6d598b54b015918a6fa5193da50c320b"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/lib.rs",
-          "digest": "97ab8a65469968fae52df3273850822a"
+          "digest": "6f131257ae2883a452ce0d68547ed11b"
         },
         {
           "role": "implementation",
@@ -118,6 +118,11 @@
         },
         {
           "role": "implementation",
+          "id": "crates/domain-rules/src/delivery_guard_tests.rs",
+          "digest": "8e755ce1b20a19a1a5c09c65d0408375"
+        },
+        {
+          "role": "implementation",
           "id": "crates/domain-rules/src/ownership_tests.rs",
           "digest": "76571e7ca65c9bc28355943386bb92af"
         },
@@ -149,7 +154,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules/validation_rules.rs",
-          "digest": "7aed1defaf5f1637c45eb1a33be551f0"
+          "digest": "1a4c84a835698f8680752aedb0845c10"
         },
         {
           "role": "implementation",
@@ -174,7 +179,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/validation_tests.rs",
-          "digest": "bbb42465b566d651b87365a6e8ca5e9d"
+          "digest": "e8599af115a720ec60ecf5c57e5889ea"
         },
         {
           "role": "implementation",
@@ -184,12 +189,12 @@
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/probata_reading.rs",
-          "digest": "257fec1c2984bf552921d5c097eb340f"
+          "digest": "3ed50a7ff9b42ea4cf35e760ea07b7ae"
         },
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/spec_reading.rs",
-          "digest": "5575b05d3f699b2499b7e6594d8a3947"
+          "digest": "8f3a521fee7e324230a15c6c5f592ee5"
         },
         {
           "role": "implementation",
@@ -238,8 +243,23 @@
         },
         {
           "role": "implementation",
+          "id": "crates/scenarios/cases/a-task-without-stages-proposes-its-specs-on-its-plan-and-validates-them-itself/scenario.toml",
+          "digest": "825d60c820431765101e44c867b6d4d1"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/an-implementer-whose-ledger-holds-every-result-delivers-without-a-round/scenario.toml",
+          "digest": "d6f7540feb71ce0c9823db06efb05c00"
+        },
+        {
+          "role": "implementation",
           "id": "crates/scenarios/cases/paused-node-coming-back-can-be-paused-again/scenario.toml",
           "digest": "d0ec62ff946ffa44420112f553f1d37f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/spec-validation-by-a-new-agent-and-a-gate-no-cheat-passes/scenario.toml",
+          "digest": "f3ef04ed3ac548fa5d67d094af251120"
         },
         {
           "role": "implementation",
@@ -292,6 +312,11 @@
           "digest": "b8307d14d9d4f768754b35b460146217"
         }
       ]
+    },
+    {
+      "fingerprint": "b87f0f6767ce45798ee5fbda0e09aadf",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "3f9a5e823e644b65df86b4426205acfb",
