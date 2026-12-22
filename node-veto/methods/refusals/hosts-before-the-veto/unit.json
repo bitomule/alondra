@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "187dd3ca1c67acb0e6b100f74b8cd059",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "agent-host/node-veto.ts",
+          "digest": "69973bc6019402e189c361657ad8c95c"
+        },
+        {
+          "role": "implementation",
+          "id": "agent-host/persistent-fake-claude.py",
+          "digest": "d701afb0b9381f50141b08df03768461"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "9ffd075cf2990b2e26390d75d2b43352"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "b1cbe2f1c65f27abc94d3553ece796c7"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "crates/alondrad/src/startup_tests.rs",
+          "digest": "e9efac12c77dd58a39cc3162a1a626e9"
+        }
+      ]
+    }
+  ]
+}
