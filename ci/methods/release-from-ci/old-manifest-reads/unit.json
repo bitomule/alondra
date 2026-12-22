@@ -2,10 +2,20 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "54bd42b46960433cfaa407c32e6b1446",
+      "fingerprint": "d211a87f104d1452bf09f4c19cafe923",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "boundary",
+          "id": "spec-engine/surface",
+          "digest": "700f694eb2391fc02a9eedb6a8d7a67b"
+        },
+        {
+          "role": "contract",
+          "id": "specs/spec-engine/surface.txt",
+          "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
         {
           "role": "implementation",
           "id": "Makefile",
@@ -19,7 +29,7 @@
         {
           "role": "implementation",
           "id": "tools/BUILD.bazel",
-          "digest": "299b6f48fbea4e5fc196fecb88eb6032"
+          "digest": "249348ddb4af61543937f198dd8dba2e"
         },
         {
           "role": "meaning",
@@ -29,7 +39,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "cd6a5c38c357289277008904c6a8a77c"
+          "digest": "b1cbe2f1c65f27abc94d3553ece796c7"
         },
         {
           "role": "runner",
@@ -39,9 +49,14 @@
         {
           "role": "test",
           "id": "deploy/brew/tests/test_local_release.py",
-          "digest": "2d3f4f09a9215475650c209e84ec00b0"
+          "digest": "830f9329762dedb8f45a617bbdf43bba"
         }
       ]
+    },
+    {
+      "fingerprint": "54bd42b46960433cfaa407c32e6b1446",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "8f789a0cfb7458675a59c170ba2a486a",
