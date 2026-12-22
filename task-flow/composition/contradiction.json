@@ -2,91 +2,96 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0a6c8218ec5d8b85c05f455cc22f4f72",
+      "fingerprint": "d3fcad66aa8374b3777360d8059fa016",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "task-flow/contradiction/claude-result-of-another-input",
-          "digest": "f5e0ecd6e380eccb2209c012e55882e4dcc5009dd0edc62dbc6d51fc96e32668"
+          "digest": "45715432e3367b1ff07c312765787671eebfdfc87e13c4116b99bfc89ff65363"
         },
         {
           "role": "child",
           "id": "task-flow/contradiction/codex-unknown-status",
-          "digest": "c5995f2e24ad1d05405ebe2e89f0da6c621768f71dde397a5414fbb0069fd060"
+          "digest": "2ffd93bd5a35ceac47534cc20afa7739d05aef86174f0eaae5858dd0a3051a22"
         },
         {
           "role": "child",
           "id": "task-flow/contradiction/discarded-observation-ends-the-turn",
-          "digest": "6ce3b724710f6fcfa865dffee0ee2d0864c980eb385b67d13d75c4cafb9a5131"
+          "digest": "0d24225bf503cf9f1fc781b158bdaf1b861aa003f98d53d5905073fcfdf34d0f"
         },
         {
           "role": "child",
           "id": "task-flow/contradiction/evidence-without-contradiction",
-          "digest": "aa68d485b6b1d6e075b40a1c1ee8644d0fd7743c40e690d17be7cb8de0d6b1d8"
+          "digest": "29e5ef067025178f7a94e8b2568a5098626230c1358840a436eb759346eff794"
         },
         {
           "role": "child",
           "id": "task-flow/contradiction/first-closes-and-wakes",
-          "digest": "adf16beb99e3479cae04b1be2c46402fe1f8c40d6c4d22340330adc6a10d8bb1"
+          "digest": "4d85f25f2f0feb542b50e423c8d011d0efdb35cbadd2933e3cec5ecd427de5e0"
         },
         {
           "role": "child",
           "id": "task-flow/contradiction/merged-resting-node-taken-over-once",
-          "digest": "3ed72fdf664cec6929344ba646eb745ff4443839c003c66586ce9bc757d40868"
+          "digest": "653a2bf9e53291988702f5af21e80bc32d32c8d95f3f7d303eeb92be3b7180b0"
         },
         {
           "role": "child",
           "id": "task-flow/contradiction/only-alondra-records",
-          "digest": "f14bbc6ef3c7190e2bec3af702f5a2e5c3891f8b2a03fd9a11416b94b5646c9f"
+          "digest": "3a400ba997c6d5dc64d573f5de8fbc0849dee7821a05ba6b55a64f31d644ec5e"
         },
         {
           "role": "child",
           "id": "task-flow/contradiction/orchestrator-skips-the-case",
-          "digest": "922707eec654862554cdeddb58fed523e9591d4fea0e54e669c09740679ece5c"
+          "digest": "1b9b71f38f3e8420044a5af0022fecc14608f271342656209a4a16f020c77138"
         },
         {
           "role": "child",
           "id": "task-flow/contradiction/progress-never-opens-a-case",
-          "digest": "7b084644e455b12493975239a98191c8848935c1b0777ce96c18fbc70cb29954"
+          "digest": "4c40a3f05f58a160f1c3c6dea692d633828116a5c71b1ed7293f6378959112bc"
         },
         {
           "role": "child",
           "id": "task-flow/contradiction/progress-starts-again",
-          "digest": "79ce224efb92b88234b45ef4d374f09c308c1881140e8661fafabdee146db806"
+          "digest": "a43f222144a8a8623d535daaf7963573a8a8189e28cd8b09d69e6f57b793cf0c"
         },
         {
           "role": "child",
           "id": "task-flow/contradiction/records-read-back",
-          "digest": "8cba82a7aa8d8c1ccee0ed235a43d7419ba7f59855ee98e8e6d8e2abeb4ac658"
+          "digest": "1454e87fea1ea9cf5a708551d334963a29cb69b7a79d2e51e71f36e51a0ff28e"
         },
         {
           "role": "child",
           "id": "task-flow/contradiction/refused-turn-end",
-          "digest": "8477630f98cd57357766d28197810495b6c750d4d6816edbcb1668646f640ba9"
+          "digest": "f68e178a998223134e2a03fa999383819776ee6e77bfd6d4218d7107bf1477a3"
         },
         {
           "role": "child",
           "id": "task-flow/contradiction/second-replaces-host",
-          "digest": "72533bc59dec99a332d823915f77fa712e8daa6f129b5c42ba6630b369cd5ad9"
+          "digest": "8dd1328105a42f62f2ffe6a1a0ad391ecab621da2c24021df107199a1324734a"
         },
         {
           "role": "child",
           "id": "task-flow/contradiction/third-opens-the-orchestrator-case",
-          "digest": "eb32c9cb23383264de7e95e59189fdcaa899153b11a12b92be3ba92d5fca0630"
+          "digest": "f760b0e9bcdb43881607754068f8f90f3c3d4dd5bfd33ec0a29b591173b32aaf"
         },
         {
           "role": "child",
           "id": "task-flow/contradiction/three-in-a-scenario",
-          "digest": "52093dc1553ccd5dd2c58ba27d1cd9d0097d55d8f630a0f28e3c09cfc94b28e4"
+          "digest": "ba9bd3d52831e8e852fc2a2cd718e33730922db96700e21b23d86706d671d73e"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "0a6c8218ec5d8b85c05f455cc22f4f72",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
