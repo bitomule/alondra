@@ -2,10 +2,20 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "8e50913c8ddd0a1b6a5dd266d520b461",
+      "fingerprint": "f9ffb57b83312c1e860ea6cdfa4a9d5b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "boundary",
+          "id": "spec-engine/surface",
+          "digest": "700f694eb2391fc02a9eedb6a8d7a67b"
+        },
+        {
+          "role": "contract",
+          "id": "specs/spec-engine/surface.txt",
+          "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
         {
           "role": "implementation",
           "id": "Makefile",
@@ -24,12 +34,12 @@
         {
           "role": "implementation",
           "id": "deploy/brew/ci-release.py",
-          "digest": "3fd33dac60839fdd9b78138d492b171a"
+          "digest": "1f4040350f932da1692f15889e85a2b2"
         },
         {
           "role": "implementation",
           "id": "deploy/brew/local-release.py",
-          "digest": "c4b57fcf1ec0ed095fe25208941af6f7"
+          "digest": "5d7da43a44d1c418ae7e80cffded646f"
         },
         {
           "role": "implementation",
@@ -44,7 +54,7 @@
         {
           "role": "implementation",
           "id": "deploy/brew/tests/fakes/programs.py",
-          "digest": "93f5cff658aa7027331b93f447317c4e"
+          "digest": "9a69405077edab31807f37797fa0bb3b"
         },
         {
           "role": "implementation",
@@ -54,17 +64,17 @@
         {
           "role": "implementation",
           "id": "docs/on-your-mac.md#What Alondra does on your Mac > Programs installed and started",
-          "digest": "4f9221d8ddcd068d502f49acc2089c1a"
+          "digest": "2100a1ad841f0806f27490defc776b9d"
         },
         {
           "role": "implementation",
           "id": "docs/releasing.md",
-          "digest": "911b2d0bc67917c1fa4d6b2e4599afe6"
+          "digest": "2044485dd2b5117fdaf44f570dc5deb3"
         },
         {
           "role": "implementation",
           "id": "tools/BUILD.bazel",
-          "digest": "299b6f48fbea4e5fc196fecb88eb6032"
+          "digest": "92c48479bba95893f7b34473907722b2"
         },
         {
           "role": "meaning",
@@ -87,6 +97,11 @@
           "digest": "d2cd65e4bd92ad1d5f742f0c6a3fff9f"
         }
       ]
+    },
+    {
+      "fingerprint": "8e50913c8ddd0a1b6a5dd266d520b461",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "534ea3cb8989bcc3006ad6f0d7d10a5f",
