@@ -1,4 +1,5 @@
 # Card types and their contracts
+<!-- implements: session-recovery/refused-launch -->
 
 Every card Alondra puts in front of the user, the orchestrator or a node has a type, and every
 type has a contract. The domain checks a new card against its contract before the card exists

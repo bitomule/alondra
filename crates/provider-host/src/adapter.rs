@@ -1,3 +1,4 @@
+// implements: session-recovery/refused-launch
 use crate::provider::{HostNormalizer, HostScope, NativeProvider};
 use crate::records::{InputRecord, SessionRecord};
 use crate::wire::{Connection, ControlIdentity, LaunchedAs, ReceiptWait, execution, fence};

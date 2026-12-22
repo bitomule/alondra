@@ -1,3 +1,4 @@
+// implements: session-recovery/refused-launch
 use alondra_agent_runtime::owned_host::{AdoptedHost, LaunchRefusal, OwnedHost, VerifiedArtifact};
 use alondra_process_group::Member;
 use sha2::{Digest, Sha256};

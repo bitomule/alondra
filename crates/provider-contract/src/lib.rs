@@ -1,3 +1,4 @@
+// implements: session-recovery/refused-launch
 #![forbid(unsafe_code)]
 //! Technical worker execution contract. Business decisions and dispatch authority stay in the application.
 use alondra_foundation::{CommandId, ContinuationId, ExecutionStamp, InputId, TurnId, WorkId};

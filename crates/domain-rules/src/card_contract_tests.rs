@@ -1,3 +1,4 @@
+// implements: session-recovery/refused-launch
 //! Every card type keeps its contract: a card that fits it is accepted, one that breaks a rule is
 //! refused naming the rule and the field, and the real cases of the card audit can no longer be
 //! made.

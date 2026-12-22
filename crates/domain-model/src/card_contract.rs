@@ -1,3 +1,4 @@
+// implements: session-recovery/refused-launch
 //! The catalog of every card Alondra can put in front of someone, and the contract each type
 //! keeps: who creates it, who reads it, what it carries, what its reader can do with it, what it
 //! refers to and when it goes away by itself. A card is checked against its contract before it

@@ -1,3 +1,5 @@
+// implements: session-recovery/refused-launch
+// implements: antigravity/sessions
 //! The owner of an SDK execution, on the domain's writer lane: it admits the execution with
 //! `AdmitExecution`, launches the host, sends each dispatch the store issued for its task,
 //! stages what the host observes and acknowledges it only once readers see the commit.

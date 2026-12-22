@@ -1,3 +1,4 @@
+// implements: session-recovery/refused-launch
 //! The values of an owner transaction: what it stages, commits and takes over.
 use super::{Commit, StoreError};
 use alondra_agent_application::{InputMetadata};

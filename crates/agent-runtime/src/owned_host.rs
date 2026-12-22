@@ -1,3 +1,5 @@
+// implements: session-recovery/refused-launch
+// implements: task-close/session-change
 use alondra_engine_ports::agent_host::{AdoptedEndpoint, AgentHost, HostLaunch, LaunchedHost, StopHandle};
 pub use alondra_engine_ports::agent_host::{DiagnosticCode, EndedHost, HostFolder, HostStop, LaunchIdentity, LaunchRefusal, ProbeOutput, ProbeRun, Retained, VerifiedArtifact};
 use alondra_store::OwnerGrant;

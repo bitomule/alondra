@@ -1,3 +1,4 @@
+// implements: session-recovery/refused-launch
 //! One orchestrator batch through a provider's host: one prompt, one turn, and every SDK message
 //! the turn produced, in order, until its native process exits. The batch's own claim owns the
 //! host. What the batch achieved is decided by the caller from these messages, never here.

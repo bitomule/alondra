@@ -1,3 +1,4 @@
+// implements: session-recovery/refused-launch
 //! What the engine relies on from the `Worktrees`, `Disk`, `MachineProbe`, `Accounts`, `Processes`,
 //! `Plugins` and `AgentHost` ports. The doubles of this crate pass it in their unit tests;
 //! `crates/system` passes it with the Mac's own git, disks, gauges, files and processes, and

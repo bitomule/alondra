@@ -1,3 +1,4 @@
+// implements: session-recovery/refused-launch
 use super::{
     task_state::{self, Block, StateLabel},
     task_lists::{Bucket, bucket_of},

@@ -1,3 +1,4 @@
+// implements: session-recovery/refused-launch
 //! What one of Alondra's own cards is. The command that creates the card says it, and every
 //! effect of the card and every screen that draws it decide on it, never on the card's id: a node
 //! names its cards, and an id it chose must never pause a node or resume a pause of the user.

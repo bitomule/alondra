@@ -1,3 +1,5 @@
+// implements: session-recovery/refused-launch
+// implements: task-close/session-change
 //! The port through which the engine and the providers start, adopt, stop and reclaim the local
 //! processes their agents run in, and run a provider's command line to its end. The adapter that
 //! owns those processes implements it; nobody above it sees how.

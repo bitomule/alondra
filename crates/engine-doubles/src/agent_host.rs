@@ -1,3 +1,5 @@
+// implements: session-recovery/refused-launch
+// implements: task-close/session-change
 //! The hosts of a test's agents, with no process behind them: each folder holds, in memory, the
 //! host that runs there, and a test says what a host does on its connections. They speak no
 //! provider's protocol and pass the contract the real hosts pass (`contract::agent_host`).

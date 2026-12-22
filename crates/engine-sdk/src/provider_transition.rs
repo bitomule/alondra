@@ -1,3 +1,5 @@
+// implements: task-close/session-change
+// implements: antigravity/sessions
 //! A requested selection stays durable while its current execution drains, is fenced and hands off.
 use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use alondra_daemon_engine_model::LaunchOptionsFile as _;

@@ -1,4 +1,5 @@
 // implements: task-flow
+// implements: session-recovery/refused-launch
 //! What every screen reads of the domain, decided once for each committed revision: who holds
 //! what back, what each task asks of the user and what its node does, and Waiting for You in its
 //! order with the buttons of every card in it. Built with the same rules the state answers on

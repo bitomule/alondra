@@ -1,3 +1,4 @@
+// implements: session-recovery/refused-launch
 //! The failures a crash report explains, read from a task's lifecycle journal: its node's session
 //! ended on its own, a message never reached it, or its execution did not come back when the daemon
 //! started again. The “Send crash report” button of the task offers a report of the last one.
