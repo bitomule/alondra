@@ -2,19 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ba093d075c011545909b69dda2dd45de",
+      "fingerprint": "19600d650758df443c4b7ddc47125512",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "task-flow/declared-wait/held-for-memory",
-          "digest": "3a5d1cc903daf0b7e0a8487d440649a11c870df150b26ec9fc6a44c5453b84e7"
+          "digest": "e9300065b858b6c7137a9b3c08c48c864c4b35a9e1c225b1b957601863443638"
         },
         {
           "role": "child",
           "id": "task-flow/declared-wait/held-for-the-disk",
-          "digest": "e2ab91a0b899d2ede928a191112a92be67eeaddb56935304e085d9e857e06a99"
+          "digest": "ab2a5bfece5f076d56640a2315045d3d5bce5a001f0556a0425b0cbe61372ceb"
         },
         {
           "role": "child",
@@ -24,7 +24,7 @@
         {
           "role": "child",
           "id": "task-flow/declared-wait/paused-by-the-user",
-          "digest": "c6b689dba810f4830714976428e8ec16df7576ee7b811d1cb51d804d5546d287"
+          "digest": "56f7f2492602851babcca393cdd40fd6be29830d24127439cca67405b867a3df"
         },
         {
           "role": "child",
@@ -39,12 +39,12 @@
         {
           "role": "child",
           "id": "task-flow/declared-wait/rests-on-other-tasks",
-          "digest": "7c00c6c73ac576e670951489f29346057af885f895e3e87e3ccb70b32f004dea"
+          "digest": "9e62b74e00d6d1edbe53c0657f294bb0c09c3d5613f3d40fb4d749bb82488033"
         },
         {
           "role": "child",
           "id": "task-flow/declared-wait/rests-on-usage-limit",
-          "digest": "c500de349c83d4eab1d211cf62331da6fc71bc51a9db30cd07c882438d90f7f6"
+          "digest": "0c2cb19560fa2f97c9d19ed70d1c914457e579c916ab4834743eddcc3f29c042"
         },
         {
           "role": "child",
@@ -59,7 +59,7 @@
         {
           "role": "child",
           "id": "task-flow/declared-wait/waits-for-its-turn",
-          "digest": "deaa429d70284e067d1a5f2dcf186e61958b87be5e506ea918f7c19256dca033"
+          "digest": "647a40e496d8122ebbedb14ac03c12bc44c017ac7247474a4793c5317aacee8f"
         },
         {
           "role": "child",
@@ -71,7 +71,12 @@
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "ba093d075c011545909b69dda2dd45de",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
