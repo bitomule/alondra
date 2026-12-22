@@ -236,6 +236,10 @@ fn idle_driver_steps_reach_the_event_wait_without_querying_pause_again() {
     driver.stop().unwrap();
 }
 
+/// Free bytes over the line that opens the disk's incident and under the one a held node returns
+/// at with nothing else at work.
+const NO_ROOM: u64 = 6_000_000_000;
+
 /// The Mac's disk as the daemon measures it, with `free` bytes free, and what follows from it for
 /// the room of one more build.
 fn measure_disk(slice: &Slice, free: u64) {
@@ -305,12 +309,13 @@ mod held_turns {
         close_resting_hosts(&slice.domain, &[TASK]).await;
     }
 
-    /// The task's turn ended with no room for one more build, and its host closed.
+    /// The disk held the task's next turn while its turn ran; the turn ended and its host closed.
     async fn rested_on_the_disk(slice: &Slice) {
         serve(slice);
-        measure_disk(slice, 8_000_000_000);
+        measure_disk(slice, NO_ROOM);
         let mut driver = slice.launch_with("run the suites");
-        slice.until(&mut driver, |slice| Slice::lifecycle(&*slice.domain).awaits() == Some(&alondra_domain::Await::Machine));
+        assert!(slice.domain.admission().hold_back(&*slice.domain, &driver.agent().0, alondra_engine_ports::admission::Reason::Disk, alondra_core::now_millis()));
+        slice.settle(&mut driver);
         slice.domain.add_sdk_owner(Owner::spawn(driver));
         close_resting_hosts(&slice.domain, &[TASK]).await;
         assert_eq!(pending(slice), 0, "nothing waits to be handed");
@@ -391,7 +396,7 @@ mod held_turns {
         rested_on_the_disk(&slice).await;
         let starts = slice.starts().len();
         for _ in 0..5 {
-            measure_disk(&slice, 8_000_000_000);
+            measure_disk(&slice, NO_ROOM);
             gate_look(&slice).await;
         }
         assert_eq!(slice.starts().len(), starts, "no host starts while the readings find no room");
@@ -399,6 +404,8 @@ mod held_turns {
 
         slice.hosts.hold();
         measure_disk(&slice, 100_000_000_000);
+        // One look ends the pause; the daemon looks again on that change, and gives the turn.
+        gate_look(&slice).await;
         gate_look(&slice).await;
         until_handed(&slice, &slice.domain, DISK_ROOM_AGAIN).await;
         assert_eq!((slice.starts().len(), handed(&slice, DISK_ROOM_AGAIN)), (starts + 1, 1));
@@ -435,11 +442,12 @@ mod held_turns {
             crate::admission::pass_at(&*restarted, &slice._home, alondra_core::now_millis()).await.unwrap();
             restarted.join_retakes();
         };
-        measure_disk_of(&restarted, 8_000_000_000);
+        measure_disk_of(&restarted, NO_ROOM);
         look().await;
         assert_eq!((slice.starts().len(), running_reason(&restarted)), (starts, Some(RunningReason::Disk)));
 
         measure_disk_of(&restarted, 100_000_000_000);
+        look().await;
         look().await;
         until_handed(&slice, &restarted, DISK_ROOM_AGAIN).await;
         assert_eq!(slice.starts().len(), starts + 1);
@@ -447,25 +455,34 @@ mod held_turns {
     }
 }
 
-// spec: task-flow/stall/no-room-on-disk-pauses [unit]
-// spec: task-flow/stall/room-on-disk-resumes [unit]
-#[test]
-fn a_turn_that_ends_without_room_for_a_build_pauses_the_node_and_the_same_node_resumes_once_there_is_room() {
+// spec: task-flow/stall/node-says-the-disk-stopped-it [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_node_that_says_the_disk_stopped_it_waits_for_the_disk_and_the_same_node_resumes() {
+    use alondra_domain_model::RunningReason;
+    use alondra_engine_admission::AdmissionOf as _;
     let slice = Slice::new();
-    measure_disk(&slice, 8_000_000_000);
-    assert!(slice.domain.read().state().disk_short, "8 GB free is under the line plus one build");
+    slice.domain.enable_sdk(slice.backend.clone());
+    slice.domain.admission().tune(crate::admission::Tuning::UNPACED);
+    measure_disk(&slice, NO_ROOM);
     let mut driver = slice.launch_with("run the suites");
-    slice.until(&mut driver, |slice| Slice::lifecycle(&*slice.domain).awaits() == Some(&alondra_domain::Await::Machine));
-    let paused = Slice::lifecycle(&*slice.domain);
+    let agent = driver.agent().0.clone();
+    let now = alondra_core::now_millis();
+    slice.domain.machine_watch().declare(&agent, Some(alondra_core::machine_incident::MachineResource::Disk), "the suites need room", 0, now);
+    assert!(slice.domain.admission().hold_back(&*slice.domain, &agent, alondra_engine_ports::admission::Reason::Declared { reason: "the suites need room".into() }, now));
+    slice.settle(&mut driver);
+    super::step_fixtures::release::gate_look(&slice).await;
+    let task = alondra_domain_model::TaskId::from(super::fixtures::TASK);
+    let waiting = Slice::lifecycle(&*slice.domain);
     let state = slice.domain.read().state().clone();
-    assert!(paused.pending_inputs().is_empty(), "no wake reaches the node");
-    assert_eq!((paused.empty_turns(), state.tasks[&alondra_domain_model::TaskId::from(super::fixtures::TASK)].stalls), (0, 0), "the turn is not counted as a stop");
+    assert_eq!(running_reason(&slice.domain), Some(RunningReason::Disk));
+    assert_eq!((waiting.empty_turns(), state.tasks[&task].stalls), (0, 0), "the turn is not counted as a stop");
     assert!(!state.interactions.values().any(alondra_domain_model::is_stall_case), "no stall case is opened");
-    let generation = paused.generation();
+    let generation = waiting.generation();
 
     measure_disk(&slice, 100_000_000_000);
-    slice.until(&mut driver, |slice| slice.prompts().iter().any(|prompt| prompt.contains(alondra_domain_model::DISK_ROOM_AGAIN)));
+    super::step_fixtures::release::gate_look(&slice).await;
+    slice.until(&mut driver, |slice| slice.prompts().iter().any(|prompt| prompt.contains("have room again: carry on with your task")));
     assert_eq!(Slice::lifecycle(&*slice.domain).generation(), generation, "the same node goes on, with no new execution");
-    assert!(!slice.domain.read().state().disk_short);
     driver.stop().unwrap();
 }

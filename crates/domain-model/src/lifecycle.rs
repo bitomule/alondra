@@ -1782,18 +1782,13 @@ impl DomainState {
         } else {
             self.turn_await(task).filter(|_| unexplained)
         };
-        let owes_work = {
-            let lifecycle = self.lifecycle(lifecycles, task)?;
-            lifecycle.phase() != TaskPhase::Delivered || self.owed_after_delivery(task, lifecycle).is_some()
-        };
-        let awaits = awaits.or_else(|| (unexplained && self.disk_short && owes_work).then_some(TurnAwait::Machine));
         let empty = unexplained && awaits.is_none();
         let wake = (empty && may_wake && self.lifecycle(lifecycles, task)?.hands_back_an_empty_turn()).then(|| self.next_input(task));
         if wake.is_none() && awaits.is_none() {
             self.consume_notifications_read(task, generation, lifecycles)?;
         }
         let wakes = self.lifecycle(lifecycles, task)?.empty_turns() + 1;
-        let text = wake.as_ref().map(|_| cause.clone().unwrap_or_else(|| self.empty_turn(task)).wake_text_at(wakes));
+        let text = wake.as_ref().map(|_| self.wake_text(&cause.clone().unwrap_or_else(|| self.empty_turn(task)), wakes));
         let stalled = stalled && !self.stops_for_the_user(task);
         self.decide(lifecycles, task, LifecycleRecord::TurnEnded { turn: turn.into(), unheard_card: card.clone(), text, wake, awaits, stalled })?;
         if empty && cause.is_none() && self.idle_after_merge(task, lifecycles)? {
@@ -1803,7 +1798,7 @@ impl DomainState {
         if let Some(owed) = &owed {
             let wake = self.wake_for(task, lifecycles)?;
             let wakes = self.lifecycle(lifecycles, task)?.empty_turns() + 1;
-            let text = wake.as_ref().map(|_| owed.wake_text_at(wakes));
+            let text = wake.as_ref().map(|_| self.wake_text(owed, wakes));
             self.decide(lifecycles, task, LifecycleRecord::Unfinished { unheard_card: card.clone(), text, wake, stalled: !self.stops_for_the_user(task) })?;
         }
         let lifecycle = self.lifecycle(lifecycles, task)?;
@@ -1952,8 +1947,9 @@ impl DomainState {
     /// A wait a turn ended on that ended with nothing told to the node (its question or message
     /// withdrawn unanswered, the tasks it waited on no longer its dependencies) leaves that turn
     /// empty after all: the node is woken, or the orchestrator gets the case, as for a turn that
-    /// ends empty. A wait the node is told the end of (an answer, the machine's room, a dependency
-    /// done) ends with what it is told.
+    /// ends empty. A wait the node is told the end of (an answer, a dependency done) ends with what
+    /// it is told. A wait for the machine no node asked for, which an older version assumed because
+    /// the disk was short, holds nothing.
     pub fn end_lapsed_awaits(&mut self, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
         let candidates: Vec<(TaskId, InteractionId)> = self.lifecycle_journal.iter()
             .filter(|(task, _)| self.tasks.get(*task).is_some_and(|t| !t.state.terminal()))
@@ -1977,7 +1973,7 @@ impl DomainState {
                 Await::Tasks(waited) => self.wait_ended(waited.iter()),
                 _ => self.empty_turn(&task),
             };
-            let text = wake.as_ref().map(|_| why.wake_text_at(wakes));
+            let text = wake.as_ref().map(|_| self.wake_text(&why, wakes));
             let stalled = !self.stops_for_the_user(&task);
             self.decide(lifecycles, &task, LifecycleRecord::AwaitEnded { unheard_card: card.clone(), text, wake, stalled })?;
             if self.lifecycle(lifecycles, &task)?.cards().iter().any(|(required, _)| **required == card) {
@@ -1987,35 +1983,10 @@ impl DomainState {
         Ok(())
     }
 
-    /// The nodes whose turn ended empty while the disk had no room for one more build wait for the
-    /// machine: once there is room, the same node is told so and goes on, with no wake counted.
-    /// A delivered task that owes nothing rests with nothing cut: its turn ending is no reason to
-    /// pause it nor to tell it later that there is room. One that owes work (what the user sent
-    /// back, an answer it took up, work after the merge) waits like a task in progress.
-    pub fn resume_waiting_for_disk(&mut self, lifecycles: &mut Lifecycles) -> Result<()> {
-        for task in self.waiting_for_disk() {
-            let input = self.next_input(&task);
-            self.decide(lifecycles, &task, LifecycleRecord::Told { input, text: Some(DISK_ROOM_AGAIN.into()), answers: None })?;
-        }
-        Ok(())
-    }
-
-    /// The open tasks whose node waits for room on the disk since its turn ended without it.
-    fn waiting_for_disk(&self) -> Vec<TaskId> {
-        self.lifecycle_journal.keys()
-            .filter(|task| self.tasks.get(*task).is_some_and(|t| !t.state.terminal()))
-            .filter(|task| self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.awaits() == Some(&Await::Machine)))
-            .cloned().collect()
-    }
-
-    /// Whether a node waits for room on the disk since its turn ended without it.
-    pub fn waits_for_disk(&self) -> bool {
-        !self.waiting_for_disk().is_empty()
-    }
-
     /// Why a turn of `task` that ended with nothing explaining its next step is empty.
     /// It is read from the task's state alone, never from what the node wrote: a validator owes
-    /// the results of its round, any other node the pull request it registered and did not present.
+    /// the results of its round, any other node the pull request it registered and did not present,
+    /// or else a new plan in place of the one the user sent back.
     pub fn empty_turn(&self, task: &TaskId) -> EmptyTurn {
         let Some(t) = self.tasks.get(task) else { return EmptyTurn::Unexplained };
         if t.stages.role() == Some(ExecutionRole::Validator)
@@ -2023,7 +1994,25 @@ impl DomainState {
             && round.items.iter().all(|item| item.state == crate::validation::ValidationState::Running) {
             return EmptyTurn::UnrecordedValidation { task: task.clone(), round: round.number };
         }
-        self.undelivered_pr(t).map_or(EmptyTurn::Unexplained, |pr| EmptyTurn::UnpresentedPr { pr: format!("{}#{}", pr.repository, pr.number) })
+        if let Some(pr) = self.undelivered_pr(t) {
+            return EmptyTurn::UnpresentedPr { pr: format!("{}#{}", pr.repository, pr.number) };
+        }
+        if t.final_presentation.is_none() && self.plan_sent_back(task) { EmptyTurn::PlanSentBack } else { EmptyTurn::Unexplained }
+    }
+
+    /// Whether the user sent the latest plan of `task` back with changes.
+    fn plan_sent_back(&self, task: &TaskId) -> bool {
+        self.interactions.values()
+            .filter(|i| self.holds.get(&i.id) == Some(&Hold::Plan) && !i.withdrawn && matches!(&i.scope, Scope::Task { task_id } if task_id == task))
+            .max_by_key(|i| i.order)
+            .is_some_and(|i| matches!(&i.payload, InteractionPayload::Question { answer: Some(answer), .. } if answer.option_id == Hold::REQUEST_CHANGES))
+    }
+
+    /// What the node of a turn that ended empty for `why` is told on the `wake`th wake in a row. A
+    /// short disk never explains the stop: the node is asked to say so when it does.
+    fn wake_text(&self, why: &EmptyTurn, wake: u8) -> String {
+        let text = why.wake_text_at(wake);
+        if self.disk_short { format!("{text}\n{SHORT_DISK_WAKE}") } else { text }
     }
 
     /// The step the node of `task` still owes its delivery while it rests: the answer to its own
@@ -2160,7 +2149,8 @@ impl DomainState {
                 InteractionPayload::Question { answer, .. } | InteractionPayload::ActionRequest { answer, .. } => answer.is_none(),
                 _ => true,
             }),
-            Await::Machine | Await::Instruction | Await::Commands => false,
+            Await::Machine => true,
+            Await::Instruction | Await::Commands => false,
             Await::Tasks(tasks) => self.tasks.get(task).is_none_or(|t| self.unmet_dependency_ids(t).is_empty()
                 && !tasks.iter().any(|waited| Self::wait_end_told(t, waited))),
         }
@@ -3250,6 +3240,8 @@ pub enum EmptyTurn {
     Unexplained,
     /// The node registered pull request `pr` (`owner/repo#number`), still open, and never presented it.
     UnpresentedPr { pr: String },
+    /// The user sent its latest plan back with changes and it presented no other.
+    PlanSentBack,
     /// The validator of round `round` of `task` recorded no result of it.
     UnrecordedValidation { task: TaskId, round: u32 },
     /// The node presented its delivery, asked the user on `card` what `need` says, was told the
@@ -3269,6 +3261,7 @@ impl EmptyTurn {
         match self {
             Self::Unexplained => WAKE_INSTRUCTION.to_owned(),
             Self::UnpresentedPr { pr } => format!("Your pull request {pr} is open and not presented: present it with present_result, or ask the user with ask. {WAKE_LIMIT}"),
+            Self::PlanSentBack => format!("The user sent your plan back with changes and has no new one in front of them: present it again through plan mode, or ask for what you need with ask. {WAKE_LIMIT}"),
             Self::UnrecordedValidation { task, round } => format!("You validate round {round} of task {task} and have recorded no result: record each one with record_validation, then deliver or send the work back with end_validation. {WAKE_LIMIT}"),
             Self::UnactedAnswer { card, need, said } => format!("You asked “{need}” (card {card}) and the user answered: “{said}”. That answer is final and already yours: act on it now. If your delivery changes, present it again with `present_result`; if it stands as it is, present it again as it is. {WAKE_LIMIT}"),
             Self::AfterMerge { reason } => format!("{} {WAKE_LIMIT}", post_merge_carry_on_instruction(reason)),
@@ -3291,6 +3284,7 @@ Go on with your task, or wait again with wait_for_tasks naming what you need.\n{
         match self {
             Self::Unexplained => "Nothing Alondra knows of explains it.".to_owned(),
             Self::UnpresentedPr { pr } => format!("It registered pull request {pr}, still open, and never presented it."),
+            Self::PlanSentBack => "The user sent its plan back with changes, and it neither presented it again nor asked them anything.".to_owned(),
             Self::UnrecordedValidation { round, .. } => format!("It validates round {round} and has recorded no result of it."),
             Self::UnactedAnswer { card, need, said } => format!("Its delivery waits for the user's review. After presenting it, it asked the user “{need}” (card {card}), the user answered “{said}”. It took that answer and rested without acting on it."),
             Self::AfterMerge { reason } => format!("Its PR is merged and it rests with the work it said runs after the merge (“{reason}”) still owed."),
@@ -3312,7 +3306,9 @@ Go on with your task, or wait again with wait_for_tasks naming what you need.\n{
 }
 /// What a node is told when work of its own ended and no turn took up its notice.
 pub const WORK_ENDED: &str = "Managed native work finished. Inspect its public result, preserve completed work, and continue this task through Alondra.";
-/// What a node whose turn ended while the disk had no room for one more build is told once there is room.
+/// What a wake adds while the disk is short of room for one more build.
+pub const SHORT_DISK_WAKE: &str = "The disk has less room than one more build needs. If that stopped you, call wait_for_machine with resource disk and end your turn. If you wait for the user, send them a card: they do not read what you write here.";
+/// What a node whose next turn the disk held is told once there is room.
 pub const DISK_ROOM_AGAIN: &str = "The disk had no room for one more build; there is room again: run again what was cut.\nCarry on with your task.";
 /// What a node is told when its host ended and left it owing what the user sent back.
 pub const STRANDED_INSTRUCTION: &str = "Nothing is running for your task, and the user still waits for what they sent back on your delivery. Check where you were and go on with it, then present your result again. Whatever you ran in the background ended and will not report back: run again what you still need.";

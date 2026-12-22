@@ -797,14 +797,12 @@ truth = ["derived", "sqlite:task_stalls", "sqlite:disk_room"]
   user answered that the host no longer lists by its epoch (`DecisionGone`, `AbortDecision`: the decision ends as
   aborted and the turn goes on). A decision the user has not answered is never gone.
 - **Disk** (`DomainState.disk_short`, table `disk_room`): the machine watch records whether the disk has room for one
-  more build (`RecordDiskRoom`, `crates/engine-admission/src/machine_watch.rs::record_build_room`) when that changes or while
-  a node waits for it. A turn that ends empty while it is short awaits the machine (`TurnAwait::Machine`) instead of
-  waking the node or opening a case, so neither counter moves, unless the task is delivered and owes nothing
-  (`owed_after_delivery` is `None`): it rests with nothing cut, and neither pauses nor is told later that there is
-  room. A delivery the user sent back, or one that runs work declared for after the merge, still owes work and waits
-  like a task in progress. `RecordDiskRoom{short: false}` tells each such node
-  `DISK_ROOM_AGAIN` (`resume_waiting_for_disk`) and the same execution goes on. The fact survives a restart, and the
-  watch records it again on its first sample with room while a node waits, so no wait is left with nothing to end it.
+  more build (`RecordDiskRoom`, `crates/engine-admission/src/machine_watch.rs::record_build_room`) when that changes.
+  It explains no turn that ends empty: the node is woken and counted as with room, and the wake adds
+  `SHORT_DISK_WAKE`, which asks it to call `wait_for_machine` if the disk is what stopped it. That call pauses the
+  node (`PauseReason::Declared`), the gate shows it as held by the disk (`TurnHold::Disk`) and resumes the same
+  execution once there is room. `TurnAwait::Machine` is no longer written: a journal of an older version that ends on
+  it is a wait that lapsed, and `end_lapsed_awaits` wakes its node.
 
 ### M-LIFE-5 · Obligation (`obligation()`)
 

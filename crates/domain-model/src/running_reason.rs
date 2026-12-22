@@ -76,7 +76,6 @@ impl DomainState {
             Some(LiveState::WaitingCapacity(Capacity::Machine)) => match task.turn_held {
                 Some(TurnHold::Disk) => RunningReason::Disk,
                 Some(TurnHold::Memory) => RunningReason::Memory,
-                _ if lifecycle.awaits() == Some(&Await::Machine) && self.held_pause(&task.id).is_none() && self.disk_short => RunningReason::Disk,
                 _ => RunningReason::Memory,
             },
             Some(LiveState::WaitingCapacity(Capacity::Disk)) => RunningReason::Disk,

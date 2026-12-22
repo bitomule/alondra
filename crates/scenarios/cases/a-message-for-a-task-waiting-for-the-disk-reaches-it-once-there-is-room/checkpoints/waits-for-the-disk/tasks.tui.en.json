@@ -34,18 +34,19 @@
               "actions": [
                 {
                   "attachments": false,
+                  "description": "As soon as a slot is free",
                   "enabled": true,
-                  "id": "pause:<node>@<revision>",
+                  "id": "resume:<node>@<revision>",
                   "input": {
                     "kind": "none"
                   },
-                  "key": "p",
-                  "label": "Pause",
+                  "key": "u",
+                  "label": "Resume",
                   "presentation": "button",
                   "resolves_card": false,
-                  "role": "neutral",
-                  "stamp": "Paused",
-                  "style": "secondary"
+                  "role": "advance",
+                  "stamp": "Resuming…",
+                  "style": "primary"
                 }
               ],
               "badges": [
