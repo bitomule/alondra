@@ -49,10 +49,10 @@
             "text": "Ready to merge",
             "tone": "success"
           },
-          "subtitle": "Working on your message from 09:00",
+          "subtitle": "Working on your message from 09:02",
           "timestamps": [
             {
-              "at": "2026-11-15T09:00:10.000+00:00",
+              "at": "2026-11-15T09:01:40.000+00:00",
               "format": "relative",
               "role": "created"
             }
@@ -60,7 +60,7 @@
           "title": "Review the result",
           "title_is_separate": true,
           "type": "card",
-          "why": "Working on your message from 09:00"
+          "why": "Working on your message from 09:02"
         }
       ],
       "title": "Waiting for You"
@@ -197,10 +197,10 @@
             "text": "Ready to merge",
             "tone": "success"
           },
-          "subtitle": "Working on your message from 09:00",
+          "subtitle": "Working on your message from 09:02",
           "timestamps": [
             {
-              "at": "2026-11-15T09:00:10.000+00:00",
+              "at": "2026-11-15T09:01:40.000+00:00",
               "format": "relative",
               "role": "created"
             }
@@ -208,7 +208,7 @@
           "title": "Review the result",
           "title_is_separate": true,
           "type": "card",
-          "why": "Working on your message from 09:00"
+          "why": "Working on your message from 09:02"
         }
       ]
     }

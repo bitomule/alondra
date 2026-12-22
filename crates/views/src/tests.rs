@@ -96,7 +96,7 @@ fn fixture() -> DomainState {
             documents: BTreeMap::new(),
             archived: false,
             model: None,
-            waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
+            waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
         },
     );
     for (index, kind) in ["question", "information", "delivery"].iter().enumerate() {
@@ -10862,13 +10862,15 @@ fn host_recovery_cards_use_plain_localized_content_in_the_list_and_detail() {
                 task_id: "t".into(), reason: Some("Publish the release".into()), waits_for: vec![],
             });
             execute(&mut state, Actor::System, Command::RecordHostEnded {
-                task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false,
+                task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false, end: None
             });
         }
         execute(&mut state, Actor::System, Command::RecordHostLost {
-            task_id: "t".into(), reason: "StaleOwner: the provider rejected the execution token".into(), quiet: false, signed_out: false, node: None, cause: None });
+            task_id: "t".into(), reason: "StaleOwner: the provider rejected the execution token".into(), quiet: false, signed_out: true, node: None, cause: None, release: String::new() });
         let id = state.interactions.values().find(|i| alondra_domain_model::retakes(i)).unwrap().id.clone();
-        assert_eq!(state.interactions[&id].system_card, Some(if legacy { SystemCard::SessionEnded } else { SystemCard::HostLost { signed_out: false } }));
+        let mut left = state.interactions[&id].clone();
+        left.system_card = Some(if legacy { SystemCard::SessionEnded } else { SystemCard::HostLost { signed_out: false } });
+        state.interactions.insert(id.clone(), left);
         let live = LiveSnapshot::default();
         for client in [Client::Tui, Client::Mac, Client::Ios] {
             for lang in [Lang::En, Lang::Es] {

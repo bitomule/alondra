@@ -53,6 +53,7 @@ held-input-vanished	0.16
 held-task-goes-on-in-the-same-conversation-on-another-account	0.34
 held-task-keeps-its-account-while-its-cache-outlives-the-limit	1.27
 held-task-waits-on-its-account-while-moving-is-off	8.28
+host-exits-cleanly-without-its-session	0.30
 host-storage-uncertain	1.37
 integrated-delivery-presented-again-is-a-report	2.62
 login-expired-holds-only-its-account	1.22

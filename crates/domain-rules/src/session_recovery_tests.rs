@@ -1,31 +1,102 @@
 //! The rules suite of the component `session-recovery`: why a task's new session took over, what
 //! a task whose session never starts says on its card, and what answering that card does.
+use super::host_state_tests::{open_case, user_cards};
 use super::lifecycle_tests::{exec, must, sdk_turn, user, world};
 use super::*;
 use alondra_core::accounts::{AccountId, AccountState, AccountStatus, Provider};
-use alondra_domain_model::{FreshSessionCause, HostLostCause, LaunchDecision, LaunchFacts, RefusedLaunchCause};
+use alondra_domain_model::slot::{HostIncarnation, Liveness};
+use alondra_domain_model::{FreshSessionCause, HostEnd, HostFailures, HostLostCause, HostOutcome, LaunchDecision, LaunchFacts, NextHost, RefusedLaunchCause};
 
-fn account(id: &str, name: &str) -> AccountStatus {
-    AccountStatus { antigravity: None, provider: Provider::Claude, id: AccountId::parse(id).unwrap(), name: name.into(), state: AccountState::SignedIn, native_identity: None, email: None,
-        plan: None, billing: Default::default(), sign_ins: 0, profile: None }
+const T: &str = "t";
+
+fn id() -> TaskId {
+    T.into()
 }
 
-fn with_accounts(s: &mut DomainState, accounts: Vec<AccountStatus>) {
-    must(s, Actor::System, Command::RecordAccounts { accounts, reserve: alondra_core::usage::default_reserve() });
+fn running() -> DomainState {
+    let mut s = world();
+    sdk_turn(&mut s, T, "a");
+    must(&mut s, Actor::System, Command::RecordHostStarted { task_id: id(), incarnation: host() });
+    s
 }
 
-fn lost_for(s: &mut DomainState, cause: HostLostCause) -> InteractionId {
-    must(s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "Claude did not start".into(), quiet: false, signed_out: false, node: None, cause: Some(cause) });
-    s.interactions.keys().find(|id| id.0.starts_with(HOST_LOST_PREFIX)).expect("the task holds on a card").clone()
+fn host() -> HostIncarnation {
+    HostIncarnation { generation: 1, owner: 1 }
+}
+
+fn ended_with(outcome: HostOutcome, error: &str) -> HostEnd {
+    HostEnd { outcome, error: error.into(), session: Some("s1".into()), release: "1.0.0".into(), counted_before: false }
+}
+
+fn host_ends(s: &mut DomainState, outcome: HostOutcome, error: &str) {
+    let by_alondra = matches!(outcome, HostOutcome::StoppedByAlondra | HostOutcome::AlondraRestarted);
+    must(s, Actor::System, Command::RecordHostEnded { task_id: id(), generation: 1, resumes: true, ended_work: vec![], by_alondra, end: Some(ended_with(outcome, error)) });
+}
+
+fn start_fails(s: &mut DomainState, why: &str, cause: Option<HostLostCause>) {
+    must(s, Actor::System, Command::RecordHostLost { task_id: id(), reason: why.into(), quiet: false, signed_out: false, node: None, cause, release: "1.0.0".into() });
+}
+
+fn in_a_row(s: &DomainState) -> u32 {
+    s.tasks[&id()].host_failures.in_row
+}
+
+fn slot(s: &DomainState) -> &alondra_domain_model::slot::TaskSlot {
+    &s.tasks[&id()].slot
+}
+
+/// Whether its task owns a slot, uses it now, and waits in the queue for one.
+fn owns_uses_queues(s: &DomainState) -> (bool, bool, bool) {
+    let task = &s.tasks[&id()];
+    (task.owns_slot(), s.slots().contains(&"a".into()), task.queued())
+}
+
+const OWNS_AND_USES: (bool, bool, bool) = (true, true, false);
+const OWNS_AND_LENDS: (bool, bool, bool) = (true, false, false);
+
+fn failed_in_a_row(failures: u32) -> DomainState {
+    let mut s = running();
+    for n in 1..=failures {
+        host_ends(&mut s, HostOutcome::EndedWithoutResult, &format!("old session {n}"));
+    }
+    s
+}
+
+/// Its session failed three times in a row, and the new one that took its place three more.
+fn cannot_start() -> DomainState {
+    let mut s = failed_in_a_row(3);
+    must(&mut s, Actor::System, Command::RecordFreshSession { task_id: id(), cause: FreshSessionCause::ResumedSessionNeverStarted });
+    for n in 1..=3 {
+        host_ends(&mut s, HostOutcome::EndedWithoutResult, &format!("new session {n}"));
+    }
+    s
+}
+
+/// One more attempt is owed and waits for the gate, and nothing holds the task any more.
+fn waits_for_one_attempt(s: &DomainState, case: &InteractionId) {
+    assert!(!s.cannot_start(&id()));
+    assert!(!s.open(&s.interactions[case]), "the case ends");
+    assert_eq!((slot(s).waits(), s.tasks[&id()].owns_slot(), s.tasks[&id()].queued()), (true, true, false), "it goes on in its own slot, behind nobody");
+    assert!(!s.lifecycle_of(&id()).unwrap().pending_inputs().is_empty(), "what it owes starts the attempt");
+    assert_eq!(s.next_host(&id()), NextHost::CannotStart, "another failure in a row goes back to the case");
+    assert!(user_cards(s).is_empty());
+}
+
+/// The card a release that still stopped tasks on them left, with what it offered.
+fn left_by_an_earlier_release(s: &mut DomainState, system_card: SystemCard, options: &[&str]) -> InteractionId {
+    must(s, Actor::System, Command::RecordHostLost { task_id: id(), reason: "stopped".into(), quiet: false, signed_out: true, node: None, cause: None, release: String::new() });
+    let card = s.interactions.keys().find(|id| id.0.starts_with(HOST_LOST_PREFIX)).expect("the task holds on a card").clone();
+    let mut left = s.interactions[&card].clone();
+    left.system_card = Some(system_card);
+    let InteractionPayload::Question { options: offered, .. } = &mut left.payload else { panic!("a question") };
+    offered.retain(|option| options.contains(&option.id.as_str()));
+    s.interactions.insert(card.clone(), left);
+    card
 }
 
 fn option_ids(s: &DomainState, card: &InteractionId) -> Vec<String> {
     let InteractionPayload::Question { options, .. } = &s.interactions[card].payload else { panic!("a question") };
     options.iter().map(|option| option.id.clone()).collect()
-}
-
-fn never_starts() -> HostLostCause {
-    HostLostCause::SessionNeverStarts { account: "Work".into() }
 }
 
 // spec: session-recovery/launch-check/recovery-records-read-back [unit]
@@ -67,7 +138,7 @@ fn a_command_stored_with_a_cause_of_the_previous_version_still_applies() {
 // spec: session-recovery/launch-check/both-present-resumes [unit]
 #[test]
 fn a_launch_whose_folder_and_transcript_are_there_resumes_the_session() {
-    let facts = LaunchFacts { has_session: true, recreated: None, transcript_found: true, cancelled: None };
+    let facts = LaunchFacts { has_session: true, recreated: None, transcript_found: true, never_started: false, cancelled: None };
     assert_eq!(facts.decision(), LaunchDecision::Resume);
 }
 
@@ -78,7 +149,7 @@ fn a_launch_whose_folder_and_transcript_are_there_resumes_the_session() {
 fn a_recreated_folder_starts_a_new_session_whether_or_not_the_transcript_is_there() {
     for (recreated, transcript_found) in [(FreshSessionCause::WorktreeRecreatedFromBranch, true), (FreshSessionCause::WorktreeRecreatedFromBranch, false),
         (FreshSessionCause::WorktreeRecreatedFromBase { base: "main".into() }, false)] {
-        let facts = LaunchFacts { has_session: true, recreated: Some(recreated.clone()), transcript_found, cancelled: None };
+        let facts = LaunchFacts { has_session: true, recreated: Some(recreated.clone()), transcript_found, never_started: false, cancelled: None };
         assert_eq!(facts.decision(), LaunchDecision::Fresh(recreated), "one decision, and the folder is its cause");
     }
 }
@@ -87,87 +158,11 @@ fn a_recreated_folder_starts_a_new_session_whether_or_not_the_transcript_is_ther
 // spec: session-recovery/launch-check/transcript-of-another-folder [unit]
 #[test]
 fn a_session_without_a_transcript_of_its_folder_is_replaced_and_a_task_without_a_session_is_not() {
-    assert_eq!(LaunchFacts { has_session: true, recreated: None, transcript_found: false, cancelled: None }.decision(), LaunchDecision::Fresh(FreshSessionCause::TranscriptDeleted));
-    assert_eq!(LaunchFacts { has_session: false, recreated: None, transcript_found: false, cancelled: None }.decision(), LaunchDecision::Resume, "there is nothing to resume or to replace");
+    assert_eq!(LaunchFacts { has_session: true, recreated: None, transcript_found: false, never_started: false, cancelled: None }.decision(), LaunchDecision::Fresh(FreshSessionCause::TranscriptDeleted));
+    assert_eq!(LaunchFacts { has_session: false, recreated: None, transcript_found: false, never_started: false, cancelled: None }.decision(), LaunchDecision::Resume, "there is nothing to resume or to replace");
 }
 
-// spec: session-recovery/never-starts/new-session-never-starts-card [unit]
-#[test]
-fn a_session_that_never_starts_stops_the_task_on_a_card_that_moves_it_to_another_account_or_cancels_it() {
-    let mut s = world();
-    sdk_turn(&mut s, "t", "a");
-    with_accounts(&mut s, vec![account("default", "Work"), account("personal", "Personal")]);
-    let card = lost_for(&mut s, never_starts());
-    assert_eq!(option_ids(&s, &card), ["move_to:claude/personal", CANCEL_TASK]);
-    assert!(!option_ids(&s, &card).iter().any(|id| id == RETAKE), "trying again fails the same way");
-    assert_eq!(s.interactions[&card].system_card, Some(SystemCard::SessionNeverStarts { account: "Work".into() }));
-    assert_eq!(s.interactions.keys().filter(|id| id.0.starts_with(HOST_LOST_PREFIX)).count(), 1);
-    assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::NeedsYou);
-}
-
-// spec: session-recovery/never-starts/card-without-other-account [unit]
-#[test]
-fn with_no_other_signed_in_account_the_card_offers_only_to_cancel() {
-    let mut s = world();
-    sdk_turn(&mut s, "t", "a");
-    with_accounts(&mut s, vec![account("default", "Work")]);
-    let card = lost_for(&mut s, never_starts());
-    assert_eq!(option_ids(&s, &card), [CANCEL_TASK]);
-    let mut s = world();
-    sdk_turn(&mut s, "t", "a");
-    let mut signed_out = account("personal", "Personal");
-    signed_out.state = AccountState::SignedOut;
-    with_accounts(&mut s, vec![account("default", "Work"), signed_out]);
-    let card = lost_for(&mut s, never_starts());
-    assert_eq!(option_ids(&s, &card), [CANCEL_TASK], "an account that is signed out is no way out");
-    let mut s = world();
-    sdk_turn(&mut s, "t", "a");
-    let mut other_provider = account("codex", "Codex");
-    other_provider.provider = Provider::Codex;
-    with_accounts(&mut s, vec![account("default", "Work"), other_provider]);
-    let card = lost_for(&mut s, never_starts());
-    assert_eq!(option_ids(&s, &card), [CANCEL_TASK], "a signed-in account of another provider is no way out of a Claude task");
-}
-
-// spec: session-recovery/never-starts/card-move-option-moves [unit]
-#[test]
-fn choosing_the_other_account_closes_the_card_and_lets_the_task_go_on() {
-    let mut s = world();
-    sdk_turn(&mut s, "t", "a");
-    with_accounts(&mut s, vec![account("default", "Work"), account("personal", "Personal")]);
-    let card = lost_for(&mut s, never_starts());
-    must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card.clone(), option_id: "move_to:claude/personal".into(), inputs: Default::default() });
-    assert!(!s.open(&s.interactions[&card]), "the card closes");
-    assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::Running);
-    assert!(s.lifecycle_journal[&TaskId::from("t")].iter().any(|record| matches!(record, LifecycleRecord::Resumed { card: resumed, .. } | LifecycleRecord::PauseEnded { card: resumed } if *resumed == card)), "the pause the card held ends");
-}
-
-// spec: session-recovery/never-starts/card-move-option-moves [unit]
-#[test]
-fn an_account_the_card_did_not_offer_is_refused() {
-    let mut s = world();
-    sdk_turn(&mut s, "t", "a");
-    with_accounts(&mut s, vec![account("default", "Work"), account("personal", "Personal")]);
-    let card = lost_for(&mut s, never_starts());
-    let before = s.clone();
-    let refused = exec(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card, option_id: "move_to:claude/elsewhere".into(), inputs: Default::default() }).unwrap_err();
-    assert_eq!(refused.code, "invalid_input");
-    assert_eq!(s, before);
-}
-
-// spec: session-recovery/never-starts/folder-cannot-be-recreated-card [unit]
-#[test]
-fn a_folder_git_cannot_recreate_stops_the_task_on_its_own_card_that_only_cancels() {
-    let mut s = world();
-    sdk_turn(&mut s, "t", "a");
-    with_accounts(&mut s, vec![account("default", "Work"), account("personal", "Personal")]);
-    let card = lost_for(&mut s, HostLostCause::WorktreeUnrecoverable { git: "fatal: invalid reference: worktree-t".into() });
-    assert_eq!(option_ids(&s, &card), [CANCEL_TASK]);
-    assert_eq!(s.interactions[&card].system_card, Some(SystemCard::WorktreeUnrecoverable));
-    assert_eq!(s.interactions[&card].card.content.as_ref().map(|content| content.body.as_str()), Some("Fatal: invalid reference: worktree-t"), "the details say what git said");
-}
-
-// spec: session-recovery/never-starts/new-session-cancelled-later-launch [unit]
+// spec: session-recovery/never-starts/new-session-cancelled-cannot-start [unit]
 #[test]
 fn a_cancelled_new_session_keeps_its_cause_for_the_session_it_was_asked_for_in_place_of() {
     let mut s = world();
@@ -184,14 +179,14 @@ fn a_cancelled_new_session_keeps_its_cause_for_the_session_it_was_asked_for_in_p
     assert_eq!(s.tasks[&TaskId::from("t")].cancelled_new_session, None, "asking again forgets the cancelled one");
 }
 
-// spec: session-recovery/never-starts/new-session-cancelled-later-launch [unit]
+// spec: session-recovery/never-starts/new-session-cancelled-cannot-start [unit]
 #[test]
 fn a_launch_after_a_cancelled_new_session_asks_for_one_again_whatever_the_disk_shows() {
     for cause in [FreshSessionCause::WorktreeRecreatedFromBranch, FreshSessionCause::WorktreeRecreatedFromBase { base: "main".into() }, FreshSessionCause::ResumedSessionNeverStarted, FreshSessionCause::TranscriptDeleted] {
-        let facts = LaunchFacts { has_session: true, recreated: None, transcript_found: true, cancelled: Some(cause.clone()) };
+        let facts = LaunchFacts { has_session: true, recreated: None, transcript_found: true, never_started: false, cancelled: Some(cause.clone()) };
         assert_eq!(facts.decision(), LaunchDecision::Fresh(cause), "the folder exists and the transcript is there, and the session still cannot be the one that opens");
     }
-    assert_eq!(LaunchFacts { has_session: false, recreated: None, transcript_found: true, cancelled: Some(FreshSessionCause::ResumedSessionNeverStarted) }.decision(), LaunchDecision::Resume, "nothing to replace");
+    assert_eq!(LaunchFacts { has_session: false, recreated: None, transcript_found: true, never_started: false, cancelled: Some(FreshSessionCause::ResumedSessionNeverStarted) }.decision(), LaunchDecision::Resume, "nothing to replace");
 }
 
 // spec: session-recovery/launch-check/recovery-records-read-back [unit]
@@ -205,90 +200,285 @@ fn a_task_stored_without_a_cancelled_new_session_still_loads() {
     assert_eq!(serde_json::from_value::<Task>(stored).unwrap().cancelled_new_session, None);
 }
 
-// spec: session-recovery/never-starts/new-session-cancelled-card [unit]
-#[test]
-fn a_new_session_cancelled_before_any_host_started_stops_the_task_on_one_card_with_the_cause_that_never_offers_try_again() {
-    let mut s = world();
-    sdk_turn(&mut s, "t", "a");
-    with_accounts(&mut s, vec![account("default", "Work"), account("personal", "Personal")]);
-    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "could not prepare the handover".into(), quiet: false, signed_out: false, node: None, cause: Some(HostLostCause::NewSessionCancelled) });
-    let cards: Vec<InteractionId> = s.interactions.keys().filter(|id| id.0.starts_with(HOST_LOST_PREFIX)).cloned().collect();
-    assert_eq!(cards.len(), 1, "exactly one card");
-    let card = &cards[0];
-    assert_eq!(option_ids(&s, card), ["move_to:claude/personal", CANCEL_TASK]);
-    assert!(!option_ids(&s, card).iter().any(|id| id == RETAKE), "trying again would ask for the same new session");
-    assert_eq!(s.interactions[card].system_card, Some(SystemCard::NewSessionCancelled));
-    assert!(s.interactions[card].card.content.as_ref().is_some_and(|content| content.body.contains("could not prepare the handover")), "the details hold the real cause");
-    assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::NeedsYou);
-}
-
-// spec: session-recovery/never-starts/new-session-cancelled-without-other-account [unit]
-#[test]
-fn with_no_other_signed_in_account_the_card_of_a_cancelled_new_session_offers_only_to_cancel() {
-    let mut s = world();
-    sdk_turn(&mut s, "t", "a");
-    with_accounts(&mut s, vec![account("default", "Work")]);
-    let card = lost_for(&mut s, HostLostCause::NewSessionCancelled);
-    assert_eq!(option_ids(&s, &card), [CANCEL_TASK]);
-}
-
-// spec: session-recovery/never-starts/new-session-cancelled-later-launch [unit]
-#[test]
-fn choosing_the_other_account_on_the_card_of_a_cancelled_new_session_closes_it_and_lets_the_task_go_on() {
-    let mut s = world();
-    sdk_turn(&mut s, "t", "a");
-    with_accounts(&mut s, vec![account("default", "Work"), account("personal", "Personal")]);
-    let card = lost_for(&mut s, HostLostCause::NewSessionCancelled);
-    must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card.clone(), option_id: "move_to:claude/personal".into(), inputs: Default::default() });
-    assert!(!s.open(&s.interactions[&card]), "the card closes");
-    assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::Running);
-}
-
-// spec: session-recovery/never-starts/new-session-cancelled-later-launch [unit]
-#[test]
-fn an_account_the_card_of_a_cancelled_new_session_did_not_offer_is_refused() {
-    let mut s = world();
-    sdk_turn(&mut s, "t", "a");
-    with_accounts(&mut s, vec![account("default", "Work"), account("personal", "Personal")]);
-    let card = lost_for(&mut s, HostLostCause::NewSessionCancelled);
-    let before = s.clone();
-    let refused = exec(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card, option_id: "move_to:claude/elsewhere".into(), inputs: Default::default() }).unwrap_err();
-    assert_eq!(refused.code, "invalid_input");
-    assert_eq!(s, before);
-}
-
 // spec: session-recovery/never-starts/external-causes-keep-try-again [unit]
 #[test]
 fn a_task_stopped_because_its_account_is_not_signed_in_keeps_try_again() {
     let mut s = world();
     sdk_turn(&mut s, "t", "a");
-    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "its Claude account is not signed in".into(), quiet: false, signed_out: true, node: None, cause: None });
+    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "its Claude account is not signed in".into(), quiet: false, signed_out: true, node: None, cause: None, release: String::new() });
     let card = s.interactions.keys().find(|id| id.0.starts_with(HOST_LOST_PREFIX)).unwrap().clone();
     assert_eq!(option_ids(&s, &card), [RETAKE, CANCEL_TASK]);
     assert_eq!(s.interactions[&card].system_card, Some(SystemCard::HostLost { signed_out: true }));
 }
 
-// spec: session-recovery/never-starts/external-causes-keep-try-again [unit]
-#[test]
-fn a_stop_with_no_cause_of_its_own_keeps_try_again() {
-    let mut s = world();
-    sdk_turn(&mut s, "t", "a");
-    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "the node plugin was not found".into(), quiet: false, signed_out: false, node: None, cause: None });
-    let card = s.interactions.keys().find(|id| id.0.starts_with(HOST_LOST_PREFIX)).unwrap().clone();
-    assert_eq!(option_ids(&s, &card), [RETAKE, CANCEL_TASK]);
-    assert!(!matches!(s.interactions[&card].system_card, Some(SystemCard::SessionNeverStarts { .. } | SystemCard::WorktreeUnrecoverable)));
-}
-
 // spec: session-recovery/old-cards/old-retry-recovers-deleted-folder [unit]
 #[test]
 fn the_try_again_of_a_card_the_previous_version_wrote_still_lets_the_task_go_on() {
-    let mut s = world();
-    sdk_turn(&mut s, "t", "a");
-    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "launching the host that resumes the session failed".into(), quiet: false, signed_out: false, node: None, cause: None });
-    let card = s.interactions.keys().find(|id| id.0.starts_with(HOST_LOST_PREFIX)).unwrap().clone();
+    let mut s = running();
+    let card = left_by_an_earlier_release(&mut s, SystemCard::HostLost { signed_out: false }, &[RETAKE, CANCEL_TASK]);
     must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card.clone(), option_id: RETAKE.into(), inputs: Default::default() });
     assert!(!s.open(&s.interactions[&card]));
-    assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::Running);
+    assert_eq!(s.tasks[&id()].state, TaskState::Running);
+}
+
+// spec: session-recovery/never-starts/resumed-never-starts-goes-anew [unit]
+#[test]
+fn a_launch_whose_session_failed_to_start_three_times_starts_a_new_one() {
+    let facts = LaunchFacts { has_session: true, recreated: None, transcript_found: true, never_started: true, cancelled: None };
+    assert_eq!(facts.decision(), LaunchDecision::Fresh(FreshSessionCause::ResumedSessionNeverStarted));
+    let mut s = running();
+    for n in 1..=2 {
+        host_ends(&mut s, HostOutcome::EndedWithoutResult, "");
+        assert_eq!((in_a_row(&s), s.next_host(&id())), (n, NextHost::ResumesSession));
+    }
+    host_ends(&mut s, HostOutcome::EndedWithoutResult, "");
+    assert_eq!(s.next_host(&id()), NextHost::StartsAnew);
+    must(&mut s, Actor::System, Command::RecordFreshSession { task_id: id(), cause: FreshSessionCause::ResumedSessionNeverStarted });
+    assert_eq!((in_a_row(&s), s.next_host(&id())), (0, NextHost::ResumesSession), "the new session is counted on its own");
+    assert!(user_cards(&s).is_empty() && open_case(&s).is_none());
+}
+
+// spec: session-recovery/host-outcome/exit-without-result-is-a-failure [unit]
+#[test]
+fn a_host_that_ends_without_a_result_keeps_its_slot_and_counts_in_the_step_that_records_it() {
+    let mut s = running();
+    assert_eq!(owns_uses_queues(&s), OWNS_AND_USES);
+    host_ends(&mut s, HostOutcome::EndedWithoutResult, "");
+    assert_eq!(s.tasks[&id()].host_failures.ends, [ended_with(HostOutcome::EndedWithoutResult, "")]);
+    assert_eq!((owns_uses_queues(&s), slot(&s).liveness()), (OWNS_AND_USES, Liveness::Dead));
+    assert_eq!(in_a_row(&s), 1);
+    assert_eq!(s.lifecycle_of(&id()).unwrap().pending_inputs().len(), 1, "what it did not finish is still owed");
+    assert!(user_cards(&s).is_empty());
+}
+
+// spec: session-recovery/host-outcome/missing-session-goes-anew [unit]
+#[test]
+fn a_missing_session_is_recorded_as_one_no_host_resumes_again() {
+    let mut s = running();
+    host_ends(&mut s, HostOutcome::SessionMissing, "No conversation found");
+    assert_eq!(s.tasks[&id()].host_failures.missing.as_deref(), Some("s1"));
+    assert_eq!(LaunchFacts { has_session: true, recreated: None, transcript_found: false, never_started: false, cancelled: None }.decision(), LaunchDecision::Fresh(FreshSessionCause::TranscriptDeleted));
+    assert!(user_cards(&s).is_empty());
+}
+
+// spec: session-recovery/host-outcome/never-run-start-counts [unit]
+#[test]
+fn a_start_whose_process_never_ran_counts_and_keeps_the_slot() {
+    let mut s = running();
+    host_ends(&mut s, HostOutcome::AlondraRestarted, "");
+    assert_eq!(in_a_row(&s), 0);
+    start_fails(&mut s, "spawning the host failed", None);
+    assert_eq!(in_a_row(&s), 1);
+    assert_eq!(s.tasks[&id()].host_failures.ends.last().unwrap().outcome, HostOutcome::StartFailed);
+    assert_eq!((slot(&s).liveness(), owns_uses_queues(&s)), (Liveness::Dead, OWNS_AND_USES));
+    assert!(user_cards(&s).is_empty());
+}
+
+// spec: session-recovery/host-outcome/what-counts [unit]
+#[test]
+fn a_host_alondra_stopped_and_one_without_a_result_count_and_a_restart_does_not() {
+    for (outcome, count) in [(HostOutcome::StoppedByAlondra, 1), (HostOutcome::EndedWithoutResult, 1), (HostOutcome::AlondraRestarted, 0)] {
+        let mut s = running();
+        host_ends(&mut s, outcome, "");
+        assert_eq!(in_a_row(&s), count, "{outcome:?}");
+    }
+    let mut s = running();
+    for _ in 0..20 {
+        host_ends(&mut s, HostOutcome::AlondraRestarted, "");
+    }
+    assert_eq!(s.next_host(&id()), NextHost::ResumesSession, "restarts never run a session out");
+}
+
+// spec: session-recovery/host-outcome/never-run-start-counts [unit]
+// spec: session-recovery/never-starts/new-session-never-starts-cannot-start [unit]
+#[test]
+fn the_starts_that_fail_while_the_change_to_the_new_session_is_open_count_and_end() {
+    let mut s = failed_in_a_row(3);
+    must(&mut s, Actor::System, Command::RecordFreshSession { task_id: id(), cause: FreshSessionCause::ResumedSessionNeverStarted });
+    s.tasks.get_mut(&id()).unwrap().pending_selection = Some(super::spec_tests::pending());
+    for n in 1..=3 {
+        assert!(!s.cannot_start(&id()), "{n}");
+        start_fails(&mut s, "the host's executable cannot start", None);
+        assert_eq!(in_a_row(&s).min(3), n);
+    }
+    assert!(s.cannot_start(&id()), "the hosts of the new session run out");
+    assert_eq!(owns_uses_queues(&s), OWNS_AND_LENDS);
+}
+
+// spec: session-recovery/host-outcome/what-counts [unit]
+#[test]
+fn a_host_counts_once_however_many_takeovers_read_its_end() {
+    let mut s = running();
+    host_ends(&mut s, HostOutcome::EndedWithoutResult, "it said nothing");
+    for _ in 0..10 {
+        let end = HostEnd { counted_before: true, ..ended_with(HostOutcome::EndedWithoutResult, "it said nothing") };
+        must(&mut s, Actor::System, Command::RecordHostEnded { task_id: id(), generation: 1, resumes: true, ended_work: vec![], by_alondra: false, end: Some(end) });
+    }
+    assert_eq!((in_a_row(&s), s.tasks[&id()].host_failures.ends.len()), (1, 1));
+    assert!(user_cards(&s).is_empty(), "no card says the session keeps closing");
+}
+
+// spec: session-recovery/host-outcome/speaking-resets [unit]
+// spec: session-recovery/never-starts/silent-hosts-reset [unit]
+#[test]
+fn a_host_that_gives_a_result_starts_the_count_again() {
+    let mut s = running();
+    for _ in 0..2 {
+        host_ends(&mut s, HostOutcome::EndedWithoutResult, "");
+    }
+    let input = s.lifecycle_of(&id()).unwrap().pending_inputs()[0].as_str().to_owned();
+    must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: id(), generation: 1, facts: vec![RuntimeObservation::ResourceAvailable, RuntimeObservation::TurnStarted { turn: "turn-2".into(), input }] });
+    assert_eq!(in_a_row(&s), 2, "a turn that only started gave no result");
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: id(), generation: 1, turn: "turn-2".into(), failure: None, failed: None });
+    assert_eq!(in_a_row(&s), 0);
+    for _ in 0..2 {
+        host_ends(&mut s, HostOutcome::EndedWithoutResult, "");
+    }
+    assert_eq!(s.next_host(&id()), NextHost::ResumesSession, "two more do not start a new session");
+    assert_eq!(s.tasks[&id()].fresh_session, None);
+}
+
+// spec: session-recovery/host-outcome/unknown-liveness-frees-nothing [unit]
+#[test]
+fn a_host_whose_owner_is_gone_keeps_its_slot_until_a_fact_settles_it() {
+    let mut s = running();
+    must(&mut s, Actor::System, Command::RecoverStoppedTasks { release: "1.0.0".into() });
+    assert_eq!((slot(&s).liveness(), owns_uses_queues(&s)), (Liveness::Unknown, OWNS_AND_USES), "no owner attached yet");
+    must(&mut s, Actor::System, Command::ReconcileHosts { alive: Default::default(), unknown: [id()].into() });
+    assert_eq!((slot(&s).liveness(), owns_uses_queues(&s)), (Liveness::Unknown, OWNS_AND_USES), "its process still exists");
+    must(&mut s, Actor::System, Command::RecordHostStarted { task_id: id(), incarnation: HostIncarnation { generation: 1, owner: 2 } });
+    assert_eq!(slot(&s).liveness(), Liveness::Alive, "its owner attached");
+    host_ends(&mut s, HostOutcome::EndedWithoutResult, "");
+    assert_eq!((slot(&s).liveness(), owns_uses_queues(&s)), (Liveness::Dead, OWNS_AND_USES));
+}
+
+// spec: session-recovery/host-outcome/gone-process-is-dead [unit]
+#[test]
+fn a_host_whose_process_is_gone_when_alondra_starts_is_dead_at_once() {
+    let mut s = running();
+    must(&mut s, Actor::System, Command::RecoverStoppedTasks { release: "1.0.0".into() });
+    must(&mut s, Actor::System, Command::ReconcileHosts { alive: Default::default(), unknown: Default::default() });
+    assert_eq!((slot(&s).liveness(), owns_uses_queues(&s)), (Liveness::Dead, OWNS_AND_USES));
+}
+
+// spec: session-recovery/host-outcome/old-stop-cards-close [unit]
+#[test]
+fn the_stop_cards_of_an_earlier_release_close_after_the_update_and_their_tasks_go_on() {
+    for card in [SystemCard::WorktreeUnrecoverable, SystemCard::SessionNeverStarts { account: "Work".into() }, SystemCard::NewSessionCancelled, SystemCard::HostLost { signed_out: false }] {
+        let mut s = running();
+        let left = left_by_an_earlier_release(&mut s, card, &[CANCEL_TASK]);
+        must(&mut s, Actor::System, Command::RecoverStoppedTasks { release: "1.0.0".into() });
+        assert!(s.interactions[&left].withdrawn, "{:?}", s.interactions[&left].system_card);
+        assert_eq!(s.tasks[&id()].state, TaskState::Running);
+        assert!(!s.lifecycle_of(&id()).unwrap().pending_inputs().is_empty(), "the task goes on");
+        assert_eq!(user_cards(&s).len(), 1, "and no new card is written");
+    }
+    let mut s = running();
+    let left = left_by_an_earlier_release(&mut s, SystemCard::HostLost { signed_out: true }, &[RETAKE, CANCEL_TASK]);
+    must(&mut s, Actor::System, Command::RecoverStoppedTasks { release: "1.0.0".into() });
+    assert!(s.open(&s.interactions[&left]), "only the user can sign the account in");
+}
+
+// spec: session-recovery/host-outcome/outcomes-read-back [unit]
+#[test]
+fn the_outcomes_the_count_and_the_state_read_back_as_written() {
+    let mut s = running();
+    host_ends(&mut s, HostOutcome::EndedWithoutResult, "");
+    host_ends(&mut s, HostOutcome::SessionMissing, "gone");
+    let stored = serde_json::to_value(&s.tasks[&id()].host_failures).unwrap();
+    assert_eq!((stored["in_row"].as_u64(), stored["ends"][0]["outcome"].as_str(), stored["ends"][1]["outcome"].as_str()), (Some(2), Some("ended_without_result"), Some("session_missing")));
+    assert_eq!(serde_json::from_value::<HostFailures>(stored).unwrap(), s.tasks[&id()].host_failures);
+    let s = cannot_start();
+    let read: DomainState = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+    assert_eq!(read, s);
+    assert!(read.cannot_start(&id()));
+    let mut stored = serde_json::to_value(&running().tasks[&id()]).unwrap();
+    stored.as_object_mut().unwrap().remove("host_failures");
+    assert!(serde_json::from_value::<Task>(stored).unwrap().host_failures.is_empty(), "a task of an earlier release has none");
+}
+
+// spec: session-recovery/never-starts/new-session-never-starts-cannot-start [unit]
+#[test]
+fn a_task_whose_new_session_fails_three_times_too_is_the_orchestrators_case_with_every_end() {
+    let s = cannot_start();
+    assert!(s.cannot_start(&id()));
+    assert_eq!(owns_uses_queues(&s), OWNS_AND_LENDS);
+    let case = &s.interactions[&open_case(&s).expect("the case")];
+    assert_eq!(case.recipient, Recipient::Orchestrator);
+    for session in ["old", "new"] {
+        for n in 1..=3 {
+            assert!(case.body.contains(&format!("{session} session {n}")), "{}", case.body);
+        }
+    }
+    assert!(user_cards(&s).is_empty());
+}
+
+#[test]
+fn a_task_none_of_whose_turns_ran_cannot_start_after_three_failed_starts() {
+    let mut s = world();
+    super::lifecycle_tests::task(&mut s, T, None);
+    must(&mut s, Actor::System, Command::AdmitExecution { provider: Default::default(), task_id: id(), agent_id: "a".into(), conversation: "c".into(), instance: "i".into(), host: "sdk-host".into(), model: None, account: None, leaves_limit: None });
+    for _ in 0..3 {
+        assert!(!s.cannot_start(&id()));
+        start_fails(&mut s, "spawning the host failed", None);
+    }
+    assert!(s.cannot_start(&id()), "no session is there to hand over");
+}
+
+// spec: session-recovery/never-starts/new-session-cancelled-cannot-start [unit]
+#[test]
+fn a_new_session_cancelled_before_any_host_started_is_the_orchestrators_case_with_its_cause() {
+    let mut s = running();
+    host_ends(&mut s, HostOutcome::AlondraRestarted, "");
+    start_fails(&mut s, "could not prepare the handover", Some(HostLostCause::NewSessionCancelled));
+    assert!(s.cannot_start(&id()));
+    let case = open_case(&s).expect("the case");
+    assert!(s.interactions[&case].body.contains("could not prepare the handover"), "{}", s.interactions[&case].body);
+    assert!(user_cards(&s).is_empty());
+}
+
+// spec: session-recovery/never-starts/cannot-start-tries-again [unit]
+#[test]
+fn an_update_the_user_and_the_orchestrator_each_give_a_task_that_cannot_start_one_more_attempt() {
+    type Event = fn(&mut DomainState, &InteractionId);
+    let events: [(&str, Event); 3] = [
+        ("an update", |s, _| { must(s, Actor::System, Command::RecoverStoppedTasks { release: "1.1.0".into() }); }),
+        ("the user writes", |s, _| { must(s, Actor::System, Command::TellNode { task_id: id(), text: "Sigue".into(), from_user: true, answers: None }); }),
+        ("the orchestrator", |s, case| { must(s, Actor::Orchestrator { generation: 0 }, Command::SettleStall { case_id: case.clone(), task_id: id(), outcome: StallOutcome::Instruct { text: "Go on".into() } }); }),
+    ];
+    for (event, happens) in events {
+        let mut s = cannot_start();
+        let case = open_case(&s).unwrap();
+        must(&mut s, Actor::System, Command::RecoverStoppedTasks { release: "1.0.0".into() });
+        assert!(s.cannot_start(&id()), "a restart of the same release changes nothing");
+        happens(&mut s, &case);
+        println!("{event}");
+        waits_for_one_attempt(&s, &case);
+        host_ends(&mut s, HostOutcome::EndedWithoutResult, "again");
+        assert!(s.cannot_start(&id()), "{event}: one attempt, and back to the orchestrator");
+        assert_eq!(owns_uses_queues(&s), OWNS_AND_LENDS);
+    }
+}
+
+// spec: session-recovery/never-starts/cannot-start-tries-again [unit]
+#[test]
+fn a_change_of_account_gives_a_task_that_cannot_start_one_more_attempt() {
+    let mut s = super::move_tests::on_codex();
+    for _ in 0..6 {
+        host_ends(&mut s, HostOutcome::EndedWithoutResult, "");
+    }
+    assert!(s.cannot_start(&id()));
+    let case = open_case(&s).unwrap();
+    let stamp = s.task_selection_stamp(&id()).unwrap();
+    must(&mut s, user(), Command::MoveTask { task_id: id(), expected_selection: stamp, account: super::move_tests::claude() });
+    assert!(!s.cannot_start(&id()) && !s.open(&s.interactions[&case]));
+    assert!(!s.lifecycle_of(&id()).unwrap().pending_inputs().is_empty());
+    assert!(user_cards(&s).is_empty());
+}
+
+fn account(id: &str, name: &str) -> AccountStatus {
+    AccountStatus { antigravity: None, provider: Provider::Claude, id: AccountId::parse(id).unwrap(), name: name.into(), state: AccountState::SignedIn, native_identity: None, email: None,
+        plan: None, billing: Default::default(), sign_ins: 0, profile: None }
 }
 
 fn antigravity_account(id: &str, name: &str) -> AccountStatus {
@@ -303,7 +493,7 @@ fn refused_anew(accounts: Vec<AccountStatus>, cause: RefusedLaunchCause) -> (Dom
     s.tasks.get_mut(&TaskId::from("t")).unwrap().provider = Provider::Antigravity;
     s.accounts = accounts;
     must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "Alondra did not launch its host: its startup data exceeds 64 KiB".into(), quiet: false, signed_out: false, node: None,
-        cause: Some(HostLostCause::LaunchRefusedAnew { cause }) });
+        cause: Some(HostLostCause::LaunchRefusedAnew { cause }), release: String::new() });
     let card = s.interactions.keys().find(|id| id.0.starts_with(HOST_LOST_PREFIX)).expect("the task holds on a card").clone();
     (s, card)
 }
@@ -387,16 +577,4 @@ fn choosing_the_other_account_on_the_card_of_a_refused_launch_closes_it_and_lets
     must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card.clone(), option_id: "move_to:antigravity/personal".into(), inputs: Default::default() });
     assert!(!s.open(&s.interactions[&card]), "the card closes");
     assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::Running);
-}
-
-// spec: session-recovery/refused-launch/unreachable-host-keeps-try-again [unit]
-#[test]
-fn a_host_that_started_and_never_answered_keeps_try_again_and_records_no_refused_launch() {
-    let mut s = world();
-    sdk_turn(&mut s, "t", "a");
-    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "its new host could not start (the host could not be reached: connecting to the host: timed out)".into(), quiet: false, signed_out: false, node: None, cause: None });
-    let card = s.interactions.keys().find(|id| id.0.starts_with(HOST_LOST_PREFIX)).unwrap().clone();
-    assert_eq!(option_ids(&s, &card), [RETAKE, CANCEL_TASK]);
-    assert_eq!(s.interactions[&card].system_card, Some(SystemCard::HostLost { signed_out: false }));
-    assert_eq!(s.tasks[&TaskId::from("t")].fresh_session, None, "no refused launch is recorded");
 }

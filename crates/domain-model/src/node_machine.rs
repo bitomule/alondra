@@ -410,6 +410,9 @@ impl DomainState {
         if task.closing() && !commands_wait {
             return Demand::Nothing;
         }
+        if self.cannot_start(&task.id) {
+            return Demand::Nothing;
+        }
         let Ok(lifecycle) = self.lifecycle_of(&task.id) else { return Demand::Nothing };
         let held_by_user = task.paused_in_queue.is_some() || self.paused_by_the_user(&lifecycle)
             || index.nodes.pause(self, task).is_some_and(|pause| !pause.released);
@@ -438,7 +441,7 @@ impl DomainState {
         match lifecycle.live() {
             Some(LiveState::WaitingCapacity(Capacity::Gate)) => Demand::Turn,
             Some(LiveState::Working(Worker::Turn | Worker::OwnWork | Worker::AfterMerge | Worker::Alondra(Step::Starting | Step::Delivering | Step::Waking)))
-                if lifecycle.host_released() => Demand::Turn,
+                if lifecycle.host_released() || task.slot.host_is_gone() => Demand::Turn,
             _ => Demand::Nothing,
         }
     }
@@ -599,12 +602,14 @@ impl DomainState {
         Ok(super::LifecycleRecord::Resumed { card: card.clone(), input: self.next_input(task), text: Some(go_on_after(kind, self.host_ended_since_pause(task))) })
     }
 
-    /// The task ends while a pause of Alondra's own that nobody answers holds it (the gate's, or
-    /// the wait for a usage limit): nothing is left to resume.
+    /// The task ends while a pause of Alondra's own that nobody answers holds it (the gate's, the
+    /// wait for a usage limit, or the orchestrator's case of a task that cannot start): nothing is
+    /// left to resume.
     pub fn end_unseen_pauses(&mut self, task: &TaskId, lifecycles: &mut Lifecycles) -> Result<()> {
         let unseen: Vec<InteractionId> = self.lifecycle(lifecycles, task)?.cards().into_iter()
             .filter(|(card, reason)| *reason == alondra_domain::WaitReason::Pause && self.interactions.get(*card).is_some_and(|card| self.out_of_sight(card)))
             .map(|(card, _)| card.clone())
+            .chain(self.cannot_start_case(task))
             .collect();
         for card in unseen {
             self.decide(lifecycles, task, super::LifecycleRecord::PauseEnded { card: card.clone() })?;
