@@ -1,0 +1,1 @@
+exempt = ["tools/measure_round.py", "tools/tests/test_measure_round.py", "tools/tests/test_release_config.py"]

@@ -311,7 +311,7 @@ pub fn of_own_repository(port: &dyn SpecWorktrees, own: &Path, pr: &alondra_doma
 
 /// What Alondra reads of `commit`, the head of a pull request of `repository`, another repository
 /// than the task's own, in the task's worktree of it at `root`: whether it turns specs on and, if
-/// it does, the suites the spec engine lists as not passed there. Nothing else is asked of it.
+/// it does, everything the spec engine lists as not validated there.
 pub fn read_other(port: &dyn SpecWorktrees, root: &Path, commit: &str, github: &GitHubBase, repository: &str) -> Result<CommitReading, DeliveryUnread> {
     let mut reading = CommitReading { repository: Some(repository.to_owned()), ..empty(commit, false) };
     let files = port.commit(root, commit)?;
@@ -322,8 +322,7 @@ pub fn read_other(port: &dyn SpecWorktrees, root: &Path, commit: &str, github: &
     reading.base = Some(port.merge_base(root, commit, &github.tip)?);
     if uses_probata(&*files) {
         let found = port.probata(root, commit, None).map_err(|unread| DeliveryUnread::of_probata(commit, unread))?;
-        let tests = found.owed().into_iter().filter(|item| item.kind.run()).collect();
-        hold(&mut reading, &found, tests);
+        hold(&mut reading, &found, found.owed());
         return Ok(reading);
     }
     let project = match load(&*files) {
@@ -334,7 +333,7 @@ pub fn read_other(port: &dyn SpecWorktrees, root: &Path, commit: &str, github: &
             return Ok(reading);
         }
     };
-    reading.owed = owed_items(&project, &project.report(None)).into_iter().filter(|item| item.kind == ValidationKind::Suite).take(MAX_ROUND_ITEMS).collect();
+    reading.owed = owed_items(&project, &project.report(None)).into_iter().take(MAX_ROUND_ITEMS).collect();
     Ok(reading)
 }
 

@@ -1,3 +1,4 @@
+// implements: spec-reading
 //! What the Probata library reads of a commit in the worktree the task has. Probata validates a
 //! folder, so the worktree has to be at that commit with nothing left to commit, before and after.
 use crate::spec_worktree::{Commit, GitSpecWorktrees};
@@ -28,10 +29,92 @@ pub(crate) fn read(root: &Path, commit: &str, base: Option<&str>) -> Result<Prob
 pub(crate) fn read_then(root: &Path, commit: &str, base: Option<&str>, listed: &dyn Fn()) -> Result<ProbataReading, ProbataUnread> {
     at_commit(root, commit)?;
     let _ledger = OpenLedger::of(root);
-    let reading = of_folder(root, commit, base).map_err(ProbataUnread::Failed)?;
-    listed();
+    let ledger_unread = fetch_ledger(root, LEDGER_FETCH_LIMIT);
+    let compute = || {
+        let reading = of_folder(root, commit, base, ledger_unread.clone()).map_err(ProbataUnread::Failed)?;
+        listed();
+        Ok(reading)
+    };
+    let reading = match (&ledger_unread, ledger_state(root)) {
+        (None, Some(state)) => kept(Key { root: root.to_path_buf(), commit: commit.to_owned(), base: base.map(str::to_owned), ledger: state }, compute, listed)?,
+        _ => compute()?,
+    };
     at_commit(root, commit)?;
     Ok(reading)
+}
+
+/// What a reading of a commit rests on besides the commit: the ledger refs of the clone, which
+/// hold every result recorded here and brought from the remote.
+#[derive(Clone, PartialEq, Eq)]
+struct Key {
+    root: PathBuf,
+    commit: String,
+    base: Option<String>,
+    ledger: String,
+}
+
+type Slot = std::sync::Arc<std::sync::Mutex<Option<ProbataReading>>>;
+
+const KEPT_READINGS: usize = 32;
+
+static READINGS: std::sync::Mutex<std::collections::VecDeque<(Key, Slot)>> = std::sync::Mutex::new(std::collections::VecDeque::new());
+
+fn ledger_state(root: &Path) -> Option<String> {
+    let listed = run_git(root, &["for-each-ref", "--format=%(objectname) %(refname)", "refs/probata/"], &[], LEDGER_FETCH_LIMIT).ok()?;
+    listed.success.then(|| String::from_utf8_lossy(&listed.stdout).into_owned())
+}
+
+/// The reading `key` names, read once: a call that needs a reading another call is making waits
+/// for it, also after the caller of that call stopped waiting, and a reading that failed is not
+/// kept. The same commit, base and ledger always read the same.
+fn kept(key: Key, compute: impl FnOnce() -> Result<ProbataReading, ProbataUnread>, listed: &dyn Fn()) -> Result<ProbataReading, ProbataUnread> {
+    if key.base.is_none() && let Some(reading) = against_no_base(&key) {
+        listed();
+        return Ok(reading);
+    }
+    let slot = {
+        let mut kept = READINGS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let entry = match kept.iter().position(|(held, _)| *held == key) {
+            Some(at) => kept.remove(at).expect("found above"),
+            None => (key.clone(), Slot::default()),
+        };
+        let slot = entry.1.clone();
+        kept.push_back(entry);
+        while kept.len() > KEPT_READINGS {
+            kept.pop_front();
+        }
+        slot
+    };
+    let mut held = slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(reading) = &*held {
+        listed();
+        return Ok(reading.clone());
+    }
+    #[cfg(test)]
+    computed(&key.root);
+    let reading = compute()?;
+    *held = Some(reading.clone());
+    Ok(reading)
+}
+
+/// A reading against no base is the one against any base with every check counted as of the
+/// branch and no file uncovered, so a delivery that asks for both reads its commit once.
+fn against_no_base(key: &Key) -> Option<ProbataReading> {
+    let slot = READINGS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).iter().rev()
+        .find(|(held, _)| held.base.is_some() && held.root == key.root && held.commit == key.commit && held.ledger == key.ledger)
+        .map(|(_, slot)| slot.clone())?;
+    let mut reading = slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()?;
+    reading.uncovered.clear();
+    reading.checks.iter_mut().for_each(|check| check.of_branch = true);
+    Some(reading)
+}
+
+#[cfg(test)]
+static COMPUTED: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+#[cfg(test)]
+fn computed(root: &Path) {
+    COMPUTED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(root.to_path_buf());
 }
 
 fn at_commit(root: &Path, commit: &str) -> Result<(), ProbataUnread> {
@@ -66,9 +149,8 @@ fn settings(files: &dyn Files) -> Result<engine::Settings, String> {
         .map_err(|problems| problems.first().map(|problem| problem.message.clone()).unwrap_or_else(|| format!("{} cannot be read", specs::SETTINGS_PATH)))
 }
 
-fn of_folder(root: &Path, commit: &str, base: Option<&str>) -> Result<ProbataReading, String> {
+fn of_folder(root: &Path, commit: &str, base: Option<&str>, ledger_unread: Option<String>) -> Result<ProbataReading, String> {
     let settings = settings(&Commit::of(root, commit)?)?;
-    let ledger_unread = fetch_ledger(root, LEDGER_FETCH_LIMIT);
     let folder = [root.join(&settings.specs.dir)];
     let workspace = probata::read(&Source::Folder, &folder, root)?;
     let problems = problems(root, &workspace, false);

@@ -9,6 +9,7 @@ import unittest
 EXTRA = "--@rules_rust//rust/settings:extra_rustc_flags="
 CLIPPY = "--@rules_rust//rust/settings:clippy_flags="
 MODIFY = "--modify_execution_info="
+ADDITIVE = "common --incompatible_modify_execution_info_additive"
 SWITCH = "--//bazel/incremental="
 INCREMENTAL = re.compile(r"^-Cincremental=(.+)$")
 RUSTC_RULE = "^(Rustc|RustcLink)$"
@@ -40,13 +41,20 @@ def settings(bazelrc, command):
 
 
 def execution_info(bazelrc, command):
-    """The last `--modify_execution_info` of one `command` or `command:config`, as a regex-to-tags map."""
-    value = ""
+    """Every `--modify_execution_info` rule of one `command` or `command:config`, as a regex-to-tags map:
+    with the additive flag each line adds to the ones before it."""
+    rules = {}
     for line in bazelrc.splitlines():
         parts = line.split(None, 1)
         if len(parts) == 2 and parts[0] == command and parts[1].startswith(MODIFY):
             value = parts[1][len(MODIFY):]
-    return dict(rule.rsplit("=", 1) for rule in re.split(r",(?=\^)", value) if rule)
+            rules |= dict(rule.rsplit("=", 1) for rule in re.split(r",(?=\^)", value) if rule)
+    return rules
+
+
+def effective_execution_info(bazelrc, command):
+    """The rules one `common:config` runs with: the shared ones and its own."""
+    return execution_info(bazelrc, "common") | execution_info(bazelrc, command)
 
 
 def switch(bazelrc, command):
@@ -91,12 +99,12 @@ class ReleaseConfigTests(unittest.TestCase):
 
     def test_clippy_is_cached_in_every_configuration(self):
         for config in ("common", "common:release", "common:ci"):
-            self.assertEqual(execution_info(self.rc, config).get(CLIPPY_RULE), DROP_NO_CACHE,
+            self.assertEqual(effective_execution_info(self.rc, config).get(CLIPPY_RULE), DROP_NO_CACHE,
                              f"{config} runs clippy without incremental state, so its result is cacheable")
 
     def test_a_doctest_script_that_embeds_the_xcode_of_its_machine_never_enters_the_remote_cache(self):
         for config in ("common", "common:release", "common:ci"):
-            self.assertEqual(execution_info(self.rc, config).get(RUSTDOC_WRITER_RULE), NO_REMOTE,
+            self.assertEqual(effective_execution_info(self.rc, config).get(RUSTDOC_WRITER_RULE), NO_REMOTE,
                              f"{config} would share a script that holds the developer directory of the runner")
 
     def test_incremental_compiles_never_run_sandboxed(self):
@@ -104,14 +112,13 @@ class ReleaseConfigTests(unittest.TestCase):
             self.assertIn(f"build --strategy={mnemonic}=worker,local\n", self.rc)
 
     def test_third_party_crates_keep_their_cache_in_every_configuration(self):
-        lists = {config: execution_info(self.rc, config) for config in ("common", "common:release", "common:ci")}
-        for config, rules in lists.items():
-            for rule, tags in rules.items():
-                if tags != DROP_NO_CACHE:
-                    self.assertNotRegex(rule, "Rustc", f"{config} would drop the third-party crates' cache")
-        shared = {rule: tags for rule, tags in lists["common"].items() if tags != DROP_NO_CACHE}
+        self.assertIn(ADDITIVE + "\n", self.rc)
+        for rule, tags in execution_info(self.rc, "common").items():
+            if tags != DROP_NO_CACHE:
+                self.assertNotRegex(rule, "Rustc", "the third-party crates would lose their cache")
         for config in ("common:release", "common:ci"):
-            self.assertEqual({rule: tags for rule, tags in lists[config].items() if tags != DROP_NO_CACHE}, shared)
+            self.assertEqual(execution_info(self.rc, config), {RUSTC_RULE: DROP_NO_CACHE},
+                             f"{config} adds to the shared list, never a copy of it that drifts")
 
     def test_a_release_and_ci_cache_the_crates_of_this_repository_and_development_does_not(self):
         for config in ("common:release", "common:ci"):
@@ -131,11 +138,11 @@ class ReleaseConfigTests(unittest.TestCase):
         self.assertEqual(settings(rc, "build")[EXTRA], ["-Cincremental=b", "-Cx"])
         self.assertEqual(settings(rc, "build:release")[EXTRA], [])
 
-    def test_the_execution_info_reader_splits_rules_and_takes_the_last_value(self):
+    def test_the_execution_info_reader_splits_rules_and_adds_every_line(self):
         rc = f"common {MODIFY}^(A|B)$=+x,^(C)$=+y\n"
         self.assertEqual(execution_info(rc, "common"), {"^(A|B)$": "+x", "^(C)$": "+y"})
         rc += f"common:ci {MODIFY}^(A|B)$=+x\ncommon {MODIFY}^(D)$=+z\n"
-        self.assertEqual(execution_info(rc, "common"), {"^(D)$": "+z"})
+        self.assertEqual(execution_info(rc, "common"), {"^(A|B)$": "+x", "^(C)$": "+y", "^(D)$": "+z"})
         self.assertEqual(execution_info(rc, "common:ci"), {"^(A|B)$": "+x"})
 
 

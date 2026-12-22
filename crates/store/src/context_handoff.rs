@@ -280,6 +280,19 @@ mod tests {
             Err(HandoffError::CriticalContextTooLarge { needed: 100_001, available: 100_000 }));
     }
 
+    // spec: stage-handover/budget/known-window-budget [unit]
+    #[test]
+    fn a_model_with_a_known_window_takes_its_window_less_the_answer_reserve_and_the_continuing_message() {
+        let known = HandoffBudget { destination_context_tokens: Some(10_000), reserved_tokens: HANDOFF_RESERVED_TOKENS };
+        let fits = records_of(5_901);
+        let prepared = prepare_context_handoff(&fits, "Continue", &[], &HistoryCoverage::default(), None, known).unwrap();
+        assert_eq!(prepared.estimated_context_tokens, 5_901);
+        assert!(prepared.context.contains(&fits), "the context goes whole");
+        assert!(prepared.destination_window_known);
+        assert_eq!(prepare_context_handoff(&records_of(5_902), "Continue", &[], &HistoryCoverage::default(), None, known),
+            Err(HandoffError::CriticalContextTooLarge { needed: 5_902, available: 5_901 }));
+    }
+
     fn parts(plan: &str, message: &str) -> RefreshParts {
         RefreshParts { worktree: "/work/tree".into(), branch: Some("feature".into()), pull_requests: vec!["https://github.com/o/r/pull/1".into()], plan: Some(plan.into()), plan_file: Some("/files/plan.md".into()), last_assistant_message: Some(message.into()), records_file: "/files/records.md".into(), conversation_file: Some("/files/conversation.md".into()), returned: false }
     }

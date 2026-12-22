@@ -6,8 +6,7 @@ Feature: With every signed-in account out of usage and no reset time, the app sa
   started and the notice to the phone say there is no usage left and what lets work go on: a usage
   reading that shows room on an account. They no longer send the user to Accounts as if a sign-in
   were missing. With no account signed in (every account signed out, turned off or pay per use)
-  they keep saying to check Accounts, and if an account has a known reset time they keep showing
-  until when.
+  they keep saying to check Accounts.
 
   @id:header-no-usage-left @unit
   Scenario: The status header says there is no usage left and when it goes on

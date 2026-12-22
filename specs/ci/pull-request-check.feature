@@ -6,7 +6,8 @@ Feature: A pull request is checked against its specs
   that uses no remote cache, from the tree of the pull request itself, and runs "alondra-spec
   validate", which runs no test and writes nothing: it ends with 0 only when every suite and
   judgment the specs list is recorded as valid for that tree. Nothing of musts is downloaded or run.
-  The job holds no secret and can publish nothing.
+  The job holds no secret and can publish nothing. That build, and a release's, refuses a dependency
+  change that left "MODULE.bazel.lock" behind.
 
   @id:one-job-named-ci @unit
   Scenario: One job named CI
@@ -44,3 +45,10 @@ Feature: A pull request is checked against its specs
     And it names no secret and is not started by "pull_request_target"
     And its only action is "actions/checkout" pinned to a 40-character commit, with "persist-credentials" false
     And the job has a "timeout-minutes"
+
+  @id:stale-module-lock-refused @unit
+  Scenario: A dependency change without its lock is refused
+    Given the repository's ".bazelrc"
+    When the lock mode of each configuration is read
+    Then "ci" and "release" set "--lockfile_mode=error", so Bazel ends with an error when "MODULE.bazel.lock" does not match "MODULE.bazel"
+    And no "--lockfile_mode" is set outside a configuration, so a local build updates the lock

@@ -5,9 +5,8 @@ Feature: One lasting record per ended task
   it had specs and at what level, whether it went in stages, when it was created, first delivered
   and done, how many validation rounds it took, how many unmet validations were found before its
   first final delivery, how many changes of its specs were asked and approved, how many times its
-  delivery was sent back by the user or a reviewer, whether it was reopened, and how many later
-  tasks were marked as fixing it. Only facts Alondra recorded go in: a figure it does not have is
-  empty, never zero.
+  delivery was sent back by the user or a reviewer, and whether it was reopened. Only facts Alondra
+  recorded go in: a figure it does not have is empty, never zero.
 
   @id:spec-level @unit
   Scenario Outline: The record says the specs a task ended with

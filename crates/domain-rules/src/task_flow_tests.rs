@@ -1059,6 +1059,25 @@ fn the_refusal_of_an_unrecorded_ledger_entry_without_an_open_round_names_ready_f
     assert!(!refused.message.contains("remove those entries"), "{}", refused.message);
 }
 
+// spec: task-flow/blocked-delivery/unrecorded-refusal-names-the-exit [unit]
+// spec: task-flow/blocked-delivery/lists-unrecorded-ledger-entries [unit]
+#[test]
+fn more_unrecorded_entries_than_a_refusal_names_are_counted_and_all_listed_for_validation() {
+    let mut s = approved();
+    must(&mut s, node("a"), ready());
+    must(&mut s, node("a"), record(ValidationVerdict::Met));
+    must(&mut s, node("a"), Command::EndValidation { task_id: "t".into(), findings: "The build is broken on this commit".into() });
+    let ledger: Vec<LedgerEntry> = (0..25).map(|n| LedgerEntry { subject: format!("billing/check-{n}"), kind: ValidationKind::Suite, inputs: "sha256:c2".into(), verdict: ValidationVerdict::Met }).collect();
+    let listed = s.to_validate(&"t".into(), vec![], &ledger);
+    let Command::RecordCommitReading { reading: mut read, .. } = reading(vec![]) else { unreachable!() };
+    read.ledger = ledger;
+    must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: read });
+    let refused = exec(&mut s, node("a"), present("result-1")).unwrap_err();
+    assert!(refused.message.contains("25 in all") && refused.message.contains("and 5 more"), "{}", refused.message);
+    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items: listed, scope: vec![], unpassed: vec![] });
+    assert_eq!(the(&s, "t").validation.current().unwrap().items.len(), 25);
+}
+
 // spec: task-flow/blocked-delivery/conflict-refusal-names-the-exit [unit]
 #[test]
 fn the_refusal_of_a_validators_conflicting_pull_request_names_the_exit() {
@@ -3075,6 +3094,21 @@ fn a_pull_request_of_another_repository_whose_suites_did_not_pass_is_refused() {
 
     assert_eq!(refused.code, "suites_not_passed");
     assert!(refused.message.contains("owner/lib#2") && refused.message.contains("lib/unit"), "{}", refused.message);
+    assert_eq!(the(&s, "t").final_presentation, None);
+    assert!(pr_cards(&s).is_empty(), "no card is created");
+}
+
+// spec: task-flow/other-repository-prs/other-repository-with-specs-judgment-owed [unit]
+#[test]
+fn a_pull_request_of_another_repository_with_a_judgment_not_recorded_is_refused() {
+    let mut s = train();
+    must(&mut s, Actor::System, train_reading(APP_HEAD, None, true, vec![]));
+    must(&mut s, Actor::System, train_reading(LIB_HEAD, Some("owner/lib"), true, vec![item("lib/looks-right", ValidationKind::Judged)]));
+
+    let refused = present_train(&mut s).unwrap_err();
+
+    assert_eq!(refused.code, "validation_pending");
+    assert!(refused.message.contains("owner/lib#2") && refused.message.contains("lib/looks-right"), "{}", refused.message);
     assert_eq!(the(&s, "t").final_presentation, None);
     assert!(pr_cards(&s).is_empty(), "no card is created");
 }

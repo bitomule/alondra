@@ -3,12 +3,10 @@
 Feature: The repository's check of its own specs fails only on what an implementer can fix
   A test of "bazelisk test //..." loads this repository's specs with the branch's own engine. It
   fails when the specs or the ledger do not load, when a ledger file matches nothing, when a suite
-  has no pass at its current fingerprint, when a scenario is declared by no test or its test is in
-  no suite, when a judgment is recorded unmet at its current fingerprint, or when a document a
-  validation reads cites a line of a file. A judgment with no record at its current fingerprint does
-  not fail it: only the validator records judgments, and a delivery is refused without them. So the
-  whole repository's suite can pass before validation. The components checked on the whole tree
-  (legacy, state-machines and mac-inventory) are left out as before, except for the line citations.
+  has no pass at its current fingerprint, when a judgment is recorded unmet at its current
+  fingerprint, or when a document a validation reads cites a line of a file. A judgment with no
+  record at its current fingerprint does not fail it: only the validator records judgments, and a
+  delivery is refused without them. So the whole repository's suite can pass before validation.
 
   @id:missing-judgment-passes @unit
   Scenario: Judgments not recorded yet do not fail the check
@@ -47,3 +45,15 @@ Feature: The repository's check of its own specs fails only on what an implement
     When the repository's check runs
     Then it fails naming that document, its line and the citation
     And it fails the same when the component is one the check leaves out of the whole tree
+
+  @id:untested-scenario-fails @unit
+  Scenario: A scenario no test declares fails the check
+    Given the specs of a repository where a scenario of the component "billing" has no test with its "spec:" mark
+    When the repository's check runs
+    Then it fails naming that scenario
+
+  @id:test-outside-its-suite-fails @unit
+  Scenario: A scenario whose test no suite of its component runs fails the check
+    Given the specs of a repository where the test that declares a scenario of "billing" is in no suite of that component
+    When the repository's check runs
+    Then it fails naming that scenario

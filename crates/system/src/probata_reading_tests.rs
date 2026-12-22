@@ -394,3 +394,75 @@ fn an_updated_branch_gives_back_the_checks_the_base_reopened() {
     commit(&project.root, "What the base changed");
     assert_eq!(expired(), [CHECK]);
 }
+
+fn computed_for(root: &Path) -> usize {
+    COMPUTED.lock().unwrap().iter().filter(|computed| *computed == root).count()
+}
+
+#[test]
+fn the_same_commit_base_and_ledger_are_read_once() {
+    let project = Project::new();
+
+    let first = project.read();
+    let second = project.read();
+
+    assert_eq!(first, second);
+    assert_eq!(computed_for(&project.root), 1, "the second reading is the first one");
+}
+
+#[test]
+fn a_result_recorded_between_two_readings_makes_the_second_read_again() {
+    let project = Project::new();
+    assert_eq!(project.check().state, ProbataState::Pending);
+
+    project.run();
+
+    assert_eq!(project.check().state, ProbataState::Valid);
+    assert_eq!(computed_for(&project.root), 2);
+}
+
+#[test]
+fn a_call_that_comes_while_a_reading_is_under_way_waits_for_it_instead_of_reading_again() {
+    let project = Project::new();
+    let (listed, reading) = (std::sync::mpsc::channel::<()>(), std::sync::mpsc::channel::<()>());
+    let (root, commit, base) = (project.root.clone(), project.head(), project.base.clone());
+    let slow = std::thread::spawn(move || {
+        read_then(&root, &commit, Some(&base), &|| {
+            listed.0.send(()).unwrap();
+            reading.1.recv().unwrap();
+        })
+    });
+    listed.1.recv().unwrap();
+
+    let (root, commit, base) = (project.root.clone(), project.head(), project.base.clone());
+    let retry = std::thread::spawn(move || read(&root, &commit, Some(&base)));
+    reading.0.send(()).unwrap();
+
+    let (slow, retry) = (slow.join().unwrap().unwrap(), retry.join().unwrap().unwrap());
+    assert_eq!(slow, retry);
+    assert_eq!(computed_for(&project.root), 1, "the retry used the reading that was under way");
+}
+
+#[test]
+fn a_reading_against_no_base_comes_from_the_one_against_the_base() {
+    let project = Project::new();
+    write(&project.root, "src/unchecked.rs", "fn unchecked() {}\n");
+    commit(&project.root, "A file no check reads");
+    let against_base = read(&project.root, &project.head(), Some(&project.base)).unwrap();
+    assert_eq!(against_base.uncovered, ["src/unchecked.rs"]);
+
+    let alone = read(&project.root, &project.head(), None).unwrap();
+
+    assert_eq!(computed_for(&project.root), 1, "the commit was read once");
+    assert_eq!(alone, of_folder(&project.root, &project.head(), None, None).unwrap());
+}
+
+#[test]
+fn a_reading_is_still_kept_after_those_of_other_tasks() {
+    let key = |commit: usize| Key { root: PathBuf::from("/kept-among-other-tasks"), commit: commit.to_string(), base: Some("base".into()), ledger: String::new() };
+    for commit in (0..=16).chain([0]) {
+        kept(key(commit), || Ok(ProbataReading::default()), &|| {}).unwrap();
+    }
+
+    assert_eq!(computed_for(Path::new("/kept-among-other-tasks")), 17, "the first one was not read again");
+}

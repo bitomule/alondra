@@ -6,9 +6,9 @@ Feature: Going back to Alondra's engine after a migration
   the migration wrote: a file nobody changed since gets its bytes from before the migration, and a
   file the migration created leaves. A spec changed since gets its unchanged scenarios back as they
   were, and what changed after the migration is converted to the old form: method tags out,
-  judgment methods back to "@judged", decisions named without their component, test marks in the
-  old form and "implements:" lines out. An ADR goes back among the decisions with its name before
-  the migration and the text it has now. What it converted is listed.
+  decisions named without their component, test marks in the old form and "implements:" lines out.
+  An ADR goes back among the decisions with its name before the migration and the text it has now.
+  What it converted is listed.
 
   Background:
     Given a checkout with the components "billing", "shop" and "legacy" migrated to Probata
