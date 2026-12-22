@@ -69,7 +69,7 @@ fn files_of(home: &Home) -> Vec<String> {
 }
 
 fn opened(home: &Path, database: &Path, files: &dyn JournalFiles) -> anyhow::Result<DomainRuntime> {
-    Ok(DomainRuntime::open_observed(home, database, files, None, vec![])?)
+    DomainRuntime::open_observed(home, database, files, None, vec![])
 }
 
 // spec: daemon-memory/measure/measure-a-home-copy [unit]
