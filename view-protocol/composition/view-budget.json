@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "7d20108797b53e23d25f8c50279b5038",
+      "fingerprint": "37f2009bf3a4ba44968e62c738f4cb0c",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "view-protocol/view-budget/every-view-fits",
-          "digest": "fe7d508ec0ab5d818f15779710bee755da0c682cb0bf34f7895247f8017e226a"
+          "digest": "283617e77173fc140ec8147ca00bf53b8d9135dfa16c87638c9a2dafbf37a33a"
         },
         {
           "role": "child",
@@ -22,6 +22,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "7d20108797b53e23d25f8c50279b5038",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
