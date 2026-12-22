@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "be897ff58db1d8d3939fb4bdb3dc0b7a",
+      "fingerprint": "ccda3ed74fa4a8c876f7f5ee7c94a495",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,12 +14,12 @@
         {
           "role": "code",
           "id": "agent-host/antigravity-session.ts",
-          "digest": "9c3dbad5d80106bae95e39ae9939310d"
+          "digest": "17cbee681760bd751b802cee252ca548"
         },
         {
           "role": "code",
           "id": "agent-host/fake-agy-acp.mjs",
-          "digest": "76fc7c6793436c32bd7d53f2f07fd0c9"
+          "digest": "adc5ec213e66a01c8a629b03bf41611a"
         },
         {
           "role": "code",
@@ -76,7 +76,12 @@
           "id": "review",
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "be897ff58db1d8d3939fb4bdb3dc0b7a",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
