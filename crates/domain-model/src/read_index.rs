@@ -492,7 +492,7 @@ impl ReadSnapshot {
         if !index.describes(&state) {
             let mut error = DomainError::new(
                 "stale_revision",
-                &format!(
+                format!(
                     "The read index describes revision {} of {}, the state is revision {} of {}",
                     index.revision, index.data_epoch.0, state.revision, state.data_epoch.0
                 ),
@@ -745,7 +745,7 @@ impl<'a> Builder<'a> {
                 .or_else(|| index.snoozed_at.get(id).map(|at| &index.snoozed[*at].card))
         }).filter(|item| {
             let InboxSubject::Interaction { interaction_id, .. } = &item.subject;
-            state.card_waits_for_user(&state.interactions[interaction_id], &attention_of)
+            state.card_waits_for_user(&state.interactions[interaction_id], attention_of)
         }) {
             let InboxSubject::Interaction { interaction_id, .. } = &item.subject;
             if let Some(task) = &item.task_id {
@@ -1296,7 +1296,7 @@ impl<'a> Builder<'a> {
     /// The agents whose reading [`Builder::node_kept`] may not keep: every one without an index
     /// before; otherwise those the revision changed or unsettled, those cards wait on or a merge
     /// claims now or before, and those of a task still open or whose lifecycle moved.
-    fn unkept_agents(&self, index: &ReadIndex, waiting: &HashMap<AgentId, Vec<InteractionId>>, merging: &BTreeSet<&AgentId>, moved: &Moved<'a>, unsettled: &Unsettled<'a>) -> Vec<&'a Agent> {
+    fn unkept_agents(&self, _index: &ReadIndex, waiting: &HashMap<AgentId, Vec<InteractionId>>, merging: &BTreeSet<&AgentId>, moved: &Moved<'a>, unsettled: &Unsettled<'a>) -> Vec<&'a Agent> {
         let state = self.state;
         let Some((earlier, before)) = self.before else { return state.agents.values().collect() };
         let mut agents: BTreeSet<&AgentId> = moved.agents.changed.iter().copied().collect();
@@ -1589,11 +1589,11 @@ pub fn assert_index_matches(state: &DomainState) {
             && state.pull_requests.get(&a.pr_id).is_some_and(|pr| pr.state == PrState::Open));
         assert_eq!(read.merging, merging, "whether {} merges", agent.id);
         let through_sdk = task.is_some_and(|t| {
-            let admissions = state.lifecycle_journal[&t.id].iter().filter_map(|record| match record {
+            let mut admissions = state.lifecycle_journal[&t.id].iter().filter_map(|record| match record {
                 LifecycleRecord::Admitted { node, execution } => Some((node, execution)),
                 _ => None,
             });
-            admissions.last().is_some_and(|(node, execution)| {
+            admissions.next_back().is_some_and(|(node, execution)| {
                 *node == agent.id && execution.as_ref().is_some_and(|identity| identity.host != alondra_domain::CLAUDE_BG_HOST)
             })
         });

@@ -93,7 +93,7 @@ impl Outcome {
         match self {
             Self::Unchanged => PlanReviewOutcome::Unchanged { reason: "The decision does not touch phase C".into() },
             Self::Changed { named } => PlanReviewOutcome::PlanChanged {
-                launch: LaunchPlan::new(if *named { "node" } else { "" }, "/tmp"),
+                launch: LaunchPlan::new(if *named { "node" } else { "" }, "/tmp").into(),
                 reason: "512 px prints instead of the 360 px copy".into(),
             },
             Self::Cancelled => PlanReviewOutcome::Cancelled { reason: "Phase E no longer applies".into() },
@@ -250,7 +250,7 @@ fn ending_the_wait_does_not_release_the_hold_only_the_settlement_does() {
     assert_eq!(exec(&mut s, &Actor::System, Command::AssignTask { task_id: "c".into(), agent_id: "z0".into(), model: None }).unwrap_err().code, "plan_review_pending");
     must(&mut s, orchestrator(), Command::SettlePlanReview {
         review_id: "q".into(), task_id: "c".into(),
-        outcome: PlanReviewOutcome::PlanChanged { launch: LaunchPlan::new("node", "/tmp"), reason: "512 px prints".into() },
+        outcome: PlanReviewOutcome::PlanChanged { launch: LaunchPlan::new("node", "/tmp").into(), reason: "512 px prints".into() },
     });
     assert!(!s.plan_review_pending(&"c".into()));
     must(&mut s, Actor::System, Command::AssignTask { task_id: "c".into(), agent_id: "z0".into(), model: None });

@@ -17,7 +17,7 @@ fn orchestrator() -> Actor {
 /// Every card in Waiting for You has something the user can do now and nothing holding it back,
 /// whatever state a test reached (the property of the cards design, checked after every command).
 fn assert_cards_usable(s: &DomainState) {
-    for item in inbox_items(&s).iter().filter(|item| item.pending) {
+    for item in inbox_items(s).iter().filter(|item| item.pending) {
         assert!(item.blocked_by.is_empty(), "{} is listed while held back", item.id);
         assert!(item.available_actions.iter().any(|action| action.enabled), "{} is listed with nothing the user can do", item.id);
     }
@@ -495,7 +495,7 @@ fn merge_waits_for_the_provider_to_confirm_which_pull_request_it_is() {
     let refusal = s.execute(&user(), &CommandEnvelope {
         protocol_version: 2, data_epoch: s.data_epoch.clone(), command_id: "unconfirmed".into(), expected_revision: s.revision, command: authorize(),
     }).unwrap_err();
-    assert_eq!((refusal.code.as_str(), refusal.refusal), ("pr_not_checked_yet", Some(Refusal::PrNotCheckedYet)));
+    assert_eq!((refusal.code.as_str(), refusal.refusal.as_deref()), ("pr_not_checked_yet", Some(&Refusal::PrNotCheckedYet)));
     assert_eq!(s, before, "nothing changed");
     ok(&mut s, user(), authorize());
 }
@@ -771,7 +771,7 @@ fn a_task_that_ends_takes_the_suggestions_nobody_settled_with_it() {
 fn new_task(task_id: &str, request_id: &str) -> SuggestionDecision {
     SuggestionDecision::NewTask {
         task_id: task_id.into(), request_id: request_id.into(), title: "Update the README flag".into(),
-        launch: crate::LaunchPlan::new("readme", "/tmp"), dependencies: BTreeSet::new(), note: None,
+        launch: crate::LaunchPlan::new("readme", "/tmp").into(), dependencies: BTreeSet::new(), note: None,
     }
 }
 
@@ -1131,7 +1131,7 @@ fn a_correction_replaces_the_earlier_notice() {
 }
 
 fn waiting_ids(s: &DomainState) -> Vec<String> {
-    inbox_items(&s).iter().filter(|item| item.pending).map(|item| item.id.trim_start_matches("interaction:").to_owned()).collect()
+    inbox_items(s).iter().filter(|item| item.pending).map(|item| item.id.trim_start_matches("interaction:").to_owned()).collect()
 }
 fn gq(need: &str, labels: &[&str]) -> GroupQuestion {
     GroupQuestion {
@@ -1311,7 +1311,7 @@ fn held_plan(id: &str, agent: &str, title: &str) -> Command {
     }
 }
 fn waiting_for_user(s: &DomainState) -> Vec<String> {
-    inbox_items(&s).iter().filter(|item| item.pending).map(|item| item.id.clone()).collect()
+    inbox_items(s).iter().filter(|item| item.pending).map(|item| item.id.clone()).collect()
 }
 
 #[test]

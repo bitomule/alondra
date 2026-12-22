@@ -282,8 +282,7 @@ pub(crate) fn propose_amendment(domain: &mut DomainState, actor: &Actor, task_id
     let files = proposal_files(SpecLevel::Light, files)?;
     check_refusal(check)?;
     let summary = required_summary(summary)?;
-    let before: SpecFiles = files.iter()
-        .map(|(path, _)| (path.clone(), approved.files.get(path).cloned()
+    let before: SpecFiles = files.keys().map(|path| (path.clone(), approved.files.get(path).cloned()
             .unwrap_or_else(|| check.before.get(path).cloned().flatten())))
         .collect();
     let card_id = InteractionId(format!("{AMENDMENT_PREFIX}{}-{}", task_id.0, requested.id));

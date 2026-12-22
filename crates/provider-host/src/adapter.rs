@@ -865,7 +865,7 @@ impl<P: NativeProvider> HostAdapter<P> {
             &*self.configuration.hosts,
             owner,
             HostLaunch { artifact: self.configuration.artifact.clone(), state_dir: &directory, environment: &self.configuration.host_environment, confinement: self.configuration.confinement.as_deref() },
-            |grant, identity| bootstrap(grant, identity, &self.control, &self.configuration, &P::HOST.sdk, &session, None, Some(continued)),
+            |grant, identity| bootstrap(grant, identity, &self.control, &self.configuration, &P::HOST.sdk, Opening { session: &session, orchestrator: None, continued: Some(continued) }),
         )
         .map_err(|error| AdapterError::Unreachable(format!("launching the host: {error}")))?;
         self.host = Some(Host::Launched(host));
@@ -1094,9 +1094,7 @@ impl<P: NativeProvider> DurableAdapter for HostAdapter<P> {
                     &self.control,
                     &self.configuration,
                     &P::HOST.sdk,
-                    &session,
-                    None,
-                    None,
+                    Opening { session: &session, orchestrator: None, continued: None },
                 )
             },
         )
@@ -1107,16 +1105,22 @@ impl<P: NativeProvider> DurableAdapter for HostAdapter<P> {
         self.connect(0)
     }
 }
+/// What the host is launched to open: its session, and the profile or earlier host it goes on with.
+pub(super) struct Opening<'a> {
+    pub(super) session: &'a SessionRecord,
+    pub(super) orchestrator: Option<&'a crate::batch::OrchestratorProfile>,
+    pub(super) continued: Option<Continued>,
+}
+
 pub(super) fn bootstrap(
     owner: &impl crate::wire::HostOwner,
     identity: &LaunchIdentity,
     control: &ControlIdentity,
     configuration: &WorkerConfiguration,
     sdk: &alondra_agent_protocol::SdkRelease,
-    session: &SessionRecord,
-    orchestrator: Option<&crate::batch::OrchestratorProfile>,
-    continued: Option<Continued>,
+    opening: Opening<'_>,
 ) -> std::io::Result<Vec<u8>> {
+    let Opening { session, orchestrator, continued } = opening;
     let secret = control
         .secret
         .iter()

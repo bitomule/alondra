@@ -112,7 +112,7 @@ fn run(s: &mut DomainState, step: &Step, n: usize) {
             let input = lifecycle(s).pending_inputs()[0].as_str().to_owned();
             let generation = generation(s);
             let _ = exec(s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation, facts: vec![
-                RuntimeObservation::TurnStarted { turn: format!("turn-{n}"), input: input.into() },
+                RuntimeObservation::TurnStarted { turn: format!("turn-{n}"), input },
             ] });
         }
         Step::Record { item: index, met, current } => {
@@ -330,7 +330,7 @@ fn a_delivery_does_not_survive_its_pull_request_changing_base() {
     must(&mut s, Actor::System, Command::ObservePrState { pr_id: "pr".into(), head: HEADS[0].into(), base: "main".into(), state: PrState::Open, merged_head: None });
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: reading("main") });
     let input = lifecycle(&s).pending_inputs()[0].as_str().to_owned();
-    must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 2, facts: vec![RuntimeObservation::TurnStarted { turn: "turn-b".into(), input: input.into() }] });
+    must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 2, facts: vec![RuntimeObservation::TurnStarted { turn: "turn-b".into(), input }] });
     present(&mut s, "r2", vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: HEADS[0].into() }]);
     must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 2, turn: "turn-b".into(), failure: None, failed: None });
     assert_eq!(task(&s).final_presentation.as_ref().map(|id| id.0.as_str()), Some("r2"));

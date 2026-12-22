@@ -1,14 +1,11 @@
 //! The inbox: the daemon's items, each key mapped to the one semantic command
 //! the item offers. Reading is not replying, and authorizing a merge is not a merge.
 
-use std::collections::BTreeMap;
 
-use alondra_core::now_millis;
 use crossterm::event::{KeyCode, KeyEvent};
 
 use super::keys::{self, Cmd, Motion};
-use super::{App, Flow, Key, Msg, Pane, Part, Screen, Target, md, unavailable};
-use crate::ops::{self, MessageKind};
+use super::{App, Flow, Key, Pane};
 
 impl App {
     pub fn inbox_keys(&self) -> Vec<Key> {

@@ -1,6 +1,5 @@
 //! The card rules R1–R22 of the card redesign, one test each, named as on the design board.
 use alondra_domain_model::*;
-use alondra_views as views;
 use crate::inbox_items;
 use std::collections::BTreeSet;
 use alondra_domain_rules::Apply as _;
@@ -127,7 +126,7 @@ fn agent() -> Actor {
 /// Every card in Waiting for You has something the user can do now and nothing holding it back,
 /// whatever state a test reached (the property of the cards design, checked after every command).
 fn assert_cards_usable(s: &DomainState) {
-    for item in inbox_items(&s).iter().filter(|item| item.pending) {
+    for item in inbox_items(s).iter().filter(|item| item.pending) {
         assert!(item.blocked_by.is_empty(), "{} is listed while held back", item.id);
         assert!(item.available_actions.iter().any(|action| action.enabled), "{} is listed with nothing the user can do", item.id);
     }
@@ -237,18 +236,6 @@ fn suggest(id: &str) -> Command {
         body: "The README still names the old flag".into(), blocking: false,
         card: CardSpec::new(CardKind::Propose, "Update the README's old flag").why("It is not part of this task"),
         options: suggestion_options(),
-    }
-}
-
-fn current(note: &str) -> SuggestionDecision {
-    SuggestionDecision::CurrentTask { note: note.into() }
-}
-
-fn nothing_to_review(id: &str, targets: Vec<DeliveryTarget>, is_final: bool) -> Command {
-    match present(id, targets, is_final, review()) {
-        Command::PresentResult { attachments, task_id, interaction_id, body, targets, is_final, card, .. } =>
-            Command::PresentResult { checklist: Vec::new(), attachments, task_id, interaction_id, body, targets, is_final, nothing_to_review: true, card },
-        _ => unreachable!(),
     }
 }
 

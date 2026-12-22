@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 pub struct Fixture {
     pub domain: std::sync::Arc<DomainRuntime>,
     pub home: PathBuf,
+    #[cfg_attr(feature = "whole-engine", allow(dead_code))]
     pub root: crate::test_support::Directory,
 }
 impl Fixture {
@@ -79,11 +80,13 @@ impl Fixture {
     }
 }
 
+#[cfg(not(feature = "whole-engine"))]
 fn git_repository(dir: &Path) {
     alondra_engine_doubles::worktrees::repository(dir);
 }
 
 impl Fixture {
+    #[cfg(not(feature = "whole-engine"))]
     /// Points the schedule at `name`, a git repository in the projects folder.
     pub fn in_project(&self, name: &str) -> PathBuf {
         let project = self.root.join("projects").join(name);

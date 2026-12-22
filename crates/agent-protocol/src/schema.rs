@@ -171,7 +171,7 @@ impl Hello {
         text(&self.sdk_version, 64)?;
         if self.protocol_versions.is_empty()
             || self.protocol_versions.len() > 16
-            || self.protocol_versions.iter().any(|v| *v == 0)
+            || self.protocol_versions.contains(&0)
         {
             return Err(Error::Invalid("protocol versions"));
         }

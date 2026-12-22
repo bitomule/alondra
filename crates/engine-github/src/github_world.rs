@@ -194,6 +194,8 @@ fn offline() -> GhFailure {
 
 pub struct GithubWorld(Mutex<World>);
 
+type Refusal<T> = Pin<Box<dyn Future<Output = Result<T, GhFailure>> + Send + 'static>>;
+
 impl Default for GithubWorld {
     fn default() -> Self {
         Self::new()
@@ -483,7 +485,7 @@ impl GithubWorld {
         Some(RateLimit { kind: LimitKind::Primary, resumes: Some(until), message: "API rate limit already exceeded for user ID 1.".into(), budget: None })
     }
 
-    fn refused<T: Send + 'static>(&self) -> Option<Pin<Box<dyn Future<Output = Result<T, GhFailure>> + Send + 'static>>> {
+    fn refused<T: Send + 'static>(&self) -> Option<Refusal<T>> {
         let limit = self.limit()?;
         Some(Box::pin(std::future::ready(Err(GhFailure::RateLimited(limit)))))
     }

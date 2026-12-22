@@ -62,7 +62,7 @@ fn looks(tool: &Tool) -> usize {
         Tool::Shell(command) => {
             let parts = commands(command);
             let reads = |part: &&str| LOOKS.contains(&program(part.split('|').next().unwrap_or_default()));
-            if !parts.is_empty() && parts.iter().all(|part| reads(part)) { parts.len() } else { 0 }
+            if !parts.is_empty() && parts.iter().all(reads) { parts.len() } else { 0 }
         }
         _ => 0,
     }

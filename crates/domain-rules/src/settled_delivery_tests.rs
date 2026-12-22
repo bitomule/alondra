@@ -126,17 +126,17 @@ impl World {
     fn perform(&mut self, act: &Act, n: usize) -> Result<(), String> {
         let task = || TaskId::from("t");
         match act {
-            Act::RegisterPr => drop(self.run(node("a"), Command::RegisterPr {
+            Act::RegisterPr => _ = self.run(node("a"), Command::RegisterPr {
                 task_id: task(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1,
                 head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
-            })?),
-            Act::DeclarePostMerge => drop(self.run(node("a"), Command::DeclarePostMergeWork { task_id: task(), reason: Some("Publish the release".into()), waits_for: vec![] })?),
+            })?,
+            Act::DeclarePostMerge => _ = self.run(node("a"), Command::DeclarePostMergeWork { task_id: task(), reason: Some("Publish the release".into()), waits_for: vec![] })?,
             Act::Present { pr } => {
                 let targets = if *pr { pr_targets() } else { vec![DeliveryTarget::Text { text: "Done".into() }] };
-                drop(self.run(node("a"), Command::PresentResult {
+                _ = self.run(node("a"), Command::PresentResult {
                     checklist: vec![], attachments: vec![], task_id: task(), interaction_id: format!("result-{n}").into(), body: "Done".into(),
                     targets, is_final: true, nothing_to_review: false, card: CardSpec::delivery("Review the result", &[], true),
-                })?);
+                })?;
             }
             Act::StartTurn if self.turn.is_none() => {
                 let turn = format!("turn-{n}");
@@ -159,16 +159,16 @@ impl World {
             Act::Pause { by_user } => {
                 let reason = if *by_user { PauseReason::ByUser } else { PauseReason::Disk };
                 let pause = Pause { reason, since: n as Millis, cut: None, turn_since: None, cleanup: PauseCleanup::Done, released: false };
-                drop(self.run(Actor::System, Command::MoveNode { agent_id: "a".into(), event: NodeEvent::Paused { pause } })?);
+                _ = self.run(Actor::System, Command::MoveNode { agent_id: "a".into(), event: NodeEvent::Paused { pause } })?;
             }
-            Act::Resume => drop(self.run(Actor::System, Command::MoveNode { agent_id: "a".into(), event: NodeEvent::Resumed })?),
-            Act::Merge => drop(self.run(Actor::System, Command::ObservePrState {
+            Act::Resume => _ = self.run(Actor::System, Command::MoveNode { agent_id: "a".into(), event: NodeEvent::Resumed })?,
+            Act::Merge => _ = self.run(Actor::System, Command::ObservePrState {
                 pr_id: "pr".into(), head: "head1".into(), base: "main".into(), state: PrState::Merged, merged_head: Some("head1".into()),
-            })?),
+            })?,
             Act::Accept => if let Some(delivery) = self.s.tasks[&task()].final_presentation.clone()
                 && let Some(InteractionPayload::Delivery { targets, .. }) = self.s.interactions.get(&delivery).map(|card| card.payload.clone())
             {
-                drop(self.run(user(), Command::AcceptDelivery { presentation_id: delivery, targets })?);
+                _ = self.run(user(), Command::AcceptDelivery { presentation_id: delivery, targets })?;
             },
             Act::NodeEnd { gone } => {
                 let end = if *gone { NodeEnd::Gone } else { NodeEnd::Closed };

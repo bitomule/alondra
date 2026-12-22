@@ -147,6 +147,8 @@ fn read_inputs(connection: &Connection, heads: &mut BTreeMap<String, Head>) -> R
     Ok(())
 }
 
+type Replays<'a, T> = HashMap<&'a str, (Option<Replay<T>>, &'a BTreeMap<InputId, String>)>;
+
 /// Every task's events, replayed in the order the table stores them: one pass over its pages
 /// instead of one index walk per task, whose rows lie scattered across the whole table. A task
 /// whose rows are not stored in revision order, or that fails here, is left out (`None`) and
@@ -156,7 +158,7 @@ fn in_stored_order<T, E: From<Error>>(
     heads: &mut BTreeMap<String, Head>,
     read: &mut impl FnMut(&TaskLifecycle, &Event, &BTreeMap<InputId, String>) -> std::result::Result<T, E>,
 ) -> Result<HashMap<String, Option<Replay<T>>>> {
-    let mut replays: HashMap<&str, (Option<Replay<T>>, &BTreeMap<InputId, String>)> = heads
+    let mut replays: Replays<'_, T> = heads
         .iter_mut()
         .map(|(task, head)| {
             let known = std::mem::take(&mut head.known);

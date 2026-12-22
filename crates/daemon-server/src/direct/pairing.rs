@@ -142,7 +142,7 @@ pub(crate) struct Pending {
 pub(crate) enum Status {
     Committed,
     AwaitingApproval,
-    Approved { approval: Approval, signature: String },
+    Approved { approval: Box<Approval>, signature: String },
     Denied,
     Expired,
 }
@@ -363,7 +363,7 @@ impl PairingBook {
         let request = book.requests.get(pairing_id).ok_or(PairingError::NotFound)?;
         Ok(match &request.state {
             State::Approved { approval, signature } => {
-                Status::Approved { approval: approval.clone(), signature: signature.clone() }
+                Status::Approved { approval: Box::new(approval.clone()), signature: signature.clone() }
             }
             State::Denied => Status::Denied,
             _ if !request.open(now_ms) => Status::Expired,

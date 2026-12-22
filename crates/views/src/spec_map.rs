@@ -342,7 +342,7 @@ impl Builder<'_, '_> {
         if mockups > 0 { parts.push(count(mockups, "mockup", "mockups")); }
         let first = parts.remove(0);
         let rest = parts.join(" · ");
-        [first, rest].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ").replacen(" · ", " · ", 1)
+        [first, rest].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ")
     }
 
     fn summary_node(&mut self, touched: &[Touched], components: &BTreeSet<String>) {
@@ -384,11 +384,10 @@ impl Builder<'_, '_> {
         if !edges.is_empty() {
             node.blocks.push(MapBlock::Diagram { title: t!(lang, "Dependencies", "Dependencias").into(), code: flowchart(&edges, &boxes), mark: None });
         }
-        if let Some(edit) = self.editor() {
-            if self.origin.level.is_some() {
+        if let Some(edit) = self.editor()
+            && self.origin.level.is_some() {
                 node.actions = self.level_action(edit);
             }
-        }
         self.push(node);
     }
 
@@ -737,7 +736,7 @@ fn part_blocks(parts: &[SheetPart], spec_new: bool, lang: Lang) -> Vec<MapBlock>
         let mark = part.mark.as_ref().map(symbol_mark).or_else(|| spec_new.then(|| changed(SheetChange::New, lang, false)));
         match (&part.code, part.kind) {
             (Some(code), SheetPartKind::Diagram) => Some(MapBlock::Diagram { title: part.title.clone(), code: code.clone(), mark }),
-            (_, SheetPartKind::Mockup) => Some(MapBlock::Mockup { part: part.clone() }),
+            (_, SheetPartKind::Mockup) => Some(MapBlock::Mockup { part: Box::new(part.clone()) }),
             _ => None,
         }
     }).collect()

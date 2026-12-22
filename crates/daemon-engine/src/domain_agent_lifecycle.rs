@@ -12,10 +12,13 @@ use crate::domain_runtime::DomainRuntime;
 use crate::domain_store::StoreError;
 use alondra_domain_model::{
     Actor, AgentId, Command, CommandEnvelope, CommandId, CommandOutcome, DataEpoch, DomainError, DomainState,
-    Millis, NodeEvent, Revision, PROTOCOL_VERSION,
+    NodeEvent, Revision, PROTOCOL_VERSION,
 };
+#[cfg(test)]
+use alondra_domain_model::Millis;
 use sha2::{Digest, Sha256};
 
+#[cfg(test)]
 pub(crate) struct ManagedIdentity {
     pub(crate) agent_id: AgentId,
     pub(crate) claude_session_id: String,
@@ -27,6 +30,7 @@ pub struct LifecycleEvent {
     event_id: String,
     data_epoch: DataEpoch,
     expected_revision: Revision,
+    #[cfg(test)]
     at: Millis,
 }
 
@@ -42,12 +46,14 @@ pub fn prepare_event(
         event_id: event_id.to_owned(),
         data_epoch: state.data_epoch.clone(),
         expected_revision: state.revision,
+        #[cfg(test)]
         at: alondra_core::now_millis(),
     })
 }
 
 /// Allocate distinct random IDs for one Agent instance and its Claude conversation.
 /// The launch path persists the technical Claude session before assigning work.
+#[cfg(test)]
 pub(crate) fn new_identity() -> Result<ManagedIdentity, StoreError> {
     Ok(ManagedIdentity {
         agent_id: AgentId(format!(
@@ -61,6 +67,7 @@ pub(crate) fn new_identity() -> Result<ManagedIdentity, StoreError> {
 /// Register a daemon-launched managed Agent before it is assigned work.
 ///
 /// The caller must reuse the whole event after an uncertain response.
+#[cfg(test)]
 pub(crate) fn register_instance(
     domain: &dyn Runtime,
     identity: &ManagedIdentity,
@@ -99,17 +106,6 @@ pub fn node_event(domain: &dyn Runtime, agent_id: &AgentId, happened: NodeEvent)
     }
     let id = format!("{}-{}-{}", happened.key(), agent_id.0, alondra_foundation::random_hex(8));
     submit_on_current(domain, "agent-move", &id, &state, Command::MoveNode { agent_id: agent_id.clone(), event: happened })
-}
-
-/// Keeps what a node said as a turn of it ended: what the user reads if that turn ends with
-/// nothing for them.
-pub(crate) fn record_last_words(domain: &dyn Runtime, agent_id: &AgentId, text: &str) -> Result<bool, StoreError> {
-    let state = domain.state();
-    if text.trim().is_empty() || state.last_words.get(agent_id).is_some_and(|kept| kept == text.trim()) {
-        return Ok(false);
-    }
-    let id = format!("last-words-{}-{}", agent_id.0, alondra_foundation::random_hex(8));
-    submit_on_current(domain, "agent-last-words", &id, &state, Command::RecordLastWords { agent_id: agent_id.clone(), text: text.to_owned() })
 }
 
 /// The domain judges a move on the state it commits against, so the move is never refused
@@ -246,7 +242,7 @@ mod tests {
         register_instance(&elsewhere, &other, "Other", &prepare_event(&elsewhere, "launch-other").unwrap()).unwrap();
         assert!(gate.state().unwrap().revision < elsewhere.state().unwrap().revision, "the gate's state is older");
 
-        assert_eq!(node_event(&gate, &paused.agent_id, NodeEvent::SessionClosed).unwrap(), true);
+        assert!(node_event(&gate, &paused.agent_id, NodeEvent::SessionClosed).unwrap());
         assert_eq!(gate.state().unwrap().agents[&paused.agent_id].phase, NodePhase::Closed);
     }
 

@@ -9,6 +9,10 @@
 //! (`model_fixture`); the ones that open the whole engine, on the fixtures of `engine_fixtures`,
 //! compile only with the feature `whole-engine`.
 
+// The test crates of the features `codex` and `real-hosts` compile only their own cases over the
+// whole crate and its fixtures; the default test crates and the library keep both lints.
+#![cfg_attr(all(test, any(feature = "codex", feature = "real-hosts")), allow(dead_code, unused_imports))]
+
 #[cfg(test)]
 extern crate self as alondra_engine_sdk;
 
@@ -25,20 +29,20 @@ use alondra_daemon_support::watcher;
 #[cfg(test)]
 #[cfg(feature = "whole-engine")]
 use alondra_daemon_engine::{
-    accounts, allow_always, provider_access, domain_agent_lifecycle, domain_holds, domain_messages, domain_orchestrator_reads,
-    domain_orchestrator_tools, domain_transport, gate, hosts, launch_plans, live,
+    accounts, allow_always, provider_access, domain_agent_lifecycle, domain_messages, domain_orchestrator_reads,
+    domain_orchestrator_tools, domain_transport, gate, launch_plans, live,
     node_close, node_exit, node_push, obligation_watch, options, sdk_handover,
     start_failures, untaken, usage_pause, usage_probe,
 };
 #[cfg(test)]
 #[cfg(feature = "whole-engine")]
-use alondra_engine_live::{contexts, node_reports, sdk_live};
+use alondra_engine_live::{contexts, sdk_live};
 #[cfg(test)]
 #[cfg(feature = "whole-engine")]
 use alondra_engine_worktrees::{ended_worktrees, task_worktrees};
 #[cfg(test)]
 #[cfg(feature = "whole-engine")]
-use alondra_engine_admission::{admission, machine_state, machine_watch};
+use alondra_engine_admission::{admission, machine_watch};
 pub use alondra_engine_kernel_api::sdk_backend;
 #[cfg(not(test))]
 pub use alondra_engine_kernel_api::{domain_runtime, domain_store};

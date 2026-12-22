@@ -83,7 +83,7 @@ async fn every_batch_resumes_the_one_conversation_and_reads_only_what_changed() 
     assert!(bases.windows(2).all(|pair| pair[1] > pair[0]), "each batch starts after the Tasks of the one before, so a Request never gets Tasks twice: {bases:?}");
     let prompts = f.prompts();
     assert_eq!(prompts.len(), 5, "{prompts:?}");
-    assert!(prompts[0].contains("This conversation is yours across batches") && prompts[0].contains("your question q-waits") == false, "{}", prompts[0]);
+    assert!(prompts[0].contains("This conversation is yours across batches") && !prompts[0].contains("your question q-waits"), "{}", prompts[0]);
     assert!(prompts[2].contains(&long), "a request that came between batches reaches the resumed turn whole");
     for (n, prompt) in prompts.iter().enumerate().skip(1) {
         assert!(prompt.contains("NEXT BATCH: a new turn of this conversation") && prompt.contains(&format!("Where do I put change {}?", n + 1)), "{prompt}");
@@ -233,7 +233,7 @@ fn the_host_of_a_batch_takes_one_prompt_and_refuses_another() {
     f.release();
     let mut stream = Stream::for_input(host.input());
     loop {
-        match host.next().unwrap() {
+        match host.next_event().unwrap() {
             HostEvent::Sdk(message) => assert!(!stream.accept(&serde_json::to_vec(&message).unwrap(), session).is_err()),
             HostEvent::Diagnostic { text, .. } => panic!("{text}"),
             HostEvent::UnexpectedDecision => panic!("unexpected native decision"),

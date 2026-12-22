@@ -11,7 +11,8 @@ use super::*;
 /// GitHub reports it closed. A PR Alondra knew closed is closed once only: reopened, it is the
 /// user's to decide.
 pub(crate) fn close_pr_of_cancelled_task(domain: &mut DomainState, actor: &Actor, task: &TaskId, pr_id: &PrId, branch: &str, status: &OpenPrStatus,
-    effects: &mut Vec<DomainEffect>, created: &mut Vec<String>, lifecycles: &mut Lifecycles) -> Result<()> {
+    outputs: Outputs<'_>) -> Result<()> {
+    let Outputs { effects, created, lifecycles } = outputs;
     system(actor)?;
     nonempty(branch)?;
     if domain.branch_has_live_task(branch) { return Ok(()); }
@@ -49,7 +50,8 @@ pub(crate) fn close_pr_of_cancelled_task(domain: &mut DomainState, actor: &Actor
 }
 /// What GitHub reports of the PR of a task closed while its PR was open settles it.
 pub(crate) fn settle_open_pr(domain: &mut DomainState, actor: &Actor, task: &TaskId, status: &OpenPrStatus, selected: Option<&PrId>,
-    effects: &mut Vec<DomainEffect>, created: &mut Vec<String>, lifecycles: &mut Lifecycles) -> Result<()> {
+    outputs: Outputs<'_>) -> Result<()> {
+    let Outputs { effects, created, lifecycles } = outputs;
     system(actor)?;
     head(&status.head)?;
     nonempty(&status.base)?;

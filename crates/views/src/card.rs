@@ -66,9 +66,9 @@ fn card_pr<'a>(item: &InboxItem, interaction: &'a Interaction, domain: &'a Domai
     }
 }
 /// The document revision a card is about: a delivery of one, or a question its node linked to one.
-fn reviewed_revision<'a>(
-    interaction: &'a Interaction,
-) -> Option<&'a alondra_domain_model::DocumentRevisionId> {
+fn reviewed_revision(
+    interaction: &Interaction,
+) -> Option<&alondra_domain_model::DocumentRevisionId> {
     targets_of(interaction)
         .iter()
         .find_map(|target| match target {
@@ -351,11 +351,10 @@ fn target_label(domain: &DomainState, id: &InteractionId, lang: Lang) -> String 
         return format!("PR #{}", pr.number);
     }
     for target in targets_of(interaction) {
-        if let DeliveryTarget::DocumentRevision { document_id, .. } = target {
-            if let Some(document) = domain.documents.get(document_id) {
+        if let DeliveryTarget::DocumentRevision { document_id, .. } = target
+            && let Some(document) = domain.documents.get(document_id) {
                 return document.title.clone();
             }
-        }
     }
     clip(&shown_need(interaction, domain, lang), 50)
 }
@@ -761,7 +760,7 @@ pub(super) fn from_item(item: &InboxItem, context: &RenderContext<'_>, included:
         action.resolves_card = ActionId::parse(&action.id).is_ok_and(|id| super::resolves_card(context.domain, &id));
         painted(action, item.card.kind == CardKind::Authorize)
     };
-    card.reply = reply.map(settles).and_then(CardAction::usable);
+    card.reply = reply.map(settles).and_then(CardAction::usable).map(Box::new);
     card.actions = visible.into_iter().map(settles).filter_map(CardAction::offered).collect();
     card.more = more.into_iter().map(settles).filter_map(CardAction::usable).collect();
     Ok(card)
@@ -849,7 +848,7 @@ fn content_row(item: &InboxItem, interaction: Option<&Interaction>, context: &Re
     }
     let attachments = interaction.attachments.len();
     let pr = card_pr(item, interaction, domain);
-    let live = pr.and_then(|pr| context.live.pull_requests.iter().find(|detail| detail.id == pr.id.0));
+    let _live = pr.and_then(|pr| context.live.pull_requests.iter().find(|detail| detail.id == pr.id.0));
     let shown = front_content(interaction);
     let (kind, summary_text, others) = match shown.as_deref() {
         Some(content) => {
@@ -1774,12 +1773,11 @@ fn answer_actions(
     }
     let mut buttons: Vec<Action> = vec![];
     let mut ordered: Vec<&QuestionOption> = options.iter().collect();
-    if let Some(recommended) = interaction.card.recommended.as_deref() {
-        if let Some(at) = ordered.iter().position(|option| option.id == recommended) {
+    if let Some(recommended) = interaction.card.recommended.as_deref()
+        && let Some(at) = ordered.iter().position(|option| option.id == recommended) {
             let first = ordered.remove(at);
             ordered.insert(0, first);
         }
-    }
     if hold == Some(Hold::Permission)
         && let Some(at) = ordered.iter().position(|option| option.id == Hold::ALWAYS)
     {
@@ -2737,7 +2735,7 @@ mod delivery_action_tests {
         let mut item = index.cards()[0].clone();
         item.available_actions.clear();
         let card = from_item(&item, &context, true).unwrap();
-        for action in card.actions.into_iter().chain(card.more).chain(card.reply).map(Action::from) {
+        for action in card.actions.into_iter().chain(card.more).chain(card.reply.map(|reply| *reply)).map(Action::from) {
             assert!(!["merge:", "changes:", "accept:"].iter().any(|prefix| action.id.starts_with(prefix)),
                 "an absent guard result must not enable a button: {action:?}");
         }

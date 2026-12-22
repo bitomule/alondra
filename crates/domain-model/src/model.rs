@@ -905,7 +905,7 @@ pub enum SuggestionDecision {
         task_id: TaskId,
         request_id: RequestId,
         title: String,
-        launch: super::LaunchPlan,
+        launch: Box<super::LaunchPlan>,
         #[serde(default)]
         dependencies: BTreeSet<TaskId>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -965,7 +965,7 @@ pub struct PlanReviewSettlement {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum PlanReviewOutcome {
     Unchanged { reason: String },
-    PlanChanged { launch: super::LaunchPlan, reason: String },
+    PlanChanged { launch: Box<super::LaunchPlan>, reason: String },
     Cancelled { reason: String },
     KeptByUser,
 }

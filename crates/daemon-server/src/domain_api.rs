@@ -88,7 +88,8 @@ pub fn routes<H: DomainHost>() -> Router<Arc<H>> {
         ("/interactions/{id}/feedback", "POST"), ("/interactions/{id}/acceptance", "POST"),
         ("/interactions/{id}/merge-authorizations", "POST"), ("/interactions/{id}/read-state", "PUT"),
     ];
-    let router = mutations.into_iter().fold(router, |router, (path, method)| {
+    
+    mutations.into_iter().fold(router, |router, (path, method)| {
         let endpoint = match method {
             "POST" => post(resource_command::<H>),
             "PUT" => put(resource_command::<H>),
@@ -97,8 +98,7 @@ pub fn routes<H: DomainHost>() -> Router<Arc<H>> {
         };
         router.route(path, endpoint
             .layer(axum::extract::DefaultBodyLimit::max(LOCAL_COMMAND_BYTES)))
-    });
-    router
+    })
 }
 
 async fn blocking_read<H: DomainHost>(host: Arc<H>, read: impl FnOnce(&H) -> Response + Send + 'static) -> Response {
@@ -298,31 +298,6 @@ pub(crate) fn document_content_query(query: &str) -> Option<(u64, Option<String>
         return None;
     }
     Some((offset, version))
-}
-async fn task_actions<H: DomainHost>(
-    State(host): State<Arc<H>>,
-    signed: Option<Extension<Signed>>,
-    Path(id): Path<String>,
-) -> Response {
-    if !signed_read(&*host, &signed) {
-        return unsigned_read();
-    }
-    let response = task_actions_inner(host.domain(), id);
-    if !signed_read(&*host, &signed) {
-        return unsigned_read();
-    }
-    response
-}
-
-pub(crate) fn task_actions_inner(domain: &dyn Runtime, id: String) -> Response {
-    let state = domain.state();
-    match state.task_actions(&TaskId(id)) {
-        Some(actions) => Json(json!({"protocol_version": PROTOCOL_VERSION,
-            "data_epoch": state.data_epoch, "revision": state.revision,
-            "actions": actions}))
-        .into_response(),
-        None => domain_error(DomainError::new("not_found", "task does not exist")),
-    }
 }
 pub(crate) async fn bounded_diff(gh: &dyn alondra_engine_ports::github::Gh, url: &str) -> Result<(Vec<u8>, bool), DomainError> {
     use alondra_engine_ports::github::DiffError;
@@ -559,13 +534,15 @@ fn own_round_notice(task: &alondra_domain_model::Task) -> Option<String> {
          under an interaction_id you have not used. The round lists {}:\n{}", round.number, owed.len(), owed.join("\n")))
 }
 
+/// The method and address a resource route was called with.
+type Operation = (axum::http::Method, axum::http::Uri);
+
 async fn resource_command<H: DomainHost>(
     State(host): State<Arc<H>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     signed: Option<Extension<Signed>>,
     headers: HeaderMap,
-    method: axum::http::Method,
-    uri: axum::http::Uri,
+    (method, uri): Operation,
     Path(params): Path<HashMap<String, String>>,
     body: Result<Json<Value>, JsonRejection>,
 ) -> Response {
@@ -626,8 +603,7 @@ async fn request_resource<H: DomainHost>(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     signed: Option<Extension<Signed>>,
     headers: HeaderMap,
-    method: axum::http::Method,
-    uri: axum::http::Uri,
+    (method, uri): Operation,
     Path(params): Path<HashMap<String, String>>,
     body: Result<Json<Value>, JsonRejection>,
 ) -> Response {
@@ -814,7 +790,7 @@ pub(crate) fn resource_envelope_from_path(method: &str, path: &str, body: Value)
 
 pub(crate) fn is_resource_mutation_path(method: &str, path: &str) -> bool {
     let segments: Vec<_> = path.strip_prefix('/').unwrap_or_default().split('/').collect();
-    let registered = match (method, segments.as_slice()) {
+    let registered = matches!((method, segments.as_slice()),
         ("POST", ["requests"] | ["questions"] | ["question-groups"] | ["action-requests"] | ["messages"] | ["problems"])
         | ("POST", ["requests", _, "close"] | ["requests", _, "title"] | ["requests", _, "tasks"])
         | ("POST", ["tasks", _, "verdict"] | ["tasks", _, "start"] | ["tasks", _, "documents"] | ["tasks", _, "document-links"]
@@ -822,13 +798,11 @@ pub(crate) fn is_resource_mutation_path(method: &str, path: &str) -> bool {
             | ["tasks", _, "completion"] | ["tasks", _, "cancellation"] | ["tasks", _, "absorption"] | ["tasks", _, "reopening"] | ["tasks", _, "cleanup"]
             | ["tasks", _, "command-runs"]
             | ["interactions", _, "answers"] | ["interactions", _, "withdrawal"] | ["interactions", _, "clarification"]
-            | ["interactions", _, "feedback"] | ["interactions", _, "acceptance"] | ["interactions", _, "merge-authorizations"]) => true,
-        ("PUT", ["tasks", _, "assignee"] | ["tasks", _, "post-merge-work"] | ["tasks", _, "mcp-wait"] | ["tasks", _, "task-wait"] | ["tasks", _, "dependencies"] | ["tasks", _, "relations"] | ["tasks", _, "priority"]
+            | ["interactions", _, "feedback"] | ["interactions", _, "acceptance"] | ["interactions", _, "merge-authorizations"])
+        | ("PUT", ["tasks", _, "assignee"] | ["tasks", _, "post-merge-work"] | ["tasks", _, "mcp-wait"] | ["tasks", _, "task-wait"] | ["tasks", _, "dependencies"] | ["tasks", _, "relations"] | ["tasks", _, "priority"]
             | ["tasks", _, "documents", _] | ["tasks", _, "documents", _, "review"]
-            | ["interactions", _, "subject"] | ["interactions", _, "read-state"]) => true,
-        ("PATCH", ["tasks", _]) => true,
-        _ => false,
-    };
+            | ["interactions", _, "subject"] | ["interactions", _, "read-state"])
+        | ("PATCH", ["tasks", _]));
     registered && match segments.as_slice() {
         ["requests"] | ["questions"] | ["question-groups"] | ["action-requests"] | ["messages"] | ["problems"] => true,
         ["requests", id, ..] => valid_resource_id(id),
@@ -1234,6 +1208,7 @@ fn approved(home: &FsPath, device: &Signed) -> anyhow::Result<()> {
 
 /// Sender is the verified envelope identity; a body cannot change this principal.
 /// The caller retains its ciphertext journal and rechecks device approval at commit.
+#[cfg(all(test, not(feature = "real-hosts")))]
 pub(crate) fn encrypted_command_runtime(
     domain: &dyn Runtime, sender: &str, body: Option<&Value>,
     identity: TransportIdentity<'_>, authorize: impl FnOnce() -> anyhow::Result<()>,
@@ -1275,22 +1250,31 @@ pub(crate) fn encrypted_command_runtime(
     })
 }
 
+/// The resource operation a device asked for.
+#[derive(Clone, Copy)]
+pub(crate) struct ResourceRequest<'a> {
+    pub(crate) method: &'a str,
+    pub(crate) path: &'a str,
+    pub(crate) body: Option<&'a Value>,
+}
+
 pub(crate) async fn encrypted_resource_command_runtime(
     domain: &dyn Runtime, new_work: Option<&crate::client_routes::Client>,
-    sender: &str, method: &str, path: &str, body: Option<&Value>,
+    sender: &str, request: ResourceRequest<'_>,
     identity: TransportIdentity<'_>, authorize: impl Fn() -> anyhow::Result<()> + Sync,
 ) -> anyhow::Result<Value> {
     if sender != identity.0 {
         return Ok(json!({"status":422,"body":DomainError::new("invalid_input", "invalid encrypted sender identity")}));
     }
-    resource_command_runtime(domain, new_work, sender, method, path, body, Some(identity), authorize).await
+    resource_command_runtime(domain, new_work, sender, request, Some(identity), authorize).await
 }
 
 pub(crate) async fn resource_command_runtime(
     domain: &dyn Runtime, new_work: Option<&crate::client_routes::Client>,
-    sender: &str, method: &str, path: &str, body: Option<&Value>,
+    sender: &str, request: ResourceRequest<'_>,
     identity: Option<TransportIdentity<'_>>, authorize: impl Fn() -> anyhow::Result<()> + Sync,
 ) -> anyhow::Result<Value> {
+    let ResourceRequest { method, path, body } = request;
     if method == "POST" && path == "/requests" && body.is_some_and(|body| body.get("text").is_some()) {
         let Some(client) = new_work else { anyhow::bail!("request launch support unavailable"); };
         let Some(body) = body else { anyhow::bail!("request body required"); };
@@ -1333,25 +1317,23 @@ fn storage_error() -> Response {
 /// model and effort fit the request. A Task without a plan is refused by the domain itself.
 pub(crate) fn check_launch_plan(domain: &dyn Runtime, home: &std::path::Path, command: &Command) -> Result<(), DomainError> {
     let tools = alondra_engine_ports::domain_api::DomainApi::of(domain.ports()).tools;
-    match command {
-        Command::CreateTask { request_id, launch: Some(plan), .. }
-        | Command::SettleSuggestion { decision: SuggestionDecision::NewTask { request_id, launch: plan, .. }, .. } =>
-        {
-            if plan.mission.as_deref().unwrap_or_default().lines().filter(|line| !line.trim().is_empty()).take(2).count() < 2 {
-                return Err(DomainError { subject: Some("launch.mission".into()), ..DomainError::new(
-                    "task_mission_required",
-                    "launch.mission needs at least two non-empty lines: describe the coherent work and how it will be verified; fold related findings into an open task instead of creating one task per finding",
-                ) });
-            }
-            tools.validate_launch_plan(domain, home, request_id, plan)
-        }
+    let (request_id, plan) = match command {
+        Command::CreateTask { request_id, launch: Some(plan), .. } => (request_id, plan),
+        Command::SettleSuggestion { decision: SuggestionDecision::NewTask { request_id, launch: plan, .. }, .. } => (request_id, &**plan),
         Command::SettlePlanReview { task_id, outcome: alondra_domain_model::PlanReviewOutcome::PlanChanged { launch: plan, .. }, .. } => {
             let state = domain.state();
             let task = state.tasks.get(task_id).ok_or_else(|| DomainError::new("not_found", "task does not exist"))?;
-            tools.validate_launch_plan(domain, home, &task.request_id, plan)
+            return tools.validate_launch_plan(domain, home, &task.request_id, plan);
         }
-        _ => Ok(()),
+        _ => return Ok(()),
+    };
+    if plan.mission.as_deref().unwrap_or_default().lines().filter(|line| !line.trim().is_empty()).take(2).count() < 2 {
+        return Err(DomainError { subject: Some("launch.mission".into()), ..DomainError::new(
+            "task_mission_required",
+            "launch.mission needs at least two non-empty lines: describe the coherent work and how it will be verified; fold related findings into an open task instead of creating one task per finding",
+        ) });
     }
+    tools.validate_launch_plan(domain, home, request_id, plan)
 }
 fn store_error(error: StoreError) -> Response {
     match error {
@@ -2482,7 +2464,6 @@ mod tests {
 mod domain_encrypted_tests {
     use super::*;
     use crate::auth::Auth;
-    use crate::domain_runtime::DomainRuntime;
 
     #[test]
     fn encrypted_user_command_replays_receipt_and_revocation_fences_write_without_hub() {

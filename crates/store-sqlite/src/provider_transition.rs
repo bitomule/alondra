@@ -2,8 +2,6 @@
 pub use alondra_engine_ports::journal::provider_transition::{prepared_facts, Kind, Phase, Plan, Source, Transition};
 use alondra_daemon_engine_model::LaunchOptionsFile as _;
 use super::*;
-use alondra_core::accounts::AccountKey;
-use alondra_core::model_selection::{ModelSelection, TaskSelection};
 use alondra_engine_ports::agent_host::EndedHost;
 
 pub(super) const SCHEMA: &str = r#"CREATE TABLE IF NOT EXISTS provider_transition_steps(

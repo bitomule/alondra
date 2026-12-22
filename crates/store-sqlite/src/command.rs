@@ -38,19 +38,25 @@ fn assert_draft_is_what_a_reload_reads(draft: &DomainState, conn: &Connection) -
     Ok(())
 }
 
+/// A command as its sender submitted it.
+pub(super) struct Submission<'a> {
+    pub(super) actor: &'a Actor,
+    pub(super) envelope: &'a CommandEnvelope,
+    pub(super) transport: Option<TransportIdentity<'a>>,
+    pub(super) fill_revision: bool,
+    pub(super) attached: Attached<'a>,
+}
+
 /// The owner must roll back the whole transaction on error; this stages no independent commit.
 pub(super) fn stage(
     conn: &Connection,
     base: Base<'_>,
     protected: &alondra_engine_ports::worktrees::WorktreeRules,
     rules: &dyn DomainRules,
-    actor: &Actor,
-    envelope: &CommandEnvelope,
-    transport: Option<TransportIdentity<'_>>,
-    fill_revision: bool,
-    attached: Attached<'_>,
+    submission: Submission<'_>,
     journal: &mut alondra_store::LifecycleTransaction<'_>,
 ) -> std::result::Result<PreparedCommit, StoreError> {
+    let Submission { actor, envelope, transport, fill_revision, attached } = submission;
     if conn.is_autocommit() {
         return Err(StoreError::Storage(anyhow::anyhow!(
             "domain command requires an active transaction"
@@ -73,13 +79,12 @@ pub(super) fn stage(
     if envelope.data_epoch != state.data_epoch {
         return Err(DomainError::new("stale_epoch", "domain epoch changed").into());
     }
-    if let Actor::Orchestrator { generation } = actor {
-        if *generation != state.orchestrator_generation {
+    if let Actor::Orchestrator { generation } = actor
+        && *generation != state.orchestrator_generation {
             return Err(
                 DomainError::new("stale_generation", "orchestrator generation changed").into(),
             );
         }
-    }
     if let Some((sender, id, ciphertext_digest)) = transport {
         let stored: Option<(Vec<u8>, String)> = conn
             .query_row(
@@ -491,8 +496,8 @@ fn needs_a_node_again(before: &Task, after: &Task) -> bool {
 /// plan of a reviewed one.
 fn plan_set_by(command: &Command) -> Option<(&TaskId, &LaunchPlan)> {
     match command {
-        Command::CreateTask { task_id, launch: Some(plan), .. }
-        | Command::SettleSuggestion { decision: SuggestionDecision::NewTask { task_id, launch: plan, .. }, .. }
+        Command::CreateTask { task_id, launch: Some(plan), .. } => Some((task_id, plan)),
+        Command::SettleSuggestion { decision: SuggestionDecision::NewTask { task_id, launch: plan, .. }, .. }
         | Command::SettlePlanReview { task_id, outcome: PlanReviewOutcome::PlanChanged { launch: plan, .. }, .. } => Some((task_id, plan)),
         _ => None,
     }

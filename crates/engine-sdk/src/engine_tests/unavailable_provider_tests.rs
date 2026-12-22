@@ -33,7 +33,7 @@ fn chosen(f: &Fixture, model: &str) -> (Provider, TaskSelection) {
     let requested = file.orchestrator_defaults(None, None);
     let task = f.domain.state().unwrap().tasks[&TaskId::from("t")].clone();
     let body = launch_body(f, json!({"model": model}));
-    let (resolved, account, _) = native_launch(&*f.domain, &f.home, &task, &requested, &file, &body, false, false).unwrap().unwrap();
+    let (resolved, account, _) = native_launch(&*f.domain, &f.home, &task, &requested, &file, &body, Default::default()).unwrap().unwrap();
     (account.provider, resolved.selection.unwrap())
 }
 

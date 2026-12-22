@@ -4,7 +4,7 @@
 pub use alondra_engine_ports::journal::{generation_provider, schedule_command, Attached, AutoLaunch, AutoLaunchReason, AutoLaunchState, BatchOwner, Commit, DeliveryClaim, DeliveryEvidence, DeliveryEvidenceItem, HistoryStep, PostMergeCheck, QueuedLaunch, RequestLaunch, StoreError, TaskClosing, TransportIdentity, UserPushHistory};
 #[macro_use]
 extern crate alondra_foundation;
-use alondra_daemon_support::{locks, save};
+use alondra_daemon_support::locks;
 use alondra_daemon_engine_model::options;
 #[cfg(test)]
 #[path = "../../test_support.rs"]
@@ -56,7 +56,7 @@ pub mod history_summary;
 use alondra_domain_model::*;
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::Arc;
@@ -398,13 +398,15 @@ fn auto_launch_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<AutoLaunch>
     })
 }
 
+type LiveReadHook = Box<dyn Fn(&str) + Send>;
+
 pub struct DomainStore {
     /// Replacing this connection requires a new DomainStore; read cursors must never be reused
     /// across a connection replacement.
     pub conn: Connection,
     read_identity: read_changes::Identity,
     live_read_trace: Option<live_read_trace::Sink>,
-    before_live_read: Option<Box<dyn Fn(&str) + Send>>,
+    before_live_read: Option<LiveReadHook>,
     cached: Option<Cached>,
     aggregates: alondra_store::AggregateCache,
     /// The folders no task's worktree can be: a worktree is recorded only once git lists it.
@@ -551,12 +553,12 @@ impl DomainStore {
 
 /// One read transaction on this store's own reader: every getter called through it reads the same
 /// committed state, never part of a commit. It ends when dropped.
-pub struct ReadTransaction<'a>(std::sync::MutexGuard<'a, DomainStore>, bool);
+pub struct ReadTransaction<'a>(std::sync::MutexGuard<'a, DomainStore>);
 
 impl<'a> ReadTransaction<'a> {
     pub fn begin(store: std::sync::MutexGuard<'a, DomainStore>) -> Self {
-        let started = store.begin_read();
-        Self(store, started)
+        store.begin_read();
+        Self(store)
     }
 }
 
@@ -641,8 +643,8 @@ impl DomainStore {
     }
     pub fn end_live_read_trace(&mut self) -> Vec<live_read_trace::LiveStoreRead> {
         let sink = self.live_read_trace.take().expect("live read trace not active");
-        let events = sink.lock_or_recover("the live read trace").clone();
-        events
+        
+        sink.lock_or_recover("the live read trace").clone()
     }
     fn trace_live_read(&self, getter: &'static str) -> Option<live_read_trace::Read> {
         if let Some(hook) = &self.before_live_read { hook(getter); }
@@ -969,7 +971,7 @@ impl DomainStore {
         self.execute_envelope(actor, envelope, transport, true, Attached::Request(launch))
     }
     /// The project and effort each Request was asked for with, by Request.
-    pub fn request_launch_summaries(&self) -> Result<std::collections::BTreeMap<RequestId, (Option<String>, Option<String>)>> {
+    pub fn request_launch_summaries(&self) -> Result<alondra_engine_ports::journal::LaunchSummaries> {
         let mut trace = self.trace_live_read("request_launch_summaries");
         let mut query = self.conn.prepare("SELECT request_id,project,json_extract(options,'$.effort') FROM request_launch")?;
         if let Some(trace) = &mut trace { trace.statement(); }
@@ -1008,7 +1010,7 @@ impl DomainStore {
         let mut journal = alondra_store::LifecycleTransaction::attach_cached(tx, scope, &self.aggregates)?;
         let (conn, cached, protected, rules) = (&self.conn, &self.cached, &self.protected, self.rules);
         let staged = journal.inspect_mut(|journal| {
-            command::stage(conn, command::Base::Stored(cached), protected, rules, actor, envelope, transport, fill_revision, attached, journal)
+            command::stage(conn, command::Base::Stored(cached), protected, rules, command::Submission { actor, envelope, transport, fill_revision, attached }, journal)
         })?;
         let mut staged = staged;
         staged.commit.sealed = Some(journal.commit()?);
@@ -1037,7 +1039,7 @@ fn epoch_of(conn: &Connection) -> Result<alondra_foundation::DataEpoch> {
 enum Claimed {
     Absent,
     Discarded,
-    Claimed(DeliveryClaim),
+    Delivery(DeliveryClaim),
 }
 impl Claimed {
     fn changed(&self) -> bool {
@@ -1045,7 +1047,7 @@ impl Claimed {
     }
     fn claim(self) -> Option<DeliveryClaim> {
         match self {
-            Self::Claimed(claim) => Some(claim),
+            Self::Delivery(claim) => Some(claim),
             Self::Absent | Self::Discarded => None,
         }
     }
@@ -1084,7 +1086,7 @@ fn claim_in(tx: &rusqlite::Transaction<'_>, id: i64, expire_orchestrator: bool, 
         "UPDATE domain_outbox SET state='dispatching' WHERE message_id=?1",
         [id],
     )?;
-    Ok(Claimed::Claimed(DeliveryClaim {
+    Ok(Claimed::Delivery(DeliveryClaim {
         attempt_id,
         version: 1,
         message,
@@ -1127,8 +1129,6 @@ fn ensure_no_effects(outcome: &CommandOutcome) -> Result<()> {
 
 pub use alondra_engine_ports::outbox::OutboxMessage;
 
-/// The host the domain names an orchestrator batch's SDK run by: never a task's.
-use alondra_engine_ports::journal::BATCH_HOST;
 
 
 
@@ -1415,7 +1415,7 @@ impl DomainStore {
     }
     /// Attachments whose content still sits where a node put it, outside Alondra's files folder:
     /// (interaction, attachment id, name, digest, reference).
-    pub fn attachments_kept_elsewhere(&self) -> Result<Vec<(String, String, String, String, String)>> {
+    pub fn attachments_kept_elsewhere(&self) -> Result<Vec<alondra_engine_ports::journal::KeptAttachment>> {
         let mut query = self.conn.prepare(
             "SELECT interaction_id,id,name,content_digest,content_reference FROM interaction_attachments WHERE content_reference NOT LIKE 'files/%'")?;
         let rows = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)))?;

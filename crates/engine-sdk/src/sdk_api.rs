@@ -40,7 +40,7 @@ impl SdkApi for Api {
         identity: TransportIdentity<'_>,
         authorize: &dyn Fn() -> anyhow::Result<()>,
     ) -> Value {
-        crate::domain_schedule_api::encrypted_mutation(runtime, home, sender, method, path, body, identity, authorize)
+        crate::domain_schedule_api::encrypted_mutation(runtime, home, sender, crate::domain_schedule_api::ScheduleWrite { method, path, body }, identity, authorize)
     }
 
     fn orchestrator_schedule_mutation(
@@ -68,7 +68,7 @@ impl SdkApi for Api {
         expected_selection: &str,
         authorize: Box<dyn FnOnce() -> Result<(), DomainError> + '_>,
     ) -> Result<Value, DomainError> {
-        crate::provider_transition::request(runtime, actor, task, account, model, intent, reason, expected_selection, authorize)
+        crate::provider_transition::request(runtime,actor,task,crate::provider_transition::SelectionChange{account, model, intent, reason, expected_selection},authorize)
     }
 
     fn move_task(

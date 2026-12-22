@@ -13,7 +13,6 @@ use alondra_domain_model::{Actor, Command, CommandEnvelope, DomainRules, DomainS
 use alondra_engine_ports::worktrees::{Held, LaunchError, Protected, TaskWorktree, Workplace, Worktrees, CHECK_LIMIT};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::future::Future as _;
 use std::io;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -365,12 +364,15 @@ pub fn finished_branches(worktrees: &dyn Worktrees, finishing: &Finishing) {
     assert!(!(finishing.branch_exists)(&other.join("repo"), "worktree-u"), "a branch the default branch holds goes");
 }
 
+/// Writes the settings of a profile: which repositories it trusts.
+pub type TrustWriter<'a> = dyn Fn(&Path, &[(&Path, bool)]) + 'a;
+
 /// An added Claude account's folder is private and links what the user set up; removing it keeps
 /// what it linked. A named Codex account gets a private folder of its own, the native one none.
 /// Two accounts share sessions only through the same `projects/`. A repository nothing trusts is
 /// untrusted, a projects folder trusts what is in it on the spot, and the user's trust holds on
 /// every account. `trust` writes the settings of a profile: which repositories it trusts.
-pub fn accounts(accounts: &dyn alondra_engine_ports::accounts::Accounts, trust: &dyn Fn(&Path, &[(&Path, bool)])) {
+pub fn accounts(accounts: &dyn alondra_engine_ports::accounts::Accounts, trust: &TrustWriter<'_>) {
     use alondra_core::accounts::{AccountId, AccountKey, Provider};
     use std::os::unix::fs::PermissionsExt as _;
     let scratch = Directory::new();
@@ -581,7 +583,7 @@ impl Hosted<'_> {
                 Ok(bootstrap.to_vec())
             })
             .unwrap_or_else(|error| panic!("a free folder takes a host: {error}"));
-        assert_eq!(built, [self.state.clone()], "a launch builds its bootstrap once, for its folder");
+        assert_eq!(built, std::slice::from_ref(&self.state), "a launch builds its bootstrap once, for its folder");
         assert_eq!(host.identity().state_dir(), self.state);
         assert_eq!(host.observed_exit().unwrap(), None, "a host just launched runs");
         let stream = host.wait_for_socket(Self::soon()).unwrap();

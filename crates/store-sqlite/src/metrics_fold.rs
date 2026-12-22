@@ -19,7 +19,9 @@ pub const SAMPLES_MS: i64 = 7 * DAY_MS;
 /// How long each ended task keeps its own row before it is added into its week.
 pub const TASKS_MS: i64 = 90 * DAY_MS;
 
-
+/// What a session spent on a model: (task, cost in micros, [input, output, cache read, cache
+/// write], complete).
+pub type UsageRow = (Option<String>, Option<i64>, [i64; 4], bool);
 
 impl DomainStore {
     /// What a task's sessions reported spending, in micros, by session, and the total its last fold
@@ -133,7 +135,7 @@ impl DomainStore {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    pub fn usage_row(&self, session: &str, model: &str) -> Option<(Option<String>, Option<i64>, [i64; 4], bool)> {
+    pub fn usage_row(&self, session: &str, model: &str) -> Option<UsageRow> {
         self.conn.query_row(
             "SELECT task_id,cost_micros,input,output,cache_read,cache_write,complete FROM usage_sessions WHERE session_id=?1 AND model=?2",
             params![session, model],
@@ -161,10 +163,12 @@ impl DomainStore {
     }
 }
 
+type KnownUsage = (Option<String>, Option<i64>, i64, i64, i64, i64);
+
 /// The first report of a session that works for no task is a delta too: each later one adds what
 /// it grew by to its day.
 fn record_usage(tx: &Transaction<'_>, spent: &Spent<'_>, usage: &Usage) -> rusqlite::Result<()> {
-    let known: Option<(Option<String>, Option<i64>, i64, i64, i64, i64)> = tx.query_row(
+    let known: Option<KnownUsage> = tx.query_row(
         "SELECT task_id,cost_micros,input,output,cache_read,cache_write FROM usage_sessions WHERE session_id=?1 AND model=?2",
         params![spent.session_id, usage.model],
         |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?)),

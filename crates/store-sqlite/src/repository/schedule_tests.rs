@@ -268,8 +268,8 @@ fn sent_run_request_task_policy_and_receipt_commit_together() {
         .unwrap();
     let sent = Command::RecordScheduleRunSent {
         run_id: "run-1".into(),
-        request: Request::new("request-1".into(), "Review project".into()),
-        task: Task {
+        request: Box::new(Request::new("request-1".into(), "Review project".into())),
+        task: Box::new(Task {
             id: "task-1".into(),
             request_id: "request-1".into(),
             agent_id: None,
@@ -288,7 +288,7 @@ fn sent_run_request_task_policy_and_receipt_commit_together() {
             archived: false,
             model: None,
             waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), account: None, provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, allowed: Default::default(), project: None,
-        },
+        }),
         launch: ScheduleLaunchIntent {
             name: "scheduled/run-1".into(),
             cwd: "/synthetic/Projects/Alondra".into(),

@@ -75,6 +75,26 @@ pub trait JournalFiles: Send + Sync {
     fn remove_recovery_copies(&self, home: &Path, now: std::time::SystemTime) -> Result<()>;
 }
 
+/// An attachment kept outside Alondra's files folder: (interaction, attachment id, name, digest,
+/// reference).
+pub type KeptAttachment = (String, String, String, String, String);
+/// Where a tool operation stands: (state, result, error).
+pub type ToolAnswer = (String, Option<String>, Option<String>);
+/// A tool operation of a batch: (call, kind, state, result, error).
+pub type ToolOperation = (String, String, String, Option<String>, Option<String>);
+/// The project and effort each Request was asked for with, by Request.
+pub type LaunchSummaries = BTreeMap<RequestId, (Option<String>, Option<String>)>;
+
+/// One provider observation to stage, with what reads it.
+pub struct ObservationStaging<'a> {
+    pub binding: &'a ProviderBinding,
+    pub owner_generation: u64,
+    pub batch: &'a alondra_provider_contract::OrderedObservation,
+    pub normalizer: &'a dyn alondra_agent_application::ObservationNormalizer,
+    pub home: &'a Path,
+    pub probe: bool,
+}
+
 /// What an identity proven for a native account says of the account the domain sees now.
 pub trait KnownIdentity {
     /// What changed, `identity` or `billing policy`, or none.
@@ -107,7 +127,7 @@ pub trait Journal: Send {
     fn account_moves(&self) -> Result<Vec<AccountMove>>;
     fn allowed_rules(&self) -> Result<Vec<records::AllowedRule>>;
     fn api_failures(&self) -> Result<std::collections::BTreeMap<AgentId, records::Streak>>;
-    fn attachments_kept_elsewhere(&self) -> Result<Vec<(String, String, String, String, String)>>;
+    fn attachments_kept_elsewhere(&self) -> Result<Vec<KeptAttachment>>;
     fn auto_launch(&self, task_id: &TaskId) -> Result<Option<AutoLaunch>>;
     fn auto_launches(&self) -> Result<Vec<AutoLaunch>>;
     fn batch_completed(&self, run: &str) -> Result<bool>;
@@ -119,7 +139,7 @@ pub trait Journal: Send {
     fn batch_selection(&self, run: &str) -> Result<Option<records::BatchSelection>>;
     fn batch_stop(&self, run: &str) -> Result<Option<(alondra_domain_model::orchestrator_batch::BatchStop, String)>>;
     fn begin_task_closing(&mut self, task_id: &TaskId, now: i64) -> Result<TaskClosing>;
-    fn begin_tool_operation(&mut self, run: &str, call: &str, kind: &str, request: &Value) -> Result<Option<(String,Option<String>,Option<String>)>>;
+    fn begin_tool_operation(&mut self, run: &str, call: &str, kind: &str, request: &Value) -> Result<Option<ToolAnswer>>;
     fn bind_batch_effects(&mut self, run: &str, epoch: &DataEpoch) -> Result<()>;
     fn cancel_reasons(&self) -> Result<std::collections::BTreeMap<TaskId, String>>;
     fn change_launch_plan(&mut self, task_id: &TaskId, plan: &LaunchPlan, changes: Option<&serde_json::Value>, now: i64) -> Result<()>;
@@ -211,7 +231,7 @@ pub trait Journal: Send {
     fn refused_move(&self, task:&TaskId) ->Result<Option<Transition>>;
     fn refused_moves(&self) ->Result<Vec<Transition>>;
     fn request_launch(&mut self, request_id: &RequestId) -> Result<Option<RequestLaunch>>;
-    fn request_launch_summaries(&self) -> Result<std::collections::BTreeMap<RequestId, (Option<String>, Option<String>)>>;
+    fn request_launch_summaries(&self) -> Result<LaunchSummaries>;
     fn request_times(&self) -> Result<std::collections::BTreeMap<RequestId, i64>>;
     fn resolve_uncertain(&mut self, attempt_id: i64, expected_version: u64, retry: bool) -> Result<bool>;
     fn resolve_uncertain_authenticated(&mut self, attempt_id: i64, expected_version: u64, epoch: &str, retry: bool, transport: TransportIdentity<'_>) -> std::result::Result<Value, StoreError>;
@@ -246,7 +266,7 @@ pub trait Journal: Send {
     fn task_worktrees(&self) -> Result<Vec<(TaskId, String)>>;
     fn pr_branches(&self) -> Result<std::collections::BTreeMap<alondra_domain_model::PrId, String>>;
     fn record_pr_branch(&mut self, pr: &alondra_domain_model::PrId, branch: &str) -> Result<()>;
-    fn tool_operations(&self, run: &str) -> Result<Vec<(String,String,String,Option<String>,Option<String>)>>;
+    fn tool_operations(&self, run: &str) -> Result<Vec<ToolOperation>>;
     fn transport_receipt(&mut self, identity: TransportIdentity<'_>) -> std::result::Result<Option<CommandOutcome>, StoreError>;
     fn unfinished_orchestrator_batches(&self, epoch: &DataEpoch, active: Option<&str>, retained: Option<&str>) -> Result<Vec<UnfinishedBatch>>;
     fn user_notices_in_open_passes(&self) -> Result<std::collections::BTreeSet<i64>>;
@@ -337,7 +357,7 @@ impl Drop for ReadTransaction<'_> {
 pub trait OwnerJournal {
     /// Runs `step` on the lifecycle journal this transaction stages in.
     fn with_lifecycle(&mut self, step: &mut dyn FnMut(&mut alondra_store::LifecycleTransaction<'_>) -> std::result::Result<(), StoreError>) -> std::result::Result<(), StoreError>;
-    fn stage_observation_with_identity(&mut self, binding: &alondra_provider_contract::ProviderBinding, owner_generation: u64, batch: &alondra_provider_contract::OrderedObservation, normalizer: &dyn alondra_agent_application::ObservationNormalizer, home: &Path, probe: bool, identity: Option<&dyn KnownIdentity>) -> std::result::Result<alondra_store::ObservationAcceptance, StoreError>;
+    fn stage_observation_with_identity(&mut self, observation: ObservationStaging<'_>, identity: Option<&dyn KnownIdentity>) -> std::result::Result<alondra_store::ObservationAcceptance, StoreError>;
     fn discard_observation_by(&mut self, binding: &alondra_provider_contract::ProviderBinding, owner_generation: u64, batch: &alondra_provider_contract::OrderedObservation, normalizer: &dyn alondra_agent_application::ObservationNormalizer, reason: owner::DiscardReason) -> std::result::Result<alondra_store::ObservationAcceptance, StoreError>;
     fn launch_with(&mut self, task: &TaskId, text: &str, directory: &str, binding: &alondra_provider_contract::ProviderBinding, provider: &mut dyn owner::Preparer) -> std::result::Result<alondra_foundation::ExecutionStamp, StoreError>;
     fn record_command_with(&mut self, attempt: alondra_store::DispatchAttempt, owner_generation: u64, provider: &mut dyn owner::Preparer) -> std::result::Result<(), StoreError>;
@@ -392,7 +412,7 @@ pub trait OwnerJournal {
 
 impl dyn OwnerJournal + '_ {
     pub fn stage_observation(&mut self, binding: &alondra_provider_contract::ProviderBinding, owner_generation: u64, batch: &alondra_provider_contract::OrderedObservation, normalizer: &dyn alondra_agent_application::ObservationNormalizer, home: &Path, probe: bool) -> std::result::Result<alondra_store::ObservationAcceptance, StoreError> {
-        self.stage_observation_with_identity(binding, owner_generation, batch, normalizer, home, probe, None)
+        self.stage_observation_with_identity(ObservationStaging { binding, owner_generation, batch, normalizer, home, probe }, None)
     }
 
     pub fn discard_observation(&mut self, binding: &alondra_provider_contract::ProviderBinding, owner_generation: u64, batch: &alondra_provider_contract::OrderedObservation, normalizer: &dyn alondra_agent_application::ObservationNormalizer, reason: owner::DiscardReason) -> std::result::Result<alondra_store::ObservationAcceptance, StoreError> {

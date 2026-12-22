@@ -74,6 +74,7 @@ impl Feeds {
     pub(crate) fn subscribe_shared(&self) -> watch::Receiver<u64> { self.shared.subscribe() }
 
     /// Changes when the live sampler, or a route, sees displayed live data change.
+    #[cfg(all(test, not(feature = "real-hosts")))]
     pub(crate) fn subscribe(&self) -> watch::Receiver<u64> {
         self.clock.subscribe()
     }
@@ -285,7 +286,7 @@ pub(crate) async fn handle(
             Err(response) => {
                 client.view_observation.add(Metric::FeedError, 1);
                 remove_waiter(client, device, generation);
-                return response;
+                return *response;
             }
         };
         let old_epoch = cursor.as_deref().and_then(decode_cursor).map(|c| c.0);
@@ -362,7 +363,7 @@ async fn current(
     views: &[(String, String)],
     capabilities: ClientCapabilities,
     previous: Option<&Current>,
-) -> Result<Current, Response> {
+) -> Result<Current, Box<Response>> {
     let read = client.domain.read();
     let state = read.state();
     let wake = *client.feeds.clock.borrow();
@@ -469,13 +470,14 @@ enum QueryError {
 }
 
 fn query_language(query: &str) -> Lang {
-    url::form_urlencoded::parse(query.as_bytes())
-        .any(|(key, value)| key == "lang" && value == "es")
-        .then_some(Lang::Es)
-        .unwrap_or(Lang::En)
+    if url::form_urlencoded::parse(query.as_bytes())
+        .any(|(key, value)| key == "lang" && value == "es") { Lang::Es } else { Lang::En }
 }
 
-fn parse(query: &str) -> Result<(Client, Lang, u64, Option<String>, Vec<(String, String)>, ClientCapabilities), QueryError> {
+/// What a feed request asks for: client, language, wait, cursor, the views it holds and its capabilities.
+type FeedQuery = (Client, Lang, u64, Option<String>, Vec<(String, String)>, ClientCapabilities);
+
+fn parse(query: &str) -> Result<FeedQuery, QueryError> {
     let mut protocol = None;
     let mut client = None;
     let mut lang = None;
@@ -523,8 +525,8 @@ fn parse(query: &str) -> Result<(Client, Lang, u64, Option<String>, Vec<(String,
     let capabilities = ClientCapabilities::parse(capabilities.as_deref().unwrap_or(""))
         .map_err(|_| QueryError::Invalid)?;
     let mut parsed = Vec::new();
-    if let Some(value) = views {
-        if !value.is_empty() {
+    if let Some(value) = views
+        && !value.is_empty() {
             for item in value.split(',') {
                 let (key, version) = item.rsplit_once('@').ok_or(QueryError::Invalid)?;
                 if !valid_key(key)
@@ -540,7 +542,6 @@ fn parse(query: &str) -> Result<(Client, Lang, u64, Option<String>, Vec<(String,
                 }
             }
         }
-    }
     if incompatible_protocol {
         Err(QueryError::IncompatibleProtocol)
     } else {
@@ -575,6 +576,7 @@ fn remove_waiter(client: &crate::client_routes::Client, device: &str, generation
 #[cfg(test)]
 #[cfg(not(feature = "real-hosts"))]
 mod tests {
+    use alondra_daemon_engine::live::LiveOf as _;
     use alondra_engine_live::node_reports::ReportsOf as _;
     use crate::engine_tests::Kernel as _;
     use super::*;
@@ -1090,7 +1092,7 @@ mod tests {
             let mut hook_changes = fixture.client.domain.live().changed.subscribe();
             let mut report_changes = fixture.client.domain.reports().changed.subscribe();
             assert!(poll_sample(&mut domain_changes, &mut hook_changes, &mut report_changes).is_pending());
-            let live = super::super::live::gather(&fixture.client, &read, Lang::En, &[key.clone()], false, false).await;
+            let live = super::super::live::gather(&fixture.client, &read, Lang::En, std::slice::from_ref(&key), false, false).await;
             let rendered = fixture.client.views.render(&key, &read, &live, Client::Ios, Lang::En, Transport::Loopback).unwrap();
             let open = vec![(key.clone(), rendered.version)];
             let first = fixture.initial(&open).await;
@@ -1113,7 +1115,7 @@ mod tests {
             assert!(poll_sample(&mut domain_changes, &mut hook_changes, &mut report_changes).is_pending(), "64 reports retain one sampling permit");
             let reply = response_json(handle(&fixture.client, "device-report", &query(&first.cursor, 0, &open), Transport::Loopback).await).await;
             assert_eq!(reply["stale"], serde_json::json!([key]), "{reply}");
-            let live = super::super::live::gather(&fixture.client, &read, Lang::En, &[key.clone()], false, false).await;
+            let live = super::super::live::gather(&fixture.client, &read, Lang::En, std::slice::from_ref(&key), false, false).await;
             let rendered = fixture.client.views.render(&key, &read, &live, Client::Ios, Lang::En, Transport::Loopback).unwrap();
             assert!(serde_json::to_string(&rendered).unwrap().contains("echo burst-63"), "the final activity reaches the view");
             let digest = live.digest();
@@ -1122,7 +1124,7 @@ mod tests {
             assert_eq!(poll_sample(&mut domain_changes, &mut hook_changes, &mut report_changes), std::task::Poll::Ready(Some(false)));
             assert!(!sample_live(&fixture.client, &read, &mut last).await, "an unchanged visible report does not wake clients");
             assert_eq!(*fixture.client.feeds.clock.borrow(), before + 1);
-            let unchanged = super::super::live::gather(&fixture.client, &read, Lang::En, &[key.clone()], false, false).await;
+            let unchanged = super::super::live::gather(&fixture.client, &read, Lang::En, std::slice::from_ref(&key), false, false).await;
             assert_eq!(unchanged.digest(), digest);
             let after_duplicate = observation.totals();
             let delta = |metric: Metric| after_duplicate.metrics[metric as usize] - before_duplicate.metrics[metric as usize];
@@ -1136,7 +1138,7 @@ mod tests {
             for metric in [Metric::SharedWake, Metric::SamplerSerializations] {
                 assert_eq!(after_change.metrics[metric as usize], before_change.metrics[metric as usize] + 1);
             }
-            let changed = super::super::live::gather(&fixture.client, &read, Lang::En, &[key.clone()], false, false).await;
+            let changed = super::super::live::gather(&fixture.client, &read, Lang::En, std::slice::from_ref(&key), false, false).await;
             assert_ne!(changed.digest(), digest);
             let rendered = fixture.client.views.render(&key, &read, &changed, Client::Ios, Lang::En, Transport::Loopback).unwrap();
             assert!(serde_json::to_string(&rendered).unwrap().contains("echo changed-again"));
@@ -1236,7 +1238,7 @@ mod tests {
             "content": [{"type": "tool_use", "id": format!("toolu-{}", command.len()), "name": "Bash", "input": {"command": command}}]}});
         fixture.client.domain.reports().apply_sdk(agent, &tool("echo first"), alondra_core::now_millis());
         let read = fixture.client.domain.read();
-        let live = super::super::live::gather(&fixture.client, &read, Lang::En, &[key.clone()], false, false).await;
+        let live = super::super::live::gather(&fixture.client, &read, Lang::En, std::slice::from_ref(&key), false, false).await;
         let rendered = fixture.client.views.render(&key, &read, &live, Client::Ios, Lang::En, Transport::Loopback).unwrap();
         let open = vec![(key.clone(), rendered.version)];
         let first = fixture.initial(&open).await;
@@ -1443,7 +1445,7 @@ mod tests {
         let read = fixture.client.domain.read();
         let mut queries = Vec::new();
         for key in [&first_key, &second_key] {
-            let live = super::super::live::gather(&fixture.client, &read, Lang::En, &[key.clone()], false, false).await;
+            let live = super::super::live::gather(&fixture.client, &read, Lang::En, std::slice::from_ref(&key), false, false).await;
             let view = fixture.client.views.render(key, &read, &live,
                 Client::Tui, Lang::En, Transport::Loopback).unwrap();
             let views = vec![(key.clone(), view.version)];

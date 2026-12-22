@@ -8,11 +8,11 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use alondra_view_model::{Item, Link, Notice, Row, Tone, View};
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 
 use super::keys::Motion;
-use super::palette::{ACCENT, DIM, section_label};
+use super::palette::{DIM, section_label};
 use super::{App, Client, Msg, view_render};
 
 pub const KEY: &str = alondra_view_model::metrics::KEY;

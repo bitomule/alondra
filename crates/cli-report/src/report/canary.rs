@@ -43,7 +43,8 @@ impl Private {
         self.values.push((lowered, words, what.to_owned()));
     }
 
-    pub fn len(&self) -> usize {
+    #[cfg(test)]
+    pub(super) fn len(&self) -> usize {
         self.values.len()
     }
 

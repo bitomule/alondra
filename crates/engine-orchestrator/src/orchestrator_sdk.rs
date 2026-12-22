@@ -5,12 +5,11 @@
 use crate::engine::OrchestratorOf as _;
 use crate::domain_store::batch_effects::BatchReport;
 use crate::orchestrator_process::{self as process, Output, Stream, bounded};
-use crate::sdk_backend::SdkBackend;
 use alondra_engine_ports::agent_host::{Preparing, VerifiedArtifact};
 use alondra_engine_ports::agent_workers::WorkerConfiguration;
 use alondra_engine_ports::batch_hosts::{BatchHost, HostEvent, McpServer, OrchestratorProfile};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;

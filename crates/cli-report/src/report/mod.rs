@@ -459,6 +459,12 @@ pub struct Mac {
     home: PathBuf,
 }
 
+impl Default for Mac {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Mac {
     pub fn new() -> Mac {
         Mac { home: alondra_core::config::alondra_home(&|k: &str| std::env::var(k).ok()) }

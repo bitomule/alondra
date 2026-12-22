@@ -66,11 +66,10 @@ pub(crate) fn record_decision_request(domain: &mut DomainState, actor: &Actor, t
     if let Some(decision) = decision_policy(hold, tool, mcp_server, plan).or(waiting).or(role) {
         return domain.decide(lifecycles, task, LifecycleRecord::DecidedByPolicy { epoch, decision });
     }
-    if hold == Hold::Permission {
-        if let Some(decision) = task_git_decision(domain, task, tool, input, prompt) {
+    if hold == Hold::Permission
+        && let Some(decision) = task_git_decision(domain, task, tool, input, prompt) {
             return domain.decide(lifecycles, task, LifecycleRecord::DecidedByPolicy { epoch, decision });
         }
-    }
     if hold == Hold::Permission && matches!(prompt, DecisionPrompt::Card { card, .. } if card.own_worktree) {
         return domain.decide(lifecycles, task, LifecycleRecord::DecidedByPolicy { epoch, decision: DecisionRecord::Allow });
     }
@@ -102,7 +101,7 @@ pub(crate) fn record_decision_request(domain: &mut DomainState, actor: &Actor, t
         DecisionPrompt::RecordedPlan { .. } => return fail("invalid_input", "A repeated plan creates no card"),
         DecisionPrompt::Card { body, options, card } => {
             validate_options(options)?;
-            cards.push((id.clone(), body.clone(), options.clone(), card.clone()));
+            cards.push((id.clone(), body.clone(), options.clone(), CardSpec::clone(card)));
         }
         DecisionPrompt::Questions { questions } => {
             if hold != Hold::Question {
@@ -164,9 +163,17 @@ pub(crate) fn refuse_decision_request(domain: &mut DomainState, actor: &Actor, t
     let message = format!("{UNASKABLE}: {}", reason.trim());
     domain.decide(lifecycles, task, LifecycleRecord::DecidedByPolicy { epoch, decision: DecisionRecord::Deny { message } })
 }
+/// A permission request of a task's execution that is over.
+pub(crate) struct EndedRequest {
+    pub(crate) generation: u64,
+    pub(crate) epoch: u64,
+    pub(crate) answered: bool,
+}
+
 /// The request at `epoch` is over. One that ended without a decision takes its cards with it.
-pub(crate) fn end_decision(domain: &mut DomainState, actor: &Actor, task: &TaskId, generation: u64, epoch: u64, answered: bool,
+pub(crate) fn end_decision(domain: &mut DomainState, actor: &Actor, task: &TaskId, request: EndedRequest,
     effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
+    let EndedRequest { generation, epoch, answered } = request;
     let (records, unheard) = domain.decision_end_guard(actor, task, generation, epoch, answered)?;
     let callback = alondra_domain::decision_callback(generation, epoch);
     let lifecycle = domain.lifecycle(lifecycles, task)?;

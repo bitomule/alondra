@@ -2,6 +2,7 @@
 //! journal, and commits them together. Only `LifecycleTransaction::commit` commits it, and only
 //! that commit issues the store's seals.
 pub use alondra_engine_ports::journal::owner::{Refuse, carried_refusal, refuse_next, Adoption, ObservationRefusal, OwnerCommit, OwnerDraft, Preparer, StagedOutcome};
+use alondra_engine_ports::journal::ObservationStaging;
 use super::*;
 use alondra_agent_application::{InputMetadata, ObservationNormalizer, ObservedFact};
 use alondra_engine_ports::worktrees::Unregistrable;
@@ -10,9 +11,9 @@ use alondra_core::usage::{Share, UsageReading, WindowKind, WindowReading};
 use alondra_foundation::ExecutionStamp;
 use alondra_provider_contract::{AdapterError, Capability, McpServerReport, McpSignInReport, OrderedObservation, Placement, PreparedCommand, ProviderBinding, TurnOutcome};
 use alondra_store::{
-    AdapterState, AuthorityScope, CommandEvidence, Committed, CommittedCommand, CommittedControl, ControlAttempt,
+    AdapterState, AuthorityScope, CommandEvidence, CommittedCommand, CommittedControl, ControlAttempt,
     ControlPermit, DispatchAttempt, DispatchPermit, DispatchReceipt, InputPayload, LifecycleTransaction,
-    ObservationAcceptance, OwnerGrant, UnresolvedCommand, UnresolvedControl,
+    ObservationAcceptance, OwnerGrant,
 };
 
 
@@ -220,7 +221,7 @@ impl<'connection> OwnerTransaction<'connection> {
                 )
                 .into());
             }
-            command::stage(conn, command::Base::Draft(state, version), protected, rules, actor, envelope, None, true, attached, journal)
+            command::stage(conn, command::Base::Draft(state, version), protected, rules, command::Submission { actor, envelope, transport: None, fill_revision: true, attached }, journal)
         })?;
         self.draft.record(&envelope.command, &envelope.command_id, prepared.commit);
         Ok(&self.draft.outcomes.last().expect("outcome just recorded").outcome)
@@ -244,9 +245,10 @@ impl<'connection> OwnerTransaction<'connection> {
         home: &std::path::Path,
         probe: bool,
     ) -> std::result::Result<ObservationAcceptance, StoreError> {
-        self.stage_observation_with_identity(binding,owner_generation,batch,normalizer,home,probe,None)
+        self.stage_observation_with_identity(ObservationStaging { binding, owner_generation, batch, normalizer, home, probe }, None)
     }
-    pub fn stage_observation_with_identity<N:ObservationNormalizer>(&mut self,binding:&ProviderBinding,owner_generation:u64,batch:&OrderedObservation,normalizer:&N,home:&std::path::Path,probe:bool,identity:Option<&dyn alondra_engine_ports::journal::KnownIdentity>)->std::result::Result<ObservationAcceptance,StoreError>{
+    pub fn stage_observation_with_identity(&mut self,observation:ObservationStaging<'_>,identity:Option<&dyn alondra_engine_ports::journal::KnownIdentity>)->std::result::Result<ObservationAcceptance,StoreError>{
+        let ObservationStaging { binding, owner_generation, batch, normalizer, home, probe } = observation;
         if let Some(refusal) = observation_refused_for_test() {
             return Err(refusal);
         }
@@ -255,7 +257,7 @@ impl<'connection> OwnerTransaction<'connection> {
             binding,
             owner_generation,
             batch,
-            normalizer,
+            &normalizer,
         )
         .map_err(application_error)?;
         let execution = pending.execution().clone();
@@ -469,7 +471,7 @@ impl<'connection> OwnerTransaction<'connection> {
                         Ok::<_, StoreError>((payload, worktree, worktrees, exclusive))
                     })?;
                     let decisions = self.decisions.as_ref().ok_or_else(|| StoreError::Storage(anyhow::anyhow!("this store was opened without a way to build the card of a decision")))?;
-                    let asked = decisions.decide(self.state().tasks.get(&task_id).map(|task| task.title.as_str()).unwrap_or("Plan"), *kind, &payload, worktree.as_deref(), &worktrees, &exclusive, home);
+                    let asked = decisions.decide(super::wording::DecisionAsked { task_title: self.state().tasks.get(&task_id).map(|task| task.title.as_str()).unwrap_or("Plan"), kind: *kind, payload: &payload, worktree: worktree.as_deref(), worktrees: &worktrees, exclusive: &exclusive, home });
                     commands.push(Command::RecordDecisionRequest {
                         task_id: task_id.clone(),
                         generation,
@@ -688,12 +690,11 @@ impl<'connection> OwnerTransaction<'connection> {
                 self.unrecorded.push(what);
             }
         }
-        if account_fresh {
-            if let Some(message) = normalizer.codex_message(batch) {
+        if account_fresh
+            && let Some(message) = normalizer.codex_message(batch) {
                 let account = alondra_core::accounts::AccountKey::new(alondra_core::accounts::Provider::Codex, alondra_daemon_engine_model::account_of(binding.credential())).wire_id();
                 self.journal.inspect(|| super::codex_metrics::stage(self.conn, &account, &task_id.0, &message, alondra_core::now_millis()).map_err(|error| StoreError::Storage(error.into())))?;
             }
-        }
         // The domain decides how far its commands move the task: the end of a turn also consumes
         // the notifications it read, and evidence it already holds moves nothing.
         let moved = match (before, cursor(&self.journal)?) { (Some(before), Some(after)) => after.saturating_sub(before), _ => 0 };

@@ -1,8 +1,6 @@
 use alondra_engine_live::node_reports::ReportsOf as _;
-use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
 use crate::domain_runtime::DomainRuntime;
 use alondra_store_sqlite::AsSqlite as _;
-use crate::live::LiveOf as _;
 use super::*;
 use crate::domain_store::model_metrics::{Decision, DecisionKind};
 use crate::node_close::Answer;
@@ -457,7 +455,7 @@ async fn a_session_stopped_in_claude_agents_while_its_task_was_open_frees_the_ta
 async fn cleanup_deletes_the_worktrees_of_closed_tasks_whose_session_is_gone_and_keeps_the_ones_with_work() {
     let mut rig = Rig::new();
     let worktrees = crate::test_support::Directory::new();
-    let mut worktree = |rig: &mut Rig, task: Task, gone: bool| {
+    let worktree = |rig: &mut Rig, task: Task, gone: bool| {
         let session = rig.session(task, true);
         let id = format!("t{}", rig.count);
         let dir = alondra_engine_doubles::worktrees::testing::task_worktree(&worktrees.join(&id), &id);
@@ -494,7 +492,7 @@ async fn cleanup_deletes_the_worktrees_of_closed_tasks_whose_session_is_gone_and
 async fn cleanup_deletes_a_closed_tasks_worktree_that_is_a_link_and_keeps_one_it_cannot_reach_for_the_next_run() {
     let mut rig = Rig::new();
     let worktrees = crate::test_support::Directory::new();
-    let mut linked = |rig: &mut Rig| {
+    let linked = |rig: &mut Rig| {
         let session = rig.session(Task::Done, true);
         let id = format!("t{}", rig.count);
         let root = worktrees.join(&id);

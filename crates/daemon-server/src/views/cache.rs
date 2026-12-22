@@ -43,6 +43,7 @@ pub(crate) struct Input {
 }
 
 impl Input {
+    #[cfg(all(test, not(feature = "real-hosts")))]
     pub(crate) fn of(read: &ReadSnapshot, live: &LiveSnapshot) -> Self {
         let observation = super::observation::Observation::default();
         let live_hash = super::components::Components::new(live.clone(), &observation).digest(
@@ -185,6 +186,7 @@ impl Cache {
         }).collect()
     }
 
+    #[cfg(all(test, not(feature = "real-hosts")))]
     pub(crate) fn render(
         &self,
         key: &str,

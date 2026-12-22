@@ -129,7 +129,7 @@ pub enum MapBlock {
     Text { text: String, #[serde(default, skip_serializing_if = "Option::is_none")] mark: Option<MapMark> },
     /// A Mermaid diagram as its text.
     Diagram { title: String, code: String, #[serde(default, skip_serializing_if = "Option::is_none")] mark: Option<MapMark> },
-    Mockup { part: SheetPart },
+    Mockup { part: Box<SheetPart> },
     Lines { #[serde(default, skip_serializing_if = "Option::is_none")] label: Option<String>, lines: Vec<MapLine> },
     Steps { lanes: Vec<MapLane> },
     Result { result: SheetResult },

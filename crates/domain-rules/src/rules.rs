@@ -41,6 +41,13 @@ mod command_run_rules;
 mod stage_rules;
 mod stall;
 
+/// What a command's rules add to besides the domain itself.
+pub(crate) struct Outputs<'a> {
+    pub(crate) effects: &'a mut Vec<DomainEffect>,
+    pub(crate) created: &'a mut Vec<String>,
+    pub(crate) lifecycles: &'a mut Lifecycles,
+}
+
 pub(crate) use self::{account_login::*, account_settings::*, provider_access::*, compaction::*, continuation_rules::*, decisions::*, effect::*, mcp::*, mcp_wait::*, merged_work::*, node_machine::*, open_pr::*, plan_review::*, pr_identity::*, scheduled_launch::*, snooze::*, spec_rules::*, stage_rules::*, stall::*, validation_rules::*};
 
 type Result<T, E = DomainError> = std::result::Result<T, E>;
@@ -268,7 +275,7 @@ pub(crate) fn settle_suggestion(domain: &mut DomainState, actor: &Actor, interac
             apply(domain, actor, &Command::TitleRequest { request_id: request_id.clone(), title: title.clone() }, effects, created, lifecycles)?;
             apply(domain, actor, &Command::CreateTask { priority: Default::default(), plan_items: None, continues: None,
                 task_id: new_task.clone(), request_id: request_id.clone(), title: title.clone(), agent_id: None,
-                review_prs: false, dependencies: dependencies.clone(), stack: None, launch: Some(launch.clone()),
+                review_prs: false, dependencies: dependencies.clone(), stack: None, launch: Some(LaunchPlan::clone(launch)),
             }, effects, created, lifecycles)?;
         }
         SuggestionDecision::CurrentTask { note } => {
@@ -468,7 +475,7 @@ pub(crate) fn close_request(domain: &mut DomainState, request_id: &RequestId, an
 /// holds, its Done card summing up each task's final result. Without a plan, or with a point
 /// of one no finished task delivered, it stays for the orchestrator.
 pub(crate) fn close_delivered_plans(domain: &mut DomainState, before: &DomainState, created: &mut Vec<String>, effects: &mut Vec<DomainEffect>) -> Result<()> {
-    let ended_before = open_requests_with_every_task_over(&before);
+    let ended_before = open_requests_with_every_task_over(before);
     for request_id in open_requests_with_every_task_over(domain) {
         if ended_before.contains(&request_id) {
             continue;
@@ -1833,8 +1840,8 @@ pub(crate) fn apply(
                 launch.clone(),
                 *finished_at,
             )?;
-            domain.requests.insert(request.id.clone(), Request { origin: RequestOrigin::Schedule, ..request.clone() });
-            domain.tasks.insert(task.id.clone(), Task { project, ..task.clone() });
+            domain.requests.insert(request.id.clone(), Request { origin: RequestOrigin::Schedule, ..Request::clone(request) });
+            domain.tasks.insert(task.id.clone(), Task { project, ..Task::clone(task) });
             domain.plan_lifecycle(lifecycles, &task.id)?;
             created.push(request.id.0.clone());
             created.push(task.id.0.clone());
@@ -3130,7 +3137,7 @@ pub(crate) fn apply(
             settle_suggestion(domain, actor, interaction_id, decision, effects, created, lifecycles)?;
         }
         Command::SettlePlanReview { review_id, task_id, outcome } => {
-            settle_plan_review(domain, actor, review_id, task_id, outcome, effects, created, lifecycles)?;
+            settle_plan_review(domain, actor, review_id, task_id, outcome, Outputs { effects, created, lifecycles })?;
         }
         Command::SettleStall { case_id, task_id, outcome } => {
             settle_stall(domain, actor, case_id, task_id, outcome, effects, lifecycles)?;
@@ -3701,7 +3708,8 @@ pub(crate) fn apply(
             if let Some(Scope::Task { task_id }) = domain.interactions.get(presentation_id).map(|i| &i.scope) {
                 domain.not_continued(task_id)?;
             }
-            let (u, task) = domain.feedback_guard(actor, presentation_id, targets, body, attachments, *instruction, merge_failure.as_ref())?;
+            let (u, task) = domain.feedback_guard(actor, presentation_id,
+                SentFeedback { targets, body, attachments, instruction: *instruction, merge_failure: merge_failure.as_ref() })?;
             if let Some(build) = approved_plan_build(domain, presentation_id) {
                 feedback_on_approved_plan(domain, actor, presentation_id, build, body, *instruction, effects, created, lifecycles)?;
                 return Ok(());
@@ -3749,7 +3757,9 @@ pub(crate) fn apply(
             let u = domain.accept_delivery_guard(actor, presentation_id, targets, domain)?;
             for (pr_id, head, method) in domain.accepted_merges(presentation_id, targets)? {
                 let authorization = domain.acceptance_authorization(pr_id);
-                authorize_merge(domain, &authorization, presentation_id, pr_id, head, method, false, &u, true)?;
+                let request = MergeRequest { authorization_id: &authorization, presentation_id, pr_id, expected_head: head, method,
+                    despite_pending_message: false };
+                authorize_merge(domain, request, &u, true)?;
                 created.push(authorization.0);
             }
             accept(domain, presentation_id, &u)?;
@@ -3775,12 +3785,14 @@ pub(crate) fn apply(
             method,
             despite_pending_message,
         } => {
-            match domain.merge_guard(actor, authorization_id, presentation_id, pr_id, expected_head, *method, *despite_pending_message, domain)? {
+            let request = MergeRequest { authorization_id, presentation_id, pr_id, expected_head, method: *method,
+                despite_pending_message: *despite_pending_message };
+            match domain.merge_guard(actor, request, domain)? {
                 None => {
-                    authorize_merge(domain, authorization_id, presentation_id, pr_id, expected_head, *method, false, Feedback::ALONDRA, false)?;
+                    authorize_merge(domain, MergeRequest { despite_pending_message: false, ..request }, Feedback::ALONDRA, false)?;
                 }
                 Some(u) => {
-                    authorize_merge(domain, authorization_id, presentation_id, pr_id, expected_head, *method, *despite_pending_message, &u, true)?;
+                    authorize_merge(domain, request, &u, true)?;
                     settle(domain, presentation_id, &u);
                 }
             }
@@ -4057,10 +4069,10 @@ pub(crate) fn apply(
                 domain.task_absorptions.insert(task_id.clone(), into_task.clone());
             }
         Command::SettleOpenPr { task_id, status } => {
-            settle_open_pr(domain, actor, task_id, status, None, effects, created, lifecycles)?;
+            settle_open_pr(domain, actor, task_id, status, None, Outputs { effects, created, lifecycles })?;
         }
         Command::ClosePrOfCancelledTask { task_id, pr_id, branch, status } => {
-            close_pr_of_cancelled_task(domain, actor, task_id, pr_id, branch, status, effects, created, lifecycles)?;
+            close_pr_of_cancelled_task(domain, actor, task_id, pr_id, branch, status, Outputs { effects, created, lifecycles })?;
         }
         Command::AdoptOpenPr { task_id, pr_id, branch, status } => {
             system(actor)?;
@@ -4075,12 +4087,11 @@ pub(crate) fn apply(
                 return fail("not_found", "The PR is not registered by that task");
             }
             let t = domain.tasks.get_mut(task_id).unwrap();
-            if t.pr_id.as_ref() != Some(pr_id) {
-                if let Some(previous) = t.pr_id.replace(pr_id.clone()) {
+            if t.pr_id.as_ref() != Some(pr_id)
+                && let Some(previous) = t.pr_id.replace(pr_id.clone()) {
                     t.later_prs.retain(|id| id != pr_id);
                     t.later_prs.push(previous);
                 }
-            }
             let request = domain.task(task_id)?.request_id.clone();
             let request = domain.requests.get_mut(&request).expect("the task's request exists");
             request.closed = false;
@@ -4099,7 +4110,7 @@ pub(crate) fn apply(
             t.final_presentation = None;
             t.open_pr = Some(OpenPrPending::Deliver { result, unvalidated: false });
             domain.decide(lifecycles, task_id, LifecycleRecord::Reopened { input: domain.next_input(task_id) })?;
-            settle_open_pr(domain, actor, task_id, status, Some(pr_id), effects, created, lifecycles)?;
+            settle_open_pr(domain, actor, task_id, status, Some(pr_id), Outputs { effects, created, lifecycles })?;
         }
         Command::ReopenTask { task_id } => {
             domain.not_continued(task_id)?;
@@ -4436,12 +4447,12 @@ pub(crate) fn apply(
             task.fresh_session = None;
             if refused.is_some() { task.move_refused = refused.clone(); }
         }
-        Command::RecordDoubtfulHandoff { task_id, generation, input, text, resumes, .. } => {
+        Command::RecordDoubtfulHandoff { task_id, generation, input, text, .. } => {
             system(actor)?;
             domain.task(task_id)?;
             nonempty(input)?;
             nonempty(text)?;
-            domain.record_doubtful_handoff(task_id, *generation, input, text, *resumes, effects, lifecycles)?;
+            domain.record_doubtful_handoff(task_id, *generation, input, text, lifecycles)?;
         }
         Command::ReconcileRecoveryCards { task_id } => {
             system(actor)?;
@@ -4455,7 +4466,7 @@ pub(crate) fn apply(
             }
             domain.task(task_id)?;
             nonempty(reason)?;
-            domain.record_host_lost(task_id, reason, *quiet, *signed_out, cause.as_ref(), effects, lifecycles)?;
+            domain.record_host_lost(task_id, HostLoss { reason, quiet: *quiet, signed_out: *signed_out, cause: cause.as_ref() }, effects, lifecycles)?;
         }
         Command::ResendUntakenInput { task_id, generation, input, text } => {
             system(actor)?;
@@ -4570,10 +4581,10 @@ pub(crate) fn apply(
             refuse_decision_request(domain, actor, task_id, *generation, *epoch, reason, lifecycles)?;
         }
         Command::RecordDecisionSettled { task_id, generation, epoch } => {
-            end_decision(domain, actor, task_id, *generation, *epoch, true, effects, lifecycles)?;
+            end_decision(domain, actor, task_id, EndedRequest { generation: *generation, epoch: *epoch, answered: true }, effects, lifecycles)?;
         }
         Command::RecordDecisionAborted { task_id, generation, epoch } => {
-            end_decision(domain, actor, task_id, *generation, *epoch, false, effects, lifecycles)?;
+            end_decision(domain, actor, task_id, EndedRequest { generation: *generation, epoch: *epoch, answered: false }, effects, lifecycles)?;
         }
         Command::RecordTaskCleanup { task_id } => {
             system(actor)?;
@@ -4693,16 +4704,12 @@ pub(crate) fn document_decision(
 /// The user's go-ahead to merge one presented PR head, which Alondra then merges.
 pub(crate) fn authorize_merge(
     domain: &mut DomainState,
-    authorization_id: &AuthorizationId,
-    presentation_id: &InteractionId,
-    pr_id: &PrId,
-    expected_head: &str,
-    method: MergeMethod,
-    despite_pending_message: bool,
+    request: MergeRequest<'_>,
     u: &str,
     consent: bool,
 ) -> Result<TaskId> {
-    let task = domain.authorize_merge_guard(authorization_id, presentation_id, pr_id, expected_head, method, despite_pending_message, domain)?;
+    let task = domain.authorize_merge_guard(request, domain)?;
+    let MergeRequest { authorization_id, presentation_id, pr_id, expected_head, method, despite_pending_message } = request;
     let (presentation, _, _) = domain.presentation(presentation_id)?;
     let despite_pending_message = despite_pending_message && domain.pending_user_message(presentation,
         &FeedbackTarget::PullRequest { pr_id: pr_id.clone(), head: expected_head.to_owned() });

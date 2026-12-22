@@ -28,6 +28,7 @@ pub use turn_result::TurnResult;
 pub use plan_review::{PLAN_REVIEW_KEEP_PLANS, PLAN_REVIEW_PROBLEM_PREFIX, PLAN_REVIEW_REMIND, PlanReviewProblem};
 #[path = "guards.rs"]
 pub mod guards;
+pub use guards::{MergeRequest, SentFeedback};
 #[path = "compaction.rs"]
 pub mod compaction;
 pub use compaction::{body_title, result_excerpt, Clipped, RESULT_LIMIT};
@@ -497,21 +498,19 @@ impl DomainState {
             }
             Scope::Orchestrator {
                 request_id: Some(r),
-            } => {
-                if !self.requests.contains_key(r) {
+            }
+                if !self.requests.contains_key(r) => {
                     return fail("not_found", "Request does not exist");
                 }
-            }
             _ => {}
         }
         Ok(())
     }
     pub fn recipient(&self, to: &Recipient) -> Result<()> {
-        if let Recipient::Agent { agent_id } = to {
-            if !self.agents.contains_key(agent_id) {
+        if let Recipient::Agent { agent_id } = to
+            && !self.agents.contains_key(agent_id) {
                 return fail("not_found", "Recipient Agent does not exist");
             }
-        }
         Ok(())
     }
     pub fn interaction(&self, i: &InteractionId) -> Result<&Interaction> {
@@ -1954,16 +1953,15 @@ impl DomainState {
             return fail("invalid_input", &format!("Task {} ended with what was allowed in it still allowed", t.id));
         }
         for run in self.schedule.runs.values().filter(|run| only.is_none_or(|r| r.schedule || run.task_id.as_ref().is_some_and(|t| r.tasks.contains(t)))) {
-            if let (Some(request_id), Some(task_id)) = (&run.request_id, &run.task_id) {
-                if !self.requests.contains_key(request_id)
+            if let (Some(request_id), Some(task_id)) = (&run.request_id, &run.task_id)
+                && (!self.requests.contains_key(request_id)
                     || !self
                         .tasks
                         .get(task_id)
-                        .is_some_and(|task| &task.request_id == request_id)
+                        .is_some_and(|task| &task.request_id == request_id))
                 {
                     return fail("invalid_input", "Schedule run has mismatched Request or Task");
                 }
-            }
         }
         for (k, r) in chosen(&self.requests, only.map(|r| &r.requests)) {
             id(&k.0)?;
@@ -2272,11 +2270,10 @@ impl DomainState {
             id(&a.user_id)?;
             head(&a.head)?;
             if k!=&a.id || a.at_revision>self.revision || !self.pr_belonged_to(&a.pr_id, &a.task_id) || !self.card_released(&a.presentation_id) && !self.interactions.get(&a.presentation_id).is_some_and(|i|i.scope==(Scope::Task{task_id:a.task_id.clone()}) && matches!(&i.payload,InteractionPayload::Delivery{targets,..} if targets.contains(&DeliveryTarget::PullRequest{pr_id:a.pr_id.clone(),head:a.head.clone()}))){return fail("invalid_input","Merge authorization relation mismatch")};
-            if let Some(agent) = &a.claimed_by {
-                if !self.agents.contains_key(agent) {
+            if let Some(agent) = &a.claimed_by
+                && !self.agents.contains_key(agent) {
                     return fail("not_found", "Merge attempt Agent missing");
                 }
-            }
         }
         for (task_id, checklist) in chosen(&self.checklists, only.map(|r| &r.checklists)) {
             let Some(task) = self.tasks.get(task_id) else { return fail("invalid_input", "Invalid checklist relation") };

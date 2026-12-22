@@ -437,6 +437,7 @@ impl Answer {
     }
 }
 
+#[cfg(all(test, not(feature = "real-hosts")))]
 pub(crate) async fn answer(service: &Service, device_id: &str, body: &[u8]) -> Vec<u8> {
     answered(service, device_id, body, crate::app_requests::Route::InProcess).await.body
 }

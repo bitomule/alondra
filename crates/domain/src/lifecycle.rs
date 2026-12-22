@@ -1118,7 +1118,7 @@ fn waits_on<'a>(cards: impl Iterator<Item = &'a Card>) -> Option<LiveState> {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct ActiveExecution(Execution);
+struct ActiveExecution(Box<Execution>);
 impl ActiveExecution {
     fn new(execution: Execution) -> Result<Self, Refusal> {
         let reserved = execution.resource == ResourceEvidence::Reserved
@@ -1129,14 +1129,14 @@ impl ActiveExecution {
         {
             return Err(Refusal::InvalidState);
         }
-        Ok(Self(execution))
+        Ok(Self(Box::new(execution)))
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Session {
     Absent(Inputs),
-    Present(Execution),
+    Present(Box<Execution>),
 }
 impl Session {
     fn execution(&self) -> Option<&Execution> {
@@ -2040,7 +2040,7 @@ fn progress_with_input(
             queue_input(execution, input)?;
             Ok(State::InProgress(Progress::Executing {
                 stage,
-                execution: ActiveExecution::new(execution.clone())?,
+                execution: ActiveExecution::new(Execution::clone(execution))?,
             }))
         }
     }

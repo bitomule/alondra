@@ -1,7 +1,6 @@
 //! The task list moves only when a task's state moves: what a node does inside its turn reaches its
 //! task's detail, never the list nor the changes feed of a client that has only the list open.
 use alondra_engine_live::node_reports::ReportsOf as _;
-use alondra_engine_sdk::sdk_owner::SdkOwners as _;
 use alondra_engine_sdk::sdk_owner::Driver;
 use crate::engine_tests::engine_fixtures::owner::*;
 use alondra_domain_model::*;

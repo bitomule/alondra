@@ -4,7 +4,6 @@
 //! waits for, and the fact that ends the wait reaches the node and moves the task on. A turn with
 //! nothing of that kind wakes the node once, and the next one is a case for the orchestrator,
 use alondra_domain_model::*;
-use alondra_views as views;
 use crate::inbox_items;
 use alondra_core::text::Lang;
 use alondra_views::{Client, RenderContext, Transport, build, live::LiveSnapshot};
@@ -292,7 +291,7 @@ fn approve_plan(s: &mut DomainState) {
         task_id: "t".into(), generation: 1, epoch: 3, hold: Hold::Plan, tool: Some("ExitPlanMode".into()), input: json!({}), mcp_server: None,
         prompt: DecisionPrompt::Card {
             body: PLAN.into(), options: Hold::Plan.options(),
-            card: CardSpec::new(CardKind::Review, "Rename the queue").content(ContentKind::Plan, PLAN),
+            card: CardSpec::new(CardKind::Review, "Rename the queue").content(ContentKind::Plan, PLAN).into(),
         },
     });
     let card = decision_card_id(&"t".into(), 1, 3);
@@ -465,10 +464,6 @@ pub(super) fn rewoken(s: &mut DomainState, id: &str, prefix: &str, mut input: St
         input = next;
     }
     input
-}
-
-fn held(s: &DomainState) -> Vec<(String, ProviderHold)> {
-    s.claude_held().into_iter().map(|held| (held.task.0, held.hold)).collect()
 }
 
 pub(super) fn last(s: &DomainState, task: &str) -> LifecycleRecord {

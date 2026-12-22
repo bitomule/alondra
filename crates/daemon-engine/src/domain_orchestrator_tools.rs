@@ -277,9 +277,17 @@ pub(crate) fn ambiguous_model(model: &str, offering: &[alondra_core::accounts::P
     DomainError::new("invalid_input", format!("“{model}” is offered by {}: name it {}", names.join(" and "), qualified.join(" or ")))
 }
 
-pub fn native_launch(domain: &dyn Runtime, home: &Path, task: &alondra_domain_model::Task, requested: &alondra_core::options::Resolved, file: &alondra_core::options::OptionsFile, body: &LaunchBody, prior_native: bool, reopening: bool)
+/// What a task ran before this launch: a native session of its own, or a reopening.
+#[derive(Clone, Copy, Default)]
+pub struct PriorLaunch {
+    pub native: bool,
+    pub reopening: bool,
+}
+
+pub fn native_launch(domain: &dyn Runtime, home: &Path, task: &alondra_domain_model::Task, requested: &alondra_core::options::Resolved, file: &alondra_core::options::OptionsFile, body: &LaunchBody, prior: PriorLaunch)
     -> Result<Option<(alondra_core::options::Resolved, alondra_core::accounts::AccountKey, String)>, DomainError>
 {
+    let PriorLaunch { native: prior_native, reopening } = prior;
     use alondra_core::accounts::Provider;
     use alondra_core::model_selection::{ModelKey, ModelProfile, TaskSelection};
     if requested.selection.is_none() && task.selection.is_none() && requested.effort != alondra_core::options::AUTO {
@@ -462,7 +470,7 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
     let reopening = current.pending_reopening(&task.id).map(str::to_owned);
     let prior_native = reopening.is_none() && (task.started || current.lifecycle_journal.get(&task.id).is_some_and(|records|records.iter()
         .any(|record|matches!(record,alondra_domain_model::LifecycleRecord::Admitted{execution:Some(_),..}|alondra_domain_model::LifecycleRecord::ResourceAvailable))));
-    let mut assigned_before = task.agent_id.clone();
+    let assigned_before = task.agent_id.clone();
     let replaced = match (&assigned_before, body.replace) {
         (Some(old), true) => Some(old.clone()),
         (None, true) => return Err(DomainError::new("invalid_input", format!("{} has no node to replace: launch it without replace", body.task))),
@@ -524,7 +532,7 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
     if prior_native && (pinned.is_some_and(|account|account!=task.account_key()) || body.provider.is_some_and(|provider|provider!=task.provider)) {
         return Err(DomainError::new("active_account_immutable","Choose account and provider when creating a node. The existing native session keeps its original account"));
     }
-    let mut native = native_launch(domain, home, task, &requested, &file, &body, prior_native, reopening.is_some())
+    let mut native = native_launch(domain, home, task, &requested, &file, &body, PriorLaunch { native: prior_native, reopening: reopening.is_some() })
         .map_err(|error| match domain.live().usage_pause.current() {
             Some(exhausted) if error.code == "account_unavailable" => usage_refusal(domain, &task.id, &exhausted),
             _ => error,
@@ -607,7 +615,7 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
     };
     let worktrees_root = recorded.map(|record| record.root).or_else(|| file.worktrees_root.clone());
     let slug = alondra_engine_ports::worktrees::slug(&task.id.0);
-    let pr_head = current.pull_requests.values().filter(|pr| pr.task_id == task.id).map(|pr| pr.head.as_str()).last();
+    let pr_head = current.pull_requests.values().filter(|pr| pr.task_id == task.id).map(|pr| pr.head.as_str()).next_back();
     if let Err(error) = alondra_engine_ports::task_worktrees::of(domain.ports()).restore_idle(domain, &task.id).await {
         log!("could not make the released worktree of {} again: {error:#}", task.id);
     }

@@ -522,11 +522,9 @@ impl TaskLifecycle {
         if execution.activity.rests()
             && execution.resource == ResourceEvidence::Available
             && !held
-        {
-            if let Some(input) = execution.inbox.pop_front() {
+            && let Some(input) = execution.inbox.pop_front() {
                 execution.activity = Activity::InputPending(input);
             }
-        }
         if forced_card.is_none()
             && requested_card.is_none()
             && matches!(execution.activity, Activity::Resting)
@@ -557,7 +555,7 @@ impl TaskLifecycle {
                     State::InProgress(Progress::Waiting {
                         stage: *stage,
                         cards: Decisions::one(card),
-                        session: Session::Present(execution),
+                        session: Session::Present(Box::new(execution)),
                     })
                 } else {
                     State::InProgress(Progress::Executing {
@@ -579,11 +577,10 @@ impl TaskLifecycle {
                     updated.retain(|_, card| card.callback.as_ref() != Some(callback));
                 }
                 updated.retain(|_, card| card.callback.as_ref().is_none_or(|callback| !ended_callbacks.contains(callback)));
-                if let Some(card) = requested_card {
-                    if updated.insert(card.id.clone(), card).is_some() {
+                if let Some(card) = requested_card
+                    && updated.insert(card.id.clone(), card).is_some() {
                         return Err(Refusal::DuplicateObligation);
                     }
-                }
                 if let Some(card) = forced_card {
                     if updated
                         .get(&card.id)
@@ -612,7 +609,7 @@ impl TaskLifecycle {
                             },
                         );
                         *cards = Decisions::new(updated)?;
-                        *session = Session::Present(execution);
+                        *session = Session::Present(Box::new(execution));
                     } else {
                         self.state = State::InProgress(Progress::Executing {
                             stage: *stage,
@@ -621,7 +618,7 @@ impl TaskLifecycle {
                     }
                 } else {
                     *cards = Decisions::new(updated)?;
-                    *session = Session::Present(execution);
+                    *session = Session::Present(Box::new(execution));
                 }
             }
             State::InProgress(Progress::Dependency {
@@ -634,11 +631,10 @@ impl TaskLifecycle {
                     decisions.retain(|_, card| card.callback.as_ref() != Some(&callback));
                 }
                 decisions.retain(|_, card| card.callback.as_ref().is_none_or(|callback| !ended_callbacks.contains(callback)));
-                if let Some(card) = requested_card {
-                    if decisions.insert(card.id.clone(), card).is_some() {
+                if let Some(card) = requested_card
+                    && decisions.insert(card.id.clone(), card).is_some() {
                         return Err(Refusal::DuplicateObligation);
                     }
-                }
                 if let Some(card) = forced_card {
                     if decisions
                         .get(&card.id)
@@ -648,7 +644,7 @@ impl TaskLifecycle {
                     }
                     decisions.entry(card.id.clone()).or_insert(card);
                 }
-                *session = Session::Present(execution);
+                *session = Session::Present(Box::new(execution));
             }
             State::Delivered(delivered) => {
                 if unprompted {
@@ -662,11 +658,10 @@ impl TaskLifecycle {
                 delivered
                     .decisions
                     .retain(|_, card| card.callback.as_ref().is_none_or(|callback| !ended_callbacks.contains(callback)));
-                if let Some(card) = requested_card {
-                    if delivered.decisions.insert(card.id.clone(), card).is_some() {
+                if let Some(card) = requested_card
+                    && delivered.decisions.insert(card.id.clone(), card).is_some() {
                         return Err(Refusal::DuplicateObligation);
                     }
-                }
                 if let Some(card) = forced_card {
                     if delivered
                         .decisions
@@ -702,12 +697,12 @@ impl TaskLifecycle {
                         }
                     }
                 }
-                delivered.session = Session::Present(execution);
+                delivered.session = Session::Present(Box::new(execution));
             }
             // A task that is closing has nobody to ask how it goes on: the end of its host, or its
             // takeover, is kept for the drain, which still owes everything the task owed when it began to close.
             State::Finishing(finishing) if host_end.is_some() || takeover_fact => {
-                finishing.session = Session::Present(execution);
+                finishing.session = Session::Present(Box::new(execution));
             }
             State::Finishing(_)
             | State::Unstarted { .. }

@@ -91,6 +91,8 @@ pub(super) fn digest(envelope: &Envelope) -> Result<[u8; 32]> {
     Ok(Sha256::digest(bytes).into())
 }
 
+type StoredReceipt = (String, Option<Vec<u8>>, Option<Vec<u8>>, Option<Vec<u8>>);
+
 enum Stored {
     Reply(Vec<u8>),
     Running,
@@ -334,7 +336,7 @@ impl Service {
         let result = self.journal.off_runtime(move |journal| {
             let _physical = physical;
             let c = journal.db()?;
-            let stored: Option<(String, Option<Vec<u8>>, Option<Vec<u8>>, Option<Vec<u8>>)> = c.query_row(
+            let stored: Option<StoredReceipt> = c.query_row(
                 "SELECT state,response,recovery_digest,recovery_binding FROM service_receipts WHERE sender=?1 AND request_id=?2 AND (response IS NULL OR length(response)<=?3)",
                 params![sender_owned,id,i64::try_from(MAX_RELAY_RESPONSE)?], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?))).optional()?;
             let running = || inflight.lock_or_recover("the work in flight").contains_key(&(sender_owned.clone(), id.clone()));

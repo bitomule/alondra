@@ -64,7 +64,7 @@ impl Catalog {
             })
             .filter(|template| template.pieces.iter().any(|p| matches!(p, Piece::Text(t) if t.chars().any(char::is_alphabetic))))
             .collect();
-        templates.sort_by(|a, b| b.fixed.cmp(&a.fixed));
+        templates.sort_by_key(|template| std::cmp::Reverse(template.fixed));
         Catalog { templates, vocabulary: vocabulary.lines().filter(|w| !w.is_empty()).map(str::to_owned).collect() }
     }
 

@@ -10,7 +10,7 @@ use crate::locks::Poisonable as _;
 use alondra_core::machine_incident::{ MACHINE_FIXED_OPTION, MACHINE_PREFIX, MachineCard, MachineCause, MachineResource};
 use alondra_view_model::Lang;
 use alondra_domain_model::TaskId;
-use alondra_core::{Machine, MemoryPressure, Millis, now_millis};
+use alondra_core::{Machine, Millis, now_millis};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -26,6 +26,8 @@ use std::time::Duration;
 use alondra_engine_ports::Runtime;
 use crate::machine_state::{MacState, NoRoom};
 use alondra_engine_ports::usage::Alerts;
+#[cfg(test)]
+use alondra_core::MemoryPressure;
 
 pub(crate) const FILE: &str = "machine-incident.json";
 /// Measurements in a row past the recovery line that end an incident: one alone may be a blip.
@@ -625,6 +627,7 @@ impl MachineWatch {
     }
 
     /// Swap and disk budget beside the queue hold, for the throttled log.
+    #[cfg(test)]
     pub(crate) fn disk_detail(&self, working: &BTreeMap<TaskId, Option<String>>, project: Option<&str>, now: Millis) -> Option<String> {
         self.disk_decision(working, project, None, &|_| false, now).detail
     }
@@ -681,7 +684,11 @@ impl MachineWatch {
 
     fn forget(&self, sessions: &[String]) {
         let mut record = self.record();
-        if sessions.iter().fold(false, |any, session| record.declared.remove(session).is_some() || any) {
+        let mut removed = false;
+        for session in sessions {
+            removed |= record.declared.remove(session).is_some();
+        }
+        if removed {
             self.save(&record);
         }
     }
@@ -1118,10 +1125,6 @@ mod tests {
         assert!(watch.measure_peaks(free, &at_work, 0), "the gate looks again once their stretches began");
         assert_eq!(watch.disk_reserved(&at_work), 7 * GB);
         assert_eq!(watch.disk_room(&at_work, Some("alondra"), 0), None, "7 GB for the nodes at work and 8 GB for the next start fit over the 5 GB line");
-    }
-
-    fn space(free: u64) -> alondra_engine_ports::disk::Space {
-        alondra_engine_ports::disk::Space { free, purgeable: 0, total: 37 * GB }
     }
 
     #[test]

@@ -61,12 +61,12 @@ struct Checkpoint {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     idled: bool,
     /// Written while Alondra followed Code Mode scripts as work: read from older checkpoints, never written.
-    #[serde(default, skip_serializing)]
-    code_cells: Option<IgnoredAny>,
-    #[serde(default, skip_serializing)]
-    ended_cells: Option<IgnoredAny>,
-    #[serde(default, skip_serializing)]
-    completed_root_turn: Option<IgnoredAny>,
+    #[serde(default, skip_serializing, rename = "code_cells")]
+    _code_cells: Option<IgnoredAny>,
+    #[serde(default, skip_serializing, rename = "ended_cells")]
+    _ended_cells: Option<IgnoredAny>,
+    #[serde(default, skip_serializing, rename = "completed_root_turn")]
+    _completed_root_turn: Option<IgnoredAny>,
 }
 /// Work keys of the scripts older releases opened; they end on the first observation after an upgrade.
 const LEGACY_CELL_WORK: &str = "code-cell:";
@@ -285,8 +285,8 @@ fn fold(batch: &OrderedObservation, state: &mut Checkpoint, method: &str, params
             for id in ended{state.child_groups.remove(&id);end_work(batch,state,&id,facts,true)?;}
         }
         "turn/started" => {
-            if let Some(id) = params.pointer("/turn/id").and_then(Value::as_str) {
-                if state.turn.is_none() && !state.accepted.contains_key(id) && !state.accepted_plans.contains_key(id) {
+            if let Some(id) = params.pointer("/turn/id").and_then(Value::as_str)
+                && state.turn.is_none() && !state.accepted.contains_key(id) && !state.accepted_plans.contains_key(id) {
                     let turn = native_turn(batch, &state.process, id)?;
                     if let Some(legacy)=state.continuation.take(){state.continuations.insert(legacy);}
                     let resumed=state.continuations.iter().find(|id|!state.child_continuations.contains_key(*id)).cloned();if let Some(id)=&resumed{state.continuations.remove(id);}
@@ -297,7 +297,6 @@ fn fold(batch: &OrderedObservation, state: &mut Checkpoint, method: &str, params
                     consume_continuations(state,facts,None)?;
                     state.turn = Some(id.to_owned());if state.model_turn.as_deref()!=Some(id){state.model_turn=None;state.rerouted_turn=None;}
                 }
-            }
         }
         "turn/completed" => {
             let id = params.pointer("/turn/id").and_then(Value::as_str);
@@ -341,8 +340,8 @@ fn fold(batch: &OrderedObservation, state: &mut Checkpoint, method: &str, params
             let item = params.get("item").unwrap_or(&Value::Null);
             let item_type = string(item, "type").unwrap_or("");
             let id = string(item, "id").unwrap_or("");
-            if item_type == "userMessage" {
-                if let (Some(turn), Some(client)) = (string(params, "turnId"), string(item, "clientId")) {
+            if item_type == "userMessage"
+                && let (Some(turn), Some(client)) = (string(params, "turnId"), string(item, "clientId")) {
                     if state.accepted.get(turn).map(String::as_str) == Some(client) {
                         let input = lookup(client)?;
                         match state.turn.as_deref() {
@@ -362,12 +361,9 @@ fn fold(batch: &OrderedObservation, state: &mut Checkpoint, method: &str, params
                         let started=state.input_starts.remove(client);consume_continuations(state,facts,started)?;
                     }
                 }
-            }
-            if item_type=="subAgentActivity"{
-                if matches!(string(item,"kind"),Some("started"|"interacted")) && let Some(child)=string(item,"agentThreadId"){
-                    if state.child_activations.contains_key(child){state.child_activations.insert(child.into(),id.into());}
-                }
-            }
+            if item_type=="subAgentActivity"
+                && matches!(string(item,"kind"),Some("started"|"interacted")) && let Some(child)=string(item,"agentThreadId")
+                    && state.child_activations.contains_key(child){state.child_activations.insert(child.into(),id.into());}
             if item_type=="collabAgentToolCall"{
                 let activating=matches!(string(item,"tool"),Some("spawnAgent"|"sendInput"|"resumeAgent"|"followupTask"));
                 let key=format!("collab:{id}");

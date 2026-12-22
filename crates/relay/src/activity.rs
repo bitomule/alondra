@@ -91,7 +91,7 @@ pub fn valid_phone_id(id: &str) -> bool {
 /// 64 to 512 hexadecimal digits.
 pub fn valid_token(token: &str) -> bool {
     (MIN_TOKEN_HEX..=MAX_TOKEN_HEX).contains(&token.len())
-        && token.len() % 2 == 0
+        && token.len().is_multiple_of(2)
         && token.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
@@ -323,7 +323,7 @@ impl Phone {
     /// The newest Macs first, as many as fit in one push, and how many were left out.
     pub fn content_state(&self, fits: impl Fn(&Value) -> bool) -> Value {
         let mut reports: Vec<&Report> = self.reports.values().collect();
-        reports.sort_by(|a, b| b.received_at_ms.cmp(&a.received_at_ms));
+        reports.sort_by_key(|report| std::cmp::Reverse(report.received_at_ms));
         reports.truncate(MAX_MACS);
         loop {
             let state = json!({

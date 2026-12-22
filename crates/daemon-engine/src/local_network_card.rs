@@ -49,7 +49,7 @@ pub(crate) fn under_launcher() -> bool {
 
 pub async fn run(domain: Arc<dyn Runtime>) {
     let launcher = under_launcher();
-    watch(domain, || (crate::local_network::current(), crate::local_network::denied_for()), || crate::local_network::check(), launcher, TICK).await
+    watch(domain, || (crate::local_network::current(), crate::local_network::denied_for()), crate::local_network::check, launcher, TICK).await
 }
 
 fn open_cards(domain: &dyn Runtime) -> Vec<InteractionId> {

@@ -258,12 +258,6 @@ mod tests {
         });
     }
 
-    fn agent_outbox(domain: &Arc<dyn Runtime>, agent: &str) -> Vec<(i64, String)> {
-        domain.store().lock().unwrap().pending_messages().unwrap().into_iter()
-            .filter(|m| m.agent_id.as_deref() == Some(agent))
-            .map(|m| (m.id, m.state)).collect()
-    }
-
     #[test]
     fn answered_question_delivery_contains_only_the_users_answer() {
         let fixture = Fixture::new();
@@ -608,7 +602,7 @@ mod tests {
             interaction_id: "p".into(),
             decision: SuggestionDecision::NewTask {
                 task_id: "t-readme".into(), request_id: "r-readme".into(), title: "Update the README flag".into(),
-                launch: alondra_domain_model::LaunchPlan::new("readme", "/tmp"), dependencies: Default::default(), note: None,
+                launch: Box::new(alondra_domain_model::LaunchPlan::new("readme", "/tmp")), dependencies: Default::default(), note: None,
             },
         });
         assert_eq!(rendered_for(&domain, "p", "agent"),

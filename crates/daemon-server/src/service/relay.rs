@@ -489,14 +489,11 @@ impl Service {
 
     pub(super) async fn send_device_push(
         &self,
-        id: &str,
         device: &Device,
-        binding: &str,
-        payload: &Value,
-        with_sound: bool,
-        delivery: PushDelivery,
+        push: crate::push_transport::DevicePush<'_>,
         epoch: &mut Option<[u8; 16]>,
     ) -> Result<()> {
+        let crate::push_transport::DevicePush { device: id, binding, delivery, with_sound, payload } = push;
         self.require_device_approval(id, device, Transport::Relay)?;
         let (payload, with_sound) = match delivery {
             PushDelivery::Alert => self.journal.quiet_hours(id)?.apply(payload, with_sound, local_minutes()),

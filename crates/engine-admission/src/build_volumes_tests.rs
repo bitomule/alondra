@@ -6,7 +6,7 @@ use crate::domain_runtime::DomainRuntime;
 use alondra_core::Machine;
 use alondra_domain_model::{Actor, Command, WorktreeOrigin};
 use alondra_engine_doubles::disk::Disks;
-use alondra_engine_ports::disk::{Disk, Space, Volume};
+use alondra_engine_ports::disk::{Space, Volume};
 use alondra_view_model::{Lang, Level};
 use std::path::Path;
 
@@ -105,7 +105,7 @@ fn a_task_waits_when_a_link_of_its_checkout_leads_to_a_low_volume() {
     assert_eq!(ask(&domain, "echo", SAMPLE), Err(build_disk_hold(32 * MB, "/code/app/.bazel-links/bazel-out")));
     let state = domain.state().unwrap();
     let hold = ask(&domain, "echo", SAMPLE).unwrap_err();
-    assert_eq!(hold_line(&state, 1, "echo", TaskPriority::Normal, &hold, &[], &[], 0).unwrap(),
+    assert_eq!(hold_line(&state, HeldQueue { queued: 1, head: "echo", priority: TaskPriority::Normal, paused: 0 }, &hold, &[], &[]).unwrap(),
         "the admission gate holds 1 waiting (next echo, Normal): the disk “Build” has no room for one more build: 32 MB free of 5.0 GB needed, reached through /code/app/.bazel-links/bazel-out");
     assert_eq!(queued_text(&*domain, &"echo".into(), SAMPLE),
         "It waits in the queue, 1 of 1: the disk “Build” has no room for one more build (32 MB free of 5.0 GB needed, reached through /code/app/.bazel-links/bazel-out). Alondra starts it by itself when its turn comes; you do not need to launch it again.");

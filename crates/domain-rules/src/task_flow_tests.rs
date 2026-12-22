@@ -46,7 +46,7 @@ fn plan_card() -> Command {
     let body = "# Refunds pay 40 EUR\n\n- [ ] Pay 40 EUR on a full refund (billing.refunds/full)\n";
     let card = CardSpec::new(CardKind::Review, "Review the plan").content(ContentKind::Plan, body);
     Command::RecordDecisionRequest { task_id: "t".into(), generation: 1, epoch: 7, hold: Hold::Plan, tool: Some("plan".into()), input: serde_json::json!({}), mcp_server: None,
-        prompt: DecisionPrompt::Card { body: body.into(), options: Hold::Plan.options_offering(false), card } }
+        prompt: DecisionPrompt::Card { body: body.into(), options: Hold::Plan.options_offering(false), card: card.into() } }
 }
 fn plan_id() -> InteractionId {
     decision_card_id(&"t".into(), 1, 7)
@@ -1108,7 +1108,7 @@ fn pending_input(s: &DomainState) -> String {
 }
 fn start_turn(s: &mut DomainState, generation: u64, turn: &str) {
     let input = pending_input(s);
-    must(s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation, facts: vec![RuntimeObservation::TurnStarted { turn: turn.into(), input: input.into() }] });
+    must(s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation, facts: vec![RuntimeObservation::TurnStarted { turn: turn.into(), input }] });
 }
 /// `owes_validator`, with the change of role run: the validator `c` works on round 1.
 fn in_validation() -> DomainState {
@@ -1118,7 +1118,7 @@ fn in_validation() -> DomainState {
     admit(&mut s, "c", 3);
     let input = pending_input(&s);
     must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 3, facts: vec![
-        RuntimeObservation::ResourceAvailable, RuntimeObservation::TurnStarted { turn: "turn-v".into(), input: input.into() }] });
+        RuntimeObservation::ResourceAvailable, RuntimeObservation::TurnStarted { turn: "turn-v".into(), input }] });
     s
 }
 fn judge(subject: &str, kind: ValidationKind) -> Command {
@@ -1341,7 +1341,7 @@ fn past_the_limit_of_stops_alondra_cancels_nothing_and_the_task_waits_for_the_us
     assert_eq!(s.pull_requests[&PrId::from(PR)].state, PrState::Open);
     assert!(s.host_releasable(&"t".into()), "the validator rests on the card, so its host ends");
     assert_eq!((t.stages.handover.clone(), t.pending_selection.clone()), (None, None), "no change of role is owed and no new agent starts");
-    assert_eq!(s.interactions.values().filter(|i| i.recipient == Recipient::User && s.open(i)).map(|i| i.id.clone()).collect::<Vec<_>>(), [card.clone()],
+    assert_eq!(s.interactions.values().filter(|i| i.recipient == Recipient::User && s.open(i)).map(|i| i.id.clone()).collect::<Vec<_>>(), std::slice::from_ref(&card),
         "one card for the user");
     assert_eq!(options(&s, &card), [STOPPED_GO_ON, STOPPED_REVIEW_AS_IS, STOPPED_CANCEL]);
     let body = &s.interactions[&card].card.content.as_ref().expect("what it lacks").body;

@@ -101,7 +101,9 @@ pub enum Step {
 
 pub struct Plan {
     pub steps: Vec<Step>,
+    #[cfg(test)]
     pub config: FileConfig,
+    #[cfg(test)]
     pub conflicts: Vec<String>,
 }
 
@@ -124,6 +126,7 @@ fn claude_context_in(paths: &Paths, label: &str, env: &impl Fn(&str) -> Option<S
     context
 }
 
+#[cfg(test)]
 fn legacy_default_profile(plist: &serde_json::Value, home: &Path) -> bool {
     let Some(vars) = plist.get("EnvironmentVariables") else { return false; };
     let default = home.join(".claude");
@@ -135,6 +138,7 @@ fn legacy_default_profile(plist: &serde_json::Value, home: &Path) -> bool {
 // A legacy default could have been intentional. Only repair it when the old
 // namespace is unauthenticated and the implicit namespace is already authenticated.
 // No login, credential copy or profile mutation is performed by these probes.
+#[cfg(test)]
 fn resolve_legacy_profile(context: crate::claude_auth::ContextEnv, legacy: bool) -> Result<crate::claude_auth::ContextEnv> {
     if !legacy || context.status()? { return Ok(context); }
     let mut implicit = context.clone();
@@ -187,6 +191,7 @@ fn as_map(c: &FileConfig) -> BTreeMap<String, String> {
     }
 }
 
+#[cfg(test)]
 pub fn plan(wanted: &FileConfig, apns: Option<&Apns>, args: &Args, paths: &Paths, seen: &Observed) -> Plan {
     plan_with_context(wanted, apns, args, paths, seen, None)
 }
@@ -256,7 +261,13 @@ fn plan_with_context(wanted: &FileConfig, apns: Option<&Apns>, args: &Args, path
             Ok(plist) => plist,
             Err(error) => {
                 conflicts.push(error.to_string());
-                return Plan { steps: vec![], config: merged, conflicts };
+                return Plan {
+                    steps: vec![],
+                    #[cfg(test)]
+                    config: merged,
+                    #[cfg(test)]
+                    conflicts,
+                };
             }
         };
         let domain = format!("gui/{}", paths.uid);
@@ -318,7 +329,13 @@ fn plan_with_context(wanted: &FileConfig, apns: Option<&Apns>, args: &Args, path
             }
         }
     }
-    Plan { steps, config: merged, conflicts }
+    Plan {
+        steps,
+        #[cfg(test)]
+        config: merged,
+        #[cfg(test)]
+        conflicts,
+    }
 }
 
 /// Settings the old plist carried as environment variables. The old daemon always bridged
@@ -441,6 +458,7 @@ fn unload(
     bail!(tr!("this HOME's daemon did not stop after launchctl bootout", "el daemon de este HOME no se paró tras launchctl bootout"))
 }
 
+#[cfg(test)]
 fn ensure_no_running_daemons(mut pids: impl FnMut() -> Result<Vec<i32>>) -> Result<()> {
     let running = pids()?;
     anyhow::ensure!(
@@ -450,6 +468,7 @@ fn ensure_no_running_daemons(mut pids: impl FnMut() -> Result<Vec<i32>>) -> Resu
     Ok(())
 }
 
+#[cfg(test)]
 fn release_home_lock_then(
     home_lock: &mut Option<alondra_core::home_lock::HomeLock>,
     launch: impl FnOnce() -> Result<()>,
@@ -458,6 +477,7 @@ fn release_home_lock_then(
     launch()
 }
 
+#[cfg(test)]
 fn bootstrap_then_record(
     home_lock: &mut Option<alondra_core::home_lock::HomeLock>,
     bootstrap: impl FnOnce() -> Result<()>,
@@ -638,7 +658,7 @@ fn observe(paths: &Paths, label: &str, apns: Option<&Apns>, args: &Args, context
     let read = |p: PathBuf| std::fs::read_to_string(p).ok();
     let connected = read(paths.alondra_home.join(alondra_core::options::FILE_NAME)).and_then(|text| alondra_core::options::OptionsFile::parse(&text).ok()).map(|options| options.accounts.connected_providers().to_vec()).unwrap_or_default();
     let claude_enabled = connected.contains(&alondra_core::accounts::Provider::Claude) && !args.skip_plugin;
-    let plugins = if claude_enabled { plugin_list(&context) } else { None };
+    let plugins = if claude_enabled { plugin_list(context) } else { None };
     Observed {
         connected,
         config: read(paths.config()),
@@ -648,9 +668,9 @@ fn observe(paths: &Paths, label: &str, apns: Option<&Apns>, args: &Args, context
         other_services: other_services(paths, label),
         binaries: paths.bin.join("alondrad").is_file() && paths.bin.join("alondra").is_file(),
         apns_key_exists: apns.is_some_and(|a| a.key_path.is_file()),
-        claude: claude_enabled && claude_output(&context, &["--version"]).is_some(),
-        marketplace: claude_enabled && has_marketplace(&context),
-        marketplace_path: if claude_enabled { marketplace_path(&context) } else { None },
+        claude: claude_enabled && claude_output(context, &["--version"]).is_some(),
+        marketplace: claude_enabled && has_marketplace(context),
+        marketplace_path: if claude_enabled { marketplace_path(context) } else { None },
         enabled_globally: plugins.as_ref().map(enabled_globally).unwrap_or_default(),
         launcher_outdated: launcher_outdated(paths),
     }

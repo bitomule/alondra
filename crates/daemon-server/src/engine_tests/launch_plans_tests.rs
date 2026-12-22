@@ -132,7 +132,7 @@ fn a_suggestion_that_becomes_a_task_has_its_plan_checked_like_any_new_task() {
     let settle = |launch: LaunchPlan| Command::SettleSuggestion {
         interaction_id: "p".into(),
         decision: alondra_domain_model::SuggestionDecision::NewTask {
-            task_id: "readme".into(), request_id: "r-readme".into(), title: "README".into(), launch,
+            task_id: "readme".into(), request_id: "r-readme".into(), title: "README".into(), launch: Box::new(launch),
             dependencies: Default::default(), note: None,
         },
     };

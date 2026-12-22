@@ -254,6 +254,12 @@ pub struct Real {
     context: RefCell<Option<Result<crate::claude_auth::ContextEnv, String>>>,
 }
 
+impl Default for Real {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Real {
     pub fn new() -> Self {
         let env = |k: &str| std::env::var(k).ok();
@@ -444,7 +450,8 @@ impl System for Real {
 
     fn set_projects(&self, folder: &Path) -> Result<()> {
         let file = self.home.join(alondra_core::options::FILE_NAME);
-        crate::setup_projects::select(file, &self.env_home, &self.cwd(), Some(folder), true, false, &mut std::io::empty(), &mut std::io::sink())?
+        let mode = crate::setup_projects::Mode { no_input: true, dry_run: false };
+        crate::setup_projects::select(file, &self.env_home, &self.cwd(), Some(folder), mode, &mut std::io::empty(), &mut std::io::sink())?
             .store()
             .map(|_| ())
     }

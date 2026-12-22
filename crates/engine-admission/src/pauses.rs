@@ -12,10 +12,8 @@
 //! comes back the same way.
 use crate::engine::EngineOf as _;
 use alondra_engine_ports::Runtime;
-use alondra_domain_model::{ApiRetry, DomainState, TaskId, TaskState};
+use alondra_domain_model::{DomainState, TaskId, TaskState};
 use alondra_core::Millis;
-use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
 
 const TERMINATE_AFTER: Millis = 10_000;
 const KILL_AFTER: Millis = 20_000;

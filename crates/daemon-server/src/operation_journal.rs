@@ -244,15 +244,14 @@ pub(crate) fn descriptor(
             |row| Ok((row.get(0)?, row.get(1)?, counter_at(row, 2)?)),
         )
         .optional()?;
-    if let Some((binding, epoch, generation)) = prior {
-        if binding == scope.binding && epoch == scope.data_epoch {
+    if let Some((binding, epoch, generation)) = prior
+        && binding == scope.binding && epoch == scope.data_epoch {
             verify(tx, scope, generation, backend)?;
             return Ok(Descriptor {
                 data_epoch: epoch,
                 generation,
             });
         }
-    }
     let current: u64 = tx.query_row(
         "SELECT generation FROM operation_meta WHERE singleton=1",
         [],
@@ -390,12 +389,11 @@ fn merge(mut ranges: Vec<Range>) -> Result<Vec<Range>> {
             range.first > 0 && range.first <= range.last && range.last <= MAX_OPERATION_COUNTER,
             "invalid acknowledgement range"
         );
-        if let Some(last) = merged.last_mut() {
-            if range.first <= last.last + 1 {
+        if let Some(last) = merged.last_mut()
+            && range.first <= last.last + 1 {
                 last.last = last.last.max(range.last);
                 continue;
             }
-        }
         merged.push(range);
     }
     anyhow::ensure!(

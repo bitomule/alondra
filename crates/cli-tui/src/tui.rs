@@ -147,8 +147,7 @@ use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::time::{Duration, Instant};
 
 use alondra_domain_model::{
-    AgentId, AttachmentRef, AvailableAction, Command, DeliveryTarget, Interaction, InteractionId,
-    Revision, TaskId,
+    AgentId, AttachmentRef,
 };
 use alondra_core::now_millis;
 use crate::client::Delivery;
@@ -164,24 +163,20 @@ use ratatui::DefaultTerminal;
 use serde_json::{Value, json};
 
 use crate::client::{Client, Target as MacTarget};
-use crate::i18n;
 use crate::routes::urlencode;
 use crate::ops;
-use crate::runtime::{Activity, Runtime, TaskHistory};
+use crate::runtime::Runtime;
 use dropped::{Chip, Upload};
 use input::TextInput;
 use keys::{Cmd, Keymap};
 use md::Block;
 
-const SETTLE_MS: i64 = 700;
 const FLASH_MS: i64 = 4500;
 /// How long a notice that an answer did not arrive stays on screen.
 const NOTICE_MS: i64 = 12_000;
 const CLOCK_MS: i64 = 20_000;
 const IDLE_POLL: Duration = Duration::from_millis(250);
 const ACTIVITY_EVERY: Duration = Duration::from_secs(30);
-/// Threads move with every tool call, which does not move the domain: the open agent asks again this often.
-const THREADS_EVERY_MS: i64 = 10_000;
 const PREVIEW_PIXELS: u32 = 480;
 const PAIRING_POLL: Duration = Duration::from_secs(2);
 const PAIRING_ARMING: Duration = Duration::from_millis(1500);
@@ -612,12 +607,8 @@ impl Target {
 pub enum Remote {
     Idle,
     Pending,
-    Done {
-        query: String,
-        via: String,
-        sessions: Vec<String>,
-    },
-    Failed(String),
+    Done,
+    Failed,
 }
 
 pub struct Search {
@@ -666,18 +657,10 @@ enum Msg {
         request: Value,
         result: Result<ViewActionReply, Delivery>,
     },
+    #[cfg(test)]
     Offline,
     SyncError(String),
     Opened(String),
-    TaskActions {
-        task: TaskId,
-        revision: Revision,
-        result: Result<Vec<AvailableAction>, String>,
-    },
-    /// The daemon's runtime readings; `None` from one that does not serve them.
-    Runtime(Option<Box<Runtime>>),
-    /// The local daemon's own readings: machine, usage and update state.
-    Daemon(Option<Box<Runtime>>),
     /// What the daemon answered to Connect on the card of the tasks waiting for `server`.
     McpOpened {
         card: String,
@@ -712,14 +695,6 @@ enum Msg {
         result: Result<ViewDocument, String>,
     },
     Issues(Result<(Vec<alondra_core::issues::Issue>, Option<String>), String>),
-    Threads {
-        agent: AgentId,
-        threads: Option<Vec<Activity>>,
-    },
-    History {
-        task: TaskId,
-        result: Result<TaskHistory, String>,
-    },
     PendingDevices(Vec<PendingDevice>),
     DaemonIdentity(identity::Answer),
     PairingAnswered {
@@ -784,7 +759,6 @@ pub struct App {
     agent_idx: usize,
     pub agent_scroll: usize,
     pub agent_detail_scroll: usize,
-    pub agent_view: View,
     pub agent_zoom: bool,
     /// A step that takes a second press within a few seconds, until when, and the key that
     /// answers it; Esc or any other key cancels.
@@ -835,11 +809,6 @@ pub struct App {
     pub pictures: pictures::Pictures,
     /// Whether the reader writes its links as terminal hyperlinks.
     pub hyperlinks: bool,
-    /// What each thread of the selected agent does, as its own route last said.
-    pub threads: Option<(AgentId, Vec<Activity>)>,
-    threads_asked: Option<(AgentId, Revision, i64)>,
-    pub histories: HashMap<TaskId, TaskHistory>,
-    history_asked: HashSet<(TaskId, Revision)>,
     activity_told: Option<Instant>,
     pub flash: Option<Flash>,
     /// The text the mouse selects, in the panels the last frame drew.
@@ -853,10 +822,8 @@ pub struct App {
     pub focus: Pane,
     pub detail_view: View,
     pub task_sel: Option<tasks::TaskKey>,
-    task_idx: usize,
     pub task_scroll: usize,
     pub task_detail_scroll: usize,
-    pub task_view: View,
     pub task_zoom: bool,
     /// Sections the daemon sends folded that the user opened.
     pub open_sections: BTreeSet<String>,
@@ -868,11 +835,6 @@ pub struct App {
     pub open_folds: BTreeSet<String>,
     /// The rows of each opened section, fetched apart: the list view only says how many there are.
     pub section_pages: BTreeMap<String, alondra_view_model::Section>,
-    /// The selected task's controls as the daemon computed them, by the revision they were read at.
-    pub task_actions: HashMap<TaskId, (Revision, Vec<AvailableAction>)>,
-    task_actions_asked: HashSet<(TaskId, Revision)>,
-    /// Interactions read one by one as the user opens them; the projection no longer carries them.
-    pub interactions: HashMap<InteractionId, Interaction>,
     pub cmdline: Option<TextInput>,
     keymap: Keymap,
     last_clock: i64,
@@ -938,14 +900,6 @@ pub fn run() -> Result<()> {
     ratatui::restore();
     crate::pty::reset_terminal_modes();
     res
-}
-
-fn background_sync_error(error: &anyhow::Error, prefix: &str) -> Msg {
-    if error.is::<alondra_client_port::account::AccountBusy>() {
-        Msg::Offline
-    } else {
-        Msg::SyncError(format!("{prefix}{error}"))
-    }
 }
 
 fn draw(terminal: &mut DefaultTerminal, app: &mut App) -> Result<()> {
@@ -1108,7 +1062,7 @@ fn quits(macs: &mut [(App, Receiver<Msg>)], active: usize) -> bool {
 /// What the new process takes over: this Mac's screen and composer, and every Mac's answers
 /// still on their way.
 fn handover(macs: &mut [(App, Receiver<Msg>)]) -> restore::Restore {
-    let mut state = macs[0].0.to_restore();
+    let mut state = macs[0].0.take_restore();
     state.unconfirmed = macs
         .iter()
         .map(|(app, _)| restore::MacAnswers { mac: app.mac_id(), answers: app.optimistic.unconfirmed() })
@@ -1239,13 +1193,13 @@ fn validate_view_fields(fields: &[alondra_view_model::Field], values: &Value) ->
     Ok(())
 }
 
-/// The Mac's default app for a URL or file, through `open`. Tests never open one, and a sandbox
-/// TUI given `ALONDRA_SANDBOX_OPENED` writes it there instead, for a journey to follow.
 #[cfg(test)]
 thread_local! {
     static OPENED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
+/// The Mac's default app for a URL or file, through `open`. Tests never open one, and a sandbox
+/// TUI given `ALONDRA_SANDBOX_OPENED` writes it there instead, for a journey to follow.
 fn open_with_mac(target: &str) {
     #[cfg(test)]
     OPENED.with(|opened| opened.borrow_mut().push(target.to_owned()));
@@ -1347,6 +1301,7 @@ fn quick_look(path: &str) {
 }
 
 impl App {
+    #[cfg(test)]
     fn new(tx: SyncSender<Msg>) -> Self {
         Self::with_target(tx, MacTarget::Local)
     }
@@ -1386,7 +1341,6 @@ impl App {
             agent_idx: 0,
             agent_scroll: 0,
             agent_detail_scroll: 0,
-            agent_view: View::default(),
             agent_zoom: false,
             modal: None,
             left_on: HashMap::new(),
@@ -1419,10 +1373,6 @@ impl App {
             loading: HashSet::new(),
             pictures: pictures::Pictures::new(cfg!(test).then(ratatui_image::picker::Picker::halfblocks)),
             hyperlinks: false,
-            threads: None,
-            threads_asked: None,
-            histories: HashMap::new(),
-            history_asked: HashSet::new(),
             activity_told: None,
             flash: None,
             mouse: selection::Mouse::default(),
@@ -1435,19 +1385,14 @@ impl App {
             focus: Pane::List,
             detail_view: View::default(),
             task_sel: None,
-            task_idx: 0,
             task_scroll: 0,
             task_detail_scroll: 0,
-            task_view: View::default(),
             task_zoom: false,
             open_sections: BTreeSet::new(),
             open_rows: BTreeSet::new(),
             open_checks: BTreeSet::new(),
             open_folds: BTreeSet::new(),
             section_pages: BTreeMap::new(),
-            task_actions: HashMap::new(),
-            task_actions_asked: HashSet::new(),
-            interactions: HashMap::new(),
             cmdline: None,
             keymap: Keymap::default(),
             last_clock: now_millis(),
@@ -2325,20 +2270,10 @@ impl App {
                         self.close_settled_card(&key, view);
                     }
                 } else if self.selected_view_key().as_deref() == Some(&key) {
-                    if key.starts_with("search") {
-                        if let Some(search) = self.search.as_mut() {
-                            let query = search.query();
-                            let sessions = view_render::rows(&view)
-                                .into_iter()
-                                .map(|(row, _)| row.id.clone())
-                                .collect();
-                            search.remote = Remote::Done {
-                                query,
-                                via: "Views".into(),
-                                sessions,
-                            };
+                    if key.starts_with("search")
+                        && let Some(search) = self.search.as_mut() {
+                            search.remote = Remote::Done;
                         }
-                    }
                     self.card_view_asked = None;
                     self.view_data_epoch = Some(view.data_epoch.clone());
                     self.card_view = Some(view);
@@ -2359,11 +2294,10 @@ impl App {
                 }
                 self.settings_read_failed(&key, &error);
                 if self.card_view_asked.as_deref() == Some(&key) {
-                    if key.starts_with("search") {
-                        if let Some(search) = self.search.as_mut() {
-                            search.remote = Remote::Failed(error.clone());
+                    if key.starts_with("search")
+                        && let Some(search) = self.search.as_mut() {
+                            search.remote = Remote::Failed;
                         }
-                    }
                     self.card_view_asked = None;
                     self.fail(error);
                 }
@@ -2400,24 +2334,10 @@ impl App {
             Msg::DiskVersion { version, disk } => self.disk_checked(version, disk),
             Msg::SyncError(error) => self.fail(error),
             Msg::Opened(text) => self.flash(text),
+            #[cfg(test)]
             Msg::Offline => {
                 self.connection.lost(now_millis());
             }
-            Msg::TaskActions {
-                task,
-                revision,
-                result,
-            } => match result {
-                Ok(actions) => {
-                    self.task_actions.insert(task, (revision, actions));
-                }
-                Err(error) => {
-                    self.task_actions_asked.remove(&(task, revision));
-                    self.fail(error);
-                }
-            },
-            Msg::Runtime(runtime) => self.runtime = runtime.map(|r| *r),
-            Msg::Daemon(daemon) => self.daemon = daemon.map(|d| *d),
             Msg::DaemonIdentity(answer) => self.daemon_identity = Some(answer),
             Msg::PendingDevices(pending) => {
                 let now = now_millis();
@@ -2524,17 +2444,6 @@ impl App {
                     f.issues_loaded(result);
                 }
             }
-            Msg::Threads {
-                agent,
-                threads: Some(threads),
-            } => self.threads = Some((agent, threads)),
-            Msg::Threads { threads: None, .. } => {}
-            Msg::History { task, result } => match result {
-                Ok(history) => {
-                    self.histories.insert(task, history);
-                }
-                Err(e) => self.fail(trf!("Task history: {e}", "Historia de la tarea: {e}")),
-            },
         }
     }
 
@@ -2741,12 +2650,12 @@ impl App {
             self.reader = None;
         }
         self.review_sent = Some(key);
-        let sent = if agent.is_empty() {
+        
+        if agent.is_empty() {
             tr!("Comments sent", "Comentarios enviados").to_owned()
         } else {
             trf!("Comments sent to {agent}", "Comentarios enviados a {agent}")
-        };
-        sent
+        }
     }
 
     fn show_again(&mut self, origin: Option<Key>) {
@@ -2998,7 +2907,6 @@ impl App {
         self.focus = Pane::List;
         self.agent_zoom = false;
         self.task_zoom = false;
-        self.threads_asked = None;
         self.card_view = None;
         self.card_view_asked = None;
         self.home_view = None;
@@ -3177,7 +3085,7 @@ impl App {
     }
 
     fn submit(&mut self) {
-        let Some(mut c) = self.composer.take() else {
+        let Some(c) = self.composer.take() else {
             return;
         };
         let text = c.input.text().trim().to_string();
@@ -3522,7 +3430,6 @@ impl App {
                 folds: BTreeSet::new(),
             });
             self.rebuild_reader();
-            return;
         }
     }
 
@@ -4133,19 +4040,5 @@ fn comments_delivered(reply: &serde_json::Value, ok: String) -> Result<String, S
         None | Some(Ok(State::Handed | State::Dispatching)) => Ok(ok),
         Some(Ok(state)) => Err(crate::delivery::state_text(state).to_owned()),
         Some(Err(_)) => Err(tr!("Unknown delivery outcome", "Resultado de entrega desconocido").to_owned()),
-    }
-}
-
-/// The daemon's reason an action is off, in the user's language where it is one it names.
-pub fn unavailable(action: &AvailableAction) -> String {
-    let reason = action.disabled_reason.clone().unwrap_or_default();
-    match reason.as_str() {
-        "already_read" => tr!("It is already read", "Ya está leído").into(),
-        "task_not_active" => {
-            tr!("The task is no longer active", "La tarea ya no está activa").into()
-        }
-        "invalid_action_for_kind" => tr!("It is already answered", "Ya está contestada").into(),
-        "forbidden" => tr!("It is not addressed to you", "No va dirigida a ti").into(),
-        _ => reason,
     }
 }

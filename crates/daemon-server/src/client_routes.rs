@@ -41,6 +41,8 @@ pub(crate) use pr_details::Viewed;
 #[cfg(test)]
 pub(crate) use pr_details::FakePrView;
 
+pub(crate) type PublishedGauges = Option<(alondra_core::clock::Instant, Vec<alondra_view_model::Gauge>, Vec<alondra_view_model::Gauge>)>;
+
 pub struct Client {
     shared: std::sync::Weak<Self>,
     pub(crate) read_work: crate::blocking_work::BlockingWork,
@@ -49,7 +51,7 @@ pub struct Client {
     home: PathBuf,
     pub(crate) gauges: alondra_engine_ports::machine::Gauges,
     /// A holder that panics leaves it whole, so it is recovered: `views::live` empties it instead.
-    pub(crate) views_gauges: std::sync::Mutex<Option<(alondra_core::clock::Instant, Vec<alondra_view_model::Gauge>, Vec<alondra_view_model::Gauge>)>>,
+    pub(crate) views_gauges: std::sync::Mutex<PublishedGauges>,
     pub(crate) details: pr_details::PrDetails,
     /// The parts of GitHub given in place of the registered one, each `None` until given. A
     /// holder that panics leaves it whole, so it is recovered: one `Arc` swapped or cloned.
@@ -475,14 +477,14 @@ impl Client {
             Some((machine, usage, _)) => (json!(machine), json!(usage)),
             None => (Value::Null, Value::Null),
         };
-        let nodes = alondra_engine_ports::live_view::runtime_nodes(self.api.live.nodes(&*self.domain), &state, |task| state_times.get(task).copied());
+        let nodes = alondra_engine_ports::live_view::runtime_nodes(self.api.live.nodes(&*self.domain), state, |task| state_times.get(task).copied());
         let tasks: serde_json::Map<String, Value> = state.tasks.iter().map(|(id, task)| {
             let (_, effort) = launches.get(&task.request_id).cloned().unwrap_or_default();
             (id.0.clone(), json!({"project": task.project, "state_since": state_times.get(id),
                 "effort": effort, "cancel_reason": cancel_reasons.get(id)}))
         }).collect();
         let requests: serde_json::Map<String, Value> = state.requests.iter().map(|(id, request)| {
-            let answer = request.answer.clone().or_else(|| request_answer(&state, &id.0));
+            let answer = request.answer.clone().or_else(|| request_answer(state, &id.0));
             (id.0.clone(), json!({"created_at": request_times.get(id),
                 "withdrawn": request.withdrawn, "answer": answer, "title": request.title}))
         }).collect();

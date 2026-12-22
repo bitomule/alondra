@@ -65,7 +65,7 @@ mod tests {
     use std::cell::RefCell;
 
     thread_local! {
-        static HOME: RefCell<PathBuf> = RefCell::new(PathBuf::new());
+        static HOME: RefCell<PathBuf> = const { RefCell::new(PathBuf::new()) };
     }
 
     fn home() -> PathBuf {

@@ -12,12 +12,12 @@ use ratatui::widgets::{
     Wrap,
 };
 
-use super::md::{self, str_width, truncate, wrap};
+use super::md::{self, truncate, wrap};
 use super::usage_sheet::{USAGE, draw_usage_sheet, usage_badge};
 use super::palette::{ACCENT, DIM, TEXT, section_label, selection_bar, title_text};
 use super::selection::{Region, Zone};
 use super::{App, FlashKind, Key, Pane, Screen, Target, View, unavailable};
-use crate::i18n::{self, Occupancy};
+use crate::i18n;
 use crate::runtime::RuntimeNode;
 use alondra_core::NodeState;
 
@@ -176,25 +176,6 @@ fn keycap(k: &str) -> Span<'static> {
     )
 }
 
-fn fit(spans: Vec<Span<'static>>, width: usize) -> Line<'static> {
-    let mut out = vec![];
-    let mut w = 0;
-    for s in spans {
-        let sw = s.width();
-        if w + sw <= width {
-            w += sw;
-            out.push(s);
-        } else {
-            let rest = width.saturating_sub(w);
-            if rest > 1 {
-                out.push(Span::styled(truncate(&s.content, rest), s.style));
-            }
-            break;
-        }
-    }
-    Line::from(out)
-}
-
 fn scrollbar(f: &mut Frame, area: Rect, total: usize, pos: usize) {
     if total <= area.height as usize {
         return;
@@ -266,44 +247,6 @@ fn centered_lines(f: &mut Frame, area: Rect, lines: Vec<Line<'static>>) {
     );
 }
 
-
-pub(super) fn state_color(s: NodeState) -> Color {
-    match s {
-        NodeState::WaitingAnswer => Color::Yellow,
-        NodeState::YourTurn => ACCENT,
-        NodeState::WaitingMerge => Color::Green,
-        NodeState::Idle => Color::DarkGray,
-        NodeState::Delivered => Color::Cyan,
-        NodeState::WaitingMachine => Color::LightRed,
-        NodeState::Working => Color::Green,
-        NodeState::Done => DIM,
-    }
-}
-
-/// The orchestrator keeps its node state's colour; every other session is busy, free or waiting.
-pub(super) fn node_color(n: &RuntimeNode) -> Color {
-    if n.is_orchestrator {
-        return state_color(n.state);
-    }
-    match Occupancy::of(n) {
-        Occupancy::Busy => Color::Green,
-        Occupancy::Free => TEXT,
-        Occupancy::WaitingMachine => Color::LightRed,
-    }
-}
-
-/// The glyph, name and colour of an inbox item's kind, as the daemon names it.
-pub fn kind_glyph(kind: &str) -> (&'static str, &'static str, Color) {
-    match kind {
-        "information" => ("•", tr!("information", "información"), Color::LightBlue),
-        "question" => ("?", tr!("question", "pregunta"), ACCENT),
-        "action_request" => ("▶", tr!("your turn", "te toca"), ACCENT),
-        "delivery" => ("✓", tr!("delivery", "entrega"), Color::Green),
-        "pull_request" => ("⇄", "PR", Color::Green),
-        "document_review" => ("▤", tr!("document", "documento"), Color::Cyan),
-        _ => ("·", tr!("item", "elemento"), TEXT),
-    }
-}
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Tab {
@@ -656,7 +599,7 @@ fn draw_views_inbox_list(
         }
         let folded = super::view_render::folded(home, section, &app.open_sections);
         if let Some(title) = &section.title {
-            let count = section.count.unwrap_or_else(|| section.items.len() as u32);
+            let count = section.count.unwrap_or(section.items.len() as u32);
             let header = super::view_render::header_key(home, section);
             let selected = header
                 .as_ref()
@@ -1186,11 +1129,10 @@ fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
     });
     md::hyperlinks(f.buffer_mut(), doc, &r.blocks, app.hyperlinks);
     app.pictures.draw(f, &places, r.scroll, Rect { x: doc.x + 3, width: width as u16, ..doc }.intersection(doc));
-    if r.picking {
-        if let Some(b) = r.blocks.get(r.cursor).filter(|b| b.targets.len() > 1) {
+    if r.picking
+        && let Some(b) = r.blocks.get(r.cursor).filter(|b| b.targets.len() > 1) {
             draw_targets(f, doc, &b.targets, r.copying);
         }
-    }
     scrollbar(f, doc, total, r.scroll);
     if let Some(side) = side {
         let cursor = r.cursor;
@@ -1518,7 +1460,7 @@ fn chip_line(chips: &[super::dropped::Chip]) -> Line<'static> {
 
 fn draw_composer(f: &mut Frame, app: &App, area: Rect, preview_h: u16) -> Option<Rect> {
     let c = app.composer.as_ref()?;
-    let mut title = match &c.target {
+    let title = match &c.target {
         Target::ViewAction { label, secret: true, .. } => {
             let l = md::one_line(label);
             trf!("{l} · the value stays hidden", "{l} · el valor no se muestra")
@@ -1681,7 +1623,7 @@ fn header_actions(section: &alondra_view_model::Section, header: &[Span], width:
         if !spans.is_empty() {
             spans.push(Span::raw("  "));
         }
-        spans.push(keycap(&hint));
+        spans.push(keycap(hint));
         spans.push(Span::styled(format!(" {}", md::inline_text(&action.label)), Style::new().fg(DIM)));
     }
     let used: usize = header.iter().chain(&spans).map(Span::width).sum();

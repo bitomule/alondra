@@ -1,6 +1,5 @@
 //! Local raw-evidence/controller transaction regression, not a native SDK integration test.
-#[path = "../../agent-application/tests/support/controller.rs"]
-mod fixture_controller;
+use crate::fixture_controller;
 use fixture_controller::WorkerController;
 use alondra_provider_host::{HostNormalizer, HostOwner, HostScope, InputRecord, SessionRecord};
 use alondra_agent_application::{DurableAdapter, InputMetadata};
@@ -19,8 +18,7 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex};
-#[path = "../../test_support.rs"]
-mod test_support;
+use crate::test_support;
 const SESSION: &str = "20000000-0000-4000-8000-000000000001";
 const FIRST: &str = "20000000-0000-4000-8000-000000000002";
 const SECOND: &str = "20000000-0000-4000-8000-000000000003";

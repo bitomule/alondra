@@ -1,6 +1,5 @@
 //! Synthetic producer flows through the same DomainRuntime used by the v2 MCP HTTP route.
 use super::*;
-use crate::locks::Poisonable as _;
 use crate::domain_authority::Principal;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -208,13 +207,11 @@ fn names() -> Value {
 }
 
 fn problems(fixture: &Fixture) -> Vec<Interaction> {
-    fixture.runtime.state().unwrap().interactions.values().cloned()
-        .filter(|i| i.card.kind == CardKind::Problem).collect()
+    fixture.runtime.state().unwrap().interactions.values().filter(|&i| i.card.kind == CardKind::Problem).cloned().collect()
 }
 
 fn refused_notices(fixture: &Fixture) -> Vec<Interaction> {
-    fixture.runtime.state().unwrap().interactions.values().cloned()
-        .filter(|i| matches!(i.system_card, Some(SystemCard::RefusedCards { .. }))).collect()
+    fixture.runtime.state().unwrap().interactions.values().filter(|&i| matches!(i.system_card, Some(SystemCard::RefusedCards { .. }))).cloned().collect()
 }
 
 /// Case 4 of the card audit: «… is stuck: Alondra refused its card» reached the user. The
@@ -443,10 +440,10 @@ fn the_sweep_keeps_what_an_open_task_or_card_needs_and_lists_the_rest() {
     fixture.agent(json!({"kind":"present_result", "task_id":"sweep-task", "interaction_id":"sweep-card",
         "body":"See ![shot](/files?path=files/images/shot.png)", "targets":[{"kind":"text","text":"x"}], "is_final":false})).unwrap();
     let open = swept(&fixture);
-    assert_eq!(open["results/sweep-task"], false, "its task is open");
-    assert_eq!(open["tasks/sweep-task"], false, "its task is open");
-    assert_eq!(open["images/shot.png"], false, "its card is in the inbox");
-    assert_eq!(open["images/orphan.png"], true, "nobody names it and it is old");
+    assert!(!open["results/sweep-task"], "its task is open");
+    assert!(!open["tasks/sweep-task"], "its task is open");
+    assert!(!open["images/shot.png"], "its card is in the inbox");
+    assert!(open["images/orphan.png"], "nobody names it and it is old");
 
     fixture.agent(json!({"kind":"present_result", "task_id":"sweep-task", "interaction_id":"sweep-final",
         "body":"Done", "targets":[{"kind":"text","text":"Done"}], "is_final":true})).unwrap();
@@ -454,7 +451,7 @@ fn the_sweep_keeps_what_an_open_task_or_card_needs_and_lists_the_rest() {
     fixture.end_node("sweep-task");
     fixture.user(json!({"kind":"accept_delivery", "presentation_id":"sweep-card", "targets":[{"kind":"text","text":"x"}]})).ok();
     let closed = swept(&fixture);
-    assert_eq!(closed["tasks/sweep-task"], true, "scratch goes with its task");
-    assert_eq!(closed["results/sweep-task"], true, "the saved result is older than two weeks");
-    assert_eq!(closed["images/orphan.png"], true);
+    assert!(closed["tasks/sweep-task"], "scratch goes with its task");
+    assert!(closed["results/sweep-task"], "the saved result is older than two weeks");
+    assert!(closed["images/orphan.png"]);
 }

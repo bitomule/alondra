@@ -457,7 +457,7 @@ fn a_thread_of_the_blocking_pool_holds_no_virtual_time_after_its_wait() {
 fn each_virtual_clock_has_its_own_deadlines_and_the_system_clock_none() {
     let first = VirtualRuntime::new(EPOCH).unwrap();
     let second = VirtualRuntime::new(EPOCH).unwrap();
-    let pending = first.block_on(async { sleep(HOUR) });
+    let pending = first.block_on(async { Some(sleep(HOUR)) });
     assert!(first.block_on(async { deadline_within(HOUR) }));
     assert!(!second.block_on(async { deadline_within(HOUR) }));
     assert_ne!(first.clock(), second.clock());

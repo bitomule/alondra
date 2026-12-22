@@ -1,7 +1,6 @@
 //! A Task that waits for another takes no plan: its node's plan is denied without a card, a plan
 //! already open is not approved, and only the orchestrator ends the wait.
 use alondra_domain_model::*;
-use alondra_views as views;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use alondra_domain_rules::Apply as _;
@@ -20,7 +19,7 @@ fn a_plan_open_when_the_task_starts_to_wait_is_not_approved_until_the_orchestrat
     let before = s.clone();
     let error = exec(&mut s, user(), answer(&card, Hold::APPROVE)).unwrap_err();
     assert_eq!(error.code, "task_waiting");
-    assert_eq!(error.refusal, Some(Refusal::WaitsForTask { title: "Task d".into() }));
+    assert_eq!(error.refusal.as_deref(), Some(&Refusal::WaitsForTask { title: "Task d".into() }));
     assert_eq!(s, before, "a refused approval changes nothing");
     assert_eq!(alondra_views::refusal_text(error.refusal.as_ref().unwrap(), alondra_core::text::Lang::Es),
         "Esta tarea espera a «Task d»: su plan se podrá aprobar cuando termine esa espera.");
@@ -44,7 +43,7 @@ fn sdk_plan(epoch: u64) -> Command {
         task_id: "t".into(), generation: 1, epoch, hold: Hold::Plan, tool: Some("ExitPlanMode".into()), input: json!({}), mcp_server: None,
         prompt: DecisionPrompt::Card {
             body: PLAN.into(), options: Hold::Plan.options(),
-            card: CardSpec::new(CardKind::Review, "Offer Pause").content(ContentKind::Plan, PLAN),
+            card: CardSpec::new(CardKind::Review, "Offer Pause").content(ContentKind::Plan, PLAN).into(),
         },
     }
 }
@@ -64,10 +63,6 @@ fn state(s: &DomainState) -> TaskState {
 
 fn orchestrator() -> Actor {
     Actor::Orchestrator { generation: 0 }
-}
-
-pub(super) fn node(id: &str) -> Actor {
-    Actor::Agent { agent_id: id.into() }
 }
 
 pub(super) fn exec(s: &mut DomainState, actor: Actor, command: Command) -> Result<CommandOutcome, DomainError> {
@@ -107,11 +102,6 @@ pub(super) fn world() -> DomainState {
     });
     must(&mut s, orchestrator(), Command::TitleRequest { request_id: "r".into(), title: "Work".into() });
     s
-}
-
-fn lifecycle(s: &DomainState, task: &str) -> (TaskState, bool, Option<AgentId>, Option<TaskEnding>) {
-    let t = &s.tasks[&TaskId::from(task)];
-    (t.state, t.started, t.agent_id.clone(), t.ending)
 }
 
 /// The texts the store keeps for a journal's inputs.
@@ -175,10 +165,6 @@ fn sdk_turn_on_provider(s: &mut DomainState, provider: alondra_core::accounts::P
         RuntimeObservation::TurnStarted { turn: turn.into(), input },
     ] });
     format!("{TURN_ENDED_PREFIX}{id}-1-{turn}")
-}
-
-fn held(s: &DomainState) -> Vec<(String, ProviderHold)> {
-    s.claude_held().into_iter().map(|held| (held.task.0, held.hold)).collect()
 }
 
 pub(super) fn last(s: &DomainState, task: &str) -> LifecycleRecord {

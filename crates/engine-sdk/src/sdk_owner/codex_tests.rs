@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 #[cfg(feature = "real-hosts")]
 use crate::host_fixtures::runfile;
 use super::fixtures::*;
+use super::fixtures::Hosts;
 #[cfg(not(feature = "real-hosts"))]
 use super::step_fixtures::{instruct, tell};
 #[cfg(feature = "real-hosts")]
@@ -236,7 +237,7 @@ fn transition_target(slice:&Slice,model:&str,effort:&str)->(alondra_core::model_
 }
 #[cfg(not(feature = "real-hosts"))]
 fn native_transition_request(slice:&Slice,intent:alondra_core::model_selection::TaskSelection,target:alondra_core::model_selection::ModelSelection,stamp:&str)->serde_json::Value{
-    crate::provider_transition::request(&*slice.domain,&user(),&TASK.into(),AccountKey::new(Provider::Codex,AccountId::default_account()),target,intent,"User selected this native model",stamp,||Ok(())).unwrap()
+    crate::provider_transition::request(&*slice.domain,&user(),&TASK.into(),crate::provider_transition::SelectionChange{account: AccountKey::new(Provider::Codex,AccountId::default_account()), model: target, intent, reason: "User selected this native model", expected_selection: stamp},||Ok(())).unwrap()
 }
 #[cfg(not(feature = "real-hosts"))]
 #[test]
@@ -245,8 +246,8 @@ fn codex_transition_rechecks_authority_and_stale_selection_without_persisting_a_
     let mut driver=launch(&slice);slice.settle(&mut driver);
     let(intent,target,stamp)=transition_target(&slice,"fixture-second","high");
     let before=slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].selection.clone();
-    let error=crate::provider_transition::request(&*slice.domain,&user(),&TASK.into(),AccountKey::new(Provider::Codex,AccountId::default_account()),target.clone(),intent.clone(),"User selected native model",&stamp,||Err(DomainError::new("forbidden","Device authorization was revoked"))).unwrap_err();assert_eq!(error.code,"forbidden");
-    let error=crate::provider_transition::request(&*slice.domain,&user(),&TASK.into(),AccountKey::new(Provider::Codex,AccountId::default_account()),target,intent,"User selected native model","stale",||Ok(())).unwrap_err();assert_eq!(error.code,"stale_selection");
+    let error=crate::provider_transition::request(&*slice.domain,&user(),&TASK.into(),crate::provider_transition::SelectionChange{account: AccountKey::new(Provider::Codex,AccountId::default_account()), model: target.clone(), intent: intent.clone(), reason: "User selected native model", expected_selection: &stamp},||Err(DomainError::new("forbidden","Device authorization was revoked"))).unwrap_err();assert_eq!(error.code,"forbidden");
+    let error=crate::provider_transition::request(&*slice.domain,&user(),&TASK.into(),crate::provider_transition::SelectionChange{account: AccountKey::new(Provider::Codex,AccountId::default_account()), model: target, intent, reason: "User selected native model", expected_selection: "stale"},||Ok(())).unwrap_err();assert_eq!(error.code,"stale_selection");
     let state=slice.domain.state().unwrap();assert_eq!(state.tasks[&TaskId::from(TASK)].selection,before);assert!(state.tasks[&TaskId::from(TASK)].pending_selection.is_none());
     assert_eq!(slice.observer().query_row("SELECT count(*) FROM provider_transition_steps",[],|row|row.get::<_,i64>(0)).unwrap(),0);
     driver.stop().unwrap();
@@ -307,15 +308,16 @@ fn codex_active_account_provider_and_unverified_effort_changes_have_no_native_or
     let slice=Slice::new();let trace=configured(&slice,"complete");slice.domain.enable_sdk(slice.backend.clone());let mut driver=launch(&slice);slice.settle(&mut driver);
     let before=slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].selection.clone();
     let(intent,target,stamp)=transition_target(&slice,"fixture-model","low");
-    let error=crate::provider_transition::request(&*slice.domain,&user(),&TASK.into(),AccountKey::new(Provider::Codex,AccountId::default_account()),target,intent,"Change effort",&stamp,||Ok(())).unwrap_err();assert_eq!(error.code,"unsupported_live_effort");
+    let error=crate::provider_transition::request(&*slice.domain,&user(),&TASK.into(),crate::provider_transition::SelectionChange{account: AccountKey::new(Provider::Codex,AccountId::default_account()), model: target, intent, reason: "Change effort", expected_selection: &stamp},||Ok(())).unwrap_err();assert_eq!(error.code,"unsupported_live_effort");
     let(intent,target,stamp)=transition_target(&slice,"fixture-second","high");
     for account in [AccountKey::new(Provider::Codex,AccountId::parse("other").unwrap()),AccountKey::new(Provider::Claude,AccountId::default_account())]{
-        let error=crate::provider_transition::request(&*slice.domain,&user(),&TASK.into(),account,target.clone(),intent.clone(),"Change account",&stamp,||Ok(())).unwrap_err();assert_eq!(error.code,"immutable_account");
+        let error=crate::provider_transition::request(&*slice.domain,&user(),&TASK.into(),crate::provider_transition::SelectionChange{account, model: target.clone(), intent: intent.clone(), reason: "Change account", expected_selection: &stamp},||Ok(())).unwrap_err();assert_eq!(error.code,"immutable_account");
     }
     let state=slice.domain.state().unwrap();assert_eq!(state.tasks[&TaskId::from(TASK)].selection,before);assert!(state.tasks[&TaskId::from(TASK)].pending_selection.is_none());
     assert_eq!(slice.observer().query_row("SELECT count(*) FROM provider_transition_steps",[],|row|row.get::<_,i64>(0)).unwrap(),0);assert_eq!(transcript(&trace).iter().filter(|message|message["method"]=="initialize").count(),1);driver.stop().unwrap();
 }
 
+type UsageRow = (String, i64, i64, i64, i64, Option<i64>, bool);
 
 #[cfg(not(feature = "real-hosts"))]
 #[test]
@@ -323,7 +325,7 @@ fn codex_native_token_samples_reach_usage_only_through_the_owner_transaction(){
     let slice=Slice::new();configured(&slice,"complete");
     let path=slice._home.join("codex-backend.json");let mut backend:SdkBackend=serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();backend.native_environment.insert("ALONDRA_FAKE_TOKEN_USAGE".into(),"1".into());std::fs::write(path,serde_json::to_vec(&backend).unwrap()).unwrap();
     let mut driver=launch(&slice);slice.settle(&mut driver);
-    let rows:Vec<(String,i64,i64,i64,i64,Option<i64>,bool)>=slice.observer().prepare("SELECT model,input,output,cache_read,cache_write,cost_micros,complete FROM usage_sessions WHERE task_id=?1 AND provider='codex'").unwrap().query_map([TASK],|row|Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?,row.get(5)?,row.get(6)?))).unwrap().map(Result::unwrap).collect();
+    let rows:Vec<UsageRow>=slice.observer().prepare("SELECT model,input,output,cache_read,cache_write,cost_micros,complete FROM usage_sessions WHERE task_id=?1 AND provider='codex'").unwrap().query_map([TASK],|row|Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?,row.get(5)?,row.get(6)?))).unwrap().map(Result::unwrap).collect();
     let wakes=i64::from(alondra_domain::EMPTY_TURN_WAKES);assert_eq!(rows,vec![("codex/fixture-model".into(),20*wakes,10*wakes,0,0,None,false)],"the first unknown baseline is skipped and only the deltas measured after it, one per wake, are attributed, with no invented price");driver.stop().unwrap();
 }
 
@@ -535,7 +537,7 @@ fn a_codex_plan_approved_after_its_turn_ended_commits_the_new_turn_under_the_sam
     let epoch = state.lifecycle_journal[&TaskId::from(TASK)].iter().find_map(|record| match record {
         LifecycleRecord::DecisionAsked { epoch, .. } => Some(*epoch), _ => None,
     }).unwrap();
-    assert!(state.interactions[&InteractionId::from(card.as_str())].card.content.as_ref().is_some_and(|content| serde_json::to_value(&content.kind).unwrap() == serde_json::json!("plan")));
+    assert!(state.interactions[&InteractionId::from(card.as_str())].card.content.as_ref().is_some_and(|content| serde_json::to_value(content.kind).unwrap() == serde_json::json!("plan")));
     let owner = driver.agent().clone();
     let original_execution = Slice::lifecycle(&*slice.domain).execution().cloned().unwrap();
     let before = transcript(&trace);
@@ -2006,7 +2008,7 @@ fn built_on_an_ended_task(slice:&Slice,earlier:&str,size:usize){
     let earlier:TaskId=earlier.into();
     slice.run(&Actor::Orchestrator{generation:0},&format!("{earlier}-task"),Command::CreateTask{priority: Default::default(),
         plan_items:None,continues:None,task_id:earlier.clone(),request_id:"sdk-slice-request".into(),title:format!("Research {earlier}"),
-        agent_id:None,review_prs:false,dependencies:BTreeSet::new(),stack:None,launch:Some(LaunchPlan::new(&earlier.to_string(),slice.worktree.to_str().unwrap())),
+        agent_id:None,review_prs:false,dependencies:BTreeSet::new(),stack:None,launch:Some(LaunchPlan::new(earlier.to_string(),slice.worktree.to_str().unwrap())),
     });
     let node=format!("{earlier}-node");
     slice.run(&system(),&format!("{earlier}-register"),Command::RegisterAgent{agent_id:node.as_str().into(),name:node.clone(),at:0});
@@ -2523,7 +2525,7 @@ async fn a_model_change_during_a_retake_waits_for_it_and_never_reads_the_host_as
     });
     let (settled, change_settled) = channel();
     let waits = settled.clone();
-    slice.domain.on_takeover_wait(move || drop(waits.send("waits")));
+    slice.domain.on_takeover_wait(move || { let _ = waits.send("waits"); });
     crate::sdk_owner::retake(&*slice.domain, TASK.into());
     tokio::task::block_in_place(|| retake_reserved.recv()).expect("the retake never reserved its owner");
     let (intent, target, stamp) = transition_target(&slice, "fixture-second", "high");
@@ -2533,7 +2535,7 @@ async fn a_model_change_during_a_retake_waits_for_it_and_never_reads_the_host_as
     let advanced = std::thread::scope(|scope| {
         let change = scope.spawn(|| {
             let advanced = handle.block_on(crate::provider_transition::advance(&runtime, &TASK.into()));
-            drop(settled.send("advanced"));
+            let _ = settled.send("advanced");
             advanced
         });
         tokio::task::block_in_place(|| change_settled.recv()).expect("the model change neither adopted nor waited");

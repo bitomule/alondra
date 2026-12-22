@@ -1,7 +1,5 @@
 use alondra_engine_live::node_reports::ReportsOf as _;
 use super::*;
-use alondra_daemon_engine::live::LiveOf as _;
-use alondra_engine_live::contexts::ContextsOf as _;
 use alondra_domain_model::{Actor, AgentId, Command, CommandEnvelope, LaunchPlan, ReadSnapshot, PROTOCOL_VERSION};
 use serde_json::json;
 use std::sync::Arc;
@@ -235,7 +233,7 @@ fn reference_node_row(client: &crate::client_routes::Client, state: &DomainState
     let sdk = (agent.phase == NodePhase::ThroughSdk).then(|| state.sdk_live_of(&agent.id, node_tasks.current(&agent.id)));
     let state_key = match (&agent.phase, reported.activity()) {
         (NodePhase::ThroughSdk, _) => match sdk.as_ref().and_then(Option::as_ref) {
-            Some(live) if matches!(live, alondra_domain::LiveState::Working(alondra_domain::Worker::Turn | alondra_domain::Worker::OwnWork | alondra_domain::Worker::AfterMerge
+            Some(alondra_domain::LiveState::Working(alondra_domain::Worker::Turn | alondra_domain::Worker::OwnWork | alondra_domain::Worker::AfterMerge
                 | alondra_domain::Worker::Alondra(alondra_domain::Step::Starting | alondra_domain::Step::Delivering | alondra_domain::Step::Waking))) => "busy",
             Some(alondra_domain::LiveState::WaitingUser(cards)) if cards.iter().all(|card| state.node_pause_card(card)) => "paused",
             Some(alondra_domain::LiveState::WaitingCapacity(_)) => "waiting_machine",

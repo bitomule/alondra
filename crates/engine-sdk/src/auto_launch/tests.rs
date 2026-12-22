@@ -1,7 +1,6 @@
 // implements: task-flow
 use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use alondra_store_sqlite::AsSqlite as _;
-use crate::gate::GateOf as _;
 use crate::sdk_owner::SdkOwners as _;
 use crate::live::LiveOf as _;
 use super::*;
@@ -15,7 +14,6 @@ use alondra_domain_model::{
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::path::Path;
 use super::fixtures::*;
 
 fn text() -> Vec<DeliveryTarget> {
@@ -319,7 +317,7 @@ async fn a_task_of_a_scheduled_request_needs_its_plan_and_takes_the_schedules_mo
         documents: Default::default(), archived: false, model: None, waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(),
         verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), account: None, provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, allowed: Default::default(), project: None,
     };
-    command(&f.domain, Actor::System, Command::RecordScheduleRunSent { run_id: "run".into(), request, task, finished_at: 101,
+    command(&f.domain, Actor::System, Command::RecordScheduleRunSent { run_id: "run".into(), request: request.into(), task: task.into(), finished_at: 101,
         launch: alondra_domain_model::ScheduleLaunchIntent { name: "scheduled/weekly-run".into(), cwd: f.project.to_str().unwrap().into(),
             prompt: "Improve BlurCamera".into(), options_json: serde_json::to_string(&resolved).unwrap() } });
     let choices = crate::domain_orchestrator_tools::request_choices(&*f.domain, &"weekly".into()).unwrap().expect("the schedule's options are the request's");
@@ -596,7 +594,7 @@ async fn a_dependent_held_by_the_users_decision_starts_after_its_review_with_the
     assert!(auto(&f, "c").is_none(), "nothing claims it while it is held");
     command(&f.domain, Actor::Orchestrator { generation: 0 }, Command::SettlePlanReview { review_id: "decision".into(), task_id: "c".into(),
         outcome: alondra_domain_model::PlanReviewOutcome::PlanChanged {
-            launch: LaunchPlan { mission: Some("Group with 512 px prints".into()), ..plan(&f, "app/c-512") }, reason: "The user chose 512 px".into() } });
+            launch: Box::new(LaunchPlan { mission: Some("Group with 512 px prints".into()), ..plan(&f, "app/c-512") }), reason: "The user chose 512 px".into() } });
     pass(&*f.domain, &f.home).await.unwrap();
     assert_eq!(launches(&f), 1);
     assert_eq!(node_name(&f, "c"), "app/c-512");

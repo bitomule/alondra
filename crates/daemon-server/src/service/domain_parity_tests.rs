@@ -252,7 +252,7 @@ async fn attachments_and_resources_match_on_signed_loopback_and_sealed_service()
                 card: alondra_domain_model::CardSpec::derived(alondra_domain_model::CardKind::Know, "Read the update"),
             },
         }, None, || Ok(()));
-        let error = refused.err().expect("a file outside Alondra's folders is refused when the card is presented");
+        let error = refused.expect_err("a file outside Alondra's folders is refused when the card is presented");
         assert!(error.to_string().contains("private.txt"), "{error}");
         assert!(!domain.state().interactions.contains_key(&format!("unsafe-{index}").into()));
     }
@@ -319,7 +319,7 @@ async fn attachments_and_resources_match_on_signed_loopback_and_sealed_service()
         "/document-revisions/missing/content?offset=0".to_owned(),
     ];
     for (index, path) in paths.iter().enumerate() {
-        let mut local = local_get(&client, &base, &phone_key, device_id, path).await;
+        let local = local_get(&client, &base, &phone_key, device_id, path).await;
         let remote = encrypted(
             &service,
             &phone_key,

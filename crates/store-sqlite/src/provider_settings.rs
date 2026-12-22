@@ -1,13 +1,10 @@
 pub use alondra_engine_ports::journal::settings::{PendingProjection, ProjectionIdentity};
-use std::fs::{self, File, OpenOptions};
-use std::io::{Read, Write};
-use std::os::unix::fs::OpenOptionsExt;
-use std::path::{Path, PathBuf};
+use std::fs::{self, File};
+use std::io::Read;
+use std::path::Path;
 
-use alondra_domain_model::{Actor, CommandEnvelope};
 use anyhow::{Context, Result, ensure};
 use rusqlite::{OptionalExtension, params};
-use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::DomainStore;

@@ -20,6 +20,7 @@ pub use alondra_engine_ports::machine::NoRoom;
 pub const ROOM_WINDOW: Millis = 60_000;
 /// Under macOS's warning, one start every this long, so the memory of each shows before the next.
 pub const WARNING_SPACING: Millis = 3 * 60_000;
+#[cfg(test)]
 const GIB: i64 = 1 << 30;
 const MIB: u64 = 1 << 20;
 /// Free memory no start may take the Mac under.
@@ -86,14 +87,13 @@ impl MacState {
                 return false;
             };
         if self.available_samples.back().is_some_and(|(at, _)| now == *at) { return false; }
-        if let Some(last) = self.samples.back() {
-            if now < last.at {
+        if let Some(last) = self.samples.back()
+            && now < last.at {
                 let shift = last.at.saturating_sub(now);
                 for sample in &mut self.samples { sample.at = sample.at.saturating_sub(shift); }
                 for (at, _) in &mut self.available_samples { *at = at.saturating_sub(shift); }
                 self.swap_samples.clear();
             }
-        }
         let before = self.available_samples.back().map(|(at, _)| *at).zip(self.compressor);
         if std::mem::take(&mut self.unbudgeted) { self.swap_samples.clear(); }
         let free = machine.memory_free_percent.filter(|free| *free <= 100);

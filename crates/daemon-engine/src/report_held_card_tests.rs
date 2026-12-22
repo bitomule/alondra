@@ -234,7 +234,7 @@ async fn an_answer_an_earlier_daemon_saw_is_not_acted_on_again() {
 #[test]
 fn a_check_says_whether_a_report_is_held_or_a_card_of_one_waits_for_an_answer() {
     let mut world = world();
-    let mut busy = |world: &mut World, repo: Option<&str>, cli: &dyn Fn(&World, &[&str])| {
+    let busy = |world: &mut World, repo: Option<&str>, cli: &dyn Fn(&World, &[&str])| {
         let mut memory = std::mem::take(&mut world.memory);
         let run = |args: &[&str]| cli(world, args);
         let busy = check(&*world.domain, &world.reports(), repo.map(Into::into), &run, &mut memory);

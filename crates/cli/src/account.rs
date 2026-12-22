@@ -255,11 +255,10 @@ fn callback_target(raw: &str, expected_state: &str, expected_port: u16) -> Resul
                     bail!("duplicate callback code");
                 }
             }
-            "error" => {
-                if error.replace(value.into_owned()).is_some() {
+            "error"
+                if error.replace(value.into_owned()).is_some() => {
                     bail!("duplicate callback error");
                 }
-            }
             _ => {}
         }
     }

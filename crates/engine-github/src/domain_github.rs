@@ -2,15 +2,14 @@
 //! GitHub facts for domain v2 pull requests, read with `gh`. An observation records remote
 //! reality; a merged PR settles the final delivery that presented it. Merging is
 //! `domain_merges`'s, with the same `gh`.
-use alondra_engine_ports::Runtime as _;
 use alondra_core::clock;
 use alondra_engine_ports::Runtime;
 #[cfg(test)]
 use crate::domain_runtime::DomainRuntime;
 use crate::domain_store::StoreError;
 use alondra_domain_model::{
-    Command, CommandEnvelope, DomainState, MergeAttemptState, OpenPrPending, OpenPrStatus, OpenedPr,
-    clip, hosted_pr_id, CardSpec, PrChecks, PrId, PrMergeable, PrState, PullRequest, Scope, TaskId, PROTOCOL_VERSION,
+    Command, DomainState, MergeAttemptState, OpenPrPending, OpenPrStatus, OpenedPr,
+    clip, hosted_pr_id, CardSpec, PrChecks, PrId, PrMergeable, PrState, PullRequest, Scope, TaskId,
 };
 use anyhow::Result;
 use std::collections::{BTreeMap, BTreeSet};
@@ -111,12 +110,12 @@ pub async fn read_opened(domain: &dyn Runtime, observer: &impl PrObserver, task:
             }
         };
         let answer = || Ok((facts.identity.as_ref(), facts.head.as_str()));
-        if let Some(known) = known_by_key(&*domain.state(), &pr, facts.identity.as_ref()) {
+        if let Some(known) = known_by_key(&domain.state(), &pr, facts.identity.as_ref()) {
             identify(domain, &known, &pr.repository, started, answer())?;
         }
-        if let Some(known) = living_at(&*domain.state(), &pr)
+        if let Some(known) = living_at(&domain.state(), &pr)
             && identify(domain, &known, &pr.repository, started, answer())?.is_none()
-            && living_at(&*domain.state(), &pr).is_some()
+            && living_at(&domain.state(), &pr).is_some()
         {
             log!("{}#{} answered as another pull request than the one Alondra has there: its task keeps waiting for it", pr.repository, pr.number);
             continue;
@@ -132,7 +131,7 @@ pub async fn read_opened(domain: &dyn Runtime, observer: &impl PrObserver, task:
             }
             Err(StoreError::Storage(error)) => return Err(error),
         }
-        if let Some(made) = living_at(&*domain.state(), &pr).filter(|made| made.task_id == task_id) {
+        if let Some(made) = living_at(&domain.state(), &pr).filter(|made| made.task_id == task_id) {
             identify(domain, &made, &pr.repository, started, answer())?;
         }
     }
@@ -187,7 +186,7 @@ pub async fn catch_up_task_using(domain: &dyn alondra_engine_ports::Runtime, git
             match source.observe(&pr.host, &pr.repository, pr.number).await {
                 Ok(facts) => {
                     if let Some((pr, _)) = identify(domain, pr, &pr.repository, started, Ok((facts.identity.as_ref(), &facts.head)))? {
-                        apply(domain, &*domain.state(), &pr, &facts)?;
+                        apply(domain, &domain.state(), &pr, &facts)?;
                     }
                 }
                 Err(reason) => {
@@ -249,7 +248,7 @@ pub async fn reconcile(
                 Ok(()) => {
                     failures.closed(domain, &pr);
                     let closed = PrFacts { state: PrState::Closed, merged_head: None, ..facts.clone() };
-                    apply(domain, &*domain.state(), &pr, &closed)?;
+                    apply(domain, &domain.state(), &pr, &closed)?;
                 }
                 Err(reason) if reason.rate_limited() => {
                     log!("GitHub's rate limit holds closing {}#{} until GitHub lets calls through ({reason})", pr.repository, pr.number);
@@ -307,7 +306,7 @@ async fn deliver_held(domain: &dyn Runtime, observer: &impl PrObserver, reads: &
         };
         let status = match (read, checked) {
             (Ok(facts), Some((pr, _))) => {
-                apply(domain, &*domain.state(), &pr, &facts)?;
+                apply(domain, &domain.state(), &pr, &facts)?;
                 facts.status()
             }
             (Ok(_), None) => {
@@ -536,7 +535,7 @@ async fn watch(domain: Arc<dyn Runtime>, observer: Arc<impl PrObserver>, poll: D
     let mut changed = domain.subscribe();
     let mut failures = ObservationFailures::default();
     loop {
-        let mut open = awaited(&*domain.state());
+        let mut open = awaited(&domain.state());
         if open.is_empty() {
             // No timer exists while there is no open PR. A registration wakes
             // this receiver because it commits a new domain revision.
@@ -544,10 +543,10 @@ async fn watch(domain: Arc<dyn Runtime>, observer: Arc<impl PrObserver>, poll: D
             continue;
         }
         let mut known = open;
-        let mut known_pending = pending_prs(&*domain.state());
+        let mut known_pending = pending_prs(&domain.state());
         reconcile(&*domain, &*observer, &mut failures).await?;
-        let mut known_reading = reading_prs(&*domain.state());
-        open = awaited(&*domain.state());
+        let mut known_reading = reading_prs(&domain.state());
+        open = awaited(&domain.state());
         if open.is_empty() {
             continue;
         }
@@ -560,19 +559,19 @@ async fn watch(domain: Arc<dyn Runtime>, observer: Arc<impl PrObserver>, poll: D
                 _ = interval.tick() => { reconcile(&*domain, &*observer, &mut failures).await?; }
                 () = until_github_answers(&*observer) => { reconcile(&*domain, &*observer, &mut failures).await?; }
             }
-            open = awaited(&*domain.state());
+            open = awaited(&domain.state());
             if open.is_empty() {
                 break;
             }
-            let current_pending = pending_prs(&*domain.state());
-            let current_reading = reading_prs(&*domain.state());
+            let current_pending = pending_prs(&domain.state());
+            let current_reading = reading_prs(&domain.state());
             if !open.is_subset(&known) || !current_pending.is_subset(&known_pending) || !current_reading.is_subset(&known_reading) {
                 // A node opened a PR, a new one was registered, or a task closed while its PR is open.
                 reconcile(&*domain, &*observer, &mut failures).await?;
             }
             known = open.clone();
-            known_reading = reading_prs(&*domain.state());
-            known_pending = pending_prs(&*domain.state());
+            known_reading = reading_prs(&domain.state());
+            known_pending = pending_prs(&domain.state());
         }
     }
 }
@@ -594,6 +593,13 @@ pub struct FakeObserver(
     pub std::sync::Mutex<Option<GhFailure>>,
     pub std::sync::atomic::AtomicUsize,
 );
+#[cfg(test)]
+impl Default for FakeObserver {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[cfg(test)]
 impl FakeObserver {
     pub fn new() -> Self {
@@ -1152,8 +1158,7 @@ pub mod tests {
         let observer = FakeObserver::new();
         observer.set(7, Err("error connecting to github".into()));
         let mut failures = ObservationFailures::default();
-        let problems = |domain: &DomainRuntime| domain.state().unwrap().interactions.values().cloned()
-            .filter(|card| card.card.kind == alondra_domain_model::CardKind::Problem)
+        let problems = |domain: &DomainRuntime| domain.state().unwrap().interactions.values().filter(|&card| card.card.kind == alondra_domain_model::CardKind::Problem).cloned()
             .collect::<Vec<_>>();
         for _ in 0..4 {
             reconcile(&domain, &observer, &mut failures).await.unwrap();

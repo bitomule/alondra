@@ -5,14 +5,14 @@
 //! invocation never completes a Task.
 use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
 use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
+#[cfg(test)]
 use alondra_engine_ports::Runtime as _;
 use crate::engine::OrchestratorOf as _;
 use alondra_domain_model::SystemCard;
 use crate::locks::Poisonable as _;
-#[cfg(test)]
-use crate::domain_runtime::DomainRuntime;
 use crate::domain_store::OutboxMessage;
 use crate::orchestrator_process::{self as process, BatchEnd, Ownership};
+#[cfg(test)]
 use alondra_core::accounts::{AccountState, AccountStatus, Provider};
 use alondra_core::delivery::State;
 use alondra_domain_model::{Actor, Author, Command, CommandEnvelope, DomainError, DomainState, InteractionId, InteractionPayload, PROTOCOL_VERSION, QuestionOption, Recipient, RequestId, Scope};
@@ -260,6 +260,7 @@ fn read_handed(domain: &dyn alondra_engine_ports::Runtime, pause: impl Fn(Durati
 /// The Claude accounts as the domain last checked them, when none has a session to start work
 /// with: `default (signed out), work (off)`. None while one may have it: signed in, not checked
 /// yet, or not checkable.
+#[cfg(test)]
 fn none_signed_in(accounts: &[AccountStatus]) -> Option<String> {
     let claude: Vec<&AccountStatus> = accounts.iter().filter(|account| account.provider == Provider::Claude).collect();
     if claude.is_empty() || !claude.iter().all(|account| matches!(account.state, AccountState::SignedOut | AccountState::Disabled)) {
@@ -493,6 +494,7 @@ impl Executor {
 
     /// Records for the screens that no batch starts because no Claude account has a session, or
     /// that one has it again, and the line the log says it with: only when that changes.
+    #[cfg(test)]
     fn account_wait_change(&self) -> Option<String> {
         let checked = none_signed_in(&self.domain.read().state().accounts);
         let wait = &self.domain.engine().account_wait();
@@ -1282,7 +1284,9 @@ pub mod testing {
     use super::*;
     use crate::orchestrator_process::Ownership;
     use alondra_domain_model::{CardKind, CardSpec, LaunchPlan};
-    use std::collections::{BTreeMap, BTreeSet};
+    #[cfg(test)]
+    use std::collections::BTreeMap;
+    use std::collections::BTreeSet;
     use std::io::{Read, Write};
 
     /// Alondra's node and orchestrator plugins, registered in the returned Claude home.
@@ -1341,6 +1345,7 @@ pub mod testing {
 
     /// HOME and the system PATH for the fake Claude, whose environment is built from scratch;
     /// xcrun's cache stays where the test keeps it.
+    #[cfg(test)]
     fn environment(home: &Path) -> BTreeMap<String, String> {
         let mut environment = BTreeMap::from([("HOME".to_owned(), home.display().to_string()), ("PATH".to_owned(), "/usr/bin:/bin".to_owned())]);
         environment.extend(std::env::var("xcrun_db").ok().map(|path| ("xcrun_db".to_owned(), path)));
@@ -1353,7 +1358,7 @@ pub mod testing {
     }
 
     pub fn seed_native_metadata(domain:&dyn alondra_engine_ports::Runtime, home:&std::path::Path) {
-        let option_path = alondra_core::options::path_in(&home);
+        let option_path = alondra_core::options::path_in(home);
             if !option_path.exists() {
                 std::fs::write(&option_path, "[accounts]\nconnected=[\"claude\"]\n[model_profiles.claude.orchestrator]\nmode=\"ordered_candidates\"\ncandidates=[{model=\"opus\"}]\n").unwrap();
             }
@@ -1833,7 +1838,7 @@ mod tests {
 
         f.tick().await;
 
-        let mut store = domain.store().lock().unwrap();
+        let store = domain.store().lock().unwrap();
         assert_eq!(store.sqlite().message_outbox_state_for_test(1).unwrap(), "discarded");
         assert_eq!(store.sqlite().message_outbox_state_for_test(2).unwrap(), "handed");
         assert_eq!(store.pending_messages().unwrap().iter().filter(|message| message.recipient_kind == "user").count(), 1,
@@ -2382,7 +2387,7 @@ mod tests {
         assert!(prompt.contains("Request implement-design-result holds that plan") && prompt.contains("one per phase"), "{prompt}");
 
         let reminder = format!("{UNSPLIT_NOTICE_PREFIX}implement-design-result-1");
-        assert_eq!(reminders(domain), [reminder.clone()], "a batch that left the plan without tasks is told so");
+        assert_eq!(reminders(domain), std::slice::from_ref(&reminder), "a batch that left the plan without tasks is told so");
         let text = domain.state().interactions[&InteractionId::from(reminder.as_str())].body.clone();
         assert!(text.contains("holds a plan the user approved and still has no implementation Task")
             && text.contains("one per phase") && !text.contains("answer it and close it"), "{text}");

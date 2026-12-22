@@ -80,7 +80,7 @@ pub(super) fn document(id: &str, context: &RenderContext<'_>) -> Result<View, Bu
     ));
     if let Some(item) = super::card::item_for_revision(context, &revision.id) {
         let card = super::card::from_item(&item, context, true)?;
-        let changes = card.reply.filter(|action| action.comments.is_some());
+        let changes = card.reply.map(|reply| *reply).filter(|action| action.comments.is_some());
         let actions: Vec<super::Action> = card.actions.into_iter().chain(changes)
             .chain(card.more.into_iter().filter(|action| action.link.is_none())).map(Into::into).collect();
         if !actions.is_empty() { view.sections.push(common::section("actions", None, vec![Item::Actions(super::ActionBar { actions })])); }
@@ -190,7 +190,7 @@ pub(super) fn pull_request(id: &str, context: &RenderContext<'_>) -> Result<View
                 vec![Item::Markdown(body)],
             ));
         }
-        let actions: Vec<super::Action> = card.actions.into_iter().chain(card.reply).chain(card.more).map(Into::into).collect();
+        let actions: Vec<super::Action> = card.actions.into_iter().chain(card.reply.map(|reply| *reply)).chain(card.more).map(Into::into).collect();
         if !actions.is_empty() {
             view.sections.push(common::section(
                 "actions",

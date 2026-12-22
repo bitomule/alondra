@@ -2,7 +2,6 @@
 //! state, node, start or ending; a cancellation or a completion ends only with its receipts; and
 //! a DTO edited by hand is refused, never repaired.
 use alondra_domain_model::*;
-use alondra_views as views;
 use crate::inbox_items;
 use std::collections::{BTreeMap, BTreeSet};
 use alondra_domain_rules::Apply as _;
@@ -13,16 +12,6 @@ fn turn_end_shown(s: &DomainState, id: &str, lang: alondra_core::text::Lang) -> 
     let index = ReadIndex::build(s);
     let live = LiveSnapshot::default();
     let view = build(&format!("task:{id}"), RenderContext { domain: s, index: &index, live: &live, client: Client::Tui, lang,
-        transport: Transport::Loopback, cursor: "test", rendered_at: "" }).unwrap();
-    serde_json::to_string(&view).unwrap()
-}
-
-/// The card view of `card` in `lang`.
-fn card_shown(s: &DomainState, card: &InteractionId, lang: alondra_core::text::Lang) -> String {
-    use alondra_views::{Client, RenderContext, Transport, build, live::LiveSnapshot};
-    let index = ReadIndex::build(s);
-    let live = LiveSnapshot::default();
-    let view = build(&format!("card:{card}"), RenderContext { domain: s, index: &index, live: &live, client: Client::Tui, lang,
         transport: Transport::Loopback, cursor: "test", rendered_at: "" }).unwrap();
     serde_json::to_string(&view).unwrap()
 }
@@ -145,7 +134,7 @@ fn a_turn_that_stays_open_after_claude_accepted_its_interrupt_can_be_forced_to_s
     let force = || Command::ForceStopTurn { agent_id: "a".into() };
     let accepted = || Command::RecordInterruptAccepted { task_id: "t".into(), generation: 1, turn: "turn-1".into() };
     assert_eq!(refused_unchanged(&mut s, user(), force()), "conflict", "an interrupt comes first");
-    assert_eq!(exec(&mut s.clone(), user(), force()).unwrap_err().refusal, Some(Refusal::InterruptNotAccepted));
+    assert_eq!(exec(&mut s.clone(), user(), force()).unwrap_err().refusal.as_deref(), Some(&Refusal::InterruptNotAccepted));
     must(&mut s, user(), Command::InterruptTurn { agent_id: "a".into() });
     assert_eq!(refused_unchanged(&mut s, user(), force()), "conflict", "until Claude accepts the interrupt");
     assert_eq!(refused_unchanged(&mut s, user(), accepted()), "forbidden", "only Alondra records what Claude did");
@@ -158,7 +147,7 @@ fn a_turn_that_stays_open_after_claude_accepted_its_interrupt_can_be_forced_to_s
         control: format!("control-t-{}", revision + 1),
         operation: ControlRecord::ForceStop { turn: "turn-1".into() },
     });
-    assert_eq!(exec(&mut s.clone(), user(), force()).unwrap_err().refusal, Some(Refusal::AlreadyStopping), "once");
+    assert_eq!(exec(&mut s.clone(), user(), force()).unwrap_err().refusal.as_deref(), Some(&Refusal::AlreadyStopping), "once");
     assert_aggregate_rules(&s);
 
     must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false });
@@ -353,11 +342,6 @@ pub(super) fn world() -> DomainState {
     });
     must(&mut s, orchestrator(), Command::TitleRequest { request_id: "r".into(), title: "Work".into() });
     s
-}
-
-fn lifecycle(s: &DomainState, task: &str) -> (TaskState, bool, Option<AgentId>, Option<TaskEnding>) {
-    let t = &s.tasks[&TaskId::from(task)];
-    (t.state, t.started, t.agent_id.clone(), t.ending)
 }
 
 /// The texts the store keeps for a journal's inputs.

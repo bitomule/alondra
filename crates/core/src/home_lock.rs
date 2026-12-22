@@ -114,6 +114,42 @@ pub fn ensure_ready(home: &Path) -> io::Result<()> {
     }
     Ok(())
 }
+
+/// Public identity follows the same config pointer as the signing key. Legacy
+/// no-config callers retain their original path; service startup requires config.
+pub fn public_identity_path(home: &Path) -> io::Result<std::path::PathBuf> {
+    #[derive(serde::Deserialize)]
+    struct Config {
+        signing_key_path: std::path::PathBuf,
+    }
+    let path = home.join("service.toml");
+    let config = match fs::read_to_string(path) {
+        Ok(value) => toml::from_str::<Config>(&value).map_err(io::Error::other)?,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            return Ok(home.join("service-keys/public.json"));
+        }
+        Err(error) => return Err(error),
+    };
+    if config.signing_key_path.is_absolute()
+        || !config
+            .signing_key_path
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)))
+    {
+        return Err(io::Error::other(
+            "service signing key must be relative to HOME",
+        ));
+    }
+    let parent = home
+        .join(config.signing_key_path)
+        .parent()
+        .ok_or_else(|| io::Error::other("missing key parent"))?
+        .to_owned();
+    if !parent.canonicalize()?.starts_with(home.canonicalize()?) {
+        return Err(io::Error::other("service signing key escapes HOME"));
+    }
+    Ok(parent.join("public.json"))
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -207,40 +243,4 @@ mod tests {
         reacquired.unwrap();
         fs::remove_dir_all(home).unwrap();
     }
-}
-
-/// Public identity follows the same config pointer as the signing key. Legacy
-/// no-config callers retain their original path; service startup requires config.
-pub fn public_identity_path(home: &Path) -> io::Result<std::path::PathBuf> {
-    #[derive(serde::Deserialize)]
-    struct Config {
-        signing_key_path: std::path::PathBuf,
-    }
-    let path = home.join("service.toml");
-    let config = match fs::read_to_string(path) {
-        Ok(value) => toml::from_str::<Config>(&value).map_err(io::Error::other)?,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            return Ok(home.join("service-keys/public.json"));
-        }
-        Err(error) => return Err(error),
-    };
-    if config.signing_key_path.is_absolute()
-        || !config
-            .signing_key_path
-            .components()
-            .all(|c| matches!(c, std::path::Component::Normal(_)))
-    {
-        return Err(io::Error::other(
-            "service signing key must be relative to HOME",
-        ));
-    }
-    let parent = home
-        .join(config.signing_key_path)
-        .parent()
-        .ok_or_else(|| io::Error::other("missing key parent"))?
-        .to_owned();
-    if !parent.canonicalize()?.starts_with(home.canonicalize()?) {
-        return Err(io::Error::other("service signing key escapes HOME"));
-    }
-    Ok(parent.join("public.json"))
 }

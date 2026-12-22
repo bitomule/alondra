@@ -219,7 +219,7 @@ pub fn pass(domain: &dyn Runtime, watch: &mut Watch, now: Millis) {
 /// Does `action` for `task`. Requeueing is the owner's to do, on its next step.
 pub fn apply(domain: &dyn Runtime, task: &TaskId, action: Action) -> Result<(), String> {
     let state = domain.state();
-    let scope = AuthorityScope::new(state.data_epoch.clone()).map_err(|error| format!("{error:?}"))?;
+    let _scope = AuthorityScope::new(state.data_epoch.clone()).map_err(|error| format!("{error:?}"))?;
     let agent = state.tasks.get(task).and_then(|task| task.agent_id.clone());
     match action {
         Action::Requeue => {

@@ -3,7 +3,7 @@ use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, OpenFlags};
 use std::{
     fs::{self, File, OpenOptions},
-    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
+    os::unix::fs::{MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
 };
 
@@ -74,7 +74,7 @@ fn open_as(path: &Path, relaxed: bool) -> Result<(Connection, PathBuf)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt, symlink};
     struct Fixture(crate::test_support::Directory);
     impl Fixture {
         fn new() -> Self {
@@ -174,7 +174,7 @@ mod tests {
         let wal = path.with_file_name("domain.sqlite-wal");
         let before = (fs::read(&path).unwrap(), fs::read(&wal).unwrap());
         assert!(!before.1.is_empty());
-        let error = open(&path).err().expect("unknown schema was opened");
+        let error = open(&path).expect_err("unknown schema was opened");
         assert!(error.to_string().contains("unsupported domain database schema 99"));
         assert!(fs::read(&path).unwrap() == before.0, "refusal checkpointed the database");
         assert!(fs::read(&wal).unwrap() == before.1, "refusal replaced or removed the WAL");

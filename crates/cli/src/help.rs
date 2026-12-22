@@ -59,7 +59,7 @@ pub fn more(cmd: &Command) -> String {
 mod tests {
     use std::path::PathBuf;
 
-    use clap::CommandFactory;
+    
 
     use super::*;
     use crate::i18n::{Lang, set_for_this_thread};

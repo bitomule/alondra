@@ -1,7 +1,7 @@
 //! Bounds on how long a connection may be held and how many may be open at once, so a client that
 //! stalls cannot keep capacity from the others.
 
-use axum::serve::{IncomingStream, Listener};
+use axum::serve::Listener;
 use std::{
     future::Future,
     io,
@@ -31,10 +31,6 @@ pub(crate) const PUBLIC_CONNECTIONS: ConnectionLimits = ConnectionLimits {
     lifetime: Duration::from_secs(10 * 60),
 };
 
-/// Where a connection came from, read by handlers through `ConnectInfo<Peer>`.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Peer(pub SocketAddr);
-
 pub(crate) struct BoundedListener {
     inner: TcpListener,
     open: Arc<Semaphore>,
@@ -49,26 +45,20 @@ impl BoundedListener {
 
 impl Listener for BoundedListener {
     type Io = BoundedIo;
-    type Addr = Peer;
+    type Addr = SocketAddr;
 
-    async fn accept(&mut self) -> (BoundedIo, Peer) {
+    async fn accept(&mut self) -> (BoundedIo, SocketAddr) {
         let slot = self.open.clone().acquire_owned().await.expect("the connection semaphore is never closed");
         loop {
             match self.inner.accept().await {
-                Ok((stream, addr)) => return (BoundedIo::new(stream, slot, self.limits), Peer(addr)),
+                Ok((stream, addr)) => return (BoundedIo::new(stream, slot, self.limits), addr),
                 Err(_) => sleep(Duration::from_millis(100)).await,
             }
         }
     }
 
-    fn local_addr(&self) -> io::Result<Peer> {
-        self.inner.local_addr().map(Peer)
-    }
-}
-
-impl axum::extract::connect_info::Connected<IncomingStream<'_, BoundedListener>> for Peer {
-    fn connect_info(stream: IncomingStream<'_, BoundedListener>) -> Self {
-        *stream.remote_addr()
+    fn local_addr(&self) -> io::Result<SocketAddr> {
+        self.inner.local_addr()
     }
 }
 

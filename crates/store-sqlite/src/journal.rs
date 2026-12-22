@@ -6,7 +6,7 @@ use alondra_engine_ports::journal::handover::{Handover, Process};
 use alondra_engine_ports::journal::metrics::{Decision, Spent};
 use alondra_engine_ports::journal::owner::{Adoption, DiscardReason, OwnerCommit, Preparer};
 use alondra_engine_ports::journal::provider_transition::{Phase, Plan as TransitionPlan, Source, Transition};
-use alondra_engine_ports::journal::{records, settings, Journal, JournalFiles, KnownIdentity, OwnerJournal};
+use alondra_engine_ports::journal::{records, settings, Journal, JournalFiles, KeptAttachment, KnownIdentity, LaunchSummaries, ObservationStaging, OwnerJournal, ToolAnswer, ToolOperation};
 use alondra_engine_ports::agent_host::EndedHost;
 use alondra_agent_application::ObservationNormalizer;
 use alondra_core::metrics::report::MetricsInputs;
@@ -84,7 +84,7 @@ impl Journal for DomainStore {
     fn account_moves(&self) -> Result<Vec<AccountMove>> { DomainStore::account_moves(self) }
     fn allowed_rules(&self) -> Result<Vec<records::AllowedRule>> { DomainStore::allowed_rules(self) }
     fn api_failures(&self) -> Result<std::collections::BTreeMap<AgentId, records::Streak>> { DomainStore::api_failures(self) }
-    fn attachments_kept_elsewhere(&self) -> Result<Vec<(String, String, String, String, String)>> { DomainStore::attachments_kept_elsewhere(self) }
+    fn attachments_kept_elsewhere(&self) -> Result<Vec<KeptAttachment>> { DomainStore::attachments_kept_elsewhere(self) }
     fn auto_launch(&self, task_id: &TaskId) -> Result<Option<AutoLaunch>> { DomainStore::auto_launch(self, task_id) }
     fn auto_launches(&self) -> Result<Vec<AutoLaunch>> { DomainStore::auto_launches(self) }
     fn batch_completed(&self, run: &str) -> Result<bool> { DomainStore::batch_completed(self, run) }
@@ -95,7 +95,7 @@ impl Journal for DomainStore {
     fn batch_selection(&self, run: &str) -> Result<Option<records::BatchSelection>> { DomainStore::batch_selection(self, run) }
     fn batch_stop(&self, run: &str) -> Result<Option<(alondra_domain_model::orchestrator_batch::BatchStop, String)>> { DomainStore::batch_stop(self, run) }
     fn begin_task_closing(&mut self, task_id: &TaskId, now: i64) -> Result<TaskClosing> { DomainStore::begin_task_closing(self, task_id, now) }
-    fn begin_tool_operation(&mut self, run: &str, call: &str, kind: &str, request: &Value) -> Result<Option<(String,Option<String>,Option<String>)>> { DomainStore::begin_tool_operation(self, run, call, kind, request) }
+    fn begin_tool_operation(&mut self, run: &str, call: &str, kind: &str, request: &Value) -> Result<Option<ToolAnswer>> { DomainStore::begin_tool_operation(self, run, call, kind, request) }
     fn bind_batch_effects(&mut self, run: &str, epoch: &DataEpoch) -> Result<()> { DomainStore::bind_batch_effects(self, run, epoch) }
     fn cancel_reasons(&self) -> Result<std::collections::BTreeMap<TaskId, String>> { DomainStore::cancel_reasons(self) }
     fn change_launch_plan(&mut self, task_id: &TaskId, plan: &LaunchPlan, changes: Option<&serde_json::Value>, now: i64) -> Result<()> { DomainStore::change_launch_plan(self, task_id, plan, changes, now) }
@@ -183,7 +183,7 @@ impl Journal for DomainStore {
     fn refused_move(&self, task:&TaskId) ->Result<Option<Transition>> { DomainStore::refused_move(self, task) }
     fn refused_moves(&self) ->Result<Vec<Transition>> { DomainStore::refused_moves(self) }
     fn request_launch(&mut self, request_id: &RequestId) -> Result<Option<RequestLaunch>> { DomainStore::request_launch(self, request_id) }
-    fn request_launch_summaries(&self) -> Result<std::collections::BTreeMap<RequestId, (Option<String>, Option<String>)>> { DomainStore::request_launch_summaries(self) }
+    fn request_launch_summaries(&self) -> Result<LaunchSummaries> { DomainStore::request_launch_summaries(self) }
     fn request_times(&self) -> Result<std::collections::BTreeMap<RequestId, i64>> { DomainStore::request_times(self) }
     fn resolve_uncertain(&mut self, attempt_id: i64, expected_version: u64, retry: bool) -> Result<bool> { DomainStore::resolve_uncertain(self, attempt_id, expected_version, retry) }
     fn resolve_uncertain_authenticated(&mut self, attempt_id: i64, expected_version: u64, epoch: &str, retry: bool, transport: TransportIdentity<'_>) -> std::result::Result<Value, StoreError> { DomainStore::resolve_uncertain_authenticated(self, attempt_id, expected_version, epoch, retry, transport) }
@@ -218,7 +218,7 @@ impl Journal for DomainStore {
     fn task_worktrees(&self) -> Result<Vec<(TaskId, String)>> { DomainStore::task_worktrees(self) }
     fn pr_branches(&self) -> Result<std::collections::BTreeMap<alondra_domain_model::PrId, String>> { DomainStore::pr_branches(self) }
     fn record_pr_branch(&mut self, pr: &alondra_domain_model::PrId, branch: &str) -> Result<()> { DomainStore::record_pr_branch(self, pr, branch) }
-    fn tool_operations(&self, run: &str) -> Result<Vec<(String,String,String,Option<String>,Option<String>)>> { DomainStore::tool_operations(self, run) }
+    fn tool_operations(&self, run: &str) -> Result<Vec<ToolOperation>> { DomainStore::tool_operations(self, run) }
     fn transport_receipt(&mut self, identity: TransportIdentity<'_>) -> std::result::Result<Option<CommandOutcome>, StoreError> { DomainStore::transport_receipt(self, identity) }
     fn unfinished_orchestrator_batches(&self, epoch: &DataEpoch, active: Option<&str>, retained: Option<&str>) -> Result<Vec<UnfinishedBatch>> { DomainStore::unfinished_orchestrator_batches(self, epoch, active, retained) }
     fn user_notices_in_open_passes(&self) -> Result<std::collections::BTreeSet<i64>> { DomainStore::user_notices_in_open_passes(self) }
@@ -234,8 +234,8 @@ impl OwnerJournal for OwnerTransaction<'_> {
     fn with_lifecycle(&mut self, step: &mut dyn FnMut(&mut alondra_store::LifecycleTransaction<'_>) -> std::result::Result<(), StoreError>) -> std::result::Result<(), StoreError> {
         step(&mut self.journal)
     }
-    fn stage_observation_with_identity(&mut self, binding: &ProviderBinding, owner_generation: u64, batch: &OrderedObservation, normalizer: &dyn ObservationNormalizer, home: &Path, probe: bool, identity: Option<&dyn KnownIdentity>) -> std::result::Result<ObservationAcceptance, StoreError> {
-        OwnerTransaction::stage_observation_with_identity(self, binding, owner_generation, batch, &normalizer, home, probe, identity)
+    fn stage_observation_with_identity(&mut self, observation: ObservationStaging<'_>, identity: Option<&dyn KnownIdentity>) -> std::result::Result<ObservationAcceptance, StoreError> {
+        OwnerTransaction::stage_observation_with_identity(self, observation, identity)
     }
     fn discard_observation_by(&mut self, binding: &ProviderBinding, owner_generation: u64, batch: &OrderedObservation, normalizer: &dyn ObservationNormalizer, reason: DiscardReason) -> std::result::Result<ObservationAcceptance, StoreError> {
         OwnerTransaction::discard_observation(self, binding, owner_generation, batch, &normalizer, reason)

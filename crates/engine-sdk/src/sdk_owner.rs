@@ -4,7 +4,7 @@
 //! Every step commits through `Runtime::own`; nothing here writes the store itself.
 use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
-use alondra_daemon_engine_model::{LaunchOptionsFile as _, WrittenFailure as _};
+use alondra_daemon_engine_model::LaunchOptionsFile as _;
 use alondra_engine_ports::gate::GateOf as _;
 use alondra_engine_ports::Runtime;
 use crate::engine::EngineOf as _;
@@ -23,9 +23,8 @@ use alondra_engine_ports::agent_workers::{AgentProvider, AgentWorker, Found, Nat
 use alondra_core::accounts::{AccountKey, Provider};
 pub use backend::SdkBackend;
 use crate::launch_profile::{configuration, node_environment, worker_profile};
-#[cfg(test)]
+#[cfg(all(test, feature = "whole-engine"))]
 use crate::launch_profile::own_worktree_edits;
-pub(crate) use crate::domain_runtime::seals::{self, Seals};
 
 use crate::domain_store::{Attached, Preparer, StoreError};
 use alondra_agent_application::InputMetadata;
@@ -36,7 +35,7 @@ use alondra_foundation::InputId;
 use alondra_provider_contract::{AdapterError, Capability, DecisionResponse, Handoff, OrderedObservation, PreparedCommand, ProviderBinding, SessionRef};
 use alondra_store::{AuthorityScope, Committed, ControlPermit, DispatchAttempt, DispatchPermit, DispatchReceipt};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -92,7 +91,7 @@ fn failed(what: &str) -> impl Fn(StoreError) -> Failed + '_ {
     move |error| Failed {
         why: format!("{what}: {}", store_text(&error)),
         no_space: matches!(&error, StoreError::Storage(error) if alondra_engine_ports::journal::no_space(error)),
-        refusal: match &error { StoreError::Domain(error) => Some(error.clone()), StoreError::Storage(_) => None },
+        refusal: match &error { StoreError::Domain(error) => Some(Box::new(error.clone())), StoreError::Storage(_) => None },
         cause: None,
         stepped_aside: false,
     }
@@ -268,8 +267,11 @@ impl PauseSubscription {
     }
 }
 
+/// What a test runs between recording a command and handing it to the host.
+pub(crate) type HandoffHook = Box<dyn FnOnce(&Handoffs) + Send>;
+
 pub struct Driver {
-    pub in_hand: Option<InHand>,
+    pub(crate) in_hand: Option<InHand>,
     /// The capability its host was started or adopted with, which goes when the host ends.
     capability: Option<[u8; 32]>,
     domain: Arc<dyn Runtime>,
@@ -360,7 +362,7 @@ pub struct Driver {
     /// Runs once, in the step that goes on to wait for the host, just before it does.
     pub(crate) before_host_wait: Option<Box<dyn FnOnce() + Send>>,
     /// Runs once a dispatch has recorded its command, just before the command goes to the host.
-    pub(crate) before_handoff: Option<Box<dyn FnOnce(&Handoffs) + Send>>,
+    pub(crate) before_handoff: Option<HandoffHook>,
     /// Runs once the owner reads as ended after it closed the host of a resting node, just before its driver is dropped.
     pub(crate) before_release_ends: Option<Box<dyn FnOnce() + Send>>,
     /// What the owner held ended (`end_hold`).
@@ -383,6 +385,7 @@ pub struct Handoffs {
 struct HandoffState {
     stopping: bool,
     handing: bool,
+    #[cfg(test)]
     stop_waits: bool,
 }
 
@@ -412,13 +415,20 @@ impl Handoffs {
         let mut state = self.state.lock_or_recover("the SDK handoffs");
         state.stopping = true;
         while state.handing {
-            state.stop_waits = true;
+            #[cfg(test)]
+            {
+                state.stop_waits = true;
+            }
             state = self.changed.wait(state).unwrap_or_else(std::sync::PoisonError::into_inner);
         }
-        state.stop_waits = false;
+        #[cfg(test)]
+        {
+            state.stop_waits = false;
+        }
     }
 
     /// Whether a stop waits for the handoff under way to end.
+    #[cfg(all(test, feature = "whole-engine"))]
     pub(crate) fn stop_waits(&self) -> bool {
         self.state.lock_or_recover("the SDK handoffs").stop_waits
     }
@@ -601,7 +611,7 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
     }
     if reopening.as_ref().is_some_and(|reopening| reopening.task != launch.task
         || reopening.account != AccountKey::new(provider, launch.account.clone())
-        || reopening.directory != PathBuf::from(&launch.directory)) {
+        || reopening.directory.as_path() != Path::new(&launch.directory)) {
         return Err(Failed::new("The prepared reopening belongs to another node launch".into()));
     }
     let backend = &backend.for_provider(provider, domain.home()).map_err(|error| Failed::new(format!("{error:#}")))?;
@@ -893,7 +903,7 @@ pub(crate) async fn launch_prepared(domain: &dyn Runtime, launch: Launch, reopen
         .await
         .map_err(|error| DomainError::new("launch_failed", format!("the SDK launch stopped: {error}")))?
         .map_err(|Failed { why, refusal, .. }| match refusal {
-            Some(refusal) if refusal.code == alondra_domain_model::capability_capacity_card::CAPABILITY_CAPACITY_CODE => refusal,
+            Some(refusal) if refusal.code == alondra_domain_model::capability_capacity_card::CAPABILITY_CAPACITY_CODE => *refusal,
             _ => DomainError::new("launch_failed", format!("the task did not start through the Agent SDK: {why}")),
         })?;
     let agent = driver.agent().clone();
@@ -1065,7 +1075,7 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
     let scope = AuthorityScope::new(state.data_epoch.clone()).map_err(|error| Failed::new(format!("{error:?}")))?;
     let (adoption, _) = domain
         .own(scope.clone(), |owner| {
-            if let Some(node) = of && !runs_on(&owner.state(), &task, node) {
+            if let Some(node) = of && !runs_on(owner.state(), &task, node) {
                 return Err(DomainError::new("conflict", format!("Task {task} no longer runs on the node {node}")).into());
             }
             let adoption = owner.adopt(&task)?;
@@ -2760,6 +2770,7 @@ impl Driver {
         Ok(())
     }
 
+    #[cfg(all(test, feature = "whole-engine"))]
     pub(crate) fn rebind(&mut self, domain: Arc<dyn Runtime>) {
         self.pause = Mutex::new(PauseSubscription::new(&*domain, &self.agent));
         if let Some(bell) = &self.bell {
@@ -2770,6 +2781,7 @@ impl Driver {
 
     /// Claims and records the next waiting dispatch but does not send it: the crash state a daemon
     /// leaves when it dies after recording a command and before the host receives it.
+    #[cfg(all(test, feature = "whole-engine"))]
     pub(crate) fn claim_and_record_without_sending(&mut self) -> bool {
         self.sealed();
         let Some(permit) = self.permits.pop_front() else {
@@ -2786,6 +2798,7 @@ impl Driver {
 
     /// Claims, records and sends the next waiting dispatch to the host, but does not record its
     /// receipt: the crash state a daemon leaves when it dies after the host offered the input.
+    #[cfg(all(test, feature = "whole-engine"))]
     pub(crate) fn claim_record_and_offer_without_receipt(&mut self) -> bool {
         self.sealed();
         let Some(permit) = self.permits.pop_front() else {
@@ -2803,6 +2816,7 @@ impl Driver {
 
     /// Claims, records and sends the next waiting dispatch, and records its receipt as uncertain: an
     /// owner stopped while the host read the input never learns that the host took it.
+    #[cfg(all(test, any(feature = "codex", feature = "real-hosts")))]
     pub(crate) fn claim_record_and_offer_with_an_uncertain_receipt(&mut self) -> bool {
         self.sealed();
         let Some(permit) = self.permits.pop_front() else {
@@ -2822,6 +2836,7 @@ impl Driver {
 
     /// Claims and records the next waiting control but does not send it: the crash state a daemon
     /// leaves when it dies after recording a control and before the host receives it.
+    #[cfg(all(test, feature = "whole-engine"))]
     pub(crate) fn claim_and_record_control_without_sending(&mut self) -> bool {
         self.sealed();
         let Some(permit) = self.controls.pop_front() else {
@@ -3029,7 +3044,8 @@ pub(crate) fn commit_observation(domain: &dyn Runtime, scope: &AuthorityScope, b
     generation: u64, batch: &OrderedObservation, normalizer: &dyn alondra_agent_application::ObservationNormalizer, home: &std::path::Path,identity:Option<&NativeAccountIdentity>) -> Result<(alondra_store::ObservationAcceptance, Vec<String>), StoreError> {
     let stage = |probe: bool| domain
         .own(scope.clone(), |owner| {
-            let acceptance = owner.stage_observation_with_identity(binding, generation, batch, normalizer, home, probe,identity.map(|identity| identity as &dyn crate::domain_store::KnownIdentity))?;
+            let observation = crate::domain_store::ObservationStaging { binding, owner_generation: generation, batch, normalizer, home, probe };
+            let acceptance = owner.stage_observation_with_identity(observation, identity.map(|identity| identity as &dyn crate::domain_store::KnownIdentity))?;
             if probe && !owner.unrecorded().is_empty() && owner.work_is_over(batch.execution.task()) {
                 return Err(StoreError::Domain(alondra_domain_model::DomainError::new("work_is_over", owner.unrecorded().join("; "))));
             }
@@ -3447,6 +3463,8 @@ impl HoldAfterWaking {
     }
 }
 
+type FailureHook = Box<dyn Fn(String) + Send>;
+
 /// What this daemon keeps about the SDK hosts it owns and the executions it takes over.
 #[derive(Default)]
 pub struct Owners {
@@ -3494,7 +3512,7 @@ pub struct Owners {
     before_replacement: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     while_owners_stop: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     takeover_waits: Mutex<Option<Box<dyn FnMut() + Send>>>,
-    owner_failures: Mutex<Option<Box<dyn Fn(String) + Send>>>,
+    owner_failures: Mutex<Option<FailureHook>>,
     /// The nodes whose driver a test steps by hand, with no owner thread: they count as owned.
     pub driven_by_hand: Mutex<BTreeSet<AgentId>>,
 }

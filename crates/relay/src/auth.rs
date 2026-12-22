@@ -206,7 +206,7 @@ pub struct IrohNodeHolder {
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum RegistryOnDisk {
-    Current(StoredDeviceRegistry),
+    Current(Box<StoredDeviceRegistry>),
     Legacy(Vec<PhoneDevice>),
 }
 
@@ -221,6 +221,13 @@ struct SessionClaims {
 pub struct Identity {
     pub device_id: String,
     pub owner_sub: String,
+}
+
+/// Who asks to pair before it is enrolled, and with which Mac.
+pub struct PairingCandidate<'a> {
+    pub device_id: &'a str,
+    pub signing_key: &'a str,
+    pub mac_id: &'a str,
 }
 
 pub struct Auth {
@@ -285,7 +292,8 @@ impl Auth {
                 removals_seq,
                 account_removals,
             ) = match serde_json::from_slice(&raw)? {
-                RegistryOnDisk::Current(StoredDeviceRegistry {
+                RegistryOnDisk::Current(current) => {
+                let StoredDeviceRegistry {
                     schema_version,
                     devices,
                     phone_macs,
@@ -300,7 +308,8 @@ impl Auth {
                     closed_owners,
                     removals_seq,
                     account_removals,
-                }) => (
+                } = *current;
+                (
                     schema_version,
                     devices,
                     phone_macs,
@@ -315,7 +324,8 @@ impl Auth {
                     closed_owners,
                     removals_seq,
                     account_removals,
-                ),
+                )
+                }
                 RegistryOnDisk::Legacy(devices) => (
                     None,
                     devices,
@@ -1354,10 +1364,9 @@ impl Auth {
         uri: &Uri,
         body: &[u8],
         now_ms: u64,
-        device_id: &str,
-        signing_key: &str,
-        mac_id: &str,
+        candidate: PairingCandidate<'_>,
     ) -> Result<Identity> {
+        let PairingCandidate { device_id, signing_key, mac_id } = candidate;
         if !valid_client_id(device_id) {
             bail!("invalid candidate ID");
         }

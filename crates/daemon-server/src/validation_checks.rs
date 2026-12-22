@@ -1509,7 +1509,7 @@ mod tests {
             ("alondra.toml", format!("{SETTINGS}# changed\n"))];
         let marked = ("crates/billing/tests/refunds.rs", tests);
 
-        let told = told_outside(&repo, validating(&["billing/unit"]), &[&specs_changed[..], &[marked.clone()]].concat());
+        let told = told_outside(&repo, validating(&["billing/unit"]), &[&specs_changed[..], std::slice::from_ref(&marked)].concat());
         assert_eq!(told, Vec::<String>::new());
 
         let told = told_outside(&repo, validating(&["billing/unit"]), &[&specs_changed[..], &[marked], &edited(&["tools/report.py"])].concat());

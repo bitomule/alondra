@@ -18,6 +18,15 @@ use std::sync::Arc;
 
 type Result<T> = std::result::Result<T, DomainError>;
 
+/// Why a task's SDK execution has no host any more.
+#[derive(Clone, Copy)]
+pub struct HostLoss<'a> {
+    pub reason: &'a str,
+    pub quiet: bool,
+    pub signed_out: bool,
+    pub cause: Option<&'a crate::HostLostCause>,
+}
+
 /// The instance of a `claude --bg` execution: one per task and generation, even when a node that
 /// stays alive takes the task again, so no two executions share one.
 fn claude_bg_instance(task: &TaskId, generation: u64) -> String {
@@ -602,6 +611,12 @@ impl LifecycleRecord {
 #[derive(Debug)]
 pub struct Lifecycles {
     replayed: BTreeMap<TaskId, Arc<TaskLifecycle>>,
+}
+
+impl Default for Lifecycles {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Lifecycles {
@@ -1537,7 +1552,7 @@ impl DomainState {
     }
 
     fn every_task_journaled(&self) -> Result<()> {
-        match self.tasks.keys().find(|task| !self.lifecycle_journal.contains_key(*task)) {
+        match self.tasks.keys().find(|task| !self.lifecycle_journal.contains_key(task)) {
             Some(task) => Err(DomainError::new("lifecycle_journal", format!("Task {task} has no lifecycle journal"))),
             None => Ok(()),
         }
@@ -2388,11 +2403,10 @@ impl DomainState {
         let resume = self.next_input(task);
         let resumed = resumes && !forced && !looped && available && !under_review && self.sends(lifecycles, task, &ended(Some(resume.clone())), &resume);
         self.decide(lifecycles, task, ended(resumed.then_some(resume)))?;
-        if !resumed {
-            if let Some(agent) = self.tasks[task].agent_id.clone().filter(|_| for_the_user) {
+        if !resumed
+            && let Some(agent) = self.tasks[task].agent_id.clone().filter(|_| for_the_user) {
                 self.return_replied_delivery(&agent);
             }
-        }
         let now: Vec<InteractionId> = self.lifecycle(lifecycles, task)?.cards().into_iter().map(|(card, _)| card.clone()).collect();
         for gone in held.iter().filter(|card| !now.contains(card)) {
             self.retire(gone);
@@ -2499,7 +2513,7 @@ impl DomainState {
 
     /// An uncertain handoff is retried with its original text and a transcript warning. The
     /// owner bounds host recovery; a failed recovery still asks for intervention on its own card.
-    pub fn record_doubtful_handoff(&mut self, task: &TaskId, generation: u64, input: &str, text: &str, _resumes: bool, _effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
+    pub fn record_doubtful_handoff(&mut self, task: &TaskId, generation: u64, input: &str, text: &str, lifecycles: &mut Lifecycles) -> Result<()> {
         self.sdk_execution(task, generation, lifecycles)?;
         let moving = self.moving_to(task).is_some();
         let noted = self.journal_of(task)?.iter().any(|record| matches!(record, LifecycleRecord::DoubtResent { resent, .. } if resent == input));
@@ -2514,7 +2528,8 @@ impl DomainState {
     /// no other work starts on it, and the card asks to sign in before trying again. A task in the
     /// middle of a change of role or account has its execution held by that change, which takes
     /// the ended host over itself: it is no outage, and no card pauses the task.
-    pub fn record_host_lost(&mut self, task: &TaskId, reason: &str, quiet: bool, signed_out: bool, cause: Option<&crate::HostLostCause>, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
+    pub fn record_host_lost(&mut self, task: &TaskId, loss: HostLoss<'_>, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
+        let HostLoss { reason, quiet, signed_out, cause } = loss;
         if self.tasks.get(task).is_some_and(|task| self.node_closing(task)) {
             return self.reconcile_recovery_cards(task, lifecycles);
         }
@@ -2549,7 +2564,7 @@ impl DomainState {
             if let Some(key) = &provider {
                 let (need, _) = crate::provider_access::hold_text(key.provider, ProviderHold::SignedOut);
                 let why = format!("{} refused this task's account before taking its input: it is not signed in, or its key was refused. Sign in with the command Accounts shows for it, or set its key, then press {RETAKE_LABEL}.", key.provider.display_name());
-                card.card = CardSpec::new(CardKind::Problem, need).why(&why).content(ContentKind::Diagnosis, &capitalized(reason));
+                card.card = CardSpec::new(CardKind::Problem, need).why(&why).content(ContentKind::Diagnosis, capitalized(reason));
                 card.card.recommended = Some(RETAKE.into());
                 card.system_card = Some(SystemCard::HostLost { signed_out: true });
             }
@@ -3164,7 +3179,7 @@ impl DomainState {
     /// its columns lead to. False when a task has a shape no journal leads to.
     #[doc(hidden)]
     pub fn journal_every_task(&mut self) -> bool {
-        let unjournaled: Vec<TaskId> = self.tasks.keys().filter(|id| !self.lifecycle_journal.contains_key(*id)).cloned().collect();
+        let unjournaled: Vec<TaskId> = self.tasks.keys().filter(|id| !self.lifecycle_journal.contains_key(id)).cloned().collect();
         for id in unjournaled {
             let Ok(records) = journal_for(&self.tasks[&id]) else { return false };
             self.lifecycle_journal.insert(id, records);
@@ -3486,7 +3501,7 @@ pub fn retakes(card: &Interaction) -> bool {
 
 fn host_lost_card(id: InteractionId, task: &TaskId, title: &str, reason: &str, revision: u64) -> Interaction {
     let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped: Alondra could not resume its session"));
-    let mut card = CardSpec::new(CardKind::Problem, need).why(HOST_LOST_WHY).content(ContentKind::Diagnosis, &capitalized(reason));
+    let mut card = CardSpec::new(CardKind::Problem, need).why(HOST_LOST_WHY).content(ContentKind::Diagnosis, capitalized(reason));
     card.recommended = Some(RETAKE.into());
     Interaction {
         attachments: vec![],

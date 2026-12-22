@@ -226,7 +226,8 @@ fn rehearse_the_migration_on_a_copy_of_a_real_database() {
     }
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(fixture.path(), std::fs::Permissions::from_mode(0o600)).unwrap();
-    let columns = || -> Vec<(String, String, i64, Option<String>, Option<String>)> {
+    type TaskColumns = (String, String, i64, Option<String>, Option<String>);
+    let columns = || -> Vec<TaskColumns> {
         Connection::open(fixture.path()).unwrap()
             .prepare("SELECT id,state,started,agent_id,final_presentation FROM tasks ORDER BY id").unwrap()
             .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?))).unwrap()

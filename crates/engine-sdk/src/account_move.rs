@@ -2,7 +2,6 @@
 //! node. Pre-admission moves are undone; an already committed destination is recovered only
 //! after positive evidence that its native execution started. The old journal format stays readable.
 use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
-use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
 use alondra_daemon_engine_model::LaunchOptionsFile as _;
 use crate::sdk_owner::SdkOwners as _;
 use crate::engine::EngineOf as _;
@@ -323,7 +322,7 @@ mod tests;
 
 alondra_engine_kernel_api::extension!(Moves);
 
-pub trait MovesOf {
+pub(crate) trait MovesOf {
     fn moves(&self) -> &Moves;
 }
 

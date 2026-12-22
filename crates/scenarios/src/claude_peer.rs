@@ -236,7 +236,7 @@ enum Step {
     Expect(Value),
     Emit(Value),
     Exit,
-    WaitForStep(String),
+    WaitFor(String),
 }
 
 fn steps(transcript: &Transcript) -> VecDeque<Step> {
@@ -247,7 +247,7 @@ fn steps(transcript: &Transcript) -> VecDeque<Step> {
             Line::ExpectOutbound { frame } => Some(Step::Expect(frame.clone())),
             Line::EmitInbound { frame } => Some(Step::Emit(frame.clone())),
             Line::RuntimeExit { .. } => Some(Step::Exit),
-            Line::WaitForStep { step } => Some(Step::WaitForStep(step.clone())),
+            Line::WaitForStep { step } => Some(Step::WaitFor(step.clone())),
             Line::TranscriptStart(_) => None,
         })
         .collect()
@@ -434,9 +434,9 @@ fn emit(queue: &mut VecDeque<Step>, session: &mut Session, writer: &mut FramedWr
 
 fn note(seen: &Mutex<Seen>, session: &Session, queue: &VecDeque<Step>) {
     let mut seen = seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    seen.remaining[session.host] = queue.iter().filter(|step| !matches!(step, Step::WaitForStep(_))).count();
+    seen.remaining[session.host] = queue.iter().filter(|step| !matches!(step, Step::WaitFor(_))).count();
     seen.waiting[session.host] = match queue.front() {
-        Some(Step::WaitForStep(step)) if !seen.released[session.host] => Some(step.clone()),
+        Some(Step::WaitFor(step)) if !seen.released[session.host] => Some(step.clone()),
         _ => None,
     };
     seen.unacknowledged[session.host] = session.cursor.saturating_sub(session.acknowledged);
@@ -455,7 +455,7 @@ fn serve(stream: UnixStream, queue: &mut VecDeque<Step>, session: &mut Session, 
         // A daemon that restarted attached to the host again: an adopted host says what it has to
         // say on attach, whatever step it waited for.
         let mut passed = 0;
-        while matches!(queue.front(), Some(Step::WaitForStep(_))) {
+        while matches!(queue.front(), Some(Step::WaitFor(_))) {
             queue.pop_front();
             passed += 1;
         }
@@ -487,7 +487,7 @@ fn serve(stream: UnixStream, queue: &mut VecDeque<Step>, session: &mut Session, 
             Body::Command(command) => {
                 let received = serde_json::to_value(Frame::new(Body::Command(command.clone()))).map_err(|e| protocol(e.to_string()))?;
                 seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner).commands.push(received.clone());
-                while matches!(queue.front(), Some(Step::WaitForStep(_))) {
+                while matches!(queue.front(), Some(Step::WaitFor(_))) {
                     queue.pop_front();
                     let mut held = seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                     held.released[session.host] = false;
@@ -676,10 +676,10 @@ impl HostLauncher for PeerLauncher {
         let capabilities = self.capabilities.iter().map(|c| (*c).to_owned()).chain(transcript.header.reports_state.then(|| "host_state".to_owned())).collect();
         let host = {
             let mut seen = seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            seen.remaining.push(queue.iter().filter(|step| !matches!(step, Step::WaitForStep(_))).count());
+            seen.remaining.push(queue.iter().filter(|step| !matches!(step, Step::WaitFor(_))).count());
             seen.unacknowledged.push(0);
             seen.waiting.push(match queue.front() {
-                Some(Step::WaitForStep(step)) => Some(step.clone()),
+                Some(Step::WaitFor(step)) => Some(step.clone()),
                 _ => None,
             });
             seen.released.push(false);

@@ -30,10 +30,10 @@ async fn a_slow_delivery_answers_still_checking_and_the_same_call_picks_up_its_o
     };
 
     let first = reviews.deliver(&id(), "same".into(), work(started.clone(), gate.clone())).await;
-    assert_eq!(first.err().expect("still checking").code, "delivery_review_pending");
+    assert_eq!(first.expect_err("still checking").code, "delivery_review_pending");
 
     let again = reviews.deliver(&id(), "same".into(), work(started.clone(), gate.clone())).await;
-    assert_eq!(again.err().expect("still checking").code, "delivery_review_pending");
+    assert_eq!(again.expect_err("still checking").code, "delivery_review_pending");
 
     gate.notify_one();
     reviews.limit(Limits { answer_within: LONG, ..Limits::default() });
@@ -54,7 +54,7 @@ async fn a_finished_delivery_is_handed_over_once() {
                 Err(DomainError::new("private_names_in_public_content", "fix it"))
             })
             .await;
-        assert_eq!(outcome.err().expect("refused").code, "private_names_in_public_content");
+        assert_eq!(outcome.expect_err("refused").code, "private_names_in_public_content");
         assert_eq!(started.load(Ordering::SeqCst), expected, "a refusal is checked again after the node fixes it");
     }
 }
@@ -94,10 +94,10 @@ async fn another_body_or_caller_with_the_same_interaction_never_picks_up_an_outc
         opened.notified().await;
         Ok(json!({"version": 1}))
     }).await;
-    assert_eq!(first.err().expect("still checking").code, "delivery_review_pending");
+    assert_eq!(first.expect_err("still checking").code, "delivery_review_pending");
 
     let other = reviews.deliver(&id(), "second".into(), || async { panic!("waits for the first check to end") }).await;
-    assert!(other.err().expect("still checking").message.contains("earlier version"));
+    assert!(other.expect_err("still checking").message.contains("earlier version"));
 
     gate.notify_one();
     reviews.limit(Limits { answer_within: LONG, ..Limits::default() });

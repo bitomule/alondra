@@ -73,7 +73,7 @@ fn verify_tag(mac: Hmac<Sha256>, encoded: &str, surface: &'static str) -> Result
         return Err(Error::Invalid(surface));
     }
     let mut proof = [0; 32];
-    for (byte, encoded) in proof.iter_mut().zip(encoded.as_bytes().chunks_exact(2)) {
+    for (byte, encoded) in proof.iter_mut().zip(encoded.as_bytes().as_chunks::<2>().0) {
         let pair = std::str::from_utf8(encoded).map_err(|_| Error::Invalid(surface))?;
         *byte = u8::from_str_radix(pair, 16).map_err(|_| Error::Invalid(surface))?;
     }

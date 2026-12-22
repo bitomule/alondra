@@ -10,7 +10,6 @@ use alondra_domain_model::TaskId;
 use alondra_foundation::changes::{Changes, Cursor, Delta};
 pub use alondra_provider_contract::ContextEvent;
 use alondra_provider_contract::Cached;
-use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;

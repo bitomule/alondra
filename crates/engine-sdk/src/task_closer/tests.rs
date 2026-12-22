@@ -1,7 +1,6 @@
 // implements: task-close
 use crate::domain_runtime::DomainRuntime;
 use alondra_store_sqlite::AsSqlite as _;
-use crate::domain_runtime::RuntimeRecords as _;
 use crate::live::LiveOf as _;
 use super::*;
 use crate::domain_store::model_metrics::{Decision, DecisionKind};
@@ -849,10 +848,6 @@ impl Rig {
                 && matches!(i.payload, InteractionPayload::Question { answer: None, .. }))
             .cloned().collect()
     }
-
-    fn node_event(&self, event: alondra_domain_model::NodeEvent) {
-        crate::domain_agent_lifecycle::node_event(&*self.domain, &SESSION.into(), event).unwrap();
-    }
 }
 
 /// Hours of work declared after the merge and nothing new from the node: nobody asks the node,
@@ -1136,7 +1131,7 @@ async fn a_clean_subagent_worktree_alondra_never_saw_made_goes_with_its_task() {
     assert!(!dir.exists(), "the clean worktree its provider noted for the task's subagent is deleted");
     let task = rig.task();
     assert_eq!(task.state, TaskState::Done);
-    assert_eq!(task.worktrees.get(dir.to_str().unwrap()).and_then(|worktree| worktree.end.clone()), Some(alondra_domain_model::WorktreeEnd::Removed));
+    assert_eq!(task.worktrees.get(dir.to_str().unwrap()).and_then(|worktree| worktree.end), Some(alondra_domain_model::WorktreeEnd::Removed));
 }
 
 #[tokio::test]

@@ -28,7 +28,7 @@ use crate::domain_runtime::DomainRuntime;
 use alondra_engine_ports::Runtime;
 use alondra_domain_model::obligation_policy::Millis;
 use alondra_domain_model::{
-    Author, CardKind, CardSpec, Command, DomainState, InboxCard, Interaction, InteractionId, InteractionPayload, PlanReview, PlanReviewOutcome, QuestionOption,
+    Author, CardKind, CardSpec, Command, DomainState, InboxCard, Interaction, InteractionId, InteractionPayload, PlanReviewOutcome, QuestionOption,
     Request, RequestId, STALL_ATTEMPTS, Scope, StallOutcome, StartProblem, StartProblems, SuggestionDecision, SystemCard, Task, TaskId, UNSETTLED_INSTRUCT,
 };
 use alondra_domain_model::orchestrator_cards::{
@@ -535,7 +535,7 @@ fn dependency_cancelled(state: &DomainState, problems: &StartProblems<'_>, task:
 /// Carries the steps out; one that fails is tried again on the next pass.
 pub fn settle(domain: &dyn Runtime) {
     let state = domain.state();
-    let read = |interaction: &str| domain.store().lock().map_or(false, |store| store.orchestrator_notice_read(interaction).unwrap_or(false));
+    let read = |interaction: &str| domain.store().lock().is_ok_and(|store| store.orchestrator_notice_read(interaction).unwrap_or(false));
     for step in steps(&state, &read) {
         carry_out(domain, &state, &step);
     }
@@ -699,7 +699,7 @@ mod tests {
         assert!(cards(&domain, UNSPLIT_PROBLEM_PREFIX).is_empty(), "the orchestrator gets one more go first");
         turn_ends(&domain);
         let problem = format!("{UNSPLIT_PROBLEM_PREFIX}r-1-1");
-        assert_eq!(cards(&domain, UNSPLIT_PROBLEM_PREFIX), [problem.clone()]);
+        assert_eq!(cards(&domain, UNSPLIT_PROBLEM_PREFIX), std::slice::from_ref(&problem));
         turn_ends(&domain);
         assert_eq!(cards(&domain, UNSPLIT_PROBLEM_PREFIX).len(), 1, "an open problem is not raised twice");
         assert!(!closed(&domain, "r-1"), "a request of the user's never closes by itself");
@@ -1063,7 +1063,7 @@ mod tests {
         node_step(&domain);
         turn_ends(&domain);
         let reminder = format!("{UNANSWERED_NOTICE_PREFIX}q-1");
-        assert_eq!(cards(&domain, UNANSWERED_NOTICE_PREFIX), [reminder.clone()], "the turn that ended without an answer is reminded at once");
+        assert_eq!(cards(&domain, UNANSWERED_NOTICE_PREFIX), std::slice::from_ref(&reminder), "the turn that ended without an answer is reminded at once");
         let body = domain.state().unwrap().interactions[&reminder.as_str().into()].body.clone();
         assert!(body.contains("Create one task per phase"), "{body}");
         assert!(!body.contains("minutes"), "no deadline is promised: {body}");
@@ -1194,7 +1194,7 @@ mod tests {
         });
         turn_ends(&domain);
         let reminder = format!("{UNSETTLED_NOTICE_PREFIX}p-1");
-        assert_eq!(cards(&domain, UNSETTLED_NOTICE_PREFIX), [reminder.clone()]);
+        assert_eq!(cards(&domain, UNSETTLED_NOTICE_PREFIX), std::slice::from_ref(&reminder));
         assert!(domain.state().unwrap().interactions[&reminder.as_str().into()].body.contains("settle_suggestion"));
         assert!(open(&domain, "p"), "the reminder comes first");
         turn_ends(&domain);

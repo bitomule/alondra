@@ -1,17 +1,11 @@
 //! Automatic launches as the tests here and in the crates above set them up.
-use alondra_daemon_engine::gate::GateOf as _;
 use alondra_engine_sdk::sdk_owner::SdkOwners as _;
-use alondra_daemon_engine::live::LiveOf as _;
-use alondra_engine_sdk::auto_launch::*;
-use alondra_engine_admission::AdmissionOf as _;
 use alondra_daemon_engine_model::LaunchPlan;
 use crate::engine_tests::SdkLaunches;
 use alondra_domain_model::{
-    Actor, StartProblem,
-    Command, CommandEnvelope, DeliveryTarget, InteractionId, MergeMethod, NodeEnd, PROTOCOL_VERSION, PrState, TaskId,
+    Actor,
+    Command, CommandEnvelope, PROTOCOL_VERSION, TaskId,
 };
-use serde_json::{Value, json};
-use std::collections::BTreeMap;
 use alondra_engine_kernel::domain_runtime::DomainRuntime;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -99,7 +93,7 @@ pub fn create_with_priority(f: &Fixture, id: &str, after: &[&str], plan: Option<
 
 /// A task an earlier node works on, which was never launched by Alondra.
 pub fn open_task(f: &Fixture, id: &str) {
-    command(&f.domain, Actor::System, Command::RegisterAgent { agent_id: format!("seed-{id}").into(), name: format!("Seed {id}").into(), at: 0 });
+    command(&f.domain, Actor::System, Command::RegisterAgent { agent_id: format!("seed-{id}").into(), name: format!("Seed {id}"), at: 0 });
     command(&f.domain, Actor::Orchestrator { generation: 0 }, Command::CreateTask { priority: Default::default(), plan_items: None, continues: None, task_id: id.into(), request_id: "r".into(), title: format!("Task {id}"),
         agent_id: Some(format!("seed-{id}").into()), review_prs: false, dependencies: Default::default(), stack: None,
         launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")), });

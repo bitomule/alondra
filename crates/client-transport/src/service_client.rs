@@ -313,6 +313,13 @@ pub fn initialize(requested: Option<&str>) -> Result<()> {
         .map_err(|_| anyhow!("terminal target already initialized"))?;
     Ok(())
 }
+struct Operation<'a> {
+    method: &'a str,
+    path: &'a str,
+    body: Option<&'a Value>,
+    deadline: Instant,
+}
+
 impl alondra_client_port::transport::Remote for Profile {
     fn request(&self, method: &str, path: &str, body: Option<&Value>, timeout: Duration, observer: Option<&crate::client::availability::ResponseObserver>) -> Result<(u16, Value)> {
         self.request_observed(method, path, body, timeout, observer)
@@ -358,7 +365,7 @@ impl Profile {
         )
     }
 
-    /// Over the Mac's iroh endpoint; the Mac's journal runs a request it already saw only once.
+    #[cfg(test)]
     pub fn request(
         &self,
         method: &str,
@@ -369,21 +376,21 @@ impl Profile {
         self.request_observed(method, path, body, timeout, None)
     }
 
+    /// Over the Mac's iroh endpoint; the Mac's journal runs a request it already saw only once.
     pub(crate) fn request_observed(&self, method: &str, path: &str, body: Option<&Value>, timeout: Duration, observer: Option<&crate::client::availability::ResponseObserver>) -> Result<(u16, Value)> {
         let home = &crate::client::config().home;
         let deadline = Instant::now() + timeout;
-        self.request_over(home, method, path, body, deadline, || self.learn_iroh(home, deadline), observer)
+        let operation = Operation { method, path, body, deadline };
+        self.request_over(home, operation, || self.learn_iroh(home, deadline), observer)
     }
     fn request_over(
         &self,
         home: &Path,
-        method: &str,
-        path: &str,
-        body: Option<&Value>,
-        deadline: Instant,
+        operation: Operation<'_>,
         learn: impl FnOnce() -> Option<crate::iroh_client::Dial>,
         observer: Option<&crate::client::availability::ResponseObserver>,
     ) -> Result<(u16, Value)> {
+        let Operation { method, path, body, deadline } = operation;
         let (request_id, envelope) = self.seal(method, path, body, deadline)?;
         let bytes = serde_json::to_vec(&envelope)?;
         match self.over_iroh(home, &bytes, &request_id, remaining(deadline)?, learn, observer) {
@@ -434,6 +441,7 @@ impl Profile {
         Ok((status, result.get("body").cloned().unwrap_or(result)))
     }
 
+    #[cfg(test)]
     pub fn upload(&self, name: &str, bytes: &[u8], timeout: Duration) -> Result<Value> {
         crate::client::upload_in_chunks(name, bytes, timeout, |suffix, body, deadline| {
             let (status, value) = self.request(
@@ -443,6 +451,7 @@ impl Profile {
             Ok(value)
         })
     }
+    #[cfg(test)]
     pub fn file(&self, route: &str, timeout: Duration) -> Result<Vec<u8>> {
         let deadline = Instant::now() + timeout;
         let query = route
@@ -660,9 +669,9 @@ mod tests {
                     accepted.fetch_add(1, Ordering::SeqCst);
                     stream.set_read_timeout(Some(Duration::from_millis(50))).unwrap();
                     let mut pending = Vec::new();
-                    loop {
-                        let Some((headers, _body)) = read_fixture_request(&mut stream, &mut pending, &stopping)
-                            .expect("read fixture request") else { break; };
+                    while let Some((headers, _body)) = read_fixture_request(&mut stream, &mut pending, &stopping)
+                        .expect("read fixture request")
+                    {
                         seen.lock().unwrap().push(headers);
                         let Some((status, body)) = replies.next() else { panic!("unexpected replay"); };
                         let header = format!("HTTP/1.1 {status} Test\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: keep-alive\r\n\r\n", body.len());
@@ -677,13 +686,12 @@ mod tests {
     impl Drop for HttpFixture {
         fn drop(&mut self) {
             self.stop.store(true, std::sync::atomic::Ordering::SeqCst);
-            if let Some(thread) = self.thread.take() {
-                if let Err(panic) = thread.join() {
+            if let Some(thread) = self.thread.take()
+                && let Err(panic) = thread.join() {
                     // Preserve a fixture failure on normal teardown, but never
                     // abort the entire suite with a second panic during unwind.
                     if !std::thread::panicking() { std::panic::resume_unwind(panic); }
                 }
-            }
         }
     }
     #[test]

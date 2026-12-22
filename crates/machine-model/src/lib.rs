@@ -31,12 +31,11 @@ use alondra_engine_sdk::machine_hooks::provider_transition::{self, MoveStart};
 use alondra_daemon_engine::machine_hooks::problems;
 use alondra_engine_sdk::machine_hooks::sdk_owner;
 use alondra_engine_orchestrator::orchestrator_inbox;
-use alondra_domain_model::obligation_policy;
 use alondra_domain_model::{
     CleanupTurn, TurnHold,
     Actor, AgentId, CardKind, CardSpec, ContentKind, Command, CommandEnvelope, CommandOutcome, DecisionPrompt, DomainEffect, DeliveryTarget, DomainState, Hold,
     Instruction, InteractionId, InteractionPayload, LaunchPlan, LifecycleRecord, NODE_PAUSE_RESUME, NodeEnd, NodeEvent,
-    PROTOCOL_VERSION, Pause, PauseCleanup, PauseReason, PlanReviewOutcome, QuestionOption, ReadIndex, Recipient, RuntimeObservation, STALL_ATTEMPTS, Scope,
+    PROTOCOL_VERSION, Pause, PauseCleanup, PauseReason, QuestionOption, ReadIndex, Recipient, RuntimeObservation, STALL_ATTEMPTS, Scope,
     StallOutcome, TaskId, TaskPriority, is_stall_case, AuthorizationId, MergeAttemptState, MergeMethod, PrId, PrState,
 };
 use alondra_core::accounts::{AccountBilling, AccountId, AccountKey, AccountState, AccountStatus, Provider};
@@ -136,7 +135,6 @@ struct Message {
 struct Turns<'a> {
     state: &'a DomainState,
     granted: &'a BTreeSet<TaskId>,
-    usage_holds: bool,
     /// The tasks whose host process is alive: the model's hosts write nothing on their own.
     alive: BTreeSet<TaskId>,
 }
@@ -991,10 +989,9 @@ impl Machine {
             if state.tasks[&task].state.terminal() || state.lifecycle_of(&task).ok().and_then(|lifecycle| lifecycle.obligation()).is_none_or(|obligation| obligation.owed != Owed::Close) {
                 continue;
             }
-            if let Some(host) = self.world.hosts.remove(&task) {
-                if host.alive && self.generation(&task) == Some(host.generation) {
+            if let Some(host) = self.world.hosts.remove(&task)
+                && host.alive && self.generation(&task) == Some(host.generation) {
                     let _ = self.run(Actor::System, Command::RecordHostEnded { task_id: task.clone(), generation: host.generation, resumes: false, ended_work: vec![], by_alondra: true });
-                }
             }
             let revision = self.revision();
             let agent = self.agent(&task);
@@ -1140,7 +1137,7 @@ impl Machine {
                 let asked = self.run(Actor::System, Command::RecordDecisionRequest {
                     task_id: task.clone(), generation, epoch, hold: Hold::Permission, tool: Some("Bash".into()),
                     input: serde_json::json!({ "command": "make build" }), mcp_server: None,
-                    prompt: DecisionPrompt::Card { body: body.into(), options: Hold::Permission.options_offering(true), card: CardSpec::new(CardKind::Authorize, body) },
+                    prompt: DecisionPrompt::Card { body: body.into(), options: Hold::Permission.options_offering(true), card: Box::new(CardSpec::new(CardKind::Authorize, body)) },
                 });
                 if asked.is_ok() {
                     if let Some(turn) = self.world.host(task).and_then(|host| host.turn.as_mut()) { turn.decision = Some(epoch); }
@@ -1421,7 +1418,7 @@ impl Machine {
         for (task, (since, owed)) in obligations {
             self.owing.entry(task).or_insert((since, owed, now));
         }
-        let late = self.watch.step(&state, &Turns { state: &state, granted: &self.granted, usage_holds: self.world.usage_holds(), alive: self.world.hosts.iter().filter(|(_, host)| host.alive).map(|(task, _)| task.clone()).collect() }, now);
+        let late = self.watch.step(&state, &Turns { state: &state, granted: &self.granted, alive: self.world.hosts.iter().filter(|(_, host)| host.alive).map(|(task, _)| task.clone()).collect() }, now);
         for (task, action) in self.watch.enforce(&late, now) {
             self.by_the_clock(|machine| machine.apply(&task, action));
         }

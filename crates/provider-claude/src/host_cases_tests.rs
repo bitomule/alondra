@@ -2,8 +2,7 @@
 //! the fake native Claude, and by `claude_host_model_test` against the Claude host model on the
 //! doubled hosts: the same steps and the same expectations, so the model cannot drift from the
 //! host it stands for. One file per family of cases; this one is what they share.
-#[path = "../../agent-application/tests/support/controller.rs"]
-mod fixture_controller;
+use crate::fixture_controller;
 #[path = "host_cases/turns_tests.rs"]
 mod turns;
 #[path = "host_cases/arguments_tests.rs"]
@@ -41,8 +40,7 @@ use std::io::Cursor;
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-#[path = "../../test_support.rs"]
-mod test_support;
+use crate::test_support;
 
 /// What runs behind the port: the hosts, the executables a launch names, and what each native
 /// Claude was started with.

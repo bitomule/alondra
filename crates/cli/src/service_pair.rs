@@ -13,8 +13,10 @@ use alondra_e2e::{Envelope, sign_http_challenge};
 use anyhow::{Context, Result, anyhow, bail};
 use base64::{
     Engine as _,
-    engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
+    engine::general_purpose::URL_SAFE_NO_PAD,
 };
+#[cfg(test)]
+use base64::engine::general_purpose::STANDARD;
 use p256::{
     SecretKey,
     ecdsa::{Signature, SigningKey, VerifyingKey, signature::Signer},
@@ -128,6 +130,7 @@ struct ApprovalProof<'a> {
     approval: Approval<'a>,
     signature: String,
 }
+#[cfg(test)]
 #[derive(Serialize, Deserialize)]
 struct LocalDevice {
     id: String,
@@ -179,16 +182,21 @@ fn http() -> ureq::Agent {
         .build()
         .into()
 }
+struct RelayAuth<'a> {
+    agent: &'a ureq::Agent,
+    mac_id: &'a str,
+    signing: &'a SigningKey,
+    epoch: &'a [u8; 16],
+}
+
 fn call(
-    agent: &ureq::Agent,
+    auth: &RelayAuth<'_>,
     url: &str,
     method: &str,
     path: &str,
     body: &[u8],
-    mac_id: &str,
-    signing: &SigningKey,
-    epoch: &[u8; 16],
 ) -> Result<(u16, Vec<u8>)> {
+    let RelayAuth { agent, mac_id, signing, epoch } = *auth;
     let timestamp = now_ms()?;
     let nonce = random::<16>()?;
     let signature = sign_http_challenge(
@@ -233,11 +241,10 @@ fn call(
     Ok((status, bytes))
 }
 fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
-    if let Ok(meta) = fs::symlink_metadata(path) {
-        if !meta.is_file() || meta.file_type().is_symlink() {
+    if let Ok(meta) = fs::symlink_metadata(path)
+        && (!meta.is_file() || meta.file_type().is_symlink()) {
             bail!(tr!("unsafe pairing state path", "ruta insegura del estado de emparejamiento"));
         }
-    }
     let temp = path.with_extension(format!(
         "pairing-{}",
         URL_SAFE_NO_PAD.encode(random::<8>()?)
@@ -273,12 +280,14 @@ fn approval_bytes(a: &Approval<'_>) -> Vec<u8> {
     out
 }
 
+#[cfg(test)]
 #[derive(Deserialize)]
 struct LocalServiceDevices {
     #[serde(default)]
     devices: Vec<ServiceDevice>,
 }
 
+#[cfg(test)]
 pub fn has_relay(home: &Path) -> Result<bool> {
     let path = home.join("service.toml");
     if !path.exists() {
@@ -287,6 +296,7 @@ pub fn has_relay(home: &Path) -> Result<bool> {
     Ok(toml::from_str::<toml::Table>(&fs::read_to_string(path)?)?.contains_key("relay_url"))
 }
 
+#[cfg(test)]
 pub fn has_paired_device(home: &Path) -> Result<bool> {
     if home.join("service-pairing-pending.json").exists() {
         return Ok(false);
@@ -367,16 +377,8 @@ fn local_approve(
         "device_id": phone.device_id, "name": phone.display_name,
         "signing_key": phone.signing_key,
     }))?;
-    let (status, detail) = call(
-        agent,
-        local_origin,
-        "POST",
-        "/service/approve-device",
-        &local_body,
-        &public.mac_id,
-        signing,
-        &local_epoch,
-    )?;
+    let auth = RelayAuth { agent, mac_id: &public.mac_id, signing, epoch: &local_epoch };
+    let (status, detail) = call(&auth, local_origin, "POST", "/service/approve-device", &local_body)?;
     match status {
         204 => Ok(LocalApproval::Approved),
         410 => Ok(LocalApproval::Revoked),
@@ -392,9 +394,7 @@ fn complete_pending(
     local_origin: &str,
     config: &mut ServiceConfig,
     public: &PublicMac,
-    signing: &SigningKey,
-    agent: &ureq::Agent,
-    epoch: &[u8; 16],
+    auth: &RelayAuth<'_>,
     pending: &Pending,
 ) -> Result<()> {
     if pending.mac_id != public.mac_id
@@ -434,8 +434,8 @@ fn complete_pending(
             });
         }
     }
-    if let LocalApproval::Revoked = local_approve(agent, local_origin, public, signing, phone)? {
-        abandon_pending(home, local_origin, config, public, signing, agent, epoch, pending)?;
+    if let LocalApproval::Revoked = local_approve(auth.agent, local_origin, public, auth.signing, phone)? {
+        abandon_pending(home, local_origin, config, auth, pending)?;
         bail!(tr!(
             "this device was removed from this Mac, so its pending pairing was discarded; scan a new QR",
             "este dispositivo se quitó de este Mac, así que se descartó su emparejamiento pendiente; escanea un QR nuevo"
@@ -446,16 +446,7 @@ fn complete_pending(
         owner_sub: &config.owner_sub,
         signing_key: &phone.signing_key,
     })?;
-    let (status, _) = call(
-        agent,
-        &config.relay_url,
-        "POST",
-        "/v1/devices",
-        &registration,
-        &public.mac_id,
-        signing,
-        epoch,
-    )?;
+    let (status, _) = call(auth, &config.relay_url, "POST", "/v1/devices", &registration)?;
     if status != 201 && status != 200 {
         bail!(trf!("relay device enrollment failed ({status})", "falló el registro del dispositivo en el relay ({status})"));
     }
@@ -471,22 +462,13 @@ fn complete_pending(
         phone_agreement_key: &phone.agreement_key,
         expires_at_ms: pending.expires_at_ms,
     };
-    let signature: Signature = signing.sign(&approval_bytes(&approval));
+    let signature: Signature = auth.signing.sign(&approval_bytes(&approval));
     let proof = ApprovalProof {
         approval,
         signature: URL_SAFE_NO_PAD.encode(signature.to_bytes()),
     };
     let route = format!("/v1/pairings/{}/approval", pending.session_id);
-    let (status, _) = call(
-        agent,
-        &config.relay_url,
-        "POST",
-        &route,
-        &serde_json::to_vec(&proof)?,
-        &public.mac_id,
-        signing,
-        epoch,
-    )?;
+    let (status, _) = call(auth, &config.relay_url, "POST", &route, &serde_json::to_vec(&proof)?)?;
     if status != 202 {
         bail!(trf!("relay approval handoff failed ({status})", "falló el traspaso de la aprobación al relay ({status})"));
     }
@@ -500,25 +482,13 @@ fn abandon_pending(
     home: &Path,
     local_origin: &str,
     config: &mut ServiceConfig,
-    public: &PublicMac,
-    signing: &SigningKey,
-    agent: &ureq::Agent,
-    epoch: &[u8; 16],
+    auth: &RelayAuth<'_>,
     pending: &Pending,
 ) -> Result<()> {
     // Tombstone the phone ID first. A previous enrollment may have succeeded even if its
     // response was lost. Never leave that key usable after discarding local approval.
     let route = format!("/v1/devices/{}", pending.phone.device_id);
-    let (status, _) = call(
-        agent,
-        &config.relay_url,
-        "DELETE",
-        &route,
-        &[],
-        &public.mac_id,
-        signing,
-        epoch,
-    )?;
+    let (status, _) = call(auth, &config.relay_url, "DELETE", &route, &[])?;
     if status != 204 {
         bail!(trf!("could not revoke expired phone ({status}); retry setup", "no se pudo revocar el teléfono caducado ({status}); reintenta la configuración"));
     }
@@ -528,7 +498,7 @@ fn abandon_pending(
         .devices
         .retain(|d| d.device_id != pending.phone.device_id);
     let local_url = format!("{}/devices/{}", local_origin, pending.phone.device_id);
-    let response = agent.delete(local_url).call()?;
+    let response = auth.agent.delete(local_url).call()?;
     if !matches!(response.status().as_u16(), 200 | 404) {
         bail!(tr!("could not revoke expired phone locally", "no se pudo revocar el teléfono caducado en local"));
     }
@@ -560,7 +530,7 @@ fn confirm_candidate<const CODE_BYTES: usize>(
         .envelope
         .open(
             &phone_signing,
-            &agreement,
+            agreement,
             &candidate.device_id,
             &public.mac_id,
             &public.mac_id,
@@ -675,32 +645,15 @@ pub fn run(home: &Path) -> Result<()> {
         .decode(boot.epoch)?
         .try_into()
         .map_err(|_| anyhow!("invalid relay epoch"))?;
+    let auth = RelayAuth { agent: &agent, mac_id: &public.mac_id, signing: &signing, epoch: &epoch };
     let pending_path = home.join("service-pairing-pending.json");
     if pending_path.exists() {
         let pending: Pending = serde_json::from_slice(&fs::read(&pending_path)?)?;
         if now_ms()? >= pending.expires_at_ms {
-            abandon_pending(
-                home,
-                &local,
-                &mut config,
-                &public,
-                &signing,
-                &agent,
-                &epoch,
-                &pending,
-            )?;
+            abandon_pending(home, &local, &mut config, &auth, &pending)?;
             println!("Previous pairing expired and was revoked. Scan a new QR.");
         } else {
-            return complete_pending(
-                home,
-                &local,
-                &mut config,
-                &public,
-                &signing,
-                &agent,
-                &epoch,
-                &pending,
-            );
+            return complete_pending(home, &local, &mut config, &public, &auth, &pending);
         }
     }
     let session_id = format!("pair-{}", URL_SAFE_NO_PAD.encode(random::<16>()?));
@@ -714,16 +667,7 @@ pub fn run(home: &Path) -> Result<()> {
         secret_hash: &secret_hash,
         expires_at_ms: expires,
     })?;
-    let (status, _) = call(
-        &agent,
-        &config.relay_url,
-        "POST",
-        "/v1/pairings",
-        &body,
-        &public.mac_id,
-        &signing,
-        &epoch,
-    )?;
+    let (status, _) = call(&auth, &config.relay_url, "POST", "/v1/pairings", &body)?;
     if status != 201 {
         bail!(trf!("pairing session refused ({status})", "sesión de emparejamiento rechazada ({status})"));
     }
@@ -752,16 +696,7 @@ pub fn run(home: &Path) -> Result<()> {
             bail!(tr!("pairing session expired", "la sesión de emparejamiento ha caducado"));
         }
         let route = format!("/v1/pairings/{session_id}");
-        let (status, bytes) = call(
-            &agent,
-            &config.relay_url,
-            "GET",
-            &route,
-            &[],
-            &public.mac_id,
-            &signing,
-            &epoch,
-        )?;
+        let (status, bytes) = call(&auth, &config.relay_url, "GET", &route, &[])?;
         match status {
             204 => std::thread::sleep(Duration::from_secs(2)),
             200 => break serde_json::from_slice::<Candidate>(&bytes)?,
@@ -772,16 +707,7 @@ pub fn run(home: &Path) -> Result<()> {
         home, &config.owner_sub, &public, &agreement, &session_id, expires,
         candidate, &mut io::stdin().lock(), &mut io::stdout().lock(),
     )?;
-    complete_pending(
-        home,
-        &local,
-        &mut config,
-        &public,
-        &signing,
-        &agent,
-        &epoch,
-        &pending,
-    )
+    complete_pending(home, &local, &mut config, &public, &auth, &pending)
 }
 
 #[cfg(test)]
@@ -954,11 +880,10 @@ mod tests {
                     if header == "\r\n" || header.is_empty() {
                         break;
                     }
-                    if let Some((name, value)) = header.split_once(':') {
-                        if name.eq_ignore_ascii_case("content-length") {
+                    if let Some((name, value)) = header.split_once(':')
+                        && name.eq_ignore_ascii_case("content-length") {
                             content_length = value.trim().parse().unwrap();
                         }
-                    }
                 }
                 std::io::copy(&mut reader.by_ref().take(content_length as u64), &mut std::io::sink()).unwrap();
                 let (status, body) = answer(&request);
@@ -1028,7 +953,8 @@ mod tests {
         };
         fs::write(home.join("service-pairing-pending.json"), serde_json::to_vec(&pending).unwrap()).unwrap();
         fs::write(home.join("service.toml"), toml::to_string(&config).unwrap()).unwrap();
-        abandon_pending(&home, &local, &mut config, &public, &mac, &http(), &[3; 16], &pending).unwrap();
+        let auth = RelayAuth { agent: &http(), mac_id: &public.mac_id, signing: &mac, epoch: &[3; 16] };
+        abandon_pending(&home, &local, &mut config, &auth, &pending).unwrap();
         relay.join().unwrap();
         daemon_server.join().unwrap();
         assert_eq!(
@@ -1099,7 +1025,8 @@ mod tests {
         };
         fs::write(home.join("service-pairing-pending.json"), serde_json::to_vec(&pending).unwrap()).unwrap();
         fs::write(home.join("service.toml"), toml::to_string(&config).unwrap()).unwrap();
-        assert!(complete_pending(&home, &local, &mut config, &public, &mac, &http(), &[3; 16], &pending).is_err());
+        let auth = RelayAuth { agent: &http(), mac_id: &public.mac_id, signing: &mac, epoch: &[3; 16] };
+        assert!(complete_pending(&home, &local, &mut config, &public, &auth, &pending).is_err());
         assert_eq!(
             *seen.lock().unwrap(),
             [
@@ -1151,17 +1078,8 @@ mod tests {
                 .unwrap();
         });
         let signing = SigningKey::from_slice(&[7u8; 32]).unwrap();
-        let (status, body) = call(
-            &http(),
-            &origin,
-            "DELETE",
-            "/v1/devices/phone-test",
-            &[],
-            "mac-test",
-            &signing,
-            &[3u8; 16],
-        )
-        .unwrap();
+        let auth = RelayAuth { agent: &http(), mac_id: "mac-test", signing: &signing, epoch: &[3u8; 16] };
+        let (status, body) = call(&auth, &origin, "DELETE", "/v1/devices/phone-test", &[]).unwrap();
         assert_eq!(status, 204);
         assert!(body.is_empty());
         server.join().unwrap();

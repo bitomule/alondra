@@ -33,14 +33,20 @@ mod task_list_tests;
 mod usage_pause_tests;
 
 /// The SQLite-backed fixtures of an SDK node's owner, which the engine's tests share.
+// Shared with other test crates, each of which uses a subset.
+#[allow(dead_code, unused_imports)]
 #[path = "../../daemon-engine/src/wiring/owner_fixtures.rs"]
 pub(crate) mod owner_fixtures;
 
 /// The engine as `alondrad` puts it together, which this crate cannot see.
+// Shared with other test crates, each of which uses a subset.
+#[allow(dead_code, unused_imports)]
 #[path = "../../engine-sdk/src/engine_assembly.rs"]
 pub(crate) mod engine_assembly;
 
 /// The fixtures of the SDK's nodes, launches and orchestrator tools.
+// Shared with other test crates, each of which uses a subset.
+#[allow(dead_code, unused_imports)]
 #[path = "../../engine-sdk/src/engine_fixtures.rs"]
 pub(crate) mod engine_fixtures;
 

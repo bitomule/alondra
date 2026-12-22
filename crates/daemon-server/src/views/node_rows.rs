@@ -8,6 +8,16 @@ use std::{collections::{BTreeMap, BTreeSet}, sync::{Arc, Mutex}};
 type Launches = BTreeMap<RequestId, (Option<String>, Option<String>)>;
 type Client = crate::client_routes::Client;
 
+/// What one gathering renders the rows from, read before it.
+pub(super) struct Inputs<'a> {
+    pub(super) lang: Lang,
+    pub(super) launches: &'a Launches,
+    pub(super) boundary: Option<alondra_engine_ports::journal::ReadCursor>,
+    pub(super) launches_ok: bool,
+    pub(super) usage: &'a Option<alondra_engine_ports::orchestrator::Exhausted>,
+    pub(super) now: i64,
+}
+
 #[derive(Clone, PartialEq, Eq)]
 struct Sources {
     reports: Cursor,
@@ -73,15 +83,12 @@ fn has_external_source(client: &Client, read: &ReadSnapshot, id: &AgentId) -> bo
 }
 
 impl Cache {
-    pub(super) fn gather(&self, client: &Client, read: &ReadSnapshot, lang: Lang,
-        launches: &Launches, boundary: Option<alondra_engine_ports::journal::ReadCursor>, launches_ok: bool,
-        usage: &Option<alondra_engine_ports::orchestrator::Exhausted>, now: i64) -> Nodes {
-        self.gather_checked(client, read, lang, launches, boundary, launches_ok, usage, now, || {})
+    pub(super) fn gather(&self, client: &Client, read: &ReadSnapshot, inputs: Inputs<'_>) -> Nodes {
+        self.gather_checked(client, read, inputs, || {})
     }
 
-    fn gather_checked(&self, client: &Client, read: &ReadSnapshot, lang: Lang,
-        launches: &Launches, boundary: Option<alondra_engine_ports::journal::ReadCursor>, launches_ok: bool,
-        usage: &Option<alondra_engine_ports::orchestrator::Exhausted>, now: i64, after_build: impl FnOnce()) -> Nodes {
+    fn gather_checked(&self, client: &Client, read: &ReadSnapshot, inputs: Inputs<'_>, after_build: impl FnOnce()) -> Nodes {
+        let Inputs { lang, launches, boundary, launches_ok, usage, now } = inputs;
         let observation = &client.view_observation;
         let mut entries = super::live::cache(&self.0);
         let key = u8::from(lang == Lang::Es);

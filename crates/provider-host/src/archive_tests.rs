@@ -1,8 +1,7 @@
 use super::archive_protocol::*;
 use std::path::Path;
 
-#[path = "../../test_support.rs"]
-mod test_support;
+use crate::test_support;
 
 fn command() -> Frame {
     Frame::new(Body::Command(Command {

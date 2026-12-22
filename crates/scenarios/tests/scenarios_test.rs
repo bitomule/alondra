@@ -60,7 +60,7 @@ fn shards_of(names: &[String], seconds: &BTreeMap<String, f64>, shards: usize) -
             "{shards} shards put {heaviest:.1} s in one shard, more than the longest case ({longest_case:.1} s): raise shard_count in crates/scenarios/BUILD.bazel"
         ));
     }
-    if load.iter().any(|seconds| *seconds == 0.0) {
+    if load.contains(&0.0) {
         return Err(format!("{shards} shards leave one with no case: lower shard_count in crates/scenarios/BUILD.bazel"));
     }
     Ok(placed)

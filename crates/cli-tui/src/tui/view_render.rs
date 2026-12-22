@@ -298,6 +298,7 @@ fn row_lines_at(row: &Row, width: usize, selected: bool, nested: bool, now: i64)
 }
 
 /// The cards a list view shows, in the order the daemon sorted them.
+#[cfg(test)]
 pub fn list_cards(view: &View) -> Vec<&Card> {
     sections(view)
         .flat_map(|section| &section.items)
@@ -477,6 +478,7 @@ fn markdown(out: &mut Vec<Line<'static>>, text: &str, width: usize, art: Option<
     }));
 }
 
+#[cfg(test)]
 pub fn card_lines(card: &Card, width: usize) -> Vec<Line<'static>> {
     let mut out = vec![];
     push_card(&mut out, card, width, None);
@@ -576,11 +578,6 @@ pub fn card_source(card: &Card) -> String {
 }
 
 pub const BUTTONS: usize = 9;
-
-/// The card's own field: the one place on it where the user writes.
-pub fn card_reply(view: &View) -> Option<Action> {
-    typed_card(view).and_then(|card| card.reply.clone()).map(Action::from)
-}
 
 /// What the keys of a card do: its buttons numbered from 1, the menu of the rest and the reply.
 pub fn button_lines(card: &Card, width: usize) -> Vec<Line<'static>> {
@@ -697,7 +694,7 @@ pub fn documents_menu(view: &View) -> Option<Menu> {
         input: alondra_view_model::Input::None, attachments: false, comments: None, confirm: None, enabled: true,
         disabled_reason: None, stamp: None, key: None, link: fact.link.clone(), resolves_card: false,
     }, None)).collect();
-    (!entries.is_empty()).then(|| Menu { title, entries, sel: 0 })
+    (!entries.is_empty()).then_some(Menu { title, entries, sel: 0 })
 }
 
 pub fn more_menu(card: &Card) -> Menu {
@@ -1049,7 +1046,7 @@ fn supported_card(card: &mut Card) {
     if let Some(body) = &mut card.body {
         drop_unsupported(&mut body.more);
     }
-    card.actions.iter_mut().chain(&mut card.more).chain(&mut card.reply).for_each(|action| supported_action(action.on_client()));
+    card.actions.iter_mut().chain(&mut card.more).chain(card.reply.as_deref_mut()).for_each(|action| supported_action(action.on_client()));
 }
 
 fn supported_row(row: &mut Row) {
@@ -1074,6 +1071,7 @@ fn supported_notice(notice: &mut Notice) {
     notice.action.iter_mut().for_each(supported_action);
 }
 
+#[cfg(test)]
 pub(super) fn action_line(action: &Action) -> String {
     let hint = action_hint(action);
     if hint.is_empty() {
@@ -1236,7 +1234,7 @@ fn local_utc_offset(millis: i64) -> Option<i64> {
         libc::localtime_r(&timestamp, tm.as_mut_ptr()).as_ref()?;
         tm.assume_init()
     };
-    Some(i64::from(tm.tm_gmtoff))
+    Some(tm.tm_gmtoff)
 }
 
 pub(super) fn date_time_at_offset(millis: i64, utc_offset_seconds: i64) -> Option<(String, String)> {
@@ -1269,7 +1267,7 @@ pub fn actions(view: &View) -> Vec<Action> {
     for section in sections(view) {
         for item in &section.items {
             match item {
-                Item::Card(card) => out.extend(card.actions.iter().chain(&card.reply).chain(&card.more).cloned().map(Action::from)),
+                Item::Card(card) => out.extend(card.actions.iter().chain(card.reply.as_deref()).chain(&card.more).cloned().map(Action::from)),
                 Item::Row(row) => row_actions(row, &mut out),
                 Item::Actions(bar) => out.extend(bar.actions.iter().cloned()),
                 Item::Form(_) => {}

@@ -1,5 +1,5 @@
 use alondra_scenarios::format::Scenario;
-use alondra_scenarios::from_report::{Check, Draft, Leak, Package, Refusal, convert, draft, pseudonym_originals, read_package, write};
+use alondra_scenarios::from_report::{Leak, Package, Refusal, convert, draft, pseudonym_originals, write};
 use alondra_scenarios_transcript::{Line, Transcript};
 use serde_json::{Value, json};
 use std::cell::RefCell;

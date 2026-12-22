@@ -37,11 +37,14 @@ pub struct Direct {
     approval: DeviceApproval,
 }
 
+pub(crate) type Admit = Box<dyn Fn(&pairing::ApprovedDevice) -> Result<(), PairingError> + Send + Sync>;
+pub(crate) type Persist = Box<dyn Fn(&pairing::ApprovedDevice) -> Result<(), String> + Send + Sync>;
+
 /// What this Mac does with a device a direct pairing asks for: whether it could ever approve
 /// it, and what approving it writes.
 pub struct DeviceApproval {
-    pub admit: Box<dyn Fn(&pairing::ApprovedDevice) -> Result<(), PairingError> + Send + Sync>,
-    pub persist: Box<dyn Fn(&pairing::ApprovedDevice) -> Result<(), String> + Send + Sync>,
+    pub(crate) admit: Admit,
+    pub(crate) persist: Persist,
 }
 
 impl Direct {

@@ -144,6 +144,7 @@ fn schedule_row(schedule: &Schedule) -> Result<Map<String, Value>> {
 /// Save schedule definitions before their runs so the run FK and claim-revision
 /// guard see the current definition. Callers own the transaction containing any
 /// Request/Task rows linked by a newly sent run.
+#[cfg(test)]
 pub(super) fn save_schedule_state(c: &Connection, schedule: &ScheduleState) -> Result<()> {
     schedule.validate()?;
     for definition in schedule.schedules.values() {
@@ -881,11 +882,10 @@ pub(super) fn save_changes(
             params![after.revision as i64, after.orchestrator_generation as i64],
         )?;
     }
-    if before.orchestrator_session != after.orchestrator_session {
-        if let Some(session) = &after.orchestrator_session {
+    if before.orchestrator_session != after.orchestrator_session
+        && let Some(session) = &after.orchestrator_session {
             exec(c, "INSERT INTO orchestrator_session(singleton,session_id) VALUES(1,?1) ON CONFLICT(singleton) DO UPDATE SET session_id=excluded.session_id", params![session.0])?;
         }
-    }
     if before.orchestrator_batch_base != after.orchestrator_batch_base
         && let Some(base) = after.orchestrator_batch_base
     {

@@ -5,8 +5,7 @@ use alondra_agent_protocol::{
 use alondra_foundation::{AgentId, CommandId, DataEpoch, MessageUuid, TaskId};
 use std::io::Write;
 
-#[path = "../../test_support.rs"]
-mod test_support;
+use crate::test_support;
 
 fn fence() -> Fence {
     Fence { profile_id: "alondra".into(), account_id: "native-login".into(), data_epoch: DataEpoch::from("epoch"), host_id: "alondra-sdk".into() }

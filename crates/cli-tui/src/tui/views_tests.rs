@@ -652,7 +652,7 @@ fn connect_away_from_the_mac_asks_for_where_the_browser_came_back_to_and_keeps_i
     assert!(screen.contains("Sign in to linear in the browser, then paste the address of the page that did not load"), "{screen}");
     let address = "http://localhost:49200/callback?code=one-time&state=s1";
     app.on_paste(address);
-    assert!(app.to_restore().composer.is_none(), "a restart never hands the address to the next process");
+    assert!(app.take_restore().composer.is_none(), "a restart never hands the address to the next process");
     app.mcp_opened("mcp-sign-in-t-7".into(), "linear".into(), sign_in_page(true));
     app.on_paste(address);
     press(&mut app, KeyCode::Esc);

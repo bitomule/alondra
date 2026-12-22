@@ -106,7 +106,7 @@ fn free_space(path: &Path) -> Option<Space> {
         return None;
     }
     let stats = unsafe { stats.assume_init() };
-    let block = stats.f_frsize as u64;
+    let block = stats.f_frsize;
     Some(Space { free: stats.f_bavail as u64 * block, purgeable: 0, total: stats.f_blocks as u64 * block })
 }
 

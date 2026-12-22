@@ -16,13 +16,13 @@ fn card_prompt(hold: Hold, body: &str) -> DecisionPrompt {
         Hold::Plan => CardSpec::new(CardKind::Review, "Review the plan").content(ContentKind::Plan, body),
         Hold::Question | Hold::Elicitation => CardSpec::new(CardKind::Provide, body),
     };
-    DecisionPrompt::Card { body: body.into(), options, card }
+    DecisionPrompt::Card { body: body.into(), options, card: card.into() }
 }
 fn question_prompt(question: &str, labels: &[&str]) -> DecisionPrompt {
     let options: Vec<QuestionOption> = labels.iter().enumerate()
         .map(|(at, label)| QuestionOption { id: format!("o{at}"), label: (*label).into(), description: None })
         .collect();
-    DecisionPrompt::Card { body: question.into(), options, card: CardSpec::new(CardKind::Decide, question) }
+    DecisionPrompt::Card { body: question.into(), options, card: CardSpec::new(CardKind::Decide, question).into() }
 }
 fn request(epoch: u64, hold: Hold, tool: Option<&str>, input: serde_json::Value, mcp_server: Option<McpServerOrigin>, prompt: DecisionPrompt) -> Command {
     Command::RecordDecisionRequest { task_id: "t".into(), generation: 1, epoch, hold, tool: tool.map(Into::into), input, mcp_server, prompt }
@@ -502,7 +502,7 @@ fn bash_in(epoch: u64, command: &str, cwd: &str) -> Command {
     let options = Hold::Permission.permission_offering(false, offer.offered());
     let mut card = CardSpec::new(CardKind::Authorize, format!("Run {command}"));
     card.allow_for_task = Some(offer);
-    request(epoch, Hold::Permission, Some("Bash"), input, None, DecisionPrompt::Card { body: format!("Run {command}"), options, card })
+    request(epoch, Hold::Permission, Some("Bash"), input, None, DecisionPrompt::Card { body: format!("Run {command}"), options, card: card.into() })
 }
 fn settle(s: &mut DomainState, epoch: u64) {
     must(s, Actor::System, Command::RecordDecisionSettled { task_id: "t".into(), generation: 1, epoch });

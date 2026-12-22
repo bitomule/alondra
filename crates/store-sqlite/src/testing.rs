@@ -40,6 +40,12 @@ pub fn wire_stores_with(wire: fn(&alondra_engine_ports::Registry)) {
 
 /// A domain database of a test's own, in a folder removed with it.
 pub struct Fixture(pub PathBuf, pub tempfile::TempDir);
+impl Default for Fixture {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Fixture {
     pub fn new() -> Self {
         let owner = tempfile::Builder::new().prefix("at-").tempdir().expect("a folder for the domain database");

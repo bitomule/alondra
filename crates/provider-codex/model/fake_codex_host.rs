@@ -403,6 +403,15 @@ struct Queued {
     plan: Option<(String, Asked)>,
 }
 
+/// The decision an answer names: all of it has to match the one the session waits on.
+struct Response<'a> {
+    request_id: &'a str,
+    epoch: u64,
+    kind: DecisionKind,
+    tool_use_id: Option<String>,
+    asked: &'a Value,
+}
+
 #[derive(Clone)]
 struct Asked {
     id: Value,
@@ -578,7 +587,7 @@ impl Session {
                 self.offered(out, command, input_id.to_string(), prompt);
             }
             Action::Respond { request_id, epoch, kind, tool_use_id, decision, asked } => {
-                let answered = self.opened && self.respond(out, &request_id.0, epoch, kind, tool_use_id, &decision, &Value::Object(asked));
+                let answered = self.opened && self.respond(out, Response { request_id: &request_id.0, epoch, kind, tool_use_id, asked: &Value::Object(asked) }, &decision);
                 out.receipt(command, if answered { applied() } else { rejected("stale_request", "Claude is not waiting for this request") });
                 self.drive(out, Phase::All);
             }
@@ -1538,7 +1547,8 @@ impl Session {
     }
 
     /// The daemon's answer reaches the decision the session waits on under exactly this identity.
-    fn respond(&mut self, out: &mut Out, request_id: &str, epoch: u64, kind: DecisionKind, tool_use_id: Option<String>, decision: &Decision, asked: &Value) -> bool {
+    fn respond(&mut self, out: &mut Out, response: Response<'_>, decision: &Decision) -> bool {
+        let Response { request_id, epoch, kind, tool_use_id, asked } = response;
         let Some(entry) = self.asked.get(request_id).cloned() else { return false };
         if entry.epoch != epoch || entry.kind != kind || entry.tool != tool_use_id || entry.payload != *asked {
             return false;

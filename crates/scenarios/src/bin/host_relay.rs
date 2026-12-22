@@ -43,7 +43,7 @@ fn tell_interrupts(interrupted: PathBuf) {
     }
     INTERRUPTED.store(fds[1], Ordering::SeqCst);
     // SAFETY: the handler only calls async-signal-safe functions.
-    unsafe { libc::signal(libc::SIGINT, on_interrupt as libc::sighandler_t) };
+    unsafe { libc::signal(libc::SIGINT, on_interrupt as *const () as libc::sighandler_t) };
     // SAFETY: the descriptor is the pipe's read end, which nothing else owns.
     let mut signals = unsafe { std::fs::File::from_raw_fd(fds[0]) };
     std::thread::spawn(move || {
@@ -74,7 +74,7 @@ fn main() {
     if let Some(millis) = std::env::var("SCENARIO_HOST_SLOW_EXIT_MS").ok().and_then(|value| value.parse().ok()) {
         SLOW_EXIT_MS.store(millis, Ordering::SeqCst);
         // SAFETY: the handler only calls async-signal-safe functions.
-        unsafe { libc::signal(libc::SIGTERM, exit_slowly as libc::sighandler_t) };
+        unsafe { libc::signal(libc::SIGTERM, exit_slowly as *const () as libc::sighandler_t) };
     }
     if let Some(millis) = std::env::var("SCENARIO_HOST_SLOW_START_MS").ok().and_then(|value| value.parse().ok()) {
         std::thread::sleep(std::time::Duration::from_millis(millis));

@@ -62,8 +62,8 @@ pub enum Command {
     },
     RecordScheduleRunSent {
         run_id: ScheduleRunId,
-        request: Request,
-        task: Task,
+        request: Box<Request>,
+        task: Box<Task>,
         launch: ScheduleLaunchIntent,
         finished_at: i64,
     },
@@ -1342,7 +1342,7 @@ pub enum DecisionPrompt {
     /// The same native plan request already decided in this execution, observed at a new epoch.
     RecordedPlan { epoch: u64 },
     /// One card, as a held hook asks it.
-    Card { body: String, options: Vec<QuestionOption>, card: CardSpec },
+    Card { body: String, options: Vec<QuestionOption>, card: Box<CardSpec> },
     /// Claude's questions asked together: a card each, decided together once the last is answered.
     Questions { questions: Vec<GroupQuestion> },
 }
@@ -1483,10 +1483,10 @@ pub struct DomainError {
     pub subject: Option<String>,
     /// Why, for a person: what the user's action ran into. Absent when only a node can get here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub refusal: Option<Refusal>,
+    pub refusal: Option<Box<Refusal>>,
     /// The rule of a card's contract the card broke, and in which field.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub contract: Option<ContractBreach>,
+    pub contract: Option<Box<ContractBreach>>,
 }
 impl DomainError {
     pub fn new(code: &str, message: impl Into<String>) -> Self {
@@ -1503,24 +1503,24 @@ impl DomainError {
     pub fn of_breach(breach: ContractBreach) -> Self {
         let mut error = Self::new("card_contract", format!("{}: {}", breach.field, breach.fix()));
         error.subject = Some(breach.field.clone());
-        error.contract = Some(breach);
+        error.contract = Some(Box::new(breach));
         error
     }
     /// The same refusal, naming the rule of the card's contract it applied.
     pub fn breaking(mut self, card_type: Option<CardType>, rule: ContractRule) -> Self {
         if self.contract.is_none() {
             let field = self.subject.clone().unwrap_or_else(|| "card".into());
-            self.contract = Some(ContractBreach { card_type, rule, field });
+            self.contract = Some(Box::new(ContractBreach { card_type, rule, field }));
         }
         self
     }
     pub fn because(mut self, refusal: Refusal) -> Self {
-        self.refusal = Some(refusal);
+        self.refusal = Some(Box::new(refusal));
         self
     }
     /// What to tell the person whose action this stopped.
     pub fn why(&self) -> Refusal {
-        self.refusal.clone().unwrap_or_else(|| Refusal::for_code(&self.code))
+        self.refusal.as_deref().cloned().unwrap_or_else(|| Refusal::for_code(&self.code))
     }
 }
 impl std::fmt::Display for DomainError {

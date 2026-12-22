@@ -44,9 +44,11 @@ struct Holders {
     exclusive: bool,
 }
 
+type Gates = Mutex<HashMap<(u64, u64), Weak<Gate>>>;
+
 /// A holder that panics leaves it whole, so it is recovered: weak pointers, pruned and inserted one
 /// by one.
-static GATES: LazyLock<Mutex<HashMap<(u64, u64), Weak<Gate>>>> = LazyLock::new(Default::default);
+static GATES: LazyLock<Gates> = LazyLock::new(Default::default);
 
 impl ApprovalLease {
     pub fn shared(home: &Path) -> Result<Self> {

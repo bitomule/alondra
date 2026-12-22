@@ -1,7 +1,7 @@
 //! Settings always says what there is of its General and Accounts parts, and reads a failed one
 //! again only when something happens.
 
-use super::keyhints::{on, view};
+use super::keyhints::on;
 use super::mcp_servers::{Entry, Part};
 use super::*;
 
@@ -171,10 +171,12 @@ fn a_failed_read_is_said_on_its_part_with_a_way_to_retry() {
     }
 }
 
+type Happens = fn(&mut App);
+
 // spec: settings-screen/accounts/retried-on-an-event [unit]
 #[test]
 fn a_push_a_reconnection_and_retry_each_read_a_failed_part_once() {
-    let events: [(&str, fn(&mut App)); 3] = [
+    let events: [(&str, Happens); 3] = [
         ("a pushed change", |app| feed(app, Some("changed"))),
         ("the connection back", |app| {
             app.on_msg(Msg::Offline);

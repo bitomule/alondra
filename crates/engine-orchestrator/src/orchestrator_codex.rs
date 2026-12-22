@@ -1,4 +1,3 @@
-use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use crate::engine::OrchestratorOf as _;
 use crate::domain_store::batch_effects::BatchReport;
 use crate::orchestrator_process::{Output, Stream, bounded};
@@ -12,6 +11,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
+#[cfg(test)]
+use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 
 const WAKE: Duration = Duration::from_millis(250);
 

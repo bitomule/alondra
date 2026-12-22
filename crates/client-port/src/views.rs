@@ -13,7 +13,7 @@ pub fn view_action(view: &View, predicate: impl Fn(&Action) -> bool) -> Option<A
                 Item::Row(row) => {
                     if let Some(action) = row.actions.iter().find(|a| predicate(a)) { return Some(action.clone()); }
                 }
-                Item::Form(form) => if predicate(&form.submit) { return Some(form.submit.clone()); },
+                Item::Form(form) if predicate(&form.submit) => { return Some(form.submit.clone()); },
                 _ => {}
             }
         }

@@ -906,7 +906,8 @@ fn any_new_fact_between_two_empty_turns_counts_from_zero_again() {
         fact(task, RuntimeFact::CallbackSettled { callback: CallbackId::new("permission").unwrap(), continuation: continuation("allowed") });
         fact(task, RuntimeFact::ContinuationConsumed { continuation: continuation("allowed") });
     };
-    let cases: [(&str, &dyn Fn(&mut TaskLifecycle), &str); 3] = [("told", &user_told, "woken"), ("own work", &own_work, "woken"), ("a card", &asked, "woken")];
+    type Meanwhile<'a> = &'a dyn Fn(&mut TaskLifecycle);
+    let cases: [(&str, Meanwhile, &str); 3] = [("told", &user_told, "woken"), ("own work", &own_work, "woken"), ("a card", &asked, "woken")];
     for (between, step, root) in cases {
         let mut task = running();
         ended(&mut task, "root", Some("wake"), None);
@@ -1236,7 +1237,7 @@ proptest! {
     #![proptest_config(ProptestConfig {
         cases: 256,
         failure_persistence: None,
-        rng_seed: proptest::test_runner::RngSeed::Fixed(0xa10d_a),
+        rng_seed: proptest::test_runner::RngSeed::Fixed(0xa10da),
         ..ProptestConfig::default()
     })]
     #[test]
@@ -2399,7 +2400,7 @@ proptest! {
     #![proptest_config(ProptestConfig {
         cases: 256,
         failure_persistence: None,
-        rng_seed: proptest::test_runner::RngSeed::Fixed(0x91a_4),
+        rng_seed: proptest::test_runner::RngSeed::Fixed(0x91a4),
         ..ProptestConfig::default()
     })]
     #[test]
@@ -2766,7 +2767,8 @@ fn replies_to_cards_follow_one_table() {
         Permission,
         Question,
     }
-    let replies: Vec<(&str, Box<dyn Fn(&str) -> Event>)> = vec![
+    type ReplyEvent = Box<dyn Fn(&str) -> Event>;
+    let replies: Vec<(&str, ReplyEvent)> = vec![
         ("answer", Box::new(|card: &str| Event::Answer { card: card.into(), input: input("reply") })),
         ("allow", Box::new(|card: &str| Event::Decide { card: card.into(), decision: Decision::Allow })),
         ("answers", Box::new(|card: &str| Event::Decide { card: card.into(), decision: Decision::Answers { answers: vec!["Yes".into()] } })),
@@ -3082,7 +3084,7 @@ proptest! {
     #![proptest_config(ProptestConfig {
         cases: 256,
         failure_persistence: None,
-        rng_seed: proptest::test_runner::RngSeed::Fixed(0x1a9b_7),
+        rng_seed: proptest::test_runner::RngSeed::Fixed(0x1a9b7),
         ..ProptestConfig::default()
     })]
     /// What lets a replay look up only the inputs each event names: an input becomes pending only
@@ -3451,7 +3453,7 @@ impl Provider {
             3 => RuntimeFact::ContinuationConsumed { continuation: continuation(&self.fresh("notified")) },
             4 => {
                 let ended = self.turn.take()?;
-                RuntimeFact::TurnEnded { turn: ended, unheard_card: InteractionId::from(self.fresh("unheard").as_str()), wake: None, awaits: None, stalled: pick % 2 == 0 }
+                RuntimeFact::TurnEnded { turn: ended, unheard_card: InteractionId::from(self.fresh("unheard").as_str()), wake: None, awaits: None, stalled: pick.is_multiple_of(2) }
             }
             _ => return None,
         })
@@ -3671,11 +3673,11 @@ fn provider_fact(task: &TaskLifecycle, kind: u8, pick: u8, fresh: u32) -> Runtim
     let turns = ["root", "woken", "told", "own"];
     let pool = |values: &[&str]| values[usize::from(pick) % values.len()].to_owned();
     let some_input = || match task.pending_inputs().first() {
-        Some(pending) if pick % 3 == 0 => (*pending).clone(),
+        Some(pending) if pick.is_multiple_of(3) => (*pending).clone(),
         _ => input(&pool(&inputs)),
     };
     let some_turn = || match task.turn() {
-        Some(running) if pick % 3 == 0 => running.clone(),
+        Some(running) if pick.is_multiple_of(3) => running.clone(),
         _ => turn(&pool(&turns)),
     };
     let callback = CallbackId::new(pool(&["first", "second", "asked", "policy"])).unwrap();
@@ -3688,7 +3690,7 @@ fn provider_fact(task: &TaskLifecycle, kind: u8, pick: u8, fresh: u32) -> Runtim
         _ => None,
     };
     match kind % 18 {
-        0 => RuntimeFact::Ask { card: fresh_card, callback, reason: if pick % 2 == 0 { WaitReason::Question } else { WaitReason::Permission } },
+        0 => RuntimeFact::Ask { card: fresh_card, callback, reason: if pick.is_multiple_of(2) { WaitReason::Question } else { WaitReason::Permission } },
         1 => RuntimeFact::ResourceAvailable,
         2 => RuntimeFact::TurnStarted {
             turn: some_turn(),
@@ -3706,7 +3708,7 @@ fn provider_fact(task: &TaskLifecycle, kind: u8, pick: u8, fresh: u32) -> Runtim
         8 => RuntimeFact::TurnEnded {
             turn: some_turn(),
             unheard_card: fresh_card,
-            wake: (pick % 2 == 0).then(|| input(&format!("fact-wake-{fresh}"))).or_else(|| (pick % 7 == 1).then(some_input)),
+            wake: pick.is_multiple_of(2).then(|| input(&format!("fact-wake-{fresh}"))).or_else(|| (pick % 7 == 1).then(some_input)),
             awaits,
             stalled: pick % 4 == 1,
         },
@@ -3718,7 +3720,7 @@ fn provider_fact(task: &TaskLifecycle, kind: u8, pick: u8, fresh: u32) -> Runtim
         14 => RuntimeFact::EffectObserved { operation: operation(&pool(&["effect", "other-effect"])) },
         15 => RuntimeFact::Notification,
         16 => RuntimeFact::HostStopped { unheard_card: fresh_card },
-        _ => RuntimeFact::HostEnded { unheard_card: fresh_card, resume: (pick % 2 == 0).then(some_input), by_alondra: pick % 3 == 0 },
+        _ => RuntimeFact::HostEnded { unheard_card: fresh_card, resume: pick.is_multiple_of(2).then(some_input), by_alondra: pick.is_multiple_of(3) },
     }
 }
 
@@ -3726,7 +3728,7 @@ proptest! {
     #![proptest_config(ProptestConfig {
         cases: 512,
         failure_persistence: None,
-        rng_seed: proptest::test_runner::RngSeed::Fixed(0xfac7_5),
+        rng_seed: proptest::test_runner::RngSeed::Fixed(0xfac75),
         ..ProptestConfig::default()
     })]
     #[test]

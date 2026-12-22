@@ -5,33 +5,23 @@ use alondra_store_sqlite::AsSqlite as _;
 use crate::domain_store::*;
 use alondra_domain_model::*;
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use rusqlite::Connection;
 use serde_json::{Value, json};
-use std::{path::Path, sync::Arc};
-use alondra_agent_application::{InputMetadata, ObservationNormalizer, ObservedFact};
-use alondra_domain::{RuntimeFact, TaskLifecycle, Trigger};
-use alondra_core::usage::{Share, UsageReading, WindowKind, WindowReading};
-use alondra_provider_contract::{McpServerReport, McpSignInReport, OrderedObservation, PreparedCommand, ProviderBinding, TurnOutcome};
+use std::sync::Arc;
+use alondra_provider_contract::{OrderedObservation, ProviderBinding};
 use alondra_store::{
-    AdapterState, AuthorityScope, CommandEvidence, Committed, CommittedCommand, CommittedControl, ControlAttempt,
-    ControlPermit, DispatchAttempt, DispatchPermit, DispatchReceipt, LifecycleTransaction,
-    ObservationAcceptance, OwnerGrant, UnresolvedCommand, UnresolvedControl,
+    LifecycleTransaction,
+    ObservationAcceptance,
 };
 use alondra_engine_ports::journal::owner::ObservationRefusal;
 use crate::domain_runtime::DomainRuntime;
-use alondra_store_sqlite::testing::{Fixture, seeded};
 use alondra_store_sqlite::DomainStore;
-use alondra_agent_application::{Normalization, ObservationMetadata};
-use alondra_foundation::{ContinuationId, ExecutionStamp, InputId, TurnId, WorkId};
+use alondra_foundation::{ExecutionStamp, InputId, TurnId, WorkId};
 use alondra_store::InputPayload;
 use alondra_provider_contract::{AdapterError, Capability, Observation, Placement};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
-use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::os::unix::fs::OpenOptionsExt;
-use std::sync::mpsc;
 
-pub(crate) use crate::domain_store::admit_through_sdk;
 use super::owner_fixtures::*;
 const CATALOG: &str = include_str!("../../../../fixtures/domain-v2/acceptance.json");
 fn retitle(title: &str) -> Command {
@@ -45,9 +35,6 @@ fn schedule() -> Command {
     Command::CreateSchedule {
         schedule: serde_json::from_value(catalog["schedule_base"].clone()).unwrap(),
     }
-}
-fn launch(journal: &mut LifecycleTransaction<'_>) -> alondra_store::Result<ExecutionStamp> {
-    launch_with(journal, &binding())
 }
 
 #[test]
@@ -243,7 +230,7 @@ fn a_caught_step_error_poisons_the_owner_and_nothing_commits_publishes_or_is_ack
         let before = counts(&observer);
         let read_before = runtime.read();
         let state = Arc::clone(read_before.state());
-        let mut changes = runtime.subscribe();
+        let changes = runtime.subscribe();
         let result = runtime.own(scope_of(&state), |owner| {
             if swallowed_by_normalizer {
                 let swallowed = owner.stage_observation(&binding(), 1, &batch(&execution, 1), &Normalizer::SwallowsMetadataError, no_home(), false);
@@ -416,7 +403,7 @@ fn a_late_failure_after_good_commands_rolls_back_every_command() {
         let before = counts(&observer);
         let read_before = runtime.read();
         let state = Arc::clone(read_before.state());
-        let mut changes = runtime.subscribe();
+        let changes = runtime.subscribe();
         let result = runtime.own(scope_of(&state), |owner| {
             owner.stage_command(&orchestrator(), &envelope(&state, "first", retitle("First")), Attached::None)?;
             owner.stage_command(&agent(), &envelope(&state, "second", ask("second-card")), Attached::None)?;
@@ -700,7 +687,7 @@ fn written_anywhere(root: &std::path::Path, needle: &[u8]) -> Vec<PathBuf> {
 fn a_node_s_mcp_servers_and_sign_in_are_recorded_and_its_return_reaches_only_claude_s_listener() {
     use crate::mcp_sign_in::{SignInError, complete};
     use alondra_provider_contract::McpSignInReport;
-    use std::io::{BufRead, BufReader, Write};
+    
     const CODE: &str = "one-time-code-7f3a9c";
     let (fixture, store, execution) = running();
     let runtime = runtime(&fixture, store);
@@ -800,7 +787,7 @@ fn a_sign_in_returned_before_the_watcher_saw_it_open_still_has_the_node_connect_
 fn a_returned_sign_in_has_the_node_connect_the_server_again(watcher_starts_after_the_return: bool) {
     use crate::mcp_waits::{Opened, connect, give_back, reconnect};
     use alondra_provider_contract::McpSignInReport;
-    use std::io::{BufRead, BufReader, Write};
+    
     const CODE: &str = "one-time-code-5be1d4";
     let mcp = binding_with(BTreeSet::from([Capability::OfferInput, Capability::McpStatus, Capability::McpReconnect, Capability::McpSignIn]));
     let (fixture, store, execution) = running_with(&mcp);

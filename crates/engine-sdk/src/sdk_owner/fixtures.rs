@@ -6,9 +6,7 @@
 //! result. Each step waits on the host's next event, never on a clock.
 use alondra_daemon_engine_model::LaunchOptionsFile as _;
 use alondra_provider_claude::capabilities;
-use alondra_daemon_engine::gate::GateOf as _;
 use alondra_engine_sdk::sdk_owner::SdkOwners as _;
-use alondra_engine_live::contexts::ContextsOf as _;
 use alondra_engine_sdk::sdk_owner::*;
 use alondra_engine_kernel::domain_runtime::DomainRuntime;
 use alondra_engine_kernel::domain_store::StoreError;
@@ -16,13 +14,11 @@ use alondra_daemon_engine_model::LaunchPlan;
 use alondra_domain::ActivityView;
 use alondra_domain_model::*;
 use alondra_provider_contract::Capability;
-use alondra_engine_admission::AdmissionOf as _;
 use crate::test_support::Directory;
 use alondra_core::accounts::{AccountId, AccountKey, AccountState, AccountStatus, Provider};
 use rusqlite::Connection;
 use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -63,6 +59,7 @@ impl SdkLaunches {
             .or_else(|| args.iter().find_map(|arg| arg.strip_prefix(&format!("{flag}=")).map(str::to_owned)))
     }
 
+    #[cfg(any(feature = "codex", feature = "real-hosts"))]
     /// Every prompt the native Claudes got, in order, besides the wake Alondra sends after a turn
     /// that ended empty.
     pub(crate) fn prompts(&self) -> Vec<String> {
@@ -74,6 +71,7 @@ impl SdkLaunches {
         std::fs::read_to_string(format!("{}.starts", self.capture.display())).unwrap_or_default().lines().map(|line| serde_json::from_str(line).unwrap()).collect()
     }
 
+    #[cfg(any(feature = "codex", feature = "real-hosts"))]
     /// What the launch of `agent`'s execution kept beside its host.
     pub(crate) fn options(&self, agent: &str) -> LaunchOptions {
         LaunchOptions::load(&self.state_root.join(agent)).unwrap()
@@ -133,6 +131,7 @@ sys.exit(fake.wait())
 "#;
 
 impl SdkLaunches {
+    #[cfg(any(feature = "codex", feature = "real-hosts"))]
     /// `enable`, with a native Claude that keeps every prompt from the fake one: each node starts
     /// and never begins a turn, so it holds its slot until its task ends.
     pub(crate) fn enable_holding(domain: &Arc<DomainRuntime>, home: &Path) -> Self {
@@ -475,7 +474,7 @@ pub fn envelope(state: &DomainState, id: &str, command: Command) -> CommandEnvel
 }
 
 pub fn measure_healthy_machine(domain: &DomainRuntime) {
-    alondra_engine_admission::measure_machine(&*domain, &alondra_core::Machine { memory_total: 16 << 30, memory_available: 12 << 30,
+    alondra_engine_admission::measure_machine(domain, &alondra_core::Machine { memory_total: 16 << 30, memory_available: 12 << 30,
         memory_free_percent: Some(75), cpus: 11, disk_total: 500_000_000_000, disk_available: 100_000_000_000, ..Default::default() }, alondra_engine_ports::disk::Space { total: 500_000_000_000, free: 100_000_000_000, purgeable: 0 });
 }
 
@@ -533,6 +532,12 @@ impl Slice {
             .filter(|card| card.0.contains(TASK) && !rests_on(TASK, card))
             .map(|card| card.0.clone())
             .collect()
+    }
+}
+
+impl Default for Slice {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

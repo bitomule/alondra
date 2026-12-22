@@ -8,7 +8,6 @@ use alondra_domain_model::{
 use alondra_view_model::Lang;
 use serde_json::{Value, json};
 use std::net::SocketAddr;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 

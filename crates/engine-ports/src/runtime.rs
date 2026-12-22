@@ -16,6 +16,9 @@ use std::path::Path;
 use std::sync::Arc;
 use tokio::sync::watch;
 
+/// What a command must still find true of the state it is carried out against.
+pub type StateCheck<'a> = Box<dyn FnOnce(&DomainState) -> Result<(), DomainError> + 'a>;
+
 /// The runtime as the trait object the ports take, from a concrete runtime as from one already
 /// behind `dyn`: what lets a piece's extension trait cover both with one impl.
 pub trait AsRuntime {
@@ -141,7 +144,7 @@ pub trait Runtime: Any + Send + Sync + AsRuntime {
         &self,
         bearer: &str,
         envelope: &CommandEnvelope,
-        check: Box<dyn FnOnce(&DomainState) -> Result<(), DomainError> + '_>,
+        check: StateCheck<'_>,
     ) -> Result<(CommandOutcome, bool), StoreError>;
 
     /// The reads of stored files the runtime keeps, which attachments are served through.

@@ -68,7 +68,7 @@ impl Fixture {
 
     fn gather(&self, cache: &Cache, lang: Lang) -> Nodes {
         let (launches, boundary) = self.inputs();
-        cache.gather(&self.client, &self.read, lang, &launches, boundary, true, &None, NOW)
+        cache.gather(&self.client, &self.read, Inputs { lang, launches: &launches, boundary, launches_ok: true, usage: &None, now: NOW })
     }
 
     fn delta(&self, before: &Totals, metric: Metric) -> u64 {
@@ -179,8 +179,8 @@ fn a_hook_between_construction_and_retention_cannot_advance_the_cached_boundary(
     fixture.gather(&cache, Lang::En);
     let (launches, boundary) = fixture.inputs();
     let before = fixture.observation.totals();
-    let raced = cache.gather_checked(&fixture.client, &fixture.read, Lang::En, &launches, boundary,
-        true, &None, NOW, || fixture.client.domain.live().apply(&alondra_core::Event::Joined {
+    let raced = cache.gather_checked(&fixture.client, &fixture.read,
+        Inputs { lang: Lang::En, launches: &launches, boundary, launches_ok: true, usage: &None, now: NOW }, || fixture.client.domain.live().apply(&alondra_core::Event::Joined {
             session_id: "node-00003".into(),
         }));
     assert_eq!(raced.get("node-00003").unwrap().state_since, None);
@@ -200,8 +200,8 @@ fn missing_store_boundary_or_failed_launch_read_is_never_retained() {
         fixture.gather(&cache, Lang::En);
         let (launches, boundary) = fixture.inputs();
         let before = fixture.observation.totals();
-        cache.gather(&fixture.client, &fixture.read, Lang::En, &launches,
-            if missing_boundary { None } else { boundary }, missing_boundary, &None, NOW);
+        cache.gather(&fixture.client, &fixture.read, Inputs { lang: Lang::En, launches: &launches,
+            boundary: if missing_boundary { None } else { boundary }, launches_ok: missing_boundary, usage: &None, now: NOW });
         assert_eq!(fixture.delta(&before, Metric::AgentRows), 32);
         assert_eq!(fixture.delta(&before, Metric::NodeSourceRaces), 1);
         assert!(cache.0.lock().unwrap().is_empty());

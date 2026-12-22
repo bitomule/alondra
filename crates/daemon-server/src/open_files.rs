@@ -21,7 +21,7 @@ pub fn raise() -> std::io::Result<(u64, u64)> {
             return Err(std::io::Error::last_os_error());
         }
     }
-    Ok((before as u64, wanted as u64))
+    Ok((before, wanted as u64))
 }
 
 fn soft_limit(soft: libc::rlim_t, hard: libc::rlim_t) -> libc::rlim_t {

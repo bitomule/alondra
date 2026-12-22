@@ -205,7 +205,6 @@ impl Approval {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use p256::elliptic_curve::sec1::ToSec1Point;
 
     fn key(seed: u8) -> String {
         let signing = SigningKey::from_slice(&[seed; 32]).unwrap();

@@ -1,9 +1,7 @@
 use crate::domain_runtime::DomainRuntime;
-use crate::live::LiveOf as _;
 use super::*;
 use alondra_domain_model::{Actor, Command, CommandEnvelope, QuestionOption, Scope, TaskId, PROTOCOL_VERSION};
 use std::collections::BTreeSet;
-use std::path::PathBuf;
 use alondra_domain_rules::Apply as _;
 
 struct Fixture(crate::test_support::Directory, DomainRuntime);
@@ -145,9 +143,8 @@ fn a_held_plan_and_a_notice_are_listed_under_the_title_of_their_card_not_the_fir
 #[test]
 fn a_card_stored_without_a_title_is_listed_under_the_first_line_of_its_body() {
     let f = world();
-    let mut state = (*f.1.state().unwrap()).clone();
     ask(&f.1, "q-old", Recipient::User, Scope::Task { task_id: "t1".into() }, agent_a());
-    state = (*f.1.state().unwrap()).clone();
+    let state = (*f.1.state().unwrap()).clone();
     let mut old = state.interactions[&"q-old".into()].clone();
     old.card.title = None;
     assert_eq!(question(&old, &state).unwrap()["title"], "Question q-old");

@@ -4,11 +4,14 @@ use alondra_provider_contract::{Capability, Placement, ProviderBinding};
 use alondra_store::{AuthorityScope, InputPayload, LifecycleTransaction, OwnerGrant};
 use rusqlite::Connection;
 use std::collections::{BTreeMap, BTreeSet};
+#[cfg(test)]
 use std::os::unix::fs::PermissionsExt;
+#[cfg(test)]
 use std::path::{Path, PathBuf};
 #[path = "../../../test_support.rs"]
 pub mod test_support;
 pub use test_support::Directory;
+#[cfg(test)]
 pub fn directory() -> Directory {
     let directory = Directory::for_unix_socket();
     std::fs::create_dir(&*directory).unwrap();
@@ -17,6 +20,7 @@ pub fn directory() -> Directory {
 }
 /// A deadline no loaded machine reaches: the test waits for the event it needs, and Bazel's limit
 /// ends one that never comes.
+#[cfg(test)]
 pub fn patiently() -> std::time::Instant {
     std::time::Instant::now() + std::time::Duration::from_secs(3600)
 }
@@ -90,6 +94,7 @@ pub fn owner(directory: &Directory, previous: u64) -> OwnerGrant {
     tx.reserve_owner(&stamp, previous).unwrap();
     tx.commit().unwrap().owners.pop().unwrap()
 }
+#[cfg(test)]
 pub fn fixture() -> PathBuf {
     let value = PathBuf::from(
         std::env::var_os("ALONDRA_OWNED_HOST_FIXTURE").expect("Bazel fixture rootpath"),

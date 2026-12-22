@@ -2,7 +2,6 @@
 //! it, and only a daemon that dies whole leaves it for the host the next daemon adopts. Before this,
 //! a host never took its capability with it, and the registry filled up on 17 November.
 use crate::domain_runtime::DomainRuntime;
-use crate::sdk_owner::SdkOwners as _;
 use super::*;
 
 fn holds_capability(domain: &DomainRuntime, agent: &AgentId) -> bool {

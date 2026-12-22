@@ -1,7 +1,6 @@
 //! Decisions Claude asks for through a task's SDK execution: what Alondra decides by itself, the
 //! cards the user decides the rest on, and what each answer tells Claude.
 use alondra_domain_model::*;
-use alondra_views as views;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use alondra_domain_rules::Apply as _;
@@ -63,7 +62,7 @@ fn card_prompt(hold: Hold, body: &str) -> DecisionPrompt {
         Hold::Plan => CardSpec::new(CardKind::Review, "Review the plan").content(ContentKind::Plan, body),
         Hold::Question | Hold::Elicitation => CardSpec::new(CardKind::Provide, body),
     };
-    DecisionPrompt::Card { body: body.into(), options, card }
+    DecisionPrompt::Card { body: body.into(), options, card: card.into() }
 }
 
 fn request(epoch: u64, hold: Hold, tool: Option<&str>, input: serde_json::Value, mcp_server: Option<McpServerOrigin>, prompt: DecisionPrompt) -> Command {
@@ -87,20 +86,12 @@ fn held(s: &DomainState) -> Vec<String> {
     replay(&"t".into(), &s.lifecycle_journal[&TaskId::from("t")]).unwrap().cards().into_iter().map(|(card, _)| card.0.clone()).collect()
 }
 
-fn plan(checked: bool) -> String {
-    if checked { "# Plan\n\n- [ ] Add the parser\n- [ ] Test it\n".into() } else { "# Plan\n\nAdd the parser and test it.".into() }
-}
-
 pub(super) fn user() -> Actor {
     Actor::User { user_id: "u".into() }
 }
 
 fn orchestrator() -> Actor {
     Actor::Orchestrator { generation: 0 }
-}
-
-pub(super) fn node(id: &str) -> Actor {
-    Actor::Agent { agent_id: id.into() }
 }
 
 pub(super) fn exec(s: &mut DomainState, actor: Actor, command: Command) -> Result<CommandOutcome, DomainError> {
@@ -136,11 +127,6 @@ pub(super) fn world() -> DomainState {
     });
     must(&mut s, orchestrator(), Command::TitleRequest { request_id: "r".into(), title: "Work".into() });
     s
-}
-
-fn lifecycle(s: &DomainState, task: &str) -> (TaskState, bool, Option<AgentId>, Option<TaskEnding>) {
-    let t = &s.tasks[&TaskId::from(task)];
-    (t.state, t.started, t.agent_id.clone(), t.ending)
 }
 
 /// The texts the store keeps for a journal's inputs.

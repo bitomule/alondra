@@ -83,7 +83,7 @@ pub(crate) fn ordered(mut queue: Vec<Waiting>) -> Vec<Waiting> {
 /// Whether `head` may start now, with `in_flight` nodes admitted in the last `IN_FLIGHT`. Memory
 /// holds every start and resume, and the CPU holds none; macOS's warning only spaces them.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn decide(head: &Waiting, working: usize, limit: u32, mac: &MacState, in_flight: usize, last_admission: Option<Millis>, spacing: Millis, now: Millis) -> Result<(), Hold> {
+pub(crate) fn decide(_head: &Waiting, working: usize, limit: u32, mac: &MacState, in_flight: usize, last_admission: Option<Millis>, spacing: Millis, now: Millis) -> Result<(), Hold> {
     mac.room(in_flight, now).map_err(|why| Hold::Memory { why, free: mac.free_percent })?;
     decide_pacing(working, limit, mac.warned(), last_admission, spacing, now)
 }
@@ -294,7 +294,7 @@ impl Snapshot {
     pub fn next_held(&self) -> Option<(&Waiting, Hold)> {
         let head = self.queue.first()?;
         match head.key {
-            Key::Turn(_) => (self.working >= self.limit as usize).then(|| (head, Hold::Slots { working: self.working, limit: self.limit })),
+            Key::Turn(_) => (self.working >= self.limit as usize).then_some((head, Hold::Slots { working: self.working, limit: self.limit })),
             _ => Some((head, self.hold.clone()?)),
         }
     }
@@ -911,18 +911,10 @@ fn hand_pauses(domain: &dyn Runtime, wanted: &BTreeMap<String, Paused>) -> BTree
     for (session, paused) in wanted {
         match held.get(session) {
             Some(known) if state.through_sdk(&AgentId(session.clone())) && !(paused.reason == Reason::ByUser && known.reason != Reason::ByUser) => {}
-            Some(_) | None => events.push((session, NodeEvent::Paused { pause: Pause {
+            _ => events.push((session, NodeEvent::Paused { pause: Pause {
                 reason: pause_reason(&paused.reason), since: paused.since, cut: paused.cut.clone(), turn_since: paused.turn_since,
                 cleanup: pause_cleanup(paused.cleanup), released: paused.released,
             } })),
-            Some(known) => {
-                if known.cleanup != paused.cleanup {
-                    events.push((session, NodeEvent::PauseCleanup { cleanup: pause_cleanup(paused.cleanup) }));
-                }
-                if paused.released && !known.released {
-                    events.push((session, NodeEvent::PauseReleased));
-                }
-            }
         }
     }
     for session in held.keys().filter(|session| !wanted.contains_key(*session)) {
@@ -1310,8 +1302,17 @@ fn key_text(state: &DomainState, key: &Key) -> String {
     }
 }
 
+/// The queue a hold stops: how long it is, what is first in it and how many nodes are paused.
+pub(crate) struct HeldQueue<'a> {
+    pub(crate) queued: usize,
+    pub(crate) head: &'a str,
+    pub(crate) priority: TaskPriority,
+    pub(crate) paused: usize,
+}
+
 /// Why the queue does not move, worded for the log; none for the minute between two starts.
-pub(crate) fn hold_line(state: &DomainState, queued: usize, head: &str, priority: TaskPriority, hold: &Hold, working: &[TaskId], on_user: &[TaskId], paused: usize) -> Option<String> {
+pub(crate) fn hold_line(state: &DomainState, queue: HeldQueue<'_>, hold: &Hold, working: &[TaskId], on_user: &[TaskId]) -> Option<String> {
+    let HeldQueue { queued, head, priority, paused } = queue;
     let list = |tasks: &[TaskId]| tasks.iter().map(|task| task.0.as_str()).collect::<Vec<_>>().join(", ");
     let why = match hold {
         Hold::Spacing { .. } => return None,
@@ -1729,12 +1730,11 @@ fn hand_queue_pauses(domain: &dyn Runtime, held: BTreeMap<TaskId, crate::pauses:
         }
         let mut store = domain.store().lock_or_exit("the domain store");
         let queued = store.launch_queue().ok().is_some_and(|rows| rows.iter().any(|row| row.task_id == task));
-        if held.origin != AUTO_ORIGIN && !queued {
-            if let Err(error) = store.enqueue_launch(&task, &held.body, &held.origin, held.since) {
+        if held.origin != AUTO_ORIGIN && !queued
+            && let Err(error) = store.enqueue_launch(&task, &held.body, &held.origin, held.since) {
                 log!("{task} stays paused in the gate's file: its launch could not go back to the queue ({error:#})");
                 continue;
             }
-        }
         drop(store);
         if let Err(error) = system_command(domain, alondra_domain_model::Command::PauseQueuedTask { task_id: task.clone(), at: held.since }) {
             log!("{task}'s pause in the queue was not handed to the domain: {error:?}");
@@ -1826,7 +1826,7 @@ pub async fn pass_at(domain: &dyn Runtime, home: &Path, now: Millis) -> anyhow::
             let working: Vec<TaskId> = snapshot.working_tasks.iter().cloned().collect();
             let on_user: Vec<TaskId> = state.agents_waiting_on_user().into_iter()
                 .filter_map(|agent| state.node_task(agent).map(|task| task.id.clone())).collect();
-            if let Some(line) = hold_line(&state, snapshot.queue.len(), &key_text(&state, &head.key), head.priority, hold, &working, &on_user, inner.saved.pauses.paused.len()) {
+            if let Some(line) = hold_line(&state, HeldQueue { queued: snapshot.queue.len(), head: &key_text(&state, &head.key), priority: head.priority, paused: inner.saved.pauses.paused.len() }, hold, &working, &on_user) {
                 let detail = snapshot.disk_detail.as_deref()
                     .map(|detail| format!("; {detail}")).unwrap_or_default();
                 log!("{line}{detail}; {}", snapshot.mac.memory_detail(snapshot.in_flight));

@@ -4,7 +4,7 @@ use alondra_domain_rules::Apply as _;
 use alondra_views as views;
 #[allow(unused_imports)]
 use crate::inbox_items;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 #[test]
 fn the_daemon_records_the_accounts_and_the_index_and_its_view_read_them() {
@@ -89,7 +89,7 @@ fn end_node(s: &mut DomainState, task: &str) {
 /// Every card in Waiting for You has something the user can do now and nothing holding it back,
 /// whatever state a test reached (the property of the cards design, checked after every command).
 fn assert_cards_usable(s: &DomainState) {
-    for item in inbox_items(&s).iter().filter(|item| item.pending) {
+    for item in inbox_items(s).iter().filter(|item| item.pending) {
         assert!(item.blocked_by.is_empty(), "{} is listed while held back", item.id);
         assert!(item.available_actions.iter().any(|action| action.enabled), "{} is listed with nothing the user can do", item.id);
     }
@@ -174,12 +174,4 @@ fn present(s: &mut DomainState, id: &str, targets: Vec<DeliveryTarget>) {
 
 fn orchestrator() -> Actor {
     Actor::Orchestrator { generation: 0 }
-}
-
-fn node(s: &mut DomainState, event: NodeEvent) {
-    exec(s, Actor::System, Command::MoveNode { agent_id: "a".into(), event}).unwrap();
-}
-
-fn pending(s: &DomainState, id: &str) -> bool {
-    inbox_items(&s).iter().any(|item| item.id == format!("interaction:{id}") && item.pending)
 }

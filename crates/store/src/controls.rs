@@ -479,7 +479,8 @@ impl LifecycleTransaction<'_> {
             if aggregate.execution() != Some(&permit.stamp) {
                 return Err(Error::StalePermit);
             }
-            let row: Option<(String, String, Option<String>, Option<i64>, String)> = self.transaction.query_row("SELECT control_id,kind,argument,epoch,status FROM lifecycle_controls WHERE id=?1 AND task_id=?2 AND generation=?3", params![permit.id, permit.stamp.task().0, sql_number(permit.stamp.generation())?], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?))).optional()?;
+            type Recorded = (String, String, Option<String>, Option<i64>, String);
+            let row: Option<Recorded> = self.transaction.query_row("SELECT control_id,kind,argument,epoch,status FROM lifecycle_controls WHERE id=?1 AND task_id=?2 AND generation=?3", params![permit.id, permit.stamp.task().0, sql_number(permit.stamp.generation())?], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?))).optional()?;
             let (control, name, argument, epoch, status) = row.ok_or(Error::StalePermit)?;
             if control != permit.control.as_str() || status != "prepared" {
                 return Err(Error::StalePermit);

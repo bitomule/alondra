@@ -1,7 +1,6 @@
 //! Opt-in native-core integration; compiled only into the macOS test binary.
 //! The runner supplies synthetic credentials over stdin. Never use default Keychain APIs here.
 use super::*;
-use base64::Engine as _;
 use security_framework::os::macos::{
     keychain::{CreateOptions, SecKeychain},
     passwords::find_generic_password,

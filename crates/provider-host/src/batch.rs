@@ -1,7 +1,7 @@
 //! One orchestrator batch through a provider's host: one prompt, one turn, and every SDK message
 //! the turn produced, in order, until its native process exits. The batch's own claim owns the
 //! host. What the batch achieved is decided by the caller from these messages, never here.
-use crate::adapter::{bootstrap, random_uuid};
+use crate::adapter::{Opening, bootstrap, random_uuid};
 use alondra_engine_ports::agent_workers::WorkerConfiguration;
 use crate::records::SessionRecord;
 use crate::wire::{Connection, ControlIdentity, HostOwner, ReceiptWait, execution, fence};
@@ -85,7 +85,7 @@ impl<P: NativeProvider, O: HostOwner> BatchHost<P, O> {
             &*configuration.hosts,
             owner,
             HostLaunch { artifact: configuration.artifact.clone(), state_dir: &configuration.state_directory, environment: &configuration.host_environment, confinement: configuration.confinement.as_deref() },
-            |owner, identity| bootstrap(owner, identity, &control, configuration, &P::HOST.sdk, &session, Some(profile), None),
+            |owner, identity| bootstrap(owner, identity, &control, configuration, &P::HOST.sdk, Opening { session: &session, orchestrator: Some(profile), continued: None }),
         )
         .map_err(|error| AdapterError::Unreachable(format!("launching the host: {error}")))?;
         let deadline = deadline(configuration.io_timeout)?;
@@ -139,7 +139,7 @@ impl<P: NativeProvider, O: HostOwner> BatchHost<P, O> {
     }
 
     /// The next thing the host saw, acknowledged at once, for callers that keep no batch report.
-    pub fn next(&mut self) -> Result<HostEvent, AdapterError> {
+    pub fn next_event(&mut self) -> Result<HostEvent, AdapterError> {
         let pending = self.next_pending()?;
         self.acknowledge(pending.cursor)?;
         Ok(pending.event)

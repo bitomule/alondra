@@ -3,8 +3,7 @@ use rustix::net::{SocketAddrUnix, bind, connect, listen};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::time::{Duration, Instant};
-#[path = "../../test_support.rs"]
-mod test_support;
+use crate::test_support;
 
 fn assert_nonblocking(socket: &std::os::fd::OwnedFd) {
     assert!(

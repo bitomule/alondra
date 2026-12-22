@@ -34,7 +34,7 @@ async fn look_until_released(domain: &DomainRuntime, task: &str) {
 #[cfg(not(feature = "real-hosts"))]
 async fn until_working(slice: &Slice, count: usize) {
     let mut changed = slice.domain.subscribe();
-    let reached = changed.wait_for(|_| crate::admission::working_tasks(&*slice.domain, &slice.domain.read().state()).len() == count);
+    let reached = changed.wait_for(|_| crate::admission::working_tasks(&*slice.domain, slice.domain.read().state()).len() == count);
     reached.await.unwrap();
 }
 
@@ -173,7 +173,7 @@ async fn a_finished_task_whose_closed_host_is_taken_over_twice_at_once_resumes_o
     });
     let (settled, closer_settled) = channel();
     let waits = settled.clone();
-    slice.domain.on_takeover_wait(move || drop(waits.send("waits")));
+    slice.domain.on_takeover_wait(move || { let _ = waits.send("waits"); });
     deliver_and_accept(&slice, &agent, vec![DeliveryTarget::Text { text: "The notes".into() }]);
     crate::domain_messages::tell_sdk_node(&*slice.domain, &TASK.into(), crate::node_push::ALONDRA, "Clean up and call cleanup_done.", "tell-cleanup", false).unwrap();
     tokio::task::block_in_place(|| first_reserved.recv()).expect("the first takeover never reserved its owner");
@@ -181,7 +181,7 @@ async fn a_finished_task_whose_closed_host_is_taken_over_twice_at_once_resumes_o
     std::thread::scope(|scope| {
         let closer = scope.spawn(|| {
             handle.block_on(close_pass(&slice));
-            drop(settled.send("closed"));
+            let _ = settled.send("closed");
         });
         tokio::task::block_in_place(|| closer_settled.recv()).expect("the closer neither took over nor waited");
         go.send(()).unwrap();
@@ -222,7 +222,7 @@ async fn the_closer_ending_a_host_waits_for_a_takeover_under_way_and_closes_at_i
     });
     let (settled, closer_settled) = channel();
     let waits = settled.clone();
-    slice.domain.on_takeover_wait(move || drop(waits.send("waits")));
+    slice.domain.on_takeover_wait(move || { let _ = waits.send("waits"); });
     crate::sdk_owner::retake(&*slice.domain, TASK.into());
     tokio::task::block_in_place(|| takeover_reserved.recv()).expect("the takeover never reserved its owner");
     slice.run(&user(), "cancel-while-taken-over", Command::CancelTask { task_id: TASK.into(), reason: None });
@@ -230,7 +230,7 @@ async fn the_closer_ending_a_host_waits_for_a_takeover_under_way_and_closes_at_i
     let first = std::thread::scope(|scope| {
         let closer = scope.spawn(|| {
             handle.block_on(close_pass(&slice));
-            drop(settled.send("closed"));
+            let _ = settled.send("closed");
         });
         let first = tokio::task::block_in_place(|| closer_settled.recv()).expect("the closer neither ended the host nor waited");
         go.send(()).unwrap();
@@ -518,7 +518,7 @@ async fn what_a_node_is_told_while_its_owner_ends_after_releasing_its_host_waits
     end_recorded.recv().expect("the owner's thread never ended");
     slice.domain.join_retakes();
     let hosts_before_the_gate = slice.domain.node_groups();
-    let waits = slice.domain.gate().waits_for_slot(&slice.domain.read().state(), &TaskId::from(TASK));
+    let waits = slice.domain.gate().waits_for_slot(slice.domain.read().state(), &TaskId::from(TASK));
     if !hosts_before_the_gate.is_empty() || !waits {
         slice.domain.stop_sdk_owners();
     }
@@ -626,7 +626,7 @@ async fn resumes_over_the_node_limit_wait_for_capacity_with_no_process_and_no_ca
     slice.give_slots_back(&tasks);
     slice.hosts.hold();
     let limit = |slots| slice.domain.admission().tune(crate::admission::Tuning { spacing: 60_000, limit: Some(crate::admission::Limit::Fixed(slots)) });
-    let working = || crate::admission::working_tasks(&*slice.domain, &slice.domain.read().state());
+    let working = || crate::admission::working_tasks(&*slice.domain, slice.domain.read().state());
     limit(1);
     let started = slice.starts().len();
     for task in tasks {
@@ -639,7 +639,7 @@ async fn resumes_over_the_node_limit_wait_for_capacity_with_no_process_and_no_ca
     gate_look(&slice).await;
 
     assert_eq!(working().len(), 1, "the limit holds whatever the number of nodes with work");
-    let waits = |task: &str| slice.domain.gate().waits_for_slot(&slice.domain.read().state(), &task.into());
+    let waits = |task: &str| slice.domain.gate().waits_for_slot(slice.domain.read().state(), &task.into());
     assert_eq!(tasks.iter().filter(|task| waits(task)).count(), 2, "the others wait for a slot");
     assert_eq!(slice.domain.node_groups().len(), 1, "with no host of their own");
     assert!(slice.starts().len() <= started + 1, "and no Claude: {:?}", slice.starts());

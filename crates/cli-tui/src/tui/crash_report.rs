@@ -5,12 +5,12 @@
 
 use std::time::Duration;
 
-use ratatui::style::{Color, Modifier, Style, Stylize};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use serde_json::{Value, json};
 
 use super::keys::Motion;
-use super::palette::{ACCENT, DIM, TEXT, title_text, selection_bar};
+use super::palette::{ACCENT, DIM, TEXT, title_text};
 use super::{App, Client, Msg, Target};
 use crate::report::send::Kind;
 

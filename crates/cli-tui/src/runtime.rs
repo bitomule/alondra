@@ -2,17 +2,19 @@
 //! usage readings, each session's live state, PR checks and timestamps. Read from
 //! `/runtime`, shown next to the projection and never used to decide an action.
 
+#[cfg(test)]
 use std::collections::HashMap;
 
-use alondra_domain_model::{AgentId, TaskState};
+#[cfg(test)]
+use alondra_domain_model::AgentId;
+#[cfg(test)]
 use alondra_core::{Machine, Node};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
-pub const RUNTIME: &str = "/runtime";
-
 /// A Claude session as the daemon sees it; `session_id` is the domain's AgentId.
+#[cfg(test)]
 #[derive(Deserialize, Clone)]
 pub struct RuntimeNode {
     #[serde(default)]
@@ -23,6 +25,7 @@ pub struct RuntimeNode {
     pub project: Option<String>,
 }
 
+#[cfg(test)]
 impl std::ops::Deref for RuntimeNode {
     type Target = Node;
     fn deref(&self) -> &Node {
@@ -30,16 +33,8 @@ impl std::ops::Deref for RuntimeNode {
     }
 }
 
-impl RuntimeNode {
-    pub fn status_label(&self) -> &'static str {
-        match self.orchestrator_runtime.as_ref() {
-            Some(runtime) => runtime.status_label(),
-            None => crate::i18n::occupancy_label(&self.node),
-        }
-    }
-}
-
 /// Public status only; Claude conversation and execution identities stay internal.
+#[cfg(test)]
 #[derive(Deserialize, Clone, Default, Debug, PartialEq)]
 pub struct OrchestratorRuntime {
     pub phase: String,
@@ -59,54 +54,7 @@ pub struct OrchestratorRuntime {
     pub retry_at: Option<i64>,
 }
 
-impl OrchestratorRuntime {
-    pub fn status_label(&self) -> &'static str {
-        if self.cancel_requested {
-            return tr!("stopping", "deteniendo");
-        }
-        match self.phase.as_str() {
-            "idle" => tr!("available", "disponible"),
-            "starting" => tr!("starting", "iniciando"),
-            "running" => tr!("handling a request", "atendiendo una petición"),
-            "compacting" => tr!("compacting context", "compactando contexto"),
-            "failed" if self.retry_at.is_some() => tr!("retrying", "reintentando"),
-            "failed" => tr!("needs attention", "requiere atención"),
-            _ => tr!("unknown", "desconocido"),
-        }
-    }
-}
-
-/// One thread of a session, the main one (no `agent_id`) or a subagent, and what it does now.
-#[derive(Deserialize, Clone, Debug, PartialEq, Default)]
-pub struct Activity {
-    #[serde(default)]
-    pub agent_id: Option<String>,
-    #[serde(default)]
-    pub agent_type: Option<String>,
-    #[serde(default)]
-    pub task: Option<String>,
-    #[serde(default)]
-    pub tool: Option<String>,
-    #[serde(default)]
-    pub summary: Option<String>,
-    pub since: i64,
-}
-
-impl Activity {
-    pub fn is_main(&self) -> bool {
-        self.agent_id.is_none()
-    }
-
-    /// `main` for the session's own thread, the subagent's type otherwise.
-    pub fn thread(&self) -> String {
-        match (&self.agent_id, &self.agent_type) {
-            (None, _) => tr!("main", "principal").into(),
-            (Some(_), Some(t)) => t.clone(),
-            (Some(_), None) => tr!("subagent", "subagente").into(),
-        }
-    }
-}
-
+#[cfg(test)]
 #[derive(Deserialize, Clone, Default, Debug, PartialEq)]
 pub struct TaskRuntime {
     #[serde(default)]
@@ -119,17 +67,7 @@ pub struct TaskRuntime {
     pub cancel_reason: Option<String>,
 }
 
-/// When a request came in and how it closed, which the domain's `closed` flag does not say.
-#[derive(Deserialize, Clone, Default, Debug, PartialEq)]
-pub struct RequestRuntime {
-    #[serde(default)]
-    pub created_at: Option<i64>,
-    #[serde(default)]
-    pub withdrawn: bool,
-    #[serde(default)]
-    pub answer: Option<String>,
-}
-
+#[cfg(test)]
 #[derive(Deserialize, Clone, Default, Debug, PartialEq)]
 pub struct PrRuntime {
     #[serde(default)]
@@ -145,26 +83,32 @@ pub struct PrRuntime {
 /// Every field is optional and an entry this build cannot read costs only that entry.
 #[derive(Deserialize, Clone, Default)]
 pub struct Runtime {
+    #[cfg(test)]
     #[serde(default, deserialize_with = "lenient_one")]
     pub machine: Option<Machine>,
+    #[cfg(test)]
     #[serde(default, deserialize_with = "lenient_one")]
     pub usage: Option<alondra_core::usage::Usage>,
     #[serde(default, deserialize_with = "lenient_one")]
     pub update: Option<alondra_core::update::Status>,
+    #[cfg(test)]
     #[serde(default, deserialize_with = "lenient")]
     pub nodes: Vec<RuntimeNode>,
+    #[cfg(test)]
     #[serde(default, deserialize_with = "lenient_one")]
     pub orchestrator: Option<OrchestratorRuntime>,
+    #[cfg(test)]
     #[serde(default, deserialize_with = "lenient_map")]
     pub tasks: HashMap<String, TaskRuntime>,
-    #[serde(default, deserialize_with = "lenient_map")]
-    pub requests: HashMap<String, RequestRuntime>,
+    #[cfg(test)]
     #[serde(default, deserialize_with = "lenient_map")]
     pub pull_requests: HashMap<String, PrRuntime>,
+    #[cfg(test)]
     #[serde(default, deserialize_with = "lenient_map")]
     pub inbox_times: HashMap<String, i64>,
 }
 
+#[cfg(test)]
 impl Runtime {
     pub fn node(&self, id: &AgentId) -> Option<&RuntimeNode> {
         self.nodes.iter().find(|n| n.session_id == id.0)
@@ -186,29 +130,9 @@ impl Runtime {
     pub fn pull_request(&self, id: &str) -> Option<&PrRuntime> {
         self.pull_requests.get(id)
     }
-
-    pub fn request(&self, id: &str) -> Option<&RequestRuntime> {
-        self.requests.get(id)
-    }
 }
 
-/// A task's history as the daemon recorded it, with the brief it was launched with.
-#[derive(Deserialize, Clone, Default, Debug, PartialEq)]
-pub struct TaskHistory {
-    #[serde(default)]
-    pub brief: Option<String>,
-    #[serde(default, deserialize_with = "lenient")]
-    pub history: Vec<Step>,
-}
-
-#[derive(Deserialize, Clone, Debug, PartialEq)]
-pub struct Step {
-    pub at: i64,
-    pub state: TaskState,
-    #[serde(default)]
-    pub summary: String,
-}
-
+#[cfg(test)]
 fn lenient<'de, D, T>(d: D) -> Result<Vec<T>, D::Error>
 where
     D: Deserializer<'de>,
@@ -226,6 +150,7 @@ where
     Ok(serde_json::from_value(Value::deserialize(d)?).ok())
 }
 
+#[cfg(test)]
 fn lenient_map<'de, D, T>(d: D) -> Result<HashMap<String, T>, D::Error>
 where
     D: Deserializer<'de>,

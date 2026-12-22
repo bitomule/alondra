@@ -1,5 +1,4 @@
 use crate::domain_runtime::DomainRuntime;
-use crate::live::LiveOf as _;
 use super::*;
 use crate::test_support::Directory;
 use alondra_core::usage::WindowKind;
@@ -111,9 +110,8 @@ async fn a_usage_retry_rechecks_settings_before_launching_a_disabled_account() {
     std::fs::create_dir_all(&home).unwrap();
     let domain = Arc::new(crate::wiring::open(&home).unwrap());
     two_accounts(&domain);
-    let mut config = AccountsConfig::default();
-    config.claude = vec![ProviderAccount { enabled: false, ..ProviderAccount::implicit_default() },
-        ProviderAccount { id: id("work"), name: "Work".into(), enabled: true, billing: AccountBilling::default() }];
+    let config = AccountsConfig { claude: vec![ProviderAccount { enabled: false, ..ProviderAccount::implicit_default() },
+        ProviderAccount { id: id("work"), name: "Work".into(), enabled: true, billing: AccountBilling::default() }], ..Default::default() };
     std::fs::write(alondra_core::options::path_in(&home), config.to_toml()).unwrap();
     let state = crate::host_fixtures::HostRoot::new();
     let mut backend = probe_backend(&home, &state);
@@ -207,7 +205,7 @@ async fn a_stale_usage_probe_retries_with_a_fresh_fence_and_makes_the_account_se
     let mut schedule = ProbeSchedule::default();
     for attempt in 1..=2 {
         let now = now_millis();
-        assert_eq!(schedule.due(std::slice::from_ref(&account), &domain.read().state().account_usage, now).0, [account.clone()],
+        assert_eq!(schedule.due(std::slice::from_ref(&account), &domain.read().state().account_usage, now).0, std::slice::from_ref(&account),
             "the discarded attempt must be due again before the periodic interval");
         schedule.probed.insert(account.clone(), now);
         let outcome = measure_account(&*domain, &home, &account).await;
@@ -452,7 +450,7 @@ fn the_account_rows_recorded_before_the_margin_fix_load_and_spread_work_to_claud
     let ready = available_accounts(domain.read().state(), now);
     let claude_2 = alondra_core::accounts::AccountKey::new(Provider::Claude, id("claude-2"));
     let codex = alondra_core::accounts::AccountKey::new(Provider::Codex, AccountId::default_account());
-    assert_eq!(ready, [claude_2.clone()], "only the roomiest Claude account, and Codex held by its marker");
+    assert_eq!(ready, std::slice::from_ref(&claude_2), "only the roomiest Claude account, and Codex held by its marker");
 
     let week = UsageReading { plan: None, complete: false, windows: vec![WindowReading { kind: WindowKind::Other("codex:account:primary:10080".into()), used: Share::of(0.01), resets_at: Some(now + 86_400_000), exhausted: false }] };
     let read = domain.read();

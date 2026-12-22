@@ -685,7 +685,7 @@ fn nodes_of_the_sdk_waiting_on_the_user_inside_their_turn_hold_no_slot_until_ans
     for id in plans {
         must(&mut s, Actor::System, Command::RecordDecisionRequest {
             task_id: id.into(), generation: 1, epoch: 1, hold: Hold::Plan, tool: Some("ExitPlanMode".into()), input: serde_json::json!({}), mcp_server: None,
-            prompt: DecisionPrompt::Card { body: "- [ ] Fix it".into(), options: Hold::Plan.options(), card: CardSpec::new(CardKind::Review, "Fix it").content(ContentKind::Plan, "- [ ] Fix it") },
+            prompt: DecisionPrompt::Card { body: "- [ ] Fix it".into(), options: Hold::Plan.options(), card: CardSpec::new(CardKind::Review, "Fix it").content(ContentKind::Plan, "- [ ] Fix it").into() },
         });
     }
     for id in questions {
@@ -1260,18 +1260,17 @@ fn text_written_on_the_sign_in_card_reaches_the_node_as_a_pending_user_message()
 
 #[test]
 fn a_refusal_signing_in_cannot_fix_asks_on_the_tasks_own_card_with_its_reason() {
-    for (error, status, reason) in [("billing_error", Some(400), "the Claude account has a billing problem")] {
-        let mut s = world();
-        let card = sdk_turn(&mut s, "t", "a");
-        fail_turn(&mut s, "t", "turn-1", error, status);
-        let asked = &s.interactions[&InteractionId::from(card.as_str())];
-        assert_eq!(asked.card.effective_title(), format!("“Task t” stopped: {reason}"));
-        assert_eq!(asked.card.why, REFUSED_WHY);
-        assert!(sign_in_cards(&s).is_empty(), "{error} {status:?} is not a logout");
-        assert_eq!(listed_holds(&s), Vec::<String>::new());
-        assert_eq!(held(&s), []);
-        assert_aggregate_rules(&s);
-    }
+    let (error, status, reason) = ("billing_error", Some(400), "the Claude account has a billing problem");
+    let mut s = world();
+    let card = sdk_turn(&mut s, "t", "a");
+    fail_turn(&mut s, "t", "turn-1", error, status);
+    let asked = &s.interactions[&InteractionId::from(card.as_str())];
+    assert_eq!(asked.card.effective_title(), format!("“Task t” stopped: {reason}"));
+    assert_eq!(asked.card.why, REFUSED_WHY);
+    assert!(sign_in_cards(&s).is_empty(), "{error} {status:?} is not a logout");
+    assert_eq!(listed_holds(&s), Vec::<String>::new());
+    assert_eq!(held(&s), []);
+    assert_aggregate_rules(&s);
 }
 
 fn probe_outage(s: &mut DomainState) {
@@ -1930,7 +1929,7 @@ fn claude_asks(s: &mut DomainState, epoch: u64) -> Result<CommandOutcome, Domain
     exec(s, Actor::System, Command::RecordDecisionRequest {
         task_id: "t".into(), generation: 1, epoch, hold: Hold::Question, tool: Some("AskUserQuestion".into()), input: serde_json::json!({}), mcp_server: None,
         prompt: DecisionPrompt::Card { body: "What does the iPhone show without a state?".into(), options,
-            card: CardSpec::new(CardKind::Decide, "Pick what the iPhone shows without a state") },
+            card: CardSpec::new(CardKind::Decide, "Pick what the iPhone shows without a state").into() },
     })
 }
 

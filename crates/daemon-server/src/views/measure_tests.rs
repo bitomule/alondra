@@ -1,7 +1,7 @@
 //! Where a view's time goes on a copy of a real domain: `ALONDRA_VIEWS_MEASURE_DB=<copy of
 //! domain.db>` and run this ignored test from the Bazel-built `alondrad_test`.
 use super::routes::respond;
-use alondra_view_model::{self as views, Client, Lang, LiveSnapshot, RenderContext, Transport};
+use alondra_view_model::{Client, Lang, LiveSnapshot, RenderContext, Transport};
 use std::time::Instant;
 
 fn ms(start: Instant) -> f64 {

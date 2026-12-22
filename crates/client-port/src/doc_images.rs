@@ -113,9 +113,12 @@ pub fn notice(skipped: &[(String, Skipped)]) -> Option<String> {
     ))
 }
 
+/// A stored document, its SHA256 and the images it could not carry.
+pub type Carried = (PathBuf, String, Vec<(String, Skipped)>);
+
 /// The document a node cites by its stored path, with its relative images carried: a new stored
 /// file and its SHA256, or `None` when nothing changed.
-pub fn carry_document(reference: &str, digest: &str, cwd: &Path, home: &Path) -> Option<(PathBuf, String, Vec<(String, Skipped)>)> {
+pub fn carry_document(reference: &str, digest: &str, cwd: &Path, home: &Path) -> Option<Carried> {
     let path = Path::new(reference);
     let path = if path.is_absolute() { path.to_path_buf() } else { home.join(path) };
     let bytes = std::fs::read(&path).ok()?;
@@ -126,7 +129,7 @@ pub fn carry_document(reference: &str, digest: &str, cwd: &Path, home: &Path) ->
     let text = String::from_utf8(bytes).ok()?;
     let (carried, skipped) = carry(&text, cwd, home);
     if carried == text {
-        return (!skipped.is_empty()).then(|| (path, actual, skipped));
+        return (!skipped.is_empty()).then_some((path, actual, skipped));
     }
     let digest: String = Sha256::digest(carried.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
     let target = home.join("files/documents").join(format!("{digest}.md"));

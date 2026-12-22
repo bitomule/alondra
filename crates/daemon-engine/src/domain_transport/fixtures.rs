@@ -11,6 +11,12 @@ use std::sync::Arc;
 
 
 pub struct Fixture(pub crate::test_support::Directory);
+impl Default for Fixture {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Fixture {
     pub fn new() -> Self {
         let home = crate::test_support::Directory::new();

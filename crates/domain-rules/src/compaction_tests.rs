@@ -86,8 +86,10 @@ fn done() -> DomainState {
     s
 }
 
+type CardReading = (String, String, String, Option<String>, Option<String>, String, Vec<(String, String)>, Option<Answer>);
+
 /// What is still read of a card once its task ended.
-fn read(i: &Interaction) -> (String, String, String, Option<String>, Option<String>, String, Vec<(String, String)>, Option<Answer>) {
+fn read(i: &Interaction) -> CardReading {
     let options = match &i.payload {
         InteractionPayload::Question { options, .. } | InteractionPayload::ActionRequest { options, .. } => {
             options.iter().map(|o| (o.id.clone(), o.label.clone())).collect()

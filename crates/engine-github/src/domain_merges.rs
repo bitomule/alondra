@@ -6,7 +6,6 @@
 //! merge counts only when GitHub reports the PR merged. A merge GitHub refuses goes back to the
 //! node with GitHub's reason, as feedback on that delivery. A merge the user authorized does not
 //! wait for required checks the rulesets let the signed-in account bypass: it merges past them.
-use alondra_engine_ports::Runtime as _;
 use alondra_daemon_support::locks::Poisonable as _;
 use alondra_core::clock;
 use alondra_core::clock::Instant;
@@ -223,7 +222,7 @@ impl Merger {
 
     /// Merges what is due. `true` while something waits, so the caller looks again.
     pub async fn merge_due(&mut self, domain: &dyn Runtime, github: &impl PrMerger) -> Result<bool> {
-        let due = due(&*domain.state());
+        let due = due(&domain.state());
         let mut waiting = self.replay_undecided(domain, github, &due).await?;
         let open: BTreeSet<_> = due.iter().map(|item| item.pr.id.clone()).collect();
         self.forget_all_but(domain, &open);
@@ -541,7 +540,7 @@ impl Merger {
         }
         let mut bypass = false;
         match &status.checks {
-            Checks::Failed(names) => match failing_checks(&*domain.state(), item) {
+            Checks::Failed(names) => match failing_checks(&domain.state(), item) {
                 FailingChecks::NotRequired => self.clear_action(domain, pr),
                 FailingChecks::BlockedByOthers => return Ok(Step::Wait),
                 FailingChecks::Required => {
@@ -627,7 +626,7 @@ impl Merger {
                 return Ok(Step::Wait);
             }
         }
-        if !still_due(&*domain.state(), item, &authorization) {
+        if !still_due(&domain.state(), item, &authorization) {
             return Ok(Step::Settled);
         }
         let marked = match over_rest {
@@ -640,7 +639,7 @@ impl Merger {
         if let Err(failure) = marked {
             return self.not_ready(domain, item, &failure);
         }
-        if !still_due(&*domain.state(), item, &authorization) {
+        if !still_due(&domain.state(), item, &authorization) {
             return Ok(Step::Settled);
         }
         if domain.state().tasks.get(&pr.task_id).is_some_and(|task| task.stack.is_some()) {
@@ -654,7 +653,7 @@ impl Merger {
                 Err(error) => { self.troubled(domain, pr, &error); return Ok(Step::Wait); }
             }
         }
-        if !still_due(&*domain.state(), item, &authorization) { return Ok(Step::Settled); }
+        if !still_due(&domain.state(), item, &authorization) { return Ok(Step::Settled); }
         let merged = if bypass {
             github.merge_bypassing(pr, key, &item.head, item.method).await
         } else if over_rest {
@@ -1089,6 +1088,12 @@ pub struct FakeGithub {
     pub on_default: std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>,
     /// What REST says of a PR while GraphQL is held; unlisted PRs cannot be read over REST.
     pub rest_statuses: std::sync::Mutex<BTreeMap<u64, Status>>,
+}
+
+impl Default for FakeGithub {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl FakeGithub {

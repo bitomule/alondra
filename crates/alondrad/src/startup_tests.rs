@@ -1,6 +1,5 @@
-use alondra_engine_admission::AdmissionOf as _;
 use super::*;
-use std::{future::Future, sync::{Mutex, atomic::{AtomicBool, Ordering}}, task::{Context as TaskContext, Waker}};
+use std::{future::Future, sync::{atomic::{AtomicBool, Ordering}}, task::{Context as TaskContext, Waker}};
 use tokio::sync::oneshot;
 
 #[tokio::test]
@@ -202,6 +201,8 @@ fn the_daemons_wiring_alone_implements_every_port() {
     assert_eq!(registry.missing(), Vec::<&str>::new(), "a port the daemon's wiring leaves to nothing");
 }
 
+// Shared with other test crates, each of which uses a subset.
+#[allow(dead_code)]
 #[path = "../../engine-sdk/src/engine_assembly.rs"]
 mod engine_assembly;
 

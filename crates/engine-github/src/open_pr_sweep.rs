@@ -74,7 +74,7 @@ pub async fn sweep(domain: &dyn Runtime, github: &GitHub, options: &OptionsFile,
     let prs = github.reads.authored_open_prs().await.map_err(|e| anyhow::anyhow!(e.to_string())).context("searching the open PRs")?;
     for found in prs {
         let Some(pr) = identity(&found) else { continue };
-        if !repositories.contains(&pr.repository) || ownerless(&*domain.state(), &pr).is_none() { continue; }
+        if !repositories.contains(&pr.repository) || ownerless(&domain.state(), &pr).is_none() { continue; }
         let branch = match github.reads.head_ref(&found.url).await {
             Ok(branch) => branch,
             Err(error) => { log!("open PR sweep could not read the branch of {}: {error}", found.url); continue; }

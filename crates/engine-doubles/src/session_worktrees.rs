@@ -6,7 +6,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 /// Each worktree noted for the conversations whose node runs as an agent, or whose record is
 /// byte for byte the one the test names.
 #[derive(Clone, Default)]
-pub struct Noted(Arc<Mutex<Vec<(Vec<u8>, SessionWorktree)>>>);
+pub struct Noted(Notes);
+
+type Notes = Arc<Mutex<Vec<(Vec<u8>, SessionWorktree)>>>;
 
 impl Noted {
     /// Notes `path`, on `branch`, for the conversations named by `agent_or_record`.
