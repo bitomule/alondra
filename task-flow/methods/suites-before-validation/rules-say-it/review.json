@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "fb50d982827aa5f7119130f720166617",
+      "fingerprint": "27846cf1e718f11b23d40418249266c3",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "code",
           "id": "crates/domain-model/BUILD.bazel",
-          "digest": "a0fc5579bd6979184c03cab1135a3189"
+          "digest": "a3c3e1948c4fdf2afedb3be2de9439e2"
         },
         {
           "role": "code",
@@ -34,7 +34,7 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/checks/stall.rs",
-          "digest": "a8e4eed67130137c9c0713f3039f7473"
+          "digest": "60340ffd9e1bbe8c4146a1af04db8863"
         },
         {
           "role": "code",
@@ -84,7 +84,7 @@
         {
           "role": "code",
           "id": "crates/domain-rules/src/rules/stall.rs",
-          "digest": "9385fec2e0d60c75ae896e94fc49f04e"
+          "digest": "559d2ea82db02e647aa1e8b77663bee3"
         },
         {
           "role": "code",
@@ -99,7 +99,7 @@
         {
           "role": "code",
           "id": "crates/domain-rules/src/validation_tests.rs",
-          "digest": "bbb42465b566d651b87365a6e8ca5e9d"
+          "digest": "8d3eedf60176f87568599fe8632a4cc8"
         },
         {
           "role": "code",
@@ -109,7 +109,7 @@
         {
           "role": "code",
           "id": "crates/engine-ports/src/spec_reading.rs",
-          "digest": "bcb5b30c289dd07333fc4f98c4447156"
+          "digest": "8468a905836318e9050069e2208d308d"
         },
         {
           "role": "code",
@@ -136,7 +136,13 @@
           "id": "review",
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
-      ]
+      ],
+      "model": "claude-opus-5-6"
+    },
+    {
+      "fingerprint": "fb50d982827aa5f7119130f720166617",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "7251a420398a2ea91a37ced19c395a0c",

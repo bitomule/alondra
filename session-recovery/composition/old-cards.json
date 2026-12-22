@@ -2,19 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "2449a98778294172208202c165097646",
+      "fingerprint": "a44c44c0260fb14b79408ce92bf9de83",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "session-recovery/old-cards/old-retry-recovers-deleted-folder",
-          "digest": "31e2f800664b40117ca6b93bcac2468d71404cc0180e63860f435a791101c6de"
+          "digest": "b6c225a98b2fe69094d4115a8f4b215b17e0825b2a0f7f9c45b5802109f121c7"
         },
         {
           "role": "child",
           "id": "session-recovery/old-cards/waiting-task-with-deleted-folder-starts",
-          "digest": "33be1a4cf80d1543318ac1c3e33fb777702438a0ecf80a47449051ff1af05563"
+          "digest": "c830a178c0190e72e5212780a99163daddd960dc4fdb40e7b236248d63266497"
         },
         {
           "role": "parent",
@@ -22,6 +22,12 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ],
+      "model": "claude-opus-5-6"
+    },
+    {
+      "fingerprint": "2449a98778294172208202c165097646",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]

@@ -1,0 +1,68 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "2bdd870a179105d029eabdbc3712ff2d",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/slot/commands-are-working",
+          "digest": "6ea58e998fe4f4667618fdb15764b79098b52aa63f52b01d26306279cc7cc6ed"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/slot/commands-while-waiting-for-a-task",
+          "digest": "d2b26e516f5e08cddfb576b63784e31255679356f5ede6a47cff2bb2614dcfd0"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/slot/host-ends-before-its-turn",
+          "digest": "8d9be86125dc0f8a7decb84f06e11184aace8b91d7e17c20c2cd0953159b74b3"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/slot/lapsed-task-wait-queues",
+          "digest": "6bced12ac7ab8be33004813f9ffddec6016c02f85935faa386adb082dcc85392"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/slot/old-host-exit-frees-nothing",
+          "digest": "8b24eb9ce068d262395c340ed000787e697b5682d8dbd0055dddd4e574d7b945"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/slot/one-state-everywhere",
+          "digest": "576acc12e13af0d64fa582ef4c9f1d27aaa83567b1d843661e480a0545df64e2"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/slot/restart-reconciles",
+          "digest": "38f5e0f2306b4994d9206696f6d068f27978dafdefa5169399aab619ce38cf93"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/slot/stored-grants-read",
+          "digest": "628d11933ae195fb022641b96c2cc9762c0fc952cb607eba888c759f6b13d5bc"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/slot/turn-means-queued",
+          "digest": "f1327cc77ef88dc66a777712e0f4dac1adcc27a3474e9b32dcc370eb88bd2c4f"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/slot/user-wait-holds-no-slot",
+          "digest": "cfe7d3d6a5acb4f1b5f6087799032ed2cf00f59f099d5f6f35a9873dbf5300b6"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-opus-5-6"
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "d6f01d03f5cadf24ddba452c7a32546c",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "session-recovery/host-outcome/exit-without-result-is-a-failure",
+          "digest": "346d78aea552a6cc7d9c23ed27e456efa565faf73e1ddd704fec55ac02895d88"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/host-outcome/gone-process-is-dead",
+          "digest": "e5e014de2b391f07f2c9407aa47bc68d696445713af69f3a40b8c05ddae7a18c"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/host-outcome/missing-session-goes-anew",
+          "digest": "e12a6dae1386f910f32fbf7bc4278b555f1500bccb729b281f45f825feec1703"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/host-outcome/never-run-start-counts",
+          "digest": "a60904b4c394fd33fe050af79793ed27ab410a4afcfce8415570f1567f9a2731"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/host-outcome/old-stop-cards-close",
+          "digest": "bafcd04f086a5310dac484c74dfea82865df6026ae0dd970a83c186ba691628f"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/host-outcome/outcomes-read-back",
+          "digest": "d49d222d0dd432766fea672fc270376e03d0a8fa7e75a64462fc396c55974191"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/host-outcome/speaking-resets",
+          "digest": "de0b04a40b419023234968a093f09e32bb557788ebaddc4694c97de0f9029e6b"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/host-outcome/unknown-liveness-frees-nothing",
+          "digest": "29b32fdb07284f82c4a09ec6825085e981962779e38315efa46944d58ea5eae1"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/host-outcome/what-counts",
+          "digest": "73eb41a493e51a03e09082366caee789c559dac8769deca7e76249459ff7336d"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-opus-5-6"
+    }
+  ]
+}

@@ -2,69 +2,49 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "1a57c8f621d644b0a7c4d09f251d0116",
+      "fingerprint": "e74018c56b6f5757a578df262838baf8",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
-          "id": "session-recovery/never-starts/card-move-option-moves",
-          "digest": "db869011a3222f6991def103e3d74208542ff47c0481e253d31e65fbc16b4afa"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/never-starts/card-without-other-account",
-          "digest": "d55beedec665e04ae9ddc7727d87b70d0449addbe9bf5f1ea95839e87a40e3ca"
+          "id": "session-recovery/never-starts/cannot-start-tries-again",
+          "digest": "af289b3e49e92b50596c9c7ca785c2fd034e8556f511e903f3897ce9f1ff1b53"
         },
         {
           "role": "child",
           "id": "session-recovery/never-starts/delivered-resting-task",
-          "digest": "03f16d527c17ebbabfa8aaeca4a1e440eae35526d94c3d10d647a9803c1c87a7"
+          "digest": "5296e565e4fe2e4569c6f585843fd7480ddf814c0ef06fcc8949cf33c4d3b845"
         },
         {
           "role": "child",
           "id": "session-recovery/never-starts/external-causes-keep-try-again",
-          "digest": "13affe7d0235636f0df260beaa222d34d26b1af5934c8e1582d8c4a8466543a8"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/never-starts/folder-cannot-be-recreated-card",
-          "digest": "5dc60ab791273b9e314babfe504702427d466d506e93f096daeb8b1f263db4f7"
+          "digest": "8735814abaf5a86e15ec453beb4851be009d17ef9f66e05ee243dfba397fc9d7"
         },
         {
           "role": "child",
           "id": "session-recovery/never-starts/full-disk-waits",
-          "digest": "daa2e0258a7bd8307c50ddc18b2801b21918b8b37addca57f447185b46a3b6a6"
+          "digest": "435318608a259ff78503087ad80e705203b4ec244dae7b603a7c50249fbc1914"
         },
         {
           "role": "child",
-          "id": "session-recovery/never-starts/new-session-cancelled-card",
-          "digest": "d210dcf5ce1ac5674380dc52ae89d882322c61ed057909da19e14cdc9cbf2b3d"
+          "id": "session-recovery/never-starts/new-session-cancelled-cannot-start",
+          "digest": "68649b691e3fcfb728292333d621de01504291fb6aa31bc3c74349e2a01d3a65"
         },
         {
           "role": "child",
-          "id": "session-recovery/never-starts/new-session-cancelled-later-launch",
-          "digest": "095bbf854675557454a91af5e8fd2fd425a24c444199a77e1f74ad258e9266c6"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/never-starts/new-session-cancelled-without-other-account",
-          "digest": "2842a7df880cc095498618583a7a3b51ac4f6927255f1d03dc183e365b1ccb23"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/never-starts/new-session-never-starts-card",
-          "digest": "88146cca47a7ab7b556c4f544d084c947bb42c8587a2344b4dc9dcd9a3c34864"
+          "id": "session-recovery/never-starts/new-session-never-starts-cannot-start",
+          "digest": "e94ab0b59a265df774509613b2cab38bce90c9d537f83db07dd5c6d1173ea727"
         },
         {
           "role": "child",
           "id": "session-recovery/never-starts/resumed-never-starts-goes-anew",
-          "digest": "d910f7da9e98b2b7be6abcdfc9bdcb2e13f38e8998df7f0f9fff16bd52153b38"
+          "digest": "60140f8c9a2712f31a16f069ab09cbfeac07b33324127281319a33ffd8602d3e"
         },
         {
           "role": "child",
           "id": "session-recovery/never-starts/silent-hosts-reset",
-          "digest": "22bf997613a16765b1f786e26619ecf23feabcebb739a6d03ec11c1c1751c59f"
+          "digest": "34d6819255da029193cc6f2063227460304c0c107d4427058a0277c52c384584"
         },
         {
           "role": "parent",
@@ -72,6 +52,12 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ],
+      "model": "claude-opus-5-6"
+    },
+    {
+      "fingerprint": "1a57c8f621d644b0a7c4d09f251d0116",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
