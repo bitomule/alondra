@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "09ac496078affeeb9a7f0effce9e0423",
+      "fingerprint": "23949cd4d35daa5aa964801000eee118",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -32,11 +32,21 @@
           "digest": "06566f3e008aec24d06cc3a4750d7d85f9f15e82af012a672c3603dabc3988cc"
         },
         {
+          "role": "child",
+          "id": "ci/pull-request-check/stale-module-lock-refused",
+          "digest": "c89d638dbb48fd7e0ec7a69deb03e13cea68d46b49d650f68de11d6e192f2073"
+        },
+        {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "09ac496078affeeb9a7f0effce9e0423",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
