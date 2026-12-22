@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "8c0acc670b7ad5c129aab750e5c03f56",
+      "fingerprint": "c5cf136202c7162c48b027ff756fc475",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "code",
           "id": "AGENTS.md#Alondra agent instructions > Build and test",
-          "digest": "832ccd1dec739ca78e35b1a150900ecb"
+          "digest": "5d87232bd8e9f989abc454be948b543b"
         },
         {
           "role": "code",
@@ -69,7 +69,7 @@
         {
           "role": "code",
           "id": "docs/running-tests.md#Running the tests > Iterating without blocking the queue",
-          "digest": "4b5a1d85e6ed0029d396b183831380b9"
+          "digest": "f070a1ca1321269d1f0802b8bc5dbc1e"
         },
         {
           "role": "code",
@@ -97,6 +97,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "8c0acc670b7ad5c129aab750e5c03f56",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "0af962502ee2e3c5e232bdaa7f76e998",
