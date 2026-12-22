@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: ci
 """Every build but a release and CI compiles the repository's libraries and binaries incrementally, never
 sandboxed; clippy never does and is cached everywhere; third-party crates keep their cache."""
 import os
@@ -92,7 +93,7 @@ class ReleaseConfigTests(unittest.TestCase):
 
     def test_a_release_and_ci_compile_from_scratch(self):
         self.assertIsNone(switch(self.rc, "build"), "the switch defaults to incremental in its BUILD file")
-        self.assertNotIn(EXTRA, self.default)
+        self.assertEqual(self.default.get(EXTRA), ["-Copt-level=0"], "build, run and test share it")
         for config, name in ((self.release, "build:release"), (self.ci, "build:ci")):
             self.assertEqual(switch(self.rc, name), "false")
             self.assertEqual(config.get(EXTRA), [])
