@@ -664,6 +664,12 @@ pub fn accepted(files: &SpecFiles, dirs: &SpecDirs) -> SpecFiles {
 /// read as accepted, as they are once approved, so a spec may cite one of its own proposal. What
 /// Probata finds in the specs it reads is the caller's to add: this only checks where they go.
 pub fn check(base: &dyn Files, changes: &SpecFiles, images: &dyn KeptImages) -> SpecCheck {
+    check_with_approved(base, changes, &SpecFiles::new(), images)
+}
+
+/// `check` for a task whose user already approved `approved`: the change may also retire one of
+/// those files, sent without content, from a folder the settings no longer keep specs in.
+pub fn check_with_approved(base: &dyn Files, changes: &SpecFiles, approved: &SpecFiles, images: &dyn KeptImages) -> SpecCheck {
     let before: SpecFiles = changes.keys().map(|path| (path.clone(), content_of(base, path, images))).collect();
     let overlay = Overlay { base, changes, images };
     let settings = match settings_of(&overlay) {
@@ -675,17 +681,19 @@ pub fn check(base: &dyn Files, changes: &SpecFiles, images: &dyn KeptImages) -> 
         return SpecCheck { mode: SpecMode::Off, before, dirs, ..SpecCheck::default() };
     }
     let mode = if settings.specs.committed { SpecMode::Committed } else { SpecMode::Uncommitted };
-    let mut problems: Vec<SpecProblem> = changes.keys().filter_map(|path| {
+    let mut problems: Vec<SpecProblem> = changes.iter().filter_map(|(path, content)| {
         if let Some(problem) = path_problem(path) {
             return Some(SpecProblem::new("path_outside_repository", path, 0, problem));
         }
         match dirs.kind(path) {
             Some(SpecFileKind::Decision | SpecFileKind::Reference | SpecFileKind::Spec | SpecFileKind::Boundary | SpecFileKind::Settings | SpecFileKind::Other) => None,
+            None if approved.contains_key(path) && content.is_none() => None,
             None => Some(SpecProblem::new("path_outside_specs", path, 0, format!(
-                "a proposal only changes {SETTINGS_PATH}, files under {}/ (not its ledger){}{}",
+                "a proposal only changes {SETTINGS_PATH}, files under {}/ (not its ledger){}{}{}",
                 dirs.specs,
                 dirs.decisions.as_ref().map(|dir| format!(", decisions under {dir}/")).unwrap_or_default(),
-                dirs.reference.as_ref().map(|dir| format!(", reference prose under {dir}/")).unwrap_or_default()))),
+                dirs.reference.as_ref().map(|dir| format!(", reference prose under {dir}/")).unwrap_or_default(),
+                if approved.contains_key(path) { "; this task approved this file before, so it can only be retired: send it without text" } else { "" }))),
         }
     }).collect();
     if dirs.probata {

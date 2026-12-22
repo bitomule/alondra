@@ -2238,9 +2238,6 @@ pub(crate) fn apply(
         Command::RecordDiskRoom { short } => {
             system(actor)?;
             domain.disk_short = *short;
-            if !*short {
-                domain.resume_waiting_for_disk(lifecycles)?;
-            }
         }
         Command::AdvanceOrchestratorGeneration { generation } => {
             system(actor)?;

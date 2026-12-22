@@ -59,10 +59,10 @@ recorded and its refusal names every wrong item by position and subject, so fix 
 the whole list again. What you did not record does not count, and an unmet check sends the work
 back only once it is recorded: record every result, met or not, before you end your turn.
 
-`record_validation` also writes the ledger entry of every `adequate`, `judged` and `reference`
-item, met or unmet, into your checkout: in a project Probata does not read, never run `alondra spec record`; in a project
-Probata reads, see "In a project Probata reads" below. The entry of a suite is
-written by `alondra spec run`.
+`record_validation` also writes the ledger entry of every `adequate`, `judged`, `reference` and
+`composition` item, met or unmet, from your checkout, also in a project Probata reads: never run
+`alondra spec record` for what you record with it. Its answer names every entry it could not write
+and why: fix that and send the call again. The entry of a suite is written by `alondra spec run`.
 
 ## 2. Judge every judgment it lists
 
@@ -106,8 +106,9 @@ When `alondra.toml` sets `engine = 'probata'`, the steps are the same and these 
   `check`, a judgment of yours with `judged` and a composition (whether the rules under the parent
   add up to it) with `composition`. Adequacy is not listed: never record it.
 - **Tests.** `alondra spec run` runs every test without a pass and shares the results.
-- **Judgments.** `alondra spec record <rule> --kind judged --method <method> --by agent --verdict met|unmet --reasoning "<why>"`,
-  or `--kind composition` without a method, writes a judgment to the ledger.
+- **Judgments.** `record_validation` writes your judgments and compositions to the ledger. A
+  `judged` item carries `reasoning`; a `composition` carries `reasoning` and `nearest_wrong`, met or
+  unmet. Probata takes a judgment's evidence from the rule's `Evidence:` patterns.
 - **What a person judges** (kind `person`) is never yours. Call `ask` with `judges` and the check,
   `why` and `blocking`, and nothing else of a card: Alondra shows the user the rule and its
   evidence, and their answer is the record. Then run the `alondra spec record … --by person`

@@ -8,7 +8,7 @@
 //! says every delivered commit is read and covered by what a validator recorded, each at the
 //! fingerprint Alondra read.
 use crate::specs::{drift_by_lines, Files, LineDrift};
-use crate::validation::{RoundState, ValidationItem, ValidationRound, ValidationKind, ValidationState, ValidationVerdict, MAX_ROUND_ITEMS, MAX_SCOPE_FILES};
+use crate::validation::{RoundState, ValidationItem, ValidationRound, ValidationKind, ValidationState, ValidationVerdict, MAX_SCOPE_FILES};
 use crate::{AmendmentState, DeliveryTarget, DomainError, DomainState, ExecutionRole, PrState, Task, TaskId};
 use serde::{Deserialize, Serialize};
 
@@ -105,7 +105,7 @@ pub struct CommitReading {
     #[serde(default, skip_serializing_if = "is_zero")]
     pub uncovered_count: u32,
     /// The repository of the pull request when it is not the task's own: the commit was read in
-    /// the task's worktree of that repository, and only its suites are asked of it.
+    /// the task's worktree of that repository, and what Probata lists as not validated there is asked of it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<String>,
     /// Present when Probata reads the project's specs there: its results change without a commit.
@@ -118,12 +118,12 @@ fn is_zero(count: &u32) -> bool {
 }
 
 impl CommitReading {
-    /// Whether it holds no more than a task keeps of one commit.
+    /// Whether it holds no more than a task keeps of one commit. What it lists of the project's
+    /// checks has no limit but the project's own: a list cut short would let a delivery through.
     pub fn bounded(&self) -> bool {
-        self.owed.len() <= MAX_ROUND_ITEMS && self.ledger.len() <= MAX_ROUND_ITEMS && self.stray.len() <= MAX_SCOPE_FILES
+        self.stray.len() <= MAX_SCOPE_FILES
             && self.changed.len() <= MAX_SCOPE_FILES && self.problems.len() <= MAX_READING_PROBLEMS && self.spec_changes.len() <= MAX_SCOPE_FILES
             && self.uncovered.len() <= MAX_UNCOVERED
-            && self.shared_ledger.as_ref().is_none_or(|ledger| ledger.unshared.len() <= MAX_ROUND_ITEMS)
     }
 
     /// Whether Probata lists a check nothing can be recorded for, as when the mark of its test was
@@ -340,6 +340,9 @@ pub enum DeliveryCheck {
     /// (`owner/repo#N`): of the task's own repository, or of another one whose commit turns specs on.
     /// With `shared_ledger` they are tests Probata lists there.
     SuitesNotPassed { pr: String, suites: Vec<String>, shared_ledger: bool },
+    /// Judgments and compositions Probata lists as not validated on the commit of a delivered pull
+    /// request of another repository, named `pr` (`owner/repo#N`).
+    JudgmentsNotRecorded { pr: String, items: Vec<String> },
     /// What the spec engine lists as not validated on a delivered commit, or cannot read.
     Listed { commit: String, items: Vec<ValidationItem>, problems: Vec<String> },
     /// Ledger entries of a delivered commit no validator recorded with that fingerprint and verdict.
@@ -353,7 +356,17 @@ pub enum DeliveryCheck {
 }
 
 fn listed<'a>(items: impl IntoIterator<Item = &'a String>) -> String {
-    items.into_iter().take(20).cloned().collect::<Vec<_>>().join(", ")
+    items.into_iter().take(LISTED_IN_REFUSAL).cloned().collect::<Vec<_>>().join(", ")
+}
+
+const LISTED_IN_REFUSAL: usize = 20;
+
+fn counted(items: &[ValidationItem]) -> String {
+    let more = match items.len().saturating_sub(LISTED_IN_REFUSAL) {
+        0 => String::new(),
+        more => format!(", and {more} more"),
+    };
+    format!("{} in all: {}{more}", items.len(), listed(&named(items)))
 }
 
 /// How a validator goes on in a project Probata reads.
@@ -411,6 +424,10 @@ impl DeliveryCheck {
                  in the task's worktree of that pull request's repository: it runs every suite not validated. Commit the ledger entries it writes, push them to the pull request \
                  and present the result again. A suite that fails writes no entry.",
                 listed(suites))),
+            Self::JudgmentsNotRecorded { pr, items } => ("validation_pending", format!(
+                "Nothing was presented: Probata lists these checks as not validated on the commit of pull request {pr}: {}. In the task's worktree of that pull request's repository, \
+                 `alondra spec run` runs the tests and `alondra spec record` writes each judgment to the ledger; ask the user with `ask` and `judges` for the ones a person gives. \
+                 Then present the result again.", listed(items))),
             Self::Listed { items, problems, .. } if who.shared_ledger => (if validator { "validation_pending" } else { "validation_required" }, format!(
                 "Nothing was presented: Probata lists what is not validated on the delivered commit ({}). {}", listed(named(items).iter().chain(problems)),
                 match (validator, who.itself) {
@@ -433,7 +450,7 @@ impl DeliveryCheck {
                     parts.push(format!("These files of the ledger match nothing the specs hold: {}. Remove them and commit.", listed(stray)));
                 }
                 if !items.is_empty() {
-                    parts.push(format!("The ledger holds entries no validator recorded in Alondra ({}). {}", listed(&named(items)),
+                    parts.push(format!("The ledger holds entries no validator recorded in Alondra ({}). {}", counted(items),
                         if validator { "Validate each and record the results of each spec or suite together in one call of record_validation with `results`, then deliver again. When the delivered commit changed more than the ledger since the commit your round validates, end the round with end_validation instead, saying what changed and why." }
                         else if who.itself { "Call ready_for_validation: it lists these entries in a new round of your own, where you validate each and record the results of each spec or suite together in one call of record_validation with `results`, without removing it from the ledger. Then deliver again." }
                         else { "Only a validator records validations: commit your work and call ready_for_validation, which lists these entries for a validator to validate and record, without removing them from the ledger." }));
@@ -514,11 +531,20 @@ impl DomainState {
         (!suites.is_empty()).then(|| DeliveryCheck::SuitesNotPassed { pr: format!("{}#{}", pr.repository, pr.number), suites, shared_ledger: reading.shared_ledger.is_some() })
     }
 
+    /// The checks that are not tests Probata lists as not validated on the commit of a delivered
+    /// pull request of another repository, said to whoever delivers it.
+    fn judgments_not_recorded(&self, reading: &CommitReading, pr: Option<&crate::PrId>) -> Option<DeliveryCheck> {
+        let pr = self.pull_requests.get(pr?)?;
+        let items: Vec<String> = reading.owed.iter().filter(|item| !item.kind.run()).map(|item| format!("{} ({})", item.subject, item.kind.as_str())).collect();
+        (!items.is_empty()).then(|| DeliveryCheck::JudgmentsNotRecorded { pr: format!("{}#{}", pr.repository, pr.number), items })
+    }
+
     /// What a delivered commit of another repository than the task's own is refused for: its
-    /// suites, or specs the engine cannot read there.
+    /// suites, anything else Probata lists as not validated there, or specs the engine cannot read.
     fn other_repository(&self, reading: &CommitReading, pr: Option<&crate::PrId>) -> Option<DeliveryCheck> {
         self.suites_not_passed(reading, pr, false).or_else(|| (!reading.problems.is_empty())
             .then(|| DeliveryCheck::Listed { commit: reading.commit.clone(), items: vec![], problems: reading.problems.clone() }))
+            .or_else(|| self.judgments_not_recorded(reading, pr))
             .or_else(|| Self::not_in_origin(reading))
     }
 
@@ -703,14 +729,14 @@ impl DomainState {
                 let round = task.validation.current().map_or(0, |round| round.number);
                 handover(ExecutionRole::Validator, HandoverCause::ValidatorRetry { round })
             }
-            DeliveryCheck::SuitesNotPassed { .. } | DeliveryCheck::ChangedAfterValidation { .. } | DeliveryCheck::SpecsDiffer { .. } | DeliveryCheck::FilesWithoutSpec { .. } | DeliveryCheck::OnBase(_) | DeliveryCheck::UnexpectedBase { .. } | DeliveryCheck::LedgerNotShared(_) => handover(ExecutionRole::Implementer, HandoverCause::DeliveryReturned),
+            DeliveryCheck::SuitesNotPassed { .. } | DeliveryCheck::JudgmentsNotRecorded { .. } | DeliveryCheck::ChangedAfterValidation { .. } | DeliveryCheck::SpecsDiffer { .. } | DeliveryCheck::FilesWithoutSpec { .. } | DeliveryCheck::OnBase(_) | DeliveryCheck::UnexpectedBase { .. } | DeliveryCheck::LedgerNotShared(_) => handover(ExecutionRole::Implementer, HandoverCause::DeliveryReturned),
             DeliveryCheck::Listed { items, .. } if items.is_empty() || items.iter().any(ValidationItem::unrecordable) => handover(ExecutionRole::Implementer, HandoverCause::DeliveryReturned),
             DeliveryCheck::Listed { .. } | DeliveryCheck::Unrecorded { .. } => {
                 let (commit, items) = check.to_validate().expect("listed or unrecorded");
                 let number = task.validation.rounds.last().map_or(1, |round| round.number + 1);
                 task.validation.push_round(ValidationRound {
                     number, head: commit.clone(), implemented: commit,
-                    items: items.into_iter().take(MAX_ROUND_ITEMS).map(|item| RoundItem { subject: item.subject, kind: item.kind, inputs: item.inputs, state: ValidationState::Running, reason: None }).collect(),
+                    items: items.into_iter().map(|item| RoundItem { subject: item.subject, kind: item.kind, inputs: item.inputs, state: ValidationState::Running, reason: None }).collect(),
                     scope: vec![], state: RoundState::Requested, generation: None, findings: None, retried: false,
                 });
                 handover(ExecutionRole::Validator, HandoverCause::ReadyForValidation { round: number })

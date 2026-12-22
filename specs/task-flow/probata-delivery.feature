@@ -157,7 +157,7 @@ Feature: A task of a Probata project is validated and delivered
 
   @id:the-skill-says-it @review
   Scenario: The validator's skill says what changes in a Probata project
-    Criteria: it says how a check is named, that "alondra spec run" runs the tests and "alondra spec record" writes the judgments, that adequacy is not listed, that nothing of the ledger is committed, and how a person's judgment is asked
+    Criteria: it says how a check is named, that "alondra spec run" runs the tests and "record_validation" writes the judgments and compositions, that adequacy is not listed, that nothing of the ledger is committed, and how a person's judgment is asked
     Given "plugin/skills/spec-validation/SKILL.md"
     When its part for a Probata project is read
-    Then it says how a check is named, that "alondra spec run" runs the tests and "alondra spec record" writes the judgments, that adequacy is not listed, that nothing of the ledger is committed, and how a person's judgment is asked
+    Then it says how a check is named, that "alondra spec run" runs the tests and "record_validation" writes the judgments and compositions, that adequacy is not listed, that nothing of the ledger is committed, and how a person's judgment is asked

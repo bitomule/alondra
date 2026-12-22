@@ -93,7 +93,16 @@ mode answers it by itself, and answers with exactly one of `agy`'s own options, 
 one: "allow once" or "reject once" for a permission, the chosen option for a question `agy` asks
 with options of its own. A question the user denies, and any request an interrupt ends, is answered
 "cancelled". A call to one of Alondra's own tools is allowed without asking in every mode but plan,
-whatever modes `agy` offers; in plan mode it asks like any other. A request too large to keep on a
+whatever modes `agy` offers; in plan mode it asks like any other. Before any of that, in every mode,
+the host refuses what a node may never do, with the same rules and the same list of cases as the
+Claude and Codex hosts: it answers "reject once", or "cancelled" when `agy` offers no such option,
+and puts no card in front of the user. It checks a command as a shell command, and the path of a
+call that reads or writes a file as that file; a check that fails lets the request go on as before.
+Two limits remain. The veto sees only what `agy` asks about: a call `agy` runs without asking, as
+its `auto` mode or an allow rule lets it, and a file read outside `strict` permissions, never
+reaches the host
+([settings](https://antigravity.google/docs/settings/)). And an ACP permission answer carries no
+reason, so `agy` learns only that the call was rejected, never why. A request too large to keep on a
 card is answered by the host ("reject once", or "cancelled" when it has no such option) and
 reported, and the session goes on. The host keeps the answers of the current turn only, so a long
 session can ask as many decisions as it needs. The decision
@@ -127,7 +136,11 @@ These are still assumptions that the fake encodes: an `auto` session mode, which
 offer; `session/set_mode` accepted for an offered mode and refused with -32602 for another; a
 permission asked with `session/request_permission`, carrying the tool call and its options, the
 turn going on once it is answered, and the same request asked again with the same id; a tool
-call's `name` shaped `mcp_alondra_<tool>`, and its title that name; a command's tool call named `run_command`, titled with
+call's `name` shaped `mcp_alondra_<tool>`, and its title that name; a permission asked for a call
+that reads or writes a file with its path in `rawInput`, under `Path` for `read_file`, `write_file`
+and `edit_file`, the names the [hooks documentation](https://antigravity.google/docs/hooks/) gives,
+and under `AbsolutePath` and `TargetFile` for the retired `view_file` and `write_to_file`, the
+path again in `args`, the `kind` `read` or `edit`, and a title made of the name and the path; a command's tool call named `run_command`, titled with
 its command line and of `kind` `execute`, reported `pending`, then `in_progress`, then `completed`
 with the output and exit code in `rawOutput`; a prompt ended `cancelled` once `agy` receives
 `session/cancel`; a `usage_update` before an answer that does not end with `end_turn`, as before an

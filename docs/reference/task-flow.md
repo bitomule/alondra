@@ -191,14 +191,17 @@ of the user is still unanswered (pending_user_message).
 
 A node stops when its turn ends with no result, no question and nothing it waits on through an
 Alondra tool. Alondra wakes it with what its task lacks, read from the task's state: a pull request
-it registered and did not present, a validation it did not record. Two nodes in the same state get
-the same wake, whatever they wrote.
+it registered and did not present, a validation it did not record, a plan the user sent back with
+changes and it did not present again. Two nodes in the same state get the same wake, whatever they
+wrote.
 
-When the turn ends while the disk has less room than one more build needs, the stop is not counted:
-the node is paused for the disk and the same node resumes, told what happened, once there is room.
-A node whose task already delivered and owes nothing is not paused: it rests with nothing cut, and
-it is not told later that there is room. A delivery the user sent back, or one still running work
-declared for after the merge, owes work and is paused like any other node.
+A disk short of room for one more build never explains a stop. The node is woken at once and the
+stop is counted, as with room, and the wake adds that the disk is short: if that is what stopped the
+node, it says so with wait_for_machine, and only then it waits for the disk, until the same node
+resumes once there is room. If it waits for the user, it sends them a card, because they do not read
+what it writes in its session. A delivery the user sent back is woken the same way. A node whose task
+already delivered and owes nothing is neither woken nor told about the disk. A node an older version
+left waiting for the disk by assumption is woken with what its task lacks.
 
 The orchestrator answers the case of a stopped node only with an instruction; it cannot close it,
 and a cancel is its own call with cancel_task. Past the limit of stops, Alondra stops the node and
@@ -295,6 +298,11 @@ written over a version that is gone: the delivery is refused naming the file and
 a change of the specs lets the user approve it again with the default branch's change in view.
 Approving it again keeps what the base branch held at that moment as the file's earlier text. A
 reference page the task never proposed is still reviewed with the delivery rather than compared.
+
+A project can also stop keeping specs in a folder while a task still holds an approved file there.
+The task then proposes to retire that file, and once the user approves, the file is removed and the
+delivery is accepted without it. A file the task never approved outside the folders of specs cannot
+be proposed, nor can new text for one it did.
 
 Every commit the delivery reads is compared this way: the one the task's worktree is at and the
 commit of each of its pull requests, so a pull request whose branch brought the default branch in

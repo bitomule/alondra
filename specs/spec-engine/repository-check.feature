@@ -45,3 +45,15 @@ Feature: The repository's check of its own specs fails only on what an implement
     When the repository's check runs
     Then it fails naming that document, its line and the citation
     And it fails the same when the component is one the check leaves out of the whole tree
+
+  @id:untested-scenario-fails @unit
+  Scenario: A scenario no test declares fails the check
+    Given the specs of a repository where a scenario of the component "billing" has no test with its "spec:" mark
+    When the repository's check runs
+    Then it fails naming that scenario
+
+  @id:test-outside-its-suite-fails @unit
+  Scenario: A scenario whose test no suite of its component runs fails the check
+    Given the specs of a repository where the test that declares a scenario of "billing" is in no suite of that component
+    When the repository's check runs
+    Then it fails naming that scenario

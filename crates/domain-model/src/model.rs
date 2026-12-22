@@ -1,3 +1,4 @@
+// implements: task-flow/stall
 use super::{obligation_policy::Millis, PrIdentity, PrMissing, PrTracking, SystemCard, Checklist, ChecklistMark, Journals, LifecycleCache, Landed, NodeMcp, ScheduleState, TaskEnding, TaskStages};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -1692,7 +1693,7 @@ pub struct DomainState {
     #[serde(default, skip_serializing_if = "BranchUpdate::is_default")]
     pub branch_update: BranchUpdate,
     /// Whether the Mac's disk has less room than one more build needs, as the daemon last measured
-    /// it: a turn that ends empty then pauses its node until there is room.
+    /// it: a node woken after an empty turn is then told so.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub disk_short: bool,
     /// The implementer trial the options configured, with how many tasks it has taken.

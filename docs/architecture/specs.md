@@ -486,6 +486,8 @@ section, the settings), and a level:
 Alondra reads the worktree with the proposal over it and refuses the call with every problem by
 file and line, so a proposal on a plan always reads clean. A proposal only changes `alondra.toml`
 and files under the specs folder (never its ledger), the decisions folder and the reference folder.
+A file the task already approved in a folder the settings no longer name can still be retired: the
+proposal carries it without text, and the user approves its removal like any other change.
 A decision the proposal adds reads as accepted, as approving the plan makes it, so a spec may cite
 it.
 
@@ -594,7 +596,8 @@ M-LIFE-18 of `docs/architecture/state-machines.md`).
 
 The implementer commits its work and calls `ready_for_validation`. Alondra reads that commit with
 the engine and opens a round with every item that is not `valid`, each with its fingerprint, and
-the files the branch changed outside the task's components. It is refused with
+the files the branch changed outside the task's components. The round lists all of them, however
+many the project has, and the task keeps the latest record of each. It is refused with
 `nothing_to_validate` when nothing is listed (the implementer then delivers as usual),
 `uncommitted_work` while the worktree holds changes no commit has, `specs_uncovered` while a
 scenario has no test and is no judgment, and `spec_change_pending` while a change of the specs waits.

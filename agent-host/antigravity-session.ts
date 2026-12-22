@@ -6,6 +6,7 @@ import { closeSync, constants, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdte
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { antigravityRefusal } from './antigravity-veto.js';
 import { framingProblem, jsonEvidence, MAX_DECISION_BYTES, type Decision, type DecisionKind } from './frame.js';
 import { InputNotOffered, type DecisionRequest, type HostConfiguration, type HostSession } from './host-session.js';
 
@@ -686,6 +687,12 @@ export class AntigravitySession implements HostSession {
     const cancelled = { outcome: { outcome: 'cancelled' } };
     const select = (option: Option | undefined) => option ? { outcome: { outcome: 'selected', optionId: option.optionId } } : cancelled;
     if (!this.turn || this.turn.cancelled || this.closing) { this.reply(id, cancelled); return; }
+    const refused = this.refusal(toolCall);
+    if (refused !== undefined) {
+      this.config.observe({ type: 'sdk', kind: 'diagnostic', native: {}, payload: { source: 'node_veto', request_id: key, tool_use_id: text(toolCall.toolCallId) ?? null, reason: refused }, failures: [] });
+      this.reply(id, select(first('reject_once')));
+      return;
+    }
     if (namesAlondra(toolCall) && first('allow_once') && this.mode !== 'plan') { this.reply(id, select(first('allow_once'))); return; }
     if (this.mode === 'dontAsk') { this.reply(id, select(first('reject_once'))); return; }
     const tool = text(toolCall.toolCallId);
@@ -709,6 +716,10 @@ export class AntigravitySession implements HostSession {
     const epoch = this.config.observe({ type: 'decision_requested', request_id: key, tool_use_id: tool, kind, payload });
     if (typeof epoch !== 'number') { this.fail('native_decision_not_durable'); return; }
     this.asked.set(key, { id, epoch, kind, payload, tool, options, identity });
+  }
+  /** What a node may never do, refused before anyone is asked; a check that fails lets the call go on. */
+  private refusal(toolCall: Json): string | undefined {
+    try { return antigravityRefusal(toolCall, this.config.cwd); } catch { return undefined; }
   }
   private answer(id: RequestId, key: string, identity: string, result: Json): Promise<void> {
     this.answered.set(key, { identity, result });

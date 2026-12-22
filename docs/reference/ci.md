@@ -13,6 +13,9 @@ That command runs no test and writes nothing: it passes only when every suite an
 list is recorded as valid for the tree. Nothing of musts is downloaded or run. The job reads the
 repository and nothing else: no secret, no publication.
 
+The `ci` and `release` configurations set `--lockfile_mode=error`: a dependency change that does not
+commit its `MODULE.bazel.lock` ends that build with an error. A local build updates the lock.
+
 ## What a workflow may do
 <!-- section: ci.workflow-policy-overview explains: ci.workflow-policy, decision:ci-secrets-live-in-protected-environments -->
 

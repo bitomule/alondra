@@ -5,7 +5,7 @@ use crate::probata_reading::{ProbataReading, ProbataUnread};
 use crate::spec_worktrees::SpecWorktrees;
 use alondra_domain_model::delivery_validation::{CommitReading, LedgerEntry, SpecFileChange, MAX_READING_PROBLEMS, MAX_UNCOVERED};
 use alondra_domain_model::specs::{self, engine, Files, SpecFiles, SpecMode};
-use alondra_domain_model::validation::{MAX_ROUND_ITEMS, MAX_SCOPE_FILES};
+use alondra_domain_model::validation::MAX_SCOPE_FILES;
 use alondra_domain_model::{DomainState, PrId, Task, TaskId, ValidationItem, ValidationKind, ValidationVerdict};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -138,7 +138,6 @@ pub fn read_commit(port: &dyn SpecWorktrees, root: &Path, task: &Task, commit: &
         reading.uncovered_count = found.uncovered.len() as u32;
         reading.uncovered = found.uncovered.iter().take(MAX_UNCOVERED).cloned().collect();
         reading.ledger = found.ledger();
-        reading.ledger.truncate(MAX_ROUND_ITEMS);
         hold(&mut reading, &found, found.owed());
         since_handed(port, root, task, &mut reading, github.zip(tip.as_deref().map(|tip| tip as &dyn Files)), &*files, &[DONE_CHECK_LEDGER.to_owned()])?;
         return Ok(reading);
@@ -153,13 +152,12 @@ pub fn read_commit(port: &dyn SpecWorktrees, root: &Path, task: &Task, commit: &
         }
     };
     let report = project.report(None);
-    reading.owed = owed_items(&project, &report).into_iter().take(MAX_ROUND_ITEMS).collect();
+    reading.owed = owed_items(&project, &report);
     reading.problems.extend(fingerprint_notes(&project, &reading.owed));
     reading.problems.extend(report.problems.iter().map(|p| format!("{}:{}: {}", p.path, p.line, p.message)));
     reading.problems.truncate(MAX_READING_PROBLEMS);
     let before = load(&*base).ok().flatten();
     reading.ledger = branch_ledger(&project, &report, before.as_ref());
-    reading.ledger.truncate(MAX_ROUND_ITEMS);
     let ledger = ledger_dir(&project);
     let branch = port.changed(root, &base_commit, commit)?;
     let uncovered = uncovered_paths(&project, &branch);
@@ -178,7 +176,7 @@ pub fn uses_probata(files: &dyn Files) -> bool {
 /// What Probata lists of the commit, kept in its reading: `owed` of it, why it cannot be read and
 /// what `origin` lacks.
 fn hold(reading: &mut CommitReading, found: &ProbataReading, owed: Vec<ValidationItem>) {
-    reading.owed = owed.into_iter().take(MAX_ROUND_ITEMS).collect();
+    reading.owed = owed;
     reading.problems.extend(found.problems.iter().map(crate::probata_reading::ProbataProblem::located));
     reading.problems.truncate(MAX_READING_PROBLEMS);
     reading.shared_ledger = Some(found.shared_ledger());
@@ -311,7 +309,7 @@ pub fn of_own_repository(port: &dyn SpecWorktrees, own: &Path, pr: &alondra_doma
 
 /// What Alondra reads of `commit`, the head of a pull request of `repository`, another repository
 /// than the task's own, in the task's worktree of it at `root`: whether it turns specs on and, if
-/// it does, the suites the spec engine lists as not passed there. Nothing else is asked of it.
+/// it does, everything the spec engine lists as not validated there.
 pub fn read_other(port: &dyn SpecWorktrees, root: &Path, commit: &str, github: &GitHubBase, repository: &str) -> Result<CommitReading, DeliveryUnread> {
     let mut reading = CommitReading { repository: Some(repository.to_owned()), ..empty(commit, false) };
     let files = port.commit(root, commit)?;
@@ -322,8 +320,7 @@ pub fn read_other(port: &dyn SpecWorktrees, root: &Path, commit: &str, github: &
     reading.base = Some(port.merge_base(root, commit, &github.tip)?);
     if uses_probata(&*files) {
         let found = port.probata(root, commit, None).map_err(|unread| DeliveryUnread::of_probata(commit, unread))?;
-        let tests = found.owed().into_iter().filter(|item| item.kind.run()).collect();
-        hold(&mut reading, &found, tests);
+        hold(&mut reading, &found, found.owed());
         return Ok(reading);
     }
     let project = match load(&*files) {
@@ -334,7 +331,7 @@ pub fn read_other(port: &dyn SpecWorktrees, root: &Path, commit: &str, github: &
             return Ok(reading);
         }
     };
-    reading.owed = owed_items(&project, &project.report(None)).into_iter().filter(|item| item.kind == ValidationKind::Suite).take(MAX_ROUND_ITEMS).collect();
+    reading.owed = owed_items(&project, &project.report(None));
     Ok(reading)
 }
 

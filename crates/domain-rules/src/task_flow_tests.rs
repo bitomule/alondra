@@ -1,7 +1,7 @@
 //! The task flow, the rules suite of the component `task-flow`: a task without stages proposes and
 //! validates its own specs, a task that continues another takes over its work, a cancel or a close
 //! ends a task, and what the component's rules may reach.
-use super::lifecycle_tests::{assert_aggregate_rules, deliver, exec, last, must, node, sdk_turn, task, user, working_after_the_merge, world};
+use super::lifecycle_tests::{assert_aggregate_rules, deliver, exec, last, must, node, sdk_turn, task, user, world};
 use super::spec_tests::{admit, answer, begin, implementing, told, PARTIAL_PATH};
 use super::specs_tests::{changes, Mem, REFUNDS, REFUNDS_PATH, SETTINGS};
 use super::validation_tests::{hand_over, handover, validating, validation};
@@ -1059,6 +1059,25 @@ fn the_refusal_of_an_unrecorded_ledger_entry_without_an_open_round_names_ready_f
     assert!(!refused.message.contains("remove those entries"), "{}", refused.message);
 }
 
+// spec: task-flow/blocked-delivery/unrecorded-refusal-names-the-exit [unit]
+// spec: task-flow/blocked-delivery/lists-unrecorded-ledger-entries [unit]
+#[test]
+fn more_unrecorded_entries_than_a_refusal_names_are_counted_and_all_listed_for_validation() {
+    let mut s = approved();
+    must(&mut s, node("a"), ready());
+    must(&mut s, node("a"), record(ValidationVerdict::Met));
+    must(&mut s, node("a"), Command::EndValidation { task_id: "t".into(), findings: "The build is broken on this commit".into() });
+    let ledger: Vec<LedgerEntry> = (0..25).map(|n| LedgerEntry { subject: format!("billing/check-{n}"), kind: ValidationKind::Suite, inputs: "sha256:c2".into(), verdict: ValidationVerdict::Met }).collect();
+    let listed = s.to_validate(&"t".into(), vec![], &ledger);
+    let Command::RecordCommitReading { reading: mut read, .. } = reading(vec![]) else { unreachable!() };
+    read.ledger = ledger;
+    must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: read });
+    let refused = exec(&mut s, node("a"), present("result-1")).unwrap_err();
+    assert!(refused.message.contains("25 in all") && refused.message.contains("and 5 more"), "{}", refused.message);
+    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items: listed, scope: vec![], unpassed: vec![] });
+    assert_eq!(the(&s, "t").validation.current().unwrap().items.len(), 25);
+}
+
 // spec: task-flow/blocked-delivery/conflict-refusal-names-the-exit [unit]
 #[test]
 fn the_refusal_of_a_validators_conflicting_pull_request_names_the_exit() {
@@ -1479,39 +1498,90 @@ fn the_wake_depends_on_the_tasks_state_alone() {
 }
 
 /// `in_validation`, whose validator ends its turn empty while the disk has no room for one more build.
-fn validator_paused_for_the_disk() -> DomainState {
+fn validator_stopped_with_a_short_disk() -> DomainState {
     let (mut s, turn) = validator_with_nothing_waiting();
     must(&mut s, Actor::System, Command::RecordDiskRoom { short: true });
     must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 3, turn, failure: None, failed: None });
     s
 }
-
-// spec: task-flow/stall/no-room-on-disk-pauses [unit]
-#[test]
-fn a_validator_whose_turn_ends_without_room_on_the_disk_is_paused_and_not_counted() {
-    let before = runs(&validator_with_nothing_waiting().0);
-    let s = validator_paused_for_the_disk();
-    let lifecycle = s.lifecycle_of(&"t".into()).unwrap();
-    assert_eq!(lifecycle.awaits(), Some(&alondra_domain::Await::Machine), "the validator waits for the disk");
-    assert!(matches!(s.live_state(&"t".into()), Some(alondra_domain::LiveState::WaitingCapacity(alondra_domain::Capacity::Machine))));
-    assert!(lifecycle.pending_inputs().is_empty(), "nobody wakes it");
-    assert_eq!((lifecycle.empty_turns(), the(&s, "t").stalls), (0, 0), "the turn is not counted as a stop");
-    assert!(!s.interactions.values().any(is_stall_case), "no stall case is opened");
-    assert_eq!((the(&s, "t").stages.handover.clone(), runs(&s)), (None, before), "no new validator starts");
+fn woken_with(s: &DomainState) -> String {
+    let LifecycleRecord::TurnEnded { wake: Some(_), text: Some(text), awaits: None, .. } = last(s, "t") else { panic!("woken: {:?}", last(s, "t")) };
+    text
 }
 
-// spec: task-flow/stall/room-on-disk-resumes [unit]
+// spec: task-flow/stall/short-disk-wakes-at-once [unit]
 #[test]
-fn the_validator_the_disk_paused_resumes_once_there_is_room() {
-    let mut s = validator_paused_for_the_disk();
-    let before = runs(&s);
-    must(&mut s, Actor::System, Command::RecordDiskRoom { short: false });
-    assert!(matches!(last(&s, "t"), LifecycleRecord::Told { text: Some(text), .. } if text == DISK_ROOM_AGAIN), "{:?}", last(&s, "t"));
+fn a_validator_whose_turn_ends_while_the_disk_is_short_is_woken_at_once_and_counted() {
+    let s = validator_stopped_with_a_short_disk();
+    let text = woken_with(&s);
+    assert!(s.disk_short, "the disk is still short");
+    assert!(text.contains("You validate round 1 of task t and have recorded no result"), "{text}");
+    assert!(text.lines().any(|line| line == "The disk has less room than one more build needs. If that stopped you, call wait_for_machine with resource disk and end your turn. If you wait for the user, send them a card: they do not read what you write here."), "{text}");
     let lifecycle = s.lifecycle_of(&"t".into()).unwrap();
-    assert_eq!(lifecycle.pending_inputs().len(), 1, "the same validator gets a turn");
-    assert_eq!(lifecycle.empty_turns(), 0, "no wake is counted");
-    assert_eq!((the(&s, "t").stages.role(), runs(&s)), (Some(ExecutionRole::Validator), before));
-    assert!(DISK_ROOM_AGAIN.contains("no room") && DISK_ROOM_AGAIN.contains("run again what was cut"));
+    assert_eq!((lifecycle.pending_inputs().len(), lifecycle.empty_turns()), (1, 1), "the wake waits to reach it and the stop is counted");
+    assert_ne!(the(&s, "t").running_reason, Some(RunningReason::Disk));
+}
+
+// spec: task-flow/stall/room-leaves-out-the-disk-line [unit]
+#[test]
+fn with_room_on_the_disk_the_wake_does_not_mention_it() {
+    let (mut s, turn) = validator_with_nothing_waiting();
+    must(&mut s, Actor::System, Command::RecordDiskRoom { short: true });
+    must(&mut s, Actor::System, Command::RecordDiskRoom { short: false });
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 3, turn, failure: None, failed: None });
+    let text = woken_with(&s);
+    assert!(!text.lines().any(|line| line.starts_with("The disk has less room")), "{text}");
+}
+
+// spec: task-flow/stall/short-disk-reaches-the-orchestrator [unit]
+#[test]
+fn a_node_that_keeps_stopping_while_the_disk_is_short_reaches_the_orchestrator() {
+    let (mut s, turn) = validator_with_nothing_waiting();
+    must(&mut s, Actor::System, Command::RecordDiskRoom { short: true });
+    let case = stall(&mut s, 3, &turn);
+    assert!(s.disk_short && s.open(&s.interactions[&case]));
+    let wakes = s.lifecycle_journal[&TaskId::from("t")].iter()
+        .filter(|record| matches!(record, LifecycleRecord::TurnEnded { text: Some(text), .. } if text.contains(SHORT_DISK_WAKE))).count();
+    assert_eq!(wakes, usize::from(alondra_domain::EMPTY_TURN_WAKES));
+}
+
+// spec: task-flow/stall/wake-names-plan-sent-back [unit]
+#[test]
+fn a_node_whose_plan_was_sent_back_and_stopped_is_told_to_present_it_again() {
+    let mut s = unstaged();
+    start_turn(&mut s, 1, "turn-a");
+    must(&mut s, Actor::System, plan_card());
+    answer(&mut s, plan_id(), Hold::REQUEST_CHANGES, Some("Write it to a file first")).unwrap();
+    must(&mut s, Actor::System, Command::RecordDecisionSettled { task_id: "t".into(), generation: 1, epoch: 7 });
+    assert_eq!(s.empty_turn(&"t".into()), EmptyTurn::PlanSentBack);
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-a".into(), failure: None, failed: None });
+    let text = woken_with(&s);
+    assert!(text.contains("The user sent your plan back with changes and has no new one in front of them: present it again through plan mode, or ask for what you need with ask."), "{text}");
+    assert!(!s.interactions.values().any(is_stall_case), "no stall case is opened");
+}
+
+/// What 0.3.104 recorded when a turn ended empty with the disk short: a wait for the machine.
+// spec: task-flow/stall/stored-assumed-disk-wait [unit]
+#[test]
+fn a_node_an_older_version_left_waiting_for_the_disk_by_assumption_is_woken_once() {
+    let mut value = serde_json::to_value(validator_stopped_with_a_short_disk()).unwrap();
+    let journal = value["lifecycle_journal"]["t"].as_array_mut().expect("the journal of the task");
+    let ended = journal.last_mut().unwrap().as_object_mut().unwrap();
+    let ended = if ended.contains_key("data") { ended["data"].as_object_mut().unwrap() } else { ended };
+    ended.remove("wake");
+    ended.remove("text");
+    ended.insert("awaits".into(), serde_json::json!({ "on": "machine" }));
+    let mut s: DomainState = serde_json::from_value(value).unwrap();
+    s.derive_loaded_states();
+    assert_eq!(s.lifecycle_of(&"t".into()).unwrap().awaits(), Some(&alondra_domain::Await::Machine));
+    for _ in 0..3 {
+        must(&mut s, Actor::System, Command::RecordDiskRoom { short: true });
+    }
+    let woken: Vec<String> = s.lifecycle_journal[&TaskId::from("t")].iter()
+        .filter_map(|record| match record { LifecycleRecord::AwaitEnded { wake: Some(_), text, .. } => text.clone(), _ => None }).collect();
+    assert_eq!(woken.len(), 1, "{woken:?}");
+    assert!(woken[0].contains("You validate round 1 of task t"), "{woken:?}");
+    assert_eq!(s.lifecycle_of(&"t".into()).unwrap().pending_inputs().len(), 1);
 }
 
 // spec: task-flow/stall/delivered-node-owing-nothing-is-not-paused [unit]
@@ -1521,65 +1591,30 @@ fn a_node_that_delivered_and_ends_its_turn_is_not_paused_for_the_disk() {
     must(&mut s, Actor::System, Command::RecordDiskRoom { short: true });
     must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 3, turn: "turn-v".into(), failure: None, failed: None });
     assert!(matches!(last(&s, "t"), LifecycleRecord::TurnEnded { awaits: None, .. }), "the delivered node waits for no room: {:?}", last(&s, "t"));
-    assert!(!s.waits_for_disk());
     let pending = s.lifecycle_of(&"t".into()).unwrap().pending_inputs().len();
     must(&mut s, Actor::System, Command::RecordDiskRoom { short: false });
     assert!(!matches!(last(&s, "t"), LifecycleRecord::Told { text: Some(text), .. } if text == DISK_ROOM_AGAIN), "{:?}", last(&s, "t"));
     assert_eq!(s.lifecycle_of(&"t".into()).unwrap().pending_inputs().len(), pending, "nobody is told the disk has room");
 }
 
-/// A delivery that still owes work waits for the disk when its turn ends empty, like a task in
-/// progress: the user sent it back, or it runs the work it declared for after the merge.
-// spec: task-flow/stall/delivery-owing-work-is-paused [unit]
+// spec: task-flow/stall/delivery-owing-work-is-woken [unit]
 #[test]
-fn a_delivery_that_owes_work_waits_for_the_disk_when_its_turn_ends() {
-    for case in ["changes", "after the merge"] {
-        let mut s = world();
-        match case {
-            "changes" => {
-                sdk_turn(&mut s, "t", "a");
-                deliver(&mut s, "t", "a", "result");
-                must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: None });
-                let instruction = Instruction::Changes;
-                must(&mut s, user(), Command::SubmitFeedback { merge_failure: None, attachments: vec![], presentation_id: "result".into(),
-                    targets: vec![DeliveryTarget::Text { text: "Done".into() }], body: "Pass the MCP variables too".into(), instruction });
-                must(&mut s, Actor::System, Command::TellNode { task_id: "t".into(), text: instruction.message("Pass the MCP variables too"), from_user: false, answers: None });
-            }
-            _ => {
-                working_after_the_merge(&mut s);
-                must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: None });
-                must(&mut s, Actor::System, Command::TellNode { task_id: "t".into(), text: "Go on with the release".into(), from_user: false, answers: None });
-            }
-        }
-        let replayed = replay(&"t".into(), &s.lifecycle_journal[&TaskId::from("t")]).unwrap();
-        let told = replayed.pending_inputs()[0].as_str().to_owned();
-        must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![
-            RuntimeObservation::TurnStarted { turn: "turn-2".into(), input: told },
-        ] });
-        must(&mut s, Actor::System, Command::RecordDiskRoom { short: true });
-        let stops = |s: &DomainState| (s.lifecycle_of(&"t".into()).unwrap().empty_turns(), the(s, "t").stalls);
-        let before = stops(&s);
-        must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-2".into(), failure: None, failed: None });
-        assert!(matches!(last(&s, "t"), LifecycleRecord::TurnEnded { awaits: Some(_), .. }), "{case}: {:?}", last(&s, "t"));
-        assert!(s.waits_for_disk(), "{case}");
-        assert_eq!(stops(&s), before, "{case}: the turn is not counted as a stop");
-        assert!(!s.interactions.values().any(is_stall_case), "{case}: no stall case is opened");
-        assert_aggregate_rules(&s);
-    }
-}
-
-// spec: task-flow/stall/room-on-disk-resumes [unit]
-#[test]
-fn the_disk_resume_reaches_the_node_once_per_pause() {
-    let mut s = validator_paused_for_the_disk();
-    must(&mut s, Actor::System, Command::RecordDiskRoom { short: false });
-    let told = |s: &DomainState| s.lifecycle_journal[&TaskId::from("t")].iter()
-        .filter(|record| matches!(record, LifecycleRecord::Told { text: Some(text), .. } if text == DISK_ROOM_AGAIN)).count();
-    assert_eq!(told(&s), 1);
-    must(&mut s, Actor::System, Command::RecordDiskRoom { short: false });
+fn a_delivery_the_user_sent_back_is_woken_when_its_turn_ends_while_the_disk_is_short() {
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    deliver(&mut s, "t", "a", "result");
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: None });
+    let instruction = Instruction::Changes;
+    must(&mut s, user(), Command::SubmitFeedback { merge_failure: None, attachments: vec![], presentation_id: "result".into(),
+        targets: vec![DeliveryTarget::Text { text: "Done".into() }], body: "Pass the MCP variables too".into(), instruction });
+    must(&mut s, Actor::System, Command::TellNode { task_id: "t".into(), text: instruction.message("Pass the MCP variables too"), from_user: false, answers: None });
+    start_turn(&mut s, 1, "turn-2");
     must(&mut s, Actor::System, Command::RecordDiskRoom { short: true });
-    must(&mut s, Actor::System, Command::RecordDiskRoom { short: false });
-    assert_eq!(told(&s), 1, "the node is told once per pause, and it was paused once");
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-2".into(), failure: None, failed: None });
+    let lifecycle = s.lifecycle_of(&"t".into()).unwrap();
+    assert!(s.disk_short && lifecycle.awaits().is_none(), "{:?}", last(&s, "t"));
+    assert_eq!((lifecycle.pending_inputs().len(), lifecycle.empty_turns()), (1, 1), "it is woken and the stop is counted: {:?}", last(&s, "t"));
+    assert_aggregate_rules(&s);
 }
 
 // spec: task-flow/continuation/pr-registered-after-continuation-moves-on-cancel [unit]
@@ -3075,6 +3110,21 @@ fn a_pull_request_of_another_repository_whose_suites_did_not_pass_is_refused() {
 
     assert_eq!(refused.code, "suites_not_passed");
     assert!(refused.message.contains("owner/lib#2") && refused.message.contains("lib/unit"), "{}", refused.message);
+    assert_eq!(the(&s, "t").final_presentation, None);
+    assert!(pr_cards(&s).is_empty(), "no card is created");
+}
+
+// spec: task-flow/other-repository-prs/other-repository-with-specs-judgment-owed [unit]
+#[test]
+fn a_pull_request_of_another_repository_with_a_judgment_not_recorded_is_refused() {
+    let mut s = train();
+    must(&mut s, Actor::System, train_reading(APP_HEAD, None, true, vec![]));
+    must(&mut s, Actor::System, train_reading(LIB_HEAD, Some("owner/lib"), true, vec![item("lib/looks-right", ValidationKind::Judged)]));
+
+    let refused = present_train(&mut s).unwrap_err();
+
+    assert_eq!(refused.code, "validation_pending");
+    assert!(refused.message.contains("owner/lib#2") && refused.message.contains("lib/looks-right"), "{}", refused.message);
     assert_eq!(the(&s, "t").final_presentation, None);
     assert!(pr_cards(&s).is_empty(), "no card is created");
 }

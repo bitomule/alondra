@@ -7,8 +7,10 @@ Feature: agy's permission requests become the node's decisions
   answers with exactly one of agy's options, never one that would write a
   lasting rule into the user's agy settings ("allow_always",
   "reject_always"). The host answers by itself only what needs no person:
-  Alondra's own tools in a mode that runs without asking, and everything else
-  in the mode that never asks.
+  what a node may never do, refused in every mode before anyone is asked;
+  Alondra's own tools in a mode that runs without asking; and everything else
+  in the mode that never asks. A call agy runs without asking never reaches
+  the host, so the refusal covers only the calls agy asks about.
 
   @id:request-becomes-a-permission @unit
   Scenario: A request with an allow once option is asked as a permission
@@ -117,3 +119,34 @@ Feature: agy's permission requests become the node's decisions
     Given a session in which the user answered 300 permission cards, never more than a few open at once
     When agy asks for another permission
     Then it reaches the user as a decision that can be answered, and the session goes on
+
+  @id:veto-refuses-a-command @unit
+  Scenario: A command a node may never run is refused before anyone is asked
+    Given a node in Alondra's default mode
+    When agy asks permission for a "run_command" call whose "CommandLine" is "alondra answer t-1 yes", offering "Allow" (allow_once) and "Deny" (reject_once)
+    Then the host answers it with the option "deny" selected
+    And no decision is reported, and the turn ends "end_turn"
+
+  @id:veto-refuses-a-path @unit
+  Scenario: Reading or writing a path a node may never touch is refused
+    Given a node in Alondra's default mode
+    When agy asks permission to read the "AbsolutePath" "/Users/ana/Library/Containers/com.example/data", and then to write the "TargetFile" "/Users/ana/.alondra/tui-key.pem"
+    Then the host answers both with the option "deny" selected and reports no decision
+
+  @id:veto-cancels-without-reject @unit
+  Scenario: A refused call without a reject once option is cancelled
+    Given a node in Alondra's default mode
+    When agy asks permission for the command line "find ~ -name x" offering only "Allow" (allow_once)
+    Then the host answers it "cancelled" and reports no decision
+
+  @id:veto-in-plan-mode @unit
+  Scenario: Plan mode refuses the same calls
+    Given a node that switches to the mode "plan"
+    When agy asks permission for the command line "alondra send orchestrator hola"
+    Then the host answers it with the option "deny" selected and reports no decision
+
+  @id:veto-same-answers @unit
+  Scenario: agy's calls get the answers of the shared list of cases
+    Given every case of the shared list of what nodes may never do, as agy asks it: a command in "CommandLine", a read in "AbsolutePath", a write in "TargetFile"
+    When the host checks each
+    Then each refused case is refused with the reason the list gives, and each allowed case goes on to the normal permission flow

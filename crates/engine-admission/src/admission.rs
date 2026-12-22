@@ -1076,13 +1076,15 @@ fn turn_holds(domain: &dyn Runtime, state: &DomainState, inner: &Inner, snapshot
         let Key::Resume(session) = &waiting.key else { continue };
         let pauses = &inner.saved.pauses;
         let resumed = pauses.resumed.contains_key(session);
+        let said_disk = !resumed && pauses.paused.get(session).is_some_and(|paused| matches!(paused.reason, Reason::Declared { .. }))
+            && domain.machine_watch().declared_disk(session);
         let parked = pauses.paused.get(session).is_some_and(|paused| paused.reason != Reason::Disk)
-            && !resumed && !snapshot.volume_holds.contains_key(&waiting.key);
+            && !resumed && !said_disk && !snapshot.volume_holds.contains_key(&waiting.key);
         if parked {
             continue;
         }
         if let Some(task) = open_task_of(state, session) && state.turn_may_be_held(&task)
-            && let Some(hold) = snapshot.resume_hold(&waiting.key).or(resumed.then_some(TurnHold::Slot)) {
+            && let Some(hold) = said_disk.then_some(TurnHold::Disk).or_else(|| snapshot.resume_hold(&waiting.key)).or(resumed.then_some(TurnHold::Slot)) {
             holds.entry(task).or_insert(hold);
         }
     }
