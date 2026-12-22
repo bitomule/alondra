@@ -1,0 +1,77 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "29aed454b9e6dbeb7c67531d13e1f607",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/merged-delivery/idle-turn-with-unproven-points-keeps-post-merge-work",
+          "digest": "fa936915b7cd8b38868062ce807066f3066472a0d9a2473eef5e623f3cb41ec5"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/merged-delivery/in-review-has-a-card-the-inbox-shows",
+          "digest": "bdf011d9a2ba20fd7692c100ccc0e3018b411f0d7be2cd90854110f50629b16c"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/merged-delivery/merged-delivery-at-start-untouched",
+          "digest": "72a0ae3470cdb629b1ce8ff1d25ee324fb6ab94b986c9b38d20189b1429919b7"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/merged-delivery/merged-delivery-has-a-way-out",
+          "digest": "e4c8535d1ff3133010d59ede90fe929a5ac8806615407e1bb586bb5e5007d0ae"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/merged-delivery/new-pr-after-merge-goes-back-to-work",
+          "digest": "e94b18d07efb69fdfd02979cdf664ccf4674873b6ad020520e327d4343add70f"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/merged-delivery/new-pr-after-merge-presented",
+          "digest": "83f1e4148b322e13d325affe53b9bb66c5a32195d7033285ea5ab7533f2ac110"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/merged-delivery/new-pr-after-merge-wakes",
+          "digest": "449a1d671d779b8eb5d3b0a44d1410c33b2078461b742bb145ec9878ec53a5a0"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/merged-delivery/real-case-own-round-after-merge",
+          "digest": "7b2f208c1c164132a5a3fb2be93a324c5a50b41739cc526aa8aec5cb08e941b8"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/merged-delivery/stuck-own-round-at-start",
+          "digest": "9325f0bebf21f9aa11a126d9c336152237cac79b5b8434d3cea3de5d475d439a"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/merged-delivery/stuck-unpresented-pr-at-start",
+          "digest": "9741df39a72777f3316f960e94c7f21f7f014622856d94e217d8762154428471"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/merged-delivery/two-starts-wake-once",
+          "digest": "59403475df18589f84b02a2b9aa096df729ab3b86012f0ab969a1ad8e89b4f60"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/merged-delivery/woken-at-start-stops-again",
+          "digest": "ab9e31f85060f8c122ca0d87cb051be408748f99f469dc4ef001dc8db2cdccbc"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
