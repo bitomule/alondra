@@ -52,3 +52,18 @@ Feature: A pull request is checked against its specs
     When the lock mode of each configuration is read
     Then "ci" and "release" set "--lockfile_mode=error", so Bazel ends with an error when "MODULE.bazel.lock" does not match "MODULE.bazel"
     And no "--lockfile_mode" is set outside a configuration, so a local build updates the lock
+
+  @id:version-bump-reopens-nothing @unit
+  Scenario: Raising the version leaves every recorded result valid
+    Given the files a version bump writes by hand, "Cargo.toml" and "version.bzl", and the ones it regenerates, "Cargo.lock" and "MODULE.bazel.lock"
+    When what the specs say of each is read
+    Then "Cargo.toml" and "version.bzl" are in the "exempt" list of "specs/ci/pull-request-check.toml" and carry no "implements:" or "spec:" comment
+    And "Cargo.lock" and "MODULE.bazel.lock" are in the "ignore" list of "alondra.toml"
+
+  @id:probata-pin-reopens-what-uses-it @unit
+  Scenario: Changing the pinned Probata reopens the specs whose code uses it
+    Given the manifests of the workspace that depend on "probata"
+    When their dependency on it is read
+    Then each manifest names the repository and the commit itself, all of them the same
+    And each carries an "implements:" comment, so its component is validated again when the pin changes
+    And the root "Cargo.toml" does not name "probata"

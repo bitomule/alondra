@@ -1,3 +1,4 @@
+# implements: ci
 load("//bazel/rules:rust_test.bzl", "low_opt_rust_test")
 load("//bazel/rules:tree.bzl", "repo_tree")
 load(":private_literals_source_test.bzl", "private_literals_source_suite")
@@ -9,7 +10,16 @@ sh_test(
     name = "ci_test",
     size = "small",
     srcs = ["tests/test_ci.py"],
-    data = ["//:.bazelrc", "//:MODULE.bazel", "//.github/workflows:ci.yml"],
+    data = [
+        "//:.bazelrc",
+        "//:Cargo.toml",
+        "//:MODULE.bazel",
+        "//:alondra.toml",
+        "//:specs/ci/pull-request-check.toml",
+        "//:version.bzl",
+        "//.github/workflows:ci.yml",
+        "//crates:workspace_manifests",
+    ],
 )
 
 sh_test(

@@ -5,7 +5,7 @@ engine = "probata"
 enabled = true
 committed = true
 dir = "specs"
-ignore = ["Cargo.lock", "MODULE.bazel.lock", "Package.resolved", "agent-host/pnpm-lock.yaml", "web/package-lock.json", "crates/scenarios/cases/*/checkpoints/**", "crates/scenarios/cases/seconds.tsv"]
+ignore = ["Cargo.lock", "MODULE.bazel.lock", "THIRD_PARTY_NOTICES.md", "Package.resolved", "agent-host/pnpm-lock.yaml", "web/package-lock.json", "crates/scenarios/cases/*/checkpoints/**", "crates/scenarios/cases/seconds.tsv"]
 
 [reference]
 enabled = true

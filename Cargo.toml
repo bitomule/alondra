@@ -13,8 +13,6 @@ alondra-agent-protocol = { path = "crates/agent-protocol" }
 alondra-foundation = { path = "crates/foundation" }
 alondra-spec-engine = { path = "crates/spec-engine" }
 alondra-spec-cli = { path = "crates/spec-cli" }
-# implements: spec-reading
-probata = { git = "https://github.com/bitomule/probata", rev = "821153405b3ed28a20378208b48ca3e9303db98f", default-features = false }
 alondra-domain = { path = "crates/domain" }
 alondra-store = { path = "crates/store" }
 alondra-provider-contract = { path = "crates/provider-contract" }

@@ -17,8 +17,9 @@ that are missing or stale ([the decision](decisions/ci-builds-the-spec-validator
 The evidence is the specs' ledger under `specs/ledger/`, committed with the change. Editing a file
 a suite or a judgment reads invalidates its entry, so a green `CI` means the author recorded
 passing runs for the tree that is being merged. `[specs] ignore` in `alondra.toml` keeps the lock
-files out of every fingerprint; `Cargo.toml` and `version.bzl` stay in, so a version bump reopens
-the suite of the component that owns the rest of the repository.
+files out of every fingerprint, and `exempt` in `specs/ci/pull-request-check.toml` does the same for
+`Cargo.toml` and `version.bzl`, so a version bump reopens nothing. The Probata commit is pinned in
+each crate that uses it, where changing it reopens that crate's specs.
 
 ### Limit
 
