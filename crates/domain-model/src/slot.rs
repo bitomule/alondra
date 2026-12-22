@@ -1,4 +1,4 @@
-// implements: task-flow/kept-slot
+// implements: task-flow
 //! Whose the working slots are. A task that got one owns it until it ends or waits for another
 //! task, and only `settle_slots` says so. Whether it uses its slot or lends it is never stored: it
 //! is read from the task's situation, the one every screen reads.
