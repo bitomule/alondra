@@ -332,7 +332,12 @@ otherwise. Problems are ordered by path, line and code.
 ## The command
 
 ```
-alondra spec validate [--json] [--junit <file>] [--why]   0 clean, 1 pending, 2 unreadable
+
+In a project Probata reads, `validate` also lists each file changed since the checkout left `--base`
+(without it, the default branch of `origin`) that no spec covers, as an item of kind `file` in state
+`uncovered`. The delivery reads a commit with the same function (`crates/spec-cli/src/changed_files.rs`),
+so the command, continuous integration and the delivery name the same files.
+alondra spec validate [--json] [--junit <file>] [--why] [--base <commit>]   0 clean, 1 pending, 2 unreadable
 alondra spec replay <from>..<to> | --merge <ours> <theirs> [--json]
 alondra spec lint [--json] [--max-owned-files <n>] [--max-document-lines <n>] [--max-shared-inputs <n>]   0 read, 1 a line cited, 2 unreadable
 alondra spec run [<component> [--suite <id>]] [--commit]  0 recorded, 1 a suite failed, 2 not runnable

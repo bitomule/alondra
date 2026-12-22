@@ -16,6 +16,7 @@ import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+# implements: ci/changed-files
 import release  # noqa: E402
 
 _LOCAL = importlib.util.spec_from_file_location('local_release', HERE / 'local-release.py')
@@ -26,7 +27,6 @@ SIGNING_P12 = 'ALONDRA_SIGNING_P12'
 SIGNING_P12_PASSWORD = 'ALONDRA_SIGNING_P12_PASSWORD'
 STEPS = ('checks', 'build', 'sign', 'notarize', 'package', 'smoke', 'upload')
 TIMINGS = 'timings.json'
-SPEC_VALIDATOR = '//crates/alondra:alondra-spec'
 # A runner starts empty and has no remote cache credentials: it compiles from scratch.
 CI_CONFIG = '--config=ci'
 KEYCHAIN_LIFETIME_SECONDS = '21600'
@@ -72,10 +72,8 @@ def check_tag_absent(ver):
         raise RuntimeError('Tag exists; release a new version')
 
 
-def ledger_gaps():
+def ledger_gaps(listing):
     """What the spec ledger does not give as validated for this commit, as `component/name`."""
-    local.bazel('build', SPEC_VALIDATOR)
-    listing = json.loads(local.run(local.bazel_file(SPEC_VALIDATOR), 'validate', '--json', capture=True, check=False))
     return [item['subject'] for item in listing['items'] if item['state'] != 'valid']
 
 
@@ -140,7 +138,9 @@ def release_job(ver, dry_run, output, timings):
             existing = release.lookup_release(f'alondra-v{ver}')
             if existing is not None and not existing['draft']:
                 raise RuntimeError('Published release is immutable; release a new version')
-        gaps = ledger_gaps()
+        listing = local.spec_listing()
+        local.refuse_files_without_spec(listing)
+        gaps = ledger_gaps(listing)
         if gaps:
             raise RuntimeError(f'The spec ledger does not validate this commit: {", ".join(gaps)}')
     with timings.step('build'):

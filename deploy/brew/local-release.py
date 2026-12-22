@@ -20,6 +20,8 @@ import zipfile
 
 import release
 
+# implements: ci/changed-files
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 IDENTITY = '137E48D7AF54AAA3DFC56B9820DACC897C20AF15'
 TEAM = '658YBSK6MG'
@@ -54,6 +56,8 @@ RELEASE_TARGETS = {
     'alondra-codex-host': '//agent-host:codex_release_host',
     'alondra-antigravity-host': '//agent-host:antigravity_release_host',
 }
+SPEC_VALIDATOR = '//crates/alondra:alondra-spec'
+CHANGED_FILES_RULE = 'specs/ci/changed-files.feature'
 HOST_IDENTIFIER = 'com.bitomule.alondra-host'
 CODEX_HOST_IDENTIFIER = 'com.bitomule.alondra-codex-host'
 ANTIGRAVITY_HOST_IDENTIFIER = 'com.bitomule.alondra-antigravity-host'
@@ -81,6 +85,32 @@ def bazel(command, *args, capture=False):
     """Every Bazel call of a release, in the release configuration: compiled from scratch, never
     incrementally like the edit loop, so the tests and the shipped binaries share one build."""
     return run('bazelisk', command, RELEASE_CONFIG, UPLOAD_CONFIG, *args, capture=capture)
+
+
+def changed_since():
+    """The commit a release compares its files with: the previous release, or the commit that brought
+    the rule that every changed file has a spec when that one is later."""
+    rule = run('git', 'log', '--first-parent', '--diff-filter=A', '--format=%H', '-1', '--', CHANGED_FILES_RULE, capture=True).strip()
+    tag = run('git', 'describe', '--tags', '--abbrev=0', '--match', 'alondra-v*', 'HEAD', capture=True, check=False).strip()
+    if not rule:
+        raise RuntimeError(f'No commit of this history adds {CHANGED_FILES_RULE}: the checkout is not complete')
+    if tag:
+        common = run('git', 'merge-base', rule, tag, capture=True).strip()
+        if common == rule:
+            return tag
+    return rule
+
+
+def spec_listing():
+    """What `alondra-spec`, built from this commit, lists as left to validate since the last release."""
+    bazel('build', SPEC_VALIDATOR)
+    return json.loads(run(bazel_file(SPEC_VALIDATOR), 'validate', '--json', '--base', changed_since(), capture=True, check=False))
+
+
+def refuse_files_without_spec(listing):
+    files = [item['subject'] for item in listing['items'] if item['kind'] == 'file']
+    if files:
+        raise RuntimeError(f'These changed files have no spec: {", ".join(files)}')
 
 
 def unvalidated_suites():
@@ -460,6 +490,7 @@ def prepare(ver, source, output):
     discard_unfinished_preparation(ver, output)
     output.mkdir(parents=True, exist_ok=True)
     output.chmod(0o700)
+    refuse_files_without_spec(spec_listing())
     release_checks()
     built = release_build(ver)
     package_targets(ver, built, output, DEVELOPER_ID, credentials)

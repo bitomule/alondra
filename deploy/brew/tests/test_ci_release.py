@@ -77,7 +77,7 @@ class Job(unittest.TestCase):
             self.job(*arguments)
 
     def shipped(self):
-        labels = set(local.RELEASE_TARGETS.values()) - {ci.SPEC_VALIDATOR}
+        labels = set(local.RELEASE_TARGETS.values()) - {local.SPEC_VALIDATOR}
         return [call for call in self.world.commands('bazelisk') if labels & set(call)]
 
     def assert_nothing_built_or_sent(self):
@@ -113,6 +113,22 @@ class CiReleaseTests(Job):
         self.world.ledger = ['legacy/all-tests']
         self.refused(RuntimeError, 'The spec ledger does not validate this commit: legacy/all-tests')
         self.assert_nothing_built_or_sent()
+
+    # spec: ci/changed-files/release-refuses-uncovered [unit]
+    def test_a_changed_file_without_a_spec_is_refused_before_building(self):
+        self.with_secrets()
+        self.world.without_spec = ['tools/report.py']
+        self.refused(RuntimeError, 'These changed files have no spec: tools/report.py')
+        self.assert_nothing_built_or_sent()
+
+    # spec: ci/changed-files/release-base [unit]
+    def test_a_release_compares_with_the_later_of_the_previous_release_and_the_rule(self):
+        for released, base in ((False, 'ru1e'), (True, 'alondra-v0.3.105')):
+            with self.subTest(released):
+                self.world.rule_released = released
+                self.assertEqual(local.changed_since(), base)
+                local.spec_listing()
+                self.assertEqual(self.world.compared_with, base)
 
     # spec: ci/release-from-ci/ci-refuses-other-sources [unit]
     def test_a_source_that_is_not_the_reviewed_version_on_main_is_refused(self):

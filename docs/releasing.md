@@ -6,12 +6,14 @@ The tag, the public release and the formula never come out of Actions: `release.
 `release.sh` refuse to run there.
 
 ## The flow
+<!-- implements: ci/changed-files -->
 
 1. A pull request bumps `Cargo.toml` and `version.bzl` and records the spec ledger for its tree.
 2. The maintainer dispatches the workflow **Release** on `main` with the version. The job runs in the
    `release` environment, which waits for the maintainer's approval.
 3. `deploy/brew/ci-release.py` refuses the run unless the Cargo version is the one asked for, the commit
-   is on `origin/main`, the tag does not exist and `alondra-spec validate` lists nothing for the commit.
+   is on `origin/main`, the tag does not exist and `alondra-spec validate` lists nothing for the commit:
+   no result missing and no file changed since the previous release without a spec.
    It does not run the suites again: the ledger is the evidence.
 4. It builds what a release ships, signs it from a keychain created under `RUNNER_TEMP` for the job
    (deleted when the job ends, passed or failed), sends the signed binaries to Apple's notary service

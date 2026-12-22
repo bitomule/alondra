@@ -71,9 +71,12 @@ or in the private repository that keeps it, never here.
   `Undefined symbols ... .llvm.<hash>`, run `make clean-incremental`. A release (`--config=release`)
   and CI compile from scratch.
 - `alondra spec validate` is the done-check before committing: it must list nothing on the exact
-  commit you push, as CI sees it (`## Specs` below). Code no rule marks is covered by the result Probata
-  records for each Bazel test target that builds on it, one result per target: a change reruns only the
-  targets whose fingerprint changed. A test that must not run there carries the tag `manual` in its BUILD
+  commit you push, as CI sees it (`## Specs` below). It also lists every changed file no spec covers, as the delivery,
+  CI and a release do: passing Bazel tests do not stand in for a spec. Whoever touches a file without one
+  adds it in the same pull request: a comment that names the component that answers for it
+  (`implements: <component>`), or a new component with its scenarios, which the user approves. A mechanical
+  change over many files has no exception: split it by component. Probata records one result per Bazel test
+  target, and a change reruns only the targets whose fingerprint changed. A test that must not run there carries the tag `manual` in its BUILD
   file, never an exclusion. Iterate with `bazelisk test <target>`, then record once when the change is done. Commit
   `specs/ledger/` and any `MODULE.bazel.lock` change with the code. A conflict in `specs/ledger/` is
   resolved by taking the base's files and validating again, never by deleting the ledger.
