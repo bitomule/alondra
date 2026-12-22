@@ -7,8 +7,8 @@ Feature: A full disk that builds write to holds the tasks that write there
   lead to (links at their root and in their hidden folders) and the volume of every path its node
   named when it waited for the disk. Such a volume is low with the lines of the Mac's own disk:
   under 5 GB usable or 2 GB free, and once low it needs 7 GB and 3 GB. A low one holds only the
-  tasks that write there, which wait behind the rest of the queue. The Mac's own disk, low, still
-  holds every task. Nodes already at work are not touched, and Alondra deletes nothing.
+  tasks that write there, which wait behind the rest of the queue. Nodes already at work are not
+  touched.
 
   Background:
     Given the Mac's own disk has 100 GB free

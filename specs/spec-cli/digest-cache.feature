@@ -5,10 +5,9 @@ Feature: A file git holds unchanged is not read again
   unchanged since it stored it has the content of a git object, so the commands remember the SHA-256
   of each git object they hashed, in "<git common dir>/alondra/sha256-by-object", one line
   "<object id> <sha256>" per object, shared by every worktree of the clone. A later command takes
-  the remembered SHA-256 of such a file without reading it. A file changed since git stored it,
-  a file git does not track and a symbolic link are always read from the disk. Fingerprints keep
-  their value, so the ledger already recorded stays valid. Recording a verdict reads files and
-  runs git, and never runs Bazel.
+  the remembered SHA-256 of such a file without reading it. A file changed since git stored it is
+  always read from the disk. Fingerprints keep their value, so the ledger already recorded stays
+  valid. Recording a verdict reads files and runs git, and never runs Bazel.
 
   @id:unchanged-file-takes-the-remembered-digest @unit
   Scenario: A file git holds unchanged takes the remembered SHA-256 without being read

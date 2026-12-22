@@ -3,8 +3,7 @@
 Feature: Selecting text in the TUI with the mouse
   The TUI captures the mouse and makes its own selection. A drag selects only inside the block or
   panel where it starts, and releasing copies the text as it was written, never what the screen
-  drew around it. The wheel keeps scrolling, and Option or Shift with a drag still gives the
-  terminal's own selection.
+  drew around it.
 
   @id:drag-copies-the-block-as-written @unit
   Scenario: A drag over a paragraph of the reader copies it whole

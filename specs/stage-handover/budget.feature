@@ -1,11 +1,9 @@
 @spec:stage-handover.budget
 @decision:a-stage-handover-references-the-plan-and-the-specs
 Feature: What a handover's context may take in its destination model
-  The context a new session starts from must fit the model it starts on. With the account's
-  catalog giving that model's context window, the budget is that window less the 4,096 tokens
-  kept for its answer and less the message that continues the task. Without it, as for Claude,
-  Codex and Antigravity today, the budget is 100,000 tokens: still well under the smallest
-  window of the models Alondra runs. Tokens are estimated as one per three bytes of text.
+  The context a new session starts from must fit the model it starts on. When the account's
+  catalog does not give that model's context window, as for Claude, Codex and Antigravity today,
+  the budget is 100,000 tokens: still well under the smallest window of the models Alondra runs.
 
   @id:unknown-window-holds-100000 @unit
   Scenario: A model with no known window takes a context of up to 100,000 tokens

@@ -60,7 +60,8 @@ the whole list again. What you did not record does not count, and an unmet check
 back only once it is recorded: record every result, met or not, before you end your turn.
 
 `record_validation` also writes the ledger entry of every `adequate`, `judged` and `reference`
-item, met or unmet, into your checkout: never run `alondra spec record`. The entry of a suite is
+item, met or unmet, into your checkout: in a project Probata does not read, never run `alondra spec record`; in a project
+Probata reads, see "In a project Probata reads" below. The entry of a suite is
 written by `alondra spec run`.
 
 ## 2. Judge every judgment it lists

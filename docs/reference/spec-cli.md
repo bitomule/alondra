@@ -18,8 +18,8 @@ something is left to validate, 2 when the specs cannot be read. A continuous int
 The spec commands fingerprint every file of the repository with SHA-256. Most files are exactly a
 git object, so the commands remember the SHA-256 of each object they hashed in
 `<git common dir>/alondra/sha256-by-object`, which every worktree of the clone shares. A file git
-sees unchanged is then not read again; a changed, untracked or symbolically linked file always
-is. A digest is remembered only when the file did not change while it was compared and read. The
+sees unchanged is then not read again; a changed file always
+is read. A digest is remembered only when the file did not change while it was compared and read. The
 fingerprints keep their value, so recorded ledger entries stay valid. None of the commands that
 record or validate runs Bazel.
 

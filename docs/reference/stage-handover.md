@@ -28,10 +28,8 @@ for its draft, one waiting for the user, one the user approved (with the user's 
 its files are in the worktree yet) and one the user rejected. The task's record holds the user's
 answer on the card of each change decided.
 
-The packet must fit the model the new agent starts on. When the account's catalog gives that
-model's window, the budget is the window less 4,096 tokens for its answer and less the message
-that continues the task. When it does not, as for Claude, Codex and Antigravity today, the
-budget is 100,000 tokens. Tokens are estimated as one per three bytes of text.
+The packet must fit the model the new agent starts on. When the account's catalog does not give that
+model's window, as for Claude, Codex and Antigravity today, the budget is 100,000 tokens. Tokens are estimated as one per three bytes of text.
 
 The packet and its budget are worked out from the domain's state and the paths their caller
 gives them; writing the files is the caller's job.
