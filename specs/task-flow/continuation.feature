@@ -15,6 +15,7 @@ Feature: A task that continues another takes over its work
     When the orchestrator creates task "t-b" with continues "t-a"
     Then "example/repo#7" belongs to "t-b"
     And "t-b" works in the worktree of "t-a" on branch "worktree-t-a"
+    And the checklist of "t-a" belongs to "t-b" and "t-a" holds none
     And the history of "example/repo#7" names both "t-a" and "t-b"
 
   @id:refused-moves-nothing @unit
