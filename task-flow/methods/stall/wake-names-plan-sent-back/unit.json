@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "2cc72876864017532c7e5a81a9237da5",
+      "fingerprint": "449908597e2ec4e92c5821085c270b62",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -45,6 +45,11 @@
           "role": "implementation",
           "id": "crates/domain-model/src/delivery_validation.rs",
           "digest": "2c808d17cdecf6424df0dc49b85c32eb"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/model.rs",
+          "digest": "2ec55db4bf683df0c00e43eac192b35a"
         },
         {
           "role": "implementation",
@@ -108,6 +113,16 @@
         },
         {
           "role": "implementation",
+          "id": "crates/scenarios/cases/a-message-for-a-task-waiting-for-the-disk-reaches-it-once-there-is-room/scenario.toml",
+          "digest": "e67580c4625a6f63b5777c1df3bf5e77"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/a-node-whose-plan-was-sent-back-is-reminded-while-the-disk-is-short/scenario.toml",
+          "digest": "5a9a424394d0b8e7934a640f54168b98"
+        },
+        {
+          "role": "implementation",
           "id": "docs/architecture/specs.md#Specs > What is guaranteed",
           "digest": "49ff8da5a660e4472d7a04556fde89e8"
         },
@@ -132,6 +147,11 @@
           "digest": "9e1bb5615d7b76a0792082046d11c983"
         }
       ]
+    },
+    {
+      "fingerprint": "2cc72876864017532c7e5a81a9237da5",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }

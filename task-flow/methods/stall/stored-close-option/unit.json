@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e94ad3447576ea4487e9c5c3382f6e49",
+      "fingerprint": "84a0b7d8c5e50252338e7cef5ed5f2f0",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -39,12 +39,17 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/checks/stall.rs",
-          "digest": "8e37d1eeff492f175f21149d8475ae29"
+          "digest": "a8e4eed67130137c9c0713f3039f7473"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/delivery_validation.rs",
-          "digest": "994bace89439e9d40e9d4b0e626ddcd1"
+          "digest": "2c808d17cdecf6424df0dc49b85c32eb"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/model.rs",
+          "digest": "2ec55db4bf683df0c00e43eac192b35a"
         },
         {
           "role": "implementation",
@@ -104,7 +109,17 @@
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/spec_reading.rs",
-          "digest": "5a7b97a87907139c137008658e54add8"
+          "digest": "8ac2c8ea4d480286eefdc66d150c4839"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/a-message-for-a-task-waiting-for-the-disk-reaches-it-once-there-is-room/scenario.toml",
+          "digest": "e67580c4625a6f63b5777c1df3bf5e77"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/a-node-whose-plan-was-sent-back-is-reminded-while-the-disk-is-short/scenario.toml",
+          "digest": "5a9a424394d0b8e7934a640f54168b98"
         },
         {
           "role": "implementation",
@@ -114,7 +129,7 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "a1357265ad74b8aa522f4b7d6177f2a5"
+          "digest": "9339ddf486e90f842fc81802e9343a65"
         },
         {
           "role": "method",
@@ -132,6 +147,11 @@
           "digest": "e2f3df562793ccfa2ffdb296e33ef9a9"
         }
       ]
+    },
+    {
+      "fingerprint": "e94ad3447576ea4487e9c5c3382f6e49",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "55b6bafbb306938c70406446d8ffd6ed",
