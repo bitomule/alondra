@@ -264,6 +264,7 @@ targets = [
   ["crates/system/src/ledger_driver_tests.rs", "//crates/system:system_test"],
   ["crates/system/src/lib.rs", "//crates/core:alondra_core_test"],
   ["crates/system/src/lib.rs", "//crates/system:system_test"],
+  ["crates/system/src/probata_reading_tests.rs", "//crates/system:system_test"],
   ["crates/system/src/spec_hashes_tests.rs", "//crates/system:system_test"],
   ["crates/system/src/suite_runs_tests.rs", "//crates/system:system_test"],
   ["crates/system/src/task_close_tests.rs", "//crates/system:system_test"],

@@ -117,11 +117,16 @@ impl DomainState {
 
 /// What a node is told when Alondra brought its pull request up to date with `base` at `head` and
 /// `what` no longer holds there: no conflict is left, only what to validate again.
-pub fn refreshed_but_expired_text(number: u64, url: &str, base: &str, head: &str, what: &str) -> String {
+pub fn refreshed_but_expired_text(number: u64, url: &str, base: &str, head: &str, what: &str, shared_ledger: bool) -> String {
+    let validate = if shared_ledger {
+        "Run `alondra spec run` there and validate only that again with ready_for_validation: there is nothing to commit. Then"
+    } else {
+        "Validate only that again with ready_for_validation, commit the ledger, and"
+    };
     format!(
         "Alondra brought pull request #{number} ({url}) up to date with {base} itself: its branch \
-         is now at {head}, and there is nothing to resolve. If your worktree is not there, run `git fetch origin` and check that commit out. {what} Validate only that again with ready_for_validation, commit the \
-         ledger, and present the result again with present_result and head {head}."
+         is now at {head}, and there is nothing to resolve. If your worktree is not there, run `git fetch origin` and check that commit out. {what} {validate} \
+         present the result again with present_result and head {head}."
     )
 }
 

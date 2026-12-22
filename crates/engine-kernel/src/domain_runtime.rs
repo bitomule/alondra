@@ -1268,6 +1268,7 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         Command::PublishInformation { scope, .. }
         | Command::AskQuestion { scope, .. }
         | Command::AskQuestions { scope, .. }
+        | Command::AskJudgment { scope, .. }
         | Command::RequestAction { scope, .. }
         | Command::RaiseProblem { scope, .. } => match scope {
             Scope::Task { task_id } => Some(task_id.clone()),

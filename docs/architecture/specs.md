@@ -649,6 +649,33 @@ So the three ways to cheat are caught: a spec changed without approval (`specs_d
 written by hand (`ledger_unrecorded`), a test weakened after its judgment (its `adequate`
 fingerprint changes, so the delivery is `validation_pending` until a validator judges it again).
 
+### In a project Probata reads
+
+With `engine = 'probata'` the same round and the same gate count, with what Probata lists in place
+of what the engine does (`crates/system/src/probata_reading.rs`, behind
+`engine-ports::probata_reading`). Alondra reads the commit in the task's own worktree, which has to
+be at it with nothing left to commit (`uncommitted_work` or `worktree_not_clean`, and
+`commit_not_checked_out` otherwise), after bringing `refs/probata/ledger` from `origin`. A round
+lists the checks that rest on something the branch changed:
+
+| Check | What it is | Who records it |
+|---|---|---|
+| `check` | a test of a rule, `<component>/<rule> [<method>]` | the validator |
+| `judged` | a rule judged by an agent | the validator |
+| `composition` | the rules under a parent rule add up to it | the validator |
+| `person` | a rule only a person judges | the user, on the card the validator asks for with `ask` and `judges` |
+
+The ledger lives outside every branch, so nothing is committed after validating and the delivery
+asks for two things more, once nothing else is left:
+
+| Refusal | When |
+|---|---|
+| `ledger_not_shared` | `origin` lacks a result of the delivered commit |
+| `ledger_unread` | `origin` did not give its ledger, so what it holds is not known |
+
+A commit whose reading was not complete is read again before the next delivery is decided, since a
+result can arrive without a new commit (`CommitReading::may_change`).
+
 ### What the delivery shows
 
 The card of a validated delivery has a section «Specs», read from the delivered commit when it

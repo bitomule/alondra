@@ -1,10 +1,26 @@
 // implements: task-flow
 use super::*;
+use alondra_domain_model::person_judgment::{self, AskedJudgment, JudgedRule, JudgmentAnswer};
 use alondra_domain_model::spec_card::{self, SpecCard, VALIDATION_PREFIX};
 use alondra_domain_model::specs::{self, AmendmentState, SpecAmendment, SpecFiles};
 use alondra_domain_model::validation::{self, DeliveredValidation, RoundItem, RoundState, ValidationItem, ValidationKind, ValidationRecord, ValidationResult, ValidationRound, ValidationState, ValidationVerdict,
 MAX_ROUND_ITEMS, MAX_SCOPE_FILES, MAX_VALIDATION_OUTPUT, MAX_VALIDATION_RESULTS, MAX_VALIDATION_ROUNDS, MAX_VALIDATION_TEXT};
 use alondra_domain_model::{stage_input, ExecutionRole, HandoverCause, RoleTool, StageHandover};
+
+/// A check of the round the validator asks the user to judge.
+pub(crate) struct JudgmentQuestion<'a> {
+    pub card: &'a InteractionId,
+    pub scope: &'a Scope,
+    pub judges: &'a str,
+    pub blocking: bool,
+    pub why: &'a str,
+    pub lang: Option<alondra_core::text::Lang>,
+    pub replaces: Option<&'a InteractionId>,
+    /// The rule and its evidence, as Alondra read them of the commit the round validates.
+    pub asked: Option<&'a JudgedRule>,
+    /// That commit, when the round follows the validator's worktree there.
+    pub head: Option<&'a str>,
+}
 
 /// What the validator says of one validation, as `record_validation` takes it.
 pub(crate) struct Recorded<'a> {
@@ -176,6 +192,11 @@ fn check_result(record: &Recorded<'_>) -> std::result::Result<Checked, Problem> 
             "The spec engine has no {} validation of {} on the commit this round validates: use a subject alondra spec validate lists",
             record.kind.as_str(), record.subject)));
     }
+    if record.kind == ValidationKind::Person {
+        return Err(Problem::new("person_judges", "check", format!(
+            "Only the user judges {subject}: ask them with ask and judges \"{subject}\". Alondra shows them the rule with its evidence and records their answer",
+            subject = record.subject.trim())));
+    }
     let reasoning = bounded_text("reasoning", record.reasoning)?;
     let nearest_wrong = bounded_text("nearest_wrong", record.nearest_wrong)?;
     if record.verdict == ValidationVerdict::Incomplete && reasoning.is_none() {
@@ -275,6 +296,7 @@ pub(crate) fn record_validations(domain: &mut DomainState, actor: &Actor, task_i
         };
         match check_result(&record) {
             Ok(result) => checked.push(result),
+            Err(problem) if result.kind == ValidationKind::Person => return problem.refused(),
             Err(problem) => wrong.push(format!("item {position} {subject} ({}): field {}, code {}: {}", result.kind.as_str(), problem.field, problem.code, problem.message)),
         }
     }
@@ -289,6 +311,58 @@ pub(crate) fn record_validations(domain: &mut DomainState, actor: &Actor, task_i
         store_result(domain, task_id, result, number, generation, revision);
     }
     Ok(())
+}
+
+/// The validator asks the user for a judgment its round waits for, with a card Alondra writes.
+pub(crate) fn ask_judgment(domain: &mut DomainState, actor: &Actor, question: JudgmentQuestion<'_>, effects: &mut Vec<DomainEffect>, created: &mut Vec<String>) -> Result<()> {
+    let JudgmentQuestion { card: card_id, scope, judges, blocking, why, lang, replaces, asked, head } = question;
+    let Scope::Task { task_id } = scope else {
+        return refuse("invalid_input", "scope", "The validator of a task asks for a judgment, with the scope of its task");
+    };
+    role_allows(domain, actor, task_id, RoleTool::RecordValidation)?;
+    domain.assigned(actor, task_id)?;
+    let subject = judges.trim();
+    let round = open_validation_round(domain, task_id)?;
+    let Some(rule) = asked.filter(|rule| rule.subject == subject && round.awaits_person(subject)) else {
+        return refuse("not_a_person_judgment", "judges", &format!(
+            "Your round waits for no judgment of a person on {subject}: judges names a check alondra spec validate lists as judged by a person that the user has not judged yet, as <component>/<rule> [<method>]. \
+             Every other check is yours: record it with record_validation"));
+    };
+    refuse_blocking_during_spec_decision(domain, actor, scope, &Recipient::User, blocking)?;
+    let lang = lang.unwrap_or(alondra_core::text::Lang::En);
+    let card = CardSpec { replaces: replaces.cloned(), ..rule.card(why, lang) };
+    domain.insert_interaction(actor, card_id, scope, &Recipient::User, &card.need, blocking, &[],
+        InteractionPayload::Question { options: JudgedRule::options(lang), answer: None }, &card, Source::Question)?;
+    let validation = &mut domain.tasks.get_mut(task_id).expect("assigned").validation;
+    follow_reading(validation.current_mut().expect("open above"), head, &[(subject, ValidationKind::Person, &rule.inputs)], None);
+    validation.push_judgment_card(AskedJudgment { card: card_id.clone(), subject: subject.to_owned(), inputs: rule.inputs.clone(), answered: None });
+    created.push(card_id.0.clone());
+    effects.push(DomainEffect::NotifyUser { task_id: Some(task_id.clone()), interaction_id: card_id.clone() });
+    Ok(())
+}
+
+/// The user answered a card that asked for a judgment: the option they pressed is the record of
+/// that validation, when the round still validates what the card showed.
+pub(crate) fn settle_judgment_card(domain: &mut DomainState, card: &InteractionId, option: &str, words: Option<&str>) {
+    let Some(Scope::Task { task_id }) = domain.interactions.get(card).map(|i| i.scope.clone()) else { return };
+    let Some(verdict) = person_judgment::verdict(option) else { return };
+    let revision = domain.revision + 1;
+    let Some(task) = domain.tasks.get(&task_id) else { return };
+    let Some(AskedJudgment { subject, inputs, .. }) = task.validation.judgment_card(card).cloned() else { return };
+    let counts = task.validation.current().filter(|round| round.takes_judgment(&subject, &inputs)).map(|round| (round.number, round.generation.unwrap_or_default()));
+    if let Some((number, generation)) = counts {
+        let reasoning = words.map(str::trim).filter(|words| !words.is_empty()).map(|words| clip(words, MAX_VALIDATION_TEXT));
+        let checked = Checked { subject, kind: ValidationKind::Person, verdict, reasoning, nearest_wrong: None, output: None, evidence: vec![], inputs };
+        store_result(domain, &task_id, checked, number, generation, revision);
+    }
+    let cards = &mut domain.tasks.get_mut(&task_id).expect("read above").validation.judgment_cards;
+    if let Some(asked) = cards.iter_mut().find(|asked| asked.card == *card) {
+        asked.answered = Some(match (counts, verdict) {
+            (None, _) => JudgmentAnswer::Outdated,
+            (_, ValidationVerdict::Met) => JudgmentAnswer::Met,
+            _ => JudgmentAnswer::Unmet,
+        });
+    }
 }
 
 /// The validator ends its round without delivering. What failed goes back to the implementer,
@@ -540,7 +614,7 @@ pub(crate) fn task_scenario(domain: &DomainState, task_id: &TaskId, id: &str) ->
         .filter(|(path, _, dirs)| dirs.kind(path) == Some(alondra_domain_model::SpecFileKind::Spec))
         .filter_map(|(path, text, _)| alondra_domain_model::specs::engine::read_spec(path, text.as_ref()?.text()?.as_bytes()).ok())
         .any(|read| read.id == spec && read.scenarios.iter().any(|s| s.id == scenario));
-    approved || task.validation.rounds.iter().flat_map(|round| &round.items).any(|item| item.kind != ValidationKind::Suite && item.subject == id)
+    approved || task.validation.rounds.iter().flat_map(|round| &round.items).any(|item| item.cites(id))
         || task.validation.delivered.iter().flat_map(|delivered| &delivered.specs).flat_map(|spec| &spec.scenarios).any(|s| s.id == id)
 }
 

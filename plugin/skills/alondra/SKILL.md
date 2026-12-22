@@ -558,7 +558,11 @@ card) is a delivery guarantee Alondra handles; this section is about their conte
   Alondra's message names, which the user picks in Settings («Update a PR's branch with main»).
   - Rebase, the default: `git fetch origin <base>`, `git rebase origin/<base>`, resolve, validate the
     rebased tree as above, then `git push --force-with-lease` to your own task's branch only. That push is part
-    of the rebase: do it without asking the user. Never force-push `main`, the base, or any
+    of the rebase: do it without asking the user and without opening a card. It is allowed even if
+    your harness lists `git push --force` or `-f` as denied: `--force-with-lease` is a different,
+    safer command, and you never deduce it is denied from those rules. Only if the harness really
+    denies it, state the exact command and the denial message, and never improvise another way
+    (no `git merge -s ours`). Never force-push `main`, the base, or any
     branch that is not your task's.
   - If the rebase gets hard (many conflicts across intermediate commits), `git rebase --abort`,
     merge `origin/<base>` into your branch instead this once, push normally, and say in your
@@ -654,8 +658,10 @@ same worktree and PR. Your mission says your role when it has one:
   the validator sends the work back, your context says what failed: fix it and call
   `ready_for_validation` again.
   Before every `ready_for_validation`, run `alondra spec run` without a component on the commit you
-  hand over, once, handed to Alondra with `run_command`: it runs every suite not validated (skipping the validated ones), and a command several suites share only once. Never run `alondra spec run legacy` or a list of components by hand before it. Commit
-  the ledger entries it writes: it is refused with `suites_not_passed` while a suite holds no pass on that
+  hand over, once, handed to Alondra with `run_command`: it runs every suite not validated (skipping the validated ones), and a command several suites share only once. Never run a list of components by hand before it. Commit
+  the ledger entries it writes; in a project whose specs Probata reads there is nothing to commit,
+  since the command keeps its results in `refs/probata/ledger` and shares them with origin itself.
+  `ready_for_validation` is refused with `suites_not_passed` while a suite holds no pass on that
   commit, and a suite that fails writes no entry. When a scenario clashes with a rule of the
   repository (a test that may not start a program, a layer it may not reach), or a validator found
   it unmet in two rounds, do not try another way: ask for a change of specs with

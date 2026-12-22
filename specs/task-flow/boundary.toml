@@ -1,1 +1,1 @@
-depends = ["node-calls", "spec-engine", "stage-handover"]
+depends = ["node-calls", "spec-cli", "spec-engine", "stage-handover"]

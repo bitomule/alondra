@@ -135,6 +135,22 @@ async fn a_repository_without_specs_is_not_touched() {
     assert_eq!(configured(&repo, "merge.alondra-ledger.name"), None);
 }
 
+// spec: branch-update/ledger-driver/probata-project-no-driver [unit]
+#[tokio::test]
+async fn a_repository_whose_specs_probata_reads_is_not_touched() {
+    let (dir, repo) = repository(&[("alondra.toml", "format = 2\n\n[specs]\nenabled = true\nengine = 'probata'\n")]);
+    let cli = installed_cli(&dir);
+
+    let worktree = made(&repo, &cli).await;
+
+    assert_eq!(configured(&repo, "merge.alondra-ledger.driver"), None);
+    assert_eq!(configured(&repo, "merge.alondra-ledger.name"), None);
+    assert_eq!(git(&worktree, &["branch", "--show-current"]), "worktree-t-ledger");
+    let logged = std::cell::RefCell::new(Vec::new());
+    crate::launch_worktree::register_ledger_driver(&repo, &worktree, None, |line| logged.borrow_mut().push(line.to_owned())).await;
+    assert!(logged.into_inner().is_empty());
+}
+
 // spec: branch-update/ledger-driver/failed-registration-does-not-stop-the-task [unit]
 #[tokio::test]
 async fn a_registration_that_fails_leaves_the_task_starting_without_the_driver() {

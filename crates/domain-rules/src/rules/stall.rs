@@ -44,6 +44,7 @@ pub(crate) fn count_progress(domain: &mut DomainState, actor: &Actor, command: &
         (Actor::Agent { .. }, Command::PresentResult { task_id, .. }) => Some(task_id.clone()),
         (Actor::Agent { .. }, Command::AskQuestion { scope: Scope::Task { task_id }, recipient: Recipient::User, .. }
             | Command::AskQuestions { scope: Scope::Task { task_id }, recipient: Recipient::User, .. }
+            | Command::AskJudgment { scope: Scope::Task { task_id }, .. }
             | Command::RequestAction { scope: Scope::Task { task_id }, recipient: Recipient::User, .. }) => Some(task_id.clone()),
         (Actor::System, Command::TellNode { task_id, from_user: true, .. }) | (Actor::User { .. }, Command::ReopenTask { task_id }) => Some(task_id.clone()),
         (Actor::User { .. }, Command::AnswerQuestion { interaction_id, .. }

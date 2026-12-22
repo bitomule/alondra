@@ -1,5 +1,6 @@
 //! The spec files of a task's own worktree, read and written with git and the disk.
-use alondra_domain_model::specs::{self, Files};
+use alondra_domain_model::specs::{self, Files, SpecFiles};
+use alondra_engine_ports::probata_reading::{ProbataProblem, ProbataReading, ProbataUnread};
 use alondra_engine_ports::spec_worktrees::FileBytes;
 use alondra_domain_model::{DomainState, TaskId, WorktreeOrigin};
 use alondra_engine_ports::spec_worktrees::{SpecSource, SpecWorktrees};
@@ -527,6 +528,14 @@ impl SpecWorktrees for GitSpecWorktrees {
         Ok(paths)
     }
 
+    fn probata(&self, root: &Path, commit: &str, base: Option<&str>) -> Result<ProbataReading, ProbataUnread> {
+        crate::probata_reading::read(root, commit, base)
+    }
+
+    fn probata_proposal(&self, root: &Path, changes: &SpecFiles) -> Result<Vec<ProbataProblem>, String> {
+        crate::probata_reading::proposal(root, changes)
+    }
+
     fn settings(&self, root: &Path) -> Result<Option<Vec<u8>>, String> {
         let path = safe_target(root, specs::SETTINGS_PATH)?;
         match std::fs::read(&path) {
@@ -552,7 +561,6 @@ mod hashes_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use alondra_domain_model::specs::SpecFiles;
     use crate::test_support::Directory;
 
     fn changes(entries: &[(&str, Option<&str>)]) -> FileBytes {

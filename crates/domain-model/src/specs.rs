@@ -113,11 +113,14 @@ pub struct SpecDirs {
     pub decisions: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference: Option<String>,
+    /// Probata reads the specs: each file is shown as its text, and no ledger lives among them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub probata: bool,
 }
 
 impl Default for SpecDirs {
     fn default() -> Self {
-        Self { specs: "specs".into(), decisions: None, reference: None }
+        Self { specs: "specs".into(), decisions: None, reference: None, probata: false }
     }
 }
 
@@ -127,11 +130,12 @@ impl SpecDirs {
             specs: settings.specs.dir.clone(),
             decisions: settings.decisions.enabled.then(|| settings.decisions.dir.clone()),
             reference: settings.reference.enabled.then(|| settings.reference.dir.clone()),
+            probata: settings.specs.engine == engine::Engine::Probata,
         }
     }
 
-    fn ledger(&self) -> String {
-        format!("{}/ledger/", self.specs)
+    fn ledger(&self, path: &str) -> bool {
+        !self.probata && path.starts_with(&format!("{}/ledger/", self.specs))
     }
 
     /// What `path` is to the specs of the project; `None` for a file that is not one of them.
@@ -139,11 +143,13 @@ impl SpecDirs {
         if path == SETTINGS_PATH {
             return Some(SpecFileKind::Settings);
         }
-        if path.starts_with(&self.ledger()) {
+        if self.ledger(path) {
             return None;
         }
         if let Some(inside) = path.strip_prefix(&format!("{}/", self.specs)) {
-            return Some(if inside.ends_with(".feature") {
+            return Some(if self.probata {
+                SpecFileKind::Other
+            } else if inside.ends_with(".feature") {
                 SpecFileKind::Spec
             } else if inside.ends_with("/boundary.toml") {
                 SpecFileKind::Boundary
@@ -655,7 +661,8 @@ pub fn accepted(files: &SpecFiles, dirs: &SpecDirs) -> SpecFiles {
 }
 
 /// What the engine reads of the worktree `base` with `changes` over it. Proposed decisions are
-/// read as accepted, as they are once approved, so a spec may cite one of its own proposal.
+/// read as accepted, as they are once approved, so a spec may cite one of its own proposal. What
+/// Probata finds in the specs it reads is the caller's to add: this only checks where they go.
 pub fn check(base: &dyn Files, changes: &SpecFiles, images: &dyn KeptImages) -> SpecCheck {
     let before: SpecFiles = changes.keys().map(|path| (path.clone(), content_of(base, path, images))).collect();
     let overlay = Overlay { base, changes, images };
@@ -681,6 +688,9 @@ pub fn check(base: &dyn Files, changes: &SpecFiles, images: &dyn KeptImages) -> 
                 dirs.reference.as_ref().map(|dir| format!(", reference prose under {dir}/")).unwrap_or_default()))),
         }
     }).collect();
+    if dirs.probata {
+        return SpecCheck { mode, problems, before, dirs, ..SpecCheck::default() };
+    }
     let promoted = accepted(changes, &dirs);
     let read = Overlay { base, changes: &promoted, images };
     let mut kept = BTreeMap::new();
@@ -928,7 +938,8 @@ pub fn drift_by_lines(head: &dyn Files, base: &dyn Files, allowed: &SpecFiles, b
     if head_mode == SpecMode::Off && base_mode == SpecMode::Off && !allowed.contains_key(SETTINGS_PATH) {
         return Ok((vec![], vec![]));
     }
-    let guarded = |path: &str| dirs.guarded(path) || base_dirs.guarded(path);
+    let ledger = |path: &str| dirs.ledger(path) || base_dirs.ledger(path);
+    let guarded = |path: &str| !ledger(path) && (dirs.guarded(path) || base_dirs.guarded(path));
     let mut paths: BTreeSet<String> = head.paths().into_iter().chain(base.paths()).filter(|path| guarded(path)).collect();
     paths.extend(allowed.keys().cloned());
     let mut found = vec![];

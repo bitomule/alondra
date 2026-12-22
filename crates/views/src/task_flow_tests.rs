@@ -59,7 +59,7 @@ fn the_delivery_of_a_task_in_stages_says_a_separate_agent_validated_it() {
 fn the_plan_of_a_task_without_stages_shows_the_specs_its_agent_proposed() {
     let mut state = fixture();
     state.holds.insert("i-1".into(), Hold::Plan);
-    let dirs = SpecDirs { specs: "specs".into(), decisions: None, reference: None };
+    let dirs = SpecDirs { specs: "specs".into(), decisions: None, reference: None, probata: false };
     let check = SpecCheck { mode: SpecMode::Committed, problems: vec![], before: [(REFUNDS_PATH.to_owned(), None)].into(), dirs, ..SpecCheck::default() };
     let task = state.tasks.get_mut(&"t-1".into()).unwrap();
     assert!(!task.stages.staged);
@@ -196,5 +196,77 @@ fn every_client_reads_the_same_reason() {
     for client in [Client::Tui, Client::Ios, Client::Mac] {
         let line = line(&state, client, Lang::En);
         assert!(line.starts_with("Running · waits for room on the disk"), "{client:?}: {line:?}");
+    }
+}
+
+const BILLING_PATH: &str = "specs/billing/billing.feature";
+const BILLING: &str = "Feature: Billing\n\n  @unit @review\n  Scenario: Refund what is left\n    Given a paid order of 30 EUR with 18 EUR refunded\n    When the rest is refunded\n    Then the customer receives 12 EUR\n";
+const METHODS_PATH: &str = "specs/probata.toml";
+
+// spec: task-flow/probata-delivery/the-card-shows-the-rules [unit]
+#[test]
+fn the_delivery_of_a_probata_project_shows_each_rule_with_its_test_and_what_was_judged() {
+    let mut state = delivered(true);
+    let reasoning = "The refund screen shows what is left";
+    state.tasks.get_mut(&"t-1".into()).unwrap().validation.delivered[0].specs = vec![DeliveredSpec { id: "billing".into(), path: BILLING_PATH.into(), title: "billing".into(),
+        scenarios: vec![DeliveredScenario { id: "billing/refund-what-is-left".into(), title: "Refund what is left".into(),
+            steps: ["Given a paid order of 30 EUR with 18 EUR refunded", "When the rest is refunded", "Then the customer receives 12 EUR"].map(String::from).into(),
+            states: vec![("check:unit".into(), "valid".into()), ("judged:review".into(), "valid".into())],
+            tests: vec![alondra_domain_model::DeclaringTest { path: "tests/refund_test.rs".into(), line: 12, name: None, suites: vec![] }], judged: Some("judged".into()),
+            verdicts: vec![alondra_domain_model::DeliveredVerdict { kind: alondra_domain_model::ValidationKind::Judged, verdict: alondra_domain_model::ValidationVerdict::Met, reasoning: Some(reasoning.into()), nearest_wrong: None, evidence: vec![], captures: vec![] }] }],
+        source: None, base: None, parts: Default::default(), base_parts: Default::default(), decisions: Default::default() }];
+    for lang in [Lang::En, Lang::Es] {
+        let card = render(&state, &LiveSnapshot::default(), Client::Tui, lang, "card:i-3", "");
+        let opened = card.sections.iter().filter(|section| section.id == "specs").flat_map(|section| &section.items)
+            .find_map(|item| match item { Item::Facts(facts) => facts.items.iter().find(|fact| fact.label == "billing"), _ => None });
+        let Some(Link::View { key }) = opened.and_then(|fact| fact.link.clone()) else { panic!("the section Specs opens billing: {card:?}") };
+        let specs = shown(&render(&state, &LiveSnapshot::default(), Client::Tui, lang, &key, ""), "spec");
+        for wanted in ["Refund what is left", "a paid order of 30 EUR with 18 EUR refunded", "the rest is refunded", "the customer receives 12 EUR", "tests/refund_test.rs", reasoning] {
+            assert!(specs.contains(wanted), "{lang:?} lacks «{wanted}»: {specs}");
+        }
+    }
+}
+
+#[test]
+fn a_delivery_says_which_judgments_were_the_users() {
+    let mut state = delivered(true);
+    let scenario = |kind| DeliveredScenario { id: "billing/sheet".into(), title: "The refund sheet".into(), steps: vec![], states: vec![("judged:look".into(), "valid".into())], tests: vec![], judged: Some("capture".into()),
+        verdicts: vec![alondra_domain_model::DeliveredVerdict { kind, verdict: alondra_domain_model::ValidationVerdict::Met, reasoning: None, nearest_wrong: None, evidence: vec!["captures/sheet.png".into()], captures: vec![] }] };
+    for (kind, en, es) in [(alondra_domain_model::ValidationKind::Person, ["yours or a validator's", "you judged for"], ["tuyo o de un validador", "que juzgaste para"]),
+        (alondra_domain_model::ValidationKind::Judged, ["is a validator's verdict", "the validator judged for"], ["es el veredicto de un validador", "que el validador juzgó para"])] {
+        state.tasks.get_mut(&"t-1".into()).unwrap().validation.delivered[0].specs = vec![DeliveredSpec { id: "billing".into(), path: BILLING_PATH.into(), title: "billing".into(), scenarios: vec![scenario(kind)],
+            source: None, base: None, parts: Default::default(), base_parts: Default::default(), decisions: Default::default() }];
+        for (lang, [sentence, alt]) in [(Lang::En, en), (Lang::Es, es)] {
+            let card = serde_json::to_string(&render(&state, &LiveSnapshot::default(), Client::Tui, lang, "card:i-3", "")).unwrap();
+            assert!(card.contains(sentence), "{lang:?} {kind:?} lacks «{sentence}»: {card}");
+            let sheet = serde_json::to_string(&render(&state, &LiveSnapshot::default(), Client::Tui, lang, "delivery_spec:i-3:billing", "")).unwrap();
+            assert!(sheet.contains(alt), "{lang:?} {kind:?} lacks «{alt}»: {sheet}");
+        }
+    }
+}
+
+// spec: task-flow/probata-proposals/the-card-shows-the-text [unit]
+#[test]
+fn the_plan_of_a_probata_project_shows_each_file_whole_and_no_way_to_edit_it() {
+    let mut state = fixture();
+    state.holds.insert("i-1".into(), Hold::Plan);
+    if let InteractionPayload::Question { options, .. } = &mut state.interactions.get_mut(&"i-1".into()).unwrap().payload { *options = Hold::Plan.options_offering(false); }
+    let (methods, before) = ("[method.unit]\n\n[method.review]\njudge = \"agent\"\n", "[method.unit]\n");
+    let dirs = SpecDirs { specs: "specs".into(), decisions: None, reference: None, probata: true };
+    let check = SpecCheck { mode: SpecMode::Committed, before: [(BILLING_PATH.to_owned(), None), (METHODS_PATH.to_owned(), Some(before.into()))].into(), dirs, ..SpecCheck::default() };
+    state.tasks.get_mut(&"t-1".into()).unwrap().specs.draft = Some(SpecDraft { level: SpecLevel::Light,
+        files: [(BILLING_PATH.to_owned(), Some(BILLING.into())), (METHODS_PATH.to_owned(), Some(methods.into()))].into(), check, revision: 7, edited: false });
+    for (lang, said, edit, approve, changes) in [(Lang::En, "Before:", "Edit the specs", "Approve", "Request changes"), (Lang::Es, "Antes:", "Editar las specs", "Aprobar", "Pedir cambios")] {
+        let view = render(&state, &LiveSnapshot::default(), Client::Tui, lang, "card:i-1", "");
+        let specs = shown(&view, "specs");
+        for wanted in [BILLING, methods, said, before] {
+            assert!(specs.contains(wanted.trim_end()), "{lang:?} lacks «{wanted}»: {specs}");
+        }
+        let whole = serde_json::to_string(&view).unwrap();
+        assert!(!whole.contains(edit), "no button edits a spec: {whole}");
+        let opened = render(&state, &LiveSnapshot::default(), Client::Tui, lang, "task_specs:t-1", "");
+        assert!(shown(&opened, "specs").contains(BILLING.trim_end()), "{opened:?}");
+        assert!(opened.sections.iter().filter(|section| section.id == "specs").flat_map(|section| &section.items).all(|item| !matches!(item, Item::Actions(_) | Item::SpecSheet(_))), "its files are only read: {opened:?}");
+        assert!(whole.contains(approve) && whole.contains(changes), "{whole}");
     }
 }
