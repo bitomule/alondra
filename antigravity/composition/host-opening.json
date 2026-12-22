@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3d48bd0313a14f223dafb96b84b7e0f4",
+      "fingerprint": "ad4925c4c54d0ae32956d33e336d4015",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -69,7 +69,7 @@
         {
           "role": "child",
           "id": "antigravity/host-opening/named-account-runs-on-its-folder",
-          "digest": "5148f318f21c252efacc3f52e340263bdaa2dee88f4c543c7dac5ac8128267d3"
+          "digest": "af9efd902015cd3ab66f491fa3e7cf48d562faf06239dc18ef710fee1b68d1d8"
         },
         {
           "role": "child",
@@ -124,7 +124,7 @@
         {
           "role": "child",
           "id": "antigravity/host-opening/starts-agy-acp-and-initializes",
-          "digest": "d751f6625da461780cc61017ad72dc954875633b21d6ac020c739d574d803900"
+          "digest": "fa3acadedecf824f7b8692d23113d25f01a97d8096eda5deb7c88d2240457599"
         },
         {
           "role": "child",
@@ -141,7 +141,12 @@
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "3d48bd0313a14f223dafb96b84b7e0f4",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
