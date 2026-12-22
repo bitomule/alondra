@@ -134,6 +134,7 @@ targets = [
   ["crates/engine-sdk/src/sdk_owner/pause_tests.rs", "//crates/engine-sdk:engine_sdk_engine_test"],
   ["crates/engine-sdk/src/sdk_owner/session_recovery_tests.rs", "//crates/engine-sdk:engine_sdk_engine_test"],
   ["crates/engine-sdk/src/sdk_owner/stage_tests.rs", "//crates/engine-sdk:engine_sdk_engine_test"],
+  ["crates/engine-sdk/src/sdk_owner/tests.rs", "//crates/engine-sdk:engine_sdk_engine_test"],
   ["crates/engine-sdk/src/sdk_owner/untaken_tests.rs", "//crates/engine-sdk:engine_sdk_engine_test"],
   ["crates/engine-sdk/src/spec_writes_tests.rs", "//crates/engine-sdk:engine_sdk_engine_test"],
   ["crates/engine-sdk/src/task_closer/task_close_tests.rs", "//crates/engine-sdk:engine_sdk_engine_test"],

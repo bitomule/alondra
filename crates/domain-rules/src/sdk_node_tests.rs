@@ -152,7 +152,7 @@ pub(super) fn perform(s: &mut DomainState, act: &Act, n: usize) {
         }
         Act::HostEnded => {
             let Ok(generation) = s.lifecycle_of(&SDK.into()).map(|lifecycle| lifecycle.generation()) else { return };
-            exec(s, Actor::System, Command::RecordHostEnded { task_id: SDK.into(), generation, resumes: false, by_alondra: false, ended_work: vec![] }).map(drop)
+            exec(s, Actor::System, Command::RecordHostEnded { task_id: SDK.into(), generation, resumes: false, by_alondra: false, ended_work: vec![], end: None }).map(drop)
         }
         Act::Interrupt => exec(s, Actor::System, Command::InterruptTurn { agent_id: NODE.into() }).map(drop),
     };
@@ -345,7 +345,7 @@ fn a_disk_pause_the_node_rested_through_ends_by_telling_it_to_carry_on_in_the_sa
                 }
                 if host_ended {
                     let generation = s.lifecycle_of(&SDK.into()).unwrap().generation();
-                    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: SDK.into(), generation, resumes: false, by_alondra: false, ended_work: vec![] });
+                    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: SDK.into(), generation, resumes: false, by_alondra: false, ended_work: vec![], end: None });
                 }
                 let lifecycle = s.lifecycle_of(&SDK.into()).unwrap();
                 let card = s.lifecycle_journal[&TaskId::from(SDK)].iter().rev().find_map(|record| match record {

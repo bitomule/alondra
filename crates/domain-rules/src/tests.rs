@@ -152,7 +152,7 @@ fn scheduled_request_task(request_id: &str, task_id: &str) -> (Request, Task) {
         documents: BTreeMap::new(),
         archived: false,
         model: None,
-        waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
+        waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
     };
     (request, task)
 }
@@ -3327,9 +3327,10 @@ fn variant_index(c: &Command) -> usize {
         Command::StampQueued { .. } => 182,
         Command::ReconcileHosts { .. } => 183,
         Command::ImportQueueTimes { .. } => 184,
+        Command::RecoverStoppedTasks { .. } => 185,
     }
 }
-const COMMAND_KINDS: usize = 185;
+const COMMAND_KINDS: usize = 186;
 /// Every command kind naming the given ids. The flag marks commands that only
 /// create a fresh entity and therefore may succeed with an unknown id.
 fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
@@ -3478,8 +3479,9 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::RecordHostExited { task_id: ids.task.into(), incarnation: alondra_domain_model::slot::HostIncarnation { generation: 1, owner: 1 } }, false),
         (Command::GrantSlot { task_id: ids.task.into() }, false),
         (Command::StampQueued { task_ids: BTreeSet::from([ids.task.into()]), at: 1 }, false),
-        (Command::ReconcileHosts { alive: BTreeMap::from([(ids.task.into(), alondra_domain_model::slot::HostIncarnation { generation: 1, owner: 1 })]) }, false),
+        (Command::ReconcileHosts { alive: BTreeMap::from([(ids.task.into(), alondra_domain_model::slot::HostIncarnation { generation: 1, owner: 1 })]), unknown: Default::default() }, false),
         (Command::ImportQueueTimes { since: BTreeMap::from([(ids.task.into(), 1)]) }, false),
+        (Command::RecoverStoppedTasks { release: "0.0.0".into() }, true),
         (Command::RecordTaskStages { task_id: ids.task.into(), staged: false, reason: "Small".into(), selections: Default::default() }, false),
         (Command::RecordRunModel { task_id: ids.task.into(), agent: "agent".into(), model: "claude-opus-5-6".into() }, false),
         (Command::ProposeSpecs { task_id: ids.task.into(), level: crate::SpecLevel::Light, files: vec![], check: Default::default() }, false),
@@ -3517,10 +3519,10 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::RecordAccountUsage { provider: alondra_core::accounts::Provider::Claude, account: alondra_core::accounts::AccountId::default_account(),
             reading: alondra_core::usage::UsageReading::default(), at: 1, day: "2026-10-21".into() }, true),
         (Command::RecordAccountPolicyRefused { provider: alondra_core::accounts::Provider::Codex, account: alondra_core::accounts::AccountId::default_account() }, false),
-        (Command::RecordHostEnded { task_id: ids.task.into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false }, false),
+        (Command::RecordHostEnded { task_id: ids.task.into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false, end: None }, false),
         (Command::RecordClaudeHold { task_id: ids.task.into(), generation: 1, failure: SdkApiFailure { error: "rate_limit".into(), status: Some(429), resets_at: None, ..Default::default() } }, false),
         (Command::RecordHostReleased { task_id: ids.task.into(), generation: 1 }, false),
-        (Command::RecordHostRetaken { task_id: ids.task.into(), generation: 1 }, false),
+        (Command::RecordHostRetaken { task_id: ids.task.into(), generation: 1, end: None }, false),
         (Command::RecordCommandsStopped { task_id: ids.task.into(), at: StoppedAtRecord::Close, commands: vec![] }, false),
         (Command::RunCommands { task_id: ids.task.into(), interaction_id: "fresh-run".into(), commands: vec![] }, false),
         (Command::RecordCommandStarted { task_id: ids.task.into(), run: "run".into(), index: 0, boot: "boot".into(), at_ms: 1 }, false),
@@ -3532,7 +3534,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::RecordProviderIdle { task_id: ids.task.into(), generation: 1 }, false),
         (Command::RecordDoubtfulHandoff { task_id: ids.task.into(), generation: 1, input: "input".into(), text: "text".into(), resumes: false, by_alondra: false }, false),
         (Command::ReconcileRecoveryCards { task_id: ids.task.into() }, false),
-        (Command::RecordHostLost { task_id: ids.task.into(), reason: "its host did not stop".into(), quiet: false, signed_out: false, node: None, cause: None }, false),
+        (Command::RecordHostLost { task_id: ids.task.into(), reason: "its host did not stop".into(), quiet: false, signed_out: false, node: None, cause: None, release: String::new() }, false),
         (Command::ResendUntakenInput { task_id: ids.task.into(), generation: 1, input: "input".into(), text: "text".into() }, false),
         (Command::RecordDroppedInput { task_id: ids.task.into(), generation: 1, input: "input".into(), text: "text".into() }, false),
         (Command::InterruptTurn { agent_id: ids.agent.into() }, false),
@@ -4937,9 +4939,9 @@ fn guards_refuse_what_the_commands_refuse() {
         RuntimeObservation::ResourceAvailable, RuntimeObservation::TurnStarted { turn: "turn".into(), input: input.clone() },
     ] }).unwrap();
     let mut ended = sdk.clone();
-    exec(&mut ended, Actor::System, Command::RecordHostEnded { task_id: "sdk".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false }).unwrap();
+    exec(&mut ended, Actor::System, Command::RecordHostEnded { task_id: "sdk".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false, end: None }).unwrap();
     let mut lost = sdk.clone();
-    exec(&mut lost, Actor::System, Command::RecordHostLost { task_id: "sdk".into(), reason: "the host did not answer".into(), quiet: false, signed_out: false, node: None, cause: None }).unwrap();
+    exec(&mut lost, Actor::System, Command::RecordHostLost { task_id: "sdk".into(), reason: "the host did not answer".into(), quiet: false, signed_out: true, node: None, cause: None, release: String::new() }).unwrap();
     let mut resting = sdk.clone();
     exec(&mut resting, Actor::System, Command::RecordTurnBoundary { task_id: "sdk".into(), generation: 1, turn: "turn".into(), failure: None, failed: None }).unwrap();
     let mut accepted = sdk.clone();
@@ -5515,20 +5517,20 @@ fn a_crash_report_is_offered_for_the_last_failure_a_report_explains() {
     exec(&mut finished, Actor::System, Command::RecordTurnBoundary { task_id: "sdk".into(), generation: 1, turn: "turn".into(), failure: None, failed: None }).unwrap();
     assert_eq!(offered(&finished), None, "a turn that ended is no failure");
     let mut ended = sdk.clone();
-    exec(&mut ended, Actor::System, Command::RecordHostEnded { task_id: "sdk".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false }).unwrap();
+    exec(&mut ended, Actor::System, Command::RecordHostEnded { task_id: "sdk".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false, end: None }).unwrap();
     assert_eq!(offered(&ended), Some(ReportedFailure::SessionEnded));
     let mut paused = sdk.clone();
     exec(&mut paused, Actor::System, Command::MoveNode { agent_id: "s".into(), event: NodeEvent::Paused { pause: Pause {
         reason: PauseReason::ByUser, since: 1, cut: None, turn_since: None, cleanup: PauseCleanup::Done, released: false } } }).unwrap();
-    exec(&mut paused, Actor::System, Command::RecordHostEnded { task_id: "sdk".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: true }).unwrap();
+    exec(&mut paused, Actor::System, Command::RecordHostEnded { task_id: "sdk".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: true, end: None }).unwrap();
     assert_eq!(offered(&paused), None, "a pause by the user stops the host: that is no failure");
     let mut held = sdk.clone();
     exec(&mut held, Actor::System, Command::MoveNode { agent_id: "s".into(), event: NodeEvent::Paused { pause: Pause {
         reason: PauseReason::Disk, since: 1, cut: None, turn_since: None, cleanup: PauseCleanup::Done, released: false } } }).unwrap();
-    exec(&mut held, Actor::System, Command::RecordHostEnded { task_id: "sdk".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: false }).unwrap();
+    exec(&mut held, Actor::System, Command::RecordHostEnded { task_id: "sdk".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: false, end: None }).unwrap();
     assert_eq!(offered(&held), Some(ReportedFailure::SessionEnded), "no other pause stops the host: its end is a failure");
     let mut lost = sdk.clone();
-    exec(&mut lost, Actor::System, Command::RecordHostLost { task_id: "sdk".into(), reason: "the host did not answer".into(), quiet: false, signed_out: false, node: None, cause: None }).unwrap();
+    exec(&mut lost, Actor::System, Command::RecordHostLost { task_id: "sdk".into(), reason: "the host did not answer".into(), quiet: false, signed_out: true, node: None, cause: None, release: String::new() }).unwrap();
     assert_eq!(offered(&lost), Some(ReportedFailure::NotResumed));
     assert_eq!(offered(&fixture()), None, "the fixture's task never ran through a host");
     let refused = lost.guard(&agent(), &CommandEnvelope { protocol_version: PROTOCOL_VERSION, data_epoch: lost.data_epoch.clone(),

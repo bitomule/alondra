@@ -39,6 +39,8 @@ pub enum WaitsFor {
     ProviderApi,
     Tasks,
     PlanReview,
+    /// Its hosts failed in a row: the orchestrator finds out why it cannot start.
+    CannotStart,
     Step(AlondraStep),
 }
 
@@ -80,7 +82,7 @@ impl Situation {
             Self::Working(_) => Tally::Working,
             Self::Waiting(WaitsFor::Slot | WaitsFor::Machine | WaitsFor::Disk | WaitsFor::Usage | WaitsFor::ProviderApi) => Tally::Queued,
             Self::Paused => Tally::Paused,
-            Self::Waiting(WaitsFor::Tasks | WaitsFor::PlanReview | WaitsFor::Step(_)) | Self::Delivered(_) => Tally::Waiting,
+            Self::Waiting(WaitsFor::Tasks | WaitsFor::PlanReview | WaitsFor::CannotStart | WaitsFor::Step(_)) | Self::Delivered(_) => Tally::Waiting,
             Self::Finished | Self::Cancelled => return None,
         })
     }
@@ -169,6 +171,9 @@ impl DomainState {
         let Ok(lifecycle) = self.lifecycle_of(&task.id) else { return without_lifecycle(task).into() };
         if lifecycle.phase() == TaskPhase::Delivered && self.node_closing(task) {
             return Situation::Delivered(Delivery::Closing).into();
+        }
+        if self.cannot_start(&task.id) {
+            return Situation::Waiting(WaitsFor::CannotStart).into();
         }
         let Some(obligation) = obligation() else {
             return if lifecycle.phase() == TaskPhase::Cancelled { Situation::Cancelled } else { Situation::Finished }.into();

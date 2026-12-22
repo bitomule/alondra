@@ -881,6 +881,27 @@ pub fn lifecycle(domain: &dyn alondra_engine_ports::Runtime) -> alondra_domain::
     replay(&TASK.into(), &read.state().lifecycle_journal.read(&TaskId::from(TASK)).unwrap()).unwrap()
 }
 
+/// The body of the orchestrator's case of the task, when it cannot start.
+pub fn cannot_start(domain: &DomainRuntime) -> Option<String> {
+    let read = domain.read();
+    let state = read.state();
+    if !state.cannot_start(&TASK.into()) {
+        return None;
+    }
+    state.interactions.values().find(|card| alondra_domain_model::is_stall_case(card) && state.open(card)).map(|card| card.body.clone())
+}
+
+/// The orchestrator has the task, which cannot start, try once more, and the gate gives it a slot.
+pub async fn try_again(domain: &Arc<DomainRuntime>, home: &std::path::Path) {
+    let state = domain.state().unwrap();
+    let case = state.interactions.values().find(|card| alondra_domain_model::is_stall_case(card) && state.open(card)).expect("the task cannot start").id.clone();
+    let settle = Command::SettleStall { case_id: case, task_id: TASK.into(), outcome: alondra_domain_model::StallOutcome::Instruct { text: "Your session was cut off when its host stopped: go on".into() } };
+    let orchestrator = Actor::Orchestrator { generation: state.orchestrator_generation };
+    domain.execute_with(&orchestrator, &envelope(&state, &format!("try-again-{}", state.revision), settle), None, None, || Ok(())).unwrap();
+    alondra_engine_admission::admission::pass_at(&**domain, home, alondra_core::now_millis()).await.unwrap();
+    domain.join_retakes();
+}
+
 /// The open card of the task whose id starts with `prefix`.
 pub fn open_card(domain: &DomainRuntime, prefix: &str) -> Option<Interaction> {
     domain.read().state().interactions.values()

@@ -122,7 +122,7 @@ fn a_confirmed_close_never_offers_an_impossible_retry_after_repeated_host_loss()
     let journal = s.lifecycle_journal.clone();
     for _ in 0..67 {
         let outcome = must(&mut s, Actor::System, Command::RecordHostLost {
-            task_id: TASK.into(), reason: "Synthetic owner mismatch".into(), quiet: false, signed_out: false, node: None, cause: None });
+            task_id: TASK.into(), reason: "Synthetic owner mismatch".into(), quiet: false, signed_out: false, node: None, cause: None, release: String::new() });
         assert!(!notifies_user(&outcome));
         assert_eq!(s.lifecycle_journal, journal, "closing does not queue another resume");
         assert!(ReadIndex::build(&s).waiting().is_empty());
@@ -135,7 +135,7 @@ fn a_confirmed_close_never_offers_an_impossible_retry_after_repeated_host_loss()
 fn confirming_cleanup_retires_only_the_obsolete_recovery_decision() {
     {
         let mut s = accepted_in_an_open_turn();
-        must(&mut s, Actor::System, Command::RecordHostLost { task_id: TASK.into(), reason: "The host stopped".into(), quiet: false, signed_out: false, node: None, cause: None });
+        must(&mut s, Actor::System, Command::RecordHostLost { task_id: TASK.into(), reason: "Its account is not signed in".into(), quiet: false, signed_out: true, node: None, cause: None, release: String::new() });
         let card = s.lifecycle_of(&TASK.into()).unwrap().cards()[0].0.clone();
         let before = s.lifecycle_of(&TASK.into()).unwrap();
         let pending = before.pending_inputs().iter().map(|input| input.as_str().to_owned()).collect::<Vec<_>>();
@@ -218,7 +218,7 @@ fn confirming_cleanup_retires_a_host_loss_that_reused_an_unheard_card() {
     });
     must(&mut s, Actor::System, Command::RecordHostEnded {
         task_id: task_id.clone(), generation: 1, resumes: false,
-        ended_work: vec![], by_alondra: false,
+        ended_work: vec![], by_alondra: false, end: None
     });
     let ended = s.lifecycle_of(&task_id).unwrap();
     let card = ended.cards().into_iter().find_map(|(id, reason)|
@@ -229,12 +229,12 @@ fn confirming_cleanup_retires_a_host_loss_that_reused_an_unheard_card() {
     assert!(!retakes(&s.interactions[&card]));
 
     must(&mut s, Actor::System, Command::RecordHostLost {
-        task_id: task_id.clone(), reason: "The replacement host could not start".into(), quiet: false, signed_out: false, node: None, cause: None });
+        task_id: task_id.clone(), reason: "Its account is not signed in".into(), quiet: false, signed_out: true, node: None, cause: None, release: String::new() });
     let before = s.lifecycle_of(&task_id).unwrap();
     assert_eq!(before.cards(), [(&card, alondra_domain::WaitReason::Unheard)],
         "host loss reuses the actual obligation instead of creating a pause");
     assert_eq!(before.card_owner(&card), Some(alondra_domain::Owner::User));
-    assert_eq!(s.interactions[&card].system_card, Some(SystemCard::SessionEnded));
+    assert_eq!(s.interactions[&card].system_card, Some(SystemCard::HostLost { signed_out: true }));
     assert!(retakes(&s.interactions[&card]));
     let pending = before.pending_inputs().into_iter().cloned().collect::<Vec<_>>();
     let activity = before.activity();

@@ -410,6 +410,9 @@ impl DomainState {
         if task.closing() && !commands_wait {
             return Demand::Nothing;
         }
+        if self.cannot_start(&task.id) {
+            return Demand::Nothing;
+        }
         let Ok(lifecycle) = self.lifecycle_of(&task.id) else { return Demand::Nothing };
         let held_by_user = task.paused_in_queue.is_some() || self.paused_by_the_user(&lifecycle)
             || index.nodes.pause(self, task).is_some_and(|pause| !pause.released);
@@ -438,7 +441,7 @@ impl DomainState {
         match lifecycle.live() {
             Some(LiveState::WaitingCapacity(Capacity::Gate)) => Demand::Turn,
             Some(LiveState::Working(Worker::Turn | Worker::OwnWork | Worker::AfterMerge | Worker::Alondra(Step::Starting | Step::Delivering | Step::Waking)))
-                if lifecycle.host_released() => Demand::Turn,
+                if lifecycle.host_released() || task.slot.host_is_gone() => Demand::Turn,
             _ => Demand::Nothing,
         }
     }
