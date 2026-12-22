@@ -2,101 +2,106 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "7380a165bbb394963e64f6ef36791d2d",
+      "fingerprint": "d88ef4ca9a9cf1a7f6fcea9ef3779eb6",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "task-flow/lost-signal/claude-wakes-on-idle",
-          "digest": "b78bc511fb75d979707324286554456e92aa6a22f47018fc705ef85a2d37dc3a"
+          "digest": "02be6894ed360457113a8ea630d06977085a2416368ee36fa4d9c38708738166"
         },
         {
           "role": "child",
           "id": "task-flow/lost-signal/decision-gone",
-          "digest": "d83cea704d35fe6118dc6e2a833e096e7c7c13f2e6404487ace9c5eaa3c06396"
+          "digest": "f79ccadb94d0e848633e325ebf11166d28baad0ad90675b598448ae9da053b1b"
         },
         {
           "role": "child",
           "id": "task-flow/lost-signal/force-stop-control-lost",
-          "digest": "32b0f13b40988bbab43f89b7052595f30f860fd8e30e968c8a917759bd9a2871"
+          "digest": "e18462423809aa7fa7f6257dc999970919c369bb017ace6ca3b571e14134773e"
         },
         {
           "role": "child",
           "id": "task-flow/lost-signal/force-unapplied",
-          "digest": "9fa1d0c1f0f6fec99b9738ca78f140317bfe6fd10480d5e2bc441e75c6a7e90e"
+          "digest": "62a515cbfd8bb5d964b9e2ef37c785c008131614aafc4604c636477edfb3491d"
         },
         {
           "role": "child",
           "id": "task-flow/lost-signal/force-unapplied-without-force",
-          "digest": "80968abc357e8c7419c711c8fd25cd874e33e85274d4cd453c6fb3030522c783"
+          "digest": "c79c952c6fb67d39ca53d9736fe289760dc7aece70065498b326cda2802092fc"
         },
         {
           "role": "child",
           "id": "task-flow/lost-signal/hosts-name-decisions-by-epoch",
-          "digest": "d4573a23a0b0ee628d1b4cf94040388ed221623af00800e810b07c9f70088db0"
+          "digest": "b624920e1e65c001187bb8f013b50117b9882c159ff9940e1ff4eb2f92efc84f"
         },
         {
           "role": "child",
           "id": "task-flow/lost-signal/idle-without-unread-work",
-          "digest": "aebea8c8253e54312a0b4b0b1e91101f16bcdde3ed69b6775e2eec49fc8d7fd2"
+          "digest": "0fd503945af2847b8bb5923ab42d4facc8ac66533bab0fb365ee90ad49b0bc3d"
         },
         {
           "role": "child",
           "id": "task-flow/lost-signal/no-wake-deadline",
-          "digest": "a3a7dad5db6c8cfd917580cde0f599acde13b78daa79911d4e2f496105da1b92"
+          "digest": "b27e12b0e2a3e68d1cbb980bf2d10e416514ba3bfe23bc71294cdc2e9a61814e"
         },
         {
           "role": "child",
           "id": "task-flow/lost-signal/only-alondra-records",
-          "digest": "0a0f9420b16d89bba45be19426fdc37282a24eb434d36df0e53182c21307a0d6"
+          "digest": "94f3f67913ff3434c3a7d50efba7fc26fc8160efb678c9818cdf1b07d72f5f59"
         },
         {
           "role": "child",
           "id": "task-flow/lost-signal/owner-ended",
-          "digest": "802c87cfc75206021457f254ab3d4a2a4a913625cd860fd8d82543e4266483cc"
+          "digest": "d3921588ba19df71370c869476e8ff21c4b1575f11c74c82fb1ee0646d2e3408"
         },
         {
           "role": "child",
           "id": "task-flow/lost-signal/owner-ended-at-rest",
-          "digest": "f70cbefa26b3dd652dc7b9ba32255cf440621ad56e40e04fbcf7f8e32d07f1f0"
+          "digest": "d0de5e779d08cfbafb0980a870b57170d7ed946b39c99acedaf9081bf4c54efe"
         },
         {
           "role": "child",
           "id": "task-flow/lost-signal/owner-ended-escalates",
-          "digest": "ffc5cc9ef1a1a38c7ff6aecc1942110c5f98757492e82930529c77330247d6a5"
+          "digest": "df4bbd460abf12cfa492dff33f36ada76429967da4813268dd9866c5c3c7b694"
         },
         {
           "role": "child",
           "id": "task-flow/lost-signal/owner-panics-mid-turn",
-          "digest": "d8c141bb0bbcb064e1be2f276f27217b8323e1946c661e2624ab1a6035a43d3b"
+          "digest": "c9509abef50be97a4dc4a61d30c22ad49ef7472feedf57211368c93e6c7b9155"
         },
         {
           "role": "child",
           "id": "task-flow/lost-signal/records-read-back",
-          "digest": "d4a6a71bef116b0c5a11ecc6eab0e3b94dbd24f2facb2a82b24b1745320bc23c"
+          "digest": "2241e19fa14693733117c82a37dca4c94591200832274db962772a6f3c6d646e"
         },
         {
           "role": "child",
           "id": "task-flow/lost-signal/unanswered-decision-is-not-gone",
-          "digest": "c98d42fc5949d3517c50f16b8bc4b3e0ee91901d73d984de89ae51950049e508"
+          "digest": "fccfe227a6b5c090d64fec8c00d948a7d8005196d9847addf82bc360d241f24a"
         },
         {
           "role": "child",
           "id": "task-flow/lost-signal/wake-untaken",
-          "digest": "50ddce2d9b705b0b4eea59bdb584549ac1030e65df03879189632e8b6fbef571"
+          "digest": "88c1db2049122b5cd8216121792a91be2db20ed013f0b0e1e71e741b1a600f3a"
         },
         {
           "role": "child",
           "id": "task-flow/lost-signal/work-ended-nobody-woke",
-          "digest": "0ee89947acf45ab86ea661c9b470acf48599df12e415a26da2f0c12877d43d34"
+          "digest": "d379f159e813188153eef26072677da85b24f961c37c98ec139a99ee319be205"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "7380a165bbb394963e64f6ef36791d2d",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
