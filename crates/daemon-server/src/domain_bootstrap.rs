@@ -1,3 +1,4 @@
+// implements: worktree-volume
 //! Local HTTP bootstrap: the routes are the shared domain handlers.
 #[cfg(test)]
 use alondra_daemon_engine::live::LiveOf as _;

@@ -1,4 +1,5 @@
 // implements: task-flow
+// implements: worktree-volume
 //! Schedule v2's local-calendar and launch preparation adapter. The command
 //! carrying this intent must be committed with its Run, Request, and Task before
 //! a technical launch claim can call Claude.
@@ -1672,6 +1673,7 @@ mod tests {
         assert!(fixture.domain.store().lock_or_exit("the domain store").launch_refusals().unwrap().iter().all(|(id, ..)| *id != task));
     }
 
+    // spec: worktree-volume/placement/volume-is-used-without-a-setting [unit]
     #[tokio::test(flavor = "multi_thread")]
     async fn a_task_launched_with_the_volume_present_and_no_setting_works_in_the_volume() {
         let fixture = Fixture::new();
@@ -1691,6 +1693,24 @@ mod tests {
         assert_eq!(options_at(&fixture.home).unwrap().worktrees_root.map(|root| root.path), Some(volume.canonicalize().unwrap()), "the volume is saved as the setting");
     }
 
+    // spec: worktree-volume/placement/unusable-volume-makes-the-task-wait [unit]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_task_launched_with_a_volume_that_cannot_be_used_waits_and_leaves_the_repository_alone() {
+        let fixture = Fixture::new();
+        let _sdk = SdkLaunches::enable(&fixture.domain, &fixture.home);
+        let project = fixture.in_project("App");
+        let missing = fixture.root.join("volume/worktrees");
+        std::fs::write(fixture.home.join(alondra_engine_doubles::worktrees::FAKE_VOLUME), missing.to_string_lossy().as_bytes()).unwrap();
+        fixture.claim("run-1");
+        run_cycle(&*fixture.domain, &fixture.home, false).await.unwrap();
+        let task = fixture.domain.state().unwrap().schedule.runs[&ScheduleRunId::from("run-1")].task_id.clone().unwrap();
+        let refusals = fixture.domain.store().lock_or_exit("the domain store").launch_refusals().unwrap();
+        assert!(refusals.iter().any(|(id, reason, _)| *id == task && reason == "worktrees_unavailable"), "{refusals:?}");
+        assert_eq!(fixture.launches(), 0);
+        assert!(!project.join(".claude/worktrees").exists(), "nothing was made in the repository");
+    }
+
+    // spec: worktree-volume/placement/no-volume-keeps-the-repository [unit]
     #[tokio::test(flavor = "multi_thread")]
     async fn a_task_launched_without_a_volume_keeps_its_worktree_in_the_repository() {
         let fixture = Fixture::new();

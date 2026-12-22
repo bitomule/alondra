@@ -1,3 +1,4 @@
+// implements: worktree-volume
 //! The daemon's root: it opens the engine, registers the screens, assembles the server and
 //! supervises what runs until it has to stop, relaunch or hand over its hosts.
 use alondra_daemon_server::*;

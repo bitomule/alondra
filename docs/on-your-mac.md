@@ -1,4 +1,5 @@
 # What Alondra does on your Mac
+<!-- implements: mac-inventory -->
 
 This inventory describes the shipped daemon, CLI, agent hosts and Mac app. Paths below use
 `~/.alondra` for the default state folder; `ALONDRA_HOME` can move it. Homebrew paths use

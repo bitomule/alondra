@@ -1,3 +1,4 @@
+// implements: worktree-volume
 use super::*;
 use alondra_core::options::{OptionsFile, WorktreesRoot};
 use worktrees::{Command, Output};
@@ -307,6 +308,7 @@ fn open_worktrees(sys: &Fake, tasks: Value) {
     *sys.health.borrow_mut() = Ok(json!({"version": "0.4.0", "integrity_issues": [], "open_worktrees": tasks}));
 }
 
+// spec: worktree-volume/placement/doctor-names-worktrees-outside-the-folder [unit]
 #[test]
 fn worktrees_outside_their_folder_fails_naming_each_open_task_that_holds_one() {
     english();
@@ -325,6 +327,7 @@ fn worktrees_outside_their_folder_fails_naming_each_open_task_that_holds_one() {
     done(&sys);
 }
 
+// spec: worktree-volume/placement/doctor-names-worktrees-outside-the-folder [unit]
 #[test]
 fn worktrees_outside_their_folder_passes_when_every_open_task_is_inside() {
     english();
@@ -335,6 +338,7 @@ fn worktrees_outside_their_folder_passes_when_every_open_task_is_inside() {
     done(&sys);
 }
 
+// spec: worktree-volume/placement/doctor-names-worktrees-outside-the-folder [unit]
 #[test]
 fn worktrees_outside_their_folder_says_nothing_without_a_configured_folder() {
     english();
@@ -344,6 +348,7 @@ fn worktrees_outside_their_folder_says_nothing_without_a_configured_folder() {
     done(&sys);
 }
 
+// spec: worktree-volume/placement/volume-is-used-without-a-setting [unit]
 #[test]
 fn worktree_check_says_the_volume_was_configured_automatically() {
     english();

@@ -1,3 +1,4 @@
+// implements: worktree-volume
 //! A node never works in a main checkout: a launch whose folder is one starts in the task's
 //! worktree instead, the one an earlier node left or a new one in the configured storage folder
 //! (by default `.claude/worktrees/`). Alondra does not leave isolation to the model.
@@ -730,6 +731,7 @@ mod tests {
         assert_eq!(restored.dir(), path);
     }
 
+    // spec: worktree-volume/placement/every-worktree-stays-in-the-folder [unit]
     #[tokio::test]
     async fn worktrees_root_keeps_creation_reopening_and_reconstruction_inside_the_folder() {
         let (root, repo) = repository("always-inside");
