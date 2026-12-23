@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "19df1584a9e0b81013b19f39f7f1cf44",
+      "fingerprint": "2c869f907c24e1952ed2fa131e5c67db",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -79,7 +79,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/domain_schedule_runner.rs",
-          "digest": "176e49b422ac371bcc460d20e1bbd225"
+          "digest": "1b45a541743fb8525e049ac3c3037499"
         },
         {
           "role": "implementation",
@@ -184,12 +184,12 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "e9170553c54eda72e35fb0e99143c730"
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "c48c6d157771b677b445fe83e78fbf34"
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
         },
         {
           "role": "test",
@@ -197,6 +197,11 @@
           "digest": "9b1e7acf5459193ac94c595abb6d0a58"
         }
       ]
+    },
+    {
+      "fingerprint": "19df1584a9e0b81013b19f39f7f1cf44",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "e781a83843d2582aca3b934e41d430aa",

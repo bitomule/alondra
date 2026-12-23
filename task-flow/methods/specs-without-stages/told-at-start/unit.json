@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "92391feba1647e76adb99bbfccdc99b2",
+      "fingerprint": "f5f9929e132c9ba2ad050fae6678ebc7",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/command.rs",
-          "digest": "8a799834fb5e6921a069f95eeecfc5ba"
+          "digest": "e920bd55f315c25b589634f6c40729fe"
         },
         {
           "role": "implementation",
@@ -184,12 +184,12 @@
         {
           "role": "implementation",
           "id": "crates/engine-kernel/src/domain_runtime.rs",
-          "digest": "704f54d6de20ff3a79c88b5dc30b1056"
+          "digest": "ffb7cbf83ec076e3458a71222ee15ad4"
         },
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/probata_reading.rs",
-          "digest": "b493bbab53a2062fe56282b30edc1cec"
+          "digest": "3ed50a7ff9b42ea4cf35e760ea07b7ae"
         },
         {
           "role": "implementation",
@@ -274,7 +274,7 @@
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/lib.rs",
-          "digest": "7120f78a2068283ea61b944ea93db9bf"
+          "digest": "4ecd82a981d51c0581595a875b9f30de"
         },
         {
           "role": "implementation",
@@ -352,6 +352,11 @@
           "digest": "9eae245785db6f9db5e13c550ce1824f"
         }
       ]
+    },
+    {
+      "fingerprint": "92391feba1647e76adb99bbfccdc99b2",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "28e9757e4a0b3b3d1bad7ff859754336",
@@ -660,11 +665,6 @@
     },
     {
       "fingerprint": "1132c3c20c2ec49119aeeb23e1445915",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "7bead371a0e3282200850fe168032ba4",
       "verdict": "met",
       "evidence": []
     }
