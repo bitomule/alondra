@@ -131,6 +131,10 @@ crates/core/src/markdown/images.rs	let reference = url.strip_prefix(ROUTE)?;	own
 crates/core/src/markdown/images.rs	let name = reference.strip_prefix(FOLDER)?.strip_prefix('/')?;	own-grammar	Alondra's own image route
 crates/core/src/metrics/report.rs	_ => if let Some(version) = text.strip_prefix("release:").filter(|v| !v.is_empty()) {	own-grammar	metrics --compare argument grammar
 crates/core/src/metrics/report.rs	let day = text.strip_prefix("date:")?;	own-grammar	metrics --compare argument grammar
+crates/core/src/metrics/report.rs	} else if let Some(model) = text.strip_prefix("model:").filter(|model| !model.is_empty()) {	own-grammar	metrics --compare argument grammar
+crates/core/src/metrics/report.rs	if let Some(family) = filter.strip_prefix(UNRECORDED) {	own-grammar	metrics --model argument grammar
+crates/core/src/metrics/report.rs	let family = wanted.to_ascii_lowercase();	user-search	matching the model family the user typed in the metrics --model filter
+crates/view-model/src/metrics.rs	match filter.strip_prefix(UNRECORDED) {	own-grammar	metrics --model argument grammar
 crates/core/src/model_label.rs	let base = id.split('[').next().unwrap_or(id).trim().to_ascii_lowercase();	own-grammar	model id grammar
 crates/core/src/model_sheets.rs	let base = model.split('[').next().unwrap_or(model).trim().to_ascii_lowercase();	own-grammar	model id grammar
 crates/core/src/model_table.rs	Provider::Codex => bare.to_ascii_lowercase(),	own-grammar	model id grammar
