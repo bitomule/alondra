@@ -2858,28 +2858,35 @@ fn a_checklist_cannot_disappear_without_one_new_matching_continuation() {
 }
 
 #[test]
-fn worktree_records_kept_before_a_worktree_could_be_handed_over_keep_their_rows_and_take_that_end() {
+fn worktree_records_of_earlier_releases_keep_their_rows_and_take_every_end() {
+    keep_their_rows_and_take("'removed','kept_by_user','users_own'", "handed_over");
+    keep_their_rows_and_take("'removed','kept_by_user','users_own','handed_over','released_while_idle'", "left_locked");
+}
+
+fn keep_their_rows_and_take(ends: &str, new: &str) {
     let fixture = Fixture::new();
     let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
     seeded(&mut store);
-    store.conn.execute_batch("DROP TABLE task_worktree_records; CREATE TABLE task_worktree_records(\
+    store.conn.execute_batch(&format!("DROP TABLE task_worktree_records; CREATE TABLE task_worktree_records(\
  task_id TEXT NOT NULL REFERENCES tasks(id),\
  path TEXT NOT NULL CHECK(substr(path,1,1)='/'),\
  origin TEXT NOT NULL CHECK(origin IN('task','inherited','subagent','entered')),\
  branch TEXT,\
  discard INTEGER NOT NULL CHECK(discard IN(0,1)),\
- end TEXT CHECK(end IS NULL OR end IN('removed','kept_by_user','users_own')),\
+ end TEXT CHECK(end IS NULL OR end IN({ends})),\
  PRIMARY KEY(task_id,path));\
- INSERT INTO task_worktree_records(task_id,path,origin,branch,discard,end) VALUES('task-1','/synthetic/app/.claude/worktrees/one','task','worktree-one',0,'removed');").unwrap();
-    assert!(store.conn.execute("UPDATE task_worktree_records SET end='handed_over'", []).is_err(), "the old table refuses the new end");
+ INSERT INTO task_worktree_records(task_id,path,origin,branch,discard,end) VALUES('task-1','/synthetic/app/.claude/worktrees/one','task','worktree-one',0,'removed');")).unwrap();
+    assert!(store.conn.execute("UPDATE task_worktree_records SET end=?1", [new]).is_err(), "the old table refuses {new}");
     drop(store);
     let store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
     let row: (String, String, Option<String>, i64, Option<String>) = store.conn.query_row(
         "SELECT task_id,path,branch,discard,end FROM task_worktree_records", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))).unwrap();
     assert_eq!(row, ("task-1".into(), "/synthetic/app/.claude/worktrees/one".into(), Some("worktree-one".into()), 0, Some("removed".into())));
-    store.conn.execute("UPDATE task_worktree_records SET end='handed_over'", []).unwrap();
+    store.conn.execute("UPDATE task_worktree_records SET end=?1", [new]).unwrap();
     drop(store);
-    DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    let state = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap().load().unwrap();
+    let end = state.tasks[&TaskId::from("task-1")].worktrees["/synthetic/app/.claude/worktrees/one"].end;
+    assert_eq!(end.map(|end| serde_json::to_value(end).unwrap()), Some(new.into()));
 }
 
 #[test]
