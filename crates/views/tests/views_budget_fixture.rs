@@ -417,7 +417,7 @@ fn metrics_inputs() -> MetricsInputs {
     let tasks = (0..3_250).map(|n: i64| {
         let finished_at = now - n * 90 * DAY / 3_250;
         TaskRow {
-            project: Some(projects[n as usize % 3].into()), model: Some(models[n as usize % 4].into()), effort: Some("medium".into()),
+            project: Some(projects[n as usize % 3].into()), model: Some(models[n as usize % 4].into()), version: None, effort: Some("medium".into()),
             approach: Some("solo".into()), provider: None, kind: None, outcome: if n % 20 == 0 { Outcome::Cancelled } else { Outcome::Done },
             started_at: Some(finished_at - 3_600_000), finished_at, clean: n % 3 != 0, change_rounds: n % 3, reviewer_rounds: n % 2,
             interventions: n % 4, reopened: n % 17 == 0, relaunched: n % 23 == 0, work_ms: 1_800_000, waiting_user_ms: 600_000,

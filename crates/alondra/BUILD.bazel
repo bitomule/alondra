@@ -1,3 +1,4 @@
+# implements: spec-cli/same-commands
 load("//tools/layers:crates.bzl", "root_binary", "root_library")
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("@crates//:defs.bzl", "all_crate_deps", "crate_deps")
@@ -102,7 +103,6 @@ root_binary(
     "cli_api": "$(rootpath :alondra) /bin/sh /usr/bin/defaults /usr/bin/id /usr/bin/plutil /usr/bin/sw_vers /usr/sbin/lsof tmpdir",
     "doctor_json": "$(rootpath :alondra)",
     "domain_mcp": "$(rootpath :alondra)",
-    "node_hook": "$(rootpath :alondra)",
     "version": "$(rootpath :alondra)",
 }.items()]
 

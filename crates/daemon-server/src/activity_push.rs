@@ -15,8 +15,6 @@
 //! daemon can ship before the relay; and a phone the relay no longer has a registration for (410)
 //! is asked again after [`DORMANT`], or at once with a new push binding: turning Live Activities
 //! back on registers the same phone with the same binding.
-#[cfg(test)]
-use alondra_daemon_engine::live::LiveOf as _;
 use alondra_core::clock;
 use alondra_core::clock::Instant;
 use alondra_engine_ports::Runtime;
@@ -263,13 +261,7 @@ fn now_ms() -> u64 {
 }
 
 fn mac_name() -> String {
-    let name = std::process::Command::new("scutil")
-        .args(["--get", "ComputerName"])
-        .output()
-        .ok()
-        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
-        .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| "Mac".into());
+    let name = alondra_foundation::outside::computer_name().unwrap_or_else(|| "Mac".into());
     name.chars().take(MAC_NAME_LIMIT).collect()
 }
 

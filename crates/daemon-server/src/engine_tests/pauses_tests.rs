@@ -1,3 +1,4 @@
+// implements: task-flow
 //! What the screens show of a paused node of the Agent SDK and what they offer for it: the engine's
 //! pauses (`engine-sdk`'s `engine_tests/pauses_tests.rs`) driven step by step, rendered by `views`.
 use crate::engine_tests::engine_fixtures::sdk_node_fixture::*;
@@ -148,8 +149,10 @@ fn offered(view: &str, prefix: &str) -> Option<alondra_views::action_id::ActionI
 async fn a_node_coming_back_from_a_pause_offers_pause_and_pausing_it_takes_it_out_of_the_queue() {
     wired();
     let mut node = SdkNode::working();
-    node.pause();
     node.set_limit(0);
+    node.gate_look().await;
+    node.pause();
+    node.gate_look().await;
     let agent = node.agent();
     assert!(node.domain.admission().resume_now(&*node.domain, &agent, alondra_core::now_millis()));
     node.gate_look().await;

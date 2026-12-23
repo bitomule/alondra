@@ -1,3 +1,4 @@
+// implements: task-flow
 //! The one state a task shows: seven situations every screen, count and the gate read, decided
 //! once from its lifecycle, who owes its next step and the cards the inbox lists.
 use super::*;
@@ -60,9 +61,10 @@ pub enum Delivery {
 /// in the order the list shows them. It is derived from the task's reading and never stored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Tally {
-    /// It waits for the user: a card to answer, act on or test, or its result or plan to review.
+    /// It waits for the user: a card to answer, act on or test, or its result or plan to review, even while
+    /// a command of its own still runs.
     Inbox,
-    /// It holds a slot of the working limit: a turn, a step Alondra takes for it, or commands that still run.
+    /// It uses a slot of the working limit: a turn, a step Alondra takes for it, or commands that still run.
     Working,
     /// Any other open task: it waits for a slot, the machine, the disk, a usage limit, the provider, another
     /// task or a step, or the user paused it.
@@ -122,6 +124,11 @@ impl DomainState {
         let pending = lifecycle.pending_inputs();
         self.lifecycle_journal.get(task).into_iter().flatten().any(|record| matches!(record,
             LifecycleRecord::Told { input, answers: Some(_), .. } if pending.iter().any(|pending| pending.as_str() == input.as_str())))
+    }
+
+    /// The user accepted its final delivery: what is left is Alondra's to do, not theirs.
+    fn delivery_accepted(&self, task: &Task) -> bool {
+        task.final_presentation.as_ref().and_then(|delivery| self.interactions.get(delivery)).is_some_and(|delivery| self.accepted(delivery))
     }
 
     /// The one state `task` shows, given what the inbox lists of it.
@@ -190,6 +197,7 @@ impl DomainState {
         if lifecycle.phase() == TaskPhase::Delivered {
             match obligation.owed {
                 Owed::User if self.task_handed_back(&task.id).is_some() => return Situation::Waiting(WaitsFor::Step(AlondraStep::Delivering)).into(),
+                Owed::User if self.delivery_accepted(task) => return Situation::Delivered(Delivery::Closing).into(),
                 Owed::User => return Situation::Delivered(Delivery::ForReview).into(),
                 Owed::Tasks => return Situation::Waiting(WaitsFor::Tasks).into(),
                 Owed::Merge | Owed::Close => return Situation::Delivered(Delivery::Closing).into(),

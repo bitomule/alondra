@@ -332,7 +332,7 @@ otherwise. Problems are ordered by path, line and code.
 ## The command
 
 ```
-alondra spec validate [--json] [--junit <file>] [--why]   0 clean, 1 pending, 2 unreadable
+alondra spec validate [--json] [--junit <file>] [--why] [--base <commit>]   0 clean, 1 pending, 2 unreadable
 alondra spec replay <from>..<to> | --merge <ours> <theirs> [--json]
 alondra spec lint [--json] [--max-owned-files <n>] [--max-document-lines <n>] [--max-shared-inputs <n>]   0 read, 1 a line cited, 2 unreadable
 alondra spec run [<component> [--suite <id>]] [--commit]  0 recorded, 1 a suite failed, 2 not runnable
@@ -342,6 +342,11 @@ alondra spec packet <component>
 alondra spec merge-ledger <common> <ours> <theirs> <path>  0 joined into <ours>, 1 a side cannot be read
 alondra spec register-merge-driver <program>        0 registered, 1 the program does not answer `spec merge-ledger`
 ```
+
+In a project Probata reads, `validate` also lists each file changed since the checkout left `--base`
+(without it, the default branch of `origin`) that no spec covers, as an item of kind `file` in state
+`uncovered`. The delivery reads a commit with the same function (`crates/spec-cli/src/changed_files.rs`),
+so the command, continuous integration and the delivery name the same files.
 
 `validate` never runs a command, starts an agent or writes a file.
 
@@ -486,6 +491,8 @@ section, the settings), and a level:
 Alondra reads the worktree with the proposal over it and refuses the call with every problem by
 file and line, so a proposal on a plan always reads clean. A proposal only changes `alondra.toml`
 and files under the specs folder (never its ledger), the decisions folder and the reference folder.
+A file the task already approved in a folder the settings no longer name can still be retired: the
+proposal carries it without text, and the user approves its removal like any other change.
 A decision the proposal adds reads as accepted, as approving the plan makes it, so a spec may cite
 it.
 
@@ -586,15 +593,16 @@ never turns specs off.
 ## Validation of a task
 
 In such a project the implementer of a task in stages never delivers work the engine still lists as
-not validated. A new agent, the validator, checks it, and Alondra counts only what that validator
-recorded, each at the fingerprint Alondra itself read of the commit it validates (M-LIFE-17 and
-M-LIFE-18 of `docs/architecture/state-machines.md`).
+not validated. A new agent, the validator, checks what the engine lists, each at the fingerprint
+Alondra itself read of the commit it validates, and the delivery counts what the ledger of the
+delivered commit holds valid (M-LIFE-17 and M-LIFE-18 of `docs/architecture/state-machines.md`).
 
 ### Ready for validation
 
 The implementer commits its work and calls `ready_for_validation`. Alondra reads that commit with
 the engine and opens a round with every item that is not `valid`, each with its fingerprint, and
-the files the branch changed outside the task's components. It is refused with
+the files the branch changed outside the task's components. The round lists all of them, however
+many the project has, and the task keeps the latest record of each. It is refused with
 `nothing_to_validate` when nothing is listed (the implementer then delivers as usual),
 `uncommitted_work` while the worktree holds changes no commit has, `specs_uncovered` while a
 scenario has no test and is no judgment, and `spec_change_pending` while a change of the specs waits.
@@ -641,13 +649,16 @@ when its branch changes a spec, boundary or decision. In a task without stages,
 | `specs_differ` | a spec, boundary or decision differs from what the user approved |
 | `files_without_spec` | the pull request changes a file no component's boundary names and no `ignore` pattern of `alondra.toml` matches: any task of a project with specs, with or without stages |
 | `validation_pending` | `alondra spec validate` is not clean on the delivered commit |
-| `ledger_unrecorded` | a ledger entry the branch changed has no record of the validator with its fingerprint and verdict |
 | `changed_after_validation` | anything but the specs' ledger and the done-check's ledger (`.musts/ledger/`) changed after the round's commit |
 | `worktree_unreadable` | git cannot read the worktree, or not in time |
 
-So the three ways to cheat are caught: a spec changed without approval (`specs_differ`), a ledger
-written by hand (`ledger_unrecorded`), a test weakened after its judgment (its `adequate`
-fingerprint changes, so the delivery is `validation_pending` until a validator judges it again).
+A delivery answers for the ledger of its commit: every check holds a valid result there, whoever
+recorded it (a validator of this task, another task, the original of a continuation, or
+`alondra spec run` and `alondra spec record` outside any round). The ledger is never compared with
+the base, and a ledger file no check explains blocks nothing. So a spec changed without approval is
+caught (`specs_differ`), and a test weakened after its judgment too: its `adequate` fingerprint
+changes, so the delivery is `validation_pending` until a validator judges it again. A result written
+by hand counts like any other, as continuous integration already trusts the ledger.
 
 ### In a project Probata reads
 
@@ -655,8 +666,11 @@ With `engine = 'probata'` the same round and the same gate count, with what Prob
 of what the engine does (`crates/system/src/probata_reading.rs`, behind
 `engine-ports::probata_reading`). Alondra reads the commit in the task's own worktree, which has to
 be at it with nothing left to commit (`uncommitted_work` or `worktree_not_clean`, and
-`commit_not_checked_out` otherwise), after bringing `refs/probata/ledger` from `origin`. A round
-lists the checks that rest on something the branch changed:
+`commit_not_checked_out` otherwise), after bringing `refs/probata/ledger` from `origin`. A task that
+delivers several pull requests of one repository needs a worktree of it at the commit of each: the
+delivery reads each commit in the one that is at it, and names the pull requests that have none. A round
+lists the checks Probata finds without a valid result on the commit; which branch a check belongs to
+is never asked:
 
 | Check | What it is | Who records it |
 |---|---|---|

@@ -1,7 +1,7 @@
 //! The task flow, the rules suite of the component `task-flow`: a task without stages proposes and
 //! validates its own specs, a task that continues another takes over its work, a cancel or a close
 //! ends a task, and what the component's rules may reach.
-use super::lifecycle_tests::{assert_aggregate_rules, deliver, exec, last, must, node, sdk_turn, task, user, working_after_the_merge, world};
+use super::lifecycle_tests::{assert_aggregate_rules, deliver, exec, last, must, node, sdk_turn, task, user, world};
 use super::spec_tests::{admit, answer, begin, implementing, told, PARTIAL_PATH};
 use super::specs_tests::{changes, Mem, REFUNDS, REFUNDS_PATH, SETTINGS};
 use super::validation_tests::{hand_over, handover, validating, validation};
@@ -83,7 +83,7 @@ fn record(verdict: ValidationVerdict) -> Command {
 /// What Alondra read of the worktree's commit before a delivery, with what the engine lists there.
 fn reading(owed: Vec<ValidationItem>) -> Command {
     Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
-        commit: HEAD.into(), worktree: true, specs: true, owed, problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
+        commit: HEAD.into(), worktree: true, specs: true, owed, problems: vec![], since: None, changed: vec![],
         base: Some(BASE.into()), tip: None, pr_base: None, default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None,
     } }
 }
@@ -231,7 +231,7 @@ fn unstaged_with_pr(specs: bool, owed: Vec<ValidationItem>) -> DomainState {
     must(&mut s, node("a"), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
         number: 1, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
-        commit: HEAD.into(), worktree: false, specs, owed, problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
+        commit: HEAD.into(), worktree: false, specs, owed, problems: vec![], since: None, changed: vec![],
         base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None,
     } });
     s
@@ -551,8 +551,19 @@ fn continued_by_an_older_version() -> DomainState {
 // spec: task-flow/continuation/takes-open-prs [unit]
 #[test]
 fn a_continuation_takes_the_open_pull_requests_of_its_original_with_their_history() {
-    let s = continued();
+    let mut s = with_pr();
+    const PLAN: &str = "# Build it\n\n- [ ] Build it\n";
+    must(&mut s, Actor::System, Command::HoldHook {
+        interaction_id: "plan".into(), task_id: "t".into(), agent_id: "a".into(), hold: Hold::Plan,
+        body: PLAN.into(), options: Hold::Plan.options(),
+        card: CardSpec::new(CardKind::Review, "Build it").content(ContentKind::Plan, PLAN),
+    });
+    must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: "plan".into(), option_id: Hold::APPROVE.into(), inputs: Default::default() });
+    let checklist = s.checklists[&TaskId::from("t")].clone();
+    must(&mut s, orchestrator(), continuation("r"));
     assert_eq!(owner(&s), TaskId::from("t2"));
+    assert_eq!(s.checklists.get(&TaskId::from("t2")), Some(&checklist));
+    assert!(!s.checklists.contains_key(&TaskId::from("t")), "the original holds no checklist");
     assert_eq!(the(&s, "t2").pr_id, Some(PR.into()));
     assert_eq!(the(&s, "t").pr_id, None);
     let inherited = &the(&s, "t2").worktrees[WORKTREE];
@@ -679,15 +690,13 @@ fn validated_task(s: &mut DomainState, id: &str, continues: Option<&str>) {
         round: 1, generation: 1, reasoning: None, nearest_wrong: None, output: Some("1 passed".into()), evidence: vec![], revision: 1 });
 }
 /// Task `t` without stages and with approved specs, continuing `continues` with no validation
-/// of its own, and the commit of its worktree, where the engine lists nothing, holding the ledger
-/// entry `billing/unit` `verdict` at `fingerprint`.
-fn continuing(s: &mut DomainState, continues: Option<&str>, verdict: ValidationVerdict, fingerprint: &str) {
+/// of its own, and the commit of its worktree, whose ledger holds `billing/unit` met at its
+/// fingerprint: the engine lists nothing there.
+fn continuing(s: &mut DomainState, continues: Option<&str>) {
     s.tasks.get_mut(&TaskId::from("t")).unwrap().continues = continues.map(TaskId::from);
     assert!(the(s, "t").validation.records.is_empty() && the(s, "t").gated());
-    let ledger = vec![LedgerEntry { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: fingerprint.into(), verdict }];
-    let Command::RecordCommitReading { task_id, mut reading } = reading(vec![]) else { unreachable!() };
-    reading.ledger = ledger;
-    must(s, Actor::System, Command::RecordCommitReading { task_id, reading });
+    must(s, Actor::System, reading(vec![]));
+    assert!(the(s, "t").validation.readings.last().is_some_and(|read| read.owed.is_empty() && read.problems.is_empty()), "the engine lists nothing on the commit");
 }
 /// `present`, marking the approved plan's only point done with the delivered commit.
 fn present_done(id: &str) -> Command {
@@ -699,25 +708,14 @@ fn delivered(s: &DomainState) {
     assert_eq!(the(s, "t").final_presentation, Some("result-1".into()));
     assert!(s.interactions.get(&InteractionId::from("result-1")).is_some_and(|card| s.open(card)), "its card reaches the user");
 }
-fn refused_unrecorded(s: &mut DomainState) {
-    let refused = exec(s, node("a"), present_done("result-1")).unwrap_err();
-    assert_eq!(refused.code, "ledger_unrecorded");
-    assert!(refused.message.contains("billing/unit (suite)"), "{}", refused.message);
-    assert_eq!(the(s, "t").final_presentation, None, "no delivery is recorded");
-}
-
 // spec: task-flow/continuation/validated-work-is-delivered [unit]
 // spec: task-flow/continuation/validated-work-is-delivered-2 [unit]
 #[test]
 fn work_the_original_validated_is_delivered_by_the_task_that_continues_it() {
     let mut s = approved();
     validated_task(&mut s, "t-a", None);
-    continuing(&mut s, Some("t-a"), ValidationVerdict::Met, "sha256:unit");
-    let ledger = the(&s, "t").validation.readings.last().unwrap().ledger.clone();
-    assert_eq!(ledger.len(), 1, "the commit's ledger holds the entry the original recorded");
-    let items = s.to_validate(&"t".into(), vec![], &ledger);
-    assert!(items.is_empty(), "the entry the original recorded counts for the task that continues it: {items:?}");
-    let ready = Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items, scope: vec![], unpassed: vec![] };
+    continuing(&mut s, Some("t-a"));
+    let ready = Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![], scope: vec![], unpassed: vec![] };
     assert_eq!(exec(&mut s, node("a"), ready).unwrap_err().code, "nothing_to_validate");
     must(&mut s, node("a"), present_done("result-1"));
     delivered(&s);
@@ -730,38 +728,31 @@ fn validations_count_along_the_whole_chain_of_continuations() {
     validated_task(&mut s, "t-a", None);
     validated_task(&mut s, "t-b", Some("t-a"));
     s.tasks.get_mut(&TaskId::from("t-b")).unwrap().validation.records.clear();
-    continuing(&mut s, Some("t-b"), ValidationVerdict::Met, "sha256:unit");
+    continuing(&mut s, Some("t-b"));
     must(&mut s, node("a"), present_done("result-1"));
     delivered(&s);
 }
 
 #[test]
-fn a_cycle_of_continuations_in_stored_data_ends_the_search() {
+fn a_cycle_of_continuations_in_stored_data_ends_the_search_for_a_record() {
     let mut s = approved();
     validated_task(&mut s, "t-b", Some("t"));
     s.tasks.get_mut(&TaskId::from("t-b")).unwrap().validation.records.clear();
-    continuing(&mut s, Some("t-b"), ValidationVerdict::Met, "sha256:unit");
-    refused_unrecorded(&mut s);
+    continuing(&mut s, Some("t-b"));
+    assert_eq!(s.validation_record(&"t".into(), UNIT, ValidationKind::Suite, "sha256:unit").map(|record| record.verdict), None, "the walk ends at a task already seen");
+    must(&mut s, node("a"), present_done("result-1"));
+    delivered(&s);
 }
 
-// spec: task-flow/continuation/carried-entry-must-match [unit]
+// spec: task-flow/continuation/records-of-any-task-count [unit]
 #[test]
-fn a_ledger_entry_that_differs_from_what_the_original_recorded_is_refused() {
-    for (verdict, fingerprint) in [(ValidationVerdict::Unmet, "sha256:unit"), (ValidationVerdict::Met, "sha256:other")] {
-        let mut s = approved();
-        validated_task(&mut s, "t-a", None);
-        continuing(&mut s, Some("t-a"), verdict, fingerprint);
-        refused_unrecorded(&mut s);
-    }
-}
-
-// spec: task-flow/continuation/unrelated-records-do-not-count [unit]
-#[test]
-fn records_of_a_task_it_does_not_continue_do_not_count() {
+fn a_valid_entry_a_task_it_does_not_continue_recorded_counts_too() {
     let mut s = approved();
     validated_task(&mut s, "t-x", None);
-    continuing(&mut s, None, ValidationVerdict::Met, "sha256:unit");
-    refused_unrecorded(&mut s);
+    assert_eq!(the(&s, "t-x").request_id, the(&s, "t").request_id, "a task of the same request");
+    continuing(&mut s, None);
+    must(&mut s, node("a"), present_done("result-1"));
+    delivered(&s);
 }
 
 // spec: task-flow/continuation/stored-continuation-delivers [unit]
@@ -769,7 +760,7 @@ fn records_of_a_task_it_does_not_continue_do_not_count() {
 fn a_continuation_stored_by_version_0_3_72_delivers_what_its_original_validated() {
     let mut s = approved();
     validated_task(&mut s, "t-a", None);
-    continuing(&mut s, Some("t-a"), ValidationVerdict::Met, "sha256:unit");
+    continuing(&mut s, Some("t-a"));
     let stored = serde_json::to_value(&s).unwrap();
     assert_eq!(stored["tasks"]["t"]["continues"], "t-a");
     assert!(stored["tasks"]["t"]["validation"].get("records").is_none_or(|records| records.as_array().is_some_and(Vec::is_empty)));
@@ -823,12 +814,11 @@ fn block(s: &mut DomainState, validator: &str) {
     meet_all(s, validator);
     must(s, node(validator), Command::EndValidation { task_id: "t".into(), findings: CONFLICT.into() });
 }
-/// What Alondra read of `commit` of the pull request, whose ledger holds every validation of
-/// round 1 met, with `changed` since `C1`.
+/// What Alondra read of `commit` of the pull request, where the engine lists `owed`, with
+/// `changed` since `C1`.
 fn pr_reading(commit: &str, owed: Vec<ValidationItem>, changed: Vec<String>) -> Command {
-    let ledger = round_items().into_iter().map(|item| LedgerEntry { subject: item.subject, kind: item.kind, inputs: item.inputs, verdict: ValidationVerdict::Met }).collect();
     Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
-        commit: commit.into(), worktree: false, specs: true, owed, problems: vec![], ledger, stray: vec![], since: Some(C1.into()), changed,
+        commit: commit.into(), worktree: false, specs: true, owed, problems: vec![], since: Some(C1.into()), changed,
         base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None,
     } }
 }
@@ -898,11 +888,7 @@ fn after_the_update_only_what_the_spec_engine_lists_is_validated_again() {
     block(&mut s, "c");
     next_stage(&mut s, "i", 4);
     let changed = ValidationItem { inputs: "sha256:unit-after-c2".into(), ..item(UNIT, ValidationKind::Suite) };
-    let entry = |listed: ValidationItem| LedgerEntry { subject: listed.subject, kind: listed.kind, inputs: listed.inputs, verdict: ValidationVerdict::Met };
-    let ledger: Vec<LedgerEntry> = round_items().into_iter().map(entry).collect();
-    let items = s.to_validate(&"t".into(), vec![changed.clone()], &ledger);
-    assert_eq!(items, [changed.clone()], "round 1's records keep billing.partial/part out, and billing/unit is listed at its new fingerprint only");
-    must(&mut s, node("i"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items, scope: vec![], unpassed: vec![] });
+    must(&mut s, node("i"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items: vec![changed.clone()], scope: vec![], unpassed: vec![] });
     let task = the(&s, "t");
     let round = task.validation.current().unwrap();
     assert_eq!((round.number, round.head.as_str()), (2, C2));
@@ -976,13 +962,29 @@ fn the_agent_of_a_task_without_stages_that_changed_its_work_during_its_round_is_
     assert_eq!((round.number, round.head.as_str(), round.state), (2, C2, RoundState::Validating), "the way out it names is accepted");
 }
 
-// spec: task-flow/blocked-delivery/lists-unrecorded-ledger-entries [unit]
+/// `present`, with the approved plan's only point marked done by the scenario it implements.
+fn present_marked(id: &str) -> Command {
+    let mut delivery = present(id);
+    if let Command::PresentResult { checklist, .. } = &mut delivery {
+        *checklist = vec![ChecklistMark { item: "1".into(), evidence: vec![Evidence { kind: EvidenceKind::Scenario, value: FULL.into(), detail: None }] }];
+    }
+    delivery
+}
+/// What Alondra read of `commit` of the worktree, where the engine lists nothing, with `since`.
+fn nothing_listed_at(commit: &str, since: Option<&str>) -> Command {
+    let Command::RecordCommitReading { task_id, mut reading } = reading(vec![]) else { unreachable!() };
+    reading.commit = commit.into();
+    reading.since = since.map(str::to_owned);
+    Command::RecordCommitReading { task_id, reading }
+}
+
+// spec: task-flow/blocked-delivery/a-valid-entry-needs-no-validation [unit]
 #[test]
-fn asking_for_validation_lists_the_ledger_entries_no_validator_recorded_as_the_delivery_refuses_them() {
+fn a_valid_ledger_entry_no_validator_recorded_needs_no_validation() {
     let mut s = approved();
     let full = item(FULL, ValidationKind::Adequate);
     let unit_c1 = ValidationItem { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: "sha256:unit-c1".into() };
-    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![full.clone(), unit_c1.clone()], scope: vec![], unpassed: vec![] });
+    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: C1.into(), items: vec![full, unit_c1.clone()], scope: vec![], unpassed: vec![] });
     must(&mut s, node("a"), record(ValidationVerdict::Met));
     must(&mut s, node("a"), Command::RecordValidation {
         task_id: "t".into(), subject: UNIT.into(), check: ValidationKind::Suite, verdict: ValidationVerdict::Met, reasoning: None, nearest_wrong: None,
@@ -990,92 +992,39 @@ fn asking_for_validation_lists_the_ledger_entries_no_validator_recorded_as_the_d
     });
     must(&mut s, node("a"), Command::EndValidation { task_id: "t".into(), findings: "The build is broken on this commit".into() });
     assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Blocked);
-    let entry = |subject: &str, kind, inputs: &str| LedgerEntry { subject: subject.into(), kind, inputs: inputs.into(), verdict: ValidationVerdict::Met };
-    let ledger = vec![entry(FULL, ValidationKind::Adequate, &full.inputs), entry(UNIT, ValidationKind::Suite, "sha256:unit-c2")];
-    let unit = ValidationItem { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: "sha256:unit-c2".into() };
-    let listed = s.to_validate(&"t".into(), vec![], &ledger);
-    assert_eq!(listed, [unit.clone()], "with nothing the engine lists, only the entry no validator recorded at its fingerprint is listed: the record at c1 does not count");
-    let changed = ValidationItem { inputs: "sha256:unit-c3".into(), ..unit.clone() };
-    assert_eq!(s.to_validate(&"t".into(), vec![changed.clone()], &ledger), [changed], "what the engine lists keeps its current fingerprint, without the stale entry");
-    let Command::RecordCommitReading { reading: mut read, .. } = reading(vec![]) else { unreachable!() };
-    read.ledger = ledger;
-    must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: read });
-    let Err(refused) = exec(&mut s, node("a"), present("result-1")) else { panic!("the delivery refuses the unrecorded entry") };
-    assert_eq!(refused.code, "ledger_unrecorded");
-    assert_eq!(s.delivery_check(&"t".into(), &[DeliveryTarget::Text { text: "Done".into() }]).to_validate(), Some((HEAD.to_owned(), vec![unit.clone()])),
-        "the delivery needs exactly what asking for validation lists");
-    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items: listed, scope: vec![], unpassed: vec![] });
-    let round = the(&s, "t").validation.current().cloned().unwrap();
-    assert_eq!((round.number, round.head.as_str()), (2, C2));
-    assert_eq!(round.items.iter().map(|item| (item.subject.as_str(), item.kind, item.inputs.as_str())).collect::<Vec<_>>(), [(UNIT, ValidationKind::Suite, "sha256:unit-c2")]);
+    must(&mut s, Actor::System, nothing_listed_at(C2, None));
+    assert_eq!(the(&s, "t").validation.record(UNIT, ValidationKind::Suite, "sha256:unit-c2").map(|record| record.verdict), None, "no validator recorded billing/unit at its fingerprint on c2");
+
+    let refused = exec(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items: vec![], scope: vec![], unpassed: vec![] }).unwrap_err();
+
+    assert_eq!(refused.code, "nothing_to_validate");
+    assert_eq!(the(&s, "t").validation.rounds.len(), 1, "no round opens");
+    must(&mut s, node("a"), present_marked("result-1"));
+    assert_eq!(the(&s, "t").final_presentation, Some("result-1".into()), "the delivery at c2 is accepted");
 }
 
 // spec: task-flow/blocked-delivery/round-and-delivery-agree [unit]
 #[test]
-fn recording_the_unrecorded_entry_a_round_lists_lets_its_delivery_through() {
+fn recording_what_a_round_lists_lets_its_delivery_through() {
     let mut s = approved();
+    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: C1.into(), items: vec![item(FULL, ValidationKind::Adequate)], scope: vec![], unpassed: vec![] });
+    must(&mut s, node("a"), record(ValidationVerdict::Met));
+    must(&mut s, node("a"), Command::EndValidation { task_id: "t".into(), findings: "The build is broken on this commit".into() });
     let unit = ValidationItem { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: "sha256:unit-c2".into() };
-    let full = item(FULL, ValidationKind::Adequate);
-    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![full.clone(), unit.clone()], scope: vec![], unpassed: vec![] });
+    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items: vec![unit.clone()], scope: vec![], unpassed: vec![] });
+    let round = the(&s, "t").validation.current().cloned().unwrap();
+    assert_eq!((round.number, round.head.as_str(), round.state), (2, C2, RoundState::Validating));
+    assert_eq!(round.items.iter().map(|item| (item.subject.as_str(), item.kind, item.inputs.as_str())).collect::<Vec<_>>(), [(UNIT, ValidationKind::Suite, "sha256:unit-c2")]);
+
     must(&mut s, node("a"), Command::RecordValidation {
         task_id: "t".into(), subject: UNIT.into(), check: ValidationKind::Suite, verdict: ValidationVerdict::Met, reasoning: None, nearest_wrong: None,
-        output: None, evidence: vec![], inputs: unit.inputs.clone(), listed: Some(vec![full.clone(), unit.clone()]), head: None,
+        output: Some("test result: ok".into()), evidence: vec![], inputs: unit.inputs.clone(), listed: None, head: None,
     });
-    let mut judged = record(ValidationVerdict::Met);
-    if let Command::RecordValidation { listed, .. } = &mut judged {
-        *listed = Some(vec![full.clone()]);
-    }
-    must(&mut s, node("a"), judged);
-    let items: Vec<(String, ValidationState)> = the(&s, "t").validation.current().unwrap().items.iter().map(|item| (item.subject.clone(), item.state)).collect();
-    assert_eq!(items, [(FULL.to_owned(), ValidationState::Met)], "the entry a record now backs leaves what the round lists");
-    let Command::RecordCommitReading { reading: mut read, .. } = reading(vec![]) else { unreachable!() };
-    read.ledger = vec![LedgerEntry { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: unit.inputs.clone(), verdict: ValidationVerdict::Met }];
-    read.since = Some(HEAD.into());
-    must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: read });
-    let mut delivery = present("result-1");
-    if let Command::PresentResult { checklist, .. } = &mut delivery {
-        *checklist = vec![ChecklistMark { item: "1".into(), evidence: vec![Evidence { kind: EvidenceKind::Scenario, value: FULL.into(), detail: None }] }];
-    }
-    must(&mut s, node("a"), delivery);
-    assert_eq!(the(&s, "t").final_presentation, Some("result-1".into()), "the delivery is accepted with the ledger as it was");
-}
+    let c3 = "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3";
+    must(&mut s, Actor::System, nothing_listed_at(c3, Some(C2)));
+    must(&mut s, node("a"), present_marked("result-1"));
 
-// spec: task-flow/blocked-delivery/unrecorded-refusal-names-the-exit [unit]
-#[test]
-fn the_refusal_of_an_unrecorded_ledger_entry_without_an_open_round_names_ready_for_validation() {
-    let mut s = approved();
-    must(&mut s, node("a"), ready());
-    must(&mut s, node("a"), record(ValidationVerdict::Met));
-    must(&mut s, node("a"), Command::EndValidation { task_id: "t".into(), findings: "The build is broken on this commit".into() });
-    let unit = LedgerEntry { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: "sha256:unit-c2".into(), verdict: ValidationVerdict::Met };
-    let Command::RecordCommitReading { reading: mut read, .. } = reading(vec![]) else { unreachable!() };
-    read.ledger = vec![unit];
-    must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: read });
-    let refused = exec(&mut s, node("a"), present("result-1")).unwrap_err();
-    assert_eq!(refused.code, "ledger_unrecorded");
-    for wanted in ["billing/unit (suite)", "Call ready_for_validation: it lists these entries", "without removing it from the ledger"] {
-        assert!(refused.message.contains(wanted), "the refusal says «{wanted}»: {}", refused.message);
-    }
-    assert!(!refused.message.contains("remove those entries"), "{}", refused.message);
-}
-
-// spec: task-flow/blocked-delivery/unrecorded-refusal-names-the-exit [unit]
-// spec: task-flow/blocked-delivery/lists-unrecorded-ledger-entries [unit]
-#[test]
-fn more_unrecorded_entries_than_a_refusal_names_are_counted_and_all_listed_for_validation() {
-    let mut s = approved();
-    must(&mut s, node("a"), ready());
-    must(&mut s, node("a"), record(ValidationVerdict::Met));
-    must(&mut s, node("a"), Command::EndValidation { task_id: "t".into(), findings: "The build is broken on this commit".into() });
-    let ledger: Vec<LedgerEntry> = (0..25).map(|n| LedgerEntry { subject: format!("billing/check-{n}"), kind: ValidationKind::Suite, inputs: "sha256:c2".into(), verdict: ValidationVerdict::Met }).collect();
-    let listed = s.to_validate(&"t".into(), vec![], &ledger);
-    let Command::RecordCommitReading { reading: mut read, .. } = reading(vec![]) else { unreachable!() };
-    read.ledger = ledger;
-    must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: read });
-    let refused = exec(&mut s, node("a"), present("result-1")).unwrap_err();
-    assert!(refused.message.contains("25 in all") && refused.message.contains("and 5 more"), "{}", refused.message);
-    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items: listed, scope: vec![], unpassed: vec![] });
-    assert_eq!(the(&s, "t").validation.current().unwrap().items.len(), 25);
+    assert_eq!(the(&s, "t").final_presentation, Some("result-1".into()), "the delivery at c3, which adds the ledger entry, is accepted");
 }
 
 // spec: task-flow/blocked-delivery/conflict-refusal-names-the-exit [unit]
@@ -1213,9 +1162,8 @@ fn delivered_staged() -> DomainState {
 /// `delivered_staged`, with the turn that presented the delivery still to end.
 fn delivered_staged_mid_turn() -> DomainState {
     let mut s = validated();
-    let ledger = staged_items().into_iter().map(|item| crate::LedgerEntry { subject: item.subject, kind: item.kind, inputs: item.inputs, verdict: ValidationVerdict::Met }).collect();
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
-        commit: PR_HEAD.into(), worktree: false, specs: true, owed: vec![], problems: vec![], ledger, stray: vec![], since: Some(HEAD.into()), changed: vec![],
+        commit: PR_HEAD.into(), worktree: false, specs: true, owed: vec![], problems: vec![], since: Some(HEAD.into()), changed: vec![],
         base: Some(HEAD.into()), tip: Some(HEAD.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None } });
     let targets = vec![DeliveryTarget::PullRequest { pr_id: PR.into(), head: PR_HEAD.into() }];
     must(&mut s, node("c"), Command::PresentResult {
@@ -1498,39 +1446,90 @@ fn the_wake_depends_on_the_tasks_state_alone() {
 }
 
 /// `in_validation`, whose validator ends its turn empty while the disk has no room for one more build.
-fn validator_paused_for_the_disk() -> DomainState {
+fn validator_stopped_with_a_short_disk() -> DomainState {
     let (mut s, turn) = validator_with_nothing_waiting();
     must(&mut s, Actor::System, Command::RecordDiskRoom { short: true });
     must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 3, turn, failure: None, failed: None });
     s
 }
-
-// spec: task-flow/stall/no-room-on-disk-pauses [unit]
-#[test]
-fn a_validator_whose_turn_ends_without_room_on_the_disk_is_paused_and_not_counted() {
-    let before = runs(&validator_with_nothing_waiting().0);
-    let s = validator_paused_for_the_disk();
-    let lifecycle = s.lifecycle_of(&"t".into()).unwrap();
-    assert_eq!(lifecycle.awaits(), Some(&alondra_domain::Await::Machine), "the validator waits for the disk");
-    assert!(matches!(s.live_state(&"t".into()), Some(alondra_domain::LiveState::WaitingCapacity(alondra_domain::Capacity::Machine))));
-    assert!(lifecycle.pending_inputs().is_empty(), "nobody wakes it");
-    assert_eq!((lifecycle.empty_turns(), the(&s, "t").stalls), (0, 0), "the turn is not counted as a stop");
-    assert!(!s.interactions.values().any(is_stall_case), "no stall case is opened");
-    assert_eq!((the(&s, "t").stages.handover.clone(), runs(&s)), (None, before), "no new validator starts");
+fn woken_with(s: &DomainState) -> String {
+    let LifecycleRecord::TurnEnded { wake: Some(_), text: Some(text), awaits: None, .. } = last(s, "t") else { panic!("woken: {:?}", last(s, "t")) };
+    text
 }
 
-// spec: task-flow/stall/room-on-disk-resumes [unit]
+// spec: task-flow/stall/short-disk-wakes-at-once [unit]
 #[test]
-fn the_validator_the_disk_paused_resumes_once_there_is_room() {
-    let mut s = validator_paused_for_the_disk();
-    let before = runs(&s);
-    must(&mut s, Actor::System, Command::RecordDiskRoom { short: false });
-    assert!(matches!(last(&s, "t"), LifecycleRecord::Told { text: Some(text), .. } if text == DISK_ROOM_AGAIN), "{:?}", last(&s, "t"));
+fn a_validator_whose_turn_ends_while_the_disk_is_short_is_woken_at_once_and_counted() {
+    let s = validator_stopped_with_a_short_disk();
+    let text = woken_with(&s);
+    assert!(s.disk_short, "the disk is still short");
+    assert!(text.contains("You validate round 1 of task t and have recorded no result"), "{text}");
+    assert!(text.lines().any(|line| line == "The disk has less room than one more build needs. If that stopped you, call wait_for_machine with resource disk and end your turn. If you wait for the user, send them a card: they do not read what you write here."), "{text}");
     let lifecycle = s.lifecycle_of(&"t".into()).unwrap();
-    assert_eq!(lifecycle.pending_inputs().len(), 1, "the same validator gets a turn");
-    assert_eq!(lifecycle.empty_turns(), 0, "no wake is counted");
-    assert_eq!((the(&s, "t").stages.role(), runs(&s)), (Some(ExecutionRole::Validator), before));
-    assert!(DISK_ROOM_AGAIN.contains("no room") && DISK_ROOM_AGAIN.contains("run again what was cut"));
+    assert_eq!((lifecycle.pending_inputs().len(), lifecycle.empty_turns()), (1, 1), "the wake waits to reach it and the stop is counted");
+    assert_ne!(the(&s, "t").running_reason, Some(RunningReason::Disk));
+}
+
+// spec: task-flow/stall/room-leaves-out-the-disk-line [unit]
+#[test]
+fn with_room_on_the_disk_the_wake_does_not_mention_it() {
+    let (mut s, turn) = validator_with_nothing_waiting();
+    must(&mut s, Actor::System, Command::RecordDiskRoom { short: true });
+    must(&mut s, Actor::System, Command::RecordDiskRoom { short: false });
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 3, turn, failure: None, failed: None });
+    let text = woken_with(&s);
+    assert!(!text.lines().any(|line| line.starts_with("The disk has less room")), "{text}");
+}
+
+// spec: task-flow/stall/short-disk-reaches-the-orchestrator [unit]
+#[test]
+fn a_node_that_keeps_stopping_while_the_disk_is_short_reaches_the_orchestrator() {
+    let (mut s, turn) = validator_with_nothing_waiting();
+    must(&mut s, Actor::System, Command::RecordDiskRoom { short: true });
+    let case = stall(&mut s, 3, &turn);
+    assert!(s.disk_short && s.open(&s.interactions[&case]));
+    let wakes = s.lifecycle_journal[&TaskId::from("t")].iter()
+        .filter(|record| matches!(record, LifecycleRecord::TurnEnded { text: Some(text), .. } if text.contains(SHORT_DISK_WAKE))).count();
+    assert_eq!(wakes, usize::from(alondra_domain::EMPTY_TURN_WAKES));
+}
+
+// spec: task-flow/stall/wake-names-plan-sent-back [unit]
+#[test]
+fn a_node_whose_plan_was_sent_back_and_stopped_is_told_to_present_it_again() {
+    let mut s = unstaged();
+    start_turn(&mut s, 1, "turn-a");
+    must(&mut s, Actor::System, plan_card());
+    answer(&mut s, plan_id(), Hold::REQUEST_CHANGES, Some("Write it to a file first")).unwrap();
+    must(&mut s, Actor::System, Command::RecordDecisionSettled { task_id: "t".into(), generation: 1, epoch: 7 });
+    assert_eq!(s.empty_turn(&"t".into()), EmptyTurn::PlanSentBack);
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-a".into(), failure: None, failed: None });
+    let text = woken_with(&s);
+    assert!(text.contains("The user sent your plan back with changes and has no new one in front of them: present it again through plan mode, or ask for what you need with ask."), "{text}");
+    assert!(!s.interactions.values().any(is_stall_case), "no stall case is opened");
+}
+
+/// What 0.3.104 recorded when a turn ended empty with the disk short: a wait for the machine.
+// spec: task-flow/stall/stored-assumed-disk-wait [unit]
+#[test]
+fn a_node_an_older_version_left_waiting_for_the_disk_by_assumption_is_woken_once() {
+    let mut value = serde_json::to_value(validator_stopped_with_a_short_disk()).unwrap();
+    let journal = value["lifecycle_journal"]["t"].as_array_mut().expect("the journal of the task");
+    let ended = journal.last_mut().unwrap().as_object_mut().unwrap();
+    let ended = if ended.contains_key("data") { ended["data"].as_object_mut().unwrap() } else { ended };
+    ended.remove("wake");
+    ended.remove("text");
+    ended.insert("awaits".into(), serde_json::json!({ "on": "machine" }));
+    let mut s: DomainState = serde_json::from_value(value).unwrap();
+    s.derive_loaded_states();
+    assert_eq!(s.lifecycle_of(&"t".into()).unwrap().awaits(), Some(&alondra_domain::Await::Machine));
+    for _ in 0..3 {
+        must(&mut s, Actor::System, Command::RecordDiskRoom { short: true });
+    }
+    let woken: Vec<String> = s.lifecycle_journal[&TaskId::from("t")].iter()
+        .filter_map(|record| match record { LifecycleRecord::AwaitEnded { wake: Some(_), text, .. } => text.clone(), _ => None }).collect();
+    assert_eq!(woken.len(), 1, "{woken:?}");
+    assert!(woken[0].contains("You validate round 1 of task t"), "{woken:?}");
+    assert_eq!(s.lifecycle_of(&"t".into()).unwrap().pending_inputs().len(), 1);
 }
 
 // spec: task-flow/stall/delivered-node-owing-nothing-is-not-paused [unit]
@@ -1540,65 +1539,30 @@ fn a_node_that_delivered_and_ends_its_turn_is_not_paused_for_the_disk() {
     must(&mut s, Actor::System, Command::RecordDiskRoom { short: true });
     must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 3, turn: "turn-v".into(), failure: None, failed: None });
     assert!(matches!(last(&s, "t"), LifecycleRecord::TurnEnded { awaits: None, .. }), "the delivered node waits for no room: {:?}", last(&s, "t"));
-    assert!(!s.waits_for_disk());
     let pending = s.lifecycle_of(&"t".into()).unwrap().pending_inputs().len();
     must(&mut s, Actor::System, Command::RecordDiskRoom { short: false });
     assert!(!matches!(last(&s, "t"), LifecycleRecord::Told { text: Some(text), .. } if text == DISK_ROOM_AGAIN), "{:?}", last(&s, "t"));
     assert_eq!(s.lifecycle_of(&"t".into()).unwrap().pending_inputs().len(), pending, "nobody is told the disk has room");
 }
 
-/// A delivery that still owes work waits for the disk when its turn ends empty, like a task in
-/// progress: the user sent it back, or it runs the work it declared for after the merge.
-// spec: task-flow/stall/delivery-owing-work-is-paused [unit]
+// spec: task-flow/stall/delivery-owing-work-is-woken [unit]
 #[test]
-fn a_delivery_that_owes_work_waits_for_the_disk_when_its_turn_ends() {
-    for case in ["changes", "after the merge"] {
-        let mut s = world();
-        match case {
-            "changes" => {
-                sdk_turn(&mut s, "t", "a");
-                deliver(&mut s, "t", "a", "result");
-                must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: None });
-                let instruction = Instruction::Changes;
-                must(&mut s, user(), Command::SubmitFeedback { merge_failure: None, attachments: vec![], presentation_id: "result".into(),
-                    targets: vec![DeliveryTarget::Text { text: "Done".into() }], body: "Pass the MCP variables too".into(), instruction });
-                must(&mut s, Actor::System, Command::TellNode { task_id: "t".into(), text: instruction.message("Pass the MCP variables too"), from_user: false, answers: None });
-            }
-            _ => {
-                working_after_the_merge(&mut s);
-                must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: None });
-                must(&mut s, Actor::System, Command::TellNode { task_id: "t".into(), text: "Go on with the release".into(), from_user: false, answers: None });
-            }
-        }
-        let replayed = replay(&"t".into(), &s.lifecycle_journal[&TaskId::from("t")]).unwrap();
-        let told = replayed.pending_inputs()[0].as_str().to_owned();
-        must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![
-            RuntimeObservation::TurnStarted { turn: "turn-2".into(), input: told },
-        ] });
-        must(&mut s, Actor::System, Command::RecordDiskRoom { short: true });
-        let stops = |s: &DomainState| (s.lifecycle_of(&"t".into()).unwrap().empty_turns(), the(s, "t").stalls);
-        let before = stops(&s);
-        must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-2".into(), failure: None, failed: None });
-        assert!(matches!(last(&s, "t"), LifecycleRecord::TurnEnded { awaits: Some(_), .. }), "{case}: {:?}", last(&s, "t"));
-        assert!(s.waits_for_disk(), "{case}");
-        assert_eq!(stops(&s), before, "{case}: the turn is not counted as a stop");
-        assert!(!s.interactions.values().any(is_stall_case), "{case}: no stall case is opened");
-        assert_aggregate_rules(&s);
-    }
-}
-
-// spec: task-flow/stall/room-on-disk-resumes [unit]
-#[test]
-fn the_disk_resume_reaches_the_node_once_per_pause() {
-    let mut s = validator_paused_for_the_disk();
-    must(&mut s, Actor::System, Command::RecordDiskRoom { short: false });
-    let told = |s: &DomainState| s.lifecycle_journal[&TaskId::from("t")].iter()
-        .filter(|record| matches!(record, LifecycleRecord::Told { text: Some(text), .. } if text == DISK_ROOM_AGAIN)).count();
-    assert_eq!(told(&s), 1);
-    must(&mut s, Actor::System, Command::RecordDiskRoom { short: false });
+fn a_delivery_the_user_sent_back_is_woken_when_its_turn_ends_while_the_disk_is_short() {
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    deliver(&mut s, "t", "a", "result");
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: None });
+    let instruction = Instruction::Changes;
+    must(&mut s, user(), Command::SubmitFeedback { merge_failure: None, attachments: vec![], presentation_id: "result".into(),
+        targets: vec![DeliveryTarget::Text { text: "Done".into() }], body: "Pass the MCP variables too".into(), instruction });
+    must(&mut s, Actor::System, Command::TellNode { task_id: "t".into(), text: instruction.message("Pass the MCP variables too"), from_user: false, answers: None });
+    start_turn(&mut s, 1, "turn-2");
     must(&mut s, Actor::System, Command::RecordDiskRoom { short: true });
-    must(&mut s, Actor::System, Command::RecordDiskRoom { short: false });
-    assert_eq!(told(&s), 1, "the node is told once per pause, and it was paused once");
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-2".into(), failure: None, failed: None });
+    let lifecycle = s.lifecycle_of(&"t".into()).unwrap();
+    assert!(s.disk_short && lifecycle.awaits().is_none(), "{:?}", last(&s, "t"));
+    assert_eq!((lifecycle.pending_inputs().len(), lifecycle.empty_turns()), (1, 1), "it is woken and the stop is counted: {:?}", last(&s, "t"));
+    assert_aggregate_rules(&s);
 }
 
 // spec: task-flow/continuation/pr-registered-after-continuation-moves-on-cancel [unit]
@@ -1685,7 +1649,7 @@ fn the_rules_of_the_task_flow_never_reach_the_disk_the_network_a_program_or_a_th
 /// that no spec covers, `count` how many there are in all.
 fn covering(commit: &str, specs: bool, uncovered: Vec<String>, count: u32, spec_changes: Vec<SpecFileChange>) -> Command {
     Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
-        commit: commit.into(), worktree: false, specs, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
+        commit: commit.into(), worktree: false, specs, owed: vec![], problems: vec![], since: None, changed: vec![],
         base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes, uncovered, uncovered_count: count, repository: None, shared_ledger: None,
     } }
 }
@@ -2947,7 +2911,7 @@ fn train() -> DomainState {
 /// `repository` is `None`, otherwise in the task's worktree of it; `owed` is what the engine lists.
 fn train_reading(head: &str, repository: Option<&str>, specs: bool, owed: Vec<ValidationItem>) -> Command {
     Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
-        commit: head.into(), worktree: false, specs, owed, problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
+        commit: head.into(), worktree: false, specs, owed, problems: vec![], since: None, changed: vec![],
         base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![],
         uncovered_count: 0, repository: repository.map(Into::into), shared_ledger: None,
     } }
@@ -3322,7 +3286,6 @@ fn a_card_judges_only_a_pending_check_that_asks_for_a_person() {
 /// What Alondra read of `commit` of the pull request with Probata.
 fn probata_reading(commit: &str, owed: Vec<ValidationItem>) -> Command {
     let Command::RecordCommitReading { task_id, mut reading } = pr_reading(commit, owed, vec![]) else { unreachable!() };
-    reading.ledger = probata_items().into_iter().map(|item| LedgerEntry { subject: item.subject, kind: item.kind, inputs: item.inputs, verdict: ValidationVerdict::Met }).collect();
     reading.shared_ledger = Some(Default::default());
     Command::RecordCommitReading { task_id, reading }
 }
@@ -3346,9 +3309,6 @@ fn a_delivery_whose_update_reopened_a_check_goes_back_naming_it() {
 
     assert!(text.contains(LEFT) && !text.contains(REVIEW) && text.contains("nothing to commit") && !text.contains("commit the ledger"), "{text}");
     assert!(told(&s).iter().any(|told| told.contains(LEFT)) || handover(&s).is_some_and(|owed| owed.cause == HandoverCause::WorkReturned), "the task goes back to its work");
-    let reopened = ValidationItem { inputs: "sha256:after-the-update".into(), ..item(LEFT, ValidationKind::Check) };
-    let ledger: Vec<LedgerEntry> = probata_items().into_iter().map(|item| LedgerEntry { subject: item.subject, kind: item.kind, inputs: item.inputs, verdict: ValidationVerdict::Met }).collect();
-    assert_eq!(s.to_validate(&"t".into(), vec![reopened.clone()], &ledger), [reopened], "only what the update reopened is validated again");
 }
 
 // spec: task-flow/probata-delivery/older-tasks-still-read [unit]

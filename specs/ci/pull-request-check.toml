@@ -1,1 +1,2 @@
-exempt = ["tools/measure_round.py", "tools/tests/test_measure_round.py", "tools/tests/test_release_config.py"]
+depends = ["spec-engine"]
+exempt = [".github/workflows/ci.yml", "tools/measure_round.py", "tools/tests/test_measure_round.py", "tools/tests/test_release_config.py", "Cargo.toml", "version.bzl", "docs/ci.md", "tools/prose_decisions_allowlist.tsv", "tools/test_execs.py", "tools/sandbox/README.md"]

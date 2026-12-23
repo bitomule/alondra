@@ -25,8 +25,7 @@ fn ok(s: &mut DomainState, a: Actor, c: Command) -> CommandOutcome {
     exec(s, a, c).unwrap()
 }
 fn state() -> DomainState {
-    let mut s = DomainState::new("epoch");
-    s
+    DomainState::new("epoch")
 }
 fn asked(s: &mut DomainState, actor: Actor, id: &str, maintenance: bool) {
     ok(s, actor, Command::CreateRequest { request_id: id.into(), body: "Several Claude accounts".into(), auto_merge: false, maintenance, message: false });

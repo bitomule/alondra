@@ -181,8 +181,8 @@ const RULE_CLASH: &str = "When a scenario asks for something a rule of the repos
     until, after the later of those rounds, you ask for a change of specs the user decides or ask the user a question the user answers.";
 
 /// What an implementer does before it asks for validation again.
-const SUITES_FIRST: &str = "Before ready_for_validation, run `alondra spec run <component>` for every component the work changed, and `alondra spec run legacy` last, \
-    on the final commit you hand over, and commit the ledger entries they write: ready_for_validation is refused while a suite holds no pass on that commit, \
+const SUITES_FIRST: &str = "Before ready_for_validation, run `alondra spec run` without a component \
+    on the final commit you hand over, and commit the ledger entries it writes: ready_for_validation is refused while a suite holds no pass on that commit, \
     and a suite that fails writes no entry.";
 
 /// The same when Probata reads the specs: its results live outside every branch.
@@ -238,7 +238,7 @@ pub fn validation_packet(state: &DomainState, task: &Task, role: ExecutionRole) 
                 When it lists nothing, deliver with present_result yourself.\n\n{first}", n = round.number)
         }
         ExecutionRole::Implementer => {
-            let feedback = task.final_presentation.as_ref().or(state.interactions.values().filter(|i| i.scope == alondra_domain_model::Scope::Task { task_id: task.id.clone() }).filter(|i| matches!(i.payload, InteractionPayload::Delivery { is_final: true, .. })).map(|i| &i.id).last());
+            let feedback = task.final_presentation.as_ref().or(state.interactions.values().filter(|i| i.scope == alondra_domain_model::Scope::Task { task_id: task.id.clone() }).filter(|i| matches!(i.payload, InteractionPayload::Delivery { is_final: true, .. })).map(|i| &i.id).next_back());
             let said = feedback.and_then(|id| state.interactions.get(id)).and_then(|i| match &i.payload {
                 InteractionPayload::Delivery { feedback, .. } => feedback.last().map(|f| f.body.trim().to_owned()),
                 _ => None,

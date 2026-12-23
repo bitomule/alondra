@@ -4,7 +4,7 @@
   "view": "tasks",
   "key": "tasks",
   "client": "mac",
-  "version": "v594dfd313277586a",
+  "version": "ve00232dab6fe7afe",
   "cursor": "cursor-1",
   "title": "Tasks",
   "status": {
@@ -267,13 +267,13 @@
                 "kind": "view",
                 "key": "task:t-alpha-waiting"
               },
-              "icon": "task",
+              "icon": "mission",
               "title": "Plan the migration",
               "subtitle": "Starting",
               "badges": [
                 {
-                  "text": "Waiting",
-                  "tone": "neutral"
+                  "text": "Working",
+                  "tone": "accent"
                 },
                 {
                   "text": "Demo Garden",
@@ -364,7 +364,7 @@
     },
     {
       "id": "finished",
-      "title": "Completed",
+      "title": "Delivered",
       "count": 1,
       "collapsed": true,
       "items": [],
@@ -387,6 +387,13 @@
           "resolves_card": true
         }
       ]
+    },
+    {
+      "id": "cancelled",
+      "title": "Cancelled",
+      "count": 0,
+      "collapsed": true,
+      "items": []
     }
   ]
 }

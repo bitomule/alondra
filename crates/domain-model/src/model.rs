@@ -1,3 +1,4 @@
+// implements: task-flow/stall
 use super::{obligation_policy::Millis, PrIdentity, PrMissing, PrTracking, SystemCard, Checklist, ChecklistMark, Journals, LifecycleCache, Landed, NodeMcp, ScheduleState, TaskEnding, TaskStages};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -210,6 +211,9 @@ pub struct Task {
     /// What the gate holds its waiting turn for.
     #[serde(default)]
     pub turn_held: Option<crate::running_reason::TurnHold>,
+    /// Since which revision a working slot is its own: until it ends or waits for another task.
+    #[serde(default)]
+    pub slot_since: Option<Revision>,
     /// How the task is ending while its state is Closing: read from its lifecycle, which holds
     /// Done or Cancelled back until every receipt of the ending is in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1692,7 +1696,7 @@ pub struct DomainState {
     #[serde(default, skip_serializing_if = "BranchUpdate::is_default")]
     pub branch_update: BranchUpdate,
     /// Whether the Mac's disk has less room than one more build needs, as the daemon last measured
-    /// it: a turn that ends empty then pauses its node until there is room.
+    /// it: a node woken after an empty turn is then told so.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub disk_short: bool,
     /// The implementer trial the options configured, with how many tasks it has taken.

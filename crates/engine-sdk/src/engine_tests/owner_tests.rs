@@ -1,30 +1,13 @@
 //! Owner transactions of SDK hosts on the real domain database, with the whole engine.
 use alondra_store_sqlite::AsSqlite as _;
-use crate::sdk_owner::SdkOwners as _;
 use crate::domain_store::*;
 use alondra_domain_model::*;
-use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
-use serde_json::{Value, json};
-use std::{path::Path, sync::Arc};
-use alondra_agent_application::{InputMetadata, ObservationNormalizer, ObservedFact};
-use alondra_domain::{RuntimeFact, TaskLifecycle, Trigger};
-use alondra_core::usage::{Share, UsageReading, WindowKind, WindowReading};
-use alondra_provider_contract::{McpServerReport, McpSignInReport, OrderedObservation, PreparedCommand, ProviderBinding, TurnOutcome};
-use alondra_store::{
-    AdapterState, AuthorityScope, CommandEvidence, Committed, CommittedCommand, CommittedControl, ControlAttempt,
-    ControlPermit, DispatchAttempt, DispatchPermit, DispatchReceipt, LifecycleTransaction,
-    ObservationAcceptance, OwnerGrant, UnresolvedCommand, UnresolvedControl,
-};
-use alondra_engine_ports::journal::owner::ObservationRefusal;
+use std::sync::Arc;
+use alondra_provider_contract::{OrderedObservation, TurnOutcome};
+use alondra_store::ObservationAcceptance;
 use crate::domain_runtime::DomainRuntime;
-use alondra_store_sqlite::testing::{Fixture, seeded};
-use alondra_agent_application::{Normalization, ObservationMetadata};
-use alondra_foundation::{ContinuationId, ExecutionStamp, InputId, TurnId, WorkId};
-use alondra_store::InputPayload;
-use alondra_provider_contract::{AdapterError, Capability, Observation, Placement};
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use alondra_foundation::{TurnId, WorkId};
+use alondra_provider_contract::Observation;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::os::unix::fs::OpenOptionsExt;
 use std::sync::mpsc;
@@ -113,6 +96,7 @@ fn publication_follows_the_commit_and_the_acknowledgement_follows_publication() 
         .read(true)
         .write(true)
         .create(true)
+        .truncate(false)
         .mode(0o600)
         .open(fixture.0.join("domain-approval.lock"))
         .unwrap();

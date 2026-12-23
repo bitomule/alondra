@@ -1,3 +1,4 @@
+// implements: task-flow
 //! A command reads the cards in proportion to how many there are, never once per task: the rules
 //! that ask every task whether a card holds it find its cards in one pass over the interactions,
 //! and those cards answer what scanning every interaction answers.
@@ -37,7 +38,7 @@ fn ended(ended: usize) -> DomainState {
     let template = s.tasks[&TaskId::from("task-4")].clone();
     for t in 0..ended {
         let id = TaskId::from(format!("ended-{t}").as_str());
-        s.tasks.insert(id.clone(), Task { id, state: TaskState::Done, agent_id: None, final_presentation: None, ..template.clone() });
+        s.tasks.insert(id.clone(), Task { id, state: TaskState::Done, agent_id: None, final_presentation: None, slot_since: None, ..template.clone() });
     }
     s
 }

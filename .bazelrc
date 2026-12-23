@@ -10,10 +10,11 @@ common --symlink_prefix=.bazel-links/bazel-
 build --macos_minimum_os=26.0
 build -c opt
 
-# Tests compile their Rust at opt-level 0: a round's compiling and linking take about half as long,
-# and rustc turns debug assertions on with it. Swift and C keep -c opt, where the Apple suites pass.
+# Rust compiles at opt-level 0: a round's compiling and linking take about half as long, and rustc
+# turns debug assertions on with it. `build`, `run` and `test` share it, so going from one to another
+# recompiles nothing. Swift and C keep -c opt, where the Apple suites pass.
 # `build:ci` and `build:release` below empty the flag again, so what ships and what CI runs do not change.
-test --@rules_rust//rust/settings:extra_rustc_flags=-Copt-level=0
+build --@rules_rust//rust/settings:extra_rustc_flags=-Copt-level=0
 
 # The libraries and binaries of this repository compile incrementally (bazel/rules/rust.bzl): an edit
 # recompiles only what it changed in each crate it reaches, instead of every crate above it from
@@ -31,6 +32,10 @@ build --@rules_rust//rust/settings:clippy.toml=//:clippy.toml
 build --@rules_rust//rust/settings:clippy_flags=-Aclippy::all,-Dclippy::disallowed_methods
 build --aspects=@rules_rust//rust:defs.bzl%rust_clippy_aspect
 build --output_groups=+clippy_checks
+
+# The full lint: every clippy group and every rustc warning is an error. The aspect and output
+# group come from `build` above, so only the flags change; tests keep the narrower flags.
+build:clippy --@rules_rust//rust/settings:clippy_flags=-Dwarnings,-Dclippy::all,-Cincremental=../../rustc-incremental-clippy
 
 # BuildBuddy remote cache, opt-in: `--config=buildbuddy` reads it, `--config=upload` also writes.
 # A fresh clone builds without sending anything to a third party. On the maintainer's Mac,

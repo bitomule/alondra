@@ -4,7 +4,7 @@
   "view": "tasks",
   "key": "tasks",
   "client": "tui",
-  "version": "vee9348dc655e68cc",
+  "version": "v9a31719faee74102",
   "cursor": "cursor-1",
   "title": "Tareas",
   "status": {
@@ -265,13 +265,13 @@
                 "kind": "view",
                 "key": "task:t-alpha-waiting"
               },
-              "icon": "task",
+              "icon": "mission",
               "title": "Plan the migration",
               "subtitle": "Arrancando",
               "badges": [
                 {
-                  "text": "En espera",
-                  "tone": "neutral"
+                  "text": "Trabajando",
+                  "tone": "accent"
                 },
                 {
                   "text": "Demo Garden",
@@ -363,7 +363,7 @@
     },
     {
       "id": "finished",
-      "title": "Completadas",
+      "title": "Entregadas",
       "count": 1,
       "collapsed": true,
       "items": [],
@@ -387,6 +387,13 @@
           "resolves_card": true
         }
       ]
+    },
+    {
+      "id": "cancelled",
+      "title": "Canceladas",
+      "count": 0,
+      "collapsed": true,
+      "items": []
     }
   ]
 }

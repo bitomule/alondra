@@ -1,8 +1,8 @@
+// implements: task-flow
 use super::*;
 pub use crate::testing::{Fixture, agent, execute, seeded};
 use crate::testing::envelope;
 use std::collections::BTreeSet;
-use std::os::unix::fs::DirBuilderExt;
 use std::{fs, path::PathBuf};
 use alondra_domain_rules::Apply as _;
 fn attachment(id: &str) -> AttachmentRef {
@@ -676,7 +676,7 @@ fn an_unsupported_schema_is_refused_without_replacing_the_database() {
             assert_eq!(fs::read(fixture.path()).unwrap(), bytes);
             assert!(!fixture.0.read_dir().unwrap().any(|entry|
                 entry.unwrap().file_name().to_string_lossy().contains(".old-")));
-            let preserved = Connection::open(&fixture.path()).unwrap();
+            let preserved = Connection::open(fixture.path()).unwrap();
             assert_eq!(preserved.pragma_query_value(None, "user_version", |row|
                 row.get::<_, i64>(0)).unwrap(), other);
             assert_eq!(preserved.query_row("SELECT body FROM requests", [], |row|
@@ -751,7 +751,7 @@ fn crash_recovery_preserves_committed_work_and_receipts_before_schema_admission(
             let after = fs::metadata(fixture.path()).unwrap();
             assert_eq!((after.dev(), after.ino()), (before.dev(), before.ino()));
             assert!(!fixture.0.read_dir().unwrap().any(|entry| entry.unwrap().file_name().to_string_lossy().contains(".old-")));
-            let preserved = Connection::open(&fixture.path()).unwrap();
+            let preserved = Connection::open(fixture.path()).unwrap();
             assert_eq!(preserved.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)).unwrap(), committed_schema);
             assert_eq!(preserved.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0)).unwrap(), "ok");
             assert_eq!(preserved.query_row("SELECT body FROM requests WHERE id='retained'", [], |r| r.get::<_, String>(0)).unwrap(), "Committed work");
@@ -2652,6 +2652,24 @@ fn launched_tasks_answers_for_every_task_in_one_statement() {
         assert_eq!(launched.contains(task), store.task_was_launched(task).unwrap(), "{task:?}");
     }
     assert!(store.launched_tasks(&[]).unwrap().is_empty());
+}
+
+#[test]
+fn the_slot_of_a_task_is_stored_and_a_store_of_before_opens_with_none() {
+    let fixture = Fixture::new();
+    let path = fixture.path();
+    let open = || DomainStore::open(&path, &alondra_domain_rules::Rules).unwrap();
+    let mut store = open();
+    seeded(&mut store);
+    store.conn.execute("UPDATE tasks SET slot_since=3 WHERE id='task-1'", []).unwrap();
+    drop(store);
+
+    let mut store = open();
+    assert_eq!(store.load().unwrap().tasks[&TaskId::from("task-1")].slot_since, Some(3));
+    store.conn.execute_batch("ALTER TABLE tasks DROP COLUMN slot_since;").unwrap();
+    drop(store);
+
+    assert_eq!(open().load().unwrap().tasks[&TaskId::from("task-1")].slot_since, None);
 }
 
 #[test]

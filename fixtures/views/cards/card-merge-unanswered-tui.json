@@ -4,12 +4,12 @@
   "view": "card",
   "key": "card:d",
   "client": "tui",
-  "version": "v7c073777ec37763e",
+  "version": "v7feae3cef06cf582",
   "cursor": "cursor-1",
   "title": "Review the result",
   "status": {
-    "version": "vd67e0ea9b36d3c78",
-    "summary": "1 to read · 0 tasks working",
+    "version": "v7eddd7aa3e0c7391",
+    "summary": "1 to read · 1 task working",
     "summary_parts": [
       {
         "id": "to_read",
@@ -19,7 +19,7 @@
       },
       {
         "id": "working",
-        "count": 0,
+        "count": 1,
         "one": "{count} task working",
         "other": "{count} tasks working"
       }
@@ -39,7 +39,7 @@
       {
         "id": "working",
         "label": "working",
-        "value": 0
+        "value": 1
       },
       {
         "id": "needs_you",
@@ -49,7 +49,7 @@
       {
         "id": "queued",
         "label": "queued",
-        "value": 1
+        "value": 0
       }
     ],
     "gauges": [],
@@ -122,8 +122,8 @@
                 "key": "task:t"
               },
               "state": {
-                "text": "Waiting",
-                "tone": "neutral"
+                "text": "Working",
+                "tone": "accent"
               }
             }
           ],

@@ -21,8 +21,8 @@ deadlines that each say why they exist, and tests that prove no task is left sta
 
 | State | When |
 |---|---|
-| Working | A turn runs, work of the node's own runs in the background, or the work it declared for after the merge runs |
-| Waiting | It goes on by itself: a slot of the gate (with its place), memory, disk, the provider's usage limit (with its reset time), the provider's API, another task or pull request, or a short step of Alondra's own |
+| Working | A turn runs, work of the node's own runs in the background, the work it declared for after the merge runs, or Alondra does a step of its own for a task that owns a slot |
+| Waiting | It goes on by itself: a slot of the gate (with its place), memory, disk, the provider's usage limit (with its reset time), the provider's API, another task or pull request, or a short step of Alondra's own for a task with no slot |
 | Needs you | A card of yours is open that is not its delivery, and the inbox lists it |
 | Paused | You paused it, or interrupted its turn |
 | Delivered | Its result is presented: for your review, held behind another task, or accepted and closing |
@@ -45,16 +45,16 @@ window, the TUI, `alondra status` and the Live Activity all read it:
 
 | Group | When | Block of the Tasks list |
 |---|---|---|
-| Working | It holds a slot of the working limit: a turn, a step Alondra takes for it, or commands that still run | Trabajando / Working |
-| Inbox | It holds no slot and waits for you: a card to answer, act on or test, or its result or plan to review | Bandeja / Inbox |
+| Inbox | It waits for you: a card to answer, act on or test, or its result or plan to review, even while a command of its own still runs | Bandeja / Inbox |
+| Working | It uses a slot of the working limit: a turn, a step Alondra takes for it, its merge or its closing included, or commands that still run | Trabajando / Working |
 | Queued | Any other open task: it waits for a slot, memory, disk, a usage limit, the provider, another task or a step, or you paused it | En cola / Queued |
 
-Holding a slot wins over a card, so the working count is always the number of slots in use
-(`ReadIndex::slots`); a task that ended is in none. The row of each task still says what it waits
+A task that owns a slot and lends it while it waits is not working, so the working count is always the
+number of slots in use (`ReadIndex::slots`); a task that ended is in none. The row of each task still says what it waits
 for. The decision is `specs/task-screens/adr/three-task-counts.md`.
 
 Every task that has not ended is in exactly one block of the Tasks list, and it never depends on its
-request: `task_bucket` in `crates/views/src/tasks.rs` puts an open task in the active list whether its
+request: `task_bucket` in `crates/views/src/task_lists.rs` puts an open task in the active list whether its
 request is closed, cleared or missing, and a request is closed or cleared only while none of its tasks
 is open (the domain reopens it when one starts again). Only an ended task leaves the active list.
 `every_open_task_is_in_exactly_one_block_whatever_its_request_says` enumerates every task state against
@@ -66,9 +66,11 @@ cards the inbox lists. Labels, icons, detail lines, blocks, counters, the Live A
 gate's slots all read it (`classify` in `crates/views/src/task_state.rs`, and `Tally` with the slot
 for blocks and counts); clients never compute a state.
 
-A step of Alondra's own (starting a session, handing an input or an answer, waking a node) holds a
-slot of the gate and is not work: the header says how many tasks work, the queue says how many
-slots are taken, and both numbers come from the same computation.
+A step of Alondra's own (starting a session, handing an input or an answer, waking a node, merging)
+counts as work while its task owns a slot of the gate: the row reads Working and says which step it is.
+A task owns its slot until it ends or waits for another task, and lends it while it waits for you or
+nobody can move it (`docs/architecture/admission.md`). The header's count of tasks at work and the
+gate's count of slots taken come from the same computation.
 
 ## A task in stages
 

@@ -322,7 +322,7 @@ impl GhCli {
 
     async fn output(&self, args: &[&str], dir: Option<&std::path::Path>, limit: Duration) -> Result<std::process::Output, GhFailure> {
         self.starting(args)?;
-        let mut command = tokio::process::Command::new(&self.program);
+        let mut command = alondra_foundation::outside::AsyncCommand::new(&self.program);
         command.args(args).kill_on_drop(true);
         if self.authenticated && args.first() != Some(&"auth") {
             let host = host_of(args);
@@ -345,7 +345,7 @@ impl GhCli {
         if let Some(token) = self.tokens.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(host) {
             return Ok(token.clone());
         }
-        let mut command = tokio::process::Command::new(&self.program);
+        let mut command = alondra_foundation::outside::AsyncCommand::new(&self.program);
         command.args(["auth", "token", "--hostname", host]).kill_on_drop(true);
         let signed_out = || GhFailure::Exit(Some(4), format!("gh has no sign-in for {host}"));
         let output = match self.within(limit, command.output()).await {

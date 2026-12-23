@@ -4,7 +4,7 @@
   "view": "task",
   "key": "task:t-1",
   "client": "mac",
-  "version": "v07eb9d8fa85fbb9d",
+  "version": "vb8a55892f7af0512",
   "cursor": "cursor-1",
   "title": "Build a feature",
   "status": {
@@ -409,7 +409,7 @@
             },
             {
               "label": "Modelo",
-              "value": "Opus"
+              "value": "Opus 5.5"
             }
           ]
         }

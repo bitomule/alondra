@@ -1,3 +1,4 @@
+// implements: task-flow
 //! What Alondra reads of a task's worktrees before it takes a command about its specs or a final
 //! delivery: the engine's reading of a proposal, and the spec files a branch changed without the
 //! user's approval. Both read what the branch committed, from git's objects, never a file put on
@@ -5,9 +6,9 @@
 use alondra_engine_ports::Runtime;
 use alondra_domain_model::specs::{self, KeptImages, Overlay, SpecCheck, SpecFile, SpecFiles, SpecLevel, SpecMode, SpecProblem, MAX_MOCKUP_BYTES};
 use alondra_engine_ports::kept_images::HomeImages;
-use alondra_engine_ports::spec_worktrees::SpecWorktrees;
+use alondra_engine_ports::spec_worktrees::{SpecSource, SpecWorktrees};
 use alondra_domain_model::spec_summary::{SpecSummary, SummaryBlock};
-use alondra_domain_model::{Command, Deliverer, DeliveryCheck, DomainError, DomainState, Task, TaskId};
+use alondra_domain_model::{Command, Deliverer, DeliveryCheck, DomainError, DomainState, PrState, Task, TaskId};
 
 fn unreadable(error: impl std::fmt::Display) -> DomainError {
     DomainError::new("worktree_unreadable", format!(
@@ -15,8 +16,9 @@ fn unreadable(error: impl std::fmt::Display) -> DomainError {
 }
 
 /// What the engine reads of the task's own worktree with `changes` over it: its last commit, the
-/// approved files Alondra wrote into it, then `changes`. What each file held before comes from
-/// where the branch leaves its base. Off where nothing reads worktrees or the task has none.
+/// approved changes it lacks and no merged pull request brought to it, then `changes`. What each
+/// file held before comes from where the branch leaves its base. Off where nothing reads worktrees
+/// or the task has none.
 pub(crate) fn read(domain: &dyn Runtime, state: &DomainState, task: &TaskId, changes: &SpecFiles) -> Result<SpecCheck, DomainError> {
     let Some(port) = domain.ports().spec_worktrees() else { return Ok(SpecCheck::default()) };
     read_with(&*port, &HomeImages::new(domain.home()), state, task, changes)
@@ -25,10 +27,12 @@ pub(crate) fn read(domain: &dyn Runtime, state: &DomainState, task: &TaskId, cha
 pub(crate) fn read_with(port: &dyn SpecWorktrees, images: &dyn KeptImages, state: &DomainState, task: &TaskId, changes: &SpecFiles) -> Result<SpecCheck, DomainError> {
     let Some(root) = port.own(state, task) else { return Ok(SpecCheck::default()) };
     let head = port.head(&root).map_err(unreadable)?;
-    let mut over = state.tasks.get(task).and_then(|task| task.specs.approved.as_ref()).map(|approved| approved.allowed()).unwrap_or_default();
+    let approved = state.tasks.get(task).and_then(|task| task.specs.approved.as_ref());
+    let mut over = approved.map(|approved| approved.over(&*head, &merged_commits(port, state, task, &root), images)).unwrap_or_default();
     over.extend(changes.iter().map(|(path, content)| (path.clone(), content.clone())));
     let with_approved = Overlay { base: &*head, changes: &over, images };
-    let mut check = specs::check(&with_approved, changes, images);
+    let approved_files = approved.map(|approved| approved.files.clone()).unwrap_or_default();
+    let mut check = specs::check_with_approved(&with_approved, changes, &approved_files, images);
     if check.dirs.probata && check.mode != SpecMode::Off && check.problems.is_empty() {
         let found = port.probata_proposal(&root, &over).map_err(unreadable)?;
         check.problems = found.into_iter().map(|problem| SpecProblem { path: problem.path, line: problem.line, code: "probata".into(), message: problem.message }).collect();
@@ -39,6 +43,18 @@ pub(crate) fn read_with(port: &dyn SpecWorktrees, images: &dyn KeptImages, state
         }
     }
     Ok(check)
+}
+
+/// The last commit of each merged pull request of `task` in the repository of its worktree at
+/// `root`, those git can still read.
+fn merged_commits(port: &dyn SpecWorktrees, state: &DomainState, task: &TaskId, root: &std::path::Path) -> Vec<SpecSource> {
+    let Some(task) = state.tasks.get(task) else { return vec![] };
+    let normalized = alondra_domain_model::normalize_pr_repository;
+    let own = port.origin(root).map(|origin| normalized(&origin));
+    state.task_prs(task)
+        .filter(|pr| pr.state == PrState::Merged && own.as_ref().is_none_or(|own| *own == normalized(&pr.repository)))
+        .filter_map(|pr| port.commit(root, pr.merged_head.as_ref().unwrap_or(&pr.head)).ok())
+        .collect()
 }
 
 /// Keeps the mockup of each file of a change: from the worktree file its `source` names for an

@@ -11,7 +11,6 @@ use crate::domain_store::StoreError;
 use alondra_core::clock;
 use alondra_domain_model::{BranchRefreshState, Command, DeliveryTarget, DomainState, Instruction, MergeFailure, PrId, PrState, PullRequest};
 use crate::domain_github::pr_url;
-use alondra_engine_ports::Runtime as _;
 use alondra_engine_ports::Runtime;
 use alondra_engine_ports::branch_refresh::{BranchRefresher, DeliveredUpdates, Outcome, Planned, RefreshRequest, Updating};
 use alondra_engine_ports::github::PrMerger;

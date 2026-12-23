@@ -1,4 +1,4 @@
-<!-- input rust 0beb7954696fbdee23d0be5b10b0adbc22ae27c643a650f7c3c13b151c32de11 -->
+<!-- input rust c88b9a09c2edf0e109a434124f33ae74591f4d47e428f75eae9fd0821fd3df00 -->
 <!-- input agent-host 6c1d3a28ff37edd985ead260697cbec4b58d011f57ced48ddfc89e799fe7bdbf -->
 <!-- input swift 5e3a984143a16160bef20b810ed7bb645d3a71727de7dbe6d105fead2661a976 -->
 <!-- input node f62c4c8cd4cc1614d8ec6c8e7989c589f9756c982fa5e76326c62251c71ec1bb -->
@@ -28305,7 +28305,7 @@ DEALINGS IN THE SOFTWARE.
 
 #### MIT OR Apache-2.0
 
-Used by: probata 0.8.1
+Used by: probata 0.8.2
 
 ````text
 Apache License

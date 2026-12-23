@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: ci
 """Every build but a release and CI compiles the repository's libraries and binaries incrementally, never
 sandboxed; clippy never does and is cached everywhere; third-party crates keep their cache."""
 import os
@@ -92,7 +93,7 @@ class ReleaseConfigTests(unittest.TestCase):
 
     def test_a_release_and_ci_compile_from_scratch(self):
         self.assertIsNone(switch(self.rc, "build"), "the switch defaults to incremental in its BUILD file")
-        self.assertNotIn(EXTRA, self.default)
+        self.assertEqual(self.default.get(EXTRA), ["-Copt-level=0"], "build, run and test share it")
         for config, name in ((self.release, "build:release"), (self.ci, "build:ci")):
             self.assertEqual(switch(self.rc, name), "false")
             self.assertEqual(config.get(EXTRA), [])
@@ -130,8 +131,8 @@ class ReleaseConfigTests(unittest.TestCase):
     def test_every_bazel_call_of_a_release_uses_the_release_config(self):
         self.assertIn("RELEASE_CONFIG = '--config=release'", self.script)
         calls = re.findall(r"run\('bazelisk'[^\n]*", self.script)
-        self.assertEqual(calls, ["run('bazelisk', command, RELEASE_CONFIG, UPLOAD_CONFIG, *args, capture=capture)"])
-        self.assertIn("UPLOAD_CONFIG = '--config=upload'", self.script)
+        self.assertEqual(calls, ["run('bazelisk', *CACHE.startup, command, RELEASE_CONFIG, *CACHE.configs, *args, *CACHE.last, capture=capture, env=environment)"])
+        self.assertIn("CACHE = Cache(configs=('--config=upload',))", self.script)
 
     def test_the_settings_reader_takes_the_last_value_and_an_empty_one(self):
         rc = f"build {EXTRA}-Cincremental=a\nbuild:release {EXTRA}\nbuild {EXTRA}-Cincremental=b,-Cx\n"

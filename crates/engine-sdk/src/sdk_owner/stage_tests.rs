@@ -4,7 +4,6 @@
 use crate::domain_runtime::DomainRuntime;
 use crate::domain_store::provider_transition::Phase;
 use crate::provider_transition::TransitionsOf as _;
-use alondra_engine_admission::AdmissionOf as _;
 use alondra_core::model_selection::{ModelKey, ModelProfile, TaskSelection};
 use alondra_domain_model::{SpecLevel, SpecMode, ValidationItem, ValidationKind, ValidationVerdict};
 use super::*;
@@ -123,7 +122,7 @@ fn implementer_prompt(slice: &Slice) -> String {
 
 /// The last packet an implementer of the task started from, with its first input.
 fn last_implementer_prompt(slice: &Slice) -> String {
-    slice.prompts().into_iter().filter(|prompt| prompt.contains("You are the implementer of this task")).last()
+    slice.prompts().into_iter().rfind(|prompt| prompt.contains("You are the implementer of this task"))
         .unwrap_or_else(|| panic!("an implementer is told its stage: {:?}", slice.prompts().iter().map(|prompt| prompt.chars().take(200).collect::<String>()).collect::<Vec<_>>()))
 }
 
@@ -709,8 +708,8 @@ async fn a_task_whose_plan_and_specs_outgrew_the_old_packet_hands_over_to_its_im
     assert_eq!(state.tasks[&task].selection.as_ref().and_then(|selection| selection.effective.as_ref()).map(|model| model.model.model.as_str()), Some("claude-fixture"),
         "the implementer starts on the model with no window in its catalog");
     let prompt = last_implementer_prompt(&slice);
-    for at in 0..11 {
-        assert!(prompt.contains(&items[at].subject) && prompt.contains(&reasoning(at)), "unmet validation {at} reaches the implementer whole: {}", prompt.chars().take(4000).collect::<String>());
+    for (at, item) in items.iter().enumerate().take(11) {
+        assert!(prompt.contains(&item.subject) && prompt.contains(&reasoning(at)), "unmet validation {at} reaches the implementer whole: {}", prompt.chars().take(4000).collect::<String>());
     }
     assert!(prompt.len() < 60_000, "the packet no longer holds the plan or the specs: {} bytes", prompt.len());
     for spec in &specs {
@@ -931,7 +930,7 @@ async fn within<T>(expected: impl std::future::Future<Output = T>) -> T {
 
 /// The last packet a validator of the task started from, with its first input.
 fn last_validator_prompt(slice: &Slice) -> String {
-    slice.prompts().into_iter().filter(|prompt| prompt.contains("You are the validator of this task")).last()
+    slice.prompts().into_iter().rfind(|prompt| prompt.contains("You are the validator of this task"))
         .unwrap_or_else(|| panic!("a validator is told its stage: {:?}", slice.prompts().iter().map(|prompt| prompt.chars().take(200).collect::<String>()).collect::<Vec<_>>()))
 }
 
@@ -950,9 +949,9 @@ fn present_pr(slice: &Slice, by: &Actor, id: &str, head: &str) -> Vec<DeliveryTa
 }
 
 /// What Alondra read of `commit` before its delivery: nothing left to validate on it.
-fn read(slice: &Slice, commit: &str, ledger: Vec<alondra_domain_model::LedgerEntry>) {
+fn read(slice: &Slice, commit: &str) {
     slice.run(&system(), &format!("reading-{commit}"), Command::RecordCommitReading { task_id: TASK.into(), reading: alondra_domain_model::CommitReading {
-        commit: commit.into(), worktree: false, specs: true, owed: vec![], problems: vec![], ledger, stray: vec![], since: Some(HEAD.into()), changed: vec![],
+        commit: commit.into(), worktree: false, specs: true, owed: vec![], problems: vec![], since: Some(HEAD.into()), changed: vec![],
         base: Some(HEAD.into()), tip: Some(HEAD.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None } });
 }
 
@@ -1004,7 +1003,7 @@ async fn work_that_comes_back_after_its_implementer_delivered_it_starts_a_new_im
         let task: TaskId = TASK.into();
         let s1 = implementing(&slice).await;
         register_pr(&slice, HEAD1);
-        read(&slice, HEAD1, vec![]);
+        read(&slice, HEAD1);
         let targets = present_pr(&slice, &assigned(&slice), "final", HEAD1);
         let by = if instruction == Instruction::Changes { user() } else { system() };
         slice.run(&by, "back", Command::SubmitFeedback { attachments: vec![], presentation_id: "final".into(), targets, body: back.into(), instruction, merge_failure: merge_failure.clone() });
@@ -1035,7 +1034,7 @@ async fn a_validator_whose_delivered_pull_request_moved_is_replaced_by_a_new_ses
     let validator = assigned(&slice);
     slice.run(&validator, "met", Command::RecordValidation { task_id: task.clone(), subject: item.subject.clone(), check: item.kind, verdict: ValidationVerdict::Met,
         reasoning: None, nearest_wrong: None, output: Some("test result: ok. 3 passed".into()), evidence: vec![], inputs: item.inputs.clone(), listed: None, head: None });
-    read(&slice, HEAD1, vec![alondra_domain_model::LedgerEntry { subject: item.subject.clone(), kind: item.kind, inputs: item.inputs.clone(), verdict: ValidationVerdict::Met }]);
+    read(&slice, HEAD1);
     present_pr(&slice, &validator, "validated", HEAD1);
     slice.run(&system(), "moved", Command::ObservePrState { pr_id: "pr-notes".into(), head: HEAD2.into(), base: "main".into(), state: PrState::Open, merged_head: None });
     assert!(request_stage(&slice.domain), "a new validator takes the moved commit");

@@ -1,139 +1,63 @@
-use std::path::{Path, PathBuf};
+// implements: worktree-volume
+use std::path::Path;
 
 use alondra_core::options::{OptionsFile, WorktreesRoot};
-use anyhow::{Context, Result, bail};
+pub use alondra_core::worktree_volume::{Command, Output};
+use alondra_core::worktree_volume::{self as volumes, Blocked, FOLDER, DISKUTIL, MDUTIL, MOUNT, Failed, Runner, Settings, TMUTIL, Unresolved, Volume};
+use anyhow::{Result, anyhow, bail};
 use serde_json::Value;
 
 use super::system::{Memory, System};
 use super::ui::{Cancelled, Ui};
 use super::{Env, Fix, Group, Outcome, Status};
 
-const NAME: &str = "AlondraWorktrees";
-const MOUNT: &str = "/Volumes/AlondraWorktrees";
-const FOLDER: &str = "worktrees";
-const DISKUTIL: &str = "/usr/sbin/diskutil";
-const MDUTIL: &str = "/usr/bin/mdutil";
-const TMUTIL: &str = "/usr/bin/tmutil";
+/// Lets the shared volume code run its programs through doctor's `System`.
+struct Through<'a>(&'a dyn System);
 
-/// A program doctor runs about the volume, always as the signed-in account. With `plist`, its
-/// property list comes back as JSON.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Command {
-    pub program: &'static str,
-    pub args: Vec<String>,
-    pub plist: bool,
+impl Runner for Through<'_> {
+    fn run(&self, command: &Command) -> Result<Output, String> {
+        self.0.worktree_command(command).map_err(|error| error.to_string())
+    }
 }
 
-impl Command {
-    pub fn new(program: &'static str, args: &[&str]) -> Self {
-        Self { program, args: args.iter().map(|arg| (*arg).into()).collect(), plist: false }
+impl Settings for Through<'_> {
+    fn make_folder(&self, path: &Path) -> Result<(), String> {
+        self.0.make_worktrees_dir(path).map_err(|error| error.to_string())
     }
 
-    pub fn plist(program: &'static str, args: &[&str]) -> Self {
-        Self { plist: true, ..Self::new(program, args) }
+    fn set_root(&self, root: &WorktreesRoot) -> Result<(), String> {
+        self.0.set_worktrees(root).map_err(|error| error.to_string())
     }
+}
 
-    pub fn mutates(&self) -> bool {
-        let first = self.args.first().map(String::as_str);
-        match self.program {
-            DISKUTIL => first == Some("mount") || self.args.get(1).is_some_and(|arg| arg == "addVolume"),
-            MDUTIL => first == Some("-i"),
-            TMUTIL => first == Some("addexclusion"),
-            _ => true,
+fn failure(failed: Failed) -> anyhow::Error {
+    match failed {
+        Failed::Command(command) => {
+            let command = command.shown();
+            anyhow!(trf!("Command failed: {command}", "La orden falló: {command}"))
         }
+        Failed::Unreadable(what) => anyhow!(what),
     }
-
-    pub fn is_inventory(&self) -> bool {
-        self.program == DISKUTIL && self.args.first().is_some_and(|arg| arg == "apfs") && self.args.get(1).is_some_and(|arg| arg == "list")
-    }
-
-    fn shown(&self) -> String {
-        std::iter::once(self.program).chain(self.args.iter().map(String::as_str)).map(quoted).collect::<Vec<_>>().join(" ")
-    }
-}
-
-fn quoted(word: &str) -> String {
-    if !word.is_empty() && word.chars().all(|c| c.is_ascii_alphanumeric() || "/._-".contains(c)) {
-        word.into()
-    } else {
-        format!("'{}'", word.replace('\'', "'\\''"))
-    }
-}
-
-pub struct Output {
-    pub success: bool,
-    pub text: String,
 }
 
 fn run(sys: &dyn System, command: Command) -> Result<String> {
-    let output = sys.worktree_command(&command)?;
-    if !output.success {
-        let command = command.shown();
-        bail!(trf!("Command failed: {command}", "La orden falló: {command}"));
-    }
-    Ok(output.text)
-}
-
-fn plist(sys: &dyn System, program: &'static str, args: &[&str]) -> Result<Value> {
-    Ok(serde_json::from_str(&run(sys, Command::plist(program, args))?)?)
-}
-
-fn text<'a>(value: &'a Value, name: &str) -> Option<&'a str> {
-    value.get(name).and_then(Value::as_str).filter(|text| !text.is_empty())
-}
-
-struct Volume {
-    id: String,
-    name: String,
-    mount: Option<PathBuf>,
-}
-
-impl Volume {
-    /// Whether this is the folder doctor sets up on its own volume. Any other folder is the user's:
-    /// doctor reports it and never changes its volume.
-    fn holds_our_folder(&self, folder: &Path) -> bool {
-        self.name.eq_ignore_ascii_case(NAME)
-            && match &self.mount {
-                Some(mount) => mount.join(FOLDER) == folder,
-                None => folder.file_name().is_some_and(|name| name == FOLDER),
-            }
-    }
+    volumes::run(&Through(sys), command).map_err(failure)
 }
 
 fn volume(sys: &dyn System, id: &str) -> Result<Volume> {
-    let info = plist(sys, DISKUTIL, &["info", "-plist", id])?;
-    Ok(Volume {
-        id: text(&info, "VolumeUUID").context("diskutil: VolumeUUID")?.into(),
-        name: text(&info, "VolumeName").unwrap_or_default().into(),
-        mount: text(&info, "MountPoint").map(PathBuf::from),
-    })
+    volumes::volume(&Through(sys), id).map_err(failure)
 }
 
-/// The identity of the volume called `AlondraWorktrees`, mounted or not.
 fn existing(sys: &dyn System) -> Result<Option<String>> {
-    let inventory = plist(sys, DISKUTIL, &["apfs", "list", "-plist"])?;
-    let containers = inventory.get("Containers").and_then(Value::as_array).context("diskutil: Containers")?;
-    Ok(containers
-        .iter()
-        .filter_map(|container| container.get("Volumes").and_then(Value::as_array))
-        .flatten()
-        .find(|volume| text(volume, "Name").is_some_and(|name| name.eq_ignore_ascii_case(NAME)))
-        .and_then(|volume| text(volume, "APFSVolumeUUID"))
-        .map(str::to_owned))
+    volumes::existing(&Through(sys)).map_err(failure)
 }
 
 fn container(sys: &dyn System) -> Result<String> {
-    let info = plist(sys, DISKUTIL, &["info", "-plist", "/System/Volumes/Data"])?;
-    Ok(text(&info, "APFSContainerReference").context("diskutil: APFSContainerReference")?.into())
+    volumes::container(&Through(sys)).map_err(failure)
 }
 
 fn excluded(sys: &dyn System, folder: &str) -> Option<bool> {
-    let result = plist(sys, TMUTIL, &["isexcluded", "-X", folder]).ok()?;
-    match result.as_array()?.first()?.get("IsExcluded")? {
-        Value::Bool(value) => Some(*value),
-        Value::Number(value) => value.as_u64().map(|n| n != 0),
-        _ => None,
-    }
+    volumes::excluded(&Through(sys), folder)
 }
 
 fn options(sys: &dyn System) -> Result<OptionsFile> {
@@ -204,11 +128,34 @@ fn check_folder(sys: &dyn System, root: &WorktreesRoot, outcome: &mut Outcome) {
         "New worktrees: {path} · mounted · {backup} · Spotlight: {spotlight}",
         "Worktrees nuevos: {path} · montado · {backup} · Spotlight: {spotlight}"
     );
+    if ours {
+        outcome.detail.push_str(tr!(" · configured automatically", " · configurado automáticamente"));
+    }
 }
 
-fn creation(container: &str) -> Command {
-    Command::new(DISKUTIL, &["apfs", "addVolume", container, "APFS", NAME])
+/// Fails for every open task whose worktree, its own or a subagent's, is not in the worktrees folder.
+pub fn check_outside(env: &Env) -> Option<Outcome> {
+    let root = options(env.sys).ok()?.worktrees_root?;
+    let health = env.sys.health().ok()?;
+    let outside: Vec<String> = health.get("open_worktrees").and_then(Value::as_array)?.iter()
+        .flat_map(|task| {
+            let title = task.get("title").and_then(Value::as_str).unwrap_or_default();
+            task.get("worktrees").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str)
+                .filter(|folder| !Path::new(folder).starts_with(&root.path))
+                .map(move |folder| format!("{title}: {folder}"))
+        })
+        .collect();
+    let folder = root.path.display();
+    let (status, detail) = if outside.is_empty() {
+        (Status::Pass, trf!("Every open task's worktree is in {folder}", "El worktree de cada tarea abierta está en {folder}"))
+    } else {
+        let list = outside.join(" · ");
+        (Status::Fail, trf!("Not in {folder}: {list}", "Fuera de {folder}: {list}"))
+    };
+    Some(Outcome { id: "worktrees.outside", name: tr!("Worktrees outside their folder", "Worktrees fuera de su carpeta"), group: Group::Service, status, detail, fix: None })
 }
+
+use volumes::creation;
 
 /// What an administrator runs so that an account without those rights can use the volume.
 fn for_administrator(container: Option<&str>) -> Vec<String> {
@@ -257,35 +204,31 @@ fn preview(sys: &dyn System, ui: &mut dyn Ui, volume_id: Option<&str>) -> Result
 /// Makes the volume the place for new worktrees. Safe to repeat: it mounts, creates and excludes
 /// only what is missing.
 fn adopt(sys: &dyn System, ui: &mut dyn Ui, id: &str) -> Result<()> {
-    let mut found = volume(sys, id)?;
-    if found.mount.is_none() {
-        let mount = Command::new(DISKUTIL, &["mount", id]);
-        if run(sys, mount.clone()).is_err() {
+    match volumes::adopt(&Through(sys), &Through(sys), id) {
+        Ok(adopted) => {
+            for step in adopted.unresolved {
+                match step {
+                    Unresolved::TimeMachine(exclude) => {
+                        let command = exclude.shown();
+                        ui.note(&[trf!("Time Machine still backs up the folder. Run: {command}", "Time Machine sigue copiando la carpeta. Ejecuta: {command}")]);
+                    }
+                    Unresolved::Spotlight(index) => {
+                        ask_administrator(ui, tr!("Spotlight still indexes the volume.", "Spotlight sigue indexando el volumen."), vec![format!("sudo {}", index.shown())]);
+                    }
+                }
+            }
+            Ok(())
+        }
+        Err(Blocked::Mount(mount)) => {
             ask_administrator(ui, tr!("This account cannot mount the volume.", "Esta cuenta no puede montar el volumen."), vec![format!("sudo {}", mount.shown())]);
-            bail!(tr!("The worktree volume is not mounted.", "El volumen de worktrees no está montado."));
+            bail!(tr!("The worktree volume is not mounted.", "El volumen de worktrees no está montado."))
         }
-        found = volume(sys, id)?;
-    }
-    let mount = found.mount.context(tr!("The worktree volume is not mounted.", "El volumen de worktrees no está montado."))?;
-    let folder = mount.join(FOLDER);
-    if sys.make_worktrees_dir(&folder).is_err() {
-        ask_administrator(ui, tr!("This account cannot write to the volume.", "Esta cuenta no puede escribir en el volumen."), for_administrator(None));
-        bail!(tr!("The worktree folder could not be created.", "No se ha podido crear la carpeta de worktrees."));
-    }
-    sys.set_worktrees(&WorktreesRoot { path: folder.clone(), volume_id: found.id })?;
-    let folder = folder.to_string_lossy();
-    if excluded(sys, &folder) != Some(true) {
-        let exclude = Command::new(TMUTIL, &["addexclusion", &folder]);
-        if run(sys, exclude.clone()).is_err() {
-            let command = exclude.shown();
-            ui.note(&[trf!("Time Machine still backs up the folder. Run: {command}", "Time Machine sigue copiando la carpeta. Ejecuta: {command}")]);
+        Err(Blocked::Folder) => {
+            ask_administrator(ui, tr!("This account cannot write to the volume.", "Esta cuenta no puede escribir en el volumen."), for_administrator(None));
+            bail!(tr!("The worktree folder could not be created.", "No se ha podido crear la carpeta de worktrees."))
         }
+        Err(Blocked::Failed(why)) => bail!(why),
     }
-    let index = Command::new(MDUTIL, &["-i", "off", &mount.to_string_lossy()]);
-    if run(sys, index.clone()).is_err() {
-        ask_administrator(ui, tr!("Spotlight still indexes the volume.", "Spotlight sigue indexando el volumen."), vec![format!("sudo {}", index.shown())]);
-    }
-    Ok(())
 }
 
 fn create(sys: &dyn System, ui: &mut dyn Ui) -> Result<()> {

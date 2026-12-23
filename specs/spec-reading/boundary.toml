@@ -1,2 +1,2 @@
-# implements: spec-reading/boundary/depends-only-on-the-spec-engine
-depends = ["spec-engine"]
+# implements: spec-reading/boundary/depends-only-on-the-engine-and-the-spec-commands
+depends = ["spec-cli", "spec-engine"]

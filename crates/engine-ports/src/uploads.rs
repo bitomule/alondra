@@ -86,7 +86,7 @@ fn attachment_at(path: &Path, source: &str) -> anyhow::Result<Attachment> {
 /// Replaces the stored file with a JPEG next to it; `None` leaves the original in place.
 fn to_jpeg(path: &Path) -> Option<PathBuf> {
     let out = path.with_extension("jpg");
-    let ok = std::process::Command::new("/usr/bin/sips")
+    let ok = alondra_foundation::outside::Command::new("/usr/bin/sips")
         .args(["-s", "format", "jpeg"])
         .arg(path)
         .arg("--out")

@@ -1,3 +1,4 @@
+// implements: task-screens
 //! One task in the words of the Tasks list: one of seven states, the one reason that explains it, since when that
 //! reason holds, and the block of the list it belongs to. The state is read from the task's `Situation`, computed
 //! once in core; nothing here decides it again.
@@ -110,6 +111,12 @@ impl Presentation {
         self
     }
 
+    /// A task on its own slot while Alondra does something for it reads as working, and still says what.
+    fn on_its_slot(self, lang: super::Lang) -> Self {
+        let label = StateLabel::Working;
+        Self { label, state: label.text(lang).into(), tone: Tone::Accent, icon: Icon::Mission, block: Block::InProgress, fact_in_state: true, ..self }
+    }
+
     fn new(state: StateFact, tone: Tone, block: Block, lang: super::Lang) -> Self {
         let (label, fact) = match state {
             StateFact::Working(now) => (StateLabel::Working, Some(now.text(lang))),
@@ -148,6 +155,9 @@ pub(super) fn present(task: &Task, context: &RenderContext<'_>) -> Presentation 
     let situation = situation(task, context);
     let mut presentation = classify(task, situation, context);
     presentation.tally = tally(task, context).unwrap_or(Tally::Queued);
+    if presentation.tally == Tally::Working && presentation.label == StateLabel::Waiting {
+        presentation = presentation.on_its_slot(context.lang);
+    }
     if presentation.since.is_none() {
         presentation.since = task_since(task, context);
     }

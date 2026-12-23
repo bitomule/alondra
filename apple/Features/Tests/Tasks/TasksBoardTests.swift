@@ -1,3 +1,4 @@
+// implements: task-lists
 import AlondraContract
 import AlondraFeatures
 import Foundation
@@ -51,8 +52,9 @@ final class TasksBoardTests: XCTestCase {
     func testAFinishedRequestOpensItsLastTaskAndOneWithoutTasksOpensNothing() throws {
         let board = TasksBoard(document: try Samples.document("tasks-populated"))
 
-        XCTAssertEqual(board.finished.requests.map(\.link), [.view(key: "task:t-5"), nil])
-        XCTAssertEqual(board.finished.requests.map(\.tasks.isEmpty), [false, true])
+        XCTAssertEqual(board.finished.requests.map(\.link), [.view(key: "task:t-5"), .view(key: "task:t-6")])
+        XCTAssertEqual(board.finished.requests.map(\.tasks.isEmpty), [false, false])
+        XCTAssertEqual(board.cancelled.requests.map(\.link), [nil])
     }
 
     func testCompletedWorkIsFoldedUnderItsCountWithTheNextPageKey() throws {
@@ -62,8 +64,17 @@ final class TasksBoardTests: XCTestCase {
         XCTAssertEqual(board.finished.requests.map(\.id), ["r-3", "r-4"])
         XCTAssertEqual(board.finished.more?.key, "tasks?section=finished&after=20")
         XCTAssertEqual(board.finished.more?.remaining, 7)
-        XCTAssertEqual(board.finished.title, "Completed")
-        XCTAssertTrue(try XCTUnwrap(board.finished.requests.last).tasks.isEmpty, "a withdrawn request has no tasks")
+        XCTAssertEqual(board.finished.title, "Delivered")
+    }
+
+    func testCancelledWorkIsAFoldOfItsOwnWithItsPages() throws {
+        let board = TasksBoard(document: try Samples.document("tasks-populated"))
+
+        XCTAssertEqual(board.cancelled.title, "Cancelled")
+        XCTAssertEqual(board.cancelled.count, 3)
+        XCTAssertTrue(try XCTUnwrap(board.cancelled.requests.first).tasks.isEmpty, "a withdrawn request has no tasks")
+        XCTAssertEqual(board.cancelled.more?.key, "tasks?section=cancelled&after=0")
+        XCTAssertEqual(board.folds.map(\.id), ["active", "finished", "cancelled"])
     }
 
     func testTheEntryToScheduledTasksAndClearCompletedComeFromTheirSections() throws {
@@ -86,7 +97,7 @@ final class TasksBoardTests: XCTestCase {
 
         let daemons = TasksBoard(document: try Fixtures.document("tasks-ios"))
         XCTAssertEqual(daemons.clearCompleted?.command, "clear_completed", "the daemon offers it in the Completed header")
-        XCTAssertEqual(daemons.finished.title, "Completed")
+        XCTAssertEqual(daemons.finished.title, "Delivered")
         XCTAssertEqual(daemons.schedules?.count, 0, "the daemon sends no count when nothing is scheduled")
         XCTAssertEqual(daemons.active.requests.count, 9)
         XCTAssertEqual(daemons.active.count, 9)

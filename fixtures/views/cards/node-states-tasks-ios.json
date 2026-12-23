@@ -4,7 +4,7 @@
   "view": "tasks",
   "key": "tasks",
   "client": "ios",
-  "version": "v8efdf5fd5e1e0f46",
+  "version": "vfa73b2a0126f6bfe",
   "cursor": "cursor-1",
   "title": "Tasks",
   "status": {
@@ -286,13 +286,13 @@
                 "kind": "view",
                 "key": "task:t-alpha-waiting"
               },
-              "icon": "task",
+              "icon": "mission",
               "title": "Plan the migration",
-              "subtitle": "Waiting",
+              "subtitle": "Working",
               "badges": [
                 {
-                  "text": "Waiting",
-                  "tone": "neutral"
+                  "text": "Working",
+                  "tone": "accent"
                 },
                 {
                   "text": "Demo Garden",
@@ -422,7 +422,7 @@
     },
     {
       "id": "finished",
-      "title": "Completed",
+      "title": "Delivered",
       "count": 1,
       "collapsed": true,
       "items": [],
@@ -445,6 +445,13 @@
           "resolves_card": true
         }
       ]
+    },
+    {
+      "id": "cancelled",
+      "title": "Cancelled",
+      "count": 0,
+      "collapsed": true,
+      "items": []
     }
   ]
 }

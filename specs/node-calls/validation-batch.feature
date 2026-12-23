@@ -5,7 +5,9 @@ Feature: Several validation results in one call
   a list `results` of 1 to 100 items, each with the fields of a single record. The call is
   recorded whole or not at all: when any item is wrong, nothing is recorded and the refusal names
   every wrong item by its position and subject. Alondra reads the task's commit once for the whole
-  list. The single form, with the fields at the top level, still works as before.
+  list. The single form, with the fields at the top level, still works as before. The same call
+  writes each judgment into the project's ledger, in a Probata project too, and its answer names
+  every judgment it could not write and why.
 
   @id:batch-records-every-item @unit
   Scenario: A list of three results is recorded in one call
@@ -61,12 +63,12 @@ Feature: Several validation results in one call
   @id:guide-records-together @review
   Scenario: The validator's guide tells it to record a spec's or suite's results together
     Criteria: they tell it to judge every scenario of a spec or suite first and record their results in one call of record_validation with `results`
-    Criteria: they tell it that record_validation writes the ledger entry of each judgment into its checkout, so outside a Probata project it never runs alondra spec record, and that in a Probata project it records judgments with alondra spec record
+    Criteria: they tell it that record_validation writes the ledger entry of each judgment and composition into its checkout, also in a Probata project, so it never runs alondra spec record for what it records with record_validation
     Criteria: no line of the spec-validation skill still tells it to record each result in a call of its own
     Given the spec-validation skill and the text Alondra gives a validator when it starts
     When a validator reads them
     Then they tell it to judge every scenario of a spec or suite first and record their results in one call of record_validation with `results`
-    And they tell it that record_validation writes the ledger entry of each judgment into its checkout, so outside a Probata project it never runs alondra spec record, and that in a Probata project it records judgments with alondra spec record
+    And they tell it that record_validation writes the ledger entry of each judgment and composition into its checkout, also in a Probata project, so it never runs alondra spec record for what it records with record_validation
     And no line of the spec-validation skill still tells it to record each result in a call of its own
 
   @id:judgments-are-written-to-the-ledger @unit
@@ -76,3 +78,29 @@ Feature: Several validation results in one call
     Then Alondra records the three results
     And the validator's checkout holds the ledger entries of "billing.partial/part" and "billing.partial/screen" and none for "billing/unit", whose entry comes from running it
     And the validator never runs alondra spec record
+
+  @id:probata-judgments-are-written-to-the-ledger @unit
+  Scenario: In a Probata project the same call writes its judgments and compositions
+    Given a Probata project where the judgment "billing/refund-what-is-left [review]" and the composition of "billing/refunds" are the only checks left
+    When the validator records in one call "billing/refund-what-is-left [review]" (judged) met with its reasoning and "billing/refunds" (composition) met with its reasoning and nearest wrong
+    Then "refs/probata/ledger" holds verdict "met" for both, each with its reasoning, and the composition with its nearest wrong
+    And "alondra spec validate --json" then ends with 0 with "status" "clean" and no items
+
+  @id:the-answer-names-what-was-not-written @unit
+  Scenario Outline: The answer names every judgment that was not written and why
+    Given round 1 of a task's validation is open on commit "c1" of a Probata project
+    When the validator records in one call "billing/refund-what-is-left [review]" (judged) met with its reasoning and <other>
+    Then the call fails saying the validations are recorded in Alondra and naming "<named>" with <reason> as not written
+    And the ledger entry of "billing/refund-what-is-left [review]" is written
+    And it says to fix it and send the same record_validation again
+
+    Examples:
+      | other                                                                        | named           | reason                               |
+      | "billing/refunds" (composition) met with its reasoning and no nearest wrong  | billing/refunds | what Probata says is missing         |
+      | "billing/refunds" (composition) met with no reasoning                        | billing/refunds | that a judgment needs its reasoning  |
+
+  @id:an-incomplete-judgment-is-named @unit
+  Scenario: A judgment that could not run has no ledger entry and the answer says so
+    Given round 1 of a task's validation is open on commit "c1"
+    When the validator records "billing.partial/screen" (judged) as "incomplete" with why
+    Then the call is answered as recorded and says that no ledger entry was written for "billing.partial/screen" because it is incomplete

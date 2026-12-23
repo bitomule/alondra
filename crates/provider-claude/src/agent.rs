@@ -1,3 +1,4 @@
+// implements: node-veto/refusals
 //! Claude Code, through the Agent SDK host. `wire` adds its ports `AgentProvider` and `McpServers` to the registry;
 //! `engine-mcp` reaches it only through `McpServers`.
 use alondra_agent_application::{Normalization, ObservationMetadata, ObservationNormalizer};
@@ -26,7 +27,7 @@ pub struct Claude;
 impl NativeProvider for Claude {
     const PROVIDER: Provider = Provider::Claude;
     const HOST: HostSpec = HostSpec {
-        sdk: SdkRelease { name: "Agent SDK", version: "0.3.300", adoptable: &["0.3.300"], oldest_host_release: "0.3.5" },
+        sdk: SdkRelease { name: "Agent SDK", version: "0.3.300", adoptable: &["0.3.300"], oldest_host_release: "0.3.90" },
         task_capabilities: &["streaming_input", "owner_attach", "commit_ack", "exact_decisions"],
         orchestrator_capabilities: Some(&["streaming_input", "owner_attach", "commit_ack"]),
         watches_native_child: false,

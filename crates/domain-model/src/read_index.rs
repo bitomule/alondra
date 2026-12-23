@@ -1,3 +1,4 @@
+// implements: task-flow
 //! What every screen reads of the domain, decided once for each committed revision: who holds
 //! what back, what each task asks of the user and what its node does, and Waiting for You in its
 //! order with the buttons of every card in it. Built with the same rules the state answers on
@@ -35,9 +36,8 @@ pub struct TaskReading {
     pub waits_for_review: bool,
     /// The one state it shows.
     pub situation: Situation,
-    /// It holds a slot of the working limit, as the gate counts it: a turn that waits for the gate holds
-    /// none until it starts, unless a command of the task still runs.
-    pub holds_slot: bool,
+    /// It uses a slot of the gate, which counts it as working.
+    pub uses_slot: bool,
     /// The card its lifecycle waits on the user for that the inbox does not list.
     pub unlisted: Option<InteractionId>,
     /// The open card handing a refused launch plan to the orchestrator.
@@ -256,8 +256,7 @@ impl ReadIndex {
     pub fn put_live(&mut self, task: &TaskId, live: alondra_domain::LiveState) {
         let reading = Arc::make_mut(self.tasks.get_mut(task).expect("an indexed task"));
         reading.situation = Situation::of_live(&live);
-        reading.holds_slot = matches!(reading.situation, Situation::Working(_)
-            | Situation::Waiting(crate::WaitsFor::Step(crate::AlondraStep::Starting | crate::AlondraStep::Delivering | crate::AlondraStep::Waking)));
+        reading.uses_slot = matches!(reading.situation, Situation::Working(_));
         reading.activity = Some(TaskActivity::Live(live.clone()));
         reading.live = Some(live);
         self.activity = ActivityCounts::of_tasks(self.cards.len() as u32, self.tasks.values().map(|reading| &**reading));
@@ -517,16 +516,13 @@ impl ReadSnapshot {
 }
 
 impl TaskReading {
-    /// The group the task is counted in: working while it holds a slot, even with a card open, so the
-    /// working count is the slots in use; in the inbox while it waits for the user; queued otherwise.
-    /// None once it ended.
+    /// The group the task is counted in: in the inbox while it waits for the user, working while it uses
+    /// a slot, so the working count is the slots in use, and queued otherwise. None once it ended.
     pub fn tally(&self) -> Option<Tally> {
-        if self.holds_slot {
-            return Some(Tally::Working);
-        }
         match self.situation {
-            Situation::Finished | Situation::Cancelled => None,
             _ if self.for_you() => Some(Tally::Inbox),
+            _ if self.uses_slot => Some(Tally::Working),
+            Situation::Finished | Situation::Cancelled => None,
             _ => Some(Tally::Queued),
         }
     }
@@ -766,6 +762,7 @@ impl<'a> Builder<'a> {
             readings.unset(id);
         }
         let problems = StartProblems::new(state);
+        let nodes = super::slot::OpenNodeTasks::new(state);
         for t in self.unkept_tasks(&readings, &waiting_of_task, &moved, &unsettled) {
             let waiting = waiting_of_task.remove(&t.id).unwrap_or_default();
             let waits_for_user = waiting.iter().any(|item| item.kind != "information");
@@ -784,6 +781,8 @@ impl<'a> Builder<'a> {
                 continue;
             }
             let Reckoned { situation, unlisted } = problems.situation(t, &Listing { needs_you: waits_for_user && !waits_for_review, listed: &listed });
+            let governed = !t.state.terminal() && t.agent_id.as_ref()
+                .is_some_and(|agent| Some(agent) != state.orchestrator_session.as_ref() && admitted_through_sdk(state, &t.id, agent));
             let facts = TaskReading {
                 attention: attention_of(t),
                 activity: state.task_activity(t),
@@ -800,26 +799,15 @@ impl<'a> Builder<'a> {
                     interaction_id.clone()
                 }).collect(),
                 situation,
-                holds_slot: readings.get(&t.id).is_some_and(|prior| prior.holds_slot),
+                uses_slot: governed && state.takes_slot(t, situation, &nodes),
                 unlisted,
                 plan_refusal: problems.plan_refusal(&t.id).map(|card| card.id.clone()),
                 replanned_for: problems.replanned_for(t),
             };
             readings.set(t.id.clone(), Arc::new(facts));
         }
-        for t in state.tasks.values() {
-            let Some(read) = readings.get(&t.id) else { continue };
-            let agent = t.agent_id.as_ref().filter(|agent| !t.state.terminal() && Some(*agent) != state.orchestrator_session.as_ref());
-            let takes = agent.is_some_and(|agent| admitted_through_sdk(state, &t.id, agent) && state.takes_slot(t, read.situation));
-            if let Some(agent) = agent.filter(|_| takes) {
-                slots.insert(agent.clone());
-            }
-            let holds = takes && (runs_commands(t) || !state.lifecycle_of(&t.id).is_ok_and(|lifecycle| lifecycle.waits_for_slot()));
-            if read.holds_slot != holds {
-                let mut reading = TaskReading::clone(read);
-                reading.holds_slot = holds;
-                readings.set(t.id.clone(), Arc::new(reading));
-            }
+        for t in state.tasks.values().filter(|t| readings.get(&t.id).is_some_and(|read| read.uses_slot)) {
+            slots.extend(t.agent_id.clone());
         }
         index.tasks = readings;
         index.slots = slots;

@@ -1,3 +1,4 @@
+// implements: task-flow
 //! Serialization boundary for the SQL domain and its authenticated producers.
 use crate::domain_store::IntoDomainError as _;
 use crate::locks::{Poisonable as _, PoisonableRw as _};
@@ -1245,6 +1246,7 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::RecordCancelledNewSession { task_id, .. }
         | Command::AbortTaskSelection { task_id, .. }
         | Command::RecordTaskStages { task_id, .. }
+        | Command::RecordRunModel { task_id, .. }
         | Command::BeginStageHandover { task_id, .. }
         | Command::StageHandoverFailed { task_id, .. }
         | Command::ProposeSpecs { task_id, .. }
@@ -1332,6 +1334,7 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::RecordLastWords { .. }
         | Command::RecordDiskRoom { .. }
         | Command::RecordTurnHolds { .. }
+        | Command::ReturnSlots { .. }
         | Command::AdvanceOrchestratorGeneration { .. }
         | Command::BindOrchestratorSession { .. }
         | Command::HoldHook { .. }
