@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f0d19efaeb7ca6ed27a64b0d4ce51507",
+      "fingerprint": "d48e89f978e8687993e5a618427fda92",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -302,6 +302,31 @@
           "digest": "49ff8da5a660e4472d7a04556fde89e8"
         },
         {
+          "role": "implementation",
+          "id": "tests/sandbox/BUILD.bazel",
+          "digest": "896d760e9480d6251726692a385a5a7e"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/sandbox/src/journey/sdk.rs",
+          "digest": "183d7ba83a25e9ee3abceb1ce506b422"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/sandbox/src/journey/sdk/decisions.rs",
+          "digest": "595a9d51d0f6846a75a902b9b8ead2c5"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/sandbox/src/journey/sdk/relay.rs",
+          "digest": "729294736cbb068ea52a7a2b30ccdb5d"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/sandbox/src/journey/session.rs",
+          "digest": "90a76733d2b8738c20f7e44271cdfee1"
+        },
+        {
           "role": "meaning",
           "id": "rule",
           "digest": "b836772ec397626f4578ba0ccdbbf0fe"
@@ -322,6 +347,11 @@
           "digest": "fa271dbcbaebe8a49212b58eb50816be"
         }
       ]
+    },
+    {
+      "fingerprint": "f0d19efaeb7ca6ed27a64b0d4ce51507",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "4c5a8c87777894fbab122463705b00a6",
@@ -630,11 +660,6 @@
     },
     {
       "fingerprint": "b2c30f2050dcd1f0ff83d1d58afffd48",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "52fa3fd501cd3fb74720e9907b5c8088",
       "verdict": "met",
       "evidence": []
     }

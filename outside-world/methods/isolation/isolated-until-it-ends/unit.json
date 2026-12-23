@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "91263c9332d182630c474a9e33c9860b",
+      "fingerprint": "0afda44a1d1a9cae4845d1f7e246eacc",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -39,12 +39,12 @@
         {
           "role": "implementation",
           "id": "tests/native/claude/lifecycle_test.py",
-          "digest": "46a6344aa0f0d998ad7e72b648c98620"
+          "digest": "9bc0d7aa6cfb03aa7ec6d65674ca0745"
         },
         {
           "role": "implementation",
           "id": "tests/native/claude/model_double.py",
-          "digest": "5ecc6ead3022361ef022876bef95b453"
+          "digest": "fdf977ed2218065d4006148385a4b656"
         },
         {
           "role": "implementation",
@@ -72,6 +72,11 @@
           "digest": "e39975fe6ddbba6bdfc6536792fd5035"
         }
       ]
+    },
+    {
+      "fingerprint": "91263c9332d182630c474a9e33c9860b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "74b4b82423601739f2434219f767d345",

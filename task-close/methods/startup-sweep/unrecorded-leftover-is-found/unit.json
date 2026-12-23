@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ed0f0f530c55c54d75502a98997adbfa",
+      "fingerprint": "aa66aa695fc23cc777cf22ca94a46797",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -152,6 +152,11 @@
           "digest": "2e6cf33fd0e030ca3fcedd0ffddc6435"
         },
         {
+          "role": "implementation",
+          "id": "tools/sandbox/src/journey/sdk/workers.rs",
+          "digest": "599f2c9879e8ad0d85b7600a26e7125d"
+        },
+        {
           "role": "meaning",
           "id": "rule",
           "digest": "9d6b4b0197399ee1eea3a4e330fff9cc"
@@ -172,6 +177,11 @@
           "digest": "b1227d03c9c300403022bffdc0aa05d5"
         }
       ]
+    },
+    {
+      "fingerprint": "ed0f0f530c55c54d75502a98997adbfa",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d00a999aa0f4e8a4e1766183c6cfd8f9",
@@ -480,11 +490,6 @@
     },
     {
       "fingerprint": "4c0242dca5ae6166a216dfe3320af488",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "4a606cbce262395e7b27e23a3e8b5d9d",
       "verdict": "met",
       "evidence": []
     }
