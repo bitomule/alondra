@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "8fe6343ff9ed8e7b4b0afa3223df9f66",
+      "fingerprint": "0ba0d0101bcaec5a9b7737ea59907dc1",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/checks.rs",
-          "digest": "e8263e155efda80bea630bb2cd69266c"
+          "digest": "ed5a99f9936b5d847e7290b91ceafd88"
         },
         {
           "role": "implementation",
@@ -34,17 +34,17 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/lifecycle.rs",
-          "digest": "72aec608ab907a16cd95db0a846d5ed7"
+          "digest": "3d96bfd8d040494dfecc174618cf3651"
         },
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/open_pr_close_tests.rs",
-          "digest": "8d193dca0f9aff9dd96b9d3c17773a41"
+          "digest": "44213611e0802c857007e4fc396a0b68"
         },
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules.rs",
-          "digest": "7ba73bd9d30ce0f6e2735668720c6b7a"
+          "digest": "2529cd801e2cc9a3691f8bc5e970fcff"
         },
         {
           "role": "implementation",
@@ -79,22 +79,22 @@
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/worktrees.rs",
-          "digest": "d18bbe3b4f513e849b8dc368e51e11e4"
+          "digest": "3c7b694fda9e7104af23282a4fd205dd"
         },
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/task_closer.rs",
-          "digest": "4dd84f8d18afcd36827d4ee9a3ac0155"
+          "digest": "318cef8a4afd0fba4608d13d8b4f4623"
         },
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/task_closer/tests.rs",
-          "digest": "8c45b97b98313592559e3d20983f84c9"
+          "digest": "ee1361f19d3925cd8856982efd6fbe99"
         },
         {
           "role": "implementation",
           "id": "crates/engine-worktrees/src/ended_worktrees.rs",
-          "digest": "738942f32750e2e3c0c2732b15dc51b7"
+          "digest": "e6c81fbc944cfd7ce865c27156c9f075"
         },
         {
           "role": "implementation",
@@ -123,8 +123,8 @@
         },
         {
           "role": "implementation",
-          "id": "crates/scenarios/cases/a-pull-request-opened-after-the-result-was-accepted-is-reviewed-and-its-task-closes/scenario.toml",
-          "digest": "c1a748630f8514c4c4e70f63b804b71c"
+          "id": "crates/scenarios/cases/a-task-ends-although-another-program-locked-its-worktree/scenario.toml",
+          "digest": "95739192465bf8b3c0df4c6cdab3cf5a"
         },
         {
           "role": "implementation",
@@ -164,7 +164,7 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "50dcf8d403025f3cd1bf9b190dca5d3b"
+          "digest": "5d53629d5834f94a36d989b58e0e0a81"
         },
         {
           "role": "method",
@@ -184,9 +184,14 @@
         {
           "role": "test",
           "id": "crates/engine-sdk/src/task_closer/task_close_tests.rs",
-          "digest": "81a78c7151664df587bf7be6202b67d3"
+          "digest": "976cd0b438533d4169622fa1ea70ff7f"
         }
       ]
+    },
+    {
+      "fingerprint": "8fe6343ff9ed8e7b4b0afa3223df9f66",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "5866c9f5c6bbadbeda36f302ed4110cd",
