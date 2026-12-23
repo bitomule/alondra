@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "5cce13319cae080b5dc83bf4917cd052",
+      "fingerprint": "7b9f4d35768bb8eecba4a3ec29ae32f2",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "3ad050394e2ded3836b5c2b7dbc3eba4"
+          "digest": "a607620452196ee29d3e55d27bc55207"
         },
         {
           "role": "runner",
@@ -39,9 +39,14 @@
         {
           "role": "test",
           "id": "crates/memory-budget/src/ended_details.rs",
-          "digest": "e0276491f9f48ab83e31ae856ed3da64"
+          "digest": "b442475cf56d9eef172b721de0d2c819"
         }
       ]
+    },
+    {
+      "fingerprint": "5cce13319cae080b5dc83bf4917cd052",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d8e55a1f1b9af7211ca7f5f53ec8d612",

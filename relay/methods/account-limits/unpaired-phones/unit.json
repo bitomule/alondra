@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "b16cfcbd50d69c6e41c16e9025b5215d",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/relay/src/activity.rs",
+          "digest": "56b30cbd3890956e4972b1d3179b69cc"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/relay/src/activity_http_tests.rs",
+          "digest": "c915cd24fe83698603091179a1e38db3"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/relay/src/auth.rs",
+          "digest": "3002eba70c9372cf226525bb7416f82e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/relay/src/budget.rs",
+          "digest": "f2db419009b52de42bcbe9c95ac3bd05"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/relay/src/lib.rs",
+          "digest": "6c1c5df0ccf1c2cdd1f298933cb06407"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/relay/src/off_worker.rs",
+          "digest": "831ffbca3c80d137507220dabe5442e6"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/relay/src/operator_tests.rs",
+          "digest": "f9f5181486f47eadd1e6c844e8c47e0e"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "32ab5ffac982dd95953d0ae1cf408a63"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "a607620452196ee29d3e55d27bc55207"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "crates/relay/src/activity.rs",
+          "digest": "56b30cbd3890956e4972b1d3179b69cc"
+        }
+      ]
+    }
+  ]
+}
