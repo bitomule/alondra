@@ -188,6 +188,8 @@ struct Life {
     native: bool,
     /// The host's socket is gone: it lives on and no owner can reach it again.
     stranded: bool,
+    /// It runs and never answers on its socket.
+    mute: bool,
     /// The host is stopped where it is, as SIGSTOP stops a process: only a kill ends it.
     frozen: bool,
 }
@@ -330,6 +332,8 @@ struct Shared {
     probed: Mutex<Vec<Probed>>,
     descendants: Arc<Descendants>,
     launches_blocked: AtomicBool,
+    /// The next host launched starts and never answers on its socket.
+    next_mute: AtomicBool,
     /// How many launches were refused because the doubled launches are blocked.
     blocked_launches: AtomicUsize,
     startup_data: Mutex<Option<(LaunchRefusal, Arc<Refuses>)>>,
@@ -368,6 +372,9 @@ impl Shared {
         if !host.alive() {
             return Err(io::Error::new(ended, "the doubled host ended"));
         }
+        if host.life().mute {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
         if host.life().stranded {
             return Err(io::Error::new(io::ErrorKind::NotFound, "the doubled host's socket is gone"));
         }
@@ -400,7 +407,7 @@ pub struct InProcessHosts(Arc<Shared>);
 
 impl Default for InProcessHosts {
     fn default() -> Self {
-        Self(Arc::new(Shared { folders: Mutex::default(), serve: Mutex::new(Arc::new(Silent)), probe: Mutex::default(), probed: Mutex::default(), descendants: Arc::default(), launches_blocked: AtomicBool::new(false), blocked_launches: AtomicUsize::new(0), startup_data: Mutex::default() }))
+        Self(Arc::new(Shared { folders: Mutex::default(), serve: Mutex::new(Arc::new(Silent)), probe: Mutex::default(), probed: Mutex::default(), descendants: Arc::default(), launches_blocked: AtomicBool::new(false), next_mute: AtomicBool::new(false), blocked_launches: AtomicUsize::new(0), startup_data: Mutex::default() }))
     }
 }
 
@@ -432,6 +439,11 @@ impl InProcessHosts {
     /// that can pass: nothing in the error says it would fail the same way again.
     pub fn block_launches(&self, blocked: bool) {
         self.0.launches_blocked.store(blocked, Ordering::SeqCst);
+    }
+
+    /// The next host launched starts and never answers on its socket; those after it answer.
+    pub fn mute_next_host(&self) {
+        self.0.next_mute.store(true, Ordering::SeqCst);
     }
 
     /// From now on, a launch whose startup data `which` picks is refused with `refusal` once that
@@ -545,6 +557,7 @@ impl AgentHost for InProcessHosts {
             ended: Condvar::new(),
             descendants: self.0.descendants.clone(),
         });
+        host.life().mute = self.0.next_mute.swap(false, Ordering::SeqCst);
         folder.host = Some(host.clone());
         folder.launches += 1;
         Ok(Box::new(Launched { shared: self.0.clone(), identity, host }))
