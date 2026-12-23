@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "65c07de77985f442df3ec0d8de4e0a72",
+      "fingerprint": "9856dc7e6cf5bb1629ffea1cd8cbd282",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/tests/screens.rs",
-          "digest": "91885d6dde89a0b24dc0e39978630740"
+          "digest": "ecf72ecd03feda5e7ab87ba0ca378ccf"
         },
         {
           "role": "implementation",
@@ -39,7 +39,7 @@
         {
           "role": "implementation",
           "id": "crates/views/src/task_state.rs",
-          "digest": "9c948f26405d82c4a974efa6ff3f528e"
+          "digest": "a90c5b8491795bacc742e33fa7897c3b"
         },
         {
           "role": "implementation",
@@ -54,19 +54,24 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+          "digest": "d9143459c80ba98c22c6cc7f461efe10"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
         },
         {
           "role": "test",
           "id": "crates/views/src/task_screens_tests.rs",
-          "digest": "2e5352534cd9e4bfba3d60c3d2920126"
+          "digest": "81c3654ee41d02d35ec49e104afd50cc"
         }
       ]
+    },
+    {
+      "fingerprint": "65c07de77985f442df3ec0d8de4e0a72",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f30303f8b6566f90f2a4e3d9b0054eed",

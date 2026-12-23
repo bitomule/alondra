@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "7da93f9452a9e4dc535b54792bab4ea7",
+      "fingerprint": "8f5a7fa4453b9d2636f7fa06d11143b4",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "crates/cli/src/doctor/checks.rs",
-          "digest": "d8a8ea067a6f6608c0e4d186b4ac9959"
+          "digest": "2854e9d629046531df607a3581ab049a"
         },
         {
           "role": "implementation",
@@ -24,22 +24,22 @@
         {
           "role": "implementation",
           "id": "crates/cli/src/doctor/wizard.rs",
-          "digest": "c13abb77ef1044c40149ecfc934e20bf"
+          "digest": "91b62cc45a6943b554060944b46e0c41"
         },
         {
           "role": "implementation",
           "id": "crates/cli/src/doctor/worktrees.rs",
-          "digest": "fcff90b13a49e7e46271cff216f09001"
+          "digest": "733ec265886cc29724cdeba51754a1d7"
         },
         {
           "role": "implementation",
           "id": "crates/client-port/src/report.rs",
-          "digest": "d1a4a94450b6ef3d43d9563cfe7607ca"
+          "digest": "61b3996073c1108be0f9b9de55575274"
         },
         {
           "role": "implementation",
           "id": "crates/core/src/lib.rs",
-          "digest": "3becd5afa99feef90fdf519134e53e19"
+          "digest": "8d3d47104036c8244bb8aaeb85e9b577"
         },
         {
           "role": "implementation",
@@ -59,12 +59,12 @@
         {
           "role": "implementation",
           "id": "crates/engine-doubles/src/worktrees.rs",
-          "digest": "a10357e6e8d4d9d6f7ca885f7a9eef41"
+          "digest": "439a1a992b84e22cd958ce450df66aff"
         },
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/domain_schedule_runner.rs",
-          "digest": "1b45a541743fb8525e049ac3c3037499"
+          "digest": "b7514e9ddd9e7611c57960615eced3e2"
         },
         {
           "role": "implementation",
@@ -79,12 +79,12 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+          "digest": "d9143459c80ba98c22c6cc7f461efe10"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
         },
         {
           "role": "test",
@@ -92,6 +92,11 @@
           "digest": "04182fe9b30e6fab04c86543261f09a1"
         }
       ]
+    },
+    {
+      "fingerprint": "7da93f9452a9e4dc535b54792bab4ea7",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "6c55beaad136d8daa8c2e13bd679433d",

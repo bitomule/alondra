@@ -2,19 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "181b9e3f88885d934f0a52fcc67312cd",
+      "fingerprint": "122b96305efdf4471cfe24db23aef950",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
-          "id": "crates/daemon-server/src/push_gate.rs",
-          "digest": "a2432171247d24b3b19667a8a50d0745"
-        },
-        {
-          "role": "implementation",
           "id": "crates/domain-model/src/branch_refreshes.rs",
-          "digest": "f07d221268bf35553cf9d283ec64fd65"
+          "digest": "030cbd1fbbb380621376de55821c714a"
         },
         {
           "role": "implementation",
@@ -24,22 +19,22 @@
         {
           "role": "implementation",
           "id": "crates/engine-doubles/src/branch_refresh.rs",
-          "digest": "05bb2c17c62fc0b2d5081baad1117744"
+          "digest": "76b1bde4628388b65362711cd8a27766"
         },
         {
           "role": "implementation",
           "id": "crates/engine-github/src/branch_refresh_flow.rs",
-          "digest": "7f82fc4d7e8f7f2b36ed19fe604cb32a"
+          "digest": "c148ed191a800121c234e8784999d498"
         },
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/branch_refresh.rs",
-          "digest": "3e1a0001bfeb0c7694640208b6b30f6d"
+          "digest": "f18bcdeed5a35fd12cd50a0ce84ad919"
         },
         {
           "role": "implementation",
           "id": "crates/system/src/branch_refresh.rs",
-          "digest": "32cede0c03d124f85d705550660517b4"
+          "digest": "990aab5f445b55a5e3000d9d33822ce4"
         },
         {
           "role": "implementation",
@@ -49,24 +44,29 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "75f7592cdd3c8fae5e1f58caf238db04"
+          "digest": "be1bed088257760c54401b0af38eb803"
         },
         {
           "role": "method",
           "id": "unit",
-          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+          "digest": "d9143459c80ba98c22c6cc7f461efe10"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
         },
         {
           "role": "test",
           "id": "crates/engine-github/src/branch_refresh_flow_tests.rs",
-          "digest": "dca8a1b358d36162f0803cd6a50c3093"
+          "digest": "f2f62f71ef2cfa0b93516436b87570d8"
         }
       ]
+    },
+    {
+      "fingerprint": "181b9e3f88885d934f0a52fcc67312cd",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b91c37d7162841a124079044b6e4a663",

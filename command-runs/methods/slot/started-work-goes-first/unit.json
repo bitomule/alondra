@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6291ac255c0abe51621a2b3284cbbbc2",
+      "fingerprint": "63fecc9a62fac037ea71cf82aa196932",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-admission/src/admission/tests.rs",
-          "digest": "2b113c18ae8c71ab2e67fdc859ac003f"
+          "digest": "e75924c6d8f59ee2d77d0c228080f1b0"
         },
         {
           "role": "implementation",
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "docs/architecture/admission.md",
-          "digest": "58ef2f3432cb2c2bc7d0069b2f929f56"
+          "digest": "23fdd5c1f6c1687b687e634a6fe07442"
         },
         {
           "role": "meaning",
@@ -69,19 +69,24 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+          "digest": "d9143459c80ba98c22c6cc7f461efe10"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
         },
         {
           "role": "test",
           "id": "crates/engine-admission/src/command_slot_tests.rs",
-          "digest": "2e964334f961ed149e0f6af302247f08"
+          "digest": "2d7611e5d201b9075a8ef3a5d728c91c"
         }
       ]
+    },
+    {
+      "fingerprint": "6291ac255c0abe51621a2b3284cbbbc2",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "7fc758bbcab9c303b63da5c6ac1abcc7",

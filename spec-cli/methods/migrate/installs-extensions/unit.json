@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "7eba93b695c026f5433aaa1a5006f81c",
+      "fingerprint": "a1cb5f5d95769838e61eee69738680d8",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/spec-cli/BUILD.bazel",
-          "digest": "a77dfd779f056a1b118146d641bee9fe"
+          "digest": "f3aa5d66d868df9288f75a559ea29a58"
         },
         {
           "role": "implementation",
@@ -77,11 +77,6 @@
           "digest": "57e86486b828b7f7ecd4241a5d3b0bee"
         },
         {
-          "role": "implementation",
-          "id": "extensions/bazel/README.md#Bazel runner for Probata methods",
-          "digest": "b749c20d342d26c61a66cb1517a5166b"
-        },
-        {
           "role": "meaning",
           "id": "rule",
           "digest": "764039028a63c28cbfe2043ed5e9213f"
@@ -89,12 +84,12 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+          "digest": "d9143459c80ba98c22c6cc7f461efe10"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
         },
         {
           "role": "test",
@@ -102,6 +97,11 @@
           "digest": "897002c93c22946e95e449f37a88c465"
         }
       ]
+    },
+    {
+      "fingerprint": "7eba93b695c026f5433aaa1a5006f81c",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "21a447f0bea4a0cd3ee31ca7ed59b4db",
@@ -410,11 +410,6 @@
     },
     {
       "fingerprint": "2879e9d171af37ac84439e9938be1b65",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "f8816d7e5193bbccfc3d8c59cd7f182e",
       "verdict": "met",
       "evidence": []
     }

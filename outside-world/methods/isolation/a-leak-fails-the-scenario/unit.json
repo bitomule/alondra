@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6901b08ed46a225632948124ef35f01f",
+      "fingerprint": "51ca4c2c5f638a1bc8ec8e5da9b07f33",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/provider-claude/model/fake_claude_host.rs",
-          "digest": "f846d0a17619c0d9f46793ced6233da8"
+          "digest": "8bd6ad2b197cdacb37b7b04fa37d3cef"
         },
         {
           "role": "implementation",
@@ -48,8 +48,38 @@
         },
         {
           "role": "implementation",
+          "id": "tests/sandbox/sdk_journey.sh",
+          "digest": "275f1a1d814d7842fae3ac781c5dadab"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/e2e-sandbox.sh",
+          "digest": "7a6d2c36e32b24f824376fce4a67887c"
+        },
+        {
+          "role": "implementation",
           "id": "tools/outside_guard.py",
           "digest": "d2a0eabf2f4929558299af31c7003d67"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/reap-test-hosts.py",
+          "digest": "fe00126bfcd92468b871ca9cac5b5d93"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/test-tmpdir.sh",
+          "digest": "5dfe1e483d55c842edc9dc609fd8aefa"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/tests/test_bazel_test_tmpdir.py",
+          "digest": "79ccb5c238e27ff65ff979400877bb09"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/tests/test_reap_test_hosts.py",
+          "digest": "3c6cfce3c57d9da3fd1b7cbe684f74e2"
         },
         {
           "role": "meaning",
@@ -59,12 +89,12 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+          "digest": "d9143459c80ba98c22c6cc7f461efe10"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
         },
         {
           "role": "test",
@@ -72,6 +102,11 @@
           "digest": "6e17400895e7e16b10e5203acb22d1ac"
         }
       ]
+    },
+    {
+      "fingerprint": "6901b08ed46a225632948124ef35f01f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "56ae04004c62b8e2ee38568fc85ce365",
