@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "21b4afef74522d7d47bb43ea17320494",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "boundary",
+          "id": "spec-engine/surface",
+          "digest": "700f694eb2391fc02a9eedb6a8d7a67b"
+        },
+        {
+          "role": "contract",
+          "id": "specs/spec-engine/surface.txt",
+          "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": ".bazelrc",
+          "digest": "d8814463305c097d86412a076c6f3669"
+        },
+        {
+          "role": "implementation",
+          "id": "Makefile",
+          "digest": "bc4153215d65353946f491f355451d8e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/BUILD.bazel",
+          "digest": "3d9777345bcc32872dc7ea437fae5786"
+        },
+        {
+          "role": "implementation",
+          "id": "extensions/clippy/probata-clippy",
+          "digest": "e767d08e23344ce75e1e7f1f849ec641"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/BUILD.bazel",
+          "digest": "def3a7ac0eda4a1c57bc4e2b11089e23"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "9833443185caa516c41541b00eba1ebe"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "dad07d8ded53e854aa2bbc1c9ff222ad"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "tools/tests/test_ci.py",
+          "digest": "478981f7f7369921a771588eb29b3586"
+        }
+      ]
+    }
+  ]
+}
