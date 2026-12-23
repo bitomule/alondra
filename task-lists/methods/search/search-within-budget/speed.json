@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f04b0bccc4ea7a9f967179b383d246c1",
+      "fingerprint": "a4b66f3ab23049a616b1f3b72016ca55",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -84,7 +84,7 @@
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "c48c6d157771b677b445fe83e78fbf34"
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
         },
         {
           "role": "runner-input",
@@ -444,7 +444,7 @@
         {
           "role": "runner-input",
           "id": "crates/core/src/options.rs",
-          "digest": "f49ba0400f105698473afbb8c1063d2c"
+          "digest": "75b51c479383fc797423515df909b7fb"
         },
         {
           "role": "runner-input",
@@ -1034,7 +1034,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-model/src/stages.rs",
-          "digest": "5a0b4ca25ab7855300dc63543013e3b6"
+          "digest": "95bc184090496fc06a0aa3faa319b797"
         },
         {
           "role": "runner-input",
@@ -3172,6 +3172,11 @@
           "digest": "1e63e34c4dad55d22796bb5029a39db6"
         }
       ]
+    },
+    {
+      "fingerprint": "f04b0bccc4ea7a9f967179b383d246c1",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "0753b4ae8b2d4bd78aeda537a63d0c6a",
