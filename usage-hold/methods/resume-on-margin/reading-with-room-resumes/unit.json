@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "7d54aab76e5e1bcc6987f3e7cb55d7b6",
+      "fingerprint": "cb5de9f2a8299bb4b4f72f735c2fac1b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -44,7 +44,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "e24646a53a53bdc707fac5968a6dc6d9"
+          "digest": "604f6bb09ce05771dc2c3ce1507c4357"
         },
         {
           "role": "runner",
@@ -64,9 +64,14 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/usage-limit-hours-later-starts-a-new-session/scenario.toml",
-          "digest": "9541f918136e149c6e905b6078a5572f"
+          "digest": "90c3626568982de8525b63ae670afb2a"
         }
       ]
+    },
+    {
+      "fingerprint": "7d54aab76e5e1bcc6987f3e7cb55d7b6",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a5172ad29f8ed5565d029a4235eb566c",
