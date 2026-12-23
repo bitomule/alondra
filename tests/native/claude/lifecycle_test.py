@@ -1,3 +1,4 @@
+# implements: outside-world
 """Owned Python stand-ins test fixture teardown and scripts, never SDK/native behavior."""
 import fcntl
 import importlib.util

@@ -1,3 +1,4 @@
+# implements: outside-world
 """A local stand-in for the Messages API that the native Claude of the e2e sandbox talks to.
 
 Usage: model_double.py <log> [<request scripts>]
