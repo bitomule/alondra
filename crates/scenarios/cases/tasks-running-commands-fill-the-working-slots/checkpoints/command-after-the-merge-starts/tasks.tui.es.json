@@ -125,9 +125,9 @@
           ],
           "depth": 0,
           "icon": "task",
-          "id": "block:for-you",
+          "id": "block:inbox",
           "struck": false,
-          "title": "Esperando por ti",
+          "title": "Bandeja",
           "trailing": {
             "kind": "text",
             "text": "2"
@@ -228,17 +228,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 2
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],

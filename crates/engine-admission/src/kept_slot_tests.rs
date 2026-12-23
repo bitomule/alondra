@@ -118,7 +118,7 @@ fn a_task_that_waits_for_the_user_lends_its_slot() {
         look(&domain, BASE + MIN);
         assert!(gave_slot(&domain, "t-b"), "{what}");
         assert_eq!(working(&domain), 1, "{what}");
-        assert_eq!(tally(&domain, "t-a"), Some(Tally::NeedsYou), "{what}");
+        assert_eq!(tally(&domain, "t-a"), Some(Tally::Inbox), "{what}");
         assert!(owns(&domain, "t-a"), "{what}");
     }
 }

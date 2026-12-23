@@ -58,7 +58,7 @@ fn an_accepted_delivery_keeps_its_slot_while_alondra_merges_it() {
         targets: targets(), is_final: true, nothing_to_review: false, card: CardSpec::delivery("Review the result", &[], true),
     });
     end_turn(&mut s, "t");
-    assert_eq!(counted(&s, "t"), (0, Some(Tally::NeedsYou)), "it lends its slot while the user reviews it");
+    assert_eq!(counted(&s, "t"), (0, Some(Tally::Inbox)), "it lends its slot while the user reviews it");
 
     must(&mut s, user(), Command::AcceptDelivery { presentation_id: "final".into(), targets: targets() });
     assert_eq!(counted(&s, "t"), (1, Some(Tally::Working)));

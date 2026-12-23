@@ -436,7 +436,7 @@ fn work_waiting_after_a_merge_reads_waiting_on_every_client_and_in_the_header() 
                     assert_eq!(found.len(), 1, "{client:?}/{lang:?}: {} appears once", task.id);
                 }
                 let block = active.items.iter().find_map(|item| match item {
-                    Item::Row(row) if row.id == "block:waiting" => Some(row), _ => None,
+                    Item::Row(row) if row.id == "block:queued" => Some(row), _ => None,
                 }).unwrap();
                 let mut found = Vec::new();
                 collect(block, TASK, &mut found);
@@ -485,7 +485,7 @@ fn a_confirmed_merge_retires_the_review_card_and_its_for_you_label_on_every_clie
                 if key == "tasks" {
                     let shown = serde_json::to_value(&view).unwrap();
                     let active = find_section(&shown, "active").unwrap();
-                    assert!(!active.to_string().contains("block:for-you"), "{active}");
+                    assert!(!active.to_string().contains("block:inbox"), "{active}");
                 }
             }
         }

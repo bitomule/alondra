@@ -81,7 +81,7 @@ proptest::proptest! {
                 domain: &s, index: &index, live: &live_view, client: alondra_views::Client::Tui, lang: alondra_core::text::Lang::En,
                 transport: alondra_views::Transport::Loopback, cursor: "", rendered_at: "",
             }).unwrap();
-            proptest::prop_assert!(serde_json::to_string(&view).unwrap().contains("\"id\":\"block:for-you\""));
+            proptest::prop_assert!(serde_json::to_string(&view).unwrap().contains("\"id\":\"block:inbox\""));
             ok(&mut s, user(), Command::UnsnoozeCard { interaction_id: "q".into() });
         }
     }

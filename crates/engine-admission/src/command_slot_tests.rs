@@ -133,6 +133,38 @@ fn a_task_whose_node_ended_its_turn_on_a_command_keeps_its_slot() {
     assert_eq!(working_tasks(&*domain, &domain.state().unwrap()), BTreeSet::from([TaskId::from("t-a")]));
 }
 
+/// With the limit at 3 and 9 open tasks, the header counts as working exactly the 3 that use a slot of
+/// the gate: two turns and a task whose command runs. One that asks the user while its command runs
+/// lends its slot and counts in the inbox.
+#[test]
+fn with_three_slots_and_nine_open_tasks_the_header_counts_three_working() {
+    let (_home, domain) = world();
+    limit(&domain, 3);
+    for n in 0..9 {
+        create(&domain, &format!("t-{n}"), TaskPriority::Normal);
+    }
+    start(&domain, "t-0", BASE);
+    start(&domain, "t-1", BASE);
+    runs_a_command(&domain, "t-2");
+    for id in ["t-6", "t-7"] {
+        start(&domain, id, BASE);
+        finish(&domain, id, BASE);
+    }
+    start(&domain, "t-8", BASE);
+    hand_commands(&domain, "t-8", "call-1", 1);
+    command_starts(&domain, "t-8", "call-1", 0);
+    finish(&domain, "t-8", BASE);
+    for id in ["t-3", "t-4", "t-5"] {
+        waits_for_its_turn(&domain, id);
+    }
+    look(&domain, BASE);
+
+    assert_eq!(working(&domain), 3, "the gate gives 3 of 3 slots");
+    let activity = ReadIndex::build(&domain.state().unwrap()).activity();
+    assert_eq!((activity.needs_you, activity.working, activity.queued), (3, 3, 3),
+        "the header counts the 3 tasks that use a slot as working, and t-8 in the inbox while it asks: {activity:?}");
+}
+
 // spec: command-runs/slot/several-commands-one-slot [unit]
 #[test]
 fn a_task_with_a_turn_and_four_commands_running_takes_one_slot() {
@@ -408,7 +440,7 @@ fn a_command_handed_over_after_the_merge_waits_for_a_slot_in_the_queue_of_the_tu
         assert!(!may_run(&domain, "t-a", BASE + MIN), "{left:?}: it does not start while t-b works");
         assert_eq!(waiting_turns(&domain.state().unwrap()), BTreeSet::from([TaskId::from("t-a")]), "{left:?}: t-a waits in the queue of the turns");
         assert_eq!((working(&domain), header(&domain)), (1, 1), "{left:?}: only t-b counts");
-        assert_eq!(tally(&domain, "t-a"), Some(Tally::Waiting), "{left:?}");
+        assert_eq!(tally(&domain, "t-a"), Some(Tally::Queued), "{left:?}");
         let in_progress = matches!(left, Left::WorkAfterTheMerge);
         assert_eq!(running_reason(&domain, "t-a"), in_progress.then_some(RunningReason::Turn), "{left:?}");
     }
