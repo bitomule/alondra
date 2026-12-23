@@ -4,7 +4,7 @@ use super::{
     BuildError, Confirm, Fact, FactKind, Facts, Icon, Item, Markdown, RenderContext,
     Style, Tone, Trailing, View, action_id::Verb, common, text::{t, t as tr, tf},
 };
-use alondra_domain_model::{DomainState, NodeEnd, PullRequest, Request, RequestId, Tally, Task, TaskId, TaskState};
+use alondra_domain_model::{DomainState, NodeEnd, PullRequest, Request, RequestId, Task,TaskId, TaskState};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A task's own screen says its state with the fact that explains it, unless what it does now has its own lines.
