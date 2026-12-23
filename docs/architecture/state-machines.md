@@ -2844,6 +2844,11 @@ decides = "state"
 machine = "M-ENGINE-9"
 triggers = "an exhausted window with no reset time stops blocking"
 [[timer]]
+name = "RETAKE_PAUSE_MS"
+where = "crates/engine-sdk/src/provider_transition.rs"
+decides = "pace"
+triggers = "10 s that an admitted change of session waits after asking a host to take over its execution before it asks again, so that a host that cannot start (its failure wakes the next look at the changes at once) is not launched back to back"
+[[timer]]
 name = "EVERY"
 where = "crates/daemon-engine/src/usage_probe.rs"
 decides = "pace"
