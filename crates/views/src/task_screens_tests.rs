@@ -502,6 +502,24 @@ proptest::proptest! {
     }
 }
 
+// spec: task-screens/waiting-group/every-open-task-once [unit]
+#[test]
+fn a_task_that_owns_a_slot_and_lends_it_is_queued_and_not_working() {
+    use alondra_domain_model::{Actor, Command, NodeEvent, Pause, PauseCleanup};
+    let live = pacing_live(vec![], vec![], Some(3));
+    for reason in [PauseReason::ByUser, PauseReason::Usage, PauseReason::Memory, PauseReason::Disk] {
+        let mut state = created_task();
+        admit_sdk(&mut state, "t", "a");
+        assert_eq!(blocks_of(&state, &live, Lang::Es), [("Trabajando".to_owned(), vec!["t".to_owned()])], "{reason:?}");
+        execute(&mut state, Actor::System, Command::MoveNode { agent_id: "a".into(), event: NodeEvent::Paused {
+            pause: Pause { reason: reason.clone(), since: 1, cut: None, turn_since: None, cleanup: PauseCleanup::Done, released: false } } });
+        assert!(state.tasks[&"t".into()].owns_slot(), "{reason:?}: it owns its slot");
+        assert_eq!(blocks_of(&state, &live, Lang::Es), [("En cola".to_owned(), vec!["t".to_owned()])], "{reason:?}");
+        let status = render(&state, &live, Client::Tui, Lang::Es, "tasks", "").status;
+        assert_eq!(task_counts(&status), ["0 trabajando", "0 en bandeja", "1 en cola"], "{reason:?}");
+    }
+}
+
 const LIVE_STATES: usize = 12;
 
 fn live_state(pick: usize) -> Option<LiveState> {

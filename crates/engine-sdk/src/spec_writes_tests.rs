@@ -136,6 +136,31 @@ fn nothing_is_written_while_the_agents_turn_runs() {
     driver.stop().unwrap();
 }
 
+/// The message reached the agent and its turn has not started yet: the agent is about to work.
+// spec: spec-writes/writes/no-write-during-a-turn [unit]
+#[tokio::test(flavor = "multi_thread")]
+async fn nothing_is_written_once_a_message_was_handed_to_the_agent() {
+    let (slice, worktree, mut driver, card) = deciding_a_change();
+    let written = worktree.written().len();
+    let handed = || slice.observer().query_row("SELECT count(*) FROM lifecycle_dispatches WHERE task_id=?1 AND status='handed'", [TASK], |row| row.get::<_, i64>(0)).unwrap();
+    let before = handed();
+    slice.hosts.hold_prompts(&slice.backend.native);
+    slice.run(&system(), "message", Command::TellNode { task_id: TASK.into(), text: "Also check the shipping".into(), from_user: true, answers: None });
+    for _ in 0..400 {
+        if handed() > before {
+            break;
+        }
+        advance(&mut driver);
+    }
+    assert!(handed() > before, "the message was handed to the agent");
+    slice.answer(&card, Hold::APPROVE, None).unwrap();
+    assert!(Slice::lifecycle(&*slice.domain).turn().is_none(), "its turn has not started");
+    assert!(!slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].specs.due().is_empty(), "the approved change is owed");
+    assert!(!write_owed(&*slice.domain).await, "nothing is written while the agent is about to work");
+    assert_eq!(worktree.written().len(), written);
+    driver.stop().unwrap();
+}
+
 // spec: spec-writes/writes/written-before-the-reminder [unit]
 // spec: spec-writes/writes/written-before-the-reminder-2 [unit]
 #[test]
@@ -161,11 +186,17 @@ fn a_failed_write_lets_the_reminder_through() {
     slice.answer(&card, Hold::APPROVE, None).unwrap();
     ended_with_the_reminder_queued(&slice, &mut driver);
     let before = raw_prompts(&slice).len();
-    assert!(!write_due(&*slice.domain), "the write fails");
+    let logged = alondra_core::clock::VirtualRuntime::new(alondra_core::clock::now_millis()).unwrap().block_on(async {
+        let log = alondra_foundation::log::record_run();
+        assert!(!write_due(&*slice.domain), "the write fails");
+        assert!(!write_due(&*slice.domain), "and fails again");
+        log.lines()
+    });
+    let said = format!("the approved specs of {TASK} could not be written: {FULL_DISK}");
+    assert_eq!(logged.iter().filter(|line| line.contains(&said)).count(), 1, "the daemon's log says it once: {logged:?}");
     assert!(worktree.written().is_empty());
     assert!(!slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].specs.due().is_empty(), "the spec is still owed");
     received(&slice, &mut driver, before, &["Your turn ended"]);
-    assert_eq!(failure_line(&TASK.into(), FULL_DISK), format!("the approved specs of {TASK} could not be written: {FULL_DISK}"));
     driver.stop().unwrap();
 }
 

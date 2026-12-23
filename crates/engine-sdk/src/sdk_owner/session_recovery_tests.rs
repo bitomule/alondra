@@ -611,6 +611,45 @@ async fn a_replacement_whose_owner_fails_is_stopped_and_replaced_as_one_more_fai
     next.stop().unwrap();
 }
 
+/// Alondra starts again while the task's host process still holds its lock and no owner attached.
+// spec: session-recovery/host-outcome/unknown-liveness-frees-nothing [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_alondra_cannot_reach_yet_keeps_its_slot_and_its_folder_and_no_other_host_starts() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let path = directory.to_str().unwrap().to_owned();
+    slice.run(&system(), "worktree", Command::RecordTaskWorktree { task_id: TASK.into(), path, origin: WorktreeOrigin::Task, branch: None });
+    let mut driver = first_host_told(&mut slice, &directory, "consume-and-hold");
+    slice.until_working(&mut driver);
+    let agent = driver.agent().clone();
+    drop(driver);
+    slice.domain = slice.restart();
+    enable(&slice);
+    let held = |held: bool| {
+        let mut by_hand = slice.domain.sdk_owners().driven_by_hand.lock().unwrap();
+        if held { by_hand.insert(agent.clone()) } else { by_hand.remove(&agent) }
+    };
+    let slot = || { let state = slice.domain.state().unwrap(); let task = &state.tasks[&TaskId::from(TASK)]; (task.slot.liveness(), task.owns_slot()) };
+    held(true);
+    adopt_all(&(slice.domain.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &slice.backend);
+    held(false);
+    assert_eq!(slot(), (alondra_domain_model::slot::Liveness::Unknown, true), "its process still holds its lock");
+
+    tell(&slice, TASK, TOLD).await;
+    let home = slice.domain.home().to_path_buf();
+    crate::admission::pass(&*slice.domain, &home).await.unwrap();
+    assert_eq!(crate::engine::EngineOf::engine(&*slice.domain).release_idle_worktrees(&TASK.into()).await.unwrap().0, 0);
+    slice.domain.join_retakes();
+
+    assert_eq!(slot(), (alondra_domain_model::slot::Liveness::Unknown, true));
+    assert!(directory.is_dir(), "its folder is on disk");
+    assert_eq!(slice.starts().len(), 1, "no other host started: {:?}", slice.starts());
+    let mut attached = slice.take_over(&slice.domain);
+    assert_eq!(slot(), (alondra_domain_model::slot::Liveness::Alive, true), "its owner attached");
+    attached.stop().unwrap();
+}
+
 // spec: session-recovery/host-outcome/missing-session-goes-anew [unit]
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]

@@ -222,6 +222,48 @@ fn checks_that_fail_while_the_task_is_validated_wake_nobody_and_are_dropped_with
     }
 }
 
+/// Its validator rests with results still to record, or a command it handed over ends: the failed
+/// checks stay with the round, and what wakes the validator never names them.
+// spec: task-flow/finished-checks/validation-wakes-nobody [unit]
+#[test]
+fn a_validator_whose_turn_or_command_ends_hears_nothing_of_the_failed_checks() {
+    let silent = |s: &DomainState| {
+        assert_eq!(times(s, "The checks of your pull request"), 0, "{:?}", told(s));
+        assert_eq!(s.pr_checks[&PrId::from(SEVEN)].news, ChecksNews::Owed);
+        assert_aggregate_rules(s);
+    };
+    let mut rests = being_validated();
+    observe(&mut rests, SEVEN, HEAD, failed(&["CI"]));
+    end_turn(&mut rests, "turn-v");
+    silent(&rests);
+    for n in 0..=alondra_domain::EMPTY_TURN_WAKES {
+        if lifecycle(&rests).pending_inputs().is_empty() {
+            break;
+        }
+        let turn = format!("turn-v-{n}");
+        takes(&mut rests, &turn);
+        end_turn(&mut rests, &turn);
+        silent(&rests);
+    }
+    assert_eq!((lifecycle(&rests).activity(), lifecycle(&rests).pending_inputs().len()), (ActivityView::Resting, 0), "the validator rests");
+    observe(&mut rests, SEVEN, HEAD, ChecksRun::Running);
+    observe(&mut rests, SEVEN, HEAD, failed(&["CI"]));
+    silent(&rests);
+
+    let mut runs = being_validated();
+    let arguments = vec!["alondra".to_owned(), "spec".to_owned(), "run".to_owned()];
+    must(&mut runs, node("c"), Command::RunCommands { task_id: "t".into(), interaction_id: "t-run-v".into(), commands: vec![CommandToRun { arguments, time_limit_minutes: None }] });
+    must(&mut runs, Actor::System, Command::RecordCommandStarted { task_id: "t".into(), run: "t-run-v".into(), index: 0, boot: "boot-1".into(), at_ms: 1 });
+    end_turn(&mut runs, "turn-v");
+    observe(&mut runs, SEVEN, HEAD, failed(&["CI"]));
+    silent(&runs);
+    let ended = must(&mut runs, Actor::System, Command::RecordCommandEnded { task_id: "t".into(), run: "t-run-v".into(), index: 0,
+        end: CommandEnd::Exited { code: 0, millis: 60_000, tail: "passed".into(), output: String::new() } });
+    deliver_messages(&mut runs, &ended);
+    assert_eq!(lifecycle(&runs).pending_inputs().len(), 1, "the validator hears its command ended");
+    silent(&runs);
+}
+
 fn present(s: &mut DomainState, agent: &str, checklist: Vec<ChecklistMark>) {
     must(s, node(agent), Command::PresentResult {
         attachments: vec![], task_id: "t".into(), interaction_id: "result-1".into(), body: "Partial refunds work".into(), checklist, is_final: true, nothing_to_review: false,

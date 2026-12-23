@@ -58,11 +58,6 @@ fn envelope(state: &DomainState, id: &str, command: Command) -> CommandEnvelope 
     CommandEnvelope { protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: id.into(), expected_revision: 0, command }
 }
 
-/// What the daemon's log says of a write of approved specs that failed.
-fn failure_line(task_id: &TaskId, reason: &str) -> String {
-    format!("the approved specs of {task_id} could not be written: {reason}")
-}
-
 /// Records why the approved specs `task_id` is owed could not be written, once for each reason: the
 /// task goes on without them until a write succeeds.
 fn note_failure(domain: &dyn Runtime, task_id: &TaskId, reason: String) {
@@ -70,7 +65,7 @@ fn note_failure(domain: &dyn Runtime, task_id: &TaskId, reason: String) {
     if state.tasks.get(task_id).is_none_or(|task| task.specs.write_failure.as_ref() == Some(&reason)) {
         return;
     }
-    log!("{}", failure_line(task_id, &reason));
+    log!("the approved specs of {task_id} could not be written: {reason}");
     let id = format!("specs-unwritten-{task_id}-{}", state.revision);
     if let Err(error) = domain.execute_as_system(envelope(&state, &id, Command::RecordSpecsUnwritten { task_id: task_id.clone(), reason })) {
         log!("that the approved specs of {task_id} could not be written was not recorded: {error:?}");
