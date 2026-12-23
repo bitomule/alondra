@@ -257,6 +257,7 @@ mod activity_http_tests {
         assert!(!phone.pairings.contains_key("client-a"));
     }
 
+    // spec: relay/device-gate/removal-does-not-wait-for-apns [unit]
     #[tokio::test]
     async fn a_revocation_waits_for_apns_without_holding_the_device_gate_exclusively() {
         let f = Fixture::new().await;

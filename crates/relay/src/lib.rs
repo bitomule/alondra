@@ -1,3 +1,4 @@
+// implements: relay
 #[cfg(test)]
 #[path = "../../test_support.rs"]
 mod test_support;
@@ -1151,6 +1152,7 @@ mod http_tests {
         }
     }
 
+    // spec: relay/device-gate/unauthenticated-never-waits [unit]
     #[tokio::test]
     async fn a_request_that_does_not_authenticate_never_waits_for_the_device_gate() {
         let key = SigningKey::from_slice(&[31u8; 32]).unwrap();
@@ -1182,6 +1184,7 @@ mod http_tests {
         task.abort();
     }
 
+    // spec: relay/device-gate/removed-while-waiting [unit]
     #[tokio::test]
     async fn a_mac_removed_while_its_request_waits_for_the_gate_changes_nothing() {
         let key = SigningKey::from_slice(&[31u8; 32]).unwrap();

@@ -1,3 +1,4 @@
+// implements: relay
 //! The operator API: how an account service beside the relay removes devices and accounts,
 //! reads which devices an account holds, and ends pushes of finished sign-in sessions. It is
 //! served on its own listener, never the public one, behind a bearer token. With an account

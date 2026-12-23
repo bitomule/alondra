@@ -160,6 +160,8 @@ targets = [
   ["crates/provider-antigravity/src/normalizer.rs", "//crates/provider-host:provider_host_test"],
   ["crates/provider-host/src/wire.rs", "//crates/provider-antigravity:provider_antigravity_test"],
   ["crates/provider-host/src/wire.rs", "//crates/provider-host:provider_host_test"],
+  ["crates/relay/src/activity_http_tests.rs", "//crates/relay:alondra_relay_test"],
+  ["crates/relay/src/lib.rs", "//crates/relay:alondra_relay_test"],
   ["crates/scenarios/cases/a-delivered-pull-request-awaiting-review-is-brought-up-to-date/scenario.toml", "//crates/scenarios:scenarios_test"],
   ["crates/scenarios/cases/a-presented-pull-request-whose-joined-ledger-still-holds-is-delivered/scenario.toml", "//crates/scenarios:scenarios_test"],
   ["crates/scenarios/cases/a-presented-pull-request-whose-ledger-expired-lists-it-again/scenario.toml", "//crates/scenarios:scenarios_test"],
