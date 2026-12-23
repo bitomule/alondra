@@ -1,0 +1,72 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "b85c29dff7dc80b306c0ab4363f4acab",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "merge-queue/expired-suites/expired-judgment-goes-back",
+          "digest": "9262dbb2cfecb9c6cb74f1a944481ace5fa4cc5557536cd21b64e596ecd81d39"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/expired-suites/expired-suite-runs-without-the-node",
+          "digest": "29039c84811fdf23831718f433434de23395ea066de1bbe08a4d450e983af4df"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/expired-suites/failed-suite-goes-back",
+          "digest": "17b7b8a18902ebd48e1b0da8f83150056f04a43957203b9933352e48c15879ef"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/expired-suites/moved-branch-is-not-overwritten",
+          "digest": "f6cda7529b81c4f3d708a9c160dde4c4a05cd30c87c60fda196a5ab2764d9e8c"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/expired-suites/one-suite-command-at-a-time",
+          "digest": "4443d41a5274c198e810507a8e93f881d7efca2c84806cc471e56111464027be"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/expired-suites/only-expired-suites-run",
+          "digest": "bdf0433f5c578ff1637b00f06046c3b290a7473ee710881e78fcc54032578cef"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/expired-suites/restart-during-a-run",
+          "digest": "7dc73bf317ac1efa9060a817ca0fc219a24b9eb1b4d8eac5177e12b1ce3e7406"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/expired-suites/results-never-reach-origin",
+          "digest": "77c3db81bdc8f2188334598500a49de9dcbe957433e0ce175b95d3f18977695e"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/expired-suites/results-reach-origin-later",
+          "digest": "b3b657fa0fac8a5b6a243afe88a0a3bb03989ee499148c8d50c7d103cba30567"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/expired-suites/timed-out-suite-goes-back",
+          "digest": "a1fe49ae5d24f8250eac2ce056c9a72bc66afd058b7a8b848f47e0067862fe08"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/expired-suites/unstartable-suite-goes-back",
+          "digest": "250e9a2ab9630fa7546078d2c8709e972334f0dc873d55b3271fd93444e946ea"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "6ca8861bc667d7d85d50d30794b33c7ae18253ef04e4d2b9c9a3fdc652002550"
+        }
+      ]
+    }
+  ]
+}
