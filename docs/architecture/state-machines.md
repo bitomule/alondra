@@ -852,6 +852,7 @@ terminals = ["Finished", "Cancelled"]
 - **Reads**: `task.state` (terminals), the inbox listing, `task_activity` (closed node), `node_closing`, `obligation_of` (M-LIFE-5), cards and `awaits` of the aggregate, `answered_wait`, `task_handed_back`, `finishing_intent`. `Tally` decides block and counters (`crates/domain-model/src/situation.rs::Tally`, `crates/domain-model/src/read_index.rs::of_tasks`, `crates/views/src/lib.rs::activity_counts`, `crates/views/src/task_lists.rs::active_items`; `active_items` at `3fc0370ea`). Which tasks enter those blocks at all is M-CARDS-13 (since #536 every task that has not ended does).
 - **Real precedence**: terminal row → inbox `needs_you` → closed node (`Waiting(Slot)`) → delivered and node closing → turn/work → user pause or `Await::Instruction` → user cards → delivered phase → cancellation in progress → wait for an obligation.
 - **An accepted delivery** reads `Delivered(Closing)` from the user's acceptance on, merge included, never `Delivered(ForReview)`: what is left is Alondra's (`crates/domain-model/src/situation.rs::delivery_accepted`).
+  A pull request its node opens while it cleans up, with nothing merged, was never reviewed: the delivery is withdrawn (`HandedBack`), the task is in progress again and its node is told to present it (`crates/domain-rules/src/rules.rs::go_on_with_prs_opened_after_acceptance`).
 - **Whose slot**: a task whose situation is `Waiting` for a step of Alondra's, or `Delivered` and accepted, counts as `Working` while it owns a slot (`TaskReading::uses_slot`, from `crates/domain-model/src/slot.rs::takes_slot`).
 
 ### M-LIFE-8 · `LiveState` / `TaskActivity` / node state in `/runtime`
@@ -2495,8 +2496,10 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   remote), and locked for its open task. Only what the remote answers decides that the branch is gone
   everywhere (`fetch_branch`): a remote that cannot be reached, or that does not answer within a
   minute, is `LaunchError::Remote`: a failure counted as any other (M-LIFE-23),
-  never a new branch from the base made on a guess. Git that cannot add the worktree is
-  `HostLostCause::WorktreeUnrecoverable`, one more failure in a row (M-LIFE-23), and a full disk is waited out
+  never a new branch from the base made on a guess. When git cannot add the worktree, the task gets
+  a new folder on the worktree volume, from its branch or from the default branch when its pull request merged,
+  which the task records and a new session works in (`crates/engine-sdk/src/sdk_owner/session_recovery.rs::replace`); when that fails too it is
+  `HostLostCause::WorktreeUnrecoverable`, one more failure in a row (M-LIFE-23). A full disk is waited out
   (`Failed::no_space`, M-ENGINE-12). **Concurrency**: one per-task mutex (`Owners::recovery_lock`)
   holds the whole check, so two launches at once (an owner replacing its host and the user answering
   «Try again») recreate the folder once and ask for one new session: the second finds the change under

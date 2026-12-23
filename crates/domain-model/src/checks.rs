@@ -414,6 +414,10 @@ pub fn delivery_withdrawn_base_moved(number: u64, base: &str) -> String {
     format!("Pull request #{number} now targets {base}, a branch your final delivery was not validated against, so that delivery was withdrawn \
 and the task is in progress again. Present your result again so its commit is read against that branch.")
 }
+pub fn opened_after_acceptance(number: u64) -> String {
+    format!("You opened pull request #{number} after the user accepted your result, so nobody reviewed it and the task \
+is in progress again. Present your final result with that pull request, or close it on GitHub if the work does not need it.")
+}
 pub fn delivery_replaced() -> String {
     "Your new final delivery replaces the one you presented before, which was withdrawn. Nothing else is needed \
 for it.".into()

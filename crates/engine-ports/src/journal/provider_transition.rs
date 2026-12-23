@@ -16,6 +16,7 @@ pub struct Source {
     pub binding: String,
     pub driver: String,
     pub turn_model: bool,
+    /// The folder the target works in: the source's, or the new one of a task whose folder was lost.
     pub directory: String,
     pub host_directory: std::path::PathBuf,
     pub selection: Option<TaskSelection>,

@@ -341,7 +341,7 @@ fn files_handoff(state:&DomainState,task:&alondra_domain_model::Task,home:&std::
     let parts=alondra_store::RefreshParts{
         worktree:from.directory.to_owned(),
         branch:branch_of(from.directory),
-        pull_requests:state.task_prs(task).map(|pr|format!("https://{}/{}/pull/{}",pr.host,pr.repository,pr.number)).collect(),
+        pull_requests:state.task_prs(task).map(|pr|format!("https://{}/{}/pull/{}{}",pr.host,pr.repository,pr.number,if pr.state==alondra_domain_model::PrState::Merged{" (merged)"}else{""})).collect(),
         plan:Some(approved).filter(|text|!text.is_empty()),plan_file,
         last_assistant_message:entries.iter().rev().find(|entry|entry.item.source==alondra_store::ContextSource::Assistant).map(|entry|entry.item.content.clone()),
         records_file,conversation_file:from.conversation_file.map(|conversation|conversation.display().to_string()),
@@ -505,9 +505,10 @@ fn prepare_context(domain:&dyn Runtime,plan:&Plan)->Result<PreparedHandoff,Domai
     }).map_err(store_failure).map(|(value,_)|value)
 }
 /// Why a session starts anew: its conversation's prompt cache expired, and the new session reads
-/// that conversation from a file when it needs to, or its session cannot open, or delivered work
-/// came back to a task without stages and its new round starts in a new session.
-pub(crate) enum Anew{CacheExpired{conversation_file:std::path::PathBuf},Fresh(alondra_domain_model::FreshSessionCause),WorkReturned}
+/// that conversation from a file when it needs to; its session cannot open, and the new one starts
+/// in `directory` when the task's folder could not come back where it was; or delivered work came
+/// back to a task without stages and its new round starts in a new session.
+pub(crate) enum Anew{CacheExpired{conversation_file:std::path::PathBuf},Fresh{cause:alondra_domain_model::FreshSessionCause,directory:Option<String>},WorkReturned}
 /// Starts the task's execution in `host_directory` again as a new session of its model and
 /// account, in the owner's transaction that decided it: the new session carries on from the task's
 /// records, and from the conversation before it when Claude still has it. The task keeps a pending
@@ -516,13 +517,14 @@ pub(crate) enum Anew{CacheExpired{conversation_file:std::path::PathBuf},Fresh(al
 /// requested when the handoff could not be prepared now, nor in place of a session whose history
 /// is missing that never started a turn: a new one would not start either.
 pub(crate) fn request_refresh(owner:&mut dyn OwnerJournal,home:&std::path::Path,task:&TaskId,host_directory:std::path::PathBuf,anew:Anew)->Result<String,StoreError>{
-    let (reason,conversation_file,missing)=match anew{
-        Anew::CacheExpired{conversation_file}=>("The prompt cache of the conversation expired",Some(conversation_file),None),
-        Anew::Fresh(cause)=>(fresh_reason(&cause),None,Some(cause)),
-        Anew::WorkReturned=>("Delivered work came back: its new round starts in a new session",None,None),
+    let (reason,conversation_file,missing,moved_to)=match anew{
+        Anew::CacheExpired{conversation_file}=>("The prompt cache of the conversation expired",Some(conversation_file),None,None),
+        Anew::Fresh{cause,directory}=>(fresh_reason(&cause),None,Some(cause),directory),
+        Anew::WorkReturned=>("Delivered work came back: its new round starts in a new session",None,None,None),
     };
-    if missing.is_some() && !ran_a_turn(owner.state(),task){return Err(failure("The task's session never started a turn; a new one would not start either").into())}
-    let source=owner.selection_source(task,host_directory)?;
+    if missing.is_some() && moved_to.is_none() && !ran_a_turn(owner.state(),task){return Err(failure("The task's session never started a turn; a new one would not start either").into())}
+    let mut source=owner.selection_source(task,host_directory)?;
+    if let Some(folder)=moved_to{source.directory=folder;}
     let intent=source.selection.clone().ok_or_else(||failure("The task has no model selection"))?;
     let target_model=intent.effective.clone().ok_or_else(||failure("The execution's model is unknown"))?;
     let plan=Plan{id:format!("refresh-{}",alondra_foundation::random_hex(16)),kind:Kind::Refresh,task:task.clone(),expected_selection:owner.state().task_selection_stamp(task).unwrap_or_default(),
