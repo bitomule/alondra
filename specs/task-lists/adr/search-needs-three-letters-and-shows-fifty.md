@@ -1,10 +1,6 @@
 +++
-id = "search-needs-three-letters-and-shows-fifty"
 title = "Search starts at three letters and shows the 50 most recent matches"
-status = "accepted"
-date = "2026-11-29"
-supersedes = []
-superseded_by = ""
+component = "task-lists"
 +++
 
 ## Context

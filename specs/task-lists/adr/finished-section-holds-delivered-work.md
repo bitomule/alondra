@@ -1,10 +1,6 @@
 +++
-id = "finished-section-holds-delivered-work"
 title = "Ended work splits into Delivered and Cancelled, ordered by when it ended"
-status = "accepted"
-date = "2026-11-29"
-supersedes = []
-superseded_by = ""
+component = "task-lists"
 +++
 
 ## Context
