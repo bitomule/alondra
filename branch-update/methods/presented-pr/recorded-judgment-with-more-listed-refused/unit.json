@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "ab1f5791461875924ed37e32b4c4760c",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/branch_refreshes.rs",
+          "digest": "f07d221268bf35553cf9d283ec64fd65"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-rules/src/rules/branch_refresh_rules.rs",
+          "digest": "af680ea479990ac2a188ef73ffc21e80"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-doubles/src/branch_refresh.rs",
+          "digest": "05bb2c17c62fc0b2d5081baad1117744"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/branch_refresh_flow.rs",
+          "digest": "7f82fc4d7e8f7f2b36ed19fe604cb32a"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-ports/src/branch_refresh.rs",
+          "digest": "3e1a0001bfeb0c7694640208b6b30f6d"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/branch_refresh.rs",
+          "digest": "32cede0c03d124f85d705550660517b4"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/ledger_driver.rs",
+          "digest": "69480a83af7183ed5c3c843bc4602cc2"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "e2be70cc9a7d9bb59f00d9e31a584d61"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "ba45ca088d8a2135c62a6265681120a8"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-server/src/validation_checks.rs",
+          "digest": "6da3345a0e1ed68bb89279a408fcca9f"
+        }
+      ]
+    }
+  ]
+}
