@@ -1,3 +1,4 @@
+# implements: tui-task-lists
 load("//tools/layers:crates.bzl", "adapter_in_crate")
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("@crates//:defs.bzl", "all_crate_deps")
@@ -78,10 +79,15 @@ filegroup(
 filegroup(
     name = "tui_task_lists_files",
     srcs = [
+        "BUILD.bazel",
+        "src/tui/agents.rs",
+        "src/tui/bindings.rs",
         "src/tui/failed_views.rs",
+        "src/tui/inbox.rs",
         "src/tui/search.rs",
         "src/tui/section_pages.rs",
         "src/tui/tests/task_lists.rs",
+        "src/tui/view_render.rs",
     ],
     visibility = ["//:__pkg__"],
 )

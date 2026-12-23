@@ -1,3 +1,4 @@
+// implements: tui-task-lists
 //! The Agents screen: each Claude Code instance, whether it is connected, the tasks assigned to
 //! it and, when alondrad reports its runtime, what the session is doing. Finishing one task
 //! never finishes the agent or its other tasks.

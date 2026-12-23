@@ -407,7 +407,11 @@ fn down_and_capital_g_ask_a_refused_next_page_again() {
     }
 }
 
-const OWNED: [(&str, &str); 3] = [
+const OWNED: [(&str, &str); 7] = [
+    ("agents.rs", include_str!("../agents.rs")),
+    ("bindings.rs", include_str!("../bindings.rs")),
+    ("inbox.rs", include_str!("../inbox.rs")),
+    ("view_render.rs", include_str!("../view_render.rs")),
     ("search.rs", include_str!("../search.rs")),
     ("section_pages.rs", include_str!("../section_pages.rs")),
     ("failed_views.rs", include_str!("../failed_views.rs")),
