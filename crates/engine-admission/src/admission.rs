@@ -24,7 +24,7 @@ use crate::pauses::{Pauses, Paused, Reason};
 pub use alondra_engine_ports::admission::{FILE, Hold, Key, PREVIOUS_FILE, Waiting, open_task_of, priority_of, run_priority};
 use crate::machine_state::{MacState, NoRoom, WARNING_SPACING};
 use alondra_engine_ports::journal::{AutoLaunchReason, AutoLaunchState};
-use alondra_domain_model::{AgentId, Command, CommandEnvelope, DomainState, NodeEvent, PROTOCOL_VERSION, Pause, PauseCleanup, PauseReason, TaskId, TaskPriority, TaskState, TurnHold};
+use alondra_domain_model::{AgentId, CameBack, Command, CommandEnvelope, DomainState, NodeEvent, PROTOCOL_VERSION, Pause, PauseCleanup, PauseReason, Returns, TaskId, TaskPriority, TaskState, TurnHold};
 use alondra_core::machine_incident::bytes_text;
 use alondra_view_model::{Lang, LiveHold, LivePacing, LivePaused, LivePauseReason, LiveQueued};
 use alondra_core::Millis;
@@ -186,6 +186,8 @@ struct Inner {
     going: BTreeMap<TaskId, BTreeSet<String>>,
     /// The tasks the last look saw at work over the limit: each gives its slot back at its next pause.
     over: alondra_domain_model::OverTheLimit,
+    /// The tasks the last look saw come back with every slot taken, and from what.
+    returns: Returns,
     tuning: Tuning,
     told: Told,
     /// Resumes the node machine refused, by session, with the revision of its task's lifecycle
@@ -263,9 +265,13 @@ impl Default for Admission {
 pub struct Snapshot {
     /// What waits, in order; the turns only look at the slots (`turns_to_grant`).
     pub queue: Vec<Waiting>,
+    /// The queue as every reader numbers it: each task once, in the place of the first thing it waits
+    /// with. A scheduled run that has no task yet has no place.
+    places: Vec<(TaskId, Waiting)>,
     pub working: usize,
     /// The tasks behind `working`: the busy ones and those starting.
     pub working_tasks: BTreeSet<TaskId>,
+    returns: Returns,
     pub limit: u32,
     /// What `options.toml` sets and what this Mac takes, which `limit` comes from.
     pub setting: NodeLimit,
@@ -311,6 +317,65 @@ impl Snapshot {
             Key::Turn(_) => (self.working >= self.limit as usize).then(|| (head, Hold::Slots { working: self.working, limit: self.limit })),
             _ => Some((head, self.hold.clone()?)),
         }
+    }
+
+    /// What the tasks at work beyond the limit came back from, when it is known of all of them.
+    fn back(&self) -> Option<CameBack> {
+        self.returns.cause(self.working, self.limit as usize)
+    }
+
+    fn slots_line(&self) -> String {
+        slots_line(self.working, self.limit, self.back())
+    }
+
+    /// The tasks that wait on the user and do not count as working: one whose command runs while its
+    /// card is open works.
+    fn waiting_on_user(&self, state: &DomainState) -> Vec<TaskId> {
+        state.agents_waiting_on_user().into_iter().filter_map(|agent| state.node_task(agent))
+            .filter(|task| !self.working_tasks.contains(&task.id)).map(|task| task.id.clone()).collect()
+    }
+
+    /// The reading a gate with `queue` waiting and `working_tasks` at work would give, on a Mac with room
+    /// for everything but what `hold` says.
+    pub(crate) fn of_queue(state: &DomainState, queue: Vec<Waiting>, working_tasks: BTreeSet<TaskId>, limit: u32, returns: &Returns, hold: Option<Hold>) -> Self {
+        let working = working_tasks.len();
+        Self {
+            places: places_of(state, &queue), queue, working, returns: returns.seeing(state, &working_tasks, working, limit as usize), working_tasks, limit,
+            setting: NodeLimit::Fixed(limit), limits: NodeLimits { most: limit, auto: limit }, mac: MacState::default(), in_flight: 0, hold,
+            disk: None, disk_needed: 0, disk_holders: vec![], volume_holds: BTreeMap::new(), own_slot: BTreeSet::new(), disk_detail: None,
+        }
+    }
+
+    /// What the screens draw of the queue: every task in it, with its place and what holds it.
+    pub(crate) fn live_queue(&self, state: &DomainState, pauses: &Pauses) -> Vec<LiveQueued> {
+        let back = self.back();
+        let hold = self.hold.as_ref().map(|hold| live_hold(state, hold, back));
+        self.places.iter().enumerate().map(|(index, (task, waiting))| {
+            let own = self.volume_holds.get(&waiting.key).filter(|_| self.disk.is_none()).map(|hold| live_hold(state, hold, back));
+            let hold = match waiting.key {
+                Key::Turn(_) => LiveHold::Slots { working: self.working, limit: self.limit, back },
+                _ => own.or_else(|| hold.clone()).unwrap_or(LiveHold::Next),
+            };
+            let pausable = match &waiting.key {
+                Key::Resume(session) => pauses.paused.get(session).is_some_and(|paused| paused.reason == Reason::ByUser),
+                Key::Run(_) => false,
+                Key::Task(_) | Key::Turn(_) => true,
+            };
+            let node = match &waiting.key {
+                Key::Resume(session) => Some(session.clone()),
+                Key::Turn(task) => state.tasks.get(task).and_then(|task| task.agent_id.as_ref()).map(|agent| agent.0.clone()),
+                Key::Task(_) | Key::Run(_) => None,
+            };
+            LiveQueued { task_id: task.0.clone(), position: index + 1, of: self.places.len(), hold, pausable, node }
+        }).collect()
+    }
+
+    /// Why the queue does not move, worded for the log, all of it from this one reading.
+    pub(crate) fn held_line(&self, state: &DomainState, paused: usize) -> Option<String> {
+        let (head, hold) = self.next_held()?;
+        let working: Vec<TaskId> = self.working_tasks.iter().cloned().collect();
+        let runs = self.queue.iter().filter(|waiting| task_of(state, &waiting.key).is_none()).count();
+        hold_line(state, self.places.len() + runs, &key_text(state, &head.key), head.priority, &hold, self.back(), &working, &self.waiting_on_user(state), paused)
     }
 }
 
@@ -576,6 +641,7 @@ impl Admission {
         let snapshot = snapshot_locked(domain, &state, &inner, queued, now);
         let limit = usize::try_from(snapshot.limit).unwrap_or(usize::MAX);
         let over = state.over_the_limit(&snapshot.working_tasks, snapshot.working, limit);
+        inner.returns = snapshot.returns.clone();
         let task_ids = state.slots_to_return(&inner.over, &over, |task| covered(&inner, &state, task)
             || resume_awaiting_its_turn(&inner, &state, task, now).is_some());
         inner.over = over;
@@ -583,7 +649,7 @@ impl Admission {
         if task_ids.is_empty() {
             return;
         }
-        log!("{} of {limit} working: {} give their slot back at their pause", snapshot.working, task_ids.iter().map(|task| task.0.as_str()).collect::<Vec<_>>().join(", "));
+        log!("{}: {} give their slot back at their pause", snapshot.slots_line(), task_ids.iter().map(|task| task.0.as_str()).collect::<Vec<_>>().join(", "));
         if let Err(error) = system_command(domain, alondra_domain_model::Command::ReturnSlots { task_ids }) {
             log!("the slots over the limit were not given back: {error:?}");
         }
@@ -769,28 +835,7 @@ impl Admission {
         let held = |session: &String| pauses.paused.get(session).is_some_and(|paused| paused.reason != Reason::Disk) && !pauses.resumed.contains_key(session)
             && !snapshot.volume_holds.contains_key(&Key::Resume(session.clone()));
         let is_paused = |waiting: &Waiting| matches!(&waiting.key, Key::Resume(session) if held(session));
-        let starts: Vec<&Waiting> = snapshot.queue.iter().filter(|waiting| !is_paused(waiting)).collect();
-        let total = starts.len();
-        let hold = snapshot.hold.as_ref().map(|hold| live_hold(&state, hold));
-        let queued = starts.iter().enumerate().filter_map(|(index, waiting)| {
-            let task = task_of(&state, &waiting.key)?;
-            let own = snapshot.volume_holds.get(&waiting.key).filter(|_| snapshot.disk.is_none()).map(|hold| live_hold(&state, hold));
-            let hold = match waiting.key {
-                Key::Turn(_) => LiveHold::Slots { working: snapshot.working, limit: snapshot.limit },
-                _ => own.or_else(|| hold.clone()).unwrap_or(LiveHold::Next),
-            };
-            let pausable = match &waiting.key {
-                Key::Resume(session) => pauses.paused.get(session).is_some_and(|paused| paused.reason == Reason::ByUser),
-                Key::Run(_) => false,
-                Key::Task(_) | Key::Turn(_) => true,
-            };
-            let node = match &waiting.key {
-                Key::Resume(session) => Some(session.clone()),
-                Key::Turn(task) => state.tasks.get(task).and_then(|task| task.agent_id.as_ref()).map(|agent| agent.0.clone()),
-                Key::Task(_) | Key::Run(_) => None,
-            };
-            Some(LiveQueued { task_id: task.0, position: index + 1, of: total, hold, pausable, node })
-        }).collect();
+        let queued = snapshot.live_queue(&state, &pauses);
         let mut order: Vec<String> = snapshot.queue.iter().filter(|waiting| is_paused(waiting))
             .filter_map(|waiting| match &waiting.key { Key::Resume(session) => Some(session.clone()), _ => None }).collect();
         let rest: Vec<String> = pauses.paused.keys().filter(|session| held(session) && !order.contains(session)).cloned().collect();
@@ -1367,9 +1412,9 @@ fn note_at_work(domain: &dyn Runtime, inner: &mut Inner, state: &DomainState) {
     inner.at_work.extend(seen);
 }
 
-fn live_hold(state: &DomainState, hold: &Hold) -> LiveHold {
+fn live_hold(state: &DomainState, hold: &Hold, back: Option<CameBack>) -> LiveHold {
     match hold {
-        Hold::Slots { working, limit } => LiveHold::Slots { working: *working, limit: *limit },
+        Hold::Slots { working, limit } => LiveHold::Slots { working: *working, limit: *limit, back },
         Hold::Memory { free, .. } => LiveHold::Memory { free: *free },
         Hold::Spacing { .. } => LiveHold::Next,
         Hold::BuildDisk { free, needed, name, via } => LiveHold::BuildDisk { free: *free, needed: *needed, name: name.clone(), via: via.clone() },
@@ -1395,14 +1440,29 @@ fn key_text(state: &DomainState, key: &Key) -> String {
     }
 }
 
+/// How many slots are taken, worded for the log: never more than there are, with the tasks that work
+/// beyond them told apart.
+fn slots_line(working: usize, limit: u32, back: Option<CameBack>) -> String {
+    let taken = working.min(limit as usize);
+    let more = match (working - taken, back) {
+        (0, _) => return format!("{taken} of {limit} working"),
+        (more, Some(CameBack::Answer)) => format!("{more} more back from the user's answer"),
+        (more, Some(CameBack::Pause)) => format!("{more} more back from a pause"),
+        (1, None) => "1 more until its next pause".into(),
+        (more, None) => format!("{more} more until their next pause"),
+    };
+    format!("{taken} of {limit} working, {more}")
+}
+
 /// Why the queue does not move, worded for the log; none for the minute between two starts.
-pub(crate) fn hold_line(state: &DomainState, queued: usize, head: &str, priority: TaskPriority, hold: &Hold, working: &[TaskId], on_user: &[TaskId], paused: usize) -> Option<String> {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn hold_line(state: &DomainState, queued: usize, head: &str, priority: TaskPriority, hold: &Hold, back: Option<CameBack>, working: &[TaskId], on_user: &[TaskId], paused: usize) -> Option<String> {
     let list = |tasks: &[TaskId]| tasks.iter().map(|task| task.0.as_str()).collect::<Vec<_>>().join(", ");
     let why = match hold {
         Hold::Spacing { .. } => return None,
         Hold::Slots { working: count, limit } => {
             let starting = count.saturating_sub(working.len());
-            let mut why = format!("{count} of {limit} working ({}{})", list(working),
+            let mut why = format!("{} ({}{})", slots_line(*count, *limit, back), list(working),
                 if starting > 0 { format!(", {starting} starting") } else { String::new() });
             if !on_user.is_empty() {
                 why.push_str(&format!("; waiting on the user, not counted: {}", list(on_user)));
@@ -1676,10 +1736,17 @@ fn snapshot_locked(domain: &dyn Runtime, state: &DomainState, inner: &Inner, que
     let project = head.and_then(|task| state.tasks.get(&task)).and_then(|task| task.project.as_deref());
     let reservation_head = queue.first().map(|head| task_of(state, &head.key).map(Key::Task).unwrap_or_else(|| head.key.clone()));
     let disk = domain.machine_watch().disk_decision(&reserving, project, reservation_head.as_ref(), &|task| releases_disk(state, task), now);
-    let mut snapshot = Snapshot { queue, working, working_tasks, limit, setting, limits, mac, in_flight: admitted, hold: None,
+    let returns = inner.returns.seeing(state, &working_tasks, working, limit as usize);
+    let mut snapshot = Snapshot { places: places_of(state, &queue), queue, working, working_tasks, returns, limit, setting, limits, mac, in_flight: admitted, hold: None,
         disk: disk.room, disk_needed: disk.needed, disk_holders: disk.holders, volume_holds, own_slot, disk_detail: disk.detail };
     snapshot.hold = snapshot.next_start().and_then(|head| hold_of(inner, head, &snapshot, now).err());
     snapshot
+}
+
+fn places_of(state: &DomainState, queue: &[Waiting]) -> Vec<(TaskId, Waiting)> {
+    let mut placed = BTreeSet::new();
+    queue.iter().filter_map(|waiting| Some((task_of(state, &waiting.key)?, waiting.clone())))
+        .filter(|(task, _)| placed.insert(task.clone())).collect()
 }
 
 /// The queue with the starts that write to a low volume behind the rest, each with what holds it:
@@ -1832,7 +1899,7 @@ pub(crate) fn queued_text(domain: &dyn Runtime, task: &TaskId, now: Millis) -> S
         return "It waits in the queue for a free slot.".into();
     };
     let why = match &place.hold {
-        LiveHold::Slots { working, limit } => format!("{working} of {limit} nodes are working"),
+        LiveHold::Slots { working, limit, back } => slots_line(*working, *limit, *back),
         LiveHold::Memory { free: Some(free) } => format!("the Mac is short of memory ({free}% free)"),
         LiveHold::Memory { free: None } => "the Mac is short of memory".into(),
         LiveHold::Cpu { load, cpus } => format!("the Mac is very busy (load {load} on {cpus} cores)"),
@@ -1905,15 +1972,11 @@ pub async fn pass_at(domain: &dyn Runtime, home: &Path, now: Millis) -> anyhow::
         reading = gate.next_hold_reading();
         gate.save_with(domain, &mut inner);
         let held = snapshot.next_held();
-        if inner.told.due(held.as_ref().and_then(|(_, hold)| Cause::of(hold)), now) && let Some((head, hold)) = &held {
-            let working: Vec<TaskId> = snapshot.working_tasks.iter().cloned().collect();
-            let on_user: Vec<TaskId> = state.agents_waiting_on_user().into_iter()
-                .filter_map(|agent| state.node_task(agent).map(|task| task.id.clone())).collect();
-            if let Some(line) = hold_line(&state, snapshot.queue.len(), &key_text(&state, &head.key), head.priority, hold, &working, &on_user, inner.saved.pauses.paused.len()) {
-                let detail = snapshot.disk_detail.as_deref()
-                    .map(|detail| format!("; {detail}")).unwrap_or_default();
-                log!("{line}{detail}; {}", snapshot.mac.memory_detail(snapshot.in_flight));
-            }
+        if inner.told.due(held.as_ref().and_then(|(_, hold)| Cause::of(hold)), now)
+            && let Some(line) = snapshot.held_line(&state, inner.saved.pauses.paused.len()) {
+            let detail = snapshot.disk_detail.as_deref()
+                .map(|detail| format!("; {detail}")).unwrap_or_default();
+            log!("{line}{detail}; {}", snapshot.mac.memory_detail(snapshot.in_flight));
         }
         let head = match (snapshot.next_start(), snapshot.hold.as_ref()) {
             (Some(head), None) if inner.asking.contains_key(&head.key) => {
