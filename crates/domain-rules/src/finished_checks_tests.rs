@@ -209,15 +209,18 @@ fn checks_that_fail_while_the_task_is_validated_wake_nobody_and_are_dropped_with
         assert_eq!(told(&s), told(&before), "no message about the checks reaches an agent");
         assert!(s.failing_checks(t(&s)).is_empty());
         assert_eq!((t(&s).running_reason, t(&s).slot.clone()), (t(&before).running_reason, t(&before).slot.clone()), "its row reads as before");
-        if validating {
-            must(&mut s, node("c"), record("billing/unit", ValidationKind::Suite, ValidationVerdict::Met));
-            must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
-                commit: HEAD.into(), worktree: false, specs: true, owed: vec![], problems: vec![], since: Some(HEAD.into()), changed: vec![], base: Some(BASE.into()), tip: Some(BASE.into()),
-                pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None } });
-            present(&mut s, "c", vec![ChecklistMark { item: "1".into(), evidence: vec![Evidence { kind: EvidenceKind::Scenario, value: "billing.partial/part".into(), detail: None }] }]);
-            assert_eq!(s.pr_checks[&PrId::from(SEVEN)].news, ChecksNews::Dropped);
-            assert_eq!(times(&s, "The checks of your pull request"), 0);
+        if !validating {
+            hand_over(&mut s, "c", 3);
+            takes(&mut s, "turn-v");
+            assert_eq!(times(&s, "The checks of your pull request"), 0, "its validator starts without the news: {:?}", told(&s));
         }
+        must(&mut s, node("c"), record("billing/unit", ValidationKind::Suite, ValidationVerdict::Met));
+        must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
+            commit: HEAD.into(), worktree: false, specs: true, owed: vec![], problems: vec![], since: Some(HEAD.into()), changed: vec![], base: Some(BASE.into()), tip: Some(BASE.into()),
+            pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None } });
+        present(&mut s, "c", vec![ChecklistMark { item: "1".into(), evidence: vec![Evidence { kind: EvidenceKind::Scenario, value: "billing.partial/part".into(), detail: None }] }]);
+        assert_eq!(s.pr_checks[&PrId::from(SEVEN)].news, ChecksNews::Dropped);
+        assert_eq!(times(&s, "The checks of your pull request"), 0);
         assert_aggregate_rules(&s);
     }
 }
@@ -287,9 +290,9 @@ fn work_the_validator_sends_back_carries_the_checks_that_failed_in_the_packet_al
     assert_aggregate_rules(&s);
 }
 
-fn pause(s: &mut DomainState) {
+fn pause(s: &mut DomainState, reason: PauseReason) {
     must(s, Actor::System, Command::MoveNode { agent_id: "a".into(), event: NodeEvent::Paused {
-        pause: Pause { reason: PauseReason::ByUser, since: 1, cut: None, turn_since: None, cleanup: PauseCleanup::Done, released: false } } });
+        pause: Pause { reason, since: 1, cut: None, turn_since: None, cleanup: PauseCleanup::Done, released: false } } });
 }
 
 /// The news of failed checks changes nothing of the task but itself: no input, no host, no queue.
@@ -360,9 +363,24 @@ fn the_news_waits_for_the_task_it_waits_for_and_goes_with_its_end() {
 
 // spec: task-flow/finished-checks/kept-while-busy-or-waiting [unit]
 #[test]
-fn the_news_waits_for_the_users_pause_and_goes_with_its_end() {
+fn the_news_waits_for_the_end_of_a_pause_and_wakes_the_node_that_rested() {
+    for reason in [PauseReason::ByUser, PauseReason::Memory, PauseReason::Disk] {
+        let mut s = resting();
+        pause(&mut s, reason);
+        kept(&mut s);
+
+        must(&mut s, Actor::System, Command::MoveNode { agent_id: "a".into(), event: NodeEvent::Resumed });
+        assert_eq!(times(&s, LINT_FAILED), 1, "{:?}", told(&s));
+        assert_eq!(lifecycle(&s).pending_inputs().len(), 1, "one turn is on its way");
+        assert_aggregate_rules(&s);
+    }
+}
+
+// spec: task-flow/finished-checks/kept-while-busy-or-waiting [unit]
+#[test]
+fn the_news_of_a_node_paused_in_its_turn_goes_when_that_turn_ends() {
     let mut s = in_a_turn();
-    pause(&mut s);
+    pause(&mut s, PauseReason::ByUser);
     kept(&mut s);
 
     must(&mut s, Actor::System, Command::MoveNode { agent_id: "a".into(), event: NodeEvent::Resumed });
