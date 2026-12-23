@@ -265,7 +265,6 @@ targets = [
   ["crates/system/src/branch_refresh_tests.rs", "//crates/system:system_test"],
   ["crates/system/src/broken_worktree_tests.rs", "//crates/system:system_test"],
   ["crates/system/src/disk_tests.rs", "//crates/system:system_test"],
-  ["crates/system/src/launch_worktree.rs", "//crates/system:system_test"],
   ["crates/system/src/launch_worktree_placement_tests.rs", "//crates/system:system_test"],
   ["crates/system/src/ledger_driver_tests.rs", "//crates/system:system_test"],
   ["crates/system/src/lib.rs", "//crates/core:alondra_core_test"],
