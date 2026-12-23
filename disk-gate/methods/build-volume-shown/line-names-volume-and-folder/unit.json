@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "5c9cde97602978a23c1bff6dddbe29fa",
+      "fingerprint": "bf9fb83f40b2bd04c210e2a453bef11d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-admission/src/admission.rs",
-          "digest": "a12b779d5e7abafe0f4c88df6179f006"
+          "digest": "312c6d446b7ec70efd4348f45c448280"
         },
         {
           "role": "implementation",
@@ -49,7 +49,7 @@
         {
           "role": "implementation",
           "id": "crates/scenarios/BUILD.bazel",
-          "digest": "0958aad6af52ee4f588c9add64f34468"
+          "digest": "045f4e80841bf882d265fa79a48a05a2"
         },
         {
           "role": "implementation",
@@ -59,22 +59,27 @@
         {
           "role": "implementation",
           "id": "crates/system/BUILD.bazel",
-          "digest": "13ec3353e496a33ae0da2bd80db691d2"
+          "digest": "b8579b23003c8462ed00014f1cb85faa"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/disk.rs",
+          "digest": "bf610facc52cfbfeb06506d016c24abb"
         },
         {
           "role": "implementation",
           "id": "crates/system/src/machine.rs",
-          "digest": "6c8a425b24ef3e461aa7bc8bb93c02a2"
+          "digest": "fdd8f58fc8154617343857a29dcd1d95"
         },
         {
           "role": "implementation",
           "id": "crates/views/BUILD.bazel",
-          "digest": "5b7aa2f758a9eaf61e4e54f396534034"
+          "digest": "f9570596fa23f7a178130acc4da6e9d8"
         },
         {
           "role": "implementation",
           "id": "crates/views/src/client_language_tests.rs",
-          "digest": "3bf57d13dbba1300ff0487114740ed85"
+          "digest": "8c3eda59467bbd31666b49d7115fcf33"
         },
         {
           "role": "meaning",
@@ -84,7 +89,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "132b20bd4557d63c09b86d2527144a7e"
+          "digest": "becd9f31deee9c16c9988bcf4850b453"
         },
         {
           "role": "runner",
@@ -97,6 +102,11 @@
           "digest": "9535f315a72bd36db333272d77e1dbf4"
         }
       ]
+    },
+    {
+      "fingerprint": "5c9cde97602978a23c1bff6dddbe29fa",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "4bb2acc616cef3184ce4f7b6e37bb9f0",
@@ -405,11 +415,6 @@
     },
     {
       "fingerprint": "01238c1c1c1f503e04b124b83d2497dc",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "ae2b2ceadf792461aa072810c8c360a3",
       "verdict": "met",
       "evidence": []
     }

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "7ebaf424f9a0d8e32dd6319d456fe6f2",
+      "fingerprint": "3c194ddcba935d610ae2b103af7539fd",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-github/src/branch_refresh_flow.rs",
-          "digest": "e920fd923abc10bc1b6afcae2d8d5864"
+          "digest": "c148ed191a800121c234e8784999d498"
         },
         {
           "role": "implementation",
@@ -34,12 +34,12 @@
         {
           "role": "implementation",
           "id": "crates/system/src/branch_refresh.rs",
-          "digest": "56a24550308ac6ca6fb6558bc2789317"
+          "digest": "990aab5f445b55a5e3000d9d33822ce4"
         },
         {
           "role": "implementation",
           "id": "crates/system/src/ledger_driver.rs",
-          "digest": "909a065c03afc0a0704ecf473c7865e2"
+          "digest": "69480a83af7183ed5c3c843bc4602cc2"
         },
         {
           "role": "meaning",
@@ -49,7 +49,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "132b20bd4557d63c09b86d2527144a7e"
+          "digest": "becd9f31deee9c16c9988bcf4850b453"
         },
         {
           "role": "runner",
@@ -62,6 +62,11 @@
           "digest": "6329996083787e5522bc393ae5e35942"
         }
       ]
+    },
+    {
+      "fingerprint": "7ebaf424f9a0d8e32dd6319d456fe6f2",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "fcda21280e4363bc9de000bcf613355c",

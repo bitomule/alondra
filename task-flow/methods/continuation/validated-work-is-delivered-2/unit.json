@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "14a3dc9e34d562c4314ab4d2e9420626",
+      "fingerprint": "e830c5f96eebd1a6cd8041366531ec43",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -64,7 +64,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/delivery_validation.rs",
-          "digest": "7486a348e7aa60f3f45b981e7a950192"
+          "digest": "4ab1b2503a3a91dcf7a0afbaf3f2ae8a"
         },
         {
           "role": "implementation",
@@ -104,7 +104,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/stages.rs",
-          "digest": "54739dafa52b35db6c2b9d19f6bac78f"
+          "digest": "95bc184090496fc06a0aa3faa319b797"
         },
         {
           "role": "implementation",
@@ -154,7 +154,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules/validation_rules.rs",
-          "digest": "973510468859f6adb0dc1fdf38cca181"
+          "digest": "aa3b07d010227165fdbc511e7700ad0d"
         },
         {
           "role": "implementation",
@@ -229,7 +229,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/fixtures.rs",
-          "digest": "4ed0c5d84fe036f750f441137a74ec38"
+          "digest": "b06d4d72d738bb13c90eff8e8b08e130"
         },
         {
           "role": "implementation",
@@ -293,6 +293,11 @@
         },
         {
           "role": "implementation",
+          "id": "crates/test_support.rs",
+          "digest": "cedd336c8b522e48c567d01a7d0a98e3"
+        },
+        {
+          "role": "implementation",
           "id": "docs/architecture/specs.md#Specs > What is guaranteed",
           "digest": "49ff8da5a660e4472d7a04556fde89e8"
         },
@@ -304,7 +309,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "151689ea41a68b3db9d42eaf63d47cd1"
+          "digest": "becd9f31deee9c16c9988bcf4850b453"
         },
         {
           "role": "runner",
@@ -314,9 +319,14 @@
         {
           "role": "test",
           "id": "crates/domain-rules/src/task_flow_tests.rs",
-          "digest": "c6e8d50037051b4ebe60fb62954835d9"
+          "digest": "242eb3f2f24eb04b528c70e04fe8bb7d"
         }
       ]
+    },
+    {
+      "fingerprint": "14a3dc9e34d562c4314ab4d2e9420626",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "0a073926299b6b49710470fbd3fee8af",
@@ -625,11 +635,6 @@
     },
     {
       "fingerprint": "3feb6d902ac1fc217370a6ea74c5b8bc",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "479601c1de2febada7878c2a53ef1df1",
       "verdict": "met",
       "evidence": []
     }
