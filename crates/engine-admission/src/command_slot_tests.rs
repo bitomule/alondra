@@ -1,6 +1,6 @@
 //! A task whose commands run uses its working slot: the gate counts it once, the turn that reads how
 //! its commands ended goes on with it, and a command of a task without a slot waits until one is free.
-use super::tests::{Home, finish, run, start, world};
+use super::tests::{Home, finish, run, sample, start, world};
 use super::*;
 use crate::domain_runtime::DomainRuntime;
 use alondra_domain_model::command_runs::{CommandEnd, CommandRun, CommandToRun};
@@ -445,9 +445,10 @@ fn a_message_for_the_node_of_a_merged_task_does_not_wait_for_its_command() {
         look(&domain, BASE + MIN);
         run(&domain, Actor::System, Command::TellNode { task_id: "t-a".into(), text: "Which version is it?".into(), from_user: true, answers: None });
 
-        let state = domain.state().unwrap();
-        assert!(!state.turn_passes_gate(&"t-a".into()), "{left:?}: its turn asks the gate for nothing");
-        assert!(!domain.admission().waits_for_slot(&*domain, &state, &"t-a".into()), "{left:?}: its host is expected to take the message now");
+        assert!(!may_run(&domain, "t-a", BASE + MIN), "{left:?}: the command does not start with that message");
+        assert!(may_take_turn(&domain, "t-a", BASE + MIN), "{left:?}: the turn that reads it goes on with t-b at work and a limit of 1");
+        assert_eq!((working(&domain), header(&domain)), (1, 1), "{left:?}: and counts for nobody");
+        assert!(!may_run(&domain, "t-a", BASE + MIN), "{left:?}: the command still waits once the turn was given");
         turn_starts(&domain, "t-a", BASE + MIN);
 
         assert!(!domain.state().unwrap().tasks[&TaskId::from("t-a")].owns_slot(), "{left:?}: the turn that reads the message takes no slot");
@@ -457,6 +458,26 @@ fn a_message_for_the_node_of_a_merged_task_does_not_wait_for_its_command() {
         look(&domain, BASE + 2 * MIN);
         assert!(!may_run(&domain, "t-a", BASE + 2 * MIN), "{left:?}: and after it");
         assert_eq!(waiting_turns(&domain.state().unwrap()), BTreeSet::from([TaskId::from("t-a")]), "{left:?}");
+    }
+}
+
+// spec: command-runs/slot/message-after-the-merge-goes-first [unit]
+#[test]
+fn a_message_for_a_merged_task_whose_host_rested_waits_only_for_memory() {
+    for left in LEFT {
+        let (_home, domain) = command_waits(left);
+        run(&domain, Actor::System, Command::RecordHostReleased { task_id: "t-a".into(), generation: 1 });
+        sample(&domain, 3, BASE, BASE + MIN);
+        run(&domain, Actor::System, Command::TellNode { task_id: "t-a".into(), text: "Which version is it?".into(), from_user: true, answers: None });
+        look(&domain, BASE + MIN);
+        assert!(!may_take_turn(&domain, "t-a", BASE + MIN), "{left:?}: memory has no room for its host");
+
+        sample(&domain, 60, BASE + MIN, BASE + 4 * MIN);
+        look(&domain, BASE + 4 * MIN);
+
+        assert!(gave_slot(&domain, "t-a"), "{left:?}: it goes on with t-b at work and a limit of 1");
+        assert_eq!((working(&domain), header(&domain)), (1, 1), "{left:?}: and counts for nobody");
+        assert!(!may_run(&domain, "t-a", BASE + 4 * MIN), "{left:?}: its command still waits");
     }
 }
 

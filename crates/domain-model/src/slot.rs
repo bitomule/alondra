@@ -62,6 +62,13 @@ impl DomainState {
         task.closing() || self.reads_the_user_after_the_merge(task)
     }
 
+    /// What `task`'s node goes on with is what the user wrote after its pull requests merged, and the
+    /// task owns no slot: the gate lets that turn go on without one, once its host has room.
+    pub fn goes_on_without_a_slot(&self, task: &TaskId) -> bool {
+        self.tasks.get(task).is_some_and(|task| !task.owns_slot() && !runs_commands(task) && self.reads_the_user_after_the_merge(task))
+            && self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.waits_for_slot())
+    }
+
     fn reads_the_user_after_the_merge(&self, task: &Task) -> bool {
         let written = &task.pending_user_inputs;
         if written.is_empty() || self.open_prs(task).next().is_some()

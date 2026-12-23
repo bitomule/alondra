@@ -402,11 +402,11 @@ impl DomainState {
     }
 
     fn passes_gate_in(&self, index: &FactIndex<'_>, t: &Task) -> bool {
-        self.gate_governs_in(index, t) && !self.node_closes_in(index, t)
+        self.gate_governs_in(index, t) && !self.closes_in(index, t)
     }
 
-    fn node_closes_in(&self, index: &FactIndex<'_>, t: &Task) -> bool {
-        t.agent_id.as_ref().and_then(|agent| index.tasks.get(agent)).is_some_and(|(_, current)| self.node_closes(current))
+    fn closes_in(&self, index: &FactIndex<'_>, t: &Task) -> bool {
+        t.agent_id.as_ref().is_some_and(|agent| self.facts_in(index, agent).closing)
     }
 
     fn gate_governs_in(&self, index: &FactIndex<'_>, t: &Task) -> bool {
@@ -437,7 +437,7 @@ impl DomainState {
     fn waits_for_turn_in(&self, index: &FactIndex<'_>, task: &Task) -> bool {
         self.gate_governs_in(index, task)
             && (self.commands_wait_for_slot(task)
-                || self.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.waits_for_slot()) && !self.node_closes_in(index, task))
+                || self.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.waits_for_slot()) && !self.closes_in(index, task))
     }
 
     /// A node waits on the user: a card of its task is in front of them. Its task's lifecycle holds
