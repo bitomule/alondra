@@ -623,6 +623,7 @@ async fn a_host_alondra_cannot_reach_yet_keeps_its_slot_and_its_folder_and_no_ot
     let mut driver = first_host_told(&mut slice, &directory, "consume-and-hold");
     slice.until_working(&mut driver);
     let agent = driver.agent().clone();
+    slice.run(&system(), "host", Command::RecordHostStarted { task_id: TASK.into(), incarnation: driver.incarnation.unwrap() });
     drop(driver);
     slice.domain = slice.restart();
     enable(&slice);
@@ -645,9 +646,9 @@ async fn a_host_alondra_cannot_reach_yet_keeps_its_slot_and_its_folder_and_no_ot
     assert_eq!(slot(), (alondra_domain_model::slot::Liveness::Unknown, true));
     assert!(directory.is_dir(), "its folder is on disk");
     assert_eq!(slice.starts().len(), 1, "no other host started: {:?}", slice.starts());
-    let mut attached = slice.take_over(&slice.domain);
+    slice.domain.add_sdk_owner(Owner::spawn(slice.take_over(&slice.domain)));
     assert_eq!(slot(), (alondra_domain_model::slot::Liveness::Alive, true), "its owner attached");
-    attached.stop().unwrap();
+    slice.domain.stop_sdk_owners();
 }
 
 // spec: session-recovery/host-outcome/missing-session-goes-anew [unit]
