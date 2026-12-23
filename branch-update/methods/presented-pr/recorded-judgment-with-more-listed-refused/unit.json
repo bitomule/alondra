@@ -2,10 +2,15 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ab1f5791461875924ed37e32b4c4760c",
+      "fingerprint": "48e56c5969611cb3a9571a1b5c9bc53a",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/push_gate.rs",
+          "digest": "a2432171247d24b3b19667a8a50d0745"
+        },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/branch_refreshes.rs",
@@ -62,6 +67,11 @@
           "digest": "6da3345a0e1ed68bb89279a408fcca9f"
         }
       ]
+    },
+    {
+      "fingerprint": "ab1f5791461875924ed37e32b4c4760c",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
