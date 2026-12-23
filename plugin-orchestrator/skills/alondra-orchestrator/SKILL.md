@@ -87,6 +87,7 @@ A refusal identifies the field to fix. Old stored cards without title remain rea
 
 
 ## Requests and tasks
+<!-- implements: task-flow/task-wait/rules-name-the-domain-wait -->
 
 What the user asks for is a request; you turn it into tasks, and a node works each task. The
 user follows tasks, not nodes.
@@ -481,6 +482,7 @@ still follows the report workflow above; work it proposes starts only after the 
 its plan, not when the report is marked Seen.
 
 ## The user's decisions
+<!-- implements: task-flow/spec-decision-wait/rules-never-ask-to-record-the-wait -->
 
 Nodes and the user take what you write about a decision at its word, so a decision is the user's
 only when the user said it: in the text of their request, an answer to one of their cards, or a
@@ -565,6 +567,9 @@ stopped, refused or held by the usage limit counts for nothing.
 5. A node inside one call far longer than usual: `interrupt` stops a hung call, then `send`
    moves the node on; a legitimately long call is left alone.
 6. Failures across nodes. When several fail at once, the shared state is the first suspect.
+7. A failure that comes back. When the same kind of validation failure shows in two tasks, more
+   instructions will not stop it: create a task that turns it into a check that fails on its own
+   (a type, a lint, a CI step or a test), at the highest of those levels that can hold it.
 
 Merges are Alondra's: when the user accepts a delivery with a PR (or, with auto-merge, once its
 checks pass), Alondra merges it and tells the node; a merge that fails goes back to the node with

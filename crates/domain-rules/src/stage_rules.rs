@@ -1,3 +1,4 @@
+// implements: task-flow
 use super::*;
 use alondra_domain_model::{stage_input, ExecutionRole, HandoverCause, PlanApproval, RoleTool, StageHandover, TaskRun, MAX_STAGE_ATTEMPTS};
 use alondra_core::model_selection::{ImplementerTrial, PendingTaskSelection, TaskSelection, TrialArm};
@@ -35,8 +36,18 @@ pub(crate) fn record_run(domain: &mut DomainState, task_id: &TaskId, agent: &Age
         .or_else(|| task.selection.as_ref().and_then(|selection| selection.effective.as_ref()).map(|effective| &effective.model))
         .map(|key| TaskModel { model: key.model.clone(), chosen_by: ModelChooser::Orchestrator });
     let model = admitted.cloned().or(chosen).or_else(|| task.model.clone());
-    task.stages.admitted(TaskRun { generation, agent: agent.clone(), role, provider: task.provider, account: task.account.clone(), model });
+    task.stages.admitted(TaskRun { generation, agent: agent.clone(), role, provider: task.provider, account: task.account.clone(), model, reported: None });
     domain.validation_admitted(task_id, generation);
+}
+pub(crate) fn record_run_model(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, agent: &AgentId, model: &str) -> Result<()> {
+    system(actor)?;
+    nonempty(model)?;
+    domain.task(task_id)?;
+    let task = domain.tasks.get_mut(task_id).expect("checked above");
+    if let Some(run) = task.stages.runs.iter_mut().rev().find(|run| run.agent == *agent) {
+        run.reported = Some(model.to_owned());
+    }
+    Ok(())
 }
 /// The user approved a plan of the task: Alondra records it, and a staged task's author hands
 /// the task over to a new implementer once it rests. The input the implementer starts from is

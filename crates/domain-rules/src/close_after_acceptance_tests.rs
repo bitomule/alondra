@@ -22,7 +22,7 @@ fn accepted_in_an_open_turn() -> DomainState {
     let _ = exec(&mut s, node(NODE), Command::StartTask { task_id: TASK.into() });
     must(&mut s, node(NODE), Command::RegisterPr {
         task_id: TASK.into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1,
-        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     must(&mut s, node(NODE), Command::PresentResult {
         checklist: Vec::new(), attachments: vec![], task_id: TASK.into(), interaction_id: "final".into(), body: "Done".into(),
@@ -41,7 +41,7 @@ fn permission(s: &mut DomainState, epoch: u64) -> CommandOutcome {
         task_id: TASK.into(), generation: 1, epoch, hold: Hold::Permission, tool: Some("Bash".into()),
         input: serde_json::json!({"command": "rm -rf /Users/ana/.cache/probe"}), mcp_server: None,
         prompt: DecisionPrompt::Card { body: "Delete the probe".into(), options: Hold::Permission.options(),
-            card: CardSpec::new(CardKind::Authorize, "Delete the probe") },
+            card: CardSpec::new(CardKind::Authorize, "Delete the probe").into() },
     })
 }
 
@@ -49,7 +49,7 @@ fn plan(s: &mut DomainState, epoch: u64) -> CommandOutcome {
     must(s, Actor::System, Command::RecordDecisionRequest {
         task_id: TASK.into(), generation: 1, epoch, hold: Hold::Plan, tool: Some("ExitPlanMode".into()), input: serde_json::json!({}), mcp_server: None,
         prompt: DecisionPrompt::Card { body: "- [ ] Fix it".into(), options: Hold::Plan.options(),
-            card: CardSpec::new(CardKind::Review, "Fix it").content(ContentKind::Plan, "- [ ] Fix it") },
+            card: CardSpec::new(CardKind::Review, "Fix it").content(ContentKind::Plan, "- [ ] Fix it").into() },
     })
 }
 
@@ -176,7 +176,7 @@ fn consuming_a_reply_to_a_merged_pr_does_not_replace_the_answer_it_is_owed() {
     sdk_turn(&mut s, TASK, NODE);
     must(&mut s, node(NODE), Command::RegisterPr {
         task_id: TASK.into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1,
-        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     must(&mut s, node(NODE), Command::PresentResult {
         checklist: Vec::new(), attachments: vec![], task_id: TASK.into(), interaction_id: "final".into(), body: "Done".into(),
@@ -268,7 +268,7 @@ fn a_message_after_the_merge_holds_the_cleanup_until_a_final_result_answers_it()
     sdk_turn(&mut s, TASK, NODE);
     let pr = vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: "head1".into() }];
     must(&mut s, node(NODE), Command::RegisterPr { task_id: TASK.into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 26, head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None });
+        number: 26, head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
     must(&mut s, node(NODE), Command::DeclarePostMergeWork { task_id: TASK.into(), reason: Some("release.sh publishes 0.3.0".into()), waits_for: vec![] });
     must(&mut s, node(NODE), Command::PresentResult { checklist: vec![], attachments: vec![], task_id: TASK.into(), interaction_id: "pr-result".into(),
         body: "Release 0.3.0".into(), targets: pr.clone(), is_final: true, nothing_to_review: false, card: CardSpec::delivery("Review release.txt", &[], true) });

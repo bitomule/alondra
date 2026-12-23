@@ -75,8 +75,7 @@ room on any account lets new work start; a task already held goes on with an acc
 provider that has room, in its own conversation, when the user turned on moving a node and waiting
 would lose its prompt cache (as "When a held task goes on on another account" says), and otherwise
 keeps waiting for its own account. With no signed-in account at all (signed out, turned off or pay
-per use) the texts still say to check Accounts, and a known reset time is still shown as the hour
-the limit ends.
+per use) the texts still say to check Accounts.
 
 ## The card of a provider hold
 <!-- section: usage-hold.hold-card-overview explains: usage-hold.hold-card, decision:a-screen-treats-every-provider-alike -->
@@ -91,7 +90,7 @@ When the user approves the plan of a task in stages, the next agent needs an acc
 ## A signed-out account keeps its work
 <!-- section: usage-hold.signed-out-account-keeps-its-work-overview explains: usage-hold.signed-out-account-keeps-its-work, decision:a-signed-out-account-keeps-its-work -->
 
-When an account's sign-in expires, Alondra does not send its work to another account. Signing in again is a quick fix the user makes, and the account keeps the prompt cache of its conversations, so moving everything at once to another account would lose every cache and spend that account in minutes. A task whose conversation runs on the signed-out account, the orchestrator, and any new start that the distribution between accounts gives to that account wait for its sign-in, and the header asks the user to sign in. New work the distribution gives to another account with room still starts there. The distribution counts the signed-out account by its last usage reading: one Alondra never measured, or whose reading shows its session or week used up, holds no work. When the account check or an answer from Claude sees the account signed in again, the waiting work starts on it.
+When an account's sign-in expires, Alondra does not send its work to another account. Signing in again is a quick fix the user makes, and the account keeps the prompt cache of its conversations, so moving everything at once to another account would lose every cache and spend that account in minutes. A task whose conversation runs on the signed-out account, the orchestrator, and any new start that the distribution between accounts gives to that account wait for its sign-in. New work the distribution gives to another account with room still starts there. The distribution counts the signed-out account by its last usage reading: one Alondra never measured, or whose reading shows its session or week used up, holds no work. When the account is signed in again, the waiting work starts on it.
 
 ## A cancelled task's move ends with it
 <!-- section: usage-hold.cancelled-move-overview explains: usage-hold.cancelled-move -->

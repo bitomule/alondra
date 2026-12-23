@@ -1,3 +1,5 @@
+// implements: antigravity
+// implements: antigravity/boundary/reaches-google-only-through-agy
 //! What a node on Antigravity is doing, from the messages of its host: `agy acp`'s `session/update`
 //! notifications as agy sent them, and the host's own `alondra/*` notices of the session and of
 //! each prompt. The answer, the calls under way and the plan go to the live view; nothing here

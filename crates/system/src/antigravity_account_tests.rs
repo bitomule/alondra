@@ -95,7 +95,7 @@ fn work() -> AccountKey {
     AccountKey::new(Provider::Antigravity, AccountId::parse("work").unwrap())
 }
 
-// spec: antigravity.accounts/named-account-has-a-private-folder
+// spec: antigravity/accounts/named-account-has-a-private-folder [unit]
 #[test]
 fn a_named_account_gets_a_private_folder_linked_to_the_users_configuration() {
     let root = Directory::new();
@@ -124,7 +124,7 @@ fn a_named_account_gets_a_private_folder_linked_to_the_users_configuration() {
     assert!(gemini.join("GEMINI.md").exists() && gemini.join("skills").is_dir(), "removing the account never removes what its links point to");
 }
 
-// spec: antigravity.accounts/linked-account-folder-is-refused
+// spec: antigravity/accounts/linked-account-folder-is-refused [unit]
 #[test]
 fn a_linked_account_folder_is_refused() {
     let root = Directory::new();
@@ -140,10 +140,10 @@ fn a_linked_account_folder_is_refused() {
     assert!(fs::symlink_metadata(home.join("provider-accounts/antigravity/work")).is_err(), "removing the account removes the link");
 }
 
-// spec: antigravity.key-file/written-whole-and-private
-// spec: antigravity.key/invalid-key-is-refused
-// spec: antigravity.key/default-account-keeps-no-key
-// spec: antigravity.key/removing-the-account-removes-its-key
+// spec: antigravity/key-file/written-whole-and-private [unit]
+// spec: antigravity/key/invalid-key-is-refused [unit]
+// spec: antigravity/key/default-account-keeps-no-key [unit]
+// spec: antigravity/key/removing-the-account-removes-its-key [unit]
 #[test]
 fn the_key_is_kept_in_a_0600_file_replaced_whole_whatever_the_umask() {
     let root = Directory::new();
@@ -189,7 +189,7 @@ fn the_key_is_kept_in_a_0600_file_replaced_whole_whatever_the_umask() {
     assert!(!path.exists(), "removing the account removes its key");
 }
 
-// spec: antigravity.key-file/links-are-never-followed
+// spec: antigravity/key-file/links-are-never-followed [unit]
 #[test]
 fn a_linked_or_shared_key_file_is_never_read_or_written_through() {
     let root = Directory::new();
@@ -214,16 +214,16 @@ fn a_linked_or_shared_key_file_is_never_read_or_written_through() {
     assert!(key(&home, &work()).is_err(), "a key others can read is refused");
 }
 
-// spec: antigravity.key-file/never-printed
+// spec: antigravity/key-file/never-printed [unit]
 #[test]
 fn a_secret_never_prints() {
     let secret = Secret::new("AIza-visible".into());
     assert!(!format!("{secret:?}").contains("AIza"));
 }
 
-// spec: antigravity.account-check/no-prompt-no-sign-in
-// spec: antigravity.models/each-model-has-its-own-levels
-// spec: antigravity.models/catalog-from-select-options
+// spec: antigravity/account-check/no-prompt-no-sign-in [unit]
+// spec: antigravity/models/each-model-has-its-own-levels [unit]
+// spec: antigravity/models/catalog-from-select-options [unit]
 #[test]
 fn a_signed_in_google_account_reads_its_catalog_without_a_prompt_or_a_sign_in() {
     let fake = Fake::new();
@@ -241,7 +241,7 @@ fn a_signed_in_google_account_reads_its_catalog_without_a_prompt_or_a_sign_in() 
     assert!(!methods.iter().any(|method| method == "authenticate" || method == "session/prompt"), "{methods:?}");
 }
 
-// spec: antigravity.account-check/states-of-a-check
+// spec: antigravity/account-check/states-of-a-check [unit]
 #[test]
 fn the_check_reports_signed_out_too_old_missing_and_another_agent() {
     let fake = Fake::new();
@@ -258,7 +258,7 @@ fn the_check_reports_signed_out_too_old_missing_and_another_agent() {
 
 /// The check itself, run on an agy giving each version and name of `fixtures/antigravity-agents.json`,
 /// reaches the result the host's tests reach on the same rows.
-// spec: antigravity.account-check/the-check-and-the-host-accept-the-same-agy
+// spec: antigravity/account-check/the-check-and-the-host-accept-the-same-agy [unit]
 #[test]
 fn the_check_run_on_each_shared_agy_reaches_the_hosts_result() {
     let rules: Value = serde_json::from_str(include_str!("../../core/fixtures/antigravity-agents.json")).unwrap();
@@ -277,8 +277,8 @@ fn the_check_run_on_each_shared_agy_reaches_the_hosts_result() {
     }
 }
 
-// spec: antigravity.account-check/key-account-signs-in-with-its-own-key
-// spec: antigravity.account-check/only-sign-in-required-is-signed-out
+// spec: antigravity/account-check/key-account-signs-in-with-its-own-key [unit]
+// spec: antigravity/account-check/only-sign-in-required-is-signed-out [unit]
 #[test]
 fn a_key_account_authenticates_with_its_own_key_alone() {
     let fake = Fake::new();
@@ -310,7 +310,7 @@ fn a_key_account_authenticates_with_its_own_key_alone() {
         Check::Unavailable(Unavailable::Failed), "only ACP's auth-required code means signed out");
 }
 
-// spec: antigravity.usage/usage-read-through-agy
+// spec: antigravity/usage/usage-read-through-agy [unit]
 #[test]
 fn the_usage_reading_reads_the_report_and_tells_a_refusal() {
     let fake = Fake::new();

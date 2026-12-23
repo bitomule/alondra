@@ -1,3 +1,4 @@
+// implements: task-flow
 use super::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -167,6 +168,10 @@ pub enum Command {
     RecordTurnHolds {
         holds: BTreeMap<TaskId, crate::running_reason::TurnHold>,
     },
+    /// More tasks work than the limit: these give the slot they own back, unless they work again.
+    ReturnSlots {
+        task_ids: BTreeSet<TaskId>,
+    },
     /// Whether the Mac's disk has less room than one more build needs, as the daemon measured it.
     RecordDiskRoom {
         short: bool,
@@ -319,6 +324,25 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         language: Option<alondra_foundation::Lang>,
     },
+    /// The validator asks the user for a judgment only a person can give: `judges` names the check
+    /// of its round. Alondra writes the card from the rule and its evidence, and fills `asked` and
+    /// `head` from its own reading of the commit; whatever the agent sends there is replaced.
+    AskJudgment {
+        interaction_id: InteractionId,
+        scope: Scope,
+        judges: String,
+        blocking: bool,
+        #[serde(default)]
+        why: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        language: Option<alondra_foundation::Lang>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        replaces: Option<InteractionId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        asked: Option<crate::person_judgment::JudgedRule>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        head: Option<String>,
+    },
     /// The same for a Claude Code AskUserQuestion with several questions, held for its answers.
     HoldQuestions {
         interaction_id: InteractionId,
@@ -422,6 +446,10 @@ pub enum Command {
         /// The branch the PR comes from, only a hint: the first good read of GitHub gives it too.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         branch: Option<String>,
+        /// The task's worktree of the PR's repository, which the node made itself: Alondra checks
+        /// it with git before the command runs and records it as the task's.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        worktree: Option<String>,
     },
     /// GitHub has this PR open for the branch of one of the task's worktrees: Alondra keeps it
     /// until GitHub says what it is. A command's text or output never notes a PR.
@@ -929,6 +957,12 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
         selections: std::collections::BTreeMap<crate::ExecutionRole, alondra_core::model_selection::TaskSelection>,
     },
+    /// The exact model the node `agent` reports running the task on, kept on its latest execution.
+    RecordRunModel {
+        task_id: TaskId,
+        agent: AgentId,
+        model: String,
+    },
     /// Alondra starts, as `transition`, the change of role the staged task owes: its selection
     /// becomes the next role's, and `pending` names the account and model the new execution
     /// starts on.
@@ -987,6 +1021,9 @@ pub enum Command {
         files: Vec<crate::SpecFile>,
         #[serde(default)]
         check: crate::SpecCheck,
+        /// What the change means for a person; a change that alters a file needs it.
+        #[serde(default)]
+        summary: Option<crate::spec_summary::SpecSummary>,
     },
     /// The author proposes a lasting decision on a card of its own. Alondra fills `files` (the
     /// decision and those it supersedes) and `check`.
@@ -997,6 +1034,8 @@ pub enum Command {
         files: crate::SpecFiles,
         #[serde(default)]
         check: crate::SpecCheck,
+        #[serde(default)]
+        summary: Option<crate::spec_summary::SpecSummary>,
     },
     /// The implementer of a task in stages says its work is ready to validate. Alondra fills
     /// `head` (the commit of its worktree), `items` (what the spec engine lists as not validated on

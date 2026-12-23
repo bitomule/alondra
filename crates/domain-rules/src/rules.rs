@@ -1,3 +1,4 @@
+// implements: task-close
 //! What each command changes in the domain's state, the passes every command runs after it, and
 //! the cards they raise. The guards that decide whether a command may run, and every read, live in
 //! the model (`alondra_domain_model`), which the screens share.
@@ -1504,6 +1505,31 @@ pub(crate) fn transition(domain: &DomainState, actor: &Actor, envelope: &Command
     crate::invariants::assert_declared(domain, &next, &envelope.command);
     Ok((next, outcome))
 }
+/// Records `path`, the worktree of another repository a node names when it registers a pull
+/// request, as the task's: the daemon already checked it with git before the command came here.
+fn take_named_worktree(domain: &mut DomainState, task_id: &TaskId, path: &str, branch: Option<&str>) -> Result<()> {
+    let refused = |why: String| refuse("pr_worktree_refused", "worktree", &format!(
+        "Nothing was registered: {path} cannot be this task's worktree of the pull request's repository: {why}. \
+         Give the path of the worktree you made of that repository, on the pull request's branch."));
+    if !path.starts_with('/') {
+        return refused("it is not an absolute path".into());
+    }
+    if branch.is_none() {
+        return refused("the branch of the pull request is needed to check it: send it in branch".into());
+    }
+    if let Some(holder) = domain.worktree_held_by_other(path, task_id) {
+        return refused(format!("task {} holds it", holder.0));
+    }
+    domain.task(task_id)?;
+    let worktrees = &mut domain.tasks.get_mut(task_id).unwrap().worktrees;
+    match worktrees.get_mut(path) {
+        Some(known) if known.end.is_none() => known.branch = branch.map(str::to_owned),
+        _ => {
+            worktrees.insert(path.to_owned(), TaskWorktree { origin: WorktreeOrigin::Entered, branch: branch.map(str::to_owned), discard: false, end: None });
+        }
+    }
+    Ok(())
+}
 pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: &CommandEnvelope) -> Result<(DomainState, CommandOutcome)> {
     domain.admit(actor, envelope)?;
     let mut next = domain.clone();
@@ -1586,6 +1612,7 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
     );
     resume_waiting_nodes(&mut next, domain, told.as_ref(), &mut effects);
     wrap_up_step(&mut next, &mut effects);
+    next.settle_slots(domain.revision + 1);
     // Compacting an ended task changes nothing a screen shows of it, so the buttons it already
     // shows, which carry its revision, stay valid.
     let touched = if matches!(envelope.command, Command::CompactEndedTasks { .. }) { BTreeSet::new() } else { touched_tasks(domain, &next) };
@@ -2121,6 +2148,9 @@ pub(crate) fn apply(
         }
         Command::CreateRequest { request_id, body, auto_merge, maintenance, message } => {
             domain.manager(actor)?;
+            if *auto_merge && !matches!(actor, Actor::User { .. }) {
+                return refuse("forbidden", "auto_merge", "Only the user chooses automatic merge for a request");
+            }
             id(&request_id.0)?;
             nonempty(body)?;
             if domain.requests.contains_key(request_id) {
@@ -2209,12 +2239,17 @@ pub(crate) fn apply(
                 domain.tasks.get_mut(&id).unwrap().turn_held = holds.get(&id).copied();
             }
         }
+        Command::ReturnSlots { task_ids } => {
+            system(actor)?;
+            for id in task_ids {
+                if domain.at_a_pause(domain.task(id)?) {
+                    domain.tasks.get_mut(id).unwrap().slot_since = None;
+                }
+            }
+        }
         Command::RecordDiskRoom { short } => {
             system(actor)?;
             domain.disk_short = *short;
-            if !*short {
-                domain.resume_waiting_for_disk(lifecycles)?;
-            }
         }
         Command::AdvanceOrchestratorGeneration { generation } => {
             system(actor)?;
@@ -2310,7 +2345,7 @@ pub(crate) fn apply(
                     documents: BTreeMap::new(),
                     archived: false,
                     model: None,
-                    waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: *priority, paused_in_queue: None, running_reason: None, turn_held: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: continues.clone(), worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: launch.as_ref().and_then(|launch| launch.project.clone()),
+                    waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: *priority, paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: continues.clone(), worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: launch.as_ref().and_then(|launch| launch.project.clone()),
                 },
             );
             domain.dependency_graph()?;
@@ -2742,6 +2777,10 @@ pub(crate) fn apply(
                 }
             }
         }
+        Command::AskJudgment { interaction_id, scope, judges, blocking, why, language, replaces, asked, head } => {
+            let question = JudgmentQuestion { card: interaction_id, scope, judges, blocking: *blocking, why, lang: *language, replaces: replaces.as_ref(), asked: asked.as_ref(), head: head.as_deref() };
+            ask_judgment(domain, actor, question, effects, created)?;
+        }
         Command::HoldQuestions { interaction_id, task_id, agent_id, questions } => {
             if !matches!(actor, Actor::System) {
                 return fail("forbidden", "Only Alondra holds a hook");
@@ -3061,6 +3100,7 @@ pub(crate) fn apply(
             settle_start_problem(domain, actor, interaction_id, option_id, effects, lifecycles)?;
             settle_spec_card(domain, interaction_id, option_id, written.as_deref(), lifecycles)?;
             settle_validation_card(domain, actor, interaction_id, option_id, written.as_deref(), effects, lifecycles)?;
+            settle_judgment_card(domain, interaction_id, option_id, written.as_deref());
             settle_post_merge_problem(domain, interaction_id, option_id, lifecycles)?;
             settle_merged_unproven(domain, interaction_id, option_id, effects, lifecycles)?;
             settle_plan_review_problem(domain, interaction_id, option_id, lifecycles)?;
@@ -3281,9 +3321,13 @@ pub(crate) fn apply(
             base,
             allowed_methods,
             branch,
+            worktree,
         } => {
             let branch = &branch.clone().filter(|branch| !branch.is_empty());
             role_allows(domain, actor, task_id, RoleTool::RegisterPr)?;
+            if let Some(path) = worktree {
+                take_named_worktree(domain, task_id, path, branch.as_deref())?;
+            }
             if !domain.assigned(actor, task_id)?.blocks.is_empty() {
                 return refuse(
                     "invalid_input",
@@ -3618,6 +3662,7 @@ pub(crate) fn apply(
                 domain.node_has_run(task_id, lifecycles)?;
                 domain.decide(lifecycles, task_id, LifecycleRecord::Presented { delivery: interaction_id.clone() })?;
                 validator_delivered(domain, task_id);
+                domain.tasks.get_mut(task_id).expect("presented above").stages.returned = false;
                 if let Some(notice) = replacement_notice {
                     domain.consume_replacement_notice(task_id, notice, lifecycles)?;
                 }
@@ -4332,6 +4377,9 @@ pub(crate) fn apply(
         Command::RecordTaskStages { task_id, staged, reason, selections } => {
             record_task_stages(domain, actor, task_id, *staged, reason, selections)?;
         }
+        Command::RecordRunModel { task_id, agent, model } => {
+            record_run_model(domain, actor, task_id, agent, model)?;
+        }
         Command::BeginStageHandover { task_id, expected_selection, transition, pending, trial_arm } => {
             begin_stage_handover(domain, actor, task_id, expected_selection, transition, pending, trial_arm.as_ref())?;
         }
@@ -4353,11 +4401,11 @@ pub(crate) fn apply(
         Command::RequestSpecChange { task_id, reason } => {
             request_spec_change(domain, actor, task_id, reason, lifecycles)?;
         }
-        Command::ProposeAmendment { task_id, amendment_id, files, check } => {
-            propose_amendment(domain, actor, task_id, amendment_id, files, check, effects, created, lifecycles)?;
+        Command::ProposeAmendment { task_id, amendment_id, files, check, summary } => {
+            propose_amendment(domain, actor, task_id, amendment_id, files, check, summary.as_ref(), effects, created, lifecycles)?;
         }
-        Command::ProposeDecision { task_id, decision, files, check } => {
-            propose_decision(domain, actor, task_id, decision, files, check, effects, created)?;
+        Command::ProposeDecision { task_id, decision, files, check, summary } => {
+            propose_decision(domain, actor, task_id, decision, files, check, summary.as_ref(), effects, created)?;
         }
         Command::ReadyForValidation { task_id, head, items, scope, unpassed } => {
             ready_for_validation(domain, actor, task_id, head, items, scope, unpassed, lifecycles)?;

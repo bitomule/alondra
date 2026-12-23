@@ -8,11 +8,10 @@ fn manifest_dependencies(manifest: &str) -> Vec<String> {
     for line in manifest.lines().map(str::trim) {
         if line.starts_with('[') {
             section = line;
-        } else if section.ends_with("dependencies]") {
-            if let Some((name, _)) = line.split_once(['=', '.']).filter(|(name, _)| name.starts_with("alondra-")) {
+        } else if section.ends_with("dependencies]")
+            && let Some((name, _)) = line.split_once(['=', '.']).filter(|(name, _)| name.starts_with("alondra-")) {
                 found.push(name.trim().to_owned());
             }
-        }
     }
     found.sort();
     found.dedup();
@@ -35,7 +34,7 @@ fn read(name: &str) -> String {
     std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
 }
 
-// spec: spec-cli.boundary/depends-only-on-the-spec-engine
+// spec: spec-cli/boundary/depends-only-on-the-spec-engine [unit]
 #[test]
 fn the_spec_engine_is_the_only_crate_of_the_workspace_it_uses() {
     assert_eq!(manifest_dependencies(&read("Cargo.toml")), ["alondra-spec-engine"]);

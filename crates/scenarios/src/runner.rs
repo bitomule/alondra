@@ -1,9 +1,10 @@
+// implements: github-reads
 //! Carries a scenario out: assembles the daemon over fake edges on a virtual clock, runs the
 //! steps, and reads the checkpoints.
 
 use alondra_engine_sdk::sdk_owner::SdkOwners as _;
 use crate::checkpoint::{self, Files};
-use crate::claude_peer::{Activity, Seen};
+use crate::claude_peer::{Activity, Hosts, Seen};
 use crate::error::ScenarioError;
 use crate::format::{Checkpoint, Expect, GithubChange, Scenario, Step, parse_duration};
 use crate::http::{PHONE_SECRET, Phone};
@@ -14,6 +15,7 @@ use alondra_domain_model::{
     Actor, CardKind, CardSpec, Command, CommandEnvelope, DeliveryTarget, LaunchPlan, MergeMethod, NodeEnd, PROTOCOL_VERSION, Recipient, Scope,
     StackDependency, StageChoice,
 };
+use alondra_foundation::outside::{Isolation, Mac, Reply, Run};
 use alondra_views::action_id::ActionId;
 use alondra_engine_github::github_world::GithubWorld;
 use alondra_engine_ports::machine::MachineProbe;
@@ -155,6 +157,24 @@ pub fn run(scenario: &Scenario, accepted: Option<&Path>) -> Result<Outcome, Scen
     run_with(scenario, accepted, |_| ())
 }
 
+/// What a test of the harness reaches once the daemon is assembled: the launcher the daemon starts
+/// processes through, and the processes of the stand-in hosts the run starts.
+pub struct Probe<'a> {
+    pub launcher: &'a Launcher,
+    pub hosts: Hosts,
+}
+
+/// Ends the processes of the stand-in hosts when the run ends, whether it passed, failed or panicked.
+struct Ending(Hosts);
+
+impl Drop for Ending {
+    fn drop(&mut self) {
+        if let Err(error) = self.0.end() {
+            eprintln!("a host of the scenario outlived it: {error}");
+        }
+    }
+}
+
 /// Runs the scenario as far as it goes: the checkpoints it passed, and the failure that stopped it.
 pub fn run_partial(scenario: &Scenario) -> (Outcome, Option<ScenarioError>) {
     match run_inner(scenario, None, |_| (), Slowness::default()) {
@@ -163,9 +183,9 @@ pub fn run_partial(scenario: &Scenario) -> (Outcome, Option<ScenarioError>) {
     }
 }
 
-/// `run`, with `probe` handed the launcher the daemon starts processes through, once it is
-/// assembled: how a test of the harness makes something reach for a process.
-pub fn run_with(scenario: &Scenario, accepted: Option<&Path>, probe: impl FnOnce(&Launcher)) -> Result<Outcome, ScenarioError> {
+/// `run`, with `probe` handed the launcher and the hosts once the daemon is assembled: how a test of
+/// the harness makes something reach for a process, or looks at what the run started.
+pub fn run_with(scenario: &Scenario, accepted: Option<&Path>, probe: impl FnOnce(&Probe)) -> Result<Outcome, ScenarioError> {
     match run_inner(scenario, accepted, probe, Slowness::default())? {
         (outcome, None) => Ok(outcome),
         (_, Some(failure)) => Err(failure),
@@ -228,14 +248,64 @@ struct Slowness {
 fn run_inner(
     scenario: &Scenario,
     accepted: Option<&Path>,
-    probe: impl FnOnce(&Launcher),
+    probe: impl FnOnce(&Probe),
     slowness: Slowness,
 ) -> Result<(Outcome, Option<ScenarioError>), ScenarioError> {
+    let hosts = Hosts::default();
+    let _ending = Ending(hosts.clone());
     if std::env::var("TZ").as_deref() != Ok("UTC") {
         return Err(ScenarioError::Invalid("scenarios run with TZ=UTC: the views show local time, which differs from Mac to Mac".into()));
     }
-    let runtime = alondra_core::clock::VirtualRuntime::new(EPOCH_MILLIS).map_err(|error| ScenarioError::Invalid(error.to_string()))?;
-    runtime.block_on(execute(scenario, accepted, probe, slowness))
+    let leaks = Arc::new(Mutex::new(Vec::new()));
+    let world = short_root()?;
+    let programs = Box::new(move |run: &Run<'_>| scenario_mac(run, &world));
+    let isolation = Isolation::new(leaks.clone(), Mac { account: "Ana".into(), computer: "Ana's Mac".into(), programs });
+    let for_threads = isolation.clone();
+    let runtime = alondra_core::clock::VirtualRuntime::with_thread_start(EPOCH_MILLIS, move || std::mem::forget(for_threads.enter()))
+        .map_err(|error| ScenarioError::Invalid(error.to_string()))?;
+    let _entered = isolation.enter();
+    runtime.block_on(execute(scenario, accepted, Launched { leaks, hosts, probe }, slowness))
+}
+
+/// What the run hands the daemon it assembles: where leaks go, the hosts to end, and the probe.
+struct Launched<P> {
+    leaks: Arc<Mutex<Vec<String>>>,
+    hosts: Hosts,
+    probe: P,
+}
+
+/// The scenario's Mac runs nothing but the commands its nodes hand Alondra, which the scenario plays
+/// itself, and `git`. `git` on a repository the scenario made in `world`,
+/// the test's own temporary folder, runs; `git` in a folder that is in no repository answers as git does there, as on a checkout
+/// the scenario only names. It has no worktree volume: listing its volumes gives none. Any other
+/// program, or `git` on a repository outside `world`, is a leak.
+fn scenario_mac(run: &Run<'_>, world: &Path) -> Reply {
+    use std::os::unix::process::ExitStatusExt as _;
+    if crate::fake_command::is_one(run.program, &run.args) {
+        return Reply::Runs;
+    }
+    if run.program == alondra_core::worktree_volume::DISKUTIL && run.args == ["apfs", "list", "-plist"] {
+        return Reply::Gives(std::process::Output {
+            status: std::process::ExitStatus::from_raw(1 << 8),
+            stdout: Vec::new(),
+            stderr: Vec::new(),
+        });
+    }
+    if run.program != "git" {
+        return Reply::Refuses;
+    }
+    let named = run.args.windows(2).find(|pair| pair[0] == "-C").map(|pair| Path::new(pair[1]));
+    let Some(folder) = named.or(run.dir) else { return Reply::Refuses };
+    let repository = |folder: &Path| folder.join("HEAD").is_file() || folder.join(".git").join("HEAD").is_file() || folder.join(".git").is_file();
+    match folder.ancestors().find(|folder| repository(folder)) {
+        Some(_) if folder.starts_with(world) => Reply::Runs,
+        Some(_) => Reply::Refuses,
+        None => Reply::Gives(std::process::Output {
+            status: std::process::ExitStatus::from_raw(128 << 8),
+            stdout: Vec::new(),
+            stderr: b"fatal: not a git repository (or any of the parent directories): .git\n".to_vec(),
+        }),
+    }
 }
 
 /// 2026-11-15 09:00 UTC: every scenario starts at the same instant.
@@ -314,9 +384,10 @@ struct Context<'a> {
 async fn execute(
     scenario: &Scenario,
     accepted: Option<&Path>,
-    probe: impl FnOnce(&Launcher),
+    launched: Launched<impl FnOnce(&Probe)>,
     slowness: Slowness,
 ) -> Result<(Outcome, Option<ScenarioError>), ScenarioError> {
+    let Launched { leaks, hosts, probe } = launched;
     // Tokio jumps a paused clock to its next timer whenever the runtime waits, as it does on a view
     // read over HTTP, unless a blocking task runs: one runs for the whole scenario, so virtual time
     // moves only when a step moves it.
@@ -346,24 +417,24 @@ async fn execute(
 
     let github = Arc::new(GithubWorld::new());
     let pushes = RecordedPushes::default();
-    let leaks = Arc::new(Mutex::new(Vec::new()));
     let native = native_transcripts(scenario)?;
     write_accounts(&config.home, &scenario.world.accounts, !scenario.world.separate_conversations, scenario.world.moving).map_err(|e| invalid(&e))?;
     let mut claude = None;
     let mut startup_probe = None;
     let (launcher, backend, peer) = if let Some((provider, transcripts)) = &native {
         let case = scenario.case.as_deref().ok_or_else(|| ScenarioError::Invalid("a step that starts a provider reads the transcripts of its case".into()))?;
-        let peer = match provider {
+        let mut peer = match provider {
             alondra_core::accounts::Provider::Claude => crate::claude_peer::launcher(case, transcripts)?,
             alondra_core::accounts::Provider::Antigravity => crate::antigravity_peer::launcher(case, transcripts)?,
             _ => crate::codex_peer::launcher(case, transcripts)?,
         };
+        peer.hosts = hosts.clone();
         let (seen, activity) = (peer.seen.clone(), peer.activity.clone());
         let launcher = Launcher::new(peer);
         let backend = native_backend(&config.home, *provider).map_err(|e| invalid(&e))?;
         (launcher.clone(), Backend::Given(Some(backend)), Some(Peer { seen, activity, hosts: transcripts.len(), launcher, provider: *provider }))
     } else {
-        let edge = ClaudeEdge::new(&config.home, leaks.clone());
+        let edge = ClaudeEdge::new(&config.home, leaks.clone()).ending_with(hosts.clone());
         edge.set_context_window(scenario.world.context_window);
         if let Some(by) = slowness.exit {
             edge.set_slow_exit(by);
@@ -384,7 +455,7 @@ async fn execute(
         claude = Some(edge);
         (launcher, Backend::Given(Some(backend)), None)
     };
-    probe(&launcher);
+    probe(&Probe { launcher: &launcher, hosts });
     let mac = CalmMac::default();
     if let Some(by) = slowness.first_sample {
         mac.slow_first_sample(by);
@@ -765,9 +836,17 @@ impl Context<'_> {
                 self.refusable(index, orchestrator(), refused.as_deref(), Command::AssignTask { task_id: task.clone().into(), agent_id: agent.into(), model: None })?;
                 self.settle().await?;
             }
-            Step::RegisterPr { task, number, repository } => {
+            Step::RegisterPr { task, number, repository, worktree } => {
                 let head = self.head(index, *number)?;
                 let repository = repository.clone().or_else(|| self.pr_repositories.get(number).cloned()).unwrap_or_else(|| self.scenario.world.repository.clone());
+                let (branch, worktree) = if *worktree {
+                    let top = self.others.get(&(task.clone(), repository.clone())).cloned()
+                        .ok_or_else(|| Self::failed(index, format!("task {task} made no worktree of {repository}")))?;
+                    let branch = git_output(&top, &["symbolic-ref", "--short", "HEAD"]).map_err(|e| Self::failed(index, e))?;
+                    (Some(branch), Some(top.display().to_string()))
+                } else {
+                    (None, None)
+                };
                 self.node_command(index, task, &format!("/tasks/{task}/pull-requests"), None, Command::RegisterPr {
                     task_id: task.clone().into(),
                     pr_id: alondra_domain_model::hosted_pr_id(REPOSITORY_HOST, &repository, *number),
@@ -779,7 +858,7 @@ impl Context<'_> {
                         Some(other) => self.github.base_in(other, *number),
                         None => self.github.base_of(*number),
                     },
-                    allowed_methods: vec![MergeMethod::Squash, MergeMethod::Merge], branch: None,
+                    allowed_methods: vec![MergeMethod::Squash, MergeMethod::Merge], branch, worktree,
                 }).await?;
             }
             Step::Present { task, id, prs, text, body, refused, scenarios, links, says, omits, naming_head } => {
@@ -900,6 +979,7 @@ impl Context<'_> {
                 GithubChange::Conflict { number } => self.github.set_merge_state(*number, alondra_engine_ports::github::MergeState::Conflicting),
                 GithubChange::Resolve { number } => self.github.set_merge_state(*number, alondra_engine_ports::github::MergeState::Clean),
                 GithubChange::RateLimit { lasts } => self.github.rate_limit(parse_duration(lasts)?),
+                GithubChange::HoldGraphql { lasts } => self.github.hold_graphql(parse_duration(lasts)?),
             },
             Step::Press { presentation, action, text, screen } => self.press(index, presentation, action, text.as_deref(), screen.as_deref().unwrap_or("home")).await?,
             Step::Answer { card, option, text } => self.answer(index, card, option, text.as_deref()).await?,
@@ -957,7 +1037,7 @@ impl Context<'_> {
                 self.worktree(index, task, files, outside_link.as_deref(), base, *ledger, *origin)?;
                 self.write_files(index, task, images)?;
             }
-            Step::OtherRepository { task, repository, branch, base, files } => self.other_repository(index, task, repository, branch, base, files)?,
+            Step::OtherRepository { task, repository, branch, base, files, made_by_node } => self.other_repository(index, task, repository, branch, base, files, !made_by_node)?,
             Step::ProposeSpecs { task, level, files, refused } => {
                 let level = alondra_domain_model::SpecLevel::parse(level).ok_or_else(|| Self::failed(index, format!("{level} is not a level")))?;
                 let files = files.iter().map(|file| alondra_domain_model::SpecFile { path: file.path.clone(), text: file.text.clone(), source: file.source.clone(), mockup: None }).collect();
@@ -1112,6 +1192,56 @@ impl Context<'_> {
                 if response.status >= 300 {
                     return Err(ScenarioError::ActionRefused { action: "wait_for_machine".into(), code: response.status, body: response.body });
                 }
+                self.settle().await?;
+            }
+            Step::WaitForMcp { task, server } => {
+                self.node_command_with(index, task, "PUT", &format!("/tasks/{task}/mcp-wait"), None, Command::WaitForMcp {
+                    task_id: task.clone().into(), server: server.clone(),
+                }).await?;
+                self.settle().await?;
+            }
+            Step::RunCommand { task, call } => {
+                let commands = vec![alondra_domain_model::command_runs::CommandToRun {
+                    arguments: crate::fake_command::arguments(&self.command_go(call)), time_limit_minutes: None,
+                }];
+                self.node_command_with(index, task, "POST", &format!("/tasks/{task}/command-runs"), None, Command::RunCommands {
+                    task_id: task.clone().into(), interaction_id: call.clone(), commands,
+                }).await?;
+                self.settle().await?;
+            }
+            Step::CommandEnds { task, call } => {
+                std::fs::write(self.command_go(call), "").map_err(|e| Self::failed(index, e))?;
+                let domain = self.daemon().domain.clone();
+                let (task_id, run) = (alondra_domain_model::TaskId::from(task.as_str()), call.clone());
+                let ended = move || domain.state().ok().and_then(|state| state.tasks.get(&task_id)
+                    .and_then(|own| own.command_runs.iter().find(|kept| kept.id == run).map(|kept| kept.running() == 0))).unwrap_or(false);
+                let patience = patience();
+                let recorded = alondra_core::clock::spawn_blocking_unwatched(move || {
+                    let started = Instant::now();
+                    while !ended() {
+                        if started.elapsed() > patience {
+                            return false;
+                        }
+                        std::thread::sleep(Duration::from_millis(20));
+                    }
+                    true
+                }).await.unwrap_or(false);
+                if !recorded {
+                    return Err(Self::failed(index, format!("the command of call {call} of {task} ended, and the daemon did not record it")));
+                }
+                self.settle().await?;
+            }
+            Step::McpConnect { card, opens } => {
+                let answer = self.mcp_sign_in(index, card, "connect").await?;
+                if let Some(url) = opens
+                    && answer["url"].as_str() != Some(url.as_str())
+                {
+                    return Err(Self::failed(index, format!("Connect answered {answer}; the case expects the page {url}")));
+                }
+                self.settle().await?;
+            }
+            Step::McpReconnect { card } => {
+                self.mcp_sign_in(index, card, "reconnect").await?;
                 self.settle().await?;
             }
             Step::Tell { task, text, from_user: true } => self.tell(index, task, text).await?,
@@ -1453,6 +1583,11 @@ impl Context<'_> {
     /// Makes the worktree of `task` as Alondra does, a linked worktree of a repository of its own,
     /// and records it as the task's.
     #[allow(clippy::too_many_arguments)]
+    /// The file whose writing ends the command of the call `call`.
+    fn command_go(&self, call: &str) -> PathBuf {
+        self.config.home.join(format!("command-{call}.go"))
+    }
+
     fn worktree(&mut self, index: usize, task: &str, files: &[String], outside_link: Option<&str>, base: &[crate::format::HomeFile], ledger: bool, origin: bool) -> Result<(), ScenarioError> {
         let failed = |why: &dyn std::fmt::Display| Self::failed(index, why);
         let place = self.config.home.parent().ok_or_else(|| failed(&"the home has no folder"))?.join("repos").join(task);
@@ -1516,8 +1651,9 @@ impl Context<'_> {
     }
 
     /// The worktree of `repository` the node of `task` opens, as `Step::OtherRepository` says, recorded
-    /// as the task's as EnterWorktree records it.
-    fn other_repository(&mut self, index: usize, task: &str, repository: &str, branch: &str, base: &str, files: &[crate::format::ProposedFile]) -> Result<(), ScenarioError> {
+    /// as the task's as EnterWorktree records it when `recorded`.
+    #[allow(clippy::too_many_arguments)]
+    fn other_repository(&mut self, index: usize, task: &str, repository: &str, branch: &str, base: &str, files: &[crate::format::ProposedFile], recorded: bool) -> Result<(), ScenarioError> {
         let failed = |why: &dyn std::fmt::Display| Self::failed(index, why);
         let place = self.config.home.parent().ok_or_else(|| failed(&"the home has no folder"))?.join("repos").join(format!("{task}-{}", repository.replace('/', "-")));
         let top = place.join(".claude").join("worktrees").join(branch);
@@ -1536,9 +1672,11 @@ impl Context<'_> {
         git(&top, &["add", "-A"])?;
         git(&top, &["commit", "-q", "-m", "Work in the other repository"])?;
         let top = top.canonicalize().map_err(|e| failed(&e))?;
-        self.command(index, Actor::System, Command::RecordTaskWorktree {
-            task_id: task.to_owned().into(), path: top.display().to_string(), origin: alondra_domain_model::WorktreeOrigin::Entered, branch: Some(branch.to_owned()),
-        })?;
+        if recorded {
+            self.command(index, Actor::System, Command::RecordTaskWorktree {
+                task_id: task.to_owned().into(), path: top.display().to_string(), origin: alondra_domain_model::WorktreeOrigin::Entered, branch: Some(branch.to_owned()),
+            })?;
+        }
         self.others.insert((task.to_owned(), repository.to_owned()), top);
         Ok(())
     }
@@ -2035,6 +2173,21 @@ impl Context<'_> {
             (Some(wanted), None) => Err(Self::failed(index, format!("the daemon accepted {path}; the case expects it refused with {wanted}"))),
             (_, Some(_)) => Err(ScenarioError::ActionRefused { action: format!("{method} {path}"), code: response.status, body: response.body }),
         }
+    }
+
+    /// A step of the sign-in of the card of the tasks that wait for an MCP server whose id starts
+    /// with `card`, sent as the apps send it, and what the daemon answered.
+    async fn mcp_sign_in(&mut self, index: usize, card: &str, step: &str) -> Result<Value, ScenarioError> {
+        let state = self.daemon().domain.state().map_err(|e| Self::failed(index, e))?;
+        let Some(waiting) = state.mcp_waiting().into_iter().find(|waiting| waiting.card.0.starts_with(card)) else {
+            return Err(Self::failed(index, format!("no task waits for an MCP server on a card {card}…")));
+        };
+        let path = format!("/mcp-sign-ins/{}/{step}", waiting.card.0);
+        let response = self.phone.post(&path, &json!({})).await.map_err(|e| Self::failed(index, e))?;
+        if response.status >= 300 {
+            return Err(ScenarioError::ActionRefused { action: format!("POST {path}"), code: response.status, body: response.body });
+        }
+        Ok(response.json())
     }
 
     /// The user presses the option of a card, as the app does it from the view of the home.

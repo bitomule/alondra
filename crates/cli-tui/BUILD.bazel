@@ -1,3 +1,4 @@
+# implements: tui-task-lists
 load("//tools/layers:crates.bzl", "adapter_in_crate")
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("@crates//:defs.bzl", "all_crate_deps")
@@ -37,8 +38,8 @@ incremental_rust_test(
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
     crate_name = "alondra_cli_tui",
     crate_root = "src/lib.rs",
-    compile_data = ["//:specs/new-request-composer/boundary.toml", "//:specs/tui-commands/boundary.toml", "//:specs/tui-help-gauges/boundary.toml", "//:specs/tui-images/boundary.toml", "//:specs/tui-quit/boundary.toml"],
     data = [
+        "//fixtures/cli",
         "//fixtures/client-v2",
         "//fixtures/markdown",
         "//fixtures/views:all",
@@ -46,6 +47,7 @@ incremental_rust_test(
         "//fixtures/views:metrics",
         "//fixtures/views:newer_daemon",
     ],
+    compile_data = ["//:specs/tui-task-lists/boundary.toml"],
     edition = "2024",
     version = VERSION,
     deps = ["//crates/domain-rules:domain_rules"] + all_crate_deps(normal = True, normal_dev = True) + WORKSPACE_DEPS + [
@@ -71,6 +73,23 @@ filegroup(
     name = "sources",
     srcs = glob(["src/**/*.rs"]),
     visibility = ["//crates/alondra:__pkg__"],
+)
+
+# The component tui-task-lists and its suite, for the test that validates the repository's specs.
+filegroup(
+    name = "tui_task_lists_files",
+    srcs = [
+        "BUILD.bazel",
+        "src/tui/agents.rs",
+        "src/tui/bindings.rs",
+        "src/tui/failed_views.rs",
+        "src/tui/inbox.rs",
+        "src/tui/search.rs",
+        "src/tui/section_pages.rs",
+        "src/tui/tests/task_lists.rs",
+        "src/tui/view_render.rs",
+    ],
+    visibility = ["//:__pkg__"],
 )
 
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
@@ -120,6 +139,30 @@ filegroup(
         "src/tui/tests/images.rs",
         "src/tui/tests/screens.rs",
         "src/tui/view_render.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+filegroup(
+    name = "tui_copy_files",
+    srcs = [
+        "BUILD.bazel",
+        "src/tui.rs",
+        "src/tui/bindings.rs",
+        "src/tui/clipboard.rs",
+        "src/tui/draw.rs",
+        "src/tui/files.rs",
+        "src/tui/inbox.rs",
+        "src/tui/md.rs",
+        "src/tui/selection.rs",
+        "src/tui/tests/card_audit.rs",
+        "src/tui/tests/copy.rs",
+        "src/tui/tests/keyhints.rs",
+        "src/tui/tests/parity.rs",
+        "src/tui/tests/screens.rs",
+        "src/tui/view_render.rs",
+        "//fixtures/cli",
+        "//fixtures/markdown",
     ],
     visibility = ["//:__pkg__"],
 )

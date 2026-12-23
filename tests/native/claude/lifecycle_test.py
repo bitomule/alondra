@@ -80,6 +80,20 @@ finally:
     claude.kill()
 '''
 
+# A client that is still alive when the leader ends: it exits only when its group is signalled.
+LINGERING_CLIENT = r'''
+import os, runpy, sys
+client = os.getpid()
+real_exit = os._exit
+def linger_then_exit(code):
+    if os.getpid() == client:
+        os.read(os.pipe()[0], 1)
+    real_exit(code)
+os._exit = linger_then_exit
+sys.argv = [os.environ['LINGERING_TARGET']] + sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name='__main__')
+'''
+
 
 def await_completion(state):
     # The descendant holds this lock until the kernel closes its files, which can follow NOTE_EXIT.
@@ -122,10 +136,15 @@ class OwnedClientTeardown(unittest.TestCase):
                     child.stdout.close()
                     child.stderr.close()
 
-    def abandoned_descendant(self, ending):
+    def abandoned_descendant(self, ending, lingering_client=False):
         state = Path(tempfile.mkdtemp(prefix='nc-', dir='/tmp')).resolve()
         self.addCleanup(shutil.rmtree, state)
         config = {'work': str(state), 'env': {'HOME': str(state), 'PATH': '/usr/bin:/bin', 'FIXTURE_STATE': str(state)}}
+        client = DESCENDANT_FAKE_CLAUDE
+        if lingering_client:
+            client = state / 'lingering_client.py'
+            client.write_text(LINGERING_CLIENT)
+            config['env']['LINGERING_TARGET'] = str(DESCENDANT_FAKE_CLAUDE)
         children, descendant, observed, failure = [], {}, {}, None
         def ready(child):
             children.append(child)
@@ -136,13 +155,17 @@ class OwnedClientTeardown(unittest.TestCase):
         self.addCleanup(self.release, children, state, descendant)
         with harness.Interruptions() as interruptions:
             try:
-                harness._owned_client([sys.executable, '-I', '-u', '-c', LEADER, str(DESCENDANT_FAKE_CLAUDE), ending], config, subprocess.PIPE, subprocess.PIPE, interruptions, observed, ready)
+                harness._owned_client([sys.executable, '-I', '-u', '-c', LEADER, str(client), ending], config, subprocess.PIPE, subprocess.PIPE, interruptions, observed, ready)
             except RuntimeError as error:
                 failure = error
         self.assertTrue(descendant, 'The leader must report its live descendant first')
         self.assertNotEqual(harness.process_identity(descendant['pid']), descendant, 'descendant-fake-claude descendant ' + harness.describe(descendant) + ' survived the leader')
         await_completion(state)
-        self.assertEqual(observed['group_survivors'], [descendant])
+        own_client = json.loads((state / 'capture.json').read_text())['root_pid']
+        survivors = [member for member in observed['group_survivors'] if member['pid'] != own_client]
+        self.assertEqual(survivors, [descendant], 'Only the leader group members other than its still-exiting client count')
+        if lingering_client:
+            self.assertIn(own_client, [member['pid'] for member in observed['group_survivors']])
         self.assertIn('Owned client left live process group members: ' + harness.describe(descendant), str(failure))
         self.assertTrue(observed['client_exit_waited'])
         return observed
@@ -167,6 +190,10 @@ class OwnedClientTeardown(unittest.TestCase):
     def test_clean_leader_exit_that_abandons_a_descendant_fails_and_kills_it(self):
         observed = self.abandoned_descendant('exit')
         self.assertEqual(observed['client_exit_code'], 0)
+
+    def test_client_still_alive_when_the_leader_ends_is_swept_without_counting_as_the_descendant(self):
+        observed = self.abandoned_descendant('crash', lingering_client=True)
+        self.assertEqual(observed['client_exit_code'], -signal.SIGKILL)
 
     def test_group_is_never_signalled_after_its_leader_is_reaped(self):
         child = subprocess.Popen(['/usr/bin/true'], start_new_session=True)

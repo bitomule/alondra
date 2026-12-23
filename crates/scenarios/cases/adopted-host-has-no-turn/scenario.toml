@@ -1,4 +1,4 @@
-# spec: task-flow.host-state/adopted-host-has-no-turn
+# spec: task-flow/host-state/adopted-host-has-no-turn [unit]
 name = "a host adopted after a restart that runs no turn while the task counts one running ends that turn and wakes the node, with no card"
 max_virtual = "1h"
 

@@ -4,7 +4,6 @@
 //! delivery is its own card, and the task closes once none is open and one merged: a delivery of
 //! nine PRs on one card is `a_delivery_of_several_prs_is_one_card_per_pr_each_with_only_its_merge`.
 use alondra_domain_model::*;
-use alondra_views as views;
 use crate::inbox_items;
 use alondra_views::{Client, Lang, LiveSnapshot, RenderContext, Transport};
 use std::collections::BTreeSet;
@@ -606,7 +605,7 @@ fn replying_to_a_second_pr_keeps_both_replies_with_the_working_node() {
         let active = view.sections.iter().find(|section| section.id == "active").unwrap();
         let places: Vec<_> = active.items.iter().filter_map(|item| match item {
             alondra_views::Item::Row(row) => Some(row), _ => None,
-        }).flat_map(|block| std::iter::repeat(block.id.as_str()).take(count(block))).collect();
+        }).flat_map(|block| std::iter::repeat_n(block.id.as_str(), count(block))).collect();
         assert_eq!(places, ["block:working"], "{client:?}: the task belongs to exactly one working block");
         assert_eq!(active.count, Some(1));
     }
@@ -703,7 +702,7 @@ fn turn_ends(s: &mut DomainState) {
 fn register(s: &mut DomainState, repository: &str, number: u64, head: &str) {
     must(s, node(), Command::RegisterPr {
         task_id: TASK.into(), pr_id: hosted_pr_id("github.com", repository, number), host: "github.com".into(), repository: repository.into(),
-        number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
 }
 

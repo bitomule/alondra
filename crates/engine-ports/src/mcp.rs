@@ -135,6 +135,11 @@ pub trait McpServers: Send + Sync {
     /// delete it.
     fn still_configured(&self, profile: Option<&std::path::Path>, home: &std::path::Path, name: &str, traits: alondra_foundation::McpTraits, project: &std::path::Path)
         -> Option<bool>;
+    /// The page of the provider's website where the user connects a connector of their account
+    /// (`McpConnect::Connector`) without any node; `None` for a provider without connectors.
+    fn connectors_page(&self) -> Option<&'static str> {
+        None
+    }
 }
 
 /// The registry's MCP servers, which the provider of the agent the nodes run gives; `None` without one.

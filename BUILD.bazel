@@ -1,9 +1,10 @@
+# implements: github-reads
 load("//bazel/rules:tree.bzl", "repo_tree")
 exports_files(["Cargo.toml", "Cargo.lock", "clippy.toml"])
 
 exports_files(["MODULE.bazel"], visibility = ["//tools:__pkg__"])
 
-exports_files(["LICENSE.md", "THIRD_PARTY_NOTICES.md", "version.bzl"], visibility = ["//deploy/brew:__pkg__"])
+exports_files(["LICENSE.md", "THIRD_PARTY_NOTICES.md", "specs/probata.toml", "version.bzl"], visibility = ["//deploy/brew:__pkg__", "//tools:__pkg__"])
 
 # What `//tools:licenses_test` reads: the license, its notices and the lockfiles they come from.
 filegroup(
@@ -29,13 +30,8 @@ exports_files(
 )
 
 exports_files(
-    ["alondra.toml", "specs/spec-engine/surface.txt"],
+    ["alondra.toml", "specs/ci/pull-request-check.toml", "specs/spec-engine/surface.txt"],
     visibility = ["//crates/spec-engine:__pkg__", "//tools:__pkg__"],
-)
-
-exports_files(
-    ["specs/legacy/boundary.toml"],
-    visibility = ["//tools:__pkg__"],
 )
 
 # What `alondra.toml` names: the specs with their ledger, the decisions and the reference prose,
@@ -46,7 +42,6 @@ filegroup(
         ".gitattributes",
         "BUILD.bazel",
         "specs/**",
-        "docs/decisions/**",
         "docs/reference/**",
         "docs/captures/task-specs-from-detail/*.png",
         "docs/captures/tui-inline-images/*",
@@ -92,7 +87,7 @@ filegroup(
         "//crates/domain-model:disk_gate_files",
         "//crates/cli-mcp:disk_gate_files",
         "plugin/skills/alondra/SKILL.md",
-        "plugin/skills/spec-validation/SKILL.md",
+        "plugin/skills/spec-design/SKILL.md",
         "//crates/system:disk_gate_files",
         "//crates/engine-doubles:disk_gate_files",
         "//crates/engine-ports:disk_gate_files",
@@ -119,6 +114,7 @@ filegroup(
         "//crates/views:delivery_card_files",
         "//crates/cli-tui:settings_screen_files",
         "//crates/cli-tui:tui_help_gauges_files",
+        "//crates/cli-tui:tui_copy_files",
         "//crates/cli-tui:tui_images_files",
         "//crates/cli-tui:tui_quit_files",
         "//crates/view-model:metrics_report_files",
@@ -179,6 +175,8 @@ filegroup(
         "//crates/scenarios:github_reads_files",
         "//apple/iOS/UI:github_reads_files",
         "//apple:github_reads_files",
+        "//crates/cli-tui:tui_task_lists_files",
+        "//crates/views:task_lists_files",
     ],
     visibility = ["//crates/spec-engine:__pkg__"],
 )
@@ -201,77 +199,12 @@ exports_files(
 )
 
 exports_files(
-    ["specs/delivery-card/boundary.toml"],
-    visibility = ["//crates/views:__pkg__"],
-)
-
-exports_files(
     ["specs/stage-handover/boundary.toml"],
     visibility = ["//crates/engine-kernel-api:__pkg__"],
 )
 
 exports_files(
-    ["specs/spec-writes/boundary.toml"],
-    visibility = ["//crates/engine-sdk:__pkg__"],
-)
-
-exports_files(
-    ["specs/account-usage/boundary.toml"],
-    visibility = ["//crates/views:__pkg__"],
-)
-
-exports_files(
-    ["specs/daemon-memory/boundary.toml"],
-    visibility = ["//crates/memory-budget:__pkg__"],
-)
-
-exports_files(
-    ["specs/task-specs-screen/boundary.toml", "specs/problem-cards/boundary.toml", "specs/view-protocol/boundary.toml"],
-    visibility = ["//crates/views:__pkg__"],
-)
-
-exports_files(
-    ["specs/github-reads/boundary.toml"],
-    visibility = ["//crates/engine-github:__pkg__"],
-)
-
-exports_files(
-    ["specs/command-runs/boundary.toml"],
-    visibility = ["//crates/command-runs:__pkg__"],
-)
-
-exports_files(
-    ["specs/usage-hold/boundary.toml"],
-    visibility = ["//crates/daemon-engine:__pkg__"],
-)
-
-exports_files(
-    ["specs/sdd-record/boundary.toml"],
-    visibility = ["//crates/store-sqlite:__pkg__"],
-)
-
-exports_files(
-    ["specs/node-veto/boundary.toml"],
-    visibility = ["//crates/core:__pkg__"],
-)
-
-exports_files(
-    ["specs/disk-gate/boundary.toml"],
-    visibility = ["//crates/engine-admission:__pkg__"],
-)
-
-exports_files(
-    ["specs/branch-update/boundary.toml"],
-    visibility = ["//crates/system:__pkg__"],
-)
-
-exports_files(
-    ["specs/metrics-report/boundary.toml", "specs/settings-screen/boundary.toml"],
-    visibility = ["//crates/views:__pkg__"],
-)
-
-exports_files(
-    ["specs/tui-quit/boundary.toml", "specs/tui-help-gauges/boundary.toml", "specs/tui-images/boundary.toml"],
+    ["specs/tui-task-lists/boundary.toml"],
     visibility = ["//crates/cli-tui:__pkg__"],
 )
 
@@ -334,21 +267,3 @@ exports_files(
 repo_tree()
 
 # The boundaries the TUI's and the task screens' tests read.
-exports_files(
-    [
-        "specs/new-request-composer/boundary.toml",
-        "specs/task-screens/boundary.toml",
-        "specs/tui-commands/boundary.toml",
-    ],
-    visibility = ["//crates/cli-tui:__pkg__", "//crates/views:__pkg__"],
-)
-
-exports_files(
-    ["specs/rollback/boundary.toml"],
-    visibility = ["//crates/cli:__pkg__"],
-)
-
-exports_files(
-    ["specs/node-calls/boundary.toml"],
-    visibility = ["//crates/daemon-server:__pkg__"],
-)

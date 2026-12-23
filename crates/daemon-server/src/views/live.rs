@@ -1,3 +1,4 @@
+// implements: github-reads
 #[cfg(test)]
 use alondra_daemon_engine::domain_runtime::RuntimeRecords as _;
 #[cfg(test)]
@@ -618,7 +619,8 @@ async fn gather_inner(
     let (task_since, task_started, cancel_reasons) = if clock_only { (BTreeMap::new(), BTreeMap::new(), BTreeMap::new()) } else {
         let (times, started, reasons) = (read.task_state_times, read.task_started_times, read.cancel_reasons);
         let visible = || state.tasks.values().filter(|task| !task.archived);
-        let since = visible()
+        let searching = keys.iter().any(|key| key.starts_with("search?"));
+        let since = state.tasks.values().filter(|task| searching || !task.archived)
             .filter_map(|task| times.get(&task.id).map(|at| (task.id.0.clone(), timestamp(*at))))
             .collect();
         let started = visible().filter_map(|task| {
@@ -662,6 +664,7 @@ async fn gather_inner(
         closed_nodes: client.api.live.closed_sessions(&*client.domain),
         closed_tasks: state.tasks.values().filter(|task| task.released.as_ref().is_some_and(|node| node.relaunch == crate::client_routes::Relaunch::AskUser))
             .map(|task| task.id.0.clone()).collect(),
+        image_digests: if clock_only { vec![] } else { super::attachment_images::image_digests(client.home(), state) },
         nodes: Vec::new(),
         pull_requests,
         orchestrator,
@@ -1005,6 +1008,7 @@ async fn gather_keyed(
     if let Some(query) = keys.iter().filter_map(|key| key.strip_prefix("search?q=")).next() {
         let query = url::form_urlencoded::parse(format!("q={query}").as_bytes())
             .find(|(name, _)| name == "q").map(|(_, value)| value.into_owned()).unwrap_or_default();
+        let query = query.trim();
         if query.chars().count() >= 3 {
             let path = format!("/agents/search?q={}", url::form_urlencoded::byte_serialize(query.as_bytes()).collect::<String>());
             let search_revision = search_source_revision(client, state);
@@ -1043,7 +1047,7 @@ fn allowed_rules(client: &crate::client_routes::Client, keys: &[String]) -> (Vec
     (active, missing)
 }
 
-fn home_relative(folder: &str) -> String {
+pub(super) fn home_relative(folder: &str) -> String {
     match std::env::var("HOME").ok().filter(|home| !home.is_empty()).and_then(|home| folder.strip_prefix(&home).map(str::to_owned)) {
         Some(rest) if rest.starts_with('/') => format!("~{rest}"),
         _ => folder.to_owned(),
@@ -1383,13 +1387,13 @@ mod cache_tests {
             assert_eq!(one.join().unwrap(), two.join().unwrap());
         });
         let cold = observation.totals();
-        assert_eq!(cold.metrics[Metric::DigestSerializations as usize], 32, "the empty node tree needs no JSON serialization");
-        assert_eq!(cold.metrics[Metric::HashOperations as usize], 33);
+        assert_eq!(cold.metrics[Metric::DigestSerializations as usize], 33, "the empty node tree needs no JSON serialization");
+        assert_eq!(cold.metrics[Metric::HashOperations as usize], 34);
         let changed = first.clone().with_clock(Some(60_000));
         changed.digest();
         first.digest();
-        assert_eq!(observation.totals().metrics[Metric::DigestSerializations as usize], 33);
-        assert_eq!(observation.totals().metrics[Metric::HashOperations as usize], 35);
+        assert_eq!(observation.totals().metrics[Metric::DigestSerializations as usize], 34);
+        assert_eq!(observation.totals().metrics[Metric::HashOperations as usize], 36);
         assert_eq!(observation.totals().metrics[Metric::Materializations as usize], 0);
     }
 
@@ -1555,7 +1559,7 @@ mod cache_tests {
             execute(&*domain, Actor::Agent { agent_id: "pr-agent".into() }, "register-pr", Command::RegisterPr {
                 task_id: "pr-task".into(), pr_id: "pr".into(), host: "github.com".into(),
                 repository: "demo/reports".into(), number: 7, head: "export-report".into(),
-                base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None,
+                base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None, worktree: None
             });
             let read = domain.read();
             let state = read.state();

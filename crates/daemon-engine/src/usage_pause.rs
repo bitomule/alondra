@@ -1,3 +1,4 @@
+// implements: usage-hold
 //! What the daemon does while Claude usage has run out on this Mac: no account the user has can
 //! work (each ran out of its session or its week, or is signed out), or Claude reported a limit
 //! the accounts' readings do not show yet. When no account has a session at all, the wait has no
@@ -679,7 +680,7 @@ mod tests {
     }
 
     use crate::node_push::testing::Node;
-    use alondra_core::usage::{Share, UsageReading, WindowKind, WindowReading};
+    use alondra_core::usage::{Share, WindowKind, WindowReading};
     use serde_json::json;
     use std::sync::{Arc, Mutex};
 
@@ -837,6 +838,23 @@ mod tests {
         assert!(!domain.live().usage_pause.is_active(), "yesterday's answer paused yesterday only");
         settle_pace_cards(&*domain, now_millis());
         assert!(domain.live().usage_pause.current().is_some_and(|standing| standing.by_user), "today's answer brings the pause back");
+    }
+
+    #[test]
+    fn an_answered_pace_card_is_not_raised_again_the_same_day() {
+        let (domain, home) = over_pace_domain();
+        raise_over_pace_card(&*domain, now_millis());
+        let id = the_card(&*domain, "over-pace-").unwrap().id.0;
+        answer(&domain, &id, "keep_going");
+        settle_pace_cards(&*domain, now_millis());
+        for _ in 0..3 {
+            raise_over_pace_card(&*domain, now_millis());
+        }
+        let state = domain.state();
+        let cards: Vec<_> = state.interactions.values().filter(|card| card.id.0.starts_with("over-pace-") && !card.withdrawn).collect();
+        assert_eq!(cards.len(), 1, "one card for the day");
+        assert!(matches!(&cards[0].payload, alondra_domain_model::InteractionPayload::Question { answer: Some(_), .. }), "and it stays answered");
+        std::fs::remove_dir_all(home).unwrap();
     }
 
     #[test]

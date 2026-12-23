@@ -37,8 +37,10 @@ no task is left as written. The branch stays in the pull request's own view.
 ## One model line
 <!-- section: task-screens.model-line-overview explains: task-screens.model-line -->
 
-The options of a task have one line «Modelo»: the model in use by its name and the effort in the
-reader's language, such as «Opus · alto». Before a task runs it is the model it was launched with.
+The options of a task have one line «Modelo»: the model in use by its name and exact version, and
+the effort in the reader's language, such as «Opus 5.6 · alto». Before a task runs it is the name it
+was launched with, such as «Opus»: the version is known once the node runs. In a task that goes in
+stages, each execution also says the version it ran on.
 Who chose it, the model asked for, a pending change and the router's reason are not shown.
 The one exception is a task that runs on another account because the provider it asked for could
 not take it, whichever provider that is: its options also have a line «Motivo» with the state of
@@ -50,7 +52,9 @@ or «Claude sin margen, vuelve en 2 d: va en Codex 1».
 
 Each pull request is a row «PR #693 · title» with a badge that holds the state its own view
 shows (Mergeado, Cerrado, Borrador, Listo para merge…). Before its title is read from its host, the
-row reads «PR #693». A pull request of another task in the stack names that task as its subtitle.
+row reads «PR #693». The section «Solicitudes de cambios» lists only the pull requests of the task
+itself. The pull requests of the tasks it is stacked with, in merge order, are in a separate collapsed
+section «Solicitudes de cambios relacionadas», and each row names the task that owns it as its subtitle.
 
 ## Past times
 <!-- section: task-screens.pause-time-overview explains: task-screens.pause-time -->

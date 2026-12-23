@@ -1,3 +1,4 @@
+// implements: task-flow
 //! The specs of a task: what its author proposes with the plan, the exact set the user approves
 //! with it, and every later change, which waits for the user too. Alondra reads them with the spec
 //! engine over the files of the task's worktree, and compares what the branch holds with what the
@@ -112,11 +113,14 @@ pub struct SpecDirs {
     pub decisions: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference: Option<String>,
+    /// Probata reads the specs: each file is shown as its text, and no ledger lives among them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub probata: bool,
 }
 
 impl Default for SpecDirs {
     fn default() -> Self {
-        Self { specs: "specs".into(), decisions: None, reference: None }
+        Self { specs: "specs".into(), decisions: None, reference: None, probata: false }
     }
 }
 
@@ -126,11 +130,12 @@ impl SpecDirs {
             specs: settings.specs.dir.clone(),
             decisions: settings.decisions.enabled.then(|| settings.decisions.dir.clone()),
             reference: settings.reference.enabled.then(|| settings.reference.dir.clone()),
+            probata: settings.specs.engine == engine::Engine::Probata,
         }
     }
 
-    fn ledger(&self) -> String {
-        format!("{}/ledger/", self.specs)
+    fn ledger(&self, path: &str) -> bool {
+        !self.probata && path.starts_with(&format!("{}/ledger/", self.specs))
     }
 
     /// What `path` is to the specs of the project; `None` for a file that is not one of them.
@@ -138,11 +143,13 @@ impl SpecDirs {
         if path == SETTINGS_PATH {
             return Some(SpecFileKind::Settings);
         }
-        if path.starts_with(&self.ledger()) {
+        if self.ledger(path) {
             return None;
         }
         if let Some(inside) = path.strip_prefix(&format!("{}/", self.specs)) {
-            return Some(if inside.ends_with(".feature") {
+            return Some(if self.probata {
+                SpecFileKind::Other
+            } else if inside.ends_with(".feature") {
                 SpecFileKind::Spec
             } else if inside.ends_with("/boundary.toml") {
                 SpecFileKind::Boundary
@@ -369,6 +376,24 @@ impl ApprovedSpecs {
             .map(|(path, text)| (path.clone(), text.clone())).collect()
     }
 
+    /// What of `allowed` to read over `head`: each approved change over the text `head` holds. A
+    /// file `head` holds with its change is left out, and so is one a commit of `merged`, the pull
+    /// requests of the task already merged, held with it: what `head` holds then came after it. A
+    /// `head` that still holds the text from before the change gets it either way. A change that
+    /// clashes with the lines of `head` is read whole, as it was approved.
+    pub fn over(&self, head: &dyn Files, merged: &[Box<dyn Files + Send + Sync>], images: &dyn KeptImages) -> SpecFiles {
+        self.allowed().into_iter().filter_map(|(path, approved)| {
+            let before = self.before.get(&path);
+            let held = content_of(head, &path, images);
+            let already = |held: &Option<SpecContent>| *held == approved || before.is_some_and(|before| changed_over(before, &approved, held).as_ref() == Some(held));
+            if already(&held) || (before != Some(&held) && merged.iter().any(|commit| already(&content_of(&**commit, &path, images)))) {
+                return None;
+            }
+            let read = before.and_then(|before| changed_over(before, &approved, &held)).unwrap_or(approved);
+            Some((path, read))
+        }).collect()
+    }
+
     /// `base` is what the base branch held of each file when the change was read: what each file
     /// held before this approval, and what the delivery is compared against from now on.
     pub fn merge(&mut self, files: &SpecFiles, check: &SpecCheck, base: &SpecFiles) {
@@ -413,6 +438,10 @@ pub struct SpecAmendment {
     /// What the user wrote when deciding, word for word.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<String>,
+    /// What the change means for a person, as its author wrote it; changes stored before
+    /// summaries existed have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<crate::spec_summary::SpecSummary>,
 }
 
 /// A lasting decision proposed on a card of its own, waiting for the user.
@@ -428,6 +457,9 @@ pub struct ProposedDecision {
     #[serde(default)]
     pub dirs: SpecDirs,
     pub mode: SpecMode,
+    /// What the decision means for a person, as its author wrote it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<crate::spec_summary::SpecSummary>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -647,8 +679,15 @@ pub fn accepted(files: &SpecFiles, dirs: &SpecDirs) -> SpecFiles {
 }
 
 /// What the engine reads of the worktree `base` with `changes` over it. Proposed decisions are
-/// read as accepted, as they are once approved, so a spec may cite one of its own proposal.
+/// read as accepted, as they are once approved, so a spec may cite one of its own proposal. What
+/// Probata finds in the specs it reads is the caller's to add: this only checks where they go.
 pub fn check(base: &dyn Files, changes: &SpecFiles, images: &dyn KeptImages) -> SpecCheck {
+    check_with_approved(base, changes, &SpecFiles::new(), images)
+}
+
+/// `check` for a task whose user already approved `approved`: the change may also retire one of
+/// those files, sent without content, from a folder the settings no longer keep specs in.
+pub fn check_with_approved(base: &dyn Files, changes: &SpecFiles, approved: &SpecFiles, images: &dyn KeptImages) -> SpecCheck {
     let before: SpecFiles = changes.keys().map(|path| (path.clone(), content_of(base, path, images))).collect();
     let overlay = Overlay { base, changes, images };
     let settings = match settings_of(&overlay) {
@@ -660,19 +699,24 @@ pub fn check(base: &dyn Files, changes: &SpecFiles, images: &dyn KeptImages) -> 
         return SpecCheck { mode: SpecMode::Off, before, dirs, ..SpecCheck::default() };
     }
     let mode = if settings.specs.committed { SpecMode::Committed } else { SpecMode::Uncommitted };
-    let mut problems: Vec<SpecProblem> = changes.keys().filter_map(|path| {
+    let mut problems: Vec<SpecProblem> = changes.iter().filter_map(|(path, content)| {
         if let Some(problem) = path_problem(path) {
             return Some(SpecProblem::new("path_outside_repository", path, 0, problem));
         }
         match dirs.kind(path) {
             Some(SpecFileKind::Decision | SpecFileKind::Reference | SpecFileKind::Spec | SpecFileKind::Boundary | SpecFileKind::Settings | SpecFileKind::Other) => None,
+            None if approved.contains_key(path) && content.is_none() => None,
             None => Some(SpecProblem::new("path_outside_specs", path, 0, format!(
-                "a proposal only changes {SETTINGS_PATH}, files under {}/ (not its ledger){}{}",
+                "a proposal only changes {SETTINGS_PATH}, files under {}/ (not its ledger){}{}{}",
                 dirs.specs,
                 dirs.decisions.as_ref().map(|dir| format!(", decisions under {dir}/")).unwrap_or_default(),
-                dirs.reference.as_ref().map(|dir| format!(", reference prose under {dir}/")).unwrap_or_default()))),
+                dirs.reference.as_ref().map(|dir| format!(", reference prose under {dir}/")).unwrap_or_default(),
+                if approved.contains_key(path) { "; this task approved this file before, so it can only be retired: send it without text" } else { "" }))),
         }
     }).collect();
+    if dirs.probata {
+        return SpecCheck { mode, problems, before, dirs, ..SpecCheck::default() };
+    }
     let promoted = accepted(changes, &dirs);
     let read = Overlay { base, changes: &promoted, images };
     let mut kept = BTreeMap::new();
@@ -884,6 +928,16 @@ fn expected_file(before: Option<&str>, approved: Option<&str>, current: Option<&
     })
 }
 
+/// `held` with the change from `before` to `approved` over it. `None` when they clash or cannot be
+/// merged as text.
+fn changed_over(before: &Option<SpecContent>, approved: &Option<SpecContent>, held: &Option<SpecContent>) -> Option<Option<SpecContent>> {
+    let [before, approved, held] = [before, approved, held].map(|content| content_text(content.as_ref()));
+    match expected_file(before?.as_deref(), approved?.as_deref(), held?.as_deref())? {
+        Expected::File(text) => Some(text.map(SpecContent::Text)),
+        Expected::Clash(_) => None,
+    }
+}
+
 /// How the approved file `path` that `head` holds differs from the change the user approved to it
 /// over the base branch's, given what it held before the proposal. `None` when it cannot be
 /// compared as text, so it is compared whole.
@@ -920,7 +974,8 @@ pub fn drift_by_lines(head: &dyn Files, base: &dyn Files, allowed: &SpecFiles, b
     if head_mode == SpecMode::Off && base_mode == SpecMode::Off && !allowed.contains_key(SETTINGS_PATH) {
         return Ok((vec![], vec![]));
     }
-    let guarded = |path: &str| dirs.guarded(path) || base_dirs.guarded(path);
+    let ledger = |path: &str| dirs.ledger(path) || base_dirs.ledger(path);
+    let guarded = |path: &str| !ledger(path) && (dirs.guarded(path) || base_dirs.guarded(path));
     let mut paths: BTreeSet<String> = head.paths().into_iter().chain(base.paths()).filter(|path| guarded(path)).collect();
     paths.extend(allowed.keys().cloned());
     let mut found = vec![];

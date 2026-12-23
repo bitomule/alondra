@@ -1,15 +1,15 @@
 """Cards of every kind in a throwaway e2e sandbox, for the card end-to-end checks.
 
-`Sandbox` starts its own sandbox (tools/e2e-sandbox.sh) in a fresh directory and removes it, and
-everything it made, on `stop()`. `Node` is a node without a model: the real `alondra node
-connect` and `alondra mcp-node`, as the plugin runs them. `seed()` has it put one card of each
-kind in front of the user:
+`Sandbox` starts its own sandbox with the fakes (tools/e2e-sandbox.sh) in a fresh directory and
+removes it, and everything it made, on `stop()`. `Node` is a node without a model: a task whose node
+is the sandbox's scripted native Claude in the Mac's Agent SDK host, which calls through the real
+`alondra mcp-node`. `seed()` has it put one card of each kind in front of the user:
 
   option     a decision answered with one of its options
   text       a request for a piece of text
   reply      a decision answered by writing in its reply field
   group      four questions asked together (group-q1 … group-q4)
-  permission a tool permission the node waits on (the real `alondra hook`)
+  permission a tool permission the node waits on (a Bash command the node waits to run)
   delivery   a final result to accept
   orchestrator a Decide card the orchestrator asks, answered in its reply field: the words answer
              that card and reach the orchestrator with its id, never as a new request
@@ -20,16 +20,15 @@ the pinned Node and the host bundle, as `make e2e-direct-cards` passes them):
 """
 
 import argparse
+import glob
 import json
 import os
-import queue
 import shlex
 import shutil
 import signal
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 import urllib.request
 import uuid
@@ -73,7 +72,7 @@ class Sandbox:
         self.orchestrator_log = os.path.join(self.scratch, "orchestrator.jsonl")
         env = dict(os.environ, SANDBOX_DIR=self.dir, SANDBOX_PORT=str(port), MACS="1", PATH=f"{fake}:{os.environ['PATH']}", SANDBOX_WAKE="1",
                    E2E_ORCHESTRATOR_LOG=self.orchestrator_log, E2E_ORCHESTRATOR_CARD=json.dumps(ORCHESTRATOR_CARD),
-                   E2E_ALONDRA=os.path.join(self.dir, "bin/alondra"), **(extra_env or {}))
+                   E2E_ALONDRA=os.path.join(self.dir, "bin/alondra"), **{"FAKES": "1", **(extra_env or {})})
         try:
             subprocess.run([os.path.join(REPO, "tools/e2e-sandbox.sh"), daemon, cli, relay, tool], env=env, check=True,
                            stdout=subprocess.DEVNULL)
@@ -83,12 +82,19 @@ class Sandbox:
         self.config = json.load(open(os.path.join(self.dir, "sandbox.json")))
         self.home = self.config["macs"][0]["home"]
         self.tool = tool
+        self.requests = None
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("ALONDRA_")}
         for line in open(os.path.join(self.home, "env")):
             key, _, value = line.removeprefix("export ").strip().partition("=")
             self.env[key] = value.strip('"')
         self.env.update(TERM="xterm-256color", ALONDRA_LANG="es", ALONDRA_SANDBOX="1")
         self.alondra = os.path.join(self.dir, "bin/alondra")
+
+    def phone(self):
+        """The synthetic phone the nodes' tasks are requested from."""
+        if self.requests is None:
+            self.requests = Phone(self, name="e2e-nodes")
+        return self.requests
 
     def approve_pairing(self, seconds=TIMEOUT):
         """A person on the Mac taps Allow on the phone's pairing request, as the sandbox phone does."""
@@ -111,55 +117,59 @@ class Sandbox:
 
 
 class Node:
-    """A node without a model: its connection to the daemon and its MCP tools."""
+    """A node without a model: a task whose node is the sandbox's scripted native Claude in the Mac's
+    Agent SDK host (tools/sandbox/src/fake/native.rs). The test tells it what to call, and it calls
+    through the real `alondra mcp-node` inside its own turn; what Alondra hands it is in its
+    session's received inputs."""
+
+    created = 0
 
     def __init__(self, sandbox):
-        self.alondra, self.env = sandbox.alondra, sandbox.env
-        self.session = str(uuid.uuid4())
-        self.workdir = tempfile.mkdtemp(prefix="node-", dir=sandbox.scratch)
-        key = f"e2e-cards-{self.session[:8]}"
-        sessions = os.path.join(self.env["ALONDRA_HOME"], "runtime", "sessions")
-        os.makedirs(sessions, exist_ok=True)
-        self.settings = os.path.join(sessions, f"{key}.json")
-        descriptor = os.open(self.settings, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(descriptor, "w") as file:
-            json.dump({"env": {"ALONDRA_DOMAIN_AGENT": self.session}}, file)
-        self.connection = subprocess.Popen([self.alondra, "node", "connect"], env=self.env, stdin=subprocess.PIPE,
-                                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-        self.connection.stdin.write(json.dumps({"session_id": self.session, "version": "2.1.321", "cwd": self.workdir,
-                                                "launch_key": key}))
-        self.connection.stdin.close()
-        assert self.connection.stdout.readline() == "connected\n", "the node could not connect"
-        self.lines = queue.Queue()
-        threading.Thread(target=self._read, daemon=True).start()
+        Node.created += 1
+        self.sandbox = sandbox
+        self.task = f"t-e2e-node-{os.getpid()}-{Node.created}"
+        request = f"req-e2e-node-{os.getpid()}-{Node.created}"
+        scripts = os.path.join(sandbox.dir, "fakes", "scripts")
+        os.makedirs(scripts, exist_ok=True)
+        with open(os.path.join(scripts, f"{request}.json"), "w") as script:
+            json.dump({"request_id": request, "tasks": [{"task_id": self.task, "title": f"Probe node {Node.created}"}]}, script)
+        sandbox.phone().request("POST", "/requests", {"request_id": request, "text": f"Probe node {Node.created}"})
         deadline = time.time() + TIMEOUT
-        while "ALONDRA_DOMAIN_CAPABILITY" not in json.load(open(self.settings))["env"]:
-            assert time.time() < deadline, "the daemon issued the node no capability"
+        while not (session := self.session()) or not self.received(session):
+            assert time.time() < deadline, f"Alondra started no node for {self.task} through the SDK host"
             time.sleep(0.2)
-        self.task = f"sandbox-probe-{self.session}"
+        self.short = session["short"]
+        self.workdir = str(session["cwd"])
         self.holds = []
 
-    def _read(self):
-        for line in self.connection.stdout:
-            message = json.loads(line)
-            if "id" in message:
-                subprocess.run([self.alondra, "node", "ack", message["id"]], env=self.env,
-                               input=json.dumps({"session_id": self.session}), text=True, check=True, capture_output=True)
-            self.lines.put(message)
+    def session(self):
+        """The task's running session, as the fake native Claude writes it down."""
+        for path in glob.glob(os.path.join(self.sandbox.dir, "fakes", "sessions", "*", "session.json")):
+            session = json.load(open(path))
+            if session.get("task_id") == self.task and session.get("state") == "running":
+                return session
+        return None
+
+    def received(self, session=None):
+        short = session["short"] if session else self.short
+        try:
+            return [json.loads(line) for line in open(os.path.join(self.sandbox.dir, "fakes", "sessions", short, "received.jsonl")) if line.strip()]
+        except FileNotFoundError:
+            return []
+
+    def tool(self, *args):
+        return subprocess.Popen([self.sandbox.tool, "--sandbox", self.sandbox.dir, *args], env=dict(os.environ, SANDBOX_DIR=self.sandbox.dir),
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+    def step(self, *steps):
+        """The steps run by the node, one after the other, in its own turn."""
+        return self.tool("fake", "node", self.task, "call", "--step", json.dumps(list(steps)))
 
     def call(self, *calls):
-        env = dict(self.env, ALONDRA_DOMAIN_SETTINGS=self.settings, ALONDRA_DOMAIN_PROTOCOL="2")
-        requests = [{"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}}]
-        requests += [{"jsonrpc": "2.0", "id": index + 1, "method": "tools/call", "params": {"name": tool, "arguments": arguments}}
-                     for index, (tool, arguments) in enumerate(calls)]
-        run = subprocess.run([self.alondra, "mcp-node"], env=env, input="\n".join(json.dumps(r) for r in requests) + "\n",
-                             capture_output=True, text=True, timeout=TIMEOUT)
-        replies = [json.loads(line) for line in run.stdout.splitlines() if line.strip()][1:]
-        for (tool, _), reply in zip(calls, replies):
-            result = reply.get("result", {})
-            assert not result.get("isError"), f"{tool} was refused: {result}"
-        assert len(replies) == len(calls), run.stdout + run.stderr
-        return replies
+        run = self.step(*({"do": "call", "tool": tool, "arguments": arguments} for tool, arguments in calls))
+        out, err = run.communicate(timeout=TIMEOUT * 3)
+        lines = [line for line in out.splitlines() if line.strip()]
+        assert run.returncode == 0 and len(lines) == len(calls) and all(line.startswith("ok ") for line in lines), f"{calls}: {out}{err}"
 
     def scope(self):
         return {"kind": "task", "task_id": self.task}
@@ -176,27 +186,17 @@ class Node:
                                    "steps": ["Open the developer console", "Do it"]})
 
     def heard(self, text):
-        """The node got the user's words in the answer typed into its session."""
-        deadline, seen = time.time() + TIMEOUT, []
+        """The node got the user's words in the answer Alondra typed into its session."""
+        deadline = time.time() + TIMEOUT
         while time.time() < deadline:
-            try:
-                message = self.lines.get(timeout=1)
-            except queue.Empty:
-                continue
-            seen.append(message)
-            if text in json.dumps(message, ensure_ascii=False):
+            if any(text in json.dumps(message, ensure_ascii=False) for message in self.received()):
                 return
-        raise AssertionError(f"the node never got {text!r}: {seen}")
+            time.sleep(0.3)
+        raise AssertionError(f"the node never got {text!r}: {self.received()}")
 
     def permission(self, command):
-        """The real hook a session runs before a tool: it waits until the user answers."""
-        payload = json.dumps({"session_id": self.session, "hook_event_name": "PermissionRequest", "permission_mode": "default",
-                              "tool_name": "Bash", "tool_input": {"command": command}, "cwd": self.workdir})
-        env = dict(self.env, ALONDRA_LAUNCHED="1")
-        hold = subprocess.Popen([self.alondra, "hook"], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, text=True)
-        hold.stdin.write(payload)
-        hold.stdin.close()
+        """Runs a Bash command, which asks for the user's permission and waits until they answer."""
+        hold = self.tool("fake", "node", self.task, "bash", "--step", json.dumps({"do": "bash", "command": command}))
         self.holds.append(hold)
         return hold
 
@@ -204,9 +204,7 @@ class Node:
         for hold in self.holds:
             if hold.poll() is None:
                 hold.kill()
-        if self.connection.poll() is None:
-            self.connection.kill()
-            self.connection.wait()
+                hold.wait()
 
 
 def seed(asker, deliverer):
@@ -292,13 +290,13 @@ def kind_of(need):
 class Phone:
     """The synthetic phone: every request encrypted, through the direct listener."""
 
-    def __init__(self, sandbox):
-        self.sandbox = sandbox
+    def __init__(self, sandbox, name="e2e-direct"):
+        self.sandbox, self.name = sandbox, name
         self.env = dict(os.environ, SANDBOX_DIR=sandbox.dir)
         self.run("pair", "--direct")
 
     def run(self, *args):
-        done = subprocess.run([self.sandbox.tool, "phone", "--name", "e2e-direct", "--mac", "1", *args],
+        done = subprocess.run([self.sandbox.tool, "phone", "--name", self.name, "--mac", "1", *args],
                               env=self.env, capture_output=True, text=True, timeout=120)
         assert done.returncode == 0, done.stderr
         return done.stdout
@@ -489,7 +487,7 @@ def main():
     lan = args.client == "ios"
     if lan:
         os.environ["SANDBOX_LAN"] = "1"
-    sandbox = Sandbox(args.binaries, int(os.environ.get("SANDBOX_PORT", "47950")), extra_env={"FAKES": "1"})
+    sandbox = Sandbox(args.binaries, int(os.environ.get("SANDBOX_PORT", "47950")))
     nodes = []
     try:
         nodes = [Node(sandbox), Node(sandbox)]

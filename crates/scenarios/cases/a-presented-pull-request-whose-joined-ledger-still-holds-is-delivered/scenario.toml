@@ -1,4 +1,4 @@
-# spec: branch-update.presented-pr/joined-entry-that-holds-is-delivered
+# spec: branch-update/presented-pr/joined-entry-that-holds-is-delivered [unit]
 name = "a task without stages presented a pull request, and main moved on recording the ledger entry of a suite at a fingerprint of its own that the branch changed too: Alondra joins both versions, so the branch's fingerprint still holds and presenting the pull request again at the new head is delivered without validating anything again"
 max_virtual = "3h"
 

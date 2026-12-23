@@ -658,7 +658,7 @@ impl OptionsFile {
 
 /// The project a directory belongs to: the first folder under the projects root.
 pub fn project_of(root: &Path, cwd: &Path) -> Option<String> {
-    let repository = std::process::Command::new("git").arg("-C").arg(cwd)
+    let repository = alondra_foundation::outside::Command::new("git").arg("-C").arg(cwd)
         .args(["rev-parse", "--path-format=absolute", "--git-common-dir"]).output().ok()
         .filter(|out| out.status.success())
         .and_then(|out| String::from_utf8(out.stdout).ok())
@@ -1180,7 +1180,7 @@ mod node_limit_tests {
         assert!(with_node_limit("[defaults\n", NodeLimit::Fixed(2)).is_err());
     }
 
-    // spec: antigravity.models/request-offers-antigravity-accounts
+    // spec: antigravity/models/request-offers-antigravity-accounts [unit]
     #[test]
     fn a_request_is_offered_the_antigravity_accounts_beside_the_claude_ones() {
         use crate::accounts::{AccountChange, Provider};

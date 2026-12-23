@@ -1,3 +1,4 @@
+// implements: task-flow
 //! A node that stops with nothing explaining its next step is told what it lacks, never closed:
 //! Alondra hands it back its turn up to `EMPTY_TURN_WAKES` times in a row, and the next stop is a
 //! case for the orchestrator, which settles it with an instruction. Cases are counted since the
@@ -165,7 +166,7 @@ impl DomainState {
         let Some(t) = self.tasks.get_mut(task) else { return Ok(()) };
         t.stalls += 1;
         let (number, title) = (t.stalls, t.title.clone());
-        let delivered = !matches!(why, EmptyTurn::Unexplained | EmptyTurn::UnpresentedPr { .. } | EmptyTurn::UnrecordedValidation { .. } | EmptyTurn::Contradicted(_) | EmptyTurn::WaitEnded { .. });
+        let delivered = !matches!(why, EmptyTurn::Unexplained | EmptyTurn::UnpresentedPr { .. } | EmptyTurn::PlanSentBack | EmptyTurn::UnrecordedValidation { .. } | EmptyTurn::Contradicted(_) | EmptyTurn::WaitEnded { .. });
         let contradicted = matches!(why, EmptyTurn::Contradicted(_));
         let waits_for_review = self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.phase() == alondra_domain::TaskPhase::Delivered)
             && !self.delivery_sent_back(task);

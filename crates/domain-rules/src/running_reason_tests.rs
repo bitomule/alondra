@@ -54,18 +54,24 @@ fn commands_running() -> DomainState {
     let mut s = working();
     must(&mut s, node("a"), Command::RunCommands { task_id: "t".into(), interaction_id: "t-run-1".into(),
         commands: vec![CommandToRun { arguments: vec!["make".into(), "test".into()], time_limit_minutes: None }] });
+    started(&mut s, 0);
     end_turn(&mut s);
     rest(&mut s);
     s
 }
 
-// spec: task-flow.declared-wait/working
+/// Alondra started command `index` of the call the node made.
+fn started(s: &mut DomainState, index: usize) {
+    must(s, Actor::System, Command::RecordCommandStarted { task_id: "t".into(), run: "t-run-1".into(), index, boot: "boot-1".into(), at_ms: 1 });
+}
+
+// spec: task-flow/declared-wait/working [unit]
 #[test]
 fn a_task_whose_node_is_in_a_turn_reads_working() {
     assert_eq!(t(&working()).running_reason, Some(RunningReason::Working));
 }
 
-// spec: task-flow.declared-wait/rests-on-its-commands
+// spec: task-flow/declared-wait/rests-on-its-commands [unit]
 #[test]
 fn a_task_whose_host_rested_while_its_commands_run_keeps_that_reason() {
     let s = commands_running();
@@ -73,13 +79,15 @@ fn a_task_whose_host_rested_while_its_commands_run_keeps_that_reason() {
     assert_eq!(t(&s).running_reason, Some(RunningReason::Commands));
 }
 
-// spec: task-flow.declared-wait/runs-several-commands
+// spec: task-flow/declared-wait/runs-several-commands [unit]
 #[test]
 fn a_task_whose_host_rested_while_two_commands_run_keeps_the_reason_until_the_last_one_ends() {
     let mut s = working();
     let commands = [["bazelisk", "build", "//crates/core"], ["bazelisk", "test", "//crates/core:core_test"]]
         .map(|arguments| CommandToRun { arguments: arguments.map(str::to_owned).to_vec(), time_limit_minutes: None }).to_vec();
     must(&mut s, node("a"), Command::RunCommands { task_id: "t".into(), interaction_id: "t-run-1".into(), commands });
+    started(&mut s, 0);
+    started(&mut s, 1);
     end_turn(&mut s);
     rest(&mut s);
     assert_eq!(t(&s).running_reason, Some(RunningReason::Commands));
@@ -89,7 +97,7 @@ fn a_task_whose_host_rested_while_two_commands_run_keeps_the_reason_until_the_la
     assert_eq!(t(&s).running_reason, Some(RunningReason::Commands), "one command still runs");
 }
 
-// spec: task-flow.declared-wait/rests-on-usage-limit
+// spec: task-flow/declared-wait/rests-on-usage-limit [unit]
 #[test]
 fn a_task_whose_host_rested_on_the_usage_limit_keeps_that_reason() {
     let mut s = working();
@@ -99,7 +107,7 @@ fn a_task_whose_host_rested_on_the_usage_limit_keeps_that_reason() {
     assert_eq!(t(&s).running_reason, Some(RunningReason::Usage));
 }
 
-// spec: task-flow.declared-wait/rests-on-other-tasks
+// spec: task-flow/declared-wait/rests-on-other-tasks [unit]
 #[test]
 fn a_task_whose_host_rested_while_it_waits_for_another_task_keeps_that_reason() {
     let s = resting();
@@ -107,24 +115,24 @@ fn a_task_whose_host_rested_while_it_waits_for_another_task_keeps_that_reason() 
     assert_eq!(t(&s).running_reason, Some(RunningReason::Tasks));
 }
 
-// spec: task-flow.declared-wait/held-for-the-disk
+// spec: task-flow/declared-wait/held-for-the-disk [unit]
 #[test]
 fn a_task_whose_next_turn_the_disk_holds_reads_the_disk() {
     let mut s = working();
-    must(&mut s, Actor::System, Command::RecordDiskRoom { short: true });
+    pause(&mut s, PauseReason::Disk);
     end_turn(&mut s);
     rest(&mut s);
     assert_eq!(t(&s).running_reason, Some(RunningReason::Disk));
     assert_eq!(t(&resting_with_a_message(TurnHold::Disk)).running_reason, Some(RunningReason::Disk));
 }
 
-// spec: task-flow.declared-wait/held-for-memory
+// spec: task-flow/declared-wait/held-for-memory [unit]
 #[test]
 fn a_task_whose_next_turn_memory_holds_reads_memory() {
     assert_eq!(t(&resting_with_a_message(TurnHold::Memory)).running_reason, Some(RunningReason::Memory));
 }
 
-// spec: task-flow.declared-wait/waits-for-its-turn
+// spec: task-flow/declared-wait/waits-for-its-turn [unit]
 #[test]
 fn a_task_in_the_gates_queue_for_a_slot_reads_its_turn() {
     let s = resting_with_a_message(TurnHold::Slot);
@@ -132,7 +140,7 @@ fn a_task_in_the_gates_queue_for_a_slot_reads_its_turn() {
     assert!(s.lifecycle_of(&"t".into()).unwrap().waits_for_slot());
 }
 
-// spec: task-flow.declared-wait/paused-by-the-user
+// spec: task-flow/declared-wait/paused-by-the-user [unit]
 #[test]
 fn a_task_the_user_paused_reads_paused() {
     let mut s = working();
@@ -159,7 +167,7 @@ fn a_message_told_while_the_host_closes_keeps_the_task_waiting_for_its_turn() {
     assert_eq!(t(&s).running_reason, Some(RunningReason::Turn));
 }
 
-// spec: task-flow.declared-wait/stored-before-reasons
+// spec: task-flow/declared-wait/stored-before-reasons [unit]
 #[test]
 fn a_task_stored_before_the_reasons_reads_the_one_its_lifecycle_gives() {
     let s = commands_running();

@@ -1,3 +1,4 @@
+// implements: github-reads
 //! The daemon is put together here from its edges: everything outside the process (GitHub, the
 //! push relay, the Mac, the SDK host's process, the network) comes in through [`Seams`], and
 //! everything inside is the production code. The daemon in production assembles with
@@ -24,6 +25,8 @@ pub struct GithubSeams {
     pub view: Arc<dyn PrView>,
     pub images: Arc<dyn GitHubImages>,
     pub reads: Arc<dyn alondra_engine_ports::github::Gh>,
+    /// How GitHub says a repository's pull requests changed, when it can.
+    pub changes: Option<Arc<dyn alondra_engine_ports::github_reads::ReadChanges>>,
 }
 
 impl GithubSeams {
@@ -33,7 +36,15 @@ impl GithubSeams {
         W: PrMerger + PrObserver + alondra_engine_ports::github::Gh + GitHubImages,
     {
         let github = GitHub::of(world.clone());
-        Self { merger: github.merger, observer: github.observer, view: Arc::new(client_routes::ViaGh(world)), images: github.images, reads: github.reads }
+        Self { merger: github.merger, observer: github.observer, view: Arc::new(client_routes::ViaGh(world)), images: github.images, reads: github.reads, changes: None }
+    }
+
+    /// [`GithubSeams::of`] for a GitHub that also says when a repository's pull requests changed.
+    pub fn following<W>(world: Arc<W>) -> Self
+    where
+        W: PrMerger + PrObserver + alondra_engine_ports::github::Gh + GitHubImages + alondra_engine_ports::github_reads::ReadChanges,
+    {
+        Self { changes: Some(world.clone()), ..Self::of(world) }
     }
 
     /// GitHub as the engine's port sees it.
@@ -403,6 +414,9 @@ pub(crate) async fn assemble_with(
     tasks.spawn(domain_merges::run(merges_domain, Arc::new(seams.github.merger.clone()), merger));
     tasks.spawn(alondra_engine_github::open_pr_sweep::run(domain.clone(), config.home.clone(), seams.user_home.clone()));
     tasks.spawn(alondra_engine_github::github_calls::run(domain.clone(), alondra_engine_ports::github_limit::daemon_calls()));
+    if let Some(changes) = seams.github.changes.clone() {
+        tasks.spawn(alondra_engine_github::pr_snapshots::run(domain.clone(), changes, seams.github.observer.clone()));
+    }
     let github = tasks.spawn(domain_github::run(
         domain,
         Arc::new(seams.github.observer.clone()),

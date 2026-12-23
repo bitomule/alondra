@@ -1,3 +1,4 @@
+// implements: spec-writes
 //! Alondra writes the spec files the user approved into a task's worktree, and only while no agent
 //! of the task works: it has no execution, or its execution rests with no turn, no work of its
 //! own, no decision it waits on and no input handed to it. Inputs queued for it wait meanwhile, so
@@ -5,7 +6,7 @@
 //! are one owner transaction, so nothing reaches the execution in between. A change of role waits
 //! for them, so a new implementer always starts from the approved files. A write that fails lets
 //! the inputs through: a task never stays stopped waiting for Alondra.
-use crate::domain_store::{Attached, OwnerJournal as _, StoreError};
+use crate::domain_store::{Attached, StoreError};
 use alondra_domain::ActivityView;
 use alondra_domain_model::*;
 use alondra_engine_ports::Runtime;

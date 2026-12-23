@@ -4,12 +4,12 @@
   "view": "tasks",
   "key": "tasks",
   "client": "ios",
-  "version": "v8db0aad8298adf56",
+  "version": "vdc98ded913698e7c",
   "cursor": "cursor-1",
   "title": "Tasks",
   "status": {
-    "version": "v7a40439d5dbec712",
-    "summary": "2 questions · 3 to read · 2 tasks working",
+    "version": "v0e4f1cf70553dfff",
+    "summary": "2 questions · 3 to read · 3 tasks working",
     "summary_parts": [
       {
         "id": "questions",
@@ -25,7 +25,7 @@
       },
       {
         "id": "working",
-        "count": 2,
+        "count": 3,
         "one": "{count} task working",
         "other": "{count} tasks working"
       }
@@ -45,7 +45,7 @@
       {
         "id": "working",
         "label": "working",
-        "value": 2
+        "value": 3
       },
       {
         "id": "needs_you",
@@ -60,7 +60,7 @@
       {
         "id": "other_waiting",
         "label": "waiting",
-        "value": 3
+        "value": 2
       }
     ],
     "gauges": [
@@ -172,7 +172,7 @@
           "title": "Working",
           "trailing": {
             "kind": "text",
-            "text": "2"
+            "text": "3"
           },
           "depth": 0,
           "struck": false,
@@ -284,6 +284,41 @@
                   "resolves_card": false
                 }
               ]
+            },
+            {
+              "id": "t-alpha-waiting",
+              "link": {
+                "kind": "view",
+                "key": "task:t-alpha-waiting"
+              },
+              "icon": "mission",
+              "title": "Plan the migration",
+              "subtitle": "Working",
+              "badges": [
+                {
+                  "text": "Working",
+                  "tone": "accent"
+                },
+                {
+                  "text": "Demo Garden",
+                  "tone": "neutral"
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              },
+              "depth": 1,
+              "struck": false,
+              "children": [
+                {
+                  "id": "activity",
+                  "icon": "notice",
+                  "title": "Starting",
+                  "depth": 0,
+                  "struck": false
+                }
+              ]
             }
           ]
         },
@@ -294,7 +329,7 @@
           "title": "Waiting",
           "trailing": {
             "kind": "text",
-            "text": "3"
+            "text": "2"
           },
           "depth": 0,
           "struck": false,
@@ -329,41 +364,6 @@
                   "id": "activity",
                   "icon": "notice",
                   "title": "Waits for “Restore the native review experience” · Polish the Alondra beta",
-                  "depth": 0,
-                  "struck": false
-                }
-              ]
-            },
-            {
-              "id": "t-alpha-waiting",
-              "link": {
-                "kind": "view",
-                "key": "task:t-alpha-waiting"
-              },
-              "icon": "task",
-              "title": "Plan the migration",
-              "subtitle": "Waiting",
-              "badges": [
-                {
-                  "text": "Waiting",
-                  "tone": "neutral"
-                },
-                {
-                  "text": "Demo Garden",
-                  "tone": "neutral"
-                }
-              ],
-              "trailing": {
-                "kind": "count",
-                "value": 0
-              },
-              "depth": 1,
-              "struck": false,
-              "children": [
-                {
-                  "id": "activity",
-                  "icon": "notice",
-                  "title": "Starting",
                   "depth": 0,
                   "struck": false
                 }
@@ -427,7 +427,7 @@
     },
     {
       "id": "finished",
-      "title": "Completed",
+      "title": "Delivered",
       "count": 1,
       "collapsed": true,
       "items": [],
@@ -450,6 +450,13 @@
           "resolves_card": true
         }
       ]
+    },
+    {
+      "id": "cancelled",
+      "title": "Cancelled",
+      "count": 0,
+      "collapsed": true,
+      "items": []
     }
   ]
 }

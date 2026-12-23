@@ -69,6 +69,7 @@ public final class CardAttachmentFiles {
         let task = Task {
             let outcome: Phase
             do {
+                try Task.checkCancellation()
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
                 let partial = directory.appendingPathComponent(".partial-\(UUID().uuidString)")
                 defer { try? FileManager.default.removeItem(at: partial) }
@@ -95,7 +96,7 @@ public final class CardAttachmentFiles {
 
     public func cancel(_ attachment: Attachment) {
         let key = Self.key(attachment)
-        tasks.removeValue(forKey: key)?.task.cancel()
+        tasks[key]?.task.cancel()
         if case .loading = phases[key] { phases[key] = .idle }
     }
 

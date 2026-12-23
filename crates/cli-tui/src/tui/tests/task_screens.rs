@@ -31,7 +31,7 @@ fn press(app: &mut App, code: KeyCode) {
     app.on_key(KeyEvent::new(code, KeyModifiers::NONE));
 }
 
-// spec: task-screens.request-groups/selection-skips-the-group
+// spec: task-screens/request-groups/selection-skips-the-group [unit]
 #[test]
 fn moving_down_goes_from_the_row_above_a_group_to_its_first_task() {
     let (domain, live) = with_group(TaskState::Running);
@@ -53,13 +53,13 @@ fn moving_down_goes_from_the_row_above_a_group_to_its_first_task() {
     assert_eq!(app.sel.as_ref().map(|key| key.0.as_str()), Some(first.as_str()));
 }
 
-// spec: task-screens.request-groups/folded-group-shows-its-tasks
+// spec: task-screens/request-groups/folded-group-shows-its-tasks [unit]
 #[test]
 fn enter_on_a_folded_group_shows_its_tasks_on_the_list() {
     let (domain, live) = with_group(TaskState::Done);
     let mut app = app_on(Screen::Tasks, build(&domain, &live, "tasks"));
     app.open_sections.insert("finished".into());
-    app.on_msg(Msg::ViewSection { section: "finished".into(), result: Ok(build(&domain, &live, "tasks?section=finished&after=0")) });
+    app.on_msg(Msg::ViewSection { section: "finished".into(), key: "tasks?section=finished&after=0".into(), result: Ok(build(&domain, &live, "tasks?section=finished&after=0")) });
     app.sel = Some(Key("r-ship".into()));
     app.reconcile();
     let folded = rendered(&mut app, 120, 40);

@@ -61,7 +61,7 @@ fn id(repository: &str, number: u64) -> PrId {
 fn register(s: &mut DomainState, repository: &str, number: u64, head: &str) -> Result<CommandOutcome, DomainError> {
     exec(s, node(), Command::RegisterPr {
         task_id: TASK.into(), pr_id: id(repository, number), host: "github.com".into(), repository: repository.into(),
-        number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     })
 }
 
@@ -395,7 +395,7 @@ fn an_unresolvable_pr_offers_only_removal_and_removal_touches_nothing() {
     assert!(s.pull_requests[&PrId::from(format!("{}~2", pr.0))].is_tracked());
 
     let mut delivered = unresolvable();
-    deliver(&mut delivered, &[pr.clone()]);
+    deliver(&mut delivered, std::slice::from_ref(&pr));
     assert!(!cards(&delivered).is_empty());
     let outcome = must(&mut delivered, user(), Command::DetachPr { pr_id: pr.clone(), at: 2_000 });
     no_remote_effects(&outcome, &delivered);
@@ -488,8 +488,8 @@ fn the_pr_identity_names_no_provider() {
 /// The node pushes new commits, a read at the old commit finds another branch and head and
 /// calls the address reused, and the node registers the same pull request again at its new
 /// head. The unreadable record is replaced: it never joins a delivery nor holds it back.
-// spec: task-flow.replaced-pr-record/old-record-leaves-the-task
-// spec: task-flow.replaced-pr-record/delivery-carries-only-the-new-record
+// spec: task-flow/replaced-pr-record/old-record-leaves-the-task [unit]
+// spec: task-flow/replaced-pr-record/delivery-carries-only-the-new-record [unit]
 #[test]
 fn registering_a_pull_request_again_replaces_its_unresolvable_record() {
     const NEWER_HEAD: &str = "3333333333333333333333333333333333333333";
@@ -512,7 +512,7 @@ fn registering_a_pull_request_again_replaces_its_unresolvable_record() {
 fn register_from(s: &mut DomainState, head: &str, branch: Option<&str>) -> Result<CommandOutcome, DomainError> {
     exec(s, node(), Command::RegisterPr {
         task_id: TASK.into(), pr_id: id(OLD, 42), host: "github.com".into(), repository: OLD.into(),
-        number: 42, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: branch.map(str::to_owned),
+        number: 42, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: branch.map(str::to_owned), worktree: None
     })
 }
 
@@ -521,7 +521,7 @@ fn confirmed_on(branch: &str) -> PrAddressVerdict {
     PrAddressVerdict::Confirmed { key, locator, current_repository, branch: Some(branch.to_owned()) }
 }
 
-// spec: task-flow.pr-branch-advance/registered-branch-is-a-hint
+// spec: task-flow/pr-branch-advance/registered-branch-is-a-hint [unit]
 #[test]
 fn a_branch_a_node_registers_is_kept_until_a_read_says_otherwise() {
     let mut s = at_work();
@@ -533,7 +533,7 @@ fn a_branch_a_node_registers_is_kept_until_a_read_says_otherwise() {
     assert_eq!(s.pull_requests[&id(OLD, 42)].branch.as_deref(), Some("renamed"), "the first good read replaces the hint");
 }
 
-// spec: task-flow.pr-branch-advance/registered-branch-is-a-hint
+// spec: task-flow/pr-branch-advance/registered-branch-is-a-hint [unit]
 #[test]
 fn an_empty_branch_a_node_registers_is_no_branch() {
     let mut s = at_work();
@@ -543,7 +543,7 @@ fn an_empty_branch_a_node_registers_is_no_branch() {
     assert_eq!(s.pull_requests[&id(OLD, 42)].branch, None);
 }
 
-// spec: task-flow.pr-branch-advance/read-fills-the-missing-branch
+// spec: task-flow/pr-branch-advance/read-fills-the-missing-branch [unit]
 #[test]
 fn the_first_good_read_gives_the_branch_a_record_registered_without_one() {
     let mut s = at_work();
@@ -599,7 +599,7 @@ fn targets_of(s: &DomainState, presentation: &str) -> Vec<DeliveryTarget> {
     targets.clone()
 }
 
-// spec: task-flow.replaced-pr-record/confirmed-record-retires-the-unreadable-one
+// spec: task-flow/replaced-pr-record/confirmed-record-retires-the-unreadable-one [unit]
 #[test]
 fn confirming_a_record_alondra_added_retires_the_unresolvable_one() {
     let mut s = adopted_beside_unresolvable();
@@ -612,7 +612,7 @@ fn confirming_a_record_alondra_added_retires_the_unresolvable_one() {
     assert_eq!(told_of_the_replaced_record(&later), 0, "the node is told once");
 }
 
-// spec: task-flow.replaced-pr-record/stored-pair-is-retired-without-the-user
+// spec: task-flow/replaced-pr-record/stored-pair-is-retired-without-the-user [unit]
 #[test]
 fn a_task_stored_with_both_records_is_repaired_by_its_next_change() {
     let mut s = stored_pair();
@@ -627,7 +627,7 @@ fn a_task_stored_with_both_records_is_repaired_by_its_next_change() {
     assert_eq!(targets_of(&s, "final"), vec![DeliveryTarget::PullRequest { pr_id: second(), head: PUSHED.into() }]);
 }
 
-// spec: task-flow.replaced-pr-record/presented-delivery-with-the-old-record-goes-back
+// spec: task-flow/replaced-pr-record/presented-delivery-with-the-old-record-goes-back [unit]
 #[test]
 fn a_waiting_delivery_that_carries_the_unresolvable_record_goes_back_to_the_node() {
     let mut s = adopted_beside_unresolvable();
@@ -650,7 +650,7 @@ fn a_waiting_delivery_that_carries_the_unresolvable_record_goes_back_to_the_node
     assert_eq!(targets_of(&s, "again"), vec![DeliveryTarget::PullRequest { pr_id: second(), head: PUSHED.into() }]);
 }
 
-// spec: task-flow.replaced-pr-record/another-pull-requests-record-stays
+// spec: task-flow/replaced-pr-record/another-pull-requests-record-stays [unit]
 #[test]
 fn a_record_of_another_or_a_finished_pull_request_stays() {
     let mut s = at_work();
@@ -674,7 +674,7 @@ fn a_record_of_another_or_a_finished_pull_request_stays() {
     assert_eq!(told_of_the_replaced_record(&outcome), 0);
 }
 
-// spec: task-flow.replaced-pr-record/moved-in-record-retires-nothing
+// spec: task-flow/replaced-pr-record/moved-in-record-retires-nothing [unit]
 #[test]
 fn a_record_that_moved_into_the_address_retires_nothing() {
     let mut s = at_work();

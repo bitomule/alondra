@@ -295,7 +295,7 @@ fn a_task_without_a_journal_is_refused_and_moves_nowhere() {
         id: "old".into(), request_id: "r".into(), agent_id: Some("a".into()), title: "Old".into(), state: TaskState::Running, revision: 0,
         started: true, review_prs: false, created_revision: 0, pending_user_inputs: Default::default(), final_presentation: None, pr_id: None, later_prs: vec![], opened_prs: Default::default(), dependencies: BTreeSet::new(), stack: None,
         documents: BTreeMap::new(), archived: false, model: None, waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(),
-        verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
+        verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
     };
     s.tasks.insert(unjournaled.id.clone(), unjournaled);
     assert_eq!(s.validate_journal().unwrap_err().code, "lifecycle_journal", "a loaded state with a task and no journal is refused");
@@ -670,8 +670,8 @@ fn a_node_of_the_sdk_takes_a_slot_only_while_its_task_runs() {
 }
 
 /// Nodes of the Agent SDK whose turn stays open on a plan or a question for the user hold no slot,
-/// as the log's "waiting on the user" says: only the one at work does. Answered, a node takes its
-/// slot back at once, whatever else works.
+/// as the log's "waiting on the user" says: only the one at work does. Answered, each uses its own
+/// slot again at once, whatever else works, also before the answer reaches its turn.
 #[test]
 fn nodes_of_the_sdk_waiting_on_the_user_inside_their_turn_hold_no_slot_until_answered() {
     let mut s = world();
@@ -704,8 +704,8 @@ fn nodes_of_the_sdk_waiting_on_the_user_inside_their_turn_hold_no_slot_until_ans
     must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: decision_card_id(&"p1".into(), 1, 1),
         option_id: Hold::APPROVE.into(), inputs: BTreeMap::new() });
     must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: "ask-q1".into(), option_id: "short".into(), inputs: BTreeMap::new() });
-    assert_eq!(slots(&s), ["node-busy", "node-q1"], "the question answered through Alondra works again");
-    assert!(!holds_slot(&s, "p1") && s.waits_for_turn(&"p1".into()), "the approved plan has not reached its turn: it waits for a slot and holds none");
+    assert_eq!(slots(&s), ["node-busy", "node-p1", "node-q1"], "the two the user answered work again");
+    assert!(!holds_slot(&s, "p1") && s.waits_for_turn(&"p1".into()), "the approved plan has not reached its turn");
     assert_aggregate_rules(&s);
 }
 
@@ -2003,7 +2003,7 @@ fn a_node_resting_on_a_delivery_in_review_with_work_declared_after_the_merge_may
     sdk_turn(&mut s, "t", "a");
     must(&mut s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1,
-        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     must(&mut s, node("a"), Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some("release.sh publishes 0.3.0".into()), waits_for: vec![] });
     must(&mut s, node("a"), Command::PresentResult {
@@ -2173,7 +2173,7 @@ fn a_host_loss_of_a_node_the_task_no_longer_runs_on_is_refused() {
 
 /// The host said its account was refused for want of a sign-in or a key: the account is signed
 /// out, so no other work starts on it, and the task's card asks to sign in before trying again.
-// spec: antigravity.signed-out/refusal-signs-the-account-out
+// spec: antigravity/signed-out/refusal-signs-the-account-out [unit]
 #[test]
 fn a_host_refused_for_its_sign_in_signs_its_account_out_and_asks_to_sign_in() {
     use alondra_core::accounts::{AccountId, AccountState, AccountStatus, Provider};
@@ -2297,7 +2297,7 @@ pub(super) fn working_after_the_merge(s: &mut DomainState) {
     sdk_turn(s, "t", "a");
     must(s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1,
-        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     must(s, node("a"), Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some("release.sh publishes 0.3.0".into()), waits_for: vec![] });
     let targets = vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: "head1".into() }];

@@ -1,20 +1,8 @@
-id = "spec-engine"
-owns = ["crates/spec-engine/**"]
-regenerates = ["crates/spec-engine/src/**"]
-inputs = ["tools/public_surface.py"]
-depends_on = []
-data = ["specs/ledger/**"]
-fixtures = ["crates/spec-engine/fixtures/**"]
-surface = "specs/spec-engine/surface.txt"
+depends = ["spec-cli"]
 
-[[suite]]
-id = "unit"
-run = ["bazelisk", "test", "//crates/spec-engine:spec_engine_test"]
-tests = ["crates/spec-engine/tests/**/*.rs"]
-timeout_minutes = 30
-
-[[suite]]
-id = "contract"
-run = ["bazelisk", "test", "//crates/spec-engine:contract_test"]
-tests = ["crates/spec-engine/tests/contract_test.py"]
-timeout_minutes = 10
+[boundary.surface]
+title = "The public surface of spec-engine"
+consumers = ["branch-update", "spec-cli", "spec-reading", "spec-summaries", "task-flow", "task-specs-screen"]
+operations = ["public-surface"]
+contract = "specs/spec-engine/surface.txt"
+compatibility = "The surface changes only with an approved change of specs; a consumer sees it in the snapshot"

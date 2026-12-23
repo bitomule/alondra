@@ -1,3 +1,4 @@
+// implements: task-flow/declared-wait
 //! Why a task in progress reads as running: exactly one reason from a closed list, derived from
 //! its lifecycle and what the admission gate holds its turn for, and stored with the task.
 use super::*;
@@ -59,6 +60,9 @@ impl DomainState {
             return RunningReason::Working;
         }
         let held = |otherwise| task.turn_held.map_or(otherwise, RunningReason::from);
+        if self.commands_wait_for_slot(task) && self.waits_for_turn(&task.id) {
+            return held(RunningReason::Turn);
+        }
         match self.live_state(&task.id) {
             None => RunningReason::AlondraStep,
             Some(LiveState::Paused) => RunningReason::Paused,
@@ -73,7 +77,6 @@ impl DomainState {
             Some(LiveState::WaitingCapacity(Capacity::Machine)) => match task.turn_held {
                 Some(TurnHold::Disk) => RunningReason::Disk,
                 Some(TurnHold::Memory) => RunningReason::Memory,
-                _ if lifecycle.awaits() == Some(&Await::Machine) && self.held_pause(&task.id).is_none() && self.disk_short => RunningReason::Disk,
                 _ => RunningReason::Memory,
             },
             Some(LiveState::WaitingCapacity(Capacity::Disk)) => RunningReason::Disk,
@@ -128,5 +131,6 @@ impl DomainState {
     pub fn turn_may_be_held(&self, task: &TaskId) -> bool {
         self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.waits_for_slot() || self.paused_by_the_user(&lifecycle)
             || matches!(lifecycle.live(), Some(LiveState::WaitingCapacity(Capacity::Gate | Capacity::Machine))))
+            || self.tasks.get(task).is_some_and(|t| self.commands_wait_for_slot(t))
     }
 }
