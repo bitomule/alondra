@@ -86,7 +86,18 @@ fn workspace(root: &Path, settings: &Settings) -> Result<probata::Workspace, Vec
     }
 }
 
+/// Brings the remote's copy of the ledger before it is read, as every other reader of it does, so a
+/// clone that never fetched it does not list as missing what the remote holds. A remote that cannot
+/// be read costs one line on the error output and never the command; `PROBATA_OFFLINE=1` makes no call.
+fn bring_remote_ledger(root: &Path) {
+    match probata::ledger::store::open(root).and_then(|store| store.fetch()) {
+        Ok(notes) => notes.iter().for_each(|note| eprintln!("{note}")),
+        Err(error) => eprintln!("could not read the ledger of the remote: {error}"),
+    }
+}
+
 fn validate(root: &Path, settings: &Settings, base: Option<&str>, json: bool, out: &mut dyn Write) -> Result<i32> {
+    bring_remote_ledger(root);
     let from = match changed_files::compared_with(root, base) {
         Ok(from) => from,
         Err(why) => return unreadable(json, vec![problem("unreadable_base", ".", 0, &why)], out),
