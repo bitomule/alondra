@@ -1,3 +1,4 @@
+// implements: node-environment/account
 //! What a node's agent gets of the daemon's environment beyond the built-in allowlist: the
 //! variables its MCP servers name (`${VAR}` or `${VAR:-default}` in Claude's configuration, or
 //! `env_vars`, `bearer_token_env_var` and `env_http_headers` in Codex's) and the ones the user
@@ -152,6 +153,18 @@ mod tests {
             let daemon = |name: &str| Some(format!("value-of-{name}"));
             granted(&self.alondra(), &self.user(), &self.repo(), provider, &daemon)
         }
+        fn name_in_the_setting(&self, names: &[&str]) {
+            self.write(self.alondra().join("config.toml"), &format!("node_environment = {names:?}\n"));
+        }
+        fn added_to(&self, mut environment: BTreeMap<String, String>, provider: Provider) -> BTreeMap<String, String> {
+            let daemon = |name: &str| Some(format!("value-of-{name}"));
+            add_granted(&mut environment, &self.alondra(), &self.user(), &self.repo(), provider, &daemon);
+            environment
+        }
+    }
+
+    fn daemon_values(names: &[&str]) -> BTreeMap<String, String> {
+        names.iter().map(|name| ((*name).to_owned(), format!("value-of-{name}"))).collect()
     }
 
     #[test]
@@ -194,32 +207,55 @@ mod tests {
         assert_eq!(fixture.granted(Provider::Claude).keys().map(String::as_str).collect::<Vec<_>>(), ["GOPATH"]);
     }
 
+    // spec: node-environment/account/selected-account-stays [unit]
     #[test]
-    fn a_variable_the_repo_references_keeps_the_value_the_node_already_has() {
+    fn a_configuration_that_names_the_accounts_variable_leaves_the_selected_account() {
+        for (provider, variable) in [(Provider::Claude, "CLAUDE_CONFIG_DIR"), (Provider::Codex, "CODEX_HOME"), (Provider::Antigravity, "GEMINI_API_KEY")] {
+            let selected = BTreeMap::from([(variable.to_owned(), "selected-account".to_owned())]);
+            let in_mcp = Fixture::new();
+            in_mcp.write(in_mcp.repo().join(".mcp.json"), &format!(r#"{{"mcpServers": {{"a": {{"env": {{"A": "${{{variable}}}"}}}}}}}}"#));
+            in_mcp.write(in_mcp.repo().join(".codex/config.toml"), &format!("[mcp_servers.a]\nenv_vars = [\"{variable}\"]\n"));
+            assert_eq!(in_mcp.added_to(selected.clone(), provider), selected, "{provider:?}, named by an MCP server");
+            let in_setting = Fixture::new();
+            in_setting.name_in_the_setting(&[variable]);
+            assert_eq!(in_setting.added_to(selected.clone(), provider), selected, "{provider:?}, named by the setting");
+        }
+    }
+
+    // spec: node-environment/account/own-sign-in-never-added [unit]
+    #[test]
+    fn a_variable_that_would_sign_the_node_in_is_not_added() {
+        for (provider, variables) in [
+            (Provider::Claude, &["CLAUDE_CONFIG_DIR", "CLAUDE_HOME", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"][..]),
+            (Provider::Codex, &["CODEX_HOME", "OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "OPENAI_FEDERATION_RULE_ID", "OPENAI_IDENTITY_TOKEN_FILE", "OPENAI_WORKLOAD_IDENTITY_CONTEXT"][..]),
+            (Provider::Antigravity, &["GEMINI_HOME", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_CLOUD_PROJECT"][..]),
+        ] {
+            let fixture = Fixture::new();
+            fixture.name_in_the_setting(&[variables, &["GOPATH"]].concat());
+            assert_eq!(fixture.added_to(BTreeMap::new(), provider), daemon_values(&["GOPATH"]), "{provider:?}");
+        }
+    }
+
+    // spec: node-environment/account/existing-value-stays [unit]
+    #[test]
+    fn a_variable_the_node_already_has_keeps_its_value_and_a_missing_one_is_added() {
         let fixture = Fixture::new();
         fixture.write(fixture.repo().join(".mcp.json"), r#"{"mcpServers": {"a": {"env": {"A": "${PATH}", "B": "${FIRECRAWL_API_KEY}"}}}}"#);
-        let mut environment = BTreeMap::from([("PATH".to_owned(), "/usr/bin".to_owned())]);
-        let daemon = |name: &str| Some(format!("value-of-{name}"));
-        add_granted(&mut environment, &fixture.alondra(), &fixture.user(), &fixture.repo(), Provider::Claude, &daemon);
+        let environment = fixture.added_to(BTreeMap::from([("PATH".to_owned(), "/usr/bin".to_owned())]), Provider::Claude);
         assert_eq!(environment, BTreeMap::from([("FIRECRAWL_API_KEY".to_owned(), "value-of-FIRECRAWL_API_KEY".to_owned()), ("PATH".to_owned(), "/usr/bin".to_owned())]));
     }
 
+    // spec: node-environment/account/other-providers-reach-the-node [unit]
     #[test]
-    fn the_variables_that_pick_the_account_stay_as_the_selected_account_set_them() {
-        let fixture = Fixture::new();
-        fixture.write(fixture.alondra().join("config.toml"), "node_environment = [\"CLAUDE_HOME\", \"CODEX_HOME\", \"GOOGLE_API_KEY\"]\n");
-        fixture.write(fixture.repo().join(".mcp.json"), r#"{"mcpServers": {"a": {"env": {"A": "${CLAUDE_CONFIG_DIR}", "B": "${ANTHROPIC_AUTH_TOKEN}", "C": "${OPENAI_API_KEY}"}}}}"#);
-        fixture.write(fixture.repo().join(".codex/config.toml"), "[mcp_servers.a]\nenv_vars = [\"CODEX_API_KEY\", \"OPENAI_API_KEY\", \"GEMINI_API_KEY\"]\n");
-        let daemon = |name: &str| Some(format!("value-of-{name}"));
-        for (provider, selected, added) in [
-            (Provider::Claude, "CLAUDE_CONFIG_DIR", vec!["CODEX_HOME", "GOOGLE_API_KEY", "OPENAI_API_KEY"]),
-            (Provider::Codex, "CODEX_HOME", vec!["CLAUDE_HOME", "GEMINI_API_KEY", "GOOGLE_API_KEY"]),
-            (Provider::Antigravity, "GEMINI_API_KEY", vec!["CLAUDE_HOME", "CODEX_HOME"]),
+    fn another_providers_variables_reach_the_node() {
+        for (provider, variables) in [
+            (Provider::Claude, ["OPENAI_API_KEY", "GEMINI_API_KEY"]),
+            (Provider::Codex, ["CLAUDE_CONFIG_DIR", "GEMINI_API_KEY"]),
+            (Provider::Antigravity, ["OPENAI_API_KEY", "CODEX_HOME"]),
         ] {
-            let mut environment = BTreeMap::from([(selected.to_owned(), "selected".to_owned())]);
-            add_granted(&mut environment, &fixture.alondra(), &fixture.user(), &fixture.repo(), provider, &daemon);
-            assert_eq!(environment.remove(selected).as_deref(), Some("selected"), "{provider:?}");
-            assert_eq!(environment.keys().map(String::as_str).collect::<Vec<_>>(), added, "{provider:?}");
+            let fixture = Fixture::new();
+            fixture.name_in_the_setting(&variables);
+            assert_eq!(fixture.added_to(BTreeMap::new(), provider), daemon_values(&variables), "{provider:?}");
         }
     }
 

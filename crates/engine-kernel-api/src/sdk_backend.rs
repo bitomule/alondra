@@ -1,3 +1,4 @@
+// implements: node-environment/account
 //! The SDK backend names the host, the native Claude, each with its SHA256, and the exact
 //! environments they get. A release runs the host it installed beside its binaries with the
 //! Claude Code the user installed; a configuration file in the home replaces both (a sandbox, the
