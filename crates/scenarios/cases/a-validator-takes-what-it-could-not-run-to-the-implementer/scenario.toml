@@ -1,5 +1,5 @@
 # implements: task-flow/blocked-delivery
-name = "a validator whose suite could not run because the repository's own checks are red, and the next validator the same, send the work back to an implementer instead of asking the user"
+name = "a validator whose suite could not run because the repository's own checks are red, and the next validator the same, send the work back to an implementer instead of asking the user, also when the first host of the first validator ended before Claude said anything and its first input went again"
 max_virtual = "3h"
 
 [[step]]
@@ -107,6 +107,11 @@ task = "t1"
 message = "Run the suites"
 
 [[step]]
+do = "claude_broken"
+task = "t1"
+starts = 1
+
+[[step]]
 do = "ready_for_validation"
 task = "t1"
 
@@ -125,7 +130,7 @@ name = "a-validator-takes-over"
 [[step.expect]]
 check = "hosts"
 task = "t1"
-started = 3
+started = 4
 running = 1
 sessions = 3
 
@@ -164,7 +169,7 @@ name = "a-second-validator-tries-once-more"
 [[step.expect]]
 check = "hosts"
 task = "t1"
-started = 4
+started = 5
 running = 1
 sessions = 4
 
@@ -188,7 +193,7 @@ name = "an-implementer-takes-it-without-a-card"
 [[step.expect]]
 check = "hosts"
 task = "t1"
-started = 5
+started = 6
 running = 1
 sessions = 5
 

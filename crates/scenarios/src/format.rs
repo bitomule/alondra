@@ -360,8 +360,9 @@ pub enum Step {
     /// Claude Code can no longer open any session of `task`, though its transcripts are still on
     /// disk: a host that resumes one ends before Claude says anything.
     SessionUnopenable { task: String },
-    /// Claude exits as soon as a host of `task` starts it, in any session, as long as `broken`.
-    ClaudeBroken { task: String, #[serde(default = "yes")] broken: bool },
+    /// Claude exits as soon as a host of `task` starts it, in any session, as long as `broken`. With
+    /// `starts`, it does so only the next `starts` times and works from then on.
+    ClaudeBroken { task: String, #[serde(default = "yes")] broken: bool, #[serde(default)] starts: Option<u32> },
     /// Alondra refuses to launch every host of `task`, in any session, for its startup data, as one
     /// over the host's limit is, as long as `refused`.
     LaunchRefused { task: String, #[serde(default = "yes")] refused: bool },
