@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "83d8b32000cb4bd14c1de49ea3bb0958",
+      "fingerprint": "5ed03328a245c2da3bbfa0254cf7117f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -39,7 +39,7 @@
         {
           "role": "implementation",
           "id": "deploy/brew/local-release.py",
-          "digest": "50400aafab885576eeb60431c8c79edd"
+          "digest": "5d7da43a44d1c418ae7e80cffded646f"
         },
         {
           "role": "implementation",
@@ -54,12 +54,12 @@
         {
           "role": "implementation",
           "id": "deploy/brew/tests/fakes/programs.py",
-          "digest": "c4621d38359f23e066e167ab188a80e2"
+          "digest": "9a69405077edab31807f37797fa0bb3b"
         },
         {
           "role": "implementation",
           "id": "deploy/brew/upgrade-rehearsal.py",
-          "digest": "8a3d56dd637bfd1915bb9265a90d6536"
+          "digest": "a9c51665359d0f816cfd54f21e89cfce"
         },
         {
           "role": "implementation",
@@ -94,9 +94,14 @@
         {
           "role": "test",
           "id": "deploy/brew/tests/test_upgrade_rehearsal.py",
-          "digest": "70a9f974f94fbabb621eb46876257318"
+          "digest": "d71a02f458a3038c5b7c3d3075967e0f"
         }
       ]
+    },
+    {
+      "fingerprint": "83d8b32000cb4bd14c1de49ea3bb0958",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "099ddde82cd560ba24e590ce2bcd88af",
