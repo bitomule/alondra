@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e7a66a771db30c1b816f49c2be7c50ad",
+      "fingerprint": "578ddba82b5e71188808cd26c06ebd2f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -44,7 +44,7 @@
         {
           "role": "implementation",
           "id": "crates/core/src/worktree_volume.rs",
-          "digest": "8523abd77e81161404463c9e4394e79e"
+          "digest": "f6ae10d3ace340b5577e235752ab3fd9"
         },
         {
           "role": "implementation",
@@ -92,6 +92,11 @@
           "digest": "176e49b422ac371bcc460d20e1bbd225"
         }
       ]
+    },
+    {
+      "fingerprint": "e7a66a771db30c1b816f49c2be7c50ad",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "bb51f50e9de4bc5e3ebcbbf21dafb566",
