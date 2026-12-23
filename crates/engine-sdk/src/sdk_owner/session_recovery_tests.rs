@@ -102,7 +102,7 @@ fn ask_for_a_new_session(slice: &Slice, cause: FreshSessionCause) -> String {
     let task = TaskId::from(TASK);
     let scope = alondra_store::AuthorityScope::new(slice.domain.state().unwrap().data_epoch.clone()).unwrap();
     let runtime: std::sync::Arc<dyn alondra_engine_ports::Runtime> = slice.domain.clone();
-    let host_state = host_directory(&slice);
+    let host_state = host_directory(slice);
     let (id, _) = runtime.own(scope, |owner| crate::provider_transition::request_refresh(owner, runtime.home(), &task, host_state.clone(), crate::provider_transition::Anew::Fresh(cause.clone()))).unwrap();
     id
 }

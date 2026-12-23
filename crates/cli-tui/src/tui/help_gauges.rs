@@ -4,7 +4,7 @@
 //! measures.
 
 use alondra_view_model::Gauge;
-use ratatui::style::{Style, Stylize};
+use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
 use super::draw::gauge_bar;

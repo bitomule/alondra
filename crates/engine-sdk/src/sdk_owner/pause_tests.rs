@@ -70,7 +70,7 @@ fn privacy_recovery_never_adds_input_to_a_paused_task() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn privacy_recovery_replaces_only_the_sampled_host_and_delivers_its_reason() {
-    use super::fixtures::{Hosts as _, TASK};
+    use super::fixtures::TASK;
     let slice = Slice::new();
     super::step_fixtures::release::enable(&slice);
     let driver = slice.launch_working();

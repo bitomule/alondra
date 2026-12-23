@@ -3663,7 +3663,7 @@ mod card_tool_tests {
                 let mut chunk = [0; 8192];
                 let complete = |request: &[u8]| {
                     let text = String::from_utf8_lossy(request);
-                    let Some((head, body)) = text.split_once("\r\n\r\n") else { return None };
+                    let (head, body) = text.split_once("\r\n\r\n")?;
                     let length = head.lines().find_map(|line| line.to_ascii_lowercase().strip_prefix("content-length:").map(|n| n.trim().parse::<usize>().unwrap())).unwrap_or(0);
                     (body.len() >= length).then(|| body.to_owned())
                 };
