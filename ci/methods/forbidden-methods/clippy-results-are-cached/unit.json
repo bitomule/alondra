@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "6496c437ea860ea703d86eca354836c1",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "boundary",
+          "id": "spec-engine/surface",
+          "digest": "700f694eb2391fc02a9eedb6a8d7a67b"
+        },
+        {
+          "role": "contract",
+          "id": "specs/spec-engine/surface.txt",
+          "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": ".bazelrc",
+          "digest": "206b8d459d659d7de77cab5aab8175f4"
+        },
+        {
+          "role": "implementation",
+          "id": "Makefile",
+          "digest": "bc4153215d65353946f491f355451d8e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/BUILD.bazel",
+          "digest": "3d9777345bcc32872dc7ea437fae5786"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/BUILD.bazel",
+          "digest": "92c48479bba95893f7b34473907722b2"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "acace6a0328d1ae11d34e551aade8025"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d2477c49cd3dea71c65134e6b6bb8adf"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "tools/tests/test_ci.py",
+          "digest": "384a4dccef6936bdef37c5599941f739"
+        }
+      ]
+    }
+  ]
+}
