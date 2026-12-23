@@ -156,6 +156,19 @@ impl crate::DomainState {
 }
 
 impl MergeVerdict {
+    /// The checks the base requires that failed, when the provider said it: none while it has not
+    /// answered, or while a conflict hides it.
+    pub fn required_failures(&self) -> Option<std::collections::BTreeSet<&str>> {
+        match self {
+            Self::Unknown => None,
+            Self::Mergeable { .. } => Some(Default::default()),
+            Self::Blocked { blockers } if blockers.contains(&MergeBlocker::Conflicts) => None,
+            Self::Blocked { blockers } => Some(blockers.iter().filter_map(|blocker| match blocker {
+                MergeBlocker::RequiredCheckFailing { name } => Some(name.as_str()),
+                _ => None,
+            }).collect()),
+        }
+    }
     pub fn mergeable() -> Self {
         Self::Mergeable { notes: vec![] }
     }

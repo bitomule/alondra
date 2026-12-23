@@ -1627,6 +1627,10 @@ pub struct DomainState {
     /// Whether the provider would let each open PR merge, as last read for the head it names.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub merge_verdicts: BTreeMap<PrId, crate::ObservedVerdict>,
+    /// The checks of each pull request as last read for the head they name, and whether the node of
+    /// its task was told that they finished.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub pr_checks: BTreeMap<PrId, crate::ObservedChecks>,
     /// The update of each pull request with its base that Alondra made itself, the last one.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub branch_refreshes: BTreeMap<PrId, crate::BranchRefresh>,
@@ -1732,6 +1736,7 @@ impl DomainState {
             interactions: crate::PersistentMap::new(),
             merge_authorizations: crate::PersistentMap::new(),
             merge_verdicts: BTreeMap::new(),
+            pr_checks: BTreeMap::new(),
             branch_refreshes: BTreeMap::new(),
             stack_readiness: BTreeMap::new(),
             schedule: ScheduleState::default(),

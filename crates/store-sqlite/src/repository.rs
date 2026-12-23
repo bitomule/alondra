@@ -807,6 +807,7 @@ fn ensure_nothing_removed(before: &DomainState, after: &DomainState) -> Result<(
     kept("merge authorization", &before.merge_authorizations, &after.merge_authorizations)?;
     kept("stack readiness", &before.stack_readiness, &after.stack_readiness)?;
     kept("merge verdict", &before.merge_verdicts, &after.merge_verdicts)?;
+    kept("checks", &before.pr_checks, &after.pr_checks)?;
     kept("branch refresh", &before.branch_refreshes, &after.branch_refreshes)?;
     kept("hook hold", &before.holds, &after.holds)?;
     for (source, checklist) in before.checklists.iter().filter(|(id, _)| !after.checklists.contains_key(*id)) {
@@ -1121,6 +1122,12 @@ pub(super) fn save_changes(
         if before.merge_verdicts.get(pr) != Some(observed) {
             exec(c, "INSERT INTO merge_verdicts(pr_id,head,verdict) VALUES(?1,?2,?3) ON CONFLICT(pr_id) DO UPDATE SET head=excluded.head, verdict=excluded.verdict",
                 params![pr.0, observed.head, serde_json::to_string(&observed.verdict)?])?;
+        }
+    }
+    for (pr, checks) in &after.pr_checks {
+        if before.pr_checks.get(pr) != Some(checks) {
+            exec(c, "INSERT INTO pr_checks(pr_id,head,checks) VALUES(?1,?2,?3) ON CONFLICT(pr_id) DO UPDATE SET head=excluded.head, checks=excluded.checks",
+                params![pr.0, checks.head, serde_json::to_string(checks)?])?;
         }
     }
     for (pr, refresh) in &after.branch_refreshes {
@@ -1617,6 +1624,14 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
     }
     drop(stored);
     drop(verdicts);
+    let mut checks = c.prepare("SELECT pr_id, checks FROM pr_checks")?;
+    let mut stored = checks.query([])?;
+    while let Some(row) = stored.next()? {
+        let (pr, checks): (String, String) = (row.get(0)?, row.get(1)?);
+        state.pr_checks.insert(pr.into(), serde_json::from_str(&checks)?);
+    }
+    drop(stored);
+    drop(checks);
     let mut refreshes = c.prepare("SELECT pr_id, from_head, to_head, state FROM branch_refreshes")?;
     let mut stored = refreshes.query([])?;
     while let Some(row) = stored.next()? {

@@ -229,6 +229,9 @@ pub(super) fn running_line(task: &Task, presentation: &Presentation, context: &R
         return Some(place.map_or_else(|| fact.to_owned(), |place| format!("{fact} · {place}")));
     }
     let reason = context.reading(&task.id)?.running?;
+    if let Some(line) = failing_checks_line(task, reason, context) {
+        return Some(line);
+    }
     let phrase = running_phrase(task, reason, context);
     // A step of Alondra and an interrupted turn are said by what the task's fact names.
     let interrupted = reason == RunningReason::Paused
@@ -252,6 +255,24 @@ pub(super) fn running_line(task: &Task, presentation: &Presentation, context: &R
         line = format!("{line} · {}", tf!(lang, "Couldn't merge · {failure}", "No se pudo hacer merge · {failure}"));
     }
     Some(line)
+}
+
+/// The checks its node was told to fix, while it fixes them or waits for its turn to.
+fn failing_checks_line(task: &Task, reason: RunningReason, context: &RenderContext<'_>) -> Option<String> {
+    let lang = context.lang;
+    let who = match reason {
+        RunningReason::Working | RunningReason::AlondraStep => t!(lang, "its node is fixing it", "el nodo lo arregla"),
+        RunningReason::Turn => t!(lang, "waits for its turn", "espera su turno"),
+        _ => return None,
+    };
+    match context.domain.failing_checks(task)[..] {
+        [] => None,
+        [number] => Some(tf!(lang, "CI failing on #{number} · {who}", "CI en rojo en #{number} · {who}")),
+        ref several => {
+            let count = several.len();
+            Some(tf!(lang, "CI failing on {count} PRs · {who}", "CI en rojo en {count} PR · {who}"))
+        }
+    }
 }
 
 fn running_phrase(task: &Task, reason: RunningReason, context: &RenderContext<'_>) -> String {

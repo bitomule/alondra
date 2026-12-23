@@ -1,7 +1,7 @@
 // implements: github-reads
 //! `gh` itself: running it, reading what it answers, and observing a pull request with it.
 use alondra_core::clock;
-use alondra_domain_model::{MergeMethod, ProviderLocator, ProviderPrKey};
+use alondra_domain_model::{MergeMethod, MergeVerdict, PullRequest, ProviderLocator, ProviderPrKey};
 use alondra_engine_ports::github::{Closed, GhFailure, HttpAnswer, Located, Observed, ObservedMany, PrObserver, ReadIdentity, address, identity, pr_facts, pr_url};
 use alondra_engine_ports::github_limit::{Budget, GithubCalls, GithubPause, Origin, RateLimit, current_origin};
 use alondra_engine_ports::github_reads::{Changes, Memo};
@@ -206,6 +206,9 @@ impl PrObserver for GhCli {
     }
     fn limited(&self) -> Option<RateLimit> {
         self.paused()
+    }
+    fn verdict_of<'a>(&'a self, pr: &'a PullRequest) -> alondra_engine_ports::github::Pending<'a, MergeVerdict> {
+        alondra_engine_ports::github::PrMerger::verdict(self, pr)
     }
     /// `gh pr close` cannot check which pull request it closes, so the key is the one the
     /// observer read at this address just before, in the same round.
