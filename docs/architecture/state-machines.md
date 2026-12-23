@@ -2896,16 +2896,6 @@ name = "PR_POLL"
 where = "crates/engine-ports/src/github.rs"
 decides = "pace"
 [[timer]]
-name = "POLL"
-where = "crates/system/src/suite_runs.rs"
-decides = "pace"
-[[timer]]
-name = "SUITE_MINUTE"
-where = "crates/system/src/suite_runs.rs"
-decides = "state"
-machine = "M-GH-3"
-triggers = "how long each minute of a suite's time limit lasts: a suite command still running at its limit is stopped and the pull request goes back to the node naming the limit (M-GH-3)"
-[[timer]]
 name = "CLEAN_CACHE_MILLIS"
 where = "crates/daemon-server/src/client_routes/pr_details.rs"
 decides = "pace"

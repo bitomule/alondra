@@ -1,3 +1,4 @@
+// implements: branch-update
 //! The last look before a user push leaves: a push only ever announces a card the user can act
 //! on when it arrives.
 use crate::client_routes::{Client, Merge};
