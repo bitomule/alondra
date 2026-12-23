@@ -2,41 +2,51 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "cfcfe4c25faae2dc3eb9faccbbf6fba7",
+      "fingerprint": "ab5cab30a0571fea65bdf4e84608c67e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
-          "id": "branch-update/presented-pr/expired-are-listed",
-          "digest": "054af5b409b3676843a530b6272f7a5d4a27fbc1395d0b458eae27c96defc302"
+          "id": "branch-update/presented-pr/behind-delivered-as-is",
+          "digest": "794c87a02ee740cf360cea8e4668c02ad4c96446aa526ae16a4cb615347c6963"
         },
         {
           "role": "child",
-          "id": "branch-update/presented-pr/joined-entry-that-holds-is-delivered",
-          "digest": "ac9a4eb1f6f34bc4153c0d94aeeb6506c4ca277e97d8863b40fb55db429e7dc6"
+          "id": "branch-update/presented-pr/expired-are-listed",
+          "digest": "c66bbb5ed3972ecc9499819df29a0dea1b369e3010a761535166f70fd6d3da02"
         },
         {
           "role": "child",
           "id": "branch-update/presented-pr/only-ledgers-brought-up-to-date",
-          "digest": "f196df4b18aeb2f9ac5ea1343c16d5751ed7eaa756f19ff4663e90f41566dedf"
+          "digest": "68b4f4eb544c423a9ed0a33f7c69961d938e3cd4694a9a66b4ce6e6e38cd2c84"
         },
         {
           "role": "child",
           "id": "branch-update/presented-pr/presenting-again-is-delivered",
-          "digest": "dfeb0d4aee9f12619c338903d215bd6037f68cc84b2ec917eec697818b2ea238"
+          "digest": "bfe75382b4bf361ef8d1bd56ae9235018bd37fc10ac025781d8a9a0d7252f3f4"
         },
         {
           "role": "child",
           "id": "branch-update/presented-pr/real-conflict-refused-as-before",
-          "digest": "fbf195a1cd991487de3cb8132964a1647ed68741b8c4c3adff5b56900a255deb"
+          "digest": "f568e887fa82aade11ded8a26e1aaa306f4ab10df145b486f18db388607a54e0"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/presented-pr/recorded-judgment-with-more-listed-refused",
+          "digest": "9b72db35f26f3f12ef60177c020a4863e0839171fa77d5ca5209fc970bd4dc22"
         },
         {
           "role": "parent",
           "id": "rule",
-          "digest": "94869e70083894aed47bb3301073b8d749f81cbc4e83a36317baee233dcc4715"
+          "digest": "4c23232e4f6a7f0fe8964fa8078a1bf288cac27f704788f5cba2dc96ac9f0958"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "cfcfe4c25faae2dc3eb9faccbbf6fba7",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
