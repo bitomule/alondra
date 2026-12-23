@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "df181d3070aa7b564f08895966ba043e",
+      "fingerprint": "a7bc748b22a40218274986f1bb87891d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -259,12 +259,12 @@
         {
           "role": "code",
           "id": "crates/store-sqlite/src/lib.rs",
-          "digest": "7120f78a2068283ea61b944ea93db9bf"
+          "digest": "c35a587e081f067baad8ed91eab2afe2"
         },
         {
           "role": "code",
           "id": "crates/store-sqlite/src/repository.rs",
-          "digest": "ee92923e99afccca1270cdb2eaf8b498"
+          "digest": "fa1e36d0e990615ecd0eb1421971be60"
         },
         {
           "role": "code",
@@ -279,7 +279,7 @@
         {
           "role": "code",
           "id": "crates/store-sqlite/src/tests.rs",
-          "digest": "a821f3b9c056ec0a49e1a8d7cc6ec300"
+          "digest": "eb6d1918337aeeb31d79eddb2b1ee07e"
         },
         {
           "role": "code",
@@ -332,6 +332,12 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ],
+      "model": "claude-opus-5-6"
+    },
+    {
+      "fingerprint": "df181d3070aa7b564f08895966ba043e",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-6"
     },
     {
