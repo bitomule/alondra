@@ -256,6 +256,9 @@ fn deciding_a_change() -> (Slice, Arc<Worktree>, Driver, String) {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_change_approved_after_the_folder_was_released_is_written_and_wakes_the_agent() {
     let (slice, worktree, mut driver, card) = deciding_a_change();
+    let git = slice.domain.ports().worktrees();
+    let branch = git.branch_in(&worktree.root).await;
+    assert!(branch.is_some(), "the folder is on a branch");
     assert_eq!(slice.domain.engine().release_idle_worktrees(&TASK.into()).await.unwrap().0, 1);
     assert!(!worktree.root.exists(), "the folder is released while the user decides");
     let (before, written) = (raw_prompts(&slice).len(), worktree.written().len());
@@ -264,6 +267,7 @@ async fn a_change_approved_after_the_folder_was_released_is_written_and_wakes_th
     assert!(write_owed(&*slice.domain).await, "the approved change is written");
 
     assert!(worktree.root.is_dir(), "the folder came back");
+    assert_eq!(git.branch_in(&worktree.root).await, branch, "on the branch it was on");
     assert_eq!(worktree.written()[written..], [PARTIAL_PATH.to_owned()]);
     received(&slice, &mut driver, before, &[PARTIAL_PATH, "Commit them exactly as they are"]);
     driver.stop().unwrap();
