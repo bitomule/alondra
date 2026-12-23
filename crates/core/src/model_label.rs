@@ -42,9 +42,54 @@ pub fn launched_model_label(model: &str) -> String {
     name
 }
 
+/// A model of any provider as a task names it: `Opus 5.6`, `Opus` while no version is known,
+/// `GPT-5.5 Codex`.
+pub fn model_name(model: &str) -> String {
+    let model = model.split_once('/').filter(|(provider, _)| matches!(*provider, "claude" | "codex" | "antigravity")).map_or(model, |(_, bare)| bare);
+    if model.starts_with("claude-") || !model.contains(['-', '.']) {
+        return launched_model_label(model);
+    }
+    let Some(rest) = model.strip_prefix("gpt-") else { return model.to_owned() };
+    let mut parts = rest.split('-');
+    let version = format!("GPT-{}", parts.next().unwrap_or_default());
+    parts.fold(version, |name, part| format!("{name} {}", launched_model_label(part)))
+}
+
+/// The key a model is counted under: its id without the context suffix or the release date, and a
+/// Claude one without its provider.
+pub fn version_key(model: &str) -> String {
+    let base = model.split('[').next().unwrap_or(model).trim();
+    let base = base.strip_prefix("claude/").unwrap_or(base);
+    match base.rsplit_once('-') {
+        Some((id, date)) if base.starts_with("claude-") && date.len() == 8 && date.bytes().all(|byte| byte.is_ascii_digit()) => id.to_owned(),
+        _ => base.to_owned(),
+    }
+}
+
+/// Whether a key is a Claude family or alias, which says no version.
+pub fn is_unversioned(key: &str) -> bool {
+    !key.is_empty() && key.bytes().all(|byte| byte.is_ascii_lowercase())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{launched_model_label, model_family, model_label};
+    use super::{is_unversioned, launched_model_label, model_family, model_label, model_name, version_key};
+
+    #[test]
+    fn names_and_keys_keep_the_version() {
+        for (id, key, name) in [
+            ("claude-sonnet-5-6[1m]", "claude-sonnet-5-6", "Sonnet 5.6"),
+            ("claude-haiku-4-5-20251001", "claude-haiku-4-5", "Haiku 4.5"),
+            ("claude/opus", "opus", "Opus"),
+            ("codex/gpt-6.1-sol", "codex/gpt-6.1-sol", "GPT-6.1 Sol"),
+            ("gpt-5.5-codex", "gpt-5.5-codex", "GPT-5.5 Codex"),
+        ] {
+            assert_eq!((version_key(id).as_str(), model_name(id).as_str()), (key, name), "{id}");
+        }
+        assert!(is_unversioned("opus"));
+        assert!(!is_unversioned("claude-opus-5-5"));
+    }
+
 
     #[test]
     fn families_ignore_version_and_context_suffix() {

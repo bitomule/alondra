@@ -1,10 +1,8 @@
 //! What Alondra does with an input its SDK session did not take, and with work of the node's own
 //! that ended with no turn to take up its notice. The clock is a parameter: every pass of the one
 //! clock gets the time it runs at.
-use crate::sdk_owner::SdkOwners as _;
 use crate::live::LiveOf as _;
 use super::*;
-use alondra_engine_admission::AdmissionOf as _;
 use crate::obligation_watch::{Watch, pass};
 use alondra_domain_model::obligation_policy::Millis;
 use alondra_domain::{Owed, Party};
@@ -258,7 +256,7 @@ fn a_hung_process_that_wrote_nothing_is_given_up_for_a_host_that_resumes_the_ses
 fn a_replacement_the_watch_gives_up_is_replaced_with_no_card() {
     let slice = Slice::new();
     let text = "Add the tests first hung-silent";
-    let mut driver = hand(&slice, text);
+    let driver = hand(&slice, text);
     drive_by_hand(&slice, &driver);
     wrote_at(&slice, 0);
     let mut watch = enforcing_every_deadline();

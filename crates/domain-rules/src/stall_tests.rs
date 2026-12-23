@@ -20,7 +20,7 @@ fn end_empty(s: &mut DomainState, turn: &str) -> CommandOutcome {
 fn start(s: &mut DomainState, turn: &str) {
     let input = lifecycle(s).pending_inputs().first().map(|input| input.as_str().to_owned()).expect("something to start the turn with");
     must(s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![
-        RuntimeObservation::TurnStarted { turn: turn.into(), input: input.into() },
+        RuntimeObservation::TurnStarted { turn: turn.into(), input },
     ] });
 }
 fn open_case(s: &DomainState) -> Option<InteractionId> {
@@ -342,7 +342,7 @@ fn run(s: &mut DomainState, step: &Step, turns: &mut u32) {
             let input = lifecycle(s).pending_inputs()[0].as_str().to_owned();
             let generation = lifecycle(s).execution().unwrap().generation();
             let _ = exec(s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation, facts: vec![
-                RuntimeObservation::TurnStarted { turn: format!("turn-{turns}"), input: input.into() },
+                RuntimeObservation::TurnStarted { turn: format!("turn-{turns}"), input },
             ] });
         }
         Step::Instruct if open_case(s).is_some() => { let _ = settle(s, orchestrator(), instruct("Present what you have")); }

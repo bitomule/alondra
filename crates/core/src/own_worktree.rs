@@ -288,7 +288,7 @@ impl Here<'_> {
         if std::fs::metadata(&joined).is_ok_and(|m| m.is_dir()) {
             let real = std::fs::canonicalize(&joined).map_err(|_| Keeps::Uncertain)?;
             return match self.owned(&real) {
-                Err(Keeps::Protected) if self.roots.iter().any(|root| *root == real) => Ok(()),
+                Err(Keeps::Protected) if self.roots.contains(&real) => Ok(()),
                 other => other,
             };
         }

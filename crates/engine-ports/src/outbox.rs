@@ -32,8 +32,8 @@ pub fn author_of(actor_kind: &str) -> String {
 /// What the Agent of a conflicting PR is told, whether the user asked or Alondra noticed.
 pub fn conflicts_text(name: &str, pr: &alondra_domain_model::PullRequest, update: alondra_domain_model::BranchUpdate) -> String {
     format!(
-        "{name} asks you to resolve the conflicts of {url} with {base}: {how}. When you finish, present the PR again with \
+        "{name} asks you to resolve the conflicts of https://{host}/{repository}/pull/{number} with {base}: {how}. When you finish, present the PR again with \
          present_result and its new head. If you cannot resolve them, ask {name}.",
-        url = format!("https://{}/{}/pull/{}", pr.host, pr.repository, pr.number), base = pr.base, how = update.instruction(&pr.base)
+        host = pr.host, repository = pr.repository, number = pr.number, base = pr.base, how = update.instruction(&pr.base)
     )
 }

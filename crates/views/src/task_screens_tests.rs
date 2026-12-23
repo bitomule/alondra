@@ -149,9 +149,9 @@ fn ended(done: usize, cancelled: usize) -> DomainState {
     let mut state = quiet();
     state.requests.get_mut(&"r-1".into()).unwrap().title = Some("Ship it".into());
     let endings: Vec<_> = std::iter::repeat_n(TaskState::Done, done).chain(std::iter::repeat_n(TaskState::Cancelled, cancelled)).collect();
-    set_state(&mut state, "t-1", endings[0].clone());
+    set_state(&mut state, "t-1", endings[0]);
     for (n, ending) in endings.iter().enumerate().skip(1) {
-        add_task(&mut state, &format!("t-{}", n + 1), "Another", ending.clone());
+        add_task(&mut state, &format!("t-{}", n + 1), "Another", *ending);
     }
     state
 }
@@ -414,16 +414,16 @@ fn model_lines(view: &View, label: &str) -> Vec<String> {
 
 // spec: task-screens/model-line/one-line [unit]
 #[test]
-fn the_detail_has_one_model_line_with_the_model_in_use_and_its_effort() {
+fn the_detail_has_one_model_line_with_the_model_in_use_its_version_and_its_effort() {
     let (state, live) = running_opus();
-    assert_eq!(model_lines(&detail(&state, &live, Client::Tui, Lang::Es), "Modelo"), ["Opus · alto"]);
+    assert_eq!(model_lines(&detail(&state, &live, Client::Tui, Lang::Es), "Modelo"), ["Opus 5.5 · alto"]);
 }
 
 // spec: task-screens/model-line/english [unit]
 #[test]
 fn the_model_line_reads_in_english() {
     let (state, live) = running_opus();
-    assert_eq!(model_lines(&detail(&state, &live, Client::Tui, Lang::En), "Model"), ["Opus · high"]);
+    assert_eq!(model_lines(&detail(&state, &live, Client::Tui, Lang::En), "Model"), ["Opus 5.5 · high"]);
 }
 
 // spec: task-screens/model-line/before-it-runs [unit]
@@ -433,6 +433,43 @@ fn a_task_that_has_not_run_shows_the_model_it_was_launched_with() {
     set_state(&mut state, "t-1", TaskState::NotStarted);
     state.tasks.get_mut(&"t-1".into()).unwrap().model = launched("sonnet");
     assert_eq!(model_lines(&detail(&state, &LiveSnapshot::default(), Client::Tui, Lang::Es), "Modelo"), ["Sonnet"]);
+}
+
+// spec: task-screens/model-line/exact-version [unit]
+#[test]
+fn the_model_line_says_the_version_the_node_reports() {
+    for (launch, reported, shown) in [
+        ("opus", "claude-opus-5-5", "Opus 5.5 · alto"),
+        ("opus", "claude-opus-5-6", "Opus 5.6 · alto"),
+        ("sonnet", "claude-sonnet-5-6[1m]", "Sonnet 5.6 · alto"),
+        ("haiku", "claude-haiku-4-5-20251001", "Haiku 4.5 · alto"),
+    ] {
+        let (mut state, mut live) = running_opus();
+        state.tasks.get_mut(&"t-1".into()).unwrap().model = launched(launch);
+        live.nodes[0].model = Some(reported.into());
+        assert_eq!(model_lines(&detail(&state, &live, Client::Tui, Lang::Es), "Modelo"), [shown], "{reported}");
+    }
+}
+
+// spec: task-screens/model-line/executions-say-their-version [unit]
+#[test]
+fn each_execution_of_a_task_in_stages_says_the_version_it_ran_on() {
+    use alondra_domain_model::{ExecutionRole, TaskRun, TaskStages};
+    let mut state = quiet();
+    let run = |generation: u64, role, model: &str, reported: Option<&str>| TaskRun { generation, agent: format!("agent-{generation}").as_str().into(),
+        role: Some(role), provider: Provider::Claude, account: None,
+        model: Some(TaskModel { model: model.into(), chosen_by: ModelChooser::Orchestrator }), reported: reported.map(Into::into) };
+    state.tasks.get_mut(&"t-1".into()).unwrap().stages = TaskStages {
+        staged: true,
+        runs: vec![run(1, ExecutionRole::Author, "opus", Some("claude-opus-5-6")),
+            run(2, ExecutionRole::Implementer, "sonnet", Some("claude-sonnet-5-5")),
+            run(3, ExecutionRole::Validator, "opus", None)],
+        ..TaskStages::default()
+    };
+    let shown = facts(&detail(&state, &LiveSnapshot::default(), Client::Tui, Lang::Es));
+    for (label, start) in [("1. Autor", "Opus 5.6 · "), ("2. Implementador", "Sonnet 5.5 · "), ("3. Validador", "Opus · ")] {
+        assert!(shown.iter().any(|(name, value)| name == label && value.starts_with(start)), "{label}: {shown:?}");
+    }
 }
 
 const CODEX_COULD_NOT: &str = "Codex cannot serve this Sonnet-level task: No enabled compatible account is signed in with available quota; open Accounts to connect or refresh it. Requested model on the first compatible account";
@@ -495,7 +532,7 @@ fn a_task_its_requested_provider_could_not_take_keeps_the_reason_beside_the_mode
             }
         }
         for ((state, live), model, account, spanish, english) in [
-            (codex_could_not, "Opus", "Claude 2", "Codex desactivado", "Codex is disabled"),
+            (codex_could_not, "Opus 5.5", "Claude 2", "Codex desactivado", "Codex is disabled"),
             (claude_could_not, "GPT-5.5 Codex", "Codex 1", "Claude sin margen, vuelve en 2 d", "Claude has no room, back in 2 d"),
         ] {
             let es = detail(&state, &live, Client::Tui, Lang::Es);
@@ -525,7 +562,7 @@ fn a_reason_for_a_task_on_the_only_default_account_names_its_provider_never_the_
 fn a_model_changed_for_any_other_reason_shows_no_reason_line() {
     let (state, live) = routed_with("needs a stronger model", "claude-opus-5-5", on_claude_2());
     let view = detail(&state, &live, Client::Tui, Lang::Es);
-    assert_eq!(model_lines(&view, "Modelo"), ["Opus · alto"]);
+    assert_eq!(model_lines(&view, "Modelo"), ["Opus 5.5 · alto"]);
     assert!(facts(&view).iter().all(|(name, _)| name != "Motivo" && name != "Modelo solicitado"), "{:?}", facts(&view));
 }
 
@@ -710,7 +747,7 @@ fn one_run(provider: Provider, named_account: Option<(&str, &str)>) -> DomainSta
         staged: true,
         runs: vec![TaskRun { generation: 1, agent: "author-agent".into(), role: Some(ExecutionRole::Author), provider,
             account: named_account.map(|(id, _)| AccountId::parse(id).unwrap()),
-            model: Some(TaskModel { model: "sonnet".into(), chosen_by: ModelChooser::Orchestrator }) }],
+            model: Some(TaskModel { model: "sonnet".into(), chosen_by: ModelChooser::Orchestrator }), reported: None }],
         ..TaskStages::default()
     };
     state

@@ -28,6 +28,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use super::fixtures::*;
+use super::fixtures::Hosts;
 use super::step_fixtures::instruct;
 #[cfg(not(feature = "real-hosts"))]
 use super::step_fixtures::tell;
@@ -355,7 +356,9 @@ fn the_slice_counts_its_aggregate_loads_decodes_and_index_builds() {
     let (traces, facts): (Vec<&Work>, Vec<&Work>) = observations.iter().partition(|work| work.writes == 0);
     assert_eq!(traces.len(), 4, "the native trace of the first prompt, started, its title before init and two system messages no SDK release declares: {observations:?}");
     assert!(traces.iter().all(|work| work.index_builds == 0), "an observation that changes nothing for readers builds no index: {observations:?}");
-    assert!(facts.iter().all(|work| work.index_builds == 1), "each observation with facts builds one index: {observations:?}");
+    assert_eq!(facts.iter().filter(|work| work.index_builds == 2).count(), 1,
+        "the observation that first names the model also publishes the command that keeps it: {observations:?}");
+    assert!(facts.iter().all(|work| matches!(work.index_builds, 1 | 2)), "each other observation with facts builds one index: {observations:?}");
     assert!(launch.aggregate_loads <= launch.transactions, "the launch rebuilds its one task at most once per transaction: {launch:?}");
     assert!(observations.iter().all(|work| work.aggregate_loads <= work.transactions),
         "an observation rebuilds its one task at most once per transaction: {observations:?}");
@@ -1635,7 +1638,7 @@ fn a_dead_host_is_replaced_by_one_that_resumes_the_same_claude_session() {
     let mut resumed = slice.take_over(&restarted);
     assert_eq!(owner_generation(&slice.database), 2, "the replacement owns the execution with the next generation");
     assert_eq!(slice.starts().len(), 1, "no Claude starts before the orchestrator settles the case");
-    let node = restarted.state().unwrap().tasks[&TaskId::from(TASK)].agent_id.clone().unwrap();
+    let _node = restarted.state().unwrap().tasks[&TaskId::from(TASK)].agent_id.clone().unwrap();
     instruct(&*restarted, "Add the tests first");
     resumed.step(&|| false).unwrap();
     slice.settle(&mut resumed);
@@ -3667,7 +3670,7 @@ async fn an_owner_whose_thread_panicked_owns_nothing_and_a_message_takes_its_exe
     let (release_takeover, takeover_held) = std::sync::mpsc::channel::<()>();
     slice.domain.after_permits_reserved(move || {
         reserving.store(true, std::sync::atomic::Ordering::SeqCst);
-        drop(takeover_held.recv());
+        let _ = takeover_held.recv();
     });
     let (ended, owner_ended) = std::sync::mpsc::channel();
     let watched = slice.domain.clone();
@@ -3675,7 +3678,7 @@ async fn an_owner_whose_thread_panicked_owns_nothing_and_a_message_takes_its_exe
         while !reserved.load(std::sync::atomic::Ordering::SeqCst) && watched.retaking() {
             std::thread::yield_now();
         }
-        drop(ended.send(reserved.load(std::sync::atomic::Ordering::SeqCst)));
+        let _ = ended.send(reserved.load(std::sync::atomic::Ordering::SeqCst));
     });
     driver.panic_next_step = true;
     slice.domain.add_sdk_owner(Owner::spawn(driver));
