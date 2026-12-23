@@ -587,7 +587,7 @@ impl Admission {
     /// A task that owns its slot and whose host rested waits too: the gate gives it the turn once
     /// the Mac has room for its host.
     pub(crate) fn waits_for_slot(&self, domain: &dyn Runtime, state: &DomainState, task: &TaskId) -> bool {
-        if !state.waits_for_turn(task) || fixes_accepted_pr(domain, task) {
+        if !state.turn_passes_gate(task) || !state.waits_for_turn(task) || fixes_accepted_pr(domain, task) {
             return false;
         }
         let held = state.tasks.get(task).is_some_and(|task| matches!(task.turn_held, Some(TurnHold::Disk | TurnHold::Memory)));

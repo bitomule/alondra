@@ -804,7 +804,7 @@ impl<'a> Builder<'a> {
                 }).collect(),
                 situation,
                 uses_slot: governed && state.takes_slot(t, situation, &nodes),
-                off_slot: governed.then_some(if t.closing() { Tally::Waiting } else { Tally::Queued }),
+                off_slot: governed.then_some(if state.node_closes(t) { Tally::Waiting } else { Tally::Queued }),
                 unlisted,
                 plan_refusal: problems.plan_refusal(&t.id).map(|card| card.id.clone()),
                 replanned_for: problems.replanned_for(t),
