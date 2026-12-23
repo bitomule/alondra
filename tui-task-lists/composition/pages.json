@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "278f0a6a735f174cf5110ed23157a38e",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "tui-task-lists/pages/down-past-the-last-loads-the-next",
+          "digest": "e19485d3a871fdd7cdb3352f1596ad12d7d9e73bd79f59ff3d2b96a357adc5f7"
+        },
+        {
+          "role": "child",
+          "id": "tui-task-lists/pages/g-in-an-open-last-group",
+          "digest": "e526db5c6864fcfb328c50c25eac72f6712785826c94768ae5befd759ed46c92"
+        },
+        {
+          "role": "child",
+          "id": "tui-task-lists/pages/g-on-a-folded-last-group",
+          "digest": "b504e7c4f9fa06b338db0f8e75a3c54fe1958a283044259a53abd944328a1b14"
+        },
+        {
+          "role": "child",
+          "id": "tui-task-lists/pages/gg-goes-to-the-top",
+          "digest": "db55ea3d4b9121b429aec84c5a5af200bd3e4ce5db6ae147c38c580d251fdc98"
+        },
+        {
+          "role": "child",
+          "id": "tui-task-lists/pages/open-shows-first-page",
+          "digest": "67f940ce8bbc556c89184bce724b562cfebaca9c6fbaf67471a6f9eb6d6d6fa9"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
