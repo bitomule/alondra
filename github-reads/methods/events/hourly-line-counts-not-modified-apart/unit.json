@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "8c16797fad2532db8c692f77409115c4",
+      "fingerprint": "2337d8b68e1fa9c00aad58888e0a896d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "BUILD.bazel",
-          "digest": "12a40138896233a5dee56add45291237"
+          "digest": "51c2882acd2f67698fb6d499e291a1da"
         },
         {
           "role": "implementation",
@@ -204,12 +204,12 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "becd9f31deee9c16c9988bcf4850b453"
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "c48c6d157771b677b445fe83e78fbf34"
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
         },
         {
           "role": "test",
@@ -217,6 +217,11 @@
           "digest": "ea3d3be88d721869c4cd87ce448c1a5e"
         }
       ]
+    },
+    {
+      "fingerprint": "8c16797fad2532db8c692f77409115c4",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "23a50ee9c97f46c140f352aa0a096eff",
@@ -525,11 +530,6 @@
     },
     {
       "fingerprint": "927961524ce69ce3e8eaeee6e32e709c",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "e00ce09ec8029d25bde4cbd8a150c39c",
       "verdict": "met",
       "evidence": []
     }

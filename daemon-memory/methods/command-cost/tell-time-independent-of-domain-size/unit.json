@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "adae697d21663d9db2041bf84e2ed0a2",
-      "verdict": "unmet",
+      "fingerprint": "ed97f393a292ee9eaf809a878c1041c3",
+      "verdict": "met",
       "evidence": [],
       "inputs": [
         {
@@ -44,7 +44,7 @@
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "9d2efbed12e15b0f3fcf1d0ca5e6ff0d"
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
         },
         {
           "role": "test",
@@ -52,6 +52,11 @@
           "digest": "6aea255995bf749e631d8ae1cdaf8758"
         }
       ]
+    },
+    {
+      "fingerprint": "adae697d21663d9db2041bf84e2ed0a2",
+      "verdict": "unmet",
+      "evidence": []
     },
     {
       "fingerprint": "cb8737686d006aeb4c2979c4e314cfab",

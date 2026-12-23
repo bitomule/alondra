@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "bfaf3e73d284c35aae74c502cfe769f1",
+      "fingerprint": "21a447f0bea4a0cd3ee31ca7ed59b4db",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -77,6 +77,11 @@
           "digest": "57e86486b828b7f7ecd4241a5d3b0bee"
         },
         {
+          "role": "implementation",
+          "id": "extensions/bazel/README.md#Bazel runner for Probata methods",
+          "digest": "b749c20d342d26c61a66cb1517a5166b"
+        },
+        {
           "role": "meaning",
           "id": "rule",
           "digest": "764039028a63c28cbfe2043ed5e9213f"
@@ -89,7 +94,7 @@
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "9d2efbed12e15b0f3fcf1d0ca5e6ff0d"
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
         },
         {
           "role": "test",
@@ -97,6 +102,11 @@
           "digest": "897002c93c22946e95e449f37a88c465"
         }
       ]
+    },
+    {
+      "fingerprint": "bfaf3e73d284c35aae74c502cfe769f1",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "25382f87c05c8661f186093f4ec2d09b",
@@ -405,11 +415,6 @@
     },
     {
       "fingerprint": "edd221b954b324d3b2babe14ad2c7c6d",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "af3daf2137a819da963fec4345199170",
       "verdict": "met",
       "evidence": []
     }
