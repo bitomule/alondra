@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9ddf40d2cfac223aa07319e14748569c",
+      "fingerprint": "fc3d97a35f7f27e967fd627275739381",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-doubles/src/worktrees.rs",
-          "digest": "33219dbddfa207648c4d33df60861057"
+          "digest": "58a7a72972e7a6d052b3604088893194"
         },
         {
           "role": "implementation",
@@ -79,7 +79,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "72d1f6f90a00df556e3f31532f7705da"
+          "digest": "e24646a53a53bdc707fac5968a6dc6d9"
         },
         {
           "role": "runner",
@@ -107,6 +107,11 @@
           "digest": "935287b55b0591a1ec01b72a452f6b38"
         }
       ]
+    },
+    {
+      "fingerprint": "9ddf40d2cfac223aa07319e14748569c",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "39eef77aa1078537c4d7d8a7ab94e4aa",
