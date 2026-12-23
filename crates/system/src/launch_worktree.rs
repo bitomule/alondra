@@ -600,17 +600,21 @@ async fn run(dir: &Path, args: &[&str]) -> Result<(), String> {
 }
 
 #[cfg(test)]
+#[path = "launch_worktree_placement_tests.rs"]
+mod placement_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
-    fn sh(dir: &Path, args: &[&str]) -> String {
+    pub(super) fn sh(dir: &Path, args: &[&str]) -> String {
         let out = std::process::Command::new("git").arg("-C").arg(dir).args(args).output().unwrap();
         assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
         String::from_utf8_lossy(&out.stdout).trim().to_string()
     }
 
     /// A main checkout with one commit, cloned from a bare `origin` so it has a default branch.
-    fn repository(_tag: &str) -> (crate::test_support::Directory, PathBuf) {
+    pub(super) fn repository(_tag: &str) -> (crate::test_support::Directory, PathBuf) {
         let root = crate::test_support::Directory::new();
         std::fs::create_dir_all(&root).unwrap();
         sh(&root, &["init", "-q", "--bare", "-b", "main", "origin.git"]);
@@ -624,7 +628,7 @@ mod tests {
         (root, repo)
     }
 
-    fn configured_root(root: &Path) -> alondra_core::options::WorktreesRoot {
+    pub(super) fn configured_root(root: &Path) -> alondra_core::options::WorktreesRoot {
         let path = root.join("storage");
         std::fs::create_dir_all(&path).unwrap();
         crate::worktrees_root::capture(&path).unwrap()
@@ -729,27 +733,6 @@ mod tests {
         let (restored, recovered) = reopen_in(&repo, "t-new", &path, None, None).await.unwrap();
         assert!(recovered);
         assert_eq!(restored.dir(), path);
-    }
-
-    // spec: worktree-volume/placement/every-worktree-stays-in-the-folder [unit]
-    #[tokio::test]
-    async fn worktrees_root_keeps_creation_reopening_and_reconstruction_inside_the_folder() {
-        let (root, repo) = repository("always-inside");
-        let storage = configured_root(&root);
-        let inside = |path: &Path| assert!(path.starts_with(&storage.path), "{} is outside {}", path.display(), storage.path.display());
-        let made = isolate_in(&repo, "t-inside", None, None, Some(&storage)).await.unwrap();
-        inside(made.dir());
-        let path = made.dir().to_path_buf();
-        sh(&repo, &["worktree", "remove", "-f", "-f", path.to_str().unwrap()]);
-        let (reopened, _) = reopen_in(&repo, "t-inside", &path, None, Some(&storage)).await.unwrap();
-        inside(reopened.dir());
-        std::fs::remove_dir_all(&path).unwrap();
-        recreate(&path, "t-inside", None).await.unwrap();
-        inside(&path);
-        assert!(path.join(".git").is_file());
-        let (again, _) = reopen_in(&repo, "t-inside", &path, None, Some(&storage)).await.unwrap();
-        inside(again.dir());
-        assert!(!repo.join(".claude/worktrees").exists(), "no step made a worktree inside the repository");
     }
 
     #[tokio::test]
