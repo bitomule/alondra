@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3e98593e0976baba98bf4b744f9efd02",
+      "fingerprint": "e37f96c745ec8050752ffb75f0ce2562",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-admission/src/admission.rs",
-          "digest": "d3ddd81fff1dd4d90c286ffeff8ece25"
+          "digest": "312c6d446b7ec70efd4348f45c448280"
         },
         {
           "role": "implementation",
@@ -74,7 +74,7 @@
         {
           "role": "implementation",
           "id": "crates/views/BUILD.bazel",
-          "digest": "68f7da2ad5e54916a5a8744c2b9990ee"
+          "digest": "fc1e247bd0ebaa6670888110afceba99"
         },
         {
           "role": "implementation",
@@ -89,7 +89,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "e24646a53a53bdc707fac5968a6dc6d9"
+          "digest": "626c578607f3c54323060d32128be5b4"
         },
         {
           "role": "runner",
@@ -99,9 +99,14 @@
         {
           "role": "test",
           "id": "crates/engine-admission/src/disk_gate_tests.rs",
-          "digest": "1a4732ff74f33bcc942d85c4ebf31a51"
+          "digest": "3e86848b8481282c7a64b5faed8a3f6e"
         }
       ]
+    },
+    {
+      "fingerprint": "3e98593e0976baba98bf4b744f9efd02",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "22eff872e67916ae274e9ddc2568862e",
@@ -410,11 +415,6 @@
     },
     {
       "fingerprint": "7e42b41cf224afe63646b17818f22601",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "677c1ed316c6564c389abe31b54751fc",
       "verdict": "met",
       "evidence": []
     }
