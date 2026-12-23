@@ -82,6 +82,15 @@ At each start of the daemon and when a task ends, a worktree under `.claude/work
 known project that no open task holds is removed when it is unlocked, clean and every commit is
 in the default branch or on a remote. Its branch stays.
 
+## A task cancelled while it is taken over
+<!-- section: task-close.cancelled-task-overview explains: task-close.cancelled-task -->
+
+When a task's host ends or the daemon starts again, Alondra takes the task's execution over with a
+new host. If the user cancels the task in the meantime, the takeover steps aside: no host starts
+only to be closed, and the user is asked nothing. The end of the host a cancel stops is no
+failure, so the cancelled task offers no crash report for it. A failure from before the cancel is
+still offered, because its report still explains something.
+
 ## What the rules may reach
 <!-- section: task-close.boundary-overview explains: task-close.boundary, boundary:task-close -->
 
