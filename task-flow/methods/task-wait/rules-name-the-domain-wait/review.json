@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "02c03a3fe55e585718bcc8c76ed3b3d4",
+      "fingerprint": "b54e04ae09261b7a7ba78e45ac06e6e1",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -94,7 +94,7 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/stages.rs",
-          "digest": "95bc184090496fc06a0aa3faa319b797"
+          "digest": "5a0b4ca25ab7855300dc63543013e3b6"
         },
         {
           "role": "code",
@@ -199,7 +199,7 @@
         {
           "role": "code",
           "id": "crates/engine-sdk/src/domain_schedule_runner.rs",
-          "digest": "176e49b422ac371bcc460d20e1bbd225"
+          "digest": "1b45a541743fb8525e049ac3c3037499"
         },
         {
           "role": "code",
@@ -298,6 +298,16 @@
         },
         {
           "role": "code",
+          "id": "plugin/evals/wait-ends-silently/graders/silent.md#implements: task-flow/task-wait/rules-name-the-domain-wait",
+          "digest": "2c2b71489e0599c75e1ceb16ee1db7cc"
+        },
+        {
+          "role": "code",
+          "id": "plugin/evals/wait-ends-silently/prompt.md#implements: task-flow/task-wait/rules-name-the-domain-wait",
+          "digest": "8d0cad24e0213f7bd130a6701b22e4df"
+        },
+        {
+          "role": "code",
           "id": "plugin/skills/alondra/SKILL.md#Alondra > Waiting for another task",
           "digest": "07c366bc7f7b6cc90a1c94db81937082"
         },
@@ -317,6 +327,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "02c03a3fe55e585718bcc8c76ed3b3d4",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "701003cc26b2ecedb1923e38e2e83687",
