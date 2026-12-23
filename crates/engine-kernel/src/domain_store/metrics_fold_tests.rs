@@ -1,3 +1,4 @@
+// implements: metrics-report
 use super::*;
 use crate::domain_store::model_metrics::{Decision as Chosen, DecisionKind as ChosenKind};
 use crate::domain_store::testing::{Fixture, seeded};
