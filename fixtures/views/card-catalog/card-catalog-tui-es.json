@@ -124,17 +124,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -158,10 +153,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "Libera espacio en disco: solo quedan 1,0 GB",
-      "version": "v770f5c8c95d13470",
+      "version": "v31ddd3fd16b1580a",
       "view": "card"
     }
   },
@@ -308,17 +303,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -342,10 +332,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "Permite que Alondra use la red local de este Mac",
-      "version": "v2f1447f542887fe5",
+      "version": "v36c25a3754c9bade",
       "view": "card"
     }
   },
@@ -514,17 +504,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -548,10 +533,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "El informe r-20261120-1a2b3c4d no se envía: report.repo cambió",
-      "version": "v00cc09bbed0d2310",
+      "version": "v6132e58650867636",
       "view": "card"
     }
   },
@@ -698,17 +683,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -732,10 +712,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "Las tareas nuevas no arrancan: Alondra no tiene sitio para otro nodo",
-      "version": "v3049ceca527acc71",
+      "version": "v8d9f4a3f2315b513",
       "view": "card"
     }
   },
@@ -907,17 +887,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -941,10 +916,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "Inicia sesión en example: espera una tarea",
-      "version": "vb748f83be828e483",
+      "version": "v3be720b5bdd04b78",
       "view": "card"
     }
   },
@@ -1073,17 +1048,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -1107,10 +1077,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "Inicia sesión en Claude fuera de Alondra",
-      "version": "vba894a3c17256cae",
+      "version": "v1ca8c1ca1b75ca12",
       "view": "card"
     }
   },
@@ -1239,17 +1209,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -1273,10 +1238,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "La API de Claude falla: una tarea espera",
-      "version": "vd7de0caac4caf927",
+      "version": "v221cbe306ebe3c8e",
       "view": "card"
     }
   },
@@ -1405,17 +1370,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 0
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 1
           }
         ],
@@ -1433,10 +1393,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "vb47aef32eeca8cad"
+        "version": "vb0802e151be9daa4"
       },
       "title": "Se agotó el límite de uso de Claude: una tarea espera",
-      "version": "v369846d3fd4ed7fb",
+      "version": "v76732ffd6369e260",
       "view": "card"
     }
   },
@@ -1595,17 +1555,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -1629,10 +1584,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "«Revisar el pago con tarjeta y Appl…» se paró: Alondra no pudo retomar su sesión",
-      "version": "vce358e3396256731",
+      "version": "v36d712a4fbb0d223",
       "view": "card"
     }
   },
@@ -1807,17 +1762,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -1841,10 +1791,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "«Revisar el pago con tarjeta…» se paró: Claude no arranca ni en una sesión nueva",
-      "version": "vb7766f8970943dcc",
+      "version": "vc117b43d25a281a2",
       "view": "card"
     }
   },
@@ -2003,17 +1953,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -2037,10 +1982,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "«Revisar el pago…» se paró: su carpeta de trabajo se borró y no se pudo recrear",
-      "version": "v9ee8ea1e56f02bb7",
+      "version": "vec7b5159923d6dce",
       "view": "card"
     }
   },
@@ -2199,17 +2144,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -2233,10 +2173,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "«Revisar el pago con tarjeta y Ap…» se paró: no se pudo empezar una sesión nueva",
-      "version": "vf3da8bed3ca39b42",
+      "version": "v2c3194e831db7f12",
       "view": "card"
     }
   },
@@ -2395,17 +2335,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -2429,10 +2364,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "«Revisar el pago con tarjet…» se paró: su host no arranca ni en una sesión nueva",
-      "version": "v026a4d70a5debe51",
+      "version": "v0e711c7ca4d175a1",
       "view": "card"
     }
   },
@@ -2579,17 +2514,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -2613,10 +2543,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "«Revisar el pago con tarjeta…» paró sin entregar ni preguntar: dile cómo seguir",
-      "version": "vc3dc5fb83000e770",
+      "version": "vea59e9e228f5110d",
       "view": "card"
     }
   },
@@ -2763,17 +2693,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -2797,10 +2722,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "«Revisar el pago con ta…» se interrumpió al cerrarse su sesión: dile cómo seguir",
-      "version": "v9d059c2840c6dcac",
+      "version": "v72ed2d1c08c11a48",
       "view": "card"
     }
   },
@@ -2947,17 +2872,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -2981,10 +2901,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "«Revisar el pago c…» se cerró sin confirmar que leyó tu mensaje: ¿se lo reenvío?",
-      "version": "vd735569a0a0d3909",
+      "version": "ve2da284d9998de3c",
       "view": "card"
     }
   },
@@ -3131,17 +3051,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -3165,10 +3080,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "«Revisar el pago con tarjeta y A…» dejó de esperar tu decisión: dile cómo seguir",
-      "version": "v68f52f448d30ef85",
+      "version": "v7a91e8268117e36f",
       "view": "card"
     }
   },
@@ -3315,17 +3230,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -3349,10 +3259,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "Claude no llegó a leer tu mensaje",
-      "version": "va449793611802bed",
+      "version": "v556ec0b3bbeec962",
       "view": "card"
     }
   },
@@ -3499,17 +3409,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -3533,10 +3438,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "«Revisar el pago con tarjeta y Apple Pay en la app…» se ha parado sin decir nada",
-      "version": "vd23537243d258224",
+      "version": "vfb815f29de38c574",
       "view": "card"
     }
   },
@@ -3670,17 +3575,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -3710,10 +3610,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "vf12daeb0e6cc409a"
+        "version": "v20e166b9ddf54eec"
       },
       "title": "Ya no espera tu respuesta: Revisar el pago con tarjeta y Apple Pay en la app de reservas,…",
-      "version": "vbdd7791fac301e46",
+      "version": "v2599d55eb346d7e8",
       "view": "card"
     }
   },
@@ -3876,17 +3776,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -3910,10 +3805,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "«Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública» no arr…",
-      "version": "vb5fba9a7aebcf81a",
+      "version": "vd9f1045888743ace",
       "view": "card"
     }
   },
@@ -4054,17 +3949,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -4088,10 +3978,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "Corrige el plan de arranque de «Revisar el pago con tarjeta y Apple Pay en la app de rese…",
-      "version": "v2c0b48dc6fb7cd78",
+      "version": "v3be543349ae13a6d",
       "view": "card"
     }
   },
@@ -4254,17 +4144,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -4288,10 +4173,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "Confía en app para que «Revisar el pago con tarjeta y Apple Pay en la app de reservas, en…",
-      "version": "vc8a41ae3271b2ec7",
+      "version": "vaed1ed6696f0c276",
       "view": "card"
     }
   },
@@ -4442,17 +4327,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -4476,10 +4356,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "Relanza «Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública…",
-      "version": "v87a5a0547b358125",
+      "version": "v5a974dd3498b1654",
       "view": "card"
     }
   },
@@ -4630,17 +4510,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -4664,10 +4539,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "«Una tarea de la que depende» se canceló: ¿arrancar «Revisar el pago con tarjeta y Apple…",
-      "version": "v624bf538aaebbe1b",
+      "version": "ve2e0a9519e3d2ccf",
       "view": "card"
     }
   },
@@ -4830,17 +4705,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -4864,10 +4734,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "Los errores de la API de Claude cortan una y otra vez «Revisar el pago con tarjeta y Appl…",
-      "version": "veee77cc6fe6e7413",
+      "version": "v34600b85cec1bb07",
       "view": "card"
     }
   },
@@ -5030,17 +4900,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -5064,10 +4929,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "«Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública» no arr…",
-      "version": "v1333033d002a4356",
+      "version": "vf2b0b030fa30df98",
       "view": "card"
     }
   },
@@ -5230,17 +5095,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -5264,10 +5124,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "El validador de «Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web…",
-      "version": "vf6eeb9edd047beab",
+      "version": "vaf4c5fbf87c3e8df",
       "view": "card"
     }
   },
@@ -5430,17 +5290,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -5464,10 +5319,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "El implementador de «Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su…",
-      "version": "v498ccbd89781db19",
+      "version": "vce6415f2e9e3cb76",
       "view": "card"
     }
   },
@@ -5648,17 +5503,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -5682,10 +5532,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "Confirma si «Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública» terminó su trabajo tras el merge",
-      "version": "v31f5139b3dfc7d19",
+      "version": "v1808aa19e5602f5f",
       "view": "card"
     }
   },
@@ -5860,17 +5710,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -5894,10 +5739,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "Alondra no puede cerrar la sesión de «Revisar el pago con tarjeta y Apple Pay en la app d…",
-      "version": "v99da34a3bd3c2c76",
+      "version": "vca1640c3d126290b",
       "view": "card"
     }
   },
@@ -6072,17 +5917,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -6106,10 +5946,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "Cierra o retoma «Revisar el pago con tarjeta y Apple Pay…»: su trabajo está fusionado",
-      "version": "vbb30fb452f5a1115",
+      "version": "v31b7ce1b616e5c00",
       "view": "card"
     }
   },
@@ -6284,17 +6124,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -6318,10 +6153,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "La tarea «Revisar el pago con tarjeta y Apple Pay…» tenía cambios sin guardar en 1 ficher…",
-      "version": "v8a6b6b852d71f6e9",
+      "version": "v5d563fd96e901837",
       "view": "card"
     }
   },
@@ -6502,17 +6337,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -6536,10 +6366,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "La tarea programada «Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública» no pudo arrancar",
-      "version": "v43cf9383edb2bbb1",
+      "version": "vb73fefe92da0a933",
       "view": "card"
     }
   },
@@ -6714,17 +6544,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -6748,10 +6573,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "El orquestador se cortó a medias: decide si lo repite",
-      "version": "va03d74aa16d78a52",
+      "version": "v99a0de8330f57756",
       "view": "card"
     }
   },
@@ -6910,17 +6735,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -6944,10 +6764,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "Alondra no consigue terminar de atender tus peticiones",
-      "version": "v171c0d3eb0514749",
+      "version": "v355d5a88f8e04fbe",
       "view": "card"
     }
   },
@@ -7091,17 +6911,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 0
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 1
           }
         ],
@@ -7125,10 +6940,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v3fa78b997b670005"
+        "version": "v30f6c6b272e0f87c"
       },
       "title": "Hecho",
-      "version": "v06614655469cf5d0",
+      "version": "vef47b3a85641be38",
       "view": "card"
     }
   },
@@ -7281,17 +7096,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 0
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 1
           }
         ],
@@ -7315,10 +7125,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v3fa78b997b670005"
+        "version": "v30f6c6b272e0f87c"
       },
       "title": "He creado la tarea «Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su…",
-      "version": "veea2d10234a0a109",
+      "version": "v1611b0eef2bddb4f",
       "view": "card"
     }
   },
@@ -7465,17 +7275,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -7499,10 +7304,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "«Revisar el pago con tarjeta y Apple Pay en la ap» no se ha convertido en tareas",
-      "version": "vaae6e81e9f3e8931",
+      "version": "vf57cfef6197cc4a1",
       "view": "card"
     }
   },
@@ -7661,17 +7466,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -7695,10 +7495,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v69721ff295da75cf"
+        "version": "v42b2bd2f911823ec"
       },
       "title": "Inicia sesión en Claude fuera de Alondra",
-      "version": "v1e45ba967c912327",
+      "version": "v7f4fb7721dc38466",
       "view": "card"
     }
   },
@@ -7898,17 +7698,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -7938,10 +7733,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v2fad3c220736e106"
+        "version": "vdeb0f87f1ac7ca66"
       },
       "title": "Bash: Run the tests of the app",
-      "version": "vb6e068d4b5323acd",
+      "version": "vc0953bbc86ae85b4",
       "view": "card"
     }
   },
@@ -8141,17 +7936,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -8181,10 +7971,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v2fad3c220736e106"
+        "version": "vdeb0f87f1ac7ca66"
       },
       "title": "⚠️ destructivo · Bash: Reset the branch to origin/main",
-      "version": "v9ae48a864248ca0b",
+      "version": "v0a1244e3a283962c",
       "view": "card"
     }
   }
