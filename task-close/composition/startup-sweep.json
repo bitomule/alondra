@@ -2,56 +2,62 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "10057a5eeda361e42b4e831bfcde6d44",
+      "fingerprint": "d0f49683fe433b34342cbbe449ad90f1",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "task-close/startup-sweep/kept-on-purpose-stays",
-          "digest": "8bf4289f3da6eb2563dd5cea33246f1ece15ae76422101322e9b40d5891597ed"
+          "digest": "bcbff101c381cc86db4f478ef50a238cd3778b8576c4794058d246f03d8f932b"
         },
         {
           "role": "child",
           "id": "task-close/startup-sweep/leftover-of-leave-is-removed",
-          "digest": "a950a0b396722de7615b669cfe58237190f1f8a50bae707964aa942da858c5d5"
+          "digest": "f5377be3d79f9f6c137476c92c44d3085b39cc8b1a9963ea710aa8607e2c05fb"
         },
         {
           "role": "child",
           "id": "task-close/startup-sweep/live-task-untouched",
-          "digest": "4bef38ab430b652bbac105a724576b21445e9d70c74104feb6b33e8610ecd42c"
+          "digest": "b49fa08cf4a8e456ee25d0089e6ab00425d550818e7543e6c290be14e7db9155"
         },
         {
           "role": "child",
           "id": "task-close/startup-sweep/no-sweep-between-starts",
-          "digest": "be84176109fd45107ca51909791449a4df93a8806b8f7d1ef1a23546af564c0f"
+          "digest": "b43725206cacc4fd9bbb140280adac326fb47bab687026b79d877c37f7a4a205"
         },
         {
           "role": "child",
           "id": "task-close/startup-sweep/reopened-task-keeps-it",
-          "digest": "42cd84e62e104e376551ddccacd35d39a0ec83e2b5482bd4d75feb6b7276fd5c"
+          "digest": "f72d8143180233993b05549860ead5210aeccf093b85c4d025a3a61fb01cf7fd"
         },
         {
           "role": "child",
           "id": "task-close/startup-sweep/two-starts-act-once",
-          "digest": "b7750fb6d61331bbced2e6a42c887b01c1ec8f34e7ce66b9b3e217e89fc417e5"
+          "digest": "34c456e2633c167d9fce22b93495f4725ec497a3f80e63a116448ebb1aafb4b2"
         },
         {
           "role": "child",
           "id": "task-close/startup-sweep/unknown-folder-untouched",
-          "digest": "8c4130fe9d48e96e46eebd8aa0733e89adc09faa8b51e00070c4ded6bdce0ac8"
+          "digest": "c7520a4e0d28ff8de109bd0a4d010ddcb143ef958795c690a9aa1ac1df4a003e"
         },
         {
           "role": "child",
           "id": "task-close/startup-sweep/unrecorded-leftover-is-found",
-          "digest": "86c377bc161d9ce253c1010627d6ac7c9e6f99f17f886ec9d0b218952faa69aa"
+          "digest": "76f85961de3c0f7ba98a23238e3cfd5cda4ecb6f58b77b7b3433a6814df53576"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ]
+      ],
+      "model": "claude-opus-5-6"
+    },
+    {
+      "fingerprint": "10057a5eeda361e42b4e831bfcde6d44",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "aa84dd0d39ffe2ec059ec50c73ef586e",
