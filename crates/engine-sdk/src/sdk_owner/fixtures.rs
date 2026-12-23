@@ -372,8 +372,16 @@ impl Hosts for ProcessHosts {
         alondra_process_group::alive(process).unwrap()
     }
 
+    /// Opening a FIFO for writing blocks until a reader opens it, so a command that is gone would
+    /// leave the test blocked for good, outside any wait that could give up. Without a reader the
+    /// open fails at once.
     fn release_background_command(&self) {
-        std::fs::write(format!("{}.release", self.capture.display()), "done\n").unwrap();
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let release = format!("{}.release", self.capture.display());
+        let mut fifo = std::fs::OpenOptions::new().write(true).custom_flags(libc::O_NONBLOCK).open(&release)
+            .unwrap_or_else(|error| panic!("the background command no longer waits for its release at {release}: {error}"));
+        fifo.write_all(b"done\n").unwrap();
     }
 
     fn end_background(&self, processes: &[alondra_process_group::Member]) {
