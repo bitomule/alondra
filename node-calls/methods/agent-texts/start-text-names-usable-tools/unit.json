@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b70b8b25b5fcd270684cd5ecd74aba67",
+      "fingerprint": "a76edfc6789c0075231ba9549804ee09",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -27,6 +27,11 @@
           "digest": "a4c67c660492a19c85ba305219e14d61"
         },
         {
+          "role": "implementation",
+          "id": "plugin/evals/research-ends-in-plan-card/graders/plan-card.md#implements: node-calls/agent-texts",
+          "digest": "edbadb429f6cc390f05dd2e789aa11b2"
+        },
+        {
           "role": "meaning",
           "id": "rule",
           "digest": "f46c6914e5f1b7260a019755047d7483"
@@ -47,6 +52,11 @@
           "digest": "1b45a541743fb8525e049ac3c3037499"
         }
       ]
+    },
+    {
+      "fingerprint": "b70b8b25b5fcd270684cd5ecd74aba67",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
