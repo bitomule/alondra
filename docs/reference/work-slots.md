@@ -30,7 +30,7 @@ A task that got a slot owns it until it ends or waits for another task.
 | What the task does | Its slot |
 | --- | --- |
 | A turn, its commands, continuous integration, a validation, a merge, a step Alondra takes for it | It uses it and counts as working |
-| It waits for the user: a question, an action, a delivery to review | It lends it |
+| It waits for the user with nothing of its own running: a question, an action, a delivery to review | It lends it |
 | Nobody can move it: a usage limit, a pause, the Mac's memory or disk, its provider's service | It lends it |
 | It waits for another task, or it ended | It is free |
 

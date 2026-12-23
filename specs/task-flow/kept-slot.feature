@@ -4,7 +4,8 @@ Feature: A task keeps its working slot until it ends or waits for another task
   A task that got a working slot owns it until it ends or waits for another task. While the task or
   Alondra does something for it (a turn, its own commands, continuous integration, a validation, the
   reading of its commit, a merge, a step Alondra takes), it uses the slot and counts as working.
-  While it waits for the user, or is stopped with nobody able to move it (its account's usage limit,
+  While it waits for the user with nothing of its own running, or is stopped with nobody able to move
+  it (its account's usage limit,
   a pause, the Mac's memory or disk, its provider's service), it lends the slot: it does not count as
   working, another task may work meanwhile, and the slot is still its own. When what stopped it ends,
   it goes on at once, ahead of everything that waits, even if more tasks than the limit work for a
@@ -165,4 +166,4 @@ Feature: A task keeps its working slot until it ends or waits for another task
     Given the same generated histories
     When each step of each history is applied
     Then the tasks with an agent that the gate counts as working are the ones the header counts as working
-    And no task that waits for the user is counted as working
+    And no task that waits for the user with nothing of its own running is counted as working
