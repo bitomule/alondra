@@ -3345,3 +3345,108 @@ fn validations_stored_by_version_0_3_97_read_with_the_same_kind_state_and_finger
     assert_eq!(items, kinds.map(|(name, kind)| (format!("billing/{name}"), kind, ValidationState::Met, format!("sha256:{name}"))));
     assert!(!validation(&read).by_probata());
 }
+
+// ---- A card a task's node writes belongs to the task ----
+
+const TOOLCHAIN: &str = "Go back to the previous toolchain?";
+
+/// A question of `agent` on `task` to the user, `blocking` or not, replacing `replaces`.
+fn toolchain_ask(id: &str, task: &str, title: &str, blocking: bool, replaces: Option<&str>) -> Command {
+    let options = vec![QuestionOption { id: "yes".into(), label: "Go back".into(), description: Some("The task builds with the previous toolchain".into()) }];
+    let mut card = CardSpec::question(title, &options);
+    card.replaces = replaces.map(Into::into);
+    Command::AskQuestion {
+        attachments: vec![], interaction_id: id.into(), scope: Scope::Task { task_id: task.into() }, recipient: Recipient::User,
+        body: title.into(), blocking, options, card,
+    }
+}
+/// Task `t` without stages whose session `a` asked the user `TOOLCHAIN` as card "old"; then `a`
+/// ended without resuming and a new session `b` holds `t` now. Task `t2` is at work in session `c`.
+fn taken_over(blocking: bool) -> DomainState {
+    let mut s = unstaged();
+    must(&mut s, node("a"), toolchain_ask("old", "t", TOOLCHAIN, blocking, None));
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: true });
+    must(&mut s, Actor::System, Command::AdmitExecution { provider: Default::default(), task_id: "t".into(), agent_id: "b".into(),
+        conversation: "conversation-2".into(), instance: "instance-2".into(), host: "sdk-host".into(), model: None, account: None, leaves_limit: None });
+    assert_eq!(the(&s, "t").agent_id, Some(AgentId::from("b")), "session b holds the task now");
+    task(&mut s, "t2", None);
+    must(&mut s, Actor::System, Command::RegisterAgent { agent_id: "c".into(), name: "c".into(), at: 0 });
+    must(&mut s, Actor::System, Command::AdmitExecution { provider: Default::default(), task_id: "t2".into(), agent_id: "c".into(),
+        conversation: "conversation-t2".into(), instance: "instance-t2".into(), host: "sdk-host".into(), model: None, account: None, leaves_limit: None });
+    assert!(s.open(&s.interactions[&InteractionId::from("old")]), "the card of session a is still open");
+    s
+}
+fn open_ids(s: &DomainState, reader: Actor, task: &str) -> Vec<String> {
+    s.open_cards(&reader, Some(&task.into())).iter().map(|i| i.id.0.clone()).collect()
+}
+
+// spec: task-flow/card-owner/listed-by-the-next-session [unit]
+#[test]
+fn the_session_that_holds_the_task_now_lists_the_card_an_earlier_session_wrote() {
+    let s = taken_over(false);
+    assert_eq!(open_ids(&s, node("b"), "t"), vec!["old"]);
+    assert_eq!(s.interactions[&InteractionId::from("old")].card.effective_title(), TOOLCHAIN);
+    assert_eq!(open_ids(&s, node("c"), "t"), Vec::<String>::new(), "a session of another task reads none of them");
+}
+
+// spec: task-flow/card-owner/withdrawn-then-delivered [unit]
+#[test]
+fn the_session_that_holds_the_task_now_withdraws_the_earlier_card_and_delivers() {
+    let mut s = taken_over(false);
+    let refused = exec(&mut s, node("b"), present("final")).unwrap_err();
+    assert_eq!(refused.code, "unanswered_questions", "{refused}");
+    assert!(refused.message.contains(TOOLCHAIN), "{refused}");
+
+    must(&mut s, node("b"), Command::Withdraw { interaction_id: "old".into() });
+    let old = &s.interactions[&InteractionId::from("old")];
+    assert!(old.withdrawn && matches!(old.payload, InteractionPayload::Question { answer: None, .. }), "closed without an answer");
+
+    must(&mut s, node("b"), present("final"));
+    assert_eq!(the(&s, "t").final_presentation, Some("final".into()), "the final result waits for the user's review");
+    assert_aggregate_rules(&s);
+}
+
+// spec: task-flow/card-owner/replaced-by-the-next-session [unit]
+#[test]
+fn the_session_that_holds_the_task_now_replaces_the_earlier_card() {
+    let mut s = taken_over(false);
+    must(&mut s, node("b"), toolchain_ask("new", "t", "Keep the current toolchain?", false, Some("old")));
+    assert!(!s.open(&s.interactions[&InteractionId::from("old")]), "the earlier card is closed");
+    assert_eq!(open_ids(&s, node("b"), "t"), vec!["new"]);
+}
+
+// spec: task-flow/card-owner/held-to-the-card-rules [unit]
+#[test]
+fn the_session_that_holds_the_task_now_is_held_to_the_rules_of_the_earlier_card() {
+    let mut s = taken_over(true);
+    let refused = exec(&mut s, node("b"), toolchain_ask("new", "t", "Keep the current toolchain?", true, None)).unwrap_err();
+    assert_eq!(refused.code, "ask_already_open", "{refused}");
+
+    let mut s = taken_over(true);
+    let effects = must(&mut s, user(), Command::RequestClarification { interaction_id: "old".into(), reason: ClarificationReason::Unclear, text: None }).effects;
+    assert!(effects.iter().any(|e| matches!(e, DomainEffect::NotifyAgent { agent_id, interaction_id: Some(card), .. } if agent_id.0 == "b" && card.0 == "old")),
+        "the request reaches session b: {effects:?}");
+    let refused = exec(&mut s, node("b"), toolchain_ask("new", "t", "Keep the current toolchain?", true, None)).unwrap_err();
+    assert_eq!(refused.code, "clarification_pending", "{refused}");
+}
+
+// spec: task-flow/card-owner/only-the-tasks-node [unit]
+#[test]
+fn only_the_node_of_the_cards_task_acts_on_a_nodes_card() {
+    let mut s = taken_over(false);
+    must(&mut s, orchestrator(), Command::PublishInformation {
+        attachments: vec![], interaction_id: "theirs".into(), scope: Scope::Task { task_id: "t".into() }, recipient: Recipient::Agent { agent_id: "b".into() },
+        body: "Which account the task uses".into(), card: CardSpec::new(CardKind::Know, "Which account?").content(ContentKind::Report, "The task's account"),
+    });
+    let attempts = [
+        (node("c"), Command::Withdraw { interaction_id: "old".into() }, "old"),
+        (node("c"), toolchain_ask("other", "t2", "Keep the current toolchain?", false, Some("old")), "old"),
+        (node("b"), Command::Withdraw { interaction_id: "theirs".into() }, "theirs"),
+        (orchestrator(), Command::Withdraw { interaction_id: "old".into() }, "old"),
+    ];
+    for (who, what, card) in attempts {
+        let shown = format!("{who:?} {what:?}");
+        assert_eq!(super::lifecycle_tests::refused_unchanged(&mut s, who, what), "forbidden", "{shown}");
+        assert!(!s.interactions[&InteractionId::from(card)].withdrawn, "{card} stays open");
+    }
+}

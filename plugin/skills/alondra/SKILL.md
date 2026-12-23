@@ -171,8 +171,9 @@ Prefer a recommendation whenever you can make one.
 
 Never send the same card twice. Before a card about something you already asked, call
 `open_cards` with your task: if one of yours is still open about it, send the new card with
-`replaces` set to its id (or `withdraw` it). A new plan or a new final result replaces the open
-one of your task by itself.
+`replaces` set to its id (or `withdraw` it). A card an earlier session of your task wrote is
+yours too: it shows there, and you replace or withdraw it the same way. A new plan or a new final
+result replaces the open one of your task by itself.
 
 Everything the user reads must be clear on its own: a card's `need`, `why` and `content`, and a
 result's title and summary. Say the work or the decision itself, never process jargon, steps
