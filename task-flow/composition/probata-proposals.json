@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e1daa5ebb74c559be82269482540841f",
+      "fingerprint": "d9541c47f594647b2cff99ff8300700a",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -25,6 +25,16 @@
           "role": "child",
           "id": "task-flow/probata-proposals/an-approved-file-outside-the-folders-is-retired",
           "digest": "bccd25bc5c2dfb4b8d5a18ce72d98f8b0274099123b25543484c889acd1ea591"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-proposals/approved-and-merged-is-read-from-main",
+          "digest": "eb2d9692763676907bbb359f8c79c1c7fe236ccbdbb7f769eaf98e4adbe5893a"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-proposals/approved-and-not-merged-is-still-applied",
+          "digest": "a0bf323495b1e48093ea37de4efd1bcc8e23cf305569a055192269a1e4d60358"
         },
         {
           "role": "child",
@@ -57,6 +67,11 @@
           "digest": "49c029304d9ad5d43df60a99d405afa9e391c82279fe1a669bea4a8740638945"
         }
       ]
+    },
+    {
+      "fingerprint": "e1daa5ebb74c559be82269482540841f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "2c8c7aa7962811251616fd597da1b69a",
