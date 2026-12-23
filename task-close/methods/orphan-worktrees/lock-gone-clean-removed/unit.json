@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "01c932bc7ab86450554cad2bef609074",
+      "fingerprint": "1cc506bcc4504f11a3cff2dae0633440",
       "verdict": "unmet",
       "evidence": [],
       "inputs": [
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/lifecycle.rs",
-          "digest": "898caa4918b5cc0564068dcdb907f75a"
+          "digest": "1ec3186b124f7a3d11d4df1ee6a23d6b"
         },
         {
           "role": "implementation",
@@ -187,6 +187,11 @@
           "digest": "e283c1ec39563d57529c86a7ab7782e1"
         }
       ]
+    },
+    {
+      "fingerprint": "01c932bc7ab86450554cad2bef609074",
+      "verdict": "unmet",
+      "evidence": []
     },
     {
       "fingerprint": "a5c1f4571f547ef2517179e5afe76567",
