@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b2e59d4a8c692b977a437cf69a183624",
+      "fingerprint": "4a2faf01121396f99146d764598a61d9",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/mcp_servers.rs",
-          "digest": "d25277cc8131bdf65613234da08164c4"
+          "digest": "ae86f7b6f01caf3e8c87acd720f08c18"
         },
         {
           "role": "implementation",
@@ -37,6 +37,11 @@
           "digest": "38f6b5401cf0704d531e72a4d2642718"
         }
       ]
+    },
+    {
+      "fingerprint": "b2e59d4a8c692b977a437cf69a183624",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d0bc02d3d4f2c4100a63fa3ea4b58f3f",

@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "27f655a267e34ac9bc8db7124d260102",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/card-owner/held-to-the-card-rules",
+          "digest": "1b82efcae5d33178c70cf816e78dba16b3736afc852040e76bdf580a159ef6b2"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/card-owner/listed-by-the-next-session",
+          "digest": "92e9fa7465b5f64635c51604e573d3f8708f3e55c249137ccd9d1f2fe47d4aaf"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/card-owner/only-the-tasks-node",
+          "digest": "1d3961c0596e30bc2db044d06a2df36dc4a9ad3db9b4caf87898e6c8bcb2baf5"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/card-owner/replaced-by-the-next-session",
+          "digest": "c8eff73939724d0e72cbb91ab1da72842f01adda947760da2dd204705046b3e7"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/card-owner/withdrawn-then-delivered",
+          "digest": "d0a6e50685bd00d728bff7b8f60db6cbef8820a66638bbb43ad9218936ceb8cc"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}

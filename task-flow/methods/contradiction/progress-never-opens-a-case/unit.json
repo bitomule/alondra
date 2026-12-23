@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "4d73b5ff697af6b3ec9fb08629b44ece",
+      "fingerprint": "ea5e3d820ba3a77fcc0c987d2371b875",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -293,6 +293,11 @@
         },
         {
           "role": "implementation",
+          "id": "crates/test_support.rs",
+          "digest": "cedd336c8b522e48c567d01a7d0a98e3"
+        },
+        {
+          "role": "implementation",
           "id": "docs/architecture/specs.md#Specs > What is guaranteed",
           "digest": "49ff8da5a660e4472d7a04556fde89e8"
         },
@@ -317,6 +322,16 @@
           "digest": "486907da20907ca83a0805112eea0de5"
         }
       ]
+    },
+    {
+      "fingerprint": "325c5722ea8751235cd0304779f3dd61",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
+      "fingerprint": "4d73b5ff697af6b3ec9fb08629b44ece",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "e6d8fb37bb5ad84d32e79879450ecfc4",
@@ -620,16 +635,6 @@
     },
     {
       "fingerprint": "c366dd94b3b7b54d60f44a7e3422359f",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "e13fd118f1f194308ca2f8e57953ea04",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "252dacadfb01c831e723b9c17ec9e98b",
       "verdict": "met",
       "evidence": []
     }
