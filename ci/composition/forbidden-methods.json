@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "0bc07aaaa122f74212a7859df438bdb1",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "ci/forbidden-methods/a-build-and-a-test-run-no-clippy",
+          "digest": "c4f5d323b51a684c3c753998f760a9a2a7417bc4752a33ae1834494401161097"
+        },
+        {
+          "role": "child",
+          "id": "ci/forbidden-methods/a-forbidden-method-fails-the-check",
+          "digest": "6358477a205270fe77ba60b2909939903ad425a6e08e445b7d622cc673f226c4"
+        },
+        {
+          "role": "child",
+          "id": "ci/forbidden-methods/ci-and-release-still-refuse-it",
+          "digest": "9c82e85965200179302f01caeda2b1ab31d85df2730297691392ee771df028b2"
+        },
+        {
+          "role": "child",
+          "id": "ci/forbidden-methods/no-forbidden-method-in-the-tree",
+          "digest": "18a387f316f4cf0629be01777a94f84e4606e6a4a3fae059f7404227c214ca9d"
+        },
+        {
+          "role": "child",
+          "id": "ci/forbidden-methods/only-the-forbidden-methods-are-required",
+          "digest": "83adf5e624f9f3cbf5ee471fbe7146e640032e75c0c792c9605660e5f7fe8390"
+        },
+        {
+          "role": "child",
+          "id": "ci/forbidden-methods/the-full-lint-stays-informative",
+          "digest": "6a6ec5ed5b27debe59818fd5fac711714c8dbd9aaa6a30f78bb2fdc3352a8ec6"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
