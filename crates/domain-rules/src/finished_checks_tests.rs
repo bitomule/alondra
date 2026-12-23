@@ -262,7 +262,7 @@ fn the_news_waits_for_a_command_that_runs_and_goes_with_its_end() {
     told_beside(&s, "gh run watch 42");
 }
 
-// spec: task-flow/finished-checks/kept-while-busy-or-waiting-2 [unit]
+// spec: task-flow/finished-checks/kept-while-busy-or-waiting [unit]
 #[test]
 fn the_news_waits_for_the_users_answer_and_goes_with_it() {
     let mut s = in_a_turn();
@@ -278,7 +278,7 @@ fn the_news_waits_for_the_users_answer_and_goes_with_it() {
     told_beside(&s, "The user answered: Yes");
 }
 
-// spec: task-flow/finished-checks/kept-while-busy-or-waiting-3 [unit]
+// spec: task-flow/finished-checks/kept-while-busy-or-waiting [unit]
 #[test]
 fn the_news_waits_for_the_task_it_waits_for_and_goes_with_its_end() {
     let mut s = in_a_turn();
@@ -293,7 +293,7 @@ fn the_news_waits_for_the_task_it_waits_for_and_goes_with_its_end() {
     told_beside(&s, "was cancelled");
 }
 
-// spec: task-flow/finished-checks/kept-while-busy-or-waiting-4 [unit]
+// spec: task-flow/finished-checks/kept-while-busy-or-waiting [unit]
 #[test]
 fn the_news_waits_for_the_users_pause_and_goes_with_its_end() {
     let mut s = in_a_turn();
@@ -310,7 +310,7 @@ fn the_news_waits_for_the_users_pause_and_goes_with_its_end() {
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow/finished-checks/kept-while-busy-or-waiting-5 [unit]
+// spec: task-flow/finished-checks/kept-while-busy-or-waiting [unit]
 #[test]
 fn the_news_waits_for_the_usage_limit_and_goes_with_its_renewal() {
     let mut s = in_a_turn();
@@ -391,8 +391,7 @@ fn several_pull_requests_of_a_task_are_told_in_one_turn() {
     assert_eq!(told(&s).last().unwrap(), &format!("{LINT_FAILED}\n{}", PASSED.replace("#7", "#8")));
 }
 
-// spec: task-flow/finished-checks/restart-neither-loses-nor-repeats-2 [unit]
-// spec: task-flow/finished-checks/restart-neither-loses-nor-repeats-3 [unit]
+// spec: task-flow/finished-checks/restart-neither-loses-nor-repeats [unit]
 #[test]
 fn a_restart_neither_loses_the_news_nor_repeats_it() {
     let starts = |s: &DomainState| {
@@ -462,7 +461,7 @@ fn a_task_whose_specs_cannot_be_written_stops_reading_a_step_and_its_node_is_tol
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow/alondra-step/step-without-owner-wakes-2 [unit]
+// spec: task-flow/alondra-step/step-without-owner-wakes [unit]
 #[test]
 fn a_step_nothing_alive_takes_when_alondra_starts_again_wakes_the_node_once() {
     let mut s = in_a_turn();
@@ -482,7 +481,6 @@ fn a_step_nothing_alive_takes_when_alondra_starts_again_wakes_the_node_once() {
 }
 
 // spec: task-flow/alondra-step/stored-stuck-tasks-go-on [unit]
-// spec: task-flow/alondra-step/stored-stuck-tasks-go-on-2 [unit]
 #[test]
 fn a_task_an_earlier_version_left_stuck_goes_on_with_what_its_checks_say() {
     for (run, line) in [(passed(), PASSED), (failed(&["CI"]), "The checks of your pull request example/repo#7 failed on 1a2b3c4: CI. Fix them and push.")] {

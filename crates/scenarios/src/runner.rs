@@ -6,7 +6,7 @@ use alondra_engine_sdk::sdk_owner::SdkOwners as _;
 use crate::checkpoint::{self, Files};
 use crate::claude_peer::{Activity, Hosts, Seen};
 use crate::error::ScenarioError;
-use crate::format::{Checkpoint, Expect, GithubChange, Scenario, Step, parse_duration};
+use crate::format::{Checkpoint, ChecksState, Expect, GithubChange, Scenario, Step, parse_duration};
 use crate::http::{PHONE_SECRET, Phone};
 use crate::timing::{self, Timings};
 use alondra_agent_runtime::owned_host::{HostLauncher, HostSpawn, Launcher};
@@ -981,6 +981,15 @@ impl Context<'_> {
                 GithubChange::ApproveReview { number } => self.github.set_verdict(*number, alondra_domain_model::MergeVerdict::mergeable()),
                 GithubChange::Conflict { number } => self.github.set_merge_state(*number, alondra_engine_ports::github::MergeState::Conflicting),
                 GithubChange::Resolve { number } => self.github.set_merge_state(*number, alondra_engine_ports::github::MergeState::Clean),
+                GithubChange::Checks { number, run, failed, required } => {
+                    use alondra_engine_ports::github::Checks;
+                    self.github.require_checks(*number, &required.iter().map(String::as_str).collect::<Vec<_>>());
+                    self.github.set_checks(*number, match run {
+                        ChecksState::Running => Checks::Pending,
+                        ChecksState::Finished if failed.is_empty() => Checks::Passed,
+                        ChecksState::Finished => Checks::Failed(failed.clone()),
+                    });
+                }
                 GithubChange::RateLimit { lasts } => self.github.rate_limit(parse_duration(lasts)?),
                 GithubChange::HoldGraphql { lasts } => self.github.hold_graphql(parse_duration(lasts)?),
             },

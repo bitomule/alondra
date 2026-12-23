@@ -488,6 +488,13 @@ pub enum MainLedger {
     Own,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ChecksState {
+    Running,
+    Finished,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case", deny_unknown_fields)]
 pub enum GithubChange {
@@ -519,6 +526,9 @@ pub enum GithubChange {
     Conflict { number: u64 },
     /// The PR's conflicts are resolved: nothing the base requires is missing.
     Resolve { number: u64 },
+    /// The checks of the PR's last commit run or finished, with `failed` those that failed and
+    /// `required` those its base requires.
+    Checks { number: u64, run: ChecksState, #[serde(default)] failed: Vec<String>, #[serde(default)] required: Vec<String> },
     /// The account spends GitHub's rate limit: GitHub refuses every call for `lasts`, a duration.
     RateLimit { lasts: String },
     /// GitHub refuses GraphQL for `lasts`, a duration, and answers REST.

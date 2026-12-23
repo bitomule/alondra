@@ -238,6 +238,24 @@ async fn a_change_approved_after_the_folder_was_released_is_written_and_wakes_th
     driver.stop().unwrap();
 }
 
+// spec: task-flow/alondra-step/stored-stuck-tasks-go-on [unit]
+#[tokio::test(flavor = "multi_thread")]
+async fn specs_approved_and_never_written_are_written_and_told_once_when_alondra_starts() {
+    let (slice, worktree, mut driver, card) = deciding_a_change();
+    assert_eq!(slice.domain.engine().release_idle_worktrees(&TASK.into()).await.unwrap().0, 1);
+    slice.answer(&card, Hold::APPROVE, None).unwrap();
+    let before = raw_prompts(&slice).len();
+
+    slice.run(&Actor::System, "start", Command::RecoverStoppedTasks { release: "0.3.108".into() });
+    assert!(write_owed(&*slice.domain).await, "the approved change is written");
+    assert!(!write_owed(&*slice.domain).await, "and nothing is owed any more");
+
+    assert!(worktree.root.is_dir(), "the folder came back");
+    received(&slice, &mut driver, before, &[PARTIAL_PATH, "Commit them exactly as they are"]);
+    assert!(slice.domain.state().unwrap().open_user_card(&TASK.into()).is_none());
+    driver.stop().unwrap();
+}
+
 // spec: task-close/idle-worktree-release/approved-specs-keep-folder [unit]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_folder_approved_specs_are_about_to_be_written_in_is_not_released() {

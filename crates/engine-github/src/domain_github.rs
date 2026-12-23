@@ -632,11 +632,16 @@ pub struct FakeObserver(
     pub std::sync::Mutex<Vec<(u64, String)>>,
     pub std::sync::Mutex<Option<GhFailure>>,
     pub std::sync::atomic::AtomicUsize,
+    /// What GitHub says keeps every pull request from merging.
+    pub std::sync::Mutex<Result<MergeVerdict, GhFailure>>,
 );
 #[cfg(test)]
 impl FakeObserver {
     pub fn new() -> Self {
-        Self(Default::default(), Default::default(), Default::default(), Default::default())
+        Self(Default::default(), Default::default(), Default::default(), Default::default(), std::sync::Mutex::new(Ok(MergeVerdict::Unknown)))
+    }
+    pub fn answer_verdict(&self, verdict: Result<MergeVerdict, GhFailure>) {
+        *self.4.lock().unwrap() = verdict;
     }
     pub fn set(&self, number: u64, facts: Result<PrFacts, GhFailure>) {
         self.0.lock().unwrap().insert(number, facts);
@@ -654,6 +659,10 @@ impl PrObserver for FakeObserver {
                 facts
             });
         Box::pin(async move { facts })
+    }
+    fn verdict_of<'a>(&'a self, _: &'a PullRequest) -> alondra_engine_ports::github::Pending<'a, MergeVerdict> {
+        let verdict = self.4.lock().unwrap().clone();
+        Box::pin(async move { verdict })
     }
     fn close<'a>(&'a self, _: &'a str, _: &'a str, number: u64, expected: &'a alondra_domain_model::ProviderPrKey, comment: &'a str) -> Closed<'a> {
         self.3.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -1519,6 +1528,94 @@ pub mod tests {
     }
 
     /// F-GH-8: GitHub's spent API limit resets by itself: no read and no close raises a card.
+    fn checks(run: ChecksRead) -> Result<PrFacts, GhFailure> {
+        Ok(PrFacts { checks_run: run, ..facts(HEAD, PrState::Open) })
+    }
+
+    fn finished(failed: &[&str]) -> ChecksRead {
+        ChecksRead::Finished { failed: failed.iter().map(|name| (*name).to_owned()).collect() }
+    }
+
+    fn recorded(domain: &DomainRuntime) -> Option<ChecksRun> {
+        domain.state().unwrap().pr_checks.get(&"pr".into()).map(|checks| checks.run.clone())
+    }
+
+    fn ended(failed: &[&str], optional: &[&str]) -> Option<ChecksRun> {
+        let names = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
+        Some(ChecksRun::Finished { failed: names(failed), optional: names(optional) })
+    }
+
+    // spec: task-flow/finished-checks/each-finish-told-once [unit]
+    #[tokio::test]
+    async fn the_watcher_records_each_end_of_the_checks_once() {
+        let (_fixture, domain) = open("checks-once");
+        registered(&domain);
+        let observer = FakeObserver::new();
+        let mut failures = ObservationFailures::default();
+        for (read, expected) in [
+            (ChecksRead::Unreported, Some(ChecksRun::Running)), (ChecksRead::Running, Some(ChecksRun::Running)),
+            (finished(&["lint"]), ended(&["lint"], &[])), (ChecksRead::Running, Some(ChecksRun::Running)), (finished(&[]), ended(&[], &[])),
+        ] {
+            observer.set(7, checks(read.clone()));
+            reconcile(&domain, &observer, &mut failures).await.unwrap();
+            assert_eq!(recorded(&domain), expected, "{read:?}");
+            let revision = domain.state().unwrap().revision;
+            for _ in 0..5 {
+                reconcile(&domain, &observer, &mut failures).await.unwrap();
+            }
+            assert_eq!(domain.state().unwrap().revision, revision, "{read:?} read again changes nothing");
+        }
+    }
+
+    // spec: task-flow/finished-checks/optional-failure-delivers [unit]
+    #[tokio::test]
+    async fn a_failed_check_the_base_does_not_require_is_recorded_as_optional() {
+        let (_fixture, domain) = open("checks-optional");
+        registered(&domain);
+        let observer = FakeObserver::new();
+        let blocked = |name: &str| MergeVerdict::Blocked { blockers: vec![MergeBlocker::RequiredCheckFailing { name: name.into() }] };
+        observer.answer_verdict(Ok(blocked("test")));
+        observer.set(7, checks(finished(&["test", "coverage"])));
+        reconcile(&domain, &observer, &mut ObservationFailures::default()).await.unwrap();
+        assert_eq!(recorded(&domain), ended(&["test"], &["coverage"]));
+    }
+
+    // spec: task-flow/finished-checks/failed-checks-wake-the-node [unit]
+    #[tokio::test]
+    async fn failed_checks_wait_for_github_to_say_which_are_required_only_while_it_limits_the_calls() {
+        let (_fixture, domain) = open("checks-limited");
+        registered(&domain);
+        let observer = FakeObserver::new();
+        observer.set(7, checks(finished(&["lint"])));
+        observer.answer_verdict(Err(GhFailure::RateLimited(alondra_engine_ports::github_limit::RateLimit::primary("API rate limit exceeded for user ID 1."))));
+        let mut failures = ObservationFailures::default();
+        reconcile(&domain, &observer, &mut failures).await.unwrap();
+        assert_eq!(recorded(&domain), None, "the next round asks again");
+        observer.answer_verdict(Err("HTTP 502".into()));
+        reconcile(&domain, &observer, &mut failures).await.unwrap();
+        assert_eq!(recorded(&domain), ended(&["lint"], &[]), "with no answer every failed check counts");
+    }
+
+    // spec: task-flow/finished-checks/restart-neither-loses-nor-repeats [unit]
+    #[tokio::test]
+    async fn checks_that_finished_while_alondra_was_stopped_are_recorded_on_its_first_read() {
+        let (fixture, domain) = open("checks-restart");
+        registered(&domain);
+        let observer = FakeObserver::new();
+        observer.set(7, checks(ChecksRead::Running));
+        reconcile(&domain, &observer, &mut ObservationFailures::default()).await.unwrap();
+        drop(domain);
+        observer.set(7, checks(finished(&["lint"])));
+        let domain = crate::unwired(&fixture.0).unwrap();
+        reconcile(&domain, &observer, &mut ObservationFailures::default()).await.unwrap();
+        assert_eq!(recorded(&domain), ended(&["lint"], &[]));
+        let revision = domain.state().unwrap().revision;
+        drop(domain);
+        let domain = crate::unwired(&fixture.0).unwrap();
+        reconcile(&domain, &observer, &mut ObservationFailures::default()).await.unwrap();
+        assert_eq!(domain.state().unwrap().revision, revision, "a second restart repeats nothing");
+    }
+
     #[tokio::test]
     async fn githubs_api_limit_never_raises_a_card_in_the_watcher() {
         let limit = GhFailure::RateLimited(alondra_engine_ports::github_limit::RateLimit::primary("API rate limit exceeded for user ID 1."));

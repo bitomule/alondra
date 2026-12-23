@@ -5,7 +5,7 @@
 //! session that runs ends with its result or its process dies where Alondra sees it, and a fact the
 //! daemon did not take is sent again.
 use alondra_domain_model::slot::HostIncarnation;
-use alondra_domain_model::{RuntimeObservation, TaskId};
+use alondra_domain_model::{PrId, RuntimeObservation, TaskId};
 use alondra_foundation::Millis;
 use proptest::prelude::*;
 use std::collections::{BTreeMap, VecDeque};
@@ -33,6 +33,9 @@ pub(super) enum Turn {
     Empty,
     /// The node hands Alondra a command to run with run_command and ends its turn.
     RunCommands,
+    /// The node does what its role does next: whoever plans sends its specs with its plan, whoever
+    /// implements opens the pull request and hands it over, and the validator sends the work back.
+    NextStep,
     /// The same, and it asks the user something it waits for: its command runs with a card open.
     RunCommandsAndAsk,
     /// The node declares it waits for the next task and ends its turn.
@@ -65,6 +68,12 @@ pub(super) enum Action {
     WorkEnds { task: usize, notifies: bool },
     /// The oldest command Alondra runs for the task ends.
     CommandEnds(usize),
+    /// The checks of the task's open pull request finish, with a failure or without one.
+    ChecksEnd { task: usize, failed: bool },
+    /// The checks of the task's open pull request run again.
+    ChecksRun(usize),
+    /// Whether writing approved specs in a task's folder fails.
+    SpecsFail(bool),
     /// The session leaves the next input it is offered untaken.
     IgnoresNextInput(usize),
     HostDies(usize),
@@ -166,6 +175,9 @@ pub(super) struct World {
     pub turns_ended: BTreeMap<TaskId, usize>,
     /// The calls of run_command whose command Alondra runs, by task, oldest first.
     pub commands: BTreeMap<TaskId, VecDeque<String>>,
+    /// How the checks of each pull request finished, with a failure or not; one not here runs its checks.
+    pub checks: BTreeMap<PrId, bool>,
+    pub specs_fail: bool,
     seq: u64,
 }
 
@@ -173,7 +185,7 @@ impl World {
     pub fn new(script: Vec<Turn>, slots: usize) -> Self {
         Self {
             hosts: BTreeMap::new(), closing: BTreeMap::new(), retired: Vec::new(), slots, memory_tight: false, disk_full: false, usage_until: None,
-            orchestrator_answers: true, now: 1_800_000_000_000, script, turns_ended: BTreeMap::new(), commands: BTreeMap::new(), seq: 0,
+            orchestrator_answers: true, now: 1_800_000_000_000, script, turns_ended: BTreeMap::new(), commands: BTreeMap::new(), checks: BTreeMap::new(), specs_fail: false, seq: 0,
         }
     }
 
@@ -286,6 +298,36 @@ pub(super) fn history_with_slot_changes() -> impl Strategy<Value = History> {
     ];
     let any = (script, 1..=3usize, prop::collection::vec(action, 1..40)).prop_map(|(script, slots, actions)| History { script, slots, depends: None, moves_slots: true, actions });
     prop_oneof![3 => any.clone(), 1 => any.prop_map(cleans_up_in_the_queue)]
+}
+
+/// Histories whose first task goes in stages and whose nodes send specs with their plans, open pull
+/// requests whose checks finish, are validated and sent back, while the writing of the approved specs
+/// fails, hosts die, and the user answers and pauses.
+pub(super) fn history_with_checks_and_roles() -> impl Strategy<Value = History> {
+    let turn = prop_oneof![
+        5 => Just(Turn::NextStep),
+        2 => Just(Turn::OpenPr),
+        1 => Just(Turn::DeliverPr),
+        1 => Just(Turn::RunCommands),
+        1 => Just(Turn::WaitForTasks),
+        1 => Just(Turn::AskUser),
+        2 => Just(Turn::Empty),
+    ];
+    let script = prop::collection::vec(turn, 0..6).prop_map(|rest| std::iter::once(Turn::NextStep).chain(rest).collect::<Vec<_>>());
+    let action = prop_oneof![
+        5 => action(),
+        5 => task().prop_map(Action::TurnEnds),
+        4 => task().prop_map(|task| Action::User(UserAct::Answer, task)),
+        3 => (task(), any::<bool>()).prop_map(|(task, failed)| Action::ChecksEnd { task, failed }),
+        1 => task().prop_map(Action::ChecksRun),
+        1 => any::<bool>().prop_map(Action::SpecsFail),
+        2 => task().prop_map(Action::HostDies),
+        1 => task().prop_map(Action::CommandEnds),
+        1 => task().prop_map(|task| Action::User(UserAct::Pause, task)),
+        1 => task().prop_map(|task| Action::User(UserAct::Resume, task)),
+        1 => Just(Action::Restart),
+    ];
+    (script, 1..=3usize, prop::collection::vec(action, 1..50)).prop_map(|(script, slots, actions)| History { script, slots, depends: None, moves_slots: false, actions })
 }
 
 /// The same history after the user accepted the delivery of the second task over a lowered limit, and
