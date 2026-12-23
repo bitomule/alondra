@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "cf3c850c27cd9cb633ea27e6453aa695",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/alondra-step/change-of-agent-nobody-takes",
+          "digest": "7bf749e8d1652118db46553295ddedd453893474a114dd0d138774df59d23b94"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/alondra-step/nobody-on-it-is-impossible",
+          "digest": "d719f8ce40fd8f0872f39261c5947a5964851496841b11c7a2314a17d4960ff5"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/alondra-step/step-without-owner-wakes",
+          "digest": "f5a65ee06ae7e77a7358712b6d9e7b532b52cd0b48c7567f82a1d8fa27b7fee8"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/alondra-step/stored-stuck-tasks-go-on",
+          "digest": "41346a4239d9f9d893176917f5b439a112d8250e46629c5e0bdca0d4dd2e574f"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-opus-5-6"
+    }
+  ]
+}
