@@ -297,3 +297,40 @@ fn a_message_after_the_merge_holds_the_cleanup_until_a_final_result_answers_it()
     assert_eq!(s.tasks[&TASK.into()].state, TaskState::Done);
     super::lifecycle_tests::assert_aggregate_rules(&s);
 }
+
+/// The user accepted a result without code, and its node opens a pull request while it cleans up.
+#[test]
+fn a_pull_request_opened_after_the_user_accepted_puts_the_task_back_in_progress_until_it_is_presented() {
+    let mut s = world();
+    must(&mut s, Actor::System, Command::RegisterAgent { agent_id: NODE.into(), name: NODE.into(), at: 0 });
+    sdk_turn(&mut s, TASK, NODE);
+    let answer = vec![DeliveryTarget::Text { text: "Done".into() }];
+    let present = |s: &mut DomainState, id: &str, targets: Vec<DeliveryTarget>| must(s, node(NODE), Command::PresentResult {
+        checklist: Vec::new(), attachments: vec![], task_id: TASK.into(), interaction_id: id.into(), body: "Done".into(),
+        card: CardSpec::delivery("Review the result", &targets, true), targets, is_final: true, nothing_to_review: false,
+    });
+    present(&mut s, "answer", answer.clone());
+    must(&mut s, user(), Command::AcceptDelivery { presentation_id: "answer".into(), targets: answer });
+    assert!(s.in_cleanup(&s.tasks[&TaskId::from(TASK)]));
+
+    must(&mut s, node(NODE), Command::RegisterPr {
+        task_id: TASK.into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1,
+        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
+    });
+    let task = &s.tasks[&TaskId::from(TASK)];
+    assert_eq!((task.state, task.final_presentation.as_ref(), task.wrap_up.asked_at), (TaskState::Running, None, None), "it closes nothing while that work waits");
+    assert!(!s.item(&s.interactions[&InteractionId::from("answer")]).pending, "the result the user accepted never comes back to them");
+    let told = s.lifecycle_journal[&TaskId::from(TASK)].iter().rev().find_map(|record| match record {
+        LifecycleRecord::HandedBack { text, .. } => text.clone(),
+        _ => None,
+    });
+    assert!(told.is_some_and(|told| told.contains("pull request #1")), "its node is told to present it");
+
+    present(&mut s, "pr-result", targets());
+    assert_eq!(s.tasks[&TaskId::from(TASK)].state, TaskState::ForYourReview);
+    must(&mut s, user(), Command::AcceptDelivery { presentation_id: "pr-result".into(), targets: targets() });
+    must(&mut s, Actor::System, Command::ObservePrState {
+        pr_id: "pr".into(), head: "head1".into(), base: "main".into(), state: PrState::Merged, merged_head: Some("head1".into()),
+    });
+    assert!(s.in_cleanup(&s.tasks[&TaskId::from(TASK)]), "once merged, it closes as any other");
+}
