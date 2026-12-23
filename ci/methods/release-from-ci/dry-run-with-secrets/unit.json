@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e41499bbdb74621d437146b00e3bedca",
+      "fingerprint": "2b0bbb23005cbcbc0c305f5771080bd5",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "deploy/brew/upgrade-rehearsal.py",
-          "digest": "16bc9d2488d6c0693dea34280ca95b3a"
+          "digest": "8a3d56dd637bfd1915bb9265a90d6536"
         },
         {
           "role": "implementation",
@@ -97,6 +97,11 @@
           "digest": "47c8694a42544927c02f2a8cf6e02f82"
         }
       ]
+    },
+    {
+      "fingerprint": "e41499bbdb74621d437146b00e3bedca",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ae58a0adf5c93cd98892b6c3940c0d8a",
