@@ -172,6 +172,7 @@ targets = [
   ["crates/scenarios/cases/a-presented-pull-request-whose-ledger-expired-lists-it-again/scenario.toml", "//crates/scenarios:scenarios_test"],
   ["crates/scenarios/cases/a-presented-pull-request-whose-only-conflicts-are-ledgers-is-brought-up-to-date/scenario.toml", "//crates/scenarios:scenarios_test"],
   ["crates/scenarios/cases/a-presented-pull-request-with-a-real-conflict-is-refused-as-before/scenario.toml", "//crates/scenarios:scenarios_test"],
+  ["crates/scenarios/cases/a-task-without-approved-specs-is-not-delivered-while-its-commit-lists-scenarios-as-not-validated/scenario.toml", "//crates/scenarios:scenarios_test"],
   ["crates/scenarios/cases/a-task-without-stages-validates-what-its-change-left-stale-before-its-first-delivery/scenario.toml", "//crates/scenarios:scenarios_test"],
   ["crates/scenarios/cases/a-validator-that-merges-main-delivers-the-merged-commit/scenario.toml", "//crates/scenarios:scenarios_test"],
   ["crates/scenarios/cases/adopted-host-has-no-turn/scenario.toml", "//crates/scenarios:scenarios_test"],
