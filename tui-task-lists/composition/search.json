@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "0516a5f616109a509ffec068a1817fef",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "tui-task-lists/search/cleared-task-keeps-the-detail",
+          "digest": "7b57088d2f808fb2e55cc9297ac48cdc3a2e86524a04e9c010a85ddbd86df879"
+        },
+        {
+          "role": "child",
+          "id": "tui-task-lists/search/closing-selects-the-task",
+          "digest": "dc2d77d51b621c28634a06c4d3183f971c265b951d22616fdcfab60394c997cb"
+        },
+        {
+          "role": "child",
+          "id": "tui-task-lists/search/down-walks-results",
+          "digest": "5b98e69c35cdb26ffdba4f8f1ab83e531e9d76bf74648e8da3617b965474d0d6"
+        },
+        {
+          "role": "child",
+          "id": "tui-task-lists/search/no-results-esc-restores",
+          "digest": "75ae5d072b7c1483ec7c34c298d68984302320b3aa47ea8a9e02a14047e8c45f"
+        },
+        {
+          "role": "child",
+          "id": "tui-task-lists/search/nothing-asked-under-three",
+          "digest": "395634a339220fc31e181564e9cc57f6e87bf432a0d3e6a54c8531c994c78096"
+        },
+        {
+          "role": "child",
+          "id": "tui-task-lists/search/results-replace-the-list",
+          "digest": "774b2bf15bcbf39ae0f29cca2714a86729c5d15ae7bba59fe29412a97642431e"
+        },
+        {
+          "role": "child",
+          "id": "tui-task-lists/search/search-reads-well",
+          "digest": "7343ba356223c0ab8848358d3d0c4cf0d4c441d9d8214c761cc20967c6ff95ef"
+        },
+        {
+          "role": "child",
+          "id": "tui-task-lists/search/selects-inside-a-folded-group",
+          "digest": "2344d8c0b10e5a624c0f88c2b560b388fb39f22edbd447badf501c191f2d1823"
+        },
+        {
+          "role": "child",
+          "id": "tui-task-lists/search/typing-asks-again",
+          "digest": "c753fd53c6e31cbc8f19cc9c479fd341bb0f139c6ee292250e77f4e203df41e7"
+        },
+        {
+          "role": "child",
+          "id": "tui-task-lists/search/up-walks-results",
+          "digest": "6e060075be17d341cac375e57a2ad2589cb3eff6c7cc85b606c4a46831d115cc"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
