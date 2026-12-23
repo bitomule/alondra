@@ -14,12 +14,14 @@ other component with specs.
 <!-- section: task-screens.waiting-group-overview explains: task-screens.waiting-group, decision:three-task-counts -->
 
 Every open task is in one of three groups, and every surface counts it there. «Bandeja» holds the
-tasks that wait for the user: a question, an action, a test, or a result or plan to review.
-«Trabajando» holds the tasks that use a slot of the working limit, so with 3 of 3 slots in use it
-says 3; a task that is closing and still has its slot is one of them. A task that lends its slot
-while it waits is not. «En cola» holds the rest: tasks waiting for a slot, memory, disk, a usage
-limit, the provider, another task or a step, and tasks the user paused. Each row still says what it
-waits for, and when new starts are held the queued group says why.
+tasks that wait for the user with nothing of their own running: a question, an action, a test, or a
+result or plan to review. «Trabajando» holds the tasks that use a slot of the working limit, so with
+3 of 3 slots in use it says 3; a task that is closing and still has its slot is one of them, and so
+is a task whose command still runs while a card of it waits for the user. That card is in the inbox
+of cards from the start, and the task moves to «Bandeja» when the command ends. A task that lends its
+slot while it waits is not working. «En cola» holds the rest: tasks waiting for a slot, memory, disk,
+a usage limit, the provider, another task or a step, and tasks the user paused. Each row still says
+what it waits for, and when new starts are held the queued group says why.
 
 ## Groups of several tasks
 <!-- section: task-screens.request-groups-overview explains: task-screens.request-groups -->

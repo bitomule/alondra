@@ -3,9 +3,10 @@
 Feature: Every open task is in the inbox, working or queued
   An open task is in exactly one of three groups, and every surface (the task list, the header,
   the Mac window, the TUI, `alondra status` and the Live Activity) counts it in that one.
-  «Bandeja»: it waits for the user (a question, an action, a test, a result or a plan to review),
-  even while a command of its own still runs. «Trabajando»: it uses a slot of the working limit: a
-  turn, a step Alondra takes for it, or commands that still run. «En cola»: everything else that is
+  «Bandeja»: it waits for the user (a question, an action, a test, a result or a plan to review)
+  with nothing of its own running. «Trabajando»: it uses a slot of the working limit: a
+  turn, a step Alondra takes for it, or commands that still run, even while a card of it waits for
+  the user; that card is in the inbox of cards from the start. «En cola»: everything else that is
   open: it waits for a free slot, memory, disk, a usage limit, the provider's service, another task
   or a step, or the user paused it. A task that owns a slot and lends it while it waits does not use
   it; below, a task that holds a slot is one that uses it. A task that ended is in none. Each row
@@ -49,11 +50,20 @@ Feature: Every open task is in the inbox, working or queued
     Then the group "Bandeja" holds both tasks
 
   @id:question-while-commands-run @unit
-  Scenario: A task that asks the user while its command runs is in the inbox
-    Given a task's node asked the user a question and ended its turn while 1 of its commands still runs
+  Scenario Outline: A task that waits for the user while its command runs is working until the command ends
+    Given a task's node ended its turn with <card> while 1 of its commands still runs
     When the task list is shown in Spanish
-    Then the task is in the group "Bandeja"
+    Then the task is in the group "Trabajando"
+    And the header counts it in "1 trabajando" and not as "en bandeja"
+    And the inbox of cards lists that card
+    And after the command ends and the turn that reads its outcome ends, with the card still open, the task is in the group "Bandeja"
     And the header counts it in "1 en bandeja" and not as "trabajando"
+
+    Examples:
+      | card                             |
+      | a question to the user           |
+      | a result the user must review    |
+      | a plan the user must approve     |
 
   @id:resumed-task-that-waits-for-room @unit
   Scenario: A task the user paused, or resumed while it waits for a slot, is queued
