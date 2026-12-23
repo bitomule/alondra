@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "1d1ed7580d29755d4689925f0c77ebc9",
+      "fingerprint": "3d7fc9bfa9e7383a5c07b3d8442f41a9",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "BUILD.bazel",
-          "digest": "51c2882acd2f67698fb6d499e291a1da"
+          "digest": "7bf1b122b4b02651a1fe1b7a67787af3"
         },
         {
           "role": "implementation",
@@ -29,12 +29,12 @@
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/draw.rs",
-          "digest": "5203b0c5a0e95185b9ebb6869c04c7a6"
+          "digest": "ae2be38d7f8a214add579169526aaae2"
         },
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/tests/shots.rs",
-          "digest": "e426e825cadc99171067fa26045dab8d"
+          "digest": "41b9aa60d22bd6b2975169f2ba4cedd4"
         },
         {
           "role": "implementation",
@@ -204,7 +204,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "e24646a53a53bdc707fac5968a6dc6d9"
+          "digest": "151689ea41a68b3db9d42eaf63d47cd1"
         },
         {
           "role": "runner",
@@ -222,6 +222,11 @@
           "digest": "1abb4a79ee846032f5646513eec7c88d"
         }
       ]
+    },
+    {
+      "fingerprint": "1d1ed7580d29755d4689925f0c77ebc9",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "1ea10ff5aea01e2019b89f41bcfb1444",
@@ -530,11 +535,6 @@
     },
     {
       "fingerprint": "07ec0468633de6e08e5cdcf7e8ace662",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "835a5c87bb759ca782bf7e8098403ec9",
       "verdict": "met",
       "evidence": []
     }

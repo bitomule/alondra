@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "c31a5f5e56570b6a0f3a10e46a41b764",
+      "fingerprint": "c40fbe45cda28be1a1634e8c3625c45e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -104,7 +104,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-worktrees/src/idle_worktrees.rs",
-          "digest": "b8a71651c55248c8469211b9ef1f6a6a"
+          "digest": "3409fe94e13fe7b371f98cf970d8ae48"
         },
         {
           "role": "implementation",
@@ -159,7 +159,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "e24646a53a53bdc707fac5968a6dc6d9"
+          "digest": "151689ea41a68b3db9d42eaf63d47cd1"
         },
         {
           "role": "runner",
@@ -172,6 +172,11 @@
           "digest": "b1227d03c9c300403022bffdc0aa05d5"
         }
       ]
+    },
+    {
+      "fingerprint": "c31a5f5e56570b6a0f3a10e46a41b764",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "1318a59c71712f92aee2b914fff13a2a",
@@ -480,11 +485,6 @@
     },
     {
       "fingerprint": "b999fbafbba8808f6366b62b75db00bb",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "4a12af50b15ae7856c1f912f40390964",
       "verdict": "met",
       "evidence": []
     }
