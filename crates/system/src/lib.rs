@@ -273,6 +273,9 @@ impl Worktrees for GitWorktrees {
     fn recreate<'a>(&'a self, original: &'a Path, slug: &'a str, branch: Option<&'a str>) -> Git<'a, Result<alondra_engine_ports::worktrees::Recreated, LaunchError>> {
         Box::pin(launch_worktree::recreate(original, slug, branch))
     }
+    fn replace<'a>(&'a self, lost: &'a Path, slug: &'a str, branch: Option<&'a str>, root: Option<&'a alondra_core::options::WorktreesRoot>) -> Git<'a, Result<(PathBuf, alondra_engine_ports::worktrees::Recreated), LaunchError>> {
+        Box::pin(launch_worktree::replace(lost, slug, branch, root))
+    }
     fn is_broken(&self, dir: &Path) -> bool {
         broken_worktree::is_broken(dir)
     }

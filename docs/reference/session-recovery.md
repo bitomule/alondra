@@ -15,6 +15,11 @@ Sometimes Claude ends every host before saying anything even though the folder a
 
 Every end of a host has a typed outcome: it gave its result, it ended without a result (even with exit code 0), the session it should resume is missing, it could not be spawned, Alondra stopped it because it wrote nothing for its input, or Alondra restarted. The outcome is recorded in the same step that records the host dead, and the input it was handed stays owed. The task keeps the slot it owns, and its next host takes that input. A missing session goes on in a new session at once and is never resumed again. Failures in a row are counted, a start that never ran included; a restart of Alondra does not count, and a result resets the count. A host is alive, dead or unknown: after a restart, a host whose process still exists but has not reported is unknown, and no other host starts for its task and its folder stays until its owner attaches and it reports, while a host whose process is gone is dead at once. Stop cards written by 0.3.102 for a lost host are withdrawn after the update and their tasks go on.
 
+## A lost folder
+<!-- section: session-recovery.lost-folder-overview explains: session-recovery.lost-folder, decision:a-host-never-ends-silent -->
+
+A task's folder is recreated where it was from its branch, whether the task made it or inherited it from the task it continues. When git cannot recreate it there, the task gets a new folder on the worktrees volume from its branch, or from the default branch when its pull request is merged and the branch is gone, records it and goes on in a new session. A folder that comes back at the same path before the next launch is used as it is. A message to a task whose folder is lost is accepted and reaches its next host. Cancelling is never the only way out.
+
 ## Cards left by the previous version
 <!-- section: session-recovery.old-cards-overview explains: session-recovery.old-cards -->
 
