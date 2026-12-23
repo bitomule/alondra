@@ -134,5 +134,54 @@ class WorkflowContract(unittest.TestCase):
         self.assertFalse(any("--config=" in line or "buildbuddy" in line for line in ci_flags))
 
 
+CLIPPY_FLAGS = "--@rules_rust//rust/settings:clippy_flags="
+CLIPPY_ASPECT = "--aspects=@rules_rust//rust:defs.bzl%rust_clippy_aspect"
+CLIPPY_OUTPUTS = "--output_groups=+clippy_checks"
+
+
+class ForbiddenMethods(unittest.TestCase):
+    def setUp(self):
+        self.lines = (ROOT / ".bazelrc").read_text().splitlines()
+
+    def flags(self, command):
+        return [line.split(None, 1)[1] for line in self.lines if line.startswith(command + " ")]
+
+    # spec: ci/forbidden-methods/a-build-runs-clippy [unit]
+    def test_an_ordinary_build_runs_clippy(self):
+        build = self.flags("build")
+        self.assertIn(CLIPPY_ASPECT, build)
+        self.assertIn(CLIPPY_OUTPUTS, build)
+
+    # spec: ci/forbidden-methods/a-test-runs-clippy [unit]
+    def test_a_test_run_keeps_clippy(self):
+        for line in self.lines:
+            if line.startswith(("test ", "test:")):
+                self.assertNotRegex(line, "--(no)?aspects|clippy|--output_groups|--config=clippy")
+
+    # spec: ci/forbidden-methods/only-the-forbidden-methods-are-required [unit]
+    def test_the_required_lint_is_the_forbidden_methods_alone(self):
+        build = self.flags("build")
+        self.assertEqual([flag for flag in build if flag.startswith(CLIPPY_FLAGS)],
+                         [CLIPPY_FLAGS + "-Aclippy::all,-Dclippy::disallowed_methods"])
+        self.assertIn("--@rules_rust//rust/settings:clippy.toml=//:clippy.toml", build)
+
+    # spec: ci/forbidden-methods/clippy-results-are-cached [unit]
+    def test_what_clippy_looked_at_may_come_from_a_cache(self):
+        rules = [rule for flag in self.flags("common") if flag.startswith("--modify_execution_info=")
+                 for rule in flag.split("=", 1)[1].split(",")]
+        self.assertIn("^Clippy$=-no-cache", rules)
+        for flag in self.flags("common") + self.flags("build"):
+            self.assertNotIn("incremental=../", flag)
+            self.assertNotRegex(flag, "clippy.*incremental")
+
+    # spec: ci/forbidden-methods/the-full-lint-stays-informative [unit]
+    def test_the_full_lint_is_required_nowhere(self):
+        full = self.flags("build:clippy")
+        self.assertTrue(any(flag.startswith(CLIPPY_FLAGS + "-Dwarnings,-Dclippy::all,") for flag in full))
+        for command in ("common", "build", "test", "common:ci", "build:ci", "test:ci",
+                        "common:release", "build:release"):
+            self.assertNotIn("--config=clippy", self.flags(command))
+
+
 if __name__ == "__main__":
     unittest.main()
