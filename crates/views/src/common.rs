@@ -70,6 +70,7 @@ pub(super) fn row(
         folded: false,
         actions: vec![],
         worktrees: vec![],
+        listed_in: None,
     }
 }
 
