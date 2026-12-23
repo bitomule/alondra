@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ada12cefcaceabaf405927646aced692",
+      "fingerprint": "3b9c53cbd2fff2a41b272289b86f68c6",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -74,12 +74,12 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/node_machine.rs",
-          "digest": "900965abed9b6f82938dce8f743479a2"
+          "digest": "0ec63df1b6340720fca3acaf6c32dead"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/read_index.rs",
-          "digest": "3331a878d20fc173df5d5ba6ea65640d"
+          "digest": "0d1341ad2ad2cf9eafa73be7a54aa4ae"
         },
         {
           "role": "implementation",
@@ -89,7 +89,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/situation.rs",
-          "digest": "77d0ba08cd552295c18920a44ffb442b"
+          "digest": "d55796dc285cd08c679dbbda9822e291"
         },
         {
           "role": "implementation",
@@ -164,7 +164,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/situation_tests.rs",
-          "digest": "bb2466114c7af173fa779960fd4d464c"
+          "digest": "0796c66b74726ec109d4f90e241947d2"
         },
         {
           "role": "implementation",
@@ -314,14 +314,19 @@
         {
           "role": "test",
           "id": "crates/engine-admission/src/kept_slot_tests.rs",
-          "digest": "90173909bd3867250f17b9096065f5ee"
+          "digest": "29af1e676c47933c2703909308a34ed8"
         },
         {
           "role": "test",
           "id": "crates/scenarios/cases/an-answered-task-goes-on-at-once-and-the-other-gives-its-slot-back/scenario.toml",
-          "digest": "3c9994ae6dc51d2c3d6df180a53a4f9f"
+          "digest": "ebecd3519292c5298967339da2a199f3"
         }
       ]
+    },
+    {
+      "fingerprint": "ada12cefcaceabaf405927646aced692",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "e22e4731ec5afacc42451c98d4ee1b27",
