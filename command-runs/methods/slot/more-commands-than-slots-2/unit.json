@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "1a7e03952e381963c420d05963dae6d4",
+      "fingerprint": "df106cb9e701ed952a15bdfa9e911b40",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -69,7 +69,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "0ad9f200248ed1eec405778f2a29af2e"
+          "digest": "fb52e19c348d215a50710adc6c3019bb"
         },
         {
           "role": "runner",
@@ -79,9 +79,14 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/tasks-running-commands-fill-the-working-slots/scenario.toml",
-          "digest": "64a42d3137ae56dd596460b71efd1844"
+          "digest": "7d215be73c0c95b54244aa5ca1609e7d"
         }
       ]
+    },
+    {
+      "fingerprint": "1a7e03952e381963c420d05963dae6d4",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d00e9df715d42a34569a3648e8206fd2",
