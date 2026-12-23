@@ -33,6 +33,15 @@ only a job in `release` may add a write permission, by name.
 The workflows, the release scripts, the CI tools and the files that choose Bazel and its
 dependencies have a code owner in `.github/CODEOWNERS`.
 
+## Forbidden methods
+<!-- section: ci.forbidden-methods-overview explains: ci.forbidden-methods, decision:clippy-is-its-own-check -->
+
+An ordinary build or test compiles without clippy. One check of the ledger runs
+`bazelisk build --config=lint` over every Rust target once per round, and the `ci` and `release`
+configurations include `--config=lint`. It requires only that no method of `clippy.toml` is used:
+not the rest of clippy, nor a build without rustc warnings. `--config=clippy` reports those and
+nothing requires it.
+
 ## How GitHub Actions makes a release
 <!-- section: ci.release-from-ci-overview explains: ci.release-from-ci, decision:ci-publishes-releases -->
 
