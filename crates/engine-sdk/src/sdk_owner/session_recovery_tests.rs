@@ -611,7 +611,8 @@ async fn a_replacement_whose_owner_fails_is_stopped_and_replaced_as_one_more_fai
     next.stop().unwrap();
 }
 
-/// Alondra starts again while the task's host process still holds its lock and no owner attached.
+/// Alondra died, so its owner recorded nothing, and starts again while the task's host process still
+/// holds its lock and no owner attached.
 // spec: session-recovery/host-outcome/unknown-liveness-frees-nothing [unit]
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
@@ -625,6 +626,7 @@ async fn a_host_alondra_cannot_reach_yet_keeps_its_slot_and_its_folder_and_no_ot
     let agent = driver.agent().clone();
     assert_eq!(slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].slot.host(), driver.incarnation, "the first host is recorded");
     assert!(driver.incarnation.is_some());
+    driver.hold_ended = true;
     drop(driver);
     slice.domain = slice.restart();
     enable(&slice);
