@@ -1128,6 +1128,7 @@ dependencies = [
  "alondra-foundation",
  "alondra-host",
  "alondra-process-group",
+ "alondra-spec-cli",
  "anyhow",
  "block2",
  "dispatch2",

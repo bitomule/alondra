@@ -8,7 +8,7 @@ import unittest
 
 ROOT = Path(os.environ["TEST_SRCDIR"]) / os.environ["TEST_WORKSPACE"]
 BUILD = "bazelisk build --config=ci //crates/alondra:alondra-spec"
-VALIDATE = ".bazel-links/bazel-bin/crates/alondra/alondra-spec validate"
+VALIDATE = ".bazel-links/bazel-bin/crates/alondra/alondra-spec validate --base HEAD^1"
 
 
 def workflow_text():
@@ -50,11 +50,12 @@ class WorkflowContract(unittest.TestCase):
         workflow = json.loads(workflow_text())
         self.assertEqual(workflow["on"], {"pull_request": {"branches": ["main"]}, "workflow_dispatch": {}})
 
+    # spec: ci/changed-files/pull-request-compares-with-main [unit]
     # spec: ci/pull-request-check/builds-the-validator-from-the-pull-request [unit]
     def test_the_validator_is_built_from_the_checked_out_tree_and_run_last(self):
         steps = ci_job()["steps"]
         self.assertEqual(steps[0]["uses"].split("@")[0], "actions/checkout")
-        self.assertEqual(steps[0]["with"], {"persist-credentials": False})
+        self.assertEqual(steps[0]["with"], {"fetch-depth": 2, "persist-credentials": False})
         for node in [ci_job(), *steps]:
             self.assertNotIn("if", node)
             self.assertNotIn("continue-on-error", node)

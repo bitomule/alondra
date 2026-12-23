@@ -748,7 +748,7 @@
         "bzlTransitiveDigest": "ZTuTMGHXcKATrDSE7hB0CKevHjt7HCvOfBKUDlZAgoo=",
         "usagesDigest": "lGxGW4vqyn1XM9VSXuhvfOtbBX5iB5fiioRfiXxAj24=",
         "recordedFileInputs": {
-          "@@//Cargo.lock": "3cd073b529ff143436dbda5c00c5847898468df3edb9207b031a87374dabec07",
+          "@@//Cargo.lock": "bd076805d343e95d5b8b06d74304f54639c2464f595aaa701dedf0afe03a63ad",
           "@@//Cargo.toml": "565170ed872a5dec516265f7aa0ebcc13ef0972516116a0a92ede778e752a63b",
           "@@//crates/agent-application/Cargo.toml": "f5d4d38abc0b845ebca7e35604e97bfd27c649f978cc15f471434084376391b6",
           "@@//crates/agent-protocol/Cargo.toml": "125620e279bdef7b2ce0d2b3c57edcfd5296897a2ea47d3d4331f290adc3408b",
@@ -800,7 +800,7 @@
           "@@//crates/spec-engine/Cargo.toml": "a01fe696f2e9cda04c9844f78bc348e7e68981d2bfa9862208c8517a4019f815",
           "@@//crates/store-sqlite/Cargo.toml": "8a4f786fa11bb71ec94115ba6ad170c93b160b784087c81493061334fd24ce4e",
           "@@//crates/store/Cargo.toml": "c22827c420c91ff94f0605d75c672d2b62f337d152b0e13a4c3f86c3f6074aba",
-          "@@//crates/system/Cargo.toml": "0e61d1c3928e23f399ad8b143ff6075f96518a001fc0cfbbd4a3bda235c19438",
+          "@@//crates/system/Cargo.toml": "cf70c5167ee3c5a54aba8cae271baaa7fb7131bde0b5a62dc5c041f0ee2e279c",
           "@@//crates/view-model/Cargo.toml": "73d7a81961ec6794d734fa3eaf6e42e898cd5ed21e05ca97af2ed3fb7591f803",
           "@@//crates/views/Cargo.toml": "8c4b5dc47142709c3858ed0a2fc1e373f1a59ec55778134cbe3352da9990bad5",
           "@@//tools/ci/Cargo.toml": "d9f5409f9709336b395211f0fc407c2c1bccd505d3928e8358ba81ce8aab989d"

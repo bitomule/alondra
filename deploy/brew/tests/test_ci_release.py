@@ -84,7 +84,7 @@ class Job(unittest.TestCase):
             self.job(*arguments)
 
     def shipped(self):
-        labels = set(local.RELEASE_TARGETS.values()) - {ci.SPEC_VALIDATOR}
+        labels = set(local.RELEASE_TARGETS.values()) - {local.SPEC_VALIDATOR}
         return [call for call in self.world.commands('bazelisk') if labels & set(call)]
 
     def assert_nothing_built_or_sent(self):
@@ -234,6 +234,49 @@ class CiReleaseTests(Job):
         self.refused(RuntimeError, 'The spec ledger does not validate this commit: legacy/all-tests')
         self.assert_nothing_built_or_sent()
 
+    # spec: ci/changed-files/release-refuses-uncovered [unit]
+    def test_a_changed_file_without_a_spec_is_refused_before_building(self):
+        self.with_secrets()
+        self.world.without_spec = ['tools/report.py']
+        self.refused(RuntimeError, 'These changed files have no spec: tools/report.py')
+        self.assert_nothing_built_or_sent()
+
+    # spec: ci/changed-files/release-base [unit]
+    def test_a_checkout_of_one_commit_brings_its_history_before_it_compares(self):
+        self.with_secrets()
+        self.world.shallow = True
+        self.job()
+        self.assertEqual(self.world.compared_with, 'ru1e')
+
+    def test_a_history_that_cannot_be_read_stops_the_job_before_building(self):
+        self.with_secrets()
+        self.world.shallow = self.world.history_unreadable = True
+        self.refused(RuntimeError, 'The history of this commit could not be read')
+        self.assert_nothing_built_or_sent()
+
+    def test_a_dry_run_names_the_files_without_a_spec_and_goes_on(self):
+        self.world.without_spec = ['tools/report.py']
+        said = io.StringIO()
+        with contextlib.redirect_stderr(said):
+            self.job('--dry-run')
+        self.assertIn('These changed files have no spec: tools/report.py. A release would stop here.', said.getvalue())
+        self.assertNotIn('ledger does not validate', said.getvalue())
+
+    def test_specs_or_a_base_that_cannot_be_read_never_pass_as_nothing_left(self):
+        self.with_secrets()
+        self.world.unreadable = [{'code': 'unreadable_base', 'path': '.', 'line': 0, 'message': 'git finds no commit `ru1e`'}]
+        self.refused(RuntimeError, 'The specs of this commit cannot be read: git finds no commit `ru1e`')
+        self.assert_nothing_built_or_sent()
+
+    # spec: ci/changed-files/release-base [unit]
+    def test_a_release_compares_with_the_later_of_the_previous_release_and_the_rule(self):
+        for released, base in ((False, 'ru1e'), (True, 'alondra-v0.3.105')):
+            with self.subTest(released):
+                self.world.rule_released = released
+                self.assertEqual(local.changed_since(), base)
+                local.spec_listing()
+                self.assertEqual(self.world.compared_with, base)
+
     def test_a_dry_run_says_what_the_ledger_lacks_and_goes_on(self):
         self.world.ledger = ['legacy/all-tests']
         said = io.StringIO()
@@ -309,7 +352,7 @@ class CiReleaseTests(Job):
                 calls = world.calls[called:]
                 self.assertEqual((len(world.signed), len(world.notarized)), (signed, notarized))
                 self.assertEqual([call for call in calls if call[0] in ('bash', 'xcrun', 'codesign', 'security')], [])
-                self.assertEqual([call for call in calls if call[0] == 'bazelisk' and set(call) & (set(local.RELEASE_TARGETS.values()) - {ci.SPEC_VALIDATOR})], [])
+                self.assertEqual([call for call in calls if call[0] == 'bazelisk' and set(call) & (set(local.RELEASE_TARGETS.values()) - {local.SPEC_VALIDATOR})], [])
                 self.assertEqual([label for call in calls if 'test' in call for label in call if label in local.RELEASE_ONLY_TESTS], list(local.RELEASE_ONLY_TESTS))
                 [rehearsal] = [call for call in calls if call[0] == sys.executable]
                 rehearsed = pathlib.Path(rehearsal[rehearsal.index('--new') + 1])
