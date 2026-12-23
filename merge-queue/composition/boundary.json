@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "22f4f5a1b1e86c26bd535922136b8e56",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "merge-queue/boundary/runs-only-in-the-task-worktree",
+          "digest": "0f45ae7a5c481536132871ae0126a49a847101c9bb201341748bd069973b5bc4"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
