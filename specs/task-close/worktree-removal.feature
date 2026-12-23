@@ -4,8 +4,10 @@ Feature: Every end of a task releases its worktrees
   Every end of a task, delivered, cancelled or archived, removes every worktree it holds
   from disk and from git's list. A worktree with nothing unsaved is removed without asking.
   One with uncommitted files or commits on no remote goes to a single card per task, where
-  the user discards the work or keeps the worktree; only keeping it leaves it on disk. Leaving
-  a session open on the card of a close that failed keeps the session, never the worktree.
+  the user discards the work or keeps the worktree. Only two things leave a worktree on disk: the
+  user keeping it, and a lock another program put on it, for as long as that lock lasts, as
+  "task-close.orphan-worktrees" says. Leaving a session open on the card of a close that failed
+  keeps the session, never the worktree.
 
   @id:every-end-removes @unit
   Scenario Outline: Each way a task ends removes a clean worktree
@@ -73,7 +75,8 @@ Feature: Every end of a task releases its worktrees
     And no card about unsaved work is raised
 
   @id:ended-task-never-done-with-open-records @unit
-  Scenario: A task is never done while one of its worktrees is neither removed nor kept
-    Given any sequence of ends, answers and daemon restarts for task "t-a" with worktrees
+  Scenario: A task is never done while one of its worktrees is neither removed, kept nor left locked
+    Given any sequence of ends, answers, daemon restarts, and locks another program puts on and takes off the worktrees, for task "t-a" with worktrees
     When "t-a" is done or cancelled and its close has finished
-    Then every worktree record of "t-a" ends as "removed" or "kept by the user", or has an open unsaved work card
+    Then every worktree record of "t-a" ends as "removed" or "kept by the user", or has an open unsaved work card, or ends as "left locked" because another program had the worktree locked the last time Alondra went to release it
+    And every worktree another program has locked is still on disk
