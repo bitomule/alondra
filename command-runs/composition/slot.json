@@ -2,10 +2,25 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "824085eebe012ebcba5d971736f80baa",
+      "fingerprint": "aafa36bde694771d7f208ce9ad00a42d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "child",
+          "id": "command-runs/slot/command-after-the-merge-starts",
+          "digest": "d7117be6a12a7ae5dcd904fafa6795a2c16cc9b8d9efeb15465b64fbbbd1b5a6"
+        },
+        {
+          "role": "child",
+          "id": "command-runs/slot/command-after-the-merge-waits",
+          "digest": "4396981c428f2999a66d0e68e92a916d8204e05209b6bf6595bdea722a74a96f"
+        },
+        {
+          "role": "child",
+          "id": "command-runs/slot/command-after-the-merge-wakes",
+          "digest": "d9dfd431736ca313a7792ca0d22385fb555f4ee32c91965aab4c9124745f75b7"
+        },
         {
           "role": "child",
           "id": "command-runs/slot/command-holds-the-slot",
@@ -25,6 +40,11 @@
           "role": "child",
           "id": "command-runs/slot/lower-limit-cuts-nothing",
           "digest": "f422d58913b06213e07cbe84dce34b84cd4b6ae105ffa9f8687f6e7645e9f702"
+        },
+        {
+          "role": "child",
+          "id": "command-runs/slot/message-after-the-merge-goes-first",
+          "digest": "c4bd4a8e3a97192b857f75ded5c8f33c9deea3c1bc6ba734aec71d646ae5283f"
         },
         {
           "role": "child",
@@ -58,6 +78,11 @@
         },
         {
           "role": "child",
+          "id": "command-runs/slot/stored-command-after-the-merge-starts",
+          "digest": "f06a5d193135192f24e52f416c39971a7eab46469e7a5627f3b9ba71b3f01048"
+        },
+        {
+          "role": "child",
           "id": "command-runs/slot/stored-running-command-counts",
           "digest": "33406d5699d037152ddf80b5119851f46c878433dec5a61d7a0658ff6fa255fd"
         },
@@ -67,6 +92,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "824085eebe012ebcba5d971736f80baa",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "cec504ce52b051e8aeba6d7584310aed",
