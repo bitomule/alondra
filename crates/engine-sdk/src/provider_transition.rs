@@ -902,7 +902,7 @@ fn target_admitted(domain:&dyn Runtime,task:&TaskId)->bool{
 pub async fn pass(domain:&Arc<dyn Runtime>){
     release_finished_fences(&**domain);
     crate::spec_writes::note_settings(&**domain);
-    crate::spec_writes::write_due(&**domain);
+    crate::spec_writes::write_owed(&**domain).await;
     let owed:Vec<TaskId>={
         let read=domain.read();
         read.state().tasks.values().filter(|task|task.stages.handover.as_ref().is_some_and(StageHandover::due) && task.specs.due().is_empty() && read.state().live_continuation(&task.id).is_none()).map(|task|task.id.clone()).collect()

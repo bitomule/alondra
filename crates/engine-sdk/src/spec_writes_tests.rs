@@ -23,7 +23,7 @@ struct Worktree {
 
 impl SpecWorktrees for Worktree {
     fn own(&self, _: &DomainState, _: &TaskId) -> Option<PathBuf> {
-        Some(self.root.clone())
+        self.root.is_dir().then(|| self.root.clone())
     }
     fn repository(&self, _: &DomainState, _: &TaskId) -> Option<PathBuf> {
         Some(self.root.clone())
@@ -82,8 +82,12 @@ impl Worktree {
 /// A task without stages whose agent presented a plan with the spec of partial refunds, and the
 /// card of that plan, with the worktree port `fails` or not.
 fn presenting(fails: bool) -> (Slice, Arc<Worktree>, Driver, String) {
+    presenting_in(fails, |slice| slice.worktree.clone())
+}
+
+fn presenting_in(fails: bool, root: impl FnOnce(&Slice) -> PathBuf) -> (Slice, Arc<Worktree>, Driver, String) {
     let slice = Slice::new();
-    let worktree = Arc::new(Worktree { root: slice.worktree.clone(), fails, writes: Mutex::default() });
+    let worktree = Arc::new(Worktree { root: root(&slice), fails, writes: Mutex::default() });
     slice.domain.ports().provide::<dyn SpecWorktrees>(worktree.clone());
     slice.run(&system(), "stages", Command::RecordTaskStages { task_id: TASK.into(), staged: false, reason: "Simple work".into(), selections: BTreeMap::new() });
     let mut driver = slice.launch_with("decide:plan");
@@ -165,3 +169,58 @@ fn a_failed_write_lets_the_reminder_through() {
     driver.stop().unwrap();
 }
 
+/// A task whose agent rests while the user decides the change of its specs it drafted, with the
+/// driver of its host, its worktree and the card of the change.
+fn deciding_a_change() -> (Slice, Arc<Worktree>, Driver, String) {
+    let (slice, worktree, mut driver, card) = presenting_in(false, |slice|
+        alondra_engine_doubles::worktrees::testing::task_worktree(&slice._home.join("repository"), &alondra_engine_ports::worktrees::slug(TASK)));
+    let path = worktree.root.to_str().unwrap().to_owned();
+    slice.run(&system(), "worktree", Command::RecordTaskWorktree { task_id: TASK.into(), path, origin: WorktreeOrigin::Task, branch: None });
+    slice.answer(&card, Hold::APPROVE, None).unwrap();
+    ended_with_the_reminder_queued(&slice, &mut driver);
+    let before = raw_prompts(&slice).len();
+    assert!(write_due(&*slice.domain), "the approved spec is written");
+    received(&slice, &mut driver, before, &["Commit them exactly as they are"]);
+    let agent = Actor::Agent { agent_id: driver.agent().clone() };
+    slice.run(&agent, "ask-change", Command::RequestSpecChange { task_id: TASK.into(), reason: "A refund also returns the shipping".into() });
+    let summary = serde_json::from_value(serde_json::json!({ "headline": "Refunds return the shipping", "why": "The customer paid it too", "language": "en",
+        "blocks": [{ "kind": "text", "text": "A partial refund returns 12 EUR" }] })).unwrap();
+    slice.run(&agent, "draft-change", Command::ProposeAmendment { task_id: TASK.into(), amendment_id: "a1".into(),
+        files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(PARTIAL.replace("receives 10 EUR", "receives 12 EUR").as_str().into()))],
+        check: SpecCheck { mode: SpecMode::Committed, ..Default::default() }, summary: Some(summary) });
+    for _ in 0..400 {
+        if Slice::lifecycle(&*slice.domain).activity() == ActivityView::Resting && Slice::lifecycle(&*slice.domain).pending_inputs().is_empty() {
+            return (slice, worktree, driver, format!("{}{TASK}-a1", spec_card::AMENDMENT_PREFIX));
+        }
+        advance(&mut driver);
+    }
+    panic!("the agent never rested: {:?}", Slice::lifecycle(&*slice.domain).activity());
+}
+
+// 23 December: four tasks asked for a change of their specs and rested, and their worktrees were
+// released while the user decided. The approval found no folder to write the files in, so nothing
+// was written and nobody told the agents: each kept its slot for up to seven hours without a turn.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_approved_after_the_folder_was_released_is_written_and_wakes_the_agent() {
+    let (slice, worktree, mut driver, card) = deciding_a_change();
+    assert_eq!(slice.domain.engine().release_idle_worktrees(&TASK.into()).await.unwrap().0, 1);
+    assert!(!worktree.root.exists(), "the folder is released while the user decides");
+    let (before, written) = (raw_prompts(&slice).len(), worktree.written().len());
+
+    slice.answer(&card, Hold::APPROVE, None).unwrap();
+    assert!(write_owed(&*slice.domain).await, "the approved change is written");
+
+    assert!(worktree.root.is_dir(), "the folder came back");
+    assert_eq!(worktree.written()[written..], [PARTIAL_PATH.to_owned()]);
+    received(&slice, &mut driver, before, &[PARTIAL_PATH, "Commit them exactly as they are"]);
+    driver.stop().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_approved_specs_are_about_to_be_written_in_is_not_released() {
+    let (slice, worktree, mut driver, card) = deciding_a_change();
+    slice.answer(&card, Hold::APPROVE, None).unwrap();
+    assert_eq!(slice.domain.engine().release_idle_worktrees(&TASK.into()).await.unwrap().0, 0);
+    assert!(worktree.root.is_dir());
+    driver.stop().unwrap();
+}

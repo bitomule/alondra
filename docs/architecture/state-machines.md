@@ -1194,7 +1194,7 @@ transitions = ["Requested -> Proposed", "Proposed -> Approved", "Proposed -> Rej
 
 - **Engine**: `provider_transition::pass` first records what each concerned task's `alondra.toml`
   says (`spec_writes::note_settings`), then writes every owed file into the worktree of each task
-  no agent works in (`spec_writes::write_due`: no execution, or one with no turn, no own work, no
+  no agent works in (`spec_writes::write_owed`, which first makes again a folder released while the task rested: no execution, or one with no turn, no own work, no
   decision it waits on and no input already handed to its host, `source_inputs_unoffered`). While
   files are owed and the agent rests between turns, its SDK owner hands it nothing
   (`spec_writes::holds_inputs`), so a message queued at the turn's end (the reminder that it ended
@@ -6040,12 +6040,14 @@ truth = ["sqlite:task_worktree_records", "sqlite:task_worktrees", "sqlite:task_u
   (M-GH-9) (`crates/engine-worktrees/src/idle_worktrees.rs::release`); the rules refuse it for a task that is over or
   ending. It is refused too while a command the node handed over with `run_command` runs there, or ended and the node
   may not have read how (`crates/domain-model/src/lifecycle.rs::commands_use_worktree`, derived from the task's
-  `command_runs`, its journal and the outbox, and asked again right before the deletion). The release stops if the
+  `command_runs`, its journal and the outbox, and asked again right before the deletion). It is refused as well
+  while approved specs are owed to that folder. The release stops if the
   task's execution changes while git is read. The branch it was on is recorded first,
   the folder goes, the branch stays, and the log names the folder, the task and the reason. What a deletion cut short
   left is deleted by the next one. `idle_worktrees::restore` makes the folder again at the same path on that branch,
   or from the default branch when the branch is gone (the new session is told), before a launch or an input
   (`crates/engine-sdk/src/sdk_owner/session_recovery.rs::before_launch`, `crates/engine-sdk/src/sdk_owner.rs::restore_released`,
+  `crates/engine-sdk/src/spec_writes.rs::restore_folders` before the approved specs of a resting task are written,
   `crates/daemon-engine/src/domain_orchestrator_tools.rs::launch_guarded`), and records it again with
   `RecordTaskWorktree` (`end` back to None). The close moves it to `Removed`. A release and a restore never
   interleave: both hold `crates/engine-worktrees/src/idle_worktrees.rs::IDLE_WORKTREES`. The tasks already looked at are kept in memory only
