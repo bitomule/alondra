@@ -141,6 +141,7 @@ sh_test(
     srcs = ["run_scenarios.sh"],
     data = [":host_relay", ":scenarios_runner"] + glob(["cases/**"]),
     env = {"HOME": ".", "TEST_EXECS": "own-sandbox", "TZ": "UTC"} | RELAY_ENV,
+    tags = ["probata-data-tests"],
 )
 
 # `bazel run //crates/scenarios:accept -- <case>` writes the checkpoints of the case into the tree.
