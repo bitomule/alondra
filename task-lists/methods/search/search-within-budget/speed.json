@@ -2,10 +2,65 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f28d2b1fdfbac9f80333c7549633f425",
+      "fingerprint": "29695ef0b94db299450168fa884f2062",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "implementation",
+          "id": "apple/Data/Feed/Sources/ViewTransport.swift",
+          "digest": "4a0ca32358c051b77a849f23241dc611"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Transport/Sources/OperationAPI.swift",
+          "digest": "1524519d6a40428c8fd569c383800ccc"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/Tasks/TasksBoard.swift",
+          "digest": "855e509f04a828060a3cd856fea5b2b1"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/Tasks/TasksFeature.swift",
+          "digest": "ae6ba098a93c42c34eaafd6c4fdd326c"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/Workspace/MacPresentationFeature.swift",
+          "digest": "385a810ef2f9a0051c9c53ffba6707fc"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Tests/Tasks/TasksBoardTests.swift",
+          "digest": "66689d03afd4ce05ec38b5c8fae0b8f8"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/Snapshots/Tests/TasksSnapshotTests.swift",
+          "digest": "8d03d1221964e36b9b862fb8e9ada36d"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/iOS/UI/Sources/Tasks/TasksView.swift",
+          "digest": "a9ba26ba5aa5d7793c4b81c7bfc61b24"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/iOS/ViewsShipping/ViewsScreenView.swift",
+          "digest": "e8bb8cbd372a25b43cae42683ac3d613"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/macOS/Workspace/MacServiceWorkspace.swift",
+          "digest": "97d0d192eaaa8891c1c231a9577da810"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/views/routes.rs",
+          "digest": "5c6aae8000dd6753573075bda06e954a"
+        },
         {
           "role": "implementation",
           "id": "crates/views/src/search.rs",
@@ -809,7 +864,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-model/src/node_machine.rs",
-          "digest": "c43fbb8679d985d375fae0e5916546e7"
+          "digest": "900965abed9b6f82938dce8f743479a2"
         },
         {
           "role": "runner-input",
@@ -884,7 +939,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-model/src/read_index.rs",
-          "digest": "9bfc362684f08e1266d4a9f227e28f0a"
+          "digest": "33d83e35c4d9b5c5060a9b69963b82d1"
         },
         {
           "role": "runner-input",
@@ -919,7 +974,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-model/src/running_reason.rs",
-          "digest": "a84badf1b3878d4fde0cbeb3833b0e4d"
+          "digest": "a4d48c01744d56672a5234939b231c86"
         },
         {
           "role": "runner-input",
@@ -939,7 +994,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-model/src/slot.rs",
-          "digest": "c8818c9ede0d5e561a2a8827ba086cba"
+          "digest": "c2453d3b726cca23e62d4be30b32a8a5"
         },
         {
           "role": "runner-input",
@@ -1109,7 +1164,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-rules/src/command_run_tests.rs",
-          "digest": "536bf00c7c4246e5fa47a9e20c1ccebf"
+          "digest": "7d06a381163e40b4be94d54cbcf52b7c"
         },
         {
           "role": "runner-input",
@@ -3112,6 +3167,11 @@
           "digest": "1e63e34c4dad55d22796bb5029a39db6"
         }
       ]
+    },
+    {
+      "fingerprint": "f28d2b1fdfbac9f80333c7549633f425",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
