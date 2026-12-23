@@ -15,7 +15,7 @@
               "kind": "state",
               "label": "State",
               "tone": "neutral",
-              "value": "Waiting · 1st of 1 · your message waits for a slot"
+              "value": "Waiting · 2nd of 2 · 1 of 1 slots taken · your message waits for a slot"
             },
             {
               "kind": "request",
@@ -90,7 +90,7 @@
           "struck": false,
           "title": "Last message",
           "trailing": {
-            "at": "2026-11-15T09:02:13.000+00:00",
+            "at": "2026-11-15T09:02:43.000+00:00",
             "format": "relative",
             "kind": "time"
           },
@@ -301,7 +301,7 @@
       {
         "id": "tasks",
         "label": "Tasks",
-        "value": 2
+        "value": 3
       },
       {
         "id": "working",
@@ -316,7 +316,7 @@
       {
         "id": "queued",
         "label": "queued",
-        "value": 1
+        "value": 2
       }
     ],
     "gauges": [
