@@ -1,3 +1,4 @@
+// implements: metrics-report
 //! What sessions spend, recorded as their turns end, and each ended task folded into one row of
 //! `task_metrics` that stays when the samples it came from are pruned (`model_metrics.sql`).
 pub use alondra_engine_ports::journal::metrics::{RecordedStart, SessionStarted, Spent};

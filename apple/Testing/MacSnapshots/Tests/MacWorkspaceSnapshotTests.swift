@@ -1,3 +1,4 @@
+// implements: metrics-report
 import AlondraContract
 import AlondraDesign
 import AlondraFeatures

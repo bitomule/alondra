@@ -1,3 +1,4 @@
+// implements: metrics-report
 //! What the Metrics screen and `/metrics` sum: every ended task's own row, the weeks older ones
 //! were added into, what sessions without a task spent by day, and the daemon's releases.
 use super::DomainStore;

@@ -1,3 +1,4 @@
+// implements: metrics-report
 //! What Claude says it spent and did, read into the metrics' own terms, and recorded as each turn
 //! ends. A `result` carries `modelUsage`: per model, the running totals of the whole call,
 //! subagents included, and of the session's earlier calls when it resumed one. Each step is one

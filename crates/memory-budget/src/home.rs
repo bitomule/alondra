@@ -1,3 +1,4 @@
+// implements: daemon-memory
 //! A HOME of the size and shape of a real one: its domain database, written straight into the
 //! tables the domain loads from, so building 2,300 tasks does not cost 2,300 commands.
 use crate::test_support::Directory;

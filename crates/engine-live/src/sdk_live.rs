@@ -1,3 +1,4 @@
+// implements: task-screens
 //! What a node's Agent SDK host observes, read as the live state a node mod reports for a
 //! `claude --bg` session: the call it runs, what it said last, what it cost, what it runs in the
 //! background, its subagents, workflows and task list. The SDK's messages say all of it (the
