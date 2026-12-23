@@ -1,4 +1,5 @@
-# implements: ci/forbidden-methods, ci/pull-request-check
+# implements: ci/pull-request-check
+# implements: ci/forbidden-methods
 startup --digest_function=blake3
 common --cache_computed_file_digests=500000
 common --noworker_sandboxing
