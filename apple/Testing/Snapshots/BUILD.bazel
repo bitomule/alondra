@@ -99,6 +99,13 @@ DETAIL_SUITES = [
 
 TRIAGE_SUITE = "TriageSnapshotTests"
 
+# implements: node-content/apps/images
+# The files with a test that proves a spec rule, by the target that runs them: the tests compile in a
+# library of their own, so Probata finds their target through its data.
+SPEC_TESTS = {
+    "AlondraScreenSnapshotTests": ["Tests/DesignSnapshotTests.swift"],
+}
+
 # The suites take about 200 seconds in one simulator, so three targets run them side by side, each
 # on its own simulator slot. The last one skips what the others run: a new suite always runs.
 [
@@ -106,7 +113,7 @@ TRIAGE_SUITE = "TriageSnapshotTests"
         name = name,
         timeout = "moderate",
         bundle_id = "com.bitomule.alondra.snapshottests",
-        data = glob(["Tests/__Snapshots__/**"], allow_empty = True) + [
+        data = glob(["Tests/__Snapshots__/**"], allow_empty = True) + SPEC_TESTS.get(name, []) + [
             "Fixtures/pairing-native-label.png",
             "Fixtures/set-aside-banner-glass-text.png",
             "Fixtures/triage-native-button-label.png",
@@ -125,6 +132,7 @@ TRIAGE_SUITE = "TriageSnapshotTests"
         },
         minimum_os_version = "26.0",
         runner = ":iphone_17_pro_runner",
+        tags = ["probata-data-tests"] if name in SPEC_TESTS else [],
         test_filter = test_filter,
         test_host = ":SnapshotTestHost",
         deps = [":AlondraSnapshotTestsLib"],
