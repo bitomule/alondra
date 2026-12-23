@@ -1271,6 +1271,8 @@ impl Context<'_> {
             Step::HistoryLost { task } => self.edge(index)?.forget_history(task).map_err(|why| Self::failed(index, why))?,
             Step::SessionUnopenable { task } => self.edge(index)?.forget_sessions(task, false).map_err(|why| Self::failed(index, why))?,
             Step::ClaudeBroken { task, broken } => self.edge(index)?.set_claude_broken(task, *broken),
+            Step::LaunchRefused { task, refused } => self.edge(index)?.set_launch_refused(task, *refused),
+            Step::NewSessionUnstartable { task, unstartable } => self.edge(index)?.set_new_session_unstartable(task, *unstartable),
             Step::DeleteWorktree { task, branch, leaves } => {
                 self.delete_worktree(index, task, *branch)?;
                 if let Some(file) = leaves {

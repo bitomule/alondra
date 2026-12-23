@@ -1,6 +1,9 @@
 # spec: session-recovery/never-starts/new-session-never-starts-card [unit]
 # spec: session-recovery/never-starts/card-move-option-moves [unit]
-name = "a task whose session Claude never starts in, nor in the new session that replaced it, stops on one card that offers to move it to the other account or cancel it and never to try again, and moving it starts it there"
+# spec: session-recovery/refused-launch/refused-launch-goes-anew [unit]
+# spec: session-recovery/refused-launch/refused-new-session-card [unit]
+# spec: session-recovery/refused-launch/refused-card-move-option-moves [unit]
+name = "a task whose session Claude never starts in, nor in the new session that replaced it, stops on one card that offers to move it to the other account or cancel it and never to try again, and moving it starts it there; a task whose host Alondra refuses to launch for its startup data goes on alone in a new session, and when that one is refused too it stops on such a card, which names the refusal, and moving it starts it there"
 max_virtual = "3h"
 
 [world]
@@ -121,4 +124,104 @@ check = "hosts"
 task = "t1"
 running = 1
 sessions = 3
+last_account = "personal"
+
+[[step]]
+do = "request"
+text = "Write the release notes"
+task = "t2"
+title = "Write the release notes"
+
+[[step]]
+do = "node"
+task = "t2"
+model = "demo-model"
+
+[[step]]
+do = "present"
+task = "t2"
+id = "d2"
+text = "The release notes"
+body = "The release notes are written"
+
+[[step]]
+do = "turn_end"
+task = "t2"
+
+[[step]]
+do = "rest"
+max = "30m"
+
+[[step]]
+do = "launch_refused"
+task = "t2"
+
+[[step]]
+do = "tell"
+task = "t2"
+text = "Add the changelog too"
+
+[[step]]
+do = "rest"
+max = "1h"
+
+[[step]]
+do = "checkpoint"
+name = "refused-launch-stopped-on-one-card"
+screens = ["home", "task:t2"]
+pushes = true
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t2"
+text = "its host does not start even in a new session"
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t2"
+text = "Try again"
+present = false
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t2"
+text = "Move to"
+
+[[step.expect]]
+check = "hosts"
+task = "t2"
+running = 0
+sessions = 1
+
+[[step]]
+do = "launch_refused"
+task = "t2"
+refused = false
+
+[[step]]
+do = "answer"
+card = "host-lost-t2"
+option = "move_to:claude/personal"
+
+[[step]]
+do = "rest"
+max = "30m"
+
+[[step]]
+do = "checkpoint"
+name = "refused-launch-moved-to-the-other-account"
+screens = ["home", "task:t2"]
+pushes = true
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t2"
+text = "its host does not start even in a new session"
+present = false
+
+[[step.expect]]
+check = "hosts"
+task = "t2"
+running = 1
+sessions = 2
 last_account = "personal"
