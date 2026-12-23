@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "402c9cc6f292125e2e2d5545e6d9392b",
+      "fingerprint": "645897e03206041b636d9a3e7cf15431",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -20,6 +20,11 @@
           "role": "code",
           "id": "crates/spec-cli/Cargo.toml",
           "digest": "c3375705c0257ccb682c6db7601c58ea"
+        },
+        {
+          "role": "code",
+          "id": "crates/spec-cli/src/back.rs",
+          "digest": "7e6f6272759085464f5a6cb56a2c04e1"
         },
         {
           "role": "code",
@@ -101,7 +106,13 @@
           "id": "review",
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
-      ]
+      ],
+      "model": "claude-sonnet-5-6"
+    },
+    {
+      "fingerprint": "402c9cc6f292125e2e2d5545e6d9392b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "0fade01db9e3849fe12445069e626f91",
