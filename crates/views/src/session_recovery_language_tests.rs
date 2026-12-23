@@ -248,6 +248,7 @@ fn the_terminal_cards_of_a_task_that_cannot_start_match_their_goldens() {
 #[test]
 fn a_task_that_cannot_start_says_so_in_each_language_and_puts_nothing_in_the_inbox() {
     let mut state = presented_pr();
+    execute(&mut state, Actor::System, Command::TellNode { task_id: "t".into(), text: "Rename the button too".into(), from_user: true, answers: None });
     let inbox = state.interactions.len();
     let end = HostEnd { outcome: HostOutcome::EndedWithoutResult, error: "it said nothing".into(), session: None, release: "1.0.0".into(), counted_before: false };
     let generation = state.lifecycle_of(&"t".into()).unwrap().generation();
@@ -262,6 +263,9 @@ fn a_task_that_cannot_start_says_so_in_each_language_and_puts_nothing_in_the_inb
             assert!(task.contains(line), "{client:?}: {task}");
             let home = serde_json::to_string(&render(&state, &LiveSnapshot::default(), client, lang, if client == Client::Mac { "sidebar" } else { "home" }, "")).unwrap();
             assert!(!home.contains("cannot start: find why"), "{client:?}: the case is not the user's: {home}");
+            let (waits, attended) = match lang { Lang::En => ("Your message waits for the task to resume", "Working on your message"), Lang::Es => ("Tu mensaje espera a que la tarea se reanude", "Atendiendo tu mensaje") };
+            let card = serde_json::to_string(&render(&state, &LiveSnapshot::default(), client, lang, "card:d", "")).unwrap();
+            assert!(card.contains(waits) && !card.contains(attended), "{client:?}: nobody works on the message: {card}");
         }
     }
 }
