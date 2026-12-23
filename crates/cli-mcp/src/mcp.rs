@@ -2480,6 +2480,24 @@ mod tests {
         assert_eq!(read_skill["inputSchema"]["properties"]["name"]["enum"], json!(["alondra", "spec-design", "spec-validation"]));
     }
 
+    // spec: node-calls/agent-texts/guides-name-no-orchestrator-tool [unit]
+    #[test]
+    fn the_guides_of_a_node_name_no_tool_only_the_orchestrator_has() {
+        fn names(role: Role) -> HashSet<String> { tools(role, "Ana").as_array().unwrap().iter().map(|tool| tool["name"].as_str().unwrap().to_owned()).collect() }
+        let only_orchestrator: HashSet<String> = names(Role::Orchestrator).difference(&names(Role::Node)).cloned().collect();
+        assert!(only_orchestrator.contains("publish_information"), "{only_orchestrator:?}");
+        for (guide, text) in [
+            ("alondra", include_str!("../../../plugin/skills/alondra/SKILL.md")),
+            ("spec-design", include_str!("../../../plugin/skills/spec-design/SKILL.md")),
+            ("spec-validation", include_str!("../../../plugin/skills/spec-validation/SKILL.md")),
+        ] {
+            let words: HashSet<&str> = text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).collect();
+            let mut named: Vec<&String> = only_orchestrator.iter().filter(|tool| if tool.contains('_') { words.contains(tool.as_str()) } else { text.contains(&format!("`{tool}`")) }).collect();
+            named.sort();
+            assert!(named.is_empty(), "{guide} names {named:?}");
+        }
+    }
+
     #[test]
     fn the_section_the_effort_note_sends_the_orchestrator_to_exists() {
         assert!(skill_text(Role::Orchestrator).contains(" ## Choose the model and effort for each task "));

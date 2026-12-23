@@ -32,7 +32,10 @@ low_opt_rust_test(
     name = "cli_mcp_test",
     size = "small",
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
-    compile_data = SKILLS,
+    compile_data = SKILLS + [
+        "//:plugin/skills/spec-design/SKILL.md",
+        "//:plugin/skills/spec-validation/SKILL.md",
+    ],
     crate_name = "alondra_cli_mcp",
     crate_root = "src/lib.rs",
     edition = "2024",

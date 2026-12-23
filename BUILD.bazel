@@ -24,6 +24,8 @@ filegroup(
 exports_files(
     [
         "plugin/skills/alondra/SKILL.md",
+        "plugin/skills/spec-design/SKILL.md",
+        "plugin/skills/spec-validation/SKILL.md",
         "plugin-orchestrator/skills/alondra-orchestrator/SKILL.md",
     ],
     visibility = ["//crates/cli-mcp:__pkg__"],
