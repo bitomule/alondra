@@ -180,23 +180,18 @@ fn domain_tool(name: &str, description: &str, mut fields: Value, required: &[&st
         if name != "ask" && name != "answer_clarification" { required.push("title"); }
     }
     let description = if card { format!("{description} {}", card_contract()) } else { description.to_owned() };
-    let mut tool = json!({"name":name,"description":description,"inputSchema":{"type":"object","properties":fields,"required":required,"additionalProperties":false}});
-    if name == "ask" {
-        tool["inputSchema"]["anyOf"] = json!([{"type":"object","additionalProperties":true,"required":["title","need"]},{"type":"object","additionalProperties":true,"required":["questions"]},{"type":"object","additionalProperties":true,"required":["judges"]}]);
+    json!({"name":name,"description":description,"inputSchema":{"type":"object","properties":fields,"required":required,"additionalProperties":false}})
+}
+
+/// The sets of fields of which a call must carry one: checked on each call, never published as a
+/// top-level `anyOf`, which the Anthropic API refuses and for which Claude Code may drop the tool.
+fn alternatives(name: &str, fields: &Value) -> Option<&'static [&'static [&'static str]]> {
+    match name {
+        "ask" => Some(&[&["title", "need"], &["questions"], &["judges"]]),
+        "record_validation" => Some(&[&["results"], &["subject", "check", "verdict"]]),
+        "answer_clarification" if fields.get("text").is_some() => Some(&[&["replacement"], &["text", "title", "need", "interaction_id", "scope", "recipient"]]),
+        _ => None,
     }
-    if name == "record_validation" {
-        tool["inputSchema"]["anyOf"] = json!([
-            {"type":"object","additionalProperties":true,"required":["results"]},
-            {"type":"object","additionalProperties":true,"required":["subject","check","verdict"]}
-        ]);
-    }
-    if name == "answer_clarification" && tool["inputSchema"]["properties"].get("text").is_some() {
-        tool["inputSchema"]["anyOf"] = json!([
-            {"type":"object","additionalProperties":true,"required":["replacement"]},
-            {"type":"object","additionalProperties":true,"required":["text","title","need","interaction_id","scope","recipient"]}
-        ]);
-    }
-    tool
 }
 
 fn interaction_fields() -> Value {
@@ -2133,13 +2128,19 @@ const PROTOCOL_METADATA: [&str; 4] = ["protocol_version", "data_epoch", "command
 /// A call's arguments against the schema its tool publishes, and a clarification's corrected card
 /// against the schema of the tool it names.
 fn check_arguments(tools: &Value, name: &str, args: &Value) -> Result<(), String> {
-    let schema_of = |name: &str| tools.as_array().into_iter().flatten().find(|tool| tool["name"] == name).map(|tool| &tool["inputSchema"]);
+    let schema_of = |name: &str| tools.as_array().into_iter().flatten().find(|tool| tool["name"] == name).map(|tool| {
+        let mut schema = tool["inputSchema"].clone();
+        if let Some(sets) = alternatives(name, &schema["properties"]) {
+            schema["anyOf"] = sets.iter().map(|set| json!({"type":"object","additionalProperties":true,"required":set})).collect();
+        }
+        schema
+    });
     let Some(schema) = schema_of(name) else { return Ok(()) };
     let mut args = args.clone();
     if let Some(fields) = args.as_object_mut() {
         fields.retain(|key, _| !PROTOCOL_METADATA.contains(&key.as_str()));
     }
-    crate::mcp_arguments::check(name, schema, &args)?;
+    crate::mcp_arguments::check(name, &schema, &args)?;
     if name == "answer_clarification"
         && let Some(tool) = args.pointer("/replacement/tool").and_then(Value::as_str)
         && let Some(schema) = schema_of(tool)
@@ -2148,7 +2149,7 @@ fn check_arguments(tools: &Value, name: &str, args: &Value) -> Result<(), String
         if let Some(fields) = arguments.as_object_mut() {
             fields.retain(|key, _| key != "replaces" && !PROTOCOL_METADATA.contains(&key.as_str()));
         }
-        crate::mcp_arguments::check(tool, schema, &arguments).map_err(|problem| format!("replacement: {problem}"))?;
+        crate::mcp_arguments::check(tool, &schema, &arguments).map_err(|problem| format!("replacement: {problem}"))?;
     }
     Ok(())
 }
@@ -3897,8 +3898,13 @@ mod card_tool_tests {
         assert_eq!((results["minItems"].as_u64(), results["maxItems"].as_u64()), (Some(1), Some(100)));
         assert_eq!(results["items"]["required"], json!(["subject", "check", "verdict"]));
         assert_eq!(tool["inputSchema"]["required"], json!(["task_id"]));
-        let alternatives = tool["inputSchema"]["anyOf"].as_array().unwrap();
-        assert!(alternatives.iter().any(|one| one["required"] == json!(["results"])) && alternatives.iter().any(|one| one["required"] == json!(["subject", "check", "verdict"])));
+        let one = json!({"subject":"billing/refunds","check":"composition","verdict":"met"});
+        let mut single = one.clone();
+        single["task_id"] = json!("t-1");
+        assert_eq!(check_arguments(&catalog, "record_validation", &single), Ok(()));
+        assert_eq!(check_arguments(&catalog, "record_validation", &json!({"task_id":"t-1","results":[one]})), Ok(()));
+        let neither = check_arguments(&catalog, "record_validation", &json!({"task_id":"t-1"})).unwrap_err();
+        assert!(neither.contains("missing `results` or missing `subject`, `check`, `verdict`"), "{neither}");
     }
 
     #[test]
@@ -4002,6 +4008,30 @@ mod card_tool_tests {
             }
             assert!(problems.is_empty(), "{problems:#?}");
         }
+    }
+
+    #[test]
+    fn no_tool_schema_has_a_union_at_its_top_level_that_makes_claude_drop_the_tool() {
+        for role in [Role::Node, Role::Orchestrator] {
+            for tool in tools(role, "User").as_array().unwrap() {
+                let schema = tool["inputSchema"].as_object().unwrap();
+                for union in ["anyOf", "oneOf", "allOf"] {
+                    assert!(!schema.contains_key(union), "{} publishes a top-level {union}", tool["name"]);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_call_that_carries_none_of_its_alternative_fields_is_refused_with_all_of_them() {
+        for role in [Role::Node, Role::Orchestrator] {
+            let tools = tools(role, "User");
+            let ask = json!({"interaction_id":"q","scope":{"kind":"task","task_id":"t"},"recipient":{"kind":"user"},"why":"x","blocking":true});
+            let refused = check_arguments(&tools, "ask", &ask).unwrap_err();
+            assert!(refused.contains("missing `title`, `need` or missing `questions` or missing `judges`"), "{refused}");
+        }
+        let refused = check_arguments(&tools(Role::Orchestrator, "User"), "answer_clarification", &json!({"id":"card-1"})).unwrap_err();
+        assert!(refused.contains("missing `replacement` or missing `text`"), "{refused}");
     }
 
     #[test]

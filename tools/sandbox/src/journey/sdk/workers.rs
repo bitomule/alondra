@@ -1,3 +1,4 @@
+// implements: task-close
 //! A worker of the Agent SDK from launch to close: a scheduled task starts through the SDK host; a
 //! message sent while the node's turn runs reaches its native Claude; a node plans, delivers with
 //! its checklist, is accepted, cleans up and closes; and a subagent's isolated worktree with work
@@ -32,7 +33,7 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User) {
     }).is_err() {
         return;
     }
-    report.case("W1", "A scheduled task starts through the Agent SDK host and its turn ends with one card", |report| {
+    report.case("W1", "A scheduled task starts through the Agent SDK host and its stopped node asks with one card", |report| {
         report.step("the Mac's projects are the sandbox's folder, whose repository the native Claude may work in", || {
             let root = std::fs::canonicalize(&sandbox.dir)?;
             let options = sandbox.dir.join("mac-1/options.toml");
@@ -55,22 +56,23 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User) {
             let requests = model_requests(sandbox)?;
             Ok((requests.iter().any(|request| request["user"].as_str().is_some_and(|text| text.contains(SCHEDULED))).then_some(()), format!("{} requests", requests.len())))
         })?;
-        let card = wait(report, "its turn ends with one card in Inbox", || {
+        let card = wait(report, "its node stops and one card waits in Inbox", || {
             let inbox = user.inbox()?;
-            for id in inbox.iter().filter(|id| id.starts_with("turn-ended-")) {
+            for id in inbox.iter().filter(|id| id.starts_with("stalled-")) {
                 if mentions(&user.view(&format!("card:{id}"))?, "Weekly notes") {
                     return Ok((Some(id.clone()), String::new()));
                 }
             }
             Ok((None, format!("{inbox:?}")))
         })?;
-        report.snapshot("card-scheduled-turn-ended", &user.view(&format!("card:{card}"))?)?;
+        report.snapshot("card-scheduled-stopped", &user.view(&format!("card:{card}"))?)?;
         report.step("its node runs through the SDK", || {
-            ensure!(node_of(user, "Weekly notes")?.is_some_and(|node| node.starts_with("sdk-")), "the scheduled task's node is not an SDK node");
+            let (task, _) = card.trim_start_matches("stalled-").split_once("-1-claude-run-").with_context(|| format!("{card} names no first execution of a task"))?;
+            ensure!(!super::host_events(sandbox, task)?.is_empty(), "no SDK host kept an event of {task}");
             Ok(())
         })
     });
-    report.case("W2", "What the user tells a node while its turn runs reaches its native Claude inside that turn, which ends with one card", |report| {
+    report.case("W2", "What the user tells a node while its turn runs reaches its native Claude inside that turn, and one card asks once it stops", |report| {
         let proof = sandbox.dir.join("sdk/tmp/mid-turn-proof");
         script_tool(sandbox, MID_TURN, "toolu_w2_bash", "Bash", json!({"command": format!("sleep 6 && echo checked > {}", proof.display()), "description": "Run the migration check"}))?;
         request(report, fakes, user, &task_script("req-w2", "t-w2", MID_TURN), MID_TURN)?;
@@ -92,9 +94,9 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User) {
                 && line.to_string().contains("The user sent a new message while you were working") && line.to_string().contains(TOLD));
             Ok(((queued && sent).then_some(()), format!("queued: {queued}, sent to the model: {sent}; dispatches of t-w2: {}", dispatches(sandbox, "t-w2")?)))
         })?;
-        wait(report, "the turn ends with one card, not two", || {
+        wait(report, "the stopped node asks with one card, not two", || {
             let inbox = user.inbox()?;
-            let cards = inbox.iter().filter(|id| id.starts_with("turn-ended-t-w2-")).count();
+            let cards = inbox.iter().filter(|id| id.starts_with("stalled-t-w2-")).count();
             Ok(((cards == 1).then_some(()), format!("{inbox:?}")))
         })
     });
@@ -151,7 +153,7 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User) {
             Ok(())
         })?;
         script_tool(sandbox, SPLIT_ASK, "toolu_w4_1_agent", "Agent", json!({
-            "description": "Parser draft", "prompt": SUBAGENT, "subagent_type": "general-purpose", "isolation": "worktree",
+            "description": "Parser draft", "prompt": SUBAGENT, "subagent_type": "general-purpose", "isolation": "worktree", "run_in_background": false,
         }))?;
         script_tool_after(sandbox, "toolu_w4_1_agent", "toolu_w4_1_ready", "AskUserQuestion", json!({"questions": [{
             "question": "The isolated parser draft is ready. When should it be delivered?", "header": "Delivery", "multiSelect": false,
@@ -205,9 +207,10 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User) {
         }))?;
         let ready = wait(report, "the node asks explicitly when to deliver after its subagent returns", || {
             allow_held(user, "decision-t-w4-")?;
-            let (card, seen) = hold_card(user, "decision-t-w4-")?;
-            let card = card.filter(|id| user.view(&format!("card:{id}")).ok().is_some_and(|view| user.action_labeled(&view, DELIVER_SPLIT).is_some()));
-            Ok((card, format!("{seen}; ready result: {:?}; offered tools: {:?}", tool_result(sandbox, "toolu_w4_1_ready")?, offered_tools(sandbox, SPLIT)?)))
+            let inbox = user.inbox()?;
+            let card = inbox.iter().filter(|id| id.starts_with("decision-t-w4-"))
+                .find(|id| user.view(&format!("card:{id}")).ok().is_some_and(|view| user.action_labeled(&view, DELIVER_SPLIT).is_some())).cloned();
+            Ok((card, format!("{inbox:?}; ready result: {:?}; offered tools: {:?}", tool_result(sandbox, "toolu_w4_1_ready")?, offered_tools(sandbox, SPLIT)?)))
         })?;
         let view = user.view(&format!("card:{ready}"))?;
         let action = user.action_labeled(&view, DELIVER_SPLIT).context("the ready question has no delivery option")?;
@@ -278,9 +281,9 @@ fn observations(sandbox: &Sandbox, task: &str) -> Result<String> {
     Ok(seen.join(" "))
 }
 
-/// Allows the permission the node of the task holds on a card whose id starts with `prefix`, if any.
+/// Allows every permission the node of the task holds on a card whose id starts with `prefix`.
 fn allow_held(user: &User, prefix: &str) -> Result<()> {
-    if let (Some(card), _) = hold_card(user, prefix)? {
+    for card in user.inbox()?.into_iter().filter(|id| id.starts_with(prefix)) {
         let view = user.view(&format!("card:{card}"))?;
         if let Some(allow) = option_action(&view, "allow") {
             user.press(allow["id"].as_str().unwrap_or_default(), Some("allow"), None)?;

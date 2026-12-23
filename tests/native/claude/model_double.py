@@ -180,9 +180,11 @@ def orchestrator_calls(scripts, text):
             continue
         if script.get('answer') is not None:
             calls.append(('toolu_close_' + request, 'close_request', {'request_id': request, 'answer': script['answer'], 'outcome': 'answered'}))
+        asked = re.search(r'^request ' + re.escape(request) + r' \(.*?\): (.+)$', text, re.MULTILINE)
         for task in script['tasks']:
             launch = {'name': 'sandbox/' + task['task_id'], 'cwd': os.path.join(os.path.dirname(os.path.dirname(scripts)), 'repo'), 'model': 'sonnet', 'reason': 'A scripted sandbox node',
-                      'mission': task['title'] + '\nVerify it with the checks the scripted sandbox node runs.'}
+                      # The daemon refuses a launch without a mission of at least two lines.
+                      'mission': 'Task: ' + task['title'] + '\nThe user asked: ' + (asked.group(1) if asked else task['title'])}
             calls.append(('toolu_create_' + task['task_id'], 'create_task', {
                 'task_id': task['task_id'], 'request_id': request, 'title': task['title'], 'agent_id': None,
                 'review_prs': False, 'dependencies': [], 'launch': launch}))
@@ -197,15 +199,6 @@ ERRORS = {
     401: {'type': 'authentication_error', 'message': 'invalid x-api-key'},
     529: {'type': 'overloaded_error', 'message': 'Overloaded'},
 }
-
-
-# A task's answers report this usage while a file named `model-usage` next to the log holds it as
-# JSON: a long conversation, with what its request read from and wrote to the prompt cache.
-def task_usage(log):
-    try:
-        return json.loads(Path(log).with_name('model-usage').read_text())
-    except (FileNotFoundError, ValueError):
-        return None
 
 
 def refusal(log):
@@ -275,7 +268,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not orchestrator and Path(self.server.log).with_name('model-hold').exists():
             # Held unanswered, as when the Mac shuts down before the model replies.
             threading.Event().wait()
-        usage = (None if orchestrator else task_usage(self.server.log)) or {'input_tokens': 10, 'output_tokens': 0}
+        usage = {'input_tokens': 10, 'output_tokens': 0}
         message = {'id': 'msg_sandbox_' + str(served), 'type': 'message', 'role': 'assistant', 'model': body.get('model'),
                    'content': [], 'stop_reason': None, 'stop_sequence': None, 'usage': usage}
         made = made_since_prompt(body)
