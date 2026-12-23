@@ -79,6 +79,12 @@ launch_problem en: same words twice
 launch_problem es: generic line
 launch_problem es: option without description
 launch_problem es: same words twice
+launch_refused_anew en: generic line
+launch_refused_anew en: option without description
+launch_refused_anew en: same words twice
+launch_refused_anew es: generic line
+launch_refused_anew es: option without description
+launch_refused_anew es: same words twice
 local_network en: generic line
 local_network en: option without description
 local_network es: generic line

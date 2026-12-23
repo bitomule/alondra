@@ -2220,6 +2220,200 @@
     }
   },
   {
+    "name": "launch_refused_anew",
+    "view": {
+      "client": "ios",
+      "cursor": "cursor-1",
+      "data_epoch": "test-epoch",
+      "key": "card:i-1",
+      "protocol": 1,
+      "sections": [
+        {
+          "collapsed": false,
+          "id": "card",
+          "items": [
+            {
+              "actions": [
+                {
+                  "attachments": false,
+                  "enabled": true,
+                  "id": "ans:i-1@1",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "label": "Cancel the task",
+                  "option_id": "cancel_task",
+                  "presentation": "button",
+                  "resolves_card": true,
+                  "role": "advance",
+                  "stamp": "Answered",
+                  "style": "primary"
+                }
+              ],
+              "content_row": {
+                "icon": "warning",
+                "kind": "diagnosis",
+                "label": "Diagnosis",
+                "summary": "Alondra did not launch its host: its startup data exceeds 6…"
+              },
+              "context": [
+                {
+                  "icon": "task",
+                  "link": {
+                    "key": "task:t-1",
+                    "kind": "view"
+                  },
+                  "state": {
+                    "text": "Needs you",
+                    "tone": "warning"
+                  },
+                  "text": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública"
+                }
+              ],
+              "detail": "included",
+              "eyebrow": {
+                "text": "Problem",
+                "tone": "critical"
+              },
+              "icon": "warning",
+              "id": "i-1",
+              "kind": "problem",
+              "link": {
+                "key": "card:i-1",
+                "kind": "view"
+              },
+              "meta": "Alondra",
+              "need": "Resolve the problem",
+              "reply": {
+                "attachments": true,
+                "enabled": true,
+                "id": "reply:i-1@1",
+                "input": {
+                  "kind": "text",
+                  "multiline": true,
+                  "placeholder": "Reply to Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública…",
+                  "required": true
+                },
+                "label": "Reply",
+                "presentation": "button",
+                "resolves_card": true,
+                "role": "neutral",
+                "stamp": "You answered",
+                "style": "secondary"
+              },
+              "state": {
+                "text": "Blocks Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
+                "tone": "warning"
+              },
+              "subtitle": "Alondra did not start its host because its startup data exceeds the 64 KB limit, and a new session did not fix it either. Sign in to another Claude account to be able to move it to it.",
+              "title": "“Revisar el pago con ta…” stopped: its host does not start even in a new session",
+              "title_is_separate": true,
+              "type": "card",
+              "why": "Alondra did not start its host because its startup data exceeds the 64 KB limit, and a new session did not fix it either. Sign in to another Claude account to be able to move it to it."
+            }
+          ]
+        },
+        {
+          "collapsed": false,
+          "id": "content",
+          "items": [
+            {
+              "commentable": false,
+              "text": "## Technical detail\n\nAlondra did not launch its host: its startup data exceeds 64 KiB",
+              "truncated": false,
+              "type": "markdown"
+            },
+            {
+              "commentable": false,
+              "text": "Cancel the task\n\nThe task ends and its execution is closed",
+              "truncated": false,
+              "type": "markdown"
+            }
+          ]
+        },
+        {
+          "collapsed": false,
+          "id": "context",
+          "items": [
+            {
+              "items": [
+                {
+                  "label": "Task",
+                  "link": {
+                    "key": "task:t-1",
+                    "kind": "view"
+                  },
+                  "value": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública"
+                }
+              ],
+              "type": "facts"
+            }
+          ],
+          "title": "Context"
+        }
+      ],
+      "status": {
+        "badge": 1,
+        "counts": [
+          {
+            "id": "inbox",
+            "label": "Inbox",
+            "value": 1
+          },
+          {
+            "id": "tasks",
+            "label": "Tasks",
+            "value": 1
+          },
+          {
+            "id": "working",
+            "label": "working",
+            "value": 0
+          },
+          {
+            "id": "needs_you",
+            "label": "waiting for you",
+            "value": 1
+          },
+          {
+            "id": "paused",
+            "label": "paused",
+            "value": 0
+          },
+          {
+            "id": "other_waiting",
+            "label": "waiting",
+            "value": 0
+          }
+        ],
+        "gauges": [],
+        "orchestrator": {
+          "text": "idle",
+          "tone": "neutral"
+        },
+        "summary": "1 question · 0 tasks working",
+        "summary_parts": [
+          {
+            "count": 1,
+            "id": "questions",
+            "one": "{count} question",
+            "other": "{count} questions"
+          },
+          {
+            "count": 0,
+            "id": "working",
+            "one": "{count} task working",
+            "other": "{count} tasks working"
+          }
+        ],
+        "version": "v2273c634b6e9a73b"
+      },
+      "title": "“Revisar el pago con ta…” stopped: its host does not start even in a new session",
+      "version": "v5d28147d5aa7ff74",
+      "view": "card"
+    }
+  },
+  {
     "name": "turn_ended",
     "view": {
       "client": "ios",
