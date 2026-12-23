@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d879058b52a70bc1255adbbca9f707e8",
+      "fingerprint": "c6db44815d1a2422b8c1d00415c9925f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "extensions/clippy/probata-clippy",
-          "digest": "e767d08e23344ce75e1e7f1f849ec641"
+          "digest": "c43da991a08b3d3541bb890995deabd3"
         },
         {
           "role": "implementation",
@@ -62,6 +62,11 @@
           "digest": "478981f7f7369921a771588eb29b3586"
         }
       ]
+    },
+    {
+      "fingerprint": "d879058b52a70bc1255adbbca9f707e8",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
