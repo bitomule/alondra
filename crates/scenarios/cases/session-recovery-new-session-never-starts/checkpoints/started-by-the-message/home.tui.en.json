@@ -7,61 +7,9 @@
   "sections": [
     {
       "collapsed": false,
-      "count": 2,
+      "count": 1,
       "id": "waiting",
       "items": [
-        {
-          "content_row": {
-            "icon": "warning",
-            "kind": "diagnosis",
-            "label": "Diagnosis",
-            "summary": "Claude did not start in its session in 4 new hosts in a row"
-          },
-          "context": [
-            {
-              "icon": "task",
-              "link": {
-                "key": "task:t1",
-                "kind": "view"
-              },
-              "state": {
-                "text": "Needs you",
-                "tone": "warning"
-              },
-              "text": "Add the CSV export"
-            }
-          ],
-          "detail": "reference",
-          "eyebrow": {
-            "text": "Problem",
-            "tone": "critical"
-          },
-          "icon": "warning",
-          "id": "host-lost-t1-<revision>",
-          "kind": "problem",
-          "link": {
-            "key": "card:host-lost-t1-<revision>",
-            "kind": "view"
-          },
-          "meta": "Alondra",
-          "need": "Resolve the problem",
-          "state": {
-            "text": "Blocks Add the CSV export",
-            "tone": "warning"
-          },
-          "subtitle": "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Default”.",
-          "timestamps": [
-            {
-              "at": "2026-11-15T09:00:43.000+00:00",
-              "format": "relative",
-              "role": "created"
-            }
-          ],
-          "title": "“Add the CSV export” stopped: Claude does not start even in a new session",
-          "title_is_separate": true,
-          "type": "card",
-          "why": "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Default”."
-        },
         {
           "content_row": {
             "icon": "notice",
@@ -77,8 +25,8 @@
                 "kind": "view"
               },
               "state": {
-                "text": "Needs you",
-                "tone": "warning"
+                "text": "Working",
+                "tone": "accent"
               },
               "text": "Add the CSV export"
             }
@@ -101,7 +49,7 @@
             "text": "Ready to merge",
             "tone": "success"
           },
-          "subtitle": "Working on your message from 09:00",
+          "subtitle": "Working on your message from 09:01",
           "timestamps": [
             {
               "at": "2026-11-15T09:00:10.000+00:00",
@@ -112,7 +60,7 @@
           "title": "Review the result",
           "title_is_separate": true,
           "type": "card",
-          "why": "Working on your message from 09:00"
+          "why": "Working on your message from 09:01"
         }
       ],
       "title": "Waiting for You"
@@ -125,42 +73,32 @@
           "actions": [
             {
               "attachments": false,
+              "confirm": {
+                "button": "Merge anyway",
+                "cancel": "Wait",
+                "message": "This task got a message from you after opening the PR and is still working on it. If you merge now, the PR may not include what you asked for and another PR may be needed.",
+                "title": "Merge without waiting for your message?"
+              },
               "enabled": true,
-              "id": "ans:host-lost-t1-<revision>@<revision>",
+              "id": "merge:d1@<revision>~anyway_00000000-d1",
               "input": {
                 "kind": "none"
               },
               "key": "1",
-              "label": "★ Move to “Personal”",
-              "option_id": "move_to:claude/personal",
+              "label": "Squash and merge",
+              "option_id": "squash",
               "presentation": "button",
               "resolves_card": true,
               "role": "advance",
-              "stamp": "Answered",
+              "stamp": "Merging…",
               "style": "primary"
-            },
-            {
-              "attachments": false,
-              "enabled": true,
-              "id": "ans:host-lost-t1-<revision>@<revision>",
-              "input": {
-                "kind": "none"
-              },
-              "key": "2",
-              "label": "Cancel the task",
-              "option_id": "cancel_task",
-              "presentation": "button",
-              "resolves_card": true,
-              "role": "neutral",
-              "stamp": "Answered",
-              "style": "secondary"
             }
           ],
           "content_row": {
-            "icon": "warning",
-            "kind": "diagnosis",
-            "label": "Diagnosis",
-            "summary": "Claude did not start in its session in 4 new hosts in a row"
+            "icon": "notice",
+            "kind": "report",
+            "label": "Report",
+            "summary": "1 point"
           },
           "context": [
             {
@@ -170,60 +108,107 @@
                 "kind": "view"
               },
               "state": {
-                "text": "Needs you",
-                "tone": "warning"
+                "text": "Working",
+                "tone": "accent"
               },
               "text": "Add the CSV export"
             }
           ],
           "detail": "included",
           "eyebrow": {
-            "text": "Problem",
-            "tone": "critical"
+            "text": "Review · PR #7",
+            "tone": "accent"
           },
-          "icon": "warning",
-          "id": "host-lost-t1-<revision>",
-          "kind": "problem",
+          "icon": "pull_request",
+          "id": "d1",
+          "kind": "review",
           "link": {
-            "key": "card:host-lost-t1-<revision>",
+            "key": "card:d1",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Resolve the problem",
+          "meta": "demo/app · csv-export → main · 1 of 1 passed",
+          "more": [
+            {
+              "attachments": false,
+              "confirm": {
+                "button": "Close PR",
+                "message": "Alondra closes the PR on GitHub and cancels this task. Nothing is merged.",
+                "title": "Close PR #7 without merging?"
+              },
+              "enabled": true,
+              "id": "close_unmerged:d1@<revision>",
+              "input": {
+                "kind": "none"
+              },
+              "key": "k",
+              "label": "Close without merging",
+              "presentation": "button",
+              "resolves_card": true,
+              "role": "risk",
+              "stamp": "Closing…",
+              "style": "destructive"
+            },
+            {
+              "attachments": false,
+              "enabled": true,
+              "id": "",
+              "input": {
+                "kind": "none"
+              },
+              "key": "w",
+              "label": "Open on GitHub",
+              "link": {
+                "kind": "url",
+                "url": "https://github.com/demo/app/pull/7"
+              },
+              "presentation": "button",
+              "resolves_card": false,
+              "role": "neutral",
+              "style": "plain"
+            }
+          ],
+          "need": "Review the result",
           "reply": {
             "attachments": true,
+            "comments": {
+              "kind": "diff_lines"
+            },
             "enabled": true,
-            "id": "reply:host-lost-t1-<revision>@<revision>",
+            "id": "changes:github.com/demo/app#7@<revision>~00000000",
             "input": {
               "kind": "text",
               "multiline": true,
-              "placeholder": "Reply to Add the CSV export…",
+              "placeholder": "Describe the changes",
               "required": true
             },
             "key": "r",
-            "label": "Reply",
+            "label": "Request changes",
+            "link": {
+              "key": "pull_request:github.com/demo/app#7",
+              "kind": "view"
+            },
             "presentation": "button",
             "resolves_card": true,
             "role": "neutral",
-            "stamp": "You answered",
+            "stamp": "Changes requested",
             "style": "secondary"
           },
           "state": {
-            "text": "Blocks Add the CSV export",
-            "tone": "warning"
+            "text": "Ready to merge",
+            "tone": "success"
           },
-          "subtitle": "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Default”.",
+          "subtitle": "Working on your message from 09:01",
           "timestamps": [
             {
-              "at": "2026-11-15T09:00:43.000+00:00",
+              "at": "2026-11-15T09:00:10.000+00:00",
               "format": "relative",
               "role": "created"
             }
           ],
-          "title": "“Add the CSV export” stopped: Claude does not start even in a new session",
+          "title": "Review the result",
           "title_is_separate": true,
           "type": "card",
-          "why": "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Default”."
+          "why": "Working on your message from 09:01"
         }
       ]
     }
@@ -243,12 +228,12 @@
     }
   },
   "status": {
-    "badge": 2,
+    "badge": 1,
     "counts": [
       {
         "id": "inbox",
         "label": "Inbox",
-        "value": 2
+        "value": 1
       },
       {
         "id": "tasks",
@@ -258,12 +243,12 @@
       {
         "id": "working",
         "label": "working",
-        "value": 0
+        "value": 1
       },
       {
         "id": "needs_you",
         "label": "in inbox",
-        "value": 1
+        "value": 0
       },
       {
         "id": "queued",
@@ -330,14 +315,8 @@
       "text": "idle",
       "tone": "neutral"
     },
-    "summary": "1 question · 1 to read · 0 tasks working",
+    "summary": "1 to read · 1 task working",
     "summary_parts": [
-      {
-        "count": 1,
-        "id": "questions",
-        "one": "{count} question",
-        "other": "{count} questions"
-      },
       {
         "count": 1,
         "id": "to_read",
@@ -345,7 +324,7 @@
         "other": "{count} to read"
       },
       {
-        "count": 0,
+        "count": 1,
         "id": "working",
         "one": "{count} task working",
         "other": "{count} tasks working"

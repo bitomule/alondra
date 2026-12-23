@@ -229,8 +229,10 @@ async fn implementer_whose_host_closed_before_its_first_input(slice: &Slice) {
     slice.hosts.hosts.mute_next_host();
     gate(&slice.domain, 6);
     let home = slice.domain.home().to_path_buf();
-    crate::admission::pass(&*slice.domain, &home).await.unwrap();
-    crate::provider_transition::pass(&runtime(&slice.domain)).await;
+    for _ in 0..2 {
+        crate::admission::pass(&*slice.domain, &home).await.unwrap();
+        crate::provider_transition::pass(&runtime(&slice.domain)).await;
+    }
     until(slice, "the start of the implementer's host", || !slice.domain.node_groups_by_agent().is_empty()).await;
     let group = slice.domain.node_groups_by_agent().into_iter().next().unwrap().1;
     slice.hosts.kill(group);

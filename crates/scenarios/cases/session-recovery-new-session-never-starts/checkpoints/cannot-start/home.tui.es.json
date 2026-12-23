@@ -25,8 +25,8 @@
                 "kind": "view"
               },
               "state": {
-                "text": "Trabajando",
-                "tone": "accent"
+                "text": "En espera",
+                "tone": "neutral"
               },
               "text": "Add the CSV export"
             }
@@ -108,8 +108,8 @@
                 "kind": "view"
               },
               "state": {
-                "text": "Trabajando",
-                "tone": "accent"
+                "text": "En espera",
+                "tone": "neutral"
               },
               "text": "Add the CSV export"
             }
@@ -243,7 +243,7 @@
       {
         "id": "working",
         "label": "trabajando",
-        "value": 1
+        "value": 0
       },
       {
         "id": "needs_you",
@@ -253,7 +253,7 @@
       {
         "id": "queued",
         "label": "en cola",
-        "value": 0
+        "value": 1
       }
     ],
     "gauges": [
@@ -315,7 +315,7 @@
       "text": "inactivo",
       "tone": "neutral"
     },
-    "summary": "1 por leer · 1 tarea trabajando",
+    "summary": "1 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
         "count": 1,
@@ -324,7 +324,7 @@
         "other": "{count} por leer"
       },
       {
-        "count": 1,
+        "count": 0,
         "id": "working",
         "one": "{count} tarea trabajando",
         "other": "{count} tareas trabajando"

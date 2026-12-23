@@ -14,8 +14,8 @@
             {
               "kind": "state",
               "label": "State",
-              "tone": "warning",
-              "value": "Needs you · “Add the CSV export” stopped: Alondra could not resume its session"
+              "tone": "neutral",
+              "value": "Waiting · Cannot start · Alondra is looking into it"
             },
             {
               "kind": "request",
@@ -61,28 +61,10 @@
           "struck": false,
           "title": "Since",
           "trailing": {
-            "at": "2026-11-15T09:00:40.000+00:00",
+            "at": "2026-11-15T09:00:10.000+00:00",
             "format": "relative",
             "kind": "time"
           },
-          "type": "row"
-        }
-      ]
-    },
-    {
-      "collapsed": false,
-      "id": "now",
-      "items": [
-        {
-          "depth": 0,
-          "icon": "history",
-          "id": "now",
-          "link": {
-            "key": "card:host-lost-t1-<revision>",
-            "kind": "view"
-          },
-          "struck": false,
-          "title": "question: Add the CSV export",
           "type": "row"
         }
       ]
@@ -93,10 +75,10 @@
       "items": [
         {
           "content_row": {
-            "icon": "document",
-            "kind": "document",
-            "label": "Details",
-            "summary": "Alondra could not continue this task. Try again to resume i…"
+            "icon": "notice",
+            "kind": "report",
+            "label": "Report",
+            "summary": "1 point"
           },
           "context": [
             {
@@ -106,42 +88,42 @@
                 "kind": "view"
               },
               "state": {
-                "text": "Needs you",
-                "tone": "warning"
+                "text": "Waiting",
+                "tone": "neutral"
               },
               "text": "Add the CSV export"
             }
           ],
           "detail": "reference",
           "eyebrow": {
-            "text": "Problem",
-            "tone": "critical"
+            "text": "Review · PR #7",
+            "tone": "accent"
           },
-          "icon": "warning",
-          "id": "host-lost-t1-<revision>",
-          "kind": "problem",
+          "icon": "pull_request",
+          "id": "d1",
+          "kind": "review",
           "link": {
-            "key": "card:host-lost-t1-<revision>",
+            "key": "card:d1",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Resolve the problem",
+          "meta": "Add the CSV export",
+          "need": "Review the result",
           "state": {
-            "text": "Blocks Add the CSV export",
-            "tone": "warning"
+            "text": "Ready to merge",
+            "tone": "success"
           },
-          "subtitle": "Alondra could not resume this task. Try again, or cancel the task.",
+          "subtitle": "Working on your message from 09:00",
           "timestamps": [
             {
-              "at": "2026-11-15T09:00:40.000+00:00",
+              "at": "2026-11-15T09:00:10.000+00:00",
               "format": "relative",
               "role": "created"
             }
           ],
-          "title": "“Add the CSV export” stopped: Alondra could not resume its session",
+          "title": "Review the result",
           "title_is_separate": true,
           "type": "card",
-          "why": "Alondra could not resume this task. Try again, or cancel the task."
+          "why": "Working on your message from 09:00"
         }
       ],
       "title": "Waiting for You"
@@ -161,6 +143,31 @@
     },
     {
       "collapsed": false,
+      "id": "pull_requests",
+      "items": [
+        {
+          "badges": [
+            {
+              "text": "Ready to merge",
+              "tone": "success"
+            }
+          ],
+          "depth": 0,
+          "icon": "pull_request",
+          "id": "github.com/demo/app#7",
+          "link": {
+            "key": "pull_request:github.com/demo/app#7",
+            "kind": "view"
+          },
+          "struck": false,
+          "title": "PR #7 · Pull request 7",
+          "type": "row"
+        }
+      ],
+      "title": "Pull requests"
+    },
+    {
+      "collapsed": false,
       "id": "options",
       "items": [
         {
@@ -175,8 +182,8 @@
               "value": "You review it; accepting it merges it"
             },
             {
-              "label": "Effort",
-              "value": "Auto"
+              "label": "Model",
+              "value": "demo-model · auto"
             }
           ],
           "type": "facts"
@@ -201,24 +208,6 @@
                 "required": true
               },
               "label": "Message",
-              "presentation": "button",
-              "resolves_card": false,
-              "role": "neutral",
-              "style": "secondary"
-            },
-            {
-              "attachments": false,
-              "confirm": {
-                "button": "Interrupt",
-                "message": "Stop what this node is doing now? It keeps its task and waits for you.",
-                "title": "Interrupt"
-              },
-              "enabled": true,
-              "id": "interrupt:<node>@<revision>",
-              "input": {
-                "kind": "none"
-              },
-              "label": "Interrupt",
               "presentation": "button",
               "resolves_card": false,
               "role": "neutral",
@@ -339,12 +328,12 @@
       {
         "id": "needs_you",
         "label": "in inbox",
-        "value": 1
+        "value": 0
       },
       {
         "id": "queued",
         "label": "queued",
-        "value": 0
+        "value": 1
       }
     ],
     "gauges": [
@@ -358,6 +347,17 @@
             "detail": "90% of the week left",
             "group": "Claude",
             "label": "Default",
+            "level": "calm",
+            "lines": [
+              "90% of the week left"
+            ],
+            "text": "with room",
+            "value": 0.9
+          },
+          {
+            "detail": "90% of the week left",
+            "group": "Claude",
+            "label": "Personal",
             "level": "calm",
             "lines": [
               "90% of the week left"
@@ -395,13 +395,13 @@
       "text": "idle",
       "tone": "neutral"
     },
-    "summary": "1 question · 0 tasks working",
+    "summary": "1 to read · 0 tasks working",
     "summary_parts": [
       {
         "count": 1,
-        "id": "questions",
-        "one": "{count} question",
-        "other": "{count} questions"
+        "id": "to_read",
+        "one": "{count} to read",
+        "other": "{count} to read"
       },
       {
         "count": 0,
