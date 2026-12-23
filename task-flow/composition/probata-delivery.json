@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "484b5ac938b162de5b0ad0b2fc1b5984",
+      "fingerprint": "bb9bc3220dba8c23b5e5bbfc05bb9ab5",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -49,7 +49,7 @@
         {
           "role": "child",
           "id": "task-flow/probata-delivery/an-update-that-reopens-checks",
-          "digest": "f408b92411dcf8f40caa9c953e0745eb3ee03bb27f83c35541ab97b1104beb37"
+          "digest": "ef46835a65be1658d30f7884594861721ed5ab69158db1fcf1d4086d3c533880"
         },
         {
           "role": "child",
@@ -127,6 +127,11 @@
           "digest": "476cab625e5d8a238f6e4521f97c7a1edcd75db67a33fbe11bf43ccabea2c5d4"
         }
       ]
+    },
+    {
+      "fingerprint": "484b5ac938b162de5b0ad0b2fc1b5984",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "38e9d60363bf2b7626eeefcddee62987",
