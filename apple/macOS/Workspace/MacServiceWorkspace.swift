@@ -1,4 +1,5 @@
-// implements: github-reads, task-lists
+// implements: github-reads
+// implements: task-lists
 import AlondraDesign
 import AlondraFeatures
 import ComposableArchitecture
